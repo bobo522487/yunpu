@@ -85,18 +85,18 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
         aria-current={active ? 'page' : undefined}
         data-testid={`nc-mini-sidebar-${item.key}`}
         className={cn(
-          'flex h-[52px] w-[58px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg border transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+          'flex h-14 w-[58px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-lg border font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
           active
-            ? 'border-primary/20 bg-[var(--surface-active)] font-semibold text-accent-foreground'
-            : 'border-transparent font-medium text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground'
+            ? 'border-primary/20 bg-[var(--surface-active)] text-accent-foreground'
+            : 'border-transparent text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground'
         )}
       >
         <Icon
-          className='h-5 w-5'
+          className='h-[25px] w-[25px]'
           strokeWidth={active ? 2.1 : 1.7}
           aria-hidden='true'
         />
-        <span className='text-[11px] leading-none tracking-[0.02em]'>
+        <span className='text-xs leading-none tracking-[0.02em]'>
           {item.label}
         </span>
       </Link>

@@ -1,0 +1,146 @@
+import { useRef, useState, type ReactNode } from 'react'
+import '@/styles/index.css'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render } from 'vitest-browser-react'
+import { userEvent } from 'vitest/browser'
+import { ProjectMiniRail } from './project-mini-rail'
+import { useSlidingIndicator } from '@/hooks/useSlidingIndicator'
+import { contrast, setTheme, THEME_MATRIX } from '@/test/contrast'
+
+const mocks = vi.hoisted(() => ({ pathname: '/projects/p1/lineage' }))
+
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-router')>()
+  return {
+    ...actual,
+    useLocation: ({
+      select,
+    }: {
+      select?: (loc: { pathname: string }) => unknown
+    } = {}) =>
+      select
+        ? select({ pathname: mocks.pathname })
+        : { pathname: mocks.pathname },
+    Link: ({
+      to,
+      children,
+      className,
+      ...rest
+    }: {
+      to: string
+      children: ReactNode
+      className?: string
+    } & Record<string, unknown>) => (
+      <a href={to} className={className} {...rest}>
+        {children}
+      </a>
+    ),
+  }
+})
+
+vi.mock('@/features/dashboard/queries', () => ({
+  useProjectQuery: () => ({ data: null }),
+}))
+
+vi.mock('@/components/ui/tooltip', () => ({
+  Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
+  TooltipTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
+  TooltipContent: ({ children }: { children: ReactNode }) => <>{children}</>,
+}))
+
+function IndicatorHarness() {
+  const [activeKey, setActiveKey] = useState('first')
+  const containerRef = useRef<HTMLElement>(null)
+  const indicator = useSlidingIndicator({ containerRef, activeKey })
+  const keys = ['first', 'second']
+
+  return (
+    <div>
+      <nav ref={containerRef} data-testid='harness-nav' className='relative'>
+        {keys.map((key) => (
+          <button key={key} data-nav-key={key} type='button'>
+            {key}
+          </button>
+        ))}
+      </nav>
+      <button type='button' onClick={() => setActiveKey('second')}>
+        切换
+      </button>
+      <span
+        data-testid='harness-indicator'
+        data-animated={indicator.animated}
+        style={{
+          height: indicator.height,
+          transform: `translateY(${indicator.y}px)`,
+          transitionDuration: indicator.animated
+            ? 'var(--motion-enter)'
+            : '0s',
+        }}
+      />
+    </div>
+  )
+}
+
+describe('图标导航条滑动书签指示器（Seam A/D）', () => {
+  beforeEach(() => {
+    mocks.pathname = '/projects/p1/lineage'
+  })
+
+  afterEach(() => setTheme('default', false))
+
+  it.each(THEME_MATRIX)(
+    '首屏不动画，指示器对齐当前入口且四主题对比达标（$name）',
+    async ({ preset, dark }) => {
+      setTheme(preset, dark)
+      const screen = await render(<ProjectMiniRail projectId='p1' />)
+
+      const active = screen.getByTestId('nc-mini-sidebar-lineage')
+      await expect.element(active).toHaveAttribute('aria-current', 'page')
+
+      const nav = document.querySelector('[data-testid="nc-mini-rail-nav"]')!
+      const indicator = document.querySelector(
+        '[data-testid="nc-mini-rail-indicator"]'
+      )!
+      expect(indicator).not.toBeNull()
+      expect(indicator.getAttribute('aria-hidden')).toBe('true')
+      expect(getComputedStyle(indicator).transitionDuration).toBe('0s')
+
+      const navRect = nav.getBoundingClientRect()
+      const targetRect = active.element().getBoundingClientRect()
+      expect(indicator.getBoundingClientRect().top).toBeCloseTo(
+        navRect.top + targetRect.top - navRect.top,
+        0
+      )
+      expect(indicator.getBoundingClientRect().height).toBeCloseTo(
+        targetRect.height,
+        0
+      )
+
+      const rail = document.querySelector('[data-testid="nc-mini-sidebar-v2"]')!
+      const indicatorStyle = getComputedStyle(indicator)
+      const activeStyle = getComputedStyle(active.element())
+      expect(activeStyle.backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
+      expect(
+        contrast(
+          indicatorStyle.backgroundColor,
+          getComputedStyle(rail).backgroundColor
+        )
+      ).toBeGreaterThanOrEqual(3)
+      expect(
+        contrast(activeStyle.color, activeStyle.backgroundColor)
+      ).toBeGreaterThanOrEqual(4.5)
+    }
+  )
+
+  it('切换当前入口后指示器启用入场动画', async () => {
+    const screen = await render(<IndicatorHarness />)
+    const indicator = screen.getByTestId('harness-indicator')
+    await expect.element(indicator).toHaveAttribute('data-animated', 'false')
+
+    await userEvent.click(screen.getByRole('button', { name: '切换' }))
+    await expect.element(indicator).toHaveAttribute('data-animated', 'true')
+    expect(getComputedStyle(indicator.element()).transitionDuration).toBe(
+      '0.22s'
+    )
+  })
+})

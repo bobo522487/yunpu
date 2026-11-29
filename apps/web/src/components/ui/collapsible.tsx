@@ -18,11 +18,13 @@ function CollapsibleTrigger({
 }
 
 function CollapsibleContent({
+  forceMount = true,
   ...props
 }: React.ComponentProps<typeof CollapsiblePrimitive.CollapsibleContent>) {
   return (
     <CollapsiblePrimitive.CollapsibleContent
       data-slot='collapsible-content'
+      forceMount={forceMount}
       {...props}
     />
   )

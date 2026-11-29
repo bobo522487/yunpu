@@ -13,6 +13,10 @@ import { IconThemeSystem } from '@/assets/custom/icon-theme-system'
 import { cn } from '@/lib/utils'
 import { type Collapsible, useLayout } from '@/context/layout-provider'
 import { useTheme, type ThemePreset } from '@/context/theme-provider'
+import {
+  BUSINESS_SIDEBAR_DEFAULT_WIDTH,
+  usePreferencesStore,
+} from '@/store/usePreferencesStore'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -302,6 +306,9 @@ function LayoutConfig() {
     defaultSidebarWidth,
     resetSidebarWidth,
   } = useLayout()
+  const businessSidebarWidth = usePreferencesStore(
+    (state) => state.businessSidebarWidth
+  )
 
   const radioState = open ? 'default' : collapsible
 
@@ -310,12 +317,15 @@ function LayoutConfig() {
       <SectionTitle
         title='Layout'
         showReset={
-          radioState !== 'default' || sidebarWidth !== defaultSidebarWidth
+          radioState !== 'default' ||
+          sidebarWidth !== defaultSidebarWidth ||
+          businessSidebarWidth !== BUSINESS_SIDEBAR_DEFAULT_WIDTH
         }
         onReset={() => {
           setOpen(true)
           setCollapsible(defaultCollapsible)
           resetSidebarWidth()
+          usePreferencesStore.getState().resetBusinessSidebarWidth()
         }}
         resetAriaLabel='Reset layout options to default'
       />

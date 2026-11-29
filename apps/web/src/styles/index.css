@@ -58,31 +58,44 @@
   @apply after:pointer-events-none after:absolute after:inset-s-0 after:bottom-0 after:hidden after:h-32 after:w-full after:rounded-b-2xl after:bg-[linear-gradient(180deg,transparent_10%,var(--background)_70%)] md:after:block;
 }
 
-/* styles.css */
-.CollapsibleContent {
+/* 全站折叠动画：Grid 0fr→1fr；Radix Presence 需要 forceMount 保留关闭态节点（ADR-0029） */
+.yp-accordion-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    grid-template-rows var(--motion-exit) var(--ease-motion-in),
+    opacity var(--motion-fast) var(--ease-motion-in),
+    visibility 0s linear var(--motion-exit);
+}
+.yp-accordion-grid[data-state='open'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    grid-template-rows var(--motion-enter) var(--ease-motion-out),
+    opacity var(--motion-enter) var(--ease-motion-out),
+    visibility 0s;
+}
+.yp-accordion-grid > .yp-accordion-inner {
   overflow: hidden;
+  min-height: 0;
 }
-.CollapsibleContent[data-state='open'] {
-  animation: slideDown 300ms ease-out;
+.yp-stagger-item {
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity var(--motion-exit) var(--ease-motion-in),
+    transform var(--motion-exit) var(--ease-motion-in);
 }
-.CollapsibleContent[data-state='closed'] {
-  animation: slideUp 300ms ease-out;
-}
-
-@keyframes slideDown {
-  from {
-    height: 0;
-  }
-  to {
-    height: var(--radix-collapsible-content-height);
-  }
-}
-
-@keyframes slideUp {
-  from {
-    height: var(--radix-collapsible-content-height);
-  }
-  to {
-    height: 0;
-  }
+.yp-accordion-grid[data-state='open'] .yp-stagger-item {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--motion-enter) var(--ease-motion-out),
+    transform var(--motion-enter) var(--ease-motion-out);
+  transition-delay: calc(min(var(--stagger-i, 0), 6) * 24ms);
 }

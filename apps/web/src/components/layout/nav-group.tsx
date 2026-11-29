@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react'
+import { type CSSProperties, type ReactNode } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import {
@@ -101,13 +101,17 @@ function SidebarMenuCollapsible({
             {item.icon && <item.icon />}
             <span>{item.title}</span>
             {item.badge && <NavBadge>{item.badge}</NavBadge>}
-            <ChevronRight className='ms-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90 rtl:rotate-180' />
+            <ChevronRight className='ms-auto transition-transform duration-[var(--motion-enter)] ease-motion-out group-data-[state=open]/collapsible:rotate-90 rtl:rotate-180' />
           </SidebarMenuButton>
         </CollapsibleTrigger>
-        <CollapsibleContent className='CollapsibleContent'>
-          <SidebarMenuSub>
-            {item.items.map((subItem) => (
-              <SidebarMenuSubItem key={subItem.title}>
+        <CollapsibleContent className='yp-accordion-grid'>
+          <SidebarMenuSub className='yp-accordion-inner'>
+            {item.items.map((subItem, index) => (
+              <SidebarMenuSubItem
+                key={subItem.title}
+                className='yp-stagger-item'
+                style={{ '--stagger-i': index } as CSSProperties}
+              >
                 <SidebarMenuSubButton
                   asChild
                   isActive={checkIsActive(href, subItem)}

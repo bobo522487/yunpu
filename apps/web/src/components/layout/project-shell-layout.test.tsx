@@ -1,16 +1,16 @@
 import { type ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { usePreferencesStore } from '@/store/usePreferencesStore'
+import { useWorkspaceStore } from '@/store/useWorkspaceStore'
 import '@/styles/index.css'
 import { clearCookies } from '@/test-utils/cookies'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page, userEvent } from 'vitest/browser'
 import { getCookie } from '@/lib/cookies'
 import { LayoutProvider } from '@/context/layout-provider'
-import { dashboardKeys } from '@/features/dashboard/queries'
 import { SidebarProvider, useSidebar } from '@/components/ui/sidebar'
-import { usePreferencesStore } from '@/store/usePreferencesStore'
-import { useWorkspaceStore } from '@/store/useWorkspaceStore'
+import { dashboardKeys } from '@/features/dashboard/queries'
 import { ProjectShellLayout } from './project-shell-layout'
 
 const mocks = vi.hoisted(() => ({
@@ -28,7 +28,9 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     }: {
       select?: (loc: { pathname: string }) => unknown
     } = {}) =>
-      select ? select({ pathname: mocks.pathname }) : { pathname: mocks.pathname },
+      select
+        ? select({ pathname: mocks.pathname })
+        : { pathname: mocks.pathname },
     useNavigate: () => mocks.navigate,
     useParams: () => {
       const match = mocks.pathname.match(/^\/projects\/([^/]+)/)
@@ -144,6 +146,16 @@ function getRequiredRect(selector: string): DOMRect {
   return el.getBoundingClientRect()
 }
 
+function expectBusinessSidebarCollapsed() {
+  const wrapper = page.getByTestId('nc-project-sidebar-collapsed-wrapper')
+  return (async () => {
+    await expect.element(wrapper).toBeInTheDocument()
+    await expect.element(wrapper).not.toBeVisible()
+    await expect.element(wrapper).toHaveAttribute('aria-hidden', 'true')
+    expect(wrapper.element().getAttribute('inert')).not.toBeNull()
+  })()
+}
+
 describe('ProjectShellLayout business sidebar toggle', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
@@ -152,6 +164,7 @@ describe('ProjectShellLayout business sidebar toggle', () => {
 
     usePreferencesStore.setState({
       isProjectSidebarCollapsed: false,
+      businessSidebarWidth: 252,
     })
 
     useWorkspaceStore.setState({
@@ -195,7 +208,9 @@ describe('ProjectShellLayout business sidebar toggle', () => {
       const sidebar = screen.getByTestId('nc-sidebar')
 
       await expect.element(toggleBtn).toBeVisible()
-      await expect.element(toggleBtn).toHaveAttribute('aria-label', '收起业务侧栏')
+      await expect
+        .element(toggleBtn)
+        .toHaveAttribute('aria-label', '收起业务侧栏')
       await expect.element(toggleBtn).toHaveAttribute('aria-expanded', 'true')
       await expect.element(breadcrumb.getByText('陈氏宗谱')).toBeVisible()
       await expect.element(sidebar).toBeVisible()
@@ -221,8 +236,10 @@ describe('ProjectShellLayout business sidebar toggle', () => {
 
       await userEvent.click(toggleBtn)
 
-      await expect.element(sidebar).not.toBeInTheDocument()
-      await expect.element(toggleBtn).toHaveAttribute('aria-label', '展开业务侧栏')
+      await expectBusinessSidebarCollapsed()
+      await expect
+        .element(toggleBtn)
+        .toHaveAttribute('aria-label', '展开业务侧栏')
       await expect.element(toggleBtn).toHaveAttribute('aria-expanded', 'false')
       expect(
         document.querySelector(
@@ -276,7 +293,7 @@ describe('ProjectShellLayout business sidebar toggle', () => {
     await expect.element(sidebar).toBeVisible()
 
     await userEvent.keyboard('{Control>}\\{/Control}')
-    await expect.element(sidebar).not.toBeInTheDocument()
+    await expectBusinessSidebarCollapsed()
     await expect.element(toggleBtn).toHaveAttribute('aria-expanded', 'false')
 
     await userEvent.keyboard('{Control>}\\{/Control}')
@@ -299,7 +316,7 @@ describe('ProjectShellLayout business sidebar toggle', () => {
 
     await expect.element(screen.getByTestId('nc-sidebar')).toBeVisible()
     await userEvent.keyboard('{Control>}\\{/Control}')
-    await expect.element(screen.getByTestId('nc-sidebar')).not.toBeInTheDocument()
+    await expectBusinessSidebarCollapsed()
   })
 
   it('uses mobile drawer with paired icons, isolated state, and non-overlapping Search & Close buttons', async () => {
@@ -345,7 +362,9 @@ describe('ProjectShellLayout business sidebar toggle', () => {
     expect(searchRect.right).toBeLessThanOrEqual(closeRect.left)
 
     await userEvent.click(closeBtn!)
-    await expect.element(screen.getByTestId('nc-sidebar')).not.toBeInTheDocument()
+    await expect
+      .element(screen.getByTestId('nc-sidebar'))
+      .not.toBeInTheDocument()
     await expect.element(toggleBtn).toHaveAttribute('aria-expanded', 'false')
     expect(usePreferencesStore.getState().isProjectSidebarCollapsed).toBe(false)
   })
@@ -385,13 +404,17 @@ describe('ProjectShellLayout business sidebar toggle', () => {
   })
 
   it('resizes with ArrowLeft/ArrowRight/Home/End and reports aria-valuenow', async () => {
-    const screen = await renderProjectShell({ pathname: '/projects/p1/lineage' })
+    const screen = await renderProjectShell({
+      pathname: '/projects/p1/lineage',
+    })
 
     const separator = screen.getByTestId('nc-business-sidebar-separator')
     await expect.element(separator).toHaveAttribute('aria-valuenow', '252')
     await expect.element(separator).toHaveAttribute('aria-valuemin', '220')
     await expect.element(separator).toHaveAttribute('aria-valuemax', '380')
-    await expect.element(separator).toHaveAttribute('aria-orientation', 'vertical')
+    await expect
+      .element(separator)
+      .toHaveAttribute('aria-orientation', 'vertical')
 
     await userEvent.click(separator)
     await expect.element(separator).toHaveFocus()
@@ -414,5 +437,112 @@ describe('ProjectShellLayout business sidebar toggle', () => {
 
     await userEvent.keyboard('{ArrowRight}')
     await expect.element(separator).toHaveAttribute('aria-valuenow', '380')
+  })
+
+  it('折叠态外层宽度为 0，内层保持固定业务侧栏宽度（Seam A）', async () => {
+    usePreferencesStore.setState({ isProjectSidebarCollapsed: true })
+    await renderProjectShell({ pathname: '/projects/p1/lineage' })
+
+    const wrapper = page
+      .getByTestId('nc-project-sidebar-collapsed-wrapper')
+      .element()
+    const inner = page.getByTestId('nc-sidebar').element()
+
+    expect(wrapper.style.width).toBe('0px')
+    expect(wrapper.style.opacity).toBe('0')
+    expect(wrapper.style.transitionDuration).toBe('var(--motion-exit)')
+    expect(inner.style.width).toBe('var(--biz-sidebar-w)')
+    expect(wrapper.querySelector('[role="separator"]')).not.toBeNull()
+  })
+
+  it('展开态外层恢复宽度与入场动效（Seam A/C）', async () => {
+    await renderProjectShell({ pathname: '/projects/p1/lineage' })
+
+    const wrapper = page
+      .getByTestId('nc-project-sidebar-collapsed-wrapper')
+      .element()
+    expect(wrapper.style.width).toBe('var(--biz-sidebar-w)')
+    expect(wrapper.style.opacity).toBe('1')
+    expect(wrapper.style.transitionDuration).toBe('var(--motion-enter)')
+    expect(wrapper.getAttribute('aria-hidden')).toBeNull()
+    expect(wrapper.getAttribute('inert')).toBeNull()
+  })
+
+  it('折叠态隐藏后不泄漏键盘焦点（Seam A）', async () => {
+    const screen = await renderProjectShell({
+      pathname: '/projects/p1/lineage',
+    })
+    const separator = screen.getByTestId('nc-business-sidebar-separator')
+    separator.element().focus()
+    await expect.element(separator).toHaveFocus()
+
+    await userEvent.keyboard('{Control>}\\{/Control}')
+    await expectBusinessSidebarCollapsed()
+
+    const wrapper = screen.getByTestId('nc-project-sidebar-collapsed-wrapper')
+    expect(wrapper.element().contains(document.activeElement)).toBe(false)
+    await userEvent.keyboard('{Tab}')
+    expect(wrapper.element().contains(document.activeElement)).toBe(false)
+    await expect
+      .element(screen.getByTestId('nc-sidebar-toggle-btn'))
+      .toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('业务侧栏宽度来自偏好存储，键盘调宽后写回（Seam B）', async () => {
+    usePreferencesStore.setState({ businessSidebarWidth: 300 })
+    await renderProjectShell({ pathname: '/projects/p1/lineage' })
+
+    const separator = page.getByTestId('nc-business-sidebar-separator')
+    await expect.element(separator).toHaveAttribute('aria-valuenow', '300')
+
+    separator.element().focus()
+    await userEvent.keyboard('{ArrowLeft}')
+    await expect.element(separator).toHaveAttribute('aria-valuenow', '284')
+    expect(usePreferencesStore.getState().businessSidebarWidth).toBe(284)
+  })
+
+  it('偏好存储 rehydrate 恢复保存宽度，旧版本补齐默认值（Seam B）', async () => {
+    localStorage.setItem(
+      'yunpu:preferences',
+      JSON.stringify({
+        state: {
+          themeMode: 'light',
+          isDarkMode: false,
+          theme: 'default',
+          isProjectSidebarCollapsed: false,
+          businessSidebarWidth: 312,
+        },
+        version: 7,
+      })
+    )
+    await usePreferencesStore.persist.rehydrate()
+    expect(usePreferencesStore.getState().businessSidebarWidth).toBe(312)
+
+    localStorage.setItem(
+      'yunpu:preferences',
+      JSON.stringify({
+        state: {
+          themeMode: 'light',
+          isDarkMode: false,
+          theme: 'default',
+          isProjectSidebarCollapsed: false,
+        },
+        version: 6,
+      })
+    )
+    await usePreferencesStore.persist.rehydrate()
+    expect(usePreferencesStore.getState().businessSidebarWidth).toBe(252)
+  })
+
+  it('宽度钳制在 220–380 的整数像素，重置回 252（Seam B）', () => {
+    const store = usePreferencesStore.getState()
+    store.setBusinessSidebarWidth(100)
+    expect(usePreferencesStore.getState().businessSidebarWidth).toBe(220)
+    store.setBusinessSidebarWidth(500)
+    expect(usePreferencesStore.getState().businessSidebarWidth).toBe(380)
+    store.setBusinessSidebarWidth(287.6)
+    expect(usePreferencesStore.getState().businessSidebarWidth).toBe(288)
+    store.resetBusinessSidebarWidth()
+    expect(usePreferencesStore.getState().businessSidebarWidth).toBe(252)
   })
 })

@@ -42,7 +42,20 @@
     0 2px 8px -1px rgb(15 23 42 / 0.06);
   --shadow-focus-halo: 0 0 0 4px rgb(5 112 145 / 0.16);
 
-  --sidebar: var(--background);
+  /* 三层侧边栏 token（ADR-0026 / ADR-0029） */
+  --surface-rail: oklch(0.958 0.009 248);
+  --sidebar: oklch(0.985 0.004 248);
+  --sidebar-indicator: var(--primary);
+  --motion-fast: 120ms;
+  --motion-exit: 150ms;
+  --motion-enter: 220ms;
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --motion-ease-spring: cubic-bezier(0.34, 1.25, 0.64, 1);
+  --ease-motion-out: var(--motion-ease-out);
+  --ease-motion-in: var(--motion-ease-in);
+  --ease-motion-spring: var(--motion-ease-spring);
+
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -109,7 +122,20 @@
     0 3px 10px -1px rgb(0 0 0 / 0.4);
   --shadow-focus-halo: 0 0 0 4px rgb(103 189 232 / 0.2);
 
-  --sidebar: var(--background);
+  /* 三层侧边栏 token（ADR-0026 / ADR-0029） */
+  --surface-rail: oklch(0.155 0.034 265);
+  --sidebar: oklch(0.142 0.038 264);
+  --sidebar-indicator: var(--primary);
+  --motion-fast: 120ms;
+  --motion-exit: 150ms;
+  --motion-enter: 220ms;
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --motion-ease-spring: cubic-bezier(0.34, 1.25, 0.64, 1);
+  --ease-motion-out: var(--motion-ease-out);
+  --ease-motion-in: var(--motion-ease-in);
+  --ease-motion-spring: var(--motion-ease-spring);
+
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -177,7 +203,20 @@
     0 3px 10px -1px rgb(80 45 20 / 0.08);
   --shadow-focus-halo: 0 0 0 4px rgb(190 110 40 / 0.18);
 
+  /* 三层侧边栏 token（ADR-0026 / ADR-0029） */
+  --surface-rail: oklch(0.948 0.021 77);
   --sidebar: oklch(0.968 0.016 78);
+  --sidebar-indicator: var(--primary);
+  --motion-fast: 120ms;
+  --motion-exit: 150ms;
+  --motion-enter: 220ms;
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --motion-ease-spring: cubic-bezier(0.34, 1.25, 0.64, 1);
+  --ease-motion-out: var(--motion-ease-out);
+  --ease-motion-in: var(--motion-ease-in);
+  --ease-motion-spring: var(--motion-ease-spring);
+
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -244,7 +283,20 @@
     0 3px 10px -1px rgb(0 0 0 / 0.42);
   --shadow-focus-halo: 0 0 0 4px rgb(205 140 70 / 0.22);
 
-  --sidebar: oklch(0.215 0.03 55);
+  /* 三层侧边栏 token（ADR-0026 / ADR-0029） */
+  --surface-rail: oklch(0.228 0.032 55);
+  --sidebar: oklch(0.208 0.03 55);
+  --sidebar-indicator: var(--primary);
+  --motion-fast: 120ms;
+  --motion-exit: 150ms;
+  --motion-enter: 220ms;
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --motion-ease-spring: cubic-bezier(0.34, 1.25, 0.64, 1);
+  --ease-motion-out: var(--motion-ease-out);
+  --ease-motion-in: var(--motion-ease-in);
+  --ease-motion-spring: var(--motion-ease-spring);
+
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -312,6 +364,11 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
   --color-sidebar: var(--sidebar);
+  --color-surface-rail: var(--surface-rail);
+  --color-sidebar-indicator: var(--sidebar-indicator);
+  --ease-motion-out: var(--ease-motion-out);
+  --ease-motion-in: var(--ease-motion-in);
+  --ease-motion-spring: var(--ease-motion-spring);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);

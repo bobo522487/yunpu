@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import {
   ArrowLeft,
@@ -10,6 +11,7 @@ import {
 import { cn } from '@/lib/utils'
 import { useProjectQuery } from '@/features/dashboard/queries'
 import { FamilyIcon } from '@/components/common/FamilyIcon'
+import { useSlidingIndicator } from '@/hooks/useSlidingIndicator'
 import {
   Tooltip,
   TooltipContent,
@@ -61,12 +63,17 @@ type ProjectMiniRailProps = {
 export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
   const pathname = useLocation({ select: (location) => location.pathname })
   const { data: activeProject } = useProjectQuery(projectId)
+  const navRef = useRef<HTMLElement>(null)
 
   const basePath = `/projects/${projectId}`
   const section = pathname.startsWith(`${basePath}/`)
     ? (pathname.split('/')[3] ?? '')
     : ''
   const activeKey = section === '' ? 'overview' : section
+  const indicator = useSlidingIndicator({
+    containerRef: navRef,
+    activeKey,
+  })
 
   const primaryItems = railItems.slice(0, 4)
   const settingsItem = railItems[4]
@@ -83,9 +90,10 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
         title={item.accessibleLabel}
         aria-label={item.accessibleLabel}
         aria-current={active ? 'page' : undefined}
+        data-nav-key={item.key}
         data-testid={`nc-mini-sidebar-${item.key}`}
         className={cn(
-          'flex h-14 w-[58px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-lg border font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+          'flex h-14 w-[58px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-lg border font-semibold transition-colors duration-[var(--motion-fast)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
           active
             ? 'border-primary/20 bg-[var(--surface-active)] text-accent-foreground'
             : 'border-transparent text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground'
@@ -107,7 +115,7 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
     <aside
       data-testid='nc-mini-sidebar-v2'
       data-panel='mini-rail'
-      className='flex h-full w-[75px] shrink-0 flex-col items-center border-r border-border bg-[var(--surface-subtle)] select-none'
+      className='flex h-full w-[75px] shrink-0 flex-col items-center border-r border-border bg-[var(--surface-rail)] select-none'
     >
       <div className='flex h-12 w-full shrink-0 items-center justify-center border-b border-border md:h-14'>
         <Tooltip>
@@ -135,9 +143,25 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
       </div>
 
       <nav
+        ref={navRef}
         aria-label='家族项目导航'
-        className='no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto px-2 py-2.5'
+        data-testid='nc-mini-rail-nav'
+        className='no-scrollbar relative flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto px-2 py-2.5'
       >
+        <span
+          aria-hidden='true'
+          data-testid='nc-mini-rail-indicator'
+          data-animated={indicator.animated}
+          className='pointer-events-none absolute top-0 left-0 z-10 w-[2.5px] rounded-r-sm'
+          style={{
+            height: `${indicator.height}px`,
+            transform: `translateY(${indicator.y}px)`,
+            backgroundColor: 'var(--sidebar-indicator)',
+            transitionProperty: indicator.animated ? 'transform, height' : 'none',
+            transitionDuration: indicator.animated ? 'var(--motion-enter)' : '0s',
+            transitionTimingFunction: 'var(--ease-motion-out)',
+          }}
+        />
         <div className='flex w-full flex-col items-center gap-2'>
           {primaryItems.map(renderNavItem)}
         </div>

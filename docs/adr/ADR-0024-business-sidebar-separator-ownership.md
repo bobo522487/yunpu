@@ -2,6 +2,8 @@
 status: accepted
 ---
 
+> **状态说明（2026-11-29）：** Decision 中「业务侧栏宽度不记住是因为它从未被写入偏好，不是产品规则」仅描述当时现状，不代表产品禁止持久化。现已确认「刷新后记住业务侧栏宽度」为产品规则，持久化机制见 [ADR-0028](ADR-0028-business-sidebar-width-preferences.md)；本 ADR 其余决策不受影响。
+
 # ADR-0024: 业务侧栏分隔线由拖拽手柄独占绘制
 
 2026-11-28，为解决**业务侧栏**与**内容区**之间那条分隔线在真实设备上被渲染成「三条竖线」的缺陷，并与 [ADR-0017](ADR-0017-project-rail-icon-text-navigation.md) 确立的可拖拽业务侧栏宽度、[ADR-0022](ADR-0022-project-rail-redesign-and-family-icon.md) 确立的「不保留冗余装饰竖线」取向保持一致，作出如下架构与样式决策。

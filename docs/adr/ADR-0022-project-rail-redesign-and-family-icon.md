@@ -1,6 +1,7 @@
 ---
 status: accepted
 amends: ADR-0021-project-rail-overview-reentry
+amended_by: ADR-0026-icon-rail-bookmark-indicator
 ---
 
 # ADR-0022: 图标导航条扁平化激活态、两字入口简写与可配置家族图标

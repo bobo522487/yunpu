@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useState } from 'react'
 import { getCookie, removeCookie, setCookie } from '@/lib/cookies'
 import { useResizable } from '@/hooks/useResizable'
+import { usePreferencesStore } from '@/store/usePreferencesStore'
 
 export type Collapsible = 'offcanvas' | 'icon' | 'none'
 type Variant = 'inset' | 'sidebar' | 'floating'
@@ -111,6 +112,7 @@ export function LayoutProvider({ children }: LayoutProviderProps) {
     setCollapsible(DEFAULT_COLLAPSIBLE)
     setVariant(DEFAULT_VARIANT)
     resetSidebarWidth()
+    usePreferencesStore.getState().resetBusinessSidebarWidth()
   }
 
   const contextValue: LayoutContextType = {

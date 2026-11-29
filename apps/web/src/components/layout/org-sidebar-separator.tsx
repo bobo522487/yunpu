@@ -1,13 +1,13 @@
 import { useCallback, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
-import { useLayout } from '@/context/layout-provider'
 import { cn } from '@/lib/utils'
+import { useLayout } from '@/context/layout-provider'
+import { useSidebar } from '@/components/ui/sidebar'
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { useSidebar } from '@/components/ui/sidebar'
 
 export const ORG_SIDEBAR_ID = 'org-sidebar'
 
@@ -19,6 +19,7 @@ export function OrgSidebarSeparator() {
     maxSidebarWidth,
     isSidebarResizing,
     startSidebarResizing,
+    resetSidebarWidth,
   } = useLayout()
 
   const handleKeyDown = useCallback(
@@ -49,7 +50,8 @@ export function OrgSidebarSeparator() {
       data-testid='nc-org-sidebar-separator'
       onMouseDown={startSidebarResizing}
       onKeyDown={handleKeyDown}
-      className='group relative z-20 w-2 shrink-0 cursor-col-resize bg-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none'
+      onDoubleClick={resetSidebarWidth}
+      className='group relative z-20 w-2 shrink-0 cursor-col-resize bg-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset'
     >
       <span
         aria-hidden='true'
@@ -58,6 +60,15 @@ export function OrgSidebarSeparator() {
           isSidebarResizing && 'bg-primary'
         )}
       />
+      {isSidebarResizing && (
+        <div
+          aria-hidden='true'
+          data-testid='nc-org-sidebar-width-badge'
+          className='pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 rounded bg-foreground px-1.5 py-0.5 font-mono text-[10px] leading-none text-background tabular-nums'
+        >
+          {sidebarWidth}px
+        </div>
+      )}
     </div>
   )
 }

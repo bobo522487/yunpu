@@ -5,11 +5,17 @@ import {
   useEffect,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react'
 import { Outlet, useLocation } from '@tanstack/react-router'
 import { usePreferencesStore } from '@/store/usePreferencesStore'
+import {
+  BUSINESS_SIDEBAR_DEFAULT_WIDTH,
+  BUSINESS_SIDEBAR_MAX_WIDTH,
+  BUSINESS_SIDEBAR_MIN_WIDTH,
+} from '@/store/usePreferencesStore'
 import { BarChart3, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useResizable } from '@/hooks/useResizable'
@@ -35,9 +41,6 @@ const LineageStatsModal = lazy(() =>
 )
 
 const BUSINESS_SIDEBAR_ID = 'project-business-sidebar'
-const BUSINESS_SIDEBAR_INITIAL_WIDTH = 252
-const BUSINESS_SIDEBAR_MIN_WIDTH = 220
-const BUSINESS_SIDEBAR_MAX_WIDTH = 380
 
 type ProjectShellLayoutProps = {
   children?: ReactNode
@@ -73,15 +76,24 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
     () => true
   )
   const isCollapsed = usePreferencesStore((s) => s.isProjectSidebarCollapsed)
-  const toggleProjectSidebar = usePreferencesStore((s) => s.toggleProjectSidebar)
+  const toggleProjectSidebar = usePreferencesStore(
+    (s) => s.toggleProjectSidebar
+  )
+  const businessSidebarWidth = usePreferencesStore(
+    (s) => s.businessSidebarWidth
+  )
+  const setBusinessSidebarWidth = usePreferencesStore(
+    (s) => s.setBusinessSidebarWidth
+  )
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [statsOpen, setStatsOpen] = useState(false)
   const { width, setWidth, isResizing, startResizing } = useResizable({
-    initialWidth: BUSINESS_SIDEBAR_INITIAL_WIDTH,
+    initialWidth: businessSidebarWidth,
     minWidth: BUSINESS_SIDEBAR_MIN_WIDTH,
     maxWidth: BUSINESS_SIDEBAR_MAX_WIDTH,
     edge: 'left',
     leftOffset: 75,
+    onWidthChange: setBusinessSidebarWidth,
   })
 
   const isSidebarOpen = isDesktop ? !isCollapsed : drawerOpen
@@ -191,12 +203,35 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
     >
       <ProjectMiniRail projectId={projectId} />
 
-      {hasBusinessSidebar && isDesktop && !isCollapsed && (
-        <>
+      {hasBusinessSidebar && isDesktop && (
+        <div
+          data-testid='nc-project-sidebar-collapsed-wrapper'
+          data-collapsed={isCollapsed}
+          aria-hidden={isCollapsed ? true : undefined}
+          inert={isCollapsed}
+          className={cn(
+            'relative flex h-full shrink-0 overflow-hidden',
+            isCollapsed && 'pointer-events-none'
+          )}
+          style={
+            {
+              width: isCollapsed ? '0px' : 'var(--biz-sidebar-w)',
+              opacity: isCollapsed ? 0 : 1,
+              transitionProperty: isResizing ? 'none' : 'width, opacity',
+              transitionDuration: isResizing
+                ? '0s'
+                : isCollapsed
+                  ? 'var(--motion-exit)'
+                  : 'var(--motion-enter)',
+              transitionTimingFunction: 'var(--ease-motion-out)',
+              '--biz-sidebar-w': `${width}px`,
+            } as CSSProperties
+          }
+        >
           <ProjectSidebar
             id={BUSINESS_SIDEBAR_ID}
             projectId={projectId}
-            width={width}
+            width='var(--biz-sidebar-w)'
           />
           <div
             role='separator'
@@ -210,7 +245,10 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
             data-testid='nc-business-sidebar-separator'
             onMouseDown={startResizing}
             onKeyDown={handleSeparatorKeyDown}
-            className='group relative w-2 shrink-0 cursor-col-resize bg-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none'
+            onDoubleClick={() =>
+              setBusinessSidebarWidth(BUSINESS_SIDEBAR_DEFAULT_WIDTH)
+            }
+            className='group relative w-2 shrink-0 cursor-col-resize bg-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset'
           >
             <span
               aria-hidden='true'
@@ -219,8 +257,17 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
                 isResizing && 'bg-primary'
               )}
             />
+            {isResizing && (
+              <div
+                aria-hidden='true'
+                data-testid='nc-business-sidebar-width-badge'
+                className='pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 rounded bg-foreground px-1.5 py-0.5 font-mono text-[10px] leading-none text-background tabular-nums'
+              >
+                {width}px
+              </div>
+            )}
           </div>
-        </>
+        </div>
       )}
 
       <div className='flex min-w-0 flex-1 flex-col overflow-hidden'>

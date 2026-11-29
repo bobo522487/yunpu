@@ -28,4 +28,5 @@ Thumbs.db
 playwright-report/
 test-results/
 .vitest-attachments/
+.vitest/
 .playwright-cli/

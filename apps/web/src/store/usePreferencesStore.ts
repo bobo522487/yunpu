@@ -7,6 +7,19 @@ import {
 } from '../features/lineage/types';
 import { createAppStorage } from './storageAdapter';
 
+export const BUSINESS_SIDEBAR_DEFAULT_WIDTH = 252;
+export const BUSINESS_SIDEBAR_MIN_WIDTH = 220;
+export const BUSINESS_SIDEBAR_MAX_WIDTH = 380;
+
+function normalizeBusinessSidebarWidth(value: unknown): number {
+  const parsed = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(parsed)) return BUSINESS_SIDEBAR_DEFAULT_WIDTH;
+  return Math.min(
+    BUSINESS_SIDEBAR_MAX_WIDTH,
+    Math.max(BUSINESS_SIDEBAR_MIN_WIDTH, Math.round(parsed))
+  );
+}
+
 export const DEFAULT_BIOGRAPHY_PREVIEW_PREFS: BiographyPreviewPreferences = {
   showBirth: true,
   showBirthDetail: true,
@@ -33,6 +46,7 @@ interface PreferencesState {
   isDarkMode: boolean;
   theme: AppTheme;
   isProjectSidebarCollapsed: boolean;
+  businessSidebarWidth: number;
   lineageDrawerMode: DrawerLayoutMode;
   biographyPreviewPrefs: BiographyPreviewPreferences;
   profileBio: string;
@@ -41,6 +55,8 @@ interface PreferencesState {
   setAppTheme: (theme: AppTheme) => void;
   setProjectSidebarCollapsed: (collapsed: boolean) => void;
   toggleProjectSidebar: () => void;
+  setBusinessSidebarWidth: (width: number) => void;
+  resetBusinessSidebarWidth: () => void;
   setLineageDrawerMode: (mode: DrawerLayoutMode) => void;
   updateBiographyPreviewPrefs: (
     updates: Partial<BiographyPreviewPreferences>
@@ -55,6 +71,7 @@ export const usePreferencesStore = create<PreferencesState>()(
       isDarkMode: false,
       theme: 'default',
       isProjectSidebarCollapsed: false,
+      businessSidebarWidth: BUSINESS_SIDEBAR_DEFAULT_WIDTH,
       lineageDrawerMode: 'narrow',
       biographyPreviewPrefs: DEFAULT_BIOGRAPHY_PREVIEW_PREFS,
       profileBio: '',
@@ -77,6 +94,10 @@ export const usePreferencesStore = create<PreferencesState>()(
         set((state) => ({
           isProjectSidebarCollapsed: !state.isProjectSidebarCollapsed,
         })),
+      setBusinessSidebarWidth: (width) =>
+        set({ businessSidebarWidth: normalizeBusinessSidebarWidth(width) }),
+      resetBusinessSidebarWidth: () =>
+        set({ businessSidebarWidth: BUSINESS_SIDEBAR_DEFAULT_WIDTH }),
       setLineageDrawerMode: (lineageDrawerMode) => set({ lineageDrawerMode }),
       updateBiographyPreviewPrefs: (updates) =>
         set((state) => ({
@@ -89,7 +110,7 @@ export const usePreferencesStore = create<PreferencesState>()(
     }),
     {
       name: 'yunpu:preferences',
-      version: 6,
+      version: 7,
       storage: createAppStorage(),
       migrate: (persistedState: unknown, version: number) => {
         const state = (persistedState ?? {}) as Record<string, unknown>;
@@ -104,12 +125,20 @@ export const usePreferencesStore = create<PreferencesState>()(
               typeof state.profileBio === 'string'
                 ? state.profileBio
                 : legacyUser?.bio || '',
+            businessSidebarWidth: normalizeBusinessSidebarWidth(
+              state.businessSidebarWidth
+            ),
           } as unknown as PreferencesState;
         }
         if (version < 6 && state.theme === 'archival') {
           state.theme = 'default';
         }
-        return state as unknown as PreferencesState;
+        return {
+          ...state,
+          businessSidebarWidth: normalizeBusinessSidebarWidth(
+            state.businessSidebarWidth
+          ),
+        } as unknown as PreferencesState;
       },
     }
   )

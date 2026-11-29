@@ -16,12 +16,15 @@ import {
   MeasuringStrategy,
   type DropAnimation,
   type Modifier,
+  type Announcements,
+  type ScreenReaderInstructions,
   defaultDropAnimationSideEffects,
   type UniqueIdentifier
 } from '@dnd-kit/core';
 import {
   SortableContext,
   arrayMove,
+  sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 
@@ -40,6 +43,8 @@ import { TreeItem } from './components/TreeItem';
 const indentationWidth = 20;
 
 const dropAnimationConfig: DropAnimation = {
+  duration: 200,
+  easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
   sideEffects: defaultDropAnimationSideEffects({
     styles: {
       active: {
@@ -48,6 +53,47 @@ const dropAnimationConfig: DropAnimation = {
     },
   }),
 };
+
+const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
+
+function usePrefersReducedMotion() {
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(reducedMotionQuery).matches
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+
+    const mediaQuery = window.matchMedia(reducedMotionQuery);
+    const update = () => setPrefersReducedMotion(mediaQuery.matches);
+    update();
+    mediaQuery.addEventListener?.('change', update);
+    return () => mediaQuery.removeEventListener?.('change', update);
+  }, []);
+
+  return prefersReducedMotion;
+}
+
+function getTitleFromDragData(data: unknown) {
+  const title = (data as { title?: unknown } | null)?.title;
+  return typeof title === 'string' && title ? title : null;
+}
+
+function getNodeTitle(
+  data: unknown,
+  id: UniqueIdentifier,
+  flattenedItems: FlattenedItem[]
+) {
+  return (
+    getTitleFromDragData(data) ??
+    flattenedItems.find((item) => item.id === id)?.data?.name ??
+    String(id)
+  );
+}
 
 interface TreeProps {
   items: TreeItemType[];
@@ -95,6 +141,7 @@ export function Tree({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
   const [offsetLeft, setOffsetLeft] = useState(0);
+  const prefersReducedMotion = usePrefersReducedMotion();
 
   const flattenedItems = useMemo(() => {
     return flattenTree(initialItems);
@@ -122,18 +169,7 @@ export function Tree({
       },
     }),
     useSensor(KeyboardSensor, {
-      coordinateGetter: (
-        _event,
-        {
-          context: {
-            active: _active,
-            droppableContainers: _droppableContainers,
-            collisionRect: _collisionRect,
-          },
-        },
-      ) => {
-        return { x: 0, y: 0 };
-      },
+      coordinateGetter: sortableKeyboardCoordinates,
     })
   );
 
@@ -232,6 +268,68 @@ export function Tree({
     [flattenedItems]
   );
 
+  const announcements = useMemo<Announcements>(
+    () => ({
+      onDragStart({ active }) {
+        const title = getNodeTitle(
+          active.data.current,
+          active.id,
+          flattenedItems
+        );
+        return `已拿起「${title}」，使用方向键移动，空格键放下，Esc 键取消。`;
+      },
+      onDragOver({ active, over }) {
+        const title = getNodeTitle(
+          active.data.current,
+          active.id,
+          flattenedItems
+        );
+        if (!over) {
+          return `「${title}」已移出可放置区域。`;
+        }
+        const overTitle = getNodeTitle(
+          over.data.current,
+          over.id,
+          flattenedItems
+        );
+        return `「${title}」已移动到「${overTitle}」附近。`;
+      },
+      onDragEnd({ active, over }) {
+        const title = getNodeTitle(
+          active.data.current,
+          active.id,
+          flattenedItems
+        );
+        if (!over) {
+          return `「${title}」未移动，已放回原位。`;
+        }
+        const overTitle = getNodeTitle(
+          over.data.current,
+          over.id,
+          flattenedItems
+        );
+        return `已将「${title}」移动到「${overTitle}」位置。`;
+      },
+      onDragCancel({ active, over: _over }) {
+        const title = getNodeTitle(
+          active.data.current,
+          active.id,
+          flattenedItems
+        );
+        return `已取消移动「${title}」。`;
+      },
+    }),
+    [flattenedItems]
+  );
+
+  const screenReaderInstructions = useMemo<ScreenReaderInstructions>(
+    () => ({
+      draggable:
+        '按空格键拾取节点，使用上下方向键调整位置，再按空格键放下；按 Esc 键取消。',
+    }),
+    []
+  );
+
   const adjustTranslate: Modifier = ({ transform }) => {
     return {
       ...transform,
@@ -242,6 +340,7 @@ export function Tree({
   return (
     <DndContext
       sensors={sensors}
+      accessibility={{ announcements, screenReaderInstructions }}
       collisionDetection={closestCenter}
       measuring={{
         droppable: {
@@ -255,7 +354,7 @@ export function Tree({
       onDragCancel={handleDragCancel}
     >
       <SortableContext items={sortedIds} strategy={verticalListSortingStrategy}>
-        <ul className="p-0 m-0">
+        <ul className="p-0 m-0" role="tree" aria-label="可排序节点树">
           {flattenedItems.map((item) => {
             // Only show add button if allowed to have children, or if no constraint is provided
             const showAdd = onAdd && (!canHaveChildren || canHaveChildren(item));
@@ -267,6 +366,7 @@ export function Tree({
                 id={item.id as string}
                 item={item}
                 depth={item.id === activeId && projected ? projected.depth : item.depth}
+                level={item.depth + 1}
                 indentationWidth={indentationWidth}
                 indicator={indicator}
                 collapsed={Boolean(item.collapsed && item.children.length)}
@@ -288,25 +388,28 @@ export function Tree({
         </ul>
       </SortableContext>
 
-      {createPortal(
-        <DragOverlay
-          dropAnimation={dropAnimationConfig}
-          modifiers={indicator ? [adjustTranslate] : undefined}
-        >
-          {activeId && activeItem ? (
-            <TreeItem
-              item={activeItem}
-              depth={activeItem.depth}
-              clone
-              childCount={getChildCount(initialItems, activeId)}
-              indentationWidth={indentationWidth}
-              renderIcon={renderIcon}
-              hideCollapseButton={hideCollapseButton}
-            />
-          ) : null}
-        </DragOverlay>,
-        document.body
-      )}
+      {!prefersReducedMotion &&
+        createPortal(
+          <DragOverlay
+            className="tree-drag-overlay motion-reduce:hidden"
+            dropAnimation={dropAnimationConfig}
+            modifiers={indicator ? [adjustTranslate] : undefined}
+          >
+            {activeId && activeItem ? (
+              <TreeItem
+                item={activeItem}
+                depth={activeItem.depth}
+                level={activeItem.depth + 1}
+                clone
+                childCount={getChildCount(initialItems, activeId)}
+                indentationWidth={indentationWidth}
+                renderIcon={renderIcon}
+                hideCollapseButton={hideCollapseButton}
+              />
+            ) : null}
+          </DragOverlay>,
+          document.body
+        )}
     </DndContext>
   );
 }

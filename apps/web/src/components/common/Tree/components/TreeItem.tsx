@@ -10,6 +10,7 @@ export interface TreeItemProps extends Omit<React.HTMLAttributes<HTMLLIElement>,
   clone?: boolean;
   collapsed?: boolean;
   depth: number;
+  level?: number;
   disableInteraction?: boolean;
   disableSelection?: boolean;
   ghost?: boolean;
@@ -37,6 +38,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
       childCount,
       clone,
       depth,
+      level: levelProp,
       disableSelection,
       disableInteraction,
       ghost,
@@ -133,10 +135,25 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
     };
 
     // --- Ghost / Indicator State ---
+    const isClone = clone;
+    const isSelected = activeId === item.id;
+    const level = levelProp ?? depth + 1;
+    const hasChildren = Boolean(childCount || item.children?.length);
+    const treeA11y = isClone
+      ? { 'aria-hidden': true }
+      : {
+          role: 'treeitem' as const,
+          'data-tree-item-id': item.id,
+          'aria-level': level,
+          'aria-expanded': hasChildren ? !Boolean(collapsed) : undefined,
+          'aria-selected': isSelected,
+        };
+
     if (ghost) {
       return (
         <li
           ref={ref}
+          {...treeA11y}
           className="list-none fade-in relative"
           style={{
             ...style,
@@ -153,12 +170,10 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
       );
     }
 
-    const isClone = clone;
-    const isSelected = activeId === item.id;
-
     return (
       <li
         ref={ref}
+        {...treeA11y}
         className={cn(
             "list-none my-0.5",
             disableSelection && "select-none",
@@ -172,7 +187,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
       >
         <div 
             className={cn(
-                "group relative flex items-center h-8 px-2 rounded-md transition-colors border border-transparent",
+                "group relative flex items-center h-8 px-2 rounded-md transition-colors border border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background",
                 isSelected && !isClone ? "bg-[var(--surface-active)] text-accent-foreground border-primary/20 font-semibold" : "hover:bg-[var(--surface-hover)] text-foreground/85 font-medium hover:text-foreground",
                 isClone && "bg-card border-border shadow-xl opacity-90"
             )}

@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import {
   type QueryClient,
+  useMutation,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
@@ -102,6 +103,66 @@ export async function invalidateBooksList(
 ) {
   await queryClient.invalidateQueries({
     queryKey: booksKeys.list(projectId),
+  });
+}
+
+export interface BookListSnapshot {
+  queryKey: ReturnType<typeof booksKeys.list>;
+  books: BookRecord[] | undefined;
+}
+
+export function captureBookListSnapshot(
+  queryClient: QueryClient,
+  projectId: string,
+): BookListSnapshot {
+  return {
+    queryKey: booksKeys.list(projectId),
+    books: queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)),
+  };
+}
+
+export function restoreBookListSnapshot(
+  queryClient: QueryClient,
+  snapshot: BookListSnapshot,
+): void {
+  queryClient.setQueryData(snapshot.queryKey, snapshot.books);
+}
+
+/**
+ * Optimistically reorders the cached book list, restoring the pre-drag snapshot
+ * on failure. Invalidation on settle keeps the server order authoritative.
+ */
+export function useReorderBooksMutation(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (bookIds: string[]) => reorderBooksRequest(projectId, bookIds),
+    onMutate: async (bookIds) => {
+      await queryClient.cancelQueries({ queryKey: booksKeys.list(projectId) });
+      const snapshot = captureBookListSnapshot(queryClient, projectId);
+      const current = snapshot.books ?? [];
+      const positions = new Map(bookIds.map((id, index) => [id, index]));
+      const optimistic = [...current].sort(
+        (a, b) =>
+          (positions.get(a.id) ?? bookIds.length) -
+          (positions.get(b.id) ?? bookIds.length),
+      );
+      queryClient.setQueryData<BookRecord[]>(
+        booksKeys.list(projectId),
+        optimistic,
+      );
+      return { snapshot };
+    },
+    onSuccess: ({ books }) => {
+      queryClient.setQueryData<BookRecord[]>(booksKeys.list(projectId), books);
+    },
+    onError: (_error, _bookIds, context) => {
+      if (context?.snapshot) {
+        restoreBookListSnapshot(queryClient, context.snapshot);
+      }
+    },
+    onSettled: () => {
+      void invalidateBooksList(queryClient, projectId);
+    },
   });
 }
 
@@ -373,11 +434,17 @@ export function useBookActions(projectId: string) {
         booksKeys.list(projectId),
         nextList,
       );
-      const { books } = await reorderBooksRequest(
-        projectId,
-        nextList.map((b) => b.id),
-      );
-      queryClient.setQueryData<BookRecord[]>(booksKeys.list(projectId), books);
+      try {
+        const { books } = await reorderBooksRequest(
+          projectId,
+          nextList.map((b) => b.id),
+        );
+        queryClient.setQueryData<BookRecord[]>(booksKeys.list(projectId), books);
+      } catch (error) {
+        queryClient.setQueryData<BookRecord[]>(booksKeys.list(projectId), list);
+        await invalidateBooksList(queryClient, projectId);
+        throw error;
+      }
     },
     [projectId, queryClient],
   );

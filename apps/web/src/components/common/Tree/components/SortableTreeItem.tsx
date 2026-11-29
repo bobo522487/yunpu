@@ -31,6 +31,9 @@ export const SortableTreeItem = ({
   } = useSortable({
     id,
     animateLayoutChanges,
+    data: {
+      title: props.item.data?.name || String(props.item.id),
+    },
   });
 
   const style: CSSProperties = {

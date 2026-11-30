@@ -8,7 +8,7 @@ import {
   resolveAttachedSpouseAnchorId,
   type LineageGraphIndex,
 } from '../../domain/lineageGraphIndex';
-import { getSpouseSortScore } from '../../utils/personHelpers';
+import { getSpouseSortScore } from '../../domain/lineageReadModel';
 import {
   type GenealogyFlowEdge,
   type GenealogyFlowNode,

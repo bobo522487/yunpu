@@ -1,13 +1,17 @@
 import {
-  getChildren,
   getParents,
-  getPrimaryParentId,
-  getSpouses,
   resolveAttachedSpouseAnchorId,
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
+import {
+  createLineageReadModel,
+  getSpouseSortScore,
+  sortChildrenChronologically,
+  toChineseNumber,
+  toChineseOrderPrefix,
+  type LineageReadModel,
+} from '../domain/lineageReadModel';
 import type { PersonRecord, RelationKind } from '../types';
-import { getSpouseSortScore, sortChildrenChronologically } from './personSort';
 
 export {
   getBirthComparableRange,
@@ -18,7 +22,8 @@ export {
 export {
   getSpouseSortScore,
   sortChildrenChronologically,
-} from './personSort';
+  toChineseOrderPrefix,
+};
 export {
   ALIAS_TYPE_OPTIONS,
   formatAliasItemDisplayName,
@@ -79,154 +84,68 @@ export const SPOUSE_RANK_ORDER: Record<string, number> = {
   六配: 6,
 };
 
-function buildPersonLookup(
-  allPersons: readonly PersonRecord[]
-): Map<string, PersonRecord> {
-  return new Map(allPersons.map((person) => [person.id, person]));
+const readModelCache = new WeakMap<
+  PersonRecord[],
+  WeakMap<LineageGraphIndex, LineageReadModel>
+>();
+
+function getCachedReadModel(
+  allPersons: PersonRecord[],
+  graphIndex: LineageGraphIndex
+): LineageReadModel {
+  let byIndex = readModelCache.get(allPersons);
+  if (!byIndex) {
+    byIndex = new WeakMap();
+    readModelCache.set(allPersons, byIndex);
+  }
+  let model = byIndex.get(graphIndex);
+  if (!model) {
+    model = createLineageReadModel(allPersons, graphIndex);
+    byIndex.set(graphIndex, model);
+  }
+  return model;
 }
 
-/** A spouse node has no parent edge in the graph but is linked by a spouse/partner edge. */
+/** A spouse node is an attached (married-in) spouse resolved via canonical graph topology. */
 export function isAttachedSpouseNode(
   graphIndex: LineageGraphIndex,
   personId: string
 ): boolean {
-  return (
-    getParents(graphIndex, personId).length === 0 &&
-    getSpouses(graphIndex, personId).length > 0
-  );
+  return Boolean(resolveAttachedSpouseAnchorId(graphIndex, personId));
 }
 
-/**
- * Find the lineage anchor of an attached spouse. Prefer the canonical resolver,
- * then a spouse with parent edges, then any spouse edge as a deterministic fallback.
- */
-function resolveSpouseAnchorId(
-  graphIndex: LineageGraphIndex,
-  personId: string
-): string | null {
-  const spouses = getSpouses(graphIndex, personId);
-  if (spouses.length === 0) return null;
-  return (
-    resolveAttachedSpouseAnchorId(graphIndex, personId) ??
-    spouses.find((edge) => getParents(graphIndex, edge.spouseId).length > 0)
-      ?.spouseId ??
-    spouses[0]?.spouseId ??
-    null
-  );
-}
-
-/**
- * Derive children from the canonical graph index, sorted chronologically by
- * birth date when available (with siblingOrder / biographyOrder fallback).
- */
 export function getDerivedChildren(
   allPersons: PersonRecord[],
   parentId: string,
   graphIndex: LineageGraphIndex
 ): PersonRecord[] {
-  const personById = buildPersonLookup(allPersons);
-  const seen = new Set<string>();
-  const children: PersonRecord[] = [];
-  for (const edge of getChildren(graphIndex, parentId)) {
-    if (seen.has(edge.childId)) continue;
-    seen.add(edge.childId);
-    const child = personById.get(edge.childId);
-    if (child) children.push(child);
-  }
-  return sortChildrenChronologically(children);
+  return getCachedReadModel(allPersons, graphIndex).getChildren(parentId);
 }
 
-/**
- * Derive ordered spouse nodes for a partner, sorted by siblingOrder / biographyOrder.
- */
 export function getDerivedSpouses(
   allPersons: PersonRecord[],
   partnerId: string,
   graphIndex: LineageGraphIndex
 ): PersonRecord[] {
-  const personById = buildPersonLookup(allPersons);
-  const seen = new Set<string>();
-  const spouses: Array<{ person: PersonRecord; sortOrder: number }> = [];
-  for (const edge of getSpouses(graphIndex, partnerId)) {
-    if (seen.has(edge.spouseId)) continue;
-    seen.add(edge.spouseId);
-    const person = personById.get(edge.spouseId);
-    if (!person) continue;
-    spouses.push({ person, sortOrder: edge.sortOrder ?? 100 });
-  }
-  return spouses
-    .sort(
-      (a, b) =>
-        getSpouseSortScore(a.person) - getSpouseSortScore(b.person) ||
-        a.sortOrder - b.sortOrder ||
-        a.person.id.localeCompare(b.person.id)
-    )
-    .map((item) => item.person);
+  return getCachedReadModel(allPersons, graphIndex).getSpouses(partnerId);
 }
 
-/**
- * Compute 1-based sequence order for a spouse node among all spouses of the same partner.
- */
 export function computeSpouseOrderIndex(
   person: PersonRecord,
   allPersons: PersonRecord[],
   graphIndex: LineageGraphIndex
 ): number {
-  if (!isAttachedSpouseNode(graphIndex, person.id)) {
-    return person.siblingOrder || 1;
-  }
-  const anchorId = resolveSpouseAnchorId(graphIndex, person.id);
-  if (!anchorId) return person.siblingOrder || 1;
-  const spouses = getDerivedSpouses(allPersons, anchorId, graphIndex);
-  const idx = spouses.findIndex((spouse) => spouse.id === person.id);
-  return idx >= 0 ? idx + 1 : person.siblingOrder || 1;
+  return getCachedReadModel(allPersons, graphIndex).getSpouseOrderIndex(
+    person.id
+  );
 }
 
-/**
- * Collect self + all descendants via O(subtree) BFS on the canonical graph
- * to prevent circular parent assignments.
- */
 export function getDescendantExclusionSet(
   allPersons: PersonRecord[],
   personId: string,
   graphIndex: LineageGraphIndex
 ): Set<string> {
-  void allPersons;
-  const excluded = new Set<string>([personId]);
-  const queue: string[] = [personId];
-
-  while (queue.length > 0) {
-    const currentId = queue.shift()!;
-    for (const edge of getChildren(graphIndex, currentId)) {
-      if (!excluded.has(edge.childId)) {
-        excluded.add(edge.childId);
-        queue.push(edge.childId);
-      }
-    }
-  }
-
-  return excluded;
-}
-
-const CHINESE_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
-
-function toChineseNumber(num: number): string {
-  if (num <= 0) return String(num);
-  if (num < 10) return CHINESE_DIGITS[num];
-  if (num === 10) return '十';
-  if (num < 20) return `十${CHINESE_DIGITS[num % 10]}`;
-  if (num < 100) {
-    const tens = Math.floor(num / 10);
-    const ones = num % 10;
-    return `${CHINESE_DIGITS[tens]}十${ones > 0 ? CHINESE_DIGITS[ones] : ''}`;
-  }
-  return String(num);
-}
-
-export function toChineseOrderPrefix(orderNum: number): string {
-  if (orderNum === 1) return '长';
-  if (orderNum === 2) return '次';
-  return toChineseNumber(orderNum);
+  return getCachedReadModel(allPersons, graphIndex).getDescendantExclusionSet(personId);
 }
 
 export function formatSpouseSequenceLabel(orderNum: number): string {
@@ -265,48 +184,12 @@ export function getExtraRelationBadge(
   return rel;
 }
 
-/**
- * Compute automatic rank label from topology & birth dates:
- * - Spouses: omitted (returns '')
- * - Root: 始祖 / 首节点
- * - Children (sorted by birth date with siblingOrder fallback, split by gender):
- *   - 1 male -> 之男; 2+ males -> 长子 / 次子 / 三子...
- *   - 1 female -> 之女; 2+ females -> 长女 / 次女 / 三女...
- */
 export function computeAutoRankLabel(
   person: PersonRecord,
   allPersons: PersonRecord[],
   graphIndex: LineageGraphIndex
 ): string {
-  if (isAttachedSpouseNode(graphIndex, person.id)) {
-    return '';
-  }
-  const primaryParentId = getPrimaryParentId(graphIndex, person.id);
-  if (!primaryParentId) {
-    return person.generation === 1 ? '始祖' : '首节点';
-  }
-  if (person.gender === 'unknown') {
-    return '';
-  }
-  const allChildren = getDerivedChildren(allPersons, primaryParentId, graphIndex);
-  const isFemale = person.gender === 'female';
-  const sameGenderGroup = allChildren.filter((child) => child.gender === person.gender);
-
-  if (sameGenderGroup.length <= 1) {
-    return isFemale ? '之女' : '之男';
-  }
-
-  const idx = sameGenderGroup.findIndex((child) => child.id === person.id);
-  const orderNum = idx >= 0 ? idx + 1 : 1;
-  return `${toChineseOrderPrefix(orderNum)}${isFemale ? '女' : '子'}`;
-}
-
-export function computeRankDisplay(
-  person: PersonRecord,
-  allPersons: PersonRecord[],
-  graphIndex: LineageGraphIndex
-): string {
-  return computeAutoRankLabel(person, allPersons, graphIndex);
+  return getCachedReadModel(allPersons, graphIndex).getRankLabel(person.id);
 }
 
 export {

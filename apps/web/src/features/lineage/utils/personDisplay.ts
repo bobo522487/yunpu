@@ -1,7 +1,6 @@
 import { getPersonDateDisplay } from '../../date-input';
 import {
   getParents,
-  getSpouses,
   resolveAttachedSpouseAnchorId,
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
@@ -41,16 +40,7 @@ function resolveSpouseAnchorId(
   graphIndex: LineageGraphIndex,
   personId: string
 ): string | null {
-  const spouses = getSpouses(graphIndex, personId);
-  if (spouses.length === 0) return null;
-  return (
-    resolveAttachedSpouseAnchorId(graphIndex, personId) ??
-    spouses.find(
-      (edge) => getParents(graphIndex, edge.spouseId).length > 0
-    )?.spouseId ??
-    spouses[0]?.spouseId ??
-    null
-  );
+  return resolveAttachedSpouseAnchorId(graphIndex, personId);
 }
 
 function resolveParentRecords(

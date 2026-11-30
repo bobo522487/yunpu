@@ -11,16 +11,11 @@ import { contentJsonToOutputHtml } from '../articles/domain/htmlProjection';
 import {
   getChildren,
   getPrimaryParentId,
-  getSpouses,
   resolveAttachedSpouseAnchorId,
   type LineageGraphIndex,
 } from '../lineage/domain/lineageGraphIndex';
-import { buildPersonSummary } from '../lineage/domain/personSummary';
+import { createLineageReadModel } from '../lineage/domain/lineageReadModel';
 import type { PersonRecord } from '../lineage/types';
-import {
-  computeAutoRankLabel,
-  formatPersonAliases,
-} from '../lineage/utils/personHelpers';
 import type {
   BookEdition,
   BookLayoutConfig,
@@ -382,24 +377,20 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     const eyebrow = leaf.eyebrowTitle || '谱系';
     const totalTitle = leaf.totalTitle || book.bookName;
 
+    const readModel = createLineageReadModel(chartPersons, chartGraphIndex, projectSurname);
+
     // 1. 世系表 (allocate page numbers first or collect entries)
     const entries: CompiledLineageEntry[] = sliced.map((p) => {
       const parentId = resolveParentId(p);
       const father = parentId ? personById.get(parentId) : undefined;
       const kids = childrenMap.get(p.id) || [];
-      const spouses = getSpouses(chartGraphIndex, p.id)
-        .map((sp) => personById.get(sp.spouseId))
-        .filter((s): s is PersonRecord => Boolean(s));
-      const rank = computeAutoRankLabel(p, chartPersons, chartGraphIndex);
-      const aliasesText = formatPersonAliases(p) || undefined;
-      const summary = buildPersonSummary(
-        p,
-        chartPersons,
-        kids,
-        spouses,
-        rank,
-        chartGraphIndex
-      );
+      const spouses = readModel.getSpouses(p.id);
+      const rank = readModel.getRankLabel(p.id);
+      const aliasesText = readModel.getAliasesText(p.id) || undefined;
+      const summary = readModel.getSummary(p.id, {
+        rankOverride: rank,
+        childrenNamesOverride: kids,
+      });
       totalWords += p.name.length + summary.length;
       return {
         id: p.id,
@@ -493,7 +484,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           name: p.name,
           generation: p.generation,
           fatherId: resolveParentId(p),
-          rank: computeAutoRankLabel(p, chartPersons, chartGraphIndex) || undefined,
+          rank: readModel.getRankLabel(p.id) || undefined,
         })),
       });
     }

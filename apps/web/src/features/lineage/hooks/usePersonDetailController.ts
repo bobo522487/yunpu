@@ -8,25 +8,15 @@ import {
   buildLineageGraphIndex,
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
-import {
-  type CoupleLifecycleEventSummary,
-  derivePersonFamilyModel,
-} from '../domain/personFamilyModel';
+import { createLineageReadModel } from '../domain/lineageReadModel';
+import type { CoupleLifecycleEventSummary } from '../domain/personFamilyModel';
 import type { PersonAliasRecord, PersonRecord } from '../types';
-import {
-  getPersonAliasItems,
-  normalizeEventType,
-} from '../utils/personHelpers';
+import { normalizeEventType } from '../utils/personNormalization';
 import {
   applyUnifiedEventToPerson,
-  buildPersonTimelineEvents,
   type EventEditContext,
-  formatHeaderBirthLine,
   type PersonTimelineEvent,
   removeUnifiedEventFromPerson,
-  resolvePersonDisplayName,
-  resolvePersonRelationshipHeader,
-  resolveRomanizedDisplayName,
   type UnifiedEventSubmitPayload,
 } from '../utils/personTimeline';
 import type { AliasEditContext } from '../components/PersonAliasModal';
@@ -88,51 +78,30 @@ export function usePersonDetailController({
     }
   }, [personId]);
 
-  const displayName = useMemo(
-    () =>
-      person
-        ? resolvePersonDisplayName(person, clanSurname, effectiveGraphIndex)
-        : '',
-    [person, clanSurname, effectiveGraphIndex]
+  const readModel = useMemo(
+    () => createLineageReadModel(allPersons, effectiveGraphIndex, clanSurname),
+    [allPersons, effectiveGraphIndex, clanSurname],
   );
 
-  const romanizedDisplay = useMemo(
-    () => (person ? resolveRomanizedDisplayName(person) : ''),
-    [person]
+  const display = useMemo(
+    () => (personId ? readModel.getDisplay(personId) : null),
+    [readModel, personId],
   );
 
-  const relationshipSubtitle = useMemo(
-    () =>
-      person
-        ? resolvePersonRelationshipHeader(person, allPersons, effectiveGraphIndex)
-        : '',
-    [person, allPersons, effectiveGraphIndex]
-  );
-
-  const headerBirthLine = useMemo(
-    () => (person ? formatHeaderBirthLine(person) : ''),
-    [person]
-  );
+  const displayName = display?.displayName ?? '';
+  const romanizedDisplay = display?.romanizedDisplay ?? '';
+  const relationshipSubtitle = display?.relationshipSubtitle ?? '';
+  const headerBirthLine = display?.headerBirthLine ?? '';
+  const aliasItems = useMemo(() => display?.aliasItems ?? [], [display]);
 
   const familyModel = useMemo(
-    () =>
-      person
-        ? derivePersonFamilyModel(person, allPersons, clanSurname, effectiveGraphIndex)
-        : null,
-    [person, allPersons, clanSurname, effectiveGraphIndex]
+    () => (personId ? readModel.getFamilyUnits(personId) : null),
+    [readModel, personId],
   );
 
   const timelineEvents = useMemo(
-    () =>
-      person
-        ? buildPersonTimelineEvents(person, allPersons, clanSurname, effectiveGraphIndex)
-        : [],
-    [person, allPersons, clanSurname, effectiveGraphIndex]
-  );
-
-  const aliasItems = useMemo(
-    () => (person ? getPersonAliasItems(person) : []),
-    [person]
+    () => (personId ? readModel.getTimeline(personId) : []),
+    [readModel, personId],
   );
 
   const openVitalBirthEventModal = () => {

@@ -72,7 +72,7 @@ Yunpu 是一个谱牒协作产品：用户登录后成为某个组织中的成�
 - _Avoid_: Edge, Link（在领域语义中应明确为关系类型或 `PersonRelation`）
 
 ### PersonEvent
-隶属于某位 `Person` 的生平时间线事件（类型含 `birth`、`education`、`career`、`marriage`、`residence`、`death`、`other`），包含结构化历法日期、结构化地点、描述文本与顺序号（`seq >= 0`），随所属 `Person` 物理删除一并清理。
+隶属于某位 `Person` 的生平时间线事件（类型含 `birth`、`education`、`career`、`marriage`、`divorce`、`residence`、`death`、`other`），包含结构化历法日期、结构化地点、描述文本与顺序号（`seq >= 0`），随所属 `Person` 物理删除一并清理。
 - _Avoid_: Timeline log, History item（代码与契约统一使用 `PersonEvent`）
 
 ### LineageProjection
@@ -152,3 +152,7 @@ Yunpu 是一个谱牒协作产品：用户登录后成为某个组织中的成�
 
 ### 内容区
 **组织侧栏**或**业务侧栏**右侧承载当前页面主体内容的区域，顶部为全局页头，下方为可滚动的正文；_Avoid (UI)_: 主区域、右栏、内容面板
+
+### 人物详情抽屉（UI 对应人物详情面板）
+- **家庭单元**：在人物详情抽屉中，把一对夫妻（或单方父母与其子女）及所属子女、结婚/离婚事件收拢在一起的只读展示分组；同一人物在多配偶场景下可归属多个家庭单元；_Avoid (UI)_: 家庭卡片、夫妻卡片（仅指其中一块时）
+- **焦点人物**：人物详情抽屉当前正在查看的人物；在家庭成员区以高亮区分，查看其他成员即切换焦点；_Avoid (UI)_: 当前人物、选中人物

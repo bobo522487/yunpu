@@ -53,8 +53,6 @@ export async function saveArticleRemote(
     ...(doc.contentJson && typeof doc.contentJson.type === 'string'
       ? { contentJson: doc.contentJson as UpdateArticleInput['contentJson'] }
       : {}),
-    linkedPersonIds: doc.linkedPersonIds ?? [],
-    linkedChartIds: doc.linkedChartIds ?? [],
     citations: doc.citations ?? [],
     wordCount: Math.max(0, doc.wordCount ?? 0),
   };

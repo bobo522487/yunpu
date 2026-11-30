@@ -2032,7 +2032,11 @@
       "get": {
         "operationId": "get_api_v1_projects_projectId_articles",
         "summary": "列出项目谱文目录与正文",
-        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"personId","in":"query","required":false,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"lineageId","in":"query","required":false,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
         "responses": {
           "200": {
             "description": "列出项目谱文目录与正文",
@@ -3226,8 +3230,6 @@
           "status": {"type":"string","enum":["draft","review","approved"]},
           "privacy": {"type":"string","enum":["public","clan","editors"]},
           "contentJson": {"$ref":"#/components/schemas/ArticleContentJsonSchema"},
-          "linkedPersonIds": {"type":"array","items":{"type":"string","minLength":1,"maxLength":120}},
-          "linkedChartIds": {"type":"array","items":{"type":"string","minLength":1,"maxLength":120}},
           "citations": {"type":"array","items":{"$ref":"#/components/schemas/ArticleCitationSchema"}},
           "wordCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
@@ -3863,6 +3865,11 @@
         "required": ["enabled","inToc","tocTitle"],
         "additionalProperties": false
       },
+      "ListArticlesQuerySchema": {
+        "type": "object",
+        "properties": {"personId":{"$ref":"#/components/schemas/Uuid"},"lineageId":{"$ref":"#/components/schemas/Uuid"}},
+        "additionalProperties": false
+      },
       "ListFoldersQuerySchema": {
         "type": "object",
         "properties": {"kind":{"type":"string","enum":["lineage","article","book"]}},
@@ -4335,8 +4342,6 @@
           "status": {"type":"string","enum":["draft","review","approved"]},
           "privacy": {"type":"string","enum":["public","clan","editors"]},
           "contentJson": {"$ref":"#/components/schemas/ArticleContentJsonSchema"},
-          "linkedPersonIds": {"type":"array","items":{"type":"string","minLength":1,"maxLength":120}},
-          "linkedChartIds": {"type":"array","items":{"type":"string","minLength":1,"maxLength":120}},
           "citations": {"type":"array","items":{"$ref":"#/components/schemas/ArticleCitationSchema"}},
           "wordCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },

@@ -26,7 +26,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
-import { folder } from "./genealogy";
+import { folder, lineage, person } from "./genealogy";
 import { project } from "./tenant";
 
 const createdAt = timestamp("created_at", { withTimezone: true })
@@ -63,14 +63,6 @@ export const article = pgTable(
       .$type<ArticleContentJson>()
       .notNull()
       .default(sql`'{"type":"doc","content":[{"type":"paragraph"}]}'::jsonb`),
-    linkedPersonIds: jsonb("linked_person_ids")
-      .$type<string[]>()
-      .notNull()
-      .default(sql`'[]'::jsonb`),
-    linkedChartIds: jsonb("linked_chart_ids")
-      .$type<string[]>()
-      .notNull()
-      .default(sql`'[]'::jsonb`),
     citations: jsonb("citations")
       .$type<ArticleCitationInput[]>()
       .notNull()
@@ -116,14 +108,6 @@ export const article = pgTable(
     check(
       "ck_article_citations_array",
       sql`jsonb_typeof(${table.citations}) = 'array'`,
-    ),
-    check(
-      "ck_article_linked_persons_array",
-      sql`jsonb_typeof(${table.linkedPersonIds}) = 'array'`,
-    ),
-    check(
-      "ck_article_linked_charts_array",
-      sql`jsonb_typeof(${table.linkedChartIds}) = 'array'`,
     ),
     index("idx_article_org_project").on(table.organizationId, table.projectId),
     index("idx_article_project_folder").on(table.projectId, table.folderId),
@@ -336,6 +320,83 @@ export const bookEdition = pgTable(
       table.projectId,
       table.bookId,
       table.createdAt,
+    ),
+  ],
+);
+
+export const articlePersonRef = pgTable(
+  "article_person_ref",
+  {
+    projectId: uuid("project_id").notNull(),
+    articleId: uuid("article_id").notNull(),
+    personId: uuid("person_id").notNull(),
+    organizationId: uuid("organization_id").notNull(),
+    createdAt,
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.projectId, table.articleId, table.personId],
+      name: "pk_article_person_ref",
+    }),
+    foreignKey({
+      columns: [table.organizationId, table.projectId],
+      foreignColumns: [project.organizationId, project.id],
+      name: "fk_article_person_ref_project",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.projectId, table.articleId],
+      foreignColumns: [article.projectId, article.id],
+      name: "fk_article_person_ref_article",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.projectId, table.personId],
+      foreignColumns: [person.projectId, person.id],
+      name: "fk_article_person_ref_person",
+    }).onDelete("cascade"),
+    index("idx_article_person_ref_org_project").on(
+      table.organizationId,
+      table.projectId,
+    ),
+    index("idx_article_person_ref_person").on(table.projectId, table.personId),
+  ],
+);
+
+export const articleLineageRef = pgTable(
+  "article_lineage_ref",
+  {
+    projectId: uuid("project_id").notNull(),
+    articleId: uuid("article_id").notNull(),
+    lineageId: uuid("lineage_id").notNull(),
+    organizationId: uuid("organization_id").notNull(),
+    createdAt,
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.projectId, table.articleId, table.lineageId],
+      name: "pk_article_lineage_ref",
+    }),
+    foreignKey({
+      columns: [table.organizationId, table.projectId],
+      foreignColumns: [project.organizationId, project.id],
+      name: "fk_article_lineage_ref_project",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.projectId, table.articleId],
+      foreignColumns: [article.projectId, article.id],
+      name: "fk_article_lineage_ref_article",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.projectId, table.lineageId],
+      foreignColumns: [lineage.projectId, lineage.id],
+      name: "fk_article_lineage_ref_lineage",
+    }).onDelete("cascade"),
+    index("idx_article_lineage_ref_org_project").on(
+      table.organizationId,
+      table.projectId,
+    ),
+    index("idx_article_lineage_ref_lineage").on(
+      table.projectId,
+      table.lineageId,
     ),
   ],
 );

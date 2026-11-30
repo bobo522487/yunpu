@@ -12,6 +12,8 @@ describe("database foundation", () => {
 
     expect(tables).toEqual([
       "article",
+      "article_lineage_ref",
+      "article_person_ref",
       "article_revision",
       "audit_log",
       "book",
@@ -49,6 +51,8 @@ describe("database foundation", () => {
 
     expect(rows.map((row) => row.relname)).toEqual([
       "article",
+      "article_lineage_ref",
+      "article_person_ref",
       "article_revision",
       "audit_log",
       "book",

@@ -100,6 +100,7 @@ function makeGraph(): LineageGraphPayload {
             surname: null,
             romanizedSurname: null,
             romanizedName: null,
+            romanizedSuffix: null,
             label: '字',
             isPrimary: false,
             createdAt: ts,

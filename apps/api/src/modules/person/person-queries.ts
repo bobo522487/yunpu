@@ -1,4 +1,10 @@
-import { lineage, person, personName } from "@yunpu/db";
+import {
+  lineage,
+  person,
+  personEvent,
+  personName,
+  personRelation,
+} from "@yunpu/db";
 import type {
   PersonBirthInfoInput,
   PersonDeathInfoInput,
@@ -180,18 +186,17 @@ export async function insertPerson(
 ): Promise<PersonView> {
   const sex = values.sex ?? "unknown";
   const surname = values.surname ?? null;
-  const givenName = values.givenName ?? null;
-  const romanizedSurname = values.romanizedSurname ?? null;
-  const romanizedName = values.romanizedName ?? null;
-  const romanizedSuffix = values.romanizedSuffix ?? null;
   const birthYear = values.birthYear ?? null;
   const deathYear = values.deathYear ?? null;
   const isLiving = values.isLiving ?? true;
-  const birthInfo = values.birthInfo ?? null;
-  const deathInfo = values.deathInfo ?? null;
+  const birthInfoJson = values.birthInfo
+    ? JSON.stringify(values.birthInfo)
+    : null;
+  const deathInfoJson = values.deathInfo
+    ? JSON.stringify(values.deathInfo)
+    : null;
   const generationWord = values.generationWord ?? null;
   const relationTitle = values.relationTitle ?? null;
-  const siblingOrder = values.siblingOrder ?? null;
   const biography = values.biography ?? null;
   const notes = values.notes ?? null;
   const avatarKey = values.avatarKey ?? null;
@@ -199,10 +204,9 @@ export async function insertPerson(
   const executed = await db.execute<PersonView>(sql`
     WITH inserted_person AS (
       INSERT INTO person (
-        organization_id, project_id, lineage_id, sex, surname, given_name,
-        romanized_surname, romanized_name, romanized_suffix,
-        birth_year, death_year, is_living, birth_info, death_info,
-        generation_word, relation_title, sibling_order, biography, notes, avatar_key
+        organization_id, project_id, lineage_id, sex, surname,
+        birth_year, death_year, is_living,
+        generation_word, relation_title, biography, notes, avatar_key
       )
       VALUES (
         ${organizationId}::uuid,
@@ -210,33 +214,25 @@ export async function insertPerson(
         ${values.lineageId}::uuid,
         ${sex},
         ${surname},
-        ${givenName},
-        ${romanizedSurname},
-        ${romanizedName},
-        ${romanizedSuffix},
         ${birthYear},
         ${deathYear},
         ${isLiving},
-        ${birthInfo ? JSON.stringify(birthInfo) : null}::jsonb,
-        ${deathInfo ? JSON.stringify(deathInfo) : null}::jsonb,
         ${generationWord},
         ${relationTitle},
-        ${siblingOrder},
         ${biography},
         ${notes},
         ${avatarKey}
       )
       RETURNING
-        id, project_id, lineage_id, sex, surname, given_name,
-        romanized_surname, romanized_name, romanized_suffix,
-        birth_year, death_year, is_living, birth_info, death_info,
-        generation_word, relation_title, sibling_order, biography, notes, avatar_key,
+        id, project_id, lineage_id, sex, surname, display_name,
+        birth_year, death_year, is_living,
+        generation_word, relation_title, biography, notes, avatar_key,
         version, created_at, updated_at
     ),
     inserted_name AS (
       INSERT INTO person_name (
         organization_id, project_id, person_id, kind, value,
-        surname, romanized_surname, romanized_name, is_primary
+        surname, romanized_surname, romanized_name, romanized_suffix, is_primary
       )
       SELECT
         ${organizationId}::uuid,
@@ -245,11 +241,58 @@ export async function insertPerson(
         'formal',
         ${values.displayName},
         ${surname},
-        ${romanizedSurname},
-        ${romanizedName},
+        ${values.romanizedSurname ?? null},
+        ${values.romanizedName ?? null},
+        ${values.romanizedSuffix ?? null},
         true
       FROM inserted_person ip
-      RETURNING id, project_id, person_id, kind, value, surname, romanized_surname, romanized_name, label, is_primary, created_at, updated_at
+      RETURNING id, project_id, person_id, kind, value,
+                surname, romanized_surname, romanized_name, romanized_suffix,
+                label, is_primary, created_at, updated_at
+    ),
+    inserted_birth AS (
+      INSERT INTO person_event (
+        organization_id, project_id, person_id, type,
+        structured_date, structured_place, description, sort_order
+      )
+      SELECT ${organizationId}::uuid, ${projectId}::uuid, ip.id, 'birth',
+             (${birthInfoJson}::jsonb -> 'structuredDate'),
+             (${birthInfoJson}::jsonb -> 'structuredPlace'),
+             (${birthInfoJson}::jsonb ->> 'summary'), 0
+      FROM inserted_person ip
+      WHERE ${birthInfoJson}::jsonb IS NOT NULL
+      RETURNING 1
+    ),
+    inserted_death AS (
+      INSERT INTO person_event (
+        organization_id, project_id, person_id, type,
+        structured_date, structured_place, description, metadata, sort_order
+      )
+      SELECT ${organizationId}::uuid, ${projectId}::uuid, ip.id, 'death',
+             (${deathInfoJson}::jsonb -> 'structuredDate'),
+             (${deathInfoJson}::jsonb -> 'structuredPlace'),
+             (${deathInfoJson}::jsonb ->> 'summary'),
+             jsonb_strip_nulls(jsonb_build_object(
+               'cause', ${deathInfoJson}::jsonb ->> 'cause',
+               'manualAge', (${deathInfoJson}::jsonb ->> 'manualAge')::int
+             )), 0
+      FROM inserted_person ip
+      WHERE ${deathInfoJson}::jsonb IS NOT NULL
+      RETURNING 1
+    ),
+    inserted_burial AS (
+      INSERT INTO person_event (
+        organization_id, project_id, person_id, type,
+        structured_date, structured_place, sort_order
+      )
+      SELECT ${organizationId}::uuid, ${projectId}::uuid, ip.id, 'burial',
+             (${deathInfoJson}::jsonb -> 'structuredBurialDate'),
+             (${deathInfoJson}::jsonb -> 'structuredBurialPlace'), 0
+      FROM inserted_person ip
+      WHERE ${deathInfoJson}::jsonb IS NOT NULL
+        AND (${deathInfoJson}::jsonb ? 'structuredBurialDate'
+             OR ${deathInfoJson}::jsonb ? 'structuredBurialPlace')
+      RETURNING 1
     )
     SELECT
       ip.id,
@@ -258,18 +301,24 @@ export async function insertPerson(
       inm.value AS "displayName",
       ip.sex,
       ip.surname,
-      ip.given_name AS "givenName",
-      ip.romanized_surname AS "romanizedSurname",
-      ip.romanized_name AS "romanizedName",
-      ip.romanized_suffix AS "romanizedSuffix",
+      CASE
+        WHEN inm.surname IS NOT NULL AND inm.value LIKE inm.surname || '%'
+             AND length(inm.value) > length(inm.surname)
+          THEN substring(inm.value from length(inm.surname) + 1)
+        WHEN inm.value = inm.surname THEN NULL
+        ELSE inm.value
+      END AS "givenName",
+      inm.romanized_surname AS "romanizedSurname",
+      inm.romanized_name AS "romanizedName",
+      inm.romanized_suffix AS "romanizedSuffix",
       ip.birth_year AS "birthYear",
       ip.death_year AS "deathYear",
       ip.is_living AS "isLiving",
-      ip.birth_info AS "birthInfo",
-      ip.death_info AS "deathInfo",
+      ${birthInfoJson}::jsonb AS "birthInfo",
+      ${deathInfoJson}::jsonb AS "deathInfo",
       ip.generation_word AS "generationWord",
       ip.relation_title AS "relationTitle",
-      ip.sibling_order AS "siblingOrder",
+      ${values.siblingOrder ?? null}::int AS "siblingOrder",
       ip.biography,
       ip.notes,
       ip.avatar_key AS "avatarKey",
@@ -316,14 +365,39 @@ export async function getPersonLivingState(
   deathInfo: PersonDeathInfoInput | null;
 } | null> {
   const rows = await db
-    .select({ isLiving: person.isLiving, deathInfo: person.deathInfo })
+    .select({ isLiving: person.isLiving })
     .from(person)
     .where(and(eq(person.projectId, projectId), eq(person.id, personId)))
     .limit(1);
   if (!rows[0]) return null;
+  const deaths = await db
+    .select({
+      structuredDate: personEvent.structuredDate,
+      structuredPlace: personEvent.structuredPlace,
+      description: personEvent.description,
+      metadata: personEvent.metadata,
+    })
+    .from(personEvent)
+    .where(
+      and(
+        eq(personEvent.projectId, projectId),
+        eq(personEvent.personId, personId),
+        eq(personEvent.type, "death"),
+      ),
+    )
+    .limit(1);
+  const death = deaths[0];
   return {
     isLiving: rows[0].isLiving,
-    deathInfo: rows[0].deathInfo ?? null,
+    deathInfo: death
+      ? {
+          structuredDate: death.structuredDate ?? undefined,
+          structuredPlace: death.structuredPlace ?? undefined,
+          cause: death.metadata?.cause ?? undefined,
+          manualAge: death.metadata?.manualAge ?? undefined,
+          summary: death.description ?? undefined,
+        }
+      : null,
   };
 }
 
@@ -338,28 +412,20 @@ export async function casUpdatePerson(
     version: sql`${person.version} + 1`,
     updatedAt: sql`clock_timestamp()`,
   };
-  if (values.sex !== undefined) set.sex = values.sex;
-  if (values.surname !== undefined) set.surname = values.surname;
-  if (values.givenName !== undefined) set.givenName = values.givenName;
-  if (values.romanizedSurname !== undefined)
-    set.romanizedSurname = values.romanizedSurname;
-  if (values.romanizedName !== undefined)
-    set.romanizedName = values.romanizedName;
-  if (values.romanizedSuffix !== undefined)
-    set.romanizedSuffix = values.romanizedSuffix;
-  if (values.birthYear !== undefined) set.birthYear = values.birthYear;
-  if (values.deathYear !== undefined) set.deathYear = values.deathYear;
-  if (values.isLiving !== undefined) set.isLiving = values.isLiving;
-  if (values.birthInfo !== undefined) set.birthInfo = values.birthInfo;
-  if (values.deathInfo !== undefined) set.deathInfo = values.deathInfo;
-  if (values.generationWord !== undefined)
-    set.generationWord = values.generationWord;
-  if (values.relationTitle !== undefined)
-    set.relationTitle = values.relationTitle;
-  if (values.siblingOrder !== undefined) set.siblingOrder = values.siblingOrder;
-  if (values.biography !== undefined) set.biography = values.biography;
-  if (values.notes !== undefined) set.notes = values.notes;
-  if (values.avatarKey !== undefined) set.avatarKey = values.avatarKey;
+  for (const key of [
+    "sex",
+    "surname",
+    "birthYear",
+    "deathYear",
+    "isLiving",
+    "generationWord",
+    "relationTitle",
+    "biography",
+    "notes",
+    "avatarKey",
+  ] as const) {
+    if (values[key] !== undefined) set[key] = values[key];
+  }
 
   const rows = await db
     .update(person)
@@ -371,51 +437,161 @@ export async function casUpdatePerson(
         eq(person.version, expectedVersion),
       ),
     )
-    .returning({
-      ...personBaseColumns,
-      displayName: sql<string>`coalesce((
-        SELECT pn.value FROM person_name pn
-         WHERE pn.project_id = ${person.projectId}
-           AND pn.person_id = ${person.id}
-           AND pn.is_primary = true
-         LIMIT 1
-      ), ${person.surname}, '')`,
-    });
+    .returning({ ...personBaseColumns });
   const updated = rows[0];
   if (!updated) return null;
 
-  if (
+  // Legacy scalar inputs are translated into SSOT rows in the same transaction.
+  const primaryRows = await db
+    .select({
+      id: personName.id,
+      value: personName.value,
+      surname: personName.surname,
+    })
+    .from(personName)
+    .where(
+      and(
+        eq(personName.projectId, projectId),
+        eq(personName.personId, personId),
+        eq(personName.isPrimary, true),
+      ),
+    )
+    .limit(1);
+  const primary = primaryRows[0];
+  const requiresNameWrite =
     values.displayName !== undefined ||
     values.surname !== undefined ||
+    values.givenName !== undefined ||
     values.romanizedSurname !== undefined ||
-    values.romanizedName !== undefined
-  ) {
+    values.romanizedName !== undefined ||
+    values.romanizedSuffix !== undefined;
+  if (requiresNameWrite) {
+    const nextSurname =
+      values.surname !== undefined
+        ? values.surname
+        : (primary?.surname ?? null);
+    const nextValue =
+      values.displayName !== undefined
+        ? values.displayName
+        : values.givenName !== undefined
+          ? `${nextSurname ?? ""}${values.givenName ?? ""}`
+          : primary?.value;
     const primarySet: Record<string, unknown> = {
       updatedAt: sql`clock_timestamp()`,
     };
-    if (values.displayName !== undefined) primarySet.value = values.displayName;
+    if (nextValue) primarySet.value = nextValue;
     if (values.surname !== undefined) primarySet.surname = values.surname;
     if (values.romanizedSurname !== undefined)
       primarySet.romanizedSurname = values.romanizedSurname;
     if (values.romanizedName !== undefined)
       primarySet.romanizedName = values.romanizedName;
+    if (values.romanizedSuffix !== undefined)
+      primarySet.romanizedSuffix = values.romanizedSuffix;
+    if (primary) {
+      await db
+        .update(personName)
+        .set(primarySet)
+        .where(
+          and(
+            eq(personName.projectId, projectId),
+            eq(personName.id, primary.id),
+          ),
+        );
+    } else {
+      await db.insert(personName).values({
+        organizationId: updated.projectId,
+        projectId,
+        personId,
+        kind: "formal",
+        value: nextValue || "未详",
+        surname: nextSurname,
+        romanizedSurname: values.romanizedSurname ?? null,
+        romanizedName: values.romanizedName ?? null,
+        romanizedSuffix: values.romanizedSuffix ?? null,
+        isPrimary: true,
+      });
+    }
+  }
 
+  if (values.birthInfo !== undefined) {
     await db
-      .update(personName)
-      .set(primarySet)
+      .delete(personEvent)
       .where(
         and(
-          eq(personName.projectId, projectId),
-          eq(personName.personId, personId),
-          eq(personName.isPrimary, true),
+          eq(personEvent.projectId, projectId),
+          eq(personEvent.personId, personId),
+          eq(personEvent.type, "birth"),
+        ),
+      );
+    const birth = values.birthInfo;
+    if (birth) {
+      await db.insert(personEvent).values({
+        organizationId: updated.projectId,
+        projectId,
+        personId,
+        type: "birth",
+        structuredDate: birth.structuredDate ?? null,
+        structuredPlace: birth.structuredPlace ?? null,
+        description: birth.summary ?? null,
+        sortOrder: 0,
+      });
+    }
+  }
+
+  if (values.deathInfo !== undefined) {
+    await db
+      .delete(personEvent)
+      .where(
+        and(
+          eq(personEvent.projectId, projectId),
+          eq(personEvent.personId, personId),
+          inArray(personEvent.type, ["death", "burial"]),
+        ),
+      );
+    const death = values.deathInfo;
+    if (death) {
+      await db.insert(personEvent).values({
+        organizationId: updated.projectId,
+        projectId,
+        personId,
+        type: "death",
+        structuredDate: death.structuredDate ?? null,
+        structuredPlace: death.structuredPlace ?? null,
+        description: death.summary ?? null,
+        metadata: {
+          cause: death.cause,
+          manualAge: death.manualAge,
+        },
+        sortOrder: 0,
+      });
+      if (death.structuredBurialDate || death.structuredBurialPlace) {
+        await db.insert(personEvent).values({
+          organizationId: updated.projectId,
+          projectId,
+          personId,
+          type: "burial",
+          structuredDate: death.structuredBurialDate ?? null,
+          structuredPlace: death.structuredBurialPlace ?? null,
+          sortOrder: 0,
+        });
+      }
+    }
+  }
+
+  if (values.siblingOrder !== undefined) {
+    await db
+      .update(personRelation)
+      .set({ sortOrder: values.siblingOrder })
+      .where(
+        and(
+          eq(personRelation.projectId, projectId),
+          eq(personRelation.toPersonId, personId),
+          eq(personRelation.isPrimary, true),
         ),
       );
   }
 
-  const base = mapPersonRow({
-    ...updated,
-    displayName: values.displayName ?? updated.displayName,
-  });
+  const base = mapPersonRow(updated);
   const hydrated = await hydratePersonsDetails(db, projectId, [base]);
   return hydrated[0] ?? base;
 }

@@ -37,7 +37,17 @@ export async function queryLineageGraphData(
         eq(person.lineageId, lineageId),
       ),
     )
-    .orderBy(asc(person.siblingOrder), asc(person.createdAt), asc(person.id));
+    .orderBy(
+      sql`(
+        SELECT pr.sort_order FROM person_relation pr
+         WHERE pr.project_id = ${person.projectId}
+           AND pr.to_person_id = ${person.id}
+           AND pr.is_primary
+         LIMIT 1
+      )`,
+      asc(person.createdAt),
+      asc(person.id),
+    );
 
   // Omit full person_event rows from /graph; details/events are fetched on demand via GET /persons/:personId.
   const persons = await hydratePersonsDetails(
@@ -200,18 +210,68 @@ export async function querySubgraph(
                ), p.surname, ''),
                'sex', p.sex,
                'surname', p.surname,
-               'givenName', p.given_name,
-               'romanizedSurname', p.romanized_surname,
-               'romanizedName', p.romanized_name,
-               'romanizedSuffix', p.romanized_suffix,
+               'givenName', CASE
+                 WHEN pn.surname IS NOT NULL AND pn.value LIKE pn.surname || '%'
+                      AND length(pn.value) > length(pn.surname)
+                   THEN substring(pn.value from length(pn.surname) + 1)
+                 WHEN pn.value = pn.surname THEN NULL
+                 ELSE pn.value
+               END,
+               'romanizedSurname', pn.romanized_surname,
+               'romanizedName', pn.romanized_name,
+               'romanizedSuffix', pn.romanized_suffix,
                'birthYear', p.birth_year,
                'deathYear', p.death_year,
                'isLiving', p.is_living,
-               'birthInfo', p.birth_info,
-               'deathInfo', p.death_info,
+               'birthInfo', (
+                 SELECT jsonb_build_object(
+                          'structuredDate', e.structured_date,
+                          'structuredPlace', e.structured_place,
+                          'summary', e.description
+                        )
+                   FROM person_event e
+                  WHERE e.project_id = p.project_id
+                    AND e.person_id = p.id
+                    AND e.type = 'birth'
+                  LIMIT 1
+               ),
+               'deathInfo', (
+                 SELECT jsonb_build_object(
+                          'structuredDate', e.structured_date,
+                          'structuredPlace', e.structured_place,
+                          'summary', e.description,
+                          'cause', e.metadata -> 'cause',
+                          'manualAge', e.metadata -> 'manualAge',
+                          'structuredBurialDate', (
+                            SELECT b.structured_date FROM person_event b
+                             WHERE b.project_id = p.project_id
+                               AND b.person_id = p.id
+                               AND b.type = 'burial'
+                             LIMIT 1
+                          ),
+                          'structuredBurialPlace', (
+                            SELECT b.structured_place FROM person_event b
+                             WHERE b.project_id = p.project_id
+                               AND b.person_id = p.id
+                               AND b.type = 'burial'
+                             LIMIT 1
+                          )
+                        )
+                   FROM person_event e
+                  WHERE e.project_id = p.project_id
+                    AND e.person_id = p.id
+                    AND e.type = 'death'
+                  LIMIT 1
+               ),
                'generationWord', p.generation_word,
                'relationTitle', p.relation_title,
-               'siblingOrder', p.sibling_order,
+               'siblingOrder', (
+                 SELECT pr.sort_order FROM person_relation pr
+                  WHERE pr.project_id = p.project_id
+                    AND pr.to_person_id = p.id
+                    AND pr.is_primary
+                  LIMIT 1
+               ),
                'biography', p.biography,
                'notes', p.notes,
                'avatarKey', p.avatar_key,
@@ -224,6 +284,15 @@ export async function querySubgraph(
           ON p.organization_id = ${organizationId}::uuid
          AND p.project_id = ${projectId}::uuid
          AND p.id = l.person_id
+        LEFT JOIN LATERAL (
+          SELECT pn.value, pn.surname, pn.romanized_surname,
+                 pn.romanized_name, pn.romanized_suffix
+            FROM person_name pn
+           WHERE pn.project_id = p.project_id
+             AND pn.person_id = p.id
+             AND pn.is_primary
+           LIMIT 1
+        ) pn ON true
     ),
     relation_json AS (
       SELECT coalesce(jsonb_agg(jsonb_build_object(

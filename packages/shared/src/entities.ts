@@ -289,6 +289,7 @@ export const PersonNameSchema = z.object({
   surname: nullableText,
   romanizedSurname: nullableText,
   romanizedName: nullableText,
+  romanizedSuffix: nullableText,
   label: nullableText,
   isPrimary: z.boolean(),
   createdAt: timestamp,

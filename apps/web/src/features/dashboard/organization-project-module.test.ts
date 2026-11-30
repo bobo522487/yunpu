@@ -89,6 +89,7 @@ function createMemoryHarness(initial?: {
   };
 
   let nextConflict = false;
+  let nextLeaveConflict = false;
 
   const transport: OrganizationProjectTransport = {
     fetchOrganizations: async () => ({
@@ -218,6 +219,17 @@ function createMemoryHarness(initial?: {
       projects = projects.filter((p) => p.id !== projectId);
       return { deleted: true };
     },
+    leaveOrganization: async (orgId) => {
+      if (nextLeaveConflict) {
+        nextLeaveConflict = false;
+        throw new ApiError('请先转移所有权再退出组织', 'CONFLICT', 409);
+      }
+      orgs = orgs.filter((o) => o.id !== orgId);
+      if (defaultOrgId === orgId) {
+        defaultOrgId = orgs[0]?.id ?? null;
+      }
+      return { left: true };
+    },
   };
 
   const controller = createOrganizationProjectController({
@@ -233,6 +245,9 @@ function createMemoryHarness(initial?: {
     calls,
     triggerNextConflict: () => {
       nextConflict = true;
+    },
+    triggerNextLeaveConflict: () => {
+      nextLeaveConflict = true;
     },
     getSessionSnapshot: () => ({
       activeOrganizationId,
@@ -455,5 +470,81 @@ describe('Organization 与 Project 单一服务端缓存深模块', () => {
     assert.equal(resolveCurrentOrganizationId('', 'org-default'), 'org-default');
     assert.equal(resolveCurrentOrganizationId('org-link-b', 'org-default'), 'org-link-b');
     assert.equal(resolveCurrentOrganizationId('', null), '');
+  });
+
+  test('退出组织共享切换 helper：有下一组织时切换到列表中的下一个组织', async () => {
+    const { controller, calls, getSessionSnapshot, queryClient } =
+      createMemoryHarness({
+        organizations: [
+          { id: 'org-a', name: '组织甲', role: 'admin', isOwner: false },
+          { id: 'org-b', name: '组织乙', role: 'editor', isOwner: false },
+        ],
+        defaultOrganizationId: 'org-a',
+      });
+
+    const result = await controller.leaveOrganization('org-a');
+
+    assert.equal(result.nextOrganization?.id, 'org-b');
+    assert.deepEqual(calls.activateOrganization, ['org-b']);
+    const snapshot = getSessionSnapshot();
+    assert.equal(snapshot.activeOrganizationId, 'org-b');
+    assert.equal(snapshot.activeProjectId, '');
+    assert.equal(snapshot.defaultOrganization?.id, 'org-b');
+    assert.equal(snapshot.refreshCalls, 0);
+    assert.equal(
+      queryClient.getQueryData<{ organizations: Array<{ id: string }> }>(
+        dashboardKeys.organizations(),
+      )?.organizations.length,
+      1,
+    );
+  });
+
+  test('退出组织共享切换 helper：无组织时清空会话并复位 defaultOrganization', async () => {
+    const { controller, getSessionSnapshot, queryClient } = createMemoryHarness({
+      organizations: [
+        { id: 'org-a', name: '组织甲', role: 'admin', isOwner: false },
+      ],
+      defaultOrganizationId: 'org-a',
+    });
+
+    const result = await controller.leaveOrganization('org-a');
+
+    assert.equal(result.nextOrganization, null);
+    const snapshot = getSessionSnapshot();
+    assert.equal(snapshot.activeOrganizationId, '');
+    assert.equal(snapshot.activeProjectId, '');
+    assert.equal(snapshot.defaultOrganization, null);
+    assert.equal(snapshot.refreshCalls, 1);
+    assert.equal(
+      queryClient.getQueryData<{ organizations: Array<{ id: string }> }>(
+        dashboardKeys.organizations(),
+      )?.organizations.length,
+      0,
+    );
+  });
+
+  test('退出组织遇 409（所有者约束）抛错且不清空会话', async () => {
+    const { controller, triggerNextLeaveConflict, getSessionSnapshot } =
+      createMemoryHarness({
+        organizations: [
+          { id: 'org-a', name: '组织甲', role: 'admin', isOwner: true },
+        ],
+        defaultOrganizationId: 'org-a',
+      });
+    triggerNextLeaveConflict();
+
+    await assert.rejects(
+      () => controller.leaveOrganization('org-a'),
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.code === 'CONFLICT' &&
+        error.status === 409,
+    );
+
+    const snapshot = getSessionSnapshot();
+    assert.equal(snapshot.activeOrganizationId, '');
+    assert.equal(snapshot.activeProjectId, '');
+    assert.equal(snapshot.defaultOrganization?.id, 'org-a');
+    assert.equal(snapshot.refreshCalls, 0);
   });
 });

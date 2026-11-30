@@ -38,7 +38,7 @@ test('fetchSession requests GET /api/v1/auth/session with credentials and unwrap
         ok: true,
         data: {
           user: { id: 'u1', email: 'a@example.com', name: 'Alice' },
-          defaultOrganization: { id: 'o1', name: 'Org 1', role: 'owner', isOwner: true },
+          defaultOrganization: { id: 'o1', name: 'Org 1', role: 'admin', isOwner: true },
           onboarding: false,
         },
       }),
@@ -70,7 +70,7 @@ test('signInRequest and signUpRequest send JSON payloads and omit empty inviteTo
         ok: true,
         data: {
           user: { id: 'u1', email: 'u@example.com', name: 'u' },
-          defaultOrganization: { id: 'o1', name: 'Workspace', role: 'owner', isOwner: true },
+          defaultOrganization: { id: 'o1', name: 'Workspace', role: 'admin', isOwner: true },
           onboarding: false,
         },
       }),

@@ -10,11 +10,11 @@ import {
   type ReactNode,
 } from 'react'
 import { Outlet, useLocation } from '@tanstack/react-router'
-import { usePreferencesStore } from '@/store/usePreferencesStore'
 import {
   BUSINESS_SIDEBAR_DEFAULT_WIDTH,
   BUSINESS_SIDEBAR_MAX_WIDTH,
   BUSINESS_SIDEBAR_MIN_WIDTH,
+  usePreferencesStore,
 } from '@/store/usePreferencesStore'
 import { BarChart3, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'

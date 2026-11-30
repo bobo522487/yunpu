@@ -1,36 +1,45 @@
 import React, { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { Archive, Save } from 'lucide-react';
+import { Archive, LogOut, Save } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { errorMessage } from '../../../lib/api';
-import { useAuthStore } from '../../auth/useAuthStore';
+import { errorMessage, type ApiError } from '../../../lib/api';
+import { classifyOrganizationMutationError } from '../organizationMutationError';
 import {
-  changePasswordRequest,
-  updateAccountRequest,
-} from '../api';
-import {
-  dashboardKeys,
-  useAccountQuery,
   useCurrentOrganizationId,
   useOrganizationProjectActions,
   useOrganizationQuery,
 } from '../queries';
-import PageSkeleton from '../components/PageSkeleton';
-import PageError from '../components/PageError';
 import ConfirmDialog from '../components/ConfirmDialog';
+import PageError from '../components/PageError';
+import PageSkeleton from '../components/PageSkeleton';
+import type { OrgDetail } from '../api';
 
+/** 成员角色展示文案；Owner 是身份而非成员角色，单独以「所有者」标注追加。 */
+const ROLE_LABELS: Record<string, string> = {
+  admin: '管理员',
+  editor: '编辑者',
+  viewer: '查看者',
+};
+
+function describeRole(org: OrgDetail): string {
+  const label = ROLE_LABELS[org.myRole] ?? org.myRole;
+  return org.isOwner ? `${label} · 所有者` : label;
+}
+
+/**
+ * 组织设置页：只处理组织身份与成员归属（账号设置已迁至独立路由）。
+ * 归档与退出都走同一套组织切换闭环，路由跳转由本页按 nextOrganization 决定。
+ */
 const WorkspaceSettingsPage: React.FC = () => {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const activeWorkspaceId = useCurrentOrganizationId();
-  const { renameOrganization, archiveOrganization } =
+  const { renameOrganization, archiveOrganization, leaveOrganization } =
     useOrganizationProjectActions();
 
   const orgQuery = useOrganizationQuery(activeWorkspaceId);
-  const accountQuery = useAccountQuery();
 
   const [orgNameDraft, setOrgNameDraft] = useState<{
     orgId: string;
@@ -39,36 +48,37 @@ const WorkspaceSettingsPage: React.FC = () => {
   const [orgMessage, setOrgMessage] = useState<string | null>(null);
   const [orgSaving, setOrgSaving] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
-
-  const [displayNameDraft, setDisplayNameDraft] = useState<string | null>(null);
-  const [accountMessage, setAccountMessage] = useState<string | null>(null);
-  const [accountSaving, setAccountSaving] = useState(false);
-
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
-  const [passwordError, setPasswordError] = useState<string | null>(null);
-  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [mutationPending, setMutationPending] = useState(false);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
 
   const orgDetail = orgQuery.data ?? null;
-  const account = accountQuery.data ?? null;
   const orgName =
     orgNameDraft && orgNameDraft.orgId === activeWorkspaceId
       ? orgNameDraft.value
       : (orgDetail?.name ?? '');
-  const displayName = displayNameDraft ?? account?.name ?? '';
+  const isDirty =
+    orgNameDraft !== null &&
+    orgNameDraft.orgId === activeWorkspaceId &&
+    orgName.trim().length > 0 &&
+    orgName !== orgDetail?.name;
 
-  const myRole = orgDetail?.myRole;
-  const canManageOrg = myRole === 'admin';
+  const isOwner = orgDetail?.isOwner ?? false;
+  const isArchived = orgDetail?.status === 'archived';
+  const canManageOrg = orgDetail?.myRole === 'admin' && !isArchived;
+  const canArchive = canManageOrg;
+  // Owner 不能退出；归档组织只读，也不允许退出。
+  const canLeave = !isOwner && !isArchived;
 
   const handleSaveOrgName = async () => {
-    if (!activeWorkspaceId) return;
+    if (!activeWorkspaceId || !isDirty) return;
     setOrgSaving(true);
     setOrgMessage(null);
     try {
       await renameOrganization(activeWorkspaceId, orgName);
       setOrgNameDraft(null);
-      setOrgMessage('组织名称已保存');
+      toast.success('已保存更改');
     } catch (error) {
       setOrgMessage(errorMessage(error));
     } finally {
@@ -78,259 +88,257 @@ const WorkspaceSettingsPage: React.FC = () => {
 
   const handleArchive = async () => {
     if (!activeWorkspaceId) return;
-    setArchiveOpen(false);
-    setOrgMessage(null);
+    setMutationPending(true);
+    setArchiveError(null);
     try {
       const { nextOrganization } = await archiveOrganization(activeWorkspaceId);
-      // 归档后去向（FR-013）：自动进入下一个可用组织；没有则进入引导状态。
+      setArchiveOpen(false);
+      // 有下一组织时 shared helper 已完成会话切换，留在设置页即可；
+      // 无组织则进入引导流程。
       if (!nextOrganization) {
-        void navigate({ to: '/onboarding', replace: true });
-        return;
+        navigate({ to: '/onboarding', replace: true });
       }
-      void navigate({ to: '/home', replace: true });
     } catch (error) {
-      setOrgMessage(errorMessage(error));
-    }
-  };
-
-  const handleSaveDisplayName = async () => {
-    setAccountSaving(true);
-    setAccountMessage(null);
-    try {
-      const result = await updateAccountRequest(displayName.trim());
-      queryClient.setQueryData(dashboardKeys.account(), result);
-      useAuthStore.getState().setUserName(result.name);
-      setDisplayNameDraft(null);
-      setAccountMessage('显示名已保存');
-    } catch (error) {
-      setAccountMessage(errorMessage(error));
+      const { message } = classifyOrganizationMutationError(
+        (error as ApiError | undefined)?.code,
+        errorMessage(error),
+      );
+      setArchiveOpen(false);
+      setArchiveError(message);
     } finally {
-      setAccountSaving(false);
+      setMutationPending(false);
     }
   };
 
-  const handleChangePassword = async () => {
-    setPasswordError(null);
-    setPasswordMessage(null);
-    setPasswordSaving(true);
+  const handleLeave = async () => {
+    if (!activeWorkspaceId) return;
+    setMutationPending(true);
+    setLeaveError(null);
     try {
-      await changePasswordRequest(currentPassword, newPassword);
-      setPasswordMessage('密码已修改，下次登录请使用新密码');
-      setCurrentPassword('');
-      setNewPassword('');
+      const { nextOrganization } = await leaveOrganization(activeWorkspaceId);
+      setLeaveOpen(false);
+      toast.success('已退出组织');
+      // 共享 helper 已完成组织列表刷新与会话切换，这里只负责路由。
+      navigate({
+        to: nextOrganization ? '/home' : '/onboarding',
+        replace: true,
+      });
     } catch (error) {
-      setPasswordError(errorMessage(error));
+      // 409（所有者约束）与网络错误都留在本页，按 ADR-0031 只展示具体指引。
+      const { message } = classifyOrganizationMutationError(
+        (error as ApiError | undefined)?.code,
+        errorMessage(error),
+      );
+      setLeaveOpen(false);
+      setLeaveError(message);
     } finally {
-      setPasswordSaving(false);
+      setMutationPending(false);
     }
   };
 
-  const isOrgLoading = Boolean(activeWorkspaceId) && orgQuery.isPending;
-  const isAccountLoading = accountQuery.isPending;
-
-  if (isOrgLoading || isAccountLoading) {
-    return (
-      <div className="flex-1 h-full overflow-y-auto bg-background">
-        <div className="max-w-3xl mx-auto px-4 md:px-6 py-7">
-          <PageSkeleton variant="form" />
-        </div>
-      </div>
-    );
+  if (orgQuery.isPending) {
+    return <PageSkeleton variant="form" />;
   }
 
-  if (orgQuery.error && accountQuery.error) {
+  if (orgQuery.error || !orgDetail) {
     return (
-      <div className="flex-1 h-full overflow-y-auto bg-background">
-        <div className="max-w-3xl mx-auto px-4 md:px-6 py-7">
-          <PageError
-            message={errorMessage(orgQuery.error ?? accountQuery.error)}
-            onRetry={() => {
-              void orgQuery.refetch();
-              void accountQuery.refetch();
-            }}
-          />
-        </div>
-      </div>
+      <PageError
+        message={orgQuery.error ? errorMessage(orgQuery.error) : '未找到当前组织'}
+        onRetry={() => void orgQuery.refetch()}
+      />
     );
   }
 
   return (
-    <div className="flex-1 h-full overflow-y-auto bg-background">
-      <div className="max-w-3xl mx-auto px-4 md:px-6 py-7 space-y-8">
-        <div>
-          <h1 className="yp-h1 text-foreground">
-            设置
-          </h1>
-          <p className="text-[14px] text-muted-foreground mt-1">
-            {orgDetail?.name ?? '当前组织'}
+    <div className="max-w-2xl space-y-8">
+      <div>
+        <h1 className="yp-h1 text-foreground">组织设置</h1>
+        <p className="mt-1.5 text-[14px] leading-relaxed text-muted-foreground">
+          管理当前组织的身份信息与成员归属，作用域仅限当前组织。
+        </p>
+      </div>
+
+      {/* 顶部元数据条：我的角色与成员数，归档态在角色后追加标注。 */}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border border-border bg-muted/30 px-5 py-4 text-[13px]">
+        <span className="text-muted-foreground">
+          我的角色：
+          <span className="font-medium text-foreground">
+            {describeRole(orgDetail)}
+            {isArchived ? ' · 已归档' : ''}
+          </span>
+        </span>
+        <span className="text-muted-foreground">
+          成员数：
+          <span className="font-medium text-foreground">
+            {orgDetail.memberCount}
+          </span>
+        </span>
+      </div>
+
+      {/* 组织名称与归档 */}
+      <section className="border-t border-border pt-6">
+        <h2 className="text-[16px] font-semibold text-foreground">组织名称</h2>
+        <p className="mt-1 text-[13px] text-muted-foreground">
+          组织名称会展示给该组织下的所有成员。
+        </p>
+
+        {!canManageOrg && (
+          <p
+            role="status"
+            className="mt-3 rounded-md border border-border bg-muted/30 px-3 py-2 text-[13px] text-muted-foreground"
+          >
+            {isArchived
+              ? '该组织已归档，仅支持只读查看'
+              : '只有管理员可以修改组织名称。'}
           </p>
+        )}
+
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-start">
+          <div className="flex-1 space-y-1.5">
+            <Label htmlFor="org-name">组织名称</Label>
+            <Input
+              id="org-name"
+              value={orgName}
+              disabled={!canManageOrg || orgSaving}
+              autoComplete="off"
+              onChange={(event) =>
+                setOrgNameDraft({
+                  orgId: activeWorkspaceId,
+                  value: event.target.value,
+                })
+              }
+              className="focus-visible:border-primary focus-visible:ring-primary/20"
+            />
+          </div>
+          {canManageOrg && (
+            <Button
+              type="button"
+              className="sm:mt-6"
+              disabled={!isDirty || orgSaving}
+              onClick={() => void handleSaveOrgName()}
+            >
+              <Save size={14} className="mr-1.5" />
+              保存
+            </Button>
+          )}
         </div>
 
-        {/* 组织设置分区 */}
-        <section className="rounded-xl border border-border bg-card p-5 space-y-4 shadow-[var(--shadow-card)]">
-          <div>
-            <h2 className="yp-h3 text-foreground">
-              组织设置
-            </h2>
-            <p className="text-[12px] text-muted-foreground mt-0.5">
-              {canManageOrg
-                ? '仅管理员可修改组织名称或归档组织'
-                : '当前角色无权修改组织设置'}
+        {orgMessage && (
+          <p role="alert" className="mt-3 text-[12px] text-destructive">
+            {orgMessage}
+          </p>
+        )}
+
+        {canArchive && (
+          <div className="mt-6 border-t border-border pt-4">
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                setArchiveError(null);
+                setArchiveOpen(true);
+              }}
+            >
+              <Archive size={14} className="mr-1.5" />
+              归档组织
+            </Button>
+            <p className="mt-2 text-[12px] text-muted-foreground">
+              归档后该组织仅支持只读查看，请在确认前保存所需资料。
             </p>
+            {archiveError && (
+              <p role="alert" className="mt-3 text-[12px] text-destructive">
+                {archiveError}
+              </p>
+            )}
           </div>
+        )}
+      </section>
 
-          {orgQuery.error ? (
-            <PageError
-              message={errorMessage(orgQuery.error)}
-              onRetry={() => void orgQuery.refetch()}
-            />
-          ) : (
-            <>
-              <div className="space-y-1.5">
-                <Label htmlFor="org-name">组织名称</Label>
-                <div className="flex gap-2">
-                  <Input
-                    id="org-name"
-                    value={orgName}
-                    onChange={(event) =>
-                      setOrgNameDraft({
-                        orgId: activeWorkspaceId,
-                        value: event.target.value,
-                      })
-                    }
-                    disabled={!canManageOrg}
-                  />
-                  {canManageOrg && (
-                    <Button
-                      size="sm"
-                      onClick={() => void handleSaveOrgName()}
-                      disabled={orgSaving || !orgName.trim()}
-                    >
-                      <Save size={14} className="mr-1.5" />
-                      {orgSaving ? '保存中…' : '保存'}
-                    </Button>
-                  )}
-                </div>
-              </div>
-
-              {orgMessage && (
-                <p className="text-[13px] text-muted-foreground">{orgMessage}</p>
-              )}
-
-              {canManageOrg && (
-                <div className="pt-2 border-t border-border">
-                  <p className="text-[12px] text-muted-foreground mb-2">
-                    归档后组织数据保留，但成员无法再写入；系统会自动带你进入下一个可用组织。
-                  </p>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={() => setArchiveOpen(true)}
-                  >
-                    <Archive size={14} className="mr-1.5" />
-                    归档组织
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
-        </section>
-
-        {/* 账号设置分区 */}
-        <section className="rounded-xl border border-border bg-card p-5 space-y-4 shadow-[var(--shadow-card)]">
-          <div>
-            <h2 className="yp-h3 text-foreground">
-              账号设置
-            </h2>
-            <p className="text-[12px] text-muted-foreground mt-0.5">
-              仅对当前账号生效
-            </p>
+      {/* 危险区：归档组织只读；Owner 走所有权转移；其余成员可退出。 */}
+      <section className="border-t border-border pt-6">
+        <h2 className="text-[16px] font-semibold text-foreground">危险区</h2>
+        {isArchived ? (
+          <div
+            role="status"
+            className="mt-4 rounded-lg border border-border bg-muted/30 p-5 text-[13px] text-muted-foreground"
+          >
+            该组织已归档，仅支持只读查看
           </div>
-
-          {accountQuery.error ? (
-            <PageError
-              message={errorMessage(accountQuery.error)}
-              onRetry={() => void accountQuery.refetch()}
-            />
-          ) : (
-            <>
-              <div className="space-y-1.5">
-                <Label htmlFor="account-email">邮箱</Label>
-                <Input
-                  id="account-email"
-                  value={account?.email ?? ''}
-                  disabled
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="display-name">显示名</Label>
-                <div className="flex gap-2">
-                  <Input
-                    id="display-name"
-                    value={displayName}
-                    onChange={(event) => setDisplayNameDraft(event.target.value)}
-                  />
-                  <Button
-                    size="sm"
-                    onClick={() => void handleSaveDisplayName()}
-                    disabled={accountSaving || !displayName.trim()}
-                  >
-                    <Save size={14} className="mr-1.5" />
-                    {accountSaving ? '保存中…' : '保存'}
-                  </Button>
-                </div>
-                {accountMessage && (
-                  <p className="text-[13px] text-muted-foreground">{accountMessage}</p>
-                )}
-              </div>
-
-              <div className="pt-3 border-t border-border space-y-3">
-                <Label>修改密码</Label>
-                <div className="space-y-1.5">
-                  <Input
-                    type="password"
-                    value={currentPassword}
-                    onChange={(event) => setCurrentPassword(event.target.value)}
-                    placeholder="当前密码"
-                    autoComplete="current-password"
-                  />
-                  <Input
-                    type="password"
-                    value={newPassword}
-                    onChange={(event) => setNewPassword(event.target.value)}
-                    placeholder="新密码（至少 8 个字符）"
-                    autoComplete="new-password"
-                  />
-                </div>
-                {passwordError && (
-                  <p className="text-[13px] text-destructive">{passwordError}</p>
-                )}
-                {passwordMessage && (
-                  <p className="text-[13px] text-muted-foreground">{passwordMessage}</p>
-                )}
+        ) : (
+          <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/5 p-5">
+            {isOwner ? (
+              <>
+                <p className="text-[14px] font-medium text-foreground">
+                  退出组织前请先将所有权转移给其他成员
+                </p>
+                <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+                  所有者是组织唯一的所有权持有者，转移完成后即可退出。
+                </p>
                 <Button
-                  size="sm"
+                  type="button"
                   variant="outline"
-                  onClick={() => void handleChangePassword()}
-                  disabled={passwordSaving || !currentPassword || newPassword.length < 8}
+                  size="sm"
+                  className="mt-4"
+                  onClick={() => navigate({ to: '/members' })}
                 >
-                  {passwordSaving ? '提交中…' : '修改密码'}
+                  前往成员管理
                 </Button>
-              </div>
-            </>
-          )}
-        </section>
-      </div>
+              </>
+            ) : (
+              <>
+                <p className="text-[14px] font-medium text-foreground">
+                  退出组织
+                </p>
+                <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+                  退出后将无法访问该组织下的家族项目与谱系数据，请谨慎操作。
+                </p>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  className="mt-4"
+                  onClick={() => {
+                    setLeaveError(null);
+                    setLeaveOpen(true);
+                  }}
+                >
+                  <LogOut size={14} className="mr-1.5" />
+                  退出组织
+                </Button>
+                {leaveError && (
+                  <p
+                    role="alert"
+                    className="mt-3 text-[12px] text-destructive"
+                  >
+                    {leaveError}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </section>
 
       <ConfirmDialog
         open={archiveOpen}
         title="归档组织"
-        description={`归档「${orgDetail?.name ?? ''}」后，成员将无法再写入数据，该组织不再出现在可切换列表中；数据本身不会被删除。`}
-        confirmLabel="归档"
+        description={`归档后「${orgDetail.name}」将仅支持只读查看，确定继续吗？`}
+        confirmLabel="确认归档"
+        pending={mutationPending}
         onConfirm={() => void handleArchive()}
         onCancel={() => setArchiveOpen(false)}
       />
+      {canLeave && (
+        <ConfirmDialog
+          open={leaveOpen}
+          title="退出组织"
+          description={`确定退出「${orgDetail.name}」吗？退出后将无法访问该组织的数据。`}
+          confirmLabel="确认退出"
+          pending={mutationPending}
+          onConfirm={() => void handleLeave()}
+          onCancel={() => setLeaveOpen(false)}
+        />
+      )}
     </div>
   );
 };

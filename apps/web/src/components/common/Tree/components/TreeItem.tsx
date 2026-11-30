@@ -145,7 +145,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
           role: 'treeitem' as const,
           'data-tree-item-id': item.id,
           'aria-level': level,
-          'aria-expanded': hasChildren ? !Boolean(collapsed) : undefined,
+          'aria-expanded': hasChildren ? !collapsed : undefined,
           'aria-selected': isSelected,
         };
 

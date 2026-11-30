@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
 import { ChevronsUpDown, Command, Home, Settings } from 'lucide-react'
-import { useCurrentOrganization } from '@/features/dashboard/queries'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,6 +14,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar'
+import { useCurrentOrganization } from '@/features/dashboard/queries'
 
 export function AppTitle() {
   const { isMobile } = useSidebar()
@@ -57,12 +57,24 @@ export function AppTitle() {
               </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <Link to='/settings'>
-                <Settings />
-                组织设置
-              </Link>
-            </DropdownMenuItem>
+            {organization ? (
+              <DropdownMenuItem asChild>
+                <Link to='/settings'>
+                  <Settings />
+                  组织设置
+                </Link>
+              </DropdownMenuItem>
+            ) : (
+              <div title='请先创建或加入组织后再访问组织设置'>
+                <DropdownMenuItem
+                  disabled
+                  title='请先创建或加入组织后再访问组织设置'
+                >
+                  <Settings />
+                  组织设置
+                </DropdownMenuItem>
+              </div>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>

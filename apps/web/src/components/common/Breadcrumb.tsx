@@ -13,6 +13,7 @@ import {
   ScrollText,
   Search,
   Settings,
+  UserRound,
   Users,
 } from 'lucide-react'
 import type { AssetEditorSubmitValues } from '../../features/dashboard/components/AssetEditorModal'
@@ -38,7 +39,15 @@ interface ViewBadgeConfig {
   label: string
   icon: React.ElementType
   mutedIcon?: boolean
+  parentLabel?: string
 }
+
+// 个人设置子页面包屑映射
+const accountPageLabels = [
+  { to: '/account/profile', label: '个人资料' },
+  { to: '/account/security', label: '账号安全' },
+  { to: '/account/preferences', label: '外观与偏好' },
+] as const
 
 const Separator: React.FC = () => (
   <span className='mx-1 shrink-0 text-[15px] font-light text-muted-foreground/45 select-none'>
@@ -107,7 +116,17 @@ const Breadcrumb: React.FC = () => {
     } else if (matchRoute({ to: '/members' })) {
       viewBadge = { label: '成员', icon: Users }
     } else if (matchRoute({ to: '/settings' })) {
-      viewBadge = { label: '设置', icon: Settings, mutedIcon: true }
+      viewBadge = { label: '组织设置', icon: Settings, mutedIcon: true }
+    } else {
+      const accountPage = accountPageLabels.find(({ to }) => matchRoute({ to }))
+      if (accountPage) {
+        viewBadge = {
+          label: accountPage.label,
+          icon: UserRound,
+          mutedIcon: true,
+          parentLabel: '个人设置',
+        }
+      }
     }
   } else if (activeProjectId) {
     if (
@@ -379,6 +398,14 @@ const Breadcrumb: React.FC = () => {
 
         {viewBadge && (
           <>
+            {viewBadge.parentLabel && (
+              <>
+                <Separator />
+                <span className='shrink-0 px-1 text-[14px] font-medium whitespace-nowrap text-muted-foreground'>
+                  {viewBadge.parentLabel}
+                </span>
+              </>
+            )}
             <Separator />
             <div className='flex shrink-0 items-center gap-1.5 px-1.5 py-1 text-[14px] font-semibold whitespace-nowrap text-foreground'>
               <viewBadge.icon

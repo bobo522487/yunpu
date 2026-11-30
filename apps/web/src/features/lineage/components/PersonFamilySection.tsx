@@ -116,7 +116,7 @@ const FamilyMemberRow: React.FC<FamilyMemberRowProps> = ({
         type="button"
         data-testid={`family-member-${item.personId}`}
         onClick={() => onSelect?.(item.personId)}
-        className="group w-full flex text-left hover:bg-[var(--surface-hover)] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="group w-full flex text-left hover:bg-[var(--surface-hover)] transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         {rowContent}
       </button>
@@ -223,7 +223,7 @@ const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
               size={15}
               aria-hidden="true"
               className={cn(
-                'text-muted-foreground shrink-0 transition-transform duration-150',
+                'text-muted-foreground shrink-0 transition-transform duration-[var(--motion-fast)]',
                 expanded ? 'rotate-180' : ''
               )}
             />
@@ -301,7 +301,7 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
                 key={unit.key}
                 unitKey={unit.key}
                 topItem={unit.topItem}
-                bottomItem={unit.spouseItem}
+                bottomItem={unit.bottomItem}
                 lifecycleEvents={unit.lifecycleEvents}
                 childrenItems={unit.children}
                 expanded={isUnitExpanded(unit.key)}

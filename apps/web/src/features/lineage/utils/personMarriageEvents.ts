@@ -178,7 +178,8 @@ function buildLifecycleSummary(
   const placeText = structuredPlace
     ? formatGenealogyPlace(structuredPlace).trim()
     : '';
-  const description = primary.description?.trim() || '';
+  const description =
+    onPartner?.description?.trim() || onSpouse?.description?.trim() || '';
 
   const parts = [
     dateText,

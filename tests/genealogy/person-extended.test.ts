@@ -306,7 +306,41 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
         }),
       },
     );
+    const patchedDivorce = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}/events/${divorceId}`,
+      cookie,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ description: "协议离异" }),
+      },
+    );
+    expect(patchedDivorce.status).toBe(200);
+    expect(
+      (patchedDivorce.data?.event as { description: string }).description,
+    ).toBe("协议离异");
+
+    const loadedWithDivorce = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}`,
+      cookie,
+    );
+    expect(loadedWithDivorce.status).toBe(200);
+    expect(
+      (
+        loadedWithDivorce.data?.person as {
+          events: { id: string; type: string; description: string }[];
+        }
+      ).events.some(
+        (ev) =>
+          ev.id === divorceId &&
+          ev.type === "divorce" &&
+          ev.description === "协议离异",
+      ),
+    ).toBe(true);
+
     expect(invalidRes.status).toBe(400);
+    expect(invalidRes.json.ok).toBe(false);
+    expect(typeof invalidRes.json.code).toBe("string");
+    expect(typeof invalidRes.json.message).toBe("string");
 
     const delDivorce = await call(
       `/api/v1/projects/${projectId}/persons/${personId}/events/${divorceId}`,

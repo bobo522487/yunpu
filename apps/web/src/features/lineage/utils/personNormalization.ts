@@ -10,16 +10,11 @@ import {
   syncAliasesFromItems,
 } from './personAliases';
 
-const VALID_EVENT_TYPES: ReadonlySet<PersonEventType> = new Set([
-  'birth',
-  'education',
-  'career',
-  'marriage',
-  'divorce',
-  'residence',
-  'death',
-  'other',
-]);
+import { PERSON_EVENT_TYPES } from '@yunpu/shared';
+
+const VALID_EVENT_TYPES: ReadonlySet<PersonEventType> = new Set(
+  PERSON_EVENT_TYPES
+);
 
 export function normalizeEventType(rawType: unknown): PersonEventType {
   if (rawType === 'burial') return 'death';

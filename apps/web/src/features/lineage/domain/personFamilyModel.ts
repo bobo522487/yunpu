@@ -25,15 +25,7 @@ export interface FamilyMemberDisplayItem {
   isFocus: boolean;
 }
 
-interface FamilyCoupleUnit {
-  key: string;
-  topItem: FamilyMemberDisplayItem;
-  spouseItem?: FamilyMemberDisplayItem;
-  lifecycleEvents: CoupleLifecycleEvents;
-  children: FamilyMemberDisplayItem[];
-}
-
-interface FamilyParentUnit {
+interface FamilyUnitModel {
   key: string;
   topItem: FamilyMemberDisplayItem;
   bottomItem?: FamilyMemberDisplayItem;
@@ -42,8 +34,8 @@ interface FamilyParentUnit {
 }
 
 export interface PersonFamilyModel {
-  coupleUnits: FamilyCoupleUnit[];
-  parentUnit: FamilyParentUnit | null;
+  coupleUnits: FamilyUnitModel[];
+  parentUnit: FamilyUnitModel | null;
   hasSpouseOrChildren: boolean;
   hasParentsOrSiblings: boolean;
   hasAnyFamily: boolean;
@@ -141,7 +133,7 @@ export function derivePersonFamilyModel(
     person.id
   );
 
-  let coupleUnits: FamilyCoupleUnit[] = [];
+  let coupleUnits: FamilyUnitModel[] = [];
   if (spouseRecords.length > 0) {
     const buckets: PersonRecord[][] = spouseRecords.map(() => []);
     ownChildrenRecords.forEach((child) => {
@@ -158,7 +150,7 @@ export function derivePersonFamilyModel(
     coupleUnits = spouseRecords.map((sp, idx) => ({
       key: `couple-${sp.id}`,
       topItem: primaryItem,
-      spouseItem: toMemberDisplayItem(sp, livePersons, clanSurname, person.id),
+      bottomItem: toMemberDisplayItem(sp, livePersons, clanSurname, person.id),
       lifecycleEvents: findCoupleLifecycleEvents(
         primaryPerson,
         sp,
@@ -234,7 +226,7 @@ export function derivePersonFamilyModel(
   const topParent = fatherItem || motherItem;
   const bottomParent = fatherItem && motherItem ? motherItem : undefined;
 
-  const parentUnit: FamilyParentUnit | null = topParent
+  const parentUnit: FamilyUnitModel | null = topParent
     ? {
         key: `parents-${topParent.personId}-${bottomParent?.personId ?? 'single'}`,
         topItem: topParent,

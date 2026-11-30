@@ -221,9 +221,9 @@ describe('derivePersonFamilyModel (T3)', () => {
     expect(model.hasParentsOrSiblings).toBe(false);
     expect(model.hasAnyFamily).toBe(true);
     expect(model.coupleUnits).toHaveLength(2);
-    expect(model.coupleUnits[0].spouseItem?.personId).toBe('p-w1');
+    expect(model.coupleUnits[0].bottomItem?.personId).toBe('p-w1');
     expect(model.coupleUnits[0].children.map((c) => c.personId)).toEqual(['p-c1']);
-    expect(model.coupleUnits[1].spouseItem?.personId).toBe('p-w2');
+    expect(model.coupleUnits[1].bottomItem?.personId).toBe('p-w2');
     expect(model.coupleUnits[1].children.map((c) => c.personId)).toEqual(['p-c2']);
   });
 

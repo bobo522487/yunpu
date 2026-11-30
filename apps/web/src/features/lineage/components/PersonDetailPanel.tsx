@@ -228,6 +228,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             {familyExpanded && (
               <div className="mt-3">
                 <PersonFamilySection
+                  key={person.id}
                   model={familyModel}
                   isWide={width >= 540}
                   onSelectPerson={(targetId) => onSelectPerson?.(targetId)}

@@ -1,21 +1,120 @@
-import { lineageProjection, person, personRelation } from "@yunpu/db";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import type { TxDatabase } from "../../db/with-tenant-transaction";
+import {
+  lineage,
+  lineageProjection,
+  person,
+  personEvent,
+  personName,
+  personRelation,
+} from "@yunpu/db";
+import type { PersonDeathInfoInput } from "@yunpu/shared";
+import { and, asc, eq, gt, inArray, or, sql } from "drizzle-orm";
+import { parseUuidCursor, sliceCursorPage } from "../../lib/pagination";
 import {
   hydratePersonsDetails,
+  mapEventRow,
   mapPersonRow,
+  type PersonEventView,
+  type PersonNameView,
   type PersonView,
   type ProjectionView,
+  type ProjectTx,
   personBaseColumns,
+  personEventColumns,
+  personNameColumns,
+  primarySiblingOrderSql,
   type RelationView,
   relationColumns,
   type SubgraphResult,
 } from "./person-views";
 
+export type ListPageOptions = {
+  lineageId?: string;
+  cursor?: string;
+  limit: number;
+};
+
+export async function getPerson(
+  tx: ProjectTx,
+  personId: string,
+): Promise<PersonView | null> {
+  const rows = await tx.db
+    .select({
+      ...personBaseColumns,
+      displayName: sql<string>`coalesce(${personName.value}, ${person.surname}, '')`,
+    })
+    .from(person)
+    .leftJoin(
+      personName,
+      and(
+        eq(personName.projectId, person.projectId),
+        eq(personName.personId, person.id),
+        eq(personName.isPrimary, true),
+      ),
+    )
+    .where(and(eq(person.projectId, tx.projectId), eq(person.id, personId)))
+    .limit(1);
+  const row = rows[0];
+  if (!row) return null;
+  const base = mapPersonRow(row);
+  const hydrated = await hydratePersonsDetails(tx, [base]);
+  return hydrated[0] ?? base;
+}
+
+export async function listPersons(
+  tx: ProjectTx,
+  options: ListPageOptions,
+): Promise<{ persons: PersonView[]; nextCursor: string | null }> {
+  const conditions = [
+    eq(person.organizationId, tx.organizationId),
+    eq(person.projectId, tx.projectId),
+  ];
+  if (options.lineageId) {
+    conditions.push(eq(person.lineageId, options.lineageId));
+  }
+  if (options.cursor) {
+    conditions.push(gt(person.id, parseUuidCursor(options.cursor)));
+  }
+  const rows = await tx.db
+    .select({
+      ...personBaseColumns,
+      displayName: sql<string>`coalesce(${person.surname}, '')`,
+    })
+    .from(person)
+    .where(and(...conditions))
+    .orderBy(person.id)
+    .limit(options.limit + 1);
+  const page = sliceCursorPage(rows, options.limit, (last) => last.id);
+  const pageIds = page.items.map((item) => item.id);
+  const primaryNames = new Map<string, string>();
+  if (pageIds.length > 0) {
+    const nameRows = await tx.db
+      .select({ personId: personName.personId, value: personName.value })
+      .from(personName)
+      .where(
+        and(
+          eq(personName.organizationId, tx.organizationId),
+          eq(personName.projectId, tx.projectId),
+          eq(personName.isPrimary, true),
+          inArray(personName.personId, pageIds),
+        ),
+      );
+    for (const row of nameRows) {
+      primaryNames.set(row.personId, row.value);
+    }
+  }
+  return {
+    persons: page.items.map((row) =>
+      mapPersonRow({
+        ...row,
+        displayName: primaryNames.get(row.id) ?? row.surname ?? "",
+      }),
+    ),
+    nextCursor: page.nextCursor,
+  };
+}
+
 export async function queryLineageGraphData(
-  db: TxDatabase,
-  organizationId: string,
-  projectId: string,
+  tx: ProjectTx,
   lineageId: string,
 ): Promise<{
   persons: PersonView[];
@@ -24,7 +123,7 @@ export async function queryLineageGraphData(
 }> {
   // Query person rows without joining person_name in SQL to avoid O(N^2) RLS nested-loop
   // plans on un-analyzed tables; hydratePersonsDetails resolves primary displayName & names.
-  const personRows = await db
+  const personRows = await tx.db
     .select({
       ...personBaseColumns,
       displayName: sql<string>`coalesce(${person.surname}, '')`,
@@ -32,27 +131,16 @@ export async function queryLineageGraphData(
     .from(person)
     .where(
       and(
-        eq(person.organizationId, organizationId),
-        eq(person.projectId, projectId),
+        eq(person.organizationId, tx.organizationId),
+        eq(person.projectId, tx.projectId),
         eq(person.lineageId, lineageId),
       ),
     )
-    .orderBy(
-      sql`(
-        SELECT pr.sort_order FROM person_relation pr
-         WHERE pr.project_id = ${person.projectId}
-           AND pr.to_person_id = ${person.id}
-           AND pr.is_primary
-         LIMIT 1
-      )`,
-      asc(person.createdAt),
-      asc(person.id),
-    );
+    .orderBy(primarySiblingOrderSql, asc(person.createdAt), asc(person.id));
 
   // Omit full person_event rows from /graph; details/events are fetched on demand via GET /persons/:personId.
   const persons = await hydratePersonsDetails(
-    db,
-    projectId,
+    tx,
     personRows.map(mapPersonRow),
     { includeNames: true, includeEvents: false },
   );
@@ -62,19 +150,19 @@ export async function queryLineageGraphData(
 
   const personIds = persons.map((item) => item.id);
   const [relations, projectionRows] = await Promise.all([
-    db
+    tx.db
       .select(relationColumns)
       .from(personRelation)
       .where(
         and(
-          eq(personRelation.organizationId, organizationId),
-          eq(personRelation.projectId, projectId),
+          eq(personRelation.organizationId, tx.organizationId),
+          eq(personRelation.projectId, tx.projectId),
           inArray(personRelation.fromPersonId, personIds),
           inArray(personRelation.toPersonId, personIds),
         ),
       )
       .orderBy(asc(personRelation.sortOrder), asc(personRelation.createdAt)),
-    db
+    tx.db
       .select({
         personId: lineageProjection.personId,
         primaryPath: sql<string>`${lineageProjection.primaryPath}::text`,
@@ -83,8 +171,8 @@ export async function queryLineageGraphData(
       .from(lineageProjection)
       .where(
         and(
-          eq(lineageProjection.organizationId, organizationId),
-          eq(lineageProjection.projectId, projectId),
+          eq(lineageProjection.organizationId, tx.organizationId),
+          eq(lineageProjection.projectId, tx.projectId),
           inArray(lineageProjection.personId, personIds),
         ),
       )
@@ -98,9 +186,7 @@ export async function queryLineageGraphData(
 }
 
 export async function querySubgraph(
-  db: TxDatabase,
-  organizationId: string,
-  projectId: string,
+  tx: ProjectTx,
   options: {
     rootPersonId: string;
     upDepth: number;
@@ -116,6 +202,7 @@ export async function querySubgraph(
     has_more_descendants: boolean;
   };
 
+  const { db, organizationId, projectId } = tx;
   const executed = await db.execute(sql`
     WITH RECURSIVE
     root_path AS (
@@ -380,4 +467,206 @@ export async function querySubgraph(
     hasMoreAncestors: Boolean(row.has_more_ancestors),
     hasMoreDescendants: Boolean(row.has_more_descendants),
   };
+}
+
+// ---- shared read helpers ----
+
+export async function lineageExistsInProject(
+  tx: ProjectTx,
+  lineageId: string,
+): Promise<boolean> {
+  const rows = await tx.db
+    .select({ id: lineage.id })
+    .from(lineage)
+    .where(and(eq(lineage.projectId, tx.projectId), eq(lineage.id, lineageId)))
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function personExistsInProject(
+  tx: ProjectTx,
+  personId: string,
+): Promise<boolean> {
+  const rows = await tx.db
+    .select({ id: person.id })
+    .from(person)
+    .where(and(eq(person.projectId, tx.projectId), eq(person.id, personId)))
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function countPersonsInProject(
+  tx: ProjectTx,
+  personIds: string[],
+): Promise<number> {
+  const rows = await tx.db
+    .select({ id: person.id })
+    .from(person)
+    .where(
+      and(eq(person.projectId, tx.projectId), inArray(person.id, personIds)),
+    );
+  return rows.length;
+}
+
+export async function getPersonAnchorInfo(
+  tx: ProjectTx,
+  personId: string,
+): Promise<{ id: string; lineageId: string } | null> {
+  const rows = await tx.db
+    .select({ id: person.id, lineageId: person.lineageId })
+    .from(person)
+    .where(and(eq(person.projectId, tx.projectId), eq(person.id, personId)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function getPersonLivingState(
+  tx: ProjectTx,
+  personId: string,
+): Promise<{
+  isLiving: boolean;
+  deathInfo: PersonDeathInfoInput | null;
+} | null> {
+  const rows = await tx.db
+    .select({ isLiving: person.isLiving })
+    .from(person)
+    .where(and(eq(person.projectId, tx.projectId), eq(person.id, personId)))
+    .limit(1);
+  if (!rows[0]) return null;
+  const deaths = await tx.db
+    .select({
+      structuredDate: personEvent.structuredDate,
+      structuredPlace: personEvent.structuredPlace,
+      description: personEvent.description,
+      metadata: personEvent.metadata,
+    })
+    .from(personEvent)
+    .where(
+      and(
+        eq(personEvent.projectId, tx.projectId),
+        eq(personEvent.personId, personId),
+        eq(personEvent.type, "death"),
+      ),
+    )
+    .limit(1);
+  const death = deaths[0];
+  return {
+    isLiving: rows[0].isLiving,
+    deathInfo: death
+      ? {
+          structuredDate: death.structuredDate ?? undefined,
+          structuredPlace: death.structuredPlace ?? undefined,
+          cause: death.metadata?.cause ?? undefined,
+          manualAge: death.metadata?.manualAge ?? undefined,
+          summary: death.description ?? undefined,
+        }
+      : null,
+  };
+}
+
+export async function getPersonName(
+  tx: ProjectTx,
+  personId: string,
+  nameId: string,
+): Promise<PersonNameView | null> {
+  const rows = await tx.db
+    .select(personNameColumns)
+    .from(personName)
+    .where(
+      and(
+        eq(personName.projectId, tx.projectId),
+        eq(personName.personId, personId),
+        eq(personName.id, nameId),
+      ),
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function getPersonEventById(
+  tx: ProjectTx,
+  eventId: string,
+): Promise<PersonEventView | null> {
+  const rows = await tx.db
+    .select(personEventColumns)
+    .from(personEvent)
+    .where(
+      and(eq(personEvent.projectId, tx.projectId), eq(personEvent.id, eventId)),
+    )
+    .limit(1);
+  return rows[0] ? mapEventRow(rows[0]) : null;
+}
+
+export async function hasEventsForRelation(
+  tx: ProjectTx,
+  relationId: string,
+): Promise<boolean> {
+  const rows = await tx.db
+    .select({ id: personEvent.id })
+    .from(personEvent)
+    .where(
+      and(
+        eq(personEvent.projectId, tx.projectId),
+        eq(personEvent.relationId, relationId),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function getRelation(
+  tx: ProjectTx,
+  relationId: string,
+): Promise<RelationView | null> {
+  const rows = await tx.db
+    .select(relationColumns)
+    .from(personRelation)
+    .where(
+      and(
+        eq(personRelation.projectId, tx.projectId),
+        eq(personRelation.id, relationId),
+      ),
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function listRelationsForPerson(
+  tx: ProjectTx,
+  personId: string,
+): Promise<RelationView[]> {
+  return tx.db
+    .select(relationColumns)
+    .from(personRelation)
+    .where(
+      and(
+        eq(personRelation.projectId, tx.projectId),
+        or(
+          eq(personRelation.fromPersonId, personId),
+          eq(personRelation.toPersonId, personId),
+        ),
+      ),
+    )
+    .orderBy(asc(personRelation.sortOrder), asc(personRelation.createdAt));
+}
+
+export async function getProjectionForPerson(
+  tx: ProjectTx,
+  personId: string,
+): Promise<ProjectionView | null> {
+  const rows = await tx.db
+    .select({
+      personId: lineageProjection.personId,
+      primaryPath: sql<string>`${lineageProjection.primaryPath}::text`,
+      generation: lineageProjection.generation,
+    })
+    .from(lineageProjection)
+    .where(
+      and(
+        eq(lineageProjection.projectId, tx.projectId),
+        eq(lineageProjection.personId, personId),
+      ),
+    )
+    .limit(1);
+  return rows[0] ?? null;
 }

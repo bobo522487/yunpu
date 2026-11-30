@@ -11,12 +11,27 @@ import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { isoTimestamp as timestamp } from "../../lib/sql";
 
+export type ProjectTx = {
+  db: TxDatabase;
+  organizationId: string;
+  projectId: string;
+};
+
 export type PersonNameView = PersonNameDto;
 export type PersonEventView = PersonEventDto;
 export type PersonView = PersonDto;
 export type RelationView = RelationDto;
 export type ProjectionView = ProjectionDto;
 export type SubgraphResult = SubgraphPayload;
+
+/** Correlated subquery deriving siblingOrder from the primary parent edge's sort_order. */
+export const primarySiblingOrderSql = sql<number | null>`(
+  SELECT pr.sort_order FROM person_relation pr
+   WHERE pr.project_id = ${person.projectId}
+     AND pr.to_person_id = ${person.id}
+     AND pr.is_primary
+   LIMIT 1
+)`;
 
 export const personBaseColumns = {
   id: person.id,
@@ -31,13 +46,7 @@ export const personBaseColumns = {
   generationWord: person.generationWord,
   relationTitle: person.relationTitle,
   // Legacy DTO field, now derived from the primary parent edge's sort_order.
-  siblingOrder: sql<number | null>`(
-    SELECT pr.sort_order FROM person_relation pr
-     WHERE pr.project_id = ${person.projectId}
-       AND pr.to_person_id = ${person.id}
-       AND pr.is_primary
-     LIMIT 1
-  )`,
+  siblingOrder: primarySiblingOrderSql,
   biography: person.biography,
   notes: person.notes,
   avatarKey: person.avatarKey,
@@ -175,8 +184,7 @@ export function mapEventRow(row: PersonEventView): PersonEventView {
 }
 
 export async function hydratePersonsDetails(
-  db: TxDatabase,
-  projectId: string,
+  tx: Pick<ProjectTx, "db" | "projectId">,
   persons: PersonView[],
   options: { includeNames?: boolean; includeEvents?: boolean } = {},
 ): Promise<PersonView[]> {
@@ -185,6 +193,7 @@ export async function hydratePersonsDetails(
   const includeEvents = options.includeEvents ?? true;
   if (!includeNames && !includeEvents) return persons;
 
+  const { db, projectId } = tx;
   const personIds = persons.map((item) => item.id);
   const [nameRows, personalEventRows, coupleRelations] = await Promise.all([
     includeNames

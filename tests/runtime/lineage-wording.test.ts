@@ -73,7 +73,7 @@ describe("FR-009 文案统一为谱系", () => {
       "utf8",
     );
     const personQueries = await readFile(
-      "apps/api/src/modules/person/person-queries.ts",
+      "apps/api/src/modules/person/mutations.ts",
       "utf8",
     );
     const demoSeed = await readFile(

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import type { LineageDto, LineageGraphPayload, PersonDto } from '../api';
 import type {
   AddRelativeContext,
@@ -13,17 +13,10 @@ import {
   DEFAULT_SUBGRAPH_UP_DEPTH,
   EMPTY_LINEAGE_GRAPH_INDEX,
   LINEAGE_WINDOW_THRESHOLD,
-  MAX_SUBGRAPH_DOWN_DEPTH,
-  MAX_SUBGRAPH_LIMIT,
-  MAX_SUBGRAPH_UP_DEPTH,
   type LineageSessionSnapshot,
   type SubgraphMeta,
 } from '../domain/lineageSession';
-import {
-  invalidateLineageGraph,
-  lineageKeys,
-  usePersonDetailQuery,
-} from '../queries';
+import { invalidateLineageGraph } from '../queries';
 import type { PersonRecord } from '../types';
 
 export interface UseLineageSessionParams {
@@ -40,9 +33,9 @@ export interface UseLineageSessionResult {
   graphIndex: LineageGraphIndex;
   persons: PersonRecord[];
   subgraphMeta: SubgraphMeta | null;
-  canExpandAncestors: boolean;
-  canExpandDescendants: boolean;
-  canExpandLimit: boolean;
+  windowUpDepth: number;
+  windowDownDepth: number;
+  windowLimit: number;
   isPending: boolean;
   isDetailFetching: boolean;
   mutationError: string | null;
@@ -84,6 +77,8 @@ const EMPTY_SNAPSHOT: LineageSessionSnapshot = {
     downDepth: DEFAULT_SUBGRAPH_DOWN_DEPTH,
     limit: DEFAULT_SUBGRAPH_LIMIT,
   },
+  isPending: false,
+  isDetailFetching: false,
   mutationError: null,
   isVersionConflict: false,
 };
@@ -92,7 +87,7 @@ const NOOP_SUBSCRIBE = () => () => {};
 
 /**
  * Thin React binding over LineageSession: delegates all canvas/window reads,
- * on-demand hydration, mutations, and VERSION_CONFLICT state to LineageSession.
+ * selected-person hydration, mutations, and VERSION_CONFLICT state to LineageSession.
  */
 export function useLineageSession({
   projectId,
@@ -103,7 +98,6 @@ export function useLineageSession({
 }: UseLineageSessionParams): UseLineageSessionResult {
   const queryClient = useQueryClient();
   const lineageId = lineage?.id ?? '';
-  const enabled = Boolean(projectId && lineageId);
 
   const session = useMemo(() => {
     if (!projectId || !lineage) return null;
@@ -113,15 +107,27 @@ export function useLineageSession({
       clanSurname,
       threshold,
       selectedPersonId,
-      onMutated: () => invalidateLineageGraph(queryClient, projectId, lineage.id),
+      onMutated: async () => {
+        await invalidateLineageGraph(queryClient, projectId, lineage.id);
+      },
     });
-    // Re-create session only when switching project, lineage, or threshold.
+    // Recreate session only when switching project, lineage, or window threshold.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, lineage?.id, threshold, queryClient]);
 
   useEffect(() => {
-    session?.setContext({ clanSurname, selectedPersonId });
-  }, [session, clanSurname, selectedPersonId]);
+    session?.setClanSurname(clanSurname);
+  }, [session, clanSurname]);
+
+  useEffect(() => {
+    if (!session) return;
+    void session.loadCanvas();
+  }, [session]);
+
+  useEffect(() => {
+    if (!session) return;
+    void session.hydrateSelectedPerson(selectedPersonId);
+  }, [session, selectedPersonId]);
 
   const snapshot = useSyncExternalStore(
     session ? session.subscribe : NOOP_SUBSCRIBE,
@@ -129,39 +135,17 @@ export function useLineageSession({
     () => EMPTY_SNAPSHOT,
   );
 
-  const canvasQuery = useQuery({
-    queryKey: lineageKeys.graph(projectId, lineageId),
-    queryFn: () => session!.loadCanvas(),
-    enabled: Boolean(enabled && session),
-  });
-
-  const personDetailQuery = usePersonDetailQuery(projectId, selectedPersonId);
-
-  useEffect(() => {
-    session?.applyPersonDetail(personDetailQuery.data);
-  }, [session, personDetailQuery.data]);
-
   return {
     mode: snapshot.mode,
     graphData: snapshot.graph ?? undefined,
     graphIndex: snapshot.graphIndex,
     persons: snapshot.persons,
     subgraphMeta: snapshot.subgraphMeta,
-    canExpandAncestors: Boolean(
-      snapshot.subgraphMeta?.hasMoreAncestors &&
-        snapshot.window.upDepth < MAX_SUBGRAPH_UP_DEPTH,
-    ),
-    canExpandDescendants: Boolean(
-      snapshot.subgraphMeta?.hasMoreDescendants &&
-        snapshot.window.downDepth < MAX_SUBGRAPH_DOWN_DEPTH,
-    ),
-    canExpandLimit: Boolean(
-      (snapshot.subgraphMeta?.hasMoreAncestors ||
-        snapshot.subgraphMeta?.hasMoreDescendants) &&
-        snapshot.window.limit < MAX_SUBGRAPH_LIMIT,
-    ),
-    isPending: enabled && canvasQuery.isPending,
-    isDetailFetching: personDetailQuery.isFetching,
+    windowUpDepth: snapshot.window.upDepth,
+    windowDownDepth: snapshot.window.downDepth,
+    windowLimit: snapshot.window.limit,
+    isPending: snapshot.isPending,
+    isDetailFetching: snapshot.isDetailFetching,
     mutationError: snapshot.mutationError,
     isVersionConflict: snapshot.isVersionConflict,
     clearError: () => session?.clearError(),
@@ -182,19 +166,35 @@ export function useLineageSession({
     expandLimit: () => {
       void session?.expandLimit();
     },
-    updatePerson: (personId, updates) =>
-      session ? session.updatePerson(personId, updates) : Promise.resolve(false),
-    reparentPerson: (childId, nextParentId, roleLabel) =>
-      session
-        ? session.reparentPerson(childId, nextParentId, roleLabel)
-        : Promise.resolve(false),
-    addRelative: (context, payload) =>
-      session
-        ? session.addRelative(context, payload)
-        : Promise.resolve(null),
-    addPersonDirectly: (initialData) =>
-      session ? session.addPersonDirectly(initialData) : Promise.resolve(null),
-    deletePerson: (personId) =>
-      session ? session.deletePerson(personId) : Promise.resolve(false),
+    updatePerson: async (personId, updates) => {
+      if (!session) return false;
+      const ok = await session.updatePerson(personId, updates);
+      if (ok) await session.loadCanvas();
+      return ok;
+    },
+    reparentPerson: async (childId, nextParentId, roleLabel) => {
+      if (!session) return false;
+      const ok = await session.reparentPerson(childId, nextParentId, roleLabel);
+      if (ok) await session.loadCanvas();
+      return ok;
+    },
+    addRelative: async (context, payload) => {
+      if (!session) return null;
+      const created = await session.addRelative(context, payload);
+      if (created) await session.loadCanvas();
+      return created;
+    },
+    addPersonDirectly: async (initialData) => {
+      if (!session) return null;
+      const created = await session.addPersonDirectly(initialData);
+      if (created) await session.loadCanvas();
+      return created;
+    },
+    deletePerson: async (personId) => {
+      if (!session) return false;
+      const ok = await session.deletePerson(personId);
+      if (ok) await session.loadCanvas();
+      return ok;
+    },
   };
 }

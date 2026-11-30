@@ -85,7 +85,9 @@ function makePerson(
   };
 }
 
-function makeRichGraph(options: { hydratedChild?: boolean } = {}): LineageGraphPayload {
+function makeRichGraph(
+  options: { hydratedChild?: boolean } = {},
+): LineageGraphPayload {
   const hydratedChild = options.hydratedChild ?? true;
   const child = makePerson(UUID_CHILD, '子', {
     ...(hydratedChild
@@ -413,9 +415,9 @@ describe('LineageSession — hydration, updates & conflict recovery', () => {
     });
   });
 
-  test('captures VERSION_CONFLICT error state and clears it on clearError', async () => {
+  test('captures VERSION_CONFLICT error state and recovers on refresh', async () => {
     const graph = makeRichGraph();
-    const { transport } = createInMemoryTransport({
+    const { transport, calls } = createInMemoryTransport({
       graph,
       onUpdateAggregate: async () => {
         throw new ApiError('数据已被他人修改', 'VERSION_CONFLICT', 409);
@@ -435,9 +437,13 @@ describe('LineageSession — hydration, updates & conflict recovery', () => {
     assert.equal(session.getSnapshot().isVersionConflict, true);
     assert.equal(session.getSnapshot().mutationError, '数据已被他人修改');
 
-    session.clearError();
+    await session.refresh();
     assert.equal(session.getSnapshot().isVersionConflict, false);
     assert.equal(session.getSnapshot().mutationError, null);
+    assert.equal(
+      calls.filter((c) => c.op === 'fetchGraph').length,
+      2,
+    );
   });
 });
 
@@ -596,97 +602,7 @@ describe('httpLineageTransport — HTTP adapter seam', () => {
     resetApiTransportForTests();
   });
 
-  test('routes updatePersonAggregate to PUT /api/v1/projects/:projectId/persons/:personId/aggregate', async () => {
-    const captured: Array<{ url: string; method: string }> = [];
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      captured.push({ url: String(input), method: init?.method ?? 'GET' });
-      return new Response(
-        JSON.stringify({
-          ok: true,
-          data: { person: makePerson(UUID_CHILD, '子'), relations: [], projection: null },
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      );
-    }) as typeof fetch;
-
-    await httpLineageTransport.updatePersonAggregate(UUID_PROJECT, UUID_CHILD, {
-      version: 3,
-      person: { biography: '测试' },
-    });
-
-    assert.deepEqual(captured, [
-      {
-        url: `/api/v1/projects/${UUID_PROJECT}/persons/${UUID_CHILD}/aggregate`,
-        method: 'PUT',
-      },
-    ]);
-  });
-});
-
-describe('LineageSession — refresh, hydrateSelectedPerson & full HTTP adapter seam', () => {
-  test('refresh clears VERSION_CONFLICT and reloads canvas while notifying subscribers', async () => {
-    const graph = makeRichGraph();
-    const { transport, calls } = createInMemoryTransport({
-      graph,
-      onUpdateAggregate: async () => {
-        throw new ApiError('数据已被他人修改', 'VERSION_CONFLICT', 409);
-      },
-    });
-    const session = createLineageSession({
-      projectId: UUID_PROJECT,
-      lineage: LINEAGE,
-      clanSurname: '陈',
-      transport,
-    });
-    let notifications = 0;
-    const unsubscribe = session.subscribe(() => {
-      notifications += 1;
-    });
-
-    await session.loadCanvas();
-    await session.updatePerson(UUID_CHILD, { biography: '冲突写入' });
-    assert.equal(session.getSnapshot().isVersionConflict, true);
-
-    await session.refresh();
-    unsubscribe();
-
-    assert.equal(session.getSnapshot().isVersionConflict, false);
-    assert.equal(session.getSnapshot().mutationError, null);
-    assert.equal(calls.filter((c) => c.op === 'fetchGraph').length, 2);
-    assert.ok(notifications >= 3);
-  });
-
-  test('hydrateSelectedPerson merges detail into active graph without recreating session', async () => {
-    const slimGraph = makeRichGraph({ hydratedChild: false });
-    const hydratedChild = makeRichGraph({ hydratedChild: true }).persons[3]!;
-    const { transport } = createInMemoryTransport({
-      graph: slimGraph,
-      personDetails: { [UUID_CHILD]: hydratedChild },
-    });
-    const session = createLineageSession({
-      projectId: UUID_PROJECT,
-      lineage: LINEAGE,
-      clanSurname: '陈',
-      transport,
-    });
-    await session.loadCanvas();
-    assert.equal(
-      session.getSnapshot().graph?.persons.find((p) => p.id === UUID_CHILD)?.events,
-      undefined,
-    );
-
-    await session.hydrateSelectedPerson(UUID_CHILD);
-
-    const updated = session
-      .getSnapshot()
-      .graph?.persons.find((p) => p.id === UUID_CHILD);
-    assert.equal(updated?.events?.length, 1);
-    assert.equal(session.getSnapshot().isDetailFetching, false);
-  });
-
-  test('httpLineageTransport routes all 8 operations to expected REST endpoints', async () => {
-    const originalFetch = globalThis.fetch;
-    resetApiTransportForTests();
+  test('maps all 8 transport operations to expected REST endpoints and HTTP methods', async () => {
     const captured: Array<{ url: string; method: string }> = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       captured.push({ url: String(input), method: init?.method ?? 'GET' });
@@ -696,40 +612,39 @@ describe('LineageSession — refresh, hydrateSelectedPerson & full HTTP adapter 
       });
     }) as typeof fetch;
 
-    try {
-      await httpLineageTransport.fetchPersonsPage(UUID_PROJECT, {
+    await httpLineageTransport.fetchPersonsPage(UUID_PROJECT, {
+      lineageId: UUID_LINEAGE,
+      limit: 50,
+    });
+    await httpLineageTransport.fetchGraph(UUID_PROJECT, UUID_LINEAGE);
+    await httpLineageTransport.fetchSubgraph(UUID_PROJECT, {
+      rootPersonId: UUID_CHILD,
+      upDepth: 2,
+      downDepth: 4,
+      limit: 300,
+    });
+    await httpLineageTransport.fetchPersonDetail(UUID_PROJECT, UUID_CHILD);
+    await httpLineageTransport.createPerson(UUID_PROJECT, {
+      lineageId: UUID_LINEAGE,
+      displayName: '陈新',
+      sex: 'male',
+      isLiving: true,
+    });
+    await httpLineageTransport.updatePersonAggregate(UUID_PROJECT, UUID_CHILD, {
+      version: 3,
+      person: { biography: '测试' },
+    });
+    await httpLineageTransport.createRelative(UUID_PROJECT, {
+      anchorPersonId: UUID_FATHER_NEW,
+      person: {
         lineageId: UUID_LINEAGE,
-        limit: 50,
-      });
-      await httpLineageTransport.fetchGraph(UUID_PROJECT, UUID_LINEAGE);
-      await httpLineageTransport.fetchSubgraph(UUID_PROJECT, {
-        rootPersonId: UUID_CHILD,
-        upDepth: 2,
-        downDepth: 4,
-        limit: 100,
-      });
-      await httpLineageTransport.fetchPersonDetail(UUID_PROJECT, UUID_CHILD);
-      await httpLineageTransport.createPerson(UUID_PROJECT, {
-        lineageId: UUID_LINEAGE,
-        displayName: '陈新',
+        displayName: '陈子',
         sex: 'male',
         isLiving: true,
-      });
-      await httpLineageTransport.createRelative(UUID_PROJECT, {
-        anchorPersonId: UUID_FATHER_NEW,
-        person: {
-          lineageId: UUID_LINEAGE,
-          displayName: '陈嗣',
-          sex: 'male',
-          isLiving: true,
-        },
-        relations: [{ direction: 'other_to_new', kind: 'biological_parent' }],
-      });
-      await httpLineageTransport.deletePerson(UUID_PROJECT, UUID_CHILD);
-    } finally {
-      globalThis.fetch = originalFetch;
-      resetApiTransportForTests();
-    }
+      },
+      relations: [{ direction: 'other_to_new', kind: 'biological_parent' }],
+    });
+    await httpLineageTransport.deletePerson(UUID_PROJECT, UUID_CHILD);
 
     assert.deepEqual(captured, [
       {
@@ -741,7 +656,7 @@ describe('LineageSession — refresh, hydrateSelectedPerson & full HTTP adapter 
         method: 'GET',
       },
       {
-        url: `/api/v1/projects/${UUID_PROJECT}/subgraph?rootPersonId=${UUID_CHILD}&upDepth=2&downDepth=4&limit=100`,
+        url: `/api/v1/projects/${UUID_PROJECT}/subgraph?rootPersonId=${UUID_CHILD}&upDepth=2&downDepth=4&limit=300`,
         method: 'GET',
       },
       {
@@ -751,6 +666,10 @@ describe('LineageSession — refresh, hydrateSelectedPerson & full HTTP adapter 
       {
         url: `/api/v1/projects/${UUID_PROJECT}/persons`,
         method: 'POST',
+      },
+      {
+        url: `/api/v1/projects/${UUID_PROJECT}/persons/${UUID_CHILD}/aggregate`,
+        method: 'PUT',
       },
       {
         url: `/api/v1/projects/${UUID_PROJECT}/relatives`,

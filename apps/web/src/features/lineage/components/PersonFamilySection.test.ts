@@ -238,4 +238,71 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
     expect(source).not.toMatch(/\b(sky|rose|slate|blue|pink|amber|stone)-\d{2,3}\b/);
     expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
+
+  it('supports multiple marriage/divorce events per couple and renders light entry controls when callbacks are provided (ADR-0035)', () => {
+    const husband = makePerson({ id: 'p-h2', surname: '陈', name: '明远' });
+    const wife = makePerson({ id: 'p-w2', surname: '林', name: '氏', gender: 'female' });
+    const graphIndex = buildIndex(
+      [husband, wife],
+      [relation('rel-remarry', husband.id, wife.id, 'spouse')],
+      [
+        {
+          id: 'ev-m1',
+          personId: null,
+          relationId: 'rel-remarry',
+          type: 'marriage',
+          structuredDate: {
+            schemaVersion: 1,
+            kind: 'date',
+            calendar: 'gregorian',
+            qualifier: 'exact',
+            precision: 'year',
+            parts: { year: 1990 },
+          },
+        },
+        {
+          id: 'ev-d1',
+          personId: null,
+          relationId: 'rel-remarry',
+          type: 'divorce',
+          structuredDate: {
+            schemaVersion: 1,
+            kind: 'date',
+            calendar: 'gregorian',
+            qualifier: 'exact',
+            precision: 'year',
+            parts: { year: 1995 },
+          },
+        },
+        {
+          id: 'ev-m2',
+          personId: null,
+          relationId: 'rel-remarry',
+          type: 'marriage',
+          structuredDate: {
+            schemaVersion: 1,
+            kind: 'date',
+            calendar: 'gregorian',
+            qualifier: 'exact',
+            precision: 'year',
+            parts: { year: 1998 },
+          },
+        },
+      ]
+    );
+    const model = derivePersonFamilyModel(husband, [husband, wife], '陈', graphIndex);
+    const html = renderToStaticMarkup(
+      React.createElement(PersonFamilySection, {
+        model,
+        onSelectPerson: () => {},
+        onAddCoupleEvent: () => {},
+        onEditCoupleEvent: () => {},
+      })
+    );
+    expect(html).toContain('1990年');
+    expect(html).toContain('1995年');
+    expect(html).toContain('1998年');
+    expect(html).toContain('data-testid="add-couple-event-rel-remarry"');
+    expect(html).toContain('添加婚离事件');
+  });
 });

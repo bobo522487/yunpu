@@ -318,16 +318,6 @@ export async function syncPersonUpdatesToApi(
   await updatePersonAggregateRequest(projectId, personId, { version: dto.version, ...(person ? { person } : {}), ...(names ? { names } : {}), ...(events ? { events } : {}), ...(relations ? { relations } : {}) });
 }
 
-export async function syncCoupleMarriageEventToApi(projectId: string, graph: LineageGraphPayload, prevPersons: PersonRecord[], nextPersons: PersonRecord[]): Promise<void> {
-  for (const next of nextPersons) {
-    const prev = prevPersons.find((p) => p.id === next.id);
-    const dto = graph.persons.find((p) => p.id === next.id);
-    if (!prev || !dto || prev.events === next.events) continue;
-    const events = diffEvents(dto, next.events);
-    if (events) await updatePersonAggregateRequest(projectId, dto.id, { version: dto.version, events });
-  }
-}
-
 export async function createDirectPersonViaApi(projectId: string, lineageId: string, effectiveSurname: string, existingCount: number, initialData: Partial<PersonRecord>): Promise<PersonDto> {
   const surname = nonEmptyOrUndefined(initialData.surname ?? effectiveSurname);
   const givenName = nonEmptyOrUndefined(initialData.name) ?? '新录族人';

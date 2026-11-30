@@ -37,7 +37,6 @@ import {
 import {
   createDirectPersonViaApi,
   createRelativeViaApi,
-  syncCoupleMarriageEventToApi,
   syncParentEdgeUpdateToApi,
   syncPersonUpdatesToApi,
 } from '../mutations';
@@ -458,36 +457,6 @@ const LineagePage: React.FC = () => {
     }
   };
 
-  const handleCommitPersons = async (nextPersons: PersonRecord[]) => {
-    if (!chartId || !canvasData.graphData) return;
-    setMutationError(null);
-    setIsVersionConflict(false);
-    try {
-      const changedIds = nextPersons
-        .filter((next) => {
-          const prev = chartPersons.find((p) => p.id === next.id);
-          return prev && prev.events !== next.events;
-        })
-        .map((p) => p.id);
-      const workingGraph = await ensureGraphPersonHydrated(
-        canvasData.graphData,
-        changedIds,
-      );
-      const workingPrevPersons =
-        workingGraph === canvasData.graphData
-          ? chartPersons
-          : toPersonRecords(workingGraph);
-      await syncCoupleMarriageEventToApi(
-        activeProjectId,
-        workingGraph,
-        workingPrevPersons,
-        nextPersons,
-      );
-      await invalidateLineageGraph(queryClient, activeProjectId, chartId);
-    } catch (err) {
-      handleMutationError(err);
-    }
-  };
 
   const handleCreateLineageSubmit = async (
     values: LineageChartMeta,
@@ -715,7 +684,6 @@ const LineagePage: React.FC = () => {
                 clanSurname={effectiveSurname}
                 onSelectPerson={handleSelectPerson}
                 onUpdatePerson={(id, updates) => void handleUpdatePerson(id, updates)}
-                onCommitPersons={(nextPersons) => void handleCommitPersons(nextPersons)}
                 onDeletePerson={(id) => void handleDeletePerson(id)}
                 onUploadPortrait={(blob, contentType) =>
                   uploadProjectMediaRequest(activeProjectId, blob, contentType)

@@ -1,24 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createEntityId } from '../../../lib/id';
-import { readGenealogyDate } from '../../date-input';
-import { readGenealogyPlace } from '../../place-input';
 import {
   applyAliasDelete,
   applyAliasSave,
 } from '../domain/personDetailActions';
 import {
   buildLineageGraphIndex,
-  getSpouses,
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
-import { derivePersonFamilyModel } from '../domain/personFamilyModel';
+import {
+  type CoupleLifecycleEventSummary,
+  derivePersonFamilyModel,
+} from '../domain/personFamilyModel';
 import type { PersonAliasRecord, PersonRecord } from '../types';
 import {
   getPersonAliasItems,
   normalizeEventType,
 } from '../utils/personHelpers';
 import {
-  applyCoupleMarriageEvent,
   applyUnifiedEventToPerson,
   buildPersonTimelineEvents,
   type EventEditContext,
@@ -41,7 +40,6 @@ interface UsePersonDetailControllerParams {
   graphIndex?: LineageGraphIndex;
   clanSurname: string;
   onUpdatePerson: (id: string, updates: Partial<PersonRecord>) => void;
-  onCommitPersons?: (persons: PersonRecord[]) => void;
 }
 
 export function usePersonDetailController({
@@ -50,7 +48,6 @@ export function usePersonDetailController({
   graphIndex,
   clanSurname,
   onUpdatePerson,
-  onCommitPersons,
 }: UsePersonDetailControllerParams) {
   const [portraitModalOpen, setPortraitModalOpen] = useState(false);
   const [eventEditContext, setEventEditContext] =
@@ -140,40 +137,20 @@ export function usePersonDetailController({
 
   const openVitalBirthEventModal = () => {
     if (!person) return;
-    setEventEditContext({
-      mode: 'edit',
-      sourceKind: 'birth',
-      targetPersonId: person.id,
-      canDelete: false,
-      initialEvent: {
-        type: 'birth',
-        structuredDate: readGenealogyDate(person, 'birth'),
-        structuredPlace: readGenealogyPlace(person, 'birth'),
-        description: person.birth?.summary || '',
-      },
-    });
+    setVitalQuickEditField('birth');
   };
 
   const openVitalDeathEventModal = () => {
     if (!person) return;
-    setEventEditContext({
-      mode: 'edit',
-      sourceKind: 'death',
-      targetPersonId: person.id,
-      canDelete: false,
-      initialEvent: {
-        type: 'death',
-        structuredDate: readGenealogyDate(person, 'death'),
-        structuredPlace: readGenealogyPlace(person, 'death'),
-        description: person.death?.summary || '',
-      },
-    });
+    setVitalQuickEditField('death');
   };
 
   const openCreateEventModal = () => {
     if (!person) return;
     setEventEditContext({
       mode: 'create',
+      scope: 'personal',
+      sourceKind: 'custom_event',
       targetPersonId: person.id,
       canDelete: false,
       initialEvent: {
@@ -185,73 +162,101 @@ export function usePersonDetailController({
     });
   };
 
+  const openCreateCoupleEventModal = (
+    relationId: string,
+    spouseDisplayName: string
+  ) => {
+    if (!person) return;
+    setEventEditContext({
+      mode: 'create',
+      scope: 'couple',
+      sourceKind: 'couple_event',
+      targetPersonId: person.id,
+      spouseDisplayName,
+      canDelete: false,
+      initialEvent: {
+        type: 'marriage',
+        structuredDate: null,
+        structuredPlace: null,
+        description: '',
+        relationId,
+      },
+    });
+  };
+
+  const openEditCoupleEventModal = (
+    ev: CoupleLifecycleEventSummary,
+    spouseDisplayName: string
+  ) => {
+    if (!person) return;
+    setEventEditContext({
+      mode: 'edit',
+      scope: 'couple',
+      sourceKind: 'couple_event',
+      sourceId: ev.id,
+      targetPersonId: person.id,
+      spouseDisplayName,
+      canDelete: true,
+      initialEvent: {
+        type: ev.type,
+        structuredDate: ev.structuredDate,
+        structuredPlace: ev.structuredPlace,
+        description: ev.description,
+        relationId: ev.relationId,
+      },
+    });
+  };
+
   const openEditTimelineEventModal = (ev: PersonTimelineEvent) => {
     if (!person) return;
-    const target =
-      allPersons.find((p) => p.id === ev.targetPersonId) || person;
+
+    // 生卒葬统一复用基本资料生卒弹窗，不走通用 4 字段事件弹窗（ADR-0035）
+    if (ev.sourceKind === 'birth') {
+      setVitalQuickEditField('birth');
+      return;
+    }
+    if (ev.sourceKind === 'death') {
+      setVitalQuickEditField('death');
+      return;
+    }
+    if (ev.sourceKind === 'burial') {
+      setVitalQuickEditField('burial');
+      return;
+    }
+    if (ev.sourceKind === 'child_birth' || ev.isReadOnly) {
+      return;
+    }
 
     const resolvedDate =
       ev.structuredDate ??
-      (ev.sourceKind === 'birth' || ev.sourceKind === 'child_birth'
-        ? readGenealogyDate(target, 'birth')
-        : ev.sourceKind === 'death'
-          ? readGenealogyDate(target, 'death')
-          : ev.sourceKind === 'burial'
-            ? readGenealogyDate(target, 'burial')
-            : ev.dateText
-              ? {
-                  schemaVersion: 1 as const,
-                  kind: 'phrase' as const,
-                  originalText: ev.dateText,
-                }
-              : null);
+      (ev.dateText
+        ? {
+            schemaVersion: 1 as const,
+            kind: 'phrase' as const,
+            originalText: ev.dateText,
+          }
+        : null);
 
     const resolvedPlace =
       ev.structuredPlace ??
-      (ev.sourceKind === 'birth' || ev.sourceKind === 'child_birth'
-        ? readGenealogyPlace(target, 'birth')
-        : ev.sourceKind === 'death'
-          ? readGenealogyPlace(target, 'death')
-          : ev.sourceKind === 'burial'
-            ? readGenealogyPlace(target, 'burial')
-            : ev.placeText
-              ? {
-                  schemaVersion: 1 as const,
-                  kind: 'phrase' as const,
-                  originalText: ev.placeText,
-                }
-              : null);
+      (ev.placeText
+        ? {
+            schemaVersion: 1 as const,
+            kind: 'phrase' as const,
+            originalText: ev.placeText,
+          }
+        : null);
 
-    const canDelete =
-      ev.sourceKind === 'custom_event' || ev.sourceKind === 'burial';
-
-    let coupleMeta: EventEditContext['coupleMeta'];
-    if (ev.sourceKind === 'marriage_node' && ev.relationId) {
-      const spouseEdge = getSpouses(effectiveGraphIndex, target.id).find(
-        (edge) => edge.relation.id === ev.relationId,
-      );
-      if (spouseEdge) {
-        const partnerId = spouseEdge.personId;
-        const spouseId = spouseEdge.spouseId;
-        const relationEvents =
-          effectiveGraphIndex.eventsByRelation.get(ev.relationId) ?? [];
-        coupleMeta = {
-          relationId: ev.relationId,
-          partnerId,
-          spouseId,
-          partnerEventId: relationEvents.find((item) => item.personId === partnerId)?.id,
-          spouseEventId: relationEvents.find((item) => item.personId === spouseId)?.id,
-        };
-      }
-    }
+    const isCouple = ev.sourceKind === 'couple_event';
 
     setEventEditContext({
       mode: 'edit',
+      scope: isCouple ? 'couple' : 'personal',
       sourceKind: ev.sourceKind,
       sourceId: ev.sourceId,
-      targetPersonId: target.id,
-      canDelete,
-      coupleMeta,
+      targetPersonId: person.id,
+      spouseDisplayName: isCouple ? ev.relatedPerson?.displayName : undefined,
+      canDelete: true,
       initialEvent: {
         type: normalizeEventType(ev.eventType),
         structuredDate: resolvedDate,
@@ -267,30 +272,6 @@ export function usePersonDetailController({
     payload: UnifiedEventSubmitPayload
   ) => {
     if (!person) return;
-
-    if (ctx.coupleMeta) {
-      const nextPersons = applyCoupleMarriageEvent(
-        allPersons,
-        ctx.coupleMeta,
-        payload,
-        ctx
-      );
-      if (onCommitPersons) {
-        onCommitPersons(nextPersons);
-      } else {
-        const affectedIds = [ctx.coupleMeta.partnerId, ctx.coupleMeta.spouseId];
-        for (const id of affectedIds) {
-          const prev = allPersons.find((p) => p.id === id);
-          const next = nextPersons.find((p) => p.id === id);
-          if (prev && next && prev !== next) {
-            onUpdatePerson(id, { events: next.events });
-          }
-        }
-      }
-      setEventEditContext(null);
-      return;
-    }
-
     const target =
       allPersons.find((p) => p.id === ctx.targetPersonId) || person;
     const updates = applyUnifiedEventToPerson(target, allPersons, payload, ctx);
@@ -371,6 +352,8 @@ export function usePersonDetailController({
     openVitalBirthEventModal,
     openVitalDeathEventModal,
     openCreateEventModal,
+    openCreateCoupleEventModal,
+    openEditCoupleEventModal,
     openEditTimelineEventModal,
     handleUnifiedEventSubmit,
     handleUnifiedEventDelete,

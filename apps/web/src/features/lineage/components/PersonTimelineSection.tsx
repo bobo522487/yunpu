@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronDown, ChevronUp, Pencil, Plus } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ChevronUp, Pencil, Plus } from 'lucide-react';
 import type { PersonTimelineEvent } from '../utils/personTimeline';
 import { PersonAvatarPortrait } from './PersonAvatarPortrait';
 
@@ -64,7 +64,7 @@ export const PersonTimelineSection: React.FC<PersonTimelineSectionProps> = ({
           {events.length === 0 ? (
             <div className="py-2 space-y-2">
               <p className="text-[13px] text-muted-foreground leading-relaxed">
-                暂无时间线事件，可点击右上角「新增」统一录入出生、求学、任职、婚姻、迁居或卒葬等生平事件。
+                暂无时间线事件，可点击右上角「新增」录入求学、任职、迁居等生平事件；生卒葬在基本资料中录入，婚离事件在家庭成员中录入。
               </p>
             </div>
           ) : (
@@ -151,17 +151,31 @@ export const PersonTimelineSection: React.FC<PersonTimelineSectionProps> = ({
                     </div>
                   </div>
 
-                  {/* Right Unified Event Edit Icon Button */}
-                  <button
-                    type="button"
-                    aria-haspopup="dialog"
-                    onClick={() => onEditEvent(ev)}
-                    title={`编辑${ev.title}事件`}
-                    aria-label={`编辑${ev.title}事件`}
-                    className="w-8 h-8 rounded-full shrink-0 flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-active)] hover:text-primary transition-colors cursor-pointer"
-                  >
-                    <Pencil size={14} aria-hidden="true" />
-                  </button>
+                  {/* Right Action: 只读衍生事件跳转原人物详情，其余条目打开编辑弹窗 */}
+                  {ev.isReadOnly ? (
+                    ev.jumpPersonId && onSelectPerson ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectPerson(ev.jumpPersonId!)}
+                        title={`查看${ev.relatedPerson?.displayName ?? ev.title}详情`}
+                        aria-label={`查看${ev.relatedPerson?.displayName ?? ev.title}详情`}
+                        className="w-8 h-8 rounded-full shrink-0 flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-active)] hover:text-primary transition-colors cursor-pointer"
+                      >
+                        <ArrowUpRight size={14} aria-hidden="true" />
+                      </button>
+                    ) : null
+                  ) : (
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={() => onEditEvent(ev)}
+                      title={`编辑${ev.title}事件`}
+                      aria-label={`编辑${ev.title}事件`}
+                      className="w-8 h-8 rounded-full shrink-0 flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-active)] hover:text-primary transition-colors cursor-pointer"
+                    >
+                      <Pencil size={14} aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

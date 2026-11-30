@@ -4,7 +4,7 @@ import type { GenealogyDate } from '../../date-input/date.types';
 import { formatGenealogyPlace } from '../../place-input';
 import type { GenealogyPlace } from '../../place-input/place.types';
 import type { PersonRecord } from '../types';
-import { extractYearLabel } from '../utils/dateRange';
+import { extractGregorianYear, extractYearLabel } from '../utils/dateRange';
 import { formatGivenName } from '../utils/nameUtils';
 import {
   computeAutoRankLabel,
@@ -22,8 +22,12 @@ import {
 } from './lineageGraphIndex';
 
 export interface CoupleLifecycleEventSummary {
+  id: string;
+  relationId: string;
   type: 'marriage' | 'divorce';
   label: '结婚' | '离婚';
+  structuredDate: GenealogyDate | null;
+  structuredPlace: GenealogyPlace | null;
   dateText: string;
   placeText: string;
   description: string;
@@ -33,6 +37,8 @@ export interface CoupleLifecycleEventSummary {
 export interface CoupleLifecycleEvents {
   marriage?: CoupleLifecycleEventSummary;
   divorce?: CoupleLifecycleEventSummary;
+  /** 按时间顺序排列的全部婚离事件（支持同对配偶先结后离、离异复婚，ADR-0035） */
+  events?: CoupleLifecycleEventSummary[];
 }
 
 export interface FamilyMemberDisplayItem {
@@ -158,10 +164,10 @@ function toMemberDisplayItem(
 }
 
 function buildRelationLifecycleSummary(
-  type: 'marriage' | 'divorce',
-  ev: IndexPersonEvent | undefined
+  relationId: string,
+  ev: IndexPersonEvent
 ): CoupleLifecycleEventSummary | undefined {
-  if (!ev) return undefined;
+  if (ev.type !== 'marriage' && ev.type !== 'divorce') return undefined;
   const structuredDate = (ev.structuredDate as GenealogyDate | null) ?? null;
   const structuredPlace = (ev.structuredPlace as GenealogyPlace | null) ?? null;
   const dateText = structuredDate
@@ -178,8 +184,12 @@ function buildRelationLifecycleSummary(
   ].filter(Boolean);
   if (parts.length === 0) return undefined;
   return {
-    type,
-    label: type === 'marriage' ? '结婚' : '离婚',
+    id: ev.id,
+    relationId: ev.relationId ?? relationId,
+    type: ev.type,
+    label: ev.type === 'marriage' ? '结婚' : '离婚',
+    structuredDate,
+    structuredPlace,
     dateText,
     placeText,
     description,
@@ -194,13 +204,35 @@ export function lifecycleEventsFromRelation(
   if (!relationId) return {};
   const relEvents = graphIndex.eventsByRelation.get(relationId) ?? [];
   if (relEvents.length === 0) return {};
-  const marriageEv = relEvents.find((e) => e.type === 'marriage');
-  const divorceEv = relEvents.find((e) => e.type === 'divorce');
-  const marriage = buildRelationLifecycleSummary('marriage', marriageEv);
-  const divorce = buildRelationLifecycleSummary('divorce', divorceEv);
+  const sorted = relEvents
+    .filter((e) => e.type === 'marriage' || e.type === 'divorce')
+    .map((ev, idx) => {
+      const year = extractGregorianYear(
+        (ev.structuredDate as GenealogyDate | null) ?? null
+      );
+      return { ev, year, idx };
+    })
+    .sort((a, b) => {
+      const aHas = a.year !== null ? 0 : 1;
+      const bHas = b.year !== null ? 0 : 1;
+      if (aHas !== bHas) return aHas - bHas;
+      if (a.year !== null && b.year !== null && a.year !== b.year) {
+        return a.year - b.year;
+      }
+      return a.idx - b.idx;
+    });
+
+  const summaries = sorted
+    .map(({ ev }) => buildRelationLifecycleSummary(relationId, ev))
+    .filter((item): item is CoupleLifecycleEventSummary => Boolean(item));
+
+  if (summaries.length === 0) return {};
+  const marriage = summaries.find((e) => e.type === 'marriage');
+  const divorce = summaries.find((e) => e.type === 'divorce');
   return {
     ...(marriage ? { marriage } : {}),
     ...(divorce ? { divorce } : {}),
+    events: summaries,
   };
 }
 

@@ -240,3 +240,41 @@ export function collectAncestorIds(
   }
   return visited
 }
+
+/** Return the primary parent ID (falling back to the first parent edge if none is flagged primary). */
+export function getPrimaryParentId(
+  index: LineageGraphIndex,
+  personId: string
+): string | null {
+  return (
+    getPrimaryParent(index, personId)?.parentId ??
+    getParents(index, personId)[0]?.parentId ??
+    null
+  )
+}
+
+/**
+ * Determine if `personId` is an attached (married-in) spouse of another person in this graph:
+ * a node with no parent edges in the graph whose spouse either has parent edges
+ * or is the `fromPersonId` anchor of the spouse relation.
+ */
+export function resolveAttachedSpouseAnchorId(
+  index: LineageGraphIndex,
+  personId: string
+): string | null {
+  if (getParents(index, personId).length > 0) return null
+  const spouses = getSpouses(index, personId)
+  if (spouses.length === 0) return null
+
+  for (const edge of spouses) {
+    if (getParents(index, edge.spouseId).length > 0) {
+      return edge.spouseId
+    }
+  }
+  // Both spouses are root-level: anchor to the `fromPersonId` of the first spouse edge
+  const first = spouses[0]
+  if (first && first.relation.toPersonId === personId) {
+    return first.relation.fromPersonId
+  }
+  return null
+}

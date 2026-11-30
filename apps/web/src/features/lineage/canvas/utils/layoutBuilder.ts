@@ -1,6 +1,14 @@
 import { type PersonRecord } from '../../types';
 import { formatGivenName } from '../../utils/nameUtils';
 import { getLineageGraph } from '../../domain/lineageGraph';
+import {
+  getChildren,
+  getParents,
+  getPrimaryParentId,
+  getSpouses,
+  resolveAttachedSpouseAnchorId,
+  type LineageGraphIndex,
+} from '../../domain/lineageGraphIndex';
 import { getSpouseSortScore } from '../../utils/personHelpers';
 import {
   type GenealogyFlowEdge,
@@ -22,6 +30,7 @@ export interface LayoutOptions {
   selectedPersonId?: string | null;
   openMenuPersonId?: string | null;
   clanSurname?: string;
+  graphIndex?: LineageGraphIndex;
 }
 
 export const FS_CARD_W = 123;
@@ -54,11 +63,64 @@ export function buildGenealogyGraph(
     selectedPersonId,
     openMenuPersonId = null,
     clanSurname = '',
+    graphIndex: externalGraphIndex,
   } = options;
 
-  const graphIndex = getLineageGraph(persons);
-  const rawChildrenMap = graphIndex.childrenByFatherId;
-  const allSpousesByPartner = graphIndex.spousesByPartnerId;
+  const legacyGraph = getLineageGraph(persons);
+  const personById = new Map(persons.map((p) => [p.id, p]));
+  const useGraphIndex = Boolean(
+    externalGraphIndex &&
+      persons.some((p) => externalGraphIndex.personById.has(p.id))
+  );
+
+  const attachedAnchorOf = (person: PersonRecord): string | null =>
+    useGraphIndex && externalGraphIndex
+      ? resolveAttachedSpouseAnchorId(externalGraphIndex, person.id)
+      : person.spouseOfId ?? null;
+
+  const primaryParentOf = (person: PersonRecord): string | null =>
+    useGraphIndex && externalGraphIndex
+      ? getPrimaryParentId(externalGraphIndex, person.id)
+      : person.fatherId || person.motherId || null;
+
+  const rawChildrenMap = new Map<string, PersonRecord[]>();
+  const allSpousesByPartner = new Map<string, PersonRecord[]>();
+  if (useGraphIndex && externalGraphIndex) {
+    for (const p of persons) {
+      const childEdges = getChildren(externalGraphIndex, p.id);
+      const primaryKids: PersonRecord[] = [];
+      for (const edge of childEdges) {
+        if (getPrimaryParentId(externalGraphIndex, edge.childId) !== p.id) {
+          continue;
+        }
+        const kid = personById.get(edge.childId);
+        if (kid) primaryKids.push(kid);
+      }
+      if (primaryKids.length > 0) rawChildrenMap.set(p.id, primaryKids);
+
+      const spouseEdges = getSpouses(externalGraphIndex, p.id);
+      const attachedSpouses: PersonRecord[] = [];
+      for (const spEdge of spouseEdges) {
+        if (
+          resolveAttachedSpouseAnchorId(externalGraphIndex, spEdge.spouseId) ===
+          p.id
+        ) {
+          const sp = personById.get(spEdge.spouseId);
+          if (sp) attachedSpouses.push(sp);
+        }
+      }
+      if (attachedSpouses.length > 0) {
+        allSpousesByPartner.set(p.id, attachedSpouses);
+      }
+    }
+  } else {
+    legacyGraph.childrenByFatherId.forEach((list, k) =>
+      rawChildrenMap.set(k, list)
+    );
+    legacyGraph.spousesByPartnerId.forEach((list, k) =>
+      allSpousesByPartner.set(k, list)
+    );
+  }
 
   function countDescendants(personId: string): number {
     const children = rawChildrenMap.get(personId) || [];
@@ -106,29 +168,25 @@ export function buildGenealogyGraph(
   });
 
   const rootPersons = visiblePersons.filter((p) => {
-    if (p.spouseOfId && allVisibleIds.has(p.spouseOfId)) return false;
-    const hasVisibleFather = Boolean(p.fatherId && allVisibleIds.has(p.fatherId));
-    const hasVisibleMother = Boolean(
-      !p.fatherId && p.motherId && allVisibleIds.has(p.motherId)
-    );
-    return !hasVisibleFather && !hasVisibleMother;
+    const anchor = attachedAnchorOf(p);
+    if (anchor && allVisibleIds.has(anchor)) return false;
+    const parentId = primaryParentOf(p);
+    return !(parentId && allVisibleIds.has(parentId));
   });
   const roots =
     rootPersons.length > 0
       ? rootPersons
-      : visiblePersons.filter(
-          (p) =>
-            p.generation === 1 &&
-            !(p.spouseOfId && allVisibleIds.has(p.spouseOfId))
-        );
+      : visiblePersons.filter((p) => {
+          const anchor = attachedAnchorOf(p);
+          return p.generation === 1 && !(anchor && allVisibleIds.has(anchor));
+        });
 
   const getVisibleChildren = (person: PersonRecord): PersonRecord[] => {
     if (collapsedNodeIds.has(person.id)) return [];
-    return (rawChildrenMap.get(person.id) || []).filter(
-      (c) =>
-        !hiddenPersonIds.has(c.id) &&
-        !(c.spouseOfId && allVisibleIds.has(c.spouseOfId))
-    );
+    return (rawChildrenMap.get(person.id) || []).filter((c) => {
+      const anchor = attachedAnchorOf(c);
+      return !hiddenPersonIds.has(c.id) && !(anchor && allVisibleIds.has(anchor));
+    });
   };
 
   const positions = new Map<string, { x: number; y: number }>();
@@ -233,12 +291,15 @@ export function buildGenealogyGraph(
     const allChildren = rawChildrenMap.get(person.id) || [];
     const isCollapsed = collapsedNodeIds.has(person.id);
     const descendantsCount = countDescendants(person.id);
+    const hasAnyParents =
+      useGraphIndex && externalGraphIndex
+        ? getParents(externalGraphIndex, person.id).length > 0
+        : Boolean(person.fatherId || person.motherId);
     const isFirstAncestor =
       person.id === primaryRootId &&
       (person.generation || 1) === 1 &&
-      !person.fatherId &&
-      !person.motherId &&
-      !person.spouseOfId;
+      !hasAnyParents &&
+      !attachedAnchorOf(person);
 
     const canAddParent = true;
 
@@ -272,7 +333,8 @@ export function buildGenealogyGraph(
     };
     nodes.push(personNode);
 
-    if (person.spouseOfId && allVisibleIds.has(person.spouseOfId)) {
+    const anchor = attachedAnchorOf(person);
+    if (anchor && allVisibleIds.has(anchor)) {
       return;
     }
 

@@ -15,6 +15,7 @@ import {
   isElkLayoutCancelledError,
   layoutWithElk,
 } from './elkLayout';
+import { buildLineageGraphIndex } from '../../domain/lineageGraphIndex';
 import { FS_CARD_H, FS_CARD_W, buildGenealogyGraph } from './layoutBuilder';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -504,6 +505,77 @@ describe('elkLayout Web Worker migration', () => {
       mainThreadTickRanBeforeLayoutDone,
       true,
       'Main thread event loop must remain unblocked while worker computes 500-node ELK layout'
+    );
+  });
+
+  test('builds layout graph purely from LineageGraphIndex without flat fatherId/motherId/spouseOfId (P2-T3)', () => {
+    const persons: PersonRecord[] = [
+      {
+        id: 'p-root',
+        branchId: 'b1',
+        name: '始祖',
+        gender: 'male',
+        status: 'deceased',
+        generation: 1,
+        fatherId: null,
+        siblingOrder: 1,
+      },
+      {
+        id: 'p-sp',
+        branchId: 'b1',
+        name: '林氏',
+        gender: 'female',
+        status: 'deceased',
+        generation: 1,
+        fatherId: null,
+        siblingOrder: 1,
+      },
+      {
+        id: 'p-c1',
+        branchId: 'b1',
+        name: '长子',
+        gender: 'male',
+        status: 'living',
+        generation: 2,
+        fatherId: null,
+        siblingOrder: 1,
+      },
+    ];
+    const graphIndex = buildLineageGraphIndex({
+      persons: persons.map((p) => ({ id: p.id })),
+      relations: [
+        {
+          id: 'r-sp',
+          fromPersonId: 'p-root',
+          toPersonId: 'p-sp',
+          kind: 'spouse',
+          isPrimary: false,
+          fromRoleLabel: '夫',
+          toRoleLabel: '妻',
+          sortOrder: 0,
+        },
+        {
+          id: 'r-fc',
+          fromPersonId: 'p-root',
+          toPersonId: 'p-c1',
+          kind: 'biological_parent',
+          isPrimary: true,
+          fromRoleLabel: '父',
+          toRoleLabel: '子',
+          sortOrder: 0,
+        },
+      ],
+    });
+
+    const { nodes, edges } = buildGenealogyGraph(persons, {
+      clanSurname: '陈',
+      graphIndex,
+    });
+    const unionNode = nodes.find((n) => n.type === 'union');
+    assert.ok(unionNode, 'Expected union node for root couple with child');
+    assert.ok(
+      edges.some((e) => e.source === unionNode.id && e.target === 'p-c1'),
+      'Expected edge from union node to child p-c1'
     );
   });
 });

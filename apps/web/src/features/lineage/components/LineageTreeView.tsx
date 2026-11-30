@@ -1,9 +1,11 @@
 import React from 'react';
+import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import { type PersonRecord } from '../types';
 import { GenealogyCanvas } from '../canvas/GenealogyCanvas';
 
 interface LineageTreeViewProps {
   persons: PersonRecord[];
+  graphIndex?: LineageGraphIndex;
   selectedPersonId: string | null;
   branchTitle?: string;
   clanSurname?: string;
@@ -23,6 +25,7 @@ interface LineageTreeViewProps {
 
 export const LineageTreeView: React.FC<LineageTreeViewProps> = ({
   persons,
+  graphIndex,
   selectedPersonId,
   branchTitle,
   clanSurname = '',
@@ -40,6 +43,7 @@ export const LineageTreeView: React.FC<LineageTreeViewProps> = ({
     <div className="flex-1 min-h-0 w-full h-full relative overflow-hidden bg-background">
       <GenealogyCanvas
         persons={persons}
+        graphIndex={graphIndex}
         selectedPersonId={selectedPersonId}
         branchTitle={branchTitle}
         clanSurname={clanSurname}

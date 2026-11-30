@@ -1,4 +1,10 @@
 import { getLineageGraph } from '../../domain/lineageGraph';
+import {
+  getParents,
+  getSpouses,
+  resolveAttachedSpouseAnchorId,
+  type LineageGraphIndex,
+} from '../../domain/lineageGraphIndex';
 import type { PersonRecord } from '../../types';
 import { getBirthComparableRange } from '../../utils/dateRange';
 import { formatGivenName } from '../../utils/nameUtils';
@@ -7,24 +13,41 @@ import type { GenealogyFlowNode } from '../types';
 export function computeTopologySignature(
   persons: PersonRecord[],
   collapsedNodeIds: Set<string>,
-  clanSurname: string = ''
+  clanSurname: string = '',
+  graphIndex?: LineageGraphIndex
 ): string {
+  const useGraphIndex = Boolean(
+    graphIndex && persons.some((p) => graphIndex.personById.has(p.id))
+  );
   const sortedPersons = [...persons].sort((a, b) => a.id.localeCompare(b.id));
   const personEntries = sortedPersons.map((p) => {
     const birthRange = getBirthComparableRange(p);
     const birthKey = birthRange ? `${birthRange.start}:${birthRange.end}` : '';
-    const rootHasSurname =
-      !p.fatherId && !p.motherId && !p.spouseOfId
-        ? p.surname?.trim()
-          ? '1'
-          : '0'
-        : '';
+    const parentIdsKey =
+      useGraphIndex && graphIndex
+        ? getParents(graphIndex, p.id)
+            .map((e) => `${e.parentId}:${e.kind}:${e.isPrimary ? 1 : 0}`)
+            .sort()
+            .join(',')
+        : `${p.fatherId ?? ''},${p.motherId ?? ''}`;
+    const spouseAnchorKey =
+      useGraphIndex && graphIndex
+        ? resolveAttachedSpouseAnchorId(graphIndex, p.id) ?? ''
+        : p.spouseOfId ?? '';
+    const hasNoRelations =
+      useGraphIndex && graphIndex
+        ? getParents(graphIndex, p.id).length === 0 && !spouseAnchorKey
+        : !p.fatherId && !p.motherId && !p.spouseOfId;
+    const rootHasSurname = hasNoRelations
+      ? p.surname?.trim()
+        ? '1'
+        : '0'
+      : '';
     return [
       p.id,
       p.generation ?? 1,
-      p.fatherId ?? '',
-      p.motherId ?? '',
-      p.spouseOfId ?? '',
+      parentIdsKey,
+      spouseAnchorKey,
       p.siblingOrder ?? '',
       p.biographyOrder ?? '',
       birthKey,
@@ -61,6 +84,7 @@ export interface PatchFlowNodesOptions {
   selectedPersonId?: string | null;
   openMenuPersonId?: string | null;
   clanSurname?: string;
+  graphIndex?: LineageGraphIndex;
 }
 
 /**
@@ -76,6 +100,7 @@ export function patchFlowNodesAttributes(
     selectedPersonId = null,
     openMenuPersonId = null,
     clanSurname = '',
+    graphIndex,
   } = options;
   const graph = getLineageGraph(persons);
   let mutated = false;
@@ -117,7 +142,17 @@ export function patchFlowNodesAttributes(
     if (node.type === 'union') {
       const father = graph.personById.get(node.data.fatherId);
       if (!father) return node;
-      const spouses = graph.spousesByPartnerId.get(father.id) || [];
+      const spouses =
+        graphIndex && graphIndex.personById.has(father.id)
+          ? getSpouses(graphIndex, father.id)
+              .filter(
+                (sp) =>
+                  resolveAttachedSpouseAnchorId(graphIndex, sp.spouseId) ===
+                  father.id
+              )
+              .map((sp) => graph.personById.get(sp.spouseId))
+              .filter((s): s is PersonRecord => Boolean(s))
+          : graph.spousesByPartnerId.get(father.id) || [];
       const nextFatherName = formatUnionMemberName(father, false, clanSurname);
       const nextSpouseName =
         spouses

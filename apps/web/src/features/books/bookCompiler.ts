@@ -9,6 +9,12 @@ import {
 } from '../articles/articleData';
 import { contentJsonToOutputHtml } from '../articles/domain/htmlProjection';
 import { getLineageGraph } from '../lineage/domain/lineageGraph';
+import {
+  getPrimaryParentId,
+  getSpouses,
+  resolveAttachedSpouseAnchorId,
+  type LineageGraphIndex,
+} from '../lineage/domain/lineageGraphIndex';
 import { buildPersonSummary } from '../lineage/domain/personSummary';
 import type { PersonRecord } from '../lineage/types';
 import {
@@ -172,12 +178,20 @@ export interface CompileBookParams {
   articlesByKey: Record<string, ArticleDocument>;
   lineageTree: TreeItem[];
   personsByChart: Record<string, PersonRecord[]>;
+  graphIndexByChart?: Record<string, LineageGraphIndex>;
   projectSurname?: string;
 }
 
 export function compileBookEdition(params: CompileBookParams): BookEdition {
-  const { projectId, book, articlesByKey, lineageTree, personsByChart, projectSurname } =
-    params;
+  const {
+    projectId,
+    book,
+    articlesByKey,
+    lineageTree,
+    personsByChart,
+    graphIndexByChart,
+    projectSurname,
+  } = params;
   const layout: BookLayoutConfig = { ...book.layoutConfig };
 
   const charsPerPage =
@@ -331,10 +345,22 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     sliced.forEach((p) => uniqueMemberIds.add(p.id));
 
     const chartIndex = getLineageGraph(chartPersons);
+    const chartGraphIndex =
+      graphIndexByChart?.[`${projectId}::${leaf.chartId}`] ??
+      graphIndexByChart?.[leaf.chartId];
+    const resolveParentId = (p: PersonRecord): string | null =>
+      chartGraphIndex && chartGraphIndex.personById.has(p.id)
+        ? getPrimaryParentId(chartGraphIndex, p.id)
+        : p.fatherId || p.motherId || null;
+    const isAttachedSpouse = (p: PersonRecord): boolean =>
+      chartGraphIndex && chartGraphIndex.personById.has(p.id)
+        ? Boolean(resolveAttachedSpouseAnchorId(chartGraphIndex, p.id))
+        : Boolean(p.spouseOfId);
+
     const childrenMap = new Map<string, string[]>();
     for (const p of sliced) {
-      const parentId = p.fatherId || p.motherId;
-      if (parentId && !p.spouseOfId) {
+      const parentId = resolveParentId(p);
+      if (parentId && !isAttachedSpouse(p)) {
         const arr = childrenMap.get(parentId) || [];
         arr.push(p.name);
         childrenMap.set(parentId, arr);
@@ -346,10 +372,15 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
 
     // 1. 世系表 (allocate page numbers first or collect entries)
     const entries: CompiledLineageEntry[] = sliced.map((p) => {
-      const parentId = p.fatherId || p.motherId;
+      const parentId = resolveParentId(p);
       const father = parentId ? chartIndex.personById.get(parentId) : undefined;
       const kids = childrenMap.get(p.id) || [];
-      const spouses = chartIndex.spousesByPartnerId.get(p.id) || [];
+      const spouses =
+        chartGraphIndex && chartGraphIndex.personById.has(p.id)
+          ? getSpouses(chartGraphIndex, p.id)
+              .map((sp) => chartIndex.personById.get(sp.spouseId))
+              .filter((s): s is PersonRecord => Boolean(s))
+          : chartIndex.spousesByPartnerId.get(p.id) || [];
       const rank = computeAutoRankLabel(p, chartPersons);
       const aliasesText = formatPersonAliases(p) || undefined;
       const summary = buildPersonSummary(p, chartPersons, kids, spouses, rank);
@@ -399,8 +430,10 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
             name: p.name,
             generation: p.generation,
             fatherName:
-              (p.fatherId ? chartIndex.personById.get(p.fatherId)?.name : undefined) ||
-              '—',
+              (() => {
+                const pid = resolveParentId(p);
+                return pid ? chartIndex.personById.get(pid)?.name : undefined;
+              })() || '—',
             pageRef:
               firstShixiPageNo + Math.floor((i * rowsPerPage + idx) / 6),
           }));
@@ -443,7 +476,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           id: p.id,
           name: p.name,
           generation: p.generation,
-          fatherId: p.fatherId,
+          fatherId: resolveParentId(p),
           rank: computeAutoRankLabel(p, chartPersons) || undefined,
         })),
       });

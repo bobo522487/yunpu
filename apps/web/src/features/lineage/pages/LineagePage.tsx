@@ -638,6 +638,7 @@ const LineagePage: React.FC = () => {
             ) : (
               <LineageTreeView
                 persons={chartPersons}
+                  graphIndex={canvasData.graphIndex}
                 selectedPersonId={selectedPerson?.id ?? null}
                 branchTitle={chartName}
                 clanSurname={effectiveSurname}

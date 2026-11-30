@@ -8,7 +8,7 @@ import {
   buildArticlesByKey,
 } from '../features/articles/adapter.ts';
 import { makeArticleStorageKey } from '../features/articles/articleData.ts';
-import { createArticleSaveQueue } from '../features/articles/domain/articleSaveQueue.ts';
+import { createArticleSync } from '../features/articles/domain/articleSync.ts';
 import type { ArticleDocument } from '../features/articles/types.ts';
 import { createEmptySections } from '../features/books/bookDefaults.ts';
 import { preserveCollapsedChildren } from '../lib/treeOps.ts';
@@ -56,29 +56,46 @@ test('preserveCollapsedChildren preserves nested collapsed subtrees in O(N)', ()
   assert.equal(merged[0].children[1].children[0].id, 'doc-2');
 });
 
-test('articleSaveQueue captures source projectId across rapid edits and project switches', () => {
+test('articleSync captures source projectId across rapid edits and project switches', async () => {
   const commits: Array<{ projectId?: string; articleId: string }> = [];
   let scheduled: (() => void) | null = null;
-  const queue = createArticleSaveQueue({
-    delayMs: 800,
-    schedule: (fn) => {
-      scheduled = fn;
-      return 1;
+  const sync = createArticleSync(
+    async (request) => {
+      commits.push({ projectId: request.projectId, articleId: request.articleId });
+      return {
+        ok: true,
+        article: { ...request.article, version: request.expectedVersion + 1 },
+      };
     },
-    cancel: () => {
-      scheduled = null;
+    {
+      delayMs: 800,
+      schedule: (fn) => {
+        scheduled = fn;
+        return 1;
+      },
+      cancel: () => {
+        scheduled = null;
+      },
     },
-    onCommit: (commit) =>
-      commits.push({ projectId: commit.projectId, articleId: commit.articleId }),
-  });
+  );
 
   const doc: JSONContent = {
     type: 'doc',
     content: [{ type: 'paragraph', content: [{ type: 'text', text: '正文' }] }],
   };
 
-  queue.noteEdit('article-preface', () => doc, 'proj-alpha');
-  queue.flush();
+  sync.noteEdit({
+    projectId: 'proj-alpha',
+    articleId: 'article-preface',
+    readJson: () => doc,
+    readCurrent: () => undefined,
+    handlers: {
+      onSuccess: () => undefined,
+      onConflict: () => assert.fail('不应冲突'),
+    },
+  });
+  sync.flush('proj-alpha', 'article-preface');
+  await sync.whenIdle('proj-alpha', 'article-preface');
 
   assert.deepEqual(commits, [
     { projectId: 'proj-alpha', articleId: 'article-preface' },

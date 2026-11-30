@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import type { JSONContent } from '@tiptap/core';
-import type { CreateArticleInput, UpdateArticleInput } from '@yunpu/shared';
+import type { CreateArticleInput } from '@yunpu/shared';
 import { errorMessage } from '../../lib/api';
 import { useArticleStore } from '../../store/useArticleStore';
 import {
@@ -24,12 +24,14 @@ import {
   fetchArticleRevisions,
   fetchArticlesDirectory,
   restoreArticleRevisionRequest,
-  saveArticleRemote,
-  updateArticleRequest,
 } from './api';
 import { formatNowTimestamp, makeArticleStorageKey } from './articleData';
-import { createArticleWrite } from './domain/articleWrite';
-import { htmlToContentJson } from './domain/htmlProjection';
+import { htmlToContentJson } from './domain/articleContentCodec';
+import {
+  type ArticleSyncHandlers,
+  createArticleSync,
+  httpArticleSaveAdapter,
+} from './domain/articleSync';
 import type {
   ArticleDocument,
   ArticleMetaInput,
@@ -46,15 +48,7 @@ export const articlesKeys = {
 
 const EMPTY_COLLAPSED: Record<string, boolean> = {};
 
-const articleWrite = createArticleWrite((request) => {
-  if (!request.projectId) {
-    return Promise.reject(new Error('缺少 projectId'));
-  }
-  return saveArticleRemote(
-    `/api/v1/projects/${request.projectId}/articles/${request.articleId}`,
-    request,
-  );
-});
+const articleSync = createArticleSync(httpArticleSaveAdapter);
 
 export function useArticlesDirectoryQuery(projectId: string) {
   return useQuery<ArticlesDirectoryPayload>({
@@ -198,6 +192,35 @@ export function useArticleActions(projectId: string) {
   const setArticleConflict = useArticleStore((s) => s.setArticleConflict);
   const setSaveError = useArticleStore((s) => s.setSaveError);
 
+  const buildSyncHandlers = useCallback(
+    (targetProjectId: string, articleId: string): ArticleSyncHandlers => ({
+      onOptimistic: (article) => {
+        patchArticleInCache(queryClient, targetProjectId, article);
+      },
+      onSuccess: (article) => {
+        patchArticleInCache(queryClient, targetProjectId, article);
+        setArticleConflict(null);
+        setSaveError(null);
+      },
+      onSupersededSuccess: (article) => {
+        patchArticleInCache(queryClient, targetProjectId, article, true);
+      },
+      onConflict: (server, local) => {
+        setArticleConflict({
+          projectId: targetProjectId,
+          articleId,
+          local,
+          server,
+        });
+        setSaveError(null);
+      },
+      onError: (_expectedVersion, error) => {
+        setSaveError(errorMessage(error));
+      },
+    }),
+    [queryClient, setArticleConflict, setSaveError],
+  );
+
   const addFolder = useCallback(
     async (name?: string) => {
       if (!projectId) return null;
@@ -250,6 +273,50 @@ export function useArticleActions(projectId: string) {
     [projectId, queryClient, selectNode],
   );
 
+  const noteArticleEdit = useCallback(
+    (
+      articleId: string,
+      readJson: () => JSONContent,
+      onDispatched?: () => void,
+    ) => {
+      if (!projectId) return;
+      articleSync.noteEdit({
+        projectId,
+        articleId,
+        readJson,
+        readCurrent: () =>
+          readArticleFromCache(queryClient, projectId, articleId),
+        now: formatNowTimestamp,
+        handlers: buildSyncHandlers(projectId, articleId),
+        onDispatched: () => {
+          onDispatched?.();
+        },
+      });
+    },
+    [buildSyncHandlers, projectId, queryClient],
+  );
+
+  const flushArticleEdit = useCallback(
+    (articleId?: string) => {
+      if (projectId && articleId) {
+        articleSync.flush(projectId, articleId);
+        return;
+      }
+      articleSync.flush();
+    },
+    [projectId],
+  );
+
+  const hasPendingArticleEdit = useCallback(
+    (articleId?: string) => {
+      if (projectId && articleId) {
+        return articleSync.hasPending(projectId, articleId);
+      }
+      return articleSync.hasPending();
+    },
+    [projectId],
+  );
+
   const updateArticleContent = useCallback(
     (
       articleId: string,
@@ -269,44 +336,18 @@ export function useArticleActions(projectId: string) {
             : existing.title || '未命名谱文',
       };
 
-      const nextDoc = articleWrite.commitContent({
+      articleSync.commitContent({
         projectId,
         articleId,
         existing,
         updates: mergedUpdates,
-        mode: 'network',
         updatedAt: formatNowTimestamp(),
         readCurrent: () =>
           readArticleFromCache(queryClient, projectId, articleId),
-        handlers: {
-          onSuccess: (article) => {
-            patchArticleInCache(queryClient, projectId, article);
-            setArticleConflict(null);
-            setSaveError(null);
-          },
-          onSupersededSuccess: (article) => {
-            patchArticleInCache(queryClient, projectId, article, true);
-          },
-          onConflict: (server) => {
-            const local =
-              readArticleFromCache(queryClient, projectId, articleId) ?? nextDoc;
-            setArticleConflict({
-              projectId,
-              articleId,
-              local,
-              server,
-            });
-            setSaveError(null);
-          },
-          onError: (_expectedVersion, error) => {
-            setSaveError(errorMessage(error));
-          },
-        },
+        handlers: buildSyncHandlers(projectId, articleId),
       });
-
-      patchArticleInCache(queryClient, projectId, nextDoc);
     },
-    [projectId, queryClient, setArticleConflict, setSaveError],
+    [buildSyncHandlers, projectId, queryClient],
   );
 
   const chooseArticleConflictResolution = useCallback(
@@ -314,51 +355,24 @@ export function useArticleActions(projectId: string) {
       const conflict = useArticleStore.getState().articleConflict;
       if (!conflict || conflict.projectId !== projectId) return;
 
-      const nextDoc = articleWrite.resolveConflict({
+      articleSync.resolveConflict({
         projectId: conflict.projectId,
         articleId: conflict.articleId,
         choice,
         local: conflict.local,
         server: conflict.server,
-        mode: 'network',
-        updatedAt: formatNowTimestamp(),
         readCurrent: () =>
           readArticleFromCache(
             queryClient,
             conflict.projectId,
             conflict.articleId,
           ),
-        handlers: {
-          onSuccess: (article) => {
-            patchArticleInCache(queryClient, conflict.projectId, article);
-            setArticleConflict(null);
-            setSaveError(null);
-          },
-          onConflict: (server) => {
-            const local =
-              readArticleFromCache(
-                queryClient,
-                conflict.projectId,
-                conflict.articleId,
-              ) ?? nextDoc;
-            setArticleConflict({
-              projectId: conflict.projectId,
-              articleId: conflict.articleId,
-              local,
-              server,
-            });
-            setSaveError(null);
-          },
-          onError: (_expectedVersion, error) => {
-            setSaveError(errorMessage(error));
-          },
-        },
+        handlers: buildSyncHandlers(conflict.projectId, conflict.articleId),
       });
 
-      patchArticleInCache(queryClient, conflict.projectId, nextDoc);
       setArticleConflict(null);
     },
-    [projectId, queryClient, setArticleConflict, setSaveError],
+    [buildSyncHandlers, projectId, queryClient, setArticleConflict],
   );
 
   const updateArticleMeta = useCallback(
@@ -366,25 +380,29 @@ export function useArticleActions(projectId: string) {
       if (!projectId) return;
       const existing = readArticleFromCache(queryClient, projectId, articleId);
       if (!existing) return;
-      const payload: UpdateArticleInput = {
-        version: existing.version,
-        title: meta.title?.trim() || existing.title || '未命名谱文',
-        ...(meta.subtitle !== undefined ? { subtitle: meta.subtitle } : {}),
-        ...(meta.author !== undefined ? { author: meta.author } : {}),
-        ...(meta.status !== undefined ? { status: meta.status } : {}),
-        ...(meta.privacy !== undefined ? { privacy: meta.privacy } : {}),
-        ...(meta.citations !== undefined ? { citations: meta.citations } : {}),
-        ...(meta.docType !== undefined ? { docType: meta.docType } : {}),
-      };
-      const { article } = await updateArticleRequest(
+
+      articleSync.commitMeta({
         projectId,
         articleId,
-        payload,
-      );
-      patchArticleInCache(queryClient, projectId, article);
-      await invalidateArticlesDirectory(queryClient, projectId);
+        existing,
+        meta: {
+          title: meta.title?.trim() || existing.title || '未命名谱文',
+          ...(meta.subtitle !== undefined ? { subtitle: meta.subtitle } : {}),
+          ...(meta.author !== undefined ? { author: meta.author } : {}),
+          ...(meta.status !== undefined ? { status: meta.status } : {}),
+          ...(meta.privacy !== undefined ? { privacy: meta.privacy } : {}),
+          ...(meta.citations !== undefined ? { citations: meta.citations } : {}),
+          ...(meta.docType !== undefined ? { docType: meta.docType } : {}),
+        },
+        updatedAt: formatNowTimestamp(),
+        readCurrent: () =>
+          readArticleFromCache(queryClient, projectId, articleId),
+        handlers: buildSyncHandlers(projectId, articleId),
+      });
+
+      await articleSync.whenIdle(projectId, articleId);
     },
-    [projectId, queryClient],
+    [buildSyncHandlers, projectId, queryClient],
   );
 
   const renameNode = useCallback(
@@ -402,13 +420,20 @@ export function useArticleActions(projectId: string) {
       }
       const existing = cached?.articles.find((a) => a.id === id);
       if (!existing) return;
-      await updateArticleRequest(projectId, id, {
-        version: existing.version,
-        title: clean,
+
+      articleSync.commitMeta({
+        projectId,
+        articleId: id,
+        existing,
+        meta: { title: clean },
+        updatedAt: formatNowTimestamp(),
+        readCurrent: () => readArticleFromCache(queryClient, projectId, id),
+        handlers: buildSyncHandlers(projectId, id),
       });
-      await invalidateArticlesDirectory(queryClient, projectId);
+
+      await articleSync.whenIdle(projectId, id);
     },
-    [projectId, queryClient],
+    [buildSyncHandlers, projectId, queryClient],
   );
 
   const duplicateNode = useCallback(
@@ -436,7 +461,7 @@ export function useArticleActions(projectId: string) {
       if (isFolder) {
         await deleteFolderRequest(projectId, id);
       } else {
-        articleWrite.invalidate(projectId, id);
+        articleSync.invalidate(projectId, id);
         await deleteArticleRequest(projectId, id);
       }
       await invalidateArticlesDirectory(queryClient, projectId);
@@ -461,7 +486,7 @@ export function useArticleActions(projectId: string) {
       if (!projectId) return;
       const existing = readArticleFromCache(queryClient, projectId, articleId);
       if (!existing) return;
-      articleWrite.invalidate(projectId, articleId);
+      articleSync.invalidate(projectId, articleId);
       const res = await restoreArticleRevisionRequest(
         projectId,
         articleId,
@@ -483,6 +508,9 @@ export function useArticleActions(projectId: string) {
   return {
     addFolder,
     addArticle,
+    noteArticleEdit,
+    flushArticleEdit,
+    hasPendingArticleEdit,
     updateArticleContent,
     chooseArticleConflictResolution,
     updateArticleMeta,

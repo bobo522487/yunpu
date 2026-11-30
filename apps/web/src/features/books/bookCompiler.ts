@@ -7,7 +7,7 @@ import {
   extractPlainTextFromHtml,
   makeArticleStorageKey,
 } from '../articles/articleData';
-import { contentJsonToOutputHtml } from '../articles/domain/htmlProjection';
+import { contentJsonToOutputHtml } from '../articles/domain/articleContentCodec';
 import {
   getChildren,
   getPrimaryParentId,

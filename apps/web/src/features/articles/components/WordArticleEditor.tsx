@@ -17,7 +17,6 @@ import { createPersonMentionView } from './PersonMentionView';
 import type { MentionCandidate } from '../domain/personMention';
 import { useProjectId } from '../../../hooks/useProjectId';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
-import { createArticleSaveQueue } from '../domain/articleSaveQueue';
 import { uploadArticleAssetRequest } from '../api';
 import { useArticleActions } from '../queries';
 import {
@@ -27,7 +26,7 @@ import {
 import {
   extractArticleMetrics,
   readingTimeLabel,
-} from '../domain/articleMetrics';
+} from '../domain/articleContentCodec';
 
 function rewriteArticleAssetIds(
   node: JSONContent,
@@ -103,9 +102,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const saveStateRef = useRef(saveState);
   saveStateRef.current = saveState;
 
-  const onUpdateRef = useRef(onUpdateArticle);
-  onUpdateRef.current = onUpdateArticle;
-
   const activeProjectId = useProjectId();
   const activeScopeKey = `${activeProjectId || ''}::${article.id}`;
   const activeScopeKeyRef = useRef(activeScopeKey);
@@ -113,11 +109,15 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const isSyncingContentRef = useRef(false);
 
   const { personsByChart } = useProjectLineageSnapshot(activeProjectId ?? '');
-  const { updateArticleContent } = useArticleActions(activeProjectId ?? '');
-  const activeProjectIdRef = useRef(activeProjectId);
-  activeProjectIdRef.current = activeProjectId;
-  const updateArticleContentRef = useRef(updateArticleContent);
-  updateArticleContentRef.current = updateArticleContent;
+  const {
+    noteArticleEdit,
+    flushArticleEdit,
+    hasPendingArticleEdit,
+  } = useArticleActions(activeProjectId ?? '');
+  const noteArticleEditRef = useRef(noteArticleEdit);
+  noteArticleEditRef.current = noteArticleEdit;
+  const flushArticleEditRef = useRef(flushArticleEdit);
+  flushArticleEditRef.current = flushArticleEdit;
 
   const mentionPeopleRef = useRef<MentionCandidate[]>([]);
   mentionPeopleRef.current = flattenMentionCandidates(
@@ -140,25 +140,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     [],
   );
 
-  const saveQueueRef = useRef<ReturnType<typeof createArticleSaveQueue> | null>(
-    null
-  );
-  if (!saveQueueRef.current) {
-    saveQueueRef.current = createArticleSaveQueue({
-      delayMs: 800,
-      schedule: (fn, ms) => window.setTimeout(fn, ms),
-      cancel: (handle) => window.clearTimeout(handle),
-      onCommit: (commit) => {
-        const projectId = commit.projectId ?? activeProjectIdRef.current;
-        if (!projectId) return;
-        updateArticleContentRef.current(commit.articleId, {
-          contentJson: commit.contentJson,
-        });
-        setSaveState('saved');
-      },
-    });
-  }
-
   const editor = useEditor(
     {
     extensions,
@@ -173,10 +154,10 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     onUpdate: ({ editor: ed }) => {
       if (isSyncingContentRef.current) return;
       setSaveState('saving');
-      saveQueueRef.current?.noteEdit(
+      noteArticleEditRef.current(
         activeArticleIdRef.current,
         () => ed.getJSON(),
-        activeProjectIdRef.current,
+        () => setSaveState('saved'),
       );
     },
     onSelectionUpdate: () => {
@@ -190,14 +171,14 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   );
 
   const flushPendingSave = useCallback(() => {
-    saveQueueRef.current?.flush();
+    flushArticleEditRef.current();
   }, []);
 
   // Switch document content cleanly when user switches article OR project
   useLayoutEffect(() => {
     if (!editor) return;
     if (activeScopeKeyRef.current !== activeScopeKey) {
-      saveQueueRef.current?.flush();
+      flushArticleEditRef.current();
       activeArticleIdRef.current = article.id;
       activeScopeKeyRef.current = activeScopeKey;
       isSyncingContentRef.current = true;
@@ -216,7 +197,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     if (!editor) return;
     if (activeScopeKeyRef.current !== activeScopeKey) return;
     if (!article.contentJson) return;
-    if (saveQueueRef.current?.hasPending()) return;
+    if (hasPendingArticleEdit(article.id)) return;
 
     const editorJson = editor.getJSON();
     if (JSON.stringify(editorJson) === JSON.stringify(article.contentJson)) return;
@@ -225,7 +206,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     editor.commands.setContent(article.contentJson, false);
     isSyncingContentRef.current = false;
     setSaveState('saved');
-  }, [activeScopeKey, article.contentJson, editor]);
+  }, [activeScopeKey, article.contentJson, article.id, editor, hasPendingArticleEdit]);
 
   // Keep editable flag synced with preview mode
   useEffect(() => {
@@ -248,7 +229,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   useEffect(() => {
     const onBeforeUnload = () => {
       if (saveStateRef.current === 'saving') {
-        saveQueueRef.current?.flush();
+        flushArticleEditRef.current();
       }
     };
     window.addEventListener('beforeunload', onBeforeUnload);
@@ -257,8 +238,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 
   useEffect(() => {
     return () => {
-      saveQueueRef.current?.flush();
-      saveQueueRef.current?.dispose();
+      flushArticleEditRef.current();
     };
   }, []);
 
@@ -287,7 +267,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 
   const handleExportWord = async () => {
     try {
-      saveQueueRef.current?.flush();
+      flushArticleEditRef.current();
       const contentJson =
         editor?.getJSON() ??
         article.contentJson ?? {
@@ -350,7 +330,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           new Map(uploadedPairs),
         );
       }
-      saveQueueRef.current?.flush();
+      flushArticleEditRef.current();
       isSyncingContentRef.current = true;
       onUpdateArticle({ contentJson: resolvedJson });
       editor?.commands.setContent(resolvedJson, false);
@@ -368,7 +348,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 
   const handleTogglePreview = () => {
     if (!isPreview) {
-      saveQueueRef.current?.flush();
+      flushArticleEditRef.current();
     }
     setIsPreview((v) => !v);
   };

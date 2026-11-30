@@ -7,7 +7,7 @@ import { useBooksQuery } from '../../books/queries';
 import { useArticleActions } from '../queries';
 import { findBooksReferencingArticle } from '../../books/domain/bookArticleAudit';
 import { STATUS_LABELS } from '../articleLabels';
-import type { ArticleHeading } from '../domain/articleMetrics';
+import type { ArticleHeading } from '../domain/articleContentCodec';
 import { createEntityId } from '../../../lib/id';
 import type { ArticleCitation, ArticleDocument, ArticleStatus } from '../types';
 import { ArticleRevisionModal } from './ArticleRevisionModal';

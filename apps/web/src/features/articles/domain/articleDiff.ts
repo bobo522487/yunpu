@@ -1,21 +1,16 @@
 import type { JSONContent } from '@tiptap/core';
+import { extractPlainText } from './articleContentCodec';
 
 export interface ArticleBlockDiff {
   kind: 'same' | 'added' | 'removed';
   text: string;
 }
 
-function textOf(node: JSONContent): string {
-  if (node.type === 'text') return node.text ?? '';
-  if (node.type === 'personMention') return String(node.attrs?.fallbackName ?? '');
-  return (node.content ?? []).map((child) => textOf(child)).join('');
-}
-
 function blockTexts(json: JSONContent): string[] {
   const texts: string[] = [];
   const visit = (node: JSONContent) => {
     if (node.type === 'paragraph' || node.type === 'heading') {
-      texts.push(textOf(node));
+      texts.push(extractPlainText(node));
       return;
     }
     for (const child of node.content ?? []) visit(child);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { JSONContent } from '@tiptap/core';
 import type { PersonRecord } from '../../lineage/types';
-import { htmlToContentJson } from './htmlProjection.ts';
+import { htmlToContentJson } from './articleContentCodec.ts';
 import {
   buildBiographyMentionHtml,
   filterPersonMentions,

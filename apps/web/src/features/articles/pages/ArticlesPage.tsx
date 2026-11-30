@@ -25,7 +25,7 @@ import {
   findFirstArticleId,
 } from '../articleData';
 import { getArticleTemplate } from '../domain/articleTemplates';
-import { contentJsonToHtml } from '../domain/htmlProjection';
+import { contentJsonToHtml } from '../domain/articleContentCodec';
 import {
   useArticleActions,
   useProjectArticlesSnapshot,

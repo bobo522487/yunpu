@@ -15,11 +15,13 @@ import {
 } from 'docx';
 import mammoth from 'mammoth';
 import type { ArticleAssetRecord } from '../types';
-import { contentJsonToHtml, htmlToContentJson } from './htmlProjection';
 import {
+  contentJsonToHtml,
+  extractPlainText,
+  htmlToContentJson,
   mapContentJsonPersonMentionsForOutput,
   type PersonMentionOutputContext,
-} from './outputContentJson';
+} from './articleContentCodec';
 
 export interface DocxBlock {
   kind: 'heading' | 'paragraph' | 'blockquote' | 'figure' | 'table';
@@ -34,14 +36,9 @@ export function sanitizeArticleFileName(title: string): string {
 }
 
 function inlineText(node: JSONContent | null | undefined): string {
-  if (!node) return '';
-  if (node.type === 'text') return node.text ?? '';
-  if (node.type === 'personMention') return String(node.attrs?.fallbackName ?? '');
-  if (node.type === 'inlineAnnotation') {
-    const note = String(node.attrs?.noteText ?? '');
-    return note ? `（注：${note}）` : '';
-  }
-  return (node.content ?? []).map((child) => inlineText(child)).join('');
+  return extractPlainText(node, {
+    formatInlineAnnotation: (note) => `（注：${note}）`,
+  });
 }
 
 export function articleJsonToDocxBlocks(json: JSONContent): DocxBlock[] {

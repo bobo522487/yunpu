@@ -1,3 +1,9 @@
+import {
+  buildLineageGraphIndex,
+  getParents,
+  getSpouses,
+  resolveAttachedSpouseAnchorId,
+} from './domain/lineageGraphIndex';
 import type {
   CreatePersonInput, CreateRelationInput, CreateRelativeInput, CreateRelativeRelationInput,
   PersonAggregateRelationUpdateInput, UpdatePersonAggregateInput,
@@ -100,10 +106,11 @@ function collectParentEdgeDiff(
 
 function diffRelations(graph: LineageGraphPayload, current: PersonRecord, nextRecord: PersonRecord, updates: Partial<PersonRecord>): UpdatePersonAggregateInput['relations'] {
   const [create, update, deleteIds]: [CreateRelationInput[], PersonAggregateRelationUpdateInput[], string[]] = [[], [], []];
-  if (current.spouseOfId && updates.siblingOrder !== undefined) {
-    const spouseEdge = graph.relations.find((r) => (r.kind === 'spouse' || r.kind === 'partner') &&
-      ((r.fromPersonId === current.spouseOfId && r.toPersonId === current.id) || (r.toPersonId === current.spouseOfId && r.fromPersonId === current.id)));
-    if (spouseEdge) update.push({ id: spouseEdge.id, sortOrder: Math.max(0, Number(updates.siblingOrder) - 1) });
+  const graphIndex = buildLineageGraphIndex(graph);
+  const attachedAnchorId = resolveAttachedSpouseAnchorId(graphIndex, current.id);
+  if (attachedAnchorId && updates.siblingOrder !== undefined) {
+    const spouseEdge = getSpouses(graphIndex, current.id).find((e) => e.spouseId === attachedAnchorId);
+    if (spouseEdge) update.push({ id: spouseEdge.relation.id, sortOrder: Math.max(0, Number(updates.siblingOrder) - 1) });
   }
   if ('fatherId' in updates || updates.fatherRelationType !== undefined)
     collectParentEdgeDiff(current.id, current.fatherId ?? null, nextRecord.fatherId ?? null, nextRecord.fatherRelationType ?? nextRecord.relationType, graph.relations, create, update, deleteIds);
@@ -152,7 +159,7 @@ const spouseEdge = (direction: 'new_to_other' | 'other_to_new', toRoleLabel: str
   ({ ...(otherPersonId ? { otherPersonId } : {}), direction, kind: 'spouse', fromRoleLabel, toRoleLabel, sortOrder });
 
 export async function createRelativeViaApi(
-  projectId: string, lineageId: string, _graph: LineageGraphPayload, currentPersons: PersonRecord[],
+  projectId: string, lineageId: string, graph: LineageGraphPayload, currentPersons: PersonRecord[],
   effectiveSurname: string, context: AddRelativeContext, payload: AddRelativeSubmitPayload,
 ): Promise<{ selectId: string }> {
   const birthInfo = cleanBirthInfo(payload.birthDate || payload.birthPlace ? { structuredDate: payload.birthDate ?? undefined, structuredPlace: payload.birthPlace ?? undefined } : undefined);
@@ -167,13 +174,16 @@ export async function createRelativeViaApi(
     ...(nonEmptyOrUndefined(payload.romanizedName?.suffix) ? { romanizedSuffix: payload.romanizedName!.suffix!.trim() } : {}),
     ...(birthInfo ? { birthInfo } : {}), ...(deathInfo ? { deathInfo } : {}),
   };
+  const graphIndex = buildLineageGraphIndex(graph);
   const anchor = context.targetPerson;
+  const anchorAttachedTo = resolveAttachedSpouseAnchorId(graphIndex, anchor.id);
+  const anchorParents = getParents(graphIndex, anchor.id);
   const relations: CreateRelativeRelationInput[] = [];
   let [companion, events, anchorEvents]: [CreateRelativeInput['companion'], CreateRelativeInput['events'], CreateRelativeInput['anchorEvents']] = [undefined, undefined, undefined];
   const defaultRel = payload.gender === 'female' ? '生女' : '生子';
 
   if (context.relation === 'child') {
-    const isAnchorMother = Boolean(anchor.gender === 'female' && !anchor.spouseOfId);
+    const isAnchorMother = Boolean(anchor.gender === 'female' && !anchorAttachedTo);
     const fatherRel = payload.fatherRelationType || payload.relationType || defaultRel;
     const motherRel = payload.motherRelationType || payload.relationType || defaultRel;
     relations.push({ direction: 'other_to_new', kind: chineseRelationToApiKind(isAnchorMother ? motherRel : fatherRel), toRoleLabel: isAnchorMother ? motherRel : fatherRel });
@@ -185,10 +195,11 @@ export async function createRelativeViaApi(
       relations.push({ otherPersonId: motherId, direction: 'other_to_new', kind: chineseRelationToApiKind(motherRel), toRoleLabel: motherRel });
     }
   } else if (context.relation === 'sibling') {
-    if (anchor.fatherId) relations.push({ otherPersonId: anchor.fatherId, direction: 'other_to_new', kind: 'biological_parent', toRoleLabel: defaultRel });
-    if (anchor.motherId) relations.push({ otherPersonId: anchor.motherId, direction: 'other_to_new', kind: 'biological_parent', toRoleLabel: defaultRel });
+    for (const parentEdge of anchorParents) {
+      relations.push({ otherPersonId: parentEdge.parentId, direction: 'other_to_new', kind: 'biological_parent', toRoleLabel: defaultRel });
+    }
   } else if (context.relation === 'spouse') {
-    relations.push(spouseEdge('other_to_new', payload.gender === 'male' ? '丈夫' : payload.gender === 'female' ? '妻子' : '配偶', currentPersons.filter((p) => p.spouseOfId === anchor.id).length, undefined, anchor.gender === 'female' ? '妻' : '夫'));
+    relations.push(spouseEdge('other_to_new', payload.gender === 'male' ? '丈夫' : payload.gender === 'female' ? '妻子' : '配偶', getSpouses(graphIndex, anchor.id).length, undefined, anchor.gender === 'female' ? '妻' : '夫'));
     if (payload.marriageDate || payload.marriagePlace) {
       const anchorName = composeDisplayName(anchor.surname || effectiveSurname, anchor.name);
       events = [{ type: 'marriage', structuredDate: payload.marriageDate ?? null, structuredPlace: payload.marriagePlace ?? null, description: `与${anchorName}结缡` }];
@@ -196,8 +207,11 @@ export async function createRelativeViaApi(
     }
   } else {
     relations.push({ direction: 'new_to_other', kind: 'biological_parent', toRoleLabel: anchor.gender === 'female' ? '生女' : '生子' });
-    if (payload.gender === 'female' && anchor.fatherId) relations.push(spouseEdge('other_to_new', '妻子', currentPersons.filter((p) => p.spouseOfId === anchor.fatherId).length, anchor.fatherId));
-    else if (payload.gender === 'male' && anchor.motherId) relations.push(spouseEdge('new_to_other', '妻子', 0, anchor.motherId));
+    const personById = new Map(currentPersons.map((p) => [p.id, p]));
+    const existingFatherId = anchorParents.find((pe) => personById.get(pe.parentId)?.gender !== 'female')?.parentId;
+    const existingMotherId = anchorParents.find((pe) => personById.get(pe.parentId)?.gender === 'female')?.parentId;
+    if (payload.gender === 'female' && existingFatherId) relations.push(spouseEdge('other_to_new', '妻子', getSpouses(graphIndex, existingFatherId).length, existingFatherId));
+    else if (payload.gender === 'male' && existingMotherId) relations.push(spouseEdge('new_to_other', '妻子', 0, existingMotherId));
   }
 
   if (relations.length === 0 && !companion) return { selectId: (await createPersonRequest(projectId, person)).person.id };

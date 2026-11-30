@@ -59,4 +59,3 @@ export const CanvasZoomBar: React.FC<CanvasZoomBarProps> = ({
   );
 };
 
-export default CanvasZoomBar;

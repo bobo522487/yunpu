@@ -48,8 +48,8 @@ function matchCoupleEventOnRecord(
   ownerEvents: PersonLifeEvent[],
   eventType: 'marriage' | 'divorce',
   otherId: string,
-  otherGivenName: string,
-  otherDisplayName: string,
+  _otherGivenName: string,
+  _otherDisplayName: string,
   spouseCount: number,
   partnerId?: string,
   spouseId?: string
@@ -73,15 +73,6 @@ function matchCoupleEventOnRecord(
       ce.id === `ev-${eventType}-partner-${otherId}`
   );
   if (byDeterministicId) return byDeterministicId;
-
-  const byDesc = matchedEvents.find((ce) => {
-    const desc = ce.description?.trim() || '';
-    return (
-      (otherDisplayName && desc.includes(otherDisplayName)) ||
-      (otherGivenName && desc.includes(otherGivenName))
-    );
-  });
-  if (byDesc) return byDesc;
 
   if (spouseCount === 1 && matchedEvents.length === 1) {
     return matchedEvents[0];

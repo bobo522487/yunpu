@@ -635,4 +635,3 @@ export const GenealogyCanvas: React.FC<GenealogyCanvasProps> = ({
   );
 };
 
-export default GenealogyCanvas;

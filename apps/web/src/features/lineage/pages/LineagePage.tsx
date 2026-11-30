@@ -48,6 +48,11 @@ import {
   invalidateLineageGraph,
   useLineageDirectoryQuery,
 } from '../queries';
+import {
+  getParents,
+  getSpouses,
+  resolveAttachedSpouseAnchorId,
+} from '../domain/lineageGraphIndex';
 import { useLineageCanvasData } from '../hooks/useLineageCanvasData';
 import type { PersonRecord } from '../types';
 import { LineageTreeView } from '../components/LineageTreeView';
@@ -278,8 +283,11 @@ const LineagePage: React.FC = () => {
     if (!chartId) return;
     const rawParent = chartPersons.find((p) => p.id === parentId);
     if (!rawParent) return;
-    const isSpouseNode = Boolean(rawParent.spouseOfId);
-    const resolvedPartnerId = rawParent.spouseOfId || rawParent.id;
+    const attachedAnchorId = canvasData.graphIndex
+      ? resolveAttachedSpouseAnchorId(canvasData.graphIndex, rawParent.id)
+      : rawParent.spouseOfId ?? null;
+    const isSpouseNode = Boolean(attachedAnchorId);
+    const resolvedPartnerId = attachedAnchorId || rawParent.id;
     const anchor =
       chartPersons.find((p) => p.id === resolvedPartnerId) || rawParent;
     const resolvedMotherId =
@@ -311,7 +319,10 @@ const LineagePage: React.FC = () => {
     if (!chartId) return;
     const rawTarget = chartPersons.find((p) => p.id === refPersonId);
     if (!rawTarget) return;
-    const resolvedRefId = rawTarget.spouseOfId || rawTarget.id;
+    const resolvedRefId =
+      (canvasData.graphIndex
+        ? resolveAttachedSpouseAnchorId(canvasData.graphIndex, rawTarget.id)
+        : rawTarget.spouseOfId) || rawTarget.id;
     const refPerson =
       chartPersons.find((p) => p.id === resolvedRefId) || rawTarget;
 
@@ -326,7 +337,10 @@ const LineagePage: React.FC = () => {
     if (!chartId) return;
     const rawTarget = chartPersons.find((p) => p.id === personId);
     if (!rawTarget) return;
-    const partnerId = rawTarget.spouseOfId || rawTarget.id;
+    const partnerId =
+      (canvasData.graphIndex
+        ? resolveAttachedSpouseAnchorId(canvasData.graphIndex, rawTarget.id)
+        : rawTarget.spouseOfId) || rawTarget.id;
     const partner = chartPersons.find((p) => p.id === partnerId) || rawTarget;
 
     setAddRelativeContext({
@@ -341,12 +355,20 @@ const LineagePage: React.FC = () => {
     const target = chartPersons.find((p) => p.id === personId);
     if (!target) return;
 
-    const existingFather = target.fatherId
-      ? chartPersons.find((p) => p.id === target.fatherId)
+    const existingFatherId = canvasData.graphIndex
+      ? getParents(canvasData.graphIndex, target.id).find(
+          (pe) =>
+            chartPersons.find((p) => p.id === pe.parentId)?.gender !== 'female',
+        )?.parentId ?? null
+      : target.fatherId;
+    const existingFather = existingFatherId
+      ? chartPersons.find((p) => p.id === existingFatherId)
       : null;
 
     const existingFatherSpouses = existingFather
-      ? chartPersons.filter((p) => p.spouseOfId === existingFather.id)
+      ? canvasData.graphIndex
+        ? getSpouses(canvasData.graphIndex, existingFather.id)
+        : chartPersons.filter((p) => p.spouseOfId === existingFather.id)
       : [];
 
     const defaultGender: 'male' | 'female' =

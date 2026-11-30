@@ -271,7 +271,25 @@ export function resolveAttachedSpouseAnchorId(
       return edge.spouseId
     }
   }
-  // Both spouses are root-level: anchor to the `fromPersonId` of the first spouse edge
+  // Topological tie-breaker 1: spouse has a lineage_projection while personId does not
+  const selfHasProjection = index.projectionByPerson.has(personId)
+  if (!selfHasProjection) {
+    for (const edge of spouses) {
+      if (index.projectionByPerson.has(edge.spouseId)) {
+        return edge.spouseId
+      }
+    }
+  }
+  // Topological tie-breaker 2: spouse is primary parent of children while personId is not
+  const selfIsPrimaryParent = getChildren(index, personId).some((c) => c.isPrimary)
+  if (!selfIsPrimaryParent) {
+    for (const edge of spouses) {
+      if (getChildren(index, edge.spouseId).some((c) => c.isPrimary)) {
+        return edge.spouseId
+      }
+    }
+  }
+  // Fallback when both spouses are symmetric root-level nodes: anchor to `fromPersonId`
   const first = spouses[0]
   if (first && first.relation.toPersonId === personId) {
     return first.relation.fromPersonId

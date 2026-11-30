@@ -6,6 +6,8 @@ import { withAdminDb } from "../auth/fixtures";
 // helper. Keep both the catalog contract and the runtime plan honest.
 const LEAF_TABLES = [
   "article",
+  "article_lineage_ref",
+  "article_person_ref",
   "article_revision",
   "book",
   "book_edition",

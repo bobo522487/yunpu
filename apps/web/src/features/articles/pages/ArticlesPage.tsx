@@ -25,6 +25,7 @@ import {
   findFirstArticleId,
 } from '../articleData';
 import { getArticleTemplate } from '../domain/articleTemplates';
+import { contentJsonToHtml } from '../domain/htmlProjection';
 import {
   useArticleActions,
   useProjectArticlesSnapshot,
@@ -247,7 +248,7 @@ const ArticlesPage: React.FC = () => {
                 {filteredVolumeChildren.map(({ child, doc }) => {
                   const childId = String(child.id);
                   const snippet = extractPlainTextFromHtml(
-                    doc?.contentHtml || ''
+                    doc?.contentJson ? contentJsonToHtml(doc.contentJson) : ''
                   ).slice(0, 88);
                   return (
                     <button

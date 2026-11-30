@@ -78,7 +78,15 @@ describe("article, book, folder kind & asset cloud persistence", () => {
           docType: "preface",
           status: "draft",
           privacy: "clan",
-          contentHtml: "<p>慎终追远，民德归厚。</p>",
+          contentJson: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "慎终追远，民德归厚。" }],
+              },
+            ],
+          },
           seq: 0,
         }),
       },
@@ -158,7 +166,6 @@ describe("article, book, folder kind & asset cloud persistence", () => {
               },
             ],
           },
-          contentHtml: "<p>第一版家训</p>",
           wordCount: 5,
         }),
       },
@@ -205,7 +212,6 @@ describe("article, book, folder kind & asset cloud persistence", () => {
               },
             ],
           },
-          contentHtml: "<p>第二版家训</p>",
           wordCount: 5,
         }),
       },
@@ -258,10 +264,10 @@ describe("article, book, folder kind & asset cloud persistence", () => {
     expect(restored.status).toBe(200);
     const restoredArticle = restored.data?.article as {
       version: number;
-      contentHtml: string;
+      contentJson: unknown;
     };
     expect(restoredArticle.version).toBe(3);
-    expect(restoredArticle.contentHtml).toContain("第一版家训");
+    expect(JSON.stringify(restoredArticle.contentJson)).toContain("第一版家训");
 
     // Duplicate article -> creates new row at version 1
     const dup = await call(
@@ -380,6 +386,121 @@ describe("article, book, folder kind & asset cloud persistence", () => {
       },
     );
     expect(archivedUpload.status).toBe(409);
+  });
+
+  test("article person & lineage refs sync from contentJson, support reverse lookup, and cascade on delete (OPT-06)", async () => {
+    const { cookie, projectId } = await seedOwnerProject("art-ref-fk");
+
+    // 创建谱系与人物
+    const linRes = await call(
+      `/api/v1/projects/${projectId}/lineages`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({ name: "东房支系" }),
+      },
+    );
+    expect(linRes.status).toBe(201);
+    const lineageId = (linRes.data?.lineage as { id: string }).id;
+
+    const personRes = await call(
+      `/api/v1/projects/${projectId}/persons`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          lineageId,
+          displayName: "陈伯温",
+          sex: "male",
+        }),
+      },
+    );
+    expect(personRes.status).toBe(201);
+    const personId = (personRes.data?.person as { id: string }).id;
+
+    // 写入携带 personMention 节点与一个不存在的悬空 UUID 的谱文
+    const fakePersonId = "00000000-0000-4000-8000-000000000001";
+    const artRes = await call(
+      `/api/v1/projects/${projectId}/articles`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          title: "伯温公传",
+          docType: "biography",
+          contentJson: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  {
+                    type: "personMention",
+                    attrs: {
+                      personId,
+                      chartId: lineageId,
+                      fallbackName: "陈伯温",
+                    },
+                  },
+                  {
+                    type: "personMention",
+                    attrs: {
+                      personId: fakePersonId,
+                      fallbackName: "悬空人物",
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      },
+    );
+    expect(artRes.status).toBe(201);
+    const createdArt = artRes.data?.article as {
+      id: string;
+      linkedPersonIds: string[];
+      linkedChartIds: string[];
+    };
+    // 仅持久化有效外键引用，悬空 UUID 被自动剔除
+    expect(createdArt.linkedPersonIds).toEqual([personId]);
+    expect(createdArt.linkedChartIds).toEqual([lineageId]);
+
+    // 按 personId / lineageId 走索引反查关联谱文
+    const byPerson = await call(
+      `/api/v1/projects/${projectId}/articles?personId=${personId}`,
+      cookie,
+    );
+    expect(byPerson.status).toBe(200);
+    expect(
+      (byPerson.data?.articles as { id: string }[]).map((a) => a.id),
+    ).toEqual([createdArt.id]);
+
+    const byLineage = await call(
+      `/api/v1/projects/${projectId}/articles?lineageId=${lineageId}`,
+      cookie,
+    );
+    expect(byLineage.status).toBe(200);
+    expect(
+      (byLineage.data?.articles as { id: string }[]).map((a) => a.id),
+    ).toEqual([createdArt.id]);
+
+    // 删除人物后，article_person_ref 级联清理，零悬空 UUID
+    const delPerson = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}`,
+      cookie,
+      { method: "DELETE" },
+    );
+    expect(delPerson.status).toBe(200);
+
+    const afterDel = await call(
+      `/api/v1/projects/${projectId}/articles/${createdArt.id}`,
+      cookie,
+    );
+    expect(afterDel.status).toBe(200);
+    expect(
+      (afterDel.data?.article as { linkedPersonIds: string[] }).linkedPersonIds,
+    ).toEqual([]);
   });
 
   test("book CRUD, CAS 409, duplicate, reorder, editions cap 9 & printStatus finalize", async () => {
@@ -591,7 +712,15 @@ describe("article, book, folder kind & asset cloud persistence", () => {
         method: "POST",
         body: JSON.stringify({
           title: "受保护谱文",
-          contentHtml: "<p>私密家史</p>",
+          contentJson: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "私密家史" }],
+              },
+            ],
+          },
         }),
       },
     );
@@ -610,7 +739,15 @@ describe("article, book, folder kind & asset cloud persistence", () => {
       viewer.cookie,
       {
         method: "POST",
-        body: JSON.stringify({ title: "越权谱文", contentHtml: "<p>x</p>" }),
+        body: JSON.stringify({
+          title: "越权谱文",
+          contentJson: {
+            type: "doc",
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "x" }] },
+            ],
+          },
+        }),
       },
     );
     expect(viewerCreate.status).toBe(403);

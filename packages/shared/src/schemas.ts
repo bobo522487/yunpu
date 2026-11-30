@@ -788,9 +788,6 @@ export const CreateArticleSchema = z.object({
   status: z.enum(ARTICLE_STATUSES).optional(),
   privacy: z.enum(ARTICLE_PRIVACIES).optional(),
   contentJson: ArticleContentJsonSchema.optional(),
-  contentHtml: z.string().max(2_000_000).optional(),
-  linkedPersonIds: z.array(z.string().min(1).max(120)).optional(),
-  linkedChartIds: z.array(z.string().min(1).max(120)).optional(),
   citations: z.array(ArticleCitationSchema).optional(),
   wordCount: z.coerce.number().int().min(0).optional(),
 });
@@ -808,9 +805,6 @@ export const UpdateArticleSchema = z
     status: z.enum(ARTICLE_STATUSES).optional(),
     privacy: z.enum(ARTICLE_PRIVACIES).optional(),
     contentJson: ArticleContentJsonSchema.optional(),
-    contentHtml: z.string().max(2_000_000).optional(),
-    linkedPersonIds: z.array(z.string().min(1).max(120)).optional(),
-    linkedChartIds: z.array(z.string().min(1).max(120)).optional(),
     citations: z.array(ArticleCitationSchema).optional(),
     wordCount: z.coerce.number().int().min(0).optional(),
   })
@@ -834,6 +828,12 @@ export const RestoreArticleRevisionSchema = z.object({
 export type RestoreArticleRevisionInput = z.infer<
   typeof RestoreArticleRevisionSchema
 >;
+
+export const ListArticlesQuerySchema = z.object({
+  personId: z.uuid().optional(),
+  lineageId: z.uuid().optional(),
+});
+export type ListArticlesQuery = z.infer<typeof ListArticlesQuerySchema>;
 
 export const ArticleIdParamsSchema = z.object({
   projectId: z.uuid(),

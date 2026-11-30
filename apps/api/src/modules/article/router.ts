@@ -79,13 +79,18 @@ const route = createContractBinder(
   "apps/api/src/modules/article/router.ts",
 );
 
-route("get", "/projects/:projectId/articles", async (c, { user, params }) => {
-  const directory = await listArticleDirectoryForProject(
-    user.id,
-    params.projectId,
-  );
-  return c.json({ ok: true, data: directory });
-});
+route(
+  "get",
+  "/projects/:projectId/articles",
+  async (c, { user, params, query }) => {
+    const directory = await listArticleDirectoryForProject(
+      user.id,
+      params.projectId,
+      query,
+    );
+    return c.json({ ok: true, data: directory });
+  },
+);
 
 route(
   "post",

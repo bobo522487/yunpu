@@ -12,7 +12,6 @@ const existing: ArticleDocument = {
   docType: 'custom',
   status: 'draft',
   privacy: 'clan',
-  contentHtml: '<p>旧</p>',
   linkedPersonIds: [],
   linkedChartIds: [],
   citations: [],
@@ -21,7 +20,7 @@ const existing: ArticleDocument = {
   updatedAt: '2024-01-01 00:00',
 };
 
-test('提交 AST 时派生 HTML 和字数，并递增版本', () => {
+test('提交 AST 时派生字数，并递增版本', () => {
   const next = commitArticleContent(
     existing,
     'a1',
@@ -42,7 +41,7 @@ test('提交 AST 时派生 HTML 和字数，并递增版本', () => {
   assert.equal(next.title, '新题');
   assert.equal(next.version, 4);
   assert.equal(next.wordCount, 3);
-  assert.match(next.contentHtml, /新正文/);
+  assert.equal(next.contentJson?.type, 'doc');
   assert.equal(next.docType, 'custom');
 });
 

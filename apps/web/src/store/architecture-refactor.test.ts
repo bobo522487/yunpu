@@ -68,7 +68,6 @@ test('articleSaveQueue captures source projectId across rapid edits and project 
     cancel: () => {
       scheduled = null;
     },
-    projectHtml: () => '<p>正文</p>',
     onCommit: (commit) =>
       commits.push({ projectId: commit.projectId, articleId: commit.articleId }),
   });
@@ -175,7 +174,6 @@ test('articleDirectoryToTreeItems and buildArticlesByKey isolate articles by pro
     docType: 'preface',
     status: 'draft',
     privacy: 'clan',
-    contentHtml: '<p>正文</p>',
     linkedPersonIds: [],
     linkedChartIds: [],
     citations: [],

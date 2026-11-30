@@ -4,7 +4,7 @@ import type { JSONContent } from '@tiptap/core';
 import { createArticleSaveQueue } from './articleSaveQueue.ts';
 
 test('连续编辑只在定时器触发时提交一次', () => {
-  const commits: string[] = [];
+  const commits: JSONContent[] = [];
   let scheduled: (() => void) | null = null;
   const queue = createArticleSaveQueue({
     delayMs: 800,
@@ -15,8 +15,7 @@ test('连续编辑只在定时器触发时提交一次', () => {
     cancel: () => {
       scheduled = null;
     },
-    projectHtml: () => '<p>乙</p>',
-    onCommit: (commit) => commits.push(commit.contentHtml),
+    onCommit: (commit) => commits.push(commit.contentJson),
   });
   const first: JSONContent = {
     type: 'doc',
@@ -32,7 +31,8 @@ test('连续编辑只在定时器触发时提交一次', () => {
   assert.ok(scheduled);
   const fire = scheduled as () => void;
   fire();
-  assert.deepEqual(commits, ['<p>乙</p>']);
+  assert.equal(commits.length, 1);
+  assert.equal(commits[0]?.content?.[0]?.content?.[0]?.text, '乙');
 });
 
 test('flush 立即提交并取消定时器', () => {
@@ -47,7 +47,6 @@ test('flush 立即提交并取消定时器', () => {
     cancel: () => {
       scheduled = null;
     },
-    projectHtml: () => '<p>谱</p>',
     onCommit: (commit) => commits.push(commit.wordCount),
   });
   queue.noteEdit('a1', () => ({
@@ -69,7 +68,6 @@ test('flush 提交携带的 articleId 与队列编辑篇章一致', () => {
       return 1;
     },
     cancel: () => undefined,
-    projectHtml: () => '<p>乙</p>',
     onCommit: (commit) =>
       commits.push({ articleId: commit.articleId, wordCount: commit.wordCount }),
   });

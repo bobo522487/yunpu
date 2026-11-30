@@ -1,6 +1,8 @@
 import type {
+  ArticleContentJson,
   CreateArticleInput,
   CreateArticleRevisionInput,
+  ListArticlesQuery,
   RestoreArticleRevisionInput,
   UpdateArticleInput,
 } from "@yunpu/shared";
@@ -27,6 +29,43 @@ import {
 
 export type { ArticleRecord, ArticleRevisionRecord };
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** 从谱文 AST（content_json）提取合法的人物与谱系 UUID 引用，作为关联表唯一真源。 */
+function extractArticleRefIds(contentJson: ArticleContentJson | undefined): {
+  personIds: string[];
+  lineageIds: string[];
+} {
+  const personSet = new Set<string>();
+  const lineageSet = new Set<string>();
+  const visit = (node: unknown) => {
+    if (!node || typeof node !== "object") return;
+    const record = node as Record<string, unknown>;
+    if (
+      record.type === "personMention" &&
+      record.attrs &&
+      typeof record.attrs === "object"
+    ) {
+      const attrs = record.attrs as Record<string, unknown>;
+      const personId =
+        typeof attrs.personId === "string" ? attrs.personId.trim() : "";
+      const chartId =
+        typeof attrs.chartId === "string" ? attrs.chartId.trim() : "";
+      if (UUID_RE.test(personId)) personSet.add(personId);
+      if (UUID_RE.test(chartId)) lineageSet.add(chartId);
+    }
+    if (Array.isArray(record.content)) {
+      for (const child of record.content) visit(child);
+    }
+  };
+  visit(contentJson);
+  return {
+    personIds: [...personSet],
+    lineageIds: [...lineageSet],
+  };
+}
+
 function articleVersionConflict(current: ArticleRecord): AppError {
   return new AppError(
     "VERSION_CONFLICT",
@@ -41,12 +80,13 @@ function articleVersionConflict(current: ArticleRecord): AppError {
 export async function listArticleDirectoryForProject(
   userId: string,
   projectId: string,
+  query?: ListArticlesQuery,
 ): Promise<{ folders: FolderRecord[]; articles: ArticleRecord[] }> {
   return withTenantTransaction({ userId, readOnly: true }, async (db) => {
     await requireProjectMember(db, projectId, userId, null);
     const [folders, articles] = await Promise.all([
       listFoldersInTx(db, projectId, "article"),
-      listArticles(db, projectId),
+      listArticles(db, projectId, query),
     ]);
     return { folders, articles };
   });
@@ -86,7 +126,8 @@ export async function createArticleForProject(
       );
       if (!exists) throw notFound();
     }
-    return insertArticle(db, organizationId, projectId, userId, input);
+    const refs = extractArticleRefIds(input.contentJson);
+    return insertArticle(db, organizationId, projectId, userId, input, refs);
   });
 }
 
@@ -97,7 +138,12 @@ export async function updateArticleForProject(
   input: UpdateArticleInput,
 ): Promise<ArticleRecord> {
   return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+    const { organizationId } = await requireProjectMember(
+      db,
+      projectId,
+      userId,
+      "editor",
+    );
     const { version, ...values } = input;
     if (values.folderId) {
       const exists = await folderExistsInTx(
@@ -109,13 +155,19 @@ export async function updateArticleForProject(
       if (!exists) throw notFound();
     }
 
+    const refs =
+      values.contentJson !== undefined
+        ? extractArticleRefIds(values.contentJson)
+        : undefined;
     const updated = await casUpdateArticle(
       db,
+      organizationId,
       projectId,
       articleId,
       userId,
       version,
       values,
+      refs,
     );
     if (updated) return updated;
 
@@ -142,22 +194,26 @@ export async function duplicateArticleForProject(
     const source = await getArticle(db, projectId, articleId);
     if (!source) throw notFound();
 
-    return insertArticle(db, organizationId, projectId, userId, {
-      folderId: source.folderId,
-      seq: source.seq + 1,
-      title: `${source.title} (副本)`,
-      subtitle: source.subtitle,
-      author: source.author,
-      docType: source.docType,
-      status: source.status,
-      privacy: source.privacy,
-      contentJson: source.contentJson,
-      contentHtml: source.contentHtml,
-      linkedPersonIds: source.linkedPersonIds,
-      linkedChartIds: source.linkedChartIds,
-      citations: source.citations,
-      wordCount: source.wordCount,
-    });
+    return insertArticle(
+      db,
+      organizationId,
+      projectId,
+      userId,
+      {
+        folderId: source.folderId,
+        seq: source.seq + 1,
+        title: `${source.title} (副本)`,
+        subtitle: source.subtitle,
+        author: source.author,
+        docType: source.docType,
+        status: source.status,
+        privacy: source.privacy,
+        contentJson: source.contentJson,
+        citations: source.citations,
+        wordCount: source.wordCount,
+      },
+      extractArticleRefIds(source.contentJson),
+    );
   });
 }
 
@@ -213,7 +269,6 @@ export async function createArticleRevisionForProject(
         title: current.title,
         status: current.status,
         contentJson: current.contentJson,
-        contentHtml: current.contentHtml,
         wordCount: current.wordCount,
         summary: input.summary?.trim() || "手动记入修订",
         authorName: input.authorName?.trim() || "家族编委会",
@@ -246,6 +301,7 @@ export async function restoreArticleRevisionForProject(
 
     const restored = await casUpdateArticle(
       db,
+      organizationId,
       projectId,
       articleId,
       userId,
@@ -254,9 +310,9 @@ export async function restoreArticleRevisionForProject(
         title: targetRev.title,
         status: targetRev.status,
         contentJson: targetRev.contentJson,
-        contentHtml: targetRev.contentHtml,
         wordCount: targetRev.wordCount,
       },
+      extractArticleRefIds(targetRev.contentJson),
     );
     if (!restored) {
       const existing = await getArticle(db, projectId, articleId);
@@ -275,7 +331,6 @@ export async function restoreArticleRevisionForProject(
         title: restored.title,
         status: restored.status,
         contentJson: restored.contentJson,
-        contentHtml: restored.contentHtml,
         wordCount: restored.wordCount,
         summary: `回滚至版本 ${targetRev.version}`,
         authorName: input.authorName?.trim() || "家族编委会",

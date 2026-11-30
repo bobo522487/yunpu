@@ -240,7 +240,6 @@ export function useArticleActions(projectId: string) {
         status: meta?.status ?? 'draft',
         privacy: meta?.privacy ?? 'clan',
         contentJson: contentJson as CreateArticleInput['contentJson'],
-        contentHtml,
         citations: meta?.citations ?? [],
       };
       const { article } = await createArticleRequest(projectId, payload);
@@ -256,7 +255,6 @@ export function useArticleActions(projectId: string) {
       articleId: string,
       updates: Partial<ArticleMetaInput> & {
         contentJson?: JSONContent;
-        contentHtml?: string;
       },
     ) => {
       if (!projectId) return;

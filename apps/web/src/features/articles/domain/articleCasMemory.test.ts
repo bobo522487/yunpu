@@ -10,7 +10,6 @@ function doc(version: number, title: string): ArticleDocument {
     docType: 'custom',
     status: 'draft',
     privacy: 'clan',
-    contentHtml: `<p>${title}</p>`,
     linkedPersonIds: [],
     linkedChartIds: [],
     citations: [],

@@ -17,7 +17,6 @@ import { createPersonMentionView } from './PersonMentionView';
 import type { MentionCandidate } from '../domain/personMention';
 import { useProjectId } from '../../../hooks/useProjectId';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
-import { contentJsonToHtml, htmlToContentJson } from '../domain/htmlProjection';
 import { createArticleSaveQueue } from '../domain/articleSaveQueue';
 import { uploadArticleAssetRequest } from '../api';
 import { useArticleActions } from '../queries';
@@ -149,7 +148,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       delayMs: 800,
       schedule: (fn, ms) => window.setTimeout(fn, ms),
       cancel: (handle) => window.clearTimeout(handle),
-      projectHtml: contentJsonToHtml,
       onCommit: (commit) => {
         const projectId = commit.projectId ?? activeProjectIdRef.current;
         if (!projectId) return;
@@ -164,7 +162,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const editor = useEditor(
     {
     extensions,
-    content: article.contentJson ?? (article.contentHtml || '<p></p>'),
+    content: article.contentJson ?? { type: 'doc', content: [{ type: 'paragraph' }] },
     editable: !isPreview,
     editorProps: {
       attributes: {
@@ -203,13 +201,15 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       activeArticleIdRef.current = article.id;
       activeScopeKeyRef.current = activeScopeKey;
       isSyncingContentRef.current = true;
-      const content: ArticleDocument['contentJson'] | string =
-        article.contentJson ?? (article.contentHtml || '<p></p>');
+      const content = article.contentJson ?? {
+        type: 'doc',
+        content: [{ type: 'paragraph' }],
+      };
       editor.commands.setContent(content, false);
       isSyncingContentRef.current = false;
       setSaveState('saved');
     }
-  }, [activeScopeKey, article.id, article.contentHtml, article.contentJson, editor]);
+  }, [activeScopeKey, article.id, article.contentJson, editor]);
 
   // Reload editor when store content changes externally (e.g. revision restore) without switching article
   useEffect(() => {
@@ -226,16 +226,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     isSyncingContentRef.current = false;
     setSaveState('saved');
   }, [activeScopeKey, article.contentJson, editor]);
-
-  // Lazily persist contentJson from HTML as soon as the editor is ready (first open or after switch)
-  useEffect(() => {
-    if (!editor) return;
-    if (activeScopeKeyRef.current !== activeScopeKey) return;
-    if (article.contentJson) return;
-
-    const contentJson = htmlToContentJson(article.contentHtml || '<p></p>');
-    onUpdateRef.current({ contentJson });
-  }, [editor, activeScopeKey, article.contentHtml, article.contentJson]);
 
   // Keep editable flag synced with preview mode
   useEffect(() => {
@@ -280,11 +270,9 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     if (article.contentJson) {
       return extractArticleMetrics(article.contentJson);
     }
-    const html = article.contentHtml || '';
-    const matches = html.match(/<(p|h1|h2|h3|li|blockquote)\b/gi);
     return {
       wordCount: article.wordCount,
-      paragraphCount: matches ? matches.length : 1,
+      paragraphCount: 1,
       readingMinutes: 0,
       headings: [] as ReturnType<typeof extractArticleMetrics>['headings'],
       linkedPersonIds: [],
@@ -302,8 +290,10 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       saveQueueRef.current?.flush();
       const contentJson =
         editor?.getJSON() ??
-        article.contentJson ??
-        htmlToContentJson(article.contentHtml || '<p></p>');
+        article.contentJson ?? {
+          type: 'doc',
+          content: [{ type: 'paragraph' }],
+        };
       const [{ Packer }, { sanitizeArticleFileName, tiptapJsonToDocx }] =
         await Promise.all([import('docx'), import('../domain/docxCodec')]);
       const doc = tiptapJsonToDocx(

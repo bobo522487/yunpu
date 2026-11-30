@@ -670,10 +670,6 @@ const LineagePage: React.FC = () => {
                 onUpdatePerson={(id, updates) => void handleUpdatePerson(id, updates)}
                 onCommitPersons={(nextPersons) => void handleCommitPersons(nextPersons)}
                 onDeletePerson={(id) => void handleDeletePerson(id)}
-                onAddChild={handleOpenAddChild}
-                onAddSpouse={handleOpenAddSpouse}
-                onAddSibling={handleOpenAddSibling}
-                onAddParent={handleOpenAddParent}
                 onUploadPortrait={(blob, contentType) =>
                   uploadProjectMediaRequest(activeProjectId, blob, contentType)
                 }

@@ -3,9 +3,7 @@ import { Calendar, Camera, ChevronDown, ChevronUp, X } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
 import type { PersonRecord } from '../types';
-import { normalizePersonForSave } from '../utils/personHelpers';
 import { resolvePersonDisplayName } from '../utils/personTimeline';
-import { ParentChildRelationModal } from './ParentChildRelationModal';
 import { PersonAliasModal } from './PersonAliasModal';
 import { PersonAliasSection } from './PersonAliasSection';
 import { PersonAvatarPortrait } from './PersonAvatarPortrait';
@@ -25,19 +23,11 @@ interface PersonDetailPanelProps {
   onUpdatePerson: (id: string, updates: Partial<PersonRecord>) => void;
   onCommitPersons?: (persons: PersonRecord[]) => void;
   onDeletePerson: (id: string) => void;
-  onAddChild: (
-    fatherId: string,
-    gender?: 'male' | 'female',
-    motherInfo?: { motherId?: string; motherName?: string }
-  ) => void;
-  onAddSpouse: (personId: string) => void;
-  onAddSibling?: (personId: string, gender?: 'male' | 'female') => void;
-  onAddParent?: (personId: string) => void;
   width: number;
   onClose?: () => void;
   onUploadPortrait?: (
     blob: Blob,
-    contentType: string,
+    contentType: string
   ) => Promise<{ key: string; url: string }>;
 }
 
@@ -49,8 +39,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   onUpdatePerson,
   onCommitPersons,
   onDeletePerson,
-  onAddChild,
-  onAddSpouse,
   width,
   onClose,
   onUploadPortrait,
@@ -64,8 +52,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     setVitalQuickEditField,
     aliasEditContext,
     setAliasEditContext,
-    editingParentChildId,
-    setEditingParentChildId,
     vitalsExpanded,
     setVitalsExpanded,
     otherInfoExpanded,
@@ -80,13 +66,13 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     romanizedDisplay,
     relationshipSubtitle,
     headerBirthLine,
+    familyModel,
     timelineEvents,
     aliasItems,
     openVitalBirthEventModal,
     openVitalDeathEventModal,
     openCreateEventModal,
     openEditTimelineEventModal,
-    openEditMarriageModal,
     handleUnifiedEventSubmit,
     handleUnifiedEventDelete,
     openCreateAliasModal,
@@ -209,53 +195,47 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           </section>
         )}
 
-        {/* Section 3: 家庭成员（配偶与子女 & 父母与兄弟姐妹） */}
-        <section
-          data-testid="section-card-family"
-          className="px-5 py-4 border-b border-border/70"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              aria-expanded={familyExpanded}
-              onClick={() => setFamilyExpanded((prev) => !prev)}
-              className="flex items-center gap-1.5 text-left py-1 rounded text-[14px] font-semibold text-foreground hover:text-primary transition-colors cursor-pointer"
-            >
-              <span>家庭成员</span>
-              {familyExpanded ? (
-                <ChevronUp
-                  size={14}
-                  className="text-muted-foreground"
-                  aria-hidden="true"
-                />
-              ) : (
-                <ChevronDown
-                  size={14}
-                  className="text-muted-foreground"
-                  aria-hidden="true"
-                />
-              )}
-            </button>
-          </div>
-
-          {familyExpanded && (
-            <div className="mt-3">
-              <PersonFamilySection
-                person={person}
-                allPersons={allPersons}
-                clanSurname={clanSurname}
-                isWide={width >= 540}
-                onSelectPerson={(targetId) => onSelectPerson?.(targetId)}
-                onAddChild={(fid, motherInfo) =>
-                  onAddChild(fid, 'male', motherInfo)
-                }
-                onAddSpouse={(pid) => onAddSpouse(pid)}
-                onEditMarriage={openEditMarriageModal}
-                onEditParentChild={(childId) => setEditingParentChildId(childId)}
-              />
+        {/* Section 3: 家庭成员（纯只读展现；无任何家庭关系时不渲染） */}
+        {familyModel?.hasAnyFamily && (
+          <section
+            data-testid="section-card-family"
+            className="px-5 py-4 border-b border-border/70"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                aria-expanded={familyExpanded}
+                onClick={() => setFamilyExpanded((prev) => !prev)}
+                className="flex items-center gap-1.5 text-left py-1 rounded text-[14px] font-semibold text-foreground hover:text-primary transition-colors cursor-pointer"
+              >
+                <span>家庭成员</span>
+                {familyExpanded ? (
+                  <ChevronUp
+                    size={14}
+                    className="text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <ChevronDown
+                    size={14}
+                    className="text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
             </div>
-          )}
-        </section>
+
+            {familyExpanded && (
+              <div className="mt-3">
+                <PersonFamilySection
+                  model={familyModel}
+                  isWide={width >= 540}
+                  onSelectPerson={(targetId) => onSelectPerson?.(targetId)}
+                />
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Section 4: 时间线 */}
         <PersonTimelineSection
@@ -325,27 +305,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         onClose={() => setAliasEditContext(null)}
         onSave={handleAliasSave}
         onDelete={handleAliasDelete}
-      />
-
-      {/* Parent-Child Relationship Editor Modal */}
-      <ParentChildRelationModal
-        childPerson={
-          editingParentChildId
-            ? allPersons.find((p) => p.id === editingParentChildId) || null
-            : null
-        }
-        allPersons={allPersons}
-        clanSurname={clanSurname}
-        onClose={() => setEditingParentChildId(null)}
-        onSave={(childId, updates) => {
-          const target = allPersons.find((p) => p.id === childId);
-          if (!target) return;
-          const normalized = normalizePersonForSave(
-            { ...target, ...updates },
-            allPersons
-          );
-          onUpdatePerson(childId, normalized);
-        }}
       />
     </aside>
   );

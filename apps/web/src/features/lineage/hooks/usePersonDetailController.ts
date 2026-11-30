@@ -6,6 +6,7 @@ import {
   applyAliasDelete,
   applyAliasSave,
 } from '../domain/personDetailActions';
+import { derivePersonFamilyModel } from '../domain/personFamilyModel';
 import type { PersonAliasRecord, PersonRecord } from '../types';
 import {
   getPersonAliasItems,
@@ -50,9 +51,6 @@ export function usePersonDetailController({
     useState<VitalQuickEditField>(null);
   const [aliasEditContext, setAliasEditContext] =
     useState<AliasEditContext | null>(null);
-  const [editingParentChildId, setEditingParentChildId] = useState<
-    string | null
-  >(null);
 
   const [vitalsExpanded, setVitalsExpanded] = useState(true);
   const [otherInfoExpanded, setOtherInfoExpanded] = useState(true);
@@ -70,7 +68,6 @@ export function usePersonDetailController({
       setEventEditContext(null);
       setVitalQuickEditField(null);
       setAliasEditContext(null);
-      setEditingParentChildId(null);
       setConfirmDeleteSelf(false);
       return;
     }
@@ -81,7 +78,6 @@ export function usePersonDetailController({
       setEventEditContext(null);
       setVitalQuickEditField(null);
       setAliasEditContext(null);
-      setEditingParentChildId(null);
       setConfirmDeleteSelf(false);
     }
   }, [personId]);
@@ -104,6 +100,12 @@ export function usePersonDetailController({
   const headerBirthLine = useMemo(
     () => (person ? formatHeaderBirthLine(person) : ''),
     [person]
+  );
+
+  const familyModel = useMemo(
+    () =>
+      person ? derivePersonFamilyModel(person, allPersons, clanSurname) : null,
+    [person, allPersons, clanSurname]
   );
 
   const timelineEvents = useMemo(
@@ -244,40 +246,6 @@ export function usePersonDetailController({
     });
   };
 
-  const openEditMarriageModal = (partnerId: string, spouseId: string) => {
-    const partner = allPersons.find((p) => p.id === partnerId);
-    const spouse = allPersons.find((p) => p.id === spouseId);
-    if (!partner || !spouse) return;
-    const spouseCount = allPersons.filter(
-      (p) => p.spouseOfId === partner.id
-    ).length;
-    const info = findCoupleMarriageInfo(
-      partner,
-      spouse,
-      Math.max(1, spouseCount),
-      clanSurname
-    );
-    setEventEditContext({
-      mode: 'edit',
-      sourceKind: 'marriage_node',
-      sourceId: info.partnerEventId,
-      targetPersonId: partner.id,
-      canDelete: false,
-      coupleMeta: {
-        partnerId: partner.id,
-        spouseId: spouse.id,
-        partnerEventId: info.partnerEventId,
-        spouseEventId: info.spouseEventId,
-      },
-      initialEvent: {
-        type: 'marriage',
-        structuredDate: info.structuredDate,
-        structuredPlace: info.structuredPlace,
-        description: info.description,
-      },
-    });
-  };
-
   const handleUnifiedEventSubmit = (
     ctx: EventEditContext,
     payload: UnifiedEventSubmitPayload
@@ -367,8 +335,6 @@ export function usePersonDetailController({
     setVitalQuickEditField,
     aliasEditContext,
     setAliasEditContext,
-    editingParentChildId,
-    setEditingParentChildId,
     vitalsExpanded,
     setVitalsExpanded,
     otherInfoExpanded,
@@ -383,13 +349,13 @@ export function usePersonDetailController({
     romanizedDisplay,
     relationshipSubtitle,
     headerBirthLine,
+    familyModel,
     timelineEvents,
     aliasItems,
     openVitalBirthEventModal,
     openVitalDeathEventModal,
     openCreateEventModal,
     openEditTimelineEventModal,
-    openEditMarriageModal,
     handleUnifiedEventSubmit,
     handleUnifiedEventDelete,
     openCreateAliasModal,

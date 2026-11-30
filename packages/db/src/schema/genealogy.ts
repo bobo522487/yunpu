@@ -21,6 +21,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -53,6 +54,11 @@ export const folder = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.projectId, table.id], name: "pk_folder" }),
+    unique("uq_folder_project_kind_id").on(
+      table.projectId,
+      table.kind,
+      table.id,
+    ),
     uniqueIndex("uq_folder_project_kind_name").on(
       table.projectId,
       table.kind,
@@ -80,6 +86,9 @@ export const lineage = pgTable(
     projectId: uuid("project_id").notNull(),
     id: uuid("id").notNull().default(sql`uuidv7()`),
     organizationId: uuid("organization_id").notNull(),
+    folderKind: text("folder_kind", { enum: FOLDER_KINDS })
+      .notNull()
+      .generatedAlwaysAs(sql`'lineage'`),
     folderId: uuid("folder_id"),
     name: text("name").notNull(),
     surname: text("surname"),
@@ -99,8 +108,8 @@ export const lineage = pgTable(
       name: "fk_lineage_project",
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.projectId, table.folderId],
-      foreignColumns: [folder.projectId, folder.id],
+      columns: [table.projectId, table.folderKind, table.folderId],
+      foreignColumns: [folder.projectId, folder.kind, folder.id],
       name: "fk_lineage_folder",
     }).onDelete("set null"),
     check("ck_lineage_name_not_blank", sql`btrim(${table.name}) <> ''`),

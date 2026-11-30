@@ -26,7 +26,6 @@ export async function seedDemoFamilyProjectInTx(
       originText: "江西九江德安县义门村",
       description:
         "系统为新用户初始化的三世同堂家族范例，可直接编辑体验，也可随时删除。",
-      colorTheme: "sky",
       projectLevel: 1,
     },
     { skipStarterLineage: true },

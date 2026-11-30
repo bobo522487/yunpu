@@ -148,9 +148,6 @@ export async function duplicateBookForProject(
       .slice(0, MAX_EDITIONS_PER_BOOK)
       .reverse()) {
       await insertBookEdition(db, organizationId, projectId, copy.id, {
-        bindingStyle: edition.bindingStyle,
-        lineageStyle: edition.lineageStyle,
-        paperSize: edition.paperSize,
         pageCount: edition.pageCount,
         memberCount: edition.memberCount,
         wordCount: edition.wordCount,

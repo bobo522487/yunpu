@@ -3,7 +3,6 @@ import type { CreateProjectPayload, ProjectStatus } from './api';
 export function toCreateProjectPayload(values: {
   name: string;
   description: string;
-  colorTheme: CreateProjectPayload['colorTheme'];
   status: ProjectStatus;
   surname?: string;
   ancestor?: string;
@@ -19,7 +18,6 @@ export function toCreateProjectPayload(values: {
     hallName: values.hallName?.trim() || undefined,
     originText: values.originText?.trim() || undefined,
     description: values.description.trim() || undefined,
-    colorTheme: values.colorTheme,
     projectLevel: values.projectLevel ?? 1,
   };
 }

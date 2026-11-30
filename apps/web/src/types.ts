@@ -10,7 +10,13 @@ export interface Workspace {
   createdAt: string;
 }
 
-export type { ProjectColorTheme as AssetColorTheme } from './features/dashboard/api';
+export type AssetColorTheme =
+  | 'sky'
+  | 'pink'
+  | 'orange'
+  | 'indigo'
+  | 'emerald'
+  | 'violet';
 
 export interface WorkspaceNotification {
   id: string;

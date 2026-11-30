@@ -15,7 +15,6 @@ import {
   PERSON_EVENT_TYPES,
   PERSON_NAME_KINDS,
   PERSON_SEXES,
-  PROJECT_COLOR_THEMES,
   PROJECT_STATUSES,
 } from "./enums.ts";
 import {
@@ -147,7 +146,6 @@ export const ProjectSchema = z.object({
   hallName: nullableText,
   originText: nullableText,
   description: nullableText,
-  colorTheme: z.enum(PROJECT_COLOR_THEMES),
   projectLevel: z.number().int(),
   iconKey: nullableText,
   version: z.number().int().positive(),

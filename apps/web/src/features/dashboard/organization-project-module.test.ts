@@ -29,7 +29,6 @@ function makeProject(
     hallName: '义门堂',
     originText: '江西九江',
     description: '族谱简介',
-    colorTheme: 'sky',
     projectLevel: 1,
     iconKey: null,
     version: 1,
@@ -188,7 +187,6 @@ function createMemoryHarness(initial?: {
         hallName: payload.hallName ?? null,
         originText: payload.originText ?? null,
         description: payload.description ?? null,
-        colorTheme: payload.colorTheme ?? 'sky',
         projectLevel: payload.projectLevel ?? 1,
         iconKey: payload.iconKey ?? null,
       });

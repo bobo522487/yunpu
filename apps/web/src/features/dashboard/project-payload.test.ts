@@ -5,7 +5,6 @@ import { toCreateProjectPayload } from './projectPayload.ts';
 const base = {
   name: '义门陈氏',
   description: '',
-  colorTheme: 'sky' as const,
   surname: '陈',
   ancestor: '陈旺',
   hallName: '义门',

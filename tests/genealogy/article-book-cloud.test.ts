@@ -104,6 +104,35 @@ describe("article, book, folder kind & asset cloud persistence", () => {
     expect(articles.length).toBe(1);
     expect(articles[0]?.id).toBe(articleId);
     expect(articles[0]?.folderId).toBeNull();
+
+    // 数据库级复合外键（OPT-03）：跨 kind 绑定与篡改 folder.kind 均由外键约束 23503 拒绝。
+    const lineageFolderId = (fLineage.data?.folder as { id: string }).id;
+    await withAdminDb(async (client) => {
+      await expect(
+        client.query(
+          `UPDATE public.article SET folder_id = $1 WHERE project_id = $2 AND id = $3`,
+          [lineageFolderId, projectId, articleId],
+        ),
+      ).rejects.toMatchObject({ code: "23503" });
+
+      const linRes = await client.query<{ id: string }>(
+        `SELECT id FROM public.lineage WHERE project_id = $1 LIMIT 1`,
+        [projectId],
+      );
+      const lineageId = linRes.rows[0]?.id;
+      if (lineageId) {
+        await client.query(
+          `UPDATE public.lineage SET folder_id = $1 WHERE project_id = $2 AND id = $3`,
+          [lineageFolderId, projectId, lineageId],
+        );
+        await expect(
+          client.query(
+            `UPDATE public.folder SET kind = 'article' WHERE project_id = $1 AND id = $2`,
+            [projectId, lineageFolderId],
+          ),
+        ).rejects.toMatchObject({ code: "23503" });
+      }
+    });
   });
 
   test("article CRUD, CAS 409 conflict, duplicate, revision creation and CAS restore", async () => {
@@ -456,9 +485,6 @@ describe("article, book, folder kind & asset cloud persistence", () => {
         {
           method: "POST",
           body: JSON.stringify({
-            bindingStyle: "thread",
-            lineageStyle: "euler",
-            paperSize: "k16_185x260",
             pageCount: i,
             memberCount: 1,
             wordCount: 100 * i,
@@ -478,7 +504,17 @@ describe("article, book, folder kind & asset cloud persistence", () => {
         },
       );
       expect(ed.status).toBe(201);
-      latestEditionId = (ed.data?.edition as { id: string }).id;
+      const createdEdition = ed.data?.edition as {
+        id: string;
+        bindingStyle: string;
+        lineageStyle: string;
+        paperSize: string;
+      };
+      // 由数据库 STORED 生成列从 layout_snapshot 自动派生，杜绝双写漂移（OPT-05）。
+      expect(createdEdition.bindingStyle).toBe(defaultLayout.bindingStyle);
+      expect(createdEdition.lineageStyle).toBe(defaultLayout.lineageStyle);
+      expect(createdEdition.paperSize).toBe(defaultLayout.paperSize);
+      latestEditionId = createdEdition.id;
     }
 
     const editionsList = await call(

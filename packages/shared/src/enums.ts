@@ -14,16 +14,6 @@ export const PROJECT_STATUSES = [
 ] as const;
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 
-export const PROJECT_COLOR_THEMES = [
-  "sky",
-  "pink",
-  "orange",
-  "indigo",
-  "emerald",
-  "violet",
-] as const;
-export type ProjectColorTheme = (typeof PROJECT_COLOR_THEMES)[number];
-
 export const PERSON_SEXES = ["male", "female", "unknown", "other"] as const;
 export type PersonSex = (typeof PERSON_SEXES)[number];
 

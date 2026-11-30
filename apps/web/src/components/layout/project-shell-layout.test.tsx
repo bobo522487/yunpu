@@ -181,7 +181,6 @@ describe('ProjectShellLayout business sidebar toggle', () => {
       hallName: null,
       originText: null,
       description: null,
-      colorTheme: 'sky',
       projectLevel: 1,
       iconKey: null,
       version: 1,

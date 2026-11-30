@@ -3240,16 +3240,13 @@
       "CreateBookEditionSchema": {
         "type": "object",
         "properties": {
-          "bindingStyle": {"type":"string","enum":["thread","hardcover"]},
-          "lineageStyle": {"type":"string","enum":["euler","su","modern_double"]},
-          "paperSize": {"type":"string","enum":["thread_185x290","a4_210x297","k16_185x260"]},
           "pageCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "memberCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "wordCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "layoutSnapshot": {"$ref":"#/components/schemas/BookLayoutConfigSchema"},
           "pages": {"type":"array","items":{"$ref":"#/components/schemas/CompiledPageSchema"}}
         },
-        "required": ["bindingStyle","lineageStyle","paperSize","pageCount","memberCount","wordCount","layoutSnapshot","pages"],
+        "required": ["pageCount","memberCount","wordCount","layoutSnapshot","pages"],
         "additionalProperties": false
       },
       "CreateBookSchema": {
@@ -3373,7 +3370,6 @@
           "hallName": {"type":"string","maxLength":50},
           "originText": {"type":"string","maxLength":200},
           "description": {"type":"string","maxLength":2000},
-          "colorTheme": {"type":"string","enum":["sky","pink","orange","indigo","emerald","violet"]},
           "projectLevel": {"type":"integer","minimum":1,"maximum":5},
           "iconKey": {"type":"string","maxLength":255}
         },
@@ -4205,14 +4201,13 @@
           "hallName": {"type":["string","null"]},
           "originText": {"type":["string","null"]},
           "description": {"type":["string","null"]},
-          "colorTheme": {"type":"string","enum":["sky","pink","orange","indigo","emerald","violet"]},
           "projectLevel": {"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},
           "iconKey": {"type":["string","null"]},
           "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","organizationId","name","status","surname","ancestor","hallName","originText","description","colorTheme","projectLevel","iconKey","version","createdAt","updatedAt"],
+        "required": ["id","organizationId","name","status","surname","ancestor","hallName","originText","description","projectLevel","iconKey","version","createdAt","updatedAt"],
         "additionalProperties": false
       },
       "ProjectionSchema": {
@@ -4512,7 +4507,6 @@
           "hallName": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "originText": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
           "description": {"anyOf":[{"type":"string","maxLength":2000},{"type":"null"}]},
-          "colorTheme": {"type":"string","enum":["sky","pink","orange","indigo","emerald","violet"]},
           "projectLevel": {"type":"integer","minimum":1,"maximum":5},
           "iconKey": {"anyOf":[{"type":"string","maxLength":255},{"type":"null"}]},
           "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991}

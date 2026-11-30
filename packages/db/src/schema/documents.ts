@@ -11,6 +11,7 @@ import {
   type BookLayoutConfigInput,
   type BookSectionsInput,
   type CompiledPage,
+  FOLDER_KINDS,
 } from "@yunpu/shared";
 import { sql } from "drizzle-orm";
 import {
@@ -41,6 +42,9 @@ export const article = pgTable(
     projectId: uuid("project_id").notNull(),
     id: uuid("id").notNull().default(sql`uuidv7()`),
     organizationId: uuid("organization_id").notNull(),
+    folderKind: text("folder_kind", { enum: FOLDER_KINDS })
+      .notNull()
+      .generatedAlwaysAs(sql`'article'`),
     folderId: uuid("folder_id"),
     seq: integer("seq").notNull().default(0),
     title: text("title").notNull(),
@@ -86,8 +90,8 @@ export const article = pgTable(
       name: "fk_article_project",
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.projectId, table.folderId],
-      foreignColumns: [folder.projectId, folder.id],
+      columns: [table.projectId, table.folderKind, table.folderId],
+      foreignColumns: [folder.projectId, folder.kind, folder.id],
       name: "fk_article_folder",
     }).onDelete("set null"),
     check("ck_article_title_not_blank", sql`btrim(${table.title}) <> ''`),
@@ -195,6 +199,9 @@ export const book = pgTable(
     projectId: uuid("project_id").notNull(),
     id: uuid("id").notNull().default(sql`uuidv7()`),
     organizationId: uuid("organization_id").notNull(),
+    folderKind: text("folder_kind", { enum: FOLDER_KINDS })
+      .notNull()
+      .generatedAlwaysAs(sql`'book'`),
     folderId: uuid("folder_id"),
     bookName: text("book_name").notNull(),
     headerName: text("header_name").notNull().default(""),
@@ -219,8 +226,8 @@ export const book = pgTable(
       name: "fk_book_project",
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.projectId, table.folderId],
-      foreignColumns: [folder.projectId, folder.id],
+      columns: [table.projectId, table.folderKind, table.folderId],
+      foreignColumns: [folder.projectId, folder.kind, folder.id],
       name: "fk_book_folder",
     }).onDelete("set null"),
     check("ck_book_name_not_blank", sql`btrim(${table.bookName}) <> ''`),
@@ -236,6 +243,7 @@ export const book = pgTable(
       sql`jsonb_typeof(${table.layoutConfig}) = 'object'`,
     ),
     index("idx_book_org_project").on(table.organizationId, table.projectId),
+    index("idx_book_project_folder").on(table.projectId, table.folderId),
   ],
 );
 
@@ -248,11 +256,17 @@ export const bookEdition = pgTable(
     bookId: uuid("book_id").notNull(),
     bindingStyle: text("binding_style", {
       enum: BOOK_BINDING_STYLES,
-    }).notNull(),
+    })
+      .notNull()
+      .generatedAlwaysAs(sql`layout_snapshot->>'bindingStyle'`),
     lineageStyle: text("lineage_style", {
       enum: BOOK_LINEAGE_STYLES,
-    }).notNull(),
-    paperSize: text("paper_size", { enum: BOOK_PAPER_SIZES }).notNull(),
+    })
+      .notNull()
+      .generatedAlwaysAs(sql`layout_snapshot->>'lineageStyle'`),
+    paperSize: text("paper_size", { enum: BOOK_PAPER_SIZES })
+      .notNull()
+      .generatedAlwaysAs(sql`layout_snapshot->>'paperSize'`),
     pageCount: integer("page_count").notNull(),
     memberCount: integer("member_count").notNull(),
     wordCount: integer("word_count").notNull(),

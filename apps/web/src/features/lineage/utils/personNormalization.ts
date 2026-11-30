@@ -15,6 +15,7 @@ const VALID_EVENT_TYPES: ReadonlySet<PersonEventType> = new Set([
   'education',
   'career',
   'marriage',
+  'divorce',
   'residence',
   'death',
   'other',

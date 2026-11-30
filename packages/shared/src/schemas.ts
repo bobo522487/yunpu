@@ -14,8 +14,10 @@ import {
   BOOK_LINEAGE_STYLES,
   BOOK_PAGE_NUMBER_STYLES,
   BOOK_PAPER_SIZES,
+  COUPLE_EVENT_TYPES,
   FOLDER_KINDS,
   INVITE_STATUSES,
+  LINEAGE_PARENT_RELATION_KINDS,
   MEMBER_ROLES,
   ORGANIZATION_STATUSES,
   PERSON_EVENT_TYPES,
@@ -464,13 +466,23 @@ export const CreateRelationSchema = z
     fromRoleLabel: optionalNonBlank(50),
     toRoleLabel: optionalNonBlank(50),
     sortOrder: z.coerce.number().int().min(0).optional(),
+    isPrimary: z.boolean().optional(),
     note: z.string().trim().max(1000).optional(),
   })
   .strict()
   .refine((value) => value.fromPersonId !== value.toPersonId, {
     message: "关系两端不能是同一人",
     path: ["toPersonId"],
-  });
+  })
+  .refine(
+    (value) =>
+      !value.isPrimary ||
+      (LINEAGE_PARENT_RELATION_KINDS as readonly string[]).includes(value.kind),
+    {
+      message: "仅血缘/收养/过继亲子关系可设为主脉边",
+      path: ["isPrimary"],
+    },
+  );
 export type CreateRelationInput = z.infer<typeof CreateRelationSchema>;
 
 const relationUpdateShape = {
@@ -478,6 +490,7 @@ const relationUpdateShape = {
   fromRoleLabel: optionalNonBlank(50).nullable().optional(),
   toRoleLabel: optionalNonBlank(50).nullable().optional(),
   sortOrder: z.coerce.number().int().min(0).nullable().optional(),
+  isPrimary: z.boolean().optional(),
   note: z.string().trim().max(1000).nullable().optional(),
 };
 
@@ -502,20 +515,73 @@ export type PersonAggregateRelationUpdateInput = z.infer<
   typeof PersonAggregateRelationUpdateSchema
 >;
 
-export const CreatePersonEventSchema = z.object({
+export const PersonEventMetadataSchema = z
+  .object({
+    cause: z.string().trim().max(500).optional(),
+    manualAge: z.coerce.number().int().min(0).max(200).optional(),
+  })
+  .strict();
+export type PersonEventMetadataInput = z.infer<
+  typeof PersonEventMetadataSchema
+>;
+
+const createPersonEventShape = {
   type: z.enum(PERSON_EVENT_TYPES),
+  relationId: z.uuid().nullable().optional(),
   structuredDate: GenealogyDateSchema.nullable().optional(),
   structuredPlace: GenealogyPlaceSchema.nullable().optional(),
   description: z.string().trim().max(5000).optional(),
+  metadata: PersonEventMetadataSchema.nullable().optional(),
   sortOrder: z.coerce.number().int().min(0).optional(),
-});
+};
+
+const eventMetadataOnlyForDeath = {
+  message: "仅死亡事件支持 cause/manualAge 扩展元数据",
+  path: ["metadata"],
+};
+
+export const CreatePersonEventSchema = z
+  .object(createPersonEventShape)
+  .refine(
+    (value) => {
+      const isCouple = (COUPLE_EVENT_TYPES as readonly string[]).includes(
+        value.type,
+      );
+      return isCouple ? Boolean(value.relationId) : !value.relationId;
+    },
+    {
+      message:
+        "结婚/离婚事件必须绑定配偶关系 relationId，其余事件不得绑定 relationId",
+      path: ["relationId"],
+    },
+  )
+  .refine(
+    (value) => !value.metadata || value.type === "death",
+    eventMetadataOnlyForDeath,
+  );
 export type CreatePersonEventInput = z.infer<typeof CreatePersonEventSchema>;
+
+/**
+ * Events nested in POST /relatives. Couple events may omit `relationId` here:
+ * the service binds them to the spouse relation created in the same transaction.
+ */
+export const CreateRelativeEventSchema = z
+  .object(createPersonEventShape)
+  .refine(
+    (value) => !value.metadata || value.type === "death",
+    eventMetadataOnlyForDeath,
+  );
+export type CreateRelativeEventInput = z.infer<
+  typeof CreateRelativeEventSchema
+>;
 
 const personEventUpdateShape = {
   type: z.enum(PERSON_EVENT_TYPES).optional(),
+  relationId: z.uuid().nullable().optional(),
   structuredDate: GenealogyDateSchema.nullable().optional(),
   structuredPlace: GenealogyPlaceSchema.nullable().optional(),
   description: z.string().trim().max(5000).nullable().optional(),
+  metadata: PersonEventMetadataSchema.nullable().optional(),
   sortOrder: z.coerce.number().int().min(0).optional(),
 };
 
@@ -607,11 +673,11 @@ export const CreateRelativeSchema = z.object({
   anchorPersonId: z.uuid(),
   person: CreatePersonSchema,
   names: z.array(CreatePersonNameSchema).optional(),
-  events: z.array(CreatePersonEventSchema).optional(),
+  events: z.array(CreateRelativeEventSchema).optional(),
   relations: z
     .array(CreateRelativeRelationSchema)
     .min(1, "至少提供一条关联关系"),
-  anchorEvents: z.array(CreatePersonEventSchema).optional(),
+  anchorEvents: z.array(CreateRelativeEventSchema).optional(),
   companion: z
     .object({
       person: CreatePersonSchema,

@@ -59,7 +59,7 @@ Yunpu 是一个谱牒协作产品：用户登录后成为某个组织中的成�
 - _Avoid_: Chart, Canvas（在后端领域模型中统一称 `Lineage`）
 
 ### Person
-谱系人物；谱系图中的一个人物节点，归属于特定 `Project` 与特定 `Lineage`，记录其性别（`sex`）、姓氏（`surname`）、生卒年份（`birthYear`/`deathYear`）、结构化生卒与葬地信息、在世状态（`isLiving`）、肖像引用（`avatarKey`）与乐观锁版本号（`version`）。`Person` 可以是已故者，也可以没有 Yunpu 登录账号，只描述谱系事实。
+谱系人物；谱系图中的一个人物节点，归属于特定 `Project` 与特定 `Lineage`，记录其核心身份属性（性别 `sex`、在世状态 `isLiving`、字辈 `generationWord`、谱系尊称 `relationTitle`、传记 `biography`、备注 `notes`、肖像引用 `avatarKey` 与乐观锁版本号 `version`），并保留由事务原子同步的只读派生索引列（`surname`、`displayName`、`birthYear`、`deathYear`）。名号真源在 `PersonName`，生卒葬真源在 `PersonEvent`，兄弟排行真源在亲子 `PersonRelation.sortOrder`。`Person` 可以是已故者，也可以没有 Yunpu 登录账号，只描述谱系事实。
 - _Avoid_: User, Account, Member, Profile（这些指账号或组织身份，不是谱系人物）
 - _Example_: 谱中一位已故祖父从未注册过 Yunpu，他在谱系里是一个 `Person` 而非 `User`；已登录的 `User` 只有被录入某条谱系时才对应其中的 `Person`。
 
@@ -68,11 +68,11 @@ Yunpu 是一个谱牒协作产品：用户登录后成为某个组织中的成�
 - _Avoid_: Alias（泛指所有名称时；仅在 UI 展示别名列表时可作补充说明）
 
 ### PersonRelation
-同一 `Project` 与同一 `Lineage` 内两位 `Person` 之间的人物关系边（`fromPersonId` → `toPersonId`），支持血缘/拟制亲子与配偶关系（`biological_parent`、`adoptive_parent`、`ritual_heir`、`step_parent`、`foster_parent`、`spouse`、`partner`）及双向角色标签、排序与备注，禁止自环与跨 `Lineage` 连边；对称关系（`spouse`、`partner`）在存储上强制规范序（`fromPersonId < toPersonId`）。
+同一 `Project` 与同一 `Lineage` 内两位 `Person` 之间的人物关系边（`fromPersonId` → `toPersonId`），支持血缘/拟制亲子与配偶关系（`biological_parent`、`adoptive_parent`、`ritual_heir`、`step_parent`、`foster_parent`、`spouse`、`partner`）及双向角色标签、排序（`sortOrder`，承载子女排行与多配偶顺序）、**主脉边**标记（`isPrimary`，每人至多一条亲子边为主脉边，用于确定 `LineageProjection` 归属）与备注，禁止自环与跨 `Lineage` 连边；对称关系（`spouse`、`partner`）在存储上强制规范序（`fromPersonId < toPersonId`），配偶存续/离异状态由关联 `PersonEvent` 派生而不另设冗余状态列。
 - _Avoid_: Edge, Link（在领域语义中应明确为关系类型或 `PersonRelation`）
 
 ### PersonEvent
-隶属于某位 `Person` 的生平时间线事件（类型含 `birth`、`education`、`career`、`marriage`、`divorce`、`residence`、`death`、`other`），包含结构化历法日期、结构化地点、描述文本与顺序号（`seq >= 0`），随所属 `Person` 物理删除一并清理。
+统一承载个人生平事件（绑定 `personId`，类型含 `birth`、`education`、`career`、`residence`、`death`、`burial`、`other`，每人至多各 1 条 `birth`/`death`/`burial`）与夫妻关系事件（绑定 `relationId`，类型含 `marriage`、`divorce`，每场婚离仅存单份权威记录），包含结构化历法日期、结构化地点、描述文本、按类型校验的扩展属性（`metadata`，如 `death` 的死因与手填享年）与顺序号（`sortOrder >= 0`），随所属 `Person` 或 `PersonRelation` 物理删除一并清理。
 - _Avoid_: Timeline log, History item（代码与契约统一使用 `PersonEvent`）
 
 ### LineageProjection

@@ -17,7 +17,6 @@ const VALID_EVENT_TYPES: ReadonlySet<PersonEventType> = new Set(
 );
 
 export function normalizeEventType(rawType: unknown): PersonEventType {
-  if (rawType === 'burial') return 'death';
   if (rawType === 'honor') return 'career';
   if (
     typeof rawType === 'string' &&

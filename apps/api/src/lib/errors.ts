@@ -75,6 +75,12 @@ export function tryMapDatabaseError(error: unknown): AppError | null {
       if (dbError.constraint === "uq_person_name_kind_value") {
         return new AppError("CONFLICT", "该人物已存在相同类型的名号");
       }
+      if (dbError.constraint === "uq_person_event_singleton_vital") {
+        return new AppError("CONFLICT", "该人物已存在同类生卒葬事件");
+      }
+      if (dbError.constraint === "uq_person_relation_primary_parent") {
+        return new AppError("CONFLICT", "该人物已存在主脉父辈关系");
+      }
       return new AppError("CONFLICT", "记录已存在");
     case "23001":
       if (dbError.constraint === "fk_organization_owner") {

@@ -7,7 +7,7 @@ import type {
   RelationDto,
   SubgraphPayload,
 } from "@yunpu/shared";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { isoTimestamp as timestamp } from "../../lib/sql";
 
@@ -63,10 +63,12 @@ export const personEventColumns = {
   id: personEvent.id,
   projectId: personEvent.projectId,
   personId: personEvent.personId,
+  relationId: personEvent.relationId,
   type: personEvent.type,
   structuredDate: personEvent.structuredDate,
   structuredPlace: personEvent.structuredPlace,
   description: personEvent.description,
+  metadata: personEvent.metadata,
   sortOrder: personEvent.sortOrder,
   createdAt: timestamp(personEvent.createdAt),
   updatedAt: timestamp(personEvent.updatedAt),
@@ -81,6 +83,7 @@ export const relationColumns = {
   fromRoleLabel: personRelation.fromRoleLabel,
   toRoleLabel: personRelation.toRoleLabel,
   sortOrder: personRelation.sortOrder,
+  isPrimary: personRelation.isPrimary,
   note: personRelation.note,
   createdAt: timestamp(personRelation.createdAt),
   updatedAt: timestamp(personRelation.updatedAt),
@@ -99,6 +102,7 @@ export function mapEventRow(row: PersonEventView): PersonEventView {
     ...row,
     structuredDate: row.structuredDate ?? null,
     structuredPlace: row.structuredPlace ?? null,
+    metadata: row.metadata ?? null,
   };
 }
 
@@ -114,7 +118,7 @@ export async function hydratePersonsDetails(
   if (!includeNames && !includeEvents) return persons;
 
   const personIds = persons.map((item) => item.id);
-  const [nameRows, eventRows] = await Promise.all([
+  const [nameRows, personalEventRows, coupleRelations] = await Promise.all([
     includeNames
       ? db
           .select(personNameColumns)
@@ -139,7 +143,41 @@ export async function hydratePersonsDetails(
           )
           .orderBy(asc(personEvent.sortOrder), asc(personEvent.createdAt))
       : Promise.resolve([]),
+    includeEvents
+      ? db
+          .select({
+            id: personRelation.id,
+            fromPersonId: personRelation.fromPersonId,
+            toPersonId: personRelation.toPersonId,
+          })
+          .from(personRelation)
+          .where(
+            and(
+              eq(personRelation.projectId, projectId),
+              inArray(personRelation.kind, ["spouse", "partner"]),
+              or(
+                inArray(personRelation.fromPersonId, personIds),
+                inArray(personRelation.toPersonId, personIds),
+              ),
+            ),
+          )
+      : Promise.resolve([]),
   ]);
+
+  const coupleRelationIds = coupleRelations.map((r) => r.id);
+  const relationEventRows =
+    includeEvents && coupleRelationIds.length > 0
+      ? await db
+          .select(personEventColumns)
+          .from(personEvent)
+          .where(
+            and(
+              eq(personEvent.projectId, projectId),
+              inArray(personEvent.relationId, coupleRelationIds),
+            ),
+          )
+          .orderBy(asc(personEvent.sortOrder), asc(personEvent.createdAt))
+      : [];
 
   const namesByPerson = new Map<string, PersonNameView[]>();
   for (const row of nameRows) {
@@ -148,11 +186,29 @@ export async function hydratePersonsDetails(
     namesByPerson.set(row.personId, list);
   }
 
+  const personIdSet = new Set(personIds);
   const eventsByPerson = new Map<string, PersonEventView[]>();
-  for (const row of eventRows) {
+  for (const row of personalEventRows) {
+    if (!row.personId) continue;
     const list = eventsByPerson.get(row.personId) ?? [];
     list.push(mapEventRow(row));
     eventsByPerson.set(row.personId, list);
+  }
+
+  const relationEndpoints = new Map(
+    coupleRelations.map((r) => [r.id, [r.fromPersonId, r.toPersonId] as const]),
+  );
+  for (const row of relationEventRows) {
+    if (!row.relationId) continue;
+    const endpoints = relationEndpoints.get(row.relationId);
+    if (!endpoints) continue;
+    const mapped = mapEventRow(row);
+    for (const pid of endpoints) {
+      if (!personIdSet.has(pid)) continue;
+      const list = eventsByPerson.get(pid) ?? [];
+      list.push(mapped);
+      eventsByPerson.set(pid, list);
+    }
   }
 
   return persons.map((item) => {

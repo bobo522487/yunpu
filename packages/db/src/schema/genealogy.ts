@@ -7,6 +7,7 @@ import {
   PERSON_SEXES,
   type PersonBirthInfoInput,
   type PersonDeathInfoInput,
+  type PersonEventMetadataInput,
   RELATION_KINDS,
 } from "@yunpu/shared";
 import { sql } from "drizzle-orm";
@@ -255,6 +256,7 @@ export const personRelation = pgTable(
     fromRoleLabel: text("from_role_label"),
     toRoleLabel: text("to_role_label"),
     sortOrder: integer("sort_order"),
+    isPrimary: boolean("is_primary").notNull().default(false),
     note: text("note"),
     createdAt,
     updatedAt,
@@ -312,6 +314,13 @@ export const personRelation = pgTable(
       "ck_person_relation_sort_order",
       sql`${table.sortOrder} IS NULL OR ${table.sortOrder} >= 0`,
     ),
+    check(
+      "ck_person_relation_primary_kind",
+      sql`NOT ${table.isPrimary} OR ${table.kind} IN ('biological_parent', 'adoptive_parent', 'ritual_heir')`,
+    ),
+    uniqueIndex("uq_person_relation_primary_parent")
+      .on(table.projectId, table.toPersonId)
+      .where(sql`is_primary`),
     index("idx_person_relation_org_project").on(
       table.organizationId,
       table.projectId,
@@ -370,11 +379,13 @@ export const personEvent = pgTable(
     projectId: uuid("project_id").notNull(),
     id: uuid("id").notNull().default(sql`uuidv7()`),
     organizationId: uuid("organization_id").notNull(),
-    personId: uuid("person_id").notNull(),
+    personId: uuid("person_id"),
+    relationId: uuid("relation_id"),
     type: text("type", { enum: PERSON_EVENT_TYPES }).notNull(),
     structuredDate: jsonb("structured_date").$type<GenealogyDateInput>(),
     structuredPlace: jsonb("structured_place").$type<GenealogyPlaceInput>(),
     description: text("description"),
+    metadata: jsonb("metadata").$type<PersonEventMetadataInput>(),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt,
     updatedAt,
@@ -394,14 +405,35 @@ export const personEvent = pgTable(
       foreignColumns: [person.projectId, person.id],
       name: "fk_person_event_person",
     }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.projectId, table.relationId],
+      foreignColumns: [personRelation.projectId, personRelation.id],
+      name: "fk_person_event_relation",
+    }).onDelete("cascade"),
     check(
       "ck_person_event_type",
-      sql`${table.type} IN ('birth', 'education', 'career', 'marriage', 'divorce', 'residence', 'death', 'other')`,
+      sql`${table.type} IN ('birth', 'education', 'career', 'marriage', 'divorce', 'residence', 'death', 'burial', 'other')`,
+    ),
+    check(
+      "ck_person_event_owner_xor",
+      sql`(${table.personId} IS NOT NULL) <> (${table.relationId} IS NOT NULL)`,
+    ),
+    check(
+      "ck_person_event_type_owner",
+      sql`(${table.type} IN ('marriage', 'divorce') AND ${table.relationId} IS NOT NULL) OR (${table.type} NOT IN ('marriage', 'divorce') AND ${table.personId} IS NOT NULL)`,
     ),
     check("ck_person_event_sort_order", sql`${table.sortOrder} >= 0`),
+    uniqueIndex("uq_person_event_singleton_vital")
+      .on(table.projectId, table.personId, table.type)
+      .where(
+        sql`person_id IS NOT NULL AND type IN ('birth', 'death', 'burial')`,
+      ),
     index("idx_person_event_project_person").on(
       table.projectId,
       table.personId,
     ),
+    index("idx_person_event_project_relation")
+      .on(table.projectId, table.relationId)
+      .where(sql`relation_id IS NOT NULL`),
   ],
 );

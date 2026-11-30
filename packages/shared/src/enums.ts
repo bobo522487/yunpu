@@ -39,6 +39,14 @@ export const RELATION_KINDS = [
 export type RelationKind = (typeof RELATION_KINDS)[number];
 
 /** API write subset now exposes all 7 database RELATION_KINDS. */
+export const LINEAGE_PARENT_RELATION_KINDS = [
+  "biological_parent",
+  "adoptive_parent",
+  "ritual_heir",
+] as const;
+export type LineageParentRelationKind =
+  (typeof LINEAGE_PARENT_RELATION_KINDS)[number];
+
 export const API_RELATION_KINDS = RELATION_KINDS;
 export type ApiRelationKind = RelationKind;
 
@@ -61,9 +69,19 @@ export const PERSON_EVENT_TYPES = [
   "divorce",
   "residence",
   "death",
+  "burial",
   "other",
 ] as const;
 export type PersonEventType = (typeof PERSON_EVENT_TYPES)[number];
+
+export const COUPLE_EVENT_TYPES = ["marriage", "divorce"] as const;
+export type CoupleEventType = (typeof COUPLE_EVENT_TYPES)[number];
+
+export const SINGLETON_VITAL_EVENT_TYPES = [
+  "birth",
+  "death",
+  "burial",
+] as const;
 
 export const FOLDER_KINDS = ["lineage", "article", "book"] as const;
 export type FolderKind = (typeof FOLDER_KINDS)[number];

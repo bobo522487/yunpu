@@ -4,6 +4,7 @@ import type {
   CreatePersonInput,
   CreatePersonNameInput,
   CreateRelationInput,
+  CreateRelativeEventInput,
   CreateRelativeInput,
   GenealogyDateInput,
   PersonDeathInfoInput,
@@ -13,6 +14,10 @@ import type {
   UpdatePersonInput,
   UpdatePersonNameInput,
   UpdateRelationInput,
+} from "@yunpu/shared";
+import {
+  COUPLE_EVENT_TYPES,
+  LINEAGE_PARENT_RELATION_KINDS,
 } from "@yunpu/shared";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import {
@@ -27,9 +32,12 @@ import {
   clearPrimaryPersonName,
   deletePersonEvent,
   deletePersonName,
+  getPersonEventById,
   getPersonName,
+  hasEventsForRelation,
   insertPersonEvent,
   insertPersonName,
+  syncPersonVitalYearForType,
   updatePersonEvent,
   updatePersonName,
 } from "./name-event-queries";
@@ -54,6 +62,7 @@ import type {
   RelationView,
 } from "./person-views";
 import {
+  clearPrimaryParentRelation,
   deleteRelation,
   getProjectionForPerson,
   getRelation,
@@ -122,6 +131,31 @@ function resolveUpdateLifeYears(values: {
 
 function isSymmetricRelationKind(kind: ApiRelationKind): boolean {
   return kind === "spouse" || kind === "partner";
+}
+
+/** POST /relatives creates spouse relations and couple events in one transaction. */
+function bindCoupleEventRelation(
+  event: CreateRelativeEventInput,
+  personId: string,
+  relations: RelationView[],
+): CreatePersonEventInput {
+  const isCouple = (COUPLE_EVENT_TYPES as readonly string[]).includes(
+    event.type,
+  );
+  if (!isCouple || event.relationId) {
+    return event as CreatePersonEventInput;
+  }
+  const relation = relations.find(
+    (item) =>
+      isSymmetricRelationKind(item.kind) &&
+      (item.fromPersonId === personId || item.toPersonId === personId),
+  );
+  if (!relation) {
+    throw validationError({
+      relationId: ["结婚/离婚事件必须绑定配偶关系 relationId"],
+    });
+  }
+  return { ...event, relationId: relation.id };
 }
 
 function normalizeSymmetricPair(
@@ -251,6 +285,16 @@ export async function createRelationInTx(
       ));
   }
 
+  const isPrimary = input.isPrimary ?? false;
+  if (isPrimary) {
+    if (!(LINEAGE_PARENT_RELATION_KINDS as readonly string[]).includes(kind)) {
+      throw validationError({
+        isPrimary: ["仅血缘/收养/过继亲子关系可设为主脉边"],
+      });
+    }
+    await clearPrimaryParentRelation(db, projectId, toPersonId);
+  }
+
   return insertRelation(db, organizationId, projectId, {
     fromPersonId,
     toPersonId,
@@ -258,11 +302,30 @@ export async function createRelationInTx(
     fromRoleLabel,
     toRoleLabel,
     sortOrder: input.sortOrder,
+    isPrimary,
     note: input.note,
   });
 }
 
 /** Caller-owned tx: create a PersonEvent using the caller's active transaction. */
+async function assertCoupleRelationForPerson(
+  db: TxDatabase,
+  projectId: string,
+  personId: string,
+  relationId: string,
+): Promise<void> {
+  const rel = await getRelation(db, projectId, relationId);
+  if (!rel) throw notFound();
+  if (rel.fromPersonId !== personId && rel.toPersonId !== personId) {
+    throw notFound();
+  }
+  if (!isSymmetricRelationKind(rel.kind)) {
+    throw validationError({
+      relationId: ["仅配偶/伴侣关系可挂载结婚或离婚事件"],
+    });
+  }
+}
+
 export async function createPersonEventInTx(
   db: TxDatabase,
   organizationId: string,
@@ -273,7 +336,151 @@ export async function createPersonEventInTx(
   if (!(await personExistsInProject(db, projectId, personId))) {
     throw notFound();
   }
-  return insertPersonEvent(db, organizationId, projectId, personId, input);
+  const isCouple = (COUPLE_EVENT_TYPES as readonly string[]).includes(
+    input.type,
+  );
+  if (isCouple) {
+    if (!input.relationId) {
+      throw validationError({
+        relationId: ["结婚/离婚事件必须绑定配偶关系 relationId"],
+      });
+    }
+    await assertCoupleRelationForPerson(
+      db,
+      projectId,
+      personId,
+      input.relationId,
+    );
+    return insertPersonEvent(
+      db,
+      organizationId,
+      projectId,
+      { personId: null, relationId: input.relationId },
+      input,
+    );
+  }
+  if (input.relationId) {
+    throw validationError({
+      relationId: ["个人事件不得绑定 relationId"],
+    });
+  }
+  const created = await insertPersonEvent(
+    db,
+    organizationId,
+    projectId,
+    { personId, relationId: null },
+    input,
+  );
+  if (input.type === "birth") {
+    await syncPersonVitalYearForType(db, projectId, personId, "birth");
+  } else if (input.type === "death") {
+    await syncPersonVitalYearForType(db, projectId, personId, "death", {
+      markDeceased: true,
+    });
+  }
+  return created;
+}
+
+async function updatePersonEventInTx(
+  db: TxDatabase,
+  projectId: string,
+  personId: string,
+  eventId: string,
+  input: UpdatePersonEventInput,
+): Promise<PersonEventView> {
+  const existing = await getPersonEventById(db, projectId, eventId);
+  if (!existing) throw notFound();
+  if (existing.personId) {
+    if (existing.personId !== personId) throw notFound();
+  } else if (existing.relationId) {
+    await assertCoupleRelationForPerson(
+      db,
+      projectId,
+      personId,
+      existing.relationId,
+    );
+  }
+
+  const nextType = input.type ?? existing.type;
+  const nextIsCouple = (COUPLE_EVENT_TYPES as readonly string[]).includes(
+    nextType,
+  );
+  const nextRelationId =
+    input.relationId !== undefined ? input.relationId : existing.relationId;
+
+  let ownerUpdates: { personId?: string | null; relationId?: string | null } =
+    {};
+  if (nextIsCouple) {
+    if (!nextRelationId) {
+      throw validationError({
+        relationId: ["结婚/离婚事件必须绑定配偶关系 relationId"],
+      });
+    }
+    await assertCoupleRelationForPerson(
+      db,
+      projectId,
+      personId,
+      nextRelationId,
+    );
+    ownerUpdates = { personId: null, relationId: nextRelationId };
+  } else {
+    if (input.relationId) {
+      throw validationError({
+        relationId: ["个人事件不得绑定 relationId"],
+      });
+    }
+    ownerUpdates = { personId, relationId: null };
+  }
+
+  const nextMetadata =
+    input.metadata !== undefined ? input.metadata : existing.metadata;
+  if (nextMetadata && nextType !== "death") {
+    throw validationError({
+      metadata: ["仅死亡事件支持 cause/manualAge 扩展元数据"],
+    });
+  }
+
+  const updated = await updatePersonEvent(db, projectId, eventId, {
+    ...input,
+    ...ownerUpdates,
+  });
+  if (!updated) throw notFound();
+  if (existing.type === "birth" || nextType === "birth") {
+    await syncPersonVitalYearForType(db, projectId, personId, "birth");
+  }
+  if (existing.type === "death" || nextType === "death") {
+    await syncPersonVitalYearForType(db, projectId, personId, "death", {
+      markDeceased: nextType === "death",
+    });
+  }
+  return updated;
+}
+
+async function deletePersonEventInTx(
+  db: TxDatabase,
+  projectId: string,
+  personId: string,
+  eventId: string,
+): Promise<void> {
+  const existing = await getPersonEventById(db, projectId, eventId);
+  if (!existing) throw notFound();
+  if (existing.personId) {
+    if (existing.personId !== personId) throw notFound();
+  } else if (existing.relationId) {
+    await assertCoupleRelationForPerson(
+      db,
+      projectId,
+      personId,
+      existing.relationId,
+    );
+  }
+  const deleted = await deletePersonEvent(db, projectId, eventId);
+  if (!deleted) throw notFound();
+  if (existing.type === "birth") {
+    await syncPersonVitalYearForType(db, projectId, personId, "birth");
+  } else if (existing.type === "death") {
+    await syncPersonVitalYearForType(db, projectId, personId, "death");
+  }
 }
 
 // ---- detail transaction helpers (private, caller-owned tx) ----
@@ -339,6 +546,13 @@ async function updateRelationInTx(
   }
 
   const nextKind = input.kind ?? existing.kind;
+  if (
+    isSymmetricRelationKind(existing.kind) &&
+    !isSymmetricRelationKind(nextKind) &&
+    (await hasEventsForRelation(db, projectId, relationId))
+  ) {
+    throw conflict("该配偶关系下存在结婚或离婚事件，不能修改为非配偶关系");
+  }
   let fromPersonId = existing.fromPersonId;
   let toPersonId = existing.toPersonId;
   let fromRoleLabel =
@@ -361,6 +575,24 @@ async function updateRelationInTx(
     toRoleLabel = normalized.toRoleLabel ?? null;
   }
 
+  const canBePrimary = (
+    LINEAGE_PARENT_RELATION_KINDS as readonly string[]
+  ).includes(nextKind);
+  if (input.isPrimary === true && !canBePrimary) {
+    throw validationError({
+      isPrimary: ["仅血缘/收养/过继亲子关系可设为主脉边"],
+    });
+  }
+  const nextIsPrimary =
+    input.isPrimary !== undefined
+      ? input.isPrimary
+      : !canBePrimary && existing.isPrimary
+        ? false
+        : undefined;
+  if (nextIsPrimary === true && !existing.isPrimary) {
+    await clearPrimaryParentRelation(db, projectId, toPersonId);
+  }
+
   const updated = await updateRelation(db, projectId, relationId, {
     fromPersonId,
     toPersonId,
@@ -368,6 +600,7 @@ async function updateRelationInTx(
     fromRoleLabel,
     toRoleLabel,
     sortOrder: input.sortOrder,
+    isPrimary: nextIsPrimary,
     note: input.note,
   });
   if (!updated) throw notFound();
@@ -400,12 +633,10 @@ async function applyAggregateEventsInTx(
   events: NonNullable<UpdatePersonAggregateInput["events"]>,
 ): Promise<void> {
   for (const eventId of events.deleteIds ?? []) {
-    const deleted = await deletePersonEvent(db, projectId, personId, eventId);
-    if (!deleted) throw notFound();
+    await deletePersonEventInTx(db, projectId, personId, eventId);
   }
   for (const { id, ...patch } of events.update ?? []) {
-    const updated = await updatePersonEvent(db, projectId, personId, id, patch);
-    if (!updated) throw notFound();
+    await updatePersonEventInTx(db, projectId, personId, id, patch);
   }
   for (const item of events.create ?? []) {
     await createPersonEventInTx(db, organizationId, projectId, personId, item);
@@ -672,15 +903,7 @@ export async function updatePersonEventForProject(
     projectId,
     { role: "editor" },
     async (db) => {
-      const updated = await updatePersonEvent(
-        db,
-        projectId,
-        personId,
-        eventId,
-        input,
-      );
-      if (!updated) throw notFound();
-      return updated;
+      return updatePersonEventInTx(db, projectId, personId, eventId, input);
     },
   );
 }
@@ -692,8 +915,7 @@ export async function deletePersonEventForProject(
   eventId: string,
 ): Promise<void> {
   await withProjectMember(userId, projectId, { role: "editor" }, async (db) => {
-    const deleted = await deletePersonEvent(db, projectId, personId, eventId);
-    if (!deleted) throw notFound();
+    await deletePersonEventInTx(db, projectId, personId, eventId);
   });
 }
 
@@ -826,16 +1048,6 @@ export async function createRelativeForProject(
         );
       }
 
-      for (const item of input.events ?? []) {
-        await createPersonEventInTx(
-          db,
-          organizationId,
-          projectId,
-          createdPerson.id,
-          item,
-        );
-      }
-
       const createdRelations: RelationView[] = [];
       for (const rel of input.relations) {
         const otherPersonId = rel.otherPersonId ?? input.anchorPersonId;
@@ -890,6 +1102,16 @@ export async function createRelativeForProject(
         );
       }
 
+      for (const item of input.events ?? []) {
+        await createPersonEventInTx(
+          db,
+          organizationId,
+          projectId,
+          createdPerson.id,
+          bindCoupleEventRelation(item, createdPerson.id, createdRelations),
+        );
+      }
+
       const anchorEvents: PersonEventView[] = [];
       for (const ev of input.anchorEvents ?? []) {
         anchorEvents.push(
@@ -898,7 +1120,7 @@ export async function createRelativeForProject(
             organizationId,
             projectId,
             input.anchorPersonId,
-            ev,
+            bindCoupleEventRelation(ev, input.anchorPersonId, createdRelations),
           ),
         );
       }

@@ -4,6 +4,7 @@ import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import type { OrganizationSummary } from '../auth/api';
 import { useAuthStore } from '../auth/useAuthStore';
 import { lineageKeys } from '../lineage/queries';
+import { classifyOrganizationMutationError } from './organizationMutationError';
 import {
   activateOrganizationRequest,
   createProjectRequest,
@@ -12,6 +13,7 @@ import {
   fetchOrganizations,
   fetchProject,
   fetchProjects,
+  leaveOrganizationRequest,
   updateOrganizationRequest,
   updateProjectRequest,
   type CreateProjectPayload,
@@ -65,6 +67,7 @@ export interface OrganizationProjectTransport {
     payload: UpdateProjectPayload & { version: number },
   ) => Promise<{ project: ProjectRecord }>;
   deleteProject: (projectId: string) => Promise<{ deleted: boolean }>;
+  leaveOrganization: (organizationId: string) => Promise<{ left: boolean }>;
 }
 
 export interface OrganizationProjectSessionAdapter {
@@ -88,6 +91,7 @@ export const defaultOrganizationProjectTransport: OrganizationProjectTransport =
   createProject: createProjectRequest,
   updateProject: updateProjectRequest,
   deleteProject: deleteProjectRequest,
+  leaveOrganization: leaveOrganizationRequest,
 };
 
 export const defaultOrganizationProjectSession: OrganizationProjectSessionAdapter = {
@@ -114,10 +118,14 @@ export function resolveCurrentOrganizationId(
   return sessionOrganizationId || defaultOrganizationId || '';
 }
 
+/**
+ * 判断是否版本冲突：只有 VERSION_CONFLICT 错误码才触发「刷新最新数据」引导。
+ * ADR-0031：任意 409（如所有者退出约束、归档写入）不是版本问题，刷新缓存无法解决。
+ */
 export function isVersionConflictError(error: unknown): boolean {
   return (
     error instanceof ApiError &&
-    (error.status === 409 || error.code === 'VERSION_CONFLICT')
+    classifyOrganizationMutationError(error.code, '').kind === 'version_conflict'
   );
 }
 
@@ -137,6 +145,9 @@ export interface OrganizationProjectController {
   switchOrganization: (organizationId: string) => Promise<OrganizationSummary>;
   renameOrganization: (organizationId: string, name: string) => Promise<OrgDetail>;
   archiveOrganization: (
+    organizationId: string,
+  ) => Promise<{ nextOrganization: OrganizationSummary | null }>;
+  leaveOrganization: (
     organizationId: string,
   ) => Promise<{ nextOrganization: OrganizationSummary | null }>;
 }
@@ -197,7 +208,7 @@ export function createOrganizationProjectController({
       return project;
     } catch (error) {
       if (isVersionConflictError(error)) {
-        // CAS 冲突后立即刷新服务端最新状态，同时显式向调用方抛出错误。
+        // 仅版本冲突（CAS）刷新缓存，其它 409 交给调用方展示具体冲突指引。
         await queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
       }
       throw error;
@@ -277,10 +288,12 @@ export function createOrganizationProjectController({
     return organization;
   };
 
-  const archiveOrganization = async (
-    organizationId: string,
-  ): Promise<{ nextOrganization: OrganizationSummary | null }> => {
-    await transport.updateOrganization(organizationId, { status: 'archived' });
+  /**
+   * 组织归档 / 退出后的共享切换闭环（ADR-0032）：
+   * 刷新组织列表缓存 → 优先切到服务端默认组织 → 无组织则清空会话并复位默认组织。
+   * 仅产出纯数据，不执行路由跳转；路由由调用方按 nextOrganization 决定。
+   */
+  const switchToNextOrganization = async (): Promise<OrganizationSummary | null> => {
     const payload = await transport.fetchOrganizations();
     queryClient.setQueryData(dashboardKeys.organizations(), payload);
 
@@ -292,15 +305,30 @@ export function createOrganizationProjectController({
         await session.refreshSession();
       }
       await queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
-      return { nextOrganization: null };
+      return null;
     }
 
     const next =
       payload.organizations.find(
         (org) => org.id === payload.defaultOrganizationId,
       ) ?? payload.organizations[0];
-    const activated = await switchOrganization(next.id);
-    return { nextOrganization: activated };
+    return switchOrganization(next.id);
+  };
+
+  const archiveOrganization = async (
+    organizationId: string,
+  ): Promise<{ nextOrganization: OrganizationSummary | null }> => {
+    await transport.updateOrganization(organizationId, { status: 'archived' });
+    const nextOrganization = await switchToNextOrganization();
+    return { nextOrganization };
+  };
+
+  const leaveOrganization = async (
+    organizationId: string,
+  ): Promise<{ nextOrganization: OrganizationSummary | null }> => {
+    await transport.leaveOrganization(organizationId);
+    const nextOrganization = await switchToNextOrganization();
+    return { nextOrganization };
   };
 
   return {
@@ -312,5 +340,6 @@ export function createOrganizationProjectController({
     switchOrganization,
     renameOrganization,
     archiveOrganization,
+    leaveOrganization,
   };
 }

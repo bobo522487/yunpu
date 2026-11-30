@@ -87,10 +87,6 @@ vi.mock('@/components/layout/project-mini-rail', () => ({
   ),
 }))
 
-vi.mock('@/components/config-drawer', () => ({
-  ConfigDrawer: () => <div data-testid='mock-config-drawer' />,
-}))
-
 vi.mock('@/components/profile-dropdown', () => ({
   ProfileDropdown: () => <div data-testid='mock-profile-dropdown' />,
 }))
@@ -192,6 +188,27 @@ describe('ProjectShellLayout business sidebar toggle', () => {
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-01T00:00:00.000Z',
     })
+  })
+
+  it('页头只保留搜索、主题切换与用户菜单，不再挂载外观抽屉', async () => {
+    const screen = await renderProjectShell({
+      pathname: '/projects/p1/settings',
+    })
+    const header = document.querySelector('[data-slot="main-content-header"]')
+    expect(header).not.toBeNull()
+
+    await expect.element(screen.getByTestId('mock-search')).toBeInTheDocument()
+    await expect
+      .element(screen.getByTestId('mock-theme-switch'))
+      .toBeInTheDocument()
+    await expect
+      .element(screen.getByTestId('mock-profile-dropdown'))
+      .toBeInTheDocument()
+    expect(
+      header!.querySelectorAll(
+        '[data-testid="mock-search"], [data-testid="mock-theme-switch"], [data-testid="mock-profile-dropdown"]'
+      )
+    ).toHaveLength(3)
   })
 
   it.each([

@@ -53,10 +53,6 @@ vi.mock('@/context/search-provider', () => ({
   useSearch: () => ({ open: false, setOpen: vi.fn() }),
 }))
 
-vi.mock('@/components/config-drawer', () => ({
-  ConfigDrawer: () => <div data-testid='mock-config-drawer' />,
-}))
-
 vi.mock('@/components/profile-dropdown', () => ({
   ProfileDropdown: () => <div data-testid='mock-profile-dropdown' />,
 }))
@@ -91,6 +87,38 @@ async function renderOrgLayout() {
     </QueryClientProvider>
   )
 }
+
+describe('页头入口归位', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    clearCookies()
+    mocks.pathname = '/projects'
+    await page.viewport(1280, 800)
+    useWorkspaceStore.setState({
+      activeOrganizationId: '',
+      activeProjectId: '',
+    })
+  })
+
+  it('页头只保留搜索、主题切换与用户菜单，不再挂载外观抽屉', async () => {
+    const screen = await renderOrgLayout()
+    const header = document.querySelector('[data-slot="main-content-header"]')
+    expect(header).not.toBeNull()
+
+    await expect.element(screen.getByTestId('mock-search')).toBeInTheDocument()
+    await expect
+      .element(screen.getByTestId('mock-theme-switch'))
+      .toBeInTheDocument()
+    await expect
+      .element(screen.getByTestId('mock-profile-dropdown'))
+      .toBeInTheDocument()
+    expect(
+      header!.querySelectorAll(
+        '[data-testid="mock-search"], [data-testid="mock-theme-switch"], [data-testid="mock-profile-dropdown"]'
+      )
+    ).toHaveLength(3)
+  })
+})
 
 describe('组织侧栏分隔线', () => {
   beforeEach(async () => {

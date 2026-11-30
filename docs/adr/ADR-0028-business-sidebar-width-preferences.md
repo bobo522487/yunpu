@@ -9,7 +9,7 @@ status: accepted
 ## Decision
 
 1. 在 `apps/web/src/store/usePreferencesStore.ts:31-49` 新增 `businessSidebarWidth`，默认 252、范围 220–380、整数像素；`apps/web/src/hooks/useResizable.ts:24-31` 通过 `onWidthChange` 写回。
-2. `persist` 版本从 6 升到 7；迁移对旧 state 补默认值 252。`resetLayout` 与 `apps/web/src/components/config-drawer.tsx:303,318` 的重置链路把宽度恢复为 252。组织侧栏 cookie 不变，两侧宽度互不影响（ADR-0025 Decision 5）。
+2. `persist` 版本从 6 升到 7；迁移对旧 state 补默认值 252。`resetLayout` 与 `/account/preferences` 页面（个人设置 → 外观与布局）的「重置外观与布局」按钮把宽度恢复为 252。组织侧栏 cookie 不变，两侧宽度互不影响（ADR-0025 Decision 5）。原先承载重置入口的 `config-drawer` 已在 PR 1 中删除。
 3. 单测覆盖 clamp、migrate 与 reset；Playwright 断言刷新后宽度保留。
 
 ## Considered Options
@@ -20,6 +20,6 @@ status: accepted
 
 ## Consequences
 
-- 旧用户升级后首次读取到 252；`config-drawer` 重置链路必须同步，否则「重置布局」会留下旧宽度。
+- 旧用户升级后首次读取到 252；`/account/preferences` 的重置链路必须同步，否则「重置外观与布局」会留下旧宽度。
 - 写入的是轻量 UI 偏好，符合 `apps/web/src/store/storageAdapter.ts:40-43` 的约束，不存领域实体。
 - ADR-0024 / ADR-0025 的「不记住只是现状」说明由此决策收口。

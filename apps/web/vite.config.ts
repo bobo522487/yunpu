@@ -67,6 +67,7 @@ export default defineConfig(({ mode }) => {
       include: [
         'src/components/**/*.test.{ts,tsx}',
         'src/context/**/*.test.{ts,tsx}',
+        'src/features/**/*.test.tsx',
       ],
       browser: {
         enabled: true,

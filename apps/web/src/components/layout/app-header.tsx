@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import Breadcrumb from '@/components/common/Breadcrumb'
-import { ConfigDrawer } from '@/components/config-drawer'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
@@ -24,7 +23,6 @@ export function AppHeader({ leading, actions }: AppHeaderProps) {
         {actions}
         <Search className='hidden sm:flex' />
         <ThemeSwitch />
-        <ConfigDrawer />
         <ProfileDropdown />
       </div>
     </header>

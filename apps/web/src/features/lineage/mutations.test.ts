@@ -37,6 +37,7 @@ const UUID_EDGE_FATHER = '00000000-0000-4000-8000-000000000011';
 const UUID_EDGE_MOTHER = '00000000-0000-4000-8000-000000000012';
 const UUID_NAME_ALIAS = '00000000-0000-4000-8000-000000000021';
 const UUID_EVENT_1 = '00000000-0000-4000-8000-000000000031';
+const UUID_EVENT_RELATION = '00000000-0000-4000-8000-000000000041';
 const UUID_LINEAGE = '00000000-0000-4000-8000-000000000099';
 const UUID_PROJECT = '00000000-0000-4000-8000-000000000088';
 
@@ -224,6 +225,28 @@ test('syncPersonUpdatesToApi issues a single PUT /aggregate call and diffs paren
       deleteIds: [UUID_EDGE_FATHER],
     },
   });
+});
+
+test('syncPersonUpdatesToApi persists couple-event relationId on update and create', async () => {
+  const graph = makeGraph();
+  const records = graphToPersonRecords(UUID_PROJECT, graph);
+  const calls = mockJsonFetch({ person: graph.persons[3], relations: [], projection: null });
+
+  await syncPersonUpdatesToApi(UUID_PROJECT, graph, records, UUID_CHILD, {
+    events: [
+      { id: UUID_EVENT_1, type: 'marriage', relationId: UUID_EVENT_RELATION, description: '婚' },
+      { id: 'new-couple-event', type: 'divorce', relationId: UUID_EVENT_RELATION, description: '离' },
+    ],
+  });
+
+  assert.equal(calls.length, 1);
+  const events = calls[0]?.body.events as {
+    update?: Array<{ id: string; relationId?: string | null }>;
+    create?: Array<{ type: string; relationId?: string | null }>;
+  };
+  assert.equal(events?.update?.[0]?.id, UUID_EVENT_1);
+  assert.equal(events?.update?.[0]?.relationId, UUID_EVENT_RELATION);
+  assert.equal(events?.create?.find((e) => e.type === 'divorce')?.relationId, UUID_EVENT_RELATION);
 });
 
 test('createRelativeViaApi issues a single POST /relatives call for child with auto-created mother', async () => {

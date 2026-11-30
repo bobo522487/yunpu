@@ -1,15 +1,11 @@
-import { useMemo } from 'react';
-import {
-  type QueryClient,
-  useQueries,
-  useQuery,
-} from '@tanstack/react-query';
-import { useLineageStore } from '../../store/useLineageStore';
+import { useMemo } from 'react'
+import { type QueryClient, useQueries, useQuery } from '@tanstack/react-query'
+import { useLineageStore } from '../../store/useLineageStore'
 import {
   directoryToTreeItems,
   graphToPersonRecords,
   subgraphToLineageGraphPayload,
-} from './adapter';
+} from './adapter'
 import {
   fetchLineageDirectory,
   fetchLineageGraph,
@@ -21,13 +17,13 @@ import {
   type LineageGraphPayload,
   type PersonDto,
   type SubgraphPayload,
-} from './api';
-import type { PersonRecord } from './types';
+} from './api'
+import type { PersonRecord } from './types'
 
-export const LINEAGE_WINDOW_THRESHOLD = 200;
-export const DEFAULT_SUBGRAPH_UP_DEPTH = 2;
-export const DEFAULT_SUBGRAPH_DOWN_DEPTH = 4;
-export const DEFAULT_SUBGRAPH_LIMIT = 300;
+export const LINEAGE_WINDOW_THRESHOLD = 200
+export const DEFAULT_SUBGRAPH_UP_DEPTH = 2
+export const DEFAULT_SUBGRAPH_DOWN_DEPTH = 4
+export const DEFAULT_SUBGRAPH_LIMIT = 300
 
 export const lineageKeys = {
   all: ['lineage'] as const,
@@ -43,7 +39,7 @@ export const lineageKeys = {
     rootPersonId: string,
     upDepth: number,
     downDepth: number,
-    limit: number,
+    limit: number
   ) =>
     [
       'lineage',
@@ -57,30 +53,30 @@ export const lineageKeys = {
     ] as const,
   personDetail: (projectId: string, personId: string) =>
     ['lineage', 'person', projectId, personId] as const,
-};
+}
 
 export function selectWindowAnchorPersonId(
   probePersons: PersonDto[],
   explicitAnchorId?: string | null,
-  selectedPersonId?: string | null,
+  selectedPersonId?: string | null
 ): string | null {
-  if (explicitAnchorId) return explicitAnchorId;
+  if (explicitAnchorId) return explicitAnchorId
   if (
     selectedPersonId &&
     probePersons.some((person) => person.id === selectedPersonId)
   ) {
-    return selectedPersonId;
+    return selectedPersonId
   }
   const progenitor = probePersons.find((person) =>
-    person.relationTitle?.includes('始'),
-  );
-  return progenitor?.id ?? probePersons[0]?.id ?? null;
+    person.relationTitle?.includes('始')
+  )
+  return progenitor?.id ?? probePersons[0]?.id ?? null
 }
 
 export interface WindowedCanvasLoadResult {
-  mode: 'graph' | 'subgraph';
-  graph: LineageGraphPayload;
-  subgraphMeta: Omit<SubgraphPayload, 'persons' | 'relations'> | null;
+  mode: 'graph' | 'subgraph'
+  graph: LineageGraphPayload
+  subgraphMeta: Omit<SubgraphPayload, 'persons' | 'relations'> | null
 }
 
 /**
@@ -88,39 +84,39 @@ export interface WindowedCanvasLoadResult {
  * or windowed /subgraph centered on the resolved anchor person.
  */
 export async function loadWindowedLineageCanvas(params: {
-  projectId: string;
-  lineage: LineageDto;
-  threshold?: number;
-  anchorPersonId?: string | null;
-  selectedPersonId?: string | null;
-  upDepth?: number;
-  downDepth?: number;
-  limit?: number;
+  projectId: string
+  lineage: LineageDto
+  threshold?: number
+  anchorPersonId?: string | null
+  selectedPersonId?: string | null
+  upDepth?: number
+  downDepth?: number
+  limit?: number
 }): Promise<WindowedCanvasLoadResult> {
   const threshold = Math.min(
     200,
-    Math.max(1, params.threshold ?? LINEAGE_WINDOW_THRESHOLD),
-  );
+    Math.max(1, params.threshold ?? LINEAGE_WINDOW_THRESHOLD)
+  )
   const probe = await fetchLineagePersonsPage(params.projectId, {
     lineageId: params.lineage.id,
     limit: threshold,
-  });
+  })
 
   if (!probe.nextCursor) {
-    const graph = await fetchLineageGraph(params.projectId, params.lineage.id);
+    const graph = await fetchLineageGraph(params.projectId, params.lineage.id)
     if (graph.persons.length <= threshold || graph.persons.length === 0) {
-      return { mode: 'graph', graph, subgraphMeta: null };
+      return { mode: 'graph', graph, subgraphMeta: null }
     }
   }
 
   const rootPersonId = selectWindowAnchorPersonId(
     probe.persons,
     params.anchorPersonId,
-    params.selectedPersonId,
-  );
+    params.selectedPersonId
+  )
   if (!rootPersonId) {
-    const graph = await fetchLineageGraph(params.projectId, params.lineage.id);
-    return { mode: 'graph', graph, subgraphMeta: null };
+    const graph = await fetchLineageGraph(params.projectId, params.lineage.id)
+    return { mode: 'graph', graph, subgraphMeta: null }
   }
 
   const subgraph = await fetchSubgraph(params.projectId, {
@@ -128,7 +124,7 @@ export async function loadWindowedLineageCanvas(params: {
     upDepth: params.upDepth ?? DEFAULT_SUBGRAPH_UP_DEPTH,
     downDepth: params.downDepth ?? DEFAULT_SUBGRAPH_DOWN_DEPTH,
     limit: params.limit ?? DEFAULT_SUBGRAPH_LIMIT,
-  });
+  })
 
   return {
     mode: 'subgraph',
@@ -138,7 +134,7 @@ export async function loadWindowedLineageCanvas(params: {
       hasMoreAncestors: subgraph.hasMoreAncestors,
       hasMoreDescendants: subgraph.hasMoreDescendants,
     },
-  };
+  }
 }
 
 export function useLineageDirectoryQuery(projectId: string) {
@@ -146,7 +142,7 @@ export function useLineageDirectoryQuery(projectId: string) {
     queryKey: lineageKeys.directory(projectId),
     queryFn: () => fetchLineageDirectory(projectId),
     enabled: Boolean(projectId),
-  });
+  })
 }
 
 export function useLineageGraphQuery(projectId: string, lineageId: string) {
@@ -154,36 +150,36 @@ export function useLineageGraphQuery(projectId: string, lineageId: string) {
     queryKey: lineageKeys.graph(projectId, lineageId),
     queryFn: () => fetchLineageGraph(projectId, lineageId),
     enabled: Boolean(projectId && lineageId),
-  });
+  })
 }
 
 export function usePersonDetailQuery(
   projectId: string,
-  personId: string | null,
+  personId: string | null
 ) {
   return useQuery<PersonDto>({
     queryKey: lineageKeys.personDetail(projectId, personId ?? ''),
     queryFn: async () => {
-      const res = await fetchPersonDetail(projectId, personId!);
-      return res.person;
+      const res = await fetchPersonDetail(projectId, personId!)
+      return res.person
     },
     enabled: Boolean(projectId && personId),
-  });
+  })
 }
 
 export async function invalidateLineageDirectory(
   queryClient: QueryClient,
-  projectId: string,
+  projectId: string
 ) {
   await queryClient.invalidateQueries({
     queryKey: lineageKeys.directory(projectId),
-  });
+  })
 }
 
 export async function invalidateLineageGraph(
   queryClient: QueryClient,
   projectId: string,
-  lineageId: string,
+  lineageId: string
 ) {
   await Promise.all([
     queryClient.invalidateQueries({
@@ -198,10 +194,10 @@ export async function invalidateLineageGraph(
     queryClient.invalidateQueries({
       queryKey: ['lineage', 'person', projectId],
     }),
-  ]);
+  ])
 }
 
-const EMPTY_COLLAPSED: Record<string, boolean> = {};
+const EMPTY_COLLAPSED: Record<string, boolean> = {}
 
 /**
  * Provides full project lineage tree + mapped PersonRecord map for cross-module
@@ -209,24 +205,24 @@ const EMPTY_COLLAPSED: Record<string, boolean> = {};
  */
 export function useProjectLineageSnapshot(projectId: string) {
   const collapsedByProject = useLineageStore(
-    (s) => s.collapsedFoldersByProject[projectId] ?? EMPTY_COLLAPSED,
-  );
-  const directoryQuery = useLineageDirectoryQuery(projectId);
+    (s) => s.collapsedFoldersByProject[projectId] ?? EMPTY_COLLAPSED
+  )
+  const directoryQuery = useLineageDirectoryQuery(projectId)
 
   const lineages = useMemo(
     () => directoryQuery.data?.lineages ?? [],
-    [directoryQuery.data],
-  );
+    [directoryQuery.data]
+  )
 
   const lineageTree = useMemo(
     () =>
       directoryToTreeItems(
         directoryQuery.data?.folders ?? [],
         lineages,
-        collapsedByProject,
+        collapsedByProject
       ),
-    [directoryQuery.data, lineages, collapsedByProject],
-  );
+    [directoryQuery.data, lineages, collapsedByProject]
+  )
 
   const graphQueries = useQueries({
     queries: lineages.map((lin) => ({
@@ -234,29 +230,30 @@ export function useProjectLineageSnapshot(projectId: string) {
       queryFn: () => fetchLineageGraph(projectId, lin.id),
       enabled: Boolean(projectId && lin.id),
     })),
-  });
+  })
 
   const graphSignature = graphQueries
     .map((q) => `${q.dataUpdatedAt}:${q.isPending ? 1 : 0}`)
-    .join('|');
-  const graphPayloads = graphQueries.map((q) => q.data);
-  const graphsLoading = graphQueries.some((q) => q.isPending);
+    .join('|')
+  const graphPayloads = graphQueries.map((q) => q.data)
+  const graphsLoading = graphQueries.some((q) => q.isPending)
 
   const personsByChart = useMemo(() => {
-    const map: Record<string, PersonRecord[]> = {};
+    const map: Record<string, PersonRecord[]> = {}
     lineages.forEach((lin, index) => {
-      const payload = graphPayloads[index];
-      if (!payload) return;
-      map[`${projectId}::${lin.id}`] = graphToPersonRecords(projectId, payload);
-    });
-    return map;
+      const payload = graphPayloads[index]
+      if (!payload) return
+      map[`${projectId}::${lin.id}`] = graphToPersonRecords(projectId, payload)
+    })
+    return map
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, lineages, graphSignature]);
+  }, [projectId, lineages, graphSignature])
 
   return {
     directory: directoryQuery.data,
     lineageTree,
+    graphPayloads,
     personsByChart,
     isLoading: directoryQuery.isPending || graphsLoading,
-  };
+  }
 }

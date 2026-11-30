@@ -1,20 +1,21 @@
-import { useCallback } from 'react';
+import { useCallback } from 'react'
 import {
   type QueryClient,
   useMutation,
   useQuery,
   useQueryClient,
-} from '@tanstack/react-query';
+} from '@tanstack/react-query'
 import type {
   BookLayoutConfigInput,
   BookSectionsInput,
   CreateBookEditionInput,
-} from '@yunpu/shared';
-import type { TreeItem } from '../../components/common/Tree/types';
-import { createEntityId } from '../../lib/id';
-import { useBookStore } from '../../store/useBookStore';
-import type { ArticleDocument } from '../articles/types';
-import type { PersonRecord } from '../lineage/types';
+} from '@yunpu/shared'
+import type { TreeItem } from '../../components/common/Tree/types'
+import { createEntityId } from '../../lib/id'
+import { useBookStore } from '../../store/useBookStore'
+import type { ArticleDocument } from '../articles/types'
+import type { LineageGraphIndex } from '../lineage/domain/lineageGraphIndex'
+import type { PersonRecord } from '../lineage/types'
 import {
   createBookEditionRequest,
   createBookRequest,
@@ -26,13 +27,13 @@ import {
   finalizeBookEditionPrintRequest,
   reorderBooksRequest,
   updateBookRequest,
-} from './api';
+} from './api'
 import {
   compileBookEdition,
   formatTimestampNow,
   sanitizeVolumeNo,
-} from './bookCompiler';
-import { createEmptySections, DEFAULT_BOOK_LAYOUT } from './bookDefaults';
+} from './bookCompiler'
+import { createEmptySections, DEFAULT_BOOK_LAYOUT } from './bookDefaults'
 import type {
   BookEdition,
   BookLayoutConfig,
@@ -44,88 +45,88 @@ import type {
   CatalogNode,
   CatalogSectionCode,
   CatalogSectionState,
-} from './types';
+} from './types'
 
 export const booksKeys = {
   all: ['books'] as const,
   list: (projectId: string) => ['books', 'list', projectId] as const,
   editions: (projectId: string, bookId: string) =>
     ['books', 'editions', projectId, bookId] as const,
-};
+}
 
 const SECTION_CODES: CatalogSectionCode[] = [
   'preface',
   'body',
   'lineage',
   'appendix',
-];
+]
 
-const bookWriteChains = new Map<string, Promise<unknown>>();
+const bookWriteChains = new Map<string, Promise<unknown>>()
 
 function enqueueBookMutation<T>(
   bookKey: string,
-  task: () => Promise<T>,
+  task: () => Promise<T>
 ): Promise<T> {
-  const prev = bookWriteChains.get(bookKey) ?? Promise.resolve();
-  const next = prev.then(task, task);
+  const prev = bookWriteChains.get(bookKey) ?? Promise.resolve()
+  const next = prev.then(task, task)
   bookWriteChains.set(
     bookKey,
-    next.catch(() => undefined),
-  );
-  return next;
+    next.catch(() => undefined)
+  )
+  return next
 }
 
 export function useBooksQuery(projectId: string) {
   return useQuery<BookRecord[]>({
     queryKey: booksKeys.list(projectId),
     queryFn: async () => {
-      const data = await fetchBooks(projectId);
-      return data.books;
+      const data = await fetchBooks(projectId)
+      return data.books
     },
     enabled: Boolean(projectId),
-  });
+  })
 }
 
 export function useBookEditionsQuery(projectId: string, bookId: string) {
   return useQuery<BookEdition[]>({
     queryKey: booksKeys.editions(projectId, bookId),
     queryFn: async () => {
-      const data = await fetchBookEditions(projectId, bookId);
-      return data.editions;
+      const data = await fetchBookEditions(projectId, bookId)
+      return data.editions
     },
     enabled: Boolean(projectId && bookId),
-  });
+  })
 }
 
 export async function invalidateBooksList(
   queryClient: QueryClient,
-  projectId: string,
+  projectId: string
 ) {
   await queryClient.invalidateQueries({
     queryKey: booksKeys.list(projectId),
-  });
+  })
 }
 
 export interface BookListSnapshot {
-  queryKey: ReturnType<typeof booksKeys.list>;
-  books: BookRecord[] | undefined;
+  queryKey: ReturnType<typeof booksKeys.list>
+  books: BookRecord[] | undefined
 }
 
 export function captureBookListSnapshot(
   queryClient: QueryClient,
-  projectId: string,
+  projectId: string
 ): BookListSnapshot {
   return {
     queryKey: booksKeys.list(projectId),
     books: queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)),
-  };
+  }
 }
 
 export function restoreBookListSnapshot(
   queryClient: QueryClient,
-  snapshot: BookListSnapshot,
+  snapshot: BookListSnapshot
 ): void {
-  queryClient.setQueryData(snapshot.queryKey, snapshot.books);
+  queryClient.setQueryData(snapshot.queryKey, snapshot.books)
 }
 
 /**
@@ -133,78 +134,78 @@ export function restoreBookListSnapshot(
  * on failure. Invalidation on settle keeps the server order authoritative.
  */
 export function useReorderBooksMutation(projectId: string) {
-  const queryClient = useQueryClient();
+  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (bookIds: string[]) => reorderBooksRequest(projectId, bookIds),
     onMutate: async (bookIds) => {
-      await queryClient.cancelQueries({ queryKey: booksKeys.list(projectId) });
-      const snapshot = captureBookListSnapshot(queryClient, projectId);
-      const current = snapshot.books ?? [];
-      const positions = new Map(bookIds.map((id, index) => [id, index]));
+      await queryClient.cancelQueries({ queryKey: booksKeys.list(projectId) })
+      const snapshot = captureBookListSnapshot(queryClient, projectId)
+      const current = snapshot.books ?? []
+      const positions = new Map(bookIds.map((id, index) => [id, index]))
       const optimistic = [...current].sort(
         (a, b) =>
           (positions.get(a.id) ?? bookIds.length) -
-          (positions.get(b.id) ?? bookIds.length),
-      );
+          (positions.get(b.id) ?? bookIds.length)
+      )
       queryClient.setQueryData<BookRecord[]>(
         booksKeys.list(projectId),
-        optimistic,
-      );
-      return { snapshot };
+        optimistic
+      )
+      return { snapshot }
     },
     onSuccess: ({ books }) => {
-      queryClient.setQueryData<BookRecord[]>(booksKeys.list(projectId), books);
+      queryClient.setQueryData<BookRecord[]>(booksKeys.list(projectId), books)
     },
     onError: (_error, _bookIds, context) => {
       if (context?.snapshot) {
-        restoreBookListSnapshot(queryClient, context.snapshot);
+        restoreBookListSnapshot(queryClient, context.snapshot)
       }
     },
     onSettled: () => {
-      void invalidateBooksList(queryClient, projectId);
+      void invalidateBooksList(queryClient, projectId)
     },
-  });
+  })
 }
 
 export async function invalidateBookEditions(
   queryClient: QueryClient,
   projectId: string,
-  bookId: string,
+  bookId: string
 ) {
   await queryClient.invalidateQueries({
     queryKey: booksKeys.editions(projectId, bookId),
-  });
+  })
 }
 
 function mapBookSections(
   sections: Record<CatalogSectionCode, CatalogSectionState>,
-  transform: (section: CatalogSectionState) => CatalogNode[],
+  transform: (section: CatalogSectionState) => CatalogNode[]
 ): Record<CatalogSectionCode, CatalogSectionState> {
-  const next = { ...sections };
+  const next = { ...sections }
   for (const code of SECTION_CODES) {
-    next[code] = { ...next[code], items: transform(next[code]) };
+    next[code] = { ...next[code], items: transform(next[code]) }
   }
-  return next;
+  return next
 }
 
 function mapSectionLeafNodes(
   nodes: CatalogNode[],
-  patchLeaf: (leaf: CatalogLeafNode) => CatalogLeafNode,
+  patchLeaf: (leaf: CatalogLeafNode) => CatalogLeafNode
 ): CatalogNode[] {
   return nodes.map((node) =>
     node.nodeType === 'chapter'
       ? { ...node, children: node.children.map(patchLeaf) }
-      : patchLeaf(node),
-  );
+      : patchLeaf(node)
+  )
 }
 
 function appendNodesToSection(
   sections: Record<CatalogSectionCode, CatalogSectionState>,
   sectionCode: CatalogSectionCode,
   chapterId: string | undefined,
-  newNodes: CatalogNode[],
+  newNodes: CatalogNode[]
 ): Record<CatalogSectionCode, CatalogSectionState> {
-  const sec = sections[sectionCode];
+  const sec = sections[sectionCode]
   const nextItems = chapterId
     ? sec.items.map((n) =>
         n.id === chapterId && n.nodeType === 'chapter'
@@ -214,100 +215,99 @@ function appendNodesToSection(
               children: [
                 ...n.children,
                 ...(newNodes.filter(
-                  (x) => x.nodeType !== 'chapter',
+                  (x) => x.nodeType !== 'chapter'
                 ) as CatalogLeafNode[]),
               ],
             }
-          : n,
+          : n
       )
-    : [...sec.items, ...newNodes];
+    : [...sec.items, ...newNodes]
 
   return {
     ...sections,
     [sectionCode]: { ...sec, collapsed: false, items: nextItems },
-  };
+  }
 }
 
 function removeNodeFromList(
   nodes: CatalogNode[],
-  nodeId: string,
+  nodeId: string
 ): { nextNodes: CatalogNode[]; removed: CatalogNode | null } {
-  let removed: CatalogNode | null = null;
-  const nextNodes: CatalogNode[] = [];
+  let removed: CatalogNode | null = null
+  const nextNodes: CatalogNode[] = []
 
   for (const node of nodes) {
     if (node.id === nodeId) {
-      removed = node;
-      continue;
+      removed = node
+      continue
     }
     if (node.nodeType === 'chapter') {
-      const childIdx = node.children.findIndex((c) => c.id === nodeId);
+      const childIdx = node.children.findIndex((c) => c.id === nodeId)
       if (childIdx >= 0) {
-        removed = node.children[childIdx];
-        const nextChildren = [...node.children];
-        nextChildren.splice(childIdx, 1);
-        nextNodes.push({ ...node, children: nextChildren });
-        continue;
+        removed = node.children[childIdx]
+        const nextChildren = [...node.children]
+        nextChildren.splice(childIdx, 1)
+        nextNodes.push({ ...node, children: nextChildren })
+        continue
       }
     }
-    nextNodes.push(node);
+    nextNodes.push(node)
   }
 
-  return { nextNodes, removed };
+  return { nextNodes, removed }
 }
 
 function reorderInList<T extends { id: string }>(
   list: T[],
   id: string,
-  direction: 'up' | 'down',
+  direction: 'up' | 'down'
 ): T[] {
-  const idx = list.findIndex((item) => item.id === id);
-  if (idx < 0) return list;
-  const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
-  if (targetIdx < 0 || targetIdx >= list.length) return list;
-  const copy = [...list];
-  const [moved] = copy.splice(idx, 1);
-  copy.splice(targetIdx, 0, moved);
-  return copy;
+  const idx = list.findIndex((item) => item.id === id)
+  if (idx < 0) return list
+  const targetIdx = direction === 'up' ? idx - 1 : idx + 1
+  if (targetIdx < 0 || targetIdx >= list.length) return list
+  const copy = [...list]
+  const [moved] = copy.splice(idx, 1)
+  copy.splice(targetIdx, 0, moved)
+  return copy
 }
 
 export function useBookActions(projectId: string) {
-  const queryClient = useQueryClient();
-  const selectBook = useBookStore((s) => s.selectBook);
-  const setActiveStep = useBookStore((s) => s.setActiveStep);
+  const queryClient = useQueryClient()
+  const selectBook = useBookStore((s) => s.selectBook)
+  const setActiveStep = useBookStore((s) => s.setActiveStep)
 
   const patchBook = useCallback(
     async (
       bookId: string,
       buildPatch: (current: BookRecord) => {
-        bookName?: string;
-        headerName?: string;
-        hallName?: string;
-        volumeNo?: string;
-        editor?: string;
-        compilationDate?: string;
-        sections?: Record<CatalogSectionCode, CatalogSectionState>;
-        layoutConfig?: BookLayoutConfig;
-      },
+        bookName?: string
+        headerName?: string
+        hallName?: string
+        volumeNo?: string
+        editor?: string
+        compilationDate?: string
+        sections?: Record<CatalogSectionCode, CatalogSectionState>
+        layoutConfig?: BookLayoutConfig
+      }
     ): Promise<BookRecord | null> => {
-      if (!projectId) return null;
+      if (!projectId) return null
       return enqueueBookMutation(`${projectId}::${bookId}`, async () => {
         const list =
           queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ??
-          [];
-        const current = list.find((b) => b.id === bookId);
-        if (!current) return null;
-        const patch = buildPatch(current);
+          []
+        const current = list.find((b) => b.id === bookId)
+        if (!current) return null
+        const patch = buildPatch(current)
         const optimistic: BookRecord = {
           ...current,
           ...patch,
           updatedAt: formatTimestampNow(),
-        };
+        }
         queryClient.setQueryData<BookRecord[]>(
           booksKeys.list(projectId),
-          (prev) =>
-            (prev ?? []).map((b) => (b.id === bookId ? optimistic : b)),
-        );
+          (prev) => (prev ?? []).map((b) => (b.id === bookId ? optimistic : b))
+        )
 
         try {
           const { book } = await updateBookRequest(projectId, bookId, {
@@ -334,27 +334,27 @@ export function useBookActions(projectId: string) {
             ...(patch.layoutConfig !== undefined
               ? { layoutConfig: patch.layoutConfig as BookLayoutConfigInput }
               : {}),
-          });
+          })
           queryClient.setQueryData<BookRecord[]>(
             booksKeys.list(projectId),
-            (prev) => (prev ?? []).map((b) => (b.id === bookId ? book : b)),
-          );
-          return book;
+            (prev) => (prev ?? []).map((b) => (b.id === bookId ? book : b))
+          )
+          return book
         } catch (error) {
-          await invalidateBooksList(queryClient, projectId);
-          throw error;
+          await invalidateBooksList(queryClient, projectId)
+          throw error
         }
-      });
+      })
     },
-    [projectId, queryClient],
-  );
+    [projectId, queryClient]
+  )
 
   const createBook = useCallback(
     async (meta: BookMetaInput) => {
-      if (!projectId) return null;
+      if (!projectId) return null
       const list =
-        queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? [];
-      const bookName = meta.bookName.trim() || '新建谱书';
+        queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? []
+      const bookName = meta.bookName.trim() || '新建谱书'
       const { book } = await createBookRequest(projectId, {
         bookName,
         headerName: meta.headerName.trim() || bookName || '谱书',
@@ -366,14 +366,14 @@ export function useBookActions(projectId: string) {
         sections: createEmptySections() as BookSectionsInput,
         layoutConfig: { ...DEFAULT_BOOK_LAYOUT },
         seq: list.length,
-      });
-      await invalidateBooksList(queryClient, projectId);
-      selectBook(projectId, book.id);
-      setActiveStep(book.id, 'catalog');
-      return book.id;
+      })
+      await invalidateBooksList(queryClient, projectId)
+      selectBook(projectId, book.id)
+      setActiveStep(book.id, 'catalog')
+      return book.id
     },
-    [projectId, queryClient, selectBook, setActiveStep],
-  );
+    [projectId, queryClient, selectBook, setActiveStep]
+  )
 
   const updateBookMeta = useCallback(
     (bookId: string, meta: BookMetaInput) =>
@@ -385,69 +385,70 @@ export function useBookActions(projectId: string) {
         editor: meta.editor.trim(),
         compilationDate: meta.compilationDate || b.compilationDate,
       })),
-    [patchBook],
-  );
+    [patchBook]
+  )
 
   const duplicateBook = useCallback(
     async (bookId: string) => {
-      if (!projectId) return;
-      const { book } = await duplicateBookRequest(projectId, bookId);
-      await invalidateBooksList(queryClient, projectId);
-      selectBook(projectId, book.id);
-      setActiveStep(book.id, 'catalog');
+      if (!projectId) return
+      const { book } = await duplicateBookRequest(projectId, bookId)
+      await invalidateBooksList(queryClient, projectId)
+      selectBook(projectId, book.id)
+      setActiveStep(book.id, 'catalog')
     },
-    [projectId, queryClient, selectBook, setActiveStep],
-  );
+    [projectId, queryClient, selectBook, setActiveStep]
+  )
 
   const deleteBook = useCallback(
     async (bookId: string) => {
-      if (!projectId) return;
+      if (!projectId) return
       const list =
-        queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? [];
-      const idx = list.findIndex((b) => b.id === bookId);
-      await deleteBookRequest(projectId, bookId);
-      await invalidateBooksList(queryClient, projectId);
-      const remaining = list.filter((b) => b.id !== bookId);
-      const selected = useBookStore.getState().selectedBookIdByProject[projectId];
+        queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? []
+      const idx = list.findIndex((b) => b.id === bookId)
+      await deleteBookRequest(projectId, bookId)
+      await invalidateBooksList(queryClient, projectId)
+      const remaining = list.filter((b) => b.id !== bookId)
+      const selected =
+        useBookStore.getState().selectedBookIdByProject[projectId]
       if (selected === bookId) {
         const fallback =
-          remaining[Math.min(idx, remaining.length - 1)]?.id ?? '';
-        selectBook(projectId, fallback);
+          remaining[Math.min(idx, remaining.length - 1)]?.id ?? ''
+        selectBook(projectId, fallback)
       }
     },
-    [projectId, queryClient, selectBook],
-  );
+    [projectId, queryClient, selectBook]
+  )
 
   const moveBook = useCallback(
     async (bookId: string, direction: -1 | 1) => {
-      if (!projectId) return;
+      if (!projectId) return
       const list =
-        queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? [];
-      const idx = list.findIndex((b) => b.id === bookId);
-      if (idx < 0) return;
-      const targetIdx = idx + direction;
-      if (targetIdx < 0 || targetIdx >= list.length) return;
-      const nextList = [...list];
-      const [moved] = nextList.splice(idx, 1);
-      nextList.splice(targetIdx, 0, moved);
+        queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? []
+      const idx = list.findIndex((b) => b.id === bookId)
+      if (idx < 0) return
+      const targetIdx = idx + direction
+      if (targetIdx < 0 || targetIdx >= list.length) return
+      const nextList = [...list]
+      const [moved] = nextList.splice(idx, 1)
+      nextList.splice(targetIdx, 0, moved)
       queryClient.setQueryData<BookRecord[]>(
         booksKeys.list(projectId),
-        nextList,
-      );
+        nextList
+      )
       try {
         const { books } = await reorderBooksRequest(
           projectId,
-          nextList.map((b) => b.id),
-        );
-        queryClient.setQueryData<BookRecord[]>(booksKeys.list(projectId), books);
+          nextList.map((b) => b.id)
+        )
+        queryClient.setQueryData<BookRecord[]>(booksKeys.list(projectId), books)
       } catch (error) {
-        queryClient.setQueryData<BookRecord[]>(booksKeys.list(projectId), list);
-        await invalidateBooksList(queryClient, projectId);
-        throw error;
+        queryClient.setQueryData<BookRecord[]>(booksKeys.list(projectId), list)
+        await invalidateBooksList(queryClient, projectId)
+        throw error
       }
     },
-    [projectId, queryClient],
-  );
+    [projectId, queryClient]
+  )
 
   const toggleSectionCollapsed = useCallback(
     (bookId: string, sectionCode: CatalogSectionCode) =>
@@ -460,8 +461,8 @@ export function useBookActions(projectId: string) {
           },
         },
       })),
-    [patchBook],
-  );
+    [patchBook]
+  )
 
   const toggleChapterCollapsed = useCallback(
     (bookId: string, sectionCode: CatalogSectionCode, chapterId: string) =>
@@ -473,91 +474,91 @@ export function useBookActions(projectId: string) {
             items: b.sections[sectionCode].items.map((n) =>
               n.id === chapterId && n.nodeType === 'chapter'
                 ? { ...n, collapsed: !n.collapsed }
-                : n,
+                : n
             ),
           },
         },
       })),
-    [patchBook],
-  );
+    [patchBook]
+  )
 
   const addChapter = useCallback(
     async (
       bookId: string,
       sectionCode: CatalogSectionCode,
-      title: string,
+      title: string
     ): Promise<string> => {
-      const chapterId = createEntityId('cat-ch');
+      const chapterId = createEntityId('cat-ch')
       const newChapter: CatalogChapterNode = {
         id: chapterId,
         nodeType: 'chapter',
         title: title.trim() || '新建章节',
         collapsed: false,
         children: [],
-      };
+      }
       await patchBook(bookId, (b) => ({
         sections: appendNodesToSection(b.sections, sectionCode, undefined, [
           newChapter,
         ]),
-      }));
-      return chapterId;
+      }))
+      return chapterId
     },
-    [patchBook],
-  );
+    [patchBook]
+  )
 
   const renameChapter = useCallback(
     (bookId: string, chapterId: string, title: string) => {
-      const clean = title.trim();
-      if (!clean) return Promise.resolve(null);
+      const clean = title.trim()
+      if (!clean) return Promise.resolve(null)
       return patchBook(bookId, (b) => ({
         sections: mapBookSections(b.sections, (sec) =>
           sec.items.map((n) =>
             n.id === chapterId && n.nodeType === 'chapter'
               ? { ...n, title: clean }
-              : n,
-          ),
+              : n
+          )
         ),
-      }));
+      }))
     },
-    [patchBook],
-  );
+    [patchBook]
+  )
 
   const addArticleRefs = useCallback(
     (
       bookId: string,
       sectionCode: CatalogSectionCode,
       chapterId: string | undefined,
-      articles: Array<{ sourceArticleId: string; sourceTitle: string }>,
+      articles: Array<{ sourceArticleId: string; sourceTitle: string }>
     ) => {
-      if (!articles.length) return Promise.resolve(null);
+      if (!articles.length) return Promise.resolve(null)
       const newNodes: CatalogLeafNode[] = articles.map((a) => ({
         id: createEntityId('cat-art'),
         nodeType: 'article',
         sourceArticleId: a.sourceArticleId,
         sourceTitle: a.sourceTitle,
         displayTitle: a.sourceTitle,
-      }));
+      }))
       return patchBook(bookId, (b) => ({
         sections: appendNodesToSection(
           b.sections,
           sectionCode,
           chapterId,
-          newNodes,
+          newNodes
         ),
-      }));
+      }))
     },
-    [patchBook],
-  );
+    [patchBook]
+  )
 
   const updateArticleRef = useCallback(
     (
       bookId: string,
       nodeId: string,
       updates: {
-        displayTitle: string;
-        sourceArticleId: string;
-        sourceTitle: string;
-      },
+        displayTitle: string
+        sourceArticleId: string
+        sourceTitle: string
+      }
     ) =>
       patchBook(bookId, (b) => ({
         sections: mapBookSections(b.sections, (sec) =>
@@ -570,33 +571,33 @@ export function useBookActions(projectId: string) {
                   sourceArticleId: updates.sourceArticleId,
                   sourceTitle: updates.sourceTitle,
                 }
-              : node,
-          ),
+              : node
+          )
         ),
       })),
-    [patchBook],
-  );
+    [patchBook]
+  )
 
   const addLineageRef = useCallback(
     (
       bookId: string,
       sectionCode: CatalogSectionCode,
       chapterId: string | undefined,
-      payload: Omit<CatalogLineageNode, 'id' | 'nodeType'>,
+      payload: Omit<CatalogLineageNode, 'id' | 'nodeType'>
     ) => {
       const newNode: CatalogLineageNode = {
         ...payload,
         id: createEntityId('cat-lin'),
         nodeType: 'lineage',
-      };
+      }
       return patchBook(bookId, (b) => ({
         sections: appendNodesToSection(b.sections, sectionCode, chapterId, [
           newNode,
         ]),
-      }));
+      }))
     },
-    [patchBook],
-  );
+    [patchBook]
+  )
 
   const updateLineageRefSettings = useCallback(
     (
@@ -605,51 +606,48 @@ export function useBookActions(projectId: string) {
       updates: Pick<
         CatalogLineageNode,
         'indexConfig' | 'diaoxianConfig' | 'shixiConfig'
-      >,
+      >
     ) =>
       patchBook(bookId, (b) => ({
         sections: mapBookSections(b.sections, (sec) =>
           mapSectionLeafNodes(sec.items, (node) =>
             node.id === nodeId && node.nodeType === 'lineage'
               ? { ...node, ...updates }
-              : node,
-          ),
+              : node
+          )
         ),
       })),
-    [patchBook],
-  );
+    [patchBook]
+  )
 
   const removeCatalogNode = useCallback(
-    (
-      bookId: string,
-      nodeId: string,
-    ): { blocked: boolean; reason?: string } => {
+    (bookId: string, nodeId: string): { blocked: boolean; reason?: string } => {
       const list =
-        queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? [];
-      const book = list.find((b) => b.id === bookId);
-      if (!book) return { blocked: false };
+        queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? []
+      const book = list.find((b) => b.id === bookId)
+      if (!book) return { blocked: false }
 
       for (const code of SECTION_CODES) {
-        const hit = book.sections[code].items.find((n) => n.id === nodeId);
+        const hit = book.sections[code].items.find((n) => n.id === nodeId)
         if (hit && hit.nodeType === 'chapter' && hit.children.length > 0) {
           return {
             blocked: true,
             reason: '该目录下已有内容，请先迁出或删除内容后再删除目录。',
-          };
+          }
         }
       }
 
       void patchBook(bookId, (b) => ({
         sections: mapBookSections(
           b.sections,
-          (sec) => removeNodeFromList(sec.items, nodeId).nextNodes,
+          (sec) => removeNodeFromList(sec.items, nodeId).nextNodes
         ),
-      }));
+      }))
 
-      return { blocked: false };
+      return { blocked: false }
     },
-    [patchBook, projectId, queryClient],
-  );
+    [patchBook, projectId, queryClient]
+  )
 
   const moveCatalogNodeOrder = useCallback(
     (
@@ -657,10 +655,10 @@ export function useBookActions(projectId: string) {
       sectionCode: CatalogSectionCode,
       parentChapterId: string | undefined,
       nodeId: string,
-      direction: 'up' | 'down',
+      direction: 'up' | 'down'
     ) =>
       patchBook(bookId, (b) => {
-        const sec = b.sections[sectionCode];
+        const sec = b.sections[sectionCode]
         const nextItems = parentChapterId
           ? sec.items.map((n) =>
               n.id === parentChapterId && n.nodeType === 'chapter'
@@ -668,83 +666,84 @@ export function useBookActions(projectId: string) {
                     ...n,
                     children: reorderInList(n.children, nodeId, direction),
                   }
-                : n,
+                : n
             )
-          : reorderInList(sec.items, nodeId, direction);
+          : reorderInList(sec.items, nodeId, direction)
         return {
           sections: {
             ...b.sections,
             [sectionCode]: { ...sec, items: nextItems },
           },
-        };
+        }
       }),
-    [patchBook],
-  );
+    [patchBook]
+  )
 
   const transferCatalogNode = useCallback(
     (
       bookId: string,
       sourceNodeId: string,
       targetSectionCode: CatalogSectionCode,
-      targetChapterId?: string,
+      targetChapterId?: string
     ) =>
       patchBook(bookId, (b) => {
-        let extracted: CatalogNode | null = null;
+        let extracted: CatalogNode | null = null
         const nextSections = mapBookSections(b.sections, (sec) => {
-          if (extracted) return sec.items;
+          if (extracted) return sec.items
           const { nextNodes, removed } = removeNodeFromList(
             sec.items,
-            sourceNodeId,
-          );
-          if (removed) extracted = removed;
-          return nextNodes;
-        });
+            sourceNodeId
+          )
+          if (removed) extracted = removed
+          return nextNodes
+        })
 
-        if (!extracted) return {};
-        const movedNode = extracted as CatalogNode;
+        if (!extracted) return {}
+        const movedNode = extracted as CatalogNode
         return {
           sections: appendNodesToSection(
             nextSections,
             targetSectionCode,
             movedNode.nodeType !== 'chapter' ? targetChapterId : undefined,
-            [movedNode],
+            [movedNode]
           ),
-        };
+        }
       }),
-    [patchBook],
-  );
+    [patchBook]
+  )
 
   const touchBookSaved = useCallback(
     (bookId: string) =>
       patchBook(bookId, (b) => ({
         bookName: b.bookName,
       })),
-    [patchBook],
-  );
+    [patchBook]
+  )
 
   const updateLayoutConfig = useCallback(
     (bookId: string, updates: Partial<BookLayoutConfig>) =>
       patchBook(bookId, (b) => ({
         layoutConfig: { ...b.layoutConfig, ...updates },
       })),
-    [patchBook],
-  );
+    [patchBook]
+  )
 
   const generateEdition = useCallback(
     async (
       bookId: string,
       ctx: {
-        articlesByKey: Record<string, ArticleDocument>;
-        lineageTree: TreeItem[];
-        personsByChart: Record<string, PersonRecord[]>;
-        projectSurname?: string;
-      },
+        articlesByKey: Record<string, ArticleDocument>
+        lineageTree: TreeItem[]
+        personsByChart: Record<string, PersonRecord[]>
+        index: LineageGraphIndex
+        projectSurname?: string
+      }
     ): Promise<BookEdition | null> => {
-      if (!projectId) return null;
+      if (!projectId) return null
       const list =
-        queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? [];
-      const book = list.find((b) => b.id === bookId);
-      if (!book) return null;
+        queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? []
+      const book = list.find((b) => b.id === bookId)
+      if (!book) return null
 
       const compiled = compileBookEdition({
         projectId,
@@ -752,8 +751,9 @@ export function useBookActions(projectId: string) {
         articlesByKey: ctx.articlesByKey,
         lineageTree: ctx.lineageTree,
         personsByChart: ctx.personsByChart,
+        index: ctx.index,
         projectSurname: ctx.projectSurname,
-      });
+      })
 
       const { edition } = await createBookEditionRequest(projectId, bookId, {
         bindingStyle: compiled.bindingStyle,
@@ -764,30 +764,30 @@ export function useBookActions(projectId: string) {
         wordCount: compiled.wordCount,
         layoutSnapshot: compiled.layoutSnapshot,
         pages: compiled.pages as CreateBookEditionInput['pages'],
-      });
-      await invalidateBookEditions(queryClient, projectId, bookId);
-      return edition;
+      })
+      await invalidateBookEditions(queryClient, projectId, bookId)
+      return edition
     },
-    [projectId, queryClient],
-  );
+    [projectId, queryClient]
+  )
 
   const deleteEdition = useCallback(
     async (bookId: string, editionId: string) => {
-      if (!projectId) return;
-      await deleteBookEditionRequest(projectId, bookId, editionId);
-      await invalidateBookEditions(queryClient, projectId, bookId);
+      if (!projectId) return
+      await deleteBookEditionRequest(projectId, bookId, editionId)
+      await invalidateBookEditions(queryClient, projectId, bookId)
     },
-    [projectId, queryClient],
-  );
+    [projectId, queryClient]
+  )
 
   const finalizeEditionPrint = useCallback(
     async (bookId: string, editionId: string) => {
-      if (!projectId) return;
-      await finalizeBookEditionPrintRequest(projectId, bookId, editionId);
-      await invalidateBookEditions(queryClient, projectId, bookId);
+      if (!projectId) return
+      await finalizeBookEditionPrintRequest(projectId, bookId, editionId)
+      await invalidateBookEditions(queryClient, projectId, bookId)
     },
-    [projectId, queryClient],
-  );
+    [projectId, queryClient]
+  )
 
   return {
     createBook,
@@ -811,5 +811,5 @@ export function useBookActions(projectId: string) {
     generateEdition,
     deleteEdition,
     finalizeEditionPrint,
-  };
+  }
 }

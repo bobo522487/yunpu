@@ -1,56 +1,59 @@
-import { type ElkNode } from 'elkjs/lib/elk-api';
-import { type GenealogyFlowEdge, type GenealogyFlowNode } from '../types';
-import { FS_CARD_H, FS_CARD_W } from './layoutBuilder';
+import { type ElkNode } from 'elkjs/lib/elk-api'
+import { type LineageGraphIndex } from '../../domain/lineageGraphIndex'
+import { type GenealogyFlowEdge, type GenealogyFlowNode } from '../types'
+import { FS_CARD_H, FS_CARD_W } from './layoutBuilder'
 
 export interface ElkWorkerRequest {
-  requestId: number;
-  graph: ElkNode;
+  requestId: number
+  graph: ElkNode
 }
 
 export type ElkWorkerResponse =
   | {
-      requestId: number;
-      layouted: ElkNode;
+      requestId: number
+      layouted: ElkNode
     }
   | {
-      requestId: number;
-      error: string;
-    };
+      requestId: number
+      error: string
+    }
 
 export interface ElkWorkerLike {
-  postMessage(message: ElkWorkerRequest): void;
-  onmessage: ((event: MessageEvent<ElkWorkerResponse>) => void) | null;
-  onerror: ((event: ErrorEvent) => void) | null;
-  terminate(): void;
+  postMessage(message: ElkWorkerRequest): void
+  onmessage: ((event: MessageEvent<ElkWorkerResponse>) => void) | null
+  onerror: ((event: ErrorEvent) => void) | null
+  terminate(): void
 }
 
-export type ElkWorkerFactory = () => ElkWorkerLike;
+export type ElkWorkerFactory = () => ElkWorkerLike
 
-export type ElkLayoutCancelReason = 'superseded' | 'aborted' | 'disposed';
+export type ElkLayoutCancelReason = 'superseded' | 'aborted' | 'disposed'
 
 export class ElkLayoutCancelledError extends Error {
-  readonly code = 'ELK_LAYOUT_CANCELLED';
-  readonly reason: ElkLayoutCancelReason;
+  readonly code = 'ELK_LAYOUT_CANCELLED'
+  readonly reason: ElkLayoutCancelReason
 
   constructor(reason: ElkLayoutCancelReason) {
-    super(`ELK layout cancelled (${reason})`);
-    this.name = 'ElkLayoutCancelledError';
-    this.reason = reason;
+    super(`ELK layout cancelled (${reason})`)
+    this.name = 'ElkLayoutCancelledError'
+    this.reason = reason
   }
 }
 
 export function isElkLayoutCancelledError(
   error: unknown
 ): error is ElkLayoutCancelledError {
-  return error instanceof ElkLayoutCancelledError;
+  return error instanceof ElkLayoutCancelledError
 }
 
 export interface ElkLayoutCallOptions {
-  signal?: AbortSignal;
+  signal?: AbortSignal
+  /** Generation comes from the canonical projection index, not flat person fields. */
+  index?: LineageGraphIndex
 }
 
 export interface ElkLayoutRunnerOptions {
-  workerFactory?: ElkWorkerFactory;
+  workerFactory?: ElkWorkerFactory
 }
 
 export interface ElkLayoutRunner {
@@ -58,9 +61,9 @@ export interface ElkLayoutRunner {
     nodes: GenealogyFlowNode[],
     edges: GenealogyFlowEdge[],
     options?: ElkLayoutCallOptions
-  ) => Promise<GenealogyFlowNode[]>;
-  cancel: () => void;
-  dispose: () => void;
+  ) => Promise<GenealogyFlowNode[]>
+  cancel: () => void
+  dispose: () => void
 }
 
 /**
@@ -73,16 +76,17 @@ export function createDefaultElkWorker(): ElkWorkerLike {
   if (typeof Worker === 'undefined') {
     throw new Error(
       'Web Worker is unavailable in this environment; provide workerFactory to createElkLayoutRunner'
-    );
+    )
   }
   return new Worker(new URL('./elkLayout.worker.ts', import.meta.url), {
     type: 'module',
-  });
+  })
 }
 
 export function buildElkGraph(
   nodes: GenealogyFlowNode[],
-  edges: GenealogyFlowEdge[]
+  edges: GenealogyFlowEdge[],
+  index?: LineageGraphIndex
 ): ElkNode {
   return {
     id: 'root',
@@ -96,61 +100,72 @@ export function buildElkGraph(
       'elk.edgeRouting': 'ORTHOGONAL',
     },
     children: nodes.map((node) => {
-      const isCard = node.type === 'person';
-      const isUnion = node.type === 'union';
-      const width = isCard ? FS_CARD_W : isUnion ? 32 : 8;
-      const height = isCard ? FS_CARD_H : isUnion ? 32 : 8;
-      const generation =
+      const isCard = node.type === 'person'
+      const isUnion = node.type === 'union'
+      const width = isCard ? FS_CARD_W : isUnion ? 32 : 8
+      const height = isCard ? FS_CARD_H : isUnion ? 32 : 8
+      const fallbackGeneration =
         node.type === 'person'
-          ? (node.data as { person?: { generation?: number } }).person?.generation
-          : (node.data as { generation?: number })?.generation;
+          ? (node.data as { person?: { generation?: number } }).person
+              ?.generation
+          : (node.data as { generation?: number })?.generation
+      const projectionAnchor =
+        node.type === 'union'
+          ? (node.data as { parentId?: string }).parentId
+          : node.id
+      const generation = index
+        ? ((projectionAnchor
+            ? index.projectionByPerson.get(projectionAnchor)?.generation
+            : undefined) ?? fallbackGeneration)
+        : fallbackGeneration
 
       return {
         id: node.id,
         width,
         height,
-        layoutOptions: generation
-          ? {
-              'elk.layered.layering.layerId': String(generation),
-            }
-          : undefined,
-      };
+        layoutOptions:
+          generation !== undefined
+            ? {
+                'elk.layered.layering.layerId': String(generation),
+              }
+            : undefined,
+      }
     }),
     edges: edges.map((e) => ({
       id: e.id,
       sources: [e.source],
       targets: [e.target],
     })),
-  };
+  }
 }
 
 export function applyElkLayoutResult(
   nodes: GenealogyFlowNode[],
   layouted: ElkNode
 ): GenealogyFlowNode[] {
-  const layoutNodeById = new Map<string, ElkNode>();
+  const layoutNodeById = new Map<string, ElkNode>()
   for (const child of layouted.children ?? []) {
-    layoutNodeById.set(child.id, child);
+    layoutNodeById.set(child.id, child)
   }
 
   return nodes.map((node) => {
-    const layoutNode = layoutNodeById.get(node.id);
+    const layoutNode = layoutNodeById.get(node.id)
     return {
       ...node,
       position: {
         x: layoutNode?.x ?? node.position.x,
         y: layoutNode?.y ?? node.position.y,
       },
-    };
-  });
+    }
+  })
 }
 
 interface PendingLayoutRequest {
-  requestId: number;
-  nodes: GenealogyFlowNode[];
-  resolve: (nodes: GenealogyFlowNode[]) => void;
-  reject: (error: unknown) => void;
-  cleanupSignal: () => void;
+  requestId: number
+  nodes: GenealogyFlowNode[]
+  resolve: (nodes: GenealogyFlowNode[]) => void
+  reject: (error: unknown) => void
+  cleanupSignal: () => void
 }
 
 /**
@@ -161,69 +176,69 @@ interface PendingLayoutRequest {
 export function createElkLayoutRunner(
   options: ElkLayoutRunnerOptions = {}
 ): ElkLayoutRunner {
-  const workerFactory = options.workerFactory ?? createDefaultElkWorker;
-  let worker: ElkWorkerLike | null = null;
-  let latestGeneration = 0;
-  let pending: PendingLayoutRequest | null = null;
+  const workerFactory = options.workerFactory ?? createDefaultElkWorker
+  let worker: ElkWorkerLike | null = null
+  let latestGeneration = 0
+  let pending: PendingLayoutRequest | null = null
 
   const clearPending = (reason: ElkLayoutCancelReason): void => {
-    if (!pending) return;
-    const current = pending;
-    pending = null;
-    current.cleanupSignal();
-    current.reject(new ElkLayoutCancelledError(reason));
-  };
+    if (!pending) return
+    const current = pending
+    pending = null
+    current.cleanupSignal()
+    current.reject(new ElkLayoutCancelledError(reason))
+  }
 
   const resetWorker = (): void => {
-    if (!worker) return;
-    worker.onmessage = null;
-    worker.onerror = null;
-    worker.terminate();
-    worker = null;
-  };
+    if (!worker) return
+    worker.onmessage = null
+    worker.onerror = null
+    worker.terminate()
+    worker = null
+  }
 
   const ensureWorker = (): ElkWorkerLike => {
-    if (worker) return worker;
+    if (worker) return worker
 
-    const created = workerFactory();
+    const created = workerFactory()
     created.onmessage = (event) => {
-      const response = event.data;
+      const response = event.data
       if (
         !pending ||
         response.requestId !== pending.requestId ||
         response.requestId !== latestGeneration
       ) {
-        return;
+        return
       }
 
-      const current = pending;
-      pending = null;
-      current.cleanupSignal();
+      const current = pending
+      pending = null
+      current.cleanupSignal()
 
       if ('error' in response) {
-        current.reject(new Error(response.error));
-        return;
+        current.reject(new Error(response.error))
+        return
       }
 
-      current.resolve(applyElkLayoutResult(current.nodes, response.layouted));
-    };
+      current.resolve(applyElkLayoutResult(current.nodes, response.layouted))
+    }
 
     created.onerror = (event) => {
       const message =
         event.message ||
         (event.error instanceof Error ? event.error.message : '') ||
-        'ELK layout worker error';
-      resetWorker();
-      if (!pending) return;
-      const current = pending;
-      pending = null;
-      current.cleanupSignal();
-      current.reject(new Error(message));
-    };
+        'ELK layout worker error'
+      resetWorker()
+      if (!pending) return
+      const current = pending
+      pending = null
+      current.cleanupSignal()
+      current.reject(new Error(message))
+    }
 
-    worker = created;
-    return created;
-  };
+    worker = created
+    return created
+  }
 
   const layout = (
     nodes: GenealogyFlowNode[],
@@ -231,41 +246,41 @@ export function createElkLayoutRunner(
     callOptions: ElkLayoutCallOptions = {}
   ): Promise<GenealogyFlowNode[]> => {
     if (callOptions.signal?.aborted) {
-      return Promise.reject(new ElkLayoutCancelledError('aborted'));
+      return Promise.reject(new ElkLayoutCancelledError('aborted'))
     }
 
-    clearPending('superseded');
-    latestGeneration += 1;
-    const requestId = latestGeneration;
+    clearPending('superseded')
+    latestGeneration += 1
+    const requestId = latestGeneration
 
     if (!nodes || nodes.length === 0) {
-      return Promise.resolve([]);
+      return Promise.resolve([])
     }
 
-    let activeWorker: ElkWorkerLike;
+    let activeWorker: ElkWorkerLike
     try {
-      activeWorker = ensureWorker();
+      activeWorker = ensureWorker()
     } catch (error) {
-      return Promise.reject(error);
+      return Promise.reject(error)
     }
 
     return new Promise<GenealogyFlowNode[]>((resolve, reject) => {
-      let cleanupSignal = () => {};
-      const signal = callOptions.signal;
+      let cleanupSignal = () => {}
+      const signal = callOptions.signal
 
       if (signal) {
         const onAbort = () => {
           if (pending?.requestId === requestId) {
-            pending = null;
-            latestGeneration += 1;
-            cleanupSignal();
-            reject(new ElkLayoutCancelledError('aborted'));
+            pending = null
+            latestGeneration += 1
+            cleanupSignal()
+            reject(new ElkLayoutCancelledError('aborted'))
           }
-        };
-        signal.addEventListener('abort', onAbort, { once: true });
+        }
+        signal.addEventListener('abort', onAbort, { once: true })
         cleanupSignal = () => {
-          signal.removeEventListener('abort', onAbort);
-        };
+          signal.removeEventListener('abort', onAbort)
+        }
       }
 
       pending = {
@@ -274,43 +289,43 @@ export function createElkLayoutRunner(
         resolve,
         reject,
         cleanupSignal,
-      };
+      }
 
       try {
-        const graph = buildElkGraph(nodes, edges);
-        activeWorker.postMessage({ requestId, graph });
+        const graph = buildElkGraph(nodes, edges, callOptions.index)
+        activeWorker.postMessage({ requestId, graph })
       } catch (error) {
         if (pending?.requestId === requestId) {
-          pending = null;
+          pending = null
         }
-        cleanupSignal();
-        resetWorker();
-        reject(error);
+        cleanupSignal()
+        resetWorker()
+        reject(error)
       }
-    });
-  };
+    })
+  }
 
   const cancel = (): void => {
-    latestGeneration += 1;
-    clearPending('aborted');
-  };
+    latestGeneration += 1
+    clearPending('aborted')
+  }
 
   const dispose = (): void => {
-    latestGeneration += 1;
-    clearPending('disposed');
-    resetWorker();
-  };
+    latestGeneration += 1
+    clearPending('disposed')
+    resetWorker()
+  }
 
-  return { layout, cancel, dispose };
+  return { layout, cancel, dispose }
 }
 
-let defaultRunner: ElkLayoutRunner | null = null;
+let defaultRunner: ElkLayoutRunner | null = null
 
 function getDefaultRunner(): ElkLayoutRunner {
   if (!defaultRunner) {
-    defaultRunner = createElkLayoutRunner();
+    defaultRunner = createElkLayoutRunner()
   }
-  return defaultRunner;
+  return defaultRunner
 }
 
 export function layoutWithElk(
@@ -318,5 +333,5 @@ export function layoutWithElk(
   edges: GenealogyFlowEdge[],
   options?: ElkLayoutCallOptions
 ): Promise<GenealogyFlowNode[]> {
-  return getDefaultRunner().layout(nodes, edges, options);
+  return getDefaultRunner().layout(nodes, edges, options)
 }

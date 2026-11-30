@@ -1,61 +1,59 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minimize2, User, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  ModalBody,
-  ModalFooter,
-  ModalShell,
-} from '@/components/ui/modal';
-import { NativeSelect as Select } from '@/components/ui/native-select';
-import { cn } from '../../../lib/utils';
-import type { PersonRecord, PersonRomanizedName } from '../types';
-import {
-  getGenderAvatarToneClass,
-  getGenderCardSurfaceClass,
-} from '../utils/lineageTheme';
-import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Maximize2, Minimize2, User, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { ModalBody, ModalFooter, ModalShell } from '@/components/ui/modal'
+import { NativeSelect as Select } from '@/components/ui/native-select'
+import { cn } from '../../../lib/utils'
 import {
   DateInput,
   formatGenealogyDate,
   type GenealogyDate,
-} from '../../date-input';
+} from '../../date-input'
 import {
   PlaceInput,
   formatGenealogyPlace,
   type GenealogyPlace,
-} from '../../place-input';
+} from '../../place-input'
 import {
   UNKNOWN_MOTHER_KEY,
   formatPersonLifespan,
   getChildRelationSelectOptions,
   resolveChildRelationValue,
-  resolvePersonFullName,
-  buildMotherOptionsForFather,
+  resolvePersonFullNameFromIndex,
+  buildMotherOptionsForFatherFromIndex,
   type ChildRelationCategory,
   type MotherOption,
-} from '../domain/addRelativeForm';
+} from '../domain/addRelativeForm'
 import type {
   AddRelativeContext,
   AddRelativeRelation,
   AddRelativeSubmitPayload,
-} from '../domain/addRelativeTypes';
+} from '../domain/addRelativeTypes'
+import type { LineageGraphIndex } from '../domain/lineageGraphIndex'
+import type { PersonRecord, PersonRomanizedName } from '../types'
+import {
+  getGenderAvatarToneClass,
+  getGenderCardSurfaceClass,
+} from '../utils/lineageTheme'
+import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils'
 
 export type {
   AddRelativeContext,
   AddRelativeRelation,
   AddRelativeSubmitPayload,
-} from '../domain/addRelativeTypes';
+} from '../domain/addRelativeTypes'
 
 interface AddRelativeModalProps {
-  context: AddRelativeContext | null;
-  allPersons: PersonRecord[];
-  clanSurname?: string;
-  onClose: () => void;
+  context: AddRelativeContext | null
+  index: LineageGraphIndex
+  allPersons: PersonRecord[]
+  clanSurname?: string
+  onClose: () => void
   onSubmit: (
     context: AddRelativeContext,
     payload: AddRelativeSubmitPayload
-  ) => void;
+  ) => void
 }
 
 const RELATION_TITLES: Record<AddRelativeRelation, string> = {
@@ -63,14 +61,14 @@ const RELATION_TITLES: Record<AddRelativeRelation, string> = {
   spouse: '加入配偶',
   sibling: '加入同胞',
   parent: '加入父母',
-};
+}
 
 interface BlueThemeRadioProps {
-  name: string;
-  value: string;
-  checked: boolean;
-  label: string;
-  onChange: () => void;
+  name: string
+  value: string
+  checked: boolean
+  label: string
+  onChange: () => void
 }
 
 const BlueThemeRadio: React.FC<BlueThemeRadioProps> = ({
@@ -82,112 +80,114 @@ const BlueThemeRadio: React.FC<BlueThemeRadioProps> = ({
 }) => (
   <label
     className={cn(
-      'inline-flex items-center gap-2 cursor-pointer select-none py-1 pr-2 text-[14px] transition-colors',
+      'inline-flex cursor-pointer items-center gap-2 py-1 pr-2 text-[14px] transition-colors select-none',
       checked
-        ? 'text-foreground font-medium'
+        ? 'font-medium text-foreground'
         : 'text-muted-foreground hover:text-foreground'
     )}
   >
     <input
-      type="radio"
+      type='radio'
       name={name}
       value={value}
       checked={checked}
       onChange={onChange}
-      className="sr-only"
+      className='sr-only'
     />
     <span
-      aria-hidden="true"
+      aria-hidden='true'
       className={cn(
-        'w-[18px] h-[18px] rounded-full border-2 flex items-center justify-center transition-colors shrink-0 bg-card',
+        'flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2 bg-card transition-colors',
         checked ? 'border-primary' : 'border-[var(--border-strong)]'
       )}
     >
-      {checked && <span className="w-[9px] h-[9px] rounded-full bg-primary" />}
+      {checked && <span className='h-[9px] w-[9px] rounded-full bg-primary' />}
     </span>
     <span>{label}</span>
   </label>
-);
+)
 
 export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
   context,
+  index,
   allPersons,
   clanSurname = '',
   onClose,
   onSubmit,
 }) => {
-  const titleId = useId();
-  const fatherFieldId = useId();
-  const motherFieldId = useId();
-  const fatherRelationFieldId = useId();
-  const motherRelationFieldId = useId();
-  const surnameInputId = useId();
-  const givenNameInputId = useId();
-  const surnamePinyinInputId = useId();
-  const givenNamePinyinInputId = useId();
-  const birthDateId = useId();
-  const birthPlaceId = useId();
-  const deathDateId = useId();
-  const deathPlaceId = useId();
-  const marriageDateId = useId();
-  const marriagePlaceId = useId();
+  const titleId = useId()
+  const fatherFieldId = useId()
+  const motherFieldId = useId()
+  const fatherRelationFieldId = useId()
+  const motherRelationFieldId = useId()
+  const surnameInputId = useId()
+  const givenNameInputId = useId()
+  const surnamePinyinInputId = useId()
+  const givenNamePinyinInputId = useId()
+  const birthDateId = useId()
+  const birthPlaceId = useId()
+  const deathDateId = useId()
+  const deathPlaceId = useId()
+  const marriageDateId = useId()
+  const marriagePlaceId = useId()
 
-  const surnameRef = useRef<HTMLInputElement | null>(null);
-  const givenNameRef = useRef<HTMLInputElement | null>(null);
-  const isSurnameComposingRef = useRef(false);
-  const isGivenNameComposingRef = useRef(false);
+  const surnameRef = useRef<HTMLInputElement | null>(null)
+  const givenNameRef = useRef<HTMLInputElement | null>(null)
+  const isSurnameComposingRef = useRef(false)
+  const isGivenNameComposingRef = useRef(false)
 
-  const [surname, setSurname] = useState('');
-  const [givenName, setGivenName] = useState('');
-  const [surnamePinyin, setSurnamePinyin] = useState('');
-  const [givenNamePinyin, setGivenNamePinyin] = useState('');
-  const [gender, setGender] = useState<'male' | 'female' | 'unknown'>('male');
-  const [status, setStatus] = useState<'living' | 'deceased'>('living');
+  const [surname, setSurname] = useState('')
+  const [givenName, setGivenName] = useState('')
+  const [surnamePinyin, setSurnamePinyin] = useState('')
+  const [givenNamePinyin, setGivenNamePinyin] = useState('')
+  const [gender, setGender] = useState<'male' | 'female' | 'unknown'>('male')
+  const [status, setStatus] = useState<'living' | 'deceased'>('living')
   const [fatherRelationCategory, setFatherRelationCategory] =
-    useState<ChildRelationCategory>('biological');
+    useState<ChildRelationCategory>('biological')
   const [motherRelationCategory, setMotherRelationCategory] =
-    useState<ChildRelationCategory>('biological');
-  const [selectedMotherKey, setSelectedMotherKey] = useState('');
-  const [birthDate, setBirthDate] = useState<GenealogyDate | null>(null);
-  const [birthPlace, setBirthPlace] = useState<GenealogyPlace | null>(null);
-  const [deathDate, setDeathDate] = useState<GenealogyDate | null>(null);
-  const [deathPlace, setDeathPlace] = useState<GenealogyPlace | null>(null);
-  const [marriageDate, setMarriageDate] = useState<GenealogyDate | null>(null);
+    useState<ChildRelationCategory>('biological')
+  const [selectedMotherKey, setSelectedMotherKey] = useState('')
+  const [birthDate, setBirthDate] = useState<GenealogyDate | null>(null)
+  const [birthPlace, setBirthPlace] = useState<GenealogyPlace | null>(null)
+  const [deathDate, setDeathDate] = useState<GenealogyDate | null>(null)
+  const [deathPlace, setDeathPlace] = useState<GenealogyPlace | null>(null)
+  const [marriageDate, setMarriageDate] = useState<GenealogyDate | null>(null)
   const [marriagePlace, setMarriagePlace] = useState<GenealogyPlace | null>(
     null
-  );
-  const [nameError, setNameError] = useState<string | null>(null);
-  const [isMaximized, setIsMaximized] = useState(false);
+  )
+  const [nameError, setNameError] = useState<string | null>(null)
+  const [isMaximized, setIsMaximized] = useState(false)
+
+  const personById = useMemo(
+    () => new Map(allPersons.map((person) => [person.id, person])),
+    [allPersons]
+  )
 
   const motherOptions = useMemo<MotherOption[]>(() => {
-    if (!context || context.relation !== 'child') return [];
-    return buildMotherOptionsForFather(
-      context.targetPerson,
-      allPersons,
+    if (!context || context.relation !== 'child') return []
+    return buildMotherOptionsForFatherFromIndex(
+      context.targetPerson.id,
+      index,
+      personById,
       clanSurname
-    );
-  }, [context, allPersons, clanSurname]);
+    )
+  }, [context, index, personById, clanSurname])
 
   const isMotherLocked =
-    context?.relation === 'child' && context.initiatedFrom === 'mother';
-
-  const allPersonsRef = useRef(allPersons);
-  useEffect(() => {
-    allPersonsRef.current = allPersons;
-  }, [allPersons]);
+    context?.relation === 'child' && context.initiatedFrom === 'mother'
 
   useEffect(() => {
-    if (!context) return;
+    if (!context) return
 
     const { relation, targetPerson, defaultGender, motherInfo, initiatedFrom } =
-      context;
+      context
     const resolvedGender: 'male' | 'female' | 'unknown' =
       defaultGender ||
       (relation === 'spouse'
         ? targetPerson.gender === 'male'
           ? 'female'
           : 'male'
-        : 'male');
+        : 'male')
 
     const inheritedSurname =
       relation === 'spouse'
@@ -195,42 +195,45 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
         : relation === 'parent'
           ? resolvedGender === 'female'
             ? ''
-            : targetPerson.spouseOfId
+            : (index.spousesByPerson.get(targetPerson.id)?.length ?? 0) > 0
               ? targetPerson.surname?.trim() || ''
               : targetPerson.surname?.trim() || clanSurname.trim() || ''
-          : targetPerson.surname?.trim() || clanSurname.trim() || '';
+          : targetPerson.surname?.trim() || clanSurname.trim() || ''
 
     const resolvedStatus: 'living' | 'deceased' =
       relation === 'parent'
         ? 'deceased'
         : relation === 'spouse'
           ? targetPerson.status || 'living'
-          : 'living';
+          : 'living'
 
-    isSurnameComposingRef.current = false;
-    isGivenNameComposingRef.current = false;
-    setSurname(inheritedSurname);
-    setSurnamePinyin(toSurnamePinyin(inheritedSurname));
-    setGivenName('');
-    setGivenNamePinyin('');
-    setGender(resolvedGender);
-    setStatus(resolvedStatus);
-    setFatherRelationCategory('biological');
-    setMotherRelationCategory('biological');
+    isSurnameComposingRef.current = false
+    isGivenNameComposingRef.current = false
+    setSurname(inheritedSurname)
+    setSurnamePinyin(toSurnamePinyin(inheritedSurname))
+    setGivenName('')
+    setGivenNamePinyin('')
+    setGender(resolvedGender)
+    setStatus(resolvedStatus)
+    setFatherRelationCategory('biological')
+    setMotherRelationCategory('biological')
 
     if (relation === 'child') {
-      const options = buildMotherOptionsForFather(
-        targetPerson,
-        allPersonsRef.current,
+      const options = buildMotherOptionsForFatherFromIndex(
+        targetPerson.id,
+        index,
+        personById,
         clanSurname
-      );
+      )
       if (initiatedFrom === 'mother' && motherInfo) {
         const matched = options.find(
           (opt) =>
             (motherInfo.motherId && opt.id === motherInfo.motherId) ||
             (motherInfo.motherName && opt.name === motherInfo.motherName.trim())
-        );
-        setSelectedMotherKey(matched?.key || options[0]?.key || UNKNOWN_MOTHER_KEY);
+        )
+        setSelectedMotherKey(
+          matched?.key || options[0]?.key || UNKNOWN_MOTHER_KEY
+        )
       } else {
         const matched = motherInfo
           ? options.find(
@@ -239,64 +242,66 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                 (motherInfo.motherName &&
                   opt.name === motherInfo.motherName.trim())
             )
-          : undefined;
-        setSelectedMotherKey(
-          (matched || options[0])?.key || UNKNOWN_MOTHER_KEY
-        );
+          : undefined
+        setSelectedMotherKey((matched || options[0])?.key || UNKNOWN_MOTHER_KEY)
       }
     } else {
-      setSelectedMotherKey('');
+      setSelectedMotherKey('')
     }
 
-    setBirthDate(null);
-    setBirthPlace(null);
-    setDeathDate(null);
-    setDeathPlace(null);
-    setMarriageDate(null);
-    setMarriagePlace(null);
-    setNameError(null);
-    setIsMaximized(false);
+    setBirthDate(null)
+    setBirthPlace(null)
+    setDeathDate(null)
+    setDeathPlace(null)
+    setMarriageDate(null)
+    setMarriagePlace(null)
+    setNameError(null)
+    setIsMaximized(false)
 
     const timer = window.setTimeout(() => {
       if (inheritedSurname) {
-        givenNameRef.current?.focus();
+        givenNameRef.current?.focus()
       } else {
-        surnameRef.current?.focus();
+        surnameRef.current?.focus()
       }
-    }, 20);
+    }, 20)
 
-    return () => window.clearTimeout(timer);
-    // Reset only when modal context opens/switches, not on unrelated allPersons updates
-  }, [context, clanSurname]);
+    return () => window.clearTimeout(timer)
+    // Reset when modal context opens/switches or the graph changes
+  }, [context, clanSurname, index, personById])
 
   const fatherDisplayName = useMemo(() => {
-    if (!context) return '';
-    return resolvePersonFullName(context.targetPerson, clanSurname);
-  }, [context, clanSurname]);
+    if (!context) return ''
+    return resolvePersonFullNameFromIndex(
+      context.targetPerson,
+      index,
+      clanSurname
+    )
+  }, [context, index, clanSurname])
 
   const selectedMotherOption = useMemo(() => {
-    if (!context || context.relation !== 'child') return undefined;
+    if (!context || context.relation !== 'child') return undefined
     return (
       motherOptions.find((m) => m.key === selectedMotherKey) || motherOptions[0]
-    );
-  }, [context, motherOptions, selectedMotherKey]);
+    )
+  }, [context, motherOptions, selectedMotherKey])
 
   const activeMotherDisplayName = useMemo(() => {
-    if (!context || context.relation !== 'child') return '';
+    if (!context || context.relation !== 'child') return ''
     if (isMotherLocked) {
       return (
         context.motherInfo?.motherName?.trim() ||
         selectedMotherOption?.name ||
         '不详'
-      );
+      )
     }
-    return selectedMotherOption?.name || '不详';
-  }, [context, isMotherLocked, selectedMotherOption]);
+    return selectedMotherOption?.name || '不详'
+  }, [context, isMotherLocked, selectedMotherOption])
 
-  if (!context) return null;
+  if (!context) return null
 
-  const isChildMode = context.relation === 'child';
-  const isSpouseMode = context.relation === 'spouse';
+  const isChildMode = context.relation === 'child'
+  const isSpouseMode = context.relation === 'spouse'
   const titleText =
     context.relation === 'sibling'
       ? gender === 'female'
@@ -304,20 +309,20 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
         : gender === 'male'
           ? '加入兄弟'
           : RELATION_TITLES.sibling
-      : RELATION_TITLES[context.relation];
-  const isDeceased = status === 'deceased';
-  const childRelationOptions = getChildRelationSelectOptions(gender);
+      : RELATION_TITLES[context.relation]
+  const isDeceased = status === 'deceased'
+  const childRelationOptions = getChildRelationSelectOptions(gender)
 
   const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+    e.preventDefault()
 
-    const cleanSurname = surname.trim();
-    const cleanGiven = givenName.trim();
+    const cleanSurname = surname.trim()
+    const cleanGiven = givenName.trim()
 
     if (!cleanSurname && !cleanGiven) {
-      setNameError('请填写姓氏或名字');
-      givenNameRef.current?.focus();
-      return;
+      setNameError('请填写姓氏或名字')
+      givenNameRef.current?.focus()
+      return
     }
 
     const normalizedGiven =
@@ -325,24 +330,24 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
       cleanGiven.startsWith(cleanSurname) &&
       cleanGiven.length > cleanSurname.length
         ? cleanGiven.slice(cleanSurname.length).trim()
-        : cleanGiven || cleanSurname;
+        : cleanGiven || cleanSurname
 
-    let childRelationPayload: Partial<AddRelativeSubmitPayload> = {};
+    let childRelationPayload: Partial<AddRelativeSubmitPayload> = {}
     if (isChildMode) {
       const resolvedFatherRelationType = resolveChildRelationValue(
         fatherRelationCategory,
         gender
-      );
+      )
       const resolvedMotherRelationType = resolveChildRelationValue(
         motherRelationCategory,
         gender
-      );
+      )
       const primaryRelationType =
         fatherRelationCategory !== 'biological'
           ? resolvedFatherRelationType
           : motherRelationCategory !== 'biological'
             ? resolvedMotherRelationType
-            : resolvedFatherRelationType;
+            : resolvedFatherRelationType
 
       if (isMotherLocked) {
         childRelationPayload = {
@@ -355,14 +360,14 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
             activeMotherDisplayName ||
             '不详',
           shouldAutoCreateMother: false,
-        };
+        }
       } else {
         const chosenMother = selectedMotherOption || {
           key: UNKNOWN_MOTHER_KEY,
           id: undefined,
           name: '不详',
           isAutoCreateUnknown: true,
-        };
+        }
         childRelationPayload = {
           relationType: primaryRelationType,
           fatherRelationType: resolvedFatherRelationType,
@@ -370,19 +375,19 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
           motherId: chosenMother.id,
           motherName: chosenMother.name,
           shouldAutoCreateMother: Boolean(chosenMother.isAutoCreateUnknown),
-        };
+        }
       }
     }
 
-    const cleanSurnamePinyin = surnamePinyin.trim();
-    const cleanGivenPinyin = givenNamePinyin.trim();
+    const cleanSurnamePinyin = surnamePinyin.trim()
+    const cleanGivenPinyin = givenNamePinyin.trim()
     const romanizedName: PersonRomanizedName | undefined =
       cleanSurnamePinyin || cleanGivenPinyin
         ? {
             ...(cleanSurnamePinyin ? { surname: cleanSurnamePinyin } : {}),
             ...(cleanGivenPinyin ? { name: cleanGivenPinyin } : {}),
           }
-        : undefined;
+        : undefined
 
     onSubmit(context, {
       surname: cleanSurname || undefined,
@@ -415,140 +420,138 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
         formatGenealogyPlace(marriagePlace).trim()
           ? marriagePlace
           : null,
-    });
-  };
+    })
+  }
 
-  const labelClass = 'block text-[13px] font-medium text-foreground mb-1.5';
+  const labelClass = 'block text-[13px] font-medium text-foreground mb-1.5'
 
   return (
     <ModalShell
       open={Boolean(context)}
       onClose={onClose}
-      zIndexClass="z-[95]"
+      zIndexClass='z-[95]'
       closeOnBackdrop={false}
       closeOnEsc={context.relation !== 'child'}
       ariaLabelledBy={titleId}
       className={cn(
         'transition-[border-radius,max-width,height] duration-150',
-        isMaximized
-          ? 'h-[95vh] max-w-none max-h-[95vh]'
-          : 'max-w-[900px]'
+        isMaximized ? 'h-[95vh] max-h-[95vh] max-w-none' : 'max-w-[900px]'
       )}
     >
       {/* Header */}
-      <div className="shrink-0 bg-card border-b border-border px-6 py-4 flex items-center justify-between gap-3">
-        <div className="min-w-0">
+      <div className='flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-6 py-4'>
+        <div className='min-w-0'>
           <h2
             id={titleId}
-            className="text-[18px] leading-6 font-semibold tracking-[-0.01em] text-foreground truncate"
+            className='truncate text-[18px] leading-6 font-semibold tracking-[-0.01em] text-foreground'
           >
             {titleText}
           </h2>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className='flex shrink-0 items-center gap-1'>
           <button
-            type="button"
+            type='button'
             aria-label={isMaximized ? '还原窗口' : '最大化窗口'}
             title={isMaximized ? '还原窗口' : '最大化窗口'}
             onClick={() => setIsMaximized((prev) => !prev)}
-            className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className='flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-[var(--surface-hover)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
           >
             {isMaximized ? (
-              <Minimize2 size={16} aria-hidden="true" />
+              <Minimize2 size={16} aria-hidden='true' />
             ) : (
-              <Maximize2 size={16} aria-hidden="true" />
+              <Maximize2 size={16} aria-hidden='true' />
             )}
           </button>
 
           <button
-            type="button"
-            aria-label="关闭"
-            title="关闭"
+            type='button'
+            aria-label='关闭'
+            title='关闭'
             onClick={onClose}
-            className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className='flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-[var(--surface-hover)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
           >
-            <X size={16} aria-hidden="true" />
+            <X size={16} aria-hidden='true' />
           </button>
         </div>
       </div>
 
       {/* Form Body */}
       <form
-        id="add-relative-modal-form"
+        id='add-relative-modal-form'
         onSubmit={handleSubmit}
-        className="flex-1 flex flex-col min-h-0 overflow-hidden"
+        className='flex min-h-0 flex-1 flex-col overflow-hidden'
         noValidate
       >
-        <ModalBody className="space-y-5">
+        <ModalBody className='space-y-5'>
           {/* Row 1: 姓名区块（汉字 + 拼音，均 50% / 50% 两栏） */}
-          <div id="nameform-block" className="space-y-4">
-            <div data-testid="nameform:zh">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="min-w-0">
+          <div id='nameform-block' className='space-y-4'>
+            <div data-testid='nameform:zh'>
+              <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
+                <div className='min-w-0'>
                   <label htmlFor={surnameInputId} className={labelClass}>
                     姓氏
                   </label>
                   <Input
                     ref={surnameRef}
                     id={surnameInputId}
-                    name="nameTemplate.zh.lastName"
-                    data-testid="zh-last-name"
-                    data-lang="zh"
-                    autoComplete="off"
+                    name='nameTemplate.zh.lastName'
+                    data-testid='zh-last-name'
+                    data-lang='zh'
+                    autoComplete='off'
                     maxLength={256}
                     value={surname}
                     onCompositionStart={() => {
-                      isSurnameComposingRef.current = true;
+                      isSurnameComposingRef.current = true
                     }}
                     onCompositionEnd={(e) => {
-                      isSurnameComposingRef.current = false;
-                      const nextValue = e.currentTarget.value;
-                      setSurname(nextValue);
-                      setSurnamePinyin(toSurnamePinyin(nextValue));
+                      isSurnameComposingRef.current = false
+                      const nextValue = e.currentTarget.value
+                      setSurname(nextValue)
+                      setSurnamePinyin(toSurnamePinyin(nextValue))
                     }}
                     onChange={(e) => {
-                      const nextValue = e.target.value;
-                      setSurname(nextValue);
+                      const nextValue = e.target.value
+                      setSurname(nextValue)
                       if (!isSurnameComposingRef.current) {
-                        setSurnamePinyin(toSurnamePinyin(nextValue));
+                        setSurnamePinyin(toSurnamePinyin(nextValue))
                       }
-                      if (nameError) setNameError(null);
+                      if (nameError) setNameError(null)
                     }}
-                    placeholder="如：陈"
+                    placeholder='如：陈'
                   />
                 </div>
-                <div className="min-w-0">
+                <div className='min-w-0'>
                   <label htmlFor={givenNameInputId} className={labelClass}>
-                    名字 <span className="text-destructive ml-0.5">*</span>
+                    名字 <span className='ml-0.5 text-destructive'>*</span>
                   </label>
                   <Input
                     ref={givenNameRef}
                     id={givenNameInputId}
-                    name="nameTemplate.zh.firstName"
-                    data-testid="zh-first-name"
-                    data-lang="zh"
-                    autoComplete="off"
+                    name='nameTemplate.zh.firstName'
+                    data-testid='zh-first-name'
+                    data-lang='zh'
+                    autoComplete='off'
                     maxLength={256}
                     value={givenName}
                     onCompositionStart={() => {
-                      isGivenNameComposingRef.current = true;
+                      isGivenNameComposingRef.current = true
                     }}
                     onCompositionEnd={(e) => {
-                      isGivenNameComposingRef.current = false;
-                      const nextValue = e.currentTarget.value;
-                      setGivenName(nextValue);
-                      setGivenNamePinyin(toGivenNamePinyin(nextValue));
+                      isGivenNameComposingRef.current = false
+                      const nextValue = e.currentTarget.value
+                      setGivenName(nextValue)
+                      setGivenNamePinyin(toGivenNamePinyin(nextValue))
                     }}
                     onChange={(e) => {
-                      const nextValue = e.target.value;
-                      setGivenName(nextValue);
+                      const nextValue = e.target.value
+                      setGivenName(nextValue)
                       if (!isGivenNameComposingRef.current) {
-                        setGivenNamePinyin(toGivenNamePinyin(nextValue));
+                        setGivenNamePinyin(toGivenNamePinyin(nextValue))
                       }
-                      if (nameError) setNameError(null);
+                      if (nameError) setNameError(null)
                     }}
-                    placeholder="请输入名字"
+                    placeholder='请输入名字'
                     className={cn(
                       nameError
                         ? 'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20'
@@ -559,31 +562,31 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
               </div>
 
               {nameError && (
-                <p className="mt-1.5 text-[12px] text-destructive font-medium">
+                <p className='mt-1.5 text-[12px] font-medium text-destructive'>
                   {nameError}
                 </p>
               )}
             </div>
 
-            <div data-testid="nameform:zh-Latn">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="min-w-0">
+            <div data-testid='nameform:zh-Latn'>
+              <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
+                <div className='min-w-0'>
                   <label htmlFor={surnamePinyinInputId} className={labelClass}>
                     姓氏拼音
                   </label>
                   <Input
                     id={surnamePinyinInputId}
-                    name="nameTemplate.zh-Latn.lastName"
-                    data-testid="zh-latn-last-name"
-                    data-lang="zh-Latn"
-                    autoComplete="off"
+                    name='nameTemplate.zh-Latn.lastName'
+                    data-testid='zh-latn-last-name'
+                    data-lang='zh-Latn'
+                    autoComplete='off'
                     maxLength={256}
                     value={surnamePinyin}
                     onChange={(e) => setSurnamePinyin(e.target.value)}
-                    placeholder="如：Chen"
+                    placeholder='如：Chen'
                   />
                 </div>
-                <div className="min-w-0">
+                <div className='min-w-0'>
                   <label
                     htmlFor={givenNamePinyinInputId}
                     className={labelClass}
@@ -592,14 +595,14 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                   </label>
                   <Input
                     id={givenNamePinyinInputId}
-                    name="nameTemplate.zh-Latn.firstName"
-                    data-testid="zh-latn-first-name"
-                    data-lang="zh-Latn"
-                    autoComplete="off"
+                    name='nameTemplate.zh-Latn.firstName'
+                    data-testid='zh-latn-first-name'
+                    data-lang='zh-Latn'
+                    autoComplete='off'
                     maxLength={256}
                     value={givenNamePinyin}
                     onChange={(e) => setGivenNamePinyin(e.target.value)}
-                    placeholder="如：Wenzhao"
+                    placeholder='如：Wenzhao'
                   />
                 </div>
               </div>
@@ -610,61 +613,61 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
           <div>
             <div className={labelClass}>性别</div>
             <div
-              role="radiogroup"
-              aria-label="性别"
-              className="flex flex-wrap items-center gap-6 pt-0.5"
+              role='radiogroup'
+              aria-label='性别'
+              className='flex flex-wrap items-center gap-6 pt-0.5'
             >
               <BlueThemeRadio
-                name="add-relative-gender"
-                value="male"
+                name='add-relative-gender'
+                value='male'
                 checked={gender === 'male'}
-                label="男"
+                label='男'
                 onChange={() => setGender('male')}
               />
               <BlueThemeRadio
-                name="add-relative-gender"
-                value="female"
+                name='add-relative-gender'
+                value='female'
                 checked={gender === 'female'}
-                label="女"
+                label='女'
                 onChange={() => setGender('female')}
               />
               <BlueThemeRadio
-                name="add-relative-gender"
-                value="unknown"
+                name='add-relative-gender'
+                value='unknown'
                 checked={gender === 'unknown'}
-                label="未知"
+                label='未知'
                 onChange={() => setGender('unknown')}
               />
             </div>
           </div>
 
           {/* Row 3: 出生日期 + 出生地点 (50% / 50%) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="min-w-0">
+          <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
+            <div className='min-w-0'>
               <label htmlFor={birthDateId} className={labelClass}>
                 出生日期
               </label>
               <DateInput
                 id={birthDateId}
-                label="出生日期"
+                label='出生日期'
                 value={birthDate}
                 onChange={setBirthDate}
                 enableTime
                 enableOriginal
-                placeholder="如 1965-08-12，或点右侧选择"
+                placeholder='如 1965-08-12，或点右侧选择'
               />
             </div>
-            <div className="min-w-0">
+            <div className='min-w-0'>
               <label htmlFor={birthPlaceId} className={labelClass}>
                 出生地点
               </label>
               <PlaceInput
                 id={birthPlaceId}
-                label="出生地点"
+                label='出生地点'
                 value={birthPlace}
                 onChange={setBirthPlace}
                 clanPersons={allPersons}
-                placeholder="输入省市区县或原始地名，或点右侧选择"
+                placeholder='输入省市区县或原始地名，或点右侧选择'
               />
             </div>
           </div>
@@ -673,22 +676,22 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
           <div>
             <div className={labelClass}>状态</div>
             <div
-              role="radiogroup"
-              aria-label="状态"
-              className="flex flex-wrap items-center gap-7 pt-0.5"
+              role='radiogroup'
+              aria-label='状态'
+              className='flex flex-wrap items-center gap-7 pt-0.5'
             >
               <BlueThemeRadio
-                name="add-relative-status"
-                value="living"
+                name='add-relative-status'
+                value='living'
                 checked={status === 'living'}
-                label="存"
+                label='存'
                 onChange={() => setStatus('living')}
               />
               <BlueThemeRadio
-                name="add-relative-status"
-                value="deceased"
+                name='add-relative-status'
+                value='deceased'
                 checked={status === 'deceased'}
-                label="殁"
+                label='殁'
                 onChange={() => setStatus('deceased')}
               />
             </div>
@@ -696,33 +699,33 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
 
           {/* Row 5: 死亡信息（仅状态为「殁」时显示） */}
           {isDeceased && (
-            <div className="pt-1 border-t border-border">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3">
-                <div className="min-w-0">
+            <div className='border-t border-border pt-1'>
+              <div className='grid grid-cols-1 gap-4 pt-3 sm:grid-cols-2'>
+                <div className='min-w-0'>
                   <label htmlFor={deathDateId} className={labelClass}>
                     死亡日期
                   </label>
                   <DateInput
                     id={deathDateId}
-                    label="死亡日期"
+                    label='死亡日期'
                     value={deathDate}
                     onChange={setDeathDate}
                     enableTime
                     enableOriginal
-                    placeholder="如 2018-04-03，或点右侧选择"
+                    placeholder='如 2018-04-03，或点右侧选择'
                   />
                 </div>
-                <div className="min-w-0">
+                <div className='min-w-0'>
                   <label htmlFor={deathPlaceId} className={labelClass}>
                     死亡地点
                   </label>
                   <PlaceInput
                     id={deathPlaceId}
-                    label="死亡地点"
+                    label='死亡地点'
                     value={deathPlace}
                     onChange={setDeathPlace}
                     clanPersons={allPersons}
-                    placeholder="输入省市区县或原始地名，或点右侧选择"
+                    placeholder='输入省市区县或原始地名，或点右侧选择'
                   />
                 </div>
               </div>
@@ -730,36 +733,36 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
           )}
 
           {isSpouseMode && (
-            <div className="pt-4 border-t border-border">
-              <div className="text-[13px] font-medium text-foreground mb-3">
+            <div className='border-t border-border pt-4'>
+              <div className='mb-3 text-[13px] font-medium text-foreground'>
                 结婚事件
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="min-w-0">
+              <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
+                <div className='min-w-0'>
                   <label htmlFor={marriageDateId} className={labelClass}>
                     结婚时间
                   </label>
                   <DateInput
                     id={marriageDateId}
-                    label="结婚时间"
+                    label='结婚时间'
                     value={marriageDate}
                     onChange={setMarriageDate}
                     enableTime
                     enableOriginal
-                    placeholder="如 1988-05-01，或点右侧选择"
+                    placeholder='如 1988-05-01，或点右侧选择'
                   />
                 </div>
-                <div className="min-w-0">
+                <div className='min-w-0'>
                   <label htmlFor={marriagePlaceId} className={labelClass}>
                     结婚地点
                   </label>
                   <PlaceInput
                     id={marriagePlaceId}
-                    label="结婚地点"
+                    label='结婚地点'
                     value={marriagePlace}
                     onChange={setMarriagePlace}
                     clanPersons={allPersons}
-                    placeholder="输入省市区县或原始地名，或点右侧选择"
+                    placeholder='输入省市区县或原始地名，或点右侧选择'
                   />
                 </div>
               </div>
@@ -767,10 +770,10 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
           )}
 
           {isChildMode && (
-            <div className="pt-4 border-t border-border">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
+            <div className='border-t border-border pt-4'>
+              <div className='grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2'>
                 {/* 左栏：父亲卡片 + 与父亲的关系 */}
-                <div className="min-w-0 flex flex-col gap-3">
+                <div className='flex min-w-0 flex-col gap-3'>
                   <div>
                     <span id={fatherFieldId} className={labelClass}>
                       父亲
@@ -779,40 +782,40 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                     <div
                       aria-labelledby={fatherFieldId}
                       className={cn(
-                        'flex items-center gap-3 rounded-lg border px-3.5 py-2.5 min-h-[70px]',
+                        'flex min-h-[70px] items-center gap-3 rounded-lg border px-3.5 py-2.5',
                         getGenderCardSurfaceClass('male')
                       )}
                     >
                       <div
-                        aria-hidden="true"
+                        aria-hidden='true'
                         className={cn(
-                          'w-10 h-10 rounded-full overflow-hidden border flex items-center justify-center shrink-0 text-[13px] font-semibold',
+                          'flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border text-[13px] font-semibold',
                           getGenderAvatarToneClass('male')
                         )}
                       >
                         {context.targetPerson.avatarUrl ? (
                           <img
                             src={context.targetPerson.avatarUrl}
-                            alt=""
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover"
+                            alt=''
+                            referrerPolicy='no-referrer'
+                            className='h-full w-full object-cover'
                           />
                         ) : (
                           <span>{fatherDisplayName.slice(0, 1)}</span>
                         )}
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[14px] font-semibold text-foreground truncate">
+                      <div className='min-w-0 flex-1'>
+                        <div className='truncate text-[14px] font-semibold text-foreground'>
                           {fatherDisplayName}
                         </div>
-                        <div className="text-[12px] text-muted-foreground truncate font-mono tabular-nums mt-0.5">
+                        <div className='mt-0.5 truncate font-mono text-[12px] text-muted-foreground tabular-nums'>
                           {formatPersonLifespan(context.targetPerson)}
                         </div>
                       </div>
                     </div>
                   </div>
 
-                  <div className="mt-auto">
+                  <div className='mt-auto'>
                     <label
                       htmlFor={fatherRelationFieldId}
                       className={labelClass}
@@ -832,7 +835,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                         <option
                           key={opt.value}
                           value={opt.value}
-                          className="bg-card text-foreground"
+                          className='bg-card text-foreground'
                         >
                           {opt.label}
                         </option>
@@ -843,25 +846,24 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
 
                 {/* 右栏：母亲卡片 + 与母亲的关系 */}
                 {(() => {
-                  const isUnknownSelected =
-                    activeMotherDisplayName === '不详';
+                  const isUnknownSelected = activeMotherDisplayName === '不详'
                   const lockedMotherRecord =
                     isMotherLocked && context.motherInfo?.motherId
                       ? allPersons.find(
                           (p) => p.id === context.motherInfo?.motherId
                         )
-                      : undefined;
+                      : undefined
                   const motherAvatarUrl = isMotherLocked
                     ? lockedMotherRecord?.avatarUrl
-                    : selectedMotherOption?.avatarUrl;
+                    : selectedMotherOption?.avatarUrl
                   const motherLifespan = isMotherLocked
                     ? lockedMotherRecord
                       ? formatPersonLifespan(lockedMotherRecord)
                       : ''
-                    : selectedMotherOption?.lifespan || '';
+                    : selectedMotherOption?.lifespan || ''
 
                   return (
-                    <div className="min-w-0 flex flex-col gap-3">
+                    <div className='flex min-w-0 flex-col gap-3'>
                       <div>
                         {isMotherLocked ? (
                           <span id={motherFieldId} className={labelClass}>
@@ -878,16 +880,16 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                             isMotherLocked ? motherFieldId : undefined
                           }
                           className={cn(
-                            'flex items-center gap-3 rounded-lg border px-3.5 py-2.5 min-h-[70px]',
+                            'flex min-h-[70px] items-center gap-3 rounded-lg border px-3.5 py-2.5',
                             getGenderCardSurfaceClass(
                               isUnknownSelected ? 'unknown' : 'female'
                             )
                           )}
                         >
                           <div
-                            aria-hidden="true"
+                            aria-hidden='true'
                             className={cn(
-                              'w-10 h-10 rounded-full overflow-hidden border flex items-center justify-center shrink-0 text-[13px] font-semibold',
+                              'flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border text-[13px] font-semibold',
                               isUnknownSelected
                                 ? 'border-border bg-card text-muted-foreground'
                                 : getGenderAvatarToneClass('female')
@@ -896,27 +898,25 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                             {motherAvatarUrl ? (
                               <img
                                 src={motherAvatarUrl}
-                                alt=""
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover"
+                                alt=''
+                                referrerPolicy='no-referrer'
+                                className='h-full w-full object-cover'
                               />
                             ) : isUnknownSelected ? (
                               <User size={16} strokeWidth={2} />
                             ) : (
-                              <span>
-                                {activeMotherDisplayName.slice(0, 1)}
-                              </span>
+                              <span>{activeMotherDisplayName.slice(0, 1)}</span>
                             )}
                           </div>
 
-                          <div className="min-w-0 flex-1">
+                          <div className='min-w-0 flex-1'>
                             {isMotherLocked ? (
                               <>
-                                <div className="text-[14px] font-semibold text-foreground truncate">
+                                <div className='truncate text-[14px] font-semibold text-foreground'>
                                   {activeMotherDisplayName}
                                 </div>
                                 {motherLifespan && (
-                                  <div className="text-[12px] text-muted-foreground truncate font-mono tabular-nums mt-0.5">
+                                  <div className='mt-0.5 truncate font-mono text-[12px] text-muted-foreground tabular-nums'>
                                     {motherLifespan}
                                   </div>
                                 )}
@@ -925,7 +925,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                               <>
                                 <Select
                                   id={motherFieldId}
-                                  selectSize="sm"
+                                  selectSize='sm'
                                   value={
                                     selectedMotherOption?.key ||
                                     UNKNOWN_MOTHER_KEY
@@ -934,7 +934,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                                     setSelectedMotherKey(e.target.value)
                                   }
                                   className={cn(
-                                    '-mx-1.5 px-1.5 pr-7 border-transparent bg-transparent shadow-none text-[14px] font-semibold text-foreground',
+                                    '-mx-1.5 border-transparent bg-transparent px-1.5 pr-7 text-[14px] font-semibold text-foreground shadow-none',
                                     isUnknownSelected
                                       ? 'hover:bg-[var(--surface-hover)/0.65]'
                                       : 'hover:bg-lineage-female/[0.09] dark:hover:bg-lineage-female/[0.15]'
@@ -944,14 +944,14 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                                     <option
                                       key={opt.key}
                                       value={opt.key}
-                                      className="bg-card text-foreground"
+                                      className='bg-card text-foreground'
                                     >
                                       {opt.name}
                                     </option>
                                   ))}
                                 </Select>
                                 {motherLifespan && (
-                                  <div className="text-[12px] text-muted-foreground truncate font-mono tabular-nums mt-1">
+                                  <div className='mt-1 truncate font-mono text-[12px] text-muted-foreground tabular-nums'>
                                     {motherLifespan}
                                   </div>
                                 )}
@@ -961,7 +961,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                         </div>
                       </div>
 
-                      <div className="mt-auto">
+                      <div className='mt-auto'>
                         <label
                           htmlFor={motherRelationFieldId}
                           className={labelClass}
@@ -981,7 +981,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                             <option
                               key={opt.value}
                               value={opt.value}
-                              className="bg-card text-foreground"
+                              className='bg-card text-foreground'
                             >
                               {opt.label}
                             </option>
@@ -989,7 +989,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                         </Select>
                       </div>
                     </div>
-                  );
+                  )
                 })()}
               </div>
             </div>
@@ -997,12 +997,12 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
         </ModalBody>
 
         <ModalFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type='button' variant='outline' onClick={onClose}>
             取消
           </Button>
-          <Button type="submit">保存并加入</Button>
+          <Button type='submit'>保存并加入</Button>
         </ModalFooter>
       </form>
     </ModalShell>
-  );
-};
+  )
+}

@@ -1,20 +1,26 @@
-import type { TreeItem } from '../../components/common/Tree/types';
-import { createEntityId } from '../../lib/id';
-import { findTreeNode } from '../../lib/treeOps';
-import type { ArticleDocument } from '../articles/types';
+import type { TreeItem } from '../../components/common/Tree/types'
+import { createEntityId } from '../../lib/id'
+import { findTreeNode } from '../../lib/treeOps'
 import {
   computeWordCount,
   extractPlainTextFromHtml,
   makeArticleStorageKey,
-} from '../articles/articleData';
-import { contentJsonToOutputHtml } from '../articles/domain/htmlProjection';
-import { getLineageGraph } from '../lineage/domain/lineageGraph';
-import { buildPersonSummary } from '../lineage/domain/personSummary';
-import type { PersonRecord } from '../lineage/types';
+} from '../articles/articleData'
+import { contentJsonToOutputHtml } from '../articles/domain/htmlProjection'
+import type { ArticleDocument } from '../articles/types'
+import {
+  getPrimaryParent,
+  getSpouses,
+  type LineageGraphIndex,
+} from '../lineage/domain/lineageGraphIndex'
+import { buildPersonSummary } from '../lineage/domain/personSummary'
+import type { PersonRecord } from '../lineage/types'
+import { buildDisplayPersonMap } from '../lineage/utils/lineageGraphView'
 import {
   computeAutoRankLabel,
   formatPersonAliases,
-} from '../lineage/utils/personHelpers';
+} from '../lineage/utils/personHelpers'
+import { formatTimestampNow } from './bookFormat'
 import type {
   BookEdition,
   BookLayoutConfig,
@@ -26,8 +32,7 @@ import type {
   CompiledLineageEntry,
   CompiledPage,
   CompiledTocEntry,
-} from './types';
-import { formatTimestampNow } from './bookFormat';
+} from './types'
 
 export {
   BINDING_LABELS,
@@ -37,8 +42,8 @@ export {
   PAPER_SIZE_LABELS,
   sanitizeVolumeNo,
   toChineseNumeral,
-} from './bookFormat';
-export { generateProofHtmlDocument } from './bookProofHtml';
+} from './bookFormat'
+export { generateProofHtmlDocument } from './bookProofHtml'
 
 export function resolveChartPersons(
   projectId: string,
@@ -47,40 +52,45 @@ export function resolveChartPersons(
   personsByChart: Record<string, PersonRecord[]>,
   _projectSurname?: string
 ): { chartName: string; persons: PersonRecord[] } {
-  const node = findTreeNode(lineageTree, chartId);
-  const chartName = node?.data?.name || '谱系图谱';
-  const key = `${projectId}::${chartId}`;
+  const node = findTreeNode(lineageTree, chartId)
+  const chartName = node?.data?.name || '谱系图谱'
+  const key = `${projectId}::${chartId}`
   return {
     chartName,
     persons: personsByChart[key] ?? [],
-  };
+  }
 }
 
 export function sliceLineagePersons(
   allPersons: PersonRecord[],
-  node: CatalogLineageNode
+  node: CatalogLineageNode,
+  index: LineageGraphIndex
 ): PersonRecord[] {
-  if (!allPersons.length) return [];
+  if (!allPersons.length) return []
 
   const startPerson =
-    allPersons.find((p) => p.id === node.startMemberId) || allPersons[0];
-  if (!startPerson) return [];
+    allPersons.find((p) => p.id === node.startMemberId) || allPersons[0]
+  if (!startPerson) return []
 
-  const startGen = startPerson.generation || 1;
-  const { childrenByFatherId: childrenByParent } = getLineageGraph(allPersons);
+  const generationOf = (person: PersonRecord) =>
+    index.projectionByPerson.get(person.id)?.generation !== undefined
+      ? index.projectionByPerson.get(person.id)!.generation + 1
+      : person.generation || 1
+  const startGen = generationOf(startPerson)
 
-  const result: PersonRecord[] = [];
-  const visited = new Set<string>();
+  const result: PersonRecord[] = []
+  const visited = new Set<string>()
+  const personById = new Map(allPersons.map((person) => [person.id, person]))
 
   const traverse = (person: PersonRecord) => {
-    if (visited.has(person.id)) return;
+    if (visited.has(person.id)) return
 
     if (
       node.descendantScope === 'generations' &&
       node.maxGenerations &&
-      person.generation - startGen + 1 > node.maxGenerations
+      generationOf(person) - startGen + 1 > node.maxGenerations
     ) {
-      return;
+      return
     }
 
     if (
@@ -88,105 +98,113 @@ export function sliceLineagePersons(
       node.endMemberId &&
       person.id === node.endMemberId
     ) {
-      return;
+      return
     }
 
-    visited.add(person.id);
-    result.push(person);
+    visited.add(person.id)
+    result.push(person)
 
     if (
       node.descendantScope === 'member_inclusive' &&
       node.endMemberId &&
       person.id === node.endMemberId
     ) {
-      return;
+      return
     }
 
-    const kids = childrenByParent.get(person.id) || [];
-    for (const child of kids) {
-      traverse(child);
+    for (const childEdge of index.childrenByParent.get(person.id) || []) {
+      const child = personById.get(childEdge.childId)
+      if (child) traverse(child)
     }
-  };
+  }
 
-  traverse(startPerson);
-  return result;
+  traverse(startPerson)
+  return result
 }
 
 function splitHtmlIntoPages(html: string, maxCharsPerPage: number): string[] {
-  const plain = extractPlainTextFromHtml(html);
+  const plain = extractPlainTextFromHtml(html)
   if (!plain || plain.length <= maxCharsPerPage) {
-    return [html || '<p>暂无正文内容。</p>'];
+    return [html || '<p>暂无正文内容。</p>']
   }
 
   // Split by paragraph / heading boundaries when available
   const blocks = html
     .split(/(?=<(?:p|h[1-6]|blockquote|table|ul|ol)[\s>])/i)
     .map((b) => b.trim())
-    .filter(Boolean);
+    .filter(Boolean)
 
   if (blocks.length <= 1) {
-    return [html];
+    return [html]
   }
 
-  const pages: string[] = [];
-  let currentBlocks: string[] = [];
-  let currentChars = 0;
+  const pages: string[] = []
+  let currentBlocks: string[] = []
+  let currentChars = 0
 
   for (const block of blocks) {
-    const blockLen = extractPlainTextFromHtml(block).length || 20;
+    const blockLen = extractPlainTextFromHtml(block).length || 20
     if (currentChars > 0 && currentChars + blockLen > maxCharsPerPage) {
-      pages.push(currentBlocks.join('\n'));
-      currentBlocks = [block];
-      currentChars = blockLen;
+      pages.push(currentBlocks.join('\n'))
+      currentBlocks = [block]
+      currentChars = blockLen
     } else {
-      currentBlocks.push(block);
-      currentChars += blockLen;
+      currentBlocks.push(block)
+      currentChars += blockLen
     }
   }
 
   if (currentBlocks.length > 0) {
-    pages.push(currentBlocks.join('\n'));
+    pages.push(currentBlocks.join('\n'))
   }
 
-  return pages.length > 0 ? pages : [html];
+  return pages.length > 0 ? pages : [html]
 }
 
 function flattenSectionLeaves(
   nodes: CatalogNode[],
   chapterTitle?: string
 ): Array<{ leaf: CatalogLeafNode; chapterTitle?: string }> {
-  const items: Array<{ leaf: CatalogLeafNode; chapterTitle?: string }> = [];
+  const items: Array<{ leaf: CatalogLeafNode; chapterTitle?: string }> = []
   for (const node of nodes) {
     if (node.nodeType === 'chapter') {
-      items.push(...flattenSectionLeaves(node.children, node.title));
+      items.push(...flattenSectionLeaves(node.children, node.title))
     } else {
-      items.push({ leaf: node, chapterTitle });
+      items.push({ leaf: node, chapterTitle })
     }
   }
-  return items;
+  return items
 }
 
 export interface CompileBookParams {
-  projectId: string;
-  book: BookRecord;
-  articlesByKey: Record<string, ArticleDocument>;
-  lineageTree: TreeItem[];
-  personsByChart: Record<string, PersonRecord[]>;
-  projectSurname?: string;
+  projectId: string
+  book: BookRecord
+  articlesByKey: Record<string, ArticleDocument>
+  lineageTree: TreeItem[]
+  personsByChart: Record<string, PersonRecord[]>
+  index: LineageGraphIndex
+  projectSurname?: string
 }
 
 export function compileBookEdition(params: CompileBookParams): BookEdition {
-  const { projectId, book, articlesByKey, lineageTree, personsByChart, projectSurname } =
-    params;
-  const layout: BookLayoutConfig = { ...book.layoutConfig };
+  const {
+    projectId,
+    book,
+    articlesByKey,
+    lineageTree,
+    personsByChart,
+    index,
+    projectSurname,
+  } = params
+  const layout: BookLayoutConfig = { ...book.layoutConfig }
 
   const charsPerPage =
-    layout.density === 'loose' ? 420 : layout.density === 'compact' ? 760 : 580;
+    layout.density === 'loose' ? 420 : layout.density === 'compact' ? 760 : 580
 
-  const pages: CompiledPage[] = [];
-  const tocEntries: CompiledTocEntry[] = [];
-  const uniqueMemberIds = new Set<string>();
-  let totalWords = 0;
+  const pages: CompiledPage[] = []
+  const tocEntries: CompiledTocEntry[] = []
+  const uniqueMemberIds = new Set<string>()
+  let totalWords = 0
 
   // Page 1: Cover page
   pages.push({
@@ -198,11 +216,11 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     hallName: book.hallName || '宗亲堂',
     title: book.bookName,
     author: book.editor || '家族编委会',
-  });
+  })
 
   // Compile preface items BEFORE TOC (卷首：显示在目录之前的内容)
-  const prefaceLeaves = flattenSectionLeaves(book.sections.preface.items);
-  const preTocPages: CompiledPage[] = [];
+  const prefaceLeaves = flattenSectionLeaves(book.sections.preface.items)
+  const preTocPages: CompiledPage[] = []
 
   const appendArticlePages = (
     targetList: CompiledPage[],
@@ -212,25 +230,25 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     chapterTitle?: string,
     recordToc = true
   ) => {
-    const key = makeArticleStorageKey(projectId, leaf.sourceArticleId);
-    const doc = articlesByKey[key];
+    const key = makeArticleStorageKey(projectId, leaf.sourceArticleId)
+    const doc = articlesByKey[key]
     const html = doc?.contentJson
       ? contentJsonToOutputHtml(doc.contentJson, { projectId, personsByChart })
       : doc?.contentHtml ||
-        `<p>「${leaf.displayTitle}」引用自谱文《${leaf.sourceTitle}》，当前暂无正文或原谱文已被移除。</p>`;
-    const wc = doc ? doc.wordCount : computeWordCount(html);
-    totalWords += wc;
+        `<p>「${leaf.displayTitle}」引用自谱文《${leaf.sourceTitle}》，当前暂无正文或原谱文已被移除。</p>`
+    const wc = doc ? doc.wordCount : computeWordCount(html)
+    totalWords += wc
 
-    const chunks = splitHtmlIntoPages(html, charsPerPage);
+    const chunks = splitHtmlIntoPages(html, charsPerPage)
     chunks.forEach((chunkHtml, idx) => {
-      const pageNo = targetList === preTocPages ? 2 + preTocPages.length : 0;
+      const pageNo = targetList === preTocPages ? 2 + preTocPages.length : 0
       if (idx === 0 && recordToc) {
         tocEntries.push({
           title: leaf.displayTitle,
           sectionLabel: chapterTitle || sectionLabel,
           pageNo,
           level: chapterTitle ? 2 : 1,
-        });
+        })
       }
       targetList.push({
         pageNo,
@@ -243,9 +261,9 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         title: idx === 0 ? leaf.displayTitle : `${leaf.displayTitle}（续）`,
         author: doc?.author || book.editor,
         contentHtml: chunkHtml,
-      });
-    });
-  };
+      })
+    })
+  }
 
   for (const item of prefaceLeaves) {
     if (item.leaf.nodeType === 'article') {
@@ -256,15 +274,15 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         item.leaf,
         item.chapterTitle,
         false
-      );
+      )
     }
   }
 
-  pages.push(...preTocPages);
+  pages.push(...preTocPages)
 
   // Reserve TOC page right after preface
-  const tocPageIndex = pages.length;
-  const tocPageNo = tocPageIndex + 1;
+  const tocPageIndex = pages.length
+  const tocPageNo = tocPageIndex + 1
   pages.push({
     pageNo: tocPageNo,
     type: 'toc',
@@ -274,7 +292,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     hallName: book.hallName || '',
     title: '谱书总目',
     tocEntries: [],
-  });
+  })
 
   // Helper to append post-TOC content
   const appendPostTocArticle = (
@@ -283,25 +301,25 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     leaf: Extract<CatalogLeafNode, { nodeType: 'article' }>,
     chapterTitle?: string
   ) => {
-    const key = makeArticleStorageKey(projectId, leaf.sourceArticleId);
-    const doc = articlesByKey[key];
+    const key = makeArticleStorageKey(projectId, leaf.sourceArticleId)
+    const doc = articlesByKey[key]
     const html = doc?.contentJson
       ? contentJsonToOutputHtml(doc.contentJson, { projectId, personsByChart })
       : doc?.contentHtml ||
-        `<p>「${leaf.displayTitle}」引用自谱文《${leaf.sourceTitle}」，暂无正文内容。</p>`;
-    const wc = doc ? doc.wordCount : computeWordCount(html);
-    totalWords += wc;
+        `<p>「${leaf.displayTitle}」引用自谱文《${leaf.sourceTitle}」，暂无正文内容。</p>`
+    const wc = doc ? doc.wordCount : computeWordCount(html)
+    totalWords += wc
 
-    const chunks = splitHtmlIntoPages(html, charsPerPage);
+    const chunks = splitHtmlIntoPages(html, charsPerPage)
     chunks.forEach((chunkHtml, idx) => {
-      const pageNo = pages.length + 1;
+      const pageNo = pages.length + 1
       if (idx === 0) {
         tocEntries.push({
           title: leaf.displayTitle,
           sectionLabel: chapterTitle || sectionLabel,
           pageNo,
           level: chapterTitle ? 2 : 1,
-        });
+        })
       }
       pages.push({
         pageNo,
@@ -314,9 +332,9 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         title: idx === 0 ? leaf.displayTitle : `${leaf.displayTitle}（续）`,
         author: doc?.author || book.editor,
         contentHtml: chunkHtml,
-      });
-    });
-  };
+      })
+    })
+  }
 
   const appendLineagePages = (
     leaf: CatalogLineageNode,
@@ -328,34 +346,54 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       lineageTree,
       personsByChart,
       projectSurname
-    );
-    const sliced = sliceLineagePersons(chartPersons, leaf);
-    sliced.forEach((p) => uniqueMemberIds.add(p.id));
+    )
+    const sliced = sliceLineagePersons(chartPersons, leaf, index)
+    sliced.forEach((p) => uniqueMemberIds.add(p.id))
 
-    const chartIndex = getLineageGraph(chartPersons);
-    const childrenMap = new Map<string, string[]>();
+    const displayById = new Map<string, PersonRecord>(
+      Object.values(personsByChart)
+        .flat()
+        .map((person) => [person.id, person])
+    )
+    for (const [personId, person] of buildDisplayPersonMap(index)) {
+      if (!displayById.has(personId)) displayById.set(personId, person)
+    }
+
+    const childrenMap = new Map<string, string[]>()
     for (const p of sliced) {
-      const parentId = p.fatherId || p.motherId;
-      if (parentId && !p.spouseOfId) {
-        const arr = childrenMap.get(parentId) || [];
-        arr.push(p.name);
-        childrenMap.set(parentId, arr);
+      const childIds = index.childrenByParent.get(p.id) || []
+      if (childIds.length) {
+        childrenMap.set(
+          p.id,
+          childIds
+            .map((childEdge) => displayById.get(childEdge.childId)?.name)
+            .filter((name): name is string => Boolean(name))
+        )
       }
     }
 
-    const eyebrow = leaf.eyebrowTitle || '谱系';
-    const totalTitle = leaf.totalTitle || book.bookName;
+    const eyebrow = leaf.eyebrowTitle || '谱系'
+    const totalTitle = leaf.totalTitle || book.bookName
 
     // 1. 世系表 (allocate page numbers first or collect entries)
     const entries: CompiledLineageEntry[] = sliced.map((p) => {
-      const parentId = p.fatherId || p.motherId;
-      const father = parentId ? chartIndex.personById.get(parentId) : undefined;
-      const kids = childrenMap.get(p.id) || [];
-      const spouses = chartIndex.spousesByPartnerId.get(p.id) || [];
-      const rank = computeAutoRankLabel(p, chartPersons);
-      const aliasesText = formatPersonAliases(p) || undefined;
-      const summary = buildPersonSummary(p, chartPersons, kids, spouses, rank);
-      totalWords += p.name.length + summary.length;
+      const parentEdge =
+        getPrimaryParent(index, p.id) ?? index.parentsByChild.get(p.id)?.[0]
+      const father = parentEdge
+        ? displayById.get(parentEdge.parentId)
+        : undefined
+      const kids = childrenMap.get(p.id) || []
+      const spouses = getSpouses(index, p.id)
+        .map((edge) =>
+          displayById.get(
+            edge.personId === p.id ? edge.spouseId : edge.personId
+          )
+        )
+        .filter((person): person is PersonRecord => Boolean(person))
+      const rank = computeAutoRankLabel(p, chartPersons)
+      const aliasesText = formatPersonAliases(p) || undefined
+      const summary = buildPersonSummary(p, chartPersons, kids, spouses, rank)
+      totalWords += p.name.length + summary.length
       return {
         id: p.id,
         name: p.name,
@@ -367,45 +405,51 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         spousesText: spouses.map((s) => s.name).join('、') || undefined,
         summaryText: summary,
         childrenNames: kids,
-      };
-    });
+      }
+    })
 
     // Calculate approximate page start for shixi entries
     const indexPagesCount =
       leaf.indexConfig.enabled && sliced.length > 0
         ? Math.max(1, Math.ceil(sliced.length / 18))
-        : 0;
+        : 0
     const diaoxianPagesCount =
-      leaf.diaoxianConfig.enabled && sliced.length > 0 ? 1 : 0;
+      leaf.diaoxianConfig.enabled && sliced.length > 0 ? 1 : 0
 
     const firstShixiPageNo =
-      pages.length + 1 + indexPagesCount + diaoxianPagesCount;
+      pages.length + 1 + indexPagesCount + diaoxianPagesCount
 
     // 1. 族丁检索表
     if (leaf.indexConfig.enabled) {
-      const rowsPerPage = 18;
-      const totalIdxPages = Math.max(1, Math.ceil(sliced.length / rowsPerPage));
+      const rowsPerPage = 18
+      const totalIdxPages = Math.max(1, Math.ceil(sliced.length / rowsPerPage))
       for (let i = 0; i < totalIdxPages; i++) {
-        const pageNo = pages.length + 1;
+        const pageNo = pages.length + 1
         if (i === 0 && leaf.indexConfig.inToc) {
           tocEntries.push({
             title: `${leaf.eyebrowTitle} · ${leaf.indexConfig.tocTitle || '族丁检索表'}`,
             sectionLabel: chapterTitle || '谱系',
             pageNo,
             level: 2,
-          });
+          })
         }
         const sliceRows = sliced
           .slice(i * rowsPerPage, (i + 1) * rowsPerPage)
-          .map((p, idx) => ({
-            name: p.name,
-            generation: p.generation,
-            fatherName:
-              (p.fatherId ? chartIndex.personById.get(p.fatherId)?.name : undefined) ||
-              '—',
-            pageRef:
-              firstShixiPageNo + Math.floor((i * rowsPerPage + idx) / 6),
-          }));
+          .map((p, idx) => {
+            const parentEdge =
+              getPrimaryParent(index, p.id) ??
+              index.parentsByChild.get(p.id)?.[0]
+            return {
+              name: p.name,
+              generation: p.generation,
+              fatherName:
+                (parentEdge
+                  ? displayById.get(parentEdge.parentId)?.name
+                  : undefined) || '—',
+              pageRef:
+                firstShixiPageNo + Math.floor((i * rowsPerPage + idx) / 6),
+            }
+          })
 
         pages.push({
           pageNo,
@@ -417,20 +461,20 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           chapterTitle,
           title: leaf.indexConfig.tocTitle || '族丁检索表',
           indexRows: sliceRows,
-        });
+        })
       }
     }
 
     // 2. 吊线图
     if (leaf.diaoxianConfig.enabled) {
-      const pageNo = pages.length + 1;
+      const pageNo = pages.length + 1
       if (leaf.diaoxianConfig.inToc) {
         tocEntries.push({
           title: `${leaf.eyebrowTitle} · ${leaf.diaoxianConfig.tocTitle || '吊线图'}`,
           sectionLabel: chapterTitle || '谱系',
           pageNo,
           level: 2,
-        });
+        })
       }
       pages.push({
         pageNo,
@@ -445,29 +489,32 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           id: p.id,
           name: p.name,
           generation: p.generation,
-          fatherId: p.fatherId,
+          fatherId:
+            getPrimaryParent(index, p.id)?.parentId ??
+            index.parentsByChild.get(p.id)?.[0]?.parentId ??
+            null,
           rank: computeAutoRankLabel(p, chartPersons) || undefined,
         })),
-      });
+      })
     }
 
     // 3. 世系表
     if (leaf.shixiConfig.enabled) {
       const entriesPerPage =
-        layout.density === 'loose' ? 4 : layout.density === 'compact' ? 8 : 6;
+        layout.density === 'loose' ? 4 : layout.density === 'compact' ? 8 : 6
       const totalShixiPages = Math.max(
         1,
         Math.ceil(entries.length / entriesPerPage)
-      );
+      )
       for (let i = 0; i < totalShixiPages; i++) {
-        const pageNo = pages.length + 1;
+        const pageNo = pages.length + 1
         if (i === 0 && leaf.shixiConfig.inToc) {
           tocEntries.push({
             title: `${leaf.eyebrowTitle} · ${leaf.shixiConfig.tocTitle || '谱系表'}`,
             sectionLabel: chapterTitle || '谱系',
             pageNo,
             level: 2,
-          });
+          })
         }
         pages.push({
           pageNo,
@@ -483,41 +530,41 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
             (i + 1) * entriesPerPage
           ),
           lineageStyle: layout.lineageStyle,
-        });
+        })
       }
     }
-  };
+  }
 
   const postSections: Array<{ code: CatalogSectionCode; label: string }> = [
     { code: 'body', label: '正文' },
     { code: 'lineage', label: '谱系' },
     { code: 'appendix', label: '附录' },
-  ];
+  ]
 
   for (const sec of postSections) {
-    const nodes = book.sections[sec.code].items;
+    const nodes = book.sections[sec.code].items
     for (const node of nodes) {
       if (node.nodeType === 'chapter') {
-        const chapterStartPage = pages.length + 1;
+        const chapterStartPage = pages.length + 1
         if (node.children.length > 0) {
           tocEntries.push({
             title: node.title,
             sectionLabel: sec.label,
             pageNo: chapterStartPage,
             level: 1,
-          });
+          })
         }
         for (const child of node.children) {
           if (child.nodeType === 'article') {
-            appendPostTocArticle(sec.code, sec.label, child, node.title);
+            appendPostTocArticle(sec.code, sec.label, child, node.title)
           } else {
-            appendLineagePages(child, node.title);
+            appendLineagePages(child, node.title)
           }
         }
       } else if (node.nodeType === 'article') {
-        appendPostTocArticle(sec.code, sec.label, node);
+        appendPostTocArticle(sec.code, sec.label, node)
       } else {
-        appendLineagePages(node);
+        appendLineagePages(node)
       }
     }
   }
@@ -526,7 +573,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
   pages[tocPageIndex] = {
     ...pages[tocPageIndex],
     tocEntries,
-  };
+  }
 
   return {
     id: createEntityId('ed'),
@@ -540,5 +587,5 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     printStatus: 'none',
     layoutSnapshot: layout,
     pages,
-  };
+  }
 }

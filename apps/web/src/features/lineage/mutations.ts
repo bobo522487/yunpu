@@ -68,13 +68,16 @@ const diffEvents = (dto: PersonDto, nextEventsInput: PersonRecord['events']): Up
     dto.events ?? [], nextEventsInput ?? [],
     (old, next, idx) => {
       const description = nonEmptyOrNull(next.description);
-      return old.type !== next.type || old.description !== description || old.sortOrder !== idx ||
+      const relationId = nonEmptyOrNull(next.relationId);
+      const relationChanged = (old.relationId ?? null) !== relationId;
+      return old.type !== next.type || old.description !== description || relationChanged || old.sortOrder !== idx ||
         JSON.stringify(old.structuredDate) !== JSON.stringify(next.structuredDate ?? null) ||
         JSON.stringify(old.structuredPlace) !== JSON.stringify(next.structuredPlace ?? null)
-        ? { id: old.id, type: next.type, structuredDate: next.structuredDate ?? null, structuredPlace: next.structuredPlace ?? null, description, sortOrder: idx } : null;
+        ? { id: old.id, type: next.type, ...(relationChanged || old.relationId ? { relationId } : {}), structuredDate: next.structuredDate ?? null, structuredPlace: next.structuredPlace ?? null, description, sortOrder: idx } : null;
     },
     (item, idx) => ({
-      type: item.type, structuredDate: item.structuredDate ?? null, structuredPlace: item.structuredPlace ?? null,
+      type: item.type, ...(nonEmptyOrUndefined(item.relationId) ? { relationId: item.relationId!.trim() } : {}),
+      structuredDate: item.structuredDate ?? null, structuredPlace: item.structuredPlace ?? null,
       ...(nonEmptyOrUndefined(item.description) ? { description: item.description!.trim() } : {}), sortOrder: idx,
     }),
   );

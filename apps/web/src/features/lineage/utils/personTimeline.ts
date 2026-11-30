@@ -1,22 +1,23 @@
-import { formatGenealogyDate, getPersonDateDisplay } from '../../date-input';
-import type { GenealogyDate } from '../../date-input/date.types';
-import { formatGenealogyPlace, getPersonPlaceDisplay } from '../../place-input';
-import type { GenealogyPlace } from '../../place-input/place.types';
-import { getLineageGraph } from '../domain/lineageGraph';
-import type { PersonEventType, PersonRecord } from '../types';
+import { formatGenealogyDate, getPersonDateDisplay } from '../../date-input'
+import type { GenealogyDate } from '../../date-input/date.types'
+import { formatGenealogyPlace, getPersonPlaceDisplay } from '../../place-input'
+import type { GenealogyPlace } from '../../place-input/place.types'
+import type { DetailGraphIndex } from '../domain/detailGraphIndex'
+import {
+  getChildren,
+  getSpouses,
+  type SpouseEdge,
+} from '../domain/lineageGraphIndex'
+import type { PersonEventType, PersonRecord } from '../types'
 import {
   extractGregorianYear,
   extractYearDisplay,
   extractYearLabel,
-} from './dateRange';
-import { resolvePersonDisplayName } from './personDisplay';
-import {
-  buildCoupleMarriageEventId,
-  matchMarriageEventOnRecord,
-} from './personMarriageEvents';
-import { normalizeEventType } from './personNormalization';
+} from './dateRange'
+import { resolvePersonDisplayName } from './personDisplay'
+import { normalizeEventType } from './personNormalization'
 
-export { extractGregorianYear, extractYearDisplay, extractYearLabel };
+export { extractGregorianYear, extractYearDisplay, extractYearLabel }
 export {
   buildImmediateFamilyGroups,
   calculateAgeDisplay,
@@ -28,7 +29,7 @@ export {
   resolveRomanizedDisplayName,
   type FamilyMemberRow,
   type ImmediateFamilyGroups,
-} from './personDisplay';
+} from './personDisplay'
 export {
   buildCoupleDivorceEventId,
   buildCoupleMarriageEventId,
@@ -38,18 +39,18 @@ export {
   type CoupleLifecycleEventSummary,
   type CoupleLifecycleEvents,
   type CoupleMarriageInfo,
-} from './personMarriageEvents';
+} from './personMarriageEvents'
 export {
   applyCoupleMarriageEvent,
   applyUnifiedEventToPerson,
   removeUnifiedEventFromPerson,
   type EventEditContext,
   type UnifiedEventSubmitPayload,
-} from './personEventMutations';
+} from './personEventMutations'
 
 export const EVENT_TYPE_OPTIONS: ReadonlyArray<{
-  value: PersonEventType;
-  label: string;
+  value: PersonEventType
+  label: string
 }> = [
   { value: 'birth', label: '出生' },
   { value: 'education', label: '求学' },
@@ -60,7 +61,7 @@ export const EVENT_TYPE_OPTIONS: ReadonlyArray<{
   { value: 'death', label: '卒葬' },
   { value: 'burial', label: '葬事' },
   { value: 'other', label: '其他' },
-];
+]
 
 export const EVENT_TYPE_LABELS: Record<PersonEventType, string> = {
   birth: '出生',
@@ -72,9 +73,9 @@ export const EVENT_TYPE_LABELS: Record<PersonEventType, string> = {
   death: '卒葬',
   burial: '葬事',
   other: '其他',
-};
+}
 
-export type TimelineSectionTarget = 'vital' | 'other' | 'family' | 'biography';
+export type TimelineSectionTarget = 'vital' | 'other' | 'family' | 'biography'
 
 export type TimelineSourceKind =
   | 'birth'
@@ -82,56 +83,68 @@ export type TimelineSourceKind =
   | 'burial'
   | 'marriage_node'
   | 'child_birth'
-  | 'custom_event';
+  | 'custom_event'
 
 export interface TimelineRelatedPerson {
-  personId?: string;
-  displayName: string;
-  avatarUrl?: string;
-  gender: 'male' | 'female' | 'unknown';
+  personId?: string
+  displayName: string
+  avatarUrl?: string
+  gender: 'male' | 'female' | 'unknown'
 }
 
 export interface PersonTimelineEvent {
-  id: string;
-  eventType: PersonEventType;
-  sourceKind: TimelineSourceKind;
-  sourceId?: string;
-  targetPersonId: string;
-  sortYear: number;
-  sortOrder: number;
-  yearLabel: string;
-  ageLabel?: string;
-  title: string;
-  dateText?: string;
-  structuredDate?: GenealogyDate | null;
-  placeText?: string;
-  structuredPlace?: GenealogyPlace | null;
-  detailText?: string;
-  description?: string;
-  relatedPerson?: TimelineRelatedPerson;
-  editTargetSection: TimelineSectionTarget;
-  jumpPersonId?: string;
+  id: string
+  eventType: PersonEventType
+  sourceKind: TimelineSourceKind
+  sourceId?: string
+  targetPersonId: string
+  sortYear: number
+  sortOrder: number
+  yearLabel: string
+  ageLabel?: string
+  title: string
+  dateText?: string
+  structuredDate?: GenealogyDate | null
+  placeText?: string
+  structuredPlace?: GenealogyPlace | null
+  detailText?: string
+  description?: string
+  relatedPerson?: TimelineRelatedPerson
+  editTargetSection: TimelineSectionTarget
+  jumpPersonId?: string
+}
+
+const FALLBACK_OFFSET_BY_TYPE: Record<PersonEventType, number> = {
+  birth: -99990,
+  education: 18,
+  career: 24,
+  marriage: 25,
+  divorce: 28,
+  residence: 30,
+  death: 99050,
+  burial: 99060,
+  other: 35,
 }
 
 export function buildPersonTimelineEvents(
   person: PersonRecord,
-  allPersons: PersonRecord[],
+  index: DetailGraphIndex,
   clanSurname: string = ''
 ): PersonTimelineEvent[] {
-  const graph = getLineageGraph(allPersons);
-  const events: PersonTimelineEvent[] = [];
-  const birthYear = extractGregorianYear(person.birth?.structuredDate);
+  const events: PersonTimelineEvent[] = []
+  const birthYear = extractGregorianYear(person.birth?.structuredDate)
+  const consumedEventIds = new Set<string>()
 
   const computeAgeAt = (year: number | null): string | undefined => {
-    if (birthYear === null || year === null) return undefined;
-    const age = year - birthYear;
-    if (age < 0 || age > 130) return undefined;
-    return `年龄 ${age}`;
-  };
+    if (birthYear === null || year === null) return undefined
+    const age = year - birthYear
+    if (age < 0 || age > 130) return undefined
+    return `年龄 ${age}`
+  }
 
   // 1. Birth
-  const birthDateText = getPersonDateDisplay(person, 'birth').trim();
-  const birthPlaceText = getPersonPlaceDisplay(person, 'birth').trim();
+  const birthDateText = getPersonDateDisplay(person, 'birth').trim()
+  const birthPlaceText = getPersonPlaceDisplay(person, 'birth').trim()
   if (birthDateText || birthPlaceText || person.birth?.summary?.trim()) {
     events.push({
       id: `tl-birth-${person.id}`,
@@ -152,142 +165,91 @@ export function buildPersonTimelineEvents(
       detailText: person.birth?.summary?.trim() || undefined,
       description: person.birth?.summary?.trim() || undefined,
       editTargetSection: 'vital',
-    });
+    })
   }
 
-  // 2. Marriage Events (independent spouse PersonRecord nodes + unified marriage events)
-  const customEvents = person.events || [];
-  const consumedMarriageEventIds = new Set<string>();
+  // 2. Marriage / divorce events resolved via relation-scoped index edges.
+  const spouseEdges = getSpouses(index, person.id)
+  const uniqueSpouseEdges = spouseEdges.filter(
+    (edge, i) =>
+      spouseEdges.findIndex((other) => other.spouseId === edge.spouseId) === i
+  )
+  uniqueSpouseEdges.forEach((edge: SpouseEdge, idx: number) => {
+    const spouse = index.displayPersonById.get(edge.spouseId)
+    const spouseName = spouse
+      ? resolvePersonDisplayName(spouse, clanSurname)
+      : edge.spouseId
+    const relationEvents = index.eventsByRelation.get(edge.relation.id) ?? []
+    const lifecycle = relationEvents.filter((ev) => {
+      const type = normalizeEventType(ev.type)
+      return type === 'marriage' || type === 'divorce'
+    })
 
-  const isSpouseNode = Boolean(person.spouseOfId);
-  if (isSpouseNode) {
-    const partner = person.spouseOfId
-      ? graph.personById.get(person.spouseOfId)
-      : undefined;
-    if (partner) {
-      const partnerName = resolvePersonDisplayName(partner, clanSurname);
-      const matchedEv = matchMarriageEventOnRecord(
-        customEvents.filter((ce) => !consumedMarriageEventIds.has(ce.id)),
-        partner.id,
-        partner.name,
-        partnerName,
-        1,
-        partner.id,
-        person.id
-      );
-      if (matchedEv) consumedMarriageEventIds.add(matchedEv.id);
-      const mDateText = matchedEv?.structuredDate
-        ? formatGenealogyDate(matchedEv.structuredDate).trim()
-        : '';
-      const mPlaceText = matchedEv?.structuredPlace
-        ? formatGenealogyPlace(matchedEv.structuredPlace).trim()
-        : '';
-      const mYear = extractGregorianYear(matchedEv?.structuredDate);
+    lifecycle.forEach((identity, evIdx) => {
+      const full = index.eventById.get(identity.id)
+      const evType = normalizeEventType(identity.type) as 'marriage' | 'divorce'
+      if (consumedEventIds.has(identity.id)) return
+      consumedEventIds.add(identity.id)
 
-      events.push({
-        id: `tl-marriage-${partner.id}`,
-        eventType: 'marriage',
-        sourceKind: 'marriage_node',
-        sourceId:
-          matchedEv?.id || buildCoupleMarriageEventId(partner.id, person.id),
-        targetPersonId: person.id,
-        sortYear: mYear ?? (birthYear !== null ? birthYear + 24 : 90200),
-        sortOrder: 40,
-        yearLabel:
-          mYear !== null
-            ? String(mYear)
-            : extractYearDisplay(matchedEv?.structuredDate) || '婚姻',
-        ageLabel: computeAgeAt(mYear),
-        title: '婚姻',
-        dateText: mDateText || undefined,
-        structuredDate: matchedEv?.structuredDate ?? null,
-        placeText: mPlaceText || undefined,
-        structuredPlace: matchedEv?.structuredPlace ?? null,
-        detailText: matchedEv?.description?.trim() || undefined,
-        description: matchedEv?.description?.trim() || undefined,
-        relatedPerson: {
-          personId: partner.id,
-          displayName: partnerName,
-          avatarUrl: partner.avatarUrl,
-          gender: partner.gender,
-        },
-        editTargetSection: 'family',
-        jumpPersonId: partner.id,
-      });
-    }
-  } else {
-    const spouseNodes = graph.spousesByPartnerId.get(person.id) || [];
-    spouseNodes.forEach((sp, idx) => {
-      const name = resolvePersonDisplayName(sp, clanSurname);
-      const matchedEv = matchMarriageEventOnRecord(
-        customEvents.filter((ce) => !consumedMarriageEventIds.has(ce.id)),
-        sp.id,
-        sp.name,
-        name,
-        spouseNodes.length,
-        person.id,
-        sp.id
-      );
-      if (matchedEv) consumedMarriageEventIds.add(matchedEv.id);
-      const mDateText = matchedEv?.structuredDate
-        ? formatGenealogyDate(matchedEv.structuredDate).trim()
-        : '';
-      const mPlaceText = matchedEv?.structuredPlace
-        ? formatGenealogyPlace(matchedEv.structuredPlace).trim()
-        : '';
-      const mYear = extractGregorianYear(matchedEv?.structuredDate);
+      const structuredDate = full?.structuredDate ?? null
+      const structuredPlace = full?.structuredPlace ?? null
+      const dateText = structuredDate
+        ? formatGenealogyDate(structuredDate).trim()
+        : ''
+      const placeText = structuredPlace
+        ? formatGenealogyPlace(structuredPlace).trim()
+        : ''
+      const evYear = extractGregorianYear(structuredDate)
+      const description = full?.description?.trim() || ''
 
       events.push({
-        id: `tl-marriage-${sp.id}`,
-        eventType: 'marriage',
+        id: `tl-relation-${identity.id}`,
+        eventType: evType,
         sourceKind: 'marriage_node',
-        sourceId:
-          matchedEv?.id || buildCoupleMarriageEventId(person.id, sp.id),
+        sourceId: identity.id,
         targetPersonId: person.id,
         sortYear:
-          mYear ?? (birthYear !== null ? birthYear + 25 + idx : 90200 + idx),
-        sortOrder: 40 + idx,
+          evYear ??
+          (birthYear !== null
+            ? birthYear + 25 + idx + evIdx * 0.1
+            : 90200 + idx),
+        sortOrder: 40 + idx * 2 + evIdx,
         yearLabel:
-          mYear !== null
-            ? String(mYear)
-            : extractYearDisplay(matchedEv?.structuredDate) || '婚姻',
-        ageLabel: computeAgeAt(mYear),
-        title: '婚姻',
-        dateText: mDateText || undefined,
-        structuredDate: matchedEv?.structuredDate ?? null,
-        placeText: mPlaceText || undefined,
-        structuredPlace: matchedEv?.structuredPlace ?? null,
-        detailText: matchedEv?.description?.trim() || undefined,
-        description: matchedEv?.description?.trim() || undefined,
-        relatedPerson: {
-          personId: sp.id,
-          displayName: name,
-          avatarUrl: sp.avatarUrl,
-          gender: sp.gender,
-        },
+          evYear !== null
+            ? String(evYear)
+            : extractYearDisplay(structuredDate) || EVENT_TYPE_LABELS[evType],
+        ageLabel: computeAgeAt(evYear),
+        title: EVENT_TYPE_LABELS[evType],
+        dateText: dateText || undefined,
+        structuredDate,
+        placeText: placeText || undefined,
+        structuredPlace,
+        detailText: description || undefined,
+        description: description || undefined,
+        relatedPerson: spouse
+          ? {
+              personId: spouse.id,
+              displayName: spouseName,
+              avatarUrl: spouse.avatarUrl,
+              gender: spouse.gender,
+            }
+          : undefined,
         editTargetSection: 'family',
-        jumpPersonId: sp.id,
-      });
-    });
-  }
+        jumpPersonId: spouse?.id,
+      })
+    })
+  })
 
-  // 3. Children Births
-  const primaryId = person.spouseOfId || person.id;
-  const primarySpouses = isSpouseNode
-    ? graph.spousesByPartnerId.get(primaryId) || []
-    : [];
-  const derivedChildren = (
-    graph.childrenByAnyParentId.get(primaryId) || []
-  ).filter((child) => {
-    if (!isSpouseNode) return true;
-    if (child.motherId) return child.motherId === person.id;
-    return primarySpouses[0]?.id === person.id;
-  });
-
-  derivedChildren.forEach((child, idx) => {
-    const cDateText = getPersonDateDisplay(child, 'birth').trim();
-    const cPlaceText = getPersonPlaceDisplay(child, 'birth').trim();
-    const cYear = extractGregorianYear(child.birth?.structuredDate);
+  // 3. Children births
+  const childIds = [
+    ...new Set(getChildren(index, person.id).map((e) => e.childId)),
+  ]
+  childIds.forEach((childId, idx) => {
+    const child = index.displayPersonById.get(childId)
+    if (!child) return
+    const cDateText = getPersonDateDisplay(child, 'birth').trim()
+    const cPlaceText = getPersonPlaceDisplay(child, 'birth').trim()
+    const cYear = extractGregorianYear(child.birth?.structuredDate)
     events.push({
       id: `tl-child-${child.id}`,
       eventType: 'birth',
@@ -317,34 +279,42 @@ export function buildPersonTimelineEvents(
       },
       editTargetSection: 'family',
       jumpPersonId: child.id,
-    });
-  });
+    })
+  })
 
-  // 4. Unified Life Events (from person.events[])
-  const FALLBACK_OFFSET_BY_TYPE: Record<PersonEventType, number> = {
-    birth: -99990,
-    education: 18,
-    career: 24,
-    marriage: 25,
-    divorce: 28,
-    residence: 30,
-    death: 99050,
-    burial: 99060,
-    other: 35,
-  };
+  // 4. Unified life events (person-scoped, enriched from the index DTOs)
+  const personEvents = index.eventsByPerson.get(person.id) ?? []
+  personEvents.forEach((identity, idx) => {
+    if (consumedEventIds.has(identity.id)) return
+    if (identity.personId && identity.personId !== person.id) return
+    const full = index.eventById.get(identity.id)
+    const ev = full
+      ? {
+          id: full.id,
+          type: full.type,
+          structuredDate: full.structuredDate,
+          structuredPlace: full.structuredPlace,
+          description: full.description ?? undefined,
+        }
+      : {
+          id: identity.id,
+          type: identity.type,
+          structuredDate: null,
+          structuredPlace: null,
+          description: undefined,
+        }
+    consumedEventIds.add(identity.id)
 
-  customEvents.forEach((ev, idx) => {
-    if (consumedMarriageEventIds.has(ev.id)) return;
-    const evType = normalizeEventType(ev.type);
+    const evType = normalizeEventType(ev.type)
     const evDateText = ev.structuredDate
       ? formatGenealogyDate(ev.structuredDate).trim()
-      : '';
+      : ''
     const evPlaceText = ev.structuredPlace
       ? formatGenealogyPlace(ev.structuredPlace).trim()
-      : '';
-    const evYear = extractGregorianYear(ev.structuredDate);
-    const title = EVENT_TYPE_LABELS[evType] || '其他';
-    const desc = ev.description?.trim() || undefined;
+      : ''
+    const evYear = extractGregorianYear(ev.structuredDate)
+    const title = EVENT_TYPE_LABELS[evType] || '其他'
+    const desc = ev.description?.trim() || undefined
 
     const fallbackSortYear =
       evType === 'birth'
@@ -353,7 +323,7 @@ export function buildPersonTimelineEvents(
           ? 99050
           : birthYear !== null
             ? birthYear + FALLBACK_OFFSET_BY_TYPE[evType] + idx * 0.01
-            : 90400 + idx;
+            : 90400 + idx
 
     events.push({
       id: `tl-ev-${ev.id}`,
@@ -376,18 +346,18 @@ export function buildPersonTimelineEvents(
       detailText: desc,
       description: desc,
       editTargetSection: 'other',
-    });
-  });
+    })
+  })
 
   // 5. Death & Burial (when deceased)
   if (person.status === 'deceased') {
-    const deathDateText = getPersonDateDisplay(person, 'death').trim();
-    const deathPlaceText = getPersonPlaceDisplay(person, 'death').trim();
-    const deathCauseText = person.death?.cause?.trim() || '';
-    const deathYear = extractGregorianYear(person.death?.structuredDate);
+    const deathDateText = getPersonDateDisplay(person, 'death').trim()
+    const deathPlaceText = getPersonPlaceDisplay(person, 'death').trim()
+    const deathCauseText = person.death?.cause?.trim() || ''
+    const deathYear = extractGregorianYear(person.death?.structuredDate)
     const deathAgeVal =
       person.death?.manualAge ??
-      (deathYear !== null && birthYear !== null ? deathYear - birthYear : null);
+      (deathYear !== null && birthYear !== null ? deathYear - birthYear : null)
 
     if (
       deathDateText ||
@@ -424,12 +394,12 @@ export function buildPersonTimelineEvents(
             .join(' · ') || undefined,
         description: person.death?.summary?.trim() || undefined,
         editTargetSection: 'vital',
-      });
+      })
     }
 
-    const burialDateText = getPersonDateDisplay(person, 'burial').trim();
-    const burialPlaceText = getPersonPlaceDisplay(person, 'burial').trim();
-    const burialYear = extractGregorianYear(person.death?.structuredBurialDate);
+    const burialDateText = getPersonDateDisplay(person, 'burial').trim()
+    const burialPlaceText = getPersonPlaceDisplay(person, 'burial').trim()
+    const burialYear = extractGregorianYear(person.death?.structuredBurialDate)
 
     if (burialDateText || burialPlaceText) {
       events.push({
@@ -450,12 +420,12 @@ export function buildPersonTimelineEvents(
         placeText: burialPlaceText || undefined,
         structuredPlace: person.death?.structuredBurialPlace ?? null,
         editTargetSection: 'vital',
-      });
+      })
     }
   }
 
   return events.sort((a, b) => {
-    if (a.sortYear !== b.sortYear) return a.sortYear - b.sortYear;
-    return a.sortOrder - b.sortOrder;
-  });
+    if (a.sortYear !== b.sortYear) return a.sortYear - b.sortYear
+    return a.sortOrder - b.sortOrder
+  })
 }

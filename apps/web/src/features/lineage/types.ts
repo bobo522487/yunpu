@@ -82,6 +82,7 @@ export type { PersonEventType };
 export interface PersonLifeEvent {
   id: string;
   type: PersonEventType;
+  relationId?: string;
   structuredDate?: GenealogyDate | null;
   structuredPlace?: GenealogyPlace | null;
   description?: string;

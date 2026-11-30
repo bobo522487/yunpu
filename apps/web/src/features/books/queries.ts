@@ -756,9 +756,6 @@ export function useBookActions(projectId: string) {
       });
 
       const { edition } = await createBookEditionRequest(projectId, bookId, {
-        bindingStyle: compiled.bindingStyle,
-        lineageStyle: compiled.lineageStyle,
-        paperSize: compiled.paperSize,
         pageCount: compiled.pageCount,
         memberCount: compiled.memberCount,
         wordCount: compiled.wordCount,

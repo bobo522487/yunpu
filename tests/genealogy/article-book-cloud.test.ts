@@ -485,9 +485,6 @@ describe("article, book, folder kind & asset cloud persistence", () => {
         {
           method: "POST",
           body: JSON.stringify({
-            bindingStyle: "thread",
-            lineageStyle: "euler",
-            paperSize: "k16_185x260",
             pageCount: i,
             memberCount: 1,
             wordCount: 100 * i,
@@ -507,7 +504,17 @@ describe("article, book, folder kind & asset cloud persistence", () => {
         },
       );
       expect(ed.status).toBe(201);
-      latestEditionId = (ed.data?.edition as { id: string }).id;
+      const createdEdition = ed.data?.edition as {
+        id: string;
+        bindingStyle: string;
+        lineageStyle: string;
+        paperSize: string;
+      };
+      // 由数据库 STORED 生成列从 layout_snapshot 自动派生，杜绝双写漂移（OPT-05）。
+      expect(createdEdition.bindingStyle).toBe(defaultLayout.bindingStyle);
+      expect(createdEdition.lineageStyle).toBe(defaultLayout.lineageStyle);
+      expect(createdEdition.paperSize).toBe(defaultLayout.paperSize);
+      latestEditionId = createdEdition.id;
     }
 
     const editionsList = await call(

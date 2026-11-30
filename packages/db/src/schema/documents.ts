@@ -243,6 +243,7 @@ export const book = pgTable(
       sql`jsonb_typeof(${table.layoutConfig}) = 'object'`,
     ),
     index("idx_book_org_project").on(table.organizationId, table.projectId),
+    index("idx_book_project_folder").on(table.projectId, table.folderId),
   ],
 );
 
@@ -255,11 +256,17 @@ export const bookEdition = pgTable(
     bookId: uuid("book_id").notNull(),
     bindingStyle: text("binding_style", {
       enum: BOOK_BINDING_STYLES,
-    }).notNull(),
+    })
+      .notNull()
+      .generatedAlwaysAs(sql`layout_snapshot->>'bindingStyle'`),
     lineageStyle: text("lineage_style", {
       enum: BOOK_LINEAGE_STYLES,
-    }).notNull(),
-    paperSize: text("paper_size", { enum: BOOK_PAPER_SIZES }).notNull(),
+    })
+      .notNull()
+      .generatedAlwaysAs(sql`layout_snapshot->>'lineageStyle'`),
+    paperSize: text("paper_size", { enum: BOOK_PAPER_SIZES })
+      .notNull()
+      .generatedAlwaysAs(sql`layout_snapshot->>'paperSize'`),
     pageCount: integer("page_count").notNull(),
     memberCount: integer("member_count").notNull(),
     wordCount: integer("word_count").notNull(),

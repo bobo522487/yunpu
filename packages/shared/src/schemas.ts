@@ -1003,9 +1003,6 @@ export const CompiledPageSchema = z
 export type CompiledPage = z.infer<typeof CompiledPageSchema>;
 
 export const CreateBookEditionSchema = z.object({
-  bindingStyle: z.enum(BOOK_BINDING_STYLES),
-  lineageStyle: z.enum(BOOK_LINEAGE_STYLES),
-  paperSize: z.enum(BOOK_PAPER_SIZES),
   pageCount: z.coerce.number().int().min(0),
   memberCount: z.coerce.number().int().min(0),
   wordCount: z.coerce.number().int().min(0),

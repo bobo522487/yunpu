@@ -143,6 +143,8 @@ test('graphToPersonRecords maps multi-generation parents, spouses, aliases, even
             id: 'e1',
             projectId: 'proj-1',
             personId: 'p-root',
+            relationId: null,
+            metadata: null,
             type: 'residence',
             structuredDate: null,
             structuredPlace: null,

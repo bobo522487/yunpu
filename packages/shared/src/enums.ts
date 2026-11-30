@@ -69,9 +69,19 @@ export const PERSON_EVENT_TYPES = [
   "divorce",
   "residence",
   "death",
+  "burial",
   "other",
 ] as const;
 export type PersonEventType = (typeof PERSON_EVENT_TYPES)[number];
+
+export const COUPLE_EVENT_TYPES = ["marriage", "divorce"] as const;
+export type CoupleEventType = (typeof COUPLE_EVENT_TYPES)[number];
+
+export const SINGLETON_VITAL_EVENT_TYPES = [
+  "birth",
+  "death",
+  "burial",
+] as const;
 
 export const FOLDER_KINDS = ["lineage", "article", "book"] as const;
 export type FolderKind = (typeof FOLDER_KINDS)[number];

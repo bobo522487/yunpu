@@ -14,6 +14,7 @@ import {
   BOOK_LINEAGE_STYLES,
   BOOK_PAGE_NUMBER_STYLES,
   BOOK_PAPER_SIZES,
+  COUPLE_EVENT_TYPES,
   FOLDER_KINDS,
   INVITE_STATUSES,
   LINEAGE_PARENT_RELATION_KINDS,
@@ -514,20 +515,48 @@ export type PersonAggregateRelationUpdateInput = z.infer<
   typeof PersonAggregateRelationUpdateSchema
 >;
 
-export const CreatePersonEventSchema = z.object({
-  type: z.enum(PERSON_EVENT_TYPES),
-  structuredDate: GenealogyDateSchema.nullable().optional(),
-  structuredPlace: GenealogyPlaceSchema.nullable().optional(),
-  description: z.string().trim().max(5000).optional(),
-  sortOrder: z.coerce.number().int().min(0).optional(),
-});
+export const PersonEventMetadataSchema = z
+  .object({
+    cause: z.string().trim().max(500).optional(),
+    manualAge: z.coerce.number().int().min(0).max(200).optional(),
+  })
+  .strict();
+export type PersonEventMetadataInput = z.infer<
+  typeof PersonEventMetadataSchema
+>;
+
+export const CreatePersonEventSchema = z
+  .object({
+    type: z.enum(PERSON_EVENT_TYPES),
+    relationId: z.uuid().nullable().optional(),
+    structuredDate: GenealogyDateSchema.nullable().optional(),
+    structuredPlace: GenealogyPlaceSchema.nullable().optional(),
+    description: z.string().trim().max(5000).optional(),
+    metadata: PersonEventMetadataSchema.nullable().optional(),
+    sortOrder: z.coerce.number().int().min(0).optional(),
+  })
+  .refine(
+    (value) => {
+      const isCouple = (COUPLE_EVENT_TYPES as readonly string[]).includes(
+        value.type,
+      );
+      return isCouple ? Boolean(value.relationId) : !value.relationId;
+    },
+    {
+      message:
+        "结婚/离婚事件必须绑定配偶关系 relationId，其余事件不得绑定 relationId",
+      path: ["relationId"],
+    },
+  );
 export type CreatePersonEventInput = z.infer<typeof CreatePersonEventSchema>;
 
 const personEventUpdateShape = {
   type: z.enum(PERSON_EVENT_TYPES).optional(),
+  relationId: z.uuid().nullable().optional(),
   structuredDate: GenealogyDateSchema.nullable().optional(),
   structuredPlace: GenealogyPlaceSchema.nullable().optional(),
   description: z.string().trim().max(5000).nullable().optional(),
+  metadata: PersonEventMetadataSchema.nullable().optional(),
   sortOrder: z.coerce.number().int().min(0).optional(),
 };
 

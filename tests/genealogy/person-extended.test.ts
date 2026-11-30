@@ -269,7 +269,32 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
     );
     expect(delEvent.status).toBe(200);
 
-    // divorce event type round-trip & invalid type rejection
+    // Couple divorce event bound to spouse relationId (single canonical row shared by both spouses)
+    const spouseCreated = await createPerson(cookie, projectId, {
+      displayName: "李氏",
+      sex: "female",
+    });
+    const spouseId = (spouseCreated.data?.person as { id: string }).id;
+    const spouseRel = await createRelation(cookie, projectId, {
+      fromPersonId: personId,
+      toPersonId: spouseId,
+      kind: "spouse",
+    });
+    expect(spouseRel.status).toBe(201);
+    const spouseRelId = (spouseRel.data?.relation as { id: string }).id;
+
+    // Divorce without relationId must fail with 400
+    const divorceNoRel = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}/events`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({ type: "divorce", description: "缺少配偶边" }),
+      },
+    );
+    expect(divorceNoRel.status).toBe(400);
+    expect(divorceNoRel.json.ok).toBe(false);
+
     const divorceRes = await call(
       `/api/v1/projects/${projectId}/persons/${personId}/events`,
       cookie,
@@ -277,6 +302,7 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
         method: "POST",
         body: JSON.stringify({
           type: "divorce",
+          relationId: spouseRelId,
           structuredDate: {
             schemaVersion: 1,
             kind: "date",
@@ -341,6 +367,81 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
     expect(invalidRes.json.ok).toBe(false);
     expect(typeof invalidRes.json.code).toBe("string");
     expect(typeof invalidRes.json.message).toBe("string");
+
+    // Both spouses see the same single canonical divorce event
+    const spouseLoaded = await call(
+      `/api/v1/projects/${projectId}/persons/${spouseId}`,
+      cookie,
+    );
+    expect(spouseLoaded.status).toBe(200);
+    expect(
+      (
+        spouseLoaded.data?.person as {
+          events: { id: string; relationId: string | null; type: string }[];
+        }
+      ).events.some(
+        (ev) =>
+          ev.id === divorceId &&
+          ev.relationId === spouseRelId &&
+          ev.type === "divorce",
+      ),
+    ).toBe(true);
+
+    // burial + death metadata + singleton vital 409 check
+    const burialRes = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}/events`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          type: "burial",
+          structuredPlace: {
+            schemaVersion: 1,
+            kind: "phrase",
+            originalText: "河南洛阳万安山",
+          },
+        }),
+      },
+    );
+    expect(burialRes.status).toBe(201);
+
+    const dupBurial = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}/events`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({ type: "burial", description: "重复葬事" }),
+      },
+    );
+    expect(dupBurial.status).toBe(409);
+
+    const deathEvRes = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}/events`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          type: "death",
+          structuredDate: {
+            schemaVersion: 1,
+            kind: "date",
+            calendar: "gregorian",
+            qualifier: "exact",
+            precision: "year",
+            parts: { year: 1052 },
+          },
+          metadata: { cause: "病逝", manualAge: 64 },
+        }),
+      },
+    );
+    expect(deathEvRes.status).toBe(201);
+    expect(
+      (
+        deathEvRes.data?.event as {
+          metadata: { cause?: string; manualAge?: number } | null;
+        }
+      ).metadata,
+    ).toEqual({ cause: "病逝", manualAge: 64 });
 
     const delDivorce = await call(
       `/api/v1/projects/${projectId}/persons/${personId}/events/${divorceId}`,

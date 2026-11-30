@@ -58,6 +58,7 @@ export const EVENT_TYPE_OPTIONS: ReadonlyArray<{
   { value: 'divorce', label: '离婚' },
   { value: 'residence', label: '迁居' },
   { value: 'death', label: '卒葬' },
+  { value: 'burial', label: '葬事' },
   { value: 'other', label: '其他' },
 ];
 
@@ -69,6 +70,7 @@ export const EVENT_TYPE_LABELS: Record<PersonEventType, string> = {
   divorce: '离婚',
   residence: '迁居',
   death: '卒葬',
+  burial: '葬事',
   other: '其他',
 };
 
@@ -327,6 +329,7 @@ export function buildPersonTimelineEvents(
     divorce: 28,
     residence: 30,
     death: 99050,
+    burial: 99060,
     other: 35,
   };
 

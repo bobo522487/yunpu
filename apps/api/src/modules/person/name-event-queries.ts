@@ -1,7 +1,8 @@
-import { personEvent, personName } from "@yunpu/db";
+import { person, personEvent, personName } from "@yunpu/db";
 import type {
   GenealogyDateInput,
   GenealogyPlaceInput,
+  PersonEventMetadataInput,
   PersonEventType,
   PersonNameKind,
 } from "@yunpu/shared";
@@ -146,16 +147,97 @@ export async function deletePersonName(
   return rows.length > 0;
 }
 
+function extractYearFromDate(
+  date: GenealogyDateInput | null | undefined,
+): number | null {
+  if (!date || typeof date !== "object") return null;
+  if (
+    "parts" in date &&
+    date.parts &&
+    "year" in date.parts &&
+    typeof date.parts.year === "number"
+  ) {
+    return date.parts.year;
+  }
+  if (
+    "start" in date &&
+    date.start &&
+    "parts" in date.start &&
+    date.start.parts &&
+    "year" in date.start.parts &&
+    typeof date.start.parts.year === "number"
+  ) {
+    return date.start.parts.year;
+  }
+  return null;
+}
+
+export async function syncPersonVitalYearsFromEvents(
+  db: TxDatabase,
+  projectId: string,
+  personId: string,
+): Promise<void> {
+  const vitalRows = await db
+    .select({
+      type: personEvent.type,
+      structuredDate: personEvent.structuredDate,
+    })
+    .from(personEvent)
+    .where(
+      and(
+        eq(personEvent.projectId, projectId),
+        eq(personEvent.personId, personId),
+      ),
+    );
+  const birthEv = vitalRows.find((r) => r.type === "birth");
+  const deathEv = vitalRows.find((r) => r.type === "death");
+  const birthYear = birthEv
+    ? extractYearFromDate(birthEv.structuredDate)
+    : null;
+  const deathYear = deathEv
+    ? extractYearFromDate(deathEv.structuredDate)
+    : null;
+
+  const set: Record<string, unknown> = {
+    birthYear,
+    deathYear,
+    updatedAt: sql`clock_timestamp()`,
+  };
+  if (deathEv) {
+    set.isLiving = false;
+  }
+  await db
+    .update(person)
+    .set(set)
+    .where(and(eq(person.projectId, projectId), eq(person.id, personId)));
+}
+
+export async function getPersonEventById(
+  db: TxDatabase,
+  projectId: string,
+  eventId: string,
+): Promise<PersonEventView | null> {
+  const rows = await db
+    .select(personEventColumns)
+    .from(personEvent)
+    .where(
+      and(eq(personEvent.projectId, projectId), eq(personEvent.id, eventId)),
+    )
+    .limit(1);
+  return rows[0] ? mapEventRow(rows[0]) : null;
+}
+
 export async function insertPersonEvent(
   db: TxDatabase,
   organizationId: string,
   projectId: string,
-  personId: string,
+  owner: { personId: string | null; relationId: string | null },
   values: {
     type: PersonEventType;
     structuredDate?: GenealogyDateInput | null;
     structuredPlace?: GenealogyPlaceInput | null;
     description?: string | null;
+    metadata?: PersonEventMetadataInput | null;
     sortOrder?: number;
   },
 ): Promise<PersonEventView> {
@@ -164,11 +246,13 @@ export async function insertPersonEvent(
     .values({
       organizationId,
       projectId,
-      personId,
+      personId: owner.personId,
+      relationId: owner.relationId,
       type: values.type,
       structuredDate: values.structuredDate ?? null,
       structuredPlace: values.structuredPlace ?? null,
       description: values.description ?? null,
+      metadata: values.metadata ?? null,
       sortOrder: values.sortOrder ?? 0,
     })
     .returning(personEventColumns);
@@ -178,36 +262,37 @@ export async function insertPersonEvent(
 export async function updatePersonEvent(
   db: TxDatabase,
   projectId: string,
-  personId: string,
   eventId: string,
   values: {
+    personId?: string | null;
+    relationId?: string | null;
     type?: PersonEventType;
     structuredDate?: GenealogyDateInput | null;
     structuredPlace?: GenealogyPlaceInput | null;
     description?: string | null;
+    metadata?: PersonEventMetadataInput | null;
     sortOrder?: number;
   },
 ): Promise<PersonEventView | null> {
   const set: Record<string, unknown> = {
     updatedAt: sql`clock_timestamp()`,
   };
+  if (values.personId !== undefined) set.personId = values.personId;
+  if (values.relationId !== undefined) set.relationId = values.relationId;
   if (values.type !== undefined) set.type = values.type;
   if (values.structuredDate !== undefined)
     set.structuredDate = values.structuredDate;
   if (values.structuredPlace !== undefined)
     set.structuredPlace = values.structuredPlace;
   if (values.description !== undefined) set.description = values.description;
+  if (values.metadata !== undefined) set.metadata = values.metadata;
   if (values.sortOrder !== undefined) set.sortOrder = values.sortOrder;
 
   const rows = await db
     .update(personEvent)
     .set(set)
     .where(
-      and(
-        eq(personEvent.projectId, projectId),
-        eq(personEvent.personId, personId),
-        eq(personEvent.id, eventId),
-      ),
+      and(eq(personEvent.projectId, projectId), eq(personEvent.id, eventId)),
     )
     .returning(personEventColumns);
   return rows[0] ? mapEventRow(rows[0]) : null;
@@ -216,17 +301,12 @@ export async function updatePersonEvent(
 export async function deletePersonEvent(
   db: TxDatabase,
   projectId: string,
-  personId: string,
   eventId: string,
 ): Promise<boolean> {
   const rows = await db
     .delete(personEvent)
     .where(
-      and(
-        eq(personEvent.projectId, projectId),
-        eq(personEvent.personId, personId),
-        eq(personEvent.id, eventId),
-      ),
+      and(eq(personEvent.projectId, projectId), eq(personEvent.id, eventId)),
     )
     .returning({ id: personEvent.id });
   return rows.length > 0;

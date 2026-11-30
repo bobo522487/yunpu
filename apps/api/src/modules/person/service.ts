@@ -14,7 +14,10 @@ import type {
   UpdatePersonNameInput,
   UpdateRelationInput,
 } from "@yunpu/shared";
-import { LINEAGE_PARENT_RELATION_KINDS } from "@yunpu/shared";
+import {
+  COUPLE_EVENT_TYPES,
+  LINEAGE_PARENT_RELATION_KINDS,
+} from "@yunpu/shared";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import {
   conflict,
@@ -28,9 +31,11 @@ import {
   clearPrimaryPersonName,
   deletePersonEvent,
   deletePersonName,
+  getPersonEventById,
   getPersonName,
   insertPersonEvent,
   insertPersonName,
+  syncPersonVitalYearsFromEvents,
   updatePersonEvent,
   updatePersonName,
 } from "./name-event-queries";
@@ -276,6 +281,24 @@ export async function createRelationInTx(
 }
 
 /** Caller-owned tx: create a PersonEvent using the caller's active transaction. */
+async function assertCoupleRelationForPerson(
+  db: TxDatabase,
+  projectId: string,
+  personId: string,
+  relationId: string,
+): Promise<void> {
+  const rel = await getRelation(db, projectId, relationId);
+  if (!rel) throw notFound();
+  if (rel.fromPersonId !== personId && rel.toPersonId !== personId) {
+    throw notFound();
+  }
+  if (!isSymmetricRelationKind(rel.kind)) {
+    throw validationError({
+      fieldErrors: { relationId: ["仅配偶/伴侣关系可挂载结婚或离婚事件"] },
+    });
+  }
+}
+
 export async function createPersonEventInTx(
   db: TxDatabase,
   organizationId: string,
@@ -286,7 +309,141 @@ export async function createPersonEventInTx(
   if (!(await personExistsInProject(db, projectId, personId))) {
     throw notFound();
   }
-  return insertPersonEvent(db, organizationId, projectId, personId, input);
+  const isCouple = (COUPLE_EVENT_TYPES as readonly string[]).includes(
+    input.type,
+  );
+  if (isCouple) {
+    if (!input.relationId) {
+      throw validationError({
+        fieldErrors: {
+          relationId: ["结婚/离婚事件必须绑定配偶关系 relationId"],
+        },
+      });
+    }
+    await assertCoupleRelationForPerson(
+      db,
+      projectId,
+      personId,
+      input.relationId,
+    );
+    return insertPersonEvent(
+      db,
+      organizationId,
+      projectId,
+      { personId: null, relationId: input.relationId },
+      input,
+    );
+  }
+  if (input.relationId) {
+    throw validationError({
+      fieldErrors: { relationId: ["个人事件不得绑定 relationId"] },
+    });
+  }
+  const created = await insertPersonEvent(
+    db,
+    organizationId,
+    projectId,
+    { personId, relationId: null },
+    input,
+  );
+  if (input.type === "birth" || input.type === "death") {
+    await syncPersonVitalYearsFromEvents(db, projectId, personId);
+  }
+  return created;
+}
+
+async function updatePersonEventInTx(
+  db: TxDatabase,
+  projectId: string,
+  personId: string,
+  eventId: string,
+  input: UpdatePersonEventInput,
+): Promise<PersonEventView> {
+  const existing = await getPersonEventById(db, projectId, eventId);
+  if (!existing) throw notFound();
+  if (existing.personId) {
+    if (existing.personId !== personId) throw notFound();
+  } else if (existing.relationId) {
+    await assertCoupleRelationForPerson(
+      db,
+      projectId,
+      personId,
+      existing.relationId,
+    );
+  }
+
+  const nextType = input.type ?? existing.type;
+  const nextIsCouple = (COUPLE_EVENT_TYPES as readonly string[]).includes(
+    nextType,
+  );
+  const nextRelationId =
+    input.relationId !== undefined ? input.relationId : existing.relationId;
+
+  let ownerUpdates: { personId?: string | null; relationId?: string | null } =
+    {};
+  if (nextIsCouple) {
+    if (!nextRelationId) {
+      throw validationError({
+        fieldErrors: {
+          relationId: ["结婚/离婚事件必须绑定配偶关系 relationId"],
+        },
+      });
+    }
+    await assertCoupleRelationForPerson(
+      db,
+      projectId,
+      personId,
+      nextRelationId,
+    );
+    ownerUpdates = { personId: null, relationId: nextRelationId };
+  } else {
+    if (input.relationId) {
+      throw validationError({
+        fieldErrors: { relationId: ["个人事件不得绑定 relationId"] },
+      });
+    }
+    ownerUpdates = { personId, relationId: null };
+  }
+
+  const updated = await updatePersonEvent(db, projectId, eventId, {
+    ...input,
+    ...ownerUpdates,
+  });
+  if (!updated) throw notFound();
+  if (
+    existing.type === "birth" ||
+    existing.type === "death" ||
+    nextType === "birth" ||
+    nextType === "death"
+  ) {
+    await syncPersonVitalYearsFromEvents(db, projectId, personId);
+  }
+  return updated;
+}
+
+async function deletePersonEventInTx(
+  db: TxDatabase,
+  projectId: string,
+  personId: string,
+  eventId: string,
+): Promise<void> {
+  const existing = await getPersonEventById(db, projectId, eventId);
+  if (!existing) throw notFound();
+  if (existing.personId) {
+    if (existing.personId !== personId) throw notFound();
+  } else if (existing.relationId) {
+    await assertCoupleRelationForPerson(
+      db,
+      projectId,
+      personId,
+      existing.relationId,
+    );
+  }
+  const deleted = await deletePersonEvent(db, projectId, eventId);
+  if (!deleted) throw notFound();
+  if (existing.type === "birth" || existing.type === "death") {
+    await syncPersonVitalYearsFromEvents(db, projectId, personId);
+  }
 }
 
 // ---- detail transaction helpers (private, caller-owned tx) ----
@@ -432,12 +589,10 @@ async function applyAggregateEventsInTx(
   events: NonNullable<UpdatePersonAggregateInput["events"]>,
 ): Promise<void> {
   for (const eventId of events.deleteIds ?? []) {
-    const deleted = await deletePersonEvent(db, projectId, personId, eventId);
-    if (!deleted) throw notFound();
+    await deletePersonEventInTx(db, projectId, personId, eventId);
   }
   for (const { id, ...patch } of events.update ?? []) {
-    const updated = await updatePersonEvent(db, projectId, personId, id, patch);
-    if (!updated) throw notFound();
+    await updatePersonEventInTx(db, projectId, personId, id, patch);
   }
   for (const item of events.create ?? []) {
     await createPersonEventInTx(db, organizationId, projectId, personId, item);
@@ -704,15 +859,7 @@ export async function updatePersonEventForProject(
     projectId,
     { role: "editor" },
     async (db) => {
-      const updated = await updatePersonEvent(
-        db,
-        projectId,
-        personId,
-        eventId,
-        input,
-      );
-      if (!updated) throw notFound();
-      return updated;
+      return updatePersonEventInTx(db, projectId, personId, eventId, input);
     },
   );
 }
@@ -724,8 +871,7 @@ export async function deletePersonEventForProject(
   eventId: string,
 ): Promise<void> {
   await withProjectMember(userId, projectId, { role: "editor" }, async (db) => {
-    const deleted = await deletePersonEvent(db, projectId, personId, eventId);
-    if (!deleted) throw notFound();
+    await deletePersonEventInTx(db, projectId, personId, eventId);
   });
 }
 

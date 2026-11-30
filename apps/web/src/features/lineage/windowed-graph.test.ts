@@ -229,6 +229,8 @@ test('mergePersonDetailIntoGraph hydrates events and names for selected person w
         id: 'ev-1',
         projectId: 'proj-1',
         personId: 'p-1',
+        relationId: null,
+        metadata: null,
         type: 'career',
         structuredDate: null,
         structuredPlace: null,

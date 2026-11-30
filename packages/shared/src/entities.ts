@@ -28,6 +28,7 @@ import {
   GenealogyPlaceSchema,
   PersonBirthInfoSchema,
   PersonDeathInfoSchema,
+  PersonEventMetadataSchema,
 } from "./schemas.ts";
 
 const id = z.uuid();
@@ -298,11 +299,13 @@ export type PersonNameDto = z.infer<typeof PersonNameSchema>;
 export const PersonEventSchema = z.object({
   id,
   projectId: id,
-  personId: id,
+  personId: id.nullable(),
+  relationId: id.nullable(),
   type: z.enum(PERSON_EVENT_TYPES),
   structuredDate: GenealogyDateSchema.nullable(),
   structuredPlace: GenealogyPlaceSchema.nullable(),
   description: nullableText,
+  metadata: PersonEventMetadataSchema.nullable(),
   sortOrder: z.number().int().nonnegative(),
   createdAt: timestamp,
   updatedAt: timestamp,

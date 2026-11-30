@@ -24,6 +24,7 @@ const EVENT_TYPE_TEXT_MAP: Record<PersonEventType, string> = {
   divorce: '离婚',
   residence: '迁居',
   death: '卒葬',
+  burial: '葬事',
   other: '其他',
 };
 

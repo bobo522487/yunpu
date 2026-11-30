@@ -111,6 +111,8 @@ function makeGraph(): LineageGraphPayload {
             id: UUID_EVENT_1,
             projectId: UUID_PROJECT,
             personId: UUID_CHILD,
+            relationId: null,
+            metadata: null,
             type: 'career',
             structuredDate: null,
             structuredPlace: null,

@@ -294,6 +294,9 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
     );
     expect(divorceNoRel.status).toBe(400);
     expect(divorceNoRel.json.ok).toBe(false);
+    expect(typeof divorceNoRel.json.code).toBe("string");
+    expect(typeof divorceNoRel.json.message).toBe("string");
+    expect(divorceNoRel.json.fieldErrors).toBeDefined();
 
     const divorceRes = await call(
       `/api/v1/projects/${projectId}/persons/${personId}/events`,
@@ -414,6 +417,9 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
       },
     );
     expect(dupBurial.status).toBe(409);
+    expect(dupBurial.json.ok).toBe(false);
+    expect(dupBurial.json.code).toBe("CONFLICT");
+    expect(typeof dupBurial.json.message).toBe("string");
 
     const deathEvRes = await call(
       `/api/v1/projects/${projectId}/persons/${personId}/events`,

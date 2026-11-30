@@ -547,7 +547,11 @@ export const CreatePersonEventSchema = z
         "结婚/离婚事件必须绑定配偶关系 relationId，其余事件不得绑定 relationId",
       path: ["relationId"],
     },
-  );
+  )
+  .refine((value) => !value.metadata || value.type === "death", {
+    message: "仅死亡事件支持 cause/manualAge 扩展元数据",
+    path: ["metadata"],
+  });
 export type CreatePersonEventInput = z.infer<typeof CreatePersonEventSchema>;
 
 const personEventUpdateShape = {

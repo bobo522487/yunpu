@@ -172,43 +172,50 @@ function extractYearFromDate(
   return null;
 }
 
-export async function syncPersonVitalYearsFromEvents(
+export async function hasEventsForRelation(
+  db: TxDatabase,
+  projectId: string,
+  relationId: string,
+): Promise<boolean> {
+  const rows = await db
+    .select({ id: personEvent.id })
+    .from(personEvent)
+    .where(
+      and(
+        eq(personEvent.projectId, projectId),
+        eq(personEvent.relationId, relationId),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function syncPersonVitalYearForType(
   db: TxDatabase,
   projectId: string,
   personId: string,
+  vitalType: "birth" | "death",
+  options: { markDeceased?: boolean } = {},
 ): Promise<void> {
-  const vitalRows = await db
-    .select({
-      type: personEvent.type,
-      structuredDate: personEvent.structuredDate,
-    })
+  const rows = await db
+    .select({ structuredDate: personEvent.structuredDate })
     .from(personEvent)
     .where(
       and(
         eq(personEvent.projectId, projectId),
         eq(personEvent.personId, personId),
+        eq(personEvent.type, vitalType),
       ),
-    );
-  const birthEv = vitalRows.find((r) => r.type === "birth");
-  const deathEv = vitalRows.find((r) => r.type === "death");
-  const birthYear = birthEv
-    ? extractYearFromDate(birthEv.structuredDate)
-    : null;
-  const deathYear = deathEv
-    ? extractYearFromDate(deathEv.structuredDate)
-    : null;
-
-  const set: Record<string, unknown> = {
-    birthYear,
-    deathYear,
-    updatedAt: sql`clock_timestamp()`,
-  };
-  if (deathEv) {
-    set.isLiving = false;
-  }
+    )
+    .limit(1);
+  const year = rows[0] ? extractYearFromDate(rows[0].structuredDate) : null;
   await db
     .update(person)
-    .set(set)
+    .set({
+      ...(vitalType === "birth" ? { birthYear: year } : { deathYear: year }),
+      ...(options.markDeceased ? { isLiving: false } : {}),
+      updatedAt: sql`clock_timestamp()`,
+    })
     .where(and(eq(person.projectId, projectId), eq(person.id, personId)));
 }
 

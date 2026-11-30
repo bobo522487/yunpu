@@ -33,9 +33,10 @@ import {
   deletePersonName,
   getPersonEventById,
   getPersonName,
+  hasEventsForRelation,
   insertPersonEvent,
   insertPersonName,
-  syncPersonVitalYearsFromEvents,
+  syncPersonVitalYearForType,
   updatePersonEvent,
   updatePersonName,
 } from "./name-event-queries";
@@ -346,8 +347,12 @@ export async function createPersonEventInTx(
     { personId, relationId: null },
     input,
   );
-  if (input.type === "birth" || input.type === "death") {
-    await syncPersonVitalYearsFromEvents(db, projectId, personId);
+  if (input.type === "birth") {
+    await syncPersonVitalYearForType(db, projectId, personId, "birth");
+  } else if (input.type === "death") {
+    await syncPersonVitalYearForType(db, projectId, personId, "death", {
+      markDeceased: true,
+    });
   }
   return created;
 }
@@ -405,18 +410,26 @@ async function updatePersonEventInTx(
     ownerUpdates = { personId, relationId: null };
   }
 
+  const nextMetadata =
+    input.metadata !== undefined ? input.metadata : existing.metadata;
+  if (nextMetadata && nextType !== "death") {
+    throw validationError({
+      fieldErrors: { metadata: ["仅死亡事件支持 cause/manualAge 扩展元数据"] },
+    });
+  }
+
   const updated = await updatePersonEvent(db, projectId, eventId, {
     ...input,
     ...ownerUpdates,
   });
   if (!updated) throw notFound();
-  if (
-    existing.type === "birth" ||
-    existing.type === "death" ||
-    nextType === "birth" ||
-    nextType === "death"
-  ) {
-    await syncPersonVitalYearsFromEvents(db, projectId, personId);
+  if (existing.type === "birth" || nextType === "birth") {
+    await syncPersonVitalYearForType(db, projectId, personId, "birth");
+  }
+  if (existing.type === "death" || nextType === "death") {
+    await syncPersonVitalYearForType(db, projectId, personId, "death", {
+      markDeceased: nextType === "death",
+    });
   }
   return updated;
 }
@@ -441,8 +454,10 @@ async function deletePersonEventInTx(
   }
   const deleted = await deletePersonEvent(db, projectId, eventId);
   if (!deleted) throw notFound();
-  if (existing.type === "birth" || existing.type === "death") {
-    await syncPersonVitalYearsFromEvents(db, projectId, personId);
+  if (existing.type === "birth") {
+    await syncPersonVitalYearForType(db, projectId, personId, "birth");
+  } else if (existing.type === "death") {
+    await syncPersonVitalYearForType(db, projectId, personId, "death");
   }
 }
 
@@ -509,6 +524,13 @@ async function updateRelationInTx(
   }
 
   const nextKind = input.kind ?? existing.kind;
+  if (
+    isSymmetricRelationKind(existing.kind) &&
+    !isSymmetricRelationKind(nextKind) &&
+    (await hasEventsForRelation(db, projectId, relationId))
+  ) {
+    throw conflict("该配偶关系下存在结婚或离婚事件，不能修改为非配偶关系");
+  }
   let fromPersonId = existing.fromPersonId;
   let toPersonId = existing.toPersonId;
   let fromRoleLabel =

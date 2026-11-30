@@ -6,6 +6,7 @@ import {
   clearPrimaryPersonName,
   deletePersonName,
   getPersonName,
+  hasEventsForRelation,
   updatePersonName,
 } from "./name-event-queries";
 import type { PersonNameView, RelationView } from "./person-views";
@@ -106,6 +107,13 @@ export async function updateRelationInTx(
   }
 
   const nextKind = input.kind ?? existing.kind;
+  if (
+    isSymmetricRelationKind(existing.kind) &&
+    !isSymmetricRelationKind(nextKind) &&
+    (await hasEventsForRelation(db, projectId, relationId))
+  ) {
+    throw conflict("该配偶关系下存在结婚或离婚事件，不能修改为非配偶关系");
+  }
   let fromPersonId = existing.fromPersonId;
   let toPersonId = existing.toPersonId;
   let fromRoleLabel =

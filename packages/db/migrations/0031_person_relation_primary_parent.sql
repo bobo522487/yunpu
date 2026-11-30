@@ -127,7 +127,7 @@ BEGIN
            b.generation + 1
       FROM ranked_parent rp
       JOIN rebuilt b ON b.person_id = rp.parent_id
-     WHERE NOT (b.primary_path @> app.lineage_label(rp.person_id))
+     WHERE strpos(b.primary_path::text, app.lineage_label(rp.person_id)::text) = 0
   )
   SELECT v_org, p_project, r.person_id, r.primary_path, r.generation, clock_timestamp()
     FROM rebuilt r
@@ -137,5 +137,16 @@ BEGIN
          updated_at = clock_timestamp()
    WHERE lp.primary_path IS DISTINCT FROM EXCLUDED.primary_path
       OR lp.generation IS DISTINCT FROM EXCLUDED.generation;
+END;
+$$;
+
+-- 回填存量项目主脉投影，修正历史 UUID 字典序错挂记录
+DO $$
+DECLARE
+  v_proj uuid;
+BEGIN
+  FOR v_proj IN SELECT id FROM public.project LOOP
+    PERFORM app.rebuild_project_lineage(v_proj);
+  END LOOP;
 END;
 $$;

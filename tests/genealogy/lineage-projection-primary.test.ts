@@ -16,7 +16,7 @@ describe("person_relation isPrimary & deterministic lineage_projection (P1-T2)",
     });
     const grandpaId = (grandpa.data?.person as { id: string }).id;
 
-    // Create mother before father so mother's uuidv7 is lexicographically smaller
+    // 先创建母亲使母亲 uuidv7 字典序小于父亲，用于验证选父不依赖 UUID
     const mother = await createPerson(cookie, projectId, {
       displayName: "张母",
       sex: "female",
@@ -62,7 +62,7 @@ describe("person_relation isPrimary & deterministic lineage_projection (P1-T2)",
       primaryPath: string;
       generation: number;
     };
-    // grandpa (gen 0) -> father (gen 1) -> child (gen 2)
+    // 祖父（0 世）→ 父亲（1 世）→ 子女（2 世）
     expect(proj.generation).toBe(2);
     expect(proj.primaryPath).toContain(fatherId.replaceAll("-", ""));
     expect(proj.primaryPath).not.toContain(motherId.replaceAll("-", ""));
@@ -120,7 +120,7 @@ describe("person_relation isPrimary & deterministic lineage_projection (P1-T2)",
     expect(heirRel.status).toBe(201);
     const heirRelId = (heirRel.data?.relation as { id: string }).id;
 
-    // Switch primary parent to ritual_heir -> generation shifts from 1 to 2
+    // 将主脉边切换至嗣父（ritual_heir），世代应由 1 切换为 2
     const switched = await call(
       `/api/v1/projects/${projectId}/relations/${heirRelId}`,
       cookie,
@@ -165,5 +165,6 @@ describe("person_relation isPrimary & deterministic lineage_projection (P1-T2)",
     expect(bad.json.ok).toBe(false);
     expect(typeof bad.json.code).toBe("string");
     expect(typeof bad.json.message).toBe("string");
+    expect(bad.json.fieldErrors).toBeDefined();
   });
 });

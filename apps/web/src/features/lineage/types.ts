@@ -86,6 +86,7 @@ export interface PersonLifeEvent {
   structuredPlace?: GenealogyPlace | null;
   description?: string;
   relationId?: string | null;
+  sortOrder?: number;
 }
 
 /**

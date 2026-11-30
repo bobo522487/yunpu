@@ -36,21 +36,6 @@ export {
   type UnifiedEventSubmitPayload,
 } from './personEventMutations';
 
-export const EVENT_TYPE_OPTIONS: ReadonlyArray<{
-  value: PersonEventType;
-  label: string;
-}> = [
-  { value: 'birth', label: '出生' },
-  { value: 'education', label: '求学' },
-  { value: 'career', label: '任职' },
-  { value: 'marriage', label: '结婚' },
-  { value: 'divorce', label: '离婚' },
-  { value: 'residence', label: '迁居' },
-  { value: 'death', label: '去世' },
-  { value: 'burial', label: '葬事' },
-  { value: 'other', label: '其他' },
-];
-
 /** 时间线「+ 新增」弹窗仅允许新增可重复普通个人事件（ADR-0035） */
 export const TIMELINE_CREATE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
   value: PersonEventType;
@@ -133,6 +118,7 @@ type SortableTimelineEntry = {
   undatedRank: 0 | 1;
   year: number;
   typeRank: number;
+  order: number;
   seq: number;
 };
 
@@ -182,6 +168,7 @@ export function buildPersonTimelineEvents(
       undatedRank: birthYear !== null ? 0 : 1,
       year: birthYear ?? -99999,
       typeRank: 0,
+      order: 0,
       seq: seqCounter++,
       event: {
         id: `tl-birth-${person.id}`,
@@ -237,6 +224,7 @@ export function buildPersonTimelineEvents(
         undatedRank: year !== null ? 0 : 1,
         year: year ?? 90200 + evIdx,
         typeRank: MIDDLE_TYPE_RANK[evType],
+        order: ev.sortOrder ?? evIdx,
         seq: seqCounter++,
         event: {
           id: `tl-couple-${ev.id}`,
@@ -286,6 +274,7 @@ export function buildPersonTimelineEvents(
       undatedRank: cYear !== null ? 0 : 1,
       year: cYear ?? 90300 + idx,
       typeRank: 32,
+      order: idx,
       seq: seqCounter++,
       event: {
         id: `tl-child-${child.id}`,
@@ -342,6 +331,7 @@ export function buildPersonTimelineEvents(
       undatedRank: evYear !== null ? 0 : 1,
       year: evYear ?? 90400 + idx,
       typeRank: MIDDLE_TYPE_RANK[evType],
+      order: ev.sortOrder ?? idx,
       seq: seqCounter++,
       event: {
         id: `tl-ev-${ev.id}`,
@@ -389,6 +379,7 @@ export function buildPersonTimelineEvents(
         undatedRank: deathYear !== null ? 0 : 1,
         year: deathYear ?? 99000,
         typeRank: 80,
+        order: 0,
         seq: seqCounter++,
         event: {
           id: `tl-death-${person.id}`,
@@ -433,6 +424,7 @@ export function buildPersonTimelineEvents(
         undatedRank: burialYear !== null ? 0 : 1,
         year: burialYear ?? (deathYear !== null ? deathYear : 99100),
         typeRank: 90,
+        order: 0,
         seq: seqCounter++,
         event: {
           id: `tl-burial-${person.id}`,
@@ -465,6 +457,7 @@ export function buildPersonTimelineEvents(
       if (a.undatedRank === 0 && a.typeRank !== b.typeRank) {
         return a.typeRank - b.typeRank;
       }
+      if (a.order !== b.order) return a.order - b.order;
       return a.seq - b.seq;
     })
     .map((entry) => entry.event);

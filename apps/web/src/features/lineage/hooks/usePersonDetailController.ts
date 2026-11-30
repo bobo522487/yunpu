@@ -184,6 +184,17 @@ export function usePersonDetailController({
     });
   };
 
+  const resolveCoupleEventTargetId = (eventId?: string) => {
+    if (!person) return '';
+    if (!eventId || person.events?.some((e) => e.id === eventId)) {
+      return person.id;
+    }
+    return (
+      allPersons.find((p) => p.events?.some((e) => e.id === eventId))?.id ??
+      person.id
+    );
+  };
+
   const openEditCoupleEventModal = (
     ev: CoupleLifecycleEventSummary,
     spouseDisplayName: string
@@ -194,7 +205,7 @@ export function usePersonDetailController({
       scope: 'couple',
       sourceKind: 'couple_event',
       sourceId: ev.id,
-      targetPersonId: person.id,
+      targetPersonId: resolveCoupleEventTargetId(ev.id),
       spouseDisplayName,
       canDelete: true,
       initialEvent: {
@@ -254,7 +265,7 @@ export function usePersonDetailController({
       scope: isCouple ? 'couple' : 'personal',
       sourceKind: ev.sourceKind,
       sourceId: ev.sourceId,
-      targetPersonId: person.id,
+      targetPersonId: isCouple ? resolveCoupleEventTargetId(ev.sourceId) : person.id,
       spouseDisplayName: isCouple ? ev.relatedPerson?.displayName : undefined,
       canDelete: true,
       initialEvent: {

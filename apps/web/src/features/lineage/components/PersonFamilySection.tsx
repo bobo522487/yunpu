@@ -156,6 +156,17 @@ interface FamilyUnitCardProps {
   ) => void;
 }
 
+const CoupleEventRowContent: React.FC<{ ev: CoupleLifecycleEventSummary }> = ({
+  ev,
+}) => (
+  <span className="flex items-baseline gap-2 min-w-0">
+    <span className="font-medium text-foreground shrink-0">{ev.label}</span>
+    <span className="text-muted-foreground tabular-nums truncate">
+      {ev.summaryText}
+    </span>
+  </span>
+);
+
 const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
   unitKey,
   unitLabel,
@@ -233,14 +244,7 @@ const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
                 onClick={() => onEditCoupleEvent(ev, spouseDisplayName)}
                 className="group w-full flex items-center justify-between gap-2 text-left text-[12px] leading-snug rounded px-1.5 py-1 -mx-1.5 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
               >
-                <span className="flex items-baseline gap-2 min-w-0">
-                  <span className="font-medium text-foreground shrink-0">
-                    {ev.label}
-                  </span>
-                  <span className="text-muted-foreground tabular-nums truncate">
-                    {ev.summaryText}
-                  </span>
-                </span>
+                <CoupleEventRowContent ev={ev} />
                 <Pencil
                   size={12}
                   aria-hidden="true"
@@ -253,12 +257,7 @@ const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
                 data-testid={`couple-event-${ev.type}`}
                 className="flex items-baseline gap-2 text-[12px] leading-snug min-w-0"
               >
-                <span className="font-medium text-foreground shrink-0">
-                  {ev.label}
-                </span>
-                <span className="text-muted-foreground tabular-nums truncate">
-                  {ev.summaryText}
-                </span>
+                <CoupleEventRowContent ev={ev} />
               </div>
             )
           )}

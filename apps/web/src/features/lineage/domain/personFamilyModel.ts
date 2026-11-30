@@ -219,7 +219,7 @@ export function lifecycleEventsFromRelation(
       if (a.year !== null && b.year !== null && a.year !== b.year) {
         return a.year - b.year;
       }
-      return a.idx - b.idx;
+      return (a.ev.sortOrder ?? a.idx) - (b.ev.sortOrder ?? b.idx);
     });
 
   const summaries = sorted

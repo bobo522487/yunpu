@@ -86,6 +86,60 @@ const BlueRadioOption: React.FC<BlueRadioOptionProps> = ({
   </label>
 );
 
+interface BurialFieldsProps {
+  burialDateInputId: string;
+  burialPlaceInputId: string;
+  burialDate: GenealogyDate | null;
+  burialPlace: GenealogyPlace | null;
+  onBurialDateChange: (val: GenealogyDate | null) => void;
+  onBurialPlaceChange: (val: GenealogyPlace | null) => void;
+  allPersons: PersonRecord[];
+  labelClass: string;
+  className?: string;
+}
+
+const BurialFields: React.FC<BurialFieldsProps> = ({
+  burialDateInputId,
+  burialPlaceInputId,
+  burialDate,
+  burialPlace,
+  onBurialDateChange,
+  onBurialPlaceChange,
+  allPersons,
+  labelClass,
+  className,
+}) => (
+  <div className={cn('grid grid-cols-1 sm:grid-cols-12 gap-4', className)}>
+    <div className="sm:col-span-5">
+      <label htmlFor={burialDateInputId} className={labelClass}>
+        安葬日期
+      </label>
+      <DateInput
+        id={burialDateInputId}
+        label="安葬日期"
+        value={burialDate}
+        onChange={onBurialDateChange}
+        enableTime
+        enableOriginal
+        placeholder="选填安葬日期"
+      />
+    </div>
+    <div className="sm:col-span-7">
+      <label htmlFor={burialPlaceInputId} className={labelClass}>
+        安葬地点（墓葬/山向）
+      </label>
+      <PlaceInput
+        id={burialPlaceInputId}
+        label="安葬地点"
+        value={burialPlace}
+        onChange={onBurialPlaceChange}
+        clanPersons={allPersons}
+        placeholder="输入安葬地、山向或墓园"
+      />
+    </div>
+  </div>
+);
+
 const MODAL_TITLES: Record<Exclude<VitalQuickEditField, null>, string> = {
   name: '编辑姓名',
   gender: '编辑性别',
@@ -225,7 +279,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
               ...(structuredPlace ? { structuredPlace } : {}),
               ...(cleanSummary ? { summary: cleanSummary } : {}),
             }
-          : undefined;
+          : {};
       onSave({ birth: nextBirth });
       onClose();
       return;
@@ -264,7 +318,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
               ...(burialDate ? { structuredBurialDate: burialDate } : {}),
               ...(burialPlace ? { structuredBurialPlace: burialPlace } : {}),
             }
-          : undefined;
+          : {};
 
       // 清空去世日期/地点时保持已故状态，不自动翻回在世（ADR-0035）
       onSave({ status: 'deceased', death: nextDeath });
@@ -287,7 +341,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
               structuredBurialDate: burialDate ?? undefined,
               structuredBurialPlace: burialPlace ?? undefined,
             }
-          : undefined;
+          : {};
       onSave({ status: 'deceased', death: nextDeath });
       onClose();
     }
@@ -588,35 +642,17 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 pt-1 border-t border-border/60">
-                    <div className="sm:col-span-5">
-                      <label htmlFor={burialDateInputId} className={labelClass}>
-                        安葬日期
-                      </label>
-                      <DateInput
-                        id={burialDateInputId}
-                        label="安葬日期"
-                        value={burialDate}
-                        onChange={setBurialDate}
-                        enableTime
-                        enableOriginal
-                        placeholder="选填安葬日期"
-                      />
-                    </div>
-                    <div className="sm:col-span-7">
-                      <label htmlFor={burialPlaceInputId} className={labelClass}>
-                        安葬地点（墓葬/山向）
-                      </label>
-                      <PlaceInput
-                        id={burialPlaceInputId}
-                        label="安葬地点"
-                        value={burialPlace}
-                        onChange={setBurialPlace}
-                        clanPersons={allPersons}
-                        placeholder="输入安葬地、山向或墓园"
-                      />
-                    </div>
-                  </div>
+                  <BurialFields
+                    burialDateInputId={burialDateInputId}
+                    burialPlaceInputId={burialPlaceInputId}
+                    burialDate={burialDate}
+                    burialPlace={burialPlace}
+                    onBurialDateChange={setBurialDate}
+                    onBurialPlaceChange={setBurialPlace}
+                    allPersons={allPersons}
+                    labelClass={labelClass}
+                    className="pt-1 border-t border-border/60"
+                  />
 
                   <div>
                     <label htmlFor={summaryInputId} className={labelClass}>
@@ -637,35 +673,16 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
           )}
 
           {field === 'burial' && (
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-              <div className="sm:col-span-5">
-                <label htmlFor={burialDateInputId} className={labelClass}>
-                  安葬日期
-                </label>
-                <DateInput
-                  id={burialDateInputId}
-                  label="安葬日期"
-                  value={burialDate}
-                  onChange={setBurialDate}
-                  enableTime
-                  enableOriginal
-                  placeholder="选填安葬日期"
-                />
-              </div>
-              <div className="sm:col-span-7">
-                <label htmlFor={burialPlaceInputId} className={labelClass}>
-                  安葬地点（墓葬/山向）
-                </label>
-                <PlaceInput
-                  id={burialPlaceInputId}
-                  label="安葬地点"
-                  value={burialPlace}
-                  onChange={setBurialPlace}
-                  clanPersons={allPersons}
-                  placeholder="输入安葬地、山向或墓园"
-                />
-              </div>
-            </div>
+            <BurialFields
+              burialDateInputId={burialDateInputId}
+              burialPlaceInputId={burialPlaceInputId}
+              burialDate={burialDate}
+              burialPlace={burialPlace}
+              onBurialDateChange={setBurialDate}
+              onBurialPlaceChange={setBurialPlace}
+              allPersons={allPersons}
+              labelClass={labelClass}
+            />
           )}
         </ModalBody>
 

@@ -58,6 +58,7 @@ export const PERSON_EVENT_TYPES = [
   "education",
   "career",
   "marriage",
+  "divorce",
   "residence",
   "death",
   "other",

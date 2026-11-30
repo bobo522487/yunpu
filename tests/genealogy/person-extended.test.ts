@@ -268,5 +268,51 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
       { method: "DELETE" },
     );
     expect(delEvent.status).toBe(200);
+
+    // divorce event type round-trip & invalid type rejection
+    const divorceRes = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}/events`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          type: "divorce",
+          structuredDate: {
+            schemaVersion: 1,
+            kind: "date",
+            calendar: "gregorian",
+            qualifier: "exact",
+            precision: "year",
+            parts: { year: 1020 },
+          },
+          description: "和离",
+          sortOrder: 2,
+        }),
+      },
+    );
+    expect(divorceRes.status).toBe(201);
+    const divorceId = (divorceRes.data?.event as { id: string; type: string })
+      .id;
+    expect((divorceRes.data?.event as { type: string }).type).toBe("divorce");
+
+    const invalidRes = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}/events`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          type: "unknown_event_kind",
+          description: "非法事件类型",
+        }),
+      },
+    );
+    expect(invalidRes.status).toBe(400);
+
+    const delDivorce = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}/events/${divorceId}`,
+      cookie,
+      { method: "DELETE" },
+    );
+    expect(delDivorce.status).toBe(200);
   });
 });

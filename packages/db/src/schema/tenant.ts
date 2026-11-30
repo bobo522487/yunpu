@@ -2,7 +2,6 @@ import {
   INVITE_STATUSES,
   MEMBER_ROLES,
   ORGANIZATION_STATUSES,
-  PROJECT_COLOR_THEMES,
   PROJECT_STATUSES,
 } from "@yunpu/shared";
 import { sql } from "drizzle-orm";
@@ -118,9 +117,6 @@ export const project = pgTable(
     hallName: text("hall_name"),
     originText: text("origin_text"),
     description: text("description"),
-    colorTheme: text("color_theme", { enum: PROJECT_COLOR_THEMES })
-      .notNull()
-      .default("sky"),
     projectLevel: smallint("project_level").notNull().default(1),
     iconKey: text("icon_key"),
     version: integer("version").notNull().default(1),

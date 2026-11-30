@@ -55,7 +55,6 @@ const project = {
   hallName: '百忍堂',
   originText: '河北清河',
   description: '清河张氏家族档案',
-  colorTheme: 'sky',
   projectLevel: 1,
   iconKey: null,
   version: 3,

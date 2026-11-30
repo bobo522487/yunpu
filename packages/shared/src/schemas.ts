@@ -23,7 +23,6 @@ import {
   PERSON_EVENT_TYPES,
   PERSON_NAME_KINDS,
   PERSON_SEXES,
-  PROJECT_COLOR_THEMES,
   PROJECT_STATUSES,
 } from "./enums.ts";
 
@@ -140,7 +139,6 @@ export const CreateProjectSchema = z.object({
   hallName: optionalNonBlank(50),
   originText: z.string().trim().max(200).optional(),
   description: z.string().trim().max(2000).optional(),
-  colorTheme: z.enum(PROJECT_COLOR_THEMES).optional(),
   projectLevel: z.coerce.number().int().min(1).max(5).optional(),
   iconKey: optionalNonBlank(255),
 });
@@ -155,7 +153,6 @@ export const UpdateProjectSchema = z
     hallName: optionalNonBlank(50).nullable().optional(),
     originText: z.string().trim().max(200).nullable().optional(),
     description: z.string().trim().max(2000).nullable().optional(),
-    colorTheme: z.enum(PROJECT_COLOR_THEMES).optional(),
     projectLevel: z.coerce.number().int().min(1).max(5).optional(),
     iconKey: optionalNonBlank(255).nullable().optional(),
     version: z.coerce.number().int().positive(),

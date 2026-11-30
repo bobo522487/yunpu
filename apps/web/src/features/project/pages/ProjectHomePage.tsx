@@ -292,7 +292,6 @@ const ProjectHomePage: React.FC = () => {
                     id: activeProject.id,
                     name: activeProject.name,
                     description: activeProject.description ?? '',
-                    colorTheme: activeProject.colorTheme,
                     iconKey: activeProject.iconKey,
                     surname: activeProject.surname ?? '',
                     ancestor: activeProject.ancestor ?? undefined,

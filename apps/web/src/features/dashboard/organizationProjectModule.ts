@@ -232,7 +232,6 @@ export function createOrganizationProjectController({
         hallName: source.hallName ?? undefined,
         originText: source.originText ?? undefined,
         description: source.description ?? undefined,
-        colorTheme: source.colorTheme,
         projectLevel: source.projectLevel,
       },
       { selectProject: true },

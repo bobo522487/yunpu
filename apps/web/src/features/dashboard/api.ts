@@ -11,7 +11,6 @@ import type {
   OrganizationSummary,
   OrganizationsPayload,
   Page,
-  ProjectColorTheme,
   ProjectRecord,
   ProjectStatus,
   UpdateProjectInput,
@@ -31,7 +30,6 @@ export type {
   OrganizationStatus,
   OrganizationSummary,
   Page,
-  ProjectColorTheme,
   ProjectRecord,
   ProjectStatus,
 };

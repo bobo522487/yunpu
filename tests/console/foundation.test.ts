@@ -91,8 +91,7 @@ describe("console foundation (project table)", () => {
       "description",
       "created_at",
       "updated_at",
-      // 0010 迁移以 ADD COLUMN 追加到表尾。
-      "color_theme",
+      // 0010 迁移以 ADD COLUMN 追加到表尾（color_theme 已在 0035 移除）。
       "project_level",
       // 0019 迁移以 ADD COLUMN 追加到表尾。
       "version",

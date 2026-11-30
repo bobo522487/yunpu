@@ -1,7 +1,8 @@
-import type { ProjectColorTheme, ProjectStatus } from './api';
+import type { AssetColorTheme } from '../../types';
+import type { ProjectStatus } from './api';
 
 export const ASSET_COLOR_PALETTES: Record<
-  ProjectColorTheme,
+  AssetColorTheme,
   { tileBg: string; darkTileBg: string; fillDark: string; fillLight: string; label: string }
 > = {
   sky: {

@@ -31,7 +31,7 @@ import {
 export interface AssetEditorSubmitValues {
   name: string;
   description: string;
-  colorTheme: AssetColorTheme;
+  colorTheme?: AssetColorTheme;
   status: ProjectStatus;
   surname?: string;
   ancestor?: string;
@@ -48,7 +48,7 @@ export interface AssetEditorModalProps {
     id?: string;
     name: string;
     description?: string;
-    colorTheme: AssetColorTheme;
+    colorTheme?: AssetColorTheme;
     iconKey?: string | null;
     surname?: string;
     ancestor?: string;
@@ -225,7 +225,6 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
     );
   }
 
-  const projectColorTheme = initialValue?.colorTheme ?? 'sky';
   const modalTitle = mode === 'create' ? '新建家族' : '编辑家族';
 
   const handleFamilySubmit = (e: React.FormEvent) => {
@@ -244,7 +243,6 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
     onSubmit({
       name: familyName.trim(),
       description: description.trim(),
-      colorTheme: projectColorTheme,
       surname: familySurname.trim() || undefined,
       ancestor: ancestor.trim() || undefined,
       hallName: hallName.trim() || undefined,

@@ -1,9 +1,5 @@
 import { organization, project } from "@yunpu/db";
-import type {
-  ProjectColorTheme,
-  ProjectRecord,
-  ProjectStatus,
-} from "@yunpu/shared";
+import type { ProjectRecord, ProjectStatus } from "@yunpu/shared";
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import {
@@ -24,7 +20,6 @@ const projectColumns = {
   hallName: project.hallName,
   originText: project.originText,
   description: project.description,
-  colorTheme: project.colorTheme,
   projectLevel: project.projectLevel,
   iconKey: project.iconKey,
   version: project.version,
@@ -82,7 +77,6 @@ export type CreateProjectValues = {
   hallName?: string;
   originText?: string;
   description?: string;
-  colorTheme?: ProjectColorTheme;
   projectLevel?: number;
   iconKey?: string;
 };
@@ -103,7 +97,6 @@ export async function insertProject(
       hallName: values.hallName ?? null,
       originText: values.originText ?? null,
       description: values.description ?? null,
-      colorTheme: values.colorTheme ?? "sky",
       projectLevel: values.projectLevel ?? 1,
       iconKey: values.iconKey ?? null,
     })
@@ -142,7 +135,6 @@ export async function casUpdateProject(
   if (values.hallName !== undefined) set.hallName = values.hallName;
   if (values.originText !== undefined) set.originText = values.originText;
   if (values.description !== undefined) set.description = values.description;
-  if (values.colorTheme !== undefined) set.colorTheme = values.colorTheme;
   if (values.projectLevel !== undefined) set.projectLevel = values.projectLevel;
   if (values.iconKey !== undefined) set.iconKey = values.iconKey;
 

@@ -1,10 +1,29 @@
 import { describe, expect, test } from "vitest";
+import { withAdminDb } from "../auth/fixtures";
 import {
   call,
   createPerson,
   createRelation,
   seedOwnerProject,
 } from "./fixtures/helpers";
+
+async function readProjection(
+  projectId: string,
+  personId: string,
+): Promise<{ primaryPath: string; generation: number } | undefined> {
+  return withAdminDb(async (client) => {
+    const result = await client.query<{
+      primaryPath: string;
+      generation: number;
+    }>(
+      `SELECT primary_path::text AS "primaryPath", generation
+         FROM lineage_projection
+        WHERE project_id = $1 AND person_id = $2`,
+      [projectId, personId],
+    );
+    return result.rows[0];
+  });
+}
 
 describe("person_relation isPrimary & deterministic lineage_projection (P1-T2)", () => {
   test("projects child under father deterministically regardless of parent UUID order", async () => {
@@ -53,15 +72,8 @@ describe("person_relation isPrimary & deterministic lineage_projection (P1-T2)",
       kind: "biological_parent",
     });
 
-    const childRes = await call(
-      `/api/v1/projects/${projectId}/persons/${childId}`,
-      cookie,
-    );
-    expect(childRes.status).toBe(200);
-    const proj = childRes.data?.projection as {
-      primaryPath: string;
-      generation: number;
-    };
+    const proj = await readProjection(projectId, childId);
+    expect(proj).toBeDefined();
     // 祖父（0 世）→ 父亲（1 世）→ 子女（2 世）
     expect(proj.generation).toBe(2);
     expect(proj.primaryPath).toContain(fatherId.replaceAll("-", ""));
@@ -134,15 +146,8 @@ describe("person_relation isPrimary & deterministic lineage_projection (P1-T2)",
       true,
     );
 
-    const childRes = await call(
-      `/api/v1/projects/${projectId}/persons/${childId}`,
-      cookie,
-    );
-    expect(childRes.status).toBe(200);
-    const proj = childRes.data?.projection as {
-      primaryPath: string;
-      generation: number;
-    };
+    const proj = await readProjection(projectId, childId);
+    expect(proj).toBeDefined();
     expect(proj.generation).toBe(2);
     expect(proj.primaryPath).toContain(ritualFatherId.replaceAll("-", ""));
   });
@@ -165,6 +170,6 @@ describe("person_relation isPrimary & deterministic lineage_projection (P1-T2)",
     expect(bad.json.ok).toBe(false);
     expect(typeof bad.json.code).toBe("string");
     expect(typeof bad.json.message).toBe("string");
-    expect(bad.json.fieldErrors).toBeDefined();
+    expect(bad.json.details).toHaveProperty("isPrimary");
   });
 });

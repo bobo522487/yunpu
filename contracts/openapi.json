@@ -3394,6 +3394,20 @@
         "required": ["fromPersonId","toPersonId","kind"],
         "additionalProperties": false
       },
+      "CreateRelativeEventSchema": {
+        "type": "object",
+        "properties": {
+          "type": {"type":"string","enum":["birth","education","career","marriage","divorce","residence","death","burial","other"]},
+          "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
+          "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
+          "description": {"type":"string","maxLength":5000},
+          "metadata": {"anyOf":[{"$ref":"#/components/schemas/PersonEventMetadataSchema"},{"type":"null"}]},
+          "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
+        },
+        "required": ["type"],
+        "additionalProperties": false
+      },
       "CreateRelativeRelationSchema": {
         "type": "object",
         "properties": {
@@ -3414,9 +3428,9 @@
           "anchorPersonId": {"$ref":"#/components/schemas/Uuid"},
           "person": {"$ref":"#/components/schemas/CreatePersonSchema"},
           "names": {"type":"array","items":{"$ref":"#/components/schemas/CreatePersonNameSchema"}},
-          "events": {"type":"array","items":{"$ref":"#/components/schemas/CreatePersonEventSchema"}},
+          "events": {"type":"array","items":{"$ref":"#/components/schemas/CreateRelativeEventSchema"}},
           "relations": {"minItems":1,"type":"array","items":{"$ref":"#/components/schemas/CreateRelativeRelationSchema"}},
-          "anchorEvents": {"type":"array","items":{"$ref":"#/components/schemas/CreatePersonEventSchema"}},
+          "anchorEvents": {"type":"array","items":{"$ref":"#/components/schemas/CreateRelativeEventSchema"}},
           "companion": {
             "type": "object",
             "properties": {

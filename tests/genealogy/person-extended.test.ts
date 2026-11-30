@@ -296,7 +296,7 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
     expect(divorceNoRel.json.ok).toBe(false);
     expect(typeof divorceNoRel.json.code).toBe("string");
     expect(typeof divorceNoRel.json.message).toBe("string");
-    expect(divorceNoRel.json.fieldErrors).toBeDefined();
+    expect(divorceNoRel.json.details).toHaveProperty("relationId");
 
     const divorceRes = await call(
       `/api/v1/projects/${projectId}/persons/${personId}/events`,

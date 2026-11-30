@@ -4,6 +4,7 @@ import type {
   CreatePersonInput,
   CreatePersonNameInput,
   CreateRelationInput,
+  CreateRelativeEventInput,
   CreateRelativeInput,
   GenealogyDateInput,
   PersonDeathInfoInput,
@@ -130,6 +131,31 @@ function resolveUpdateLifeYears(values: {
 
 function isSymmetricRelationKind(kind: ApiRelationKind): boolean {
   return kind === "spouse" || kind === "partner";
+}
+
+/** POST /relatives creates spouse relations and couple events in one transaction. */
+function bindCoupleEventRelation(
+  event: CreateRelativeEventInput,
+  personId: string,
+  relations: RelationView[],
+): CreatePersonEventInput {
+  const isCouple = (COUPLE_EVENT_TYPES as readonly string[]).includes(
+    event.type,
+  );
+  if (!isCouple || event.relationId) {
+    return event as CreatePersonEventInput;
+  }
+  const relation = relations.find(
+    (item) =>
+      isSymmetricRelationKind(item.kind) &&
+      (item.fromPersonId === personId || item.toPersonId === personId),
+  );
+  if (!relation) {
+    throw validationError({
+      relationId: ["结婚/离婚事件必须绑定配偶关系 relationId"],
+    });
+  }
+  return { ...event, relationId: relation.id };
 }
 
 function normalizeSymmetricPair(
@@ -263,7 +289,7 @@ export async function createRelationInTx(
   if (isPrimary) {
     if (!(LINEAGE_PARENT_RELATION_KINDS as readonly string[]).includes(kind)) {
       throw validationError({
-        fieldErrors: { isPrimary: ["仅血缘/收养/过继亲子关系可设为主脉边"] },
+        isPrimary: ["仅血缘/收养/过继亲子关系可设为主脉边"],
       });
     }
     await clearPrimaryParentRelation(db, projectId, toPersonId);
@@ -295,7 +321,7 @@ async function assertCoupleRelationForPerson(
   }
   if (!isSymmetricRelationKind(rel.kind)) {
     throw validationError({
-      fieldErrors: { relationId: ["仅配偶/伴侣关系可挂载结婚或离婚事件"] },
+      relationId: ["仅配偶/伴侣关系可挂载结婚或离婚事件"],
     });
   }
 }
@@ -316,9 +342,7 @@ export async function createPersonEventInTx(
   if (isCouple) {
     if (!input.relationId) {
       throw validationError({
-        fieldErrors: {
-          relationId: ["结婚/离婚事件必须绑定配偶关系 relationId"],
-        },
+        relationId: ["结婚/离婚事件必须绑定配偶关系 relationId"],
       });
     }
     await assertCoupleRelationForPerson(
@@ -337,7 +361,7 @@ export async function createPersonEventInTx(
   }
   if (input.relationId) {
     throw validationError({
-      fieldErrors: { relationId: ["个人事件不得绑定 relationId"] },
+      relationId: ["个人事件不得绑定 relationId"],
     });
   }
   const created = await insertPersonEvent(
@@ -389,9 +413,7 @@ async function updatePersonEventInTx(
   if (nextIsCouple) {
     if (!nextRelationId) {
       throw validationError({
-        fieldErrors: {
-          relationId: ["结婚/离婚事件必须绑定配偶关系 relationId"],
-        },
+        relationId: ["结婚/离婚事件必须绑定配偶关系 relationId"],
       });
     }
     await assertCoupleRelationForPerson(
@@ -404,7 +426,7 @@ async function updatePersonEventInTx(
   } else {
     if (input.relationId) {
       throw validationError({
-        fieldErrors: { relationId: ["个人事件不得绑定 relationId"] },
+        relationId: ["个人事件不得绑定 relationId"],
       });
     }
     ownerUpdates = { personId, relationId: null };
@@ -414,7 +436,7 @@ async function updatePersonEventInTx(
     input.metadata !== undefined ? input.metadata : existing.metadata;
   if (nextMetadata && nextType !== "death") {
     throw validationError({
-      fieldErrors: { metadata: ["仅死亡事件支持 cause/manualAge 扩展元数据"] },
+      metadata: ["仅死亡事件支持 cause/manualAge 扩展元数据"],
     });
   }
 
@@ -558,7 +580,7 @@ async function updateRelationInTx(
   ).includes(nextKind);
   if (input.isPrimary === true && !canBePrimary) {
     throw validationError({
-      fieldErrors: { isPrimary: ["仅血缘/收养/过继亲子关系可设为主脉边"] },
+      isPrimary: ["仅血缘/收养/过继亲子关系可设为主脉边"],
     });
   }
   const nextIsPrimary =
@@ -1026,16 +1048,6 @@ export async function createRelativeForProject(
         );
       }
 
-      for (const item of input.events ?? []) {
-        await createPersonEventInTx(
-          db,
-          organizationId,
-          projectId,
-          createdPerson.id,
-          item,
-        );
-      }
-
       const createdRelations: RelationView[] = [];
       for (const rel of input.relations) {
         const otherPersonId = rel.otherPersonId ?? input.anchorPersonId;
@@ -1090,6 +1102,16 @@ export async function createRelativeForProject(
         );
       }
 
+      for (const item of input.events ?? []) {
+        await createPersonEventInTx(
+          db,
+          organizationId,
+          projectId,
+          createdPerson.id,
+          bindCoupleEventRelation(item, createdPerson.id, createdRelations),
+        );
+      }
+
       const anchorEvents: PersonEventView[] = [];
       for (const ev of input.anchorEvents ?? []) {
         anchorEvents.push(
@@ -1098,7 +1120,7 @@ export async function createRelativeForProject(
             organizationId,
             projectId,
             input.anchorPersonId,
-            ev,
+            bindCoupleEventRelation(ev, input.anchorPersonId, createdRelations),
           ),
         );
       }

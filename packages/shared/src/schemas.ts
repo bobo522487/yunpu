@@ -525,16 +525,23 @@ export type PersonEventMetadataInput = z.infer<
   typeof PersonEventMetadataSchema
 >;
 
+const createPersonEventShape = {
+  type: z.enum(PERSON_EVENT_TYPES),
+  relationId: z.uuid().nullable().optional(),
+  structuredDate: GenealogyDateSchema.nullable().optional(),
+  structuredPlace: GenealogyPlaceSchema.nullable().optional(),
+  description: z.string().trim().max(5000).optional(),
+  metadata: PersonEventMetadataSchema.nullable().optional(),
+  sortOrder: z.coerce.number().int().min(0).optional(),
+};
+
+const eventMetadataOnlyForDeath = {
+  message: "仅死亡事件支持 cause/manualAge 扩展元数据",
+  path: ["metadata"],
+};
+
 export const CreatePersonEventSchema = z
-  .object({
-    type: z.enum(PERSON_EVENT_TYPES),
-    relationId: z.uuid().nullable().optional(),
-    structuredDate: GenealogyDateSchema.nullable().optional(),
-    structuredPlace: GenealogyPlaceSchema.nullable().optional(),
-    description: z.string().trim().max(5000).optional(),
-    metadata: PersonEventMetadataSchema.nullable().optional(),
-    sortOrder: z.coerce.number().int().min(0).optional(),
-  })
+  .object(createPersonEventShape)
   .refine(
     (value) => {
       const isCouple = (COUPLE_EVENT_TYPES as readonly string[]).includes(
@@ -548,11 +555,25 @@ export const CreatePersonEventSchema = z
       path: ["relationId"],
     },
   )
-  .refine((value) => !value.metadata || value.type === "death", {
-    message: "仅死亡事件支持 cause/manualAge 扩展元数据",
-    path: ["metadata"],
-  });
+  .refine(
+    (value) => !value.metadata || value.type === "death",
+    eventMetadataOnlyForDeath,
+  );
 export type CreatePersonEventInput = z.infer<typeof CreatePersonEventSchema>;
+
+/**
+ * Events nested in POST /relatives. Couple events may omit `relationId` here:
+ * the service binds them to the spouse relation created in the same transaction.
+ */
+export const CreateRelativeEventSchema = z
+  .object(createPersonEventShape)
+  .refine(
+    (value) => !value.metadata || value.type === "death",
+    eventMetadataOnlyForDeath,
+  );
+export type CreateRelativeEventInput = z.infer<
+  typeof CreateRelativeEventSchema
+>;
 
 const personEventUpdateShape = {
   type: z.enum(PERSON_EVENT_TYPES).optional(),
@@ -652,11 +673,11 @@ export const CreateRelativeSchema = z.object({
   anchorPersonId: z.uuid(),
   person: CreatePersonSchema,
   names: z.array(CreatePersonNameSchema).optional(),
-  events: z.array(CreatePersonEventSchema).optional(),
+  events: z.array(CreateRelativeEventSchema).optional(),
   relations: z
     .array(CreateRelativeRelationSchema)
     .min(1, "至少提供一条关联关系"),
-  anchorEvents: z.array(CreatePersonEventSchema).optional(),
+  anchorEvents: z.array(CreateRelativeEventSchema).optional(),
   companion: z
     .object({
       person: CreatePersonSchema,

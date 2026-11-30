@@ -141,7 +141,7 @@ export async function updateRelationInTx(
   ).includes(nextKind);
   if (input.isPrimary === true && !canBePrimary) {
     throw validationError({
-      fieldErrors: { isPrimary: ["仅血缘/收养/过继亲子关系可设为主脉边"] },
+      isPrimary: ["仅血缘/收养/过继亲子关系可设为主脉边"],
     });
   }
   const nextIsPrimary =

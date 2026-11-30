@@ -188,7 +188,7 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
                 className="w-full text-left pr-8 cursor-pointer"
               >
                 <div className="text-[12px] font-medium text-muted-foreground">
-                  死亡
+                  去世
                 </div>
                 {person.status === 'living' ? (
                   <div className="mt-0.5 text-[14px] font-medium text-foreground leading-snug">
@@ -216,7 +216,7 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
 
               <button
                 type="button"
-                aria-label="编辑死亡"
+                aria-label="编辑去世"
                 aria-haspopup="dialog"
                 onClick={onOpenDeathEvent}
                 className="absolute top-1.5 right-1.5 w-8 h-8 rounded-full flex items-center justify-center text-muted-foreground opacity-75 group-hover:opacity-100 hover:bg-[var(--surface-active)] hover:text-primary transition-colors cursor-pointer"

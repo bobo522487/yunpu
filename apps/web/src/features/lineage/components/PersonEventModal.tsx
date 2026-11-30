@@ -9,14 +9,14 @@ import {
 } from '@/components/ui/modal';
 import { NativeSelect as Select } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
-import { cn } from '../../../lib/utils';
 import { DateInput, type GenealogyDate } from '../../date-input';
 import { PlaceInput, type GenealogyPlace } from '../../place-input';
 import { type PersonEventType, type PersonRecord } from '../types';
 import {
+  COUPLE_EVENT_TYPE_OPTIONS,
   EVENT_TYPE_LABELS,
-  EVENT_TYPE_OPTIONS,
   type EventEditContext,
+  TIMELINE_CREATE_EVENT_TYPE_OPTIONS,
   type UnifiedEventSubmitPayload,
 } from '../utils/personTimeline';
 
@@ -67,17 +67,24 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
 
   if (!context) return null;
 
-  const isTypeLocked =
-    context.mode === 'edit' &&
-    (context.sourceKind === 'birth' ||
-      context.sourceKind === 'child_birth' ||
-      context.sourceKind === 'death' ||
-      context.sourceKind === 'burial' ||
-      context.sourceKind === 'marriage_node');
+  const isCoupleScope =
+    context.scope === 'couple' || context.sourceKind === 'couple_event';
+  const typeOptions = isCoupleScope
+    ? COUPLE_EVENT_TYPE_OPTIONS
+    : TIMELINE_CREATE_EVENT_TYPE_OPTIONS;
 
   const typeLabel = EVENT_TYPE_LABELS[eventType] || '事件';
   const modalTitle =
-    context.mode === 'create' ? '添加生平事件' : `编辑${typeLabel}事件`;
+    context.mode === 'create'
+      ? isCoupleScope
+        ? '添加婚离事件'
+        : '添加生平事件'
+      : `编辑${typeLabel}事件`;
+
+  const subtitle =
+    isCoupleScope && context.spouseDisplayName
+      ? `夫妻：${personDisplayName} · ${context.spouseDisplayName}`
+      : `人物：${personDisplayName}`;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,6 +93,9 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
       structuredDate,
       structuredPlace,
       description,
+      ...(context.initialEvent.relationId
+        ? { relationId: context.initialEvent.relationId }
+        : {}),
     });
   };
 
@@ -102,7 +112,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
       <ModalHeader
         titleId={titleId}
         title={modalTitle}
-        subtitle={`人物：${personDisplayName}`}
+        subtitle={subtitle}
         onClose={onClose}
       />
 
@@ -112,7 +122,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
         noValidate
       >
         <ModalBody className="space-y-5">
-          {/* 1. 事件类型 */}
+          {/* 1. 事件类型（按个人普通事件 / 夫妻婚离事件作用域收口，ADR-0035） */}
           <div>
             <label htmlFor={typeSelectId} className={labelClass}>
               事件类型 <span className="text-destructive ml-0.5">*</span>
@@ -120,15 +130,11 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
             <Select
               id={typeSelectId}
               value={eventType}
-              disabled={isTypeLocked}
               onChange={(e) =>
                 setEventType(e.target.value as PersonEventType)
               }
-              className={cn(
-                isTypeLocked ? 'opacity-80 cursor-not-allowed' : ''
-              )}
             >
-              {EVENT_TYPE_OPTIONS.map((opt) => (
+              {typeOptions.map((opt) => (
                 <option
                   key={opt.value}
                   value={opt.value}
@@ -182,7 +188,11 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
               rows={4}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="填写该事件的经过、学校/单位/职衔、功名或谱牒记述..."
+              placeholder={
+                isCoupleScope
+                  ? '填写婚礼、媒妁、复婚或离异相关谱牒记述...'
+                  : '填写该事件的经过、学校/单位/职衔、功名或谱牒记述...'
+              }
               className="min-h-[108px] leading-relaxed"
             />
           </div>
@@ -200,10 +210,15 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                   className="text-destructive hover:text-destructive hover:bg-destructive/10 gap-1.5"
                 >
                   <Trash2 size={14} aria-hidden="true" />
-                  <span>删除事件</span>
+                  删除事件
                 </Button>
               ) : (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {isCoupleScope && (
+                    <span className="text-[12px] text-destructive">
+                      将同时从配偶双方的时间线与家庭单元中移除
+                    </span>
+                  )}
                   <Button
                     type="button"
                     variant="destructive"
@@ -225,11 +240,11 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <Button type="button" variant="outline" onClick={onClose}>
               取消
             </Button>
-            <Button type="submit">保存事件</Button>
+            <Button type="submit">保存</Button>
           </div>
         </ModalFooter>
       </form>

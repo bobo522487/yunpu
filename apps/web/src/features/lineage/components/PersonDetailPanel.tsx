@@ -27,7 +27,6 @@ interface PersonDetailPanelProps {
   clanSurname?: string;
   onSelectPerson?: (personId: string) => void;
   onUpdatePerson: (id: string, updates: Partial<PersonRecord>) => void;
-  onCommitPersons?: (persons: PersonRecord[]) => void;
   onDeletePerson: (id: string) => void;
   width: number;
   onClose?: () => void;
@@ -44,7 +43,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   clanSurname = '',
   onSelectPerson,
   onUpdatePerson,
-  onCommitPersons,
   onDeletePerson,
   width,
   onClose,
@@ -79,6 +77,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     openVitalBirthEventModal,
     openVitalDeathEventModal,
     openCreateEventModal,
+    openCreateCoupleEventModal,
+    openEditCoupleEventModal,
     openEditTimelineEventModal,
     handleUnifiedEventSubmit,
     handleUnifiedEventDelete,
@@ -92,8 +92,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     graphIndex,
     clanSurname,
     onUpdatePerson,
-    onCommitPersons,
-  });
+    });
 
   const effectiveGraphIndex =
     graphIndex ?? buildLineageGraphIndex({ persons: [], relations: [] });
@@ -244,6 +243,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                   model={familyModel}
                   isWide={width >= 540}
                   onSelectPerson={(targetId) => onSelectPerson?.(targetId)}
+                  onAddCoupleEvent={openCreateCoupleEventModal}
+                  onEditCoupleEvent={openEditCoupleEventModal}
                 />
               </div>
             )}
@@ -308,6 +309,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
       <PersonVitalEditModal
         field={vitalQuickEditField}
         person={person}
+        allPersons={allPersons}
         clanSurname={clanSurname}
         graphIndex={effectiveGraphIndex}
         onClose={() => setVitalQuickEditField(null)}

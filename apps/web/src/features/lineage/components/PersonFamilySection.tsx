@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { ChevronDown, User } from 'lucide-react';
+import { ChevronDown, Pencil, Plus, User } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import type {
   CoupleLifecycleEventSummary,
@@ -17,6 +17,13 @@ export interface PersonFamilySectionProps {
   model: PersonFamilyModel;
   isWide?: boolean;
   onSelectPerson?: (personId: string) => void;
+  /** 配偶行内新增婚离事件轻入口（仅操作夫妻事件，不改关系拓扑，ADR-0035） */
+  onAddCoupleEvent?: (relationId: string, spouseDisplayName: string) => void;
+  /** 配偶行内点击编辑已有婚离事件 */
+  onEditCoupleEvent?: (
+    event: CoupleLifecycleEventSummary,
+    spouseDisplayName: string
+  ) => void;
 }
 
 const MemberAvatar: React.FC<{
@@ -134,6 +141,7 @@ const FamilyMemberRow: React.FC<FamilyMemberRowProps> = ({
 interface FamilyUnitCardProps {
   unitKey: string;
   unitLabel?: string;
+  relationId?: string;
   topItem: FamilyMemberDisplayItem;
   bottomItem?: FamilyMemberDisplayItem;
   lifecycleEvents: CoupleLifecycleEvents;
@@ -141,11 +149,28 @@ interface FamilyUnitCardProps {
   expanded: boolean;
   onToggleExpanded: () => void;
   onSelectPerson?: (personId: string) => void;
+  onAddCoupleEvent?: (relationId: string, spouseDisplayName: string) => void;
+  onEditCoupleEvent?: (
+    event: CoupleLifecycleEventSummary,
+    spouseDisplayName: string
+  ) => void;
 }
+
+const CoupleEventRowContent: React.FC<{ ev: CoupleLifecycleEventSummary }> = ({
+  ev,
+}) => (
+  <span className="flex items-baseline gap-2 min-w-0">
+    <span className="font-medium text-foreground shrink-0">{ev.label}</span>
+    <span className="text-muted-foreground tabular-nums truncate">
+      {ev.summaryText}
+    </span>
+  </span>
+);
 
 const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
   unitKey,
   unitLabel,
+  relationId,
   topItem,
   bottomItem,
   lifecycleEvents,
@@ -153,14 +178,27 @@ const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
   expanded,
   onToggleExpanded,
   onSelectPerson,
+  onAddCoupleEvent,
+  onEditCoupleEvent,
 }) => {
   const reactId = useId();
   const childrenListId = `${reactId}-${unitKey}-children`;
 
-  const eventRows: CoupleLifecycleEventSummary[] = [
-    lifecycleEvents.marriage,
-    lifecycleEvents.divorce,
-  ].filter((ev): ev is CoupleLifecycleEventSummary => Boolean(ev));
+  const eventRows: CoupleLifecycleEventSummary[] =
+    lifecycleEvents.events && lifecycleEvents.events.length > 0
+      ? lifecycleEvents.events
+      : [lifecycleEvents.marriage, lifecycleEvents.divorce].filter(
+          (ev): ev is CoupleLifecycleEventSummary => Boolean(ev)
+        );
+
+  const spouseDisplayName = topItem.isFocus
+    ? bottomItem?.displayName ?? ''
+    : topItem.displayName;
+  const canManageCoupleEvents = Boolean(
+    relationId && (onAddCoupleEvent || onEditCoupleEvent)
+  );
+  const showCoupleEventStrip =
+    eventRows.length > 0 || Boolean(relationId && onAddCoupleEvent);
 
   return (
     <div
@@ -175,7 +213,7 @@ const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
           {unitLabel}
         </div>
       )}
-      {/* 夫妻双人区（紧贴排布） */}
+      {/* 夫妻双人区（关系拓扑保持只读） */}
       <ul
         data-testid="couple-persons"
         className="divide-y divide-border/50"
@@ -190,26 +228,52 @@ const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
         )}
       </ul>
 
-      {/* 夫妻下方只读结婚 / 离婚事件单行展示（无记录时不渲染） */}
-      {eventRows.length > 0 && (
+      {/* 夫妻下方结婚 / 离婚事件区（支持多条婚离与轻入口新增/编辑，ADR-0035） */}
+      {showCoupleEventStrip && (
         <div
           data-testid="couple-lifecycle-events"
-          className="border-t border-border/65 bg-[var(--surface-subtle)] px-3 py-2 space-y-1"
+          className="border-t border-border/65 bg-[var(--surface-subtle)] px-3 py-2 space-y-1.5"
         >
-          {eventRows.map((ev) => (
-            <div
-              key={ev.type}
-              data-testid={`couple-event-${ev.type}`}
-              className="flex items-baseline gap-2 text-[12px] leading-snug min-w-0"
+          {eventRows.map((ev) =>
+            canManageCoupleEvents && onEditCoupleEvent ? (
+              <button
+                key={ev.id}
+                type="button"
+                aria-haspopup="dialog"
+                data-testid={`couple-event-${ev.type}`}
+                onClick={() => onEditCoupleEvent(ev, spouseDisplayName)}
+                className="group w-full flex items-center justify-between gap-2 text-left text-[12px] leading-snug rounded px-1.5 py-1 -mx-1.5 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+              >
+                <CoupleEventRowContent ev={ev} />
+                <Pencil
+                  size={12}
+                  aria-hidden="true"
+                  className="shrink-0 text-muted-foreground opacity-60 group-hover:opacity-100 group-hover:text-primary"
+                />
+              </button>
+            ) : (
+              <div
+                key={ev.id}
+                data-testid={`couple-event-${ev.type}`}
+                className="flex items-baseline gap-2 text-[12px] leading-snug min-w-0"
+              >
+                <CoupleEventRowContent ev={ev} />
+              </div>
+            )
+          )}
+
+          {relationId && onAddCoupleEvent && (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              data-testid={`add-couple-event-${relationId}`}
+              onClick={() => onAddCoupleEvent(relationId, spouseDisplayName)}
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-primary hover:underline underline-offset-2 pt-0.5 cursor-pointer"
             >
-              <span className="font-medium text-foreground shrink-0">
-                {ev.label}
-              </span>
-              <span className="text-muted-foreground tabular-nums truncate">
-                {ev.summaryText}
-              </span>
-            </div>
-          ))}
+              <Plus size={12} aria-hidden="true" />
+              <span>添加婚离事件</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -265,6 +329,8 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
   model,
   isWide = false,
   onSelectPerson,
+  onAddCoupleEvent,
+  onEditCoupleEvent,
 }) => {
   const [collapsedUnits, setCollapsedUnits] = useState<Record<string, boolean>>(
     {}
@@ -309,6 +375,7 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
                 key={unit.key}
                 unitKey={unit.key}
                 unitLabel={unit.unitLabel}
+                relationId={unit.relationId}
                 topItem={unit.topItem}
                 bottomItem={unit.bottomItem}
                 lifecycleEvents={unit.lifecycleEvents}
@@ -316,13 +383,15 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
                 expanded={isUnitExpanded(unit.key)}
                 onToggleExpanded={() => toggleUnitExpanded(unit.key)}
                 onSelectPerson={onSelectPerson}
+                onAddCoupleEvent={onAddCoupleEvent}
+                onEditCoupleEvent={onEditCoupleEvent}
               />
             ))}
           </div>
         </div>
       )}
 
-      {/* 分组二：父母与兄弟姐妹（支持过继双父多卡片） */}
+      {/* 分组二：父母与兄弟姐妹（支持过继双父多卡片；父母婚离保持只读展示） */}
       {model.hasParentsOrSiblings && (
         <div
           data-testid="family-group-parents-siblings"

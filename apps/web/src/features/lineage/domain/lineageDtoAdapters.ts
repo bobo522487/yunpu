@@ -203,6 +203,7 @@ export function personDtosToRecords(
       structuredDate: ev.structuredDate,
       structuredPlace: ev.structuredPlace,
       description: ev.description ?? undefined,
+      sortOrder: ev.sortOrder,
     }));
     const avatarUrl = dto.avatarKey
       ? projectMediaUrl(projectId, dto.avatarKey)

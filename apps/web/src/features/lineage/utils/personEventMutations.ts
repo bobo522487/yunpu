@@ -13,24 +13,21 @@ export interface UnifiedEventSubmitPayload {
   relationId?: string | null;
 }
 
+export type EventModalScope = 'personal' | 'couple';
+
 export interface EventEditContext {
   mode: 'create' | 'edit';
+  scope?: EventModalScope;
   sourceKind?: TimelineSourceKind;
   sourceId?: string;
   targetPersonId: string;
+  spouseDisplayName?: string;
   initialEvent: UnifiedEventSubmitPayload;
   canDelete?: boolean;
-  coupleMeta?: {
-    relationId: string;
-    partnerId: string;
-    spouseId: string;
-    partnerEventId?: string;
-    spouseEventId?: string;
-  };
 }
 
 /**
- * Apply a unified 4-field event save payload onto the target PersonRecord cleanly and normalize.
+ * 将事件弹窗提交结果应用到目标人物记录（单份权威记录；夫妻事件携带 relationId）。
  */
 export function applyUnifiedEventToPerson(
   targetPerson: PersonRecord,
@@ -46,23 +43,19 @@ export function applyUnifiedEventToPerson(
       targetPerson.birth?.structuredPlace ||
       targetPerson.birth?.summary?.trim()
   );
-
-  // 1. Vital Birth (editing vital/child birth, or creating birth when vital birth is empty)
   if (
     context.sourceKind === 'birth' ||
-    context.sourceKind === 'child_birth' ||
     (context.mode === 'create' && normalizedType === 'birth' && !hasExistingBirth)
   ) {
-    const nextBirth = {
-      ...(targetPerson.birth || {}),
-      structuredDate: payload.structuredDate ?? undefined,
-      structuredPlace: payload.structuredPlace ?? undefined,
-      summary: desc || undefined,
-    };
     return normalizePersonForSave(
       {
         ...targetPerson,
-        birth: nextBirth,
+        birth: {
+          ...(targetPerson.birth || {}),
+          structuredDate: payload.structuredDate ?? undefined,
+          structuredPlace: payload.structuredPlace ?? undefined,
+          summary: desc || undefined,
+        },
       },
       allPersons
     );
@@ -74,52 +67,49 @@ export function applyUnifiedEventToPerson(
         targetPerson.death?.structuredPlace ||
         targetPerson.death?.summary?.trim())
   );
-
-  // 2. Vital Death (editing vital death, or creating death when vital death is empty)
   if (
     context.sourceKind === 'death' ||
     (context.mode === 'create' && normalizedType === 'death' && !hasExistingDeath)
   ) {
-    const nextDeath = {
-      ...(targetPerson.death || {}),
-      structuredDate: payload.structuredDate ?? undefined,
-      structuredPlace: payload.structuredPlace ?? undefined,
-      summary: desc || undefined,
-    };
     return normalizePersonForSave(
       {
         ...targetPerson,
         status: 'deceased',
-        death: nextDeath,
+        death: {
+          ...(targetPerson.death || {}),
+          structuredDate: payload.structuredDate ?? undefined,
+          structuredPlace: payload.structuredPlace ?? undefined,
+          summary: desc || undefined,
+        },
       },
       allPersons
     );
   }
 
-  // 3. Vital Burial
   if (context.sourceKind === 'burial') {
-    const nextDeath = {
-      ...(targetPerson.death || {}),
-      structuredBurialDate: payload.structuredDate ?? undefined,
-      structuredBurialPlace: payload.structuredPlace ?? undefined,
-      summary: desc || targetPerson.death?.summary || undefined,
-    };
     return normalizePersonForSave(
       {
         ...targetPerson,
         status: 'deceased',
-        death: nextDeath,
+        death: {
+          ...(targetPerson.death || {}),
+          structuredBurialDate: payload.structuredDate ?? undefined,
+          structuredBurialPlace: payload.structuredPlace ?? undefined,
+          summary: desc || targetPerson.death?.summary || undefined,
+        },
       },
       allPersons
     );
   }
 
-  // 4. Unified Events (education, career, marriage, residence, other, or additional birth/death records)
   const existingEvents: PersonLifeEvent[] = [...(targetPerson.events || [])];
   const eventId =
     context.mode === 'edit' && context.sourceId
       ? context.sourceId
       : createEntityId('ev');
+
+  const resolvedRelationId =
+    payload.relationId ?? context.initialEvent.relationId ?? undefined;
 
   const nextLifeEvent: PersonLifeEvent = {
     id: eventId,
@@ -127,7 +117,7 @@ export function applyUnifiedEventToPerson(
     structuredDate: payload.structuredDate ?? undefined,
     structuredPlace: payload.structuredPlace ?? undefined,
     description: desc || undefined,
-    ...(payload.relationId ? { relationId: payload.relationId } : {}),
+    ...(resolvedRelationId ? { relationId: resolvedRelationId } : {}),
   };
 
   const idx = existingEvents.findIndex((e) => e.id === eventId);
@@ -136,100 +126,46 @@ export function applyUnifiedEventToPerson(
       ? existingEvents.map((e, i) => (i === idx ? nextLifeEvent : e))
       : [...existingEvents, nextLifeEvent];
 
-  return normalizePersonForSave(
+  const normalized = normalizePersonForSave(
     {
       ...targetPerson,
       events: nextEvents,
     },
     allPersons
   );
-}
-
-/**
- * Atomically synchronize a couple's shared marriage event across both partners in one pass.
- * Event IDs come from the graph's `eventsByRelation`; no deterministic ID fallback remains.
- */
-export function applyCoupleMarriageEvent(
-  allPersons: PersonRecord[],
-  coupleMeta: NonNullable<EventEditContext['coupleMeta']>,
-  payload: UnifiedEventSubmitPayload,
-  context: EventEditContext
-): PersonRecord[] {
-  const personById = new Map(allPersons.map((person) => [person.id, person]));
-  const partner = personById.get(coupleMeta.partnerId);
-  const spouse = personById.get(coupleMeta.spouseId);
-  if (!partner && !spouse) return allPersons;
-
-  const relationPayload: UnifiedEventSubmitPayload = {
-    ...payload,
-    relationId: coupleMeta.relationId,
+  return {
+    ...normalized,
+    events: nextEvents,
   };
-
-  const patches = new Map<string, Partial<PersonRecord>>();
-  if (partner) {
-    patches.set(
-      partner.id,
-      applyUnifiedEventToPerson(partner, allPersons, relationPayload, {
-        ...context,
-        mode: coupleMeta.partnerEventId ? 'edit' : 'create',
-        sourceId: coupleMeta.partnerEventId,
-        targetPersonId: partner.id,
-      })
-    );
-  }
-  if (spouse) {
-    patches.set(
-      spouse.id,
-      applyUnifiedEventToPerson(spouse, allPersons, relationPayload, {
-        ...context,
-        mode: coupleMeta.spouseEventId ? 'edit' : 'create',
-        sourceId: coupleMeta.spouseEventId,
-        targetPersonId: spouse.id,
-      })
-    );
-  }
-
-  return allPersons.map((p) => {
-    const patch = patches.get(p.id);
-    return patch ? { ...p, ...patch } : p;
-  });
 }
 
 /**
- * Remove a removable event (custom_event or burial) from PersonRecord.
+ * 删除可删除的个人普通事件或夫妻婚离事件（生卒葬事件不通过时间线直接删除，ADR-0035）。
  */
 export function removeUnifiedEventFromPerson(
   targetPerson: PersonRecord,
   allPersons: PersonRecord[],
   context: EventEditContext
 ): Partial<PersonRecord> | null {
-  if (context.sourceKind === 'custom_event' && context.sourceId) {
+  if (
+    (context.sourceKind === 'custom_event' ||
+      context.sourceKind === 'couple_event') &&
+    context.sourceId
+  ) {
     const nextEvents = (targetPerson.events || []).filter(
       (e) => e.id !== context.sourceId
     );
-    return normalizePersonForSave(
+    const normalized = normalizePersonForSave(
       {
         ...targetPerson,
         events: nextEvents,
       },
       allPersons
     );
-  }
-
-  if (context.sourceKind === 'burial') {
-    return normalizePersonForSave(
-      {
-        ...targetPerson,
-        death: targetPerson.death
-          ? {
-              ...targetPerson.death,
-              structuredBurialDate: undefined,
-              structuredBurialPlace: undefined,
-            }
-          : undefined,
-      },
-      allPersons
-    );
+    return {
+      ...normalized,
+      events: nextEvents,
+    };
   }
 
   return null;

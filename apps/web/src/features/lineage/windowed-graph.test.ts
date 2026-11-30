@@ -218,6 +218,7 @@ test('mergePersonDetailIntoGraph hydrates events and names for selected person w
         surname: null,
         romanizedSurname: null,
         romanizedName: null,
+        romanizedSuffix: null,
         label: '字',
         isPrimary: false,
         createdAt: '2026-01-01T00:00:00Z',

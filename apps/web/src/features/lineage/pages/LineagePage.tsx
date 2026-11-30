@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { findItemDeep } from '../../../components/common/Tree/utilities';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { useResizable } from '../../../hooks/useResizable';
-import { ApiError, errorMessage } from '../../../lib/api';
+import { errorMessage } from '../../../lib/api';
 import {
   findFirstChartId,
   type LineageChartMeta,
@@ -22,39 +22,26 @@ import {
   resolveChartSurname,
   useLineageStore,
 } from '../../../store/useLineageStore';
-import {
-  directoryToTreeItems,
-  mergePersonDetailIntoGraph,
-  personDtosToRecords,
-} from '../domain/lineageDtoAdapters';
+import { directoryToTreeItems } from '../domain/lineageDtoAdapters';
 import {
   createLineageRequest,
-  deletePersonRequest,
-  fetchPersonDetail,
-  type LineageGraphPayload,
   uploadProjectMediaRequest,
 } from '../api';
 import {
-  createDirectPersonViaApi,
-  createRelativeViaApi,
-  syncParentEdgeUpdateToApi,
-  syncPersonUpdatesToApi,
-} from '../mutations';
-import {
-  DEFAULT_SUBGRAPH_DOWN_DEPTH,
-  DEFAULT_SUBGRAPH_LIMIT,
-  DEFAULT_SUBGRAPH_UP_DEPTH,
   invalidateLineageDirectory,
-  invalidateLineageGraph,
   useLineageDirectoryQuery,
 } from '../queries';
 import {
-  buildLineageGraphIndex,
   getParents,
   getSpouses,
   resolveAttachedSpouseAnchorId,
 } from '../domain/lineageGraphIndex';
-import { useLineageCanvasData } from '../hooks/useLineageCanvasData';
+import {
+  MAX_SUBGRAPH_DOWN_DEPTH,
+  MAX_SUBGRAPH_LIMIT,
+  MAX_SUBGRAPH_UP_DEPTH,
+} from '../domain/lineageSession';
+import { useLineageSession } from '../hooks/useLineageSession';
 import type { PersonRecord } from '../types';
 import { LineageTreeView } from '../components/LineageTreeView';
 import { PersonDetailPanel } from '../components/PersonDetailPanel';
@@ -91,8 +78,6 @@ const LineagePage: React.FC = () => {
   const [isCreateLineageOpen, setIsCreateLineageOpen] = useState(false);
   const [createSaving, setCreateSaving] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
-  const [mutationError, setMutationError] = useState<string | null>(null);
-  const [isVersionConflict, setIsVersionConflict] = useState(false);
 
   const { width: inspectorWidth, startResizing } = useResizable({
     initialWidth: 440,
@@ -147,44 +132,22 @@ const LineagePage: React.FC = () => {
   const selectedPersonId =
     selectedPersonIdByChart[chartStorageKey] ?? null;
 
-  const [windowAnchorPersonId, setWindowAnchorPersonId] = useState<
-    string | null
-  >(null);
-  const [windowUpDepth, setWindowUpDepth] = useState(
-    DEFAULT_SUBGRAPH_UP_DEPTH,
-  );
-  const [windowDownDepth, setWindowDownDepth] = useState(
-    DEFAULT_SUBGRAPH_DOWN_DEPTH,
-  );
-  const [windowLimit, setWindowLimit] = useState(DEFAULT_SUBGRAPH_LIMIT);
-
-  const canvasData = useLineageCanvasData({
-    projectId: activeProjectId,
-    lineage: activeLineage,
-    selectedPersonId,
-    anchorPersonId: windowAnchorPersonId,
-    upDepth: windowUpDepth,
-    downDepth: windowDownDepth,
-    limit: windowLimit,
-  });
-
   const effectiveSurname = useMemo(
     () => resolveChartSurname(selectedLineageNode, projectSurname),
     [selectedLineageNode, projectSurname],
   );
 
-  const toPersonRecords = (graph: LineageGraphPayload) =>
-    personDtosToRecords(
-      activeProjectId,
-      graph.persons,
-      graph.projections,
-      buildLineageGraphIndex(graph),
-    );
+  const session = useLineageSession({
+    projectId: activeProjectId,
+    lineage: activeLineage,
+    clanSurname: effectiveSurname,
+    selectedPersonId,
+  });
 
-  const chartPersons = useMemo(() => {
-    if (!chartId || isFolderSelected || !canvasData.graphData) return [];
-    return toPersonRecords(canvasData.graphData);
-  }, [activeProjectId, chartId, isFolderSelected, canvasData.graphData]);
+  const chartPersons = useMemo(
+    () => (!chartId || isFolderSelected ? [] : session.persons),
+    [chartId, isFolderSelected, session.persons],
+  );
 
   const selectedPerson = useMemo(
     () =>
@@ -199,88 +162,18 @@ const LineagePage: React.FC = () => {
 
   useEffect(() => {
     setAddRelativeContext(null);
-    setMutationError(null);
-    setIsVersionConflict(false);
-    setWindowAnchorPersonId(null);
-    setWindowUpDepth(DEFAULT_SUBGRAPH_UP_DEPTH);
-    setWindowDownDepth(DEFAULT_SUBGRAPH_DOWN_DEPTH);
-    setWindowLimit(DEFAULT_SUBGRAPH_LIMIT);
   }, [activeProjectId, chartId]);
-
-  const handleMutationError = (err: unknown) => {
-    setMutationError(errorMessage(err));
-    setIsVersionConflict(
-      err instanceof ApiError && err.code === 'VERSION_CONFLICT',
-    );
-  };
 
   const handleSelectPerson = (personId: string | null) => {
     if (!chartId) return;
     selectPersonStore(activeProjectId, chartId, personId);
   };
 
-  const ensureGraphPersonHydrated = async (
-    baseGraph: LineageGraphPayload,
-    personIds: string[],
-  ): Promise<LineageGraphPayload> => {
-    const missing = personIds.filter((id) => {
-      const dto = baseGraph.persons.find((item) => item.id === id);
-      return dto && (dto.events === undefined || dto.names === undefined);
-    });
-    if (missing.length === 0) return baseGraph;
-    const details = await Promise.all(
-      missing.map((id) => fetchPersonDetail(activeProjectId, id)),
-    );
-    return details.reduce(
-      (acc, { person }) => mergePersonDetailIntoGraph(acc, person),
-      baseGraph,
-    );
-  };
-
-  const handleUpdatePerson = async (
-    personId: string,
-    updates: Partial<PersonRecord>,
-  ) => {
-    if (!chartId || !canvasData.graphData) return;
-    setMutationError(null);
-    setIsVersionConflict(false);
-    try {
-      const needsDetail =
-        updates.events !== undefined ||
-        updates.aliasItems !== undefined ||
-        updates.aliases !== undefined;
-      const workingGraph = needsDetail
-        ? await ensureGraphPersonHydrated(canvasData.graphData, [personId])
-        : canvasData.graphData;
-      const workingPersons =
-        workingGraph === canvasData.graphData
-          ? chartPersons
-          : toPersonRecords(workingGraph);
-      await syncPersonUpdatesToApi(
-        activeProjectId,
-        workingGraph,
-        workingPersons,
-        personId,
-        updates,
-      );
-      await invalidateLineageGraph(queryClient, activeProjectId, chartId);
-    } catch (err) {
-      handleMutationError(err);
-    }
-  };
-
   const handleDeletePerson = async (personId: string) => {
     if (!chartId) return;
-    setMutationError(null);
-    setIsVersionConflict(false);
-    try {
-      await deletePersonRequest(activeProjectId, personId);
-      if (selectedPersonId === personId) {
-        selectPersonStore(activeProjectId, chartId, null);
-      }
-      await invalidateLineageGraph(queryClient, activeProjectId, chartId);
-    } catch (err) {
-      handleMutationError(err);
+    const ok = await session.deletePerson(personId);
+    if (ok && selectedPersonId === personId) {
+      selectPersonStore(activeProjectId, chartId, null);
     }
   };
 
@@ -292,9 +185,10 @@ const LineagePage: React.FC = () => {
     if (!chartId) return;
     const rawParent = chartPersons.find((p) => p.id === parentId);
     if (!rawParent) return;
-    const attachedAnchorId = canvasData.graphIndex
-      ? resolveAttachedSpouseAnchorId(canvasData.graphIndex, rawParent.id)
-      : null;
+    const attachedAnchorId = resolveAttachedSpouseAnchorId(
+      session.graphIndex,
+      rawParent.id,
+    );
     const isSpouseNode = Boolean(attachedAnchorId);
     const resolvedPartnerId = attachedAnchorId || rawParent.id;
     const anchor =
@@ -329,9 +223,8 @@ const LineagePage: React.FC = () => {
     const rawTarget = chartPersons.find((p) => p.id === refPersonId);
     if (!rawTarget) return;
     const resolvedRefId =
-      (canvasData.graphIndex
-        ? resolveAttachedSpouseAnchorId(canvasData.graphIndex, rawTarget.id)
-        : null) || rawTarget.id;
+      resolveAttachedSpouseAnchorId(session.graphIndex, rawTarget.id) ||
+      rawTarget.id;
     const refPerson =
       chartPersons.find((p) => p.id === resolvedRefId) || rawTarget;
 
@@ -347,9 +240,8 @@ const LineagePage: React.FC = () => {
     const rawTarget = chartPersons.find((p) => p.id === personId);
     if (!rawTarget) return;
     const partnerId =
-      (canvasData.graphIndex
-        ? resolveAttachedSpouseAnchorId(canvasData.graphIndex, rawTarget.id)
-        : null) || rawTarget.id;
+      resolveAttachedSpouseAnchorId(session.graphIndex, rawTarget.id) ||
+      rawTarget.id;
     const partner = chartPersons.find((p) => p.id === partnerId) || rawTarget;
 
     setAddRelativeContext({
@@ -364,20 +256,17 @@ const LineagePage: React.FC = () => {
     const target = chartPersons.find((p) => p.id === personId);
     if (!target) return;
 
-    const existingFatherId = canvasData.graphIndex
-      ? getParents(canvasData.graphIndex, target.id).find(
-          (pe) =>
-            chartPersons.find((p) => p.id === pe.parentId)?.gender !== 'female',
-        )?.parentId ?? null
-      : null;
+    const existingFatherId =
+      getParents(session.graphIndex, target.id).find(
+        (pe) =>
+          chartPersons.find((p) => p.id === pe.parentId)?.gender !== 'female',
+      )?.parentId ?? null;
     const existingFather = existingFatherId
       ? chartPersons.find((p) => p.id === existingFatherId)
       : null;
 
     const existingFatherSpouses = existingFather
-      ? canvasData.graphIndex
-        ? getSpouses(canvasData.graphIndex, existingFather.id)
-        : []
+      ? getSpouses(session.graphIndex, existingFather.id)
       : [];
 
     const defaultGender: 'male' | 'female' =
@@ -394,69 +283,23 @@ const LineagePage: React.FC = () => {
     context: AddRelativeContext,
     payload: AddRelativeSubmitPayload,
   ) => {
-    if (!chartId || !canvasData.graphData) return;
+    if (!chartId) return;
     const keepSelection = Boolean(selectedPersonId);
-    setMutationError(null);
-    setIsVersionConflict(false);
-    try {
-      const { selectId } = await createRelativeViaApi(
-        activeProjectId,
-        chartId,
-        canvasData.graphData,
-        chartPersons,
-        effectiveSurname,
-        context,
-        payload,
-      );
-      if (keepSelection) {
-        selectPersonStore(activeProjectId, chartId, selectId);
-      }
-      setAddRelativeContext(null);
-      await invalidateLineageGraph(queryClient, activeProjectId, chartId);
-    } catch (err) {
-      handleMutationError(err);
+    const created = await session.addRelative(context, payload);
+    if (!created) return;
+    if (keepSelection) {
+      selectPersonStore(activeProjectId, chartId, created.selectId);
     }
+    setAddRelativeContext(null);
   };
 
   const handleAddPersonDirectly = async (initialData: Partial<PersonRecord>) => {
     if (!chartId) return;
-    setMutationError(null);
-    setIsVersionConflict(false);
-    try {
-      const created = await createDirectPersonViaApi(
-        activeProjectId,
-        chartId,
-        effectiveSurname,
-        chartPersons.length,
-        initialData,
-      );
+    const created = await session.addPersonDirectly(initialData);
+    if (created) {
       selectPersonStore(activeProjectId, chartId, created.id);
-      await invalidateLineageGraph(queryClient, activeProjectId, chartId);
-    } catch (err) {
-      handleMutationError(err);
     }
   };
-
-  const handleUpdatePersonFather = async (
-    childId: string,
-    fatherId: string | null,
-  ) => {
-    if (!chartId || !canvasData.graphData) return;
-    setMutationError(null);
-    setIsVersionConflict(false);
-    try {
-      await syncParentEdgeUpdateToApi(
-        activeProjectId,
-        canvasData.graphData,
-        childId,
-        fatherId,
-      );
-      await invalidateLineageGraph(queryClient, activeProjectId, chartId);
-    } catch (err) {
-      handleMutationError(err);
-    }
-  };
-
 
   const handleCreateLineageSubmit = async (
     values: LineageChartMeta,
@@ -540,25 +383,17 @@ const LineagePage: React.FC = () => {
   if (!isFolderSelected) {
     return (
       <div className="flex-1 flex flex-col min-h-0 h-full min-w-0 overflow-hidden bg-background">
-        {mutationError && (
+        {session.mutationError && (
           <div
             role="alert"
             className="shrink-0 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-[12px] text-destructive flex items-center justify-between gap-3"
           >
-            <span>{mutationError}</span>
+            <span>{session.mutationError}</span>
             <div className="flex items-center gap-2 shrink-0">
-              {isVersionConflict && (
+              {session.isVersionConflict && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setMutationError(null);
-                    setIsVersionConflict(false);
-                    void invalidateLineageGraph(
-                      queryClient,
-                      activeProjectId,
-                      chartId,
-                    );
-                  }}
+                  onClick={() => void session.refresh()}
                   className="inline-flex items-center gap-1 rounded px-2 py-0.5 bg-destructive text-destructive-foreground text-[11px] cursor-pointer"
                 >
                   <RefreshCw size={11} /> 刷新最新数据
@@ -566,10 +401,7 @@ const LineagePage: React.FC = () => {
               )}
               <button
                 type="button"
-                onClick={() => {
-                  setMutationError(null);
-                  setIsVersionConflict(false);
-                }}
+                onClick={session.clearError}
                 className="text-[11px] underline cursor-pointer"
               >
                 关闭
@@ -580,7 +412,7 @@ const LineagePage: React.FC = () => {
 
         <div className="flex-1 flex min-h-0 overflow-hidden relative">
           <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden relative bg-muted/10">
-            {canvasData.mode === 'subgraph' && (
+            {session.mode === 'subgraph' && (
               <div
                 data-testid="windowed-subgraph-banner"
                 className="shrink-0 border-b border-border bg-card/95 px-4 py-1.5 text-[12px] text-muted-foreground flex flex-wrap items-center justify-between gap-2 z-10"
@@ -590,53 +422,42 @@ const LineagePage: React.FC = () => {
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
                   {selectedPerson &&
-                    selectedPerson.id !==
-                      canvasData.subgraphMeta?.rootPersonId && (
+                    selectedPerson.id !== session.subgraphMeta?.rootPersonId && (
                       <button
                         type="button"
-                        onClick={() => {
-                          setWindowAnchorPersonId(selectedPerson.id);
-                          setWindowUpDepth(DEFAULT_SUBGRAPH_UP_DEPTH);
-                          setWindowDownDepth(DEFAULT_SUBGRAPH_DOWN_DEPTH);
-                        }}
+                        onClick={() => session.recenterWindow(selectedPerson.id)}
                         className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-accent cursor-pointer"
                       >
                         以「{selectedPerson.surname ?? ''}
                         {selectedPerson.name}」为中心展开
                       </button>
                     )}
-                  {canvasData.subgraphMeta?.hasMoreAncestors &&
-                    windowUpDepth < 10 && (
+                  {session.subgraphMeta?.hasMoreAncestors &&
+                    session.windowUpDepth < MAX_SUBGRAPH_UP_DEPTH && (
                       <button
                         type="button"
-                        onClick={() =>
-                          setWindowUpDepth((prev) => Math.min(10, prev + 2))
-                        }
+                        onClick={session.expandAncestors}
                         className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-accent cursor-pointer"
                       >
                         向上扩展世代
                       </button>
                     )}
-                  {canvasData.subgraphMeta?.hasMoreDescendants &&
-                    windowDownDepth < 20 && (
+                  {session.subgraphMeta?.hasMoreDescendants &&
+                    session.windowDownDepth < MAX_SUBGRAPH_DOWN_DEPTH && (
                       <button
                         type="button"
-                        onClick={() =>
-                          setWindowDownDepth((prev) => Math.min(20, prev + 2))
-                        }
+                        onClick={session.expandDescendants}
                         className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-accent cursor-pointer"
                       >
                         向下扩展世代
                       </button>
                     )}
-                  {(canvasData.subgraphMeta?.hasMoreAncestors ||
-                    canvasData.subgraphMeta?.hasMoreDescendants) &&
-                    windowLimit < 1000 && (
+                  {(session.subgraphMeta?.hasMoreAncestors ||
+                    session.subgraphMeta?.hasMoreDescendants) &&
+                    session.windowLimit < MAX_SUBGRAPH_LIMIT && (
                       <button
                         type="button"
-                        onClick={() =>
-                          setWindowLimit((prev) => Math.min(1000, prev + 200))
-                        }
+                        onClick={session.expandLimit}
                         className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-accent cursor-pointer"
                       >
                         加载更多节点
@@ -645,14 +466,14 @@ const LineagePage: React.FC = () => {
                 </div>
               </div>
             )}
-            {canvasData.isPending && !canvasData.graphData ? (
+            {session.isPending && !session.graphData ? (
               <div className="flex-1 flex items-center justify-center text-[13px] text-muted-foreground">
                 正在加载谱系图谱数据...
               </div>
             ) : (
               <LineageTreeView
                 persons={chartPersons}
-                graphIndex={canvasData.graphIndex}
+                graphIndex={session.graphIndex}
                 selectedPersonId={selectedPerson?.id ?? null}
                 branchTitle={chartName}
                 clanSurname={effectiveSurname}
@@ -663,7 +484,9 @@ const LineagePage: React.FC = () => {
                 onAddParent={handleOpenAddParent}
                 onDeletePerson={(pid) => void handleDeletePerson(pid)}
                 onAddPersonDirectly={(data) => void handleAddPersonDirectly(data)}
-                onUpdatePersonFather={handleUpdatePersonFather}
+                onUpdatePersonFather={(childId, fatherId) =>
+                  void session.reparentPerson(childId, fatherId)
+                }
               />
             )}
           </div>
@@ -680,10 +503,12 @@ const LineagePage: React.FC = () => {
               <PersonDetailPanel
                 person={selectedPerson}
                 allPersons={chartPersons}
-                graphIndex={canvasData.graphIndex}
+                graphIndex={session.graphIndex}
                 clanSurname={effectiveSurname}
                 onSelectPerson={handleSelectPerson}
-                onUpdatePerson={(id, updates) => void handleUpdatePerson(id, updates)}
+                onUpdatePerson={(id, updates) =>
+                  void session.updatePerson(id, updates)
+                }
                 onDeletePerson={(id) => void handleDeletePerson(id)}
                 onUploadPortrait={(blob, contentType) =>
                   uploadProjectMediaRequest(activeProjectId, blob, contentType)
@@ -699,7 +524,7 @@ const LineagePage: React.FC = () => {
           context={addRelativeContext}
           allPersons={chartPersons}
           clanSurname={effectiveSurname}
-          graphIndex={canvasData.graphIndex}
+          graphIndex={session.graphIndex}
           onClose={() => setAddRelativeContext(null)}
           onSubmit={(ctx, payload) => void handleConfirmAddRelative(ctx, payload)}
         />

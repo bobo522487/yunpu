@@ -14,6 +14,7 @@ import type { TreeItem } from '../../components/common/Tree/types';
 import { createEntityId } from '../../lib/id';
 import { useBookStore } from '../../store/useBookStore';
 import type { ArticleDocument } from '../articles/types';
+import type { LineageGraphIndex } from '../lineage/domain/lineageGraphIndex';
 import type { PersonRecord } from '../lineage/types';
 import {
   createBookEditionRequest,
@@ -737,6 +738,7 @@ export function useBookActions(projectId: string) {
         articlesByKey: Record<string, ArticleDocument>;
         lineageTree: TreeItem[];
         personsByChart: Record<string, PersonRecord[]>;
+        graphIndexByChart: Record<string, LineageGraphIndex>;
         projectSurname?: string;
       },
     ): Promise<BookEdition | null> => {
@@ -752,6 +754,7 @@ export function useBookActions(projectId: string) {
         articlesByKey: ctx.articlesByKey,
         lineageTree: ctx.lineageTree,
         personsByChart: ctx.personsByChart,
+        graphIndexByChart: ctx.graphIndexByChart,
         projectSurname: ctx.projectSurname,
       });
 

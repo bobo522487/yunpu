@@ -2,7 +2,6 @@ import { formatGenealogyDate, getPersonDateDisplay } from '../../date-input';
 import type { GenealogyDate } from '../../date-input/date.types';
 import { formatGenealogyPlace, getPersonPlaceDisplay } from '../../place-input';
 import type { GenealogyPlace } from '../../place-input/place.types';
-import { getLineageGraph } from '../domain/lineageGraph';
 import {
   getChildren,
   getSpouses,
@@ -15,10 +14,6 @@ import {
   extractYearLabel,
 } from './dateRange';
 import { resolvePersonDisplayName } from './personDisplay';
-import {
-  buildCoupleMarriageEventId,
-  matchMarriageEventOnRecord,
-} from './personMarriageEvents';
 import { normalizeEventType } from './personNormalization';
 
 export { extractGregorianYear, extractYearDisplay, extractYearLabel };
@@ -34,16 +29,6 @@ export {
   type FamilyMemberRow,
   type ImmediateFamilyGroups,
 } from './personDisplay';
-export {
-  buildCoupleDivorceEventId,
-  buildCoupleMarriageEventId,
-  findCoupleLifecycleEvents,
-  findCoupleMarriageInfo,
-  matchMarriageEventOnRecord,
-  type CoupleLifecycleEventSummary,
-  type CoupleLifecycleEvents,
-  type CoupleMarriageInfo,
-} from './personMarriageEvents';
 export {
   applyCoupleMarriageEvent,
   applyUnifiedEventToPerson,
@@ -123,9 +108,9 @@ export function buildPersonTimelineEvents(
   person: PersonRecord,
   allPersons: PersonRecord[],
   clanSurname: string = '',
-  graphIndex?: LineageGraphIndex
+  graphIndex: LineageGraphIndex
 ): PersonTimelineEvent[] {
-  const graph = getLineageGraph(allPersons);
+  const personById = new Map(allPersons.map((item) => [item.id, item]));
   const events: PersonTimelineEvent[] = [];
   const birthYear = extractGregorianYear(person.birth?.structuredDate);
 
@@ -162,57 +147,96 @@ export function buildPersonTimelineEvents(
     });
   }
 
-  // 2. Marriage Events (independent spouse PersonRecord nodes + unified marriage events)
+  // 2. Marriage / divorce events are derived from spouse relations and real relation events.
   const customEvents = person.events || [];
   const consumedMarriageEventIds = new Set<string>();
 
-  const isSpouseNode = Boolean(person.spouseOfId);
-  const useGraphIndex = Boolean(
-    graphIndex && graphIndex.personById.has(person.id)
-  );
-  if (useGraphIndex && graphIndex) {
-    const spouseEdges = getSpouses(graphIndex, person.id);
-    spouseEdges.forEach((spEdge, idx) => {
-      const sp = graph.personById.get(spEdge.spouseId);
-      if (!sp) return;
-      const name = resolvePersonDisplayName(sp, clanSurname);
-      const relEvents = graphIndex.eventsByRelation.get(spEdge.relation.id) ?? [];
-      const marriageEv = relEvents.find((e) => e.type === 'marriage');
-      if (marriageEv) consumedMarriageEventIds.add(marriageEv.id);
-      const mStructuredDate =
-        (marriageEv?.structuredDate as GenealogyDate | null) ?? null;
-      const mStructuredPlace =
-        (marriageEv?.structuredPlace as GenealogyPlace | null) ?? null;
-      const mDateText = mStructuredDate
-        ? formatGenealogyDate(mStructuredDate).trim()
-        : '';
-      const mPlaceText = mStructuredPlace
-        ? formatGenealogyPlace(mStructuredPlace).trim()
-        : '';
-      const mYear = extractGregorianYear(mStructuredDate);
+  getSpouses(graphIndex, person.id).forEach((spEdge, idx) => {
+    const sp = personById.get(spEdge.spouseId);
+    if (!sp) return;
+    const name = resolvePersonDisplayName(sp, clanSurname, graphIndex);
+    const relEvents = graphIndex.eventsByRelation.get(spEdge.relation.id) ?? [];
+    const marriageEv = relEvents.find((e) => e.type === 'marriage');
+    if (marriageEv) consumedMarriageEventIds.add(marriageEv.id);
+    const mStructuredDate =
+      (marriageEv?.structuredDate as GenealogyDate | null) ?? null;
+    const mStructuredPlace =
+      (marriageEv?.structuredPlace as GenealogyPlace | null) ?? null;
+    const mDateText = mStructuredDate
+      ? formatGenealogyDate(mStructuredDate).trim()
+      : '';
+    const mPlaceText = mStructuredPlace
+      ? formatGenealogyPlace(mStructuredPlace).trim()
+      : '';
+    const mYear = extractGregorianYear(mStructuredDate);
 
+    events.push({
+      id: `tl-marriage-${spEdge.relation.id}`,
+      eventType: 'marriage',
+      sourceKind: 'marriage_node',
+      sourceId: marriageEv?.id || spEdge.relation.id,
+      relationId: marriageEv?.relationId ?? spEdge.relation.id,
+      targetPersonId: person.id,
+      sortYear:
+        mYear ?? (birthYear !== null ? birthYear + 25 + idx : 90200 + idx),
+      sortOrder: 40 + idx,
+      yearLabel:
+        mYear !== null
+          ? String(mYear)
+          : extractYearDisplay(mStructuredDate) || '婚姻',
+      ageLabel: computeAgeAt(mYear),
+      title: '婚姻',
+      dateText: mDateText || undefined,
+      structuredDate: mStructuredDate,
+      placeText: mPlaceText || undefined,
+      structuredPlace: mStructuredPlace,
+      detailText: marriageEv?.description?.trim() || undefined,
+      description: marriageEv?.description?.trim() || undefined,
+      relatedPerson: {
+        personId: sp.id,
+        displayName: name,
+        avatarUrl: sp.avatarUrl,
+        gender: sp.gender,
+      },
+      editTargetSection: 'family',
+      jumpPersonId: sp.id,
+    });
+
+    const divorceEv = relEvents.find((e) => e.type === 'divorce');
+    if (divorceEv) {
+      consumedMarriageEventIds.add(divorceEv.id);
+      const dStructuredDate =
+        (divorceEv.structuredDate as GenealogyDate | null) ?? null;
+      const dStructuredPlace =
+        (divorceEv.structuredPlace as GenealogyPlace | null) ?? null;
+      const dDateText = dStructuredDate
+        ? formatGenealogyDate(dStructuredDate).trim()
+        : '';
+      const dPlaceText = dStructuredPlace
+        ? formatGenealogyPlace(dStructuredPlace).trim()
+        : '';
+      const dYear = extractGregorianYear(dStructuredDate);
       events.push({
-        id: `tl-marriage-${spEdge.relation.id}`,
-        eventType: 'marriage',
-        sourceKind: 'marriage_node',
-        sourceId: marriageEv?.id || spEdge.relation.id,
-        relationId: spEdge.relation.id,
+        id: `tl-divorce-${spEdge.relation.id}`,
+        eventType: 'divorce',
+        sourceKind: 'custom_event',
+        sourceId: divorceEv.id,
+        relationId: divorceEv.relationId ?? spEdge.relation.id,
         targetPersonId: person.id,
-        sortYear:
-          mYear ?? (birthYear !== null ? birthYear + 25 + idx : 90200 + idx),
-        sortOrder: 40 + idx,
+        sortYear: dYear ?? (mYear !== null ? mYear + 1 : 90250 + idx),
+        sortOrder: 45 + idx,
         yearLabel:
-          mYear !== null
-            ? String(mYear)
-            : extractYearDisplay(mStructuredDate) || '婚姻',
-        ageLabel: computeAgeAt(mYear),
-        title: '婚姻',
-        dateText: mDateText || undefined,
-        structuredDate: mStructuredDate,
-        placeText: mPlaceText || undefined,
-        structuredPlace: mStructuredPlace,
-        detailText: marriageEv?.description?.trim() || undefined,
-        description: marriageEv?.description?.trim() || undefined,
+          dYear !== null
+            ? String(dYear)
+            : extractYearDisplay(dStructuredDate) || '离婚',
+        ageLabel: computeAgeAt(dYear),
+        title: '离婚',
+        dateText: dDateText || undefined,
+        structuredDate: dStructuredDate,
+        placeText: dPlaceText || undefined,
+        structuredPlace: dStructuredPlace,
+        detailText: divorceEv.description?.trim() || undefined,
+        description: divorceEv.description?.trim() || undefined,
         relatedPerson: {
           personId: sp.id,
           displayName: name,
@@ -221,184 +245,14 @@ export function buildPersonTimelineEvents(
         },
         editTargetSection: 'family',
         jumpPersonId: sp.id,
-      });
-
-      const divorceEv = relEvents.find((e) => e.type === 'divorce');
-      if (divorceEv) {
-        consumedMarriageEventIds.add(divorceEv.id);
-        const dStructuredDate =
-          (divorceEv.structuredDate as GenealogyDate | null) ?? null;
-        const dStructuredPlace =
-          (divorceEv.structuredPlace as GenealogyPlace | null) ?? null;
-        const dDateText = dStructuredDate
-          ? formatGenealogyDate(dStructuredDate).trim()
-          : '';
-        const dPlaceText = dStructuredPlace
-          ? formatGenealogyPlace(dStructuredPlace).trim()
-          : '';
-        const dYear = extractGregorianYear(dStructuredDate);
-        events.push({
-          id: `tl-divorce-${spEdge.relation.id}`,
-          eventType: 'divorce',
-          sourceKind: 'custom_event',
-          sourceId: divorceEv.id,
-          relationId: spEdge.relation.id,
-          targetPersonId: person.id,
-          sortYear: dYear ?? (mYear !== null ? mYear + 1 : 90250 + idx),
-          sortOrder: 45 + idx,
-          yearLabel:
-            dYear !== null
-              ? String(dYear)
-              : extractYearDisplay(dStructuredDate) || '离婚',
-          ageLabel: computeAgeAt(dYear),
-          title: '离婚',
-          dateText: dDateText || undefined,
-          structuredDate: dStructuredDate,
-          placeText: dPlaceText || undefined,
-          structuredPlace: dStructuredPlace,
-          detailText: divorceEv.description?.trim() || undefined,
-          description: divorceEv.description?.trim() || undefined,
-          relatedPerson: {
-            personId: sp.id,
-            displayName: name,
-            avatarUrl: sp.avatarUrl,
-            gender: sp.gender,
-          },
-          editTargetSection: 'family',
-          jumpPersonId: sp.id,
-        });
-      }
-    });
-  } else if (isSpouseNode) {
-    const partner = person.spouseOfId
-      ? graph.personById.get(person.spouseOfId)
-      : undefined;
-    if (partner) {
-      const partnerName = resolvePersonDisplayName(partner, clanSurname);
-      const matchedEv = matchMarriageEventOnRecord(
-        customEvents.filter((ce) => !consumedMarriageEventIds.has(ce.id)),
-        partner.id,
-        partner.name,
-        partnerName,
-        1,
-        partner.id,
-        person.id
-      );
-      if (matchedEv) consumedMarriageEventIds.add(matchedEv.id);
-      const mDateText = matchedEv?.structuredDate
-        ? formatGenealogyDate(matchedEv.structuredDate).trim()
-        : '';
-      const mPlaceText = matchedEv?.structuredPlace
-        ? formatGenealogyPlace(matchedEv.structuredPlace).trim()
-        : '';
-      const mYear = extractGregorianYear(matchedEv?.structuredDate);
-
-      events.push({
-        id: `tl-marriage-${partner.id}`,
-        eventType: 'marriage',
-        sourceKind: 'marriage_node',
-        sourceId:
-          matchedEv?.id || buildCoupleMarriageEventId(partner.id, person.id),
-        targetPersonId: person.id,
-        sortYear: mYear ?? (birthYear !== null ? birthYear + 24 : 90200),
-        sortOrder: 40,
-        yearLabel:
-          mYear !== null
-            ? String(mYear)
-            : extractYearDisplay(matchedEv?.structuredDate) || '婚姻',
-        ageLabel: computeAgeAt(mYear),
-        title: '婚姻',
-        dateText: mDateText || undefined,
-        structuredDate: matchedEv?.structuredDate ?? null,
-        placeText: mPlaceText || undefined,
-        structuredPlace: matchedEv?.structuredPlace ?? null,
-        detailText: matchedEv?.description?.trim() || undefined,
-        description: matchedEv?.description?.trim() || undefined,
-        relatedPerson: {
-          personId: partner.id,
-          displayName: partnerName,
-          avatarUrl: partner.avatarUrl,
-          gender: partner.gender,
-        },
-        editTargetSection: 'family',
-        jumpPersonId: partner.id,
       });
     }
-  } else {
-    const spouseNodes = graph.spousesByPartnerId.get(person.id) || [];
-    spouseNodes.forEach((sp, idx) => {
-      const name = resolvePersonDisplayName(sp, clanSurname);
-      const matchedEv = matchMarriageEventOnRecord(
-        customEvents.filter((ce) => !consumedMarriageEventIds.has(ce.id)),
-        sp.id,
-        sp.name,
-        name,
-        spouseNodes.length,
-        person.id,
-        sp.id
-      );
-      if (matchedEv) consumedMarriageEventIds.add(matchedEv.id);
-      const mDateText = matchedEv?.structuredDate
-        ? formatGenealogyDate(matchedEv.structuredDate).trim()
-        : '';
-      const mPlaceText = matchedEv?.structuredPlace
-        ? formatGenealogyPlace(matchedEv.structuredPlace).trim()
-        : '';
-      const mYear = extractGregorianYear(matchedEv?.structuredDate);
-
-      events.push({
-        id: `tl-marriage-${sp.id}`,
-        eventType: 'marriage',
-        sourceKind: 'marriage_node',
-        sourceId:
-          matchedEv?.id || buildCoupleMarriageEventId(person.id, sp.id),
-        targetPersonId: person.id,
-        sortYear:
-          mYear ?? (birthYear !== null ? birthYear + 25 + idx : 90200 + idx),
-        sortOrder: 40 + idx,
-        yearLabel:
-          mYear !== null
-            ? String(mYear)
-            : extractYearDisplay(matchedEv?.structuredDate) || '婚姻',
-        ageLabel: computeAgeAt(mYear),
-        title: '婚姻',
-        dateText: mDateText || undefined,
-        structuredDate: matchedEv?.structuredDate ?? null,
-        placeText: mPlaceText || undefined,
-        structuredPlace: matchedEv?.structuredPlace ?? null,
-        detailText: matchedEv?.description?.trim() || undefined,
-        description: matchedEv?.description?.trim() || undefined,
-        relatedPerson: {
-          personId: sp.id,
-          displayName: name,
-          avatarUrl: sp.avatarUrl,
-          gender: sp.gender,
-        },
-        editTargetSection: 'family',
-        jumpPersonId: sp.id,
-      });
-    });
-  }
+  });
 
   // 3. Children Births
-  const derivedChildren =
-    useGraphIndex && graphIndex
-      ? getChildren(graphIndex, person.id)
-          .map((ce) => graph.personById.get(ce.childId))
-          .filter((child): child is PersonRecord => Boolean(child))
-      : (() => {
-          const primaryId = person.spouseOfId || person.id;
-          const primarySpouses = isSpouseNode
-            ? graph.spousesByPartnerId.get(primaryId) || []
-            : [];
-          return (graph.childrenByAnyParentId.get(primaryId) || []).filter(
-            (child) => {
-              if (!isSpouseNode) return true;
-              if (child.motherId) return child.motherId === person.id;
-              return primarySpouses[0]?.id === person.id;
-            }
-          );
-        })();
+  const derivedChildren = getChildren(graphIndex, person.id)
+    .map((ce) => personById.get(ce.childId))
+    .filter((child): child is PersonRecord => Boolean(child));
 
   derivedChildren.forEach((child, idx) => {
     const cDateText = getPersonDateDisplay(child, 'birth').trim();
@@ -427,7 +281,7 @@ export function buildPersonTimelineEvents(
       description: child.birth?.summary?.trim() || undefined,
       relatedPerson: {
         personId: child.id,
-        displayName: resolvePersonDisplayName(child, clanSurname),
+        displayName: resolvePersonDisplayName(child, clanSurname, graphIndex),
         avatarUrl: child.avatarUrl,
         gender: child.gender,
       },
@@ -476,6 +330,7 @@ export function buildPersonTimelineEvents(
       eventType: evType,
       sourceKind: 'custom_event',
       sourceId: ev.id,
+      relationId: ev.relationId ?? undefined,
       targetPersonId: person.id,
       sortYear: evYear ?? fallbackSortYear,
       sortOrder: 60 + idx,

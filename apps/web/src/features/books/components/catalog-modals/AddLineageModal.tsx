@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { findFirstTreeNodeByType } from '../../../../lib/treeOps';
 import { useActiveProject } from '../../../../hooks/useActiveProject';
 import { useProjectLineageSnapshot } from '../../../lineage/queries';
+import { getParents } from '../../../lineage/domain/lineageGraphIndex';
 import { resolveChartPersons } from '../../bookCompiler';
 import type {
   BookRecord,
@@ -133,7 +134,8 @@ export const AddLineageModal: React.FC<AddLineageModalProps> = ({
 }) => {
   const { projectId: activeProjectId, surname: projectSurname } =
     useActiveProject();
-  const { lineageTree, personsByChart } = useProjectLineageSnapshot(activeProjectId);
+  const { lineageTree, personsByChart, graphIndexByChart } =
+    useProjectLineageSnapshot(activeProjectId);
 
   const [totalTitle, setTotalTitle] = useState('');
   const [eyebrowTitle, setEyebrowTitle] = useState('');
@@ -165,9 +167,15 @@ export const AddLineageModal: React.FC<AddLineageModalProps> = ({
         personsByChart,
         projectSurname || undefined,
       );
+      const chartGraphIndex =
+        graphIndexByChart[`${activeProjectId}::${firstChart.id}`] ??
+        graphIndexByChart[String(firstChart.id)];
       const root =
-        resolved.persons.find((p) => p.generation === 1 && !p.fatherId) ||
-        resolved.persons[0];
+        resolved.persons.find(
+          (p) =>
+            p.generation === 1 &&
+            (!chartGraphIndex || getParents(chartGraphIndex, p.id).length === 0)
+        ) || resolved.persons[0];
       setChartId(String(firstChart.id));
       setChartName(resolved.chartName);
       setStartMemberId(root?.id || '');
@@ -191,6 +199,7 @@ export const AddLineageModal: React.FC<AddLineageModalProps> = ({
     book.bookName,
     lineageTree,
     personsByChart,
+    graphIndexByChart,
   ]);
 
   if (!open) return null;

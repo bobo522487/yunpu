@@ -1,10 +1,8 @@
 import { createEntityId } from '../../../lib/id';
 import type { GenealogyDate } from '../../date-input/date.types';
 import type { GenealogyPlace } from '../../place-input/place.types';
-import { getLineageGraph } from '../domain/lineageGraph';
 import type { PersonEventType, PersonLifeEvent, PersonRecord } from '../types';
 import { normalizeEventType, normalizePersonForSave } from './personNormalization';
-import { buildCoupleMarriageEventId } from './personMarriageEvents';
 import type { TimelineSourceKind } from './personTimeline';
 
 export interface UnifiedEventSubmitPayload {
@@ -12,6 +10,7 @@ export interface UnifiedEventSubmitPayload {
   structuredDate: GenealogyDate | null;
   structuredPlace: GenealogyPlace | null;
   description: string;
+  relationId?: string | null;
 }
 
 export interface EventEditContext {
@@ -22,6 +21,7 @@ export interface EventEditContext {
   initialEvent: UnifiedEventSubmitPayload;
   canDelete?: boolean;
   coupleMeta?: {
+    relationId: string;
     partnerId: string;
     spouseId: string;
     partnerEventId?: string;
@@ -127,6 +127,7 @@ export function applyUnifiedEventToPerson(
     structuredDate: payload.structuredDate ?? undefined,
     structuredPlace: payload.structuredPlace ?? undefined,
     description: desc || undefined,
+    ...(payload.relationId ? { relationId: payload.relationId } : {}),
   };
 
   const idx = existingEvents.findIndex((e) => e.id === eventId);
@@ -145,8 +146,8 @@ export function applyUnifiedEventToPerson(
 }
 
 /**
- * Atomically synchronize a couple's shared marriage event across both partners in one pass,
- * preserving legacy event IDs when present and defaulting to deterministic couple event IDs.
+ * Atomically synchronize a couple's shared marriage event across both partners in one pass.
+ * Event IDs come from the graph's `eventsByRelation`; no deterministic ID fallback remains.
  */
 export function applyCoupleMarriageEvent(
   allPersons: PersonRecord[],
@@ -154,24 +155,24 @@ export function applyCoupleMarriageEvent(
   payload: UnifiedEventSubmitPayload,
   context: EventEditContext
 ): PersonRecord[] {
-  const { personById } = getLineageGraph(allPersons);
+  const personById = new Map(allPersons.map((person) => [person.id, person]));
   const partner = personById.get(coupleMeta.partnerId);
   const spouse = personById.get(coupleMeta.spouseId);
   if (!partner && !spouse) return allPersons;
 
-  const canonicalCoupleId = buildCoupleMarriageEventId(
-    coupleMeta.partnerId,
-    coupleMeta.spouseId
-  );
+  const relationPayload: UnifiedEventSubmitPayload = {
+    ...payload,
+    relationId: coupleMeta.relationId,
+  };
 
   const patches = new Map<string, Partial<PersonRecord>>();
   if (partner) {
     patches.set(
       partner.id,
-      applyUnifiedEventToPerson(partner, allPersons, payload, {
+      applyUnifiedEventToPerson(partner, allPersons, relationPayload, {
         ...context,
-        mode: 'edit',
-        sourceId: coupleMeta.partnerEventId || canonicalCoupleId,
+        mode: coupleMeta.partnerEventId ? 'edit' : 'create',
+        sourceId: coupleMeta.partnerEventId,
         targetPersonId: partner.id,
       })
     );
@@ -179,10 +180,10 @@ export function applyCoupleMarriageEvent(
   if (spouse) {
     patches.set(
       spouse.id,
-      applyUnifiedEventToPerson(spouse, allPersons, payload, {
+      applyUnifiedEventToPerson(spouse, allPersons, relationPayload, {
         ...context,
-        mode: 'edit',
-        sourceId: coupleMeta.spouseEventId || canonicalCoupleId,
+        mode: coupleMeta.spouseEventId ? 'edit' : 'create',
+        sourceId: coupleMeta.spouseEventId,
         targetPersonId: spouse.id,
       })
     );

@@ -1,6 +1,6 @@
 import { formatGenealogyDate, getPersonDateDisplay } from '../../date-input';
 import { formatGenealogyPlace, getPersonPlaceDisplay } from '../../place-input';
-import { getLineageGraph } from '../domain/lineageGraph';
+import { getParents, type LineageGraphIndex } from '../domain/lineageGraphIndex';
 import type {
   BiographyPreviewPreferences,
   PersonEventType,
@@ -13,6 +13,7 @@ import {
   computeAutoRankLabel,
   getDerivedChildren,
   getDerivedSpouses,
+  isAttachedSpouseNode,
   normalizeEventType,
 } from './personHelpers';
 
@@ -47,17 +48,19 @@ export function buildBiographyPreviewData(
   draft: PersonRecord,
   allPersons: PersonRecord[],
   prefs: BiographyPreviewPreferences,
-  clanSurname: string = ''
+  clanSurname: string = '',
+  graphIndex: LineageGraphIndex
 ): LiveBiographySummary {
-  const graph = getLineageGraph(allPersons);
-  const effectiveSurname = draft.spouseOfId
+  const personById = new Map(allPersons.map((person) => [person.id, person]));
+  const isSpouseDraft = isAttachedSpouseNode(graphIndex, draft.id);
+  const effectiveSurname = isSpouseDraft
     ? draft.surname?.trim() || ''
     : draft.surname?.trim() || clanSurname;
-  const givenName = draft.spouseOfId
+  const givenName = isSpouseDraft
     ? draft.name.trim()
     : formatGivenName(draft.name, effectiveSurname);
   const fullNameBase =
-    draft.spouseOfId &&
+    isSpouseDraft &&
     effectiveSurname &&
     givenName &&
     !givenName.startsWith(effectiveSurname)
@@ -70,23 +73,25 @@ export function buildBiographyPreviewData(
   const legalNameText = draft.legalName ? `（${draft.legalName}）` : '';
   const statusBadge = draft.status === 'living' ? '存' : '歿';
 
-  const parent = draft.fatherId
-    ? graph.personById.get(draft.fatherId) ?? null
-    : draft.motherId
-      ? graph.personById.get(draft.motherId) ?? null
-      : null;
+  const parentEdges = getParents(graphIndex, draft.id);
+  const parentEdge =
+    parentEdges.find(
+      (edge) =>
+        edge.roleLabel?.includes('父') ||
+        personById.get(edge.parentId)?.gender === 'male'
+    ) ?? parentEdges[0];
+  const parent = parentEdge ? personById.get(parentEdge.parentId) ?? null : null;
   const parentLabel = parent ? formatGivenName(parent.name, effectiveSurname) : '';
 
   const kinshipParts: string[] = [];
-  const resolvedRank = computeAutoRankLabel(draft, allPersons);
+  const resolvedRank = computeAutoRankLabel(draft, allPersons, graphIndex);
   if (draft.relationTitle) {
     kinshipParts.push(draft.relationTitle);
   } else if (parentLabel) {
+    const relationLabel = parentEdge?.roleLabel?.trim();
     const customRelation =
-      draft.relationType &&
-      draft.relationType !== '生子' &&
-      draft.relationType !== '生女'
-        ? draft.relationType
+      relationLabel && relationLabel !== '生子' && relationLabel !== '生女'
+        ? relationLabel
         : '';
     const displayRank =
       customRelation ||
@@ -97,7 +102,7 @@ export function buildBiographyPreviewData(
         ? `${parentLabel}${displayRank}`
         : `${parentLabel}之${displayRank}`
     );
-  } else if (draft.generation === 1 && !draft.spouseOfId) {
+  } else if (draft.generation === 1 && !isSpouseDraft) {
     kinshipParts.push('开基始祖');
   }
 
@@ -108,14 +113,14 @@ export function buildBiographyPreviewData(
   if (draft.branchLabel) kinshipParts.push(`分房：${draft.branchLabel}`);
   if (draft.headingLine) kinshipParts.push(`题行：${draft.headingLine}`);
 
-  const spouseNodes = draft.spouseOfId
+  const spouseNodes = isSpouseDraft
     ? []
-    : getDerivedSpouses(allPersons, draft.id);
+    : getDerivedSpouses(allPersons, draft.id, graphIndex);
   const spouseLine =
     spouseNodes.length > 0
       ? spouseNodes
           .map((sp) => {
-            const rel = computeAutoRankLabel(sp, allPersons) || '配';
+            const rel = computeAutoRankLabel(sp, allPersons, graphIndex) || '配';
             const pre = sp.relationPrefix ? `${sp.relationPrefix} ` : '';
             const sSurname = sp.surname?.trim() || '';
             const sName =
@@ -202,7 +207,7 @@ export function buildBiographyPreviewData(
     }
   }
 
-  const derivedChildren = getDerivedChildren(allPersons, draft.id);
+  const derivedChildren = getDerivedChildren(allPersons, draft.id, graphIndex);
   const sons = derivedChildren.filter((c) => c.gender !== 'female');
   const daughters = derivedChildren.filter((c) => c.gender === 'female');
   const childSegments: string[] = [];

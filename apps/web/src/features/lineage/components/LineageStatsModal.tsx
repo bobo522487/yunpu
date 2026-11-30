@@ -11,10 +11,20 @@ import {
 import { useProjectQuery } from '../../dashboard/queries';
 import { useProjectLineageSnapshot } from '../queries';
 import {
+  buildLineageGraphIndex,
+  type LineageGraphIndex,
+} from '../domain/lineageGraphIndex';
+import {
   computeLineageStats,
   flattenChartsInTree,
   formatStatPct,
+  type LineageStatsSummary,
 } from '../utils/lineageStats';
+
+const EMPTY_GRAPH_INDEX = buildLineageGraphIndex({
+  persons: [],
+  relations: [],
+});
 
 export type StatsScope = 'chart' | 'project';
 
@@ -22,6 +32,20 @@ interface LineageStatsModalProps {
   open: boolean;
   projectId: string;
   onClose: () => void;
+}
+
+function sumStats(
+  summaries: LineageStatsSummary[],
+  chartCount: number
+): LineageStatsSummary {
+  const totals: Record<string, number> = { chartCount };
+  for (const summary of summaries) {
+    for (const [key, value] of Object.entries(summary)) {
+      if (key === 'chartCount' || typeof value !== 'number') continue;
+      totals[key] = (totals[key] ?? 0) + value;
+    }
+  }
+  return totals as unknown as LineageStatsSummary;
 }
 
 export const LineageStatsModal: React.FC<LineageStatsModalProps> = ({
@@ -33,7 +57,8 @@ export const LineageStatsModal: React.FC<LineageStatsModalProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const { data: activeProject } = useProjectQuery(projectId);
-  const { lineageTree, personsByChart } = useProjectLineageSnapshot(projectId);
+  const { lineageTree, personsByChart, graphIndexByChart } =
+    useProjectLineageSnapshot(projectId);
   const selectedNodeIdByProject = useLineageStore(
     (s) => s.selectedNodeIdByProject
   );
@@ -77,23 +102,37 @@ export const LineageStatsModal: React.FC<LineageStatsModalProps> = ({
   }, [selectedNode, allCharts, defaultChartId]);
 
   const stats = useMemo(() => {
+    const indexForChart = (chartId: string): LineageGraphIndex =>
+      graphIndexByChart[makeChartStorageKey(projectId, chartId)] ??
+      graphIndexByChart[chartId] ??
+      EMPTY_GRAPH_INDEX;
+
     if (scope === 'chart') {
       const key = makeChartStorageKey(projectId, activeChart.chartId);
       const persons = activeChart.chartId ? (personsByChart[key] ?? []) : [];
-      return computeLineageStats(persons, activeChart.chartId ? 1 : 0);
+      return computeLineageStats(
+        persons,
+        activeChart.chartId ? 1 : 0,
+        indexForChart(activeChart.chartId)
+      );
     }
 
-    const allPersons = allCharts.flatMap((chart) => {
+    const summaries = allCharts.map((chart) => {
       const key = makeChartStorageKey(projectId, chart.chartId);
-      return personsByChart[key] ?? [];
+      return computeLineageStats(
+        personsByChart[key] ?? [],
+        1,
+        indexForChart(chart.chartId)
+      );
     });
-    return computeLineageStats(allPersons, allCharts.length);
+    return sumStats(summaries, allCharts.length);
   }, [
     scope,
     projectId,
     activeChart,
     allCharts,
     personsByChart,
+    graphIndexByChart,
   ]);
 
   if (!open) return null;

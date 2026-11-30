@@ -8,8 +8,10 @@ import {
   ModalShell,
 } from '@/components/ui/modal';
 import { cn } from '../../../lib/utils';
+import { type LineageGraphIndex } from '../domain/lineageGraphIndex';
 import { type PersonRecord } from '../types';
 import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
+import { isAttachedSpouseNode } from '../utils/personHelpers';
 
 export type VitalQuickEditField = 'name' | 'gender' | null;
 
@@ -17,6 +19,7 @@ interface PersonVitalEditModalProps {
   field: VitalQuickEditField;
   person: PersonRecord | null;
   clanSurname?: string;
+  graphIndex?: LineageGraphIndex;
   onClose: () => void;
   onSave: (updates: Partial<PersonRecord>) => void;
 }
@@ -69,6 +72,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
   field,
   person,
   clanSurname = '',
+  graphIndex,
   onClose,
   onSave,
 }) => {
@@ -95,7 +99,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
     isSurnameComposingRef.current = false;
     isGivenNameComposingRef.current = false;
     setSurname(
-      person.spouseOfId
+      graphIndex && isAttachedSpouseNode(graphIndex, person.id)
         ? person.surname || ''
         : person.surname || clanSurname || ''
     );
@@ -104,7 +108,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
     setRomName(person.romanizedName?.name || '');
     setGender(person.gender || 'unknown');
     setNameError(null);
-  }, [field, person, clanSurname]);
+  }, [field, person, clanSurname, graphIndex]);
 
   if (!isOpen || !person || !field) return null;
 
@@ -137,29 +141,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
     }
 
     if (field === 'gender') {
-      let nextRelation = person.relationType;
-      if (person.spouseOfId) {
-        nextRelation =
-          gender === 'male'
-            ? '丈夫'
-            : gender === 'female'
-              ? '妻子'
-              : '配偶';
-      } else if (gender === 'female') {
-        if (nextRelation === '继子') nextRelation = '继女';
-        else if (nextRelation === '养子') nextRelation = '养女';
-        else if (nextRelation === '生子' || !nextRelation)
-          nextRelation = '生女';
-      } else if (gender === 'male') {
-        if (nextRelation === '继女') nextRelation = '继子';
-        else if (nextRelation === '养女') nextRelation = '养子';
-        else if (nextRelation === '生女' || !nextRelation)
-          nextRelation = '生子';
-      }
-      onSave({
-        gender,
-        relationType: nextRelation,
-      });
+      onSave({ gender });
       onClose();
     }
   };

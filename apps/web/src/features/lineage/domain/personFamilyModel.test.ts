@@ -1,263 +1,196 @@
 import { describe, expect, it } from 'vitest';
+import {
+  buildLineageGraphIndex,
+  type IndexPersonEvent,
+  type IndexRelation,
+  type LineageGraphIndex,
+} from './lineageGraphIndex';
+import {
+  derivePersonFamilyModel,
+  lifecycleEventsFromRelation,
+} from './personFamilyModel';
 import type { PersonRecord } from '../types';
-import {
-  buildCoupleDivorceEventId,
-  buildCoupleMarriageEventId,
-  findCoupleLifecycleEvents,
-} from '../utils/personMarriageEvents';
-import { normalizeEventType } from '../utils/personNormalization';
-import {
-  buildPersonTimelineEvents,
-  EVENT_TYPE_LABELS,
-  EVENT_TYPE_OPTIONS,
-} from '../utils/personTimeline';
-import { buildLineageGraphIndex } from './lineageGraphIndex';
-import { derivePersonFamilyModel } from './personFamilyModel';
 
 function makePerson(overrides: Partial<PersonRecord> & { id: string }): PersonRecord {
   return {
     branchId: 'branch-1',
-    name: '测试',
-    gender: 'male',
-    status: 'living',
+    name: overrides.id,
+    gender: 'unknown',
+    status: 'deceased',
     generation: 1,
-    fatherId: null,
     ...overrides,
   };
 }
 
-describe('divorce event type & timeline integration (T3)', () => {
-  it('recognizes divorce as a first-class PersonEventType in normalization and timeline labels', () => {
-    expect(normalizeEventType('divorce')).toBe('divorce');
-    expect(EVENT_TYPE_LABELS.divorce).toBe('离婚');
-    expect(EVENT_TYPE_OPTIONS.some((opt) => opt.value === 'divorce')).toBe(true);
+function makeRelation(
+  id: string,
+  fromPersonId: string,
+  toPersonId: string,
+  kind: IndexRelation['kind'],
+  isPrimary: boolean,
+  fromRoleLabel: string,
+  toRoleLabel: string,
+  sortOrder = 0
+): IndexRelation {
+  return {
+    id,
+    fromPersonId,
+    toPersonId,
+    kind,
+    isPrimary,
+    fromRoleLabel,
+    toRoleLabel,
+    sortOrder,
+  };
+}
+
+function makeEvent(
+  id: string,
+  personId: string,
+  relationId: string | null,
+  type: IndexPersonEvent['type'],
+  year: number
+): IndexPersonEvent {
+  return {
+    id,
+    personId,
+    relationId,
+    type,
+    structuredDate: {
+      schemaVersion: 1,
+      kind: 'date',
+      calendar: 'gregorian',
+      qualifier: 'exact',
+      precision: 'year',
+      parts: { year },
+    },
+    description: '',
+  };
+}
+
+function makeIndex(
+  persons: PersonRecord[],
+  relations: IndexRelation[] = [],
+  events: IndexPersonEvent[] = []
+): LineageGraphIndex {
+  return buildLineageGraphIndex({
+    persons: persons.map(({ id }) => ({ id })),
+    relations,
+    events,
+  });
+}
+
+describe('lifecycleEventsFromRelation (relationId-only)', () => {
+  it('extracts marriage/divorce from real relation events and ignores description guessing', () => {
+    const husband = makePerson({ id: 'p-h', surname: '陈', name: '兴恕', gender: 'male' });
+    const wife1 = makePerson({ id: 'p-w1', surname: '张', name: '氏', gender: 'female' });
+    const wife2 = makePerson({ id: 'p-w2', surname: '李', name: '氏', gender: 'female' });
+    const relM1 = makeRelation('rel-m1', 'p-h', 'p-w1', 'spouse', false, '夫', '原配', 0);
+    const relM2 = makeRelation('rel-m2', 'p-h', 'p-w2', 'spouse', false, '夫', '继室', 1);
+    const graphIndex = makeIndex(
+      [husband, wife1, wife2],
+      [relM1, relM2],
+      [
+        makeEvent('ev-m-1', 'p-h', relM1.id, 'marriage', 1965),
+        makeEvent('ev-d-1', 'p-h', relM1.id, 'divorce', 1972),
+        makeEvent('ev-m-2', 'p-h', relM2.id, 'marriage', 1975),
+        {
+          ...makeEvent('ev-orphan', 'p-h', null, 'marriage', 1990),
+          relationId: null,
+          description: '与张氏结婚',
+        },
+      ]
+    );
+
+    const events1 = lifecycleEventsFromRelation(graphIndex, relM1.id);
+    expect(events1.marriage?.dateText).toContain('1965');
+    expect(events1.divorce?.dateText).toContain('1972');
+
+    const events2 = lifecycleEventsFromRelation(graphIndex, relM2.id);
+    expect(events2.marriage?.dateText).toContain('1975');
+    expect(events2.divorce).toBeUndefined();
+
+    expect(lifecycleEventsFromRelation(graphIndex, undefined)).toEqual({});
+    expect(lifecycleEventsFromRelation(graphIndex, 'rel-unknown')).toEqual({});
   });
 
-  it('includes divorce events in buildPersonTimelineEvents with 离婚 title', () => {
-    const father = makePerson({
-      id: 'p-1',
-      surname: '陈',
-      name: '兴恕',
-      birth: {
-        structuredDate: {
-          schemaVersion: 1,
-          kind: 'date',
-          calendar: 'gregorian',
-          qualifier: 'exact',
-          precision: 'year',
-          parts: { year: 1943 },
-        },
-      },
-      events: [
-        {
-          id: 'ev-div-1',
-          type: 'divorce',
-          structuredDate: {
-            schemaVersion: 1,
-            kind: 'date',
-            calendar: 'gregorian',
-            qualifier: 'exact',
-            precision: 'year',
-            parts: { year: 1985 },
-          },
-          description: '与张宗仙离异',
-        },
-      ],
-    });
+  it('returns summaries with the canonical labels and no synthetic couple event IDs', () => {
+    const husband = makePerson({ id: 'p-h', surname: '陈', name: '兴恕', gender: 'male' });
+    const wife = makePerson({ id: 'p-w', surname: '张', name: '氏', gender: 'female' });
+    const rel = makeRelation('rel-spouse-only', 'p-h', 'p-w', 'spouse', false, '夫', '妻');
+    const graphIndex = makeIndex(
+      [husband, wife],
+      [rel],
+      [
+        { ...makeEvent('ev-m', 'p-h', rel.id, 'marriage', 1980), description: '成婚' },
+        { ...makeEvent('ev-d', 'p-h', rel.id, 'divorce', 1990), description: '离异' },
+      ]
+    );
 
-    const timeline = buildPersonTimelineEvents(father, [father], '陈');
-    const divorceEntry = timeline.find((ev) => ev.eventType === 'divorce');
-    expect(divorceEntry).toBeDefined();
-    expect(divorceEntry?.title).toBe('离婚');
-    expect(divorceEntry?.yearLabel).toBe('1985');
-  });
-});
-
-describe('findCoupleLifecycleEvents (T3)', () => {
-  it('resolves both marriage and divorce summaries for a couple without cross-spouse leakage', () => {
-    const husband = makePerson({
-      id: 'p-h',
-      surname: '陈',
-      name: '兴恕',
-      events: [
-        {
-          id: buildCoupleMarriageEventId('p-h', 'p-w1'),
-          type: 'marriage',
-          structuredDate: {
-            schemaVersion: 1,
-            kind: 'date',
-            calendar: 'gregorian',
-            qualifier: 'exact',
-            precision: 'year',
-            parts: { year: 1970 },
-          },
-          structuredPlace: {
-            schemaVersion: 1,
-            kind: 'phrase',
-            originalText: '贵州贵阳',
-          },
-        },
-        {
-          id: buildCoupleDivorceEventId('p-h', 'p-w1'),
-          type: 'divorce',
-          structuredDate: {
-            schemaVersion: 1,
-            kind: 'date',
-            calendar: 'gregorian',
-            qualifier: 'exact',
-            precision: 'year',
-            parts: { year: 1985 },
-          },
-        },
-        {
-          id: buildCoupleMarriageEventId('p-h', 'p-w2'),
-          type: 'marriage',
-          structuredDate: {
-            schemaVersion: 1,
-            kind: 'date',
-            calendar: 'gregorian',
-            qualifier: 'exact',
-            precision: 'year',
-            parts: { year: 1988 },
-          },
-          description: '与李梅再婚',
-        },
-      ],
-    });
-    const wife1 = makePerson({
-      id: 'p-w1',
-      surname: '张',
-      name: '宗仙',
-      gender: 'female',
-      spouseOfId: 'p-h',
-      siblingOrder: 1,
-    });
-    const wife2 = makePerson({
-      id: 'p-w2',
-      surname: '李',
-      name: '梅',
-      gender: 'female',
-      spouseOfId: 'p-h',
-      siblingOrder: 2,
-    });
-
-    const couple1 = findCoupleLifecycleEvents(husband, wife1, 2, '陈');
-    expect(couple1.marriage?.label).toBe('结婚');
-    expect(couple1.marriage?.summaryText).toBe('1970年 · 贵州贵阳');
-    expect(couple1.divorce?.label).toBe('离婚');
-    expect(couple1.divorce?.summaryText).toBe('1985年');
-
-    const couple2 = findCoupleLifecycleEvents(husband, wife2, 2, '陈');
-    expect(couple2.marriage?.summaryText).toBe('1988年');
-    expect(couple2.divorce).toBeUndefined();
-  });
-
-  it('omits both marriage and divorce when no event exists for the couple', () => {
-    const husband = makePerson({ id: 'p-h', surname: '陈', name: '兴恕' });
-    const wife = makePerson({
-      id: 'p-w',
-      surname: '张',
-      name: '宗仙',
-      gender: 'female',
-      spouseOfId: 'p-h',
-    });
-
-    const events = findCoupleLifecycleEvents(husband, wife, 1, '陈');
-    expect(events.marriage).toBeUndefined();
-    expect(events.divorce).toBeUndefined();
+    const events = lifecycleEventsFromRelation(graphIndex, rel.id);
+    expect(events.marriage?.label).toBe('结婚');
+    expect(events.divorce?.label).toBe('离婚');
+    expect(events.marriage?.description).toBe('成婚');
+    expect(events.divorce?.description).toBe('离异');
   });
 });
 
-describe('derivePersonFamilyModel (T3)', () => {
-  it('returns hasAnyFamily = false for an isolated person with no spouse, children, parents, or siblings', () => {
-    const solo = makePerson({ id: 'p-solo', surname: '陈', name: '始祖' });
-    const model = derivePersonFamilyModel(solo, [solo], '陈');
-    expect(model.hasSpouseOrChildren).toBe(false);
-    expect(model.hasParentsOrSiblings).toBe(false);
+describe('derivePersonFamilyModel with LineageGraphIndex', () => {
+  it('shows no family for an isolated person', () => {
+    const solo = makePerson({ id: 'solo', surname: '陈', name: '独' });
+    const model = derivePersonFamilyModel(solo, [solo], '陈', makeIndex([solo]));
     expect(model.hasAnyFamily).toBe(false);
     expect(model.coupleUnits).toHaveLength(0);
+    expect(model.parentUnits).toHaveLength(0);
     expect(model.parentUnit).toBeNull();
   });
 
-  it('hides parents group when only spouse/children exist and buckets children per spouse', () => {
-    const father = makePerson({ id: 'p-f', surname: '陈', name: '兴恕' });
-    const wife1 = makePerson({
-      id: 'p-w1',
-      surname: '张',
-      name: '宗仙',
-      gender: 'female',
-      spouseOfId: 'p-f',
-      siblingOrder: 1,
-    });
-    const wife2 = makePerson({
-      id: 'p-w2',
-      surname: '李',
-      name: '梅',
-      gender: 'female',
-      spouseOfId: 'p-f',
-      siblingOrder: 2,
-    });
-    const child1 = makePerson({
-      id: 'p-c1',
-      surname: '陈',
-      name: '洪',
-      generation: 2,
-      fatherId: 'p-f',
-      motherId: 'p-w1',
-      siblingOrder: 1,
-    });
-    const child2 = makePerson({
-      id: 'p-c2',
-      surname: '陈',
-      name: '波',
-      generation: 2,
-      fatherId: 'p-f',
-      motherId: 'p-w2',
-      siblingOrder: 2,
-    });
+  it('uses spouse relations for couple units and parent relations for children', () => {
+    const father = makePerson({ id: 'p-f', surname: '陈', name: '兴恕', gender: 'male' });
+    const wife1 = makePerson({ id: 'p-w1', surname: '张', name: '氏', gender: 'female' });
+    const wife2 = makePerson({ id: 'p-w2', surname: '李', name: '氏', gender: 'female' });
+    const child1 = makePerson({ id: 'p-c1', surname: '陈', name: '洪', generation: 2, gender: 'male' });
+    const child2 = makePerson({ id: 'p-c2', surname: '陈', name: '波', generation: 2, gender: 'male' });
     const all = [father, wife1, wife2, child1, child2];
+    const relW1 = makeRelation('rel-w1', father.id, wife1.id, 'spouse', false, '夫', '原配', 0);
+    const relW2 = makeRelation('rel-w2', father.id, wife2.id, 'spouse', false, '夫', '继室', 1);
+    const graphIndex = makeIndex(all, [
+      relW1,
+      relW2,
+      makeRelation('rel-c1-f', father.id, child1.id, 'biological_parent', true, '父', '子'),
+      makeRelation('rel-c1-w1', wife1.id, child1.id, 'biological_parent', false, '母', '子'),
+      makeRelation('rel-c2-f', father.id, child2.id, 'biological_parent', true, '父', '子'),
+      makeRelation('rel-c2-w2', wife2.id, child2.id, 'biological_parent', false, '母', '子'),
+    ]);
 
-    const model = derivePersonFamilyModel(father, all, '陈');
+    const model = derivePersonFamilyModel(father, all, '陈', graphIndex);
     expect(model.hasSpouseOrChildren).toBe(true);
     expect(model.hasParentsOrSiblings).toBe(false);
     expect(model.hasAnyFamily).toBe(true);
     expect(model.coupleUnits).toHaveLength(2);
+    expect(model.coupleUnits[0].relationId).toBe(relW1.id);
     expect(model.coupleUnits[0].bottomItem?.personId).toBe('p-w1');
     expect(model.coupleUnits[0].children.map((c) => c.personId)).toEqual(['p-c1']);
+    expect(model.coupleUnits[1].relationId).toBe(relW2.id);
     expect(model.coupleUnits[1].bottomItem?.personId).toBe('p-w2');
     expect(model.coupleUnits[1].children.map((c) => c.personId)).toEqual(['p-c2']);
   });
 
   it('shows only parents/siblings group when a child has no spouse or children', () => {
-    const father = makePerson({ id: 'p-f', surname: '陈', name: '兴恕' });
-    const mother = makePerson({
-      id: 'p-m',
-      surname: '张',
-      name: '宗仙',
-      gender: 'female',
-      spouseOfId: 'p-f',
-    });
-    const child1 = makePerson({
-      id: 'p-c1',
-      surname: '陈',
-      name: '洪',
-      generation: 2,
-      fatherId: 'p-f',
-      motherId: 'p-m',
-      siblingOrder: 1,
-    });
-    const child2 = makePerson({
-      id: 'p-c2',
-      surname: '陈',
-      name: '波',
-      generation: 2,
-      fatherId: 'p-f',
-      motherId: 'p-m',
-      siblingOrder: 2,
-    });
+    const father = makePerson({ id: 'p-f', surname: '陈', name: '兴恕', gender: 'male' });
+    const mother = makePerson({ id: 'p-m', surname: '张', name: '宗仙', gender: 'female' });
+    const child1 = makePerson({ id: 'p-c1', surname: '陈', name: '洪', generation: 2, gender: 'male' });
+    const child2 = makePerson({ id: 'p-c2', surname: '陈', name: '波', generation: 2, gender: 'male' });
     const all = [father, mother, child1, child2];
+    const graphIndex = makeIndex(all, [
+      makeRelation('rel-parents', father.id, mother.id, 'spouse', false, '夫', '妻'),
+      makeRelation('rel-c1-f', father.id, child1.id, 'biological_parent', true, '父', '子'),
+      makeRelation('rel-c1-m', mother.id, child1.id, 'biological_parent', false, '母', '子'),
+      makeRelation('rel-c2-f', father.id, child2.id, 'biological_parent', true, '父', '子'),
+      makeRelation('rel-c2-m', mother.id, child2.id, 'biological_parent', false, '母', '子'),
+    ]);
 
-    const model = derivePersonFamilyModel(child2, all, '陈');
+    const model = derivePersonFamilyModel(child2, all, '陈', graphIndex);
     expect(model.hasSpouseOrChildren).toBe(false);
     expect(model.hasParentsOrSiblings).toBe(true);
     expect(model.hasAnyFamily).toBe(true);
@@ -268,88 +201,34 @@ describe('derivePersonFamilyModel (T3)', () => {
     expect(model.parentUnit?.children[1].genderLabel).toBe('男');
   });
 
-  it('supports single parent without spouse and omits empty children list cleanly', () => {
-    const mother = makePerson({
-      id: 'p-m',
-      surname: '林',
-      name: '婉',
-      gender: 'female',
-    });
-    const child = makePerson({
-      id: 'p-c',
-      surname: '陈',
-      name: '明',
-      generation: 2,
-      fatherId: null,
-      motherId: 'p-m',
-    });
-    const model = derivePersonFamilyModel(child, [mother, child], '陈');
+  it('supports a single parent without spouse', () => {
+    const mother = makePerson({ id: 'p-m', surname: '林', name: '婉', gender: 'female' });
+    const child = makePerson({ id: 'p-c', surname: '陈', name: '明', generation: 2, gender: 'male' });
+    const all = [mother, child];
+    const graphIndex = makeIndex(all, [
+      makeRelation('rel-mc', mother.id, child.id, 'biological_parent', true, '母', '子'),
+    ]);
+
+    const model = derivePersonFamilyModel(child, all, '陈', graphIndex);
     expect(model.hasParentsOrSiblings).toBe(true);
     expect(model.parentUnit?.topItem.personId).toBe('p-m');
     expect(model.parentUnit?.bottomItem).toBeUndefined();
   });
-});
 
-describe('derivePersonFamilyModel with LineageGraphIndex (P2-T2 / #31)', () => {
   it('places motherless children in an independent group instead of attributing them to the first spouse', () => {
     const father = makePerson({ id: 'p-f', surname: '陈', name: '伯温', gender: 'male' });
     const wife = makePerson({ id: 'p-w', surname: '林', name: '氏', gender: 'female' });
     const childWithMother = makePerson({ id: 'p-c1', surname: '陈', name: '长子', gender: 'male', generation: 2 });
     const motherlessChild = makePerson({ id: 'p-c2', surname: '陈', name: '次子', gender: 'male', generation: 2 });
+    const all = [father, wife, childWithMother, motherlessChild];
+    const graphIndex = makeIndex(all, [
+      makeRelation('rel-sp', father.id, wife.id, 'spouse', false, '夫', '妻'),
+      makeRelation('rel-fc1', father.id, childWithMother.id, 'biological_parent', true, '父', '子'),
+      makeRelation('rel-mc1', wife.id, childWithMother.id, 'biological_parent', false, '母', '子'),
+      makeRelation('rel-fc2', father.id, motherlessChild.id, 'biological_parent', true, '父', '子'),
+    ]);
 
-    const graphIndex = buildLineageGraphIndex({
-      persons: [father, wife, childWithMother, motherlessChild].map((x) => ({ id: x.id })),
-      relations: [
-        {
-          id: 'rel-sp-1',
-          fromPersonId: 'p-f',
-          toPersonId: 'p-w',
-          kind: 'spouse',
-          isPrimary: false,
-          fromRoleLabel: '夫',
-          toRoleLabel: '妻',
-          sortOrder: 0,
-        },
-        {
-          id: 'rel-fc-1',
-          fromPersonId: 'p-f',
-          toPersonId: 'p-c1',
-          kind: 'biological_parent',
-          isPrimary: true,
-          fromRoleLabel: '父',
-          toRoleLabel: '子',
-          sortOrder: 0,
-        },
-        {
-          id: 'rel-mc-1',
-          fromPersonId: 'p-w',
-          toPersonId: 'p-c1',
-          kind: 'biological_parent',
-          isPrimary: false,
-          fromRoleLabel: '母',
-          toRoleLabel: '子',
-          sortOrder: 0,
-        },
-        {
-          id: 'rel-fc-2',
-          fromPersonId: 'p-f',
-          toPersonId: 'p-c2',
-          kind: 'biological_parent',
-          isPrimary: true,
-          fromRoleLabel: '父',
-          toRoleLabel: '子',
-          sortOrder: 1,
-        },
-      ],
-    });
-
-    const model = derivePersonFamilyModel(
-      father,
-      [father, wife, childWithMother, motherlessChild],
-      '陈',
-      graphIndex
-    );
-
+    const model = derivePersonFamilyModel(father, all, '陈', graphIndex);
     expect(model.coupleUnits).toHaveLength(2);
     expect(model.coupleUnits[0]?.bottomItem?.personId).toBe('p-w');
     expect(model.coupleUnits[0]?.children.map((c) => c.personId)).toEqual(['p-c1']);
@@ -362,40 +241,13 @@ describe('derivePersonFamilyModel with LineageGraphIndex (P2-T2 / #31)', () => {
     const bioFather = makePerson({ id: 'p-bio', surname: '陈', name: '生父', gender: 'male' });
     const ritualFather = makePerson({ id: 'p-ritual', surname: '陈', name: '嗣父', gender: 'male' });
     const heir = makePerson({ id: 'p-heir', surname: '陈', name: '嗣子', gender: 'male', generation: 2 });
+    const all = [bioFather, ritualFather, heir];
+    const graphIndex = makeIndex(all, [
+      makeRelation('rel-bio', bioFather.id, heir.id, 'biological_parent', false, '生父', '子'),
+      makeRelation('rel-ritual', ritualFather.id, heir.id, 'ritual_heir', true, '嗣父', '嗣子'),
+    ]);
 
-    const graphIndex = buildLineageGraphIndex({
-      persons: [bioFather, ritualFather, heir].map((x) => ({ id: x.id })),
-      relations: [
-        {
-          id: 'rel-bio',
-          fromPersonId: 'p-bio',
-          toPersonId: 'p-heir',
-          kind: 'biological_parent',
-          isPrimary: false,
-          fromRoleLabel: '生父',
-          toRoleLabel: '子',
-          sortOrder: 0,
-        },
-        {
-          id: 'rel-ritual',
-          fromPersonId: 'p-ritual',
-          toPersonId: 'p-heir',
-          kind: 'ritual_heir',
-          isPrimary: true,
-          fromRoleLabel: '嗣父',
-          toRoleLabel: '嗣子',
-          sortOrder: 1,
-        },
-      ],
-    });
-
-    // 子女视角：生父家庭与嗣父家庭双卡片展示
-    const heirModel = derivePersonFamilyModel(
-      heir,
-      [bioFather, ritualFather, heir],
-      '陈',
-      graphIndex
-    );
+    const heirModel = derivePersonFamilyModel(heir, all, '陈', graphIndex);
     expect(heirModel.parentUnits).toHaveLength(2);
     expect(heirModel.parentUnits.map((u) => u.topItem.personId).sort()).toEqual([
       'p-bio',
@@ -405,54 +257,22 @@ describe('derivePersonFamilyModel with LineageGraphIndex (P2-T2 / #31)', () => {
       heirModel.parentUnits.find((u) => u.topItem.personId === 'p-ritual')?.unitLabel
     ).toContain('嗣父母');
 
-    // 嗣父视角：子女列表带「过继」徽章
-    const ritualModel = derivePersonFamilyModel(
-      ritualFather,
-      [bioFather, ritualFather, heir],
-      '陈',
-      graphIndex
-    );
+    const ritualModel = derivePersonFamilyModel(ritualFather, all, '陈', graphIndex);
     expect(ritualModel.coupleUnits[0]?.children[0]?.personId).toBe('p-heir');
     expect(ritualModel.coupleUnits[0]?.children[0]?.badges).toContain('过继');
   });
 
-  it('displays native parents for a spouse person naturally without spouseOfId blocking', () => {
+  it('displays native parents for a spouse person naturally', () => {
     const husband = makePerson({ id: 'p-h', surname: '陈', name: '兴恕', gender: 'male', generation: 2 });
     const wife = makePerson({ id: 'p-w', surname: '林', name: '玉兰', gender: 'female', generation: 2 });
     const wifeFather = makePerson({ id: 'p-wf', surname: '林', name: '外祖', gender: 'male', generation: 1 });
+    const all = [husband, wife, wifeFather];
+    const graphIndex = makeIndex(all, [
+      makeRelation('rel-sp', husband.id, wife.id, 'spouse', false, '夫', '妻'),
+      makeRelation('rel-wf', wifeFather.id, wife.id, 'biological_parent', true, '父', '女'),
+    ]);
 
-    const graphIndex = buildLineageGraphIndex({
-      persons: [husband, wife, wifeFather].map((x) => ({ id: x.id })),
-      relations: [
-        {
-          id: 'rel-sp',
-          fromPersonId: 'p-h',
-          toPersonId: 'p-w',
-          kind: 'spouse',
-          isPrimary: false,
-          fromRoleLabel: '夫',
-          toRoleLabel: '妻',
-          sortOrder: 0,
-        },
-        {
-          id: 'rel-wf',
-          fromPersonId: 'p-wf',
-          toPersonId: 'p-w',
-          kind: 'biological_parent',
-          isPrimary: true,
-          fromRoleLabel: '父',
-          toRoleLabel: '女',
-          sortOrder: 0,
-        },
-      ],
-    });
-
-    const wifeModel = derivePersonFamilyModel(
-      wife,
-      [husband, wife, wifeFather],
-      '陈',
-      graphIndex
-    );
+    const wifeModel = derivePersonFamilyModel(wife, all, '陈', graphIndex);
     expect(wifeModel.parentUnits).toHaveLength(1);
     expect(wifeModel.parentUnits[0]?.topItem.personId).toBe('p-wf');
     expect(wifeModel.coupleUnits).toHaveLength(1);
@@ -463,86 +283,17 @@ describe('derivePersonFamilyModel with LineageGraphIndex (P2-T2 / #31)', () => {
     const husband = makePerson({ id: 'p-h', surname: '陈', name: '兴恕', gender: 'male' });
     const wife1 = makePerson({ id: 'p-w1', surname: '张', name: '氏', gender: 'female' });
     const wife2 = makePerson({ id: 'p-w2', surname: '李', name: '氏', gender: 'female' });
+    const rel1 = makeRelation('rel-sp-1', husband.id, wife1.id, 'spouse', false, '夫', '原配', 0);
+    const rel2 = makeRelation('rel-sp-2', husband.id, wife2.id, 'spouse', false, '夫', '继室', 1);
+    const all = [husband, wife1, wife2];
+    const graphIndex = makeIndex(all, [rel1, rel2], [
+      makeEvent('ev-m-1', husband.id, rel1.id, 'marriage', 1965),
+      makeEvent('ev-d-1', husband.id, rel1.id, 'divorce', 1972),
+      makeEvent('ev-m-2', husband.id, rel2.id, 'marriage', 1975),
+      { ...makeEvent('ev-orphan', husband.id, 'rel-unknown', 'marriage', 1999), description: '与李氏结婚' },
+    ]);
 
-    const graphIndex = buildLineageGraphIndex({
-      persons: [husband, wife1, wife2].map((x) => ({ id: x.id })),
-      relations: [
-        {
-          id: 'rel-sp-1',
-          fromPersonId: 'p-h',
-          toPersonId: 'p-w1',
-          kind: 'spouse',
-          isPrimary: false,
-          fromRoleLabel: '夫',
-          toRoleLabel: '原配',
-          sortOrder: 0,
-        },
-        {
-          id: 'rel-sp-2',
-          fromPersonId: 'p-h',
-          toPersonId: 'p-w2',
-          kind: 'spouse',
-          isPrimary: false,
-          fromRoleLabel: '夫',
-          toRoleLabel: '继室',
-          sortOrder: 1,
-        },
-      ],
-      events: [
-        {
-          id: 'ev-m-1',
-          personId: 'p-h',
-          relationId: 'rel-sp-1',
-          type: 'marriage',
-          structuredDate: {
-            schemaVersion: 1,
-            kind: 'date',
-            calendar: 'gregorian',
-            qualifier: 'exact',
-            precision: 'year',
-            parts: { year: 1965 },
-          },
-          description: '',
-        },
-        {
-          id: 'ev-d-1',
-          personId: 'p-h',
-          relationId: 'rel-sp-1',
-          type: 'divorce',
-          structuredDate: {
-            schemaVersion: 1,
-            kind: 'date',
-            calendar: 'gregorian',
-            qualifier: 'exact',
-            precision: 'year',
-            parts: { year: 1972 },
-          },
-          description: '',
-        },
-        {
-          id: 'ev-m-2',
-          personId: 'p-h',
-          relationId: 'rel-sp-2',
-          type: 'marriage',
-          structuredDate: {
-            schemaVersion: 1,
-            kind: 'date',
-            calendar: 'gregorian',
-            qualifier: 'exact',
-            precision: 'year',
-            parts: { year: 1975 },
-          },
-          description: '',
-        },
-      ],
-    });
-
-    const model = derivePersonFamilyModel(
-      husband,
-      [husband, wife1, wife2],
-      '陈',
-      graphIndex
-    );
+    const model = derivePersonFamilyModel(husband, all, '陈', graphIndex);
     expect(model.coupleUnits[0]?.lifecycleEvents.marriage?.dateText).toContain('1965');
     expect(model.coupleUnits[0]?.lifecycleEvents.divorce?.dateText).toContain('1972');
     expect(model.coupleUnits[1]?.lifecycleEvents.marriage?.dateText).toContain('1975');

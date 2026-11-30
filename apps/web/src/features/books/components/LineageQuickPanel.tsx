@@ -12,12 +12,24 @@ import { Input } from '@/components/ui/input';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
 import type { PersonRecord } from '../../lineage/types';
-import { getLineageGraph } from '../../lineage/domain/lineageGraph';
+import {
+  buildLineageGraphIndex,
+  getChildren,
+  getParents,
+  getPrimaryParentId,
+  type LineageGraphIndex,
+} from '../../lineage/domain/lineageGraphIndex';
 import {
   computeAutoRankLabel,
   formatPersonAliases,
+  isAttachedSpouseNode,
 } from '../../lineage/utils/personHelpers';
 import { resolveChartPersons, toChineseNumeral } from '../bookCompiler';
+
+const EMPTY_GRAPH_INDEX = buildLineageGraphIndex({
+  persons: [],
+  relations: [],
+});
 
 export interface SelectedLineageMember {
   chartId: string;
@@ -46,7 +58,8 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
     surname: projectSurname,
   } = useActiveProject();
 
-  const { lineageTree, personsByChart } = useProjectLineageSnapshot(activeProjectId);
+  const { lineageTree, personsByChart, graphIndexByChart } =
+    useProjectLineageSnapshot(activeProjectId);
 
   const chartOptions = useMemo(
     () =>
@@ -96,19 +109,39 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
   );
   const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
 
-  const graphIndex = useMemo(() => getLineageGraph(persons), [persons]);
-  const personMap = graphIndex.personById;
-  const childrenMap = graphIndex.childrenByFatherId;
+  const graphIndex: LineageGraphIndex = useMemo(() => {
+    const key = `${activeProjectId}::${activeChartId}`;
+    return (
+      graphIndexByChart[key] ?? graphIndexByChart[activeChartId] ?? EMPTY_GRAPH_INDEX
+    );
+  }, [graphIndexByChart, activeProjectId, activeChartId]);
+  const personMap = useMemo(
+    () => new Map(persons.map((p) => [p.id, p])),
+    [persons]
+  );
+
+  const childrenByParent = useMemo(() => {
+    const map = new Map<string, PersonRecord[]>();
+    for (const p of persons) {
+      for (const edge of getChildren(graphIndex, p.id)) {
+        const child = personMap.get(edge.childId);
+        if (!child) continue;
+        const list = map.get(p.id) || [];
+        list.push(child);
+        map.set(p.id, list);
+      }
+    }
+    return map;
+  }, [persons, graphIndex, personMap]);
 
   const rootPersons = useMemo(
     () =>
       persons.filter(
         (p) =>
-          !p.spouseOfId &&
-          (!p.fatherId || !personMap.has(p.fatherId)) &&
-          (!p.motherId || !personMap.has(p.motherId))
+          !isAttachedSpouseNode(graphIndex, p.id) &&
+          getParents(graphIndex, p.id).length === 0
       ),
-    [persons, personMap]
+    [persons, graphIndex]
   );
 
   const filteredRows = useMemo(() => {
@@ -119,13 +152,13 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
         if (p.generation !== genNum) return false;
       }
       if (q) {
-        const rankLabel = computeAutoRankLabel(p, persons);
+        const rankLabel = computeAutoRankLabel(p, persons, graphIndex);
         const fullText = `${p.name} ${formatPersonAliases(p)} ${rankLabel}`.toLowerCase();
         if (!fullText.includes(q)) return false;
       }
       return true;
     });
-  }, [persons, appliedGen, appliedName]);
+  }, [persons, graphIndex, appliedGen, appliedName]);
 
   const handleSearch = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -153,12 +186,7 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
     let curr: PersonRecord | undefined = person;
     const guard = new Set<string>();
     while (curr) {
-      const parentId =
-        curr.fatherId && personMap.has(curr.fatherId)
-          ? curr.fatherId
-          : curr.motherId && personMap.has(curr.motherId)
-            ? curr.motherId
-            : undefined;
+      const parentId = getPrimaryParentId(graphIndex, curr.id);
       if (!parentId || guard.has(parentId)) break;
       guard.add(parentId);
       updates[parentId] = false;
@@ -177,7 +205,7 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
       if (visited.has(p.id)) return null;
       const nextVisited = new Set(visited);
       nextVisited.add(p.id);
-      const kids = childrenMap.get(p.id) || [];
+      const kids = childrenByParent.get(p.id) || [];
       const hasKids = kids.length > 0;
       const isCollapsed = Boolean(collapsedIds[p.id]);
       const isSelected = (selectedMemberId || focusedPersonId) === p.id;
@@ -215,7 +243,7 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
             </span>
             <span className="truncate">{p.name}</span>
             {(() => {
-              const rankLabel = computeAutoRankLabel(p, persons);
+              const rankLabel = computeAutoRankLabel(p, persons, graphIndex);
               return rankLabel ? (
                 <span className="text-[11px] text-muted-foreground truncate ml-auto">
                   {rankLabel}
@@ -339,11 +367,13 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
                 </thead>
                 <tbody className="divide-y divide-border/60">
                   {filteredRows.slice(0, 60).map((p) => {
-                    const father = p.fatherId
-                      ? personMap.get(p.fatherId)
-                      : undefined;
-                    const grandfather = father?.fatherId
-                      ? personMap.get(father.fatherId)
+                    const fatherId = getPrimaryParentId(graphIndex, p.id);
+                    const father = fatherId ? personMap.get(fatherId) : undefined;
+                    const grandfatherId = father
+                      ? getPrimaryParentId(graphIndex, father.id)
+                      : null;
+                    const grandfather = grandfatherId
+                      ? personMap.get(grandfatherId)
                       : undefined;
                     const isSelected =
                       (selectedMemberId || focusedPersonId) === p.id;

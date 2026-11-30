@@ -3,12 +3,13 @@ import { resolve } from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import {
+  buildLineageGraphIndex,
+  type IndexPersonEvent,
+  type IndexRelation,
+} from '../domain/lineageGraphIndex';
 import { derivePersonFamilyModel } from '../domain/personFamilyModel';
 import type { PersonRecord } from '../types';
-import {
-  buildCoupleDivorceEventId,
-  buildCoupleMarriageEventId,
-} from '../utils/personMarriageEvents';
 import { PersonFamilySection } from './PersonFamilySection';
 
 function makePerson(
@@ -20,9 +21,38 @@ function makePerson(
     gender: 'male',
     status: 'living',
     generation: 1,
-    fatherId: null,
     ...overrides,
   };
+}
+
+function relation(
+  id: string,
+  fromPersonId: string,
+  toPersonId: string,
+  kind: 'spouse' | 'biological_parent'
+): IndexRelation {
+  return {
+    id,
+    fromPersonId,
+    toPersonId,
+    kind,
+    isPrimary: true,
+    fromRoleLabel: null,
+    toRoleLabel: null,
+    sortOrder: 0,
+  };
+}
+
+function buildIndex(
+  persons: PersonRecord[],
+  relations: IndexRelation[],
+  events: IndexPersonEvent[] = []
+) {
+  return buildLineageGraphIndex({
+    persons: persons.map(({ id }) => ({ id })),
+    relations,
+    events,
+  });
 }
 
 describe('PersonFamilySection read-only unified rendering (T4)', () => {
@@ -41,9 +71,33 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
           parts: { year: 1943 },
         },
       },
-      events: [
+    });
+    const mother = makePerson({
+      id: 'p-w',
+      surname: '张',
+      name: '宗仙',
+      gender: 'female',
+      siblingOrder: 1,
+    });
+    const child = makePerson({
+      id: 'p-c',
+      surname: '陈',
+      name: '洪',
+      generation: 2,
+      siblingOrder: 1,
+    });
+    const graphIndex = buildIndex(
+      [father, mother, child],
+      [
+        relation('rel-spouse', father.id, mother.id, 'spouse'),
+        relation('rel-parent-f', father.id, child.id, 'biological_parent'),
+        relation('rel-parent-m', mother.id, child.id, 'biological_parent'),
+      ],
+      [
         {
-          id: buildCoupleMarriageEventId('p-f', 'p-w'),
+          id: 'ev-marriage-real',
+          personId: father.id,
+          relationId: 'rel-spouse',
           type: 'marriage',
           structuredDate: {
             schemaVersion: 1,
@@ -60,7 +114,9 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
           },
         },
         {
-          id: buildCoupleDivorceEventId('p-f', 'p-w'),
+          id: 'ev-divorce-real',
+          personId: father.id,
+          relationId: 'rel-spouse',
           type: 'divorce',
           structuredDate: {
             schemaVersion: 1,
@@ -71,30 +127,14 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
             parts: { year: 1985 },
           },
         },
-      ],
-    });
-    const mother = makePerson({
-      id: 'p-w',
-      surname: '张',
-      name: '宗仙',
-      gender: 'female',
-      spouseOfId: 'p-f',
-      siblingOrder: 1,
-    });
-    const child = makePerson({
-      id: 'p-c',
-      surname: '陈',
-      name: '洪',
-      generation: 2,
-      fatherId: 'p-f',
-      motherId: 'p-w',
-      siblingOrder: 1,
-    });
+      ]
+    );
 
     const model = derivePersonFamilyModel(
       father,
       [father, mother, child],
-      '陈'
+      '陈',
+      graphIndex
     );
     const html = renderToStaticMarkup(
       React.createElement(PersonFamilySection, {
@@ -141,7 +181,6 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
       surname: '陈',
       name: '兴恕',
       generation: 2,
-      fatherId: 'p-g',
     });
     const wife = makePerson({
       id: 'p-w',
@@ -149,13 +188,20 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
       name: '宗仙',
       gender: 'female',
       generation: 2,
-      spouseOfId: 'p-f',
     });
+    const graphIndex = buildIndex(
+      [grandpa, father, wife],
+      [
+        relation('rel-parent-g', grandpa.id, father.id, 'biological_parent'),
+        relation('rel-spouse', father.id, wife.id, 'spouse'),
+      ]
+    );
 
     const model = derivePersonFamilyModel(
       father,
       [grandpa, father, wife],
-      '陈'
+      '陈',
+      graphIndex
     );
     const html = renderToStaticMarkup(
       React.createElement(PersonFamilySection, {
@@ -176,7 +222,8 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
 
   it('renders nothing for an isolated person with no family relations', () => {
     const solo = makePerson({ id: 'p-solo', surname: '陈', name: '独' });
-    const model = derivePersonFamilyModel(solo, [solo], '陈');
+    const graphIndex = buildIndex([solo], []);
+    const model = derivePersonFamilyModel(solo, [solo], '陈', graphIndex);
     const html = renderToStaticMarkup(
       React.createElement(PersonFamilySection, { model, isWide: true })
     );

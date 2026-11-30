@@ -4,6 +4,7 @@ import { type PersonRecord } from '../types';
 export interface PersonNodeData extends Record<string, unknown> {
   person: PersonRecord;
   generation: number;
+  isAttachedSpouse?: boolean;
   clanSurname?: string;
   isSelected?: boolean;
   isFirstAncestor?: boolean;

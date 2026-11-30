@@ -9,11 +9,16 @@ import {
 } from '@/components/ui/modal';
 import { NativeSelect as Select } from '@/components/ui/native-select';
 import { cn } from '../../../lib/utils';
+import {
+  buildLineageGraphIndex,
+  type LineageGraphIndex,
+} from '../domain/lineageGraphIndex';
 import type { PersonRecord, PersonRomanizedName } from '../types';
 import {
   getGenderAvatarToneClass,
   getGenderCardSurfaceClass,
 } from '../utils/lineageTheme';
+import { isAttachedSpouseNode } from '../utils/personHelpers';
 import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
 import {
   DateInput,
@@ -47,10 +52,16 @@ export type {
   AddRelativeSubmitPayload,
 } from '../domain/addRelativeTypes';
 
+const EMPTY_GRAPH_INDEX = buildLineageGraphIndex({
+  persons: [],
+  relations: [],
+});
+
 interface AddRelativeModalProps {
   context: AddRelativeContext | null;
   allPersons: PersonRecord[];
   clanSurname?: string;
+  graphIndex?: LineageGraphIndex;
   onClose: () => void;
   onSubmit: (
     context: AddRelativeContext,
@@ -113,9 +124,11 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
   context,
   allPersons,
   clanSurname = '',
+  graphIndex,
   onClose,
   onSubmit,
 }) => {
+  const effectiveGraphIndex = graphIndex ?? EMPTY_GRAPH_INDEX;
   const titleId = useId();
   const fatherFieldId = useId();
   const motherFieldId = useId();
@@ -164,9 +177,10 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
     return buildMotherOptionsForFather(
       context.targetPerson,
       allPersons,
-      clanSurname
+      clanSurname,
+      effectiveGraphIndex
     );
-  }, [context, allPersons, clanSurname]);
+  }, [context, allPersons, clanSurname, effectiveGraphIndex]);
 
   const isMotherLocked =
     context?.relation === 'child' && context.initiatedFrom === 'mother';
@@ -195,7 +209,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
         : relation === 'parent'
           ? resolvedGender === 'female'
             ? ''
-            : targetPerson.spouseOfId
+            : graphIndex && isAttachedSpouseNode(graphIndex, targetPerson.id)
               ? targetPerson.surname?.trim() || ''
               : targetPerson.surname?.trim() || clanSurname.trim() || ''
           : targetPerson.surname?.trim() || clanSurname.trim() || '';
@@ -222,7 +236,8 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
       const options = buildMotherOptionsForFather(
         targetPerson,
         allPersonsRef.current,
-        clanSurname
+        clanSurname,
+        effectiveGraphIndex
       );
       if (initiatedFrom === 'mother' && motherInfo) {
         const matched = options.find(
@@ -267,12 +282,12 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
 
     return () => window.clearTimeout(timer);
     // Reset only when modal context opens/switches, not on unrelated allPersons updates
-  }, [context, clanSurname]);
+  }, [context, clanSurname, effectiveGraphIndex]);
 
   const fatherDisplayName = useMemo(() => {
     if (!context) return '';
-    return resolvePersonFullName(context.targetPerson, clanSurname);
-  }, [context, clanSurname]);
+    return resolvePersonFullName(context.targetPerson, clanSurname, effectiveGraphIndex);
+  }, [context, clanSurname, effectiveGraphIndex]);
 
   const selectedMotherOption = useMemo(() => {
     if (!context || context.relation !== 'child') return undefined;

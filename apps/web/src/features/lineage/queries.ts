@@ -7,9 +7,9 @@ import {
 import { useLineageStore } from '../../store/useLineageStore';
 import {
   directoryToTreeItems,
-  graphToPersonRecords,
+  personDtosToRecords,
   subgraphToLineageGraphPayload,
-} from './adapter';
+} from './domain/lineageDtoAdapters';
 import {
   fetchLineageDirectory,
   fetchLineageGraph,
@@ -246,17 +246,6 @@ export function useProjectLineageSnapshot(projectId: string) {
   const graphPayloads = graphQueries.map((q) => q.data);
   const graphsLoading = graphQueries.some((q) => q.isPending);
 
-  const personsByChart = useMemo(() => {
-    const map: Record<string, PersonRecord[]> = {};
-    lineages.forEach((lin, index) => {
-      const payload = graphPayloads[index];
-      if (!payload) return;
-      map[`${projectId}::${lin.id}`] = graphToPersonRecords(projectId, payload);
-    });
-    return map;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, lineages, graphSignature]);
-
   const graphIndexByChart = useMemo(() => {
     const map: Record<string, LineageGraphIndex> = {};
     lineages.forEach((lin, index) => {
@@ -267,6 +256,23 @@ export function useProjectLineageSnapshot(projectId: string) {
     return map;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, lineages, graphSignature]);
+
+  const personsByChart = useMemo(() => {
+    const map: Record<string, PersonRecord[]> = {};
+    lineages.forEach((lin, index) => {
+      const payload = graphPayloads[index];
+      const graphIndex = graphIndexByChart[`${projectId}::${lin.id}`];
+      if (!payload || !graphIndex) return;
+      map[`${projectId}::${lin.id}`] = personDtosToRecords(
+        projectId,
+        payload.persons,
+        payload.projections,
+        graphIndex,
+      );
+    });
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, lineages, graphSignature, graphIndexByChart]);
 
   return {
     directory: directoryQuery.data,

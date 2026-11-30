@@ -1,7 +1,8 @@
 import type { GenealogyDate } from '../../date-input';
 import type { PersonRecord, RelationKind } from '../types';
-import { formatGivenName } from '../utils/nameUtils';
+import type { LineageGraphIndex } from './lineageGraphIndex';
 import { getDerivedSpouses } from '../utils/personHelpers';
+import { resolvePersonDisplayName } from '../utils/personDisplay';
 import { extractYearLabel } from '../utils/personTimeline';
 
 export type ChildRelationCategory =
@@ -23,20 +24,10 @@ export interface MotherOption {
 
 export function resolvePersonFullName(
   person: PersonRecord,
-  clanSurname: string = ''
+  clanSurname: string = '',
+  graphIndex: LineageGraphIndex
 ): string {
-  const isSpouse = Boolean(person.spouseOfId);
-  const effectiveSurname = isSpouse
-    ? person.surname?.trim() || ''
-    : person.surname?.trim() || clanSurname.trim();
-  const given = isSpouse
-    ? person.name.trim()
-    : formatGivenName(person.name, effectiveSurname);
-
-  if (effectiveSurname && given && !given.startsWith(effectiveSurname)) {
-    return `${effectiveSurname}${given}`;
-  }
-  return given || effectiveSurname || '未命名';
+  return resolvePersonDisplayName(person, clanSurname, graphIndex);
 }
 
 function formatLifespanYear(structuredDate?: GenealogyDate | null): string {
@@ -60,13 +51,14 @@ export function formatPersonLifespan(p: PersonRecord): string {
 export function buildMotherOptionsForFather(
   father: PersonRecord,
   allPersons: PersonRecord[],
-  clanSurname: string
+  clanSurname: string,
+  graphIndex: LineageGraphIndex
 ): MotherOption[] {
-  const nodeSpouses = getDerivedSpouses(allPersons, father.id);
+  const nodeSpouses = getDerivedSpouses(allPersons, father.id, graphIndex);
   const rawOptions: MotherOption[] = nodeSpouses.map((sp) => ({
     key: sp.id,
     id: sp.id,
-    name: resolvePersonFullName(sp, clanSurname),
+    name: resolvePersonFullName(sp, clanSurname, graphIndex),
     avatarUrl: sp.avatarUrl,
     lifespan: formatPersonLifespan(sp),
   }));

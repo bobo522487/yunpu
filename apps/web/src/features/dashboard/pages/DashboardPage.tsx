@@ -11,8 +11,12 @@ import { articlesKeys } from '../../articles/queries';
 import { fetchBooks } from '../../books/api';
 import { booksKeys } from '../../books/queries';
 import { errorMessage } from '../../../lib/api';
-import { directoryToTreeItems, graphToPersonRecords } from '../../lineage/adapter';
+import {
+  directoryToTreeItems,
+  personDtosToRecords,
+} from '../../lineage/domain/lineageDtoAdapters';
 import { fetchLineageDirectory, fetchLineageGraph } from '../../lineage/api';
+import { buildLineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
 import { lineageKeys } from '../../lineage/queries';
 import { type ProjectRecord } from '../api';
 import {
@@ -186,7 +190,14 @@ const DashboardPage: React.FC = () => {
         const payload = graphs[idx];
         lineageCharts[lin.id] = {
           name: lin.name,
-          persons: payload ? graphToPersonRecords(project.id, payload) : [],
+          persons: payload
+            ? personDtosToRecords(
+                project.id,
+                payload.persons,
+                payload.projections,
+                buildLineageGraphIndex(payload),
+              )
+            : [],
         };
       });
 

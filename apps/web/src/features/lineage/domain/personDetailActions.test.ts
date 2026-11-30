@@ -12,7 +12,6 @@ function person(partial: Partial<PersonRecord> & Pick<PersonRecord, 'id' | 'name
     generation: 1,
     gender: 'male',
     status: 'living',
-    fatherId: null,
     branchId: 'chart-1',
     biographyOrder: 1,
     ...partial,

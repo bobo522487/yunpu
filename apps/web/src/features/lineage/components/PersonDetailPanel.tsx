@@ -3,6 +3,7 @@ import { Calendar, Camera, ChevronDown, ChevronUp, X } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
 import {
+  buildLineageGraphIndex,
   getPrimaryParent,
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
@@ -94,11 +95,14 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     onCommitPersons,
   });
 
+  const effectiveGraphIndex =
+    graphIndex ?? buildLineageGraphIndex({ persons: [], relations: [] });
+
   if (!person) return null;
 
   const isRoot = graphIndex
     ? person.generation === 1 && !getPrimaryParent(graphIndex, person.id)
-    : person.generation === 1 && !person.spouseOfId;
+    : person.generation === 1;
 
   return (
     <aside
@@ -289,7 +293,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 allPersons.find(
                   (p) => p.id === eventEditContext.targetPersonId
                 ) || person,
-                clanSurname
+                clanSurname,
+                effectiveGraphIndex
               )
             : displayName
         }
@@ -304,6 +309,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         field={vitalQuickEditField}
         person={person}
         clanSurname={clanSurname}
+        graphIndex={effectiveGraphIndex}
         onClose={() => setVitalQuickEditField(null)}
         onSave={(updates) => onUpdatePerson(person.id, updates)}
       />

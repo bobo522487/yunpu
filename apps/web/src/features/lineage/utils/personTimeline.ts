@@ -30,9 +30,13 @@ export {
   type ImmediateFamilyGroups,
 } from './personDisplay';
 export {
+  buildCoupleDivorceEventId,
   buildCoupleMarriageEventId,
+  findCoupleLifecycleEvents,
   findCoupleMarriageInfo,
   matchMarriageEventOnRecord,
+  type CoupleLifecycleEventSummary,
+  type CoupleLifecycleEvents,
   type CoupleMarriageInfo,
 } from './personMarriageEvents';
 export {
@@ -51,6 +55,7 @@ export const EVENT_TYPE_OPTIONS: ReadonlyArray<{
   { value: 'education', label: '求学' },
   { value: 'career', label: '任职' },
   { value: 'marriage', label: '婚姻' },
+  { value: 'divorce', label: '离婚' },
   { value: 'residence', label: '迁居' },
   { value: 'death', label: '卒葬' },
   { value: 'other', label: '其他' },
@@ -61,6 +66,7 @@ export const EVENT_TYPE_LABELS: Record<PersonEventType, string> = {
   education: '求学',
   career: '任职',
   marriage: '婚姻',
+  divorce: '离婚',
   residence: '迁居',
   death: '卒葬',
   other: '其他',
@@ -318,6 +324,7 @@ export function buildPersonTimelineEvents(
     education: 18,
     career: 24,
     marriage: 25,
+    divorce: 28,
     residence: 30,
     death: 99050,
     other: 35,

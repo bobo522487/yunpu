@@ -3311,7 +3311,7 @@
       "CreatePersonEventSchema": {
         "type": "object",
         "properties": {
-          "type": {"type":"string","enum":["birth","education","career","marriage","residence","death","other"]},
+          "type": {"type":"string","enum":["birth","education","career","marriage","divorce","residence","death","other"]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "description": {"type":"string","maxLength":5000},
@@ -3966,7 +3966,7 @@
         "type": "object",
         "properties": {
           "id": {"$ref":"#/components/schemas/Uuid"},
-          "type": {"type":"string","enum":["birth","education","career","marriage","residence","death","other"]},
+          "type": {"type":"string","enum":["birth","education","career","marriage","divorce","residence","death","other"]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "description": {"anyOf":[{"type":"string","maxLength":5000},{"type":"null"}]},
@@ -4041,7 +4041,7 @@
           "id": {"$ref":"#/components/schemas/Uuid"},
           "projectId": {"$ref":"#/components/schemas/Uuid"},
           "personId": {"$ref":"#/components/schemas/Uuid"},
-          "type": {"type":"string","enum":["birth","education","career","marriage","residence","death","other"]},
+          "type": {"type":"string","enum":["birth","education","career","marriage","divorce","residence","death","other"]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "description": {"type":["string","null"]},
@@ -4421,7 +4421,7 @@
       "UpdatePersonEventSchema": {
         "type": "object",
         "properties": {
-          "type": {"type":"string","enum":["birth","education","career","marriage","residence","death","other"]},
+          "type": {"type":"string","enum":["birth","education","career","marriage","divorce","residence","death","other"]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "description": {"anyOf":[{"type":"string","maxLength":5000},{"type":"null"}]},

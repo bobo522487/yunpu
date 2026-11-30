@@ -268,5 +268,85 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
       { method: "DELETE" },
     );
     expect(delEvent.status).toBe(200);
+
+    // divorce event type round-trip & invalid type rejection
+    const divorceRes = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}/events`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          type: "divorce",
+          structuredDate: {
+            schemaVersion: 1,
+            kind: "date",
+            calendar: "gregorian",
+            qualifier: "exact",
+            precision: "year",
+            parts: { year: 1020 },
+          },
+          description: "和离",
+          sortOrder: 2,
+        }),
+      },
+    );
+    expect(divorceRes.status).toBe(201);
+    const divorceId = (divorceRes.data?.event as { id: string; type: string })
+      .id;
+    expect((divorceRes.data?.event as { type: string }).type).toBe("divorce");
+
+    const invalidRes = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}/events`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          type: "unknown_event_kind",
+          description: "非法事件类型",
+        }),
+      },
+    );
+    const patchedDivorce = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}/events/${divorceId}`,
+      cookie,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ description: "协议离异" }),
+      },
+    );
+    expect(patchedDivorce.status).toBe(200);
+    expect(
+      (patchedDivorce.data?.event as { description: string }).description,
+    ).toBe("协议离异");
+
+    const loadedWithDivorce = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}`,
+      cookie,
+    );
+    expect(loadedWithDivorce.status).toBe(200);
+    expect(
+      (
+        loadedWithDivorce.data?.person as {
+          events: { id: string; type: string; description: string }[];
+        }
+      ).events.some(
+        (ev) =>
+          ev.id === divorceId &&
+          ev.type === "divorce" &&
+          ev.description === "协议离异",
+      ),
+    ).toBe(true);
+
+    expect(invalidRes.status).toBe(400);
+    expect(invalidRes.json.ok).toBe(false);
+    expect(typeof invalidRes.json.code).toBe("string");
+    expect(typeof invalidRes.json.message).toBe("string");
+
+    const delDivorce = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}/events/${divorceId}`,
+      cookie,
+      { method: "DELETE" },
+    );
+    expect(delDivorce.status).toBe(200);
   });
 });

@@ -21,6 +21,7 @@ const EVENT_TYPE_TEXT_MAP: Record<PersonEventType, string> = {
   education: '求学',
   career: '任职',
   marriage: '婚姻',
+  divorce: '离婚',
   residence: '迁居',
   death: '卒葬',
   other: '其他',

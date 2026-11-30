@@ -396,7 +396,7 @@ export const personEvent = pgTable(
     }).onDelete("cascade"),
     check(
       "ck_person_event_type",
-      sql`${table.type} IN ('birth', 'education', 'career', 'marriage', 'residence', 'death', 'other')`,
+      sql`${table.type} IN ('birth', 'education', 'career', 'marriage', 'divorce', 'residence', 'death', 'other')`,
     ),
     check("ck_person_event_sort_order", sql`${table.sortOrder} >= 0`),
     index("idx_person_event_project_person").on(

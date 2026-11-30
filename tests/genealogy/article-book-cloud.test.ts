@@ -78,7 +78,15 @@ describe("article, book, folder kind & asset cloud persistence", () => {
           docType: "preface",
           status: "draft",
           privacy: "clan",
-          contentHtml: "<p>慎终追远，民德归厚。</p>",
+          contentJson: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "慎终追远，民德归厚。" }],
+              },
+            ],
+          },
           seq: 0,
         }),
       },
@@ -158,7 +166,6 @@ describe("article, book, folder kind & asset cloud persistence", () => {
               },
             ],
           },
-          contentHtml: "<p>第一版家训</p>",
           wordCount: 5,
         }),
       },
@@ -205,7 +212,6 @@ describe("article, book, folder kind & asset cloud persistence", () => {
               },
             ],
           },
-          contentHtml: "<p>第二版家训</p>",
           wordCount: 5,
         }),
       },
@@ -258,10 +264,10 @@ describe("article, book, folder kind & asset cloud persistence", () => {
     expect(restored.status).toBe(200);
     const restoredArticle = restored.data?.article as {
       version: number;
-      contentHtml: string;
+      contentJson: unknown;
     };
     expect(restoredArticle.version).toBe(3);
-    expect(restoredArticle.contentHtml).toContain("第一版家训");
+    expect(JSON.stringify(restoredArticle.contentJson)).toContain("第一版家训");
 
     // Duplicate article -> creates new row at version 1
     const dup = await call(
@@ -591,7 +597,15 @@ describe("article, book, folder kind & asset cloud persistence", () => {
         method: "POST",
         body: JSON.stringify({
           title: "受保护谱文",
-          contentHtml: "<p>私密家史</p>",
+          contentJson: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "私密家史" }],
+              },
+            ],
+          },
         }),
       },
     );
@@ -610,7 +624,15 @@ describe("article, book, folder kind & asset cloud persistence", () => {
       viewer.cookie,
       {
         method: "POST",
-        body: JSON.stringify({ title: "越权谱文", contentHtml: "<p>x</p>" }),
+        body: JSON.stringify({
+          title: "越权谱文",
+          contentJson: {
+            type: "doc",
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "x" }] },
+            ],
+          },
+        }),
       },
     );
     expect(viewerCreate.status).toBe(403);

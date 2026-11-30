@@ -63,7 +63,6 @@ export const article = pgTable(
       .$type<ArticleContentJson>()
       .notNull()
       .default(sql`'{"type":"doc","content":[{"type":"paragraph"}]}'::jsonb`),
-    contentHtml: text("content_html").notNull().default("<p></p>"),
     linkedPersonIds: jsonb("linked_person_ids")
       .$type<string[]>()
       .notNull()
@@ -142,7 +141,6 @@ export const articleRevision = pgTable(
     title: text("title").notNull(),
     status: text("status", { enum: ARTICLE_STATUSES }).notNull(),
     contentJson: jsonb("content_json").$type<ArticleContentJson>().notNull(),
-    contentHtml: text("content_html").notNull(),
     wordCount: integer("word_count").notNull().default(0),
     summary: text("summary").notNull().default(""),
     authorName: text("author_name").notNull().default(""),

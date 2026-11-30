@@ -2975,14 +2975,13 @@
           "title": {"type":"string"},
           "status": {"type":"string","enum":["draft","review","approved"]},
           "contentJson": {"$ref":"#/components/schemas/ArticleContentJsonSchema"},
-          "contentHtml": {"type":"string"},
           "wordCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "summary": {"type":"string"},
           "authorName": {"type":"string"},
           "createdBy": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","articleId","version","title","status","contentJson","contentHtml","wordCount","summary","authorName","createdBy","createdAt"],
+        "required": ["id","projectId","articleId","version","title","status","contentJson","wordCount","summary","authorName","createdBy","createdAt"],
         "additionalProperties": false
       },
       "ArticleSchema": {
@@ -2999,7 +2998,6 @@
           "status": {"type":"string","enum":["draft","review","approved"]},
           "privacy": {"type":"string","enum":["public","clan","editors"]},
           "contentJson": {"$ref":"#/components/schemas/ArticleContentJsonSchema"},
-          "contentHtml": {"type":"string"},
           "linkedPersonIds": {"type":"array","items":{"type":"string"}},
           "linkedChartIds": {"type":"array","items":{"type":"string"}},
           "citations": {"type":"array","items":{"$ref":"#/components/schemas/ArticleCitationSchema"}},
@@ -3009,7 +3007,7 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","folderId","seq","title","subtitle","author","docType","status","privacy","contentJson","contentHtml","linkedPersonIds","linkedChartIds","citations","wordCount","version","updatedBy","createdAt","updatedAt"],
+        "required": ["id","projectId","folderId","seq","title","subtitle","author","docType","status","privacy","contentJson","linkedPersonIds","linkedChartIds","citations","wordCount","version","updatedBy","createdAt","updatedAt"],
         "additionalProperties": false
       },
       "ArticlesDirectoryPayloadSchema": {
@@ -3228,7 +3226,6 @@
           "status": {"type":"string","enum":["draft","review","approved"]},
           "privacy": {"type":"string","enum":["public","clan","editors"]},
           "contentJson": {"$ref":"#/components/schemas/ArticleContentJsonSchema"},
-          "contentHtml": {"type":"string","maxLength":2000000},
           "linkedPersonIds": {"type":"array","items":{"type":"string","minLength":1,"maxLength":120}},
           "linkedChartIds": {"type":"array","items":{"type":"string","minLength":1,"maxLength":120}},
           "citations": {"type":"array","items":{"$ref":"#/components/schemas/ArticleCitationSchema"}},
@@ -4338,7 +4335,6 @@
           "status": {"type":"string","enum":["draft","review","approved"]},
           "privacy": {"type":"string","enum":["public","clan","editors"]},
           "contentJson": {"$ref":"#/components/schemas/ArticleContentJsonSchema"},
-          "contentHtml": {"type":"string","maxLength":2000000},
           "linkedPersonIds": {"type":"array","items":{"type":"string","minLength":1,"maxLength":120}},
           "linkedChartIds": {"type":"array","items":{"type":"string","minLength":1,"maxLength":120}},
           "citations": {"type":"array","items":{"$ref":"#/components/schemas/ArticleCitationSchema"}},

@@ -12,7 +12,6 @@ const existing: ArticleDocument = {
   docType: 'custom',
   status: 'draft',
   privacy: 'clan',
-  contentHtml: '<p>旧</p>',
   linkedPersonIds: [],
   linkedChartIds: [],
   citations: [],

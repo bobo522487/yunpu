@@ -2,7 +2,7 @@ import type { TreeItem } from '../../components/common/Tree/types';
 import type { ArticleDocument, ProjectArticleSeedContext } from './types';
 import { getArticleTemplate } from './domain/articleTemplates';
 import { extractArticleMetrics } from './domain/articleMetrics';
-import { contentJsonToHtml, htmlToContentJson } from './domain/htmlProjection';
+import { htmlToContentJson } from './domain/htmlProjection';
 
 export function makeArticleStorageKey(projectId: string, articleId: string): string {
   return `${projectId}::${articleId}`;
@@ -218,7 +218,6 @@ export function createInitialArticleSeed(
       status: 'draft',
       privacy: 'clan',
       contentJson,
-      contentHtml: contentJsonToHtml(contentJson),
       linkedPersonIds: metrics.linkedPersonIds,
       linkedChartIds: metrics.linkedChartIds,
       citations: [],

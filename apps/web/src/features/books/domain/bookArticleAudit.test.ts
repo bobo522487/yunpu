@@ -13,7 +13,6 @@ function article(partial: Partial<ArticleDocument> & Pick<ArticleDocument, 'id' 
     title: partial.id,
     docType: 'custom',
     privacy: 'clan',
-    contentHtml: '<p></p>',
     linkedPersonIds: [],
     linkedChartIds: [],
     citations: [],

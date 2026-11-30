@@ -216,8 +216,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     const doc = articlesByKey[key];
     const html = doc?.contentJson
       ? contentJsonToOutputHtml(doc.contentJson, { projectId, personsByChart })
-      : doc?.contentHtml ||
-        `<p>「${leaf.displayTitle}」引用自谱文《${leaf.sourceTitle}》，当前暂无正文或原谱文已被移除。</p>`;
+      : `<p>「${leaf.displayTitle}」引用自谱文《${leaf.sourceTitle}》，当前暂无正文或原谱文已被移除。</p>`;
     const wc = doc ? doc.wordCount : computeWordCount(html);
     totalWords += wc;
 
@@ -287,8 +286,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     const doc = articlesByKey[key];
     const html = doc?.contentJson
       ? contentJsonToOutputHtml(doc.contentJson, { projectId, personsByChart })
-      : doc?.contentHtml ||
-        `<p>「${leaf.displayTitle}」引用自谱文《${leaf.sourceTitle}」，暂无正文内容。</p>`;
+      : `<p>「${leaf.displayTitle}」引用自谱文《${leaf.sourceTitle}」，暂无正文内容。</p>`;
     const wc = doc ? doc.wordCount : computeWordCount(html);
     totalWords += wc;
 

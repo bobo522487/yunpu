@@ -30,6 +30,6 @@ test('种子谱文改为模板投影并带上文体', () => {
   assert.equal(preface.privacy, 'clan');
   assert.equal(preface.version, 1);
   assert.equal(preface.contentJson?.type, 'doc');
-  assert.match(preface.contentHtml, /修谱缘起/);
+  assert.match(JSON.stringify(preface.contentJson), /修谱缘起/);
   assert.ok(preface.wordCount > 20);
 });

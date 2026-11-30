@@ -26,7 +26,6 @@ const articleColumns = {
   status: article.status,
   privacy: article.privacy,
   contentJson: article.contentJson,
-  contentHtml: article.contentHtml,
   linkedPersonIds: article.linkedPersonIds,
   linkedChartIds: article.linkedChartIds,
   citations: article.citations,
@@ -45,7 +44,6 @@ const revisionColumns = {
   title: articleRevision.title,
   status: articleRevision.status,
   contentJson: articleRevision.contentJson,
-  contentHtml: articleRevision.contentHtml,
   wordCount: articleRevision.wordCount,
   summary: articleRevision.summary,
   authorName: articleRevision.authorName,
@@ -103,7 +101,6 @@ export async function insertArticle(
       status: values.status ?? "draft",
       privacy: values.privacy ?? "clan",
       contentJson: values.contentJson ?? DEFAULT_CONTENT_JSON,
-      contentHtml: values.contentHtml ?? "<p></p>",
       linkedPersonIds: values.linkedPersonIds ?? [],
       linkedChartIds: values.linkedChartIds ?? [],
       citations: values.citations ?? [],
@@ -136,7 +133,6 @@ export async function casUpdateArticle(
   if (values.status !== undefined) set.status = values.status;
   if (values.privacy !== undefined) set.privacy = values.privacy;
   if (values.contentJson !== undefined) set.contentJson = values.contentJson;
-  if (values.contentHtml !== undefined) set.contentHtml = values.contentHtml;
   if (values.linkedPersonIds !== undefined) {
     set.linkedPersonIds = values.linkedPersonIds;
   }
@@ -220,7 +216,6 @@ export async function insertArticleRevision(
     title: string;
     status: ArticleStatus;
     contentJson: ArticleContentJson;
-    contentHtml: string;
     wordCount: number;
     summary: string;
     authorName: string;
@@ -236,7 +231,6 @@ export async function insertArticleRevision(
       title: values.title,
       status: values.status,
       contentJson: values.contentJson,
-      contentHtml: values.contentHtml,
       wordCount: values.wordCount,
       summary: values.summary,
       authorName: values.authorName,

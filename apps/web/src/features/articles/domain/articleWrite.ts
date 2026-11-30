@@ -24,7 +24,6 @@ export type ArticleWriteHandlers = {
 
 type ContentUpdates = Partial<ArticleMetaInput> & {
   contentJson?: JSONContent;
-  contentHtml?: string;
 };
 
 export type CommitContentInput = {

@@ -6,7 +6,6 @@ export interface ArticleSaveCommit {
   projectId?: string;
   articleId: string;
   contentJson: JSONContent;
-  contentHtml: string;
   wordCount: number;
   paragraphCount: number;
   linkedPersonIds: string[];
@@ -17,7 +16,6 @@ export function createArticleSaveQueue(options: {
   delayMs: number;
   schedule: (fn: () => void, ms: number) => number;
   cancel: (handle: number) => void;
-  projectHtml: (json: JSONContent) => string;
   onCommit: (commit: ArticleSaveCommit) => void;
 }) {
   let timer: number | null = null;
@@ -44,7 +42,6 @@ export function createArticleSaveQueue(options: {
       ...(current.projectId !== undefined ? { projectId: current.projectId } : {}),
       articleId: current.articleId,
       contentJson,
-      contentHtml: options.projectHtml(contentJson),
       wordCount: metrics.wordCount,
       paragraphCount: metrics.paragraphCount,
       linkedPersonIds: metrics.linkedPersonIds,

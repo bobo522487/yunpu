@@ -1,6 +1,10 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
+  buildLineageGraphIndex,
+  type LineageGraphIndex,
+} from '../domain/lineageGraphIndex';
+import {
   mergePersonDetailIntoGraph,
   subgraphToLineageGraphPayload,
 } from '../adapter';
@@ -37,6 +41,7 @@ interface UseLineageCanvasDataParams {
 export interface UseLineageCanvasDataResult {
   mode: 'graph' | 'subgraph';
   graphData: LineageGraphPayload | undefined;
+  graphIndex: LineageGraphIndex | undefined;
   subgraphMeta: Omit<SubgraphPayload, 'persons' | 'relations'> | null;
   isPending: boolean;
   isDetailFetching: boolean;
@@ -134,6 +139,11 @@ export function useLineageCanvasData({
     [baseGraphData, personDetailQuery.data],
   );
 
+  const graphIndex = useMemo(
+    () => (graphData ? buildLineageGraphIndex(graphData) : undefined),
+    [graphData],
+  );
+
   const subgraphMeta = useMemo(() => {
     if (!shouldUseSubgraph || !subgraphQuery.data) return null;
     return {
@@ -151,6 +161,7 @@ export function useLineageCanvasData({
   return {
     mode: shouldUseSubgraph ? 'subgraph' : 'graph',
     graphData,
+    graphIndex,
     subgraphMeta,
     isPending,
     isDetailFetching: personDetailQuery.isFetching,

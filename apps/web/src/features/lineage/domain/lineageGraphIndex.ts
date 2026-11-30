@@ -18,7 +18,10 @@ export type IndexPerson = Pick<PersonDto, 'id'> & {
 export type IndexPersonEvent = Pick<
   PersonEventDto,
   'id' | 'personId' | 'relationId' | 'type'
->
+> &
+  Partial<
+    Pick<PersonEventDto, 'structuredDate' | 'structuredPlace' | 'description'>
+  >
 
 export type IndexRelation = Pick<
   RelationDto,

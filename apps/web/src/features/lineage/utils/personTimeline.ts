@@ -3,6 +3,11 @@ import type { GenealogyDate } from '../../date-input/date.types';
 import { formatGenealogyPlace, getPersonPlaceDisplay } from '../../place-input';
 import type { GenealogyPlace } from '../../place-input/place.types';
 import { getLineageGraph } from '../domain/lineageGraph';
+import {
+  getChildren,
+  getSpouses,
+  type LineageGraphIndex,
+} from '../domain/lineageGraphIndex';
 import type { PersonEventType, PersonRecord } from '../types';
 import {
   extractGregorianYear,
@@ -111,12 +116,14 @@ export interface PersonTimelineEvent {
   relatedPerson?: TimelineRelatedPerson;
   editTargetSection: TimelineSectionTarget;
   jumpPersonId?: string;
+  relationId?: string;
 }
 
 export function buildPersonTimelineEvents(
   person: PersonRecord,
   allPersons: PersonRecord[],
-  clanSurname: string = ''
+  clanSurname: string = '',
+  graphIndex?: LineageGraphIndex
 ): PersonTimelineEvent[] {
   const graph = getLineageGraph(allPersons);
   const events: PersonTimelineEvent[] = [];
@@ -160,7 +167,109 @@ export function buildPersonTimelineEvents(
   const consumedMarriageEventIds = new Set<string>();
 
   const isSpouseNode = Boolean(person.spouseOfId);
-  if (isSpouseNode) {
+  const useGraphIndex = Boolean(
+    graphIndex && graphIndex.personById.has(person.id)
+  );
+  if (useGraphIndex && graphIndex) {
+    const spouseEdges = getSpouses(graphIndex, person.id);
+    spouseEdges.forEach((spEdge, idx) => {
+      const sp = graph.personById.get(spEdge.spouseId);
+      if (!sp) return;
+      const name = resolvePersonDisplayName(sp, clanSurname);
+      const relEvents = graphIndex.eventsByRelation.get(spEdge.relation.id) ?? [];
+      const marriageEv = relEvents.find((e) => e.type === 'marriage');
+      if (marriageEv) consumedMarriageEventIds.add(marriageEv.id);
+      const mStructuredDate =
+        (marriageEv?.structuredDate as GenealogyDate | null) ?? null;
+      const mStructuredPlace =
+        (marriageEv?.structuredPlace as GenealogyPlace | null) ?? null;
+      const mDateText = mStructuredDate
+        ? formatGenealogyDate(mStructuredDate).trim()
+        : '';
+      const mPlaceText = mStructuredPlace
+        ? formatGenealogyPlace(mStructuredPlace).trim()
+        : '';
+      const mYear = extractGregorianYear(mStructuredDate);
+
+      events.push({
+        id: `tl-marriage-${spEdge.relation.id}`,
+        eventType: 'marriage',
+        sourceKind: 'marriage_node',
+        sourceId: marriageEv?.id || spEdge.relation.id,
+        relationId: spEdge.relation.id,
+        targetPersonId: person.id,
+        sortYear:
+          mYear ?? (birthYear !== null ? birthYear + 25 + idx : 90200 + idx),
+        sortOrder: 40 + idx,
+        yearLabel:
+          mYear !== null
+            ? String(mYear)
+            : extractYearDisplay(mStructuredDate) || '婚姻',
+        ageLabel: computeAgeAt(mYear),
+        title: '婚姻',
+        dateText: mDateText || undefined,
+        structuredDate: mStructuredDate,
+        placeText: mPlaceText || undefined,
+        structuredPlace: mStructuredPlace,
+        detailText: marriageEv?.description?.trim() || undefined,
+        description: marriageEv?.description?.trim() || undefined,
+        relatedPerson: {
+          personId: sp.id,
+          displayName: name,
+          avatarUrl: sp.avatarUrl,
+          gender: sp.gender,
+        },
+        editTargetSection: 'family',
+        jumpPersonId: sp.id,
+      });
+
+      const divorceEv = relEvents.find((e) => e.type === 'divorce');
+      if (divorceEv) {
+        consumedMarriageEventIds.add(divorceEv.id);
+        const dStructuredDate =
+          (divorceEv.structuredDate as GenealogyDate | null) ?? null;
+        const dStructuredPlace =
+          (divorceEv.structuredPlace as GenealogyPlace | null) ?? null;
+        const dDateText = dStructuredDate
+          ? formatGenealogyDate(dStructuredDate).trim()
+          : '';
+        const dPlaceText = dStructuredPlace
+          ? formatGenealogyPlace(dStructuredPlace).trim()
+          : '';
+        const dYear = extractGregorianYear(dStructuredDate);
+        events.push({
+          id: `tl-divorce-${spEdge.relation.id}`,
+          eventType: 'divorce',
+          sourceKind: 'custom_event',
+          sourceId: divorceEv.id,
+          relationId: spEdge.relation.id,
+          targetPersonId: person.id,
+          sortYear: dYear ?? (mYear !== null ? mYear + 1 : 90250 + idx),
+          sortOrder: 45 + idx,
+          yearLabel:
+            dYear !== null
+              ? String(dYear)
+              : extractYearDisplay(dStructuredDate) || '离婚',
+          ageLabel: computeAgeAt(dYear),
+          title: '离婚',
+          dateText: dDateText || undefined,
+          structuredDate: dStructuredDate,
+          placeText: dPlaceText || undefined,
+          structuredPlace: dStructuredPlace,
+          detailText: divorceEv.description?.trim() || undefined,
+          description: divorceEv.description?.trim() || undefined,
+          relatedPerson: {
+            personId: sp.id,
+            displayName: name,
+            avatarUrl: sp.avatarUrl,
+            gender: sp.gender,
+          },
+          editTargetSection: 'family',
+          jumpPersonId: sp.id,
+        });
+      }
+    });
+  } else if (isSpouseNode) {
     const partner = person.spouseOfId
       ? graph.personById.get(person.spouseOfId)
       : undefined;
@@ -272,17 +381,24 @@ export function buildPersonTimelineEvents(
   }
 
   // 3. Children Births
-  const primaryId = person.spouseOfId || person.id;
-  const primarySpouses = isSpouseNode
-    ? graph.spousesByPartnerId.get(primaryId) || []
-    : [];
-  const derivedChildren = (
-    graph.childrenByAnyParentId.get(primaryId) || []
-  ).filter((child) => {
-    if (!isSpouseNode) return true;
-    if (child.motherId) return child.motherId === person.id;
-    return primarySpouses[0]?.id === person.id;
-  });
+  const derivedChildren =
+    useGraphIndex && graphIndex
+      ? getChildren(graphIndex, person.id)
+          .map((ce) => graph.personById.get(ce.childId))
+          .filter((child): child is PersonRecord => Boolean(child))
+      : (() => {
+          const primaryId = person.spouseOfId || person.id;
+          const primarySpouses = isSpouseNode
+            ? graph.spousesByPartnerId.get(primaryId) || []
+            : [];
+          return (graph.childrenByAnyParentId.get(primaryId) || []).filter(
+            (child) => {
+              if (!isSpouseNode) return true;
+              if (child.motherId) return child.motherId === person.id;
+              return primarySpouses[0]?.id === person.id;
+            }
+          );
+        })();
 
   derivedChildren.forEach((child, idx) => {
     const cDateText = getPersonDateDisplay(child, 'birth').trim();

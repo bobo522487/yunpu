@@ -11,6 +11,7 @@ import {
   EVENT_TYPE_LABELS,
   EVENT_TYPE_OPTIONS,
 } from '../utils/personTimeline';
+import { buildLineageGraphIndex } from './lineageGraphIndex';
 import { derivePersonFamilyModel } from './personFamilyModel';
 
 function makePerson(overrides: Partial<PersonRecord> & { id: string }): PersonRecord {
@@ -286,5 +287,265 @@ describe('derivePersonFamilyModel (T3)', () => {
     expect(model.hasParentsOrSiblings).toBe(true);
     expect(model.parentUnit?.topItem.personId).toBe('p-m');
     expect(model.parentUnit?.bottomItem).toBeUndefined();
+  });
+});
+
+describe('derivePersonFamilyModel with LineageGraphIndex (P2-T2 / #31)', () => {
+  it('places motherless children in an independent group instead of attributing them to the first spouse', () => {
+    const father = makePerson({ id: 'p-f', surname: '陈', name: '伯温', gender: 'male' });
+    const wife = makePerson({ id: 'p-w', surname: '林', name: '氏', gender: 'female' });
+    const childWithMother = makePerson({ id: 'p-c1', surname: '陈', name: '长子', gender: 'male', generation: 2 });
+    const motherlessChild = makePerson({ id: 'p-c2', surname: '陈', name: '次子', gender: 'male', generation: 2 });
+
+    const graphIndex = buildLineageGraphIndex({
+      persons: [father, wife, childWithMother, motherlessChild].map((x) => ({ id: x.id })),
+      relations: [
+        {
+          id: 'rel-sp-1',
+          fromPersonId: 'p-f',
+          toPersonId: 'p-w',
+          kind: 'spouse',
+          isPrimary: false,
+          fromRoleLabel: '夫',
+          toRoleLabel: '妻',
+          sortOrder: 0,
+        },
+        {
+          id: 'rel-fc-1',
+          fromPersonId: 'p-f',
+          toPersonId: 'p-c1',
+          kind: 'biological_parent',
+          isPrimary: true,
+          fromRoleLabel: '父',
+          toRoleLabel: '子',
+          sortOrder: 0,
+        },
+        {
+          id: 'rel-mc-1',
+          fromPersonId: 'p-w',
+          toPersonId: 'p-c1',
+          kind: 'biological_parent',
+          isPrimary: false,
+          fromRoleLabel: '母',
+          toRoleLabel: '子',
+          sortOrder: 0,
+        },
+        {
+          id: 'rel-fc-2',
+          fromPersonId: 'p-f',
+          toPersonId: 'p-c2',
+          kind: 'biological_parent',
+          isPrimary: true,
+          fromRoleLabel: '父',
+          toRoleLabel: '子',
+          sortOrder: 1,
+        },
+      ],
+    });
+
+    const model = derivePersonFamilyModel(
+      father,
+      [father, wife, childWithMother, motherlessChild],
+      '陈',
+      graphIndex
+    );
+
+    expect(model.coupleUnits).toHaveLength(2);
+    expect(model.coupleUnits[0]?.bottomItem?.personId).toBe('p-w');
+    expect(model.coupleUnits[0]?.children.map((c) => c.personId)).toEqual(['p-c1']);
+    expect(model.coupleUnits[1]?.bottomItem).toBeUndefined();
+    expect(model.coupleUnits[1]?.unitLabel).toBe('未关联另一方父母的子女');
+    expect(model.coupleUnits[1]?.children.map((c) => c.personId)).toEqual(['p-c2']);
+  });
+
+  it('displays both biological and ritual_heir fathers as separate parent units and badges heir children', () => {
+    const bioFather = makePerson({ id: 'p-bio', surname: '陈', name: '生父', gender: 'male' });
+    const ritualFather = makePerson({ id: 'p-ritual', surname: '陈', name: '嗣父', gender: 'male' });
+    const heir = makePerson({ id: 'p-heir', surname: '陈', name: '嗣子', gender: 'male', generation: 2 });
+
+    const graphIndex = buildLineageGraphIndex({
+      persons: [bioFather, ritualFather, heir].map((x) => ({ id: x.id })),
+      relations: [
+        {
+          id: 'rel-bio',
+          fromPersonId: 'p-bio',
+          toPersonId: 'p-heir',
+          kind: 'biological_parent',
+          isPrimary: false,
+          fromRoleLabel: '生父',
+          toRoleLabel: '子',
+          sortOrder: 0,
+        },
+        {
+          id: 'rel-ritual',
+          fromPersonId: 'p-ritual',
+          toPersonId: 'p-heir',
+          kind: 'ritual_heir',
+          isPrimary: true,
+          fromRoleLabel: '嗣父',
+          toRoleLabel: '嗣子',
+          sortOrder: 1,
+        },
+      ],
+    });
+
+    // 子女视角：生父家庭与嗣父家庭双卡片展示
+    const heirModel = derivePersonFamilyModel(
+      heir,
+      [bioFather, ritualFather, heir],
+      '陈',
+      graphIndex
+    );
+    expect(heirModel.parentUnits).toHaveLength(2);
+    expect(heirModel.parentUnits.map((u) => u.topItem.personId).sort()).toEqual([
+      'p-bio',
+      'p-ritual',
+    ]);
+    expect(
+      heirModel.parentUnits.find((u) => u.topItem.personId === 'p-ritual')?.unitLabel
+    ).toContain('嗣父母');
+
+    // 嗣父视角：子女列表带「过继」徽章
+    const ritualModel = derivePersonFamilyModel(
+      ritualFather,
+      [bioFather, ritualFather, heir],
+      '陈',
+      graphIndex
+    );
+    expect(ritualModel.coupleUnits[0]?.children[0]?.personId).toBe('p-heir');
+    expect(ritualModel.coupleUnits[0]?.children[0]?.badges).toContain('过继');
+  });
+
+  it('displays native parents for a spouse person naturally without spouseOfId blocking', () => {
+    const husband = makePerson({ id: 'p-h', surname: '陈', name: '兴恕', gender: 'male', generation: 2 });
+    const wife = makePerson({ id: 'p-w', surname: '林', name: '玉兰', gender: 'female', generation: 2 });
+    const wifeFather = makePerson({ id: 'p-wf', surname: '林', name: '外祖', gender: 'male', generation: 1 });
+
+    const graphIndex = buildLineageGraphIndex({
+      persons: [husband, wife, wifeFather].map((x) => ({ id: x.id })),
+      relations: [
+        {
+          id: 'rel-sp',
+          fromPersonId: 'p-h',
+          toPersonId: 'p-w',
+          kind: 'spouse',
+          isPrimary: false,
+          fromRoleLabel: '夫',
+          toRoleLabel: '妻',
+          sortOrder: 0,
+        },
+        {
+          id: 'rel-wf',
+          fromPersonId: 'p-wf',
+          toPersonId: 'p-w',
+          kind: 'biological_parent',
+          isPrimary: true,
+          fromRoleLabel: '父',
+          toRoleLabel: '女',
+          sortOrder: 0,
+        },
+      ],
+    });
+
+    const wifeModel = derivePersonFamilyModel(
+      wife,
+      [husband, wife, wifeFather],
+      '陈',
+      graphIndex
+    );
+    expect(wifeModel.parentUnits).toHaveLength(1);
+    expect(wifeModel.parentUnits[0]?.topItem.personId).toBe('p-wf');
+    expect(wifeModel.coupleUnits).toHaveLength(1);
+    expect(wifeModel.coupleUnits[0]?.bottomItem?.personId).toBe('p-h');
+  });
+
+  it('resolves marriage and divorce lifecycle events strictly by relationId without description string guessing', () => {
+    const husband = makePerson({ id: 'p-h', surname: '陈', name: '兴恕', gender: 'male' });
+    const wife1 = makePerson({ id: 'p-w1', surname: '张', name: '氏', gender: 'female' });
+    const wife2 = makePerson({ id: 'p-w2', surname: '李', name: '氏', gender: 'female' });
+
+    const graphIndex = buildLineageGraphIndex({
+      persons: [husband, wife1, wife2].map((x) => ({ id: x.id })),
+      relations: [
+        {
+          id: 'rel-sp-1',
+          fromPersonId: 'p-h',
+          toPersonId: 'p-w1',
+          kind: 'spouse',
+          isPrimary: false,
+          fromRoleLabel: '夫',
+          toRoleLabel: '原配',
+          sortOrder: 0,
+        },
+        {
+          id: 'rel-sp-2',
+          fromPersonId: 'p-h',
+          toPersonId: 'p-w2',
+          kind: 'spouse',
+          isPrimary: false,
+          fromRoleLabel: '夫',
+          toRoleLabel: '继室',
+          sortOrder: 1,
+        },
+      ],
+      events: [
+        {
+          id: 'ev-m-1',
+          personId: 'p-h',
+          relationId: 'rel-sp-1',
+          type: 'marriage',
+          structuredDate: {
+            schemaVersion: 1,
+            kind: 'date',
+            calendar: 'gregorian',
+            qualifier: 'exact',
+            precision: 'year',
+            parts: { year: 1965 },
+          },
+          description: '',
+        },
+        {
+          id: 'ev-d-1',
+          personId: 'p-h',
+          relationId: 'rel-sp-1',
+          type: 'divorce',
+          structuredDate: {
+            schemaVersion: 1,
+            kind: 'date',
+            calendar: 'gregorian',
+            qualifier: 'exact',
+            precision: 'year',
+            parts: { year: 1972 },
+          },
+          description: '',
+        },
+        {
+          id: 'ev-m-2',
+          personId: 'p-h',
+          relationId: 'rel-sp-2',
+          type: 'marriage',
+          structuredDate: {
+            schemaVersion: 1,
+            kind: 'date',
+            calendar: 'gregorian',
+            qualifier: 'exact',
+            precision: 'year',
+            parts: { year: 1975 },
+          },
+          description: '',
+        },
+      ],
+    });
+
+    const model = derivePersonFamilyModel(
+      husband,
+      [husband, wife1, wife2],
+      '陈',
+      graphIndex
+    );
+    expect(model.coupleUnits[0]?.lifecycleEvents.marriage?.dateText).toContain('1965');
+    expect(model.coupleUnits[0]?.lifecycleEvents.divorce?.dateText).toContain('1972');
+    expect(model.coupleUnits[1]?.lifecycleEvents.marriage?.dateText).toContain('1975');
+    expect(model.coupleUnits[1]?.lifecycleEvents.divorce).toBeUndefined();
   });
 });

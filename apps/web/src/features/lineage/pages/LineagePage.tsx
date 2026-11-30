@@ -665,6 +665,7 @@ const LineagePage: React.FC = () => {
               <PersonDetailPanel
                 person={selectedPerson}
                 allPersons={chartPersons}
+                graphIndex={canvasData.graphIndex}
                 clanSurname={effectiveSurname}
                 onSelectPerson={handleSelectPerson}
                 onUpdatePerson={(id, updates) => void handleUpdatePerson(id, updates)}

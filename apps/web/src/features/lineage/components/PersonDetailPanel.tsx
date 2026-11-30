@@ -2,6 +2,10 @@ import React from 'react';
 import { Calendar, Camera, ChevronDown, ChevronUp, X } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
+import {
+  getPrimaryParent,
+  type LineageGraphIndex,
+} from '../domain/lineageGraphIndex';
 import type { PersonRecord } from '../types';
 import { resolvePersonDisplayName } from '../utils/personTimeline';
 import { PersonAliasModal } from './PersonAliasModal';
@@ -18,6 +22,7 @@ import { PersonVitalsSection } from './PersonVitalsSection';
 interface PersonDetailPanelProps {
   person: PersonRecord | null;
   allPersons: PersonRecord[];
+  graphIndex?: LineageGraphIndex;
   clanSurname?: string;
   onSelectPerson?: (personId: string) => void;
   onUpdatePerson: (id: string, updates: Partial<PersonRecord>) => void;
@@ -34,6 +39,7 @@ interface PersonDetailPanelProps {
 export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   person,
   allPersons,
+  graphIndex,
   clanSurname = '',
   onSelectPerson,
   onUpdatePerson,
@@ -82,6 +88,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   } = usePersonDetailController({
     person,
     allPersons,
+    graphIndex,
     clanSurname,
     onUpdatePerson,
     onCommitPersons,
@@ -89,8 +96,9 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   if (!person) return null;
 
-  const isSpouseNode = Boolean(person.spouseOfId);
-  const isRoot = person.generation === 1 && !isSpouseNode;
+  const isRoot = graphIndex
+    ? person.generation === 1 && !getPrimaryParent(graphIndex, person.id)
+    : person.generation === 1 && !person.spouseOfId;
 
   return (
     <aside

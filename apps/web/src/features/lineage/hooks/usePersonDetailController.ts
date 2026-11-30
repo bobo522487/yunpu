@@ -6,6 +6,7 @@ import {
   applyAliasDelete,
   applyAliasSave,
 } from '../domain/personDetailActions';
+import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import { derivePersonFamilyModel } from '../domain/personFamilyModel';
 import type { PersonAliasRecord, PersonRecord } from '../types';
 import {
@@ -32,6 +33,7 @@ import type { VitalQuickEditField } from '../components/PersonVitalEditModal';
 interface UsePersonDetailControllerParams {
   person: PersonRecord | null;
   allPersons: PersonRecord[];
+  graphIndex?: LineageGraphIndex;
   clanSurname: string;
   onUpdatePerson: (id: string, updates: Partial<PersonRecord>) => void;
   onCommitPersons?: (persons: PersonRecord[]) => void;
@@ -40,6 +42,7 @@ interface UsePersonDetailControllerParams {
 export function usePersonDetailController({
   person,
   allPersons,
+  graphIndex,
   clanSurname,
   onUpdatePerson,
   onCommitPersons,
@@ -104,14 +107,18 @@ export function usePersonDetailController({
 
   const familyModel = useMemo(
     () =>
-      person ? derivePersonFamilyModel(person, allPersons, clanSurname) : null,
-    [person, allPersons, clanSurname]
+      person
+        ? derivePersonFamilyModel(person, allPersons, clanSurname, graphIndex)
+        : null,
+    [person, allPersons, clanSurname, graphIndex]
   );
 
   const timelineEvents = useMemo(
     () =>
-      person ? buildPersonTimelineEvents(person, allPersons, clanSurname) : [],
-    [person, allPersons, clanSurname]
+      person
+        ? buildPersonTimelineEvents(person, allPersons, clanSurname, graphIndex)
+        : [],
+    [person, allPersons, clanSurname, graphIndex]
   );
 
   const aliasItems = useMemo(

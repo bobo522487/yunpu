@@ -135,6 +135,7 @@ const FamilyMemberRow: React.FC<FamilyMemberRowProps> = ({
 
 interface FamilyUnitCardProps {
   unitKey: string;
+  unitLabel?: string;
   topItem: FamilyMemberDisplayItem;
   bottomItem?: FamilyMemberDisplayItem;
   lifecycleEvents: CoupleLifecycleEvents;
@@ -146,6 +147,7 @@ interface FamilyUnitCardProps {
 
 const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
   unitKey,
+  unitLabel,
   topItem,
   bottomItem,
   lifecycleEvents,
@@ -167,6 +169,14 @@ const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
       data-testid="family-unit-card"
       className="rounded-lg overflow-hidden bg-card border border-border shadow-[var(--shadow-card)]"
     >
+      {unitLabel && (
+        <div
+          data-testid="family-unit-label"
+          className="px-3 py-1.5 bg-[var(--surface-subtle)] border-b border-border/60 text-[11px] font-medium text-muted-foreground"
+        >
+          {unitLabel}
+        </div>
+      )}
       {/* 夫妻双人区（紧贴排布） */}
       <ul
         data-testid="couple-persons"
@@ -300,6 +310,7 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
               <FamilyUnitCard
                 key={unit.key}
                 unitKey={unit.key}
+                unitLabel={unit.unitLabel}
                 topItem={unit.topItem}
                 bottomItem={unit.bottomItem}
                 lifecycleEvents={unit.lifecycleEvents}
@@ -313,8 +324,8 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
         </div>
       )}
 
-      {/* 分组二：父母与兄弟姐妹 */}
-      {model.parentUnit && (
+      {/* 分组二：父母与兄弟姐妹（支持过继双父多卡片） */}
+      {model.hasParentsOrSiblings && (
         <div
           data-testid="family-group-parents-siblings"
           className={cn(
@@ -327,18 +338,27 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
           <h3 className="text-[13px] font-semibold text-muted-foreground">
             父母与兄弟姐妹
           </h3>
-          <FamilyUnitCard
-            unitKey={model.parentUnit.key}
-            topItem={model.parentUnit.topItem}
-            bottomItem={model.parentUnit.bottomItem}
-            lifecycleEvents={model.parentUnit.lifecycleEvents}
-            childrenItems={model.parentUnit.children}
-            expanded={isUnitExpanded(model.parentUnit.key)}
-            onToggleExpanded={() =>
-              toggleUnitExpanded(model.parentUnit!.key)
-            }
-            onSelectPerson={onSelectPerson}
-          />
+          <div className="space-y-3.5">
+            {(model.parentUnits.length > 0
+              ? model.parentUnits
+              : model.parentUnit
+                ? [model.parentUnit]
+                : []
+            ).map((unit) => (
+              <FamilyUnitCard
+                key={unit.key}
+                unitKey={unit.key}
+                unitLabel={unit.unitLabel}
+                topItem={unit.topItem}
+                bottomItem={unit.bottomItem}
+                lifecycleEvents={unit.lifecycleEvents}
+                childrenItems={unit.children}
+                expanded={isUnitExpanded(unit.key)}
+                onToggleExpanded={() => toggleUnitExpanded(unit.key)}
+                onSelectPerson={onSelectPerson}
+              />
+            ))}
+          </div>
         </div>
       )}
     </div>

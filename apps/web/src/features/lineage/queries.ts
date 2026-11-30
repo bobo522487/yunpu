@@ -22,6 +22,10 @@ import {
   type PersonDto,
   type SubgraphPayload,
 } from './api';
+import {
+  buildLineageGraphIndex,
+  type LineageGraphIndex,
+} from './domain/lineageGraphIndex';
 import type { PersonRecord } from './types';
 
 export const LINEAGE_WINDOW_THRESHOLD = 200;
@@ -253,10 +257,22 @@ export function useProjectLineageSnapshot(projectId: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, lineages, graphSignature]);
 
+  const graphIndexByChart = useMemo(() => {
+    const map: Record<string, LineageGraphIndex> = {};
+    lineages.forEach((lin, index) => {
+      const payload = graphPayloads[index];
+      if (!payload) return;
+      map[`${projectId}::${lin.id}`] = buildLineageGraphIndex(payload);
+    });
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, lineages, graphSignature]);
+
   return {
     directory: directoryQuery.data,
     lineageTree,
     personsByChart,
+    graphIndexByChart,
     isLoading: directoryQuery.isPending || graphsLoading,
   };
 }

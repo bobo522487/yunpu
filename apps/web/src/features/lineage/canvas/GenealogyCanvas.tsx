@@ -13,6 +13,7 @@ import {
   type Node,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import { type PersonRecord } from '../types';
 import { PersonNode } from './nodes/PersonNode';
 import { UnionNode } from './nodes/UnionNode';
@@ -49,6 +50,7 @@ const edgeTypes = {
 
 interface GenealogyCanvasProps {
   persons: PersonRecord[];
+  graphIndex?: LineageGraphIndex;
   selectedPersonId?: string | null;
   branchTitle?: string;
   clanSurname?: string;
@@ -68,6 +70,7 @@ interface GenealogyCanvasProps {
 
 interface CardTreeCanvasViewProps {
   filteredPersons: PersonRecord[];
+  graphIndex?: LineageGraphIndex;
   selectedPersonId?: string | null;
   clanSurname?: string;
   showMiniMap: boolean;
@@ -87,6 +90,7 @@ interface CardTreeCanvasViewProps {
 
 const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   filteredPersons,
+  graphIndex,
   selectedPersonId,
   clanSurname = '',
   showMiniMap,
@@ -172,14 +176,20 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
 
   const topologySignature = useMemo(
     () =>
-      computeTopologySignature(filteredPersons, collapsedNodeIds, clanSurname),
-    [filteredPersons, collapsedNodeIds, clanSurname]
+      computeTopologySignature(
+        filteredPersons,
+        collapsedNodeIds,
+        clanSurname,
+        graphIndex
+      ),
+    [filteredPersons, collapsedNodeIds, clanSurname, graphIndex]
   );
 
   const buildGraphWithLatestCallbacks = useCallback(
     () =>
       buildGenealogyGraph(filteredPersons, {
         selectedPersonId,
+        graphIndex,
         openMenuPersonId,
         clanSurname,
         collapsedNodeIds,
@@ -198,6 +208,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       openMenuPersonId,
       clanSurname,
       collapsedNodeIds,
+      graphIndex,
       handleToggleCollapse,
       stableOnSelectPerson,
       stableOnAddChild,
@@ -233,6 +244,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     setNodes((prev) =>
       patchFlowNodesAttributes(prev, {
         persons: filteredPersons,
+        graphIndex,
         selectedPersonId,
         openMenuPersonId,
         clanSurname,
@@ -426,6 +438,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
 
 export const GenealogyCanvas: React.FC<GenealogyCanvasProps> = ({
   persons,
+  graphIndex,
   selectedPersonId,
   clanSurname = '',
   onSelectPerson,
@@ -600,6 +613,7 @@ export const GenealogyCanvas: React.FC<GenealogyCanvasProps> = ({
       <ReactFlowProvider>
         <CardTreeCanvasView
           filteredPersons={filteredPersons}
+          graphIndex={graphIndex}
           selectedPersonId={selectedPersonId}
           clanSurname={clanSurname}
           showMiniMap={showMiniMap}

@@ -104,6 +104,35 @@ describe("article, book, folder kind & asset cloud persistence", () => {
     expect(articles.length).toBe(1);
     expect(articles[0]?.id).toBe(articleId);
     expect(articles[0]?.folderId).toBeNull();
+
+    // 数据库级复合外键（OPT-03）：跨 kind 绑定与篡改 folder.kind 均由外键约束 23503 拒绝。
+    const lineageFolderId = (fLineage.data?.folder as { id: string }).id;
+    await withAdminDb(async (client) => {
+      await expect(
+        client.query(
+          `UPDATE public.article SET folder_id = $1 WHERE project_id = $2 AND id = $3`,
+          [lineageFolderId, projectId, articleId],
+        ),
+      ).rejects.toMatchObject({ code: "23503" });
+
+      const linRes = await client.query<{ id: string }>(
+        `SELECT id FROM public.lineage WHERE project_id = $1 LIMIT 1`,
+        [projectId],
+      );
+      const lineageId = linRes.rows[0]?.id;
+      if (lineageId) {
+        await client.query(
+          `UPDATE public.lineage SET folder_id = $1 WHERE project_id = $2 AND id = $3`,
+          [lineageFolderId, projectId, lineageId],
+        );
+        await expect(
+          client.query(
+            `UPDATE public.folder SET kind = 'article' WHERE project_id = $1 AND id = $2`,
+            [projectId, lineageFolderId],
+          ),
+        ).rejects.toMatchObject({ code: "23503" });
+      }
+    });
   });
 
   test("article CRUD, CAS 409 conflict, duplicate, revision creation and CAS restore", async () => {

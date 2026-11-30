@@ -581,4 +581,174 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
 
     expect(afterCounts).toEqual(beforeCounts);
   });
+
+  test("PUT /persons/:personId/aggregate 与 PATCH /persons/:personId 修改生卒日期地点与葬地不触发组织归档误报", async () => {
+    const { cookie, organizationId, projectId } =
+      await seedOwnerProject("agg-vital-edit");
+
+    // 创建带始祖的谱系，复现前端编辑始祖生卒信息的完整链路
+    const lineageRes = await call(
+      `/api/v1/projects/${projectId}/lineages`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          name: "陈氏主脉",
+          surname: "陈",
+          progenitor: "陈旺",
+        }),
+      },
+    );
+    expect(lineageRes.status).toBe(201);
+    const progenitor = lineageRes.data?.progenitorPerson as {
+      id: string;
+      version: number;
+    };
+    expect(progenitor?.id).toBeTruthy();
+
+    const birthDate = {
+      schemaVersion: 1,
+      kind: "date",
+      calendar: "gregorian",
+      qualifier: "exact",
+      precision: "day",
+      parts: { year: 1890, month: 5, day: 12 },
+    };
+    const birthPlace = {
+      schemaVersion: 1,
+      kind: "phrase",
+      originalText: "浙江省绍兴府",
+    };
+    const deathDate = {
+      schemaVersion: 1,
+      kind: "date",
+      calendar: "gregorian",
+      qualifier: "exact",
+      precision: "year",
+      parts: { year: 1962 },
+    };
+    const deathPlace = {
+      schemaVersion: 1,
+      kind: "phrase",
+      originalText: "上海市",
+    };
+    const burialDate = {
+      schemaVersion: 1,
+      kind: "date",
+      calendar: "gregorian",
+      qualifier: "exact",
+      precision: "year",
+      parts: { year: 1962 },
+    };
+    const burialPlace = {
+      schemaVersion: 1,
+      kind: "phrase",
+      originalText: "绍兴会稽山",
+    };
+
+    // 通过聚合接口修改生卒日期、地点与葬地（对应前端人物详情保存）
+    const aggRes = await call(
+      `/api/v1/projects/${projectId}/persons/${progenitor.id}/aggregate`,
+      cookie,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          version: progenitor.version,
+          person: {
+            isLiving: false,
+            birthYear: 1890,
+            deathYear: 1962,
+            birthInfo: {
+              structuredDate: birthDate,
+              structuredPlace: birthPlace,
+            },
+            deathInfo: {
+              structuredDate: deathDate,
+              structuredPlace: deathPlace,
+              structuredBurialDate: burialDate,
+              structuredBurialPlace: burialPlace,
+              cause: "寿终",
+            },
+          },
+        }),
+      },
+    );
+    expect(aggRes.status).toBe(200);
+    assertMatchesContract(
+      "put",
+      "/api/v1/projects/{projectId}/persons/{personId}/aggregate",
+      aggRes.json,
+    );
+
+    const updated = aggRes.data?.person as {
+      version: number;
+      birthInfo: {
+        structuredDate?: { parts?: { year?: number } };
+        structuredPlace?: { originalText?: string };
+      } | null;
+      deathInfo: {
+        structuredDate?: { parts?: { year?: number } };
+        structuredPlace?: { originalText?: string };
+        structuredBurialPlace?: { originalText?: string };
+      } | null;
+    };
+    expect(updated.birthInfo?.structuredDate?.parts?.year).toBe(1890);
+    expect(updated.birthInfo?.structuredPlace?.originalText).toBe(
+      "浙江省绍兴府",
+    );
+    expect(updated.deathInfo?.structuredDate?.parts?.year).toBe(1962);
+    expect(updated.deathInfo?.structuredPlace?.originalText).toBe("上海市");
+    expect(updated.deathInfo?.structuredBurialPlace?.originalText).toBe(
+      "绍兴会稽山",
+    );
+
+    // 验证写入 person_event 的 organization_id 确实为真实组织 ID 而非 projectId
+    const eventOrgIds = await withAdminDb(async (client) => {
+      const res = await client.query<{
+        type: string;
+        organization_id: string;
+      }>(
+        `SELECT type, organization_id FROM person_event
+         WHERE project_id = $1 AND person_id = $2
+         ORDER BY type`,
+        [projectId, progenitor.id],
+      );
+      return res.rows;
+    });
+    expect(eventOrgIds.map((r) => r.type)).toEqual([
+      "birth",
+      "burial",
+      "death",
+    ]);
+    for (const row of eventOrgIds) {
+      expect(row.organization_id).toBe(organizationId);
+    }
+
+    // 通过 PATCH /persons/:personId 再次修改出生地，验证直接更新路径同样正常
+    const patchRes = await call(
+      `/api/v1/projects/${projectId}/persons/${progenitor.id}`,
+      cookie,
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          version: updated.version,
+          birthInfo: {
+            structuredDate: birthDate,
+            structuredPlace: {
+              schemaVersion: 1,
+              kind: "phrase",
+              originalText: "浙江省杭州府",
+            },
+          },
+        }),
+      },
+    );
+    expect(patchRes.status).toBe(200);
+    const patched = patchRes.data?.person as {
+      birthInfo: { structuredPlace?: { originalText?: string } } | null;
+    };
+    expect(patched.birthInfo?.structuredPlace?.originalText).toBe(
+      "浙江省杭州府",
+    );
+  });
 });

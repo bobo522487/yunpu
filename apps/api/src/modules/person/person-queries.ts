@@ -437,9 +437,13 @@ export async function casUpdatePerson(
         eq(person.version, expectedVersion),
       ),
     )
-    .returning({ ...personBaseColumns });
+    .returning({
+      ...personBaseColumns,
+      organizationId: person.organizationId,
+    });
   const updated = rows[0];
   if (!updated) return null;
+  const { organizationId, ...personRow } = updated;
 
   // Legacy scalar inputs are translated into SSOT rows in the same transaction.
   const primaryRows = await db
@@ -499,7 +503,7 @@ export async function casUpdatePerson(
         );
     } else {
       await db.insert(personName).values({
-        organizationId: updated.projectId,
+        organizationId,
         projectId,
         personId,
         kind: "formal",
@@ -526,7 +530,7 @@ export async function casUpdatePerson(
     const birth = values.birthInfo;
     if (birth) {
       await db.insert(personEvent).values({
-        organizationId: updated.projectId,
+        organizationId,
         projectId,
         personId,
         type: "birth",
@@ -551,7 +555,7 @@ export async function casUpdatePerson(
     const death = values.deathInfo;
     if (death) {
       await db.insert(personEvent).values({
-        organizationId: updated.projectId,
+        organizationId,
         projectId,
         personId,
         type: "death",
@@ -566,7 +570,7 @@ export async function casUpdatePerson(
       });
       if (death.structuredBurialDate || death.structuredBurialPlace) {
         await db.insert(personEvent).values({
-          organizationId: updated.projectId,
+          organizationId,
           projectId,
           personId,
           type: "burial",
@@ -591,7 +595,7 @@ export async function casUpdatePerson(
       );
   }
 
-  const base = mapPersonRow(updated);
+  const base = mapPersonRow(personRow);
   const hydrated = await hydratePersonsDetails(db, projectId, [base]);
   return hydrated[0] ?? base;
 }

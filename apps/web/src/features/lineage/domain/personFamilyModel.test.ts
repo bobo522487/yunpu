@@ -110,7 +110,7 @@ describe('findCoupleLifecycleEvents (T3)', () => {
           },
         },
         {
-          id: 'ev-m2',
+          id: buildCoupleMarriageEventId('p-h', 'p-w2'),
           type: 'marriage',
           structuredDate: {
             schemaVersion: 1,

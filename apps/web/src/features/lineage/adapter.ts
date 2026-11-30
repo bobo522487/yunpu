@@ -1,3 +1,8 @@
+import {
+  buildLineageGraphIndex,
+  getSpouses,
+  resolveAttachedSpouseAnchorId,
+} from './domain/lineageGraphIndex';
 import type {
   ApiRelationKind,
   PersonBirthInfoInput,
@@ -14,7 +19,6 @@ import {
   type PersonNameDto,
   type ProjectionDto,
   projectMediaUrl,
-  type RelationDto,
   type SubgraphPayload,
 } from './api';
 import type {
@@ -67,7 +71,7 @@ function extractGivenName(dto: PersonDto): string {
   return display;
 }
 
-export function personNameKindToChinese(
+function personNameKindToChinese(
   kind: PersonNameKind,
   label?: string | null,
 ): PersonAliasType | string {
@@ -111,7 +115,7 @@ export function aliasTypeToPersonNameKind(type?: string): PersonNameKind {
   }
 }
 
-export function relationKindToChineseLabel(
+function relationKindToChineseLabel(
   kind: ApiRelationKind,
   childSex: 'male' | 'female' | 'unknown' | 'other',
   roleLabel?: string | null,
@@ -264,58 +268,6 @@ function dtoNamesToAliasItems(
   }));
 }
 
-function resolveSpousePair(
-  rel: RelationDto,
-  personById: Map<string, PersonDto>,
-  parentedPersonIds: Set<string>,
-): {
-  anchorId: string;
-  spouseId: string;
-  spouseRoleLabel: string | null;
-} {
-  const from = personById.get(rel.fromPersonId);
-  const to = personById.get(rel.toPersonId);
-  const fromHasParent = parentedPersonIds.has(rel.fromPersonId);
-  const toHasParent = parentedPersonIds.has(rel.toPersonId);
-
-  let fromIsAnchor = true;
-  if (fromHasParent !== toHasParent) {
-    fromIsAnchor = fromHasParent;
-  } else if (rel.fromRoleLabel === '夫' && rel.toRoleLabel !== '夫') {
-    fromIsAnchor = true;
-  } else if (rel.toRoleLabel === '夫' && rel.fromRoleLabel !== '夫') {
-    fromIsAnchor = false;
-  } else if (from?.sex === 'female' && to?.sex === 'male') {
-    fromIsAnchor = false;
-  } else if (from?.sex === 'male' && to?.sex === 'female') {
-    fromIsAnchor = true;
-  } else if (
-    to?.relationTitle?.includes('始') &&
-    !from?.relationTitle?.includes('始')
-  ) {
-    fromIsAnchor = false;
-  } else if (
-    from?.relationTitle?.includes('始') &&
-    !to?.relationTitle?.includes('始')
-  ) {
-    fromIsAnchor = true;
-  } else if (from?.relationTitle?.includes('配') || from?.relationTitle?.includes('妻')) {
-    fromIsAnchor = false;
-  }
-
-  return fromIsAnchor
-    ? {
-        anchorId: rel.fromPersonId,
-        spouseId: rel.toPersonId,
-        spouseRoleLabel: rel.toRoleLabel,
-      }
-    : {
-        anchorId: rel.toPersonId,
-        spouseId: rel.fromPersonId,
-        spouseRoleLabel: rel.fromRoleLabel,
-      };
-}
-
 export function graphToPersonRecords(
   projectId: string,
   payload: LineageGraphPayload,
@@ -327,14 +279,12 @@ export function graphToPersonRecords(
 
   const fatherByChild = new Map<string, { id: string; relationType: RelationKind }>();
   const motherByChild = new Map<string, { id: string; relationType: RelationKind }>();
-  const parentedPersonIds = new Set<string>();
 
   for (const rel of payload.relations) {
     if (!PARENT_API_RELATION_KINDS.has(rel.kind)) continue;
     const parentDto = personById.get(rel.fromPersonId);
     const childDto = personById.get(rel.toPersonId);
     if (!parentDto || !childDto) continue;
-    parentedPersonIds.add(childDto.id);
 
     const roleLabel = relationKindToChineseLabel(
       rel.kind,
@@ -365,29 +315,24 @@ export function graphToPersonRecords(
     }
   >();
 
+  const graphIndex = buildLineageGraphIndex(payload);
   const spouseCounterByAnchor = new Map<string, number>();
-  for (const rel of payload.relations) {
-    if (rel.kind !== 'spouse' && rel.kind !== 'partner') continue;
-    if (!personById.has(rel.fromPersonId) || !personById.has(rel.toPersonId)) {
-      continue;
-    }
-    const pair = resolveSpousePair(rel, personById, parentedPersonIds);
-    if (spouseAssignment.has(pair.spouseId)) continue;
-    const nextIdx = (spouseCounterByAnchor.get(pair.anchorId) ?? 0) + 1;
-    spouseCounterByAnchor.set(pair.anchorId, nextIdx);
-
-    const spouseDto = personById.get(pair.spouseId);
+  for (const dto of payload.persons) {
+    const anchorId = resolveAttachedSpouseAnchorId(graphIndex, dto.id);
+    if (!anchorId || spouseAssignment.has(dto.id)) continue;
+    const spEdge = getSpouses(graphIndex, anchorId).find(
+      (e) => e.spouseId === dto.id,
+    );
+    if (!spEdge) continue;
+    const nextIdx = (spouseCounterByAnchor.get(anchorId) ?? 0) + 1;
+    spouseCounterByAnchor.set(anchorId, nextIdx);
     const fallbackLabel =
-      spouseDto?.sex === 'male'
-        ? '丈夫'
-        : spouseDto?.sex === 'female'
-          ? '妻子'
-          : '配偶';
-    spouseAssignment.set(pair.spouseId, {
-      spouseOfId: pair.anchorId,
-      relationType: pair.spouseRoleLabel?.trim() || fallbackLabel,
+      dto.sex === 'male' ? '丈夫' : dto.sex === 'female' ? '妻子' : '配偶';
+    spouseAssignment.set(dto.id, {
+      spouseOfId: anchorId,
+      relationType: spEdge.roleLabel?.trim() || fallbackLabel,
       siblingOrder:
-        typeof rel.sortOrder === 'number' ? rel.sortOrder + 1 : nextIdx,
+        typeof spEdge.sortOrder === 'number' ? spEdge.sortOrder + 1 : nextIdx,
     });
   }
 

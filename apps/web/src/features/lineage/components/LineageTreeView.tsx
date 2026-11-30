@@ -61,4 +61,3 @@ export const LineageTreeView: React.FC<LineageTreeViewProps> = ({
   );
 };
 
-export default LineageTreeView;

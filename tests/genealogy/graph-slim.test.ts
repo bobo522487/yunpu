@@ -27,11 +27,10 @@ describe("graph slimming, missing primary name leftJoin, and 1k windowed subgrap
       try {
         const inserted = await client.query<{ id: string }>(
           `INSERT INTO person (
-               organization_id, project_id, lineage_id, sex, surname, given_name, is_living, version
+               organization_id, project_id, lineage_id, sex, surname, is_living, version
              )
              SELECT $1::uuid, $2::uuid, $3::uuid, 'male',
                     CASE WHEN gs.i = 2 THEN NULL ELSE '张' END,
-                    CASE WHEN gs.i = 2 THEN NULL ELSE '名' || gs.i::text END,
                     true, 1
                FROM generate_series(1, $4) AS gs(i)
              RETURNING id`,

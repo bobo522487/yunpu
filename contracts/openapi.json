@@ -3330,6 +3330,7 @@
           "surname": {"type":"string","maxLength":50},
           "romanizedSurname": {"type":"string","maxLength":120},
           "romanizedName": {"type":"string","maxLength":120},
+          "romanizedSuffix": {"type":"string","maxLength":120},
           "label": {"type":"string","maxLength":50},
           "isPrimary": {"type":"boolean"}
         },
@@ -4003,6 +4004,7 @@
           "surname": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "romanizedSurname": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "romanizedName": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
+          "romanizedSuffix": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "label": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "isPrimary": {"type":"boolean"}
         },
@@ -4106,12 +4108,13 @@
           "surname": {"type":["string","null"]},
           "romanizedSurname": {"type":["string","null"]},
           "romanizedName": {"type":["string","null"]},
+          "romanizedSuffix": {"type":["string","null"]},
           "label": {"type":["string","null"]},
           "isPrimary": {"type":"boolean"},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","personId","kind","value","surname","romanizedSurname","romanizedName","label","isPrimary","createdAt","updatedAt"],
+        "required": ["id","projectId","personId","kind","value","surname","romanizedSurname","romanizedName","romanizedSuffix","label","isPrimary","createdAt","updatedAt"],
         "additionalProperties": false
       },
       "PersonScalarPatchSchema": {
@@ -4467,6 +4470,7 @@
           "surname": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "romanizedSurname": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "romanizedName": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
+          "romanizedSuffix": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "label": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "isPrimary": {"type":"boolean"}
         },

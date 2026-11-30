@@ -111,6 +111,7 @@ export async function seedDemoFamilyProjectInTx(
         district: "德安县",
         originalText: "德安县义门村祖茔",
       },
+      summary: "卒于义门祖宅，遗命子孙合居共爨、耕读传家。",
     },
     biography: "义门陈氏立家始祖，定居江州德安太平乡常乐里，确立同居共爨家法。",
   });
@@ -356,19 +357,6 @@ export async function seedDemoFamilyProjectInTx(
     },
     description: "率族迁居德安义门村，营建义门祖宅与宗祠。",
     sortOrder: 0,
-  });
-  await createPersonEventInTx(db, organizationId, project.id, chenWang.id, {
-    type: "death",
-    structuredDate: {
-      schemaVersion: 1,
-      kind: "date",
-      calendar: "gregorian",
-      qualifier: "exact",
-      precision: "year",
-      parts: { year: 882 },
-    },
-    description: "卒于义门祖宅，遗命子孙合居共爨、耕读传家。",
-    sortOrder: 1,
   });
   await createPersonEventInTx(db, organizationId, project.id, chenBoxuan.id, {
     type: "career",

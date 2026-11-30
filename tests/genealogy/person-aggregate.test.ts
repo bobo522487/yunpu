@@ -269,10 +269,10 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
     const snapshot = await withAdminDb(async (client) => {
       const p = await client.query<{
         version: number;
-        given_name: string | null;
+        display_name: string;
         notes: string | null;
       }>(
-        `SELECT version, given_name, notes FROM person WHERE project_id = $1 AND id = $2`,
+        `SELECT version, display_name, notes FROM person WHERE project_id = $1 AND id = $2`,
         [projectId, grandId],
       );
       const pn = await client.query<{ value: string }>(
@@ -302,7 +302,7 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
 
     expect(snapshot.person).toEqual({
       version: 1,
-      given_name: "祖",
+      display_name: "祖",
       notes: null,
     });
     expect(snapshot.names).toEqual(["祖"]);

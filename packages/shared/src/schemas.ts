@@ -424,6 +424,7 @@ export const CreatePersonNameSchema = z.object({
   surname: optionalNonBlank(50),
   romanizedSurname: optionalNonBlank(120),
   romanizedName: optionalNonBlank(120),
+  romanizedSuffix: optionalNonBlank(120),
   label: optionalNonBlank(50),
   isPrimary: z.boolean().optional(),
 });
@@ -435,6 +436,7 @@ const personNameUpdateShape = {
   surname: optionalNonBlank(50).nullable().optional(),
   romanizedSurname: optionalNonBlank(120).nullable().optional(),
   romanizedName: optionalNonBlank(120).nullable().optional(),
+  romanizedSuffix: optionalNonBlank(120).nullable().optional(),
   label: optionalNonBlank(50).nullable().optional(),
   isPrimary: z.boolean().optional(),
 };

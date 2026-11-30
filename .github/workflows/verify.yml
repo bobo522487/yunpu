@@ -66,8 +66,7 @@ jobs:
       - name: Web unit tests
         run: pnpm run test:web
 
-      - name: Install Playwright Chromium
-        run: pnpm --filter @yunpu/web exec playwright install chromium
-
       - name: Web browser tests
         run: pnpm run test:web:browser
+        env:
+          PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome

@@ -255,6 +255,7 @@ export const personRelation = pgTable(
     fromRoleLabel: text("from_role_label"),
     toRoleLabel: text("to_role_label"),
     sortOrder: integer("sort_order"),
+    isPrimary: boolean("is_primary").notNull().default(false),
     note: text("note"),
     createdAt,
     updatedAt,
@@ -312,6 +313,13 @@ export const personRelation = pgTable(
       "ck_person_relation_sort_order",
       sql`${table.sortOrder} IS NULL OR ${table.sortOrder} >= 0`,
     ),
+    check(
+      "ck_person_relation_primary_kind",
+      sql`NOT ${table.isPrimary} OR ${table.kind} IN ('biological_parent', 'adoptive_parent', 'ritual_heir')`,
+    ),
+    uniqueIndex("uq_person_relation_primary_parent")
+      .on(table.projectId, table.toPersonId)
+      .where(sql`is_primary`),
     index("idx_person_relation_org_project").on(
       table.organizationId,
       table.projectId,

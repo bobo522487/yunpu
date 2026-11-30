@@ -348,6 +348,7 @@ export const RelationSchema = z.object({
   fromRoleLabel: nullableText,
   toRoleLabel: nullableText,
   sortOrder: z.number().int().nonnegative().nullable(),
+  isPrimary: z.boolean(),
   note: nullableText,
   createdAt: timestamp,
   updatedAt: timestamp,

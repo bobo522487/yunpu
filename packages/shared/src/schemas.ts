@@ -16,6 +16,7 @@ import {
   BOOK_PAPER_SIZES,
   FOLDER_KINDS,
   INVITE_STATUSES,
+  LINEAGE_PARENT_RELATION_KINDS,
   MEMBER_ROLES,
   ORGANIZATION_STATUSES,
   PERSON_EVENT_TYPES,
@@ -464,13 +465,23 @@ export const CreateRelationSchema = z
     fromRoleLabel: optionalNonBlank(50),
     toRoleLabel: optionalNonBlank(50),
     sortOrder: z.coerce.number().int().min(0).optional(),
+    isPrimary: z.boolean().optional(),
     note: z.string().trim().max(1000).optional(),
   })
   .strict()
   .refine((value) => value.fromPersonId !== value.toPersonId, {
     message: "关系两端不能是同一人",
     path: ["toPersonId"],
-  });
+  })
+  .refine(
+    (value) =>
+      !value.isPrimary ||
+      (LINEAGE_PARENT_RELATION_KINDS as readonly string[]).includes(value.kind),
+    {
+      message: "仅血缘/收养/过继亲子关系可设为主脉边",
+      path: ["isPrimary"],
+    },
+  );
 export type CreateRelationInput = z.infer<typeof CreateRelationSchema>;
 
 const relationUpdateShape = {
@@ -478,6 +489,7 @@ const relationUpdateShape = {
   fromRoleLabel: optionalNonBlank(50).nullable().optional(),
   toRoleLabel: optionalNonBlank(50).nullable().optional(),
   sortOrder: z.coerce.number().int().min(0).nullable().optional(),
+  isPrimary: z.boolean().optional(),
   note: z.string().trim().max(1000).nullable().optional(),
 };
 

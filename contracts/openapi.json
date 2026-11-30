@@ -3386,6 +3386,7 @@
           "fromRoleLabel": {"type":"string","maxLength":50},
           "toRoleLabel": {"type":"string","maxLength":50},
           "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "isPrimary": {"type":"boolean"},
           "note": {"type":"string","maxLength":1000}
         },
         "required": ["fromPersonId","toPersonId","kind"],
@@ -3998,6 +3999,7 @@
           "fromRoleLabel": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "toRoleLabel": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "sortOrder": {"anyOf":[{"type":"integer","minimum":0,"maximum":9007199254740991},{"type":"null"}]},
+          "isPrimary": {"type":"boolean"},
           "note": {"anyOf":[{"type":"string","maxLength":1000},{"type":"null"}]}
         },
         "required": ["id"],
@@ -4212,11 +4214,12 @@
           "fromRoleLabel": {"type":["string","null"]},
           "toRoleLabel": {"type":["string","null"]},
           "sortOrder": {"anyOf":[{"type":"integer","minimum":0,"maximum":9007199254740991},{"type":"null"}]},
+          "isPrimary": {"type":"boolean"},
           "note": {"type":["string","null"]},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","fromPersonId","toPersonId","kind","fromRoleLabel","toRoleLabel","sortOrder","note","createdAt","updatedAt"],
+        "required": ["id","projectId","fromPersonId","toPersonId","kind","fromRoleLabel","toRoleLabel","sortOrder","isPrimary","note","createdAt","updatedAt"],
         "additionalProperties": false
       },
       "ReorderBooksSchema": {
@@ -4493,6 +4496,7 @@
           "fromRoleLabel": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "toRoleLabel": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "sortOrder": {"anyOf":[{"type":"integer","minimum":0,"maximum":9007199254740991},{"type":"null"}]},
+          "isPrimary": {"type":"boolean"},
           "note": {"anyOf":[{"type":"string","maxLength":1000},{"type":"null"}]}
         },
         "additionalProperties": false

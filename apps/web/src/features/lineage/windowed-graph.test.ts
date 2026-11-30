@@ -144,6 +144,7 @@ test('loadWindowedLineageCanvas switches to /subgraph centered on anchor when ex
             fromRoleLabel: null,
             toRoleLabel: '生子',
             sortOrder: 0,
+            isPrimary: false,
             note: null,
             createdAt: '2026-01-01T00:00:00Z',
             updatedAt: '2026-01-01T00:00:00Z',

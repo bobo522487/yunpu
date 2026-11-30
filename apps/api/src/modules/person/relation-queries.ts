@@ -50,6 +50,23 @@ export async function getProjectionForPerson(
   return rows[0] ?? null;
 }
 
+export async function clearPrimaryParentRelation(
+  db: TxDatabase,
+  projectId: string,
+  toPersonId: string,
+): Promise<void> {
+  await db
+    .update(personRelation)
+    .set({ isPrimary: false, updatedAt: sql`clock_timestamp()` })
+    .where(
+      and(
+        eq(personRelation.projectId, projectId),
+        eq(personRelation.toPersonId, toPersonId),
+        eq(personRelation.isPrimary, true),
+      ),
+    );
+}
+
 export async function insertRelation(
   db: TxDatabase,
   organizationId: string,
@@ -61,6 +78,7 @@ export async function insertRelation(
     fromRoleLabel?: string | null;
     toRoleLabel?: string | null;
     sortOrder?: number | null;
+    isPrimary?: boolean;
     note?: string | null;
   },
 ): Promise<RelationView> {
@@ -75,6 +93,7 @@ export async function insertRelation(
       fromRoleLabel: values.fromRoleLabel ?? null,
       toRoleLabel: values.toRoleLabel ?? null,
       sortOrder: values.sortOrder ?? null,
+      isPrimary: values.isPrimary ?? false,
       note: values.note ?? null,
     })
     .returning(relationColumns);
@@ -110,6 +129,7 @@ export async function updateRelation(
     fromRoleLabel?: string | null;
     toRoleLabel?: string | null;
     sortOrder?: number | null;
+    isPrimary?: boolean;
     note?: string | null;
   },
 ): Promise<RelationView | null> {
@@ -123,6 +143,7 @@ export async function updateRelation(
     set.fromRoleLabel = values.fromRoleLabel;
   if (values.toRoleLabel !== undefined) set.toRoleLabel = values.toRoleLabel;
   if (values.sortOrder !== undefined) set.sortOrder = values.sortOrder;
+  if (values.isPrimary !== undefined) set.isPrimary = values.isPrimary;
   if (values.note !== undefined) set.note = values.note;
 
   const rows = await db

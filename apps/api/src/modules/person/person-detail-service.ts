@@ -1,9 +1,7 @@
-import type {
-  UpdatePersonNameInput,
-  UpdateRelationInput,
-} from "@yunpu/shared";
+import type { UpdatePersonNameInput, UpdateRelationInput } from "@yunpu/shared";
+import { LINEAGE_PARENT_RELATION_KINDS } from "@yunpu/shared";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
-import { conflict, notFound } from "../../lib/errors";
+import { conflict, notFound, validationError } from "../../lib/errors";
 import {
   clearPrimaryPersonName,
   deletePersonName,
@@ -11,7 +9,11 @@ import {
   updatePersonName,
 } from "./name-event-queries";
 import type { PersonNameView, RelationView } from "./person-views";
-import { getRelation, updateRelation } from "./relation-queries";
+import {
+  clearPrimaryParentRelation,
+  getRelation,
+  updateRelation,
+} from "./relation-queries";
 
 // Private helper shard for the Person public service interface. The helpers
 // here run inside a transaction owned by the caller (the public `service`
@@ -126,6 +128,24 @@ export async function updateRelationInTx(
     toRoleLabel = normalized.toRoleLabel ?? null;
   }
 
+  const canBePrimary = (
+    LINEAGE_PARENT_RELATION_KINDS as readonly string[]
+  ).includes(nextKind);
+  if (input.isPrimary === true && !canBePrimary) {
+    throw validationError({
+      fieldErrors: { isPrimary: ["仅血缘/收养/过继亲子关系可设为主脉边"] },
+    });
+  }
+  const nextIsPrimary =
+    input.isPrimary !== undefined
+      ? input.isPrimary
+      : !canBePrimary && existing.isPrimary
+        ? false
+        : undefined;
+  if (nextIsPrimary === true && !existing.isPrimary) {
+    await clearPrimaryParentRelation(db, projectId, toPersonId);
+  }
+
   const updated = await updateRelation(db, projectId, relationId, {
     fromPersonId,
     toPersonId,
@@ -133,6 +153,7 @@ export async function updateRelationInTx(
     fromRoleLabel,
     toRoleLabel,
     sortOrder: input.sortOrder,
+    isPrimary: nextIsPrimary,
     note: input.note,
   });
   if (!updated) throw notFound();

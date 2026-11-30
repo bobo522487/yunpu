@@ -81,6 +81,7 @@ export const relationColumns = {
   fromRoleLabel: personRelation.fromRoleLabel,
   toRoleLabel: personRelation.toRoleLabel,
   sortOrder: personRelation.sortOrder,
+  isPrimary: personRelation.isPrimary,
   note: personRelation.note,
   createdAt: timestamp(personRelation.createdAt),
   updatedAt: timestamp(personRelation.updatedAt),

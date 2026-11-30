@@ -14,6 +14,7 @@ import type {
   UpdatePersonNameInput,
   UpdateRelationInput,
 } from "@yunpu/shared";
+import { LINEAGE_PARENT_RELATION_KINDS } from "@yunpu/shared";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import {
   conflict,
@@ -54,6 +55,7 @@ import type {
   RelationView,
 } from "./person-views";
 import {
+  clearPrimaryParentRelation,
   deleteRelation,
   getProjectionForPerson,
   getRelation,
@@ -251,6 +253,16 @@ export async function createRelationInTx(
       ));
   }
 
+  const isPrimary = input.isPrimary ?? false;
+  if (isPrimary) {
+    if (!(LINEAGE_PARENT_RELATION_KINDS as readonly string[]).includes(kind)) {
+      throw validationError({
+        fieldErrors: { isPrimary: ["仅血缘/收养/过继亲子关系可设为主脉边"] },
+      });
+    }
+    await clearPrimaryParentRelation(db, projectId, toPersonId);
+  }
+
   return insertRelation(db, organizationId, projectId, {
     fromPersonId,
     toPersonId,
@@ -258,6 +270,7 @@ export async function createRelationInTx(
     fromRoleLabel,
     toRoleLabel,
     sortOrder: input.sortOrder,
+    isPrimary,
     note: input.note,
   });
 }
@@ -361,6 +374,24 @@ async function updateRelationInTx(
     toRoleLabel = normalized.toRoleLabel ?? null;
   }
 
+  const canBePrimary = (
+    LINEAGE_PARENT_RELATION_KINDS as readonly string[]
+  ).includes(nextKind);
+  if (input.isPrimary === true && !canBePrimary) {
+    throw validationError({
+      fieldErrors: { isPrimary: ["仅血缘/收养/过继亲子关系可设为主脉边"] },
+    });
+  }
+  const nextIsPrimary =
+    input.isPrimary !== undefined
+      ? input.isPrimary
+      : !canBePrimary && existing.isPrimary
+        ? false
+        : undefined;
+  if (nextIsPrimary === true && !existing.isPrimary) {
+    await clearPrimaryParentRelation(db, projectId, toPersonId);
+  }
+
   const updated = await updateRelation(db, projectId, relationId, {
     fromPersonId,
     toPersonId,
@@ -368,6 +399,7 @@ async function updateRelationInTx(
     fromRoleLabel,
     toRoleLabel,
     sortOrder: input.sortOrder,
+    isPrimary: nextIsPrimary,
     note: input.note,
   });
   if (!updated) throw notFound();

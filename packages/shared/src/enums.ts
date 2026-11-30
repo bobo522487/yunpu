@@ -39,6 +39,14 @@ export const RELATION_KINDS = [
 export type RelationKind = (typeof RELATION_KINDS)[number];
 
 /** API write subset now exposes all 7 database RELATION_KINDS. */
+export const LINEAGE_PARENT_RELATION_KINDS = [
+  "biological_parent",
+  "adoptive_parent",
+  "ritual_heir",
+] as const;
+export type LineageParentRelationKind =
+  (typeof LINEAGE_PARENT_RELATION_KINDS)[number];
+
 export const API_RELATION_KINDS = RELATION_KINDS;
 export type ApiRelationKind = RelationKind;
 

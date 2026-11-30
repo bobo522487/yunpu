@@ -7,7 +7,7 @@ import {
 import {
   mergePersonDetailIntoGraph,
   subgraphToLineageGraphPayload,
-} from '../adapter';
+} from '../domain/lineageDtoAdapters';
 import {
   fetchLineageGraph,
   fetchLineagePersonsPage,
@@ -41,7 +41,7 @@ interface UseLineageCanvasDataParams {
 export interface UseLineageCanvasDataResult {
   mode: 'graph' | 'subgraph';
   graphData: LineageGraphPayload | undefined;
-  graphIndex: LineageGraphIndex | undefined;
+  graphIndex: LineageGraphIndex;
   subgraphMeta: Omit<SubgraphPayload, 'persons' | 'relations'> | null;
   isPending: boolean;
   isDetailFetching: boolean;
@@ -140,7 +140,10 @@ export function useLineageCanvasData({
   );
 
   const graphIndex = useMemo(
-    () => (graphData ? buildLineageGraphIndex(graphData) : undefined),
+    () =>
+      graphData
+        ? buildLineageGraphIndex(graphData)
+        : buildLineageGraphIndex({ persons: [], relations: [] }),
     [graphData],
   );
 

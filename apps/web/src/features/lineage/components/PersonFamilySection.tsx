@@ -2,13 +2,11 @@ import React, { useId, useState } from 'react';
 import { ChevronDown, User } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import type {
+  CoupleLifecycleEventSummary,
+  CoupleLifecycleEvents,
   FamilyMemberDisplayItem,
   PersonFamilyModel,
 } from '../domain/personFamilyModel';
-import type {
-  CoupleLifecycleEventSummary,
-  CoupleLifecycleEvents,
-} from '../utils/personMarriageEvents';
 import {
   getGenderAvatarToneClass,
   getGenderBarClass,

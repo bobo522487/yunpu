@@ -8,8 +8,8 @@ import {
   makeArticleStorageKey,
 } from '../articles/articleData';
 import { contentJsonToOutputHtml } from '../articles/domain/htmlProjection';
-import { getLineageGraph } from '../lineage/domain/lineageGraph';
 import {
+  getChildren,
   getPrimaryParentId,
   getSpouses,
   resolveAttachedSpouseAnchorId,
@@ -64,7 +64,8 @@ export function resolveChartPersons(
 
 export function sliceLineagePersons(
   allPersons: PersonRecord[],
-  node: CatalogLineageNode
+  node: CatalogLineageNode,
+  graphIndex?: LineageGraphIndex
 ): PersonRecord[] {
   if (!allPersons.length) return [];
 
@@ -73,7 +74,19 @@ export function sliceLineagePersons(
   if (!startPerson) return [];
 
   const startGen = startPerson.generation || 1;
-  const { childrenByFatherId: childrenByParent } = getLineageGraph(allPersons);
+  const personById = new Map(allPersons.map((p) => [p.id, p]));
+  const childrenByParent = new Map<string, PersonRecord[]>();
+  if (graphIndex) {
+    for (const person of allPersons) {
+      for (const edge of getChildren(graphIndex, person.id)) {
+        const child = personById.get(edge.childId);
+        if (!child) continue;
+        const list = childrenByParent.get(person.id) || [];
+        list.push(child);
+        childrenByParent.set(person.id, list);
+      }
+    }
+  }
 
   const result: PersonRecord[] = [];
   const visited = new Set<string>();
@@ -178,7 +191,7 @@ export interface CompileBookParams {
   articlesByKey: Record<string, ArticleDocument>;
   lineageTree: TreeItem[];
   personsByChart: Record<string, PersonRecord[]>;
-  graphIndexByChart?: Record<string, LineageGraphIndex>;
+  graphIndexByChart: Record<string, LineageGraphIndex>;
   projectSurname?: string;
 }
 
@@ -341,21 +354,20 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       personsByChart,
       projectSurname
     );
-    const sliced = sliceLineagePersons(chartPersons, leaf);
+    const chartGraphIndex =
+      graphIndexByChart[`${projectId}::${leaf.chartId}`] ??
+      graphIndexByChart[leaf.chartId];
+    if (!chartGraphIndex) return;
+    const sliced = sliceLineagePersons(chartPersons, leaf, chartGraphIndex);
     sliced.forEach((p) => uniqueMemberIds.add(p.id));
 
-    const chartIndex = getLineageGraph(chartPersons);
-    const chartGraphIndex =
-      graphIndexByChart?.[`${projectId}::${leaf.chartId}`] ??
-      graphIndexByChart?.[leaf.chartId];
+    const personById = new Map(chartPersons.map((p) => [p.id, p]));
     const resolveParentId = (p: PersonRecord): string | null =>
-      chartGraphIndex && chartGraphIndex.personById.has(p.id)
+      chartGraphIndex.personById.has(p.id)
         ? getPrimaryParentId(chartGraphIndex, p.id)
-        : p.fatherId || p.motherId || null;
+        : null;
     const isAttachedSpouse = (p: PersonRecord): boolean =>
-      chartGraphIndex && chartGraphIndex.personById.has(p.id)
-        ? Boolean(resolveAttachedSpouseAnchorId(chartGraphIndex, p.id))
-        : Boolean(p.spouseOfId);
+      Boolean(resolveAttachedSpouseAnchorId(chartGraphIndex, p.id));
 
     const childrenMap = new Map<string, string[]>();
     for (const p of sliced) {
@@ -373,17 +385,21 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     // 1. 世系表 (allocate page numbers first or collect entries)
     const entries: CompiledLineageEntry[] = sliced.map((p) => {
       const parentId = resolveParentId(p);
-      const father = parentId ? chartIndex.personById.get(parentId) : undefined;
+      const father = parentId ? personById.get(parentId) : undefined;
       const kids = childrenMap.get(p.id) || [];
-      const spouses =
-        chartGraphIndex && chartGraphIndex.personById.has(p.id)
-          ? getSpouses(chartGraphIndex, p.id)
-              .map((sp) => chartIndex.personById.get(sp.spouseId))
-              .filter((s): s is PersonRecord => Boolean(s))
-          : chartIndex.spousesByPartnerId.get(p.id) || [];
-      const rank = computeAutoRankLabel(p, chartPersons);
+      const spouses = getSpouses(chartGraphIndex, p.id)
+        .map((sp) => personById.get(sp.spouseId))
+        .filter((s): s is PersonRecord => Boolean(s));
+      const rank = computeAutoRankLabel(p, chartPersons, chartGraphIndex);
       const aliasesText = formatPersonAliases(p) || undefined;
-      const summary = buildPersonSummary(p, chartPersons, kids, spouses, rank);
+      const summary = buildPersonSummary(
+        p,
+        chartPersons,
+        kids,
+        spouses,
+        rank,
+        chartGraphIndex
+      );
       totalWords += p.name.length + summary.length;
       return {
         id: p.id,
@@ -432,7 +448,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
             fatherName:
               (() => {
                 const pid = resolveParentId(p);
-                return pid ? chartIndex.personById.get(pid)?.name : undefined;
+                return pid ? personById.get(pid)?.name : undefined;
               })() || '—',
             pageRef:
               firstShixiPageNo + Math.floor((i * rowsPerPage + idx) / 6),
@@ -477,7 +493,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           name: p.name,
           generation: p.generation,
           fatherId: resolveParentId(p),
-          rank: computeAutoRankLabel(p, chartPersons) || undefined,
+          rank: computeAutoRankLabel(p, chartPersons, chartGraphIndex) || undefined,
         })),
       });
     }

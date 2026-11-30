@@ -28,7 +28,6 @@ export function createStarterProgenitorForChart(
       gender: 'male',
       relationTitle: '始祖',
       status: 'deceased',
-      fatherId: null,
       biography: `「${chartName || '新建谱系图'}」开基始祖，可点击节点上方或右侧档案面板继续添录配偶、子嗣与生平传记。`,
       branchId: chartId,
       sequenceMeta: { originalPage: 1 },

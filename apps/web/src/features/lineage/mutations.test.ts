@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'vitest';
 import { resetApiTransportForTests } from '../../lib/api.ts';
-import { graphToPersonRecords } from './adapter.ts';
+import { personDtosToRecords } from './domain/lineageDtoAdapters.ts';
 import type { LineageGraphPayload } from './api.ts';
-import { createRelativeViaApi, syncPersonUpdatesToApi } from './mutations.ts';
+import {
+  createRelativeViaApi,
+  syncParentEdgeUpdateToApi,
+  syncPersonUpdatesToApi,
+} from './mutations.ts';
 
 const originalFetch = globalThis.fetch;
 
@@ -35,6 +39,7 @@ const UUID_MOTHER = '00000000-0000-4000-8000-000000000003';
 const UUID_CHILD = '00000000-0000-4000-8000-000000000004';
 const UUID_EDGE_FATHER = '00000000-0000-4000-8000-000000000011';
 const UUID_EDGE_MOTHER = '00000000-0000-4000-8000-000000000012';
+const UUID_RELATION_EVENT = '00000000-0000-4000-8000-000000000013';
 const UUID_NAME_ALIAS = '00000000-0000-4000-8000-000000000021';
 const UUID_EVENT_1 = '00000000-0000-4000-8000-000000000031';
 const UUID_LINEAGE = '00000000-0000-4000-8000-000000000099';
@@ -171,15 +176,13 @@ afterEach(() => {
   resetApiTransportForTests();
 });
 
-test('syncPersonUpdatesToApi issues a single PUT /aggregate call and diffs parent edges by ID without sex guessing', async () => {
+test('syncPersonUpdatesToApi issues a single PUT /aggregate call without flat fields', async () => {
   const graph = makeGraph();
-  const records = graphToPersonRecords(UUID_PROJECT, graph);
+  const records = personDtosToRecords(UUID_PROJECT, graph.persons, graph.projections);
   const calls = mockJsonFetch({ person: graph.persons[3], relations: [], projection: null });
 
   await syncPersonUpdatesToApi(UUID_PROJECT, graph, records, UUID_CHILD, {
     name: '新子',
-    fatherId: UUID_FATHER_NEW,
-    fatherRelationType: '养子',
     aliasItems: [{ id: 'alias-new', type: '号', name: '青峰' }],
     events: [{ id: UUID_EVENT_1, type: 'career', description: '新事' }],
   });
@@ -212,6 +215,25 @@ test('syncPersonUpdatesToApi issues a single PUT /aggregate call and diffs paren
         },
       ],
     },
+  });
+});
+
+test('syncParentEdgeUpdateToApi diffs parent edges by ID without sex guessing', async () => {
+  const graph = makeGraph();
+  const calls = mockJsonFetch({ person: graph.persons[3], relations: [], projection: null });
+
+  await syncParentEdgeUpdateToApi(
+    UUID_PROJECT,
+    graph,
+    UUID_CHILD,
+    UUID_FATHER_NEW,
+    '养子',
+    UUID_FATHER_UNKNOWN_SEX,
+  );
+
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0]?.body, {
+    version: 3,
     relations: {
       create: [
         {
@@ -226,9 +248,83 @@ test('syncPersonUpdatesToApi issues a single PUT /aggregate call and diffs paren
   });
 });
 
+test('syncParentEdgeUpdateToApi removes a parent edge when none is supplied', async () => {
+  const graph = makeGraph();
+  const calls = mockJsonFetch({ person: graph.persons[3], relations: [], projection: null });
+
+  await syncParentEdgeUpdateToApi(
+    UUID_PROJECT,
+    graph,
+    UUID_CHILD,
+    null,
+    undefined,
+    UUID_FATHER_UNKNOWN_SEX,
+  );
+
+  assert.deepEqual(calls[0]?.body, {
+    version: 3,
+    relations: { deleteIds: [UUID_EDGE_FATHER] },
+  });
+});
+
+test('syncPersonUpdatesToApi preserves relationId on event create and update patches', async () => {
+  const graph = makeGraph();
+  const records = personDtosToRecords(UUID_PROJECT, graph.persons, graph.projections);
+  const calls = mockJsonFetch({ person: graph.persons[3], relations: [], projection: null });
+
+  await syncPersonUpdatesToApi(UUID_PROJECT, graph, records, UUID_CHILD, {
+    events: [
+      {
+        id: UUID_EVENT_1,
+        type: 'marriage',
+        description: '婚事',
+        relationId: UUID_EDGE_MOTHER,
+      },
+      {
+        id: 'new-event-id',
+        type: 'marriage',
+        description: '再婚',
+        relationId: UUID_RELATION_EVENT,
+      },
+      { id: 'career-event-id', type: 'career', description: '履历' },
+    ],
+  });
+
+  assert.deepEqual(calls[0]?.body.events, {
+    update: [
+      {
+        id: UUID_EVENT_1,
+        type: 'marriage',
+        structuredDate: null,
+        structuredPlace: null,
+        description: '婚事',
+        sortOrder: 0,
+        relationId: UUID_EDGE_MOTHER,
+      },
+    ],
+    create: [
+      {
+        type: 'marriage',
+        structuredDate: null,
+        structuredPlace: null,
+        description: '再婚',
+        relationId: UUID_RELATION_EVENT,
+        sortOrder: 1,
+      },
+      {
+        type: 'career',
+        structuredDate: null,
+        structuredPlace: null,
+        description: '履历',
+        sortOrder: 2,
+      },
+    ],
+  });
+});
+
 test('createRelativeViaApi issues a single POST /relatives call for child with auto-created mother', async () => {
   const graph = makeGraph();
-  const records = graphToPersonRecords(UUID_PROJECT, graph);
+  const records = personDtosToRecords(UUID_PROJECT, graph.persons, graph.projections);
   const fatherRecord = records.find((p) => p.id === UUID_FATHER_NEW)!;
   const calls = mockJsonFetch({
     person: { id: 'new-child-id' },

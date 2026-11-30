@@ -11,23 +11,17 @@ import {
 } from '../../lib/treeOps';
 import { formatGenealogyDate, parseQuickDateInput } from '../date-input';
 import { formatGenealogyPlace, parsePlaceText } from '../place-input';
-import { buildGenealogyGraph } from './canvas/utils/layoutBuilder';
+import { createSeedLineageDataForChart } from './__fixtures__/lineageData';
 import {
-  addParentToPersons,
-  buildLineageGraph,
-  collectSubtreeIds,
-  deleteSubtreeFromPersons,
-  detachPersonFromPersons,
-} from './domain/lineageGraph';
-import {
-  applyAddRelative,
-  createDirectPersonRecord,
-} from './domain/relativeMutations';
-import { createSeedPersonsForChart } from './__fixtures__/lineageData';
+  buildLineageGraphIndex,
+  getChildren,
+  getParents,
+  getSpouses,
+  type IndexRelation,
+} from './domain/lineageGraphIndex';
 import type { PersonEventType, PersonRecord } from './types';
 import { computeLineageStats } from './utils/lineageStats';
 import {
-  buildLineageGraphIndex,
   computeAutoRankLabel,
   computeSpouseOrderIndex,
   formatSpouseSequenceLabel,
@@ -55,9 +49,37 @@ const VALID_UNIFIED_EVENT_TYPES = new Set<PersonEventType>([
   'other',
 ]);
 
+function relation(
+  id: string,
+  from: string,
+  to: string,
+  kind: IndexRelation['kind'],
+  isPrimary: boolean,
+  fromRoleLabel: string,
+  toRoleLabel: string,
+  sortOrder = 0
+): IndexRelation {
+  return {
+    id,
+    fromPersonId: from,
+    toPersonId: to,
+    kind,
+    isPrimary,
+    fromRoleLabel,
+    toRoleLabel,
+    sortOrder,
+  };
+}
+
 function assertNoShadowKeys(record: PersonRecord) {
   const obj = record as unknown as Record<string, unknown>;
   const forbiddenTopKeys = [
+    'fatherId',
+    'motherId',
+    'spouseOfId',
+    'relationType',
+    'fatherRelationType',
+    'motherRelationType',
     'spouses',
     'courtesyName',
     'rank',
@@ -137,7 +159,6 @@ function runLineageSsotTests() {
       gender: 'male',
       status: 'deceased',
       generation: 1,
-      fatherId: null,
       birth: { structuredDate: date1900.ok ? date1900.value : null },
       death: {
         structuredDate: date1978.ok ? date1978.value : null,
@@ -158,9 +179,6 @@ function runLineageSsotTests() {
       status: 'deceased',
       generation: 1,
       siblingOrder: 1,
-      fatherId: null,
-      spouseOfId: 'anc-1',
-      relationType: '妻子',
       notes: '太原王氏',
       birth: { structuredDate: date1902.ok ? date1902.value : null },
       death: { structuredBurialPlace: deanPlace },
@@ -177,8 +195,6 @@ function runLineageSsotTests() {
       status: 'living',
       generation: 2,
       siblingOrder: 1,
-      fatherId: 'anc-1',
-      motherId: promotedSpouse.id,
     },
     [anc, promotedSpouse]
   );
@@ -187,10 +203,23 @@ function runLineageSsotTests() {
   for (const p of basePersons) {
     assertNoShadowKeys(p);
   }
+  const baseIndex = buildLineageGraphIndex({
+    persons: basePersons.map(({ id }) => ({ id })),
+    relations: [
+      relation('rel-anc-spouse', anc.id, promotedSpouse.id, 'spouse', false, '夫', '妻'),
+      relation('rel-anc-child', anc.id, child.id, 'biological_parent', true, '父', '子'),
+      relation('rel-spouse-child', promotedSpouse.id, child.id, 'biological_parent', false, '母', '子'),
+    ],
+  });
   assert.equal(getPersonPrimaryTitle(anc), '乡贤');
   assert.equal(formatGenealogyDate(anc.birth?.structuredDate), '1900年5月12日');
   assert.equal(formatGenealogyPlace(anc.death?.structuredBurialPlace), '江西省九江市德安县');
-  assert.equal(child.motherId, promotedSpouse.id);
+  assert.equal(
+    getParentsForAssert(baseIndex, child.id).some(
+      (edge) => edge.parentId === promotedSpouse.id
+    ),
+    true
+  );
 
   // 2. Unified event apply/remove & timeline building
   const testPerson: PersonRecord = {
@@ -200,13 +229,16 @@ function runLineageSsotTests() {
     gender: 'male',
     status: 'living',
     generation: 1,
-    fatherId: null,
   };
   const parsed2000 = parseQuickDateInput('2000-06-01');
   const parsed2022 = parseQuickDateInput('2022');
   const date2000 = parsed2000.ok ? parsed2000.value : null;
   const date2022 = parsed2022.ok ? parsed2022.value : null;
   const placeBj = parsePlaceText('北京市');
+  const soloIndex = buildLineageGraphIndex({
+    persons: [{ id: testPerson.id }],
+    relations: [],
+  });
 
   const birthPayload = {
     type: 'birth' as const,
@@ -244,7 +276,7 @@ function runLineageSsotTests() {
   assert.equal(withCareer.events?.[0].type, 'career');
   assert.equal(withCareer.events?.[0].description, '翰林院编修');
 
-  const timeline = buildPersonTimelineEvents(withCareer, [withCareer]);
+  const timeline = buildPersonTimelineEvents(withCareer, [withCareer], '', soloIndex);
   assert.ok(timeline.some((ev) => ev.eventType === 'birth' && ev.title === '出生'));
   assert.ok(timeline.some((ev) => ev.eventType === 'career' && ev.title === '任职'));
 
@@ -265,67 +297,69 @@ function runLineageSsotTests() {
   assert.equal(afterRemovePatch.events?.length ?? 0, 0);
 
   // 3. O(N) Graph index, rank derivation & independent spouse statistics
+  const childWife: PersonRecord = {
+    id: 'child-1-wife',
+    branchId: 'chart-1',
+    name: '李氏',
+    gender: 'female',
+    status: 'living',
+    generation: 2,
+    siblingOrder: 1,
+  };
+  const child2: PersonRecord = {
+    id: 'child-2',
+    branchId: 'chart-1',
+    name: '陈季芳',
+    gender: 'female',
+    status: 'living',
+    generation: 2,
+    siblingOrder: 2,
+  };
+  const child2Husband: PersonRecord = {
+    id: 'child-2-husband',
+    branchId: 'chart-1',
+    name: '张明',
+    gender: 'male',
+    status: 'living',
+    generation: 2,
+    siblingOrder: 1,
+  };
+
   const graphPersons: PersonRecord[] = [
     ...basePersons,
-    {
-      id: 'child-1-wife',
-      branchId: 'chart-1',
-      name: '李氏',
-      gender: 'female',
-      status: 'living',
-      generation: 2,
-      siblingOrder: 1,
-      fatherId: null,
-      spouseOfId: 'child-1',
-      relationType: '妻子',
-    },
-    {
-      id: 'child-2',
-      branchId: 'chart-1',
-      name: '陈季芳',
-      gender: 'female',
-      status: 'living',
-      generation: 2,
-      siblingOrder: 2,
-      fatherId: 'anc-1',
-    },
-    {
-      id: 'child-2-husband',
-      branchId: 'chart-1',
-      name: '张明',
-      gender: 'male',
-      status: 'living',
-      generation: 2,
-      siblingOrder: 1,
-      fatherId: null,
-      spouseOfId: 'child-2',
-      relationType: '丈夫',
-    },
+    childWife,
+    child2,
+    child2Husband,
   ];
+  const index = buildLineageGraphIndex({
+    persons: graphPersons.map(({ id }) => ({ id })),
+    relations: [
+      relation('rel-anc-spouse', anc.id, promotedSpouse.id, 'spouse', false, '夫', '妻'),
+      relation('rel-anc-child-1', anc.id, child.id, 'biological_parent', true, '父', '子'),
+      relation('rel-spouse-child-1', promotedSpouse.id, child.id, 'biological_parent', false, '母', '子'),
+      relation('rel-child-wife', child.id, childWife.id, 'spouse', false, '夫', '妻'),
+      relation('rel-anc-child-2', anc.id, child2.id, 'biological_parent', true, '父', '女'),
+      relation('rel-child2-husband', child2.id, child2Husband.id, 'spouse', false, '妻', '夫'),
+    ],
+  });
+  assert.equal(index.personById.has('anc-1'), true);
+  assert.equal(getChildren(index, 'anc-1').length, 2);
+  assert.equal(getSpouses(index, 'anc-1').length, 1);
 
-  const index = buildLineageGraphIndex(graphPersons);
-  assert.equal(index.personById.get('anc-1')?.name, '陈伯康');
-  assert.equal(index.childrenByFatherId.get('anc-1')?.length, 2);
-  assert.equal(index.spousesByPartnerId.get('anc-1')?.length, 1);
-
-  assert.equal(getDerivedSpouses(graphPersons, anc.id).length, 1);
+  assert.equal(getDerivedSpouses(graphPersons, anc.id, index).length, 1);
   assert.equal(
-    formatSpouseSequenceLabel(computeSpouseOrderIndex(promotedSpouse, graphPersons)),
+    formatSpouseSequenceLabel(
+      computeSpouseOrderIndex(promotedSpouse, graphPersons, index)
+    ),
     '原配'
   );
-  assert.equal(computeAutoRankLabel(promotedSpouse, graphPersons), '');
+  assert.equal(computeAutoRankLabel(promotedSpouse, graphPersons, index), '');
   assert.equal(
-    resolvePersonRelationshipHeader(promotedSpouse, graphPersons),
+    resolvePersonRelationshipHeader(promotedSpouse, graphPersons, index),
     '第 1 世 · 妻子'
   );
-  assert.equal(computeAutoRankLabel(child, graphPersons), '之男');
-  assert.equal(
-    computeAutoRankLabel(
-      graphPersons.find((p) => p.id === 'child-2')!,
-      graphPersons
-    ),
-    '之女'
-  );
+  assert.equal(computeAutoRankLabel(child, graphPersons, index), '之男');
+  assert.equal(computeAutoRankLabel(child2, graphPersons, index), '之女');
 
   // 3b. Chronological child rank computation (长子 / 次子 derived from birth dates)
   const birth1988 = parseQuickDateInput('1988-03-10');
@@ -338,7 +372,6 @@ function runLineageSsotTests() {
     status: 'living',
     generation: 2,
     siblingOrder: 1,
-    fatherId: 'anc-1',
     birth: { structuredDate: birth1992.ok ? birth1992.value : null },
   };
   const sonOlder: PersonRecord = {
@@ -349,17 +382,23 @@ function runLineageSsotTests() {
     status: 'living',
     generation: 2,
     siblingOrder: 2,
-    fatherId: 'anc-1',
     birth: { structuredDate: birth1988.ok ? birth1988.value : null },
   };
   const rankTestPersons: PersonRecord[] = [anc, sonLater, sonOlder];
-  const orderedKids = getDerivedChildren(rankTestPersons, anc.id);
+  const rankIndex = buildLineageGraphIndex({
+    persons: rankTestPersons.map(({ id }) => ({ id })),
+    relations: [
+      relation('rel-rank-later', anc.id, sonLater.id, 'biological_parent', false, '父', '子'),
+      relation('rel-rank-older', anc.id, sonOlder.id, 'biological_parent', true, '父', '子'),
+    ],
+  });
+  const orderedKids = getDerivedChildren(rankTestPersons, anc.id, rankIndex);
   assert.equal(orderedKids[0].id, 'son-1988');
   assert.equal(orderedKids[1].id, 'son-1992');
-  assert.equal(computeAutoRankLabel(sonOlder, rankTestPersons), '长子');
-  assert.equal(computeAutoRankLabel(sonLater, rankTestPersons), '次子');
+  assert.equal(computeAutoRankLabel(sonOlder, rankTestPersons, rankIndex), '长子');
+  assert.equal(computeAutoRankLabel(sonLater, rankTestPersons, rankIndex), '次子');
 
-  const stats = computeLineageStats(graphPersons, 1);
+  const stats = computeLineageStats(graphPersons, 1, index);
   assert.equal(stats.totalPersons, 6);
   assert.equal(stats.maleCount, 2);
   assert.equal(stats.femaleCount, 1);
@@ -373,11 +412,12 @@ function runLineageSsotTests() {
 
   // 4. Built-in seed data must strictly conform to SSOT with no legacy keys
   for (const chartId of ['lineage-royal-1', 'lineage-other-1', 'custom-chart']) {
-    const seed = createSeedPersonsForChart(chartId, '测试世系', '刘');
-    assert.ok(seed.length > 0);
-    for (const p of seed) {
+    const seed = createSeedLineageDataForChart(chartId, '测试世系', '刘');
+    assert.ok(seed.persons.length > 0);
+    for (const p of seed.persons) {
       assertNoShadowKeys(p);
     }
+    assert.equal(seed.graphIndex.personById.size, seed.persons.length);
   }
 
   // 5. Structured alias items & legacy string alias compatibility
@@ -449,109 +489,16 @@ function runLineageSsotTests() {
   const removed = removeTreeNode(duplicated, clonedIds[0][1]);
   assert.equal(collectTreeNodesByType(removed, 'chart').length, 2);
 
-  // 7. Orthogonal LineageGraph & Single-Mother Relative Mutations (no fake "不详" father node)
-  const singleChild: PersonRecord = {
-    id: 'single-gen1',
-    branchId: 'c-mat',
-    surname: '林',
-    name: '修远',
-    gender: 'male',
-    status: 'living',
-    generation: 1,
-    fatherId: null,
-  };
-  const grandChild: PersonRecord = {
-    id: 'single-gen2',
-    branchId: 'c-mat',
-    surname: '林',
-    name: '小远',
-    gender: 'female',
-    status: 'living',
-    generation: 2,
-    fatherId: 'single-gen1',
-  };
-
-  const singleMotherResult = applyAddRelative(
-    [singleChild, grandChild],
-    'c-mat',
-    '林',
-    { relation: 'parent', targetPerson: singleChild },
-    { surname: '周', name: '淑华', gender: 'female', status: 'living' },
-    true
-  );
-
-  // Must create ONLY 1 new parent (mother) with zero placeholder "不详" father node
-  assert.equal(singleMotherResult.persons.length, 3);
-  assert.equal(
-    singleMotherResult.persons.some((p) => p.name === '不详'),
-    false,
-    'Single mother line must never fabricate an unknown father record'
-  );
-  const motherNode = singleMotherResult.persons.find((p) => p.name === '淑华')!;
-  assert.ok(motherNode);
-  assert.equal(motherNode.generation, 1);
-  assert.equal(singleMotherResult.selectId, motherNode.id);
-
-  const shiftedChild = singleMotherResult.persons.find((p) => p.id === 'single-gen1')!;
-  const shiftedGrand = singleMotherResult.persons.find((p) => p.id === 'single-gen2')!;
-  assert.equal(shiftedChild.motherId, motherNode.id);
-  assert.equal(shiftedChild.fatherId, null);
-  assert.equal(shiftedChild.generation, 2);
-  assert.equal(shiftedGrand.generation, 3);
-
-  // Orthogonal buildLineageGraph & canvas layoutBuilder must connect single-mother -> child cleanly
-  const matGraph = buildLineageGraph(singleMotherResult.persons);
-  assert.equal(matGraph.childrenByFatherId.get(motherNode.id)?.length, 1);
-  assert.equal(matGraph.parentUnionByChildId.get('single-gen1')?.partnerIds[0], motherNode.id);
-
-  const canvas = buildGenealogyGraph(singleMotherResult.persons, { clanSurname: '林' });
-  const personNodes = canvas.nodes.filter((n) => n.type === 'person');
-  assert.equal(personNodes.length, 3);
-  assert.equal(
-    canvas.edges.some(
-      (e) =>
-        e.data?.relationship === 'bloodline' &&
-        e.source === `union-${motherNode.id}` &&
-        e.target === 'single-gen1'
-    ),
-    true
-  );
-
-  // Subtree deletion, detach generation shift-back, addParentToPersons, direct person factory
-  assert.equal(collectSubtreeIds(matGraph, 'single-gen1').size, 2);
-  const afterSubtreeDelete = deleteSubtreeFromPersons(singleMotherResult.persons, 'single-gen1');
-  assert.equal(afterSubtreeDelete.persons.length, 1);
-  assert.equal(afterSubtreeDelete.persons[0].id, motherNode.id);
-
-  const afterDetach = detachPersonFromPersons(singleMotherResult.persons, motherNode.id);
-  assert.equal(afterDetach.length, 2);
-  const restoredChild = afterDetach.find((p) => p.id === 'single-gen1')!;
-  assert.equal(restoredChild.generation, 1);
-  assert.equal(restoredChild.motherId, undefined);
-
-  const addedFather = addParentToPersons([singleChild, grandChild], 'single-gen1', {
-    id: 'father-root',
-    branchId: 'c-mat',
-    name: '振华',
-    gender: 'male',
-    status: 'deceased',
-    generation: 1,
-    fatherId: null,
-  });
-  assert.equal(addedFather.addedParentId, 'father-root');
-  assert.equal(addedFather.persons.find((p) => p.id === 'single-gen1')?.generation, 2);
-  assert.equal(addedFather.persons.find((p) => p.id === 'single-gen2')?.generation, 3);
-
-  const direct = createDirectPersonRecord('c-mat', '林', 0, {
-    name: '直录成员',
-    gender: 'female',
-  });
-  assert.equal(direct.surname, '林');
-  assert.equal(direct.relationType, '生女');
-
-  console.log('All lineage SSOT, domain graph, treeOps & stats tests PASSED.');
+  console.log('All lineage SSOT, graph index, treeOps & stats tests PASSED.');
 }
 
-test('lineage SSOT, domain graph, treeOps & stats', () => {
+function getParentsForAssert(
+  index: ReturnType<typeof buildLineageGraphIndex>,
+  personId: string
+) {
+  return getParents(index, personId);
+}
+
+test('lineage SSOT, graph index, treeOps & stats', () => {
   runLineageSsotTests();
 });

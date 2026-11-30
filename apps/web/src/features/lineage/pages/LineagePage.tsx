@@ -24,9 +24,9 @@ import {
 } from '../../../store/useLineageStore';
 import {
   directoryToTreeItems,
-  graphToPersonRecords,
   mergePersonDetailIntoGraph,
-} from '../adapter';
+  personDtosToRecords,
+} from '../domain/lineageDtoAdapters';
 import {
   createLineageRequest,
   deletePersonRequest,
@@ -38,6 +38,7 @@ import {
   createDirectPersonViaApi,
   createRelativeViaApi,
   syncCoupleMarriageEventToApi,
+  syncParentEdgeUpdateToApi,
   syncPersonUpdatesToApi,
 } from '../mutations';
 import {
@@ -49,6 +50,7 @@ import {
   useLineageDirectoryQuery,
 } from '../queries';
 import {
+  buildLineageGraphIndex,
   getParents,
   getSpouses,
   resolveAttachedSpouseAnchorId,
@@ -172,9 +174,17 @@ const LineagePage: React.FC = () => {
     [selectedLineageNode, projectSurname],
   );
 
+  const toPersonRecords = (graph: LineageGraphPayload) =>
+    personDtosToRecords(
+      activeProjectId,
+      graph.persons,
+      graph.projections,
+      buildLineageGraphIndex(graph),
+    );
+
   const chartPersons = useMemo(() => {
     if (!chartId || isFolderSelected || !canvasData.graphData) return [];
-    return graphToPersonRecords(activeProjectId, canvasData.graphData);
+    return toPersonRecords(canvasData.graphData);
   }, [activeProjectId, chartId, isFolderSelected, canvasData.graphData]);
 
   const selectedPerson = useMemo(
@@ -246,7 +256,7 @@ const LineagePage: React.FC = () => {
       const workingPersons =
         workingGraph === canvasData.graphData
           ? chartPersons
-          : graphToPersonRecords(activeProjectId, workingGraph);
+          : toPersonRecords(workingGraph);
       await syncPersonUpdatesToApi(
         activeProjectId,
         workingGraph,
@@ -285,7 +295,7 @@ const LineagePage: React.FC = () => {
     if (!rawParent) return;
     const attachedAnchorId = canvasData.graphIndex
       ? resolveAttachedSpouseAnchorId(canvasData.graphIndex, rawParent.id)
-      : rawParent.spouseOfId ?? null;
+      : null;
     const isSpouseNode = Boolean(attachedAnchorId);
     const resolvedPartnerId = attachedAnchorId || rawParent.id;
     const anchor =
@@ -322,7 +332,7 @@ const LineagePage: React.FC = () => {
     const resolvedRefId =
       (canvasData.graphIndex
         ? resolveAttachedSpouseAnchorId(canvasData.graphIndex, rawTarget.id)
-        : rawTarget.spouseOfId) || rawTarget.id;
+        : null) || rawTarget.id;
     const refPerson =
       chartPersons.find((p) => p.id === resolvedRefId) || rawTarget;
 
@@ -340,7 +350,7 @@ const LineagePage: React.FC = () => {
     const partnerId =
       (canvasData.graphIndex
         ? resolveAttachedSpouseAnchorId(canvasData.graphIndex, rawTarget.id)
-        : rawTarget.spouseOfId) || rawTarget.id;
+        : null) || rawTarget.id;
     const partner = chartPersons.find((p) => p.id === partnerId) || rawTarget;
 
     setAddRelativeContext({
@@ -360,7 +370,7 @@ const LineagePage: React.FC = () => {
           (pe) =>
             chartPersons.find((p) => p.id === pe.parentId)?.gender !== 'female',
         )?.parentId ?? null
-      : target.fatherId;
+      : null;
     const existingFather = existingFatherId
       ? chartPersons.find((p) => p.id === existingFatherId)
       : null;
@@ -368,7 +378,7 @@ const LineagePage: React.FC = () => {
     const existingFatherSpouses = existingFather
       ? canvasData.graphIndex
         ? getSpouses(canvasData.graphIndex, existingFather.id)
-        : chartPersons.filter((p) => p.spouseOfId === existingFather.id)
+        : []
       : [];
 
     const defaultGender: 'male' | 'female' =
@@ -428,11 +438,24 @@ const LineagePage: React.FC = () => {
     }
   };
 
-  const handleUpdatePersonFather = (
+  const handleUpdatePersonFather = async (
     childId: string,
     fatherId: string | null,
   ) => {
-    void handleUpdatePerson(childId, { fatherId });
+    if (!chartId || !canvasData.graphData) return;
+    setMutationError(null);
+    setIsVersionConflict(false);
+    try {
+      await syncParentEdgeUpdateToApi(
+        activeProjectId,
+        canvasData.graphData,
+        childId,
+        fatherId,
+      );
+      await invalidateLineageGraph(queryClient, activeProjectId, chartId);
+    } catch (err) {
+      handleMutationError(err);
+    }
   };
 
   const handleCommitPersons = async (nextPersons: PersonRecord[]) => {
@@ -453,7 +476,7 @@ const LineagePage: React.FC = () => {
       const workingPrevPersons =
         workingGraph === canvasData.graphData
           ? chartPersons
-          : graphToPersonRecords(activeProjectId, workingGraph);
+          : toPersonRecords(workingGraph);
       await syncCoupleMarriageEventToApi(
         activeProjectId,
         workingGraph,
@@ -660,7 +683,7 @@ const LineagePage: React.FC = () => {
             ) : (
               <LineageTreeView
                 persons={chartPersons}
-                  graphIndex={canvasData.graphIndex}
+                graphIndex={canvasData.graphIndex}
                 selectedPersonId={selectedPerson?.id ?? null}
                 branchTitle={chartName}
                 clanSurname={effectiveSurname}
@@ -708,6 +731,7 @@ const LineagePage: React.FC = () => {
           context={addRelativeContext}
           allPersons={chartPersons}
           clanSurname={effectiveSurname}
+          graphIndex={canvasData.graphIndex}
           onClose={() => setAddRelativeContext(null)}
           onSubmit={(ctx, payload) => void handleConfirmAddRelative(ctx, payload)}
         />

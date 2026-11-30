@@ -48,7 +48,6 @@ test('传略 HTML 带有 personMention 属性', () => {
     gender: 'male',
     status: 'deceased',
     generation: 1,
-    fatherId: null,
   } as PersonRecord;
   const html = buildBiographyMentionHtml(person, 'c1', '一世。耕读传家。');
   assert.match(html, /data-person-id="p1"/);
@@ -66,7 +65,6 @@ test('buildBiographyMentionHtml 往返保留人物提及属性', () => {
     gender: 'male',
     status: 'deceased',
     generation: 1,
-    fatherId: null,
   } as PersonRecord;
   const html = buildBiographyMentionHtml(person, 'c1', '一世。耕读传家。');
   const json = htmlToContentJson(html);

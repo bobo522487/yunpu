@@ -34,6 +34,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
   ({ data, selected }) => {
     const {
       person,
+      isAttachedSpouse = false,
       clanSurname = '',
       isFirstAncestor = false,
       isAddMenuOpen = false,
@@ -76,7 +77,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
 
     const isFemale = person.gender === 'female';
     const isUnknownGender = person.gender === 'unknown';
-    const isSpouseNode = Boolean(person.spouseOfId);
+    const isSpouseNode = isAttachedSpouse;
     const isDeceased = person.status === 'deceased';
 
     const effectiveSurname = isSpouseNode

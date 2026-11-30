@@ -161,7 +161,6 @@ function runAllTests() {
     gender: 'male',
     status: 'deceased',
     generation: 1,
-    fatherId: null,
     birth: {
       structuredDate: {
         schemaVersion: 1,

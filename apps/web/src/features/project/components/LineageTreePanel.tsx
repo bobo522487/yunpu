@@ -11,7 +11,7 @@ import {
   type LineageChartMeta,
   useLineageStore,
 } from '../../../store/useLineageStore';
-import { directoryToTreeItems } from '../../lineage/adapter';
+import { directoryToTreeItems } from '../../lineage/domain/lineageDtoAdapters';
 import {
   createFolderRequest,
   createLineageRequest,

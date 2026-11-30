@@ -13,7 +13,10 @@ import {
   type Node,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
+import {
+  type LineageGraphIndex,
+  resolveAttachedSpouseAnchorId,
+} from '../domain/lineageGraphIndex';
 import { type PersonRecord } from '../types';
 import { PersonNode } from './nodes/PersonNode';
 import { UnionNode } from './nodes/UnionNode';
@@ -50,7 +53,7 @@ const edgeTypes = {
 
 interface GenealogyCanvasProps {
   persons: PersonRecord[];
-  graphIndex?: LineageGraphIndex;
+  graphIndex: LineageGraphIndex;
   selectedPersonId?: string | null;
   branchTitle?: string;
   clanSurname?: string;
@@ -70,7 +73,7 @@ interface GenealogyCanvasProps {
 
 interface CardTreeCanvasViewProps {
   filteredPersons: PersonRecord[];
-  graphIndex?: LineageGraphIndex;
+  graphIndex: LineageGraphIndex;
   selectedPersonId?: string | null;
   clanSurname?: string;
   showMiniMap: boolean;
@@ -468,7 +471,10 @@ export const GenealogyCanvas: React.FC<GenealogyCanvasProps> = ({
     const q = query.trim().toLowerCase();
     if (!q) return;
     const match = filteredPersons.find((p) => {
-      const surname = p.surname?.trim() || (p.spouseOfId ? '' : clanSurname);
+      const isAttachedSpouse = Boolean(
+        resolveAttachedSpouseAnchorId(graphIndex, p.id)
+      );
+      const surname = p.surname?.trim() || (isAttachedSpouse ? '' : clanSurname);
       const fullName =
         surname && !p.name.startsWith(surname) ? `${surname}${p.name}` : p.name;
       return (

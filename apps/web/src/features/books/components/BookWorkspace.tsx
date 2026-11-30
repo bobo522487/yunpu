@@ -63,7 +63,8 @@ export const BookWorkspace: React.FC = () => {
   } = useActiveProject();
 
   const { articlesByKey } = useProjectArticlesSnapshot(activeProjectId);
-  const { lineageTree, personsByChart } = useProjectLineageSnapshot(activeProjectId);
+  const { lineageTree, personsByChart, graphIndexByChart } =
+    useProjectLineageSnapshot(activeProjectId);
 
   const { data: books = [], isPending: booksLoading } =
     useBooksQuery(activeProjectId);
@@ -113,6 +114,7 @@ export const BookWorkspace: React.FC = () => {
         articlesByKey,
         lineageTree,
         personsByChart,
+        graphIndexByChart,
         projectSurname: projectSurname || undefined,
       });
       if (created) {

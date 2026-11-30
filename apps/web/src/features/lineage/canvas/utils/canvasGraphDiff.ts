@@ -1,4 +1,3 @@
-import { getLineageGraph } from '../../domain/lineageGraph';
 import {
   getParents,
   getSpouses,
@@ -14,30 +13,20 @@ export function computeTopologySignature(
   persons: PersonRecord[],
   collapsedNodeIds: Set<string>,
   clanSurname: string = '',
-  graphIndex?: LineageGraphIndex
+  graphIndex: LineageGraphIndex
 ): string {
-  const useGraphIndex = Boolean(
-    graphIndex && persons.some((p) => graphIndex.personById.has(p.id))
-  );
   const sortedPersons = [...persons].sort((a, b) => a.id.localeCompare(b.id));
   const personEntries = sortedPersons.map((p) => {
     const birthRange = getBirthComparableRange(p);
     const birthKey = birthRange ? `${birthRange.start}:${birthRange.end}` : '';
-    const parentIdsKey =
-      useGraphIndex && graphIndex
-        ? getParents(graphIndex, p.id)
-            .map((e) => `${e.parentId}:${e.kind}:${e.isPrimary ? 1 : 0}`)
-            .sort()
-            .join(',')
-        : `${p.fatherId ?? ''},${p.motherId ?? ''}`;
+    const parentIdsKey = getParents(graphIndex, p.id)
+      .map((e) => `${e.parentId}:${e.kind}:${e.isPrimary ? 1 : 0}`)
+      .sort()
+      .join(',');
     const spouseAnchorKey =
-      useGraphIndex && graphIndex
-        ? resolveAttachedSpouseAnchorId(graphIndex, p.id) ?? ''
-        : p.spouseOfId ?? '';
+      resolveAttachedSpouseAnchorId(graphIndex, p.id) ?? '';
     const hasNoRelations =
-      useGraphIndex && graphIndex
-        ? getParents(graphIndex, p.id).length === 0 && !spouseAnchorKey
-        : !p.fatherId && !p.motherId && !p.spouseOfId;
+      getParents(graphIndex, p.id).length === 0 && !spouseAnchorKey;
     const rootHasSurname = hasNoRelations
       ? p.surname?.trim()
         ? '1'
@@ -81,10 +70,10 @@ function formatUnionMemberName(
 
 export interface PatchFlowNodesOptions {
   persons: PersonRecord[];
+  graphIndex: LineageGraphIndex;
   selectedPersonId?: string | null;
   openMenuPersonId?: string | null;
   clanSurname?: string;
-  graphIndex?: LineageGraphIndex;
 }
 
 /**
@@ -97,28 +86,32 @@ export function patchFlowNodesAttributes(
 ): GenealogyFlowNode[] {
   const {
     persons,
+    graphIndex,
     selectedPersonId = null,
     openMenuPersonId = null,
     clanSurname = '',
-    graphIndex,
   } = options;
-  const graph = getLineageGraph(persons);
+  const personById = new Map(persons.map((p) => [p.id, p]));
   let mutated = false;
 
   const nextNodes = prevNodes.map((node): GenealogyFlowNode => {
     if (node.type === 'person') {
-      const nextPerson = graph.personById.get(node.id);
+      const nextPerson = personById.get(node.id);
       if (!nextPerson) return node;
 
       const nextSelected = node.id === selectedPersonId;
       const nextMenuOpen = node.id === openMenuPersonId;
       const nextZIndex = nextMenuOpen ? 1000 : undefined;
+      const nextIsAttachedSpouse = Boolean(
+        resolveAttachedSpouseAnchorId(graphIndex, nextPerson.id)
+      );
 
       if (
         node.data.person === nextPerson &&
         node.data.clanSurname === clanSurname &&
         node.data.isSelected === nextSelected &&
         node.data.isAddMenuOpen === nextMenuOpen &&
+        node.data.isAttachedSpouse === nextIsAttachedSpouse &&
         node.zIndex === nextZIndex
       ) {
         return node;
@@ -132,6 +125,7 @@ export function patchFlowNodesAttributes(
           ...node.data,
           person: nextPerson,
           generation: nextPerson.generation,
+          isAttachedSpouse: nextIsAttachedSpouse,
           clanSurname,
           isSelected: nextSelected,
           isAddMenuOpen: nextMenuOpen,
@@ -140,19 +134,15 @@ export function patchFlowNodesAttributes(
     }
 
     if (node.type === 'union') {
-      const father = graph.personById.get(node.data.fatherId);
+      const father = personById.get(node.data.fatherId);
       if (!father) return node;
-      const spouses =
-        graphIndex && graphIndex.personById.has(father.id)
-          ? getSpouses(graphIndex, father.id)
-              .filter(
-                (sp) =>
-                  resolveAttachedSpouseAnchorId(graphIndex, sp.spouseId) ===
-                  father.id
-              )
-              .map((sp) => graph.personById.get(sp.spouseId))
-              .filter((s): s is PersonRecord => Boolean(s))
-          : graph.spousesByPartnerId.get(father.id) || [];
+      const spouses = getSpouses(graphIndex, father.id)
+        .filter(
+          (sp) =>
+            resolveAttachedSpouseAnchorId(graphIndex, sp.spouseId) === father.id
+        )
+        .map((sp) => personById.get(sp.spouseId))
+        .filter((s): s is PersonRecord => Boolean(s));
       const nextFatherName = formatUnionMemberName(father, false, clanSurname);
       const nextSpouseName =
         spouses

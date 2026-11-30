@@ -1,7 +1,9 @@
 -- 0034: Enforce folder.kind cross-type integrity declaratively via composite FK (OPT-03 / #38).
 -- Replaces the 3 procedural triggers (trg_*_folder_kind) and app.check_folder_kind_match()
--- with UNIQUE(project_id, kind, id) on folder + constant STORED generated folder_kind columns
+-- with UNIQUE(project_id, kind, id) on folder + constant CHECK-constrained folder_kind columns
 -- + composite FKs ON DELETE SET NULL (folder_id) on lineage, article, and book.
+-- PostgreSQL 18 rejects ON DELETE SET NULL when a generated column participates
+-- in the FK, so folder_kind is a plain column with a CHECK constraint instead.
 
 -- 1. Drop legacy procedural folder-kind triggers and helper function.
 DROP TRIGGER IF EXISTS trg_lineage_folder_kind ON public.lineage;
@@ -58,8 +60,11 @@ ALTER TABLE public.folder
 
 -- 4. Add constant STORED generated folder_kind column and composite FK on lineage, article, book.
 ALTER TABLE public.lineage
-  ADD COLUMN IF NOT EXISTS folder_kind text NOT NULL
-  GENERATED ALWAYS AS ('lineage') STORED;
+  ADD COLUMN IF NOT EXISTS folder_kind text NOT NULL DEFAULT 'lineage';
+ALTER TABLE public.lineage
+  DROP CONSTRAINT IF EXISTS ck_lineage_folder_kind;
+ALTER TABLE public.lineage
+  ADD CONSTRAINT ck_lineage_folder_kind CHECK (folder_kind = 'lineage');
 ALTER TABLE public.lineage
   DROP CONSTRAINT IF EXISTS fk_lineage_folder;
 ALTER TABLE public.lineage
@@ -69,8 +74,11 @@ ALTER TABLE public.lineage
   ON DELETE SET NULL (folder_id);
 
 ALTER TABLE public.article
-  ADD COLUMN IF NOT EXISTS folder_kind text NOT NULL
-  GENERATED ALWAYS AS ('article') STORED;
+  ADD COLUMN IF NOT EXISTS folder_kind text NOT NULL DEFAULT 'article';
+ALTER TABLE public.article
+  DROP CONSTRAINT IF EXISTS ck_article_folder_kind;
+ALTER TABLE public.article
+  ADD CONSTRAINT ck_article_folder_kind CHECK (folder_kind = 'article');
 ALTER TABLE public.article
   DROP CONSTRAINT IF EXISTS fk_article_folder;
 ALTER TABLE public.article
@@ -80,8 +88,11 @@ ALTER TABLE public.article
   ON DELETE SET NULL (folder_id);
 
 ALTER TABLE public.book
-  ADD COLUMN IF NOT EXISTS folder_kind text NOT NULL
-  GENERATED ALWAYS AS ('book') STORED;
+  ADD COLUMN IF NOT EXISTS folder_kind text NOT NULL DEFAULT 'book';
+ALTER TABLE public.book
+  DROP CONSTRAINT IF EXISTS ck_book_folder_kind;
+ALTER TABLE public.book
+  ADD CONSTRAINT ck_book_folder_kind CHECK (folder_kind = 'book');
 ALTER TABLE public.book
   DROP CONSTRAINT IF EXISTS fk_book_folder;
 ALTER TABLE public.book

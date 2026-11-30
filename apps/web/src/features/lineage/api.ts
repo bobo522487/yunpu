@@ -25,7 +25,6 @@ export type {
   LineageDto,
   PersonNameDto,
   ProjectionDto,
-  RelationDto,
 };
 
 export interface LineageDirectoryPayload {

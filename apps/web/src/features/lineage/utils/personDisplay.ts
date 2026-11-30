@@ -1,9 +1,19 @@
 import { getPersonDateDisplay } from '../../date-input';
-import { getLineageGraph } from '../domain/lineageGraph';
+import {
+  getParents,
+  getSpouses,
+  resolveAttachedSpouseAnchorId,
+  type LineageGraphIndex,
+} from '../domain/lineageGraphIndex';
 import type { PersonRecord } from '../types';
 import { extractGregorianYear } from './dateRange';
 import { formatGivenName } from './nameUtils';
-import { computeAutoRankLabel } from './personHelpers';
+import {
+  computeAutoRankLabel,
+  getDerivedChildren,
+  getDerivedSpouses,
+  isAttachedSpouseNode,
+} from './personHelpers';
 
 export interface FamilyMemberRow {
   key: string;
@@ -21,11 +31,58 @@ export interface ImmediateFamilyGroups {
   totalCount: number;
 }
 
+function buildPersonLookup(
+  allPersons: readonly PersonRecord[]
+): Map<string, PersonRecord> {
+  return new Map(allPersons.map((person) => [person.id, person]));
+}
+
+function resolveSpouseAnchorId(
+  graphIndex: LineageGraphIndex,
+  personId: string
+): string | null {
+  const spouses = getSpouses(graphIndex, personId);
+  if (spouses.length === 0) return null;
+  return (
+    resolveAttachedSpouseAnchorId(graphIndex, personId) ??
+    spouses.find(
+      (edge) => getParents(graphIndex, edge.spouseId).length > 0
+    )?.spouseId ??
+    spouses[0]?.spouseId ??
+    null
+  );
+}
+
+function resolveParentRecords(
+  personId: string,
+  graphIndex: LineageGraphIndex,
+  personById: ReadonlyMap<string, PersonRecord>
+): { parents: PersonRecord[]; father: PersonRecord | null; mother: PersonRecord | null } {
+  const edges = getParents(graphIndex, personId);
+  const parents = edges
+    .map((edge) => personById.get(edge.parentId))
+    .filter((parent): parent is PersonRecord => Boolean(parent));
+  const fatherEdge = edges.find(
+    (edge) =>
+      edge.roleLabel?.includes('父') ||
+      personById.get(edge.parentId)?.gender === 'male'
+  );
+  const motherEdge = edges.find(
+    (edge) =>
+      edge.roleLabel?.includes('母') ||
+      personById.get(edge.parentId)?.gender === 'female'
+  );
+  const father = fatherEdge ? personById.get(fatherEdge.parentId) ?? null : null;
+  const mother = motherEdge ? personById.get(motherEdge.parentId) ?? null : null;
+  return { parents, father, mother };
+}
+
 export function resolvePersonDisplayName(
   person: PersonRecord,
-  clanSurname: string = ''
+  clanSurname: string = '',
+  graphIndex: LineageGraphIndex
 ): string {
-  const isSpouse = Boolean(person.spouseOfId);
+  const isSpouse = isAttachedSpouseNode(graphIndex, person.id);
   const effectiveSurname = isSpouse
     ? person.surname?.trim() || ''
     : person.surname?.trim() || clanSurname.trim();
@@ -192,9 +249,10 @@ export function formatHeaderBirthLine(person: PersonRecord): string {
 
 export function resolvePersonRelationshipHeader(
   person: PersonRecord,
-  allPersons: PersonRecord[]
+  allPersons: PersonRecord[],
+  graphIndex: LineageGraphIndex
 ): string {
-  if (person.spouseOfId) {
+  if (isAttachedSpouseNode(graphIndex, person.id)) {
     const role =
       person.gender === 'male'
         ? '丈夫'
@@ -204,7 +262,7 @@ export function resolvePersonRelationshipHeader(
     return `第 ${person.generation} 世 · ${role}`;
   }
 
-  const autoRank = computeAutoRankLabel(person, allPersons);
+  const autoRank = computeAutoRankLabel(person, allPersons, graphIndex);
   const titleParts = [`第 ${person.generation} 世`];
   if (person.relationTitle?.trim()) {
     titleParts.push(person.relationTitle.trim());
@@ -220,41 +278,42 @@ export function resolvePersonRelationshipHeader(
 export function buildImmediateFamilyGroups(
   person: PersonRecord,
   allPersons: PersonRecord[],
-  clanSurname: string = ''
+  clanSurname: string = '',
+  graphIndex: LineageGraphIndex
 ): ImmediateFamilyGroups {
-  const graph = getLineageGraph(allPersons);
+  const personById = buildPersonLookup(allPersons);
   const upperGroup: FamilyMemberRow[] = [];
   const lowerGroup: FamilyMemberRow[] = [];
+  const displayName = (target: PersonRecord): string =>
+    resolvePersonDisplayName(target, clanSurname, graphIndex);
 
-  const isSpouseNode = Boolean(person.spouseOfId);
+  const spouseNode = isAttachedSpouseNode(graphIndex, person.id);
 
-  if (!isSpouseNode) {
-    const father = person.fatherId
-      ? graph.personById.get(person.fatherId) || null
-      : null;
+  if (!spouseNode) {
+    const { father, mother } = resolveParentRecords(
+      person.id,
+      graphIndex,
+      personById
+    );
 
     if (father) {
       upperGroup.push({
         key: `father-${father.id}`,
         personId: father.id,
-        displayName: resolvePersonDisplayName(father, clanSurname),
+        displayName: displayName(father),
         avatarUrl: father.avatarUrl,
         gender: father.gender,
         relationshipLabel: '父亲',
         yearsLabel: formatPersonYearsSummary(father),
       });
 
-      const fatherSpouses = graph.spousesByPartnerId.get(father.id) || [];
-      const matchedMother = person.motherId
-        ? fatherSpouses.find((m) => m.id === person.motherId) ||
-          graph.personById.get(person.motherId)
-        : fatherSpouses[0];
-
+      const matchedMother =
+        mother ?? getDerivedSpouses(allPersons, father.id, graphIndex)[0] ?? null;
       if (matchedMother) {
         upperGroup.push({
           key: `mother-${matchedMother.id}`,
           personId: matchedMother.id,
-          displayName: resolvePersonDisplayName(matchedMother, clanSurname),
+          displayName: displayName(matchedMother),
           avatarUrl: matchedMother.avatarUrl,
           gender: matchedMother.gender,
           relationshipLabel: '母亲',
@@ -262,64 +321,65 @@ export function buildImmediateFamilyGroups(
         });
       }
 
-      const siblings = (graph.childrenByAnyParentId.get(father.id) || []).filter(
-        (sib) => sib.id !== person.id
+      const siblings = getDerivedChildren(allPersons, father.id, graphIndex).filter(
+        (sibling) => sibling.id !== person.id
       );
-      siblings.forEach((sib) => {
+      siblings.forEach((sibling) => {
         upperGroup.push({
-          key: `sib-${sib.id}`,
-          personId: sib.id,
-          displayName: resolvePersonDisplayName(sib, clanSurname),
-          avatarUrl: sib.avatarUrl,
-          gender: sib.gender,
-          relationshipLabel: sib.gender === 'female' ? '姐妹' : '兄弟',
-          yearsLabel: formatPersonYearsSummary(sib),
+          key: `sib-${sibling.id}`,
+          personId: sibling.id,
+          displayName: displayName(sibling),
+          avatarUrl: sibling.avatarUrl,
+          gender: sibling.gender,
+          relationshipLabel: sibling.gender === 'female' ? '姐妹' : '兄弟',
+          yearsLabel: formatPersonYearsSummary(sibling),
         });
       });
-    } else if (person.motherId) {
-      const mother = graph.personById.get(person.motherId);
-      if (mother) {
-        upperGroup.push({
-          key: `mother-${mother.id}`,
-          personId: mother.id,
-          displayName: resolvePersonDisplayName(mother, clanSurname),
-          avatarUrl: mother.avatarUrl,
-          gender: mother.gender,
-          relationshipLabel: '母亲',
-          yearsLabel: formatPersonYearsSummary(mother),
-        });
-      }
+    } else if (mother) {
+      upperGroup.push({
+        key: `mother-${mother.id}`,
+        personId: mother.id,
+        displayName: displayName(mother),
+        avatarUrl: mother.avatarUrl,
+        gender: mother.gender,
+        relationshipLabel: '母亲',
+        yearsLabel: formatPersonYearsSummary(mother),
+      });
     }
   }
 
-  if (isSpouseNode) {
-    const primary = person.spouseOfId
-      ? graph.personById.get(person.spouseOfId)
-      : undefined;
+  if (spouseNode) {
+    const anchorId = resolveSpouseAnchorId(graphIndex, person.id);
+    const primary = anchorId ? personById.get(anchorId) ?? null : null;
     if (primary) {
       lowerGroup.push({
         key: `partner-${primary.id}`,
         personId: primary.id,
-        displayName: resolvePersonDisplayName(primary, clanSurname),
+        displayName: displayName(primary),
         avatarUrl: primary.avatarUrl,
         gender: primary.gender,
         relationshipLabel: primary.gender === 'male' ? '丈夫' : '妻子',
         yearsLabel: formatPersonYearsSummary(primary),
       });
 
-      const primarySpouses = graph.spousesByPartnerId.get(primary.id) || [];
-      const children = (
-        graph.childrenByAnyParentId.get(primary.id) || []
-      ).filter((child) => {
-        if (child.motherId) return child.motherId === person.id;
-        return primarySpouses[0]?.id === person.id;
-      });
+      const primarySpouses = getDerivedSpouses(allPersons, primary.id, graphIndex);
+      const children = getDerivedChildren(allPersons, primary.id, graphIndex).filter(
+        (child) => {
+          const parentIds = getParents(graphIndex, child.id).map(
+            (edge) => edge.parentId
+          );
+          return (
+            parentIds.includes(person.id) ||
+            (parentIds.length <= 1 && primarySpouses[0]?.id === person.id)
+          );
+        }
+      );
 
       children.forEach((child) => {
         lowerGroup.push({
           key: `child-${child.id}`,
           personId: child.id,
-          displayName: resolvePersonDisplayName(child, clanSurname),
+          displayName: displayName(child),
           avatarUrl: child.avatarUrl,
           gender: child.gender,
           relationshipLabel: child.gender === 'female' ? '女儿' : '儿子',
@@ -328,32 +388,29 @@ export function buildImmediateFamilyGroups(
       });
     }
   } else {
-    const spouseNodes = graph.spousesByPartnerId.get(person.id) || [];
-    spouseNodes.forEach((sp) => {
-      const disp = resolvePersonDisplayName(sp, clanSurname);
+    getDerivedSpouses(allPersons, person.id, graphIndex).forEach((spouse) => {
       const baseRole =
-        sp.gender === 'male'
+        spouse.gender === 'male'
           ? '丈夫'
-          : sp.gender === 'female'
+          : spouse.gender === 'female'
             ? '妻子'
             : '配偶';
       lowerGroup.push({
-        key: `spouse-${sp.id}`,
-        personId: sp.id,
-        displayName: disp,
-        avatarUrl: sp.avatarUrl,
-        gender: sp.gender,
+        key: `spouse-${spouse.id}`,
+        personId: spouse.id,
+        displayName: displayName(spouse),
+        avatarUrl: spouse.avatarUrl,
+        gender: spouse.gender,
         relationshipLabel: baseRole,
-        yearsLabel: formatPersonYearsSummary(sp),
+        yearsLabel: formatPersonYearsSummary(spouse),
       });
     });
 
-    const children = graph.childrenByAnyParentId.get(person.id) || [];
-    children.forEach((child) => {
+    getDerivedChildren(allPersons, person.id, graphIndex).forEach((child) => {
       lowerGroup.push({
         key: `child-${child.id}`,
         personId: child.id,
-        displayName: resolvePersonDisplayName(child, clanSurname),
+        displayName: displayName(child),
         avatarUrl: child.avatarUrl,
         gender: child.gender,
         relationshipLabel: child.gender === 'female' ? '女儿' : '儿子',

@@ -5,7 +5,7 @@ import { GenealogyCanvas } from '../canvas/GenealogyCanvas';
 
 interface LineageTreeViewProps {
   persons: PersonRecord[];
-  graphIndex?: LineageGraphIndex;
+  graphIndex: LineageGraphIndex;
   selectedPersonId: string | null;
   branchTitle?: string;
   clanSurname?: string;

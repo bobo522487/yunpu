@@ -6,7 +6,11 @@ import {
   applyAliasDelete,
   applyAliasSave,
 } from '../domain/personDetailActions';
-import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
+import {
+  buildLineageGraphIndex,
+  getSpouses,
+  type LineageGraphIndex,
+} from '../domain/lineageGraphIndex';
 import { derivePersonFamilyModel } from '../domain/personFamilyModel';
 import type { PersonAliasRecord, PersonRecord } from '../types';
 import {
@@ -18,7 +22,6 @@ import {
   applyUnifiedEventToPerson,
   buildPersonTimelineEvents,
   type EventEditContext,
-  findCoupleMarriageInfo,
   formatHeaderBirthLine,
   type PersonTimelineEvent,
   removeUnifiedEventFromPerson,
@@ -29,6 +32,8 @@ import {
 } from '../utils/personTimeline';
 import type { AliasEditContext } from '../components/PersonAliasModal';
 import type { VitalQuickEditField } from '../components/PersonVitalEditModal';
+
+const EMPTY_GRAPH_INDEX = buildLineageGraphIndex({ persons: [], relations: [] });
 
 interface UsePersonDetailControllerParams {
   person: PersonRecord | null;
@@ -63,6 +68,7 @@ export function usePersonDetailController({
 
   const prevPersonIdRef = useRef<string | null>(null);
   const personId = person?.id ?? null;
+  const effectiveGraphIndex = graphIndex ?? EMPTY_GRAPH_INDEX;
 
   useEffect(() => {
     if (!personId) {
@@ -86,8 +92,11 @@ export function usePersonDetailController({
   }, [personId]);
 
   const displayName = useMemo(
-    () => (person ? resolvePersonDisplayName(person, clanSurname) : ''),
-    [person, clanSurname]
+    () =>
+      person
+        ? resolvePersonDisplayName(person, clanSurname, effectiveGraphIndex)
+        : '',
+    [person, clanSurname, effectiveGraphIndex]
   );
 
   const romanizedDisplay = useMemo(
@@ -96,8 +105,11 @@ export function usePersonDetailController({
   );
 
   const relationshipSubtitle = useMemo(
-    () => (person ? resolvePersonRelationshipHeader(person, allPersons) : ''),
-    [person, allPersons]
+    () =>
+      person
+        ? resolvePersonRelationshipHeader(person, allPersons, effectiveGraphIndex)
+        : '',
+    [person, allPersons, effectiveGraphIndex]
   );
 
   const headerBirthLine = useMemo(
@@ -108,17 +120,17 @@ export function usePersonDetailController({
   const familyModel = useMemo(
     () =>
       person
-        ? derivePersonFamilyModel(person, allPersons, clanSurname, graphIndex)
+        ? derivePersonFamilyModel(person, allPersons, clanSurname, effectiveGraphIndex)
         : null,
-    [person, allPersons, clanSurname, graphIndex]
+    [person, allPersons, clanSurname, effectiveGraphIndex]
   );
 
   const timelineEvents = useMemo(
     () =>
       person
-        ? buildPersonTimelineEvents(person, allPersons, clanSurname, graphIndex)
+        ? buildPersonTimelineEvents(person, allPersons, clanSurname, effectiveGraphIndex)
         : [],
-    [person, allPersons, clanSurname, graphIndex]
+    [person, allPersons, clanSurname, effectiveGraphIndex]
   );
 
   const aliasItems = useMemo(
@@ -214,25 +226,21 @@ export function usePersonDetailController({
       ev.sourceKind === 'custom_event' || ev.sourceKind === 'burial';
 
     let coupleMeta: EventEditContext['coupleMeta'];
-    if (ev.sourceKind === 'marriage_node' && ev.jumpPersonId) {
-      const other = allPersons.find((p) => p.id === ev.jumpPersonId);
-      if (other) {
-        const partnerRec = target.spouseOfId ? other : target;
-        const spouseRec = target.spouseOfId ? target : other;
-        const spouseCount = allPersons.filter(
-          (p) => p.spouseOfId === partnerRec.id
-        ).length;
-        const info = findCoupleMarriageInfo(
-          partnerRec,
-          spouseRec,
-          Math.max(1, spouseCount),
-          clanSurname
-        );
+    if (ev.sourceKind === 'marriage_node' && ev.relationId) {
+      const spouseEdge = getSpouses(effectiveGraphIndex, target.id).find(
+        (edge) => edge.relation.id === ev.relationId,
+      );
+      if (spouseEdge) {
+        const partnerId = spouseEdge.personId;
+        const spouseId = spouseEdge.spouseId;
+        const relationEvents =
+          effectiveGraphIndex.eventsByRelation.get(ev.relationId) ?? [];
         coupleMeta = {
-          partnerId: partnerRec.id,
-          spouseId: spouseRec.id,
-          partnerEventId: info.partnerEventId,
-          spouseEventId: info.spouseEventId,
+          relationId: ev.relationId,
+          partnerId,
+          spouseId,
+          partnerEventId: relationEvents.find((item) => item.personId === partnerId)?.id,
+          spouseEventId: relationEvents.find((item) => item.personId === spouseId)?.id,
         };
       }
     }
@@ -249,6 +257,7 @@ export function usePersonDetailController({
         structuredDate: resolvedDate,
         structuredPlace: resolvedPlace,
         description: ev.description || '',
+        ...(ev.relationId ? { relationId: ev.relationId } : {}),
       },
     });
   };

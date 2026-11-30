@@ -1,6 +1,7 @@
 import { getPersonDateDisplay } from '../../date-input';
 import { getPersonPlaceDisplay } from '../../place-input';
 import type { PersonRecord } from '../types';
+import type { LineageGraphIndex } from './lineageGraphIndex';
 import {
   computeAutoRankLabel,
   formatPersonAliases,
@@ -12,7 +13,8 @@ export function buildPersonSummary(
   allPersons: PersonRecord[],
   childrenNames: string[],
   spouses: PersonRecord[],
-  rank: string
+  rank: string,
+  graphIndex: LineageGraphIndex
 ): string {
   const parts: string[] = [];
   const aliasText = formatPersonAliases(p);
@@ -29,7 +31,7 @@ export function buildPersonSummary(
   if (spouses.length > 0) {
     const spText = spouses
       .map((s) => {
-        const rel = computeAutoRankLabel(s, allPersons) || '配';
+        const rel = computeAutoRankLabel(s, allPersons, graphIndex) || '配';
         const fullName =
           s.surname?.trim() && !s.name.startsWith(s.surname.trim())
             ? `${s.surname.trim()}${s.name}`

@@ -1,4 +1,3 @@
-import { getLineageGraph } from '../domain/lineageGraph';
 import type {
   PersonEventType,
   PersonLifeEvent,
@@ -11,6 +10,16 @@ import {
 } from './personAliases';
 
 import { PERSON_EVENT_TYPES } from '@yunpu/shared';
+
+export function nonEmptyOrUndefined(value?: string | null): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+export function nonEmptyOrNull(value?: string | null): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
 
 const VALID_EVENT_TYPES: ReadonlySet<PersonEventType> = new Set(
   PERSON_EVENT_TYPES
@@ -50,14 +59,13 @@ export function hydratePersonDraft(
       structuredDate: ev.structuredDate ?? undefined,
       structuredPlace: ev.structuredPlace ?? undefined,
       description: ev.description ?? '',
+      ...(ev.relationId ? { relationId: ev.relationId } : {}),
     })
   );
 
   return {
     ...person,
-    surname: person.spouseOfId
-      ? (person.surname ?? '')
-      : (person.surname ?? clanSurname),
+    surname: person.surname ?? clanSurname,
     aliases: resolvedAliases,
     ...(person.aliasItems !== undefined
       ? { aliasItems: resolvedAliasItems }
@@ -68,15 +76,6 @@ export function hydratePersonDraft(
       name: person.romanizedName?.name ?? '',
       suffix: person.romanizedName?.suffix ?? '',
     },
-    relationType:
-      person.relationType ??
-      (person.spouseOfId
-        ? person.gender === 'male'
-          ? '丈夫'
-          : '妻子'
-        : person.gender === 'female'
-          ? '生女'
-          : '生子'),
     birth: {
       structuredDate: person.birth?.structuredDate ?? undefined,
       structuredPlace: person.birth?.structuredPlace ?? undefined,
@@ -112,15 +111,8 @@ export function hydratePersonDraft(
  */
 export function normalizePersonForSave(
   draft: PersonRecord,
-  allPersons: PersonRecord[]
+  _allPersons: PersonRecord[]
 ): PersonRecord {
-  const { personById } = getLineageGraph(allPersons);
-  const primaryParent = draft.fatherId
-    ? personById.get(draft.fatherId) ?? null
-    : draft.motherId
-      ? personById.get(draft.motherId) ?? null
-      : null;
-
   const hasStructuredAliasItems = draft.aliasItems !== undefined;
   const cleanedAliasItems = hasStructuredAliasItems
     ? normalizeAliasItems(draft.aliasItems)
@@ -138,6 +130,7 @@ export function normalizePersonForSave(
         ...(ev.structuredDate ? { structuredDate: ev.structuredDate } : {}),
         ...(ev.structuredPlace ? { structuredPlace: ev.structuredPlace } : {}),
         ...(desc ? { description: desc } : {}),
+        ...(ev.relationId ? { relationId: ev.relationId } : {}),
       };
     })
     .filter((ev) =>
@@ -235,21 +228,10 @@ export function normalizePersonForSave(
     childhoodName: draft.childhoodName?.trim() || undefined,
     gender: draft.gender,
     status: draft.status,
-    generation: draft.spouseOfId
-      ? draft.generation
-      : primaryParent
-        ? primaryParent.generation + 1
-        : draft.generation || 1,
+    generation: draft.generation || 1,
     generationWord: draft.generationWord?.trim() || undefined,
     hangOrder: draft.hangOrder?.trim() || undefined,
     siblingOrder: draft.siblingOrder,
-    fatherId: draft.fatherId ?? null,
-    motherId: draft.motherId?.trim() || undefined,
-    spouseOfId: draft.spouseOfId,
-    relationType:
-      draft.relationType !== undefined ? draft.relationType : undefined,
-    fatherRelationType: draft.fatherRelationType,
-    motherRelationType: draft.motherRelationType,
     relationTitle: draft.relationTitle?.trim() || undefined,
     relationPrefix: draft.relationPrefix?.trim() || undefined,
     relationNotes: draft.relationNotes?.trim() || undefined,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { PersonRecord } from '../types';
+import { buildLineageGraphIndex, type IndexRelation } from './lineageGraphIndex';
 import {
   UNKNOWN_MOTHER_KEY,
   buildMotherOptionsForFather,
@@ -14,11 +15,37 @@ function person(partial: Partial<PersonRecord> & Pick<PersonRecord, 'id' | 'name
     generation: 1,
     gender: 'male',
     status: 'living',
-    fatherId: null,
     branchId: 'chart-1',
     biographyOrder: 1,
     ...partial,
   };
+}
+
+function spouseRelation(
+  fromPersonId: string,
+  toPersonId: string,
+  id = `r-sp-${fromPersonId}-${toPersonId}`
+): IndexRelation {
+  return {
+    id,
+    fromPersonId,
+    toPersonId,
+    kind: 'spouse',
+    isPrimary: false,
+    fromRoleLabel: '夫',
+    toRoleLabel: '妻',
+    sortOrder: 0,
+  };
+}
+
+function makeIndex(
+  persons: PersonRecord[],
+  relations: IndexRelation[] = []
+) {
+  return buildLineageGraphIndex({
+    persons: persons.map(({ id }) => ({ id })),
+    relations,
+  });
 }
 
 test('resolveChildRelationValue 按类别与性别映射关系称谓', () => {
@@ -46,17 +73,12 @@ test('getChildRelationSelectOptions 按性别返回选项文案', () => {
 });
 
 test('resolvePersonFullName 本宗与配偶姓氏规则', () => {
-  assert.equal(
-    resolvePersonFullName(person({ id: 'a', surname: '陈', name: '伯温' }), '陈'),
-    '陈伯温'
-  );
-  assert.equal(
-    resolvePersonFullName(
-      person({ id: 'b', name: '王氏', spouseOfId: 'a', gender: 'female' }),
-      '陈'
-    ),
-    '王氏'
-  );
+  const p1 = person({ id: 'a', surname: '陈', name: '伯温' });
+  const p2 = person({ id: 'b', name: '王氏', gender: 'female' });
+  const graphIndex = makeIndex([p1, p2], [spouseRelation('a', 'b')]);
+
+  assert.equal(resolvePersonFullName(p1, '陈', graphIndex), '陈伯温');
+  assert.equal(resolvePersonFullName(p2, '陈', graphIndex), '王氏');
 });
 
 test('buildMotherOptionsForFather 已有不详配偶时复用，否则追加自动创建项', () => {
@@ -65,9 +87,17 @@ test('buildMotherOptionsForFather 已有不详配偶时复用，否则追加自�
     id: 's1',
     name: '李氏',
     gender: 'female',
-    spouseOfId: 'f1',
   });
-  const withKnown = buildMotherOptionsForFather(father, [father, knownSpouse], '陈');
+  const withKnownIndex = makeIndex(
+    [father, knownSpouse],
+    [spouseRelation('f1', 's1')]
+  );
+  const withKnown = buildMotherOptionsForFather(
+    father,
+    [father, knownSpouse],
+    '陈',
+    withKnownIndex
+  );
   assert.equal(withKnown.length, 2);
   assert.equal(withKnown[0]?.id, 's1');
   assert.equal(withKnown[1]?.key, UNKNOWN_MOTHER_KEY);
@@ -77,12 +107,19 @@ test('buildMotherOptionsForFather 已有不详配偶时复用，否则追加自�
     id: 's2',
     name: '不详',
     gender: 'female',
-    spouseOfId: 'f1',
   });
+  const withUnknownIndex = makeIndex(
+    [father, knownSpouse, unknownSpouse],
+    [
+      spouseRelation('f1', 's1'),
+      { ...spouseRelation('f1', 's2'), id: 'r-sp-f1-s2', sortOrder: 1 },
+    ]
+  );
   const withUnknown = buildMotherOptionsForFather(
     father,
     [father, knownSpouse, unknownSpouse],
-    '陈'
+    '陈',
+    withUnknownIndex
   );
   assert.equal(withUnknown.at(-1)?.id, 's2');
   assert.equal(withUnknown.at(-1)?.isAutoCreateUnknown, false);

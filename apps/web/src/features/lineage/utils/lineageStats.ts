@@ -1,6 +1,5 @@
 import { type TreeItem } from '../../../components/common/Tree/types';
 import { collectTreeNodesByType } from '../../../lib/treeOps';
-import { getLineageGraph } from '../domain/lineageGraph';
 import {
   getSpouses,
   resolveAttachedSpouseAnchorId,
@@ -62,9 +61,9 @@ export function flattenChartsInTree(items: TreeItem[]): ChartEntry[] {
 export function computeLineageStats(
   persons: PersonRecord[],
   chartCount = 1,
-  graphIndex?: LineageGraphIndex
+  graphIndex: LineageGraphIndex
 ): LineageStatsSummary {
-  const index = getLineageGraph(persons);
+  const personById = new Map(persons.map((person) => [person.id, person]));
 
   let allMaleCount = 0;
   let allMaleLiving = 0;
@@ -111,12 +110,9 @@ export function computeLineageStats(
       else allMaleDeceased += 1;
     }
 
-    const attachedPartnerId =
-      graphIndex && graphIndex.personById.has(person.id)
-        ? resolveAttachedSpouseAnchorId(graphIndex, person.id)
-        : person.spouseOfId ?? null;
+    const attachedPartnerId = resolveAttachedSpouseAnchorId(graphIndex, person.id);
     if (attachedPartnerId) {
-      const partner = index.personById.get(attachedPartnerId);
+      const partner = personById.get(attachedPartnerId);
       const isSonInLaw =
         partner?.gender === 'female' ||
         (partner?.gender !== 'male' && person.gender === 'male');
@@ -133,10 +129,7 @@ export function computeLineageStats(
       continue;
     }
 
-    const hasSpouse =
-      graphIndex && graphIndex.personById.has(person.id)
-        ? getSpouses(graphIndex, person.id).length > 0
-        : (index.spousesByPartnerId.get(person.id) || []).length > 0;
+    const hasSpouse = getSpouses(graphIndex, person.id).length > 0;
 
     if (person.gender === 'female') {
       femaleCount += 1;

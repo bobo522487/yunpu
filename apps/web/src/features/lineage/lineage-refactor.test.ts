@@ -5,7 +5,11 @@ import {
   patchFlowNodesAttributes,
 } from './canvas/utils/canvasGraphDiff.ts';
 import { buildGenealogyGraph } from './canvas/utils/layoutBuilder.ts';
-import { getLineageGraph } from './domain/lineageGraph.ts';
+import {
+  buildLineageGraphIndex,
+  type IndexRelation,
+  type LineageGraphIndex,
+} from './domain/lineageGraphIndex.ts';
 import type { PersonRecord } from './types.ts';
 import { extractGregorianYear, extractYearDisplay } from './utils/dateRange.ts';
 import {
@@ -14,14 +18,13 @@ import {
   getDerivedSpouses,
   getDescendantExclusionSet,
 } from './utils/personHelpers.ts';
-import {
-  applyCoupleMarriageEvent,
-  buildCoupleMarriageEventId,
-  findCoupleMarriageInfo,
-} from './utils/personTimeline.ts';
 
-function makeSampleFamily(): PersonRecord[] {
-  return [
+function makeSampleFamily(): {
+  family: PersonRecord[];
+  relations: IndexRelation[];
+  graphIndex: LineageGraphIndex;
+} {
+  const family: PersonRecord[] = [
     {
       id: 'p-root',
       branchId: 'branch-1',
@@ -30,7 +33,6 @@ function makeSampleFamily(): PersonRecord[] {
       gender: 'male',
       generation: 1,
       status: 'deceased',
-      fatherId: null,
     },
     {
       id: 'p-spouse-1',
@@ -40,9 +42,7 @@ function makeSampleFamily(): PersonRecord[] {
       gender: 'female',
       generation: 1,
       status: 'deceased',
-      spouseOfId: 'p-root',
       siblingOrder: 1,
-      fatherId: null,
     },
     {
       id: 'p-spouse-2',
@@ -52,9 +52,7 @@ function makeSampleFamily(): PersonRecord[] {
       gender: 'female',
       generation: 1,
       status: 'deceased',
-      spouseOfId: 'p-root',
       siblingOrder: 2,
-      fatherId: null,
     },
     {
       id: 'p-child-1',
@@ -64,8 +62,6 @@ function makeSampleFamily(): PersonRecord[] {
       gender: 'male',
       generation: 2,
       status: 'deceased',
-      fatherId: 'p-root',
-      motherId: 'p-spouse-1',
       siblingOrder: 1,
     },
     {
@@ -76,8 +72,6 @@ function makeSampleFamily(): PersonRecord[] {
       gender: 'male',
       generation: 2,
       status: 'deceased',
-      fatherId: 'p-root',
-      motherId: 'p-spouse-2',
       siblingOrder: 2,
     },
     {
@@ -88,112 +82,134 @@ function makeSampleFamily(): PersonRecord[] {
       gender: 'male',
       generation: 3,
       status: 'deceased',
-      fatherId: 'p-child-1',
       siblingOrder: 1,
     },
   ];
+
+  const relations: IndexRelation[] = [
+      {
+        id: 'rel-root-w1',
+        fromPersonId: 'p-root',
+        toPersonId: 'p-spouse-1',
+        kind: 'spouse',
+        isPrimary: false,
+        fromRoleLabel: '夫',
+        toRoleLabel: '原配',
+        sortOrder: 0,
+      },
+      {
+        id: 'rel-root-w2',
+        fromPersonId: 'p-root',
+        toPersonId: 'p-spouse-2',
+        kind: 'spouse',
+        isPrimary: false,
+        fromRoleLabel: '夫',
+        toRoleLabel: '继室',
+        sortOrder: 1,
+      },
+      {
+        id: 'rel-root-c1',
+        fromPersonId: 'p-root',
+        toPersonId: 'p-child-1',
+        kind: 'biological_parent',
+        isPrimary: true,
+        fromRoleLabel: '父',
+        toRoleLabel: '子',
+        sortOrder: 0,
+      },
+      {
+        id: 'rel-w1-c1',
+        fromPersonId: 'p-spouse-1',
+        toPersonId: 'p-child-1',
+        kind: 'biological_parent',
+        isPrimary: false,
+        fromRoleLabel: '母',
+        toRoleLabel: '子',
+        sortOrder: 0,
+      },
+      {
+        id: 'rel-root-c2',
+        fromPersonId: 'p-root',
+        toPersonId: 'p-child-2',
+        kind: 'biological_parent',
+        isPrimary: true,
+        fromRoleLabel: '父',
+        toRoleLabel: '子',
+        sortOrder: 1,
+      },
+      {
+        id: 'rel-w2-c2',
+        fromPersonId: 'p-spouse-2',
+        toPersonId: 'p-child-2',
+        kind: 'biological_parent',
+        isPrimary: false,
+        fromRoleLabel: '母',
+        toRoleLabel: '子',
+        sortOrder: 0,
+      },
+      {
+        id: 'rel-c1-gc1',
+        fromPersonId: 'p-child-1',
+        toPersonId: 'p-grandchild-1',
+        kind: 'biological_parent',
+        isPrimary: true,
+        fromRoleLabel: '父',
+        toRoleLabel: '子',
+        sortOrder: 0,
+      },
+  ];
+
+  const graphIndex = buildLineageGraphIndex({
+    persons: family.map(({ id }) => ({ id })),
+    relations,
+  });
+
+  return { family, relations, graphIndex };
 }
 
-test('getLineageGraph hits WeakMap cache for identical array references and exposes O(1) bidirectional indices', () => {
-  const family = makeSampleFamily();
-  const g1 = getLineageGraph(family);
-  const g2 = getLineageGraph(family);
-  assert.equal(g1, g2);
+test('buildLineageGraphIndex exposes O(1) bidirectional indices without legacy cache', () => {
+  const { family, relations, graphIndex } = makeSampleFamily();
+  const secondIndex = buildLineageGraphIndex({
+    persons: family.map(({ id }) => ({ id })),
+    relations,
+  });
 
-  // Children indexed by both fatherId and motherId
+  // Same input produces the same structural view; no WeakMap identity cache is required.
+  assert.equal(graphIndex.personById.size, secondIndex.personById.size);
   assert.deepEqual(
-    getDerivedChildren(family, 'p-root').map((c) => c.id),
+    Array.from(graphIndex.childrenByParent.keys()).sort(),
+    Array.from(secondIndex.childrenByParent.keys()).sort()
+  );
+
+  // Children indexed by both parent edges
+  assert.deepEqual(
+    getDerivedChildren(family, 'p-root', graphIndex).map((c) => c.id),
     ['p-child-1', 'p-child-2']
   );
   assert.deepEqual(
-    getDerivedChildren(family, 'p-spouse-2').map((c) => c.id),
+    getDerivedChildren(family, 'p-spouse-2', graphIndex).map((c) => c.id),
     ['p-child-2']
   );
   assert.deepEqual(
-    getDerivedSpouses(family, 'p-root').map((s) => s.id),
+    getDerivedSpouses(family, 'p-root', graphIndex).map((s) => s.id),
     ['p-spouse-1', 'p-spouse-2']
   );
 
-  // Descendant exclusion covers self + spouses + descendants recursively
-  const excluded = getDescendantExclusionSet(family, 'p-child-1');
+  // Descendant exclusion covers self + descendants recursively
+  const excluded = getDescendantExclusionSet(family, 'p-child-1', graphIndex);
   assert.ok(excluded.has('p-child-1'));
   assert.ok(excluded.has('p-grandchild-1'));
   assert.equal(excluded.has('p-child-2'), false);
 
-  assert.equal(computeAutoRankLabel(family[3], family), '长子');
-  assert.equal(computeAutoRankLabel(family[4], family), '次子');
-});
-
-test('applyCoupleMarriageEvent atomically synchronizes partner and spouse with deterministic couple event ID and preserves legacy fallback', () => {
-  const family = makeSampleFamily();
-  const partner = family[0];
-  const spouse2 = family[2];
-
-  const nextFamily = applyCoupleMarriageEvent(
-    family,
-    {
-      partnerId: partner.id,
-      spouseId: spouse2.id,
-      partnerEventId: buildCoupleMarriageEventId(partner.id, spouse2.id),
-      spouseEventId: buildCoupleMarriageEventId(partner.id, spouse2.id),
-    },
-    {
-      type: 'marriage',
-      structuredDate: {
-        schemaVersion: 1,
-        kind: 'date',
-        calendar: 'gregorian',
-        qualifier: 'exact',
-        precision: 'year',
-        parts: { year: -205 },
-      },
-      structuredPlace: null,
-      description: '成婚于定陶',
-    },
-    {
-      mode: 'edit',
-      sourceKind: 'marriage_node',
-      targetPersonId: partner.id,
-      initialEvent: {
-        type: 'marriage',
-        structuredDate: null,
-        structuredPlace: null,
-        description: '',
-      },
-    }
-  );
-
-  const info = findCoupleMarriageInfo(
-    nextFamily.find((p) => p.id === partner.id)!,
-    nextFamily.find((p) => p.id === spouse2.id)!,
-    2,
-    '刘'
-  );
-  assert.equal(info.description, '成婚于定陶');
-  assert.equal(info.partnerEventId, buildCoupleMarriageEventId(partner.id, spouse2.id));
-  assert.equal(info.spouseEventId, buildCoupleMarriageEventId(partner.id, spouse2.id));
-
-  // Legacy fallback matcher still reads historical ev-marriage-<otherId> IDs
-  const legacyPartner: PersonRecord = {
-    ...partner,
-    events: [
-      {
-        id: `ev-marriage-${spouse2.id}`,
-        type: 'marriage',
-        description: '旧ID婚约',
-      },
-    ],
-  };
-  const legacyInfo = findCoupleMarriageInfo(legacyPartner, spouse2, 2, '刘');
-  assert.equal(legacyInfo.description, '旧ID婚约');
-  assert.equal(legacyInfo.partnerEventId, `ev-marriage-${spouse2.id}`);
+  assert.equal(computeAutoRankLabel(family[3], family, graphIndex), '长子');
+  assert.equal(computeAutoRankLabel(family[4], family, graphIndex), '次子');
 });
 
 test('computeTopologySignature ignores display/selection edits while patchFlowNodesAttributes preserves custom ELK coordinates', () => {
-  const family = makeSampleFamily();
+  const { family, relations, graphIndex } = makeSampleFamily();
   const collapsed = new Set<string>();
 
-  const sigBefore = computeTopologySignature(family, collapsed, '刘');
+  const sigBefore = computeTopologySignature(family, collapsed, '刘', graphIndex);
 
   // Build graph and assign custom ELK-like coordinates
   const graph = buildGenealogyGraph(family, {
@@ -201,6 +217,7 @@ test('computeTopologySignature ignores display/selection edits while patchFlowNo
     openMenuPersonId: null,
     clanSurname: '刘',
     collapsedNodeIds: collapsed,
+    graphIndex,
   });
   const elkMovedNodes = graph.nodes.map((node, idx) => ({
     ...node,
@@ -211,11 +228,21 @@ test('computeTopologySignature ignores display/selection edits while patchFlowNo
   const renamedFamily = family.map((p) =>
     p.id === 'p-child-1' ? { ...p, name: '刘盈（孝惠帝）', biography: '西汉第二位皇帝' } : p
   );
-  const sigAfterRename = computeTopologySignature(renamedFamily, collapsed, '刘');
+  const renamedIndex = buildLineageGraphIndex({
+    persons: renamedFamily.map(({ id }) => ({ id })),
+    relations,
+  });
+  const sigAfterRename = computeTopologySignature(
+    renamedFamily,
+    collapsed,
+    '刘',
+    renamedIndex
+  );
   assert.equal(sigAfterRename, sigBefore);
 
   const patched = patchFlowNodesAttributes(elkMovedNodes, {
     persons: renamedFamily,
+    graphIndex: renamedIndex,
     selectedPersonId: 'p-child-1',
     openMenuPersonId: 'p-child-1',
     clanSurname: '刘',
@@ -236,7 +263,7 @@ test('computeTopologySignature ignores display/selection edits while patchFlowNo
   // Structural edit: collapse a subtree -> topology signature changes
   const nextCollapsed = new Set<string>(['p-child-1']);
   assert.notEqual(
-    computeTopologySignature(renamedFamily, nextCollapsed, '刘'),
+    computeTopologySignature(family, nextCollapsed, '刘', graphIndex),
     sigBefore
   );
 });

@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'vitest';
 import { resetApiTransportForTests } from '../../lib/api.ts';
 import {
-  graphToPersonRecords,
   mergePersonDetailIntoGraph,
+  personDtosToRecords,
   subgraphToLineageGraphPayload,
-} from './adapter.ts';
+} from './domain/lineageDtoAdapters.ts';
+import { buildLineageGraphIndex } from './domain/lineageGraphIndex.ts';
 import type { LineageDto, PersonDto, SubgraphPayload } from './api.ts';
 import {
   loadWindowedLineageCanvas,
@@ -176,7 +177,12 @@ test('loadWindowedLineageCanvas switches to /subgraph centered on anchor when ex
     true,
   );
 
-  const records = graphToPersonRecords('proj-1', result.graph);
+  const records = personDtosToRecords(
+    'proj-1',
+    result.graph.persons,
+    result.graph.projections,
+    buildLineageGraphIndex(result.graph),
+  );
   assert.equal(records.find((r) => r.id === 'p-2')?.generation, 1);
   assert.equal(records.find((r) => r.id === 'p-3')?.generation, 2);
 });
@@ -244,7 +250,12 @@ test('mergePersonDetailIntoGraph hydrates events and names for selected person w
   });
 
   const merged = mergePersonDetailIntoGraph(graph, detail);
-  const records = graphToPersonRecords('proj-1', merged);
+  const records = personDtosToRecords(
+    'proj-1',
+    merged.persons,
+    merged.projections,
+    buildLineageGraphIndex(merged),
+  );
   const p1 = records.find((r) => r.id === 'p-1');
   const p2 = records.find((r) => r.id === 'p-2');
 

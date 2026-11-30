@@ -19,6 +19,18 @@ export function formatGivenName(name?: string, clanSurname: string = ''): string
   return stripSurname(name, clanSurname);
 }
 
+export function composeDisplayName(
+  surname?: string | null,
+  name?: string | null,
+): string {
+  const s = surname?.trim() ?? '';
+  const n = name?.trim() ?? '';
+  if (s && n && !n.startsWith(s)) {
+    return `${s}${n}`;
+  }
+  return n || s || '未命名';
+}
+
 /**
  * 常见中国姓氏（含单姓多音字、繁体异体及复姓）标准读音校正表（首字母大写、无声调）
  */

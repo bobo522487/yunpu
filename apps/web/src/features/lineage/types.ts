@@ -85,11 +85,12 @@ export interface PersonLifeEvent {
   structuredDate?: GenealogyDate | null;
   structuredPlace?: GenealogyPlace | null;
   description?: string;
+  relationId?: string | null;
 }
 
 /**
  * Canonical Single-Source-of-Truth PersonRecord.
- * - Spouses are standard PersonRecord nodes linked via `spouseOfId` + `siblingOrder`.
+ * - Lineage structure (parents, children, spouses) lives in `LineageGraphIndex`.
  * - Derived labels (rank, spouse sequence label, parent names, full display name,
  *   formatted dates/places, computed age, primary title) are computed on read.
  */
@@ -119,12 +120,6 @@ export interface PersonRecord {
   generationWord?: string;
   hangOrder?: string;
   siblingOrder?: number;
-  fatherId: string | null;
-  motherId?: string;
-  spouseOfId?: string;
-  relationType?: RelationKind;
-  fatherRelationType?: RelationKind;
-  motherRelationType?: RelationKind;
   relationTitle?: string;
   relationPrefix?: string;
   relationNotes?: string;

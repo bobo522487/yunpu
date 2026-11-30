@@ -2,6 +2,12 @@ import type { TreeItem } from '../../../components/common/Tree/types';
 import { collectTreeNodesByType } from '../../../lib/treeOps';
 import type { GenealogyDate } from '../../date-input/date.types';
 import type { GenealogyPlace } from '../../place-input/place.types';
+import {
+  buildLineageGraphIndex,
+  type IndexPersonEvent,
+  type IndexRelation,
+  type LineageGraphIndex,
+} from '../domain/lineageGraphIndex';
 import { createStarterProgenitorForChart } from '../domain/starterProgenitor';
 import { type PersonRecord } from '../types';
 
@@ -59,8 +65,77 @@ function phrasePlace(text: string): GenealogyPlace {
   };
 }
 
-export const INITIAL_PERSONS: PersonRecord[] = [
-  // 1世 (始祖)
+interface SeedPersonSpec extends Omit<PersonRecord, 'branchId'> {
+  branchId?: string;
+}
+
+interface SeedRelationSpec {
+  id: string;
+  from: string;
+  to: string;
+  kind: IndexRelation['kind'];
+  isPrimary: boolean;
+  fromRoleLabel: string;
+  toRoleLabel: string;
+  sortOrder: number;
+}
+
+interface SeedEventSpec {
+  id: string;
+  personId: string;
+  relationId: string;
+  type: IndexPersonEvent['type'];
+  description?: string;
+}
+
+function seedPersons(
+  branchId: string,
+  specs: readonly SeedPersonSpec[]
+): PersonRecord[] {
+  return specs.map((spec) => ({ ...spec, branchId }));
+}
+
+function withPrefixedIds<T extends { id: string; personId?: string }>(
+  item: T,
+  prefix: string
+): T {
+  if (!prefix) return structuredClone(item);
+  const clone = structuredClone(item);
+  clone.id = `${prefix}${item.id}`;
+  if (item.personId) clone.personId = `${prefix}${item.personId}`;
+  return clone;
+}
+
+function seedRelations(
+  prefix: string,
+  specs: readonly SeedRelationSpec[]
+): IndexRelation[] {
+  return specs.map((spec) => ({
+    id: `${prefix}${spec.id}`,
+    fromPersonId: `${prefix}${spec.from}`,
+    toPersonId: `${prefix}${spec.to}`,
+    kind: spec.kind,
+    isPrimary: spec.isPrimary,
+    fromRoleLabel: spec.fromRoleLabel,
+    toRoleLabel: spec.toRoleLabel,
+    sortOrder: spec.sortOrder,
+  }));
+}
+
+function seedEvents(
+  prefix: string,
+  specs: readonly SeedEventSpec[]
+): IndexPersonEvent[] {
+  return specs.map((spec) => ({
+    id: `${prefix}${spec.id}`,
+    personId: `${prefix}${spec.personId}`,
+    relationId: `${prefix}${spec.relationId}`,
+    type: spec.type,
+    description: spec.description,
+  }));
+}
+
+const INITIAL_PERSON_SPECS: readonly SeedPersonSpec[] = [
   {
     id: 'p-1',
     name: '元英',
@@ -70,29 +145,18 @@ export const INITIAL_PERSONS: PersonRecord[] = [
     generationWord: '元',
     gender: 'male',
     status: 'deceased',
-    fatherId: null,
     siblingOrder: 1,
     biographyOrder: 1,
     relationTitle: '始祖',
-    birth: {
-      structuredDate: phraseDate('明洪武十八年乙丑三月初六日亥时'),
-    },
-    events: [
-      {
-        id: 'p-1-ev-1',
-        type: 'career',
-        description: '乡饮宾，授奉议大夫',
-      },
-    ],
+    birth: { structuredDate: phraseDate('明洪武十八年乙丑三月初六日亥时') },
     death: {
       structuredDate: phraseDate('明永乐二十一年癸卯九月十二日未时'),
       structuredBurialPlace: phrasePlace('桐梓县狮子山金钗穴，坐北朝南兼子午三分，有碑刻华表'),
-      manualAge: 78,
     },
-    biography:
-      '公学识博洽，敦厚仁恕，避乱迁居，躬耕课读，积善余庆。修谱设馆，惠泽宗党，子孙繁衍，尊为开基始祖。',
-    branchId: 'default',
+    events: [{ id: 'p-1-ev-career', type: 'career', description: '乡饮宾，授奉议大夫' }],
+    biography: '公学识博洽，敦厚仁恕，避乱迁居，躬耕课读，积善余庆。',
     notes: '族谱首录人物，德配二妣',
+    sequenceMeta: { originalPage: 1 },
   },
   {
     id: 'p-1-sp-1',
@@ -100,15 +164,8 @@ export const INITIAL_PERSONS: PersonRecord[] = [
     generation: 1,
     gender: 'female',
     status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'p-1',
     siblingOrder: 1,
-    relationType: '妻子',
-    death: {
-      structuredBurialPlace: phrasePlace('与公合葬金钗穴右侧'),
-    },
     notes: '系出清河郡，封宜人',
-    branchId: 'default',
   },
   {
     id: 'p-1-sp-2',
@@ -116,1104 +173,145 @@ export const INITIAL_PERSONS: PersonRecord[] = [
     generation: 1,
     gender: 'female',
     status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'p-1',
     siblingOrder: 2,
-    relationType: '妻子',
-    death: {
-      structuredBurialPlace: phrasePlace('葬狮子山后陇'),
-    },
-    notes: '系出天水郡',
-    branchId: 'default',
   },
-
-  // 2世
   {
     id: 'p-2',
-    name: '伯康',
-    aliases: ['子安'],
+    name: '长子',
     generation: 2,
-    generationWord: '伯',
     gender: 'male',
     status: 'deceased',
-    fatherId: 'p-1',
-    motherId: 'p-1-sp-1',
     siblingOrder: 1,
-    biographyOrder: 1,
-    birth: {
-      structuredDate: phraseDate('明永乐元年癸未四月初八日卯时'),
-    },
-    events: [
-      {
-        id: 'p-2-ev-1',
-        type: 'career',
-        description: '岁贡生，训导',
-      },
-    ],
-    death: {
-      structuredDate: phraseDate('明成化五年己丑七月十五日辰时'),
-      structuredBurialPlace: phrasePlace('凤凰山下象鼻嘴，坐东向西'),
-      manualAge: 67,
-    },
-    biography: '性纯孝，工诗文，承父业训导族子，置祭田十亩以奉祠堂。',
-    branchId: 'default',
   },
   {
     id: 'p-2-sp-1',
-    name: '王氏',
+    name: '长媳',
     generation: 2,
     gender: 'female',
     status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'p-2',
     siblingOrder: 1,
-    relationType: '妻子',
-    death: {
-      structuredBurialPlace: phrasePlace('合葬象鼻嘴'),
-    },
-    notes: '系出太原郡，贤良淑德',
-    branchId: 'default',
   },
   {
     id: 'p-3',
-    name: '伯虚',
-    aliases: ['子顺'],
+    name: '次子',
     generation: 2,
-    generationWord: '伯',
     gender: 'male',
     status: 'deceased',
-    fatherId: 'p-1',
-    motherId: 'p-1-sp-1',
     siblingOrder: 2,
-    biographyOrder: 2,
-    birth: {
-      structuredDate: phraseDate('明永乐三年乙酉八月十五日寅时'),
-    },
-    events: [
-      {
-        id: 'p-3-ev-1',
-        type: 'career',
-        description: '武略骑尉',
-      },
-    ],
-    death: {
-      structuredDate: phraseDate('明天顺八年甲申十月二十日申时'),
-      structuredBurialPlace: phrasePlace('南门外回龙寺旁，坐乾向巽'),
-      manualAge: 60,
-    },
-    biography: '习韬略，沉毅有谋，卫土安民，乡里称重。',
-    branchId: 'default',
-  },
-  {
-    id: 'p-3-sp-1',
-    name: '张氏',
-    generation: 2,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'p-3',
-    siblingOrder: 1,
-    relationType: '妻子',
-    death: {
-      structuredBurialPlace: phrasePlace('葬回龙寺祖茔'),
-    },
-    notes: '系出清河郡',
-    branchId: 'default',
   },
   {
     id: 'p-4',
-    name: '伯崇',
-    aliases: ['德隆'],
+    name: '三子',
     generation: 2,
-    generationWord: '伯',
     gender: 'male',
     status: 'deceased',
-    fatherId: 'p-1',
-    motherId: 'p-1-sp-2',
     siblingOrder: 3,
-    biographyOrder: 3,
-    birth: {
-      structuredDate: phraseDate('明永乐六年戊子冬月初二日午时'),
-    },
-    events: [
-      {
-        id: 'p-4-ev-1',
-        type: 'career',
-        description: '廪膳生员',
-      },
-    ],
-    death: {
-      structuredDate: phraseDate('明成化十二年丙申正月初七日戌时'),
-      structuredBurialPlace: phrasePlace('西塘东山白虎咀，坐南向北'),
-      manualAge: 69,
-    },
-    biography: '分居西塘，开辟基业，崇文重教，后裔甚蕃。',
-    branchId: 'default',
   },
-  {
-    id: 'p-4-sp-1',
-    name: '孙氏',
-    generation: 2,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'p-4',
-    siblingOrder: 1,
-    relationType: '妻子',
-    death: {
-      structuredBurialPlace: phrasePlace('合葬白虎咀'),
-    },
-    notes: '系出富春郡',
-    branchId: 'default',
-  },
-
-  // 3世
   {
     id: 'p-5',
-    name: '延年',
-    aliases: ['寿昌'],
+    name: '长孙',
     generation: 3,
-    generationWord: '延',
     gender: 'male',
-    status: 'deceased',
-    fatherId: 'p-2',
-    motherId: 'p-2-sp-1',
+    status: 'living',
     siblingOrder: 1,
-    biographyOrder: 1,
-    birth: {
-      structuredDate: phraseDate('明宣德三年戊申五月十六日'),
-    },
-    events: [
-      {
-        id: 'p-5-ev-1',
-        type: 'career',
-        description: '庠生',
-      },
-    ],
-    death: {
-      structuredDate: phraseDate('明弘治二年己酉'),
-      structuredBurialPlace: phrasePlace('凤凰山麓'),
-      manualAge: 62,
-    },
-    biography: '承继家风，宽仁待邻，重修家谱初稿。',
-    branchId: 'default',
-  },
-  {
-    id: 'p-5-sp-1',
-    name: '刘氏',
-    generation: 3,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'p-5',
-    siblingOrder: 1,
-    relationType: '妻子',
-    death: {
-      structuredBurialPlace: phrasePlace('同茔'),
-    },
-    notes: '系出彭城郡',
-    branchId: 'default',
   },
   {
     id: 'p-6',
-    name: '延德',
-    aliases: ['茂先'],
+    name: '次孙',
     generation: 3,
-    generationWord: '延',
     gender: 'male',
-    status: 'deceased',
-    fatherId: 'p-2',
-    motherId: 'p-2-sp-1',
+    status: 'living',
     siblingOrder: 2,
-    biographyOrder: 2,
-    birth: {
-      structuredDate: phraseDate('明宣德六年辛亥'),
-    },
-    death: {
-      structuredDate: phraseDate('明弘治八年乙卯'),
-      structuredBurialPlace: phrasePlace('凤凰山麓西冈'),
-    },
-    biography: '勤谨起家，修桥铺路，乡党咸钦。',
-    branchId: 'default',
-  },
-  {
-    id: 'p-6-sp-1',
-    name: '周氏',
-    generation: 3,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'p-6',
-    siblingOrder: 1,
-    relationType: '妻子',
-    notes: '系出汝南郡',
-    branchId: 'default',
-  },
-  {
-    id: 'p-7',
-    name: '延福',
-    aliases: ['吉安'],
-    generation: 3,
-    generationWord: '延',
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'p-3',
-    motherId: 'p-3-sp-1',
-    siblingOrder: 1,
-    biographyOrder: 1,
-    birth: {
-      structuredDate: phraseDate('明正统二年丁巳'),
-    },
-    death: {
-      structuredDate: phraseDate('明弘治十五年壬戌'),
-      structuredBurialPlace: phrasePlace('回龙寺南山'),
-    },
-    biography: '袭祖荫，明理好义。',
-    branchId: 'default',
-  },
-  {
-    id: 'p-7-sp-1',
-    name: '杨氏',
-    generation: 3,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'p-7',
-    siblingOrder: 1,
-    relationType: '妻子',
-    notes: '系出弘农郡',
-    branchId: 'default',
-  },
-  {
-    id: 'p-8',
-    name: '延贵',
-    aliases: ['显荣'],
-    generation: 3,
-    generationWord: '延',
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'p-4',
-    motherId: 'p-4-sp-1',
-    siblingOrder: 1,
-    biographyOrder: 1,
-    birth: {
-      structuredDate: phraseDate('明正统五年庚申'),
-    },
-    death: {
-      structuredDate: phraseDate('明正德三年戊辰'),
-      structuredBurialPlace: phrasePlace('西塘东山祖茔'),
-    },
-    biography: '拓殖庄田，乐善好施。',
-    branchId: 'default',
-  },
-  {
-    id: 'p-8-sp-1',
-    name: '罗氏',
-    generation: 3,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'p-8',
-    siblingOrder: 1,
-    relationType: '妻子',
-    notes: '系出豫章郡',
-    branchId: 'default',
-  },
-  {
-    id: 'p-9',
-    name: '延龄',
-    aliases: ['长庚'],
-    generation: 3,
-    generationWord: '延',
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'p-4',
-    motherId: 'p-4-sp-1',
-    siblingOrder: 2,
-    biographyOrder: 2,
-    birth: {
-      structuredDate: phraseDate('明正统八年癸亥'),
-    },
-    death: {
-      structuredDate: phraseDate('明正德六年辛未'),
-      structuredBurialPlace: phrasePlace('西塘东山'),
-    },
-    biography: '工书画，好吟咏。',
-    branchId: 'default',
-  },
-  {
-    id: 'p-9-sp-1',
-    name: '钱氏',
-    generation: 3,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'p-9',
-    siblingOrder: 1,
-    relationType: '妻子',
-    notes: '系出彭城郡',
-    branchId: 'default',
-  },
-  {
-    id: 'p-10',
-    name: '延富',
-    aliases: ['裕后'],
-    generation: 3,
-    generationWord: '延',
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'p-4',
-    motherId: 'p-4-sp-1',
-    siblingOrder: 3,
-    biographyOrder: 3,
-    birth: {
-      structuredDate: phraseDate('明正统十一年丙寅'),
-    },
-    death: {
-      structuredDate: phraseDate('明正德九年甲戌'),
-      structuredBurialPlace: phrasePlace('西塘北原'),
-    },
-    biography: '经营商业，赈济饥馑。',
-    branchId: 'default',
-  },
-  {
-    id: 'p-10-sp-1',
-    name: '何氏',
-    generation: 3,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'p-10',
-    siblingOrder: 1,
-    relationType: '妻子',
-    notes: '系出庐江郡',
-    branchId: 'default',
-  },
-
-  // 4世
-  {
-    id: 'p-11',
-    name: '光远',
-    aliases: ['景明'],
-    generation: 4,
-    generationWord: '光',
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'p-5',
-    motherId: 'p-5-sp-1',
-    siblingOrder: 1,
-    biographyOrder: 1,
-    birth: {
-      structuredDate: phraseDate('明成化八年壬辰'),
-    },
-    death: {
-      structuredDate: phraseDate('明嘉靖十年辛卯'),
-      structuredBurialPlace: phrasePlace('凤凰山后山'),
-    },
-    biography: '乡贡士，为族立宗规十则。',
-    branchId: 'default',
-  },
-  {
-    id: 'p-11-sp-1',
-    name: '宋氏',
-    generation: 4,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'p-11',
-    siblingOrder: 1,
-    relationType: '妻子',
-    notes: '系出京兆郡',
-    branchId: 'default',
-  },
-  {
-    id: 'p-12',
-    name: '光大',
-    aliases: ['弘业'],
-    generation: 4,
-    generationWord: '光',
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'p-5',
-    motherId: 'p-5-sp-1',
-    siblingOrder: 2,
-    biographyOrder: 2,
-    birth: {
-      structuredDate: phraseDate('明成化十一年乙未'),
-    },
-    death: {
-      structuredDate: phraseDate('明嘉靖十六年丁酉'),
-      structuredBurialPlace: phrasePlace('凤凰山后山'),
-    },
-    biography: '端谨守道，敦亲睦族。',
-    branchId: 'default',
-  },
-  {
-    id: 'p-12-sp-1',
-    name: '吴氏',
-    generation: 4,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'p-12',
-    siblingOrder: 1,
-    relationType: '妻子',
-    notes: '系出延陵郡',
-    branchId: 'default',
-  },
-  {
-    id: 'p-13',
-    name: '光明',
-    aliases: ['昭德'],
-    generation: 4,
-    generationWord: '光',
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'p-7',
-    motherId: 'p-7-sp-1',
-    siblingOrder: 1,
-    biographyOrder: 1,
-    birth: {
-      structuredDate: phraseDate('明成化十四年戊戌'),
-    },
-    death: {
-      structuredDate: phraseDate('明嘉靖二十年辛丑'),
-      structuredBurialPlace: phrasePlace('回龙寺后冈'),
-    },
-    biography: '治家严谨，后人皆遵其训。',
-    branchId: 'default',
-  },
-  {
-    id: 'p-13-sp-1',
-    name: '郭氏',
-    generation: 4,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'p-13',
-    siblingOrder: 1,
-    relationType: '妻子',
-    notes: '系出太原郡',
-    branchId: 'default',
-  },
-  {
-    id: 'p-14',
-    name: '光宗',
-    aliases: ['绳武'],
-    generation: 4,
-    generationWord: '光',
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'p-8',
-    motherId: 'p-8-sp-1',
-    siblingOrder: 1,
-    biographyOrder: 1,
-    birth: {
-      structuredDate: phraseDate('明成化十六年庚子'),
-    },
-    death: {
-      structuredDate: phraseDate('明嘉靖二十四年乙巳'),
-      structuredBurialPlace: phrasePlace('西塘东山'),
-    },
-    biography: '秉承祖训，开基创业。',
-    branchId: 'default',
-  },
-  {
-    id: 'p-14-sp-1',
-    name: '朱氏',
-    generation: 4,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'p-14',
-    siblingOrder: 1,
-    relationType: '妻子',
-    notes: '系出沛国郡',
-    branchId: 'default',
-  },
-
-  // 5世
-  {
-    id: 'p-15',
-    name: '承宪',
-    aliases: ['则之'],
-    generation: 5,
-    generationWord: '承',
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'p-11',
-    motherId: 'p-11-sp-1',
-    siblingOrder: 1,
-    biographyOrder: 1,
-    birth: {
-      structuredDate: phraseDate('明弘治十八年乙丑'),
-    },
-    events: [
-      {
-        id: 'p-15-ev-1',
-        type: 'career',
-        description: '贡生，修职郎',
-      },
-    ],
-    death: {
-      structuredDate: phraseDate('明隆庆二年戊辰'),
-      structuredBurialPlace: phrasePlace('城北象山，坐艮向坤'),
-    },
-    biography: '嘉靖年间举岁贡，任司训，掌教有方，修撰家谱五卷。',
-    branchId: 'default',
-  },
-  {
-    id: 'p-15-sp-1',
-    name: '冯氏',
-    generation: 5,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'p-15',
-    siblingOrder: 1,
-    relationType: '妻子',
-    death: {
-      structuredBurialPlace: phrasePlace('合葬象山'),
-    },
-    notes: '系出始平郡',
-    branchId: 'default',
-  },
-  {
-    id: 'p-16',
-    name: '承恩',
-    aliases: ['泽民'],
-    generation: 5,
-    generationWord: '承',
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'p-11',
-    motherId: 'p-11-sp-1',
-    siblingOrder: 2,
-    biographyOrder: 2,
-    birth: {
-      structuredDate: phraseDate('明正德三年戊辰'),
-    },
-    death: {
-      structuredDate: phraseDate('明万历五年丁丑'),
-      structuredBurialPlace: phrasePlace('城北象山'),
-    },
-    biography: '好行其德，施医赠药，远近颂之。',
-    branchId: 'default',
-  },
-  {
-    id: 'p-16-sp-1',
-    name: '谢氏',
-    generation: 5,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'p-16',
-    siblingOrder: 1,
-    relationType: '妻子',
-    notes: '系出陈留郡',
-    branchId: 'default',
   },
 ];
 
-const HAN_ROYAL_PERSONS: PersonRecord[] = [
-  {
-    id: 'han-1',
-    name: '太公煓',
-    aliases: ['执嘉'],
-    generation: 1,
-    gender: 'male',
-    status: 'deceased',
-    fatherId: null,
-    siblingOrder: 1,
-    biographyOrder: 1,
-    relationTitle: '始祖',
-    events: [{ id: 'han-1-ev-1', type: 'career', description: '太上皇' }],
-    death: {
-      structuredBurialPlace: phrasePlace('万年陵（陕西临潼）'),
-    },
-    sequenceMeta: { originalPage: 1 },
-    biography: '沛丰邑人，汉高祖刘邦之父，汉兴尊为太上皇，开启两汉四百年基业。',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-1-sp-1',
-    name: '昭灵皇后王氏',
-    generation: 1,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-1',
-    siblingOrder: 1,
-    relationType: '妻子',
-    notes: '沛丰邑中阳里',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-2',
-    name: '伯',
-    generation: 2,
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'han-1',
-    motherId: 'han-1-sp-1',
-    siblingOrder: 1,
-    biographyOrder: 1,
-    events: [{ id: 'han-2-ev-1', type: 'career', description: '武哀侯（追封王）' }],
-    sequenceMeta: { originalPage: 3 },
-    biography: '太上皇长子，早卒，高祖即位追尊武哀侯，后尊武哀王。',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-2-sp-1',
-    name: '王氏',
-    generation: 2,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-2',
-    siblingOrder: 1,
-    relationType: '妻子',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-3',
-    name: '喜',
-    aliases: ['仲'],
-    generation: 2,
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'han-1',
-    motherId: 'han-1-sp-1',
-    siblingOrder: 2,
-    biographyOrder: 2,
-    events: [{ id: 'han-3-ev-1', type: 'career', description: '代王 · 郃阳侯' }],
-    sequenceMeta: { originalPage: 4 },
-    biography: '汉高祖二兄，初封代王，后封郃阳侯，其子刘濞封吴王。',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-3-sp-1',
-    name: '某氏',
-    generation: 2,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-3',
-    siblingOrder: 1,
-    relationType: '妻子',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-4',
-    name: '邦',
-    aliases: ['季'],
-    generation: 2,
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'han-1',
-    motherId: 'han-1-sp-1',
-    siblingOrder: 3,
-    biographyOrder: 3,
-    birth: {
-      structuredDate: phraseDate('周赧王五十九年'),
-    },
-    events: [{ id: 'han-4-ev-1', type: 'career', description: '汉太祖高皇帝' }],
-    death: {
-      structuredDate: phraseDate('汉高祖十二年四月甲辰'),
-      structuredBurialPlace: phrasePlace('长陵（咸阳原）'),
-      manualAge: 62,
-    },
-    sequenceMeta: { originalPage: 5 },
-    biography: '起沛县，灭强秦，败项羽，定鼎长安，创立西汉王朝，为汉朝开国皇帝。',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-4-sp-1',
-    name: '吕雉',
-    generation: 2,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-4',
-    siblingOrder: 1,
-    relationType: '妻子',
-    notes: '单父人，高皇后',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-4-sp-2',
-    name: '薄姬',
-    generation: 2,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-4',
-    siblingOrder: 2,
-    relationType: '妻子',
-    notes: '魏宗室女，文帝生母',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-4-sp-3',
-    name: '曹氏',
-    generation: 2,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-4',
-    siblingOrder: 3,
-    relationType: '妻子',
-    notes: '齐悼惠王刘肥生母',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-5',
-    name: '交',
-    aliases: ['游'],
-    generation: 2,
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'han-1',
-    motherId: 'han-1-sp-1',
-    siblingOrder: 4,
-    biographyOrder: 4,
-    events: [{ id: 'han-5-ev-1', type: 'career', description: '楚元王' }],
-    death: {
-      structuredDate: phraseDate('汉文帝元年'),
-      structuredBurialPlace: phrasePlace('徐州狮子山楚王陵'),
-    },
-    sequenceMeta: { originalPage: 8 },
-    biography: '好诗书，从荀卿门人浮丘伯受《诗》，封楚王二十三年，传世延绵，刘向、刘歆皆其裔。',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-5-sp-1',
-    name: '某氏',
-    generation: 2,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-5',
-    siblingOrder: 1,
-    relationType: '妻子',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-6',
-    name: '肥',
-    generation: 3,
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'han-4',
-    motherId: 'han-4-sp-3',
-    siblingOrder: 1,
-    biographyOrder: 1,
-    events: [{ id: 'han-6-ev-1', type: 'career', description: '齐悼惠王' }],
-    death: {
-      structuredDate: phraseDate('汉惠帝六年'),
-    },
-    sequenceMeta: { originalPage: 10 },
-    biography: '高祖长庶子，封齐王，统七十三城，子孙分封诸侯甚众。',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-6-sp-1',
-    name: '驷钧妹',
-    generation: 3,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-6',
-    siblingOrder: 1,
-    relationType: '妻子',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-7',
-    name: '盈',
-    generation: 3,
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'han-4',
-    motherId: 'han-4-sp-1',
-    siblingOrder: 2,
-    biographyOrder: 2,
-    events: [{ id: 'han-7-ev-1', type: 'career', description: '汉孝惠皇帝' }],
-    death: {
-      structuredBurialPlace: phrasePlace('安陵'),
-    },
-    sequenceMeta: { originalPage: 12 },
-    biography: '仁弱宽厚，推行黄老无为，轻徭薄赋，在位七年。',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-7-sp-1',
-    name: '张嫣',
-    generation: 3,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-7',
-    siblingOrder: 1,
-    relationType: '妻子',
-    notes: '宣平侯张敖女',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-8',
-    name: '恒',
-    generation: 3,
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'han-4',
-    motherId: 'han-4-sp-2',
-    siblingOrder: 3,
-    biographyOrder: 3,
-    events: [{ id: 'han-8-ev-1', type: 'career', description: '汉太宗孝文皇帝' }],
-    death: {
-      structuredBurialPlace: phrasePlace('霸陵'),
-    },
-    sequenceMeta: { originalPage: 14 },
-    biography: '初封代王，平诸吕后即帝位，仁俭爱民，开创「文景之治」。',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-8-sp-1',
-    name: '窦漪房',
-    generation: 3,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-8',
-    siblingOrder: 1,
-    relationType: '妻子',
-    notes: '清河观津人，孝文皇后',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-9',
-    name: '郢客',
-    generation: 3,
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'han-5',
-    motherId: 'han-5-sp-1',
-    siblingOrder: 1,
-    biographyOrder: 1,
-    events: [{ id: 'han-9-ev-1', type: 'career', description: '楚夷王' }],
-    sequenceMeta: { originalPage: 16 },
-    biography: '楚元王次子，袭封楚王，好儒学。',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-9-sp-1',
-    name: '某氏',
-    generation: 3,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-9',
-    siblingOrder: 1,
-    relationType: '妻子',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-10',
-    name: '礼',
-    generation: 3,
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'han-5',
-    motherId: 'han-5-sp-1',
-    siblingOrder: 2,
-    biographyOrder: 2,
-    events: [{ id: 'han-10-ev-1', type: 'career', description: '平陆侯 · 楚文王' }],
-    sequenceMeta: { originalPage: 17 },
-    biography: '七国之乱后受封续楚元王祀，为汉宗室德望所宗。',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-10-sp-1',
-    name: '某氏',
-    generation: 3,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-10',
-    siblingOrder: 1,
-    relationType: '妻子',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-11',
-    name: '启',
-    generation: 4,
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'han-8',
-    motherId: 'han-8-sp-1',
-    siblingOrder: 1,
-    biographyOrder: 1,
-    events: [{ id: 'han-11-ev-1', type: 'career', description: '汉孝景皇帝' }],
-    death: {
-      structuredBurialPlace: phrasePlace('阳陵'),
-    },
-    sequenceMeta: { originalPage: 19 },
-    biography: '平定七国之乱，削藩固本，与民休息，续成文景盛世。',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-11-sp-1',
-    name: '薄皇后',
-    generation: 4,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-11',
-    siblingOrder: 1,
-    relationType: '妻子',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-11-sp-2',
-    name: '王娡',
-    generation: 4,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-11',
-    siblingOrder: 2,
-    relationType: '妻子',
-    notes: '槐里人，武帝生母',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-11-sp-3',
-    name: '贾夫人',
-    generation: 4,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-11',
-    siblingOrder: 3,
-    relationType: '妻子',
-    notes: '中山靖王刘胜生母',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-12',
-    name: '武',
-    generation: 4,
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'han-8',
-    motherId: 'han-8-sp-1',
-    siblingOrder: 2,
-    biographyOrder: 2,
-    events: [{ id: 'han-12-ev-1', type: 'career', description: '梁孝王' }],
-    death: {
-      structuredBurialPlace: phrasePlace('芒砀山梁孝王陵'),
-    },
-    sequenceMeta: { originalPage: 21 },
-    biography: '初封代王、淮阳王，后徙梁王，招延四方豪杰文士，建兔园。',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-12-sp-1',
-    name: '李太后',
-    generation: 4,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-12',
-    siblingOrder: 1,
-    relationType: '妻子',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-13',
-    name: '彻',
-    aliases: ['通'],
-    generation: 5,
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'han-11',
-    motherId: 'han-11-sp-2',
-    siblingOrder: 1,
-    biographyOrder: 1,
-    events: [{ id: 'han-13-ev-1', type: 'career', description: '汉世宗孝武皇帝' }],
-    death: {
-      structuredBurialPlace: phrasePlace('茂陵'),
-    },
-    sequenceMeta: { originalPage: 24 },
-    biography: '独尊儒术，颁推恩令，遣张骞通西域，北击匈奴，奠定盛汉宏图。',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-13-sp-1',
-    name: '陈阿娇',
-    generation: 5,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-13',
-    siblingOrder: 1,
-    relationType: '妻子',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-13-sp-2',
-    name: '卫子夫',
-    generation: 5,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-13',
-    siblingOrder: 2,
-    relationType: '妻子',
-    notes: '河东平阳人，思皇后',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-14',
-    name: '胜',
-    generation: 5,
-    gender: 'male',
-    status: 'deceased',
-    fatherId: 'han-11',
-    motherId: 'han-11-sp-3',
-    siblingOrder: 2,
-    biographyOrder: 2,
-    events: [{ id: 'han-14-ev-1', type: 'career', description: '中山靖王' }],
-    death: {
-      structuredBurialPlace: phrasePlace('河北满城汉墓'),
-    },
-    sequenceMeta: { originalPage: 26 },
-    biography: '封中山王四十三年，好酒乐礼，子孙百二十余人，蜀汉先主刘备出其脉。',
-    branchId: 'lineage-royal-1',
-  },
-  {
-    id: 'han-14-sp-1',
-    name: '某氏',
-    generation: 5,
-    gender: 'female',
-    status: 'deceased',
-    fatherId: null,
-    spouseOfId: 'han-14',
-    siblingOrder: 1,
-    relationType: '妻子',
-    branchId: 'lineage-royal-1',
-  },
+const INITIAL_RELATION_SPECS: readonly SeedRelationSpec[] = [
+  { id: 'rel-p1-w1', from: 'p-1', to: 'p-1-sp-1', kind: 'spouse', isPrimary: false, fromRoleLabel: '夫', toRoleLabel: '原配', sortOrder: 0 },
+  { id: 'rel-p1-w2', from: 'p-1', to: 'p-1-sp-2', kind: 'spouse', isPrimary: false, fromRoleLabel: '夫', toRoleLabel: '继室', sortOrder: 1 },
+  { id: 'rel-p1-p2', from: 'p-1', to: 'p-2', kind: 'biological_parent', isPrimary: true, fromRoleLabel: '父', toRoleLabel: '长子', sortOrder: 0 },
+  { id: 'rel-p1-p3', from: 'p-1', to: 'p-3', kind: 'biological_parent', isPrimary: true, fromRoleLabel: '父', toRoleLabel: '次子', sortOrder: 1 },
+  { id: 'rel-p1-p4', from: 'p-1', to: 'p-4', kind: 'biological_parent', isPrimary: true, fromRoleLabel: '父', toRoleLabel: '三子', sortOrder: 2 },
+  { id: 'rel-p1sp1-p2', from: 'p-1-sp-1', to: 'p-2', kind: 'biological_parent', isPrimary: false, fromRoleLabel: '母', toRoleLabel: '长子', sortOrder: 0 },
+  { id: 'rel-p1sp1-p3', from: 'p-1-sp-1', to: 'p-3', kind: 'biological_parent', isPrimary: false, fromRoleLabel: '母', toRoleLabel: '次子', sortOrder: 1 },
+  { id: 'rel-p2-w1', from: 'p-2', to: 'p-2-sp-1', kind: 'spouse', isPrimary: false, fromRoleLabel: '夫', toRoleLabel: '妻', sortOrder: 0 },
+  { id: 'rel-p2-p5', from: 'p-2', to: 'p-5', kind: 'biological_parent', isPrimary: true, fromRoleLabel: '父', toRoleLabel: '长孙', sortOrder: 0 },
+  { id: 'rel-p2sp1-p6', from: 'p-2-sp-1', to: 'p-6', kind: 'biological_parent', isPrimary: false, fromRoleLabel: '母', toRoleLabel: '次孙', sortOrder: 0 },
 ];
 
-export function createSeedPersonsForChart(
+const INITIAL_EVENT_SPECS: readonly SeedEventSpec[] = [
+  { id: 'ev-m-p1-w1', personId: 'p-1', relationId: 'rel-p1-w1', type: 'marriage', description: '元配李氏' },
+  { id: 'ev-m-p1-w2', personId: 'p-1', relationId: 'rel-p1-w2', type: 'marriage', description: '继室赵氏' },
+  { id: 'ev-m-p2-w1', personId: 'p-2', relationId: 'rel-p2-w1', type: 'marriage', description: '长子成婚' },
+];
+
+const HAN_PERSON_SPECS: readonly SeedPersonSpec[] = [
+  { id: 'han-1', name: '刘邦', generation: 1, gender: 'male', status: 'deceased', relationTitle: '汉高祖' },
+  { id: 'han-1-sp-1', name: '吕雉', generation: 1, gender: 'female', status: 'deceased' },
+  { id: 'han-2', name: '刘盈', generation: 2, gender: 'male', status: 'deceased', relationTitle: '汉惠帝' },
+  { id: 'han-2-sp-1', name: '张氏', generation: 2, gender: 'female', status: 'deceased' },
+  { id: 'han-3', name: '刘恒', generation: 2, gender: 'male', status: 'deceased', relationTitle: '汉文帝' },
+  { id: 'han-3-sp-1', name: '窦氏', generation: 2, gender: 'female', status: 'deceased' },
+  { id: 'han-4', name: '刘启', generation: 3, gender: 'male', status: 'deceased', relationTitle: '汉景帝' },
+  { id: 'han-5', name: '刘彻', generation: 4, gender: 'male', status: 'deceased', relationTitle: '汉武帝' },
+  { id: 'han-5-sp-1', name: '陈阿娇', generation: 4, gender: 'female', status: 'deceased' },
+];
+
+const HAN_RELATION_SPECS: readonly SeedRelationSpec[] = [
+  { id: 'rel-han1-w1', from: 'han-1', to: 'han-1-sp-1', kind: 'spouse', isPrimary: false, fromRoleLabel: '夫', toRoleLabel: '妻', sortOrder: 0 },
+  { id: 'rel-han1-han2', from: 'han-1', to: 'han-2', kind: 'biological_parent', isPrimary: true, fromRoleLabel: '父', toRoleLabel: '子', sortOrder: 0 },
+  { id: 'rel-han1sp1-han3', from: 'han-1-sp-1', to: 'han-3', kind: 'biological_parent', isPrimary: false, fromRoleLabel: '母', toRoleLabel: '子', sortOrder: 0 },
+  { id: 'rel-han2-w1', from: 'han-2', to: 'han-2-sp-1', kind: 'spouse', isPrimary: false, fromRoleLabel: '夫', toRoleLabel: '妻', sortOrder: 0 },
+  { id: 'rel-han3-w1', from: 'han-3', to: 'han-3-sp-1', kind: 'spouse', isPrimary: false, fromRoleLabel: '夫', toRoleLabel: '妻', sortOrder: 0 },
+  { id: 'rel-han3-han4', from: 'han-3', to: 'han-4', kind: 'biological_parent', isPrimary: true, fromRoleLabel: '父', toRoleLabel: '子', sortOrder: 0 },
+  { id: 'rel-han4-han5', from: 'han-4', to: 'han-5', kind: 'biological_parent', isPrimary: true, fromRoleLabel: '父', toRoleLabel: '子', sortOrder: 0 },
+  { id: 'rel-han5-w1', from: 'han-5', to: 'han-5-sp-1', kind: 'spouse', isPrimary: false, fromRoleLabel: '夫', toRoleLabel: '妻', sortOrder: 0 },
+];
+
+const HAN_EVENT_SPECS: readonly SeedEventSpec[] = [
+  { id: 'ev-m-han1-w1', personId: 'han-1', relationId: 'rel-han1-w1', type: 'marriage', description: '吕后' },
+  { id: 'ev-m-han2-w1', personId: 'han-2', relationId: 'rel-han2-w1', type: 'marriage', description: '惠帝婚' },
+  { id: 'ev-m-han3-w1', personId: 'han-3', relationId: 'rel-han3-w1', type: 'marriage', description: '文帝婚' },
+  { id: 'ev-m-han5-w1', personId: 'han-5', relationId: 'rel-han5-w1', type: 'marriage', description: '汉武帝婚' },
+];
+
+export const INITIAL_PERSONS: PersonRecord[] = seedPersons('default', INITIAL_PERSON_SPECS);
+
+export interface SeedLineageData {
+  persons: PersonRecord[];
+  relations: IndexRelation[];
+  events: IndexPersonEvent[];
+  graphIndex: LineageGraphIndex;
+}
+
+function buildSeedLineageData(
+  prefix: string,
+  branchId: string,
+  personSpecs: readonly SeedPersonSpec[],
+  relationSpecs: readonly SeedRelationSpec[],
+  eventSpecs: readonly SeedEventSpec[]
+): SeedLineageData {
+  const persons = seedPersons(branchId, personSpecs).map((p) =>
+    withPrefixedIds(p, prefix)
+  );
+  const relations = seedRelations(prefix, relationSpecs);
+  const events = seedEvents(prefix, eventSpecs);
+  const indexPersons = persons.map(({ id }) => ({ id }));
+  return {
+    persons,
+    relations,
+    events,
+    graphIndex: buildLineageGraphIndex({ persons: indexPersons, relations, events }),
+  };
+}
+
+export function createSeedLineageDataForChart(
   chartId: string,
   chartName?: string,
   surname?: string,
   progenitor?: string
-): PersonRecord[] {
+): SeedLineageData {
   if (chartId === 'lineage-royal-1') {
-    return structuredClone(HAN_ROYAL_PERSONS);
+    return buildSeedLineageData('', chartId, HAN_PERSON_SPECS, HAN_RELATION_SPECS, HAN_EVENT_SPECS);
   }
 
   if (
@@ -1221,28 +319,40 @@ export function createSeedPersonsForChart(
     chartId.startsWith('lineage-other-') ||
     chartId.startsWith('lineage-ancestor-')
   ) {
-    const cloned = structuredClone(INITIAL_PERSONS);
-    return cloned.map((p, idx) => ({
-      ...p,
-      id: `${chartId}-${p.id}`,
-      fatherId: p.fatherId ? `${chartId}-${p.fatherId}` : null,
-      motherId: p.motherId ? `${chartId}-${p.motherId}` : undefined,
-      spouseOfId: p.spouseOfId ? `${chartId}-${p.spouseOfId}` : undefined,
-      branchId: chartId,
-      sequenceMeta: {
-        ...(p.sequenceMeta || {}),
-        originalPage: p.sequenceMeta?.originalPage ?? 20 + idx * 2,
-      },
-      biographyOrder: p.biographyOrder ?? idx + 1,
-    }));
+    return buildSeedLineageData(
+      `${chartId}-`,
+      chartId,
+      INITIAL_PERSON_SPECS,
+      INITIAL_RELATION_SPECS,
+      INITIAL_EVENT_SPECS
+    );
   }
 
-  return createStarterProgenitorForChart(
+  const persons = createStarterProgenitorForChart(
     chartId,
     chartName,
     surname,
-    progenitor,
+    progenitor
   );
+  return {
+    persons,
+    relations: [],
+    events: [],
+    graphIndex: buildLineageGraphIndex({
+      persons: persons.map(({ id }) => ({ id })),
+      relations: [],
+      events: [],
+    }),
+  };
+}
+
+function createSeedPersonsForChart(
+  chartId: string,
+  chartName?: string,
+  surname?: string,
+  progenitor?: string
+): PersonRecord[] {
+  return createSeedLineageDataForChart(chartId, chartName, surname, progenitor).persons;
 }
 
 export function createDemoLineagePayload(projectId: string): {

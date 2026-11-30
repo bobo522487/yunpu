@@ -15,7 +15,7 @@ import {
   isElkLayoutCancelledError,
   layoutWithElk,
 } from './elkLayout';
-import { buildLineageGraphIndex } from '../../domain/lineageGraphIndex';
+import { buildLineageGraphIndex, type IndexRelation } from '../../domain/lineageGraphIndex';
 import { FS_CARD_H, FS_CARD_W, buildGenealogyGraph } from './layoutBuilder';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -85,7 +85,6 @@ function makeSamplePersons(count: number): PersonRecord[] {
   for (let i = 0; i < count; i += 1) {
     const id = `p-${i}`;
     const generation = Math.floor(Math.log2(i + 1)) + 1;
-    const fatherIdx = i === 0 ? null : Math.floor((i - 1) / 2);
     persons.push({
       id,
       branchId: 'branch-1',
@@ -94,11 +93,32 @@ function makeSamplePersons(count: number): PersonRecord[] {
       gender: 'male',
       generation,
       status: 'living',
-      fatherId: fatherIdx === null ? null : `p-${fatherIdx}`,
       siblingOrder: i % 2 === 1 ? 1 : 2,
     });
   }
   return persons;
+}
+
+function makeSampleGraphIndex(persons: PersonRecord[]) {
+  const relations: IndexRelation[] = [];
+  persons.forEach((person, i) => {
+    if (i === 0) return;
+    const parentIndex = Math.floor((i - 1) / 2);
+    relations.push({
+      id: `r-parent-${i}`,
+      fromPersonId: `p-${parentIndex}`,
+      toPersonId: person.id,
+      kind: 'biological_parent',
+      isPrimary: true,
+      fromRoleLabel: '父',
+      toRoleLabel: '子',
+      sortOrder: i,
+    });
+  });
+  return buildLineageGraphIndex({
+    persons: persons.map(({ id }) => ({ id })),
+    relations,
+  });
 }
 
 function makeControlledWorker() {
@@ -143,7 +163,10 @@ describe('elkLayout Web Worker migration', () => {
     assert.throws(() => createDefaultElkWorker(), /Web Worker is unavailable/);
 
     const persons = makeSamplePersons(3);
-    const { nodes, edges } = buildGenealogyGraph(persons, { clanSurname: '陈' });
+    const { nodes, edges } = buildGenealogyGraph(persons, {
+      clanSurname: '陈',
+      graphIndex: makeSampleGraphIndex(persons),
+    });
 
     await expect(layoutWithElk(nodes, edges)).rejects.toThrow(
       /Web Worker is unavailable/
@@ -180,7 +203,6 @@ describe('elkLayout Web Worker migration', () => {
         gender: 'male',
         generation: 1,
         status: 'deceased',
-        fatherId: null,
       },
       {
         id: 'p-spouse',
@@ -190,8 +212,6 @@ describe('elkLayout Web Worker migration', () => {
         gender: 'female',
         generation: 1,
         status: 'deceased',
-        spouseOfId: 'p-root',
-        fatherId: null,
       },
       {
         id: 'p-c1',
@@ -201,8 +221,6 @@ describe('elkLayout Web Worker migration', () => {
         gender: 'male',
         generation: 2,
         status: 'deceased',
-        fatherId: 'p-root',
-        motherId: 'p-spouse',
         siblingOrder: 1,
       },
       {
@@ -213,8 +231,6 @@ describe('elkLayout Web Worker migration', () => {
         gender: 'male',
         generation: 2,
         status: 'deceased',
-        fatherId: 'p-root',
-        motherId: 'p-spouse',
         siblingOrder: 2,
       },
       {
@@ -225,14 +241,79 @@ describe('elkLayout Web Worker migration', () => {
         gender: 'male',
         generation: 3,
         status: 'living',
-        fatherId: 'p-c1',
         siblingOrder: 1,
+      },
+    ];
+    const relations: IndexRelation[] = [
+      {
+        id: 'r-root-spouse',
+        fromPersonId: 'p-root',
+        toPersonId: 'p-spouse',
+        kind: 'spouse',
+        isPrimary: false,
+        fromRoleLabel: '夫',
+        toRoleLabel: '妻',
+        sortOrder: 0,
+      },
+      {
+        id: 'r-root-c1',
+        fromPersonId: 'p-root',
+        toPersonId: 'p-c1',
+        kind: 'biological_parent',
+        isPrimary: true,
+        fromRoleLabel: '父',
+        toRoleLabel: '子',
+        sortOrder: 1,
+      },
+      {
+        id: 'r-spouse-c1',
+        fromPersonId: 'p-spouse',
+        toPersonId: 'p-c1',
+        kind: 'biological_parent',
+        isPrimary: false,
+        fromRoleLabel: '母',
+        toRoleLabel: '子',
+        sortOrder: 2,
+      },
+      {
+        id: 'r-root-c2',
+        fromPersonId: 'p-root',
+        toPersonId: 'p-c2',
+        kind: 'biological_parent',
+        isPrimary: true,
+        fromRoleLabel: '父',
+        toRoleLabel: '子',
+        sortOrder: 3,
+      },
+      {
+        id: 'r-spouse-c2',
+        fromPersonId: 'p-spouse',
+        toPersonId: 'p-c2',
+        kind: 'biological_parent',
+        isPrimary: false,
+        fromRoleLabel: '母',
+        toRoleLabel: '子',
+        sortOrder: 4,
+      },
+      {
+        id: 'r-c1-gc1',
+        fromPersonId: 'p-c1',
+        toPersonId: 'p-gc1',
+        kind: 'biological_parent',
+        isPrimary: true,
+        fromRoleLabel: '父',
+        toRoleLabel: '子',
+        sortOrder: 5,
       },
     ];
 
     const onSelect = () => {};
     const graph = buildGenealogyGraph(persons, {
       clanSurname: '陈',
+      graphIndex: buildLineageGraphIndex({
+        persons: persons.map(({ id }) => ({ id })),
+        relations,
+      }),
       onSelectPerson: onSelect,
     });
 
@@ -296,9 +377,21 @@ describe('elkLayout Web Worker migration', () => {
     });
     activeRunners.push(runner);
 
-    const g1 = buildGenealogyGraph(makeSamplePersons(2), { clanSurname: '陈' });
-    const g2 = buildGenealogyGraph(makeSamplePersons(3), { clanSurname: '陈' });
-    const g3 = buildGenealogyGraph(makeSamplePersons(4), { clanSurname: '陈' });
+    const persons2 = makeSamplePersons(2);
+    const persons3 = makeSamplePersons(3);
+    const persons4 = makeSamplePersons(4);
+    const g1 = buildGenealogyGraph(persons2, {
+      clanSurname: '陈',
+      graphIndex: makeSampleGraphIndex(persons2),
+    });
+    const g2 = buildGenealogyGraph(persons3, {
+      clanSurname: '陈',
+      graphIndex: makeSampleGraphIndex(persons3),
+    });
+    const g3 = buildGenealogyGraph(persons4, {
+      clanSurname: '陈',
+      graphIndex: makeSampleGraphIndex(persons4),
+    });
 
     const p1 = runner.layout(g1.nodes, g1.edges);
     const p2 = runner.layout(g2.nodes, g2.edges);
@@ -366,8 +459,10 @@ describe('elkLayout Web Worker migration', () => {
     });
     activeRunners.push(runner);
 
-    const { nodes, edges } = buildGenealogyGraph(makeSamplePersons(2), {
+    const persons = makeSamplePersons(2);
+    const { nodes, edges } = buildGenealogyGraph(persons, {
       clanSurname: '陈',
+      graphIndex: makeSampleGraphIndex(persons),
     });
 
     // Pre-aborted signal rejects without spawning or posting to worker
@@ -456,7 +551,10 @@ describe('elkLayout Web Worker migration', () => {
     activeRunners.push(runner);
 
     const persons500 = makeSamplePersons(500);
-    const graph500 = buildGenealogyGraph(persons500, { clanSurname: '陈' });
+    const graph500 = buildGenealogyGraph(persons500, {
+      clanSurname: '陈',
+      graphIndex: makeSampleGraphIndex(persons500),
+    });
     const nodes500: GenealogyFlowNode[] = graph500.nodes;
     const edges500: GenealogyFlowEdge[] = graph500.edges;
     assert.ok(
@@ -517,7 +615,6 @@ describe('elkLayout Web Worker migration', () => {
         gender: 'male',
         status: 'deceased',
         generation: 1,
-        fatherId: null,
         siblingOrder: 1,
       },
       {
@@ -527,7 +624,6 @@ describe('elkLayout Web Worker migration', () => {
         gender: 'female',
         status: 'deceased',
         generation: 1,
-        fatherId: null,
         siblingOrder: 1,
       },
       {
@@ -537,7 +633,6 @@ describe('elkLayout Web Worker migration', () => {
         gender: 'male',
         status: 'living',
         generation: 2,
-        fatherId: null,
         siblingOrder: 1,
       },
     ];

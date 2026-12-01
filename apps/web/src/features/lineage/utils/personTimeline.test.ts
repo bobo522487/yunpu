@@ -4,10 +4,11 @@ import type { GenealogyDate } from '../../date-input/date.types.ts';
 import { buildLineageGraphIndex } from '../domain/lineageGraphIndex.ts';
 import type { PersonRecord } from '../types.ts';
 import {
+  buildPersonalEvents,
   buildPersonTimelineEvents,
   COUPLE_EVENT_TYPE_OPTIONS,
   EVENT_TYPE_LABELS,
-  TIMELINE_CREATE_EVENT_TYPE_OPTIONS,
+  PERSONAL_EVENT_TYPE_OPTIONS,
 } from './personTimeline.ts';
 
 function gregorianYear(year: number): GenealogyDate {
@@ -54,7 +55,7 @@ describe('personTimeline (ADR-0035)', () => {
     assert.equal(EVENT_TYPE_LABELS.divorce, '离婚');
 
     assert.deepEqual(
-      TIMELINE_CREATE_EVENT_TYPE_OPTIONS.map((o) => o.value),
+      PERSONAL_EVENT_TYPE_OPTIONS.map((o) => o.value),
       ['education', 'career', 'residence', 'other'],
     );
     assert.deepEqual(
@@ -254,12 +255,43 @@ describe('personTimeline (ADR-0035)', () => {
       })),
       [
         { sourceKind: 'birth', type: 'birth', title: '出生', desc: null },
-        { sourceKind: 'custom_event', type: 'education', title: '求学', desc: '入县学' },
-        { sourceKind: 'custom_event', type: 'career', title: '任职', desc: '任县丞' },
+        { sourceKind: 'custom_event', type: 'education', title: '教育', desc: '入县学' },
+        { sourceKind: 'custom_event', type: 'career', title: '职业', desc: '任县丞' },
         { sourceKind: 'custom_event', type: 'residence', title: '迁居', desc: '迁居绍兴' },
         { sourceKind: 'custom_event', type: 'other', title: '其他', desc: '修祠堂' },
         { sourceKind: 'death', type: 'death', title: '去世', desc: null },
         { sourceKind: 'burial', type: 'burial', title: '葬事', desc: null },
+      ],
+    );
+  });
+
+  test('buildPersonalEvents 仅保留个人可重复事件并按有年升序、缺年置后排序（ADR-0038）', () => {
+    const person = makePerson('p-pe', '文昭', {
+      status: 'deceased',
+      birth: { structuredDate: gregorianYear(1950) },
+      death: { structuredDate: gregorianYear(2020) },
+      events: [
+        { id: 'e-couple', type: 'marriage', relationId: 'rel-1', structuredDate: gregorianYear(1975), description: '结婚' },
+        { id: 'e-vital', type: 'burial', structuredDate: gregorianYear(2020), description: '安葬' },
+        { id: 'e-undated', type: 'residence', structuredDate: phraseDate('中年'), description: '迁居贵阳', sortOrder: 2 },
+        { id: 'e-career', type: 'career', structuredDate: gregorianYear(1978), description: '任工程师', sortOrder: 1 },
+        { id: 'e-edu', type: 'education', structuredDate: gregorianYear(1968), description: '毕业于贵州大学', sortOrder: 0 },
+      ],
+    });
+
+    const list = buildPersonalEvents(person);
+    assert.deepEqual(
+      list.map((e) => ({
+        id: e.sourceId,
+        type: e.eventType,
+        title: e.title,
+        ageLabel: e.ageLabel ?? null,
+        desc: e.detailText ?? null,
+      })),
+      [
+        { id: 'e-edu', type: 'education', title: '教育', ageLabel: '年龄 18', desc: '毕业于贵州大学' },
+        { id: 'e-career', type: 'career', title: '职业', ageLabel: '年龄 28', desc: '任工程师' },
+        { id: 'e-undated', type: 'residence', title: '迁居', ageLabel: null, desc: '迁居贵阳' },
       ],
     );
   });

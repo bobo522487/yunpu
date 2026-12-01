@@ -14,9 +14,9 @@ import { PersonAliasSection } from './PersonAliasSection';
 import { PersonAvatarPortrait } from './PersonAvatarPortrait';
 import { PersonDeleteBar } from './PersonDeleteBar';
 import { PersonEventModal } from './PersonEventModal';
+import { PersonEventsSection } from './PersonEventsSection';
 import { PersonFamilySection } from './PersonFamilySection';
 import { PersonPortraitModal } from './PersonPortraitModal';
-import { PersonTimelineSection } from './PersonTimelineSection';
 import { PersonVitalEditModal } from './PersonVitalEditModal';
 import { PersonVitalsSection } from './PersonVitalsSection';
 
@@ -59,12 +59,12 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     setAliasEditContext,
     vitalsExpanded,
     setVitalsExpanded,
+    personalEventsExpanded,
+    setPersonalEventsExpanded,
     otherInfoExpanded,
     setOtherInfoExpanded,
     familyExpanded,
     setFamilyExpanded,
-    timelineExpanded,
-    setTimelineExpanded,
     confirmDeleteSelf,
     setConfirmDeleteSelf,
     displayName,
@@ -72,14 +72,14 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     relationshipSubtitle,
     headerBirthLine,
     familyModel,
-    timelineEvents,
+    personalEvents,
     aliasItems,
     openVitalBirthEventModal,
     openVitalDeathEventModal,
     openCreateEventModal,
     openCreateCoupleEventModal,
     openEditCoupleEventModal,
-    openEditTimelineEventModal,
+    openEditPersonalEventModal,
     handleUnifiedEventSubmit,
     handleUnifiedEventDelete,
     openCreateAliasModal,
@@ -92,7 +92,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     graphIndex,
     clanSurname,
     onUpdatePerson,
-    });
+  });
 
   const effectiveGraphIndex =
     graphIndex ?? buildLineageGraphIndex({ persons: [], relations: [] });
@@ -109,7 +109,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
       aria-label="人物详情抽屉"
       className="h-full max-w-[calc(100%-48px)] bg-card text-foreground border-l border-border flex flex-col overflow-hidden shrink-0 relative z-20"
     >
-      {/* 1. Header — Portrait Button opens PersonPortraitModal */}
+      {/* 1. 头部：肖像按钮与基本摘要 */}
       <div className="shrink-0 bg-[var(--surface-subtle)] border-b border-border px-5 pt-4 pb-4 relative">
         {onClose && (
           <button
@@ -171,9 +171,9 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         </div>
       </div>
 
-      {/* 2. Scrollable Browse Workspace */}
+      {/* 2. 可滚动浏览区：基本资料 → 个人事件 → 其他资料 → 传记简介 → 家庭成员（ADR-0038） */}
       <div className="flex-1 min-h-0 overflow-y-auto bg-card">
-        {/* Section 1: 基本资料 */}
+        {/* 区块 1：基本资料 */}
         <PersonVitalsSection
           person={person}
           displayName={displayName}
@@ -185,7 +185,16 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           onOpenDeathEvent={openVitalDeathEventModal}
         />
 
-        {/* Section 2: 其他资料（别名） */}
+        {/* 区块 2：个人事件（教育 / 职业 / 迁居 / 其他） */}
+        <PersonEventsSection
+          events={personalEvents}
+          expanded={personalEventsExpanded}
+          onToggleExpand={() => setPersonalEventsExpanded((prev) => !prev)}
+          onCreateEvent={openCreateEventModal}
+          onEditEvent={openEditPersonalEventModal}
+        />
+
+        {/* 区块 3：其他资料（别名） */}
         <PersonAliasSection
           aliasItems={aliasItems}
           expanded={otherInfoExpanded}
@@ -194,7 +203,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           onEditAlias={openEditAliasModal}
         />
 
-        {/* 传记简介 */}
+        {/* 区块 4：传记简介 */}
         {person.biography?.trim() && (
           <section className="px-5 py-4 border-b border-border/70">
             <div className="text-[14px] font-semibold text-foreground mb-2">
@@ -206,11 +215,11 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           </section>
         )}
 
-        {/* Section 3: 家庭成员（纯只读展现；无任何家庭关系时不渲染） */}
+        {/* 区块 5：家庭成员（亲属关系只读展现；配偶行承载婚离事件入口） */}
         {familyModel?.hasAnyFamily && (
           <section
             data-testid="section-card-family"
-            className="px-5 py-4 border-b border-border/70"
+            className="px-5 py-4"
           >
             <div className="flex items-center justify-between gap-2">
               <button
@@ -250,19 +259,9 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             )}
           </section>
         )}
-
-        {/* Section 4: 时间线 */}
-        <PersonTimelineSection
-          events={timelineEvents}
-          expanded={timelineExpanded}
-          onToggleExpand={() => setTimelineExpanded((prev) => !prev)}
-          onCreateEvent={openCreateEventModal}
-          onEditEvent={openEditTimelineEventModal}
-          onSelectPerson={onSelectPerson}
-        />
       </div>
 
-      {/* 4. Fixed Bottom Safe Zone Action Bar — Delete Person Only */}
+      {/* 3. 底部固定安全操作栏：删除人物 */}
       <PersonDeleteBar
         isRoot={isRoot}
         displayName={displayName}
@@ -275,7 +274,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         }}
       />
 
-      {/* Portrait Gallery & Cropper Modal */}
+      {/* 肖像照片管理弹窗 */}
       <PersonPortraitModal
         isOpen={portraitModalOpen}
         person={person}
@@ -285,7 +284,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         onUpdateAvatar={(updates) => onUpdatePerson(person.id, updates)}
       />
 
-      {/* Unified Event Editor Modal */}
+      {/* 个人事件 / 夫妻婚离事件编辑弹窗 */}
       <PersonEventModal
         context={eventEditContext}
         personDisplayName={
@@ -305,7 +304,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         onDelete={handleUnifiedEventDelete}
       />
 
-      {/* Quick Name / Gender Dialog for Vitals Card */}
+      {/* 基本资料快捷编辑弹窗 */}
       <PersonVitalEditModal
         field={vitalQuickEditField}
         person={person}
@@ -316,7 +315,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         onSave={(updates) => onUpdatePerson(person.id, updates)}
       />
 
-      {/* Structured Alias Editor Modal (mirrors Name modal layout) */}
+      {/* 别名结构化编辑弹窗 */}
       <PersonAliasModal
         context={aliasEditContext}
         onClose={() => setAliasEditContext(null)}

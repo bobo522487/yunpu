@@ -64,7 +64,7 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
 
       {expanded && (
         <div className="mt-2.5">
-          {/* 2-Column Vitals Grid: 姓名 / 性别 / 出生 / 死亡 */}
+          {/* 两列基本资料网格：姓名 / 性别 / 出生 / 状态 */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
             {/* 1. 姓名 */}
             <div
@@ -176,7 +176,7 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
               </button>
             </div>
 
-            {/* 4. 死亡 */}
+            {/* 4. 状态（存 / 殁） */}
             <div
               data-testid="highlight-DEATH"
               className="group relative rounded-lg px-2.5 py-2 -mx-2.5 hover:bg-[var(--surface-hover)] transition-colors"
@@ -188,16 +188,17 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
                 className="w-full text-left pr-8 cursor-pointer"
               >
                 <div className="text-[12px] font-medium text-muted-foreground">
-                  去世
+                  状态
                 </div>
                 {person.status === 'living' ? (
                   <div className="mt-0.5 text-[14px] font-medium text-foreground leading-snug">
-                    在世
+                    存
                   </div>
-                ) : vitalDeathDateText || vitalDeathPlaceText ? (
+                ) : (
                   <div className="mt-0.5 space-y-0.5 text-[13px] text-foreground leading-snug">
+                    <div className="text-[14px] font-medium">殁</div>
                     {vitalDeathDateText && (
-                      <div className="tabular-nums font-medium">
+                      <div className="tabular-nums text-muted-foreground">
                         {vitalDeathDateText}
                       </div>
                     )}
@@ -207,16 +208,12 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
                       </div>
                     )}
                   </div>
-                ) : (
-                  <div className="mt-0.5 text-[13px] text-muted-foreground">
-                    已故
-                  </div>
                 )}
               </button>
 
               <button
                 type="button"
-                aria-label="编辑去世"
+                aria-label="编辑状态"
                 aria-haspopup="dialog"
                 onClick={onOpenDeathEvent}
                 className="absolute top-1.5 right-1.5 w-8 h-8 rounded-full flex items-center justify-center text-muted-foreground opacity-75 group-hover:opacity-100 hover:bg-[var(--surface-active)] hover:text-primary transition-colors cursor-pointer"

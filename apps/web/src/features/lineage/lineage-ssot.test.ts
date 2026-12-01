@@ -278,7 +278,7 @@ function runLineageSsotTests() {
 
   const timeline = buildPersonTimelineEvents(withCareer, [withCareer], '', soloIndex);
   assert.ok(timeline.some((ev) => ev.eventType === 'birth' && ev.title === '出生'));
-  assert.ok(timeline.some((ev) => ev.eventType === 'career' && ev.title === '任职'));
+  assert.ok(timeline.some((ev) => ev.eventType === 'career' && ev.title === '职业'));
 
   const careerTimelineItem = timeline.find((ev) => ev.eventType === 'career')!;
   const afterRemovePatch = removeUnifiedEventFromPerson(withCareer, [withCareer], {

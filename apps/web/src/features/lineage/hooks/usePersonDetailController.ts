@@ -14,6 +14,7 @@ import type { PersonAliasRecord, PersonRecord } from '../types';
 import { normalizeEventType } from '../utils/personNormalization';
 import {
   applyUnifiedEventToPerson,
+  buildPersonalEvents,
   type EventEditContext,
   type PersonTimelineEvent,
   removeUnifiedEventFromPerson,
@@ -48,9 +49,9 @@ export function usePersonDetailController({
     useState<AliasEditContext | null>(null);
 
   const [vitalsExpanded, setVitalsExpanded] = useState(true);
+  const [personalEventsExpanded, setPersonalEventsExpanded] = useState(true);
   const [otherInfoExpanded, setOtherInfoExpanded] = useState(true);
   const [familyExpanded, setFamilyExpanded] = useState(true);
-  const [timelineExpanded, setTimelineExpanded] = useState(true);
   const [confirmDeleteSelf, setConfirmDeleteSelf] = useState(false);
 
   const prevPersonIdRef = useRef<string | null>(null);
@@ -99,9 +100,10 @@ export function usePersonDetailController({
     [readModel, personId],
   );
 
-  const timelineEvents = useMemo(
-    () => (personId ? readModel.getTimeline(personId) : []),
-    [readModel, personId],
+  // 个人事件列表（仅含教育 / 职业 / 迁居 / 其他，ADR-0038）
+  const personalEvents = useMemo(
+    () => (person ? buildPersonalEvents(person) : []),
+    [person],
   );
 
   const openVitalBirthEventModal = () => {
@@ -123,7 +125,7 @@ export function usePersonDetailController({
       targetPersonId: person.id,
       canDelete: false,
       initialEvent: {
-        type: 'career',
+        type: 'education',
         structuredDate: null,
         structuredPlace: null,
         description: '',
@@ -187,25 +189,8 @@ export function usePersonDetailController({
     });
   };
 
-  const openEditTimelineEventModal = (ev: PersonTimelineEvent) => {
+  const openEditPersonalEventModal = (ev: PersonTimelineEvent) => {
     if (!person) return;
-
-    // 生卒葬统一复用基本资料生卒弹窗，不走通用 4 字段事件弹窗（ADR-0035）
-    if (ev.sourceKind === 'birth') {
-      setVitalQuickEditField('birth');
-      return;
-    }
-    if (ev.sourceKind === 'death') {
-      setVitalQuickEditField('death');
-      return;
-    }
-    if (ev.sourceKind === 'burial') {
-      setVitalQuickEditField('burial');
-      return;
-    }
-    if (ev.sourceKind === 'child_birth' || ev.isReadOnly) {
-      return;
-    }
 
     const resolvedDate =
       ev.structuredDate ??
@@ -227,22 +212,18 @@ export function usePersonDetailController({
           }
         : null);
 
-    const isCouple = ev.sourceKind === 'couple_event';
-
     setEventEditContext({
       mode: 'edit',
-      scope: isCouple ? 'couple' : 'personal',
-      sourceKind: ev.sourceKind,
+      scope: 'personal',
+      sourceKind: 'custom_event',
       sourceId: ev.sourceId,
-      targetPersonId: isCouple ? resolveCoupleEventTargetId(ev.sourceId) : person.id,
-      spouseDisplayName: isCouple ? ev.relatedPerson?.displayName : undefined,
+      targetPersonId: person.id,
       canDelete: true,
       initialEvent: {
         type: normalizeEventType(ev.eventType),
         structuredDate: resolvedDate,
         structuredPlace: resolvedPlace,
         description: ev.description || '',
-        ...(ev.relationId ? { relationId: ev.relationId } : {}),
       },
     });
   };
@@ -314,12 +295,12 @@ export function usePersonDetailController({
     setAliasEditContext,
     vitalsExpanded,
     setVitalsExpanded,
+    personalEventsExpanded,
+    setPersonalEventsExpanded,
     otherInfoExpanded,
     setOtherInfoExpanded,
     familyExpanded,
     setFamilyExpanded,
-    timelineExpanded,
-    setTimelineExpanded,
     confirmDeleteSelf,
     setConfirmDeleteSelf,
     displayName,
@@ -327,14 +308,14 @@ export function usePersonDetailController({
     relationshipSubtitle,
     headerBirthLine,
     familyModel,
-    timelineEvents,
+    personalEvents,
     aliasItems,
     openVitalBirthEventModal,
     openVitalDeathEventModal,
     openCreateEventModal,
     openCreateCoupleEventModal,
     openEditCoupleEventModal,
-    openEditTimelineEventModal,
+    openEditPersonalEventModal,
     handleUnifiedEventSubmit,
     handleUnifiedEventDelete,
     openCreateAliasModal,

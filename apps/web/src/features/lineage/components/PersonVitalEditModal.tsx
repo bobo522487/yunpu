@@ -24,13 +24,7 @@ import { type PersonRecord } from '../types';
 import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
 import { isAttachedSpouseNode } from '../utils/personHelpers';
 
-export type VitalQuickEditField =
-  | 'name'
-  | 'gender'
-  | 'birth'
-  | 'death'
-  | 'burial'
-  | null;
+export type VitalQuickEditField = 'name' | 'gender' | 'birth' | 'death' | null;
 
 interface PersonVitalEditModalProps {
   field: VitalQuickEditField;
@@ -86,66 +80,11 @@ const BlueRadioOption: React.FC<BlueRadioOptionProps> = ({
   </label>
 );
 
-interface BurialFieldsProps {
-  burialDateInputId: string;
-  burialPlaceInputId: string;
-  burialDate: GenealogyDate | null;
-  burialPlace: GenealogyPlace | null;
-  onBurialDateChange: (val: GenealogyDate | null) => void;
-  onBurialPlaceChange: (val: GenealogyPlace | null) => void;
-  allPersons: PersonRecord[];
-  labelClass: string;
-  className?: string;
-}
-
-const BurialFields: React.FC<BurialFieldsProps> = ({
-  burialDateInputId,
-  burialPlaceInputId,
-  burialDate,
-  burialPlace,
-  onBurialDateChange,
-  onBurialPlaceChange,
-  allPersons,
-  labelClass,
-  className,
-}) => (
-  <div className={cn('grid grid-cols-1 sm:grid-cols-12 gap-4', className)}>
-    <div className="sm:col-span-5">
-      <label htmlFor={burialDateInputId} className={labelClass}>
-        安葬日期
-      </label>
-      <DateInput
-        id={burialDateInputId}
-        label="安葬日期"
-        value={burialDate}
-        onChange={onBurialDateChange}
-        enableTime
-        enableOriginal
-        placeholder="选填安葬日期"
-      />
-    </div>
-    <div className="sm:col-span-7">
-      <label htmlFor={burialPlaceInputId} className={labelClass}>
-        安葬地点（墓葬/山向）
-      </label>
-      <PlaceInput
-        id={burialPlaceInputId}
-        label="安葬地点"
-        value={burialPlace}
-        onChange={onBurialPlaceChange}
-        clanPersons={allPersons}
-        placeholder="输入安葬地、山向或墓园"
-      />
-    </div>
-  </div>
-);
-
 const MODAL_TITLES: Record<Exclude<VitalQuickEditField, null>, string> = {
   name: '编辑姓名',
   gender: '编辑性别',
   birth: '编辑出生信息',
-  death: '编辑去世与葬事信息',
-  burial: '编辑葬事信息',
+  death: '编辑状态与死亡信息',
 };
 
 export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
@@ -164,11 +103,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
   const givenNamePinyinInputId = useId();
   const dateInputId = useId();
   const placeInputId = useId();
-  const causeInputId = useId();
-  const manualAgeInputId = useId();
   const summaryInputId = useId();
-  const burialDateInputId = useId();
-  const burialPlaceInputId = useId();
 
   const isSurnameComposingRef = useRef(false);
   const isGivenNameComposingRef = useRef(false);
@@ -180,7 +115,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
   const [gender, setGender] = useState<'male' | 'female' | 'unknown'>('male');
   const [nameError, setNameError] = useState<string | null>(null);
 
-  // 生卒葬字段
+  // 出生与状态/死亡字段（ADR-0038：选「殁」仅展示死亡日期与死亡地点）
   const [status, setStatus] = useState<'living' | 'deceased'>('living');
   const [structuredDate, setStructuredDate] = useState<GenealogyDate | null>(
     null
@@ -188,11 +123,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
   const [structuredPlace, setStructuredPlace] = useState<GenealogyPlace | null>(
     null
   );
-  const [cause, setCause] = useState('');
-  const [manualAgeText, setManualAgeText] = useState('');
   const [summary, setSummary] = useState('');
-  const [burialDate, setBurialDate] = useState<GenealogyDate | null>(null);
-  const [burialPlace, setBurialPlace] = useState<GenealogyPlace | null>(null);
 
   const isOpen = Boolean(field && person);
 
@@ -219,18 +150,6 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
       setStatus(person.status);
       setStructuredDate(readGenealogyDate(person, 'death'));
       setStructuredPlace(readGenealogyPlace(person, 'death'));
-      setCause(person.death?.cause || '');
-      setManualAgeText(
-        typeof person.death?.manualAge === 'number'
-          ? String(person.death.manualAge)
-          : ''
-      );
-      setSummary(person.death?.summary || '');
-      setBurialDate(readGenealogyDate(person, 'burial'));
-      setBurialPlace(readGenealogyPlace(person, 'burial'));
-    } else if (field === 'burial') {
-      setBurialDate(readGenealogyDate(person, 'burial'));
-      setBurialPlace(readGenealogyPlace(person, 'burial'));
     }
   }, [field, person, clanSurname, graphIndex]);
 
@@ -291,65 +210,22 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
         onClose();
         return;
       }
-      const cleanCause = cause.trim();
-      const cleanSummary = summary.trim();
-      const parsedAge = manualAgeText.trim()
-        ? Number.parseInt(manualAgeText.trim(), 10)
-        : Number.NaN;
-      const validAge =
-        Number.isFinite(parsedAge) && parsedAge >= 0 && parsedAge <= 200
-          ? parsedAge
-          : undefined;
 
-      const nextDeath =
-        structuredDate ||
-        structuredPlace ||
-        cleanCause ||
-        cleanSummary ||
-        validAge !== undefined ||
-        burialDate ||
-        burialPlace
-          ? {
-              ...(structuredDate ? { structuredDate } : {}),
-              ...(structuredPlace ? { structuredPlace } : {}),
-              ...(cleanCause ? { cause: cleanCause } : {}),
-              ...(cleanSummary ? { summary: cleanSummary } : {}),
-              ...(validAge !== undefined ? { manualAge: validAge } : {}),
-              ...(burialDate ? { structuredBurialDate: burialDate } : {}),
-              ...(burialPlace ? { structuredBurialPlace: burialPlace } : {}),
-            }
-          : {};
-
-      // 清空去世日期/地点时保持已故状态，不自动翻回在世（ADR-0035）
-      onSave({ status: 'deceased', death: nextDeath });
-      onClose();
-      return;
-    }
-
-    if (field === 'burial') {
+      // 保留后端已有扩展字段的向后兼容，仅更新死亡日期与死亡地点（ADR-0038）
       const prevDeath = person.death ?? {};
-      const nextDeath =
-        prevDeath.structuredDate ||
-        prevDeath.structuredPlace ||
-        prevDeath.cause ||
-        prevDeath.summary ||
-        typeof prevDeath.manualAge === 'number' ||
-        burialDate ||
-        burialPlace
-          ? {
-              ...prevDeath,
-              structuredBurialDate: burialDate ?? undefined,
-              structuredBurialPlace: burialPlace ?? undefined,
-            }
-          : {};
+      const nextDeath: NonNullable<PersonRecord['death']> = {
+        ...prevDeath,
+        structuredDate: structuredDate ?? undefined,
+        structuredPlace: structuredPlace ?? undefined,
+      };
+      // 清空死亡日期/地点时保持已故（殁）状态，不自动翻回在世（存）
       onSave({ status: 'deceased', death: nextDeath });
       onClose();
     }
   };
 
   const labelClass = 'block text-[13px] font-medium text-foreground mb-1.5';
-  const modalSize =
-    field === 'birth' || field === 'death' || field === 'burial' ? 'xl' : 'lg';
+  const modalSize = field === 'birth' || field === 'death' ? 'xl' : 'lg';
 
   return (
     <ModalShell
@@ -558,39 +434,39 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
           {field === 'death' && (
             <>
               <div>
-                <div className={labelClass}>在世状态</div>
+                <div className={labelClass}>状态</div>
                 <div
                   role="radiogroup"
-                  aria-label="在世状态"
-                  className="flex flex-wrap items-center gap-4 pt-0.5"
+                  aria-label="状态"
+                  className="flex flex-wrap items-center gap-7 pt-0.5"
                 >
                   <BlueRadioOption
                     name="vital-edit-status"
                     value="living"
                     checked={status === 'living'}
-                    label="在世"
+                    label="存"
                     onChange={() => setStatus('living')}
                   />
                   <BlueRadioOption
                     name="vital-edit-status"
                     value="deceased"
                     checked={status === 'deceased'}
-                    label="已故"
+                    label="殁"
                     onChange={() => setStatus('deceased')}
                   />
                 </div>
               </div>
 
               {status === 'deceased' && (
-                <>
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
+                <div className="pt-1 border-t border-border">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 pt-3">
                     <div className="sm:col-span-5">
                       <label htmlFor={dateInputId} className={labelClass}>
-                        去世日期
+                        死亡日期
                       </label>
                       <DateInput
                         id={dateInputId}
-                        label="去世日期"
+                        label="死亡日期"
                         value={structuredDate}
                         onChange={setStructuredDate}
                         enableTime
@@ -600,11 +476,11 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                     </div>
                     <div className="sm:col-span-7">
                       <label htmlFor={placeInputId} className={labelClass}>
-                        去世地点
+                        死亡地点
                       </label>
                       <PlaceInput
                         id={placeInputId}
-                        label="去世地点"
+                        label="死亡地点"
                         value={structuredPlace}
                         onChange={setStructuredPlace}
                         clanPersons={allPersons}
@@ -612,77 +488,9 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                       />
                     </div>
                   </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-                    <div className="sm:col-span-8">
-                      <label htmlFor={causeInputId} className={labelClass}>
-                        死因
-                      </label>
-                      <Input
-                        id={causeInputId}
-                        value={cause}
-                        onChange={(e) => setCause(e.target.value)}
-                        maxLength={500}
-                        placeholder="如：寿终、病逝（选填）"
-                      />
-                    </div>
-                    <div className="sm:col-span-4">
-                      <label htmlFor={manualAgeInputId} className={labelClass}>
-                        手填享年（岁）
-                      </label>
-                      <Input
-                        id={manualAgeInputId}
-                        type="number"
-                        min={0}
-                        max={200}
-                        value={manualAgeText}
-                        onChange={(e) => setManualAgeText(e.target.value)}
-                        placeholder="自动计算或手填"
-                      />
-                    </div>
-                  </div>
-
-                  <BurialFields
-                    burialDateInputId={burialDateInputId}
-                    burialPlaceInputId={burialPlaceInputId}
-                    burialDate={burialDate}
-                    burialPlace={burialPlace}
-                    onBurialDateChange={setBurialDate}
-                    onBurialPlaceChange={setBurialPlace}
-                    allPersons={allPersons}
-                    labelClass={labelClass}
-                    className="pt-1 border-t border-border/60"
-                  />
-
-                  <div>
-                    <label htmlFor={summaryInputId} className={labelClass}>
-                      备注说明
-                    </label>
-                    <Textarea
-                      id={summaryInputId}
-                      rows={3}
-                      value={summary}
-                      onChange={(e) => setSummary(e.target.value)}
-                      placeholder="补充卒葬记述（清空日期/地点不会自动改回在世）"
-                      className="min-h-[84px] leading-relaxed"
-                    />
-                  </div>
-                </>
+                </div>
               )}
             </>
-          )}
-
-          {field === 'burial' && (
-            <BurialFields
-              burialDateInputId={burialDateInputId}
-              burialPlaceInputId={burialPlaceInputId}
-              burialDate={burialDate}
-              burialPlace={burialPlace}
-              onBurialDateChange={setBurialDate}
-              onBurialPlaceChange={setBurialPlace}
-              allPersons={allPersons}
-              labelClass={labelClass}
-            />
           )}
         </ModalBody>
 

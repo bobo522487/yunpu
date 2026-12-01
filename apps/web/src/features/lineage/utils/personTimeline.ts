@@ -36,13 +36,13 @@ export {
   type UnifiedEventSubmitPayload,
 } from './personEventMutations';
 
-/** 时间线「+ 新增」弹窗仅允许新增可重复普通个人事件（ADR-0035） */
-export const TIMELINE_CREATE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
+/** 个人事件「+ 新增」弹窗仅允许新增可重复个人事件（ADR-0038） */
+export const PERSONAL_EVENT_TYPE_OPTIONS: ReadonlyArray<{
   value: PersonEventType;
   label: string;
 }> = [
-  { value: 'education', label: '求学' },
-  { value: 'career', label: '任职' },
+  { value: 'education', label: '教育' },
+  { value: 'career', label: '职业' },
   { value: 'residence', label: '迁居' },
   { value: 'other', label: '其他' },
 ];
@@ -58,8 +58,8 @@ export const COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
 
 export const EVENT_TYPE_LABELS: Record<PersonEventType, string> = {
   birth: '出生',
-  education: '求学',
-  career: '任职',
+  education: '教育',
+  career: '职业',
   marriage: '结婚',
   divorce: '离婚',
   residence: '迁居',
@@ -309,7 +309,7 @@ export function buildPersonTimelineEvents(
     });
   });
 
-  // 4. 普通个人生平事件（求学 / 任职 / 迁居 / 其他）
+  // 4. 个人事件（教育 / 职业 / 迁居 / 其他）
   customEvents.forEach((ev, idx) => {
     if (consumedRelationEventIds.has(ev.id)) return;
     if (ev.relationId) return;
@@ -461,4 +461,83 @@ export function buildPersonTimelineEvents(
       return a.seq - b.seq;
     })
     .map((entry) => entry.event);
+}
+
+const PERSONAL_REPEATABLE_TYPES = new Set<PersonEventType>([
+  'education',
+  'career',
+  'residence',
+  'other',
+]);
+
+/**
+ * 构建人物详情抽屉「个人事件」列表（ADR-0038）：
+ * 仅包含可重复的个人事件（教育 / 职业 / 迁居 / 其他），
+ * 按「有公历年升序（同年按类型序与 sortOrder）→ 无公历年置后（按 sortOrder 与创建序）」确定性排序。
+ */
+export function buildPersonalEvents(person: PersonRecord): PersonTimelineEvent[] {
+  const customEvents = person.events || [];
+  const birthYear = extractGregorianYear(person.birth?.structuredDate);
+  const entries: SortableTimelineEntry[] = [];
+
+  customEvents.forEach((ev, idx) => {
+    if (ev.relationId) return;
+    const evType = normalizeEventType(ev.type);
+    if (!PERSONAL_REPEATABLE_TYPES.has(evType)) return;
+
+    const evDateText = ev.structuredDate
+      ? formatGenealogyDate(ev.structuredDate).trim()
+      : '';
+    const evPlaceText = ev.structuredPlace
+      ? formatGenealogyPlace(ev.structuredPlace).trim()
+      : '';
+    const evYear = extractGregorianYear(ev.structuredDate);
+    const title = EVENT_TYPE_LABELS[evType] || '其他';
+    const desc = ev.description?.trim() || undefined;
+    const age =
+      birthYear !== null && evYear !== null && evYear - birthYear >= 0 && evYear - birthYear <= 130
+        ? `年龄 ${evYear - birthYear}`
+        : undefined;
+
+    entries.push({
+      anchorRank: 1,
+      undatedRank: evYear !== null ? 0 : 1,
+      year: evYear ?? 90400 + idx,
+      typeRank: MIDDLE_TYPE_RANK[evType],
+      order: ev.sortOrder ?? idx,
+      seq: idx,
+      event: {
+        id: `pe-${ev.id}`,
+        eventType: evType,
+        sourceKind: 'custom_event',
+        sourceId: ev.id,
+        targetPersonId: person.id,
+        sortYear: evYear ?? 90400 + idx,
+        sortOrder: ev.sortOrder ?? idx,
+        yearLabel:
+          evYear !== null
+            ? String(evYear)
+            : extractYearDisplay(ev.structuredDate) || title,
+        ageLabel: age,
+        title,
+        dateText: evDateText || undefined,
+        structuredDate: ev.structuredDate ?? null,
+        placeText: evPlaceText || undefined,
+        structuredPlace: ev.structuredPlace ?? null,
+        detailText: desc,
+        description: desc,
+        editTargetSection: 'other',
+      },
+    });
+  });
+
+  entries.sort((a, b) => {
+    if (a.undatedRank !== b.undatedRank) return a.undatedRank - b.undatedRank;
+    if (a.undatedRank === 0 && a.year !== b.year) return a.year - b.year;
+    if (a.undatedRank === 0 && a.typeRank !== b.typeRank) return a.typeRank - b.typeRank;
+    if (a.order !== b.order) return a.order - b.order;
+    return a.seq - b.seq;
+  });
+
+  return entries.map((item) => item.event);
 }

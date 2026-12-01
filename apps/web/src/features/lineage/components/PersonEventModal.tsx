@@ -16,7 +16,7 @@ import {
   COUPLE_EVENT_TYPE_OPTIONS,
   EVENT_TYPE_LABELS,
   type EventEditContext,
-  TIMELINE_CREATE_EVENT_TYPE_OPTIONS,
+  PERSONAL_EVENT_TYPE_OPTIONS,
   type UnifiedEventSubmitPayload,
 } from '../utils/personTimeline';
 
@@ -46,7 +46,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   const placeInputId = useId();
   const descInputId = useId();
 
-  const [eventType, setEventType] = useState<PersonEventType>('career');
+  const [eventType, setEventType] = useState<PersonEventType>('education');
   const [structuredDate, setStructuredDate] = useState<GenealogyDate | null>(
     null
   );
@@ -71,14 +71,14 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     context.scope === 'couple' || context.sourceKind === 'couple_event';
   const typeOptions = isCoupleScope
     ? COUPLE_EVENT_TYPE_OPTIONS
-    : TIMELINE_CREATE_EVENT_TYPE_OPTIONS;
+    : PERSONAL_EVENT_TYPE_OPTIONS;
 
   const typeLabel = EVENT_TYPE_LABELS[eventType] || '事件';
   const modalTitle =
     context.mode === 'create'
       ? isCoupleScope
         ? '添加婚离事件'
-        : '添加生平事件'
+        : '添加个人事件'
       : `编辑${typeLabel}事件`;
 
   const subtitle =
@@ -122,7 +122,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
         noValidate
       >
         <ModalBody className="space-y-5">
-          {/* 1. 事件类型（按个人普通事件 / 夫妻婚离事件作用域收口，ADR-0035） */}
+          {/* 1. 事件类型（按个人事件 / 夫妻婚离事件作用域收口，ADR-0038） */}
           <div>
             <label htmlFor={typeSelectId} className={labelClass}>
               事件类型 <span className="text-destructive ml-0.5">*</span>
@@ -216,7 +216,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   {isCoupleScope && (
                     <span className="text-[12px] text-destructive">
-                      将同时从配偶双方的时间线与家庭单元中移除
+                      将同时从配偶双方的家庭单元中移除
                     </span>
                   )}
                   <Button

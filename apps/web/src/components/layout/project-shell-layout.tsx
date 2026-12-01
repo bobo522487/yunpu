@@ -210,8 +210,10 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
           aria-hidden={isCollapsed ? true : undefined}
           inert={isCollapsed}
           className={cn(
-            'relative flex h-full shrink-0 overflow-hidden',
-            isCollapsed && 'pointer-events-none'
+            'relative flex h-full shrink-0',
+            isCollapsed
+              ? 'overflow-hidden pointer-events-none'
+              : 'overflow-visible'
           )}
           style={
             {
@@ -248,7 +250,7 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
             onDoubleClick={() =>
               setBusinessSidebarWidth(BUSINESS_SIDEBAR_DEFAULT_WIDTH)
             }
-            className='group relative w-2 shrink-0 cursor-col-resize bg-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset'
+            className='group relative z-30 w-2 shrink-0 cursor-col-resize bg-transparent focus-visible:outline-none'
           >
             <span
               aria-hidden='true'
@@ -261,7 +263,7 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
               <div
                 aria-hidden='true'
                 data-testid='nc-business-sidebar-width-badge'
-                className='pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 rounded bg-foreground px-1.5 py-0.5 font-mono text-[10px] leading-none text-background tabular-nums'
+                className='pointer-events-none absolute top-2 left-1/2 z-40 -translate-x-1/2 rounded bg-foreground px-1.5 py-0.5 font-mono text-[10px] leading-none text-background tabular-nums'
               >
                 {width}px
               </div>

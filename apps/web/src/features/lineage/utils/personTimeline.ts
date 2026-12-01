@@ -140,6 +140,68 @@ const SINGLETON_VITAL_TYPES = new Set<PersonEventType>([
   'burial',
 ]);
 
+function computeAgeLabel(
+  birthYear: number | null,
+  eventYear: number | null
+): string | undefined {
+  if (birthYear === null || eventYear === null) return undefined;
+  const age = eventYear - birthYear;
+  if (age < 0 || age > 130) return undefined;
+  return `年龄 ${age}`;
+}
+
+function buildCustomEventEntry(params: {
+  personId: string;
+  birthYear: number | null;
+  ev: NonNullable<PersonRecord['events']>[number];
+  idx: number;
+  seq: number;
+  idPrefix: string;
+}): SortableTimelineEntry {
+  const { personId, birthYear, ev, idx, seq, idPrefix } = params;
+  const evType = normalizeEventType(ev.type);
+  const evDateText = ev.structuredDate
+    ? formatGenealogyDate(ev.structuredDate).trim()
+    : '';
+  const evPlaceText = ev.structuredPlace
+    ? formatGenealogyPlace(ev.structuredPlace).trim()
+    : '';
+  const evYear = extractGregorianYear(ev.structuredDate);
+  const title = EVENT_TYPE_LABELS[evType] || '其他';
+  const desc = ev.description?.trim() || undefined;
+
+  return {
+    anchorRank: 1,
+    undatedRank: evYear !== null ? 0 : 1,
+    year: evYear ?? 90400 + idx,
+    typeRank: MIDDLE_TYPE_RANK[evType],
+    order: ev.sortOrder ?? idx,
+    seq,
+    event: {
+      id: `${idPrefix}-${ev.id}`,
+      eventType: evType,
+      sourceKind: 'custom_event',
+      sourceId: ev.id,
+      targetPersonId: personId,
+      sortYear: evYear ?? 90400 + idx,
+      sortOrder: ev.sortOrder ?? idx,
+      yearLabel:
+        evYear !== null
+          ? String(evYear)
+          : extractYearDisplay(ev.structuredDate) || title,
+      ageLabel: computeAgeLabel(birthYear, evYear),
+      title,
+      dateText: evDateText || undefined,
+      structuredDate: ev.structuredDate ?? null,
+      placeText: evPlaceText || undefined,
+      structuredPlace: ev.structuredPlace ?? null,
+      detailText: desc,
+      description: desc,
+      editTargetSection: 'other',
+    },
+  };
+}
+
 export function buildPersonTimelineEvents(
   person: PersonRecord,
   allPersons: PersonRecord[],
@@ -150,12 +212,8 @@ export function buildPersonTimelineEvents(
   const entries: SortableTimelineEntry[] = [];
   const birthYear = extractGregorianYear(person.birth?.structuredDate);
 
-  const computeAgeAt = (year: number | null): string | undefined => {
-    if (birthYear === null || year === null) return undefined;
-    const age = year - birthYear;
-    if (age < 0 || age > 130) return undefined;
-    return `年龄 ${age}`;
-  };
+  const computeAgeAt = (year: number | null): string | undefined =>
+    computeAgeLabel(birthYear, year);
 
   let seqCounter = 0;
 
@@ -315,47 +373,16 @@ export function buildPersonTimelineEvents(
     if (ev.relationId) return;
     const evType = normalizeEventType(ev.type);
     if (SINGLETON_VITAL_TYPES.has(evType)) return;
-
-    const evDateText = ev.structuredDate
-      ? formatGenealogyDate(ev.structuredDate).trim()
-      : '';
-    const evPlaceText = ev.structuredPlace
-      ? formatGenealogyPlace(ev.structuredPlace).trim()
-      : '';
-    const evYear = extractGregorianYear(ev.structuredDate);
-    const title = EVENT_TYPE_LABELS[evType] || '其他';
-    const desc = ev.description?.trim() || undefined;
-
-    entries.push({
-      anchorRank: 1,
-      undatedRank: evYear !== null ? 0 : 1,
-      year: evYear ?? 90400 + idx,
-      typeRank: MIDDLE_TYPE_RANK[evType],
-      order: ev.sortOrder ?? idx,
-      seq: seqCounter++,
-      event: {
-        id: `tl-ev-${ev.id}`,
-        eventType: evType,
-        sourceKind: 'custom_event',
-        sourceId: ev.id,
-        targetPersonId: person.id,
-        sortYear: evYear ?? 90400 + idx,
-        sortOrder: 60 + idx,
-        yearLabel:
-          evYear !== null
-            ? String(evYear)
-            : extractYearDisplay(ev.structuredDate) || title,
-        ageLabel: computeAgeAt(evYear),
-        title,
-        dateText: evDateText || undefined,
-        structuredDate: ev.structuredDate ?? null,
-        placeText: evPlaceText || undefined,
-        structuredPlace: ev.structuredPlace ?? null,
-        detailText: desc,
-        description: desc,
-        editTargetSection: 'other',
-      },
-    });
+    entries.push(
+      buildCustomEventEntry({
+        personId: person.id,
+        birthYear,
+        ev,
+        idx,
+        seq: seqCounter++,
+        idPrefix: 'tl-ev',
+      })
+    );
   });
 
   // 5. 去世与葬事（已故时展示，去世次底、葬事置底）
@@ -484,51 +511,16 @@ export function buildPersonalEvents(person: PersonRecord): PersonTimelineEvent[]
     if (ev.relationId) return;
     const evType = normalizeEventType(ev.type);
     if (!PERSONAL_REPEATABLE_TYPES.has(evType)) return;
-
-    const evDateText = ev.structuredDate
-      ? formatGenealogyDate(ev.structuredDate).trim()
-      : '';
-    const evPlaceText = ev.structuredPlace
-      ? formatGenealogyPlace(ev.structuredPlace).trim()
-      : '';
-    const evYear = extractGregorianYear(ev.structuredDate);
-    const title = EVENT_TYPE_LABELS[evType] || '其他';
-    const desc = ev.description?.trim() || undefined;
-    const age =
-      birthYear !== null && evYear !== null && evYear - birthYear >= 0 && evYear - birthYear <= 130
-        ? `年龄 ${evYear - birthYear}`
-        : undefined;
-
-    entries.push({
-      anchorRank: 1,
-      undatedRank: evYear !== null ? 0 : 1,
-      year: evYear ?? 90400 + idx,
-      typeRank: MIDDLE_TYPE_RANK[evType],
-      order: ev.sortOrder ?? idx,
-      seq: idx,
-      event: {
-        id: `pe-${ev.id}`,
-        eventType: evType,
-        sourceKind: 'custom_event',
-        sourceId: ev.id,
-        targetPersonId: person.id,
-        sortYear: evYear ?? 90400 + idx,
-        sortOrder: ev.sortOrder ?? idx,
-        yearLabel:
-          evYear !== null
-            ? String(evYear)
-            : extractYearDisplay(ev.structuredDate) || title,
-        ageLabel: age,
-        title,
-        dateText: evDateText || undefined,
-        structuredDate: ev.structuredDate ?? null,
-        placeText: evPlaceText || undefined,
-        structuredPlace: ev.structuredPlace ?? null,
-        detailText: desc,
-        description: desc,
-        editTargetSection: 'other',
-      },
-    });
+    entries.push(
+      buildCustomEventEntry({
+        personId: person.id,
+        birthYear,
+        ev,
+        idx,
+        seq: idx,
+        idPrefix: 'pe',
+      })
+    );
   });
 
   entries.sort((a, b) => {

@@ -36,7 +36,7 @@ interface PersonVitalEditModalProps {
   onSave: (updates: Partial<PersonRecord>) => void;
 }
 
-interface BlueRadioOptionProps {
+interface VitalRadioOptionProps {
   name: string;
   value: string;
   checked: boolean;
@@ -44,7 +44,7 @@ interface BlueRadioOptionProps {
   onChange: () => void;
 }
 
-const BlueRadioOption: React.FC<BlueRadioOptionProps> = ({
+const VitalRadioOption: React.FC<VitalRadioOptionProps> = ({
   name,
   value,
   checked,
@@ -65,12 +65,12 @@ const BlueRadioOption: React.FC<BlueRadioOptionProps> = ({
       value={value}
       checked={checked}
       onChange={onChange}
-      className="sr-only"
+      className="peer sr-only"
     />
     <span
       aria-hidden="true"
       className={cn(
-        'w-[18px] h-[18px] rounded-full border-2 flex items-center justify-center transition-colors shrink-0 bg-card',
+        'w-[18px] h-[18px] rounded-full border-2 flex items-center justify-center transition-colors shrink-0 bg-card peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2',
         checked ? 'border-primary' : 'border-[var(--border-strong)]'
       )}
     >
@@ -359,21 +359,21 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                 aria-label="性别"
                 className="flex flex-wrap items-center gap-4 pt-1"
               >
-                <BlueRadioOption
+                <VitalRadioOption
                   name="vital-edit-gender"
                   value="male"
                   checked={gender === 'male'}
                   label="男"
                   onChange={() => setGender('male')}
                 />
-                <BlueRadioOption
+                <VitalRadioOption
                   name="vital-edit-gender"
                   value="female"
                   checked={gender === 'female'}
                   label="女"
                   onChange={() => setGender('female')}
                 />
-                <BlueRadioOption
+                <VitalRadioOption
                   name="vital-edit-gender"
                   value="unknown"
                   checked={gender === 'unknown'}
@@ -440,14 +440,14 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                   aria-label="状态"
                   className="flex flex-wrap items-center gap-7 pt-0.5"
                 >
-                  <BlueRadioOption
+                  <VitalRadioOption
                     name="vital-edit-status"
                     value="living"
                     checked={status === 'living'}
                     label="存"
                     onChange={() => setStatus('living')}
                   />
-                  <BlueRadioOption
+                  <VitalRadioOption
                     name="vital-edit-status"
                     value="deceased"
                     checked={status === 'deceased'}

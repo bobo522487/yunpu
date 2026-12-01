@@ -192,26 +192,6 @@ export function usePersonDetailController({
   const openEditPersonalEventModal = (ev: PersonTimelineEvent) => {
     if (!person) return;
 
-    const resolvedDate =
-      ev.structuredDate ??
-      (ev.dateText
-        ? {
-            schemaVersion: 1 as const,
-            kind: 'phrase' as const,
-            originalText: ev.dateText,
-          }
-        : null);
-
-    const resolvedPlace =
-      ev.structuredPlace ??
-      (ev.placeText
-        ? {
-            schemaVersion: 1 as const,
-            kind: 'phrase' as const,
-            originalText: ev.placeText,
-          }
-        : null);
-
     setEventEditContext({
       mode: 'edit',
       scope: 'personal',
@@ -221,8 +201,8 @@ export function usePersonDetailController({
       canDelete: true,
       initialEvent: {
         type: normalizeEventType(ev.eventType),
-        structuredDate: resolvedDate,
-        structuredPlace: resolvedPlace,
+        structuredDate: ev.structuredDate ?? null,
+        structuredPlace: ev.structuredPlace ?? null,
         description: ev.description || '',
       },
     });

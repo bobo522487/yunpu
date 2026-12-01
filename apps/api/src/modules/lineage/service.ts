@@ -28,6 +28,14 @@ import {
 
 export type { LineageRecord };
 
+export async function getLineageInTx(
+  db: TxDatabase,
+  projectId: string,
+  lineageId: string,
+): Promise<LineageRecord | null> {
+  return getLineage(db, projectId, lineageId);
+}
+
 /** Create a lineage (and optional starter progenitor person) within an existing tenant transaction. */
 export async function createLineageInTx(
   db: TxDatabase,

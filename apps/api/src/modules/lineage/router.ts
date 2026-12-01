@@ -2,6 +2,11 @@ import { Hono } from "hono";
 import { createContractBinder } from "../../lib/contract";
 import type { ApiEnv } from "../../types";
 import {
+  exportLineageGedcom,
+  importLineageGedcom,
+  replaceLineageGedcom,
+} from "../gedcom/service";
+import {
   createLineageForProject,
   deleteLineageForProject,
   getLineageGraphForProject,
@@ -69,6 +74,52 @@ route(
       params.lineageId,
     );
     return c.json({ ok: true, data: graph });
+  },
+);
+
+route(
+  "get",
+  "/projects/:projectId/lineages/:lineageId/gedcom",
+  async (_c, { user, params }) => {
+    const { fileName, gedcomText } = await exportLineageGedcom(
+      user.id,
+      params.projectId,
+      params.lineageId,
+    );
+    const asciiFallback = "lineage-export.ged";
+    const encodedFileName = encodeURIComponent(fileName);
+    return new Response(gedcomText, {
+      status: 200,
+      headers: {
+        "content-type": "text/vnd.familysearch.gedcom; charset=utf-8",
+        "content-disposition": `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodedFileName}`,
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+      },
+    });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/lineages/import-gedcom",
+  async (c, { user, params, body }) => {
+    const result = await importLineageGedcom(user.id, params.projectId, body);
+    return c.json({ ok: true, data: result }, 201);
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/lineages/:lineageId/import-gedcom",
+  async (c, { user, params, body }) => {
+    const result = await replaceLineageGedcom(
+      user.id,
+      params.projectId,
+      params.lineageId,
+      body,
+    );
+    return c.json({ ok: true, data: result });
   },
 );
 

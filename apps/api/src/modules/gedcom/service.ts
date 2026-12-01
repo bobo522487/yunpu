@@ -1,5 +1,5 @@
 import {
-  lineage,
+  lineageProjection,
   person,
   personEvent,
   personName,
@@ -14,11 +14,18 @@ import type {
   PersonNameKind,
   PersonSex,
 } from "@yunpu/shared";
-import { and, asc, eq } from "drizzle-orm";
-import { requireMember, requireProjectMember } from "../../access";
-import { withTenantTransaction } from "../../db/with-tenant-transaction";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { requireProjectMember } from "../../access";
+import {
+  type TxDatabase,
+  withTenantTransaction,
+} from "../../db/with-tenant-transaction";
 import { notFound, validationError } from "../../lib/errors";
-import { createLineageInTx } from "../lineage/service";
+import {
+  createLineageInTx,
+  getLineageInTx,
+  type LineageRecord,
+} from "../lineage/service";
 import {
   createPersonEventInTx,
   createPersonInTx,
@@ -26,21 +33,16 @@ import {
   createRelationInTx,
 } from "../person/service";
 import {
-  createProjectInTx,
-  getProjectInTx,
-  type ProjectRecord,
-} from "../project/service";
-import {
   type GedcomExportEvent,
   type GedcomExportPerson,
+  type GedcomImportResult,
   parseGedcomV7,
   serializeGedcomV7,
 } from "./codec";
 
 export interface GedcomImportSummary {
-  project: ProjectRecord;
+  lineage: LineageRecord;
   stats: {
-    lineageCount: number;
     personCount: number;
     relationCount: number;
     eventCount: number;
@@ -48,10 +50,11 @@ export interface GedcomImportSummary {
   warnings: string[];
 }
 
-export async function exportProjectGedcom(
+export async function exportLineageGedcom(
   userId: string,
   projectId: string,
-): Promise<{ projectName: string; fileName: string; gedcomText: string }> {
+  lineageId: string,
+): Promise<{ lineageName: string; fileName: string; gedcomText: string }> {
   return withTenantTransaction({ userId, readOnly: true }, async (db) => {
     const { organizationId } = await requireProjectMember(
       db,
@@ -60,109 +63,104 @@ export async function exportProjectGedcom(
       null,
     );
 
-    const projectRecord = await getProjectInTx(db, projectId);
-    if (!projectRecord) throw notFound();
+    const lineageRecord = await getLineageInTx(db, projectId, lineageId);
+    if (!lineageRecord) throw notFound();
 
-    const [lineageRows, personRows, nameRows, relationRows, eventRows] =
-      await Promise.all([
-        db
-          .select({
-            id: lineage.id,
-            name: lineage.name,
-            surname: lineage.surname,
-            hallName: lineage.hallName,
-            progenitor: lineage.progenitor,
-          })
-          .from(lineage)
-          .where(
-            and(
-              eq(lineage.organizationId, organizationId),
-              eq(lineage.projectId, projectId),
-            ),
-          )
-          .orderBy(asc(lineage.seq), asc(lineage.createdAt), asc(lineage.id)),
-        db
-          .select({
-            id: person.id,
-            lineageId: person.lineageId,
-            surname: person.surname,
-            displayName: person.displayName,
-            sex: person.sex,
-            isLiving: person.isLiving,
-            generationWord: person.generationWord,
-            relationTitle: person.relationTitle,
-            biography: person.biography,
-            notes: person.notes,
-            birthYear: person.birthYear,
-            deathYear: person.deathYear,
-          })
-          .from(person)
-          .where(
-            and(
-              eq(person.organizationId, organizationId),
-              eq(person.projectId, projectId),
-            ),
-          )
-          .orderBy(asc(person.createdAt), asc(person.id)),
-        db
-          .select({
-            personId: personName.personId,
-            kind: personName.kind,
-            value: personName.value,
-            label: personName.label,
-            isPrimary: personName.isPrimary,
-          })
-          .from(personName)
-          .where(
-            and(
-              eq(personName.organizationId, organizationId),
-              eq(personName.projectId, projectId),
-            ),
-          )
-          .orderBy(asc(personName.createdAt), asc(personName.id)),
-        db
-          .select({
-            id: personRelation.id,
-            fromPersonId: personRelation.fromPersonId,
-            toPersonId: personRelation.toPersonId,
-            kind: personRelation.kind,
-            isPrimary: personRelation.isPrimary,
-            fromRoleLabel: personRelation.fromRoleLabel,
-            toRoleLabel: personRelation.toRoleLabel,
-            sortOrder: personRelation.sortOrder,
-            notes: personRelation.note,
-          })
-          .from(personRelation)
-          .where(
-            and(
-              eq(personRelation.organizationId, organizationId),
-              eq(personRelation.projectId, projectId),
-            ),
-          )
-          .orderBy(
-            asc(personRelation.sortOrder),
-            asc(personRelation.createdAt),
-          ),
-        db
-          .select({
-            personId: personEvent.personId,
-            relationId: personEvent.relationId,
-            type: personEvent.type,
-            structuredDate: personEvent.structuredDate,
-            structuredPlace: personEvent.structuredPlace,
-            description: personEvent.description,
-            metadata: personEvent.metadata,
-            sortOrder: personEvent.sortOrder,
-          })
-          .from(personEvent)
-          .where(
-            and(
-              eq(personEvent.organizationId, organizationId),
-              eq(personEvent.projectId, projectId),
-            ),
-          )
-          .orderBy(asc(personEvent.sortOrder), asc(personEvent.createdAt)),
-      ]);
+    const personRows = await db
+      .select({
+        id: person.id,
+        surname: person.surname,
+        displayName: person.displayName,
+        sex: person.sex,
+        isLiving: person.isLiving,
+        generationWord: person.generationWord,
+        relationTitle: person.relationTitle,
+        biography: person.biography,
+        notes: person.notes,
+        birthYear: person.birthYear,
+        deathYear: person.deathYear,
+      })
+      .from(person)
+      .where(
+        and(
+          eq(person.organizationId, organizationId),
+          eq(person.projectId, projectId),
+          eq(person.lineageId, lineageId),
+        ),
+      )
+      .orderBy(asc(person.createdAt), asc(person.id));
+
+    const personIds = personRows.map((p) => p.id);
+
+    const [nameRows, relationRows, eventRows] =
+      personIds.length > 0
+        ? await Promise.all([
+            db
+              .select({
+                personId: personName.personId,
+                kind: personName.kind,
+                value: personName.value,
+                label: personName.label,
+                isPrimary: personName.isPrimary,
+              })
+              .from(personName)
+              .where(
+                and(
+                  eq(personName.organizationId, organizationId),
+                  eq(personName.projectId, projectId),
+                  inArray(personName.personId, personIds),
+                ),
+              )
+              .orderBy(asc(personName.createdAt), asc(personName.id)),
+            db
+              .select({
+                id: personRelation.id,
+                fromPersonId: personRelation.fromPersonId,
+                toPersonId: personRelation.toPersonId,
+                kind: personRelation.kind,
+                isPrimary: personRelation.isPrimary,
+                fromRoleLabel: personRelation.fromRoleLabel,
+                toRoleLabel: personRelation.toRoleLabel,
+                sortOrder: personRelation.sortOrder,
+                notes: personRelation.note,
+              })
+              .from(personRelation)
+              .where(
+                and(
+                  eq(personRelation.organizationId, organizationId),
+                  eq(personRelation.projectId, projectId),
+                  inArray(personRelation.fromPersonId, personIds),
+                  inArray(personRelation.toPersonId, personIds),
+                ),
+              )
+              .orderBy(
+                asc(personRelation.sortOrder),
+                asc(personRelation.createdAt),
+              ),
+            db
+              .select({
+                personId: personEvent.personId,
+                relationId: personEvent.relationId,
+                type: personEvent.type,
+                structuredDate: personEvent.structuredDate,
+                structuredPlace: personEvent.structuredPlace,
+                description: personEvent.description,
+                metadata: personEvent.metadata,
+                sortOrder: personEvent.sortOrder,
+              })
+              .from(personEvent)
+              .where(
+                and(
+                  eq(personEvent.organizationId, organizationId),
+                  eq(personEvent.projectId, projectId),
+                  inArray(personEvent.personId, personIds),
+                ),
+              )
+              .orderBy(asc(personEvent.sortOrder), asc(personEvent.createdAt)),
+          ])
+        : [[], [], []];
+
+    const relationIdSet = new Set(relationRows.map((r) => r.id));
 
     const namesByPerson = new Map<string, GedcomExportPerson["names"]>();
     for (const row of nameRows) {
@@ -192,7 +190,9 @@ export async function exportProjectGedcom(
         sortOrder: row.sortOrder,
       };
       if (row.type === "marriage" || row.type === "divorce") {
-        coupleEvents.push(ev);
+        if (row.relationId && relationIdSet.has(row.relationId)) {
+          coupleEvents.push(ev);
+        }
       } else if (row.personId) {
         const list = eventsByPerson.get(row.personId) ?? [];
         list.push(ev);
@@ -202,7 +202,6 @@ export async function exportProjectGedcom(
 
     const persons: GedcomExportPerson[] = personRows.map((row) => ({
       id: row.id,
-      lineageId: row.lineageId,
       surname: row.surname,
       displayName: row.displayName,
       sex: row.sex as PersonSex,
@@ -218,15 +217,12 @@ export async function exportProjectGedcom(
     }));
 
     const gedcomText = serializeGedcomV7({
-      project: {
-        name: projectRecord.name,
-        surname: projectRecord.surname,
-        ancestor: projectRecord.ancestor,
-        hallName: projectRecord.hallName,
-        originText: projectRecord.originText,
-        description: projectRecord.description,
+      lineage: {
+        name: lineageRecord.name,
+        surname: lineageRecord.surname,
+        hallName: lineageRecord.hallName,
+        progenitor: lineageRecord.progenitor,
       },
-      lineages: lineageRows,
       persons,
       relations: relationRows.map((r) => ({
         ...r,
@@ -238,205 +234,278 @@ export async function exportProjectGedcom(
 
     const dateTag = new Date().toISOString().slice(0, 10);
     const safeName =
-      projectRecord.name.replace(/[/\\:*?"<>|]/g, "_").trim() || "family";
+      lineageRecord.name.replace(/[/\\:*?"<>|]/g, "_").trim() || "lineage";
     const fileName = `${safeName}-${dateTag}.ged`;
 
-    return { projectName: projectRecord.name, fileName, gedcomText };
+    return { lineageName: lineageRecord.name, fileName, gedcomText };
   });
 }
 
-export async function importProjectGedcom(
-  userId: string,
+async function populateLineageFromParsedGedcomInTx(
+  db: TxDatabase,
   organizationId: string,
+  projectId: string,
+  lineageId: string,
+  parsed: GedcomImportResult,
+): Promise<{ personCount: number; relationCount: number; eventCount: number }> {
+  const personIdByXref = new Map<string, string>();
+  let eventCount = 0;
+
+  for (const p of parsed.persons) {
+    const createdPerson = await createPersonInTx(
+      db,
+      organizationId,
+      projectId,
+      {
+        lineageId,
+        displayName: p.displayName.slice(0, 120),
+        surname: p.surname?.slice(0, 50),
+        sex: p.sex,
+        isLiving: p.isLiving,
+        generationWord: p.generationWord?.slice(0, 20),
+        relationTitle: p.relationTitle?.slice(0, 80),
+        biography: p.biography?.slice(0, 20000),
+        notes: p.notes?.slice(0, 10000),
+        birthYear: p.birthYear ?? undefined,
+        deathYear: p.deathYear ?? undefined,
+      },
+    );
+    personIdByXref.set(p.xref, createdPerson.id);
+
+    for (const alias of p.names) {
+      await createPersonNameInTx(
+        db,
+        organizationId,
+        projectId,
+        createdPerson.id,
+        {
+          kind: alias.kind,
+          value: alias.value.slice(0, 120),
+          label: alias.label?.slice(0, 40),
+        },
+      );
+    }
+
+    for (const ev of p.events) {
+      await createPersonEventInTx(
+        db,
+        organizationId,
+        projectId,
+        createdPerson.id,
+        {
+          type: ev.type,
+          structuredDate: ev.structuredDate ?? undefined,
+          structuredPlace: ev.structuredPlace ?? undefined,
+          description: ev.description?.slice(0, 2000),
+          metadata: ev.metadata,
+          sortOrder: ev.sortOrder,
+        },
+      );
+      eventCount += 1;
+    }
+  }
+
+  const spouseRelationIdByPair = new Map<string, string>();
+  let relationCount = 0;
+
+  for (const rel of parsed.relations) {
+    const fromId = personIdByXref.get(rel.fromXref);
+    const toId = personIdByXref.get(rel.toXref);
+    if (!fromId || !toId) continue;
+
+    const createdRel = await createRelationInTx(db, organizationId, projectId, {
+      fromPersonId: fromId,
+      toPersonId: toId,
+      kind: rel.kind,
+      isPrimary: rel.isPrimary,
+      sortOrder: rel.sortOrder,
+      note: rel.notes?.slice(0, 1000),
+    });
+    relationCount += 1;
+
+    if (rel.kind === "spouse" || rel.kind === "partner") {
+      spouseRelationIdByPair.set(
+        `${rel.fromXref}::${rel.toXref}`,
+        createdRel.id,
+      );
+      spouseRelationIdByPair.set(
+        `${rel.toXref}::${rel.fromXref}`,
+        createdRel.id,
+      );
+    }
+  }
+
+  for (const cev of parsed.coupleEvents) {
+    const relationId = spouseRelationIdByPair.get(
+      `${cev.husbandXref}::${cev.wifeXref}`,
+    );
+    const husbandId = personIdByXref.get(cev.husbandXref);
+    if (!relationId || !husbandId) continue;
+
+    await createPersonEventInTx(db, organizationId, projectId, husbandId, {
+      type: cev.type,
+      relationId,
+      structuredDate: cev.structuredDate ?? undefined,
+      structuredPlace: cev.structuredPlace ?? undefined,
+      description: cev.description?.slice(0, 2000),
+      sortOrder: cev.sortOrder,
+    });
+    eventCount += 1;
+  }
+
+  return {
+    personCount: personIdByXref.size,
+    relationCount,
+    eventCount,
+  };
+}
+
+export async function importLineageGedcom(
+  userId: string,
+  projectId: string,
   input: ImportGedcomInput,
 ): Promise<GedcomImportSummary> {
-  const parsed = parseGedcomV7(input.gedcomText, {
-    defaultLineageName: "主谱系",
-  });
-
+  const parsed = parseGedcomV7(input.gedcomText);
   if (parsed.persons.length === 0) {
     throw validationError({
       gedcomText: ["GEDCOM 文件中未找到有效的人物记录（INDI）"],
     });
   }
 
-  const projectName = (
-    input.name?.trim() ||
-    parsed.project.name?.trim() ||
-    "导入的家族项目"
-  ).slice(0, 120);
+  const lineageName = (input.name?.trim() || "导入谱系").slice(0, 120);
 
   return withTenantTransaction({ userId }, async (db) => {
-    await requireMember(db, organizationId, userId, "editor");
-
-    const projectRecord = await createProjectInTx(
+    const { organizationId } = await requireProjectMember(
       db,
-      organizationId,
-      {
-        name: projectName,
-        status: "in_progress",
-        surname: parsed.project.surname?.slice(0, 50),
-        ancestor: parsed.project.ancestor?.slice(0, 120),
-        hallName: parsed.project.hallName?.slice(0, 50),
-        originText: parsed.project.originText?.slice(0, 200),
-        description: parsed.project.description?.slice(0, 2000),
-      },
-      { skipStarterLineage: true },
+      projectId,
+      userId,
+      "editor",
     );
 
-    // 1. 创建所有谱系
-    const lineageIdByName = new Map<string, string>();
-    for (let i = 0; i < parsed.lineages.length; i += 1) {
-      const lin = parsed.lineages[i];
-      if (!lin) continue;
-      const { lineage: createdLin } = await createLineageInTx(
-        db,
-        organizationId,
-        projectRecord.id,
-        {
-          name: lin.name.slice(0, 120),
-          surname: lin.surname?.slice(0, 50),
-          hallName: lin.hallName?.slice(0, 50),
-          progenitor: lin.progenitor?.slice(0, 120),
-          seq: i,
-        },
-        { skipStarterProgenitor: true },
-      );
-      lineageIdByName.set(lin.name, createdLin.id);
-    }
+    const { lineage: createdLineage } = await createLineageInTx(
+      db,
+      organizationId,
+      projectId,
+      {
+        name: lineageName,
+        folderId: input.folderId ?? null,
+        surname: parsed.surname?.slice(0, 50),
+      },
+      { skipStarterProgenitor: true },
+    );
 
-    // 2. 创建人物、别名与个人事件
-    const personIdByXref = new Map<string, string>();
-    let eventCount = 0;
-
-    for (const p of parsed.persons) {
-      const lineageId = lineageIdByName.get(p.lineageName);
-      if (!lineageId) continue;
-
-      const createdPerson = await createPersonInTx(
-        db,
-        organizationId,
-        projectRecord.id,
-        {
-          lineageId,
-          displayName: p.displayName.slice(0, 120),
-          surname: p.surname?.slice(0, 50),
-          sex: p.sex,
-          isLiving: p.isLiving,
-          generationWord: p.generationWord?.slice(0, 20),
-          relationTitle: p.relationTitle?.slice(0, 80),
-          biography: p.biography?.slice(0, 20000),
-          notes: p.notes?.slice(0, 10000),
-          birthYear: p.birthYear ?? undefined,
-          deathYear: p.deathYear ?? undefined,
-        },
-      );
-      personIdByXref.set(p.xref, createdPerson.id);
-
-      for (const alias of p.names) {
-        await createPersonNameInTx(
-          db,
-          organizationId,
-          projectRecord.id,
-          createdPerson.id,
-          {
-            kind: alias.kind,
-            value: alias.value.slice(0, 120),
-            label: alias.label?.slice(0, 40),
-          },
-        );
-      }
-
-      for (const ev of p.events) {
-        await createPersonEventInTx(
-          db,
-          organizationId,
-          projectRecord.id,
-          createdPerson.id,
-          {
-            type: ev.type,
-            structuredDate: ev.structuredDate ?? undefined,
-            structuredPlace: ev.structuredPlace ?? undefined,
-            description: ev.description?.slice(0, 2000),
-            metadata: ev.metadata,
-            sortOrder: ev.sortOrder,
-          },
-        );
-        eventCount += 1;
-      }
-    }
-
-    // 3. 创建关系边（配偶与亲子，自动维护 LineageProjection）
-    const spouseRelationIdByPair = new Map<string, string>();
-    let relationCount = 0;
-    const warnings = [...parsed.warnings];
-
-    for (const rel of parsed.relations) {
-      const fromId = personIdByXref.get(rel.fromXref);
-      const toId = personIdByXref.get(rel.toXref);
-      if (!fromId || !toId) continue;
-
-      const createdRel = await createRelationInTx(
-        db,
-        organizationId,
-        projectRecord.id,
-        {
-          fromPersonId: fromId,
-          toPersonId: toId,
-          kind: rel.kind,
-          isPrimary: rel.isPrimary,
-          sortOrder: rel.sortOrder,
-          note: rel.notes?.slice(0, 1000),
-        },
-      );
-      relationCount += 1;
-
-      if (rel.kind === "spouse" || rel.kind === "partner") {
-        spouseRelationIdByPair.set(
-          `${rel.fromXref}::${rel.toXref}`,
-          createdRel.id,
-        );
-        spouseRelationIdByPair.set(
-          `${rel.toXref}::${rel.fromXref}`,
-          createdRel.id,
-        );
-      }
-    }
-
-    // 4. 创建夫妻事件（MARR / DIV）
-    for (const cev of parsed.coupleEvents) {
-      const relationId = spouseRelationIdByPair.get(
-        `${cev.husbandXref}::${cev.wifeXref}`,
-      );
-      const husbandId = personIdByXref.get(cev.husbandXref);
-      if (!relationId || !husbandId) continue;
-
-      await createPersonEventInTx(
-        db,
-        organizationId,
-        projectRecord.id,
-        husbandId,
-        {
-          type: cev.type,
-          relationId,
-          structuredDate: cev.structuredDate ?? undefined,
-          structuredPlace: cev.structuredPlace ?? undefined,
-          description: cev.description?.slice(0, 2000),
-          sortOrder: cev.sortOrder,
-        },
-      );
-      eventCount += 1;
-    }
+    const stats = await populateLineageFromParsedGedcomInTx(
+      db,
+      organizationId,
+      projectId,
+      createdLineage.id,
+      parsed,
+    );
 
     return {
-      project: projectRecord,
-      stats: {
-        lineageCount: lineageIdByName.size,
-        personCount: personIdByXref.size,
-        relationCount,
-        eventCount,
-      },
-      warnings,
+      lineage: createdLineage,
+      stats,
+      warnings: parsed.warnings,
+    };
+  });
+}
+
+export async function replaceLineageGedcom(
+  userId: string,
+  projectId: string,
+  lineageId: string,
+  input: ImportGedcomInput,
+): Promise<GedcomImportSummary> {
+  const parsed = parseGedcomV7(input.gedcomText);
+  if (parsed.persons.length === 0) {
+    throw validationError({
+      gedcomText: ["GEDCOM 文件中未找到有效的人物记录（INDI）"],
+    });
+  }
+
+  return withTenantTransaction({ userId }, async (db) => {
+    const { organizationId } = await requireProjectMember(
+      db,
+      projectId,
+      userId,
+      "editor",
+    );
+
+    const existingLineage = await getLineageInTx(db, projectId, lineageId);
+    if (!existingLineage) throw notFound();
+
+    // 事务内清理该谱系现有人物及其投影/名号/关系/事件
+    const existingPersonRows = await db
+      .select({ id: person.id })
+      .from(person)
+      .where(
+        and(
+          eq(person.organizationId, organizationId),
+          eq(person.projectId, projectId),
+          eq(person.lineageId, lineageId),
+        ),
+      );
+    const existingIds = existingPersonRows.map((p) => p.id);
+    if (existingIds.length > 0) {
+      await db
+        .delete(lineageProjection)
+        .where(
+          and(
+            eq(lineageProjection.organizationId, organizationId),
+            eq(lineageProjection.projectId, projectId),
+            inArray(lineageProjection.personId, existingIds),
+          ),
+        );
+      await db
+        .delete(personEvent)
+        .where(
+          and(
+            eq(personEvent.organizationId, organizationId),
+            eq(personEvent.projectId, projectId),
+            inArray(personEvent.personId, existingIds),
+          ),
+        );
+      await db
+        .delete(personRelation)
+        .where(
+          and(
+            eq(personRelation.organizationId, organizationId),
+            eq(personRelation.projectId, projectId),
+            inArray(personRelation.fromPersonId, existingIds),
+          ),
+        );
+      await db
+        .delete(personName)
+        .where(
+          and(
+            eq(personName.organizationId, organizationId),
+            eq(personName.projectId, projectId),
+            inArray(personName.personId, existingIds),
+          ),
+        );
+      await db
+        .delete(person)
+        .where(
+          and(
+            eq(person.organizationId, organizationId),
+            eq(person.projectId, projectId),
+            eq(person.lineageId, lineageId),
+          ),
+        );
+    }
+
+    const stats = await populateLineageFromParsedGedcomInTx(
+      db,
+      organizationId,
+      projectId,
+      lineageId,
+      parsed,
+    );
+
+    return {
+      lineage: existingLineage,
+      stats,
+      warnings: parsed.warnings,
     };
   });
 }

@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { FileText, Upload } from 'lucide-react';
+import { AlertTriangle, FileText, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,8 +14,10 @@ import {
 
 const MAX_GEDCOM_BYTES = 10 * 1024 * 1024;
 
-export interface ImportGedcomModalProps {
+export interface LineageGedcomImportModalProps {
   open: boolean;
+  mode: 'create' | 'replace';
+  targetLineageName?: string;
   importing: boolean;
   error: string | null;
   onClose: () => void;
@@ -26,15 +28,19 @@ function stripGedExtension(fileName: string): string {
   return fileName.replace(/\.ged(com)?$/i, '').trim();
 }
 
-export const ImportGedcomModal: React.FC<ImportGedcomModalProps> = ({
+export const LineageGedcomImportModal: React.FC<
+  LineageGedcomImportModalProps
+> = ({
   open,
+  mode,
+  targetLineageName,
   importing,
   error,
   onClose,
   onSubmit,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [projectName, setProjectName] = useState('');
+  const [lineageName, setLineageName] = useState('');
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [gedcomText, setGedcomText] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
@@ -61,8 +67,8 @@ export const ImportGedcomModal: React.FC<ImportGedcomModalProps> = ({
       }
       setGedcomText(text);
       setSelectedFileName(file.name);
-      if (!projectName.trim()) {
-        setProjectName(stripGedExtension(file.name).slice(0, 120));
+      if (mode === 'create' && !lineageName.trim()) {
+        setLineageName(stripGedExtension(file.name).slice(0, 120));
       }
     } catch {
       setLocalError('读取文件失败，请确认文件编码为 UTF-8');
@@ -77,12 +83,13 @@ export const ImportGedcomModal: React.FC<ImportGedcomModalProps> = ({
     }
     setLocalError(null);
     onSubmit({
-      name: projectName.trim() || undefined,
+      name: mode === 'create' ? lineageName.trim() || undefined : undefined,
       gedcomText,
     });
   };
 
   const displayError = localError || error;
+  const isReplace = mode === 'replace';
 
   return (
     <Dialog
@@ -95,18 +102,31 @@ export const ImportGedcomModal: React.FC<ImportGedcomModalProps> = ({
     >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>导入 GEDCOM 家族项目</DialogTitle>
+          <DialogTitle>
+            {isReplace ? '覆盖导入 GEDCOM' : '导入 GEDCOM 为新谱系'}
+          </DialogTitle>
           <DialogDescription>
-            支持标准 GEDCOM 7.0（.ged）文件并兼容常见 5.5.1 格式，导入后将创建为新的家族项目。
+            {isReplace
+              ? `选择标准 GEDCOM 7.0（.ged）文件并兼容常见 5.5.1 格式，导入后将替换「${targetLineageName ?? '当前谱系'}」的数据。`
+              : '支持标准 GEDCOM 7.0（.ged）文件并兼容常见 5.5.1 格式，导入后将在当前家族项目下新建一张谱系。'}
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleFormSubmit} className="space-y-4">
+          {isReplace && (
+            <div className="flex items-start gap-2.5 rounded-lg border border-destructive/35 bg-destructive/5 px-3 py-2.5 text-[12px] leading-relaxed text-destructive">
+              <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+              <span>
+                此操作将在同一事务内清空「{targetLineageName ?? '当前谱系'}」现有的全部人物、关系与生平事件，并替换为导入文件中的内容，确认后不可撤销。
+              </span>
+            </div>
+          )}
+
           <div className="space-y-2">
-            <Label htmlFor="gedcom-file-input">选择 GEDCOM 文件</Label>
+            <Label htmlFor="lineage-gedcom-file-input">选择 GEDCOM 文件</Label>
             <input
               ref={fileInputRef}
-              id="gedcom-file-input"
+              id="lineage-gedcom-file-input"
               type="file"
               accept=".ged,.gedcom,text/plain"
               className="sr-only"
@@ -168,17 +188,19 @@ export const ImportGedcomModal: React.FC<ImportGedcomModalProps> = ({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="gedcom-project-name">家族项目名称</Label>
-            <Input
-              id="gedcom-project-name"
-              value={projectName}
-              onChange={(e) => setProjectName(e.target.value)}
-              maxLength={120}
-              disabled={importing}
-              autoComplete="off"
-            />
-          </div>
+          {!isReplace && (
+            <div className="space-y-1.5">
+              <Label htmlFor="lineage-gedcom-name">谱系名称</Label>
+              <Input
+                id="lineage-gedcom-name"
+                value={lineageName}
+                onChange={(e) => setLineageName(e.target.value)}
+                maxLength={120}
+                disabled={importing}
+                autoComplete="off"
+              />
+            </div>
+          )}
 
           {displayError && (
             <div
@@ -198,8 +220,16 @@ export const ImportGedcomModal: React.FC<ImportGedcomModalProps> = ({
             >
               取消
             </Button>
-            <Button type="submit" disabled={importing || !gedcomText}>
-              {importing ? '正在导入…' : '导入并创建'}
+            <Button
+              type="submit"
+              variant={isReplace ? 'destructive' : 'default'}
+              disabled={importing || !gedcomText}
+            >
+              {importing
+                ? '正在导入…'
+                : isReplace
+                  ? '覆盖并导入'
+                  : '导入并新建'}
             </Button>
           </DialogFooter>
         </form>

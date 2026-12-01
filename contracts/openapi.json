@@ -901,60 +901,6 @@
         }
       }
     },
-    "/api/v1/organizations/{organizationId}/projects/import-gedcom": {
-      "post": {
-        "operationId": "post_api_v1_organizations_organizationId_projects_import_gedcom",
-        "summary": "导入 GEDCOM 7.0 文件并创建家族项目",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "201": {
-            "description": "导入 GEDCOM 7.0 文件并创建家族项目",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {"$ref":"#/components/schemas/ImportGedcomPayloadSchema"}
-                  },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/project/router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ImportGedcomSchema"}}}
-        }
-      }
-    },
-    "/api/v1/projects/{projectId}/gedcom": {
-      "get": {
-        "operationId": "get_api_v1_projects_projectId_gedcom",
-        "summary": "导出家族项目为 GEDCOM 7.0 文件",
-        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
-        "responses": {
-          "200": {
-            "description": "导出家族项目为 GEDCOM 7.0 文件",
-            "content": {"text/vnd.familysearch.gedcom; charset=utf-8":{"schema":{"type":"string"}}}
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/project/router.ts"
-      }
-    },
     "/api/v1/projects/{projectId}": {
       "get": {
         "operationId": "get_api_v1_projects_projectId",
@@ -1455,6 +1401,98 @@
           }
         },
         "x-source": "apps/api/src/modules/lineage/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/lineages/{lineageId}/gedcom": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_lineages_lineageId_gedcom",
+        "summary": "导出单张谱系为 GEDCOM 7.0 文件",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"lineageId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "导出单张谱系为 GEDCOM 7.0 文件",
+            "content": {"text/vnd.familysearch.gedcom; charset=utf-8":{"schema":{"type":"string"}}}
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/lineage/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/lineages/import-gedcom": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_lineages_import_gedcom",
+        "summary": "导入 GEDCOM 7.0 文件并新建谱系",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "201": {
+            "description": "导入 GEDCOM 7.0 文件并新建谱系",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/ImportGedcomPayloadSchema"}
+                  },
+                  "required": ["ok","data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/lineage/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ImportGedcomSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/lineages/{lineageId}/import-gedcom": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_lineages_lineageId_import_gedcom",
+        "summary": "导入 GEDCOM 7.0 文件并替换指定谱系内容",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"lineageId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "导入 GEDCOM 7.0 文件并替换指定谱系内容",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/ImportGedcomPayloadSchema"}
+                  },
+                  "required": ["ok","data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/lineage/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ImportGedcomSchema"}}}
+        }
       }
     },
     "/api/v1/projects/{projectId}/persons": {
@@ -3844,17 +3882,18 @@
       "ImportGedcomPayloadSchema": {
         "type": "object",
         "properties": {
-          "project": {"$ref":"#/components/schemas/ProjectSchema"},
+          "lineage": {"$ref":"#/components/schemas/LineageSchema"},
           "stats": {"$ref":"#/components/schemas/ImportGedcomStatsSchema"},
           "warnings": {"type":"array","items":{"type":"string"}}
         },
-        "required": ["project","stats","warnings"],
+        "required": ["lineage","stats","warnings"],
         "additionalProperties": false
       },
       "ImportGedcomSchema": {
         "type": "object",
         "properties": {
           "name": {"type":"string","minLength":1,"maxLength":120},
+          "folderId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "gedcomText": {"type":"string","minLength":1,"maxLength":10485760}
         },
         "required": ["gedcomText"],
@@ -3863,12 +3902,11 @@
       "ImportGedcomStatsSchema": {
         "type": "object",
         "properties": {
-          "lineageCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "personCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "relationCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "eventCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["lineageCount","personCount","relationCount","eventCount"],
+        "required": ["personCount","relationCount","eventCount"],
         "additionalProperties": false
       },
       "InviteParamsSchema": {

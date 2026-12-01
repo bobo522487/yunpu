@@ -13,17 +13,7 @@ import {
 
 // ---- 导出输入模型（与数据库解耦的纯数据结构） ----
 
-export interface GedcomExportProject {
-  name: string;
-  surname?: string | null;
-  ancestor?: string | null;
-  hallName?: string | null;
-  originText?: string | null;
-  description?: string | null;
-}
-
 export interface GedcomExportLineage {
-  id: string;
   name: string;
   surname?: string | null;
   hallName?: string | null;
@@ -50,7 +40,6 @@ export interface GedcomExportEvent {
 
 export interface GedcomExportPerson {
   id: string;
-  lineageId: string;
   surname?: string | null;
   displayName: string;
   sex: PersonSex;
@@ -78,8 +67,7 @@ export interface GedcomExportRelation {
 }
 
 export interface GedcomExportBundle {
-  project: GedcomExportProject;
-  lineages: GedcomExportLineage[];
+  lineage: GedcomExportLineage;
   persons: GedcomExportPerson[];
   relations: GedcomExportRelation[];
   coupleEvents: GedcomExportEvent[];
@@ -90,7 +78,6 @@ export interface GedcomExportBundle {
 
 export interface GedcomImportPerson {
   xref: string;
-  lineageName: string;
   surname?: string;
   displayName: string;
   sex: PersonSex;
@@ -136,20 +123,7 @@ export interface GedcomImportCoupleEvent {
 }
 
 export interface GedcomImportResult {
-  project: {
-    name?: string;
-    surname?: string;
-    ancestor?: string;
-    hallName?: string;
-    originText?: string;
-    description?: string;
-  };
-  lineages: Array<{
-    name: string;
-    surname?: string;
-    hallName?: string;
-    progenitor?: string;
-  }>;
+  surname?: string;
   persons: GedcomImportPerson[];
   relations: GedcomImportRelation[];
   coupleEvents: GedcomImportCoupleEvent[];
@@ -179,12 +153,6 @@ const GEDCOM_MONTH_INDEX = new Map<string, number>(
 );
 
 const SCHMA_TAGS: ReadonlyArray<readonly [string, string]> = [
-  ["_YUNPU_PROJECT", "https://yunpu.app/gedcom/v1/project"],
-  ["_YUNPU_SURNAME", "https://yunpu.app/gedcom/v1/surname"],
-  ["_YUNPU_ANCESTOR", "https://yunpu.app/gedcom/v1/ancestor"],
-  ["_YUNPU_HALL", "https://yunpu.app/gedcom/v1/hall"],
-  ["_YUNPU_ORIGIN", "https://yunpu.app/gedcom/v1/origin"],
-  ["_YUNPU_LINEAGE", "https://yunpu.app/gedcom/v1/lineage"],
   ["_YUNPU_GEN_WORD", "https://yunpu.app/gedcom/v1/generation-word"],
   ["_YUNPU_NAME_KIND", "https://yunpu.app/gedcom/v1/name-kind"],
   ["_YUNPU_REL_KIND", "https://yunpu.app/gedcom/v1/relation-kind"],
@@ -759,62 +727,11 @@ function writeEventSubtree(
 
 export function serializeGedcomV7(bundle: GedcomExportBundle): string {
   const headLines: string[] = [];
-  const headProjLines: string[] = [];
   const lines: string[] = [];
   const usedExtTags = new Set<string>();
   const exportedAt = bundle.exportedAt ?? new Date();
 
-  usedExtTags.add("_YUNPU_PROJECT");
-  pushLine(
-    headProjLines,
-    1,
-    "_YUNPU_PROJECT",
-    escapeGedcomPayload(bundle.project.name),
-  );
-  if (bundle.project.surname?.trim()) {
-    usedExtTags.add("_YUNPU_SURNAME");
-    pushLine(
-      headProjLines,
-      2,
-      "_YUNPU_SURNAME",
-      escapeGedcomPayload(bundle.project.surname.trim()),
-    );
-  }
-  if (bundle.project.ancestor?.trim()) {
-    usedExtTags.add("_YUNPU_ANCESTOR");
-    pushLine(
-      headProjLines,
-      2,
-      "_YUNPU_ANCESTOR",
-      escapeGedcomPayload(bundle.project.ancestor.trim()),
-    );
-  }
-  if (bundle.project.hallName?.trim()) {
-    usedExtTags.add("_YUNPU_HALL");
-    pushLine(
-      headProjLines,
-      2,
-      "_YUNPU_HALL",
-      escapeGedcomPayload(bundle.project.hallName.trim()),
-    );
-  }
-  if (bundle.project.originText?.trim()) {
-    usedExtTags.add("_YUNPU_ORIGIN");
-    pushLine(
-      headProjLines,
-      2,
-      "_YUNPU_ORIGIN",
-      escapeGedcomPayload(bundle.project.originText.trim()),
-    );
-  }
-  if (bundle.project.description?.trim()) {
-    pushMultiline(headProjLines, 1, "NOTE", bundle.project.description.trim());
-  }
-
-  // 2. 构建人物 xref 与谱系名索引
-  const lineageNameById = new Map<string, string>(
-    bundle.lineages.map((l) => [l.id, l.name]),
-  );
+  // 2. 构建人物 xref 索引
   const personById = new Map<string, GedcomExportPerson>(
     bundle.persons.map((p) => [p.id, p]),
   );
@@ -988,12 +905,6 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
     if (!xref) continue;
     pushLine(lines, 0, "INDI", undefined, xref);
 
-    const lineageName = lineageNameById.get(p.lineageId);
-    if (lineageName && bundle.lineages.length > 1) {
-      usedExtTags.add("_YUNPU_LINEAGE");
-      pushLine(lines, 1, "_YUNPU_LINEAGE", escapeGedcomPayload(lineageName));
-    }
-
     // 主名
     const primaryNameRecord = p.names.find((n) => n.isPrimary);
     const primaryNameFormatted = formatNameForGedcom(
@@ -1151,7 +1062,7 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
     }
   }
 
-  return `\uFEFF${[...headLines, ...headProjLines, ...lines].join("\n")}\n`;
+  return `\uFEFF${[...headLines, ...lines].join("\n")}\n`;
 }
 
 // ---- 解析：GEDCOM 7.0（兼顾 5.5.1 容错） ----
@@ -1324,12 +1235,8 @@ function resolveNoteValue(raw: string, snoteMap: Map<string, string>): string {
   return trimmed;
 }
 
-export function parseGedcomV7(
-  rawText: string,
-  options?: { defaultLineageName?: string },
-): GedcomImportResult {
+export function parseGedcomV7(rawText: string): GedcomImportResult {
   const warnings: string[] = [];
-  const defaultLineageName = options?.defaultLineageName?.trim() || "主谱系";
   const roots = parseGedcomTree(rawText, warnings);
 
   // 收集共享注释（SNOTE / 5.5 顶层 NOTE）
@@ -1346,30 +1253,6 @@ export function parseGedcomV7(
     ? findChild(findChild(head, "GEDC") ?? head, "VERS")?.value.trim()
     : undefined;
 
-  const yunpuProjNode = head ? findChild(head, "_YUNPU_PROJECT") : undefined;
-  const projectMeta: GedcomImportResult["project"] = {
-    name: yunpuProjNode?.value.trim() || undefined,
-    surname: yunpuProjNode
-      ? findChild(yunpuProjNode, "_YUNPU_SURNAME")?.value.trim() || undefined
-      : undefined,
-    ancestor: yunpuProjNode
-      ? findChild(yunpuProjNode, "_YUNPU_ANCESTOR")?.value.trim() || undefined
-      : undefined,
-    hallName: yunpuProjNode
-      ? findChild(yunpuProjNode, "_YUNPU_HALL")?.value.trim() || undefined
-      : undefined,
-    originText: yunpuProjNode
-      ? findChild(yunpuProjNode, "_YUNPU_ORIGIN")?.value.trim() || undefined
-      : undefined,
-    description: head
-      ? findChildren(head, "NOTE")
-          .map((n) => resolveNoteValue(n.value, snoteMap))
-          .filter(Boolean)
-          .join("\n")
-          .trim() || undefined
-      : undefined,
-  };
-
   // 解析 INDI
   const persons: GedcomImportPerson[] = [];
   const personByXref = new Map<string, GedcomImportPerson>();
@@ -1377,8 +1260,6 @@ export function parseGedcomV7(
     string,
     { kind: ApiRelationKind; isPrimary: boolean }
   >();
-  const lineageNamesOrder: string[] = [];
-  const lineageNameSet = new Set<string>();
 
   for (const node of roots) {
     if (node.tag !== "INDI") continue;
@@ -1386,13 +1267,6 @@ export function parseGedcomV7(
     if (!xref) {
       warnings.push(`第 ${node.lineNumber} 行 INDI 缺少标识，已跳过`);
       continue;
-    }
-
-    const lineageName =
-      findChild(node, "_YUNPU_LINEAGE")?.value.trim() || defaultLineageName;
-    if (!lineageNameSet.has(lineageName)) {
-      lineageNameSet.add(lineageName);
-      lineageNamesOrder.push(lineageName);
     }
 
     const nameNodes = findChildren(node, "NAME");
@@ -1523,7 +1397,6 @@ export function parseGedcomV7(
 
     const personRecord: GedcomImportPerson = {
       xref,
-      lineageName,
       surname,
       displayName,
       sex,
@@ -1586,11 +1459,7 @@ export function parseGedcomV7(
 
     // 配偶关系（仅当双方均存在且同属一张谱系）
     if (husb && wife && husb.xref !== wife.xref) {
-      if (husb.lineageName !== wife.lineageName) {
-        warnings.push(
-          `家庭 ${famXref} 的配偶分属不同谱系，已跳过跨谱系配偶连边`,
-        );
-      } else {
+      {
         const pairKey =
           husb.xref < wife.xref
             ? `${husb.xref}::${wife.xref}`
@@ -1641,12 +1510,6 @@ export function parseGedcomV7(
       const explicitPrimary = meta?.isPrimary ?? false;
 
       parents.forEach((parent, pIdx) => {
-        if (parent.lineageName !== child.lineageName) {
-          warnings.push(
-            `家庭 ${famXref} 中 ${parent.displayName} 与 ${child.displayName} 分属不同谱系，已跳过跨谱系亲子连边`,
-          );
-          return;
-        }
         const edgeKey = `${parent.xref}::${child.xref}::${relKind}`;
         if (seenParentEdges.has(edgeKey)) return;
 
@@ -1686,22 +1549,10 @@ export function parseGedcomV7(
     });
   }
 
-  // 若未从 HEAD 推导主姓氏，取首位带姓氏人物的姓氏
-  if (!projectMeta.surname) {
-    projectMeta.surname = persons.find((p) => p.surname)?.surname;
-  }
-
-  const lineages = (
-    lineageNamesOrder.length > 0 ? lineageNamesOrder : [defaultLineageName]
-  ).map((name) => ({
-    name,
-    surname: projectMeta.surname,
-    hallName: projectMeta.hallName,
-  }));
+  const surname = persons.find((p) => p.surname)?.surname;
 
   return {
-    project: projectMeta,
-    lineages,
+    surname,
     persons,
     relations,
     coupleEvents,

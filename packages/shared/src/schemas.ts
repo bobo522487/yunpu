@@ -1028,7 +1028,8 @@ export const BookEditionIdParamsSchema = z.object({
 });
 
 export const ImportGedcomSchema = z.object({
-  name: z.string().trim().min(1, "家族项目名称不能为空").max(120).optional(),
+  name: z.string().trim().min(1, "谱系名称不能为空").max(120).optional(),
+  folderId: z.uuid().nullable().optional(),
   gedcomText: z
     .string()
     .min(1, "GEDCOM 文件内容不能为空")

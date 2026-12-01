@@ -6,25 +6,18 @@ import {
   serializeGedcomV7,
 } from "../src/modules/gedcom/codec";
 
-describe("GEDCOM 7.0 codec", () => {
-  it("serializes valid GEDCOM 7.0 header, SCHMA, multi-lineage INDI/FAM and round-trips losslessly", () => {
+describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
+  it("serializes clean GEDCOM 7.0 without project/lineage wrapper tags and round-trips losslessly", () => {
     const bundle: GedcomExportBundle = {
-      project: {
-        name: "眉山苏氏族谱",
+      lineage: {
+        name: "眉山苏氏总世系",
         surname: "苏",
-        ancestor: "苏序",
         hallName: "三苏堂",
-        originText: "四川眉州眉山县",
-        description: "北宋眉山苏氏世系\n第二行简介",
+        progenitor: "苏序",
       },
-      lineages: [
-        { id: "lin-1", name: "眉山总谱" },
-        { id: "lin-2", name: "长房支谱" },
-      ],
       persons: [
         {
           id: "p-1",
-          lineageId: "lin-1",
           surname: "苏",
           displayName: "苏洵",
           sex: "male",
@@ -79,7 +72,6 @@ describe("GEDCOM 7.0 codec", () => {
         },
         {
           id: "p-2",
-          lineageId: "lin-1",
           surname: "程",
           displayName: "程氏",
           sex: "female",
@@ -89,7 +81,6 @@ describe("GEDCOM 7.0 codec", () => {
         },
         {
           id: "p-3",
-          lineageId: "lin-1",
           surname: "苏",
           displayName: "苏轼",
           sex: "male",
@@ -98,16 +89,6 @@ describe("GEDCOM 7.0 codec", () => {
             { kind: "formal", value: "苏轼", isPrimary: true },
             { kind: "courtesy", value: "子瞻", isPrimary: false },
           ],
-          events: [],
-        },
-        {
-          id: "p-4",
-          lineageId: "lin-2",
-          surname: "苏",
-          displayName: "苏迈",
-          sex: "male",
-          isLiving: true,
-          names: [{ kind: "formal", value: "苏迈", isPrimary: true }],
           events: [],
         },
       ],
@@ -157,33 +138,24 @@ describe("GEDCOM 7.0 codec", () => {
 
     const ged = serializeGedcomV7(bundle);
 
-    // 校验 GEDCOM 7.0 关键规范
     assert.ok(ged.startsWith("\uFEFF0 HEAD\n1 GEDC\n2 VERS 7.0\n"));
-    assert.ok(ged.includes("1 SCHMA\n"));
-    assert.ok(ged.includes("2 TAG _YUNPU_LINEAGE "));
+    assert.ok(!ged.includes("_YUNPU_PROJECT"));
+    assert.ok(!ged.includes("_YUNPU_LINEAGE"));
+    assert.ok(!ged.includes("_YUNPU_REL_TITLE"));
+    assert.ok(!ged.includes("_YUNPU_REL_KIND biological_parent"));
+    assert.ok(!ged.includes("_YUNPU_NAME_KIND courtesy"));
+    assert.ok(ged.includes("1 TITL 老泉公"));
     assert.ok(ged.includes("1 NAME 洵 /苏/"));
     assert.ok(ged.includes("2 CONT 唐宋八大家之一"));
     assert.ok(ged.includes("1 NOTE @@史料校注：嘉祐集"));
     assert.ok(ged.includes("1 DEAT Y\n"));
     assert.ok(ged.endsWith("0 TRLR\n"));
-    assert.ok(!ged.includes("CONC "));
-    assert.ok(ged.includes("1 TITL 老泉公"));
-    assert.ok(!ged.includes("_YUNPU_REL_TITLE"));
-    assert.ok(!ged.includes("_YUNPU_REL_KIND biological_parent"));
-    assert.ok(!ged.includes("_YUNPU_NAME_KIND courtesy"));
 
-    // 往返解析验证
     const parsed = parseGedcomV7(ged);
     assert.equal(parsed.warnings.length, 0);
     assert.equal(parsed.sourceVersion, "7.0");
-    assert.equal(parsed.project.name, "眉山苏氏族谱");
-    assert.equal(parsed.project.hallName, "三苏堂");
-    assert.equal(parsed.project.description, "北宋眉山苏氏世系\n第二行简介");
-    assert.deepEqual(
-      parsed.lineages.map((l) => l.name),
-      ["眉山总谱", "长房支谱"],
-    );
-    assert.equal(parsed.persons.length, 4);
+    assert.equal(parsed.surname, "苏");
+    assert.equal(parsed.persons.length, 3);
 
     const suXun = parsed.persons.find((p) => p.displayName === "苏洵");
     assert.ok(suXun);
@@ -205,11 +177,6 @@ describe("GEDCOM 7.0 codec", () => {
     assert.ok(deathEv);
     assert.equal(deathEv.metadata?.cause, "病逝");
     assert.equal(deathEv.metadata?.manualAge, 58);
-
-    const suMai = parsed.persons.find((p) => p.displayName === "苏迈");
-    assert.ok(suMai);
-    assert.equal(suMai.lineageName, "长房支谱");
-    assert.equal(suMai.isLiving, true);
 
     assert.equal(parsed.relations.length, 3);
     assert.equal(parsed.coupleEvents.length, 1);
@@ -245,16 +212,14 @@ describe("GEDCOM 7.0 codec", () => {
       "1 HUSB @I1@",
       "1 WIFE @I2@",
       "1 CHIL @I3@",
-      "1 CHIL @I1@", // 非法自环，应被防环逻辑过滤并告警
+      "1 CHIL @I1@",
       "1 MARR",
       "2 DATE 1945",
       "0 TRLR",
     ].join("\r\n");
 
-    const parsed = parseGedcomV7(externalGed, { defaultLineageName: "导入主谱系" });
+    const parsed = parseGedcomV7(externalGed);
     assert.equal(parsed.sourceVersion, "5.5.1");
-    assert.equal(parsed.lineages.length, 1);
-    assert.equal(parsed.lineages[0]?.name, "导入主谱系");
     assert.equal(parsed.persons.length, 3);
 
     const john = parsed.persons.find((p) => p.xref === "@I1@");

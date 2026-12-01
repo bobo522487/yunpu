@@ -5,6 +5,8 @@ import type {
   CreateRelativeInput,
   FolderDto,
   FolderKind,
+  ImportGedcomInput,
+  ImportGedcomPayload,
   LineageDto,
   PersonDto as SharedPersonDto,
   PersonEventDto as SharedPersonEventDto,
@@ -16,12 +18,14 @@ import type {
   UpdatePersonAggregateInput,
 } from '@yunpu/shared';
 import type { GenealogyDate } from '../date-input/date.types';
-import { apiRequest, apiUpload } from '../../lib/api';
+import { ApiError, apiRequest, apiUpload } from '../../lib/api';
 import type { PersonBirthInfo, PersonDeathInfo } from './types';
 
 export type {
   FolderDto,
   FolderKind,
+  ImportGedcomInput,
+  ImportGedcomPayload,
   LineageDto,
   PersonNameDto,
   ProjectionDto,
@@ -241,3 +245,78 @@ export const uploadProjectMediaRequest = (
     blob,
     contentType,
   );
+
+// ---- 谱系 GEDCOM 7.0 导出与导入 ----
+
+export const importLineageGedcomRequest = (
+  projectId: string,
+  payload: ImportGedcomInput,
+) =>
+  apiRequest<ImportGedcomPayload>(
+    `/api/v1/projects/${projectId}/lineages/import-gedcom`,
+    {
+      method: 'POST',
+      body: payload,
+      timeoutMs: 60_000,
+    },
+  );
+
+export const replaceLineageGedcomRequest = (
+  projectId: string,
+  lineageId: string,
+  payload: ImportGedcomInput,
+) =>
+  apiRequest<ImportGedcomPayload>(
+    `/api/v1/projects/${projectId}/lineages/${lineageId}/import-gedcom`,
+    {
+      method: 'POST',
+      body: payload,
+      timeoutMs: 60_000,
+    },
+  );
+
+export async function exportLineageGedcomRequest(
+  projectId: string,
+  lineageId: string,
+  fallbackFileName: string,
+): Promise<{ blob: Blob; fileName: string }> {
+  const response = await fetch(
+    `/api/v1/projects/${projectId}/lineages/${lineageId}/gedcom`,
+    {
+      method: 'GET',
+      credentials: 'include',
+      signal: AbortSignal.timeout(30_000),
+    },
+  );
+
+  if (!response.ok) {
+    let message = `导出失败（HTTP ${response.status}）`;
+    let code = 'INTERNAL';
+    try {
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        code?: string;
+        message?: string;
+      };
+      if (payload?.message) message = payload.message;
+      if (payload?.code) code = payload.code;
+    } catch {
+      // 忽略非 JSON 错误体
+    }
+    throw new ApiError(message, code, response.status);
+  }
+
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  let fileName = fallbackFileName;
+  if (utf8Match?.[1]) {
+    try {
+      fileName = decodeURIComponent(utf8Match[1]);
+    } catch {
+      fileName = fallbackFileName;
+    }
+  }
+
+  const blob = await response.blob();
+  return { blob, fileName };
+}

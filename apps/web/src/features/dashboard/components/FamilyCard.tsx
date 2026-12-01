@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   BookOpen,
-  Download,
   GitFork,
   MapPin,
   Pencil,
@@ -28,7 +27,6 @@ interface FamilyCardProps {
   canEdit: boolean;
   canDelete: boolean;
   onOpen: (project: ProjectRecord, subPath?: '' | '/lineage' | '/articles' | '/books') => void;
-  onExport: (project: ProjectRecord) => void;
   onEdit: (project: ProjectRecord) => void;
   onDelete: (project: ProjectRecord) => void;
   onManageZibei: (project: ProjectRecord) => void;
@@ -49,7 +47,6 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
   canEdit,
   canDelete,
   onOpen,
-  onExport,
   onEdit,
   onDelete,
   onManageZibei,
@@ -90,16 +87,6 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
           </button>
 
           <div className="family-card__actions flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => onExport(project)}
-              title="导出 GEDCOM"
-              aria-label="导出 GEDCOM"
-              className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Download size={15} />
-            </button>
-
             {canEdit && (
               <button
                 type="button"

@@ -1,25 +1,24 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useQueries } from '@tanstack/react-query';
-import { FolderPlus, X } from 'lucide-react';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { FolderPlus, Upload, X } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 import { useWorkspaceStore } from '../../../store/useWorkspaceStore';
 import { useCurrentUserProfile } from '../../../hooks/useCurrentUserProfile';
-import { articleDirectoryToTreeItems } from '../../articles/adapter';
 import { fetchArticlesDirectory } from '../../articles/api';
 import { articlesKeys } from '../../articles/queries';
 import { fetchBooks } from '../../books/api';
 import { booksKeys } from '../../books/queries';
 import { errorMessage } from '../../../lib/api';
-import {
-  directoryToTreeItems,
-  personDtosToRecords,
-} from '../../lineage/domain/lineageDtoAdapters';
-import { fetchLineageDirectory, fetchLineageGraph } from '../../lineage/api';
-import { buildLineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
+import { fetchLineageDirectory } from '../../lineage/api';
 import { lineageKeys } from '../../lineage/queries';
-import { type ProjectRecord } from '../api';
 import {
+  exportProjectGedcomRequest,
+  importProjectGedcomRequest,
+  type ProjectRecord,
+} from '../api';
+import {
+  dashboardKeys,
   useCurrentOrganizationId,
   useOrganizationProjectActions,
   useOrganizationQuery,
@@ -35,11 +34,13 @@ import {
 } from '../components/AssetEditorModal';
 import { FamilyCard, type FamilyCardMetrics } from '../components/FamilyCard';
 import { ZibeiSettingsModal } from '../components/ZibeiSettingsModal';
+import { ImportGedcomModal } from '../components/ImportGedcomModal';
 
 const EMPTY_ZIBEI_BY_PROJECT: Record<string, string[]> = {};
 
 const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const user = useCurrentUserProfile();
   const activeWorkspaceId = useCurrentOrganizationId();
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId);
@@ -58,6 +59,9 @@ const DashboardPage: React.FC = () => {
   const [formSaving, setFormSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProjectRecord | null>(null);
   const [zibeiTarget, setZibeiTarget] = useState<ProjectRecord | null>(null);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importingGedcom, setImportingGedcom] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
@@ -115,7 +119,7 @@ const DashboardPage: React.FC = () => {
 
   useEffect(() => {
     if (!actionNotice) return;
-    const timer = setTimeout(() => setActionNotice(null), 4000);
+    const timer = setTimeout(() => setActionNotice(null), 6000);
     return () => clearTimeout(timer);
   }, [actionNotice]);
 
@@ -172,66 +176,54 @@ const DashboardPage: React.FC = () => {
   };
 
   const handleExportFamily = async (project: ProjectRecord) => {
+    setActionError(null);
     try {
-      const [directory, articleDir, booksPayload] = await Promise.all([
-        fetchLineageDirectory(project.id),
-        fetchArticlesDirectory(project.id),
-        fetchBooks(project.id),
-      ]);
-      const lineageTree = directoryToTreeItems(
-        directory.folders,
-        directory.lineages,
+      const dateTag = new Date().toISOString().slice(0, 10);
+      const { blob, fileName } = await exportProjectGedcomRequest(
+        project.id,
+        `${project.name}-${dateTag}.ged`,
       );
-      const graphs = await Promise.all(
-        directory.lineages.map((lin) => fetchLineageGraph(project.id, lin.id)),
-      );
-      const lineageCharts: Record<string, unknown> = {};
-      directory.lineages.forEach((lin, idx) => {
-        const payload = graphs[idx];
-        lineageCharts[lin.id] = {
-          name: lin.name,
-          persons: payload
-            ? personDtosToRecords(
-                project.id,
-                payload.persons,
-                payload.projections,
-                buildLineageGraphIndex(payload),
-              )
-            : [],
-        };
-      });
-
-      const backupPayload = {
-        schema: 'yunpu-family-backup/v1',
-        exportedAt: new Date().toISOString(),
-        family: project,
-        zibei: zibeiByProject[project.id] ?? [],
-        lineageTree,
-        lineageCharts,
-        articleTree: articleDirectoryToTreeItems(
-          articleDir.folders,
-          articleDir.articles,
-        ),
-        articles: articleDir.articles,
-        books: booksPayload.books,
-      };
-
-      const blob = new Blob([JSON.stringify(backupPayload, null, 2)], {
-        type: 'application/json;charset=utf-8',
-      });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${project.name}-家族备份-${new Date()
-        .toISOString()
-        .slice(0, 10)}.json`;
+      link.download = fileName;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-      setActionNotice(`已导出「${project.name}」家族完整备份文件`);
+      setActionNotice(`已导出「${project.name}」GEDCOM 7.0 文件（.ged）`);
     } catch (error) {
-      setActionError(`导出备份失败：${errorMessage(error)}`);
+      setActionError(`导出 GEDCOM 失败：${errorMessage(error)}`);
+    }
+  };
+
+  const handleImportGedcom = async (payload: {
+    name?: string;
+    gedcomText: string;
+  }) => {
+    if (!activeWorkspaceId) return;
+    setImportError(null);
+    setActionError(null);
+    setImportingGedcom(true);
+    try {
+      const result = await importProjectGedcomRequest(
+        activeWorkspaceId,
+        payload,
+      );
+      await queryClient.invalidateQueries({
+        queryKey: dashboardKeys.all,
+      });
+      setImportDialogOpen(false);
+      const { stats, warnings } = result;
+      const warnSuffix =
+        warnings.length > 0 ? `，含 ${warnings.length} 条兼容性提示` : '';
+      setActionNotice(
+        `已导入家族项目「${result.project.name}」（${stats.lineageCount} 张谱系、${stats.personCount} 位人物、${stats.relationCount} 条关系${warnSuffix}）`,
+      );
+    } catch (error) {
+      setImportError(errorMessage(error));
+    } finally {
+      setImportingGedcom(false);
     }
   };
 
@@ -323,10 +315,23 @@ const DashboardPage: React.FC = () => {
             </p>
           </div>
           {canCreate && (
-            <Button size="sm" onClick={() => setFormDialog({ mode: 'create' })}>
-              <FolderPlus size={15} className="mr-1.5" />
-              新建家族
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setImportError(null);
+                  setImportDialogOpen(true);
+                }}
+              >
+                <Upload size={15} className="mr-1.5" />
+                导入 GEDCOM
+              </Button>
+              <Button size="sm" onClick={() => setFormDialog({ mode: 'create' })}>
+                <FolderPlus size={15} className="mr-1.5" />
+                新建家族
+              </Button>
+            </div>
           )}
         </div>
 
@@ -368,15 +373,27 @@ const DashboardPage: React.FC = () => {
           <div className="rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center">
             <p className="text-sm text-muted-foreground">尚无家族</p>
             {canCreate && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-4"
-                onClick={() => setFormDialog({ mode: 'create' })}
-              >
-                <FolderPlus size={14} className="mr-1.5" />
-                新建家族
-              </Button>
+              <div className="mt-4 flex items-center justify-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setImportError(null);
+                    setImportDialogOpen(true);
+                  }}
+                >
+                  <Upload size={14} className="mr-1.5" />
+                  导入 GEDCOM
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setFormDialog({ mode: 'create' })}
+                >
+                  <FolderPlus size={14} className="mr-1.5" />
+                  新建家族
+                </Button>
+              </div>
             )}
           </div>
         ) : (
@@ -454,6 +471,20 @@ const DashboardPage: React.FC = () => {
             setFormError(null);
           }}
           onSubmit={(values) => void handleEditorSubmit(values)}
+        />
+      )}
+
+      {importDialogOpen && (
+        <ImportGedcomModal
+          open
+          importing={importingGedcom}
+          error={importError}
+          onClose={() => {
+            if (importingGedcom) return;
+            setImportDialogOpen(false);
+            setImportError(null);
+          }}
+          onSubmit={(payload) => void handleImportGedcom(payload)}
         />
       )}
 

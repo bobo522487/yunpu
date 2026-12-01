@@ -1,6 +1,8 @@
 import type {
   AccountRecord,
   CreateProjectInput,
+  ImportGedcomInput,
+  ImportGedcomPayload,
   InviteRecord,
   InviteStatus,
   MemberRecord,
@@ -15,7 +17,7 @@ import type {
   ProjectStatus,
   UpdateProjectInput,
 } from '@yunpu/shared';
-import { apiRequest } from '../../lib/api';
+import { ApiError, apiRequest } from '../../lib/api';
 
 // 载荷形状权威：packages/shared/src/entities.ts & packages/shared/src/schemas.ts
 
@@ -31,6 +33,8 @@ export type {
   OrganizationSummary,
   Page,
   ProjectRecord,
+  ImportGedcomInput,
+  ImportGedcomPayload,
   ProjectStatus,
 };
 
@@ -181,6 +185,61 @@ export const deleteProjectRequest = (projectId: string) =>
   apiRequest<{ deleted: boolean }>(`/api/v1/projects/${projectId}`, {
     method: 'DELETE',
   });
+
+export const importProjectGedcomRequest = (
+  organizationId: string,
+  payload: ImportGedcomInput,
+) =>
+  apiRequest<ImportGedcomPayload>(
+    `/api/v1/organizations/${organizationId}/projects/import-gedcom`,
+    {
+      method: 'POST',
+      body: payload,
+      timeoutMs: 60_000,
+    },
+  );
+
+export async function exportProjectGedcomRequest(
+  projectId: string,
+  fallbackFileName: string,
+): Promise<{ blob: Blob; fileName: string }> {
+  const response = await fetch(`/api/v1/projects/${projectId}/gedcom`, {
+    method: 'GET',
+    credentials: 'include',
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  if (!response.ok) {
+    let message = `导出失败（HTTP ${response.status}）`;
+    let code = 'INTERNAL';
+    try {
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        code?: string;
+        message?: string;
+      };
+      if (payload?.message) message = payload.message;
+      if (payload?.code) code = payload.code;
+    } catch {
+      // 忽略非 JSON 错误体
+    }
+    throw new ApiError(message, code, response.status);
+  }
+
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  let fileName = fallbackFileName;
+  if (utf8Match?.[1]) {
+    try {
+      fileName = decodeURIComponent(utf8Match[1]);
+    } catch {
+      fileName = fallbackFileName;
+    }
+  }
+
+  const blob = await response.blob();
+  return { blob, fileName };
+}
 
 // ---- 账号 ----
 

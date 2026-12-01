@@ -40,7 +40,7 @@
     0 1px 4px -1px rgb(15 23 42 / 0.05);
   --shadow-popover: 0 12px 28px -4px rgb(15 23 42 / 0.13),
     0 2px 8px -1px rgb(15 23 42 / 0.06);
-  --shadow-focus-halo: 0 0 0 4px rgb(5 112 145 / 0.16);
+  --shadow-focus-halo: 0 0 0 2px rgb(5 112 145 / 0.12);
   --shadow-field-focus: 0 0 0 2px rgb(5 112 145 / 0.12);
   --shadow-field-focus-error: 0 0 0 2px rgb(220 38 38 / 0.14);
 
@@ -122,7 +122,7 @@
     0 2px 6px -1px rgb(0 0 0 / 0.3);
   --shadow-popover: 0 14px 34px -4px rgb(0 0 0 / 0.64),
     0 3px 10px -1px rgb(0 0 0 / 0.4);
-  --shadow-focus-halo: 0 0 0 4px rgb(103 189 232 / 0.2);
+  --shadow-focus-halo: 0 0 0 2px rgb(103 189 232 / 0.16);
   --shadow-field-focus: 0 0 0 2px rgb(103 189 232 / 0.16);
   --shadow-field-focus-error: 0 0 0 2px rgb(248 113 113 / 0.18);
 
@@ -205,7 +205,7 @@
     0 2px 6px -1px rgb(80 45 20 / 0.07);
   --shadow-popover: 0 14px 32px -5px rgb(80 45 20 / 0.18),
     0 3px 10px -1px rgb(80 45 20 / 0.08);
-  --shadow-focus-halo: 0 0 0 4px rgb(190 110 40 / 0.18);
+  --shadow-focus-halo: 0 0 0 2px rgb(190 110 40 / 0.12);
   --shadow-field-focus: 0 0 0 2px rgb(190 110 40 / 0.12);
   --shadow-field-focus-error: 0 0 0 2px rgb(210 56 36 / 0.14);
 
@@ -287,7 +287,7 @@
     0 2px 6px -1px rgb(0 0 0 / 0.32);
   --shadow-popover: 0 16px 36px -4px rgb(0 0 0 / 0.66),
     0 3px 10px -1px rgb(0 0 0 / 0.42);
-  --shadow-focus-halo: 0 0 0 4px rgb(205 140 70 / 0.22);
+  --shadow-focus-halo: 0 0 0 2px rgb(205 140 70 / 0.16);
   --shadow-field-focus: 0 0 0 2px rgb(205 140 70 / 0.16);
   --shadow-field-focus-error: 0 0 0 2px rgb(235 100 80 / 0.18);
 

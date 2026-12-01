@@ -42,6 +42,7 @@ describe('表单控件语义令牌与原语样式契约（ADR-0039）', () => {
       expect(block).toContain('--shadow-focus-halo:')
       expect(block).toMatch(/--shadow-field-focus:\s*0 0 0 2px\s+rgb\(/)
       expect(block).toMatch(/--shadow-field-focus-error:\s*0 0 0 2px\s+rgb\(/)
+      expect(block).toMatch(/--shadow-focus-halo:\s*0 0 0 2px\s+rgb\(/)
     }
   })
 
@@ -65,6 +66,9 @@ describe('表单控件语义令牌与原语样式契约（ADR-0039）', () => {
       '../password-input.tsx',
       '../../features/date-input/components/DateInput.tsx',
       '../../features/place-input/components/PlaceInput.tsx',
+      '../../features/lineage/canvas/nodes/PersonNode.tsx',
+      '../../features/lineage/canvas/nodes/HorizontalPersonNode.tsx',
+      '../../features/lineage/canvas/nodes/CollapseToggleButton.tsx',
     ]
 
     for (const relPath of formControlFiles) {

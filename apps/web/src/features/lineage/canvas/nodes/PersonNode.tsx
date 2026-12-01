@@ -129,10 +129,10 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
             onSelect?.(person.id);
           }
         }}
-        className={`group relative w-[123px] h-[220px] rounded-[var(--radius-md)] border-t-[4px] ${topStripeClass} bg-card text-card-foreground flex flex-col items-center select-none outline-none transition-shadow duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:shadow-[var(--shadow-focus-halo),var(--shadow-card-hover)] ${
+        className={`group relative w-[123px] h-[220px] rounded-[var(--radius-md)] border-t-[4px] ${topStripeClass} bg-card text-card-foreground flex flex-col items-center select-none outline-none transition-shadow duration-150 focus-visible:ring-[1.5px] focus-visible:ring-primary focus-visible:shadow-[var(--shadow-field-focus),var(--shadow-card-hover)] ${
           selected || data.isSelected
-            ? 'ring-2 ring-ring shadow-[var(--shadow-focus-halo),var(--shadow-card-hover)]'
-            : 'ring-1 ring-border/70 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
+            ? 'ring-[1.5px] ring-primary shadow-[var(--shadow-field-focus),var(--shadow-card-hover)]'
+            : 'ring-1 ring-border/75 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
         }`}
       >
         <span className="sr-only">{genderSrText}</span>
@@ -187,7 +187,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
               e.stopPropagation();
               onToggleAddMenu?.(isAddMenuOpen ? null : person.id);
             }}
-            className={`w-[35px] h-[35px] rounded-full flex items-center justify-center transition-colors duration-150 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:shadow-[var(--shadow-focus-halo)] ${
+            className={`w-[35px] h-[35px] rounded-full flex items-center justify-center transition-colors duration-150 cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-primary focus-visible:shadow-[var(--shadow-field-focus)] ${
               isAddMenuOpen
                 ? 'bg-[var(--surface-active)] text-primary'
                 : 'text-muted-foreground hover:bg-[var(--surface-active)] hover:text-primary'

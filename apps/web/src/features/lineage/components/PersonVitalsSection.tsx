@@ -32,6 +32,7 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
   const vitalBirthPlaceText = getPersonPlaceDisplay(person, 'birth').trim();
   const vitalDeathDateText = getPersonDateDisplay(person, 'death').trim();
   const vitalDeathPlaceText = getPersonPlaceDisplay(person, 'death').trim();
+  const isLiving = person.status === 'living';
 
   return (
     <section
@@ -64,7 +65,7 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
 
       {expanded && (
         <div className="mt-2.5">
-          {/* 两列基本资料网格：姓名 / 性别 / 出生 / 状态 */}
+          {/* 两列基本资料网格：姓名 / 性别 / 出生 / 状态或死亡 */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
             {/* 1. 姓名 */}
             <div
@@ -176,7 +177,7 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
               </button>
             </div>
 
-            {/* 4. 状态（存 / 殁） */}
+            {/* 4. 状态（存时仅显示状态） / 死亡（殁时直接显示死亡时间与地点，ADR-0038） */}
             <div
               data-testid="highlight-DEATH"
               className="group relative rounded-lg px-2.5 py-2 -mx-2.5 hover:bg-[var(--surface-hover)] transition-colors"
@@ -188,17 +189,16 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
                 className="w-full text-left pr-8 cursor-pointer"
               >
                 <div className="text-[12px] font-medium text-muted-foreground">
-                  状态
+                  {isLiving ? '状态' : '死亡'}
                 </div>
-                {person.status === 'living' ? (
+                {isLiving ? (
                   <div className="mt-0.5 text-[14px] font-medium text-foreground leading-snug">
                     存
                   </div>
-                ) : (
+                ) : vitalDeathDateText || vitalDeathPlaceText ? (
                   <div className="mt-0.5 space-y-0.5 text-[13px] text-foreground leading-snug">
-                    <div className="text-[14px] font-medium">殁</div>
                     {vitalDeathDateText && (
-                      <div className="tabular-nums text-muted-foreground">
+                      <div className="tabular-nums font-medium">
                         {vitalDeathDateText}
                       </div>
                     )}
@@ -208,12 +208,16 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
                       </div>
                     )}
                   </div>
+                ) : (
+                  <div className="mt-0.5 text-[13px] text-placeholder">
+                    未填写
+                  </div>
                 )}
               </button>
 
               <button
                 type="button"
-                aria-label="编辑状态"
+                aria-label={isLiving ? '编辑状态' : '编辑死亡'}
                 aria-haspopup="dialog"
                 onClick={onOpenDeathEvent}
                 className="absolute top-1.5 right-1.5 w-8 h-8 rounded-full flex items-center justify-center text-muted-foreground opacity-75 group-hover:opacity-100 hover:bg-[var(--surface-active)] hover:text-primary transition-colors cursor-pointer"

@@ -9,7 +9,7 @@ status: accepted
 ## Decision
 
 1. **基本资料「状态（存/殁）」与新建窗口完全对齐，下线前端安葬入口**：
-   - `PersonVitalsSection` 第 4 格标题由「去世」改为「状态」：在世（`living`）展示「存」；已故（`deceased`）展示「殁」，若录入了死亡日期或死亡地点，紧随其下展示。
+   - `PersonVitalsSection` 第 4 格按在世状态条件展示：在世（`living`）时仅显示「状态：存」；已故（`deceased`）时不显示「状态」与「殁」，直接将标题切换为「死亡」并展示死亡日期与死亡地点（日期与地点均未填写时展示弱化占位「未填写」，与「出生」格对称）。
    - `PersonVitalEditModal`（`field = 'death'`）改为「编辑状态与死亡信息」：单选「状态：存 / 殁」；选择「殁」时**仅展示「死亡日期」与「死亡地点」**，彻底移除「死因」「手填享年（岁）」「安葬日期/地点」与「备注说明」，并移除 `PersonVitalEditModal` 中的 `burial` 分支；清空死亡日期/地点仍保持「殁」状态，不自动翻回「存」。
    - 后端与数据层保留 `PersonEventType` 中的 `burial` 枚举及既有扩展字段（`cause`、`manualAge`、`structuredBurialDate`、`structuredBurialPlace` 等）向后兼容，不破坏历史数据与 API 契约。
 2. **下线详情抽屉底部时间线，在基本资料正下方新增「个人事件」区块**：

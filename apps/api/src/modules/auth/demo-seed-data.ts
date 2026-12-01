@@ -156,6 +156,7 @@ export interface DemoRelationSeed {
   from: string;
   to: string;
   kind: RelationKind;
+  isPrimary?: boolean;
   fromRoleLabel?: string;
   toRoleLabel?: string;
   sortOrder: number;
@@ -1028,11 +1029,29 @@ export const DEMO_RELATIONS: DemoRelationSeed[] = [
     toRoleLabel: "元配",
     sortOrder: 0,
   },
-  { from: "suXu", to: "suDan", kind: "biological_parent", sortOrder: 0 },
+  {
+    from: "suXu",
+    to: "suDan",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 0,
+  },
   { from: "shiShi1", to: "suDan", kind: "biological_parent", sortOrder: 0 },
-  { from: "suXu", to: "suHuan", kind: "biological_parent", sortOrder: 1 },
+  {
+    from: "suXu",
+    to: "suHuan",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 1,
+  },
   { from: "shiShi1", to: "suHuan", kind: "biological_parent", sortOrder: 1 },
-  { from: "suXu", to: "suXun", kind: "biological_parent", sortOrder: 2 },
+  {
+    from: "suXu",
+    to: "suXun",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 2,
+  },
   { from: "shiShi1", to: "suXun", kind: "biological_parent", sortOrder: 2 },
 
   // 第二世：苏涣一房
@@ -1044,11 +1063,29 @@ export const DEMO_RELATIONS: DemoRelationSeed[] = [
     toRoleLabel: "正室",
     sortOrder: 0,
   },
-  { from: "suHuan", to: "suBuqi", kind: "biological_parent", sortOrder: 0 },
+  {
+    from: "suHuan",
+    to: "suBuqi",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 0,
+  },
   { from: "yangShi", to: "suBuqi", kind: "biological_parent", sortOrder: 0 },
-  { from: "suHuan", to: "suBuyi", kind: "biological_parent", sortOrder: 1 },
+  {
+    from: "suHuan",
+    to: "suBuyi",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 1,
+  },
   { from: "yangShi", to: "suBuyi", kind: "biological_parent", sortOrder: 1 },
-  { from: "suHuan", to: "suBuwei", kind: "biological_parent", sortOrder: 2 },
+  {
+    from: "suHuan",
+    to: "suBuwei",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 2,
+  },
   { from: "yangShi", to: "suBuwei", kind: "biological_parent", sortOrder: 2 },
 
   // 第二世：苏洵一房
@@ -1060,23 +1097,47 @@ export const DEMO_RELATIONS: DemoRelationSeed[] = [
     toRoleLabel: "元配",
     sortOrder: 0,
   },
-  { from: "suXun", to: "suJingxian", kind: "biological_parent", sortOrder: 0 },
+  {
+    from: "suXun",
+    to: "suJingxian",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 0,
+  },
   {
     from: "chengShi",
     to: "suJingxian",
     kind: "biological_parent",
     sortOrder: 0,
   },
-  { from: "suXun", to: "suBaniang", kind: "biological_parent", sortOrder: 1 },
+  {
+    from: "suXun",
+    to: "suBaniang",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 1,
+  },
   {
     from: "chengShi",
     to: "suBaniang",
     kind: "biological_parent",
     sortOrder: 1,
   },
-  { from: "suXun", to: "suShi", kind: "biological_parent", sortOrder: 2 },
+  {
+    from: "suXun",
+    to: "suShi",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 2,
+  },
   { from: "chengShi", to: "suShi", kind: "biological_parent", sortOrder: 2 },
-  { from: "suXun", to: "suZhe", kind: "biological_parent", sortOrder: 3 },
+  {
+    from: "suXun",
+    to: "suZhe",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 3,
+  },
   { from: "chengShi", to: "suZhe", kind: "biological_parent", sortOrder: 3 },
 
   // 第三世：苏不欺一房
@@ -1092,6 +1153,7 @@ export const DEMO_RELATIONS: DemoRelationSeed[] = [
     from: "suBuqi",
     to: "suQiancheng",
     kind: "biological_parent",
+    isPrimary: true,
     sortOrder: 0,
   },
   { from: "puShi", to: "suQiancheng", kind: "biological_parent", sortOrder: 0 },
@@ -1121,13 +1183,37 @@ export const DEMO_RELATIONS: DemoRelationSeed[] = [
     toRoleLabel: "侍妾",
     sortOrder: 2,
   },
-  { from: "suShi", to: "suMai", kind: "biological_parent", sortOrder: 0 },
+  {
+    from: "suShi",
+    to: "suMai",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 0,
+  },
   { from: "wangFu", to: "suMai", kind: "biological_parent", sortOrder: 0 },
-  { from: "suShi", to: "suDai", kind: "biological_parent", sortOrder: 1 },
+  {
+    from: "suShi",
+    to: "suDai",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 1,
+  },
   { from: "wangRunzhi", to: "suDai", kind: "biological_parent", sortOrder: 1 },
-  { from: "suShi", to: "suGuo", kind: "biological_parent", sortOrder: 2 },
+  {
+    from: "suShi",
+    to: "suGuo",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 2,
+  },
   { from: "wangRunzhi", to: "suGuo", kind: "biological_parent", sortOrder: 2 },
-  { from: "suShi", to: "suDun", kind: "biological_parent", sortOrder: 3 },
+  {
+    from: "suShi",
+    to: "suDun",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 3,
+  },
   { from: "wangChaoyun", to: "suDun", kind: "biological_parent", sortOrder: 3 },
 
   // 第三世：苏辙一房
@@ -1139,11 +1225,29 @@ export const DEMO_RELATIONS: DemoRelationSeed[] = [
     toRoleLabel: "元配",
     sortOrder: 0,
   },
-  { from: "suZhe", to: "suChi", kind: "biological_parent", sortOrder: 0 },
+  {
+    from: "suZhe",
+    to: "suChi",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 0,
+  },
   { from: "shiShi2", to: "suChi", kind: "biological_parent", sortOrder: 0 },
-  { from: "suZhe", to: "suShi4", kind: "biological_parent", sortOrder: 1 },
+  {
+    from: "suZhe",
+    to: "suShi4",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 1,
+  },
   { from: "shiShi2", to: "suShi4", kind: "biological_parent", sortOrder: 1 },
-  { from: "suZhe", to: "suYuan", kind: "biological_parent", sortOrder: 2 },
+  {
+    from: "suZhe",
+    to: "suYuan",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 2,
+  },
   { from: "shiShi2", to: "suYuan", kind: "biological_parent", sortOrder: 2 },
 
   // 第四世：苏迈（双配偶）、苏迨、苏过
@@ -1163,9 +1267,21 @@ export const DEMO_RELATIONS: DemoRelationSeed[] = [
     toRoleLabel: "继室",
     sortOrder: 1,
   },
-  { from: "suMai", to: "suDan5", kind: "biological_parent", sortOrder: 0 },
+  {
+    from: "suMai",
+    to: "suDan5",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 0,
+  },
   { from: "lvShi", to: "suDan5", kind: "biological_parent", sortOrder: 0 },
-  { from: "suMai", to: "suFu", kind: "biological_parent", sortOrder: 1 },
+  {
+    from: "suMai",
+    to: "suFu",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 1,
+  },
   { from: "shiShi3", to: "suFu", kind: "biological_parent", sortOrder: 1 },
 
   {
@@ -1185,7 +1301,13 @@ export const DEMO_RELATIONS: DemoRelationSeed[] = [
     toRoleLabel: "正室",
     sortOrder: 0,
   },
-  { from: "suGuo", to: "suJi", kind: "biological_parent", sortOrder: 0 },
+  {
+    from: "suGuo",
+    to: "suJi",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 0,
+  },
   { from: "fanShi", to: "suJi", kind: "biological_parent", sortOrder: 0 },
 
   // 第四世：苏迟（双配偶）+ 苏适（承嗣苏籀）
@@ -1218,13 +1340,26 @@ export const DEMO_RELATIONS: DemoRelationSeed[] = [
     from: "suShi4",
     to: "suZhou",
     kind: "ritual_heir",
+    isPrimary: true,
     fromRoleLabel: "嗣父",
     toRoleLabel: "嗣子",
     sortOrder: 0,
   },
-  { from: "suChi", to: "suJian", kind: "biological_parent", sortOrder: 1 },
+  {
+    from: "suChi",
+    to: "suJian",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 1,
+  },
   { from: "liangShi", to: "suJian", kind: "biological_parent", sortOrder: 1 },
-  { from: "suChi", to: "suCe", kind: "biological_parent", sortOrder: 2 },
+  {
+    from: "suChi",
+    to: "suCe",
+    kind: "biological_parent",
+    isPrimary: true,
+    sortOrder: 2,
+  },
   { from: "liangShi", to: "suCe", kind: "biological_parent", sortOrder: 2 },
 
   // 第五世：苏符配偶

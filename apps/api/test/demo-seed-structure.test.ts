@@ -67,6 +67,7 @@ describe("眉山苏氏族谱（范例）数据结构与 Schema 完备性校验",
         fromPersonId: from?.id,
         toPersonId: to?.id,
         kind: rel.kind,
+        isPrimary: rel.isPrimary,
         fromRoleLabel: rel.fromRoleLabel,
         toRoleLabel: rel.toRoleLabel,
         sortOrder: rel.sortOrder,
@@ -124,6 +125,23 @@ describe("眉山苏氏族谱（范例）数据结构与 Schema 完备性校验",
       "suChi:biological_parent",
       "suShi4:ritual_heir",
     ]);
+
+    // 2.5 所有非始祖、非依附配偶的直系子孙均必须且仅有一条 isPrimary=true 主脉边
+    const primaryCountByChild = new Map<string, number>();
+    for (const r of DEMO_RELATIONS) {
+      if (r.isPrimary) {
+        primaryCountByChild.set(r.to, (primaryCountByChild.get(r.to) ?? 0) + 1);
+      }
+    }
+    const childrenWithParents = new Set(
+      DEMO_RELATIONS.filter((r) => r.kind !== "spouse" && r.kind !== "partner").map((r) => r.to),
+    );
+    for (const childKey of childrenWithParents) {
+      expect(
+        primaryCountByChild.get(childKey),
+        `${childKey} 缺少唯一主脉边 isPrimary=true`,
+      ).toBe(1);
+    }
 
     // 3. 女性血脉（苏八娘作为苏洵之女）
     const suBaniang = DEMO_PERSONS.find((p) => p.key === "suBaniang");

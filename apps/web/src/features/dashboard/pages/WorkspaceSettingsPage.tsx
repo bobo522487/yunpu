@@ -119,7 +119,7 @@ const WorkspaceSettingsPage: React.FC = () => {
       toast.success('已退出组织');
       // 共享 helper 已完成组织列表刷新与会话切换，这里只负责路由。
       navigate({
-        to: nextOrganization ? '/home' : '/onboarding',
+        to: nextOrganization ? '/projects' : '/onboarding',
         replace: true,
       });
     } catch (error) {

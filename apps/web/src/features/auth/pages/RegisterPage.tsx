@@ -20,7 +20,7 @@ const RegisterPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
 
   if (status === 'authenticated') {
-    return <Navigate to="/home" replace />;
+    return <Navigate to="/projects" replace />;
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -29,7 +29,7 @@ const RegisterPage: React.FC = () => {
     setIsLoading(true);
     try {
       await signUp(email.trim(), password, inviteToken.trim() || undefined);
-      void navigate({ to: '/home', replace: true });
+      void navigate({ to: '/projects', replace: true });
     } catch {
       // The store exposes the API error message below the form.
     } finally {

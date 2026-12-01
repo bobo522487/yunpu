@@ -16,7 +16,7 @@ test.describe('Auth Route Guards & Public Navigation', () => {
   test('redirects anonymous users from protected routes to /login with redirect query', async ({
     page,
   }) => {
-    for (const protectedPath of ['/home', '/members', '/settings', '/onboarding']) {
+    for (const protectedPath of ['/projects', '/members', '/settings', '/onboarding']) {
       await page.goto(protectedPath);
       await expect(page).toHaveURL(/\/login\?redirect=/);
       const url = new URL(page.url());

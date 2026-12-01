@@ -67,7 +67,7 @@ test.describe('Onboarding & Organization Invitations', () => {
       await expect(inviteePage.locator('#inviteToken')).toHaveValue(inviteToken);
 
       await inviteePage.getByRole('button', { name: '接受邀请' }).click();
-      await expect(inviteePage).toHaveURL(/\/home/, { timeout: 20_000 });
+      await expect(inviteePage).toHaveURL(/\/projects/, { timeout: 20_000 });
 
       // Active workspace switched to owner's organization
       await expect(inviteePage.getByTestId('nc-ws-sidebar-selector')).toContainText(
@@ -81,7 +81,7 @@ test.describe('Onboarding & Organization Invitations', () => {
       await inviteePage.locator('#organizationName').fill(newOrgName);
       await inviteePage.getByRole('button', { name: '创建并进入工作区' }).click();
 
-      await expect(inviteePage).toHaveURL(/\/home/, { timeout: 20_000 });
+      await expect(inviteePage).toHaveURL(/\/projects/, { timeout: 20_000 });
       await expect(inviteePage.getByTestId('nc-ws-sidebar-selector')).toContainText(
         newOrgName,
         { timeout: 15_000 },

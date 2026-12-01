@@ -121,7 +121,7 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
         <Tooltip>
           <TooltipTrigger asChild>
             <Link
-              to='/home'
+              to='/projects'
               aria-label='返回组织空间'
               data-testid='nc-mini-sidebar-back'
               className='group relative flex h-10 w-10 items-center justify-center rounded-lg border border-transparent transition-colors duration-150 hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'

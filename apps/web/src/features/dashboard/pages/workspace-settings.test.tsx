@@ -102,7 +102,7 @@ describe('WorkspaceSettingsPage 组织设置与退出组织闭环', () => {
     expect(mockLeaveOrganization).not.toHaveBeenCalled();
   });
 
-  it('非 Owner 退出成功且存在下一组织时切到 /home 并提示成功', async () => {
+  it('非 Owner 退出成功且存在下一组织时切到 /projects 并提示成功', async () => {
     const screen = await render(<WorkspaceSettingsPage />);
 
     await confirmLeave(screen);
@@ -110,7 +110,7 @@ describe('WorkspaceSettingsPage 组织设置与退出组织闭环', () => {
     await vi.waitFor(() =>
       expect(mockLeaveOrganization).toHaveBeenCalledWith('org-1'),
     );
-    expect(mockNavigate).toHaveBeenCalledWith({ to: '/home', replace: true });
+    expect(mockNavigate).toHaveBeenCalledWith({ to: '/projects', replace: true });
     expect(mockToastSuccess).toHaveBeenCalledWith('已退出组织');
   });
 

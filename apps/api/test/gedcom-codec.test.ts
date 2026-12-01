@@ -158,7 +158,7 @@ describe("GEDCOM 7.0 codec", () => {
     const ged = serializeGedcomV7(bundle);
 
     // 校验 GEDCOM 7.0 关键规范
-    assert.ok(ged.startsWith("0 HEAD\n1 GEDC\n2 VERS 7.0\n"));
+    assert.ok(ged.startsWith("\uFEFF0 HEAD\n1 GEDC\n2 VERS 7.0\n"));
     assert.ok(ged.includes("1 SCHMA\n"));
     assert.ok(ged.includes("2 TAG _YUNPU_LINEAGE "));
     assert.ok(ged.includes("1 NAME 洵 /苏/"));
@@ -167,6 +167,10 @@ describe("GEDCOM 7.0 codec", () => {
     assert.ok(ged.includes("1 DEAT Y\n"));
     assert.ok(ged.endsWith("0 TRLR\n"));
     assert.ok(!ged.includes("CONC "));
+    assert.ok(ged.includes("1 TITL 老泉公"));
+    assert.ok(!ged.includes("_YUNPU_REL_TITLE"));
+    assert.ok(!ged.includes("_YUNPU_REL_KIND biological_parent"));
+    assert.ok(!ged.includes("_YUNPU_NAME_KIND courtesy"));
 
     // 往返解析验证
     const parsed = parseGedcomV7(ged);
@@ -196,7 +200,7 @@ describe("GEDCOM 7.0 codec", () => {
     const birthEv = suXun.events.find((e) => e.type === "birth");
     assert.ok(birthEv);
     assert.equal(birthEv.structuredDate?.kind, "date");
-    assert.equal(birthEv.structuredPlace?.kind, "structured");
+    assert.equal(birthEv.structuredPlace?.originalText, "四川眉州眉山县");
     const deathEv = suXun.events.find((e) => e.type === "death");
     assert.ok(deathEv);
     assert.equal(deathEv.metadata?.cause, "病逝");

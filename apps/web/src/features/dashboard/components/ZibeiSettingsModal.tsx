@@ -84,7 +84,7 @@ export const ZibeiSettingsModal: React.FC<ZibeiSettingsModalProps> = ({
               onChange={(e) => setRawText(e.target.value)}
               rows={3}
               autoFocus
-              placeholder="请输入字辈用字，可用空格或逗号分隔（例如：忠 厚 传 家 久 诗 书 继 世 长）"
+              placeholder="忠 厚 传 家 久 诗 书 继 世 长"
               className="resize-none font-serif text-[15px] leading-relaxed"
             />
             <p className="text-[12px] text-muted-foreground">

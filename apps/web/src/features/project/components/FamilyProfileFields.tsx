@@ -28,12 +28,12 @@ export const FAMILY_HELP_CONTENT: Record<
     body: '填写本谱核心主姓氏（如「张」「陈」），用于谱系节点名讳排版与宗族档案归类。',
   },
   'family-founder': {
-    title: '始迁祖说明',
-    body: '填写迁居当地开基立业的第一世祖先名讳。新建家族时将自动在谱系图谱中生成第一世「始迁祖」根节点。',
+    title: '始迁祖',
+    body: '将作为谱系第一世根节点自动生成。',
   },
   'family-hall': {
-    title: '堂号说明',
-    body: '家族宗祠或支派的传统堂号（如「百忍堂」「敦本堂」「颍川堂」），可选填，用于谱书封面与档案展示。',
+    title: '堂号',
+    body: '用于谱书封面与档案展示（如三苏堂）。',
   },
   'family-location': {
     title: '所在地区说明',
@@ -172,12 +172,10 @@ export const FamilyProfileFields: React.FC<FamilyProfileFieldsProps> = ({
           >
             <span>家族名称</span>
             <span className="text-destructive">*</span>
-            {renderHelpTrigger('family-name', '家族名称说明')}
           </Label>
           <Input
             id={idFor('NameInput')}
             name="familyName"
-            placeholder="如：清河张氏"
             required
             type="text"
             autoFocus={autoFocusName}
@@ -206,12 +204,10 @@ export const FamilyProfileFields: React.FC<FamilyProfileFieldsProps> = ({
           >
             <span>家族姓氏</span>
             <span className="text-destructive">*</span>
-            {renderHelpTrigger('family-surname', '家族姓氏说明')}
           </Label>
           <Input
             id={idFor('SurnameInput')}
             name="familySurname"
-            placeholder="如：张"
             required
             type="text"
             autoComplete="off"
@@ -247,7 +243,6 @@ export const FamilyProfileFields: React.FC<FamilyProfileFieldsProps> = ({
         <Input
           id={idFor('AncestorInput')}
           name="ancestor"
-          placeholder="录入始迁祖姓名"
           required
           type="text"
           autoComplete="off"
@@ -280,7 +275,6 @@ export const FamilyProfileFields: React.FC<FamilyProfileFieldsProps> = ({
           <Input
             id={idFor('HallNameInput')}
             name="hallName"
-            placeholder="如：百忍堂"
             type="text"
             autoComplete="off"
             disabled={disabled}
@@ -295,14 +289,12 @@ export const FamilyProfileFields: React.FC<FamilyProfileFieldsProps> = ({
             className="flex items-center gap-1"
           >
             <span>所在地区</span>
-            {renderHelpTrigger('family-location', '所在地区说明')}
           </Label>
           <PlaceInput
             id={idFor('LocationInput')}
             label="所在地区"
             value={values.regionPlace}
             onChange={(regionPlace) => onChange({ regionPlace })}
-            placeholder="输入省市区县或原始地名"
             className="bg-card"
           />
         </div>
@@ -315,7 +307,6 @@ export const FamilyProfileFields: React.FC<FamilyProfileFieldsProps> = ({
         <Textarea
           id={idFor('DescriptionInput')}
           name="description"
-          placeholder="简要描述家族历史及现状..."
           rows={3}
           disabled={disabled}
           value={values.description}

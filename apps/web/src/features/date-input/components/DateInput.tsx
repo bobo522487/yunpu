@@ -64,7 +64,7 @@ export const DateInput: React.FC<DateInputProps> = ({
   required = false,
   disabled = false,
   readOnly = false,
-  placeholder = '输入如 1942-01-2、农历2014、光绪23，或点右侧选择',
+  placeholder = 'YYYY-MM-DD',
   error,
   minYear = -3000,
   maxYear = 9999,

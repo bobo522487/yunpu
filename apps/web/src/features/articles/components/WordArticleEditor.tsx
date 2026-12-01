@@ -470,7 +470,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                     onChange={(e) =>
                       onUpdateArticle({ title: e.target.value })
                     }
-                    placeholder="输入谱文标题..."
+                    placeholder="无标题谱文"
                     aria-label="谱文标题"
                     style={{
                       fontFamily:
@@ -497,7 +497,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                         onChange={(e) =>
                           onUpdateArticle({ subtitle: e.target.value })
                         }
-                        placeholder="添加卷次或副标题"
+                        placeholder="副标题"
                         aria-label="副标题"
                         className="w-44 sm:w-52 text-right bg-transparent border-0 border-b border-transparent focus:border-border focus:outline-none text-[13px] text-muted-foreground placeholder:text-muted-foreground/45"
                       />
@@ -508,7 +508,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                         onChange={(e) =>
                           onUpdateArticle({ author: e.target.value })
                         }
-                        placeholder="撰稿 / 编修落款"
+                        placeholder="作者"
                         aria-label="撰稿落款"
                         className="w-36 sm:w-44 text-left bg-transparent border-0 border-b border-transparent focus:border-border focus:outline-none text-[13px] text-muted-foreground placeholder:text-muted-foreground/45"
                       />

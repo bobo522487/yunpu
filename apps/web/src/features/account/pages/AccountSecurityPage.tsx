@@ -57,7 +57,6 @@ export function AccountSecurityPage() {
           <Input
             id='account-current-password'
             type='password'
-            placeholder='当前密码'
             autoComplete='current-password'
             value={currentPassword}
             onChange={(event) => setCurrentPassword(event.target.value)}
@@ -69,7 +68,7 @@ export function AccountSecurityPage() {
           <Input
             id='account-new-password'
             type='password'
-            placeholder='新密码（至少 8 个字符）'
+            placeholder='至少 8 位'
             autoComplete='new-password'
             aria-invalid={isTooShort}
             aria-describedby={isTooShort ? 'new-password-error' : undefined}

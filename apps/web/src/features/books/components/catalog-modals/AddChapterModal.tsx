@@ -84,7 +84,6 @@ export const AddChapterModal: React.FC<ChapterModalProps> = ({
             <Input
               id="chapterTitleInput"
               autoFocus
-              placeholder="例如：谱序凡例、先贤传略"
               value={title}
               onChange={(e) => {
                 setTitle(e.target.value);

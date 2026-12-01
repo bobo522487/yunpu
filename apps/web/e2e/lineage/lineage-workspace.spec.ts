@@ -117,7 +117,7 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
     // Add alias to 苏序 (now auto-selected or re-select 苏序)
     await chenWangNode.click();
     await drawer.getByTestId('add-alias-button').click();
-    await page.getByPlaceholder('如：伯宣、竹溪').fill('义门公');
+    await page.getByRole('dialog').getByLabel(/名字/).fill('义门公');
     const createNameRes = page.waitForResponse(
       (res) =>
         res.request().method() === 'POST' &&
@@ -133,7 +133,7 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
       .getByRole('button', { name: '新增个人事件' })
       .click();
     await page
-      .getByPlaceholder('填写该事件的经过、学校/单位/职衔、功名或谱牒记述...')
+      .getByLabel('描述')
       .fill('立义门家法三十三条');
     const createEventRes = page.waitForResponse(
       (res) =>

@@ -311,7 +311,7 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
           />
           <Input
             type="text"
-            placeholder="输入族丁名字"
+            placeholder="姓名"
             value={nameQuery}
             onChange={(e) => {
               setNameQuery(e.target.value);

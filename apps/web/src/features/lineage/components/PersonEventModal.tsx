@@ -159,7 +159,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                 onChange={setStructuredDate}
                 enableTime
                 enableOriginal
-                placeholder="如 1977-02-21，或点右侧选择"
               />
             </div>
 
@@ -173,7 +172,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                 value={structuredPlace}
                 onChange={setStructuredPlace}
                 clanPersons={allPersons}
-                placeholder="输入省市区县或原始地名，或点右侧选择"
               />
             </div>
           </div>
@@ -188,11 +186,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
               rows={4}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder={
-                isCoupleScope
-                  ? '填写婚礼、媒妁、复婚或离异相关谱牒记述...'
-                  : '填写该事件的经过、学校/单位/职衔、功名或谱牒记述...'
-              }
               className="min-h-[108px] leading-relaxed"
             />
           </div>

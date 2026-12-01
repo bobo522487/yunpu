@@ -163,7 +163,6 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
                   setAppName(e.target.value);
                   if (appError) setAppError(null);
                 }}
-                placeholder="例如：售后工单门户"
                 autoFocus
                 required
               />
@@ -178,7 +177,6 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
                 id="asset-editor-desc"
                 value={appDescription}
                 onChange={(e) => setAppDescription(e.target.value)}
-                placeholder="简要描述用途..."
               />
             </div>
 

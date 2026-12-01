@@ -92,7 +92,6 @@ export const EditCatalogDocModal: React.FC<EditCatalogDocModalProps> = ({
                 id="catalogDocTitle"
                 value={displayTitle}
                 onChange={(e) => setDisplayTitle(e.target.value)}
-                placeholder="输入在谱书目录中显示的标题"
               />
             </div>
 

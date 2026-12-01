@@ -50,7 +50,7 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
   value,
   onChange,
   clanPersons = [],
-  placeholder = '输入省市区县（如 观山湖、江西泰和）或原始地名',
+  placeholder = '省市区县 / 原始地名',
   error,
   disabled = false,
   readOnly = false,

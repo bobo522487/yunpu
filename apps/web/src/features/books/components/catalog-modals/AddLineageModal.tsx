@@ -299,7 +299,7 @@ export const AddLineageModal: React.FC<AddLineageModalProps> = ({
                     id="lineageTotalTitle"
                     value={totalTitle}
                     onChange={(e) => setTotalTitle(e.target.value)}
-                    placeholder="选填，默认沿用谱书名称"
+                    placeholder="默认沿用谱书名称"
                   />
                 </div>
 
@@ -319,7 +319,6 @@ export const AddLineageModal: React.FC<AddLineageModalProps> = ({
                       setEyebrowTitle(e.target.value);
                       if (error) setError('');
                     }}
-                    placeholder="例如：主支谱系、长房分支谱系"
                   />
                 </div>
 

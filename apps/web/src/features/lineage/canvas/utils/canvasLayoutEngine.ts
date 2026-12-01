@@ -633,7 +633,8 @@ function buildHorizontalGraph(
   const traverse = (
     person: PersonRecord,
     depth: number,
-    parentId: string | null
+    parentId: string | null,
+    parentX: number | null
   ) => {
     if (visited.has(person.id)) return;
     visited.add(person.id);
@@ -748,7 +749,10 @@ function buildHorizontalGraph(
     }
 
     if (hasChildren) {
-      const collapseCenterX = x + H_COLLAPSE_OFFSET_X;
+      const collapseCenterX =
+        parentX !== null
+          ? parentX + H_TRUNK_OFFSET_X
+          : x + H_COLLAPSE_OFFSET_X;
       const collapseCenterY = y + H_CARD_H / 2;
       const collapseNode: HorizontalCollapseFlowNode = {
         id: `hcollapse-${person.id}`,
@@ -773,7 +777,7 @@ function buildHorizontalGraph(
 
       if (!isCollapsed) {
         for (const child of children) {
-          traverse(child, effectiveGen + 1, person.id);
+          traverse(child, effectiveGen + 1, person.id, x);
         }
       }
     }
@@ -825,7 +829,7 @@ function buildHorizontalGraph(
   };
 
   for (const root of roots) {
-    traverse(root, root.generation || 1, null);
+    traverse(root, root.generation || 1, null, null);
   }
 
   return { nodes, edges, maxGeneration };

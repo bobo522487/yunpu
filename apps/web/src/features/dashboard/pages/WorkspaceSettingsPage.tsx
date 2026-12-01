@@ -231,7 +231,6 @@ const WorkspaceSettingsPage: React.FC = () => {
                         value: event.target.value,
                       })
                     }
-                    className='focus-visible:border-primary focus-visible:ring-primary/20'
                   />
                 </div>
                 {canManageOrg && (

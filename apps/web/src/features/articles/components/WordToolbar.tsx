@@ -306,7 +306,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
             title="段落样式"
             value={currentHeadingValue}
             onChange={(e) => handleHeadingChange(e.target.value)}
-            className="h-7 pl-2 pr-6 rounded-md border border-border bg-background hover:bg-muted/60 text-[12px] font-medium text-foreground appearance-none cursor-pointer transition-all duration-150 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary focus:shadow-[var(--shadow-focus-halo)]"
+            className="h-7 pl-2 pr-6 rounded-md border border-border bg-background hover:bg-muted/60 text-[12px] font-medium text-foreground appearance-none cursor-pointer transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)]"
           >
             <option value="p">正文</option>
             <option value="h1">标题 1</option>
@@ -326,7 +326,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
             title="字体"
             value={currentFontFamily}
             onChange={(e) => handleFontFamilyChange(e.target.value)}
-            className="h-7 pl-2 pr-6 rounded-md border border-border bg-background hover:bg-muted/60 text-[12px] font-medium text-foreground appearance-none cursor-pointer transition-all duration-150 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary focus:shadow-[var(--shadow-focus-halo)] max-w-[116px]"
+            className="h-7 pl-2 pr-6 rounded-md border border-border bg-background hover:bg-muted/60 text-[12px] font-medium text-foreground appearance-none cursor-pointer transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)] max-w-[116px]"
           >
             <option value="">宋体（默认）</option>
             {FONT_FAMILIES.map((f) => (
@@ -348,7 +348,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
             title="字号"
             value={currentFontSize}
             onChange={(e) => handleFontSizeChange(e.target.value)}
-            className="h-7 pl-2 pr-6 rounded-md border border-border bg-background hover:bg-muted/60 text-[12px] font-medium text-foreground appearance-none cursor-pointer transition-all duration-150 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary focus:shadow-[var(--shadow-focus-halo)] tabular-nums"
+            className="h-7 pl-2 pr-6 rounded-md border border-border bg-background hover:bg-muted/60 text-[12px] font-medium text-foreground appearance-none cursor-pointer transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)] tabular-nums"
           >
             {FONT_SIZES.map((s) => (
               <option key={s.value} value={s.value}>
@@ -475,7 +475,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
               const value = (e.target.value || '0') as '0' | '2em';
               editor.chain().focus().setTextIndent(value).run();
             }}
-            className="h-7 pl-2 pr-6 rounded-md border border-border bg-background hover:bg-muted/60 text-[12px] font-medium text-foreground appearance-none cursor-pointer transition-all duration-150 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary focus:shadow-[var(--shadow-focus-halo)]"
+            className="h-7 pl-2 pr-6 rounded-md border border-border bg-background hover:bg-muted/60 text-[12px] font-medium text-foreground appearance-none cursor-pointer transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)]"
           >
             <option value="0">无缩进</option>
             <option value="2em">首行 2 字</option>
@@ -497,7 +497,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
               const value = e.target.value as '1.5' | '1.8' | '2.0';
               editor.chain().focus().setLineHeight(value).run();
             }}
-            className="h-7 pl-2 pr-6 rounded-md border border-border bg-background hover:bg-muted/60 text-[12px] font-medium text-foreground appearance-none cursor-pointer transition-all duration-150 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary focus:shadow-[var(--shadow-focus-halo)] tabular-nums"
+            className="h-7 pl-2 pr-6 rounded-md border border-border bg-background hover:bg-muted/60 text-[12px] font-medium text-foreground appearance-none cursor-pointer transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)] tabular-nums"
           >
             <option value="1.5">行距 1.5</option>
             <option value="1.8">行距 1.8</option>

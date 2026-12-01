@@ -69,7 +69,7 @@ const VitalRadioOption: React.FC<VitalRadioOptionProps> = ({
     <span
       aria-hidden="true"
       className={cn(
-        'w-[18px] h-[18px] rounded-full border-2 flex items-center justify-center transition-colors shrink-0 bg-card peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2',
+        'w-[18px] h-[18px] rounded-full border-2 flex items-center justify-center transition-[border-color,box-shadow] duration-150 shrink-0 bg-card peer-focus-visible:border-primary peer-focus-visible:shadow-[var(--shadow-field-focus)]',
         checked ? 'border-primary' : 'border-[var(--border-strong)]'
       )}
     >
@@ -223,7 +223,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
     }
   };
 
-  const labelClass = 'block text-[13px] font-medium text-foreground mb-1.5';
+  const labelClass = 'block text-[13px] font-medium text-foreground/90 mb-1.5';
   const modalSize = field === 'birth' || field === 'death' ? 'xl' : 'lg';
 
   return (
@@ -281,7 +281,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                 </div>
                 <div className="min-w-0">
                   <label htmlFor={givenNameInputId} className={labelClass}>
-                    名字 <span className="text-destructive ml-0.5">*</span>
+                    名字 <span aria-hidden="true" className="text-destructive ml-0.5">*</span>
                   </label>
                   <Input
                     id={givenNameInputId}

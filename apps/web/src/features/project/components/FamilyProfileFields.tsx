@@ -320,7 +320,7 @@ export const FamilyProfileFields: React.FC<FamilyProfileFieldsProps> = ({
           disabled={disabled}
           value={values.description}
           onChange={(e) => onChange({ description: e.target.value })}
-          className="resize-none min-h-[76px] shadow-[var(--shadow-control)] focus-visible:border-primary focus-visible:ring-primary/20 focus-visible:ring-offset-0"
+          className="resize-none min-h-[76px]"
         />
       </div>
     </div>

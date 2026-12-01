@@ -125,7 +125,6 @@ const ConfirmDialog: React.FC<Props> = ({
               autoComplete="off"
               placeholder={confirmInputPlaceholder}
               onChange={(e) => setConfirmText(e.target.value)}
-              className="focus-visible:border-primary focus-visible:ring-primary/20"
             />
             <p className="text-[12px] text-muted-foreground">
               请输入「{confirmTextMatch}」以确认此操作。

@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { loadEnvFile } from "../packages/db/src/load-env.ts";
 
-function resolveApiPort(): string {
+function resolveApiPort() {
   if (process.env.PORT?.trim()) {
     return process.env.PORT.trim();
   }

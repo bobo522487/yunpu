@@ -296,3 +296,10 @@ export function resolveAttachedSpouseAnchorId(
   }
   return null
 }
+
+export function isAttachedSpouseNode(
+  index: LineageGraphIndex,
+  personId: string
+): boolean {
+  return Boolean(resolveAttachedSpouseAnchorId(index, personId))
+}

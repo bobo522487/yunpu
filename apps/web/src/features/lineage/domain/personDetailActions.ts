@@ -2,7 +2,7 @@ import type { PersonAliasRecord, PersonRecord } from '../types';
 import {
   getPersonAliasItems,
   syncAliasesFromItems,
-} from '../utils/personHelpers';
+} from '../utils/personAliases';
 
 export type AliasEditContext = {
   mode: 'create' | 'edit';

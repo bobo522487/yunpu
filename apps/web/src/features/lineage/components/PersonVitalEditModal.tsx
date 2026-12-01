@@ -19,10 +19,9 @@ import {
   PlaceInput,
   readGenealogyPlace,
 } from '../../place-input';
-import { type LineageGraphIndex } from '../domain/lineageGraphIndex';
+import { isAttachedSpouseNode, type LineageGraphIndex } from '../domain/lineageGraphIndex';
 import { type PersonRecord } from '../types';
 import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
-import { isAttachedSpouseNode } from '../utils/personHelpers';
 
 export type VitalQuickEditField = 'name' | 'gender' | 'birth' | 'death' | null;
 

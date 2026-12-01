@@ -8,7 +8,7 @@ import {
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
 import type { PersonRecord } from '../types';
-import { resolvePersonDisplayName } from '../utils/personTimeline';
+import { resolvePersonDisplayName } from '../utils/personDisplay';
 import { PersonAliasModal } from './PersonAliasModal';
 import { PersonAliasSection } from './PersonAliasSection';
 import { PersonAvatarPortrait } from './PersonAvatarPortrait';

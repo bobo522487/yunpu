@@ -7,12 +7,8 @@ import {
 import type { PersonRecord } from '../types';
 import { extractGregorianYear } from './dateRange';
 import { formatGivenName } from './nameUtils';
-import {
-  computeAutoRankLabel,
-  getDerivedChildren,
-  getDerivedSpouses,
-  isAttachedSpouseNode,
-} from './personHelpers';
+import { isAttachedSpouseNode } from '../domain/lineageGraphIndex';
+import { createLineageReadModel } from '../domain/lineageReadModel';
 
 export interface FamilyMemberRow {
   key: string;
@@ -252,7 +248,7 @@ export function resolvePersonRelationshipHeader(
     return `第 ${person.generation} 世 · ${role}`;
   }
 
-  const autoRank = computeAutoRankLabel(person, allPersons, graphIndex);
+  const autoRank = createLineageReadModel(allPersons, graphIndex).getRankLabel(person.id);
   const titleParts = [`第 ${person.generation} 世`];
   if (person.relationTitle?.trim()) {
     titleParts.push(person.relationTitle.trim());
@@ -298,7 +294,7 @@ export function buildImmediateFamilyGroups(
       });
 
       const matchedMother =
-        mother ?? getDerivedSpouses(allPersons, father.id, graphIndex)[0] ?? null;
+        mother ?? createLineageReadModel(allPersons, graphIndex).getSpouses(father.id)[0] ?? null;
       if (matchedMother) {
         upperGroup.push({
           key: `mother-${matchedMother.id}`,
@@ -311,7 +307,7 @@ export function buildImmediateFamilyGroups(
         });
       }
 
-      const siblings = getDerivedChildren(allPersons, father.id, graphIndex).filter(
+      const siblings = createLineageReadModel(allPersons, graphIndex).getChildren(father.id).filter(
         (sibling) => sibling.id !== person.id
       );
       siblings.forEach((sibling) => {
@@ -352,8 +348,8 @@ export function buildImmediateFamilyGroups(
         yearsLabel: formatPersonYearsSummary(primary),
       });
 
-      const primarySpouses = getDerivedSpouses(allPersons, primary.id, graphIndex);
-      const children = getDerivedChildren(allPersons, primary.id, graphIndex).filter(
+      const primarySpouses = createLineageReadModel(allPersons, graphIndex).getSpouses(primary.id);
+      const children = createLineageReadModel(allPersons, graphIndex).getChildren(primary.id).filter(
         (child) => {
           const parentIds = getParents(graphIndex, child.id).map(
             (edge) => edge.parentId
@@ -378,7 +374,7 @@ export function buildImmediateFamilyGroups(
       });
     }
   } else {
-    getDerivedSpouses(allPersons, person.id, graphIndex).forEach((spouse) => {
+    createLineageReadModel(allPersons, graphIndex).getSpouses(person.id).forEach((spouse) => {
       const baseRole =
         spouse.gender === 'male'
           ? '丈夫'
@@ -396,7 +392,7 @@ export function buildImmediateFamilyGroups(
       });
     });
 
-    getDerivedChildren(allPersons, person.id, graphIndex).forEach((child) => {
+    createLineageReadModel(allPersons, graphIndex).getChildren(person.id).forEach((child) => {
       lowerGroup.push({
         key: `child-${child.id}`,
         personId: child.id,

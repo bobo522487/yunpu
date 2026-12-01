@@ -15,13 +15,15 @@ import {
 } from '../utils/personDisplay';
 import { getPersonPrimaryTitle } from '../utils/personNormalization';
 import {
-  buildPersonTimelineEvents,
-  type PersonTimelineEvent,
-} from '../utils/personTimeline';
+  buildPersonalEvents,
+  type PersonalEventItem,
+} from '../utils/personEvents';
 import {
   getChildren,
+  getParents,
   getPrimaryParentId,
   getSpouses,
+  isAttachedSpouseNode,
   resolveAttachedSpouseAnchorId,
   type LineageGraphIndex,
 } from './lineageGraphIndex';
@@ -59,7 +61,7 @@ export interface LineageReadModel {
   getAliasesText: (personId: string) => string;
   getDisplay: (personId: string) => PersonDisplayView;
   getFamilyUnits: (personId: string) => PersonFamilyModel | null;
-  getTimeline: (personId: string) => PersonTimelineEvent[];
+  getPersonalEvents: (personId: string) => PersonalEventItem[];
   getBiography: (personId: string, prefs?: BiographyPreviewPreferences) => LiveBiographySummary | null;
   getSummary: (personId: string, options?: PersonSummaryOptions) => string;
 }
@@ -329,10 +331,10 @@ export function createLineageReadModel(
     return derivePersonFamilyModel(person, persons, clanSurname, graphIndex);
   };
 
-  const getTimeline = (personId: string): PersonTimelineEvent[] => {
+  const getPersonalEvents = (personId: string): PersonalEventItem[] => {
     const person = personById.get(personId);
     if (!person) return [];
-    return buildPersonTimelineEvents(person, persons, clanSurname, graphIndex);
+    return buildPersonalEvents(person);
   };
 
   const getBiography = (
@@ -411,8 +413,24 @@ export function createLineageReadModel(
     getAliasesText,
     getDisplay,
     getFamilyUnits,
-    getTimeline,
+    getPersonalEvents,
     getBiography,
     getSummary,
   };
+}
+
+export function getExtraRelationBadge(
+  person: Pick<PersonRecord, 'id' | 'gender'>,
+  graphIndex: LineageGraphIndex,
+  partnerGender?: 'male' | 'female' | 'unknown'
+): string | undefined {
+  if (isAttachedSpouseNode(graphIndex, person.id)) return undefined;
+  const rel = getParents(graphIndex, person.id)
+    .map((edge) => edge.roleLabel?.trim())
+    .find((label): label is string => Boolean(label));
+  if (!rel) return undefined;
+  const defaultRel = person.gender === 'female' ? '生女' : '生子';
+  if (rel === defaultRel) return undefined;
+  void partnerGender;
+  return rel;
 }

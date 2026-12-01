@@ -13,13 +13,12 @@ import type { CoupleLifecycleEventSummary } from '../domain/personFamilyModel';
 import type { PersonAliasRecord, PersonRecord } from '../types';
 import { normalizeEventType } from '../utils/personNormalization';
 import {
-  applyUnifiedEventToPerson,
-  buildPersonalEvents,
   type EventEditContext,
-  type PersonTimelineEvent,
-  removeUnifiedEventFromPerson,
+  type PersonalEventItem,
+  removePersonEvent,
   type UnifiedEventSubmitPayload,
-} from '../utils/personTimeline';
+  upsertPersonEvent,
+} from '../utils/personEvents';
 import type { AliasEditContext } from '../components/PersonAliasModal';
 import type { VitalQuickEditField } from '../components/PersonVitalEditModal';
 
@@ -102,8 +101,8 @@ export function usePersonDetailController({
 
   // 个人事件列表（仅含教育 / 职业 / 迁居 / 其他，ADR-0038）
   const personalEvents = useMemo(
-    () => (person ? buildPersonalEvents(person) : []),
-    [person],
+    () => (personId ? readModel.getPersonalEvents(personId) : []),
+    [readModel, personId],
   );
 
   const openVitalBirthEventModal = () => {
@@ -189,7 +188,7 @@ export function usePersonDetailController({
     });
   };
 
-  const openEditPersonalEventModal = (ev: PersonTimelineEvent) => {
+  const openEditPersonalEventModal = (ev: PersonalEventItem) => {
     if (!person) return;
 
     setEventEditContext({
@@ -215,7 +214,7 @@ export function usePersonDetailController({
     if (!person) return;
     const target =
       allPersons.find((p) => p.id === ctx.targetPersonId) || person;
-    const updates = applyUnifiedEventToPerson(target, allPersons, payload, ctx);
+    const updates = upsertPersonEvent(target, allPersons, payload, ctx);
     onUpdatePerson(target.id, updates);
     setEventEditContext(null);
   };
@@ -224,7 +223,7 @@ export function usePersonDetailController({
     if (!person) return;
     const target =
       allPersons.find((p) => p.id === ctx.targetPersonId) || person;
-    const updates = removeUnifiedEventFromPerson(target, allPersons, ctx);
+    const updates = removePersonEvent(target, allPersons, ctx);
     if (updates) {
       onUpdatePerson(target.id, updates);
     }

@@ -12,12 +12,7 @@ import {
 } from './domain/lineageGraphIndex.ts';
 import type { PersonRecord } from './types.ts';
 import { extractGregorianYear, extractYearDisplay } from './utils/dateRange.ts';
-import {
-  computeAutoRankLabel,
-  getDerivedChildren,
-  getDerivedSpouses,
-  getDescendantExclusionSet,
-} from './utils/personHelpers.ts';
+import { createLineageReadModel } from './domain/lineageReadModel.ts';
 
 function makeSampleFamily(): {
   family: PersonRecord[];
@@ -183,26 +178,26 @@ test('buildLineageGraphIndex exposes O(1) bidirectional indices without legacy c
 
   // Children indexed by both parent edges
   assert.deepEqual(
-    getDerivedChildren(family, 'p-root', graphIndex).map((c) => c.id),
+    createLineageReadModel(family, graphIndex).getChildren('p-root').map((c) => c.id),
     ['p-child-1', 'p-child-2']
   );
   assert.deepEqual(
-    getDerivedChildren(family, 'p-spouse-2', graphIndex).map((c) => c.id),
+    createLineageReadModel(family, graphIndex).getChildren('p-spouse-2').map((c) => c.id),
     ['p-child-2']
   );
   assert.deepEqual(
-    getDerivedSpouses(family, 'p-root', graphIndex).map((s) => s.id),
+    createLineageReadModel(family, graphIndex).getSpouses('p-root').map((s) => s.id),
     ['p-spouse-1', 'p-spouse-2']
   );
 
   // Descendant exclusion covers self + descendants recursively
-  const excluded = getDescendantExclusionSet(family, 'p-child-1', graphIndex);
+  const excluded = createLineageReadModel(family, graphIndex).getDescendantExclusionSet('p-child-1');
   assert.ok(excluded.has('p-child-1'));
   assert.ok(excluded.has('p-grandchild-1'));
   assert.equal(excluded.has('p-child-2'), false);
 
-  assert.equal(computeAutoRankLabel(family[3], family, graphIndex), '长子');
-  assert.equal(computeAutoRankLabel(family[4], family, graphIndex), '次子');
+  assert.equal(createLineageReadModel(family, graphIndex).getRankLabel(family[3].id), '长子');
+  assert.equal(createLineageReadModel(family, graphIndex).getRankLabel(family[4].id), '次子');
 });
 
 test('computeTopologySignature ignores display/selection edits while patchFlowNodesAttributes preserves custom ELK coordinates', () => {

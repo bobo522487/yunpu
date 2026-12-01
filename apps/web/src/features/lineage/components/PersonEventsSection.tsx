@@ -1,13 +1,13 @@
 import React from 'react';
 import { ChevronDown, ChevronUp, Pencil, Plus } from 'lucide-react';
-import type { PersonTimelineEvent } from '../utils/personTimeline';
+import type { PersonalEventItem } from '../utils/personEvents';
 
 interface PersonEventsSectionProps {
-  events: PersonTimelineEvent[];
+  events: PersonalEventItem[];
   expanded: boolean;
   onToggleExpand: () => void;
   onCreateEvent: () => void;
-  onEditEvent: (event: PersonTimelineEvent) => void;
+  onEditEvent: (event: PersonalEventItem) => void;
 }
 
 /**

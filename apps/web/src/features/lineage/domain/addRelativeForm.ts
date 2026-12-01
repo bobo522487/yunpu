@@ -1,9 +1,9 @@
 import type { GenealogyDate } from '../../date-input';
 import type { PersonRecord, RelationKind } from '../types';
 import type { LineageGraphIndex } from './lineageGraphIndex';
-import { getDerivedSpouses } from '../utils/personHelpers';
+import { createLineageReadModel } from './lineageReadModel';
 import { resolvePersonDisplayName } from '../utils/personDisplay';
-import { extractYearLabel } from '../utils/personTimeline';
+import { extractYearLabel } from '../utils/dateRange';
 
 export type ChildRelationCategory =
   | 'biological'
@@ -54,7 +54,7 @@ export function buildMotherOptionsForFather(
   clanSurname: string,
   graphIndex: LineageGraphIndex
 ): MotherOption[] {
-  const nodeSpouses = getDerivedSpouses(allPersons, father.id, graphIndex);
+  const nodeSpouses = createLineageReadModel(allPersons, graphIndex).getSpouses(father.id);
   const rawOptions: MotherOption[] = nodeSpouses.map((sp) => ({
     key: sp.id,
     id: sp.id,

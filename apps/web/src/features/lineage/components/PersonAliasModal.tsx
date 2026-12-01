@@ -12,7 +12,7 @@ import { NativeSelect as Select } from '@/components/ui/native-select';
 import type { AliasEditContext } from '../domain/personDetailActions';
 import { type PersonAliasRecord } from '../types';
 import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
-import { ALIAS_TYPE_OPTIONS } from '../utils/personHelpers';
+import { ALIAS_TYPE_OPTIONS } from '../utils/personAliases';
 
 export type { AliasEditContext };
 

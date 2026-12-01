@@ -489,10 +489,10 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
             commitInlineText();
           }}
           className={cn(
-            'flex w-full rounded-[6px] border border-input bg-card pl-3 py-1 text-foreground shadow-[var(--shadow-control)] ring-offset-background transition-all duration-150 outline-none placeholder:text-placeholder placeholder:font-normal hover:border-[var(--border-strong)] focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary focus-visible:shadow-[var(--shadow-focus-halo)] disabled:cursor-not-allowed disabled:opacity-50',
+            'flex w-full rounded-md border border-input bg-card pl-3 py-1 text-foreground shadow-[var(--shadow-control)] transition-[color,border-color,box-shadow] duration-150 outline-none placeholder:text-placeholder placeholder:font-normal hover:border-[var(--border-strong)] focus-visible:border-primary focus-visible:shadow-[var(--shadow-field-focus)] disabled:cursor-not-allowed disabled:bg-muted/50 disabled:text-muted-foreground disabled:border-border/60 disabled:shadow-none disabled:hover:border-border/60 disabled:opacity-100',
             size === 'sm' ? 'h-8 text-[13px]' : 'h-9 text-[14px]',
             hasVisibleText && canEdit ? 'pr-15' : 'pr-9',
-            error ? 'border-destructive focus-visible:border-destructive focus-visible:ring-destructive' : '',
+            error ? 'border-destructive hover:border-destructive focus-visible:border-destructive focus-visible:shadow-[var(--shadow-field-focus-error)]' : '',
             className
           )}
         />

@@ -102,7 +102,7 @@ export const EditCatalogDocModal: React.FC<EditCatalogDocModalProps> = ({
                 id="catalogDocSource"
                 value={selectedSourceId}
                 onChange={(e) => setSelectedSourceId(e.target.value)}
-                className="w-full h-9 rounded-md border border-input bg-card px-3 text-[13px] text-foreground transition-all duration-150 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary focus:shadow-[var(--shadow-focus-halo)]"
+                className="w-full h-9 rounded-md border border-input bg-card px-3 text-[13px] text-foreground transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)]"
               >
                 {allArticles.map((art) => (
                   <option key={art.id} value={art.id}>

@@ -99,7 +99,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     });
   };
 
-  const labelClass = 'block text-[13px] font-medium text-foreground mb-1.5';
+  const labelClass = 'block text-[13px] font-medium text-foreground/90 mb-1.5';
 
   return (
     <ModalShell

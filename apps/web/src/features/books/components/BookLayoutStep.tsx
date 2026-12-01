@@ -194,7 +194,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                 onChange={(e) =>
                   patch({ paperSize: e.target.value as BookPaperSize })
                 }
-                className="w-full h-9 rounded-md border border-input bg-card px-3 text-[13px] text-foreground transition-all duration-150 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary focus:shadow-[var(--shadow-focus-halo)]"
+                className="w-full h-9 rounded-md border border-input bg-card px-3 text-[13px] text-foreground transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)]"
               >
                 {(Object.keys(PAPER_SIZE_LABELS) as BookPaperSize[]).map(
                   (key) => (
@@ -215,7 +215,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                 onChange={(e) =>
                   patch({ fontFamily: e.target.value as BookFontFamily })
                 }
-                className="w-full h-9 rounded-md border border-input bg-card px-3 text-[13px] text-foreground transition-all duration-150 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary focus:shadow-[var(--shadow-focus-halo)]"
+                className="w-full h-9 rounded-md border border-input bg-card px-3 text-[13px] text-foreground transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)]"
               >
                 {(Object.keys(FONT_LABELS) as BookFontFamily[]).map((key) => (
                   <option key={key} value={key}>
@@ -234,7 +234,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                 onChange={(e) =>
                   patch({ borderStyle: e.target.value as BookBorderStyle })
                 }
-                className="w-full h-9 rounded-md border border-input bg-card px-3 text-[13px] text-foreground transition-all duration-150 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary focus:shadow-[var(--shadow-focus-halo)]"
+                className="w-full h-9 rounded-md border border-input bg-card px-3 text-[13px] text-foreground transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)]"
               >
                 {(Object.keys(BORDER_LABELS) as BookBorderStyle[]).map((key) => (
                   <option key={key} value={key}>
@@ -253,7 +253,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                 onChange={(e) =>
                   patch({ density: e.target.value as BookDensity })
                 }
-                className="w-full h-9 rounded-md border border-input bg-card px-3 text-[13px] text-foreground transition-all duration-150 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary focus:shadow-[var(--shadow-focus-halo)]"
+                className="w-full h-9 rounded-md border border-input bg-card px-3 text-[13px] text-foreground transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)]"
               >
                 {(Object.keys(DENSITY_LABELS) as BookDensity[]).map((key) => (
                   <option key={key} value={key}>

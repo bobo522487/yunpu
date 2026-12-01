@@ -329,7 +329,7 @@ export const AddLineageModal: React.FC<AddLineageModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setPickerTarget('start')}
-                      className="flex-1 h-9 px-3 rounded-md border border-input bg-card text-left text-[13px] flex items-center justify-between hover:border-primary/60 focus-visible:outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary focus-visible:shadow-[var(--shadow-focus-halo)] transition-all duration-150 cursor-pointer"
+                      className="flex-1 h-9 px-3 rounded-md border border-input bg-card text-left text-[13px] flex items-center justify-between hover:border-primary/60 focus-visible:outline-none focus-visible:border-primary focus-visible:shadow-[var(--shadow-field-focus)] transition-all duration-150 cursor-pointer"
                     >
                       <span
                         className={
@@ -390,7 +390,7 @@ export const AddLineageModal: React.FC<AddLineageModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setPickerTarget('end')}
-                        className="w-full h-8 px-3 rounded-md border border-input bg-card text-left text-[12px] flex items-center justify-between hover:border-primary/60 focus-visible:outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary focus-visible:shadow-[var(--shadow-focus-halo)] transition-all duration-150 cursor-pointer"
+                        className="w-full h-8 px-3 rounded-md border border-input bg-card text-left text-[12px] flex items-center justify-between hover:border-primary/60 focus-visible:outline-none focus-visible:border-primary focus-visible:shadow-[var(--shadow-field-focus)] transition-all duration-150 cursor-pointer"
                       >
                         <span
                           className={

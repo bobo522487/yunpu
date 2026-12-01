@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { FIELD_CONTROL_CLASS } from './field-styles'
 
 export interface NativeSelectProps
   extends React.SelectHTMLAttributes<HTMLSelectElement> {
@@ -33,7 +34,8 @@ const NativeSelect = React.forwardRef<HTMLSelectElement, NativeSelectProps>(
           ref={ref}
           value={value}
           className={cn(
-            'flex w-full appearance-none rounded-md border border-input bg-card shadow-[var(--shadow-control)] ring-offset-background transition-all duration-150 outline-none hover:border-[var(--border-strong)] focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary focus-visible:shadow-[var(--shadow-focus-halo)] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer',
+            'flex w-full appearance-none cursor-pointer',
+            FIELD_CONTROL_CLASS,
             selectSize === 'sm'
               ? 'h-8 pl-2.5 pr-7 py-1 text-[13px]'
               : 'h-9 pl-3 pr-8 py-1.5 text-[14px]',

@@ -268,7 +268,7 @@ const Breadcrumb: React.FC = () => {
                   value={projSearch}
                   onChange={(e) => setProjSearch(e.target.value)}
                   placeholder='切换家族...'
-                  className='h-8 w-full rounded-md border border-input bg-card pr-2 pl-7 text-xs text-foreground transition-all duration-150 placeholder:text-muted-foreground focus:border-primary focus:shadow-[var(--shadow-focus-halo)] focus:ring-1 focus:ring-primary focus:outline-none'
+                  className='h-8 w-full rounded-md border border-input bg-card pr-2 pl-7 text-xs text-foreground transition-all duration-150 placeholder:text-muted-foreground focus:border-primary focus:shadow-[var(--shadow-field-focus)] focus:outline-none'
                   autoFocus
                 />
               </div>

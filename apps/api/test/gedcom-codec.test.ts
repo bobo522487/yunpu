@@ -143,7 +143,12 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     assert.ok(!ged.includes("_YUNPU_LINEAGE"));
     assert.ok(!ged.includes("_YUNPU_REL_TITLE"));
     assert.ok(!ged.includes("_YUNPU_REL_KIND biological_parent"));
-    assert.ok(!ged.includes("_YUNPU_NAME_KIND courtesy"));
+    assert.ok(!ged.includes("_YUNPU_NAME_KIND"));
+    assert.ok(!ged.includes("_YUNPU_GEN_WORD"));
+    assert.ok(!ged.includes("_YUNPU_BIO"));
+    assert.ok(!ged.includes("_YUNPU_REL_KIND"));
+    assert.ok(!ged.includes("_YUNPU_PRIMARY"));
+    assert.ok(ged.includes("1 FACT 洵\n2 TYPE 字辈"));
     assert.ok(ged.includes("1 TITL 老泉公"));
     assert.ok(ged.includes("1 NAME 洵 /苏/"));
     assert.ok(ged.includes("2 CONT 唐宋八大家之一"));
@@ -226,7 +231,7 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     assert.ok(john);
     assert.equal(john.displayName, "John Doe");
     assert.equal(john.surname, "Doe");
-    assert.equal(john.notes, "First part second part\nnext line");
+    assert.equal(john.biography, "First part second part\nnext line");
     assert.equal(john.birthYear, 1920);
     assert.equal(john.isLiving, true);
 

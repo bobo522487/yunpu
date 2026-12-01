@@ -1,15 +1,5 @@
 export type LineageGender = 'male' | 'female' | 'unknown';
 
-export interface MiniMapNodeLike {
-  id: string;
-  type?: string;
-  data?: {
-    person?: {
-      generation?: number;
-    };
-  };
-}
-
 const TOP_STRIPE_CLASSES: Record<LineageGender, string> = {
   female: 'border-t-lineage-female',
   unknown: 'border-t-lineage-unknown',
@@ -66,18 +56,4 @@ export function getGenderFocusBgClass(gender: LineageGender): string {
 /** Returns the soft card container border and background classes for a Person card in modals. */
 export function getGenderCardSurfaceClass(gender: LineageGender): string {
   return CARD_SURFACE_CLASSES[gender] ?? CARD_SURFACE_CLASSES.unknown;
-}
-
-/** Resolves MiniMap node fill using CSS preset tokens so system theme stays in sync. */
-export function resolveMiniMapNodeColor(
-  node: MiniMapNodeLike,
-  selectedPersonId?: string | null
-): string {
-  if (node.type === 'union') return 'var(--lineage-edge)';
-  if (selectedPersonId && node.id === selectedPersonId) {
-    return 'var(--primary)';
-  }
-  const generation = node.data?.person?.generation || 1;
-  if (generation === 1) return 'var(--lineage-progenitor-bg)';
-  return 'var(--lineage-minimap-node)';
 }

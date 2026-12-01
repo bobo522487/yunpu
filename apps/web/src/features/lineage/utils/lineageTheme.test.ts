@@ -7,7 +7,6 @@ import {
   getGenderCardSurfaceClass,
   getGenderFocusBgClass,
   getGenderTopStripeClass,
-  resolveMiniMapNodeColor,
   type LineageGender,
 } from './lineageTheme';
 
@@ -72,29 +71,6 @@ describe('lineageTheme 辅助函数与 CSS 令牌契约', () => {
     }
   });
 
-  it('resolveMiniMapNodeColor 仅返回 CSS 令牌且清晰区分选中节点与一世始祖', () => {
-    expect(
-      resolveMiniMapNodeColor({ id: 'union-1', type: 'union' }, 'p-1')
-    ).toBe('var(--lineage-edge)');
-
-    const selectedColor = resolveMiniMapNodeColor(
-      { id: 'p-1', type: 'person', data: { person: { generation: 1 } } },
-      'p-1'
-    );
-    const progenitorColor = resolveMiniMapNodeColor(
-      { id: 'p-1', type: 'person', data: { person: { generation: 1 } } },
-      'p-2'
-    );
-    const descendantColor = resolveMiniMapNodeColor(
-      { id: 'p-3', type: 'person', data: { person: { generation: 3 } } },
-      'p-1'
-    );
-
-    expect(selectedColor).toBe('var(--primary)');
-    expect(progenitorColor).toBe('var(--lineage-progenitor-bg)');
-    expect(descendantColor).toBe('var(--lineage-minimap-node)');
-    expect(selectedColor).not.toBe(progenitorColor);
-  });
 
   it('theme.css 四套预设与 @theme inline 完整定义并映射全部 13 个 --lineage-* 令牌', () => {
     const themeCssPath = path.resolve(

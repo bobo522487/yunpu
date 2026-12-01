@@ -20,7 +20,6 @@ interface LineageTreeViewProps {
     position?: { x: number; y: number }
   ) => void;
   onUpdatePersonFather?: (childId: string, fatherId: string | null) => void;
-  maxGenerationFilter?: number;
 }
 
 export const LineageTreeView: React.FC<LineageTreeViewProps> = ({
@@ -37,7 +36,6 @@ export const LineageTreeView: React.FC<LineageTreeViewProps> = ({
   onDeletePerson,
   onAddPersonDirectly,
   onUpdatePersonFather,
-  maxGenerationFilter = 20,
 }) => {
   return (
     <div className="flex-1 min-h-0 w-full h-full relative overflow-hidden bg-background">
@@ -55,9 +53,7 @@ export const LineageTreeView: React.FC<LineageTreeViewProps> = ({
         onDeletePerson={onDeletePerson}
         onAddPersonDirectly={onAddPersonDirectly}
         onUpdatePersonFather={onUpdatePersonFather}
-        maxGenerationFilter={maxGenerationFilter}
       />
     </div>
   );
 };
-

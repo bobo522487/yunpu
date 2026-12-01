@@ -1,0 +1,240 @@
+import React, { useEffect, useId, useRef, useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  Home,
+  Minus,
+  Network,
+  Plus,
+  Printer,
+} from 'lucide-react';
+import { cn } from '../../../../lib/utils';
+
+export type LineageViewDirection = 'vertical' | 'horizontal';
+
+export interface LineageViewOption {
+  value: LineageViewDirection;
+  label: string;
+  disabled?: boolean;
+  badge?: string;
+}
+
+export const LINEAGE_VIEW_OPTIONS: readonly LineageViewOption[] = [
+  { value: 'vertical', label: '竖向谱系图' },
+  { value: 'horizontal', label: '横向谱系图', disabled: true, badge: '待开发' },
+];
+
+export interface CanvasToolbarProps {
+  zoom: number;
+  minZoom?: number;
+  maxZoom?: number;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onResetView: () => void;
+  onPrint: () => void;
+}
+
+const SURFACE_CLASS =
+  'bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-[var(--shadow-card-hover)] text-foreground';
+
+const ICON_BUTTON_BASE =
+  'flex items-center justify-center text-foreground/85 hover:text-foreground hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] disabled:opacity-40 disabled:pointer-events-none transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset';
+
+export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
+  zoom,
+  minZoom = 0.2,
+  maxZoom = 2.8,
+  onZoomIn,
+  onZoomOut,
+  onResetView,
+  onPrint,
+}) => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(event.target as Node)
+      ) {
+        setMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
+
+  const activeDirection: LineageViewDirection = 'vertical';
+  const activeOption = LINEAGE_VIEW_OPTIONS[0];
+
+  const canZoomIn = zoom < maxZoom - 0.001;
+  const canZoomOut = zoom > minZoom + 0.001;
+
+  return (
+    <div
+      data-no-print="true"
+      role="toolbar"
+      aria-label="谱系画布工具栏"
+      className="flex items-center gap-2 select-none"
+    >
+      {/* 1. 缩放组合卡（+ / -），外层 h-10 与其余 3 单元严格等高 40px */}
+      <div
+        role="group"
+        aria-label="缩放控制"
+        className={cn(
+          SURFACE_CLASS,
+          'h-10 inline-flex items-center overflow-hidden'
+        )}
+      >
+        <button
+          type="button"
+          onClick={onZoomIn}
+          disabled={!canZoomIn}
+          title="放大"
+          aria-label="放大"
+          className={cn(ICON_BUTTON_BASE, 'h-full w-10 rounded-l-lg')}
+        >
+          <Plus size={16} strokeWidth={2} aria-hidden="true" />
+        </button>
+        <span aria-hidden="true" className="h-5 w-px bg-border/80 shrink-0" />
+        <button
+          type="button"
+          onClick={onZoomOut}
+          disabled={!canZoomOut}
+          title="缩小"
+          aria-label="缩小"
+          className={cn(ICON_BUTTON_BASE, 'h-full w-10 rounded-r-lg')}
+        >
+          <Minus size={16} strokeWidth={2} aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* 2. 重置视图（居中自适应全图，不改变折叠状态） */}
+      <button
+        type="button"
+        data-testid="reset-lineage-view-button"
+        onClick={onResetView}
+        title="重置视图"
+        aria-label="重置视图"
+        className={cn(SURFACE_CLASS, ICON_BUTTON_BASE, 'h-10 w-10')}
+      >
+        <Home size={16} strokeWidth={2} aria-hidden="true" />
+      </button>
+
+      {/* 3. 打印 */}
+      <button
+        type="button"
+        data-testid="print-lineage-button"
+        onClick={onPrint}
+        title="打印"
+        aria-label="打印"
+        className={cn(SURFACE_CLASS, ICON_BUTTON_BASE, 'h-10 w-10')}
+      >
+        <Printer size={16} strokeWidth={2} aria-hidden="true" />
+      </button>
+
+      {/* 4. 谱系视图切换菜单（竖向谱系图 / 横向谱系图） */}
+      <div ref={menuContainerRef} className="relative">
+        <button
+          ref={triggerRef}
+          type="button"
+          data-testid="lineage-view-menu-button"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          aria-controls={menuId}
+          onClick={() => setMenuOpen((prev) => !prev)}
+          className={cn(
+            SURFACE_CLASS,
+            'h-10 px-3 inline-flex items-center gap-2 text-[13px] font-medium text-foreground hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] transition-colors duration-[var(--motion-fast)] cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
+          )}
+        >
+          <Network
+            size={15}
+            strokeWidth={2}
+            className="text-foreground/80 shrink-0"
+            aria-hidden="true"
+          />
+          <span>{activeOption.label}</span>
+          <ChevronDown
+            size={14}
+            strokeWidth={2}
+            aria-hidden="true"
+            className={cn(
+              'text-muted-foreground shrink-0 transition-transform duration-[var(--motion-fast)]',
+              menuOpen ? 'rotate-180' : ''
+            )}
+          />
+        </button>
+
+        {menuOpen && (
+          <div
+            id={menuId}
+            role="menu"
+            aria-label="切换谱系图视图"
+            className={cn(
+              SURFACE_CLASS,
+              'absolute bottom-full left-0 mb-2 min-w-[184px] p-1 z-40'
+            )}
+          >
+            {LINEAGE_VIEW_OPTIONS.map((option) => {
+              const isSelected = option.value === activeDirection;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={isSelected}
+                  disabled={option.disabled}
+                  aria-disabled={option.disabled ? 'true' : undefined}
+                  onClick={() => {
+                    if (option.disabled) return;
+                    setMenuOpen(false);
+                  }}
+                  className={cn(
+                    'w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-md text-[13px] text-left transition-colors duration-[var(--motion-fast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    option.disabled
+                      ? 'text-muted-foreground/65 cursor-not-allowed'
+                      : isSelected
+                        ? 'bg-[var(--surface-active)] text-primary font-medium cursor-pointer'
+                        : 'text-foreground hover:bg-[var(--surface-hover)] cursor-pointer'
+                  )}
+                >
+                  <span className="truncate">{option.label}</span>
+                  {option.badge ? (
+                    <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
+                      {option.badge}
+                    </span>
+                  ) : isSelected ? (
+                    <Check
+                      size={14}
+                      strokeWidth={2.25}
+                      className="text-primary shrink-0"
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

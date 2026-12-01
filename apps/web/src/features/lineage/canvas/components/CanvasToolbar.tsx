@@ -12,14 +12,14 @@ import { cn } from '../../../../lib/utils';
 
 export type LineageViewDirection = 'vertical' | 'horizontal';
 
-interface LineageViewOption {
+export interface LineageViewOption {
   value: LineageViewDirection;
   label: string;
   disabled?: boolean;
   badge?: string;
 }
 
-const LINEAGE_VIEW_OPTIONS: readonly LineageViewOption[] = [
+export const LINEAGE_VIEW_OPTIONS: readonly LineageViewOption[] = [
   { value: 'vertical', label: '竖向谱系图' },
   { value: 'horizontal', label: '横向谱系图', disabled: true, badge: '待开发' },
 ];
@@ -28,34 +28,28 @@ export interface CanvasToolbarProps {
   zoom: number;
   minZoom?: number;
   maxZoom?: number;
-  viewDirection?: LineageViewDirection;
-  defaultMenuOpen?: boolean;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onResetView: () => void;
   onPrint: () => void;
-  onChangeViewDirection?: (direction: LineageViewDirection) => void;
 }
 
 const SURFACE_CLASS =
   'bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-[var(--shadow-card-hover)] text-foreground';
 
 const ICON_BUTTON_BASE =
-  'h-10 w-10 flex items-center justify-center text-foreground/85 hover:text-foreground hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] disabled:opacity-40 disabled:pointer-events-none transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset';
+  'flex items-center justify-center text-foreground/85 hover:text-foreground hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] disabled:opacity-40 disabled:pointer-events-none transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset';
 
 export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   zoom,
   minZoom = 0.2,
   maxZoom = 2.8,
-  viewDirection = 'vertical',
-  defaultMenuOpen = false,
   onZoomIn,
   onZoomOut,
   onResetView,
   onPrint,
-  onChangeViewDirection,
 }) => {
-  const [menuOpen, setMenuOpen] = useState(defaultMenuOpen);
+  const [menuOpen, setMenuOpen] = useState(false);
   const menuContainerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -87,9 +81,8 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
     };
   }, [menuOpen]);
 
-  const activeOption =
-    LINEAGE_VIEW_OPTIONS.find((opt) => opt.value === viewDirection) ??
-    LINEAGE_VIEW_OPTIONS[0];
+  const activeDirection: LineageViewDirection = 'vertical';
+  const activeOption = LINEAGE_VIEW_OPTIONS[0];
 
   const canZoomIn = zoom < maxZoom - 0.001;
   const canZoomOut = zoom > minZoom + 0.001;
@@ -101,11 +94,14 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       aria-label="谱系画布工具栏"
       className="flex items-center gap-2 select-none"
     >
-      {/* 1. 缩放组合卡（+ / -） */}
+      {/* 1. 缩放组合卡（+ / -），外层 h-10 与其余 3 单元严格等高 40px */}
       <div
         role="group"
         aria-label="缩放控制"
-        className={cn(SURFACE_CLASS, 'inline-flex items-center overflow-hidden')}
+        className={cn(
+          SURFACE_CLASS,
+          'h-10 inline-flex items-center overflow-hidden'
+        )}
       >
         <button
           type="button"
@@ -113,7 +109,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
           disabled={!canZoomIn}
           title="放大"
           aria-label="放大"
-          className={cn(ICON_BUTTON_BASE, 'rounded-l-lg')}
+          className={cn(ICON_BUTTON_BASE, 'h-full w-10 rounded-l-lg')}
         >
           <Plus size={16} strokeWidth={2} aria-hidden="true" />
         </button>
@@ -124,7 +120,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
           disabled={!canZoomOut}
           title="缩小"
           aria-label="缩小"
-          className={cn(ICON_BUTTON_BASE, 'rounded-r-lg')}
+          className={cn(ICON_BUTTON_BASE, 'h-full w-10 rounded-r-lg')}
         >
           <Minus size={16} strokeWidth={2} aria-hidden="true" />
         </button>
@@ -133,11 +129,11 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       {/* 2. 重置视图（居中自适应全图，不改变折叠状态） */}
       <button
         type="button"
-        data-testid="reset-pedigree-button"
+        data-testid="reset-lineage-view-button"
         onClick={onResetView}
         title="重置视图"
         aria-label="重置视图"
-        className={cn(SURFACE_CLASS, ICON_BUTTON_BASE)}
+        className={cn(SURFACE_CLASS, ICON_BUTTON_BASE, 'h-10 w-10')}
       >
         <Home size={16} strokeWidth={2} aria-hidden="true" />
       </button>
@@ -145,11 +141,11 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       {/* 3. 打印 */}
       <button
         type="button"
-        data-testid="print-pedigree-button"
+        data-testid="print-lineage-button"
         onClick={onPrint}
         title="打印"
         aria-label="打印"
-        className={cn(SURFACE_CLASS, ICON_BUTTON_BASE)}
+        className={cn(SURFACE_CLASS, ICON_BUTTON_BASE, 'h-10 w-10')}
       >
         <Printer size={16} strokeWidth={2} aria-hidden="true" />
       </button>
@@ -159,7 +155,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         <button
           ref={triggerRef}
           type="button"
-          data-testid="pedigree-menu-button"
+          data-testid="lineage-view-menu-button"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           aria-controls={menuId}
@@ -192,14 +188,13 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
             id={menuId}
             role="menu"
             aria-label="切换谱系图视图"
-            data-no-print="true"
             className={cn(
               SURFACE_CLASS,
               'absolute bottom-full left-0 mb-2 min-w-[184px] p-1 z-40'
             )}
           >
             {LINEAGE_VIEW_OPTIONS.map((option) => {
-              const isSelected = option.value === viewDirection;
+              const isSelected = option.value === activeDirection;
               return (
                 <button
                   key={option.value}
@@ -210,7 +205,6 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
                   aria-disabled={option.disabled ? 'true' : undefined}
                   onClick={() => {
                     if (option.disabled) return;
-                    onChangeViewDirection?.(option.value);
                     setMenuOpen(false);
                   }}
                   className={cn(

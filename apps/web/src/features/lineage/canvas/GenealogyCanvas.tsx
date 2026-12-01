@@ -22,10 +22,7 @@ import {
   patchFlowNodesAttributes,
 } from './utils/canvasGraphDiff';
 import { type GenealogyFlowNode, type GenealogyFlowEdge } from './types';
-import {
-  CanvasToolbar,
-  type LineageViewDirection,
-} from './components/CanvasToolbar';
+import { CanvasToolbar } from './components/CanvasToolbar';
 
 const nodeTypes = {
   person: PersonNode,
@@ -63,8 +60,6 @@ interface CardTreeCanvasViewProps {
   graphIndex: LineageGraphIndex;
   selectedPersonId?: string | null;
   clanSurname?: string;
-  viewDirection: LineageViewDirection;
-  onChangeViewDirection: (direction: LineageViewDirection) => void;
   onSelectPerson?: (id: string | null) => void;
   onAddChild?: (fatherId: string, gender?: 'male' | 'female') => void;
   onAddSibling?: (refPersonId: string, gender?: 'male' | 'female') => void;
@@ -79,8 +74,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   graphIndex,
   selectedPersonId,
   clanSurname = '',
-  viewDirection,
-  onChangeViewDirection,
   onSelectPerson,
   onAddChild,
   onAddSibling,
@@ -330,21 +323,16 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       />
 
       {/* 左下角统一谱系画布工具栏（ADR-0036） */}
-      <div
-        data-no-print="true"
-        className="absolute bottom-3 left-3 z-30 pointer-events-none"
-      >
+      <div className="absolute bottom-3 left-3 z-30 pointer-events-none">
         <div className="pointer-events-auto">
           <CanvasToolbar
             zoom={zoom}
             minZoom={MIN_ZOOM}
             maxZoom={MAX_ZOOM}
-            viewDirection={viewDirection}
             onZoomIn={() => reactFlow.zoomIn({ duration: 150 })}
             onZoomOut={() => reactFlow.zoomOut({ duration: 150 })}
             onResetView={handleResetView}
             onPrint={() => window.print()}
-            onChangeViewDirection={onChangeViewDirection}
           />
         </div>
       </div>
@@ -365,9 +353,6 @@ export const GenealogyCanvas: React.FC<GenealogyCanvasProps> = ({
   onDeletePerson,
   onUpdatePersonFather,
 }) => {
-  const [viewDirection, setViewDirection] =
-    useState<LineageViewDirection>('vertical');
-
   return (
     <div className="w-full h-full relative overflow-hidden bg-lineage-canvas-bg text-foreground select-none">
       <ReactFlowProvider>
@@ -376,8 +361,6 @@ export const GenealogyCanvas: React.FC<GenealogyCanvasProps> = ({
           graphIndex={graphIndex}
           selectedPersonId={selectedPersonId}
           clanSurname={clanSurname}
-          viewDirection={viewDirection}
-          onChangeViewDirection={setViewDirection}
           onSelectPerson={onSelectPerson}
           onAddChild={onAddChild}
           onAddSibling={onAddSibling}

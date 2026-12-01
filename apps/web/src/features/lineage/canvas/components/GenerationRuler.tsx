@@ -1,7 +1,7 @@
 import React from 'react';
 import { useViewport } from '@xyflow/react';
 import { cn } from '../../../../lib/utils';
-import { H_GEN_STEP_X, H_ORIGIN_X } from '../utils/horizontalLayoutBuilder';
+import { H_GEN_STEP_X, H_ORIGIN_X } from '../utils/canvasLayoutEngine';
 
 export interface GenerationRulerProps {
   maxGeneration: number;

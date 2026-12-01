@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import {
-  computeTopologySignature,
-  patchFlowNodesAttributes,
-} from './canvas/utils/canvasGraphDiff.ts';
-import { buildGenealogyGraph } from './canvas/utils/layoutBuilder.ts';
+  buildCanvasGraph,
+  computeCanvasSignature,
+  patchCanvasNodes,
+} from './canvas/utils/canvasLayoutEngine.ts';
 import {
   buildLineageGraphIndex,
   type IndexRelation,
@@ -209,10 +209,11 @@ test('computeTopologySignature ignores display/selection edits while patchFlowNo
   const { family, relations, graphIndex } = makeSampleFamily();
   const collapsed = new Set<string>();
 
-  const sigBefore = computeTopologySignature(family, collapsed, '刘', graphIndex);
+  const sigBefore = computeCanvasSignature(family, { viewDirection: 'vertical', collapsedNodeIds: collapsed, clanSurname: '刘', graphIndex: graphIndex });
 
   // Build graph and assign custom ELK-like coordinates
-  const graph = buildGenealogyGraph(family, {
+  const graph = buildCanvasGraph(family, {
+    viewDirection: 'vertical',
     selectedPersonId: null,
     openMenuPersonId: null,
     clanSurname: '刘',
@@ -232,15 +233,11 @@ test('computeTopologySignature ignores display/selection edits while patchFlowNo
     persons: renamedFamily.map(({ id }) => ({ id })),
     relations,
   });
-  const sigAfterRename = computeTopologySignature(
-    renamedFamily,
-    collapsed,
-    '刘',
-    renamedIndex
-  );
+  const sigAfterRename = computeCanvasSignature(renamedFamily, { viewDirection: 'vertical', collapsedNodeIds: collapsed, clanSurname: '刘', graphIndex: renamedIndex
+   });
   assert.equal(sigAfterRename, sigBefore);
 
-  const patched = patchFlowNodesAttributes(elkMovedNodes, {
+  const patched = patchCanvasNodes(elkMovedNodes, {
     persons: renamedFamily,
     graphIndex: renamedIndex,
     selectedPersonId: 'p-child-1',
@@ -263,7 +260,7 @@ test('computeTopologySignature ignores display/selection edits while patchFlowNo
   // Structural edit: collapse a subtree -> topology signature changes
   const nextCollapsed = new Set<string>(['p-child-1']);
   assert.notEqual(
-    computeTopologySignature(family, nextCollapsed, '刘', graphIndex),
+    computeCanvasSignature(family, { viewDirection: 'vertical', collapsedNodeIds: nextCollapsed, clanSurname: '刘', graphIndex: graphIndex }),
     sigBefore
   );
 });

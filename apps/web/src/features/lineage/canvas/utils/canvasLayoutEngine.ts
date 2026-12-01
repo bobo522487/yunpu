@@ -1,0 +1,959 @@
+import {
+  getChildren,
+  getParents,
+  getPrimaryParentId,
+  getSpouses,
+  resolveAttachedSpouseAnchorId,
+  type LineageGraphIndex,
+} from '../../domain/lineageGraphIndex';
+import {
+  createLineageReadModel,
+  getSpouseSortScore,
+} from '../../domain/lineageReadModel';
+import type { PersonRecord } from '../../types';
+import { getBirthComparableRange } from '../../utils/dateRange';
+import { resolvePersonCardName } from '../../utils/nameUtils';
+import type { LineageViewDirection } from '../components/CanvasToolbar';
+import type {
+  GenealogyFlowEdge,
+  GenealogyFlowNode,
+  HorizontalActionFlowNode,
+  HorizontalPersonFlowNode,
+  PersonFlowNode,
+  UnionFlowNode,
+} from '../types';
+
+// 竖向谱系图几何常量
+const FS_CARD_W = 123;
+const FS_CARD_H = 220;
+const FS_SPOUSE_GAP = 16;
+const FS_SPOUSE_STEP_X = FS_CARD_W + FS_SPOUSE_GAP; // 139px
+const FS_SIBLING_STEP_X = FS_CARD_W + 28; // 151px
+const FS_BRANCH_GAP = 48;
+const FS_GEN_STEP_Y = 320;
+const FS_JUNCTION_OFFSET_Y = FS_CARD_H + 64; // 284px
+
+// 横向谱系图几何常量（供 GenerationRuler 与测试共享水平步距）
+export const H_CARD_W = 216;
+const H_CARD_H = 64;
+export const H_SPOUSE_GAP_X = 16;
+export const H_GEN_STEP_X = 256;
+const H_ROW_GAP_Y = 18;
+const H_ROW_STEP_Y = H_CARD_H + H_ROW_GAP_Y; // 82px
+const H_ACTION_H = 34;
+const H_ACTION_ROW_STEP_Y = H_ACTION_H + 14; // 48px
+export const H_ORIGIN_X = 32;
+const H_ORIGIN_Y = 56;
+
+export interface CanvasActions {
+  onSelectPerson?: (id: string) => void;
+  onAddChild?: (fatherId: string, gender?: 'male' | 'female') => void;
+  onAddSibling?: (refPersonId: string, gender?: 'male' | 'female') => void;
+  onAddSpouse?: (personId: string) => void;
+  onAddParent?: (personId: string) => void;
+  onDeletePerson?: (id: string) => void;
+  onToggleCollapse?: (personId: string) => void;
+  onToggleAddMenu?: (personId: string | null) => void;
+}
+
+export interface CanvasSignatureOptions {
+  viewDirection: LineageViewDirection;
+  collapsedNodeIds: Set<string>;
+  selectedPersonId?: string | null;
+  clanSurname?: string;
+  graphIndex: LineageGraphIndex;
+}
+
+export interface CanvasBuildOptions {
+  viewDirection: LineageViewDirection;
+  graphIndex: LineageGraphIndex;
+  collapsedNodeIds?: Set<string>;
+  selectedPersonId?: string | null;
+  openMenuPersonId?: string | null;
+  clanSurname?: string;
+  actions?: CanvasActions;
+}
+
+export interface CanvasGraphResult {
+  nodes: GenealogyFlowNode[];
+  edges: GenealogyFlowEdge[];
+  maxGeneration: number;
+}
+
+export interface CanvasPatchOptions {
+  persons: PersonRecord[];
+  graphIndex: LineageGraphIndex;
+  selectedPersonId?: string | null;
+  openMenuPersonId?: string | null;
+  clanSurname?: string;
+}
+
+interface CanvasTreeTopology {
+  personById: Map<string, PersonRecord>;
+  childrenByParent: Map<string, PersonRecord[]>;
+  spousesByPartner: Map<string, PersonRecord[]>;
+  roots: PersonRecord[];
+  countDescendants: (personId: string) => number;
+}
+
+/**
+ * 构建竖向/横向谱系图共享的单一树拓扑真源：
+ * 统一主脉子女排序、依附配偶排序、防环记忆化后代统计与根节点识别。
+ */
+function buildCanvasTreeTopology(
+  persons: PersonRecord[],
+  graphIndex: LineageGraphIndex
+): CanvasTreeTopology {
+  const personById = new Map(persons.map((p) => [p.id, p]));
+  const childrenByParent = new Map<string, PersonRecord[]>();
+  const spousesByPartner = new Map<string, PersonRecord[]>();
+
+  for (const p of persons) {
+    const primaryKids: PersonRecord[] = [];
+    for (const edge of getChildren(graphIndex, p.id)) {
+      if (getPrimaryParentId(graphIndex, edge.childId) !== p.id) continue;
+      const kid = personById.get(edge.childId);
+      if (kid) primaryKids.push(kid);
+    }
+    if (primaryKids.length > 0) {
+      primaryKids.sort((a, b) => {
+        const aOrder = a.siblingOrder ?? Number.MAX_SAFE_INTEGER;
+        const bOrder = b.siblingOrder ?? Number.MAX_SAFE_INTEGER;
+        if (aOrder !== bOrder) return aOrder - bOrder;
+        return a.id.localeCompare(b.id);
+      });
+      childrenByParent.set(p.id, primaryKids);
+    }
+
+    const attachedSpouses: PersonRecord[] = [];
+    for (const spEdge of getSpouses(graphIndex, p.id)) {
+      if (resolveAttachedSpouseAnchorId(graphIndex, spEdge.spouseId) === p.id) {
+        const sp = personById.get(spEdge.spouseId);
+        if (sp) attachedSpouses.push(sp);
+      }
+    }
+    if (attachedSpouses.length > 0) {
+      attachedSpouses.sort((a, b) => {
+        const diff = getSpouseSortScore(a) - getSpouseSortScore(b);
+        if (diff !== 0) return diff;
+        const orderA = a.siblingOrder ?? a.biographyOrder ?? 50;
+        const orderB = b.siblingOrder ?? b.biographyOrder ?? 50;
+        if (orderA !== orderB) return orderA - orderB;
+        return a.id.localeCompare(b.id);
+      });
+      spousesByPartner.set(p.id, attachedSpouses);
+    }
+  }
+
+  // 防环 + 记忆化后代统计，竖向与横向视图共享
+  const memo = new Map<string, number>();
+  const count = (personId: string, stack: Set<string>): number => {
+    const cached = memo.get(personId);
+    if (cached !== undefined) return cached;
+    if (stack.has(personId)) return 0;
+
+    stack.add(personId);
+    let total = 0;
+    for (const kid of childrenByParent.get(personId) ?? []) {
+      if (stack.has(kid.id)) continue;
+      total += 1 + count(kid.id, stack);
+    }
+    stack.delete(personId);
+    memo.set(personId, total);
+    return total;
+  };
+
+  const roots = persons.filter((p) => {
+    const anchorId = resolveAttachedSpouseAnchorId(graphIndex, p.id);
+    if (anchorId && personById.has(anchorId)) return false;
+    const primaryParent = getPrimaryParentId(graphIndex, p.id);
+    return !primaryParent || !personById.has(primaryParent);
+  });
+
+  return {
+    personById,
+    childrenByParent,
+    spousesByPartner,
+    roots,
+    countDescendants: (personId: string) => count(personId, new Set<string>()),
+  };
+}
+
+function formatCanvasMemberName(
+  member: PersonRecord,
+  isSpouse: boolean,
+  clanSurname: string
+): string {
+  const { displayName } = resolvePersonCardName(member, isSpouse, clanSurname);
+  return displayName || member.name;
+}
+
+/**
+ * 计算画布拓扑签名：结构未变时走 patchCanvasNodes 原地更新，避免重算布局与丢失拖拽位置。
+ * 横向视图下选中人物会动态增删上下文快捷操作节点，因此纳入 selectedPersonId。
+ */
+export function computeCanvasSignature(
+  persons: PersonRecord[],
+  options: CanvasSignatureOptions
+): string {
+  const {
+    viewDirection,
+    collapsedNodeIds,
+    selectedPersonId = null,
+    clanSurname = '',
+    graphIndex,
+  } = options;
+
+  const sortedPersons = [...persons].sort((a, b) => a.id.localeCompare(b.id));
+  const personEntries = sortedPersons.map((p) => {
+    const birthRange = getBirthComparableRange(p);
+    const birthKey = birthRange ? `${birthRange.start}:${birthRange.end}` : '';
+    const parentIdsKey = getParents(graphIndex, p.id)
+      .map((e) => `${e.parentId}:${e.kind}:${e.isPrimary ? 1 : 0}`)
+      .sort()
+      .join(',');
+    const spouseAnchorKey =
+      resolveAttachedSpouseAnchorId(graphIndex, p.id) ?? '';
+    const hasNoRelations =
+      getParents(graphIndex, p.id).length === 0 && !spouseAnchorKey;
+    const rootHasSurname = hasNoRelations
+      ? p.surname?.trim()
+        ? '1'
+        : '0'
+      : '';
+    return [
+      p.id,
+      p.generation ?? 1,
+      parentIdsKey,
+      spouseAnchorKey,
+      p.siblingOrder ?? '',
+      p.biographyOrder ?? '',
+      birthKey,
+      rootHasSurname,
+    ].join('|');
+  });
+
+  const collapsedKey = Array.from(collapsedNodeIds).sort().join(',');
+  const hasClanSurname = clanSurname.trim() ? '1' : '0';
+  const base = `${hasClanSurname}::${collapsedKey}::${personEntries.join(';')}`;
+
+  return viewDirection === 'horizontal'
+    ? `H|${selectedPersonId ?? ''}|${base}`
+    : `V|${base}`;
+}
+
+function buildVerticalGraph(
+  persons: PersonRecord[],
+  topology: CanvasTreeTopology,
+  options: CanvasBuildOptions
+): CanvasGraphResult {
+  const {
+    collapsedNodeIds = new Set<string>(),
+    selectedPersonId = null,
+    openMenuPersonId = null,
+    clanSurname = '',
+    graphIndex,
+    actions = {},
+  } = options;
+
+  const { childrenByParent, spousesByPartner, countDescendants } = topology;
+
+  const hiddenPersonIds = new Set<string>();
+  const markDescendantsHidden = (personId: string, stack: Set<string>) => {
+    if (stack.has(personId)) return;
+    stack.add(personId);
+    for (const child of childrenByParent.get(personId) ?? []) {
+      hiddenPersonIds.add(child.id);
+      for (const sp of spousesByPartner.get(child.id) ?? []) {
+        hiddenPersonIds.add(sp.id);
+        markDescendantsHidden(sp.id, stack);
+      }
+      markDescendantsHidden(child.id, stack);
+    }
+    stack.delete(personId);
+  };
+  collapsedNodeIds.forEach((id) => markDescendantsHidden(id, new Set<string>()));
+
+  const visiblePersons = persons.filter((p) => !hiddenPersonIds.has(p.id));
+  const allVisibleIds = new Set(visiblePersons.map((p) => p.id));
+
+  const visibleSpousesByPartner = new Map<string, PersonRecord[]>();
+  spousesByPartner.forEach((list, partnerId) => {
+    if (!allVisibleIds.has(partnerId)) return;
+    const visibleSpouses = list.filter((sp) => allVisibleIds.has(sp.id));
+    if (visibleSpouses.length > 0) {
+      visibleSpousesByPartner.set(partnerId, visibleSpouses);
+    }
+  });
+
+  const visibleRoots = topology.roots.filter((r) => allVisibleIds.has(r.id));
+  const roots =
+    visibleRoots.length > 0
+      ? visibleRoots
+      : visiblePersons.filter((p) => {
+          const anchor = resolveAttachedSpouseAnchorId(graphIndex, p.id);
+          return p.generation === 1 && !(anchor && allVisibleIds.has(anchor));
+        });
+
+  const getVisibleChildren = (person: PersonRecord): PersonRecord[] => {
+    if (collapsedNodeIds.has(person.id)) return [];
+    return (childrenByParent.get(person.id) ?? []).filter((c) => {
+      const anchor = resolveAttachedSpouseAnchorId(graphIndex, c.id);
+      return !hiddenPersonIds.has(c.id) && !(anchor && allVisibleIds.has(anchor));
+    });
+  };
+
+  const positions = new Map<string, { x: number; y: number }>();
+  const subtreePlacedIds = new Map<string, string[]>();
+  const placed = new Set<string>();
+  let currentLeafX = 0;
+
+  const shiftSubtree = (nodeId: string, deltaX: number, seen: Set<string>) => {
+    if (Math.abs(deltaX) < 0.1 || seen.has(nodeId)) return;
+    seen.add(nodeId);
+    const pos = positions.get(nodeId);
+    if (pos) positions.set(nodeId, { x: pos.x + deltaX, y: pos.y });
+    for (const sp of visibleSpousesByPartner.get(nodeId) ?? []) {
+      const spPos = positions.get(sp.id);
+      if (spPos) positions.set(sp.id, { x: spPos.x + deltaX, y: spPos.y });
+    }
+    for (const dId of subtreePlacedIds.get(nodeId) ?? []) {
+      shiftSubtree(dId, deltaX, seen);
+    }
+  };
+
+  const layoutPersonBlock = (person: PersonRecord): number => {
+    if (placed.has(person.id)) {
+      const existing = positions.get(person.id);
+      return (existing?.x ?? currentLeafX) + FS_CARD_W / 2;
+    }
+    placed.add(person.id);
+
+    const y = ((person.generation || 1) - 1) * FS_GEN_STEP_Y;
+    const attachedSpouses = visibleSpousesByPartner.get(person.id) ?? [];
+    const spouseCount = attachedSpouses.length;
+    const coupleWidth = FS_CARD_W + spouseCount * FS_SPOUSE_STEP_X;
+    const occupiedWidth =
+      spouseCount > 0 ? coupleWidth + 28 : FS_SIBLING_STEP_X;
+    const visibleChildren = getVisibleChildren(person);
+
+    const placeRowCards = (personX: number) => {
+      positions.set(person.id, { x: personX, y });
+      attachedSpouses.forEach((spouse, sIdx) => {
+        placed.add(spouse.id);
+        positions.set(spouse.id, {
+          x: personX + (sIdx + 1) * FS_SPOUSE_STEP_X,
+          y,
+        });
+      });
+    };
+
+    if (visibleChildren.length === 0) {
+      const x = currentLeafX;
+      placeRowCards(x);
+      currentLeafX += occupiedWidth;
+      return x + coupleWidth / 2;
+    }
+
+    const subtreeStartX = currentLeafX;
+    const childCenters: number[] = [];
+    const childIds: string[] = [];
+    visibleChildren.forEach((child) => {
+      if (placed.has(child.id)) return;
+      childCenters.push(layoutPersonBlock(child));
+      childIds.push(child.id);
+    });
+    subtreePlacedIds.set(person.id, childIds);
+
+    if (childCenters.length === 0) {
+      const x = currentLeafX;
+      placeRowCards(x);
+      currentLeafX += occupiedWidth;
+      return x + coupleWidth / 2;
+    }
+
+    const minChildCenter = Math.min(...childCenters);
+    const maxChildCenter = Math.max(...childCenters);
+    const childrenMidCenter = (minChildCenter + maxChildCenter) / 2;
+
+    let personX = childrenMidCenter - coupleWidth / 2;
+    if (personX < subtreeStartX) {
+      const shift = subtreeStartX - personX;
+      childIds.forEach((cId) => shiftSubtree(cId, shift, new Set<string>()));
+      currentLeafX += shift;
+      personX = subtreeStartX;
+    }
+
+    placeRowCards(personX);
+    currentLeafX = Math.max(currentLeafX, personX + occupiedWidth);
+    return personX + coupleWidth / 2;
+  };
+
+  roots.forEach((root, idx) => {
+    if (idx > 0) currentLeafX += FS_BRANCH_GAP;
+    layoutPersonBlock(root);
+  });
+
+  // 兜底放置未连通的孤立可见节点
+  visiblePersons.forEach((person) => {
+    if (!positions.has(person.id)) {
+      const y = ((person.generation || 1) - 1) * FS_GEN_STEP_Y;
+      positions.set(person.id, { x: currentLeafX, y });
+      currentLeafX += FS_SIBLING_STEP_X;
+    }
+  });
+
+  const nodes: GenealogyFlowNode[] = [];
+  const edges: GenealogyFlowEdge[] = [];
+  const primaryRootId =
+    roots.find((r) => (r.generation || 1) === 1)?.id ?? roots[0]?.id ?? null;
+
+  visiblePersons.forEach((person) => {
+    const pos = positions.get(person.id) || { x: 0, y: 0 };
+    const allChildren = childrenByParent.get(person.id) ?? [];
+    const isCollapsed = collapsedNodeIds.has(person.id);
+    const descendantsCount = countDescendants(person.id);
+    const hasAnyParents = getParents(graphIndex, person.id).length > 0;
+    const anchor = resolveAttachedSpouseAnchorId(graphIndex, person.id);
+    const isAttachedSpouse = Boolean(anchor && allVisibleIds.has(anchor));
+    const isFirstAncestor =
+      person.id === primaryRootId &&
+      (person.generation || 1) === 1 &&
+      !hasAnyParents &&
+      !anchor;
+
+    const personNode: PersonFlowNode = {
+      id: person.id,
+      type: 'person',
+      initialWidth: FS_CARD_W,
+      initialHeight: FS_CARD_H,
+      position: pos,
+      zIndex: person.id === openMenuPersonId ? 1000 : undefined,
+      data: {
+        person,
+        generation: person.generation,
+        isAttachedSpouse,
+        clanSurname,
+        isSelected: person.id === selectedPersonId,
+        isFirstAncestor,
+        canAddParent: true,
+        isAddMenuOpen: person.id === openMenuPersonId,
+        hasChildren: allChildren.length > 0,
+        isCollapsed,
+        childrenCount: descendantsCount,
+        onSelect: actions.onSelectPerson,
+        onAddChild: actions.onAddChild,
+        onAddSibling: actions.onAddSibling,
+        onAddSpouse: actions.onAddSpouse,
+        onAddParent: actions.onAddParent,
+        onToggleAddMenu: actions.onToggleAddMenu,
+        onDelete: actions.onDeletePerson,
+        onToggleCollapse: actions.onToggleCollapse,
+      },
+    };
+    nodes.push(personNode);
+
+    if (isAttachedSpouse) return;
+
+    const attachedSpouses = visibleSpousesByPartner.get(person.id) ?? [];
+    const visibleChildren = getVisibleChildren(person);
+    const hasAnyChildren = allChildren.length > 0;
+    const coupleWidth = FS_CARD_W + attachedSpouses.length * FS_SPOUSE_STEP_X;
+    const coupleCenterX = pos.x + coupleWidth / 2;
+
+    if (hasAnyChildren) {
+      const unionId = `union-${person.id}`;
+      const fatherDisplayName = formatCanvasMemberName(person, false, clanSurname);
+      const spouseNames = attachedSpouses
+        .map((s) => formatCanvasMemberName(s, true, clanSurname))
+        .join('、');
+
+      const unionNode: UnionFlowNode = {
+        id: unionId,
+        type: 'union',
+        initialWidth: 32,
+        initialHeight: 32,
+        position: {
+          x: coupleCenterX - 16,
+          y: pos.y + FS_JUNCTION_OFFSET_Y - 16,
+        },
+        draggable: false,
+        selectable: false,
+        style: { pointerEvents: 'all' },
+        zIndex: 20,
+        data: {
+          unionId,
+          fatherId: person.id,
+          fatherName: fatherDisplayName,
+          spouseName: spouseNames || undefined,
+          generation: person.generation,
+          hasChildren: true,
+          isCollapsed,
+          childrenCount: descendantsCount,
+          onToggleCollapse: actions.onToggleCollapse,
+        },
+      };
+      nodes.push(unionNode);
+
+      if (attachedSpouses.length > 0) {
+        edges.push({
+          id: `e-marriage-union-${person.id}`,
+          source: person.id,
+          sourceHandle: 'child-out',
+          target: unionId,
+          targetHandle: 'union-top',
+          type: 'genealogy',
+          data: { relationship: 'marriage' },
+        });
+        attachedSpouses.forEach((spouse) => {
+          edges.push({
+            id: `e-marriage-union-${spouse.id}`,
+            source: spouse.id,
+            sourceHandle: 'child-out',
+            target: unionId,
+            targetHandle: 'union-top',
+            type: 'genealogy',
+            data: { relationship: 'marriage' },
+          });
+        });
+      } else {
+        edges.push({
+          id: `e-stem-${person.id}`,
+          source: person.id,
+          sourceHandle: 'child-out',
+          target: unionId,
+          targetHandle: 'union-top',
+          type: 'genealogy',
+          data: { relationship: 'bloodline_stem' },
+        });
+      }
+
+      visibleChildren.forEach((child) => {
+        edges.push({
+          id: `e-bloodline-${person.id}-${child.id}`,
+          source: unionId,
+          sourceHandle: 'union-children-out',
+          target: child.id,
+          targetHandle: 'parent-in',
+          type: 'genealogy',
+          data: { relationship: 'bloodline' },
+        });
+      });
+    } else if (attachedSpouses.length > 0) {
+      attachedSpouses.forEach((spouse, sIdx) => {
+        const prevNodeId = sIdx === 0 ? person.id : attachedSpouses[sIdx - 1].id;
+        edges.push({
+          id: `e-marriage-${prevNodeId}-${spouse.id}`,
+          source: prevNodeId,
+          sourceHandle: 'child-out',
+          target: spouse.id,
+          targetHandle: 'spouse-bottom-in',
+          type: 'genealogy',
+          data: { relationship: 'marriage' },
+        });
+      });
+    }
+  });
+
+  return { nodes, edges, maxGeneration: 1 };
+}
+
+function appendHorizontalActionNode(
+  nodes: GenealogyFlowNode[],
+  edges: GenealogyFlowEdge[],
+  params: {
+    id: string;
+    kind: HorizontalActionFlowNode['data']['actionKind'];
+    targetPersonId: string;
+    label: string;
+    x: number;
+    y: number;
+    onTrigger: (() => void) | undefined;
+    edgeSourceId: string;
+    edgeSourceHandle: string;
+  }
+): void {
+  nodes.push({
+    id: params.id,
+    type: 'horizontalAction',
+    position: { x: params.x, y: params.y },
+    draggable: false,
+    selectable: false,
+    // @xyflow/react 在 draggable=false && selectable=false 且无 onNodeClick 时会自动注入 pointerEvents: 'none'，
+    // 显式覆盖为 'all' 确保快捷操作按钮可点击
+    style: { pointerEvents: 'all' },
+    data: {
+      actionKind: params.kind,
+      targetPersonId: params.targetPersonId,
+      label: params.label,
+      onTrigger: params.onTrigger,
+    },
+  });
+  edges.push({
+    id: `e-act-${params.id}`,
+    source: params.edgeSourceId,
+    sourceHandle: params.edgeSourceHandle,
+    target: params.id,
+    targetHandle: 'left-in',
+    type: 'genealogy',
+    data: { relationship: 'horizontal_action' },
+  });
+}
+
+function buildHorizontalGraph(
+  persons: PersonRecord[],
+  topology: CanvasTreeTopology,
+  options: CanvasBuildOptions
+): CanvasGraphResult {
+  const {
+    collapsedNodeIds = new Set<string>(),
+    selectedPersonId = null,
+    clanSurname = '',
+    graphIndex,
+    actions = {},
+  } = options;
+
+  const { childrenByParent, spousesByPartner, roots, countDescendants } = topology;
+  const readModel = createLineageReadModel(persons, graphIndex, clanSurname);
+
+  const nodes: GenealogyFlowNode[] = [];
+  const edges: GenealogyFlowEdge[] = [];
+  const visited = new Set<string>();
+  let maxGeneration = 1;
+  let cursorY = H_ORIGIN_Y;
+
+  const selectedAttachedAnchorId = selectedPersonId
+    ? resolveAttachedSpouseAnchorId(graphIndex, selectedPersonId)
+    : null;
+
+  const traverse = (
+    person: PersonRecord,
+    depth: number,
+    parentId: string | null
+  ) => {
+    if (visited.has(person.id)) return;
+    visited.add(person.id);
+
+    const effectiveGen = Math.max(person.generation || depth, 1);
+    if (effectiveGen > maxGeneration) maxGeneration = effectiveGen;
+
+    const x = H_ORIGIN_X + (effectiveGen - 1) * H_GEN_STEP_X;
+    const y = cursorY;
+    cursorY += H_ROW_STEP_Y;
+
+    const children = childrenByParent.get(person.id) ?? [];
+    const hasChildren = children.length > 0;
+    const isCollapsed = hasChildren && collapsedNodeIds.has(person.id);
+    const descendantCount = hasChildren ? countDescendants(person.id) : 0;
+    const hasParents = getParents(graphIndex, person.id).length > 0;
+    const isFirstAncestor = effectiveGen === 1 && !hasParents;
+
+    const rankBadge = isFirstAncestor
+      ? person.relationTitle?.trim() || '始祖'
+      : readModel.getRankLabel(person.id) || undefined;
+
+    const personNode: HorizontalPersonFlowNode = {
+      id: person.id,
+      type: 'horizontalPerson',
+      position: { x, y },
+      draggable: false,
+      data: {
+        person,
+        generation: effectiveGen,
+        isAttachedSpouse: false,
+        clanSurname,
+        isSelected: selectedPersonId === person.id,
+        isFirstAncestor,
+        rankBadge,
+        hasChildren,
+        isCollapsed,
+        childrenCount: children.length,
+        descendantCount,
+        onSelect: actions.onSelectPerson,
+        onToggleCollapse: actions.onToggleCollapse,
+      },
+    };
+    nodes.push(personNode);
+
+    if (parentId) {
+      edges.push({
+        id: `e-htree-${parentId}-${person.id}`,
+        source: parentId,
+        sourceHandle: 'children-out',
+        target: person.id,
+        targetHandle: 'parent-in',
+        type: 'genealogy',
+        data: { relationship: 'horizontal_tree' },
+      });
+    }
+
+    // 同行右侧顺排依附配偶
+    let lastRowNodeId = person.id;
+    let lastRowX = x;
+    (spousesByPartner.get(person.id) ?? []).forEach((sp, spIdx) => {
+      if (visited.has(sp.id)) return;
+      visited.add(sp.id);
+      const spX = x + (spIdx + 1) * (H_CARD_W + H_SPOUSE_GAP_X);
+      const spNode: HorizontalPersonFlowNode = {
+        id: sp.id,
+        type: 'horizontalPerson',
+        position: { x: spX, y },
+        draggable: false,
+        data: {
+          person: sp,
+          generation: effectiveGen,
+          isAttachedSpouse: true,
+          clanSurname,
+          isSelected: selectedPersonId === sp.id,
+          isFirstAncestor: false,
+          onSelect: actions.onSelectPerson,
+        },
+      };
+      nodes.push(spNode);
+      edges.push({
+        id: `e-hspouse-${lastRowNodeId}-${sp.id}`,
+        source: lastRowNodeId,
+        sourceHandle: 'spouse-out',
+        target: sp.id,
+        targetHandle: 'spouse-in',
+        type: 'genealogy',
+        data: { relationship: 'horizontal_spouse' },
+      });
+      lastRowNodeId = sp.id;
+      lastRowX = spX;
+    });
+
+    const isSelfSelected = selectedPersonId === person.id;
+    const isPartnerOfSelectedSpouse = selectedAttachedAnchorId === person.id;
+
+    // 激活态快捷操作 1：同行右侧「+ 添加配偶」（仅选中主脉本人时）
+    if (isSelfSelected) {
+      appendHorizontalActionNode(nodes, edges, {
+        id: `action-spouse-${person.id}`,
+        kind: 'spouse',
+        targetPersonId: person.id,
+        label: '添加配偶',
+        x: lastRowX + H_CARD_W + H_SPOUSE_GAP_X,
+        y: y + Math.round((H_CARD_H - H_ACTION_H) / 2),
+        onTrigger: actions.onAddSpouse
+          ? () => actions.onAddSpouse?.(person.id)
+          : undefined,
+        edgeSourceId: lastRowNodeId,
+        edgeSourceHandle: 'spouse-out',
+      });
+    }
+
+    if (hasChildren && !isCollapsed) {
+      for (const child of children) {
+        traverse(child, effectiveGen + 1, person.id);
+      }
+    }
+
+    // 激活态快捷操作 2：右缩进一世「+ 添加儿女」（折叠态暂不渲染，避免挂出孤立子操作行）
+    if ((isSelfSelected || isPartnerOfSelectedSpouse) && !isCollapsed) {
+      const childGen = effectiveGen + 1;
+      if (childGen > maxGeneration) maxGeneration = childGen;
+      const childActionX = H_ORIGIN_X + (childGen - 1) * H_GEN_STEP_X;
+      const childActionY = cursorY;
+      cursorY += H_ACTION_ROW_STEP_Y;
+      const childTriggerTargetId =
+        isPartnerOfSelectedSpouse && selectedPersonId
+          ? selectedPersonId
+          : person.id;
+      appendHorizontalActionNode(nodes, edges, {
+        id: `action-child-${person.id}`,
+        kind: 'child',
+        targetPersonId: person.id,
+        label: '添加儿女',
+        x: childActionX,
+        y: childActionY,
+        onTrigger: actions.onAddChild
+          ? () => actions.onAddChild?.(childTriggerTargetId)
+          : undefined,
+        edgeSourceId: person.id,
+        edgeSourceHandle: 'children-out',
+      });
+    }
+
+    // 激活态快捷操作 3：同世下方「+ 添加兄妹」（仅选中本人且存在父母时）
+    if (isSelfSelected && hasParents && parentId) {
+      const siblingActionY = cursorY;
+      cursorY += H_ACTION_ROW_STEP_Y;
+      appendHorizontalActionNode(nodes, edges, {
+        id: `action-sibling-${person.id}`,
+        kind: 'sibling',
+        targetPersonId: person.id,
+        label: '添加兄妹',
+        x,
+        y: siblingActionY,
+        onTrigger: actions.onAddSibling
+          ? () => actions.onAddSibling?.(person.id)
+          : undefined,
+        edgeSourceId: parentId,
+        edgeSourceHandle: 'children-out',
+      });
+    }
+  };
+
+  for (const root of roots) {
+    traverse(root, root.generation || 1, null);
+  }
+
+  return { nodes, edges, maxGeneration };
+}
+
+/**
+ * 构建谱系画布图（统一竖向与横向双视图入口）。
+ */
+export function buildCanvasGraph(
+  persons: PersonRecord[],
+  options: CanvasBuildOptions
+): CanvasGraphResult {
+  if (!persons || persons.length === 0) {
+    return { nodes: [], edges: [], maxGeneration: 1 };
+  }
+  const topology = buildCanvasTreeTopology(persons, options.graphIndex);
+  return options.viewDirection === 'horizontal'
+    ? buildHorizontalGraph(persons, topology, options)
+    : buildVerticalGraph(persons, topology, options);
+}
+
+/**
+ * 原地更新画布节点的展示属性、选中状态与菜单层级，
+ * 保留现有节点坐标（含用户拖拽位置），竖向与横向节点共享统一派生逻辑。
+ */
+export function patchCanvasNodes(
+  prevNodes: GenealogyFlowNode[],
+  options: CanvasPatchOptions
+): GenealogyFlowNode[] {
+  const {
+    persons,
+    graphIndex,
+    selectedPersonId = null,
+    openMenuPersonId = null,
+    clanSurname = '',
+  } = options;
+  const personById = new Map(persons.map((p) => [p.id, p]));
+  let readModel: ReturnType<typeof createLineageReadModel> | null = null;
+  const getRankBadge = (person: PersonRecord, isFirstAncestor: boolean) => {
+    if (isFirstAncestor) return person.relationTitle?.trim() || '始祖';
+    if (!readModel) {
+      readModel = createLineageReadModel(persons, graphIndex, clanSurname);
+    }
+    return readModel.getRankLabel(person.id) || undefined;
+  };
+
+  let mutated = false;
+
+  const nextNodes = prevNodes.map((node): GenealogyFlowNode => {
+    if (node.type === 'person') {
+      const nextPerson = personById.get(node.id);
+      if (!nextPerson) return node;
+
+      const nextSelected = node.id === selectedPersonId;
+      const nextMenuOpen = node.id === openMenuPersonId;
+      const nextZIndex = nextMenuOpen ? 1000 : undefined;
+      const anchorId = resolveAttachedSpouseAnchorId(graphIndex, nextPerson.id);
+      const nextIsAttachedSpouse = Boolean(anchorId && personById.has(anchorId));
+
+      if (
+        node.data.person === nextPerson &&
+        node.data.clanSurname === clanSurname &&
+        node.data.isSelected === nextSelected &&
+        node.data.isAddMenuOpen === nextMenuOpen &&
+        node.data.isAttachedSpouse === nextIsAttachedSpouse &&
+        node.zIndex === nextZIndex
+      ) {
+        return node;
+      }
+
+      mutated = true;
+      return {
+        ...node,
+        zIndex: nextZIndex,
+        data: {
+          ...node.data,
+          person: nextPerson,
+          generation: nextPerson.generation,
+          isAttachedSpouse: nextIsAttachedSpouse,
+          clanSurname,
+          isSelected: nextSelected,
+          isAddMenuOpen: nextMenuOpen,
+        },
+      };
+    }
+
+    if (node.type === 'horizontalPerson') {
+      const nextPerson = personById.get(node.id);
+      if (!nextPerson) return node;
+
+      const nextSelected = node.id === selectedPersonId;
+      const anchorId = resolveAttachedSpouseAnchorId(graphIndex, nextPerson.id);
+      const nextIsAttachedSpouse = Boolean(anchorId && personById.has(anchorId));
+      const nextRankBadge = nextIsAttachedSpouse
+        ? undefined
+        : getRankBadge(nextPerson, Boolean(node.data.isFirstAncestor));
+
+      if (
+        node.data.person === nextPerson &&
+        node.data.clanSurname === clanSurname &&
+        node.data.isSelected === nextSelected &&
+        node.data.isAttachedSpouse === nextIsAttachedSpouse &&
+        node.data.rankBadge === nextRankBadge
+      ) {
+        return node;
+      }
+
+      mutated = true;
+      return {
+        ...node,
+        data: {
+          ...node.data,
+          person: nextPerson,
+          isAttachedSpouse: nextIsAttachedSpouse,
+          clanSurname,
+          isSelected: nextSelected,
+          rankBadge: nextRankBadge,
+        },
+      };
+    }
+
+    if (node.type === 'union') {
+      const father = personById.get(node.data.fatherId);
+      if (!father) return node;
+      const spouses = getSpouses(graphIndex, father.id)
+        .filter(
+          (sp) =>
+            resolveAttachedSpouseAnchorId(graphIndex, sp.spouseId) === father.id
+        )
+        .map((sp) => personById.get(sp.spouseId))
+        .filter((s): s is PersonRecord => Boolean(s));
+      const nextFatherName = formatCanvasMemberName(father, false, clanSurname);
+      const nextSpouseName =
+        spouses
+          .map((s) => formatCanvasMemberName(s, true, clanSurname))
+          .join('、') || undefined;
+
+      if (
+        node.data.fatherName === nextFatherName &&
+        node.data.spouseName === nextSpouseName
+      ) {
+        return node;
+      }
+
+      mutated = true;
+      return {
+        ...node,
+        data: {
+          ...node.data,
+          fatherName: nextFatherName,
+          spouseName: nextSpouseName,
+        },
+      };
+    }
+
+    return node;
+  });
+
+  return mutated ? nextNodes : prevNodes;
+}

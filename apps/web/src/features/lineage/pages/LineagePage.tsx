@@ -42,8 +42,7 @@ import {
   MAX_SUBGRAPH_UP_DEPTH,
 } from '../domain/lineageSession';
 import { useLineageSession } from '../hooks/useLineageSession';
-import type { PersonRecord } from '../types';
-import { LineageTreeView } from '../components/LineageTreeView';
+import { GenealogyCanvas } from '../canvas/GenealogyCanvas';
 import { PersonDetailPanel } from '../components/PersonDetailPanel';
 import { AddRelativeModal } from '../components/AddRelativeModal';
 import type {
@@ -120,7 +119,6 @@ const LineagePage: React.FC = () => {
     selectedLineageNode && !isFolderSelected
       ? String(selectedLineageNode.id)
       : '';
-  const chartName = selectedLineageNode?.data?.name || '谱系图谱';
   const chartStorageKey = makeChartStorageKey(activeProjectId, chartId);
 
   const activeLineage = useMemo(
@@ -293,13 +291,6 @@ const LineagePage: React.FC = () => {
     setAddRelativeContext(null);
   };
 
-  const handleAddPersonDirectly = async (initialData: Partial<PersonRecord>) => {
-    if (!chartId) return;
-    const created = await session.addPersonDirectly(initialData);
-    if (created) {
-      selectPersonStore(activeProjectId, chartId, created.id);
-    }
-  };
 
   const handleCreateLineageSubmit = async (
     values: LineageChartMeta,
@@ -471,23 +462,23 @@ const LineagePage: React.FC = () => {
                 正在加载谱系图谱数据...
               </div>
             ) : (
-              <LineageTreeView
-                persons={chartPersons}
-                graphIndex={session.graphIndex}
-                selectedPersonId={selectedPerson?.id ?? null}
-                branchTitle={chartName}
-                clanSurname={effectiveSurname}
-                onSelectPerson={handleSelectPerson}
-                onAddChild={handleOpenAddChild}
-                onAddSibling={handleOpenAddSibling}
-                onAddSpouse={handleOpenAddSpouse}
-                onAddParent={handleOpenAddParent}
-                onDeletePerson={(pid) => void handleDeletePerson(pid)}
-                onAddPersonDirectly={(data) => void handleAddPersonDirectly(data)}
-                onUpdatePersonFather={(childId, fatherId) =>
-                  void session.reparentPerson(childId, fatherId)
-                }
-              />
+              <div className="flex-1 min-h-0 w-full h-full relative overflow-hidden bg-background">
+                <GenealogyCanvas
+                  persons={chartPersons}
+                  graphIndex={session.graphIndex}
+                  selectedPersonId={selectedPerson?.id ?? null}
+                  clanSurname={effectiveSurname}
+                  onSelectPerson={handleSelectPerson}
+                  onAddChild={handleOpenAddChild}
+                  onAddSibling={handleOpenAddSibling}
+                  onAddSpouse={handleOpenAddSpouse}
+                  onAddParent={handleOpenAddParent}
+                  onDeletePerson={(pid) => void handleDeletePerson(pid)}
+                  onUpdatePersonFather={(childId, fatherId) =>
+                    void session.reparentPerson(childId, fatherId)
+                  }
+                />
+              </div>
             )}
           </div>
 

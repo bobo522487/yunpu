@@ -415,6 +415,126 @@ describe('LineageSession — hydration, updates & conflict recovery', () => {
     });
   });
 
+
+  test('选中人物新增或删除个人事件后重新加载画布，仍立即保留并刷新最新个人事件列表', async () => {
+    const graph = makeRichGraph();
+    // 模拟真实后端 /graph 接口：列表 DTO 不包含 events/names，仅 /persons/:id 返回完整详情
+    const makeEventDto = (
+      id: string,
+      type: NonNullable<PersonDto['events']>[number]['type'],
+      description: string | null,
+      sortOrder: number,
+    ): NonNullable<PersonDto['events']>[number] => ({
+      id,
+      projectId: UUID_PROJECT,
+      personId: UUID_CHILD,
+      relationId: null,
+      type,
+      structuredDate: null,
+      structuredPlace: null,
+      description,
+      metadata: null,
+      sortOrder,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+    let serverEvents: NonNullable<PersonDto['events']> = [
+      makeEventDto(UUID_EVENT_1, 'education', '初学', 0),
+    ];
+    let serverVersion = 3;
+
+    const { transport } = createInMemoryTransport({
+      graph,
+      personDetails: new Proxy(
+        {} as Record<string, PersonDto>,
+        {
+          get(_target, prop) {
+            if (prop !== UUID_CHILD) return undefined;
+            return makePerson(UUID_CHILD, '陈子', {
+              version: serverVersion,
+              names: [],
+              events: [...serverEvents],
+            });
+          },
+        },
+      ),
+      onUpdateAggregate: async (_projectId, personId, payload) => {
+        serverVersion += 1;
+        if (payload.events?.deleteIds?.length) {
+          const del = new Set(payload.events.deleteIds);
+          serverEvents = serverEvents.filter((e) => !del.has(e.id));
+        }
+        if (payload.events?.create?.length) {
+          payload.events.create.forEach((ev, idx) => {
+            serverEvents.push(
+              makeEventDto(
+                `server-ev-${serverVersion}-${idx}`,
+                ev.type,
+                ev.description ?? null,
+                ev.sortOrder ?? serverEvents.length,
+              ),
+            );
+          });
+        }
+        return {
+          person: makePerson(personId, '陈子', {
+            version: serverVersion,
+            names: [],
+            events: [...serverEvents],
+          }),
+          relations: [],
+          projection: null,
+        };
+      },
+    });
+
+    const session = createLineageSession({
+      projectId: UUID_PROJECT,
+      lineage: LINEAGE,
+      clanSurname: '陈',
+      selectedPersonId: UUID_CHILD,
+      transport,
+    });
+
+    await session.loadCanvas();
+    await session.hydrateSelectedPerson(UUID_CHILD);
+    assert.equal(
+      session.getSnapshot().persons.find((p) => p.id === UUID_CHILD)?.events?.length,
+      1,
+    );
+
+    // 1. 新增个人事件后调用 loadCanvas（与 useLineageSession 一致）
+    const createdOk = await session.updatePerson(UUID_CHILD, {
+      events: [
+        ...(session.getSnapshot().persons.find((p) => p.id === UUID_CHILD)?.events ?? []),
+        { id: 'temp-new-ev', type: 'career', description: '入职研究院' },
+      ],
+    });
+    assert.equal(createdOk, true);
+    await session.loadCanvas();
+
+    const afterAddEvents =
+      session.getSnapshot().persons.find((p) => p.id === UUID_CHILD)?.events ?? [];
+    assert.deepEqual(
+      afterAddEvents.map((e) => e.description),
+      ['初学', '入职研究院'],
+    );
+
+    // 2. 删除个人事件后调用 loadCanvas
+    const deleteOk = await session.updatePerson(UUID_CHILD, {
+      events: afterAddEvents.filter((e) => e.description !== '入职研究院'),
+    });
+    assert.equal(deleteOk, true);
+    await session.loadCanvas();
+
+    const afterDeleteEvents =
+      session.getSnapshot().persons.find((p) => p.id === UUID_CHILD)?.events ?? [];
+    assert.deepEqual(
+      afterDeleteEvents.map((e) => e.description),
+      ['初学'],
+    );
+  });
+
   test('captures VERSION_CONFLICT error state and recovers on refresh', async () => {
     const graph = makeRichGraph();
     const { transport, calls } = createInMemoryTransport({

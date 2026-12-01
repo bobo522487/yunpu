@@ -22,7 +22,7 @@
    - 在 `apps/web/src/styles/theme.css` 的 4 套预设（Default 亮/暗、Solar Dusk 亮/暗）中新增：
      - `--shadow-field-focus`: `0 0 0 2px` 低透明主色柔晕（浅色 `0.12`，暗色 `0.16`）。
      - `--shadow-field-focus-error`: `0 0 0 2px` 低透明错误色柔晕（浅色 `0.14`，暗色 `0.18`）。
-   - 保留 `--shadow-focus-halo` 原值，专供画布卡片选中态等高视觉权重交互使用。
+   - 修订（2026-12-01）：同步将 `--shadow-focus-halo` 4 套预设收敛为 2px 克制柔晕，并将谱系画布人物卡片（`PersonNode`、`HorizontalPersonNode`）选中/聚焦态收口为 `ring-[1.5px] ring-primary` + `--shadow-field-focus`，画布内 `+` 按钮与 `CollapseToggleButton` 同步对齐 `--shadow-field-focus`，保持全站激活态语言完全一致。
 2. **建立表单控件样式单一事实源（`components/ui/field-styles.ts`）**：
    - 所有文本/选择类输入控件（`Input`、`Textarea`、`NativeSelect`、`SelectTrigger`、`DateInput`、`PlaceInput`、`PasswordInput`）统一使用：
      - 底座：`rounded-md border border-input bg-card text-foreground shadow-[var(--shadow-control)] placeholder:text-placeholder hover:border-[var(--border-strong)] transition-[color,border-color,box-shadow] duration-150 outline-none`

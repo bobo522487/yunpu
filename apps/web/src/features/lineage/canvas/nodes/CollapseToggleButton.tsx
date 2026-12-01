@@ -41,7 +41,7 @@ export const CollapseToggleButton: React.FC<CollapseToggleButtonProps> = ({
       aria-label={actionLabel}
       title={titleText}
       className={cn(
-        'nodrag nopan nowheel pointer-events-auto relative z-10 w-8 h-8 rounded-full bg-card hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] active:scale-95 text-primary border border-[var(--border-strong)] shadow-[var(--shadow-card)] flex items-center justify-center transition-all duration-150 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:shadow-[var(--shadow-focus-halo)]',
+        'nodrag nopan nowheel pointer-events-auto relative z-10 w-8 h-8 rounded-full bg-card hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] active:scale-95 text-primary border border-[var(--border-strong)] shadow-[var(--shadow-card)] flex items-center justify-center transition-all duration-150 cursor-pointer outline-none focus-visible:border-primary focus-visible:shadow-[var(--shadow-field-focus)]',
         className
       )}
     >

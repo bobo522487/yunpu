@@ -71,9 +71,9 @@ export const HorizontalPersonNode: React.FC<
         }
       }}
       className={cn(
-        'group relative w-[216px] h-[64px] rounded-[var(--radius-md)] bg-card text-card-foreground flex items-stretch select-none outline-none cursor-pointer transition-shadow duration-[var(--motion-fast)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:shadow-[var(--shadow-focus-halo),var(--shadow-card-hover)]',
+        'group relative w-[216px] h-[64px] rounded-[var(--radius-md)] bg-card text-card-foreground flex items-stretch select-none outline-none cursor-pointer transition-shadow duration-[var(--motion-fast)] focus-visible:ring-[1.5px] focus-visible:ring-primary focus-visible:shadow-[var(--shadow-field-focus),var(--shadow-card-hover)]',
         isActive
-          ? 'ring-2 ring-ring shadow-[var(--shadow-focus-halo),var(--shadow-card-hover)]'
+          ? 'ring-[1.5px] ring-primary shadow-[var(--shadow-field-focus),var(--shadow-card-hover)]'
           : 'ring-1 ring-border/75 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
       )}
     >

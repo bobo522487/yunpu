@@ -1,4 +1,5 @@
 import React from 'react';
+import { Minus, Plus } from 'lucide-react';
 import { cn } from '../../../../lib/utils';
 
 export interface CollapseToggleButtonProps {
@@ -12,8 +13,8 @@ export interface CollapseToggleButtonProps {
 }
 
 /**
- * 竖向（UnionNode）与横向（HorizontalCollapseNode）谱系图共用的圆形折叠/展开箭头按钮。
- * 保持圆形形态、主题令牌与旋转箭头方向完全一致（展开朝上、折叠朝下）。
+ * 竖向（UnionNode）与横向（HorizontalCollapseNode）谱系图共用的圆形折叠/展开按钮。
+ * 统一采用方向无关的减号（展开态）/ 加号（折叠态）语义，折叠态叠加主色轻底高亮。
  */
 export const CollapseToggleButton: React.FC<CollapseToggleButtonProps> = ({
   isCollapsed,
@@ -29,6 +30,7 @@ export const CollapseToggleButton: React.FC<CollapseToggleButtonProps> = ({
       ? `${actionLabel} (${count}人)`
       : actionLabel;
   const isSm = size === 'sm';
+  const iconSize = isSm ? 13 : 16;
 
   return (
     <button
@@ -44,25 +46,19 @@ export const CollapseToggleButton: React.FC<CollapseToggleButtonProps> = ({
       aria-label={actionLabel}
       title={titleText}
       className={cn(
-        'nodrag nopan nowheel pointer-events-auto relative z-10 rounded-full bg-card hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] active:scale-95 text-primary border border-[var(--border-strong)] shadow-[var(--shadow-card)] flex items-center justify-center transition-all duration-150 cursor-pointer outline-none focus-visible:border-primary focus-visible:shadow-[var(--shadow-field-focus)]',
+        'nodrag nopan nowheel pointer-events-auto relative z-10 rounded-full border shadow-[var(--shadow-card)] flex items-center justify-center transition-all duration-150 cursor-pointer outline-none active:scale-95 focus-visible:border-primary focus-visible:shadow-[var(--shadow-field-focus)]',
+        isCollapsed
+          ? 'bg-[var(--surface-active)] border-primary/50 text-primary hover:bg-[var(--surface-active)] hover:border-primary'
+          : 'bg-card border-[var(--border-strong)] text-muted-foreground hover:text-primary hover:border-primary/60 hover:bg-[var(--surface-hover)]',
         isSm ? 'w-6 h-6' : 'w-8 h-8',
         className
       )}
     >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        width={isSm ? 16 : 20}
-        height={isSm ? 16 : 20}
-        fill="currentColor"
-        role="presentation"
-        className={cn(
-          'transition-transform duration-150',
-          isCollapsed ? 'rotate-90' : '-rotate-90'
-        )}
-      >
-        <path d="M9.4 17.17 14.68 12 9.4 6.83l1.4-1.43 6.73 6.6-6.73 6.6zM6.47 12" />
-      </svg>
+      {isCollapsed ? (
+        <Plus size={iconSize} strokeWidth={2.25} aria-hidden="true" />
+      ) : (
+        <Minus size={iconSize} strokeWidth={2.25} aria-hidden="true" />
+      )}
     </button>
   );
 };

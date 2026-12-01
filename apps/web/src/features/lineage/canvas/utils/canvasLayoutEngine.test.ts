@@ -9,8 +9,8 @@ import {
   computeCanvasSignature,
   H_CARD_H,
   H_CARD_W,
-  H_COLLAPSE_OFFSET_X,
   H_COLLAPSE_SIZE,
+  H_TRUNK_OFFSET_X,
   H_GEN_STEP_X,
   H_ORIGIN_X,
   H_ROW_STEP_Y,
@@ -279,18 +279,19 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
       ],
     });
 
-    // 展开态：长子的折叠按钮落在长子自己这一行的左侧入线上（elder.x - 24, elder.y + 32）
+    // 展开态：长子的折叠按钮精确落在始祖干线（root.x + 24）与长子水平入线（elder.y + 32）交叉点
     const expanded = buildCanvasGraph(persons, {
       viewDirection: 'horizontal',
       graphIndex,
     });
     const expById = new Map(expanded.nodes.map((n) => [n.id, n]));
+    const rootNode = expById.get('p-root')!;
     const elderNode = expById.get('p-elder')!;
     const elderCollapse = expById.get('hcollapse-p-elder')!;
     expect(elderCollapse.type).toBe('horizontalCollapse');
     expect(elderCollapse.style?.pointerEvents).toBe('all');
     expect(elderCollapse.position.x + H_COLLAPSE_SIZE / 2).toBe(
-      elderNode.position.x + H_COLLAPSE_OFFSET_X
+      rootNode.position.x + H_TRUNK_OFFSET_X
     );
     expect(elderCollapse.position.y + H_COLLAPSE_SIZE / 2).toBe(
       elderNode.position.y + H_CARD_H / 2

@@ -14,7 +14,7 @@ export interface CollapseToggleButtonProps {
 
 /**
  * 竖向（UnionNode）与横向（HorizontalCollapseNode）谱系图共用的圆形折叠/展开按钮。
- * 统一采用方向无关的减号（展开态）/ 加号（折叠态）语义，折叠态叠加主色轻底高亮。
+ * 展开态与折叠态保持完全一致的中性外观（无彩色填充背景），仅通过减号/加号区分状态。
  */
 export const CollapseToggleButton: React.FC<CollapseToggleButtonProps> = ({
   isCollapsed,
@@ -46,10 +46,7 @@ export const CollapseToggleButton: React.FC<CollapseToggleButtonProps> = ({
       aria-label={actionLabel}
       title={titleText}
       className={cn(
-        'nodrag nopan nowheel pointer-events-auto relative z-10 rounded-full border shadow-[var(--shadow-card)] flex items-center justify-center transition-all duration-150 cursor-pointer outline-none active:scale-95 focus-visible:border-primary focus-visible:shadow-[var(--shadow-field-focus)]',
-        isCollapsed
-          ? 'bg-[var(--surface-active)] border-primary/50 text-primary hover:bg-[var(--surface-active)] hover:border-primary'
-          : 'bg-card border-[var(--border-strong)] text-muted-foreground hover:text-primary hover:border-primary/60 hover:bg-[var(--surface-hover)]',
+        'nodrag nopan nowheel pointer-events-auto relative z-10 rounded-full border border-[var(--border-strong)] bg-[var(--lineage-canvas-bg)] text-muted-foreground hover:text-primary hover:border-primary/60 flex items-center justify-center transition-colors duration-150 cursor-pointer outline-none active:scale-95 focus-visible:border-primary focus-visible:shadow-[var(--shadow-field-focus)]',
         isSm ? 'w-6 h-6' : 'w-8 h-8',
         className
       )}

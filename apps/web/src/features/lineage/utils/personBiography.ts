@@ -19,8 +19,8 @@ import {
 
 const EVENT_TYPE_TEXT_MAP: Record<PersonEventType, string> = {
   birth: '出生',
-  education: '求学',
-  career: '任职',
+  education: '教育',
+  career: '职业',
   marriage: '婚姻',
   divorce: '离婚',
   residence: '迁居',

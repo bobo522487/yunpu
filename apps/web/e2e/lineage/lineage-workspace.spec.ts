@@ -129,8 +129,8 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
 
     // Add life event to 陈旺
     await drawer
-      .locator('section', { hasText: '时间线' })
-      .getByRole('button', { name: '新增' })
+      .getByTestId('section-card-personal-events')
+      .getByRole('button', { name: '新增个人事件' })
       .click();
     await page
       .getByPlaceholder('填写该事件的经过、学校/单位/职衔、功名或谱牒记述...')
@@ -140,7 +140,7 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
         res.request().method() === 'POST' &&
         /\/api\/v1\/projects\/[^/]+\/persons\/[^/]+\/events$/.test(res.url()),
     );
-    await page.getByRole('button', { name: '保存事件' }).click();
+    await page.getByRole('button', { name: '保存', exact: true }).click();
     expect((await createEventRes).status()).toBe(201);
     await expect(drawer.getByText('立义门家法三十三条')).toBeVisible();
 

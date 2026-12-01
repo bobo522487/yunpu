@@ -4,10 +4,11 @@ import type { GenealogyDate } from '../../date-input/date.types.ts';
 import { buildLineageGraphIndex } from '../domain/lineageGraphIndex.ts';
 import type { PersonRecord } from '../types.ts';
 import {
+  buildPersonalEvents,
   buildPersonTimelineEvents,
   COUPLE_EVENT_TYPE_OPTIONS,
   EVENT_TYPE_LABELS,
-  TIMELINE_CREATE_EVENT_TYPE_OPTIONS,
+  PERSONAL_EVENT_TYPE_OPTIONS,
 } from './personTimeline.ts';
 
 function gregorianYear(year: number): GenealogyDate {
@@ -54,8 +55,12 @@ describe('personTimeline (ADR-0035)', () => {
     assert.equal(EVENT_TYPE_LABELS.divorce, '离婚');
 
     assert.deepEqual(
-      TIMELINE_CREATE_EVENT_TYPE_OPTIONS.map((o) => o.value),
+      PERSONAL_EVENT_TYPE_OPTIONS.map((o) => o.value),
       ['education', 'career', 'residence', 'other'],
+    );
+    assert.deepEqual(
+      PERSONAL_EVENT_TYPE_OPTIONS.map((o) => o.label),
+      ['教育', '职业', '迁居', '其他'],
     );
     assert.deepEqual(
       COUPLE_EVENT_TYPE_OPTIONS.map((o) => o.value),
@@ -254,12 +259,84 @@ describe('personTimeline (ADR-0035)', () => {
       })),
       [
         { sourceKind: 'birth', type: 'birth', title: '出生', desc: null },
-        { sourceKind: 'custom_event', type: 'education', title: '求学', desc: '入县学' },
-        { sourceKind: 'custom_event', type: 'career', title: '任职', desc: '任县丞' },
+        { sourceKind: 'custom_event', type: 'education', title: '教育', desc: '入县学' },
+        { sourceKind: 'custom_event', type: 'career', title: '职业', desc: '任县丞' },
         { sourceKind: 'custom_event', type: 'residence', title: '迁居', desc: '迁居绍兴' },
         { sourceKind: 'custom_event', type: 'other', title: '其他', desc: '修祠堂' },
         { sourceKind: 'death', type: 'death', title: '去世', desc: null },
         { sourceKind: 'burial', type: 'burial', title: '葬事', desc: null },
+      ],
+    );
+  });
+
+});
+
+describe('buildPersonalEvents (ADR-0038)', () => {
+  test('无事件时返回空数组', () => {
+    const emptyPerson = makePerson('p-empty', '无事');
+    assert.deepEqual(buildPersonalEvents(emptyPerson), []);
+    assert.deepEqual(buildPersonalEvents({ ...emptyPerson, events: [] }), []);
+  });
+
+  test('仅保留个人可重复事件（过滤生卒葬与婚离）并按有年升序、缺年置后排序', () => {
+    const person = makePerson('p-pe', '文昭', {
+      status: 'deceased',
+      birth: { structuredDate: gregorianYear(1950) },
+      death: { structuredDate: gregorianYear(2020) },
+      events: [
+        { id: 'e-couple-m', type: 'marriage', relationId: 'rel-1', structuredDate: gregorianYear(1975), description: '结婚' },
+        { id: 'e-couple-d', type: 'divorce', relationId: 'rel-1', structuredDate: gregorianYear(1985), description: '离婚' },
+        { id: 'e-birth', type: 'birth', structuredDate: gregorianYear(1950), description: '出生' },
+        { id: 'e-death', type: 'death', structuredDate: gregorianYear(2020), description: '去世' },
+        { id: 'e-burial', type: 'burial', structuredDate: gregorianYear(2020), description: '安葬' },
+        { id: 'e-undated-2', type: 'other', description: '修谱记', sortOrder: 5 },
+        { id: 'e-undated-1', type: 'residence', structuredDate: phraseDate('中年'), description: '迁居贵阳', sortOrder: 2 },
+        { id: 'e-career', type: 'career', structuredDate: gregorianYear(1978), description: '任工程师', sortOrder: 1 },
+        { id: 'e-edu', type: 'education', structuredDate: gregorianYear(1968), description: '毕业于贵州大学', sortOrder: 0 },
+      ],
+    });
+
+    const list = buildPersonalEvents(person);
+    assert.deepEqual(
+      list.map((e) => ({
+        id: e.sourceId,
+        type: e.eventType,
+        title: e.title,
+        ageLabel: e.ageLabel ?? null,
+        desc: e.detailText ?? null,
+      })),
+      [
+        { id: 'e-edu', type: 'education', title: '教育', ageLabel: '年龄 18', desc: '毕业于贵州大学' },
+        { id: 'e-career', type: 'career', title: '职业', ageLabel: '年龄 28', desc: '任工程师' },
+        { id: 'e-undated-1', type: 'residence', title: '迁居', ageLabel: null, desc: '迁居贵阳' },
+        { id: 'e-undated-2', type: 'other', title: '其他', ageLabel: null, desc: '修谱记' },
+      ],
+    );
+  });
+
+  test('同年事件按类型序（教育→职业→迁居→其他）与 sortOrder 排序，越界年龄不展示', () => {
+    const person = makePerson('p-same-year', '子明', {
+      birth: { structuredDate: gregorianYear(1980) },
+      events: [
+        { id: 'e-other', type: 'other', structuredDate: gregorianYear(2005), description: '其他记事' },
+        { id: 'e-res', type: 'residence', structuredDate: gregorianYear(2005), description: '迁居' },
+        { id: 'e-career', type: 'career', structuredDate: gregorianYear(2005), description: '入职' },
+        { id: 'e-edu', type: 'education', structuredDate: gregorianYear(2005), description: '毕业' },
+        { id: 'e-before-birth', type: 'other', structuredDate: gregorianYear(1970), description: '早于出生年' },
+        { id: 'e-over-130', type: 'other', structuredDate: gregorianYear(2120), description: '超过130岁' },
+      ],
+    });
+
+    const list = buildPersonalEvents(person);
+    assert.deepEqual(
+      list.map((e) => ({ id: e.sourceId, ageLabel: e.ageLabel ?? null })),
+      [
+        { id: 'e-before-birth', ageLabel: null },
+        { id: 'e-edu', ageLabel: '年龄 25' },
+        { id: 'e-career', ageLabel: '年龄 25' },
+        { id: 'e-res', ageLabel: '年龄 25' },
+        { id: 'e-other', ageLabel: '年龄 25' },
+        { id: 'e-over-130', ageLabel: null },
       ],
     );
   });

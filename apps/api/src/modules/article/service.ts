@@ -7,7 +7,10 @@ import type {
   UpdateArticleInput,
 } from "@yunpu/shared";
 import { requireProjectMember } from "../../access";
-import { withTenantTransaction } from "../../db/with-tenant-transaction";
+import {
+  type TxDatabase,
+  withTenantTransaction,
+} from "../../db/with-tenant-transaction";
 import { AppError, notFound } from "../../lib/errors";
 import {
   type FolderRecord,
@@ -103,6 +106,18 @@ export async function getArticleForProject(
     if (!found) throw notFound();
     return found;
   });
+}
+
+/** Caller-owned tx: insert an Article and sync its AST person/lineage refs. */
+export async function createArticleInTx(
+  db: TxDatabase,
+  organizationId: string,
+  projectId: string,
+  userId: string,
+  input: CreateArticleInput,
+): Promise<ArticleRecord> {
+  const refs = extractArticleRefIds(input.contentJson);
+  return insertArticle(db, organizationId, projectId, userId, input, refs);
 }
 
 export async function createArticleForProject(

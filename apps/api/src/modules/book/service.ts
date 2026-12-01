@@ -5,7 +5,10 @@ import type {
   UpdateBookInput,
 } from "@yunpu/shared";
 import { requireProjectMember } from "../../access";
-import { withTenantTransaction } from "../../db/with-tenant-transaction";
+import {
+  type TxDatabase,
+  withTenantTransaction,
+} from "../../db/with-tenant-transaction";
 import { AppError, notFound } from "../../lib/errors";
 import { folderExistsInTx } from "../folder/service";
 import {
@@ -60,6 +63,16 @@ export async function getBookForProject(
     if (!found) throw notFound();
     return found;
   });
+}
+
+/** Caller-owned tx: insert a Book inside the caller transaction. */
+export async function createBookInTx(
+  db: TxDatabase,
+  organizationId: string,
+  projectId: string,
+  input: CreateBookInput,
+): Promise<BookRecord> {
+  return insertBook(db, organizationId, projectId, input);
 }
 
 export async function createBookForProject(

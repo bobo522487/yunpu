@@ -29,7 +29,7 @@ export async function provisionDefaultOrganization(
       userId,
       defaultOrganizationName(email),
     );
-    await seedDemoFamilyProjectInTx(db, organization.id);
+    await seedDemoFamilyProjectInTx(db, organization.id, userId);
     return organization;
   });
 }

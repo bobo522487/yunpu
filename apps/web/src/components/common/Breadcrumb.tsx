@@ -210,13 +210,11 @@ const Breadcrumb: React.FC = () => {
             data-testid='nc-sidebar-project-selector'
             className='flex max-w-[260px] min-w-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-left transition-colors duration-150 hover:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
           >
-            {isWorkspaceShell ? (
+            {isWorkspaceShell && (
               <ProjectColoredIcon
                 colorTheme='indigo'
                 className='h-5 w-5 shrink-0'
               />
-            ) : (
-              <FamilyIcon project={activeProject} size='sm' />
             )}
             <span className='flex-1 truncate text-[14px] font-semibold whitespace-nowrap text-foreground'>
               {isWorkspaceShell ? '所有家族' : activeProject?.name || '家族'}

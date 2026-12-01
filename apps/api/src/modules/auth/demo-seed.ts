@@ -116,6 +116,7 @@ export async function seedDemoFamilyProjectInTx(
         fromPersonId: from.id,
         toPersonId: to.id,
         kind: rel.kind,
+        isPrimary: rel.isPrimary,
         fromRoleLabel: rel.fromRoleLabel,
         toRoleLabel: rel.toRoleLabel,
         sortOrder: rel.sortOrder,

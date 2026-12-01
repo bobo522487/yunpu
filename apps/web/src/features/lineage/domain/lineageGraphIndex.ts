@@ -241,16 +241,19 @@ export function collectAncestorIds(
   return visited
 }
 
-/** Return the primary parent ID (falling back to the first parent edge if none is flagged primary). */
+/** Return the primary parent ID (falling back to a non-attached-spouse parent before any first parent edge). */
 export function getPrimaryParentId(
   index: LineageGraphIndex,
   personId: string
 ): string | null {
-  return (
-    getPrimaryParent(index, personId)?.parentId ??
-    getParents(index, personId)[0]?.parentId ??
-    null
+  const explicit = getPrimaryParent(index, personId)?.parentId
+  if (explicit) return explicit
+  const parents = getParents(index, personId)
+  if (parents.length === 0) return null
+  const mainLineParent = parents.find(
+    (edge) => !resolveAttachedSpouseAnchorId(index, edge.parentId)
   )
+  return (mainLineParent ?? parents[0]).parentId
 }
 
 /**

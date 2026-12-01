@@ -12,6 +12,7 @@ import {
   getChildren,
   getParents,
   getPrimaryParent,
+  getPrimaryParentId,
   getSpouses,
 } from './lineageGraphIndex.ts'
 
@@ -306,4 +307,24 @@ test('relation events copied to both endpoints are de-duplicated by event id', (
   assert.equal(index.eventsByPerson.get('p1')?.length, 1)
   assert.equal(index.eventsByPerson.get('p2')?.length, 2)
   assert.equal(index.projectionByPerson.get('p2')?.generation, 2)
+})
+
+test('getPrimaryParentId prefers non-attached-spouse parent when isPrimary is omitted', () => {
+  const index = buildLineageGraphIndex({
+    persons: [
+      person('grandpa'),
+      person('father'),
+      person('mother'),
+      person('child'),
+    ],
+    relations: [
+      relation('r-gp', 'grandpa', 'father', 'biological_parent'),
+      relation('r-sp', 'father', 'mother', 'spouse'),
+      // 模拟 SQL 按 id 排序时母亲边先于父亲边返回且未标记 isPrimary
+      relation('r-mom', 'mother', 'child', 'biological_parent', { isPrimary: false }),
+      relation('r-dad', 'father', 'child', 'biological_parent', { isPrimary: false }),
+    ],
+  })
+
+  assert.equal(getPrimaryParentId(index, 'child'), 'father')
 })

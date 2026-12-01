@@ -144,6 +144,10 @@ describe('buildHorizontalGenealogyGraph (ADR-0037)', () => {
       'child',
       'sibling',
     ]);
+    // 防止 @xyflow/react 对 draggable=false + selectable=false 节点注入 pointerEvents: 'none' 导致无法点击
+    for (const act of childActions) {
+      expect(act.style?.pointerEvents).toBe('all');
+    }
 
     const childNode = childSelected.nodes.find((n) => n.id === child.id)!;
     const spouseAction = childActions.find((n) => n.data.actionKind === 'spouse')!;

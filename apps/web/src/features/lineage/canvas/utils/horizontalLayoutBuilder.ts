@@ -142,6 +142,9 @@ function appendActionNode(
     position: { x: params.x, y: params.y },
     draggable: false,
     selectable: false,
+    // @xyflow/react 在 draggable=false && selectable=false 且无 onNodeClick 时会自动注入 pointerEvents: 'none'，
+    // 此处显式覆盖为 'all' 确保快捷操作按钮可点击
+    style: { pointerEvents: 'all' },
     data: {
       actionKind: params.kind,
       targetPersonId: params.targetPersonId,

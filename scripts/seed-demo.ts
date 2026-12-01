@@ -164,7 +164,8 @@ async function main(): Promise<void> {
     return;
   }
 
-  loadEnvFileIntoProcess(options.env);
+  await loadEnvFileIntoProcess(options.env);
+  await loadEnvFileIntoProcess("local");
   const target = await resolveTarget(options);
 
   const { withTenantTransaction } = await import(

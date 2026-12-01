@@ -760,6 +760,23 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     }
   }
 
+  async function mergeSelectedDetailIfPresent(
+    graph: LineageGraphPayload,
+  ): Promise<LineageGraphPayload> {
+    const targetId = selectedPersonId;
+    if (!targetId) return graph;
+    if (!graph.persons.some((p) => p.id === targetId)) return graph;
+    try {
+      const { person } = await transport.fetchPersonDetail(
+        options.projectId,
+        targetId,
+      );
+      return mergePersonDetailIntoGraph(graph, person);
+    } catch {
+      return graph;
+    }
+  }
+
   async function loadCanvas(): Promise<LineageSessionSnapshot> {
     const seq = ++loadSeq;
     emit({ ...snapshot, isPending: true });
@@ -775,7 +792,10 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
         limit: snapshot.window.limit,
       });
       if (seq !== loadSeq) return snapshot;
-      return setGraphState(loaded.mode, loaded.graph, loaded.subgraphMeta, false);
+      // 同步回填当前选中人物的完整详情（events/names），避免图重载后个人事件与别名被摘要 DTO 覆盖且不刷新
+      const hydratedGraph = await mergeSelectedDetailIfPresent(loaded.graph);
+      if (seq !== loadSeq) return snapshot;
+      return setGraphState(loaded.mode, hydratedGraph, loaded.subgraphMeta, false);
     } catch (err) {
       if (seq === loadSeq) {
         emit({
@@ -792,11 +812,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
 
   async function refresh(): Promise<LineageSessionSnapshot> {
     clearError();
-    const loaded = await loadCanvas();
-    if (selectedPersonId) {
-      await hydrateSelectedPerson(selectedPersonId);
-    }
-    return snapshot ?? loaded;
+    return loadCanvas();
   }
 
   async function reloadSubgraphWithWindow(): Promise<LineageSessionSnapshot> {
@@ -814,9 +830,13 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
       limit: snapshot.window.limit,
     });
     if (seq !== loadSeq) return snapshot;
+    const hydratedSubgraph = await mergeSelectedDetailIfPresent(
+      subgraphToLineageGraphPayload(options.lineage, subgraph),
+    );
+    if (seq !== loadSeq) return snapshot;
     return setGraphState(
       'subgraph',
-      subgraphToLineageGraphPayload(options.lineage, subgraph),
+      hydratedSubgraph,
       {
         rootPersonId: subgraph.rootPersonId,
         hasMoreAncestors: subgraph.hasMoreAncestors,

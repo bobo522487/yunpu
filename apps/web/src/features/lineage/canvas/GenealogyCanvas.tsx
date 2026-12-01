@@ -26,6 +26,7 @@ import {
 import { GenerationRuler } from './components/GenerationRuler';
 import { GenealogyEdge } from './edges/GenealogyEdge';
 import { HorizontalActionNode } from './nodes/HorizontalActionNode';
+import { HorizontalCollapseNode } from './nodes/HorizontalCollapseNode';
 import { HorizontalPersonNode } from './nodes/HorizontalPersonNode';
 import { PersonNode } from './nodes/PersonNode';
 import { UnionNode } from './nodes/UnionNode';
@@ -42,6 +43,7 @@ const nodeTypes = {
   union: UnionNode,
   horizontalPerson: HorizontalPersonNode,
   horizontalAction: HorizontalActionNode,
+  horizontalCollapse: HorizontalCollapseNode,
 };
 
 const edgeTypes = {

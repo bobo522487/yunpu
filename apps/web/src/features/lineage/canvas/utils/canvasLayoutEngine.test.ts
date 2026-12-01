@@ -7,10 +7,14 @@ import type { PersonRecord } from '../../types';
 import {
   buildCanvasGraph,
   computeCanvasSignature,
+  H_CARD_H,
   H_CARD_W,
+  H_COLLAPSE_SIZE,
   H_GEN_STEP_X,
   H_ORIGIN_X,
+  H_ROW_STEP_Y,
   H_SPOUSE_GAP_X,
+  H_TRUNK_OFFSET_X,
   patchCanvasNodes,
 } from './canvasLayoutEngine';
 
@@ -256,6 +260,60 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
       graphIndex: orphanIndex,
     });
     expect(orphanGraph.nodes.map((n) => n.id)).toEqual([w1.id]);
+  });
+
+  it('横向视图：折叠按钮独立落在折线交叉处，折叠态短干线且不遮挡下方同胞', () => {
+    const root = makePerson({ id: 'p-root', name: '始祖', generation: 1 });
+    const elder = makePerson({ id: 'p-elder', name: '长子', generation: 2 });
+    const younger = makePerson({ id: 'p-younger', name: '次子', generation: 2 });
+    const grand = makePerson({ id: 'p-grand', name: '长孙', generation: 3 });
+    const persons = [root, elder, younger, grand];
+    const graphIndex = buildLineageGraphIndex({
+      persons: persons.map(({ id }) => ({ id })),
+      relations: [
+        rel('r-1', root.id, elder.id, 'biological_parent', 0),
+        rel('r-2', root.id, younger.id, 'biological_parent', 1),
+        rel('r-3', elder.id, grand.id, 'biological_parent', 0),
+      ],
+    });
+
+    // 展开态：长子的折叠节点中心精确落在长子干线（elder.x + 24）与长孙中线（grand.y + 32）交点
+    const expanded = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+    });
+    const expById = new Map(expanded.nodes.map((n) => [n.id, n]));
+    const elderNode = expById.get('p-elder')!;
+    const grandNode = expById.get('p-grand')!;
+    const elderCollapse = expById.get('hcollapse-p-elder')!;
+    expect(elderCollapse.type).toBe('horizontalCollapse');
+    expect(elderCollapse.style?.pointerEvents).toBe('all');
+    expect(elderCollapse.position.x + H_COLLAPSE_SIZE / 2).toBe(
+      elderNode.position.x + H_TRUNK_OFFSET_X
+    );
+    expect(elderCollapse.position.y + H_COLLAPSE_SIZE / 2).toBe(
+      grandNode.position.y + H_CARD_H / 2
+    );
+    expect(expanded.edges.some((e) => e.id === 'e-hcollapse-p-elder')).toBe(false);
+
+    // 折叠态：长子折叠后产生短干线边，且次子 Y 坐标严格位于折叠按钮下方不重叠
+    const collapsed = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      collapsedNodeIds: new Set(['p-elder']),
+    });
+    const colById = new Map(collapsed.nodes.map((n) => [n.id, n]));
+    const colElder = colById.get('p-elder')!;
+    const colYounger = colById.get('p-younger')!;
+    const colButton = colById.get('hcollapse-p-elder')!;
+    expect(colById.has('p-grand')).toBe(false);
+    expect(colButton.position.y).toBeGreaterThan(colElder.position.y + H_CARD_H);
+    expect(colYounger.position.y).toBeGreaterThanOrEqual(
+      colButton.position.y + H_COLLAPSE_SIZE
+    );
+    expect(colYounger.position.y - colElder.position.y).toBeGreaterThan(H_ROW_STEP_Y);
+    const stemEdge = collapsed.edges.find((e) => e.id === 'e-hcollapse-p-elder');
+    expect(stemEdge?.data?.relationship).toBe('horizontal_collapse_stem');
   });
 
   it('computeCanvasSignature 与 patchCanvasNodes 同步覆盖竖向与横向视图', () => {

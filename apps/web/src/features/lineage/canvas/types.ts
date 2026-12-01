@@ -38,6 +38,14 @@ export interface HorizontalActionNodeData extends Record<string, unknown> {
   onTrigger?: () => void;
 }
 
+export interface HorizontalCollapseNodeData extends Record<string, unknown> {
+  personId: string;
+  personName?: string;
+  isCollapsed?: boolean;
+  descendantCount?: number;
+  onToggleCollapse?: (personId: string) => void;
+}
+
 export interface UnionNodeData extends Record<string, unknown> {
   unionId: string;
   fatherId: string;
@@ -61,12 +69,17 @@ export type HorizontalActionFlowNode = Node<
   HorizontalActionNodeData,
   'horizontalAction'
 >;
+export type HorizontalCollapseFlowNode = Node<
+  HorizontalCollapseNodeData,
+  'horizontalCollapse'
+>;
 
 export type GenealogyFlowNode =
   | PersonFlowNode
   | UnionFlowNode
   | HorizontalPersonFlowNode
-  | HorizontalActionFlowNode;
+  | HorizontalActionFlowNode
+  | HorizontalCollapseFlowNode;
 
 export type GenealogyEdgeRelationship =
   | 'marriage'
@@ -77,7 +90,8 @@ export type GenealogyEdgeRelationship =
   | 'ghost_bloodline'
   | 'horizontal_tree'
   | 'horizontal_spouse'
-  | 'horizontal_action';
+  | 'horizontal_action'
+  | 'horizontal_collapse_stem';
 
 export type GenealogyFlowEdge = Edge<{
   relationship?: GenealogyEdgeRelationship;

@@ -301,9 +301,17 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
 
   const activeGeneration = useMemo(() => {
     if (!selectedPersonId) return null;
+    if (viewDirection === 'horizontal') {
+      const renderedNode = nodes.find(
+        (n) => n.type === 'horizontalPerson' && n.id === selectedPersonId
+      );
+      if (renderedNode && renderedNode.type === 'horizontalPerson') {
+        return renderedNode.data.generation;
+      }
+    }
     const target = persons.find((p) => p.id === selectedPersonId);
     return target?.generation ?? null;
-  }, [persons, selectedPersonId]);
+  }, [nodes, persons, selectedPersonId, viewDirection]);
 
   const isValidConnection = useCallback(
     (connection: Connection | Edge) => {

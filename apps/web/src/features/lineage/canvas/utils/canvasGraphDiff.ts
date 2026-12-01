@@ -7,6 +7,7 @@ import {
 import type { PersonRecord } from '../../types';
 import { getBirthComparableRange } from '../../utils/dateRange';
 import { formatGivenName } from '../../utils/nameUtils';
+import { computeAutoRankLabel } from '../../utils/personHelpers';
 import type { GenealogyFlowNode } from '../types';
 
 export function computeTopologySignature(
@@ -45,7 +46,7 @@ export function computeTopologySignature(
   });
 
   const collapsedKey = Array.from(collapsedNodeIds).sort().join(',');
-  // Clan surname feeds person/union display names, so its presence is structural.
+  // 宗族姓氏会影响人物与配偶卡片的展示姓名，纳入拓扑签名
   const hasClanSurname = clanSurname.trim() ? '1' : '0';
 
   return `${hasClanSurname}::${collapsedKey}::${personEntries.join(';')}`;
@@ -77,8 +78,8 @@ export interface PatchFlowNodesOptions {
 }
 
 /**
- * Update node display attributes, selection state, and menu z-index in place
- * without discarding existing canvas positions (including user drags & ELK layout).
+ * 原地更新画布节点的展示属性、选中状态与菜单层级，
+ * 不丢弃现有节点坐标（包括用户拖拽结果与 ELK/横向布局结果）。
  */
 export function patchFlowNodesAttributes(
   prevNodes: GenealogyFlowNode[],
@@ -129,6 +130,43 @@ export function patchFlowNodesAttributes(
           clanSurname,
           isSelected: nextSelected,
           isAddMenuOpen: nextMenuOpen,
+        },
+      };
+    }
+
+    if (node.type === 'horizontalPerson') {
+      const nextPerson = personById.get(node.id);
+      if (!nextPerson) return node;
+
+      const nextSelected = node.id === selectedPersonId;
+      const anchorId = resolveAttachedSpouseAnchorId(graphIndex, nextPerson.id);
+      const nextIsAttachedSpouse = Boolean(anchorId && personById.has(anchorId));
+      const nextRankBadge = nextIsAttachedSpouse
+        ? undefined
+        : node.data.isFirstAncestor
+          ? nextPerson.relationTitle?.trim() || '始祖'
+          : computeAutoRankLabel(nextPerson, persons, graphIndex) || undefined;
+
+      if (
+        node.data.person === nextPerson &&
+        node.data.clanSurname === clanSurname &&
+        node.data.isSelected === nextSelected &&
+        node.data.isAttachedSpouse === nextIsAttachedSpouse &&
+        node.data.rankBadge === nextRankBadge
+      ) {
+        return node;
+      }
+
+      mutated = true;
+      return {
+        ...node,
+        data: {
+          ...node.data,
+          person: nextPerson,
+          isAttachedSpouse: nextIsAttachedSpouse,
+          clanSurname,
+          isSelected: nextSelected,
+          rankBadge: nextRankBadge,
         },
       };
     }

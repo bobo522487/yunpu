@@ -29,7 +29,8 @@ export const GenerationRuler: React.FC<GenerationRulerProps> = ({
       {Array.from({ length: count }, (_, idx) => {
         const gen = idx + 1;
         const left = x + (H_ORIGIN_X + idx * H_GEN_STEP_X) * zoom;
-        const width = Math.max(H_GEN_STEP_X * zoom, 56);
+        // 严格等于单代步距，避免低缩放（MIN_ZOOM = 0.2）时相邻列重叠
+        const width = H_GEN_STEP_X * zoom;
         const isCurrent = activeGeneration === gen;
 
         return (
@@ -42,7 +43,7 @@ export const GenerationRuler: React.FC<GenerationRulerProps> = ({
               width: `${width}px`,
             }}
             className={cn(
-              'absolute top-0 bottom-0 flex items-center pl-2 text-[12px] tabular-nums border-l border-border/50 transition-colors duration-[var(--motion-fast)]',
+              'absolute top-0 bottom-0 flex items-center pl-2 overflow-hidden text-[12px] tabular-nums border-l border-border/50 transition-colors duration-[var(--motion-fast)]',
               isCurrent
                 ? 'text-primary font-semibold bg-[var(--surface-active)]/50'
                 : 'text-muted-foreground font-medium'

@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useState } from 'react';
+import React, { memo, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { Minus, Plus } from 'lucide-react';
 import { cn } from '../../../../lib/utils';
@@ -7,7 +7,7 @@ import {
   getGenderAvatarToneClass,
   getGenderBarClass,
 } from '../../utils/lineageTheme';
-import { formatGivenName } from '../../utils/nameUtils';
+import { resolvePersonCardName } from '../../utils/nameUtils';
 import { formatPersonGregorianLifespan } from '../../utils/personTimeline';
 import { type HorizontalPersonFlowNode } from '../types';
 
@@ -27,34 +27,17 @@ export const HorizontalPersonNode: React.FC<
     onToggleCollapse,
   } = data;
 
-  const [imgError, setImgError] = useState(false);
-
-  useEffect(() => {
-    setImgError(false);
-  }, [person.avatarUrl]);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
   const isFemale = person.gender === 'female';
   const isUnknownGender = person.gender === 'unknown';
   const isDeceased = person.status === 'deceased';
 
-  const effectiveSurname = isAttachedSpouse
-    ? person.surname?.trim() || ''
-    : person.surname?.trim() || clanSurname.trim();
-
-  const displayName = isAttachedSpouse
-    ? [
-        effectiveSurname && !person.name.startsWith(effectiveSurname)
-          ? effectiveSurname
-          : '',
-        person.name,
-      ].join('') || '配偶'
-    : (() => {
-        const given = formatGivenName(person.name, effectiveSurname);
-        if (effectiveSurname && given && !given.startsWith(effectiveSurname)) {
-          return `${effectiveSurname}${given}`;
-        }
-        return given || effectiveSurname || '未命名';
-      })();
+  const { displayName } = resolvePersonCardName(
+    person,
+    isAttachedSpouse,
+    clanSurname
+  );
 
   const genderBarClass = getGenderBarClass(person.gender);
   const avatarToneClass = getGenderAvatarToneClass(person.gender);
@@ -71,7 +54,7 @@ export const HorizontalPersonNode: React.FC<
   ].filter(Boolean);
 
   const avatarSrc = person.avatarUrl?.trim();
-  const hasAvatar = Boolean(avatarSrc && !imgError);
+  const hasAvatar = Boolean(avatarSrc && failedAvatarUrl !== avatarSrc);
   const isActive = Boolean(selected || data.isSelected);
 
   return (
@@ -86,13 +69,15 @@ export const HorizontalPersonNode: React.FC<
         onSelect?.(person.id);
       }}
       onKeyDown={(e) => {
+        // 避免拦截内部按钮（如折叠/展开按钮）的键盘事件
+        if (e.target !== e.currentTarget) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           onSelect?.(person.id);
         }
       }}
       className={cn(
-        'group relative w-[216px] h-[64px] rounded-lg bg-card text-card-foreground flex items-stretch select-none outline-none cursor-pointer transition-shadow duration-[var(--motion-fast)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:shadow-[var(--shadow-focus-halo),var(--shadow-card-hover)]',
+        'group relative w-[216px] h-[64px] rounded-[var(--radius-md)] bg-card text-card-foreground flex items-stretch select-none outline-none cursor-pointer transition-shadow duration-[var(--motion-fast)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:shadow-[var(--shadow-focus-halo),var(--shadow-card-hover)]',
         isActive
           ? 'ring-2 ring-ring shadow-[var(--shadow-focus-halo),var(--shadow-card-hover)]'
           : 'ring-1 ring-border/75 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
@@ -100,7 +85,7 @@ export const HorizontalPersonNode: React.FC<
     >
       <span className="sr-only">{genderSrText}</span>
 
-      {/* Left Handles: parent-in (for bloodline children) & spouse-in (for attached spouses) */}
+      {/* 左侧连接锚点：parent-in（主脉子女接入）与 spouse-in（依附配偶接入） */}
       <Handle
         type="target"
         position={Position.Left}
@@ -114,7 +99,7 @@ export const HorizontalPersonNode: React.FC<
         className="!w-2 !h-2 !opacity-0 pointer-events-none"
       />
 
-      {/* Right Handle: horizontal spouse connector */}
+      {/* 右侧连接锚点：同行配偶水平连线 */}
       <Handle
         type="source"
         position={Position.Right}
@@ -122,7 +107,7 @@ export const HorizontalPersonNode: React.FC<
         className="!w-2 !h-2 !opacity-0 pointer-events-none"
       />
 
-      {/* Bottom-Left Handle: vertical outline stem to children */}
+      {/* 左下方连接锚点：大纲竖向干线（通往下一代子女） */}
       <Handle
         type="source"
         position={Position.Bottom}
@@ -131,7 +116,7 @@ export const HorizontalPersonNode: React.FC<
         className="!w-2 !h-2 !opacity-0 pointer-events-none !bottom-0"
       />
 
-      {/* Left-Edge Branch Collapse / Expand Switch */}
+      {/* 左缘分支折叠/展开切换按钮 */}
       {hasChildren && !isAttachedSpouse && (
         <button
           type="button"
@@ -164,13 +149,16 @@ export const HorizontalPersonNode: React.FC<
         </button>
       )}
 
-      {/* Left 4px Gender Stripe */}
+      {/* 左侧 4px 性别语义色条 */}
       <div
         aria-hidden="true"
-        className={cn('w-[4px] shrink-0 rounded-l-lg', genderBarClass)}
+        className={cn(
+          'w-[4px] shrink-0 rounded-l-[var(--radius-md)]',
+          genderBarClass
+        )}
       />
 
-      {/* Card Body: 40px Avatar + 2-Line Info */}
+      {/* 卡片主体：40px 圆形头像 + 右侧两行信息 */}
       <div className="flex items-center gap-2.5 min-w-0 flex-1 px-2.5 py-2">
         <div
           aria-hidden="true"
@@ -185,7 +173,7 @@ export const HorizontalPersonNode: React.FC<
               alt=""
               loading="lazy"
               referrerPolicy="no-referrer"
-              onError={() => setImgError(true)}
+              onError={() => setFailedAvatarUrl(avatarSrc ?? null)}
               className="w-full h-full object-cover"
             />
           ) : (

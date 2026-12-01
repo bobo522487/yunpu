@@ -32,6 +32,37 @@ export function composeDisplayName(
 }
 
 /**
+ * 解析谱系人物卡片（竖向/横向通用）的有效姓氏与展示全名。
+ * 依附配偶不自动补宗族姓氏，无姓名时回退「配偶」；主脉人物缺省姓氏回退宗族姓氏。
+ */
+export function resolvePersonCardName(
+  person: { name: string; surname?: string | null },
+  isAttachedSpouse: boolean,
+  clanSurname: string = ''
+): { effectiveSurname: string; displayName: string } {
+  const effectiveSurname = isAttachedSpouse
+    ? person.surname?.trim() || ''
+    : person.surname?.trim() || clanSurname.trim();
+
+  const displayName = isAttachedSpouse
+    ? [
+        effectiveSurname && !person.name.startsWith(effectiveSurname)
+          ? effectiveSurname
+          : '',
+        person.name,
+      ].join('') || '配偶'
+    : (() => {
+        const given = formatGivenName(person.name, effectiveSurname);
+        if (effectiveSurname && given && !given.startsWith(effectiveSurname)) {
+          return `${effectiveSurname}${given}`;
+        }
+        return given || effectiveSurname || '未命名';
+      })();
+
+  return { effectiveSurname, displayName };
+}
+
+/**
  * 常见中国姓氏（含单姓多音字、繁体异体及复姓）标准读音校正表（首字母大写、无声调）
  */
 const SURNAME_PINYIN_OVERRIDES: Record<string, string> = {

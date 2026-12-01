@@ -73,11 +73,12 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
     }
   }
 
-  return (
+  const edgeElement = (
     <BaseEdge
       id={id}
       path={edgePath}
       markerEnd={markerEnd}
+      className={isDashedAction ? 'print:hidden' : undefined}
       style={{
         strokeWidth: selected ? 2.5 : isDashedAction ? 1.5 : 2,
         stroke: selected
@@ -92,4 +93,15 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
       }}
     />
   );
+
+  // 打印态同步隐藏横向快捷操作虚线，避免纸面残留指向空白处的连线
+  if (isDashedAction) {
+    return (
+      <g data-no-print="true" className="print:hidden">
+        {edgeElement}
+      </g>
+    );
+  }
+
+  return edgeElement;
 };

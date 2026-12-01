@@ -384,7 +384,6 @@ export const PlaceInputDialog: React.FC<PlaceInputDialogProps> = ({
                 originalText: e.target.value,
               }))
             }
-            placeholder="例如：庐陵郡太和县南溪里、桐梓县狮子山金钗穴坐北朝南等"
             className="min-h-[76px] p-3 resize-none leading-relaxed"
           />
         </div>

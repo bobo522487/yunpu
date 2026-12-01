@@ -79,7 +79,6 @@ const OnboardingPage: React.FC = () => {
             id="organizationName"
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="例如：我的谱牒工作室"
             maxLength={120}
             required
           />

@@ -67,7 +67,7 @@ const RegisterPage: React.FC = () => {
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="至少 8 位字符"
+            placeholder="至少 8 位"
             autoComplete="new-password"
             minLength={8}
             required
@@ -81,7 +81,6 @@ const RegisterPage: React.FC = () => {
             id="inviteToken"
             value={inviteToken}
             onChange={(e) => setInviteToken(e.target.value)}
-            placeholder="从邀请链接带入"
           />
         </div>
         <Button type="submit" className="w-full" disabled={isLoading}>

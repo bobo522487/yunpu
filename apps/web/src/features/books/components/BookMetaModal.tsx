@@ -134,7 +134,6 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
               </Label>
               <Input
                 id="bookMetaName"
-                placeholder="例如：清河张氏宗谱"
                 type="text"
                 autoFocus
                 autoComplete="off"
@@ -171,7 +170,6 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
               </Label>
               <Input
                 id="bookMetaHeader"
-                placeholder="例如：张氏宗谱"
                 type="text"
                 autoComplete="off"
                 value={headerName}
@@ -205,7 +203,6 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
                 </Label>
                 <Input
                   id="bookMetaHall"
-                  placeholder="例如：百忍堂、敦睦堂"
                   type="text"
                   autoComplete="off"
                   value={hallName}
@@ -223,7 +220,7 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
                 </Label>
                 <Input
                   id="bookMetaVolume"
-                  placeholder="限5字，如：卷一"
+                  placeholder="卷一"
                   type="text"
                   autoComplete="off"
                   value={volumeNo}
@@ -252,7 +249,6 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
                 </Label>
                 <Input
                   id="bookMetaEditor"
-                  placeholder="例如：编修委员会"
                   type="text"
                   autoComplete="off"
                   value={editor}

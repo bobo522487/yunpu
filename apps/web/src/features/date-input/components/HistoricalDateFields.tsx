@@ -108,7 +108,7 @@ export const RegnalDateFields: React.FC<RegnalFieldsProps> = ({
             <Input
               value={eraQuery}
               onChange={(e) => setEraQuery(e.target.value)}
-              placeholder="检索年号或帝号（如 洪武、光绪）"
+              placeholder="年号或帝号"
               className="pl-8.5"
             />
           </div>
@@ -171,7 +171,6 @@ export const RegnalDateFields: React.FC<RegnalFieldsProps> = ({
               onChange={(e) =>
                 onChange({ ...value, eraId: undefined, eraName: e.target.value })
               }
-              placeholder="输入古籍年号"
             />
           ) : (
             <Select
@@ -219,7 +218,6 @@ export const RegnalDateFields: React.FC<RegnalFieldsProps> = ({
                 yearInEra: Number.isNaN(num) ? 0 : Math.max(1, Math.min(200, num)),
               });
             }}
-            placeholder="例如：23"
             className="tabular-nums"
           />
         </div>

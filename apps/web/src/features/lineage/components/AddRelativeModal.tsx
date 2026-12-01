@@ -530,7 +530,6 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                       }
                       if (nameError) setNameError(null);
                     }}
-                    placeholder="如：陈"
                   />
                 </div>
                 <div className="min-w-0">
@@ -563,7 +562,6 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                       }
                       if (nameError) setNameError(null);
                     }}
-                    placeholder="请输入名字"
                     className={cn(
                       nameError
                         ? 'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20'
@@ -595,7 +593,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                     maxLength={256}
                     value={surnamePinyin}
                     onChange={(e) => setSurnamePinyin(e.target.value)}
-                    placeholder="如：Chen"
+                    placeholder="Su"
                   />
                 </div>
                 <div className="min-w-0">
@@ -614,7 +612,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                     maxLength={256}
                     value={givenNamePinyin}
                     onChange={(e) => setGivenNamePinyin(e.target.value)}
-                    placeholder="如：Wenzhao"
+                    placeholder="Shi"
                   />
                 </div>
               </div>
@@ -666,7 +664,6 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                 onChange={setBirthDate}
                 enableTime
                 enableOriginal
-                placeholder="如 1965-08-12，或点右侧选择"
               />
             </div>
             <div className="min-w-0">
@@ -679,7 +676,6 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                 value={birthPlace}
                 onChange={setBirthPlace}
                 clanPersons={allPersons}
-                placeholder="输入省市区县或原始地名，或点右侧选择"
               />
             </div>
           </div>
@@ -724,7 +720,6 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                     onChange={setDeathDate}
                     enableTime
                     enableOriginal
-                    placeholder="如 2018-04-03，或点右侧选择"
                   />
                 </div>
                 <div className="min-w-0">
@@ -737,7 +732,6 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                     value={deathPlace}
                     onChange={setDeathPlace}
                     clanPersons={allPersons}
-                    placeholder="输入省市区县或原始地名，或点右侧选择"
                   />
                 </div>
               </div>
@@ -761,7 +755,6 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                     onChange={setMarriageDate}
                     enableTime
                     enableOriginal
-                    placeholder="如 1988-05-01，或点右侧选择"
                   />
                 </div>
                 <div className="min-w-0">
@@ -774,7 +767,6 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                     value={marriagePlace}
                     onChange={setMarriagePlace}
                     clanPersons={allPersons}
-                    placeholder="输入省市区县或原始地名，或点右侧选择"
                   />
                 </div>
               </div>

@@ -235,7 +235,6 @@ export const ArticleInspectorPanel: React.FC<ArticleInspectorPanelProps> = ({
                 type="text"
                 value={revisionSummary}
                 onChange={(e) => setRevisionSummary(e.target.value)}
-                placeholder="例如：谱序字句校订"
                 className="flex-1 min-w-0 h-8 rounded-md border border-input bg-background px-2 text-[12px]"
               />
               <button
@@ -350,7 +349,6 @@ export const ArticleInspectorPanel: React.FC<ArticleInspectorPanelProps> = ({
                     ))}
                   </select>
                   <textarea
-                    placeholder="版本、页码或收藏地说明"
                     value={citation.detail ?? ''}
                     onChange={(e) =>
                       patchCitation(citation.id, {

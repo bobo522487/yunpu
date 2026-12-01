@@ -131,7 +131,6 @@ export const ArticleMetaModal: React.FC<ArticleMetaModalProps> = ({
               </Label>
               <Input
                 id="articleMetaTitle"
-                placeholder="例如：重修族谱序、家训十则"
                 type="text"
                 autoFocus
                 autoComplete="off"
@@ -157,7 +156,6 @@ export const ArticleMetaModal: React.FC<ArticleMetaModalProps> = ({
               </Label>
               <Input
                 id="articleMetaSubtitle"
-                placeholder="例如：卷首 · 编修缘起"
                 type="text"
                 autoComplete="off"
                 value={subtitle}
@@ -208,7 +206,6 @@ export const ArticleMetaModal: React.FC<ArticleMetaModalProps> = ({
               </Label>
               <Input
                 id="articleMetaAuthor"
-                placeholder="例如：家族编委会"
                 type="text"
                 autoComplete="off"
                 value={author}

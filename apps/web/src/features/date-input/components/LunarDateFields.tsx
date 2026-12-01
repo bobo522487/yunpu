@@ -118,7 +118,7 @@ export const LunarDateFields: React.FC<LunarDateFieldsProps> = ({
             max={maxYear}
             value={value.year === 0 ? '' : value.year}
             onChange={(e) => handleYearChange(e.target.value)}
-            placeholder="例如：2014"
+            placeholder="YYYY"
             className="tabular-nums"
           />
         </div>

@@ -808,7 +808,7 @@ export const DateInputDialog: React.FC<DateInputDialogProps> = ({
                     originalText: e.target.value,
                   })
                 }
-                placeholder="例如：清末某年春季 / 民国初年二月 / 明洪武十八年乙丑三月初六日亥时"
+                placeholder="明洪武十八年三月初六日"
                 className="min-h-[68px] p-3 resize-none leading-relaxed"
               />
               <p className="text-[12px] text-muted-foreground leading-relaxed">
@@ -903,7 +903,6 @@ export const DateInputDialog: React.FC<DateInputDialogProps> = ({
                           originalText: e.target.value,
                         })
                       }
-                      placeholder="例如：明洪武十八年乙丑三月初六日亥时"
                       className="min-h-[60px] p-2.5 resize-none leading-relaxed"
                     />
                   </div>

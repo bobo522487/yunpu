@@ -276,7 +276,6 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                       }
                       if (nameError) setNameError(null);
                     }}
-                    placeholder="如：陈"
                   />
                 </div>
                 <div className="min-w-0">
@@ -306,7 +305,6 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                       }
                       if (nameError) setNameError(null);
                     }}
-                    placeholder="请输入名字"
                   />
                 </div>
               </div>
@@ -329,7 +327,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                     maxLength={256}
                     value={romSurname}
                     onChange={(e) => setRomSurname(e.target.value)}
-                    placeholder="如：Chen"
+                    placeholder="Su"
                   />
                 </div>
                 <div className="min-w-0">
@@ -343,7 +341,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                     maxLength={256}
                     value={romName}
                     onChange={(e) => setRomName(e.target.value)}
-                    placeholder="如：Wenzhao"
+                    placeholder="Shi"
                   />
                 </div>
               </div>
@@ -397,7 +395,6 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                     onChange={setStructuredDate}
                     enableTime
                     enableOriginal
-                    placeholder="如 1890-05-12，或点右侧选择"
                   />
                 </div>
                 <div className="sm:col-span-7">
@@ -410,7 +407,6 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                     value={structuredPlace}
                     onChange={setStructuredPlace}
                     clanPersons={allPersons}
-                    placeholder="输入省市区县或原始地名，或点右侧选择"
                   />
                 </div>
               </div>
@@ -423,7 +419,6 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                   rows={3}
                   value={summary}
                   onChange={(e) => setSummary(e.target.value)}
-                  placeholder="补充生辰八字、旧谱记述等（留空可清空）"
                   className="min-h-[84px] leading-relaxed"
                 />
               </div>
@@ -470,7 +465,6 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                         onChange={setStructuredDate}
                         enableTime
                         enableOriginal
-                        placeholder="如 1962-08-15，或点右侧选择"
                       />
                     </div>
                     <div className="sm:col-span-7">
@@ -483,7 +477,6 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                         value={structuredPlace}
                         onChange={setStructuredPlace}
                         clanPersons={allPersons}
-                        placeholder="输入省市区县或原始地名，或点右侧选择"
                       />
                     </div>
                   </div>

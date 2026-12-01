@@ -70,7 +70,7 @@ export const GregorianDateFields: React.FC<GregorianDateFieldsProps> = ({
           max={maxYear}
           value={value.year === 0 ? '' : value.year}
           onChange={(e) => handleYearChange(e.target.value)}
-          placeholder="例如：1912"
+          placeholder="YYYY"
           className="tabular-nums"
         />
       </div>

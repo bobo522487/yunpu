@@ -177,7 +177,6 @@ export const PersonAliasModal: React.FC<PersonAliasModalProps> = ({
                     }
                     if (nameError) setNameError(null);
                   }}
-                  placeholder="如：陈（选填）"
                 />
               </div>
               <div className="min-w-0">
@@ -207,7 +206,6 @@ export const PersonAliasModal: React.FC<PersonAliasModalProps> = ({
                     }
                     if (nameError) setNameError(null);
                   }}
-                  placeholder="如：伯宣、竹溪"
                 />
               </div>
             </div>
@@ -230,7 +228,7 @@ export const PersonAliasModal: React.FC<PersonAliasModalProps> = ({
                   maxLength={256}
                   value={romSurname}
                   onChange={(e) => setRomSurname(e.target.value)}
-                  placeholder="如：Chen"
+                  placeholder="Su"
                 />
               </div>
               <div className="min-w-0">
@@ -244,7 +242,7 @@ export const PersonAliasModal: React.FC<PersonAliasModalProps> = ({
                   maxLength={256}
                   value={romName}
                   onChange={(e) => setRomName(e.target.value)}
-                  placeholder="如：Boxuan"
+                  placeholder="Zizhan"
                 />
               </div>
             </div>

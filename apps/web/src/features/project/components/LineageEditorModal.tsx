@@ -123,7 +123,6 @@ export const LineageEditorModal: React.FC<LineageEditorModalProps> = ({
             </Label>
             <Input
               id="addLineageName"
-              placeholder="请输入谱系名称"
               required
               type="text"
               autoFocus
@@ -158,7 +157,6 @@ export const LineageEditorModal: React.FC<LineageEditorModalProps> = ({
               </Label>
               <Input
                 id="addLineageSurname"
-                placeholder="如：张"
                 required
                 type="text"
                 autoComplete="off"
@@ -188,7 +186,6 @@ export const LineageEditorModal: React.FC<LineageEditorModalProps> = ({
               </Label>
               <Input
                 id="addLineageHall"
-                placeholder="如：清河堂"
                 type="text"
                 autoComplete="off"
                 value={hallName}
@@ -208,7 +205,6 @@ export const LineageEditorModal: React.FC<LineageEditorModalProps> = ({
             </Label>
             <Input
               id="addLineageProgenitor"
-              placeholder="请输入始祖姓名"
               required
               type="text"
               autoComplete="off"
@@ -242,7 +238,6 @@ export const LineageEditorModal: React.FC<LineageEditorModalProps> = ({
               label="所在地区"
               value={regionPlace}
               onChange={setRegionPlace}
-              placeholder="输入省市区县（如 江西泰和）或原始地名，或点右侧选择"
               className="bg-card"
             />
             <p className="text-[12px] text-muted-foreground">

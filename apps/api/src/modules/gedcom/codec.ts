@@ -186,7 +186,6 @@ const SCHMA_TAGS: ReadonlyArray<readonly [string, string]> = [
   ["_YUNPU_ORIGIN", "https://yunpu.app/gedcom/v1/origin"],
   ["_YUNPU_LINEAGE", "https://yunpu.app/gedcom/v1/lineage"],
   ["_YUNPU_GEN_WORD", "https://yunpu.app/gedcom/v1/generation-word"],
-  ["_YUNPU_REL_TITLE", "https://yunpu.app/gedcom/v1/relation-title"],
   ["_YUNPU_NAME_KIND", "https://yunpu.app/gedcom/v1/name-kind"],
   ["_YUNPU_REL_KIND", "https://yunpu.app/gedcom/v1/relation-kind"],
   ["_YUNPU_PRIMARY", "https://yunpu.app/gedcom/v1/primary-parent"],
@@ -218,6 +217,10 @@ const NAME_KIND_LABEL: Record<PersonNameKind, string> = {
   posthumous: "谥号",
   other: "其他",
 };
+
+const LABEL_TO_NAME_KIND = new Map<string, PersonNameKind>(
+  Object.entries(NAME_KIND_LABEL).map(([k, v]) => [v, k as PersonNameKind]),
+);
 
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 
@@ -659,10 +662,26 @@ function mapPediToRelationKind(
   return "biological_parent";
 }
 
+function needsExtensionDate(date: GenealogyDateInput): boolean {
+  if (date.kind === "range") return true;
+  if (date.kind === "date" && date.calendar !== "gregorian") return true;
+  return false;
+}
+
+function needsExtensionPlace(place: GenealogyPlaceInput): boolean {
+  return Boolean(
+    place.countryCode?.trim() ||
+      place.provinceCode?.trim() ||
+      place.cityCode?.trim() ||
+      place.districtCode?.trim(),
+  );
+}
+
 function writeEventSubtree(
   lines: string[],
   level: number,
   ev: GedcomExportEvent,
+  usedExtTags: Set<string>,
 ): void {
   const tag = mapEventTypeToGedcomTag(ev.type);
   const hasPayload =
@@ -690,12 +709,15 @@ function writeEventSubtree(
           escapeGedcomPayload(formatted.phrase),
         );
       }
-      pushLine(
-        lines,
-        level + 2,
-        "_YUNPU_DATE",
-        JSON.stringify(ev.structuredDate),
-      );
+      if (needsExtensionDate(ev.structuredDate)) {
+        usedExtTags.add("_YUNPU_DATE");
+        pushLine(
+          lines,
+          level + 2,
+          "_YUNPU_DATE",
+          JSON.stringify(ev.structuredDate),
+        );
+      }
     }
   }
 
@@ -703,12 +725,15 @@ function writeEventSubtree(
     const placeText = formatPlaceToGedcom(ev.structuredPlace);
     if (placeText) {
       pushLine(lines, level + 1, "PLAC", escapeGedcomPayload(placeText));
-      pushLine(
-        lines,
-        level + 2,
-        "_YUNPU_PLACE",
-        JSON.stringify(ev.structuredPlace),
-      );
+      if (needsExtensionPlace(ev.structuredPlace)) {
+        usedExtTags.add("_YUNPU_PLACE");
+        pushLine(
+          lines,
+          level + 2,
+          "_YUNPU_PLACE",
+          JSON.stringify(ev.structuredPlace),
+        );
+      }
     }
   }
 
@@ -720,6 +745,7 @@ function writeEventSubtree(
     }
     const manualAge = ev.metadata.manualAge;
     if (typeof manualAge === "number" && Number.isInteger(manualAge)) {
+      usedExtTags.add("_YUNPU_DEATH_AGE");
       pushLine(lines, level + 1, "_YUNPU_DEATH_AGE", String(manualAge));
     }
   }
@@ -732,62 +758,57 @@ function writeEventSubtree(
 // ---- 导出：序列化为 GEDCOM 7.0 文本 ----
 
 export function serializeGedcomV7(bundle: GedcomExportBundle): string {
+  const headLines: string[] = [];
+  const headProjLines: string[] = [];
   const lines: string[] = [];
+  const usedExtTags = new Set<string>();
   const exportedAt = bundle.exportedAt ?? new Date();
 
-  // 1. HEAD
-  pushLine(lines, 0, "HEAD");
-  pushLine(lines, 1, "GEDC");
-  pushLine(lines, 2, "VERS", "7.0");
-  pushLine(lines, 1, "SOUR", "Yunpu");
-  pushLine(lines, 2, "NAME", "云谱 Yunpu");
-  pushLine(lines, 2, "VERS", "1.0");
-  pushLine(lines, 1, "LANG", "zh-Hans");
-  pushLine(lines, 1, "DATE", formatGedcomToday(exportedAt));
-  pushLine(lines, 1, "SCHMA");
-  for (const [extTag, uri] of SCHMA_TAGS) {
-    pushLine(lines, 2, "TAG", `${extTag} ${uri}`);
-  }
+  usedExtTags.add("_YUNPU_PROJECT");
   pushLine(
-    lines,
+    headProjLines,
     1,
     "_YUNPU_PROJECT",
     escapeGedcomPayload(bundle.project.name),
   );
   if (bundle.project.surname?.trim()) {
+    usedExtTags.add("_YUNPU_SURNAME");
     pushLine(
-      lines,
+      headProjLines,
       2,
       "_YUNPU_SURNAME",
       escapeGedcomPayload(bundle.project.surname.trim()),
     );
   }
   if (bundle.project.ancestor?.trim()) {
+    usedExtTags.add("_YUNPU_ANCESTOR");
     pushLine(
-      lines,
+      headProjLines,
       2,
       "_YUNPU_ANCESTOR",
       escapeGedcomPayload(bundle.project.ancestor.trim()),
     );
   }
   if (bundle.project.hallName?.trim()) {
+    usedExtTags.add("_YUNPU_HALL");
     pushLine(
-      lines,
+      headProjLines,
       2,
       "_YUNPU_HALL",
       escapeGedcomPayload(bundle.project.hallName.trim()),
     );
   }
   if (bundle.project.originText?.trim()) {
+    usedExtTags.add("_YUNPU_ORIGIN");
     pushLine(
-      lines,
+      headProjLines,
       2,
       "_YUNPU_ORIGIN",
       escapeGedcomPayload(bundle.project.originText.trim()),
     );
   }
   if (bundle.project.description?.trim()) {
-    pushMultiline(lines, 1, "NOTE", bundle.project.description.trim());
+    pushMultiline(headProjLines, 1, "NOTE", bundle.project.description.trim());
   }
 
   // 2. 构建人物 xref 与谱系名索引
@@ -968,7 +989,8 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
     pushLine(lines, 0, "INDI", undefined, xref);
 
     const lineageName = lineageNameById.get(p.lineageId);
-    if (lineageName) {
+    if (lineageName && bundle.lineages.length > 1) {
+      usedExtTags.add("_YUNPU_LINEAGE");
       pushLine(lines, 1, "_YUNPU_LINEAGE", escapeGedcomPayload(lineageName));
     }
 
@@ -996,6 +1018,7 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
       );
     }
     if (primaryNameRecord && primaryNameRecord.kind !== "formal") {
+      usedExtTags.add("_YUNPU_NAME_KIND");
       pushLine(lines, 2, "_YUNPU_NAME_KIND", primaryNameRecord.kind);
     }
 
@@ -1010,12 +1033,16 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
       if (phrase) {
         pushLine(lines, 3, "PHRASE", escapeGedcomPayload(phrase));
       }
-      pushLine(lines, 2, "_YUNPU_NAME_KIND", alias.kind);
+      if (LABEL_TO_NAME_KIND.get(phrase) !== alias.kind) {
+        usedExtTags.add("_YUNPU_NAME_KIND");
+        pushLine(lines, 2, "_YUNPU_NAME_KIND", alias.kind);
+      }
     }
 
     pushLine(lines, 1, "SEX", formatSexToGedcom(p.sex));
 
     if (p.generationWord?.trim()) {
+      usedExtTags.add("_YUNPU_GEN_WORD");
       pushLine(
         lines,
         1,
@@ -1024,12 +1051,7 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
       );
     }
     if (p.relationTitle?.trim()) {
-      pushLine(
-        lines,
-        1,
-        "_YUNPU_REL_TITLE",
-        escapeGedcomPayload(p.relationTitle.trim()),
-      );
+      pushLine(lines, 1, "TITL", escapeGedcomPayload(p.relationTitle.trim()));
     }
 
     // 个人事件
@@ -1037,7 +1059,7 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
     for (const ev of p.events) {
       if (ev.type === "marriage" || ev.type === "divorce") continue;
       if (ev.type === "death") hasDeathEvent = true;
-      writeEventSubtree(lines, 1, ev);
+      writeEventSubtree(lines, 1, ev, usedExtTags);
     }
 
     // 无死亡事件但标记已故：按 GEDCOM 7.0 输出 1 DEAT Y
@@ -1050,6 +1072,7 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
 
     // 传记（同时使用标准 NOTE + _YUNPU_BIO 标记，兼容外部阅读器且支持回导区分）
     if (p.biography?.trim()) {
+      usedExtTags.add("_YUNPU_BIO");
       pushMultiline(lines, 1, "NOTE", p.biography.trim());
       pushLine(lines, 2, "_YUNPU_BIO", "Y");
     }
@@ -1066,8 +1089,12 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
     for (const link of famcByChild.get(p.id) ?? []) {
       pushLine(lines, 1, "FAMC", link.famXref);
       pushLine(lines, 2, "PEDI", mapRelationKindToPedi(link.kind));
-      pushLine(lines, 2, "_YUNPU_REL_KIND", link.kind);
+      if (link.kind === "ritual_heir" || link.kind === "step_parent") {
+        usedExtTags.add("_YUNPU_REL_KIND");
+        pushLine(lines, 2, "_YUNPU_REL_KIND", link.kind);
+      }
       if (link.isPrimary) {
+        usedExtTags.add("_YUNPU_PRIMARY");
         pushLine(lines, 2, "_YUNPU_PRIMARY", "Y");
       }
     }
@@ -1096,7 +1123,7 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
     }
 
     for (const ev of fam.events) {
-      writeEventSubtree(lines, 1, ev);
+      writeEventSubtree(lines, 1, ev, usedExtTags);
     }
 
     if (fam.notes?.trim()) {
@@ -1106,7 +1133,25 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
 
   // 6. TRLR
   pushLine(lines, 0, "TRLR");
-  return `${lines.join("\n")}\n`;
+
+  pushLine(headLines, 0, "HEAD");
+  pushLine(headLines, 1, "GEDC");
+  pushLine(headLines, 2, "VERS", "7.0");
+  pushLine(headLines, 1, "SOUR", "Yunpu");
+  pushLine(headLines, 2, "NAME", "云谱 Yunpu");
+  pushLine(headLines, 2, "VERS", "1.0");
+  pushLine(headLines, 1, "LANG", "zh-Hans");
+  pushLine(headLines, 1, "DATE", formatGedcomToday(exportedAt));
+  if (usedExtTags.size > 0) {
+    pushLine(headLines, 1, "SCHMA");
+    for (const [extTag, uri] of SCHMA_TAGS) {
+      if (usedExtTags.has(extTag)) {
+        pushLine(headLines, 2, "TAG", `${extTag} ${uri}`);
+      }
+    }
+  }
+
+  return `\uFEFF${[...headLines, ...headProjLines, ...lines].join("\n")}\n`;
 }
 
 // ---- 解析：GEDCOM 7.0（兼顾 5.5.1 容错） ----
@@ -1382,6 +1427,8 @@ export function parseGedcomV7(
         let kind: PersonNameKind = "other";
         if (rawKind && NAME_KIND_SET.has(rawKind)) {
           kind = rawKind as PersonNameKind;
+        } else if (typePhrase && LABEL_TO_NAME_KIND.has(typePhrase)) {
+          kind = LABEL_TO_NAME_KIND.get(typePhrase) ?? "other";
         } else if (typeNode?.value.trim().toUpperCase() === "BIRTH") {
           kind = "milk";
         }
@@ -1397,7 +1444,9 @@ export function parseGedcomV7(
     const generationWord =
       findChild(node, "_YUNPU_GEN_WORD")?.value.trim() || undefined;
     const relationTitle =
-      findChild(node, "_YUNPU_REL_TITLE")?.value.trim() || undefined;
+      findChild(node, "TITL")?.value.trim() ||
+      findChild(node, "_YUNPU_REL_TITLE")?.value.trim() ||
+      undefined;
 
     // 解析事件
     const events: GedcomImportPerson["events"] = [];

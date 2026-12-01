@@ -19,9 +19,8 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
 
   let edgePath: string;
   const isDashedAction = relationship === 'horizontal_action';
-  const isCollapseStem = relationship === 'horizontal_collapse_stem';
 
-  if (relationship === 'horizontal_spouse' || isCollapseStem) {
+  if (relationship === 'horizontal_spouse') {
     edgePath = `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`;
   } else if (
     relationship === 'horizontal_tree' ||
@@ -74,14 +73,12 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
     }
   }
 
-  const hideInPrint = isDashedAction || isCollapseStem;
-
   const edgeElement = (
     <BaseEdge
       id={id}
       path={edgePath}
       markerEnd={markerEnd}
-      className={hideInPrint ? 'print:hidden' : undefined}
+      className={isDashedAction ? 'print:hidden' : undefined}
       style={{
         strokeWidth: selected ? 2.5 : isDashedAction ? 1.5 : 2,
         stroke: selected
@@ -97,8 +94,8 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
     />
   );
 
-  // 打印态同步隐藏横向快捷操作虚线与折叠短干线，避免纸面残留交互连线
-  if (hideInPrint) {
+  // 打印态同步隐藏横向快捷操作虚线，避免纸面残留指向空白处的连线
+  if (isDashedAction) {
     return (
       <g data-no-print="true" className="print:hidden">
         {edgeElement}

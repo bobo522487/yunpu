@@ -42,12 +42,11 @@ export const H_GEN_STEP_X = 256;
 const H_ROW_GAP_Y = 18;
 export const H_ROW_STEP_Y = H_CARD_H + H_ROW_GAP_Y; // 82px
 export const H_TRUNK_OFFSET_X = 24;
-export const H_COLLAPSE_SIZE = 32;
-const H_COLLAPSED_STEM_OFFSET_Y = 22;
-const H_COLLAPSED_EXTRA_GAP_Y = 28;
+export const H_COLLAPSE_SIZE = 24;
+export const H_COLLAPSE_OFFSET_X = -24;
 const H_ACTION_H = 34;
 const H_ACTION_ROW_STEP_Y = H_ACTION_H + 14; // 48px
-export const H_ORIGIN_X = 32;
+export const H_ORIGIN_X = 56;
 const H_ORIGIN_Y = 56;
 
 export interface CanvasActions {
@@ -749,13 +748,10 @@ function buildHorizontalGraph(
     }
 
     if (hasChildren) {
-      const collapseNodeId = `hcollapse-${person.id}`;
-      const collapseCenterX = x + H_TRUNK_OFFSET_X;
-      const collapseCenterY = isCollapsed
-        ? y + H_CARD_H + H_COLLAPSED_STEM_OFFSET_Y
-        : cursorY + H_CARD_H / 2;
+      const collapseCenterX = x + H_COLLAPSE_OFFSET_X;
+      const collapseCenterY = y + H_CARD_H / 2;
       const collapseNode: HorizontalCollapseFlowNode = {
-        id: collapseNodeId,
+        id: `hcollapse-${person.id}`,
         type: 'horizontalCollapse',
         position: {
           x: collapseCenterX - H_COLLAPSE_SIZE / 2,
@@ -775,18 +771,7 @@ function buildHorizontalGraph(
       };
       nodes.push(collapseNode);
 
-      if (isCollapsed) {
-        edges.push({
-          id: `e-hcollapse-${person.id}`,
-          source: person.id,
-          sourceHandle: 'children-out',
-          target: collapseNodeId,
-          targetHandle: 'top-in',
-          type: 'genealogy',
-          data: { relationship: 'horizontal_collapse_stem' },
-        });
-        cursorY += H_COLLAPSED_EXTRA_GAP_Y;
-      } else {
+      if (!isCollapsed) {
         for (const child of children) {
           traverse(child, effectiveGen + 1, person.id);
         }

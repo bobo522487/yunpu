@@ -1,4 +1,6 @@
 import type { TxDatabase } from "../../db/with-tenant-transaction";
+import { createArticleInTx } from "../article/service";
+import { createBookInTx } from "../book/service";
 import { insertFolderInTx } from "../folder/service";
 import { createLineageInTx } from "../lineage/service";
 import {
@@ -8,31 +10,52 @@ import {
   createRelationInTx,
 } from "../person/service";
 import { createProjectInTx } from "../project/service";
+import {
+  buildDemoArticles,
+  buildDemoBookInput,
+  DEMO_EVENTS,
+  DEMO_LINEAGE_FOLDER_NAME,
+  DEMO_LINEAGE_NAME,
+  DEMO_PERSONS,
+  DEMO_PROGENITOR_NAME,
+  DEMO_PROJECT_NAME,
+  DEMO_RELATIONS,
+  PLACES,
+} from "./demo-seed-data";
 
-/** Seed an editable, deletable demo family project for a brand-new user's default organization. */
+export {
+  DEMO_LINEAGE_FOLDER_NAME,
+  DEMO_LINEAGE_NAME,
+  DEMO_PROGENITOR_NAME,
+  DEMO_PROJECT_NAME,
+} from "./demo-seed-data";
+
+/** Seed an editable, deletable demo family project (眉山苏氏族谱) for a brand-new user's default organization. */
 export async function seedDemoFamilyProjectInTx(
   db: TxDatabase,
   organizationId: string,
-): Promise<void> {
+  actorUserId?: string,
+): Promise<{ projectId: string; lineageId: string; personCount: number }> {
   const project = await createProjectInTx(
     db,
     organizationId,
     {
-      name: "义门陈氏宗谱（范例）",
+      name: DEMO_PROJECT_NAME,
       status: "in_progress",
-      surname: "陈",
-      ancestor: "陈旺",
-      hallName: "义门堂",
-      originText: "江西九江德安县义门村",
+      surname: "苏",
+      ancestor: DEMO_PROGENITOR_NAME,
+      hallName: "三苏堂",
+      originText: "四川眉州眉山县纱縠行",
       description:
-        "系统为新用户初始化的三世同堂家族范例，可直接编辑体验，也可随时删除。",
+        "取材北宋眉山苏氏真实五世世系（欧苏体修谱鼻祖），内置40位史料可考人物、多配偶与不同生母子女、过继立嗣、女性血脉与幼殇、结构化日期地点、4篇原典谱文与1套苏式体示范谱书目录，可直接编辑体验，也可随时删除。",
       projectLevel: 1,
     },
     { skipStarterLineage: true },
   );
 
-  const folder = await insertFolderInTx(db, organizationId, project.id, {
-    name: "总谱系与支系",
+  const lineageFolder = await insertFolderInTx(db, organizationId, project.id, {
+    name: DEMO_LINEAGE_FOLDER_NAME,
+    kind: "lineage",
     seq: 0,
   });
 
@@ -41,333 +64,137 @@ export async function seedDemoFamilyProjectInTx(
     organizationId,
     project.id,
     {
-      folderId: folder.id,
-      name: "义门陈氏总谱系",
-      surname: "陈",
-      hallName: "义门堂",
-      progenitor: "陈旺",
-      region: {
-        schemaVersion: 1,
-        kind: "structured",
-        country: "中国",
-        province: "江西省",
-        city: "九江市",
-        district: "德安县",
-        originalText: "江西九江德安县义门村",
-      },
+      folderId: lineageFolder.id,
+      name: DEMO_LINEAGE_NAME,
+      surname: "苏",
+      hallName: "三苏堂",
+      progenitor: DEMO_PROGENITOR_NAME,
+      region: PLACES.meishan,
       seq: 0,
     },
     { skipStarterProgenitor: true },
   );
 
-  // 第一世
-  const chenWang = await createPersonInTx(db, organizationId, project.id, {
-    lineageId: lineage.id,
-    displayName: "陈旺",
-    surname: "陈",
-    givenName: "旺",
-    sex: "male",
-    birthYear: 815,
-    deathYear: 882,
-    isLiving: false,
-    generationWord: "旺",
-    relationTitle: "始祖",
-    siblingOrder: 1,
-    birthInfo: {
-      structuredDate: {
-        schemaVersion: 1,
-        kind: "date",
-        calendar: "gregorian",
-        qualifier: "exact",
-        precision: "year",
-        parts: { year: 815 },
+  const personMap = new Map<string, { id: string; displayName: string }>();
+
+  for (const spec of DEMO_PERSONS) {
+    const created = await createPersonInTx(db, organizationId, project.id, {
+      ...spec.input,
+      lineageId: lineage.id,
+    });
+    personMap.set(spec.key, {
+      id: created.id,
+      displayName: created.displayName,
+    });
+
+    if (spec.names) {
+      for (const alias of spec.names) {
+        await createPersonNameInTx(db, organizationId, project.id, created.id, {
+          kind: alias.kind,
+          value: alias.value,
+          label: alias.label,
+        });
+      }
+    }
+  }
+
+  const spouseRelationMap = new Map<string, string>();
+
+  for (const rel of DEMO_RELATIONS) {
+    const from = personMap.get(rel.from);
+    const to = personMap.get(rel.to);
+    if (!from || !to) {
+      throw new Error(
+        `Demo seed relation references unknown key: ${rel.from} -> ${rel.to}`,
+      );
+    }
+    const createdRel = await createRelationInTx(
+      db,
+      organizationId,
+      project.id,
+      {
+        fromPersonId: from.id,
+        toPersonId: to.id,
+        kind: rel.kind,
+        fromRoleLabel: rel.fromRoleLabel,
+        toRoleLabel: rel.toRoleLabel,
+        sortOrder: rel.sortOrder,
       },
-      structuredPlace: {
-        schemaVersion: 1,
-        kind: "structured",
-        country: "中国",
-        province: "江西省",
-        city: "九江市",
-        district: "德安县",
-        originalText: "江州德安太平乡",
-      },
-    },
-    deathInfo: {
-      structuredDate: {
-        schemaVersion: 1,
-        kind: "date",
-        calendar: "gregorian",
-        qualifier: "exact",
-        precision: "year",
-        parts: { year: 882 },
-      },
-      structuredPlace: {
-        schemaVersion: 1,
-        kind: "structured",
-        country: "中国",
-        province: "江西省",
-        city: "九江市",
-        district: "德安县",
-        originalText: "德安县义门村祖茔",
-      },
-      summary: "卒于义门祖宅，遗命子孙合居共爨、耕读传家。",
-    },
-    biography: "义门陈氏立家始祖，定居江州德安太平乡常乐里，确立同居共爨家法。",
-  });
+    );
+    if (rel.kind === "spouse" || rel.kind === "partner") {
+      spouseRelationMap.set(`${rel.from}::${rel.to}`, createdRel.id);
+      spouseRelationMap.set(`${rel.to}::${rel.from}`, createdRel.id);
+    }
+  }
 
-  const linShi = await createPersonInTx(db, organizationId, project.id, {
+  for (const ev of DEMO_EVENTS) {
+    const person = personMap.get(ev.person);
+    if (!person) {
+      throw new Error(
+        `Demo seed event references unknown person: ${ev.person}`,
+      );
+    }
+    const { spouseKey, ...rest } = ev.input;
+    const relationId = spouseKey
+      ? spouseRelationMap.get(`${ev.person}::${spouseKey}`)
+      : undefined;
+    if (spouseKey && !relationId) {
+      throw new Error(
+        `Demo seed event references unknown spouse relation: ${ev.person}::${spouseKey}`,
+      );
+    }
+    await createPersonEventInTx(db, organizationId, project.id, person.id, {
+      ...rest,
+      ...(relationId ? { relationId } : {}),
+    });
+  }
+
+  // 谱文文件夹与 4 篇真实原典/体例示范文档（带 @人物 关联引用）
+  const articleFolder = await insertFolderInTx(db, organizationId, project.id, {
+    name: "谱序与列传",
+    kind: "article",
+    seq: 0,
+  });
+  const articleInputs = buildDemoArticles(
+    personMap,
+    lineage.id,
+    articleFolder.id,
+  );
+  const articleUserId = actorUserId ?? "00000000-0000-0000-0000-000000000000";
+  const createdArticles = [];
+  for (const articleInput of articleInputs) {
+    createdArticles.push(
+      await createArticleInTx(
+        db,
+        organizationId,
+        project.id,
+        articleUserId,
+        articleInput,
+      ),
+    );
+  }
+
+  // 1 套苏式体示范谱书目录（卷首谱序 → 正文碑传 → 五世世系图）
+  const progenitor = personMap.get("suXu");
+  if (progenitor && createdArticles.length >= 4) {
+    await createBookInTx(
+      db,
+      organizationId,
+      project.id,
+      buildDemoBookInput({
+        lineageId: lineage.id,
+        progenitorId: progenitor.id,
+        prefaceArticleId: createdArticles[0].id,
+        rulesArticleId: createdArticles[1].id,
+        pavilionArticleId: createdArticles[2].id,
+        biographyArticleId: createdArticles[3].id,
+      }),
+    );
+  }
+
+  return {
+    projectId: project.id,
     lineageId: lineage.id,
-    displayName: "林氏",
-    surname: "林",
-    givenName: "淑贤",
-    sex: "female",
-    birthYear: 818,
-    deathYear: 886,
-    isLiving: false,
-    relationTitle: "始祖母",
-    biography: "始祖陈旺配室，佐理家政，谨守礼法。",
-  });
-
-  // 第二世
-  const chenJi = await createPersonInTx(db, organizationId, project.id, {
-    lineageId: lineage.id,
-    displayName: "陈机",
-    surname: "陈",
-    givenName: "机",
-    sex: "male",
-    birthYear: 840,
-    deathYear: 905,
-    isLiving: false,
-    generationWord: "机",
-    relationTitle: "二世长子",
-    siblingOrder: 1,
-    biography: "长子，主理宗族田产与义学。",
-  });
-
-  const wangShi = await createPersonInTx(db, organizationId, project.id, {
-    lineageId: lineage.id,
-    displayName: "王氏",
-    surname: "王",
-    givenName: "兰若",
-    sex: "female",
-    birthYear: 842,
-    deathYear: 909,
-    isLiving: false,
-    relationTitle: "二世长媳",
-  });
-
-  const chenGan = await createPersonInTx(db, organizationId, project.id, {
-    lineageId: lineage.id,
-    displayName: "陈感",
-    surname: "陈",
-    givenName: "感",
-    sex: "male",
-    birthYear: 843,
-    deathYear: 912,
-    isLiving: false,
-    generationWord: "感",
-    relationTitle: "二世次子",
-    siblingOrder: 2,
-    biography: "次子，司理家仓与宾客礼仪。",
-  });
-
-  const zhouShi = await createPersonInTx(db, organizationId, project.id, {
-    lineageId: lineage.id,
-    displayName: "周氏",
-    surname: "周",
-    givenName: "清仪",
-    sex: "female",
-    birthYear: 846,
-    deathYear: 916,
-    isLiving: false,
-    relationTitle: "二世次媳",
-  });
-
-  // 第三世
-  const chenBoxuan = await createPersonInTx(db, organizationId, project.id, {
-    lineageId: lineage.id,
-    displayName: "陈伯宣",
-    surname: "陈",
-    givenName: "伯宣",
-    sex: "male",
-    birthYear: 866,
-    deathYear: 938,
-    isLiving: false,
-    generationWord: "伯",
-    relationTitle: "三世长孙",
-    siblingOrder: 1,
-    biography: "博学善文，隐居庐山授徒，助修《义门家法》。",
-  });
-
-  const chenZhongxuan = await createPersonInTx(db, organizationId, project.id, {
-    lineageId: lineage.id,
-    displayName: "陈仲宣",
-    surname: "陈",
-    givenName: "仲宣",
-    sex: "male",
-    birthYear: 869,
-    deathYear: 941,
-    isLiving: false,
-    generationWord: "仲",
-    relationTitle: "三世次孙",
-    siblingOrder: 2,
-    biography: "秉性笃厚，创东佳书堂。",
-  });
-
-  const chenJixuan = await createPersonInTx(db, organizationId, project.id, {
-    lineageId: lineage.id,
-    displayName: "陈季宣",
-    surname: "陈",
-    givenName: "季宣",
-    sex: "male",
-    birthYear: 874,
-    isLiving: true,
-    generationWord: "季",
-    relationTitle: "三世嗣孙",
-    siblingOrder: 1,
-    notes: "由陈感过继立嗣，掌理书院藏书。",
-  });
-
-  // 名号别名
-  await createPersonNameInTx(db, organizationId, project.id, chenWang.id, {
-    kind: "courtesy",
-    value: "子兴",
-    label: "字",
-  });
-  await createPersonNameInTx(db, organizationId, project.id, chenJi.id, {
-    kind: "courtesy",
-    value: "道枢",
-    label: "字",
-  });
-  await createPersonNameInTx(db, organizationId, project.id, chenBoxuan.id, {
-    kind: "art",
-    value: "庐山居士",
-    label: "号",
-  });
-  await createPersonNameInTx(db, organizationId, project.id, chenBoxuan.id, {
-    kind: "posthumous",
-    value: "文恪",
-    label: "谥",
-  });
-
-  // 人物关系（含配偶、亲子、继嗣）
-  await createRelationInTx(db, organizationId, project.id, {
-    fromPersonId: chenWang.id,
-    toPersonId: linShi.id,
-    kind: "spouse",
-    fromRoleLabel: "夫",
-    toRoleLabel: "元配",
-    sortOrder: 0,
-  });
-  await createRelationInTx(db, organizationId, project.id, {
-    fromPersonId: chenWang.id,
-    toPersonId: chenJi.id,
-    kind: "biological_parent",
-    sortOrder: 0,
-  });
-  await createRelationInTx(db, organizationId, project.id, {
-    fromPersonId: linShi.id,
-    toPersonId: chenJi.id,
-    kind: "biological_parent",
-    sortOrder: 0,
-  });
-  await createRelationInTx(db, organizationId, project.id, {
-    fromPersonId: chenWang.id,
-    toPersonId: chenGan.id,
-    kind: "biological_parent",
-    sortOrder: 1,
-  });
-  await createRelationInTx(db, organizationId, project.id, {
-    fromPersonId: linShi.id,
-    toPersonId: chenGan.id,
-    kind: "biological_parent",
-    sortOrder: 1,
-  });
-
-  await createRelationInTx(db, organizationId, project.id, {
-    fromPersonId: chenJi.id,
-    toPersonId: wangShi.id,
-    kind: "spouse",
-    fromRoleLabel: "夫",
-    toRoleLabel: "正室",
-    sortOrder: 0,
-  });
-  await createRelationInTx(db, organizationId, project.id, {
-    fromPersonId: chenJi.id,
-    toPersonId: chenBoxuan.id,
-    kind: "biological_parent",
-    sortOrder: 0,
-  });
-  await createRelationInTx(db, organizationId, project.id, {
-    fromPersonId: wangShi.id,
-    toPersonId: chenBoxuan.id,
-    kind: "biological_parent",
-    sortOrder: 0,
-  });
-  await createRelationInTx(db, organizationId, project.id, {
-    fromPersonId: chenJi.id,
-    toPersonId: chenZhongxuan.id,
-    kind: "biological_parent",
-    sortOrder: 1,
-  });
-  await createRelationInTx(db, organizationId, project.id, {
-    fromPersonId: wangShi.id,
-    toPersonId: chenZhongxuan.id,
-    kind: "biological_parent",
-    sortOrder: 1,
-  });
-
-  await createRelationInTx(db, organizationId, project.id, {
-    fromPersonId: chenGan.id,
-    toPersonId: zhouShi.id,
-    kind: "spouse",
-    fromRoleLabel: "夫",
-    toRoleLabel: "正室",
-    sortOrder: 0,
-  });
-  await createRelationInTx(db, organizationId, project.id, {
-    fromPersonId: chenGan.id,
-    toPersonId: chenJixuan.id,
-    kind: "adoptive_parent",
-    fromRoleLabel: "嗣父",
-    toRoleLabel: "嗣子",
-    sortOrder: 0,
-  });
-
-  // 生平事件
-  await createPersonEventInTx(db, organizationId, project.id, chenWang.id, {
-    type: "residence",
-    structuredDate: {
-      schemaVersion: 1,
-      kind: "date",
-      calendar: "gregorian",
-      qualifier: "about",
-      precision: "year",
-      parts: { year: 845 },
-    },
-    structuredPlace: {
-      schemaVersion: 1,
-      kind: "structured",
-      country: "中国",
-      province: "江西省",
-      city: "九江市",
-      district: "德安县",
-      originalText: "江州德安义门村",
-    },
-    description: "率族迁居德安义门村，营建义门祖宅与宗祠。",
-    sortOrder: 0,
-  });
-  await createPersonEventInTx(db, organizationId, project.id, chenBoxuan.id, {
-    type: "career",
-    structuredDate: {
-      schemaVersion: 1,
-      kind: "date",
-      calendar: "gregorian",
-      qualifier: "about",
-      precision: "year",
-      parts: { year: 895 },
-    },
-    description: "于庐山设馆讲学，修葺宗谱凡例与家训三十三条。",
-    sortOrder: 0,
-  });
+    personCount: personMap.size,
+  };
 }

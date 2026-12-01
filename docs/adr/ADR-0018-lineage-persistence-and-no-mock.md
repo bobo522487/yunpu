@@ -23,7 +23,7 @@ status: accepted
   - 新增 `person_event` 表支持生平事件 CRUD，随 `Person` 物理删除一并清除。
   - 人物肖像经已鉴权的 `/api/v1/projects/:projectId/media` 端点直接上传至 S3 兼容对象存储并以 `avatar_key` 引用，不再将 base64 图片内联写入业务文本。
 - **新用户范例家族数据服务端初始化**：
-  - 用户在无有效邀请且首次创建个人默认 `Organization` 时，由 `apps/api/src/modules/auth/demo-seed.ts` 在同事务内自动初始化 1 个可编辑、可物理删除的范例家族 `Project`（`义门陈氏宗谱（范例）`，含 1 个 `Folder`、1 张 `Lineage`、三代示范人物、名号与生平事件）；凭有效邀请加入他人 `Organization` 时不向目标组织写入范例数据。
+  - 用户在无有效邀请且首次创建个人默认 `Organization` 时，由 `apps/api/src/modules/auth/demo-seed.ts` 在同事务内自动初始化 1 个可编辑、可物理删除的范例家族 `Project`（`眉山苏氏族谱（范例）`，含五世 40 位史料可考人物、多配偶/过继立嗣/女性血脉/幼殇关系、名号与生平事件、4 篇带人物提及的原典谱文与 1 套苏式体示范谱书目录；原「义门陈氏宗谱（范例）」已于 2026-12-01 升级替换）；凭有效邀请加入他人 `Organization` 时不向目标组织写入范例数据。
 - **前端彻底去 Mock 与纯 UI 状态收敛**：
   - 删除 `apps/web/src/features/auth/{mockAuth,enableMock,demoAccount}*`、`apps/web/src/features/dashboard/mockConsole*` 与 `api.ts`/`apiMode.ts` 中的 `direct-mock` 逻辑，以及前端本地演示谱系导入分支。
   - 剥离 `useLineageStore` 的 `persist` 中间件与所有业务实体映射，仅保留纯 UI 临时交互态（如选中节点、选中人物、视图模式与分组折叠状态）；通过 `apps/web/src/features/lineage/{api,adapter,queries,mutations}.ts` 使用 TanStack Query 直接消费真实服务端 API。

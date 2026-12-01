@@ -20,7 +20,7 @@ test.describe('Business sidebar width persistence', () => {
 
     await page.goto('/projects');
     const demoCard = page.locator(
-      'article[data-family-name="义门陈氏宗谱（范例）"]',
+      'article[data-family-name="眉山苏氏族谱（范例）"]',
     );
     await expect(demoCard).toBeVisible({ timeout: 15_000 });
     const projectId = await demoCard.getAttribute('data-family-id');

@@ -20,7 +20,7 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
     // 1. Verify pre-seeded demo family project exists on /projects
     await page.goto('/projects');
     const demoCard = page.locator(
-      'article[data-family-name="义门陈氏宗谱（范例）"]',
+      'article[data-family-name="眉山苏氏族谱（范例）"]',
     );
     await expect(demoCard).toBeVisible({ timeout: 15_000 });
     const demoProjectId = await demoCard.getAttribute('data-family-id');
@@ -29,9 +29,9 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
     // Enter demo lineage workspace directly
     await page.goto(`/projects/${demoProjectId}/lineage`);
     await expect(page.getByText('总世系与支系')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('义门陈氏总世系')).toBeVisible();
+    await expect(page.getByText('眉山苏氏总世系')).toBeVisible();
     await expect(
-      page.locator('[role="group"][aria-label*="陈旺"]'),
+      page.locator('[role="group"][aria-label*="苏序"]'),
     ).toBeVisible({ timeout: 15_000 });
 
     // 2. Create a flat folder in LineageTreePanel
@@ -82,11 +82,11 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
     expect((await deleteFolderRes).status()).toBe(200);
 
     await expect(page.getByText('总世系与支系')).toHaveCount(0);
-    await expect(page.getByText('义门陈氏总世系').first()).toBeVisible();
+    await expect(page.getByText('眉山苏氏总世系').first()).toBeVisible();
 
-    // 5. Switch back to 义门陈氏总世系, select 陈旺, add child + alias + event
-    await page.getByText('义门陈氏总世系').first().click();
-    const chenWangNode = page.locator('[role="group"][aria-label*="陈旺"]');
+    // 5. Switch back to 眉山苏氏总世系, select 苏序, add child + alias + event
+    await page.getByText('眉山苏氏总世系').first().click();
+    const chenWangNode = page.locator('[role="group"][aria-label*="苏序"]');
     await expect(chenWangNode).toBeVisible({ timeout: 15_000 });
     await chenWangNode.click();
 
@@ -114,7 +114,7 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
       page.locator('[role="group"][aria-label*="陈季常"]'),
     ).toBeVisible({ timeout: 15_000 });
 
-    // Add alias to 陈旺 (now auto-selected or re-select 陈旺)
+    // Add alias to 苏序 (now auto-selected or re-select 苏序)
     await chenWangNode.click();
     await drawer.getByTestId('add-alias-button').click();
     await page.getByPlaceholder('如：伯宣、竹溪').fill('义门公');
@@ -127,7 +127,7 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
     expect((await createNameRes).status()).toBe(201);
     await expect(drawer.getByText('义门公')).toBeVisible();
 
-    // Add life event to 陈旺
+    // Add life event to 苏序
     await drawer
       .getByTestId('section-card-personal-events')
       .getByRole('button', { name: '新增个人事件' })
@@ -146,11 +146,11 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
 
     // 6. Reload and verify all genealogy mutations persist in PostgreSQL
     await page.reload();
-    await page.getByText('义门陈氏总世系').first().click();
+    await page.getByText('眉山苏氏总世系').first().click();
     await expect(
       page.locator('[role="group"][aria-label*="陈季常"]'),
     ).toBeVisible({ timeout: 15_000 });
-    await page.locator('[role="group"][aria-label*="陈旺"]').click();
+    await page.locator('[role="group"][aria-label*="苏序"]').click();
     await expect(drawer.getByText('义门公')).toBeVisible({ timeout: 15_000 });
     await expect(drawer.getByText('立义门家法三十三条')).toBeVisible();
 

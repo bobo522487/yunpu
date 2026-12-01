@@ -15,18 +15,27 @@ import { type LineageGraphIndex } from '../domain/lineageGraphIndex';
 import { type PersonRecord } from '../types';
 import { PersonNode } from './nodes/PersonNode';
 import { UnionNode } from './nodes/UnionNode';
+import { HorizontalPersonNode } from './nodes/HorizontalPersonNode';
+import { HorizontalActionNode } from './nodes/HorizontalActionNode';
 import { GenealogyEdge } from './edges/GenealogyEdge';
 import { buildGenealogyGraph } from './utils/layoutBuilder';
+import { buildHorizontalGenealogyGraph } from './utils/horizontalLayoutBuilder';
 import {
   computeTopologySignature,
   patchFlowNodesAttributes,
 } from './utils/canvasGraphDiff';
 import { type GenealogyFlowNode, type GenealogyFlowEdge } from './types';
-import { CanvasToolbar } from './components/CanvasToolbar';
+import {
+  CanvasToolbar,
+  type LineageViewDirection,
+} from './components/CanvasToolbar';
+import { GenerationRuler } from './components/GenerationRuler';
 
 const nodeTypes = {
   person: PersonNode,
   union: UnionNode,
+  horizontalPerson: HorizontalPersonNode,
+  horizontalAction: HorizontalActionNode,
 };
 
 const edgeTypes = {
@@ -35,6 +44,24 @@ const edgeTypes = {
 
 const MIN_ZOOM = 0.2;
 const MAX_ZOOM = 2.8;
+const VIEW_DIRECTION_STORAGE_KEY = 'yunpu:lineage-view-direction';
+
+function readStoredViewDirection(): LineageViewDirection {
+  try {
+    const raw = window.localStorage.getItem(VIEW_DIRECTION_STORAGE_KEY);
+    return raw === 'horizontal' ? 'horizontal' : 'vertical';
+  } catch {
+    return 'vertical';
+  }
+}
+
+function writeStoredViewDirection(direction: LineageViewDirection): void {
+  try {
+    window.localStorage.setItem(VIEW_DIRECTION_STORAGE_KEY, direction);
+  } catch {
+    // 忽略无痕/受限环境下的本地存储异常
+  }
+}
 
 interface GenealogyCanvasProps {
   persons: PersonRecord[];
@@ -60,6 +87,8 @@ interface CardTreeCanvasViewProps {
   graphIndex: LineageGraphIndex;
   selectedPersonId?: string | null;
   clanSurname?: string;
+  viewDirection: LineageViewDirection;
+  onChangeViewDirection: (direction: LineageViewDirection) => void;
   onSelectPerson?: (id: string | null) => void;
   onAddChild?: (fatherId: string, gender?: 'male' | 'female') => void;
   onAddSibling?: (refPersonId: string, gender?: 'male' | 'female') => void;
@@ -74,6 +103,8 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   graphIndex,
   selectedPersonId,
   clanSurname = '',
+  viewDirection,
+  onChangeViewDirection,
   onSelectPerson,
   onAddChild,
   onAddSibling,
@@ -147,52 +178,68 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     []
   );
 
-  const topologySignature = useMemo(
-    () =>
-      computeTopologySignature(
-        persons,
-        collapsedNodeIds,
-        clanSurname,
-        graphIndex
-      ),
-    [persons, collapsedNodeIds, clanSurname, graphIndex]
-  );
-
-  const buildGraphWithLatestCallbacks = useCallback(
-    () =>
-      buildGenealogyGraph(persons, {
-        selectedPersonId,
-        graphIndex,
-        openMenuPersonId,
-        clanSurname,
-        collapsedNodeIds,
-        onToggleCollapse: handleToggleCollapse,
-        onToggleAddMenu: setOpenMenuPersonId,
-        onSelectPerson: stableOnSelectPerson,
-        onAddChild: stableOnAddChild,
-        onAddSibling: stableOnAddSibling,
-        onAddSpouse: stableOnAddSpouse,
-        onAddParent: stableOnAddParent,
-        onDeletePerson: stableOnDeletePerson,
-      }),
-    [
+  // 横向视图下选中人物会动态增删激活态快捷操作节点，因此将 selectedPersonId 纳入拓扑签名
+  const topologySignature = useMemo(() => {
+    const base = computeTopologySignature(
       persons,
+      collapsedNodeIds,
+      clanSurname,
+      graphIndex
+    );
+    return viewDirection === 'horizontal'
+      ? `H|${selectedPersonId ?? ''}|${base}`
+      : `V|${base}`;
+  }, [
+    viewDirection,
+    selectedPersonId,
+    persons,
+    collapsedNodeIds,
+    clanSurname,
+    graphIndex,
+  ]);
+
+  const buildGraphWithLatestCallbacks = useCallback(() => {
+    const layoutOpts = {
       selectedPersonId,
+      graphIndex,
       openMenuPersonId,
       clanSurname,
       collapsedNodeIds,
-      graphIndex,
-      handleToggleCollapse,
-      stableOnSelectPerson,
-      stableOnAddChild,
-      stableOnAddSibling,
-      stableOnAddSpouse,
-      stableOnAddParent,
-      stableOnDeletePerson,
-    ]
-  );
+      onToggleCollapse: handleToggleCollapse,
+      onToggleAddMenu: setOpenMenuPersonId,
+      onSelectPerson: stableOnSelectPerson,
+      onAddChild: stableOnAddChild,
+      onAddSibling: stableOnAddSibling,
+      onAddSpouse: stableOnAddSpouse,
+      onAddParent: stableOnAddParent,
+      onDeletePerson: stableOnDeletePerson,
+    };
+    if (viewDirection === 'horizontal') {
+      return buildHorizontalGenealogyGraph(persons, layoutOpts);
+    }
+    const vertical = buildGenealogyGraph(persons, layoutOpts);
+    return { ...vertical, maxGeneration: 1 };
+  }, [
+    viewDirection,
+    persons,
+    selectedPersonId,
+    openMenuPersonId,
+    clanSurname,
+    collapsedNodeIds,
+    graphIndex,
+    handleToggleCollapse,
+    stableOnSelectPerson,
+    stableOnAddChild,
+    stableOnAddSibling,
+    stableOnAddSpouse,
+    stableOnAddParent,
+    stableOnDeletePerson,
+  ]);
 
   const [initialGraph] = useState(() => buildGraphWithLatestCallbacks());
+  const [maxGeneration, setMaxGeneration] = useState(
+    () => initialGraph.maxGeneration
+  );
 
   const [nodes, setNodes, onNodesChange] =
     useNodesState<GenealogyFlowNode>(initialGraph.nodes);
@@ -211,6 +258,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       const next = latestBuildRef.current();
       setNodes(next.nodes);
       setEdges(next.edges);
+      setMaxGeneration(next.maxGeneration);
       return;
     }
 
@@ -245,11 +293,17 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       clearTimeout(timer);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [persons.length, reactFlow]);
+  }, [persons.length, viewDirection, reactFlow]);
 
   const handleResetView = useCallback(() => {
     reactFlow.fitView({ padding: 0.15, duration: 400 });
   }, [reactFlow]);
+
+  const activeGeneration = useMemo(() => {
+    if (!selectedPersonId) return null;
+    const target = persons.find((p) => p.id === selectedPersonId);
+    return target?.generation ?? null;
+  }, [persons, selectedPersonId]);
 
   const isValidConnection = useCallback(
     (connection: Connection | Edge) => {
@@ -303,6 +357,14 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
 
   return (
     <div className="w-full h-full relative border border-border">
+      {/* 横向谱系图顶部世代标尺（ADR-0037） */}
+      {viewDirection === 'horizontal' && (
+        <GenerationRuler
+          maxGeneration={maxGeneration}
+          activeGeneration={activeGeneration}
+        />
+      )}
+
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -322,17 +384,19 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         className="touch-none fs-card-tree-stage"
       />
 
-      {/* 左下角统一谱系画布工具栏（ADR-0036） */}
+      {/* 左下角统一谱系画布工具栏（ADR-0036 / ADR-0037） */}
       <div className="absolute bottom-3 left-3 z-30 pointer-events-none">
         <div className="pointer-events-auto">
           <CanvasToolbar
             zoom={zoom}
             minZoom={MIN_ZOOM}
             maxZoom={MAX_ZOOM}
+            viewDirection={viewDirection}
             onZoomIn={() => reactFlow.zoomIn({ duration: 150 })}
             onZoomOut={() => reactFlow.zoomOut({ duration: 150 })}
             onResetView={handleResetView}
             onPrint={() => window.print()}
+            onChangeViewDirection={onChangeViewDirection}
           />
         </div>
       </div>
@@ -353,6 +417,18 @@ export const GenealogyCanvas: React.FC<GenealogyCanvasProps> = ({
   onDeletePerson,
   onUpdatePersonFather,
 }) => {
+  const [viewDirection, setViewDirection] = useState<LineageViewDirection>(() =>
+    readStoredViewDirection()
+  );
+
+  const handleChangeViewDirection = useCallback(
+    (next: LineageViewDirection) => {
+      setViewDirection(next);
+      writeStoredViewDirection(next);
+    },
+    []
+  );
+
   return (
     <div className="w-full h-full relative overflow-hidden bg-lineage-canvas-bg text-foreground select-none">
       <ReactFlowProvider>
@@ -361,6 +437,8 @@ export const GenealogyCanvas: React.FC<GenealogyCanvasProps> = ({
           graphIndex={graphIndex}
           selectedPersonId={selectedPersonId}
           clanSurname={clanSurname}
+          viewDirection={viewDirection}
+          onChangeViewDirection={handleChangeViewDirection}
           onSelectPerson={onSelectPerson}
           onAddChild={onAddChild}
           onAddSibling={onAddSibling}

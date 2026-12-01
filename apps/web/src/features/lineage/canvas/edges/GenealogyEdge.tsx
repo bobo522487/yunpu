@@ -1,13 +1,6 @@
 import React from 'react';
 import { BaseEdge, type EdgeProps } from '@xyflow/react';
-
-type EdgeRelationship =
-  | 'marriage'
-  | 'bloodline'
-  | 'bloodline_stem'
-  | 'adoption'
-  | 'ghost_marriage'
-  | 'ghost_bloodline';
+import type { GenealogyEdgeRelationship } from '../types';
 
 export const GenealogyEdge: React.FC<EdgeProps> = ({
   id,
@@ -21,12 +14,25 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
   data,
 }) => {
   const relationship =
-    (data as { relationship?: EdgeRelationship } | undefined)?.relationship ||
-    'bloodline';
+    (data as { relationship?: GenealogyEdgeRelationship } | undefined)
+      ?.relationship || 'bloodline';
 
   let edgePath: string;
+  const isDashedAction = relationship === 'horizontal_action';
 
-  if (relationship === 'marriage') {
+  if (relationship === 'horizontal_spouse') {
+    edgePath = `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`;
+  } else if (
+    relationship === 'horizontal_tree' ||
+    relationship === 'horizontal_action'
+  ) {
+    if (Math.abs(targetY - sourceY) < 1) {
+      edgePath = `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`;
+    } else {
+      // 标准大纲直角折线：自父节点左下方干线垂直下行，再水平接入子节点左缘
+      edgePath = `M ${sourceX} ${sourceY} L ${sourceX} ${targetY} L ${targetX} ${targetY}`;
+    }
+  } else if (relationship === 'marriage') {
     // Drop 32px below spouse card bottom into horizontal marriage bar, then into UnionNode (or back up to partner bottom when childless)
     const marriageBarY = sourceY + 32;
     edgePath = [
@@ -56,7 +62,8 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
     } else {
       // UnionNode source handle sits at bus center (targetY - 36); fallback gracefully after ELK
       const dy = targetY - sourceY;
-      const busY = dy >= 20 && dy <= 48 ? sourceY : Math.min(sourceY, targetY - 24);
+      const busY =
+        dy >= 20 && dy <= 48 ? sourceY : Math.min(sourceY, targetY - 24);
       edgePath = [
         `M ${sourceX} ${sourceY}`,
         `L ${sourceX} ${busY}`,
@@ -72,10 +79,12 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
       path={edgePath}
       markerEnd={markerEnd}
       style={{
-        strokeWidth: selected ? 2.5 : 2,
+        strokeWidth: selected ? 2.5 : isDashedAction ? 1.5 : 2,
         stroke: selected
           ? 'var(--primary)'
           : 'var(--lineage-edge, var(--border-strong))',
+        strokeDasharray: isDashedAction ? '4 3' : undefined,
+        opacity: isDashedAction ? 0.7 : undefined,
         filter: selected
           ? 'drop-shadow(0 0 3px color-mix(in oklab, var(--primary) 32%, transparent))'
           : undefined,

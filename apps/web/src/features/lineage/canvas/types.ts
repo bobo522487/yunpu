@@ -24,6 +24,20 @@ export interface PersonNodeData extends Record<string, unknown> {
   onToggleCollapse?: (personId: string) => void;
 }
 
+export interface HorizontalPersonNodeData extends PersonNodeData {
+  rankBadge?: string;
+  descendantCount?: number;
+}
+
+export type HorizontalActionKind = 'spouse' | 'child' | 'sibling';
+
+export interface HorizontalActionNodeData extends Record<string, unknown> {
+  actionKind: HorizontalActionKind;
+  targetPersonId: string;
+  label: string;
+  onTrigger?: () => void;
+}
+
 export interface UnionNodeData extends Record<string, unknown> {
   unionId: string;
   fatherId: string;
@@ -39,16 +53,33 @@ export interface UnionNodeData extends Record<string, unknown> {
 
 export type PersonFlowNode = Node<PersonNodeData, 'person'>;
 export type UnionFlowNode = Node<UnionNodeData, 'union'>;
+export type HorizontalPersonFlowNode = Node<
+  HorizontalPersonNodeData,
+  'horizontalPerson'
+>;
+export type HorizontalActionFlowNode = Node<
+  HorizontalActionNodeData,
+  'horizontalAction'
+>;
 
-export type GenealogyFlowNode = PersonFlowNode | UnionFlowNode;
+export type GenealogyFlowNode =
+  | PersonFlowNode
+  | UnionFlowNode
+  | HorizontalPersonFlowNode
+  | HorizontalActionFlowNode;
+
+export type GenealogyEdgeRelationship =
+  | 'marriage'
+  | 'bloodline'
+  | 'bloodline_stem'
+  | 'adoption'
+  | 'ghost_marriage'
+  | 'ghost_bloodline'
+  | 'horizontal_tree'
+  | 'horizontal_spouse'
+  | 'horizontal_action';
 
 export type GenealogyFlowEdge = Edge<{
-  relationship?:
-    | 'marriage'
-    | 'bloodline'
-    | 'bloodline_stem'
-    | 'adoption'
-    | 'ghost_marriage'
-    | 'ghost_bloodline';
+  relationship?: GenealogyEdgeRelationship;
   color?: string;
 }>;

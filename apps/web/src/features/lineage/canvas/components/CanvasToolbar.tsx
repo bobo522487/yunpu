@@ -15,23 +15,23 @@ export type LineageViewDirection = 'vertical' | 'horizontal';
 export interface LineageViewOption {
   value: LineageViewDirection;
   label: string;
-  disabled?: boolean;
-  badge?: string;
 }
 
 export const LINEAGE_VIEW_OPTIONS: readonly LineageViewOption[] = [
   { value: 'vertical', label: '竖向谱系图' },
-  { value: 'horizontal', label: '横向谱系图', disabled: true, badge: '待开发' },
+  { value: 'horizontal', label: '横向谱系图' },
 ];
 
 export interface CanvasToolbarProps {
   zoom: number;
   minZoom?: number;
   maxZoom?: number;
+  viewDirection?: LineageViewDirection;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onResetView: () => void;
   onPrint: () => void;
+  onChangeViewDirection?: (direction: LineageViewDirection) => void;
 }
 
 const SURFACE_CLASS =
@@ -44,10 +44,12 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   zoom,
   minZoom = 0.2,
   maxZoom = 2.8,
+  viewDirection = 'vertical',
   onZoomIn,
   onZoomOut,
   onResetView,
   onPrint,
+  onChangeViewDirection,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuContainerRef = useRef<HTMLDivElement>(null);
@@ -81,8 +83,9 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
     };
   }, [menuOpen]);
 
-  const activeDirection: LineageViewDirection = 'vertical';
-  const activeOption = LINEAGE_VIEW_OPTIONS[0];
+  const activeOption =
+    LINEAGE_VIEW_OPTIONS.find((opt) => opt.value === viewDirection) ??
+    LINEAGE_VIEW_OPTIONS[0];
 
   const canZoomIn = zoom < maxZoom - 0.001;
   const canZoomOut = zoom > minZoom + 0.001;
@@ -190,45 +193,37 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
             aria-label="切换谱系图视图"
             className={cn(
               SURFACE_CLASS,
-              'absolute bottom-full left-0 mb-2 min-w-[184px] p-1 z-40'
+              'absolute bottom-full left-0 mb-2 min-w-[168px] p-1 z-40'
             )}
           >
             {LINEAGE_VIEW_OPTIONS.map((option) => {
-              const isSelected = option.value === activeDirection;
+              const isSelected = option.value === viewDirection;
               return (
                 <button
                   key={option.value}
                   type="button"
                   role="menuitemradio"
                   aria-checked={isSelected}
-                  disabled={option.disabled}
-                  aria-disabled={option.disabled ? 'true' : undefined}
                   onClick={() => {
-                    if (option.disabled) return;
+                    onChangeViewDirection?.(option.value);
                     setMenuOpen(false);
                   }}
                   className={cn(
-                    'w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-md text-[13px] text-left transition-colors duration-[var(--motion-fast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    option.disabled
-                      ? 'text-muted-foreground/65 cursor-not-allowed'
-                      : isSelected
-                        ? 'bg-[var(--surface-active)] text-primary font-medium cursor-pointer'
-                        : 'text-foreground hover:bg-[var(--surface-hover)] cursor-pointer'
+                    'w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-md text-[13px] text-left transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    isSelected
+                      ? 'bg-[var(--surface-active)] text-primary font-medium'
+                      : 'text-foreground hover:bg-[var(--surface-hover)]'
                   )}
                 >
                   <span className="truncate">{option.label}</span>
-                  {option.badge ? (
-                    <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
-                      {option.badge}
-                    </span>
-                  ) : isSelected ? (
+                  {isSelected && (
                     <Check
                       size={14}
                       strokeWidth={2.25}
                       className="text-primary shrink-0"
                       aria-hidden="true"
                     />
-                  ) : null}
+                  )}
                 </button>
               );
             })}

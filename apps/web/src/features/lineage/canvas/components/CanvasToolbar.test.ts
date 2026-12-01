@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CanvasToolbar, LINEAGE_VIEW_OPTIONS } from './CanvasToolbar';
 
-describe('CanvasToolbar (ADR-0036)', () => {
+describe('CanvasToolbar (ADR-0036 / ADR-0037)', () => {
   it('按顺序渲染左下角 4 个等高 40px 悬浮单元，无缩放百分比且标注 data-no-print', () => {
     const html = renderToStaticMarkup(
       React.createElement(CanvasToolbar, {
@@ -74,15 +74,22 @@ describe('CanvasToolbar (ADR-0036)', () => {
     );
   });
 
-  it('视图选项定义包含竖向谱系图（可用）与横向谱系图（待开发禁用）', () => {
+  it('解锁横向谱系图后视图选项均可用，且按钮文案随 viewDirection 切换', () => {
     expect(LINEAGE_VIEW_OPTIONS).toEqual([
       { value: 'vertical', label: '竖向谱系图' },
-      {
-        value: 'horizontal',
-        label: '横向谱系图',
-        disabled: true,
-        badge: '待开发',
-      },
+      { value: 'horizontal', label: '横向谱系图' },
     ]);
+
+    const horizontalHtml = renderToStaticMarkup(
+      React.createElement(CanvasToolbar, {
+        zoom: 1,
+        viewDirection: 'horizontal',
+        onZoomIn: () => {},
+        onZoomOut: () => {},
+        onResetView: () => {},
+        onPrint: () => {},
+      })
+    );
+    expect(horizontalHtml).toContain('横向谱系图');
   });
 });

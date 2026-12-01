@@ -378,3 +378,18 @@ export const SubgraphPayloadSchema = z.object({
   hasMoreDescendants: z.boolean(),
 });
 export type SubgraphPayload = z.infer<typeof SubgraphPayloadSchema>;
+
+export const ImportGedcomStatsSchema = z.object({
+  lineageCount: z.number().int().min(0),
+  personCount: z.number().int().min(0),
+  relationCount: z.number().int().min(0),
+  eventCount: z.number().int().min(0),
+});
+export type ImportGedcomStats = z.infer<typeof ImportGedcomStatsSchema>;
+
+export const ImportGedcomPayloadSchema = z.object({
+  project: ProjectSchema,
+  stats: ImportGedcomStatsSchema,
+  warnings: z.array(z.string()),
+});
+export type ImportGedcomPayload = z.infer<typeof ImportGedcomPayloadSchema>;

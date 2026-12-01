@@ -93,8 +93,8 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
             <button
               type="button"
               onClick={() => onExport(project)}
-              title="导出备份家族"
-              aria-label="导出备份家族"
+              title="导出 GEDCOM"
+              aria-label="导出 GEDCOM"
               className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Download size={15} />

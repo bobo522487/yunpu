@@ -1,0 +1,281 @@
+import assert from "node:assert/strict";
+import { describe, it } from "vitest";
+import {
+  type GedcomExportBundle,
+  parseGedcomV7,
+  serializeGedcomV7,
+} from "../src/modules/gedcom/codec";
+
+describe("GEDCOM 7.0 codec", () => {
+  it("serializes valid GEDCOM 7.0 header, SCHMA, multi-lineage INDI/FAM and round-trips losslessly", () => {
+    const bundle: GedcomExportBundle = {
+      project: {
+        name: "眉山苏氏族谱",
+        surname: "苏",
+        ancestor: "苏序",
+        hallName: "三苏堂",
+        originText: "四川眉州眉山县",
+        description: "北宋眉山苏氏世系\n第二行简介",
+      },
+      lineages: [
+        { id: "lin-1", name: "眉山总谱" },
+        { id: "lin-2", name: "长房支谱" },
+      ],
+      persons: [
+        {
+          id: "p-1",
+          lineageId: "lin-1",
+          surname: "苏",
+          displayName: "苏洵",
+          sex: "male",
+          isLiving: false,
+          generationWord: "洵",
+          relationTitle: "老泉公",
+          biography: "北宋散文家\n唐宋八大家之一",
+          notes: "@史料校注：嘉祐集",
+          birthYear: 1009,
+          deathYear: 1066,
+          names: [
+            { kind: "formal", value: "苏洵", isPrimary: true },
+            { kind: "courtesy", value: "明允", label: "字", isPrimary: false },
+            { kind: "art", value: "老泉", label: "号", isPrimary: false },
+          ],
+          events: [
+            {
+              type: "birth",
+              structuredDate: {
+                schemaVersion: 1,
+                kind: "date",
+                calendar: "regnal",
+                qualifier: "exact",
+                precision: "year",
+                parts: { eraName: "大中祥符", yearInEra: 2 },
+                originalText: "宋真宗大中祥符二年",
+                normalized: { status: "exact", start: "1009-05-22" },
+              },
+              structuredPlace: {
+                schemaVersion: 1,
+                kind: "structured",
+                country: "中国",
+                province: "四川省",
+                city: "眉山市",
+                originalText: "四川眉州眉山县",
+              },
+              description: "生于纱縠行",
+            },
+            {
+              type: "death",
+              structuredDate: {
+                schemaVersion: 1,
+                kind: "date",
+                calendar: "gregorian",
+                qualifier: "exact",
+                precision: "day",
+                parts: { year: 1066, month: 5, day: 21 },
+              },
+              metadata: { cause: "病逝", manualAge: 58 },
+            },
+          ],
+        },
+        {
+          id: "p-2",
+          lineageId: "lin-1",
+          surname: "程",
+          displayName: "程氏",
+          sex: "female",
+          isLiving: false,
+          names: [{ kind: "formal", value: "程氏", isPrimary: true }],
+          events: [],
+        },
+        {
+          id: "p-3",
+          lineageId: "lin-1",
+          surname: "苏",
+          displayName: "苏轼",
+          sex: "male",
+          isLiving: false,
+          names: [
+            { kind: "formal", value: "苏轼", isPrimary: true },
+            { kind: "courtesy", value: "子瞻", isPrimary: false },
+          ],
+          events: [],
+        },
+        {
+          id: "p-4",
+          lineageId: "lin-2",
+          surname: "苏",
+          displayName: "苏迈",
+          sex: "male",
+          isLiving: true,
+          names: [{ kind: "formal", value: "苏迈", isPrimary: true }],
+          events: [],
+        },
+      ],
+      relations: [
+        {
+          id: "rel-spouse",
+          fromPersonId: "p-1",
+          toPersonId: "p-2",
+          kind: "spouse",
+          isPrimary: false,
+          sortOrder: 0,
+        },
+        {
+          id: "rel-father",
+          fromPersonId: "p-1",
+          toPersonId: "p-3",
+          kind: "biological_parent",
+          isPrimary: true,
+          sortOrder: 0,
+        },
+        {
+          id: "rel-mother",
+          fromPersonId: "p-2",
+          toPersonId: "p-3",
+          kind: "biological_parent",
+          isPrimary: false,
+          sortOrder: 0,
+        },
+      ],
+      coupleEvents: [
+        {
+          type: "marriage",
+          relationId: "rel-spouse",
+          structuredDate: {
+            schemaVersion: 1,
+            kind: "date",
+            calendar: "gregorian",
+            qualifier: "about",
+            precision: "year",
+            parts: { year: 1027 },
+          },
+          description: "眉山成婚",
+        },
+      ],
+      exportedAt: new Date("2026-12-01T00:00:00Z"),
+    };
+
+    const ged = serializeGedcomV7(bundle);
+
+    // 校验 GEDCOM 7.0 关键规范
+    assert.ok(ged.startsWith("0 HEAD\n1 GEDC\n2 VERS 7.0\n"));
+    assert.ok(ged.includes("1 SCHMA\n"));
+    assert.ok(ged.includes("2 TAG _YUNPU_LINEAGE "));
+    assert.ok(ged.includes("1 NAME 洵 /苏/"));
+    assert.ok(ged.includes("2 CONT 唐宋八大家之一"));
+    assert.ok(ged.includes("1 NOTE @@史料校注：嘉祐集"));
+    assert.ok(ged.includes("1 DEAT Y\n"));
+    assert.ok(ged.endsWith("0 TRLR\n"));
+    assert.ok(!ged.includes("CONC "));
+
+    // 往返解析验证
+    const parsed = parseGedcomV7(ged);
+    assert.equal(parsed.warnings.length, 0);
+    assert.equal(parsed.sourceVersion, "7.0");
+    assert.equal(parsed.project.name, "眉山苏氏族谱");
+    assert.equal(parsed.project.hallName, "三苏堂");
+    assert.equal(parsed.project.description, "北宋眉山苏氏世系\n第二行简介");
+    assert.deepEqual(
+      parsed.lineages.map((l) => l.name),
+      ["眉山总谱", "长房支谱"],
+    );
+    assert.equal(parsed.persons.length, 4);
+
+    const suXun = parsed.persons.find((p) => p.displayName === "苏洵");
+    assert.ok(suXun);
+    assert.equal(suXun.surname, "苏");
+    assert.equal(suXun.sex, "male");
+    assert.equal(suXun.isLiving, false);
+    assert.equal(suXun.generationWord, "洵");
+    assert.equal(suXun.relationTitle, "老泉公");
+    assert.equal(suXun.biography, "北宋散文家\n唐宋八大家之一");
+    assert.equal(suXun.notes, "@史料校注：嘉祐集");
+    assert.equal(suXun.names.length, 2);
+    assert.equal(suXun.names[0]?.kind, "courtesy");
+    assert.equal(suXun.names[0]?.value, "明允");
+    const birthEv = suXun.events.find((e) => e.type === "birth");
+    assert.ok(birthEv);
+    assert.equal(birthEv.structuredDate?.kind, "date");
+    assert.equal(birthEv.structuredPlace?.kind, "structured");
+    const deathEv = suXun.events.find((e) => e.type === "death");
+    assert.ok(deathEv);
+    assert.equal(deathEv.metadata?.cause, "病逝");
+    assert.equal(deathEv.metadata?.manualAge, 58);
+
+    const suMai = parsed.persons.find((p) => p.displayName === "苏迈");
+    assert.ok(suMai);
+    assert.equal(suMai.lineageName, "长房支谱");
+    assert.equal(suMai.isLiving, true);
+
+    assert.equal(parsed.relations.length, 3);
+    assert.equal(parsed.coupleEvents.length, 1);
+    assert.equal(parsed.coupleEvents[0]?.type, "marriage");
+  });
+
+  it("parses external GEDCOM 5.5.1 files with BOM, CRLF, CONC, and cycle protection", () => {
+    const externalGed = [
+      "\uFEFF0 HEAD",
+      "1 GEDC",
+      "2 VERS 5.5.1",
+      "0 @I1@ INDI",
+      "1 NAME John /Doe/",
+      "1 SEX M",
+      "1 BIRT",
+      "2 DATE ABT 15 MAR 1920",
+      "2 PLAC Boston, Massachusetts",
+      "1 NOTE First part ",
+      "2 CONC second part",
+      "2 CONT next line",
+      "1 FAMS @F1@",
+      "0 @I2@ INDI",
+      "1 NAME Jane /Smith/",
+      "1 SEX F",
+      "1 DEAT Y",
+      "1 FAMS @F1@",
+      "0 @I3@ INDI",
+      "1 NAME 小明 /张/",
+      "1 SEX M",
+      "1 FAMC @F1@",
+      "2 PEDI ADOPTED",
+      "0 @F1@ FAM",
+      "1 HUSB @I1@",
+      "1 WIFE @I2@",
+      "1 CHIL @I3@",
+      "1 CHIL @I1@", // 非法自环，应被防环逻辑过滤并告警
+      "1 MARR",
+      "2 DATE 1945",
+      "0 TRLR",
+    ].join("\r\n");
+
+    const parsed = parseGedcomV7(externalGed, { defaultLineageName: "导入主谱系" });
+    assert.equal(parsed.sourceVersion, "5.5.1");
+    assert.equal(parsed.lineages.length, 1);
+    assert.equal(parsed.lineages[0]?.name, "导入主谱系");
+    assert.equal(parsed.persons.length, 3);
+
+    const john = parsed.persons.find((p) => p.xref === "@I1@");
+    assert.ok(john);
+    assert.equal(john.displayName, "John Doe");
+    assert.equal(john.surname, "Doe");
+    assert.equal(john.notes, "First part second part\nnext line");
+    assert.equal(john.birthYear, 1920);
+    assert.equal(john.isLiving, true);
+
+    const jane = parsed.persons.find((p) => p.xref === "@I2@");
+    assert.ok(jane);
+    assert.equal(jane.isLiving, false);
+
+    const zhang = parsed.persons.find((p) => p.xref === "@I3@");
+    assert.ok(zhang);
+    assert.equal(zhang.displayName, "张小明");
+    assert.equal(zhang.surname, "张");
+
+    const adoptiveEdge = parsed.relations.find(
+      (r) => r.fromXref === "@I1@" && r.toXref === "@I3@",
+    );
+    assert.equal(adoptiveEdge?.kind, "adoptive_parent");
+    assert.equal(adoptiveEdge?.isPrimary, true);
+
+    assert.ok(parsed.warnings.some((w) => w.includes("循环亲子关系")));
+  });
+});

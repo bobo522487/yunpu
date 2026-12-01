@@ -1026,3 +1026,12 @@ export const BookEditionIdParamsSchema = z.object({
   bookId: z.uuid(),
   editionId: z.uuid(),
 });
+
+export const ImportGedcomSchema = z.object({
+  name: z.string().trim().min(1, "家族项目名称不能为空").max(120).optional(),
+  gedcomText: z
+    .string()
+    .min(1, "GEDCOM 文件内容不能为空")
+    .max(10 * 1024 * 1024, "GEDCOM 文件不能超过 10MB"),
+});
+export type ImportGedcomInput = z.infer<typeof ImportGedcomSchema>;

@@ -29,6 +29,7 @@ export type RequestOptions = {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
   headers?: Record<string, string>;
+  timeoutMs?: number;
 };
 
 let authEpoch = 0;
@@ -124,7 +125,7 @@ export async function apiRequest<T>(
     headers,
     body,
     credentials: 'include',
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
   });
 }
 

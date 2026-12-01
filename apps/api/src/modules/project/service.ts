@@ -22,6 +22,15 @@ import {
   type UpdateProjectValues,
 } from "./queries";
 
+export type { ProjectRecord };
+
+export async function getProjectInTx(
+  db: TxDatabase,
+  projectId: string,
+): Promise<ProjectRecord | null> {
+  return getProject(db, projectId);
+}
+
 export async function createProjectInTx(
   db: TxDatabase,
   organizationId: string,

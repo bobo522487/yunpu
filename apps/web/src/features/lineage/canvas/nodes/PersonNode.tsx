@@ -2,7 +2,7 @@ import React, { memo, useEffect, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { Plus } from 'lucide-react';
 import { type PersonFlowNode } from '../types';
-import { formatGivenName, toFullNamePinyin } from '../../utils/nameUtils';
+import { resolvePersonCardName, toFullNamePinyin } from '../../utils/nameUtils';
 import { getPersonDateDisplay } from '../../../date-input';
 import {
   formatPersonGregorianLifespan,
@@ -80,24 +80,11 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
     const isSpouseNode = isAttachedSpouse;
     const isDeceased = person.status === 'deceased';
 
-    const effectiveSurname = isSpouseNode
-      ? person.surname?.trim() || ''
-      : person.surname?.trim() || clanSurname.trim();
-
-    const displayName = isSpouseNode
-      ? [
-          effectiveSurname && !person.name.startsWith(effectiveSurname)
-            ? effectiveSurname
-            : '',
-          person.name,
-        ].join('') || '配偶'
-      : (() => {
-          const given = formatGivenName(person.name, effectiveSurname);
-          if (effectiveSurname && given && !given.startsWith(effectiveSurname)) {
-            return `${effectiveSurname}${given}`;
-          }
-          return given || effectiveSurname || '未命名';
-        })();
+    const { effectiveSurname, displayName } = resolvePersonCardName(
+      person,
+      isSpouseNode,
+      clanSurname
+    );
 
     const avatarToneClass = getGenderAvatarToneClass(person.gender);
 

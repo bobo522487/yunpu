@@ -51,7 +51,7 @@ export function AppTitle() {
               {organization?.name ?? '个人空间'}
             </DropdownMenuLabel>
             <DropdownMenuItem asChild>
-              <Link to='/home'>
+              <Link to='/projects'>
                 <Home />
                 个人空间
               </Link>

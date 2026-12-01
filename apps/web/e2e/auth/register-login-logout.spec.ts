@@ -41,10 +41,10 @@ test.describe('Auth Register, Login, Redirect & Logout Lifecycle', () => {
     await expect(page).toHaveURL(/\/projects/);
     await expect(page.getByRole('heading', { name: '家族', level: 1 })).toBeVisible();
 
-    // 2b. /register 与 /onboarding 的既有落点保持 /home（不属于 FR-008 范围）
+    // 2b. /register 与 /onboarding 统一落点到 /projects
     for (const authPath of ['/register', '/onboarding']) {
       await page.goto(authPath);
-      await expect(page).toHaveURL(/\/home/);
+      await expect(page).toHaveURL(/\/projects/);
     }
 
     // 3. Duplicate registration in a fresh anonymous context shows error banner

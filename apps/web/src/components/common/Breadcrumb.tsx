@@ -7,7 +7,6 @@ import {
   Compass,
   Copy,
   GitFork,
-  Home,
   Layers,
   Plus,
   ScrollText,
@@ -111,9 +110,7 @@ const Breadcrumb: React.FC = () => {
 
   let viewBadge: ViewBadgeConfig | null = null
   if (isWorkspaceShell) {
-    if (matchRoute({ to: '/home' })) {
-      viewBadge = { label: '首页', icon: Home }
-    } else if (matchRoute({ to: '/members' })) {
+    if (matchRoute({ to: '/members' })) {
       viewBadge = { label: '成员', icon: Users }
     } else if (matchRoute({ to: '/settings' })) {
       viewBadge = { label: '组织设置', icon: Settings, mutedIcon: true }

@@ -23,7 +23,7 @@ amended_by: ADR-0026-icon-rail-bookmark-indicator
 2. **可配置家族图标与全站统一组件**：
    - `public.project` 新增可空 `icon_key` 列（`0029_project_icon_key.sql`），保留历史 `color_theme` 既有 6 色约束与默认值 `'sky'` 以维持契约兼容，不在家族设置中增加项目级主题色配置。
    - 抽离统一 `<FamilyIcon />` 组件：优先展示已鉴权媒体图片 `icon_key`，未配置或加载失败时按姓氏首字（缺省取家族名首字或「谱」）生成扁平实心主色方印（`bg-primary text-primary-foreground` + `border-primary-foreground/28`），直接忽略 `colorTheme` 并自动适配平台当前的「配色预设」（`Default` / `Solar Dusk` 及其浅/深模式）；全站图标导航条顶部、家族卡片、面包屑家族切换器、概览页头与家族编辑弹窗全部接入同一组件。
-   - 图标导航条顶部常态展示当前家族图标，悬停或键盘聚焦时平滑淡出并切为返回箭头 + Tooltip，保留一键返回组织空间（`/home`）的直达路径；家族设置页采用单表单草稿，仅提供上传自定义图片（经 `/api/v1/projects/:projectId/media`）与恢复默认姓氏图标，随「保存更改」CAS 一并落盘。
+   - 图标导航条顶部常态展示当前家族图标，悬停或键盘聚焦时平滑淡出并切为返回箭头 + Tooltip，保留一键返回组织空间（`/projects`）的直达路径；家族设置页采用单表单草稿，仅提供上传自定义图片（经 `/api/v1/projects/:projectId/media`）与恢复默认姓氏图标，随「保存更改」CAS 一并落盘。
 3. **媒体 GC 对账保护与跨项目副本边界**：
    - 延伸 [ADR-0019](ADR-0019-project-media-guard-and-gc.md)，将 `public.project.icon_key` 纳入 [scripts/gc-media.ts](../../scripts/gc-media.ts) 的 `BEGIN READ ONLY` 特权对账查询，避免有效家族图标超过 24 小时宽限期后被孤立清理误删。
    - 家族媒体对象路径按 `projects/<projectId>/` 隔离且受跨项目成员鉴权保护，因此前端 `duplicateProject` 复制家族时不跨项目透传源 `iconKey`。

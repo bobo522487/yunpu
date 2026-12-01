@@ -23,6 +23,6 @@ amended_by: ADR-0022-project-rail-redesign-and-family-icon
 ## Consequences
 
 - mini rail 共五项：概览 / 谱系 / 谱文 / 谱书 / 家族设置；`railItems` 显式携带 `to` 模板，概览无法由 `key` 拼接，避免误指向 `/projects/:projectId/overview`。
-- 项目首页（`section === ''`）时概览高亮；返回按钮仍指向 `/home`，保留 `/home` 路由。
+- 项目首页（`section === ''`）时概览高亮；返回按钮指向 `/projects`（原 `/home` 路由已退休并统一收口至 `/projects`）。
 - 全局侧栏「组织设置」（`/settings`）与项目内「家族设置」（`/projects/:projectId/settings`）同屏可区分。
 - `apps/web/src/components/layout/project-mini-rail.tsx` 的测试为 Seam B 纯数据单测；真实导航行为由 e2e 与 `/browser` 实测覆盖。

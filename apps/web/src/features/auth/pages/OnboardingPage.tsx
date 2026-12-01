@@ -33,7 +33,7 @@ const OnboardingPage: React.FC = () => {
 
   if (status === 'authenticated' && defaultOrganization && !search.invite) {
     // 带邀请链接进入时即使已有组织也允许兑换（spec 003 US3 场景 7）。
-    return <Navigate to="/home" replace />;
+    return <Navigate to="/projects" replace />;
   }
 
   const run = async (action: () => Promise<{ organization?: { id: string } }>) => {
@@ -46,7 +46,7 @@ const OnboardingPage: React.FC = () => {
       if (result?.organization?.id) {
         await switchOrganization(result.organization.id);
       }
-      void navigate({ to: '/home', replace: true });
+      void navigate({ to: '/projects', replace: true });
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {

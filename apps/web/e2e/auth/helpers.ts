@@ -37,7 +37,7 @@ export async function registerUserViaUi(
     await expect(page.locator('#inviteToken')).toHaveValue(options.inviteToken);
   }
   await page.getByRole('button', { name: '注册并进入工作区' }).click();
-  await expect(page).toHaveURL(/\/home/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/projects/, { timeout: 20_000 });
   await expect(page.getByTestId('nc-sidebar-userinfo')).toBeVisible();
 }
 

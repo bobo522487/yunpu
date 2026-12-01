@@ -38,7 +38,7 @@ import {
 } from './utilities';
 import { type FlattenedItem, type SensorContext, type TreeItem as TreeItemType } from './types';
 import { SortableTreeItem } from './components/SortableTreeItem';
-import { TreeItem } from './components/TreeItem';
+import { TreeItem, type TreeExtraMenuItem } from './components/TreeItem';
 
 const indentationWidth = 20;
 
@@ -100,6 +100,7 @@ interface TreeProps {
   onItemsChange: (items: TreeItemType[]) => void;
   renderIcon?: (item: FlattenedItem) => React.ReactNode;
   renderActions?: (item: FlattenedItem) => React.ReactNode;
+  getExtraMenuItems?: (item: FlattenedItem) => TreeExtraMenuItem[];
   activeId?: string | null;
   onSelect?: (item: FlattenedItem) => void;
   onEdit?: (id: string) => void;
@@ -122,6 +123,7 @@ export function Tree({
   onItemsChange,
   renderIcon,
   renderActions,
+  getExtraMenuItems,
   activeId: selectedId,
   onSelect,
   onEdit,
@@ -379,6 +381,7 @@ export function Tree({
                 onDuplicate={onDuplicate}
                 renderIcon={renderIcon}
                 renderActions={renderActions}
+                extraMenuItems={getExtraMenuItems ? getExtraMenuItems(item) : undefined}
                 onClick={onSelect}
                 activeId={selectedId}
                 hideCollapseButton={hideCollapseButton}

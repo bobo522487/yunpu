@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Folder, FolderOpen, FolderPlus, GitFork, Plus } from 'lucide-react';
+import { Download, Folder, FolderOpen, FolderPlus, GitFork, Plus, Upload } from 'lucide-react';
 import { Tree } from '../../../components/common/Tree/Tree';
 import { type FlattenedItem, type TreeItem } from '../../../components/common/Tree/types';
 import { findItemDeep } from '../../../components/common/Tree/utilities';
@@ -20,6 +20,9 @@ import {
   type FolderDto,
   type LineageDto,
   updateFolderRequest,
+  exportLineageGedcomRequest,
+  importLineageGedcomRequest,
+  replaceLineageGedcomRequest,
   updateLineageRequest,
 } from '../../lineage/api';
 import {
@@ -29,6 +32,7 @@ import {
 } from '../../lineage/queries';
 import { parsePlaceText } from '../../place-input';
 import { LineageEditorModal } from './LineageEditorModal';
+import { LineageGedcomImportModal } from './LineageGedcomImportModal';
 
 interface LineageModalState {
   open: boolean;
@@ -79,6 +83,20 @@ export const LineageTreePanel: React.FC = () => {
   const [modalSaving, setModalSaving] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [gedcomModal, setGedcomModal] = useState<{
+    mode: 'create' | 'replace';
+    lineageId?: string;
+    lineageName?: string;
+  } | null>(null);
+  const [gedcomImporting, setGedcomImporting] = useState(false);
+  const [gedcomError, setGedcomError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!actionNotice) return;
+    const timer = setTimeout(() => setActionNotice(null), 5000);
+    return () => clearTimeout(timer);
+  }, [actionNotice]);
 
   const folders = useMemo(
     () => directoryQuery.data?.folders ?? [],
@@ -228,6 +246,69 @@ export const LineageTreePanel: React.FC = () => {
     }
   };
 
+  const handleExportGedcom = async (lineageId: string) => {
+    if (!activeProjectId) return;
+    const lin = lineageById.get(lineageId);
+    const lineageName = lin?.name ?? '谱系';
+    setActionError(null);
+    try {
+      const dateTag = new Date().toISOString().slice(0, 10);
+      const { blob, fileName } = await exportLineageGedcomRequest(
+        activeProjectId,
+        lineageId,
+        `${lineageName}-${dateTag}.ged`,
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setActionNotice(`已导出「${lineageName}」GEDCOM 7.0 文件`);
+    } catch (err) {
+      setActionError(`导出 GEDCOM 失败：${errorMessage(err)}`);
+    }
+  };
+
+  const handleGedcomImportSubmit = async (payload: {
+    name?: string;
+    gedcomText: string;
+  }) => {
+    if (!activeProjectId || !gedcomModal) return;
+    setGedcomImporting(true);
+    setGedcomError(null);
+    setActionError(null);
+    try {
+      const result =
+        gedcomModal.mode === 'replace' && gedcomModal.lineageId
+          ? await replaceLineageGedcomRequest(
+              activeProjectId,
+              gedcomModal.lineageId,
+              payload,
+            )
+          : await importLineageGedcomRequest(activeProjectId, payload);
+
+      await Promise.all([
+        invalidateLineageDirectory(queryClient, activeProjectId),
+        invalidateLineageGraph(queryClient, activeProjectId, result.lineage.id),
+      ]);
+      selectNode(activeProjectId, result.lineage.id);
+      setGedcomModal(null);
+      const { stats, warnings } = result;
+      const warnSuffix =
+        warnings.length > 0 ? `，含 ${warnings.length} 条提示` : '';
+      setActionNotice(
+        `${gedcomModal.mode === 'replace' ? '已覆盖导入' : '已导入谱系'}「${result.lineage.name}」（${stats.personCount} 人、${stats.relationCount} 条关系${warnSuffix}）`,
+      );
+    } catch (err) {
+      setGedcomError(errorMessage(err));
+    } finally {
+      setGedcomImporting(false);
+    }
+  };
+
   const handleRemoveNode = async (id: string) => {
     if (!activeProjectId) return;
     setActionError(null);
@@ -341,6 +422,18 @@ export const LineageTreePanel: React.FC = () => {
             </button>
             <button
               type="button"
+              onClick={() => {
+                setGedcomError(null);
+                setGedcomModal({ mode: 'create' });
+              }}
+              title="导入 GEDCOM"
+              aria-label="导入 GEDCOM"
+              className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+            >
+              <Upload size={13} />
+            </button>
+            <button
+              type="button"
               onClick={() => openCreateModal()}
               title="新建谱系"
               aria-label="新建谱系"
@@ -360,6 +453,15 @@ export const LineageTreePanel: React.FC = () => {
           </div>
         )}
 
+        {actionNotice && (
+          <div
+            role="status"
+            className="mx-2.5 mb-2 rounded-md border border-primary/30 bg-[var(--surface-active)] px-2.5 py-1.5 text-[11px] text-foreground"
+          >
+            {actionNotice}
+          </div>
+        )}
+
         {/* Flat 1-level Draggable Tree */}
         <div className="flex-1 overflow-y-auto px-1.5 pb-3">
           {directoryQuery.isPending ? (
@@ -375,6 +477,16 @@ export const LineageTreePanel: React.FC = () => {
                 className="w-full h-7 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors cursor-pointer"
               >
                 新建谱系图
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setGedcomError(null);
+                  setGedcomModal({ mode: 'create' });
+                }}
+                className="w-full h-7 rounded-md border border-border bg-card text-foreground text-[12px] font-medium hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+              >
+                导入 GEDCOM
               </button>
             </div>
           ) : (
@@ -398,6 +510,32 @@ export const LineageTreePanel: React.FC = () => {
               onRemove={(id) => void handleRemoveNode(id)}
               onAdd={(id) => openCreateModal(id)}
               renderIcon={renderIcon}
+              getExtraMenuItems={(item) => {
+                if (item.type !== 'chart') return [];
+                const lineageId = String(item.id);
+                const lineageName = lineageById.get(lineageId)?.name ?? String(item.data?.name ?? '谱系');
+                return [
+                  {
+                    key: 'export-gedcom',
+                    label: '导出 GEDCOM',
+                    icon: <Download size={12} className="text-muted-foreground" />,
+                    onClick: () => void handleExportGedcom(lineageId),
+                  },
+                  {
+                    key: 'import-gedcom',
+                    label: '导入 GEDCOM',
+                    icon: <Upload size={12} className="text-muted-foreground" />,
+                    onClick: () => {
+                      setGedcomError(null);
+                      setGedcomModal({
+                        mode: 'replace',
+                        lineageId,
+                        lineageName,
+                      });
+                    },
+                  },
+                ];
+              }}
               collapsible
               removable
               indicator
@@ -412,6 +550,22 @@ export const LineageTreePanel: React.FC = () => {
           )}
         </div>
       </div>
+
+      {gedcomModal && (
+        <LineageGedcomImportModal
+          open
+          mode={gedcomModal.mode}
+          targetLineageName={gedcomModal.lineageName}
+          importing={gedcomImporting}
+          error={gedcomError}
+          onClose={() => {
+            if (gedcomImporting) return;
+            setGedcomModal(null);
+            setGedcomError(null);
+          }}
+          onSubmit={(payload) => void handleGedcomImportSubmit(payload)}
+        />
+      )}
 
       <LineageEditorModal
         open={modalState.open}

@@ -3,7 +3,6 @@ import { createContractBinder } from "../../lib/contract";
 import { notFound, validationError } from "../../lib/errors";
 import { getObject, putObject } from "../../storage";
 import type { ApiEnv } from "../../types";
-import { exportProjectGedcom, importProjectGedcom } from "../gedcom/service";
 import {
   assertProjectMediaAccess,
   assertValidImageMagicBytes,
@@ -96,37 +95,6 @@ route(
     return c.json({ ok: true, data: { project } }, 201);
   },
 );
-
-route(
-  "post",
-  "/organizations/:organizationId/projects/import-gedcom",
-  async (c, { user, params, body }) => {
-    const result = await importProjectGedcom(
-      user.id,
-      params.organizationId,
-      body,
-    );
-    return c.json({ ok: true, data: result }, 201);
-  },
-);
-
-route("get", "/projects/:projectId/gedcom", async (_c, { user, params }) => {
-  const { fileName, gedcomText } = await exportProjectGedcom(
-    user.id,
-    params.projectId,
-  );
-  const asciiFallback = "family-export.ged";
-  const encodedFileName = encodeURIComponent(fileName);
-  return new Response(gedcomText, {
-    status: 200,
-    headers: {
-      "content-type": "text/vnd.familysearch.gedcom; charset=utf-8",
-      "content-disposition": `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodedFileName}`,
-      "cache-control": "no-store",
-      "x-content-type-options": "nosniff",
-    },
-  });
-});
 
 route("get", "/projects/:projectId", async (c, { user, params }) => {
   const project = await getProjectById(user.id, params.projectId);

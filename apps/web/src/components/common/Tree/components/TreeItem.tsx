@@ -5,6 +5,13 @@ import { cn } from '../../../../lib/utils';
 import { ChevronRight, ChevronDown, Pencil, SquarePen, Trash2, File, Folder, Plus, MoreVertical, Copy } from 'lucide-react';
 import { type FlattenedItem } from '../types';
 
+export interface TreeExtraMenuItem {
+  key: string;
+  label: string;
+  icon?: React.ReactNode;
+  onClick: () => void;
+}
+
 export interface TreeItemProps extends Omit<React.HTMLAttributes<HTMLLIElement>, 'onClick'> {
   childCount?: number;
   clone?: boolean;
@@ -27,6 +34,7 @@ export interface TreeItemProps extends Omit<React.HTMLAttributes<HTMLLIElement>,
   onDuplicate?: (id: string) => void;
   renderIcon?: (item: FlattenedItem) => React.ReactNode;
   renderActions?: (item: FlattenedItem) => React.ReactNode;
+  extraMenuItems?: TreeExtraMenuItem[];
   activeId?: string | null;
   onClick?: (item: FlattenedItem) => void;
   hideCollapseButton?: boolean;
@@ -55,6 +63,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
       onDuplicate,
       renderIcon,
       renderActions,
+      extraMenuItems,
       style,
       item,
       activeId,
@@ -257,7 +266,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
                                 </button>
                             )}
                             
-                            {(onEdit || onRename || onRemove || onDuplicate) && (
+                            {(onEdit || onRename || onRemove || onDuplicate || (extraMenuItems && extraMenuItems.length > 0)) && (
                                 <>
                                     <button 
                                         ref={menuTriggerRef}
@@ -305,6 +314,21 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
                                                     重命名
                                                 </button>
                                             )}
+                                            {extraMenuItems?.map((menuItem) => (
+                                                <button
+                                                    key={menuItem.key}
+                                                    type="button"
+                                                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[13px] font-medium hover:bg-[var(--surface-hover)] text-left w-full transition-colors cursor-pointer"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setShowMenu(false);
+                                                        menuItem.onClick();
+                                                    }}
+                                                >
+                                                    {menuItem.icon}
+                                                    {menuItem.label}
+                                                </button>
+                                            ))}
                                             {onDuplicate && (
                                                 <button 
                                                     className="flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[13px] font-medium hover:bg-[var(--surface-hover)] text-left w-full transition-colors"

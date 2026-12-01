@@ -153,14 +153,11 @@ const GEDCOM_MONTH_INDEX = new Map<string, number>(
 );
 
 const SCHMA_TAGS: ReadonlyArray<readonly [string, string]> = [
-  ["_YUNPU_GEN_WORD", "https://yunpu.app/gedcom/v1/generation-word"],
   ["_YUNPU_NAME_KIND", "https://yunpu.app/gedcom/v1/name-kind"],
-  ["_YUNPU_REL_KIND", "https://yunpu.app/gedcom/v1/relation-kind"],
   ["_YUNPU_PRIMARY", "https://yunpu.app/gedcom/v1/primary-parent"],
   ["_YUNPU_DATE", "https://yunpu.app/gedcom/v1/date"],
   ["_YUNPU_PLACE", "https://yunpu.app/gedcom/v1/place"],
   ["_YUNPU_DEATH_AGE", "https://yunpu.app/gedcom/v1/death-age"],
-  ["_YUNPU_BIO", "https://yunpu.app/gedcom/v1/biography"],
 ];
 
 const PARENT_RELATION_SET = new Set<ApiRelationKind>([
@@ -186,9 +183,16 @@ const NAME_KIND_LABEL: Record<PersonNameKind, string> = {
   other: "其他",
 };
 
-const LABEL_TO_NAME_KIND = new Map<string, PersonNameKind>(
-  Object.entries(NAME_KIND_LABEL).map(([k, v]) => [v, k as PersonNameKind]),
-);
+const LABEL_TO_NAME_KIND = new Map<string, PersonNameKind>([
+  ...Object.entries(NAME_KIND_LABEL).map(
+    ([k, v]) => [v, k as PersonNameKind] as const,
+  ),
+  ["谥", "posthumous"],
+  ["小字", "milk"],
+  ["别名", "other"],
+  ["别称", "other"],
+  ["又名", "other"],
+]);
 
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 
@@ -613,8 +617,17 @@ function mapRelationKindToPedi(kind: ApiRelationKind): string {
   }
 }
 
+function mapRelationKindToPediPhrase(
+  kind: ApiRelationKind,
+): string | undefined {
+  if (kind === "ritual_heir") return "承嗣";
+  if (kind === "step_parent") return "继亲";
+  return undefined;
+}
+
 function mapPediToRelationKind(
   pedi?: string,
+  pediPhrase?: string,
   yunpuKind?: string,
 ): ApiRelationKind {
   if (
@@ -623,6 +636,13 @@ function mapPediToRelationKind(
     PARENT_RELATION_SET.has(yunpuKind as ApiRelationKind)
   ) {
     return yunpuKind as ApiRelationKind;
+  }
+  const phrase = (pediPhrase ?? "").trim();
+  if (phrase === "承嗣" || phrase === "立嗣" || phrase === "过继") {
+    return "ritual_heir";
+  }
+  if (phrase === "继亲") {
+    return "step_parent";
   }
   const p = (pedi ?? "").trim().toUpperCase();
   if (p === "ADOPTED") return "adoptive_parent";
@@ -944,7 +964,11 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
       if (phrase) {
         pushLine(lines, 3, "PHRASE", escapeGedcomPayload(phrase));
       }
-      if (LABEL_TO_NAME_KIND.get(phrase) !== alias.kind) {
+      if (
+        alias.kind !== "other" &&
+        alias.kind !== "milk" &&
+        LABEL_TO_NAME_KIND.get(phrase) !== alias.kind
+      ) {
         usedExtTags.add("_YUNPU_NAME_KIND");
         pushLine(lines, 2, "_YUNPU_NAME_KIND", alias.kind);
       }
@@ -953,13 +977,8 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
     pushLine(lines, 1, "SEX", formatSexToGedcom(p.sex));
 
     if (p.generationWord?.trim()) {
-      usedExtTags.add("_YUNPU_GEN_WORD");
-      pushLine(
-        lines,
-        1,
-        "_YUNPU_GEN_WORD",
-        escapeGedcomPayload(p.generationWord.trim()),
-      );
+      pushLine(lines, 1, "FACT", escapeGedcomPayload(p.generationWord.trim()));
+      pushLine(lines, 2, "TYPE", "字辈");
     }
     if (p.relationTitle?.trim()) {
       pushLine(lines, 1, "TITL", escapeGedcomPayload(p.relationTitle.trim()));
@@ -981,11 +1000,9 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
       }
     }
 
-    // 传记（同时使用标准 NOTE + _YUNPU_BIO 标记，兼容外部阅读器且支持回导区分）
+    // 传记（首条标准 NOTE）
     if (p.biography?.trim()) {
-      usedExtTags.add("_YUNPU_BIO");
       pushMultiline(lines, 1, "NOTE", p.biography.trim());
-      pushLine(lines, 2, "_YUNPU_BIO", "Y");
     }
 
     // 备注
@@ -997,14 +1014,17 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
     for (const famXref of famsBySpouse.get(p.id) ?? []) {
       pushLine(lines, 1, "FAMS", famXref);
     }
-    for (const link of famcByChild.get(p.id) ?? []) {
+    const famcLinks = [...(famcByChild.get(p.id) ?? [])].sort(
+      (a, b) => Number(b.isPrimary) - Number(a.isPrimary),
+    );
+    for (const link of famcLinks) {
       pushLine(lines, 1, "FAMC", link.famXref);
       pushLine(lines, 2, "PEDI", mapRelationKindToPedi(link.kind));
-      if (link.kind === "ritual_heir" || link.kind === "step_parent") {
-        usedExtTags.add("_YUNPU_REL_KIND");
-        pushLine(lines, 2, "_YUNPU_REL_KIND", link.kind);
+      const pediPhrase = mapRelationKindToPediPhrase(link.kind);
+      if (pediPhrase) {
+        pushLine(lines, 3, "PHRASE", pediPhrase);
       }
-      if (link.isPrimary) {
+      if (link.isPrimary && famcLinks.length > 1) {
         usedExtTags.add("_YUNPU_PRIMARY");
         pushLine(lines, 2, "_YUNPU_PRIMARY", "Y");
       }
@@ -1315,8 +1335,13 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
     }
 
     const sex = parseSexFromGedcom(findChild(node, "SEX")?.value);
+    const factGenWord = findChildren(node, "FACT")
+      .find((f) => findChild(f, "TYPE")?.value.trim() === "字辈")
+      ?.value.trim();
     const generationWord =
-      findChild(node, "_YUNPU_GEN_WORD")?.value.trim() || undefined;
+      factGenWord ||
+      findChild(node, "_YUNPU_GEN_WORD")?.value.trim() ||
+      undefined;
     const relationTitle =
       findChild(node, "TITL")?.value.trim() ||
       findChild(node, "_YUNPU_REL_TITLE")?.value.trim() ||
@@ -1370,27 +1395,37 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
 
     const isLiving = !hasDeathNode;
 
-    // 传记与备注
+    // 传记与备注：优先兼容显式 _YUNPU_BIO，否则首条 NOTE 归入传记、其余归入备注
+    const noteNodes = findChildren(node, "NOTE");
+    const hasExplicitBioTag = noteNodes.some(
+      (n) => findChild(n, "_YUNPU_BIO")?.value.trim() === "Y",
+    );
     const bioParts: string[] = [];
     const noteParts: string[] = [];
-    for (const noteNode of findChildren(node, "NOTE")) {
+    noteNodes.forEach((noteNode, idx) => {
       const text = resolveNoteValue(noteNode.value, snoteMap);
-      if (!text) continue;
-      const isBio = findChild(noteNode, "_YUNPU_BIO")?.value.trim() === "Y";
+      if (!text) return;
+      const isBio = hasExplicitBioTag
+        ? findChild(noteNode, "_YUNPU_BIO")?.value.trim() === "Y"
+        : idx === 0;
       if (isBio) bioParts.push(text);
       else noteParts.push(text);
-    }
+    });
 
     // 记录 FAMC 关系细类与主脉标记
     for (const famcNode of findChildren(node, "FAMC")) {
       const famXref = famcNode.value.trim();
       if (!famXref) continue;
-      const pedi = findChild(famcNode, "PEDI")?.value;
+      const pediNode = findChild(famcNode, "PEDI");
+      const pedi = pediNode?.value;
+      const pediPhrase = pediNode
+        ? findChild(pediNode, "PHRASE")?.value
+        : undefined;
       const yunpuKind = findChild(famcNode, "_YUNPU_REL_KIND")?.value.trim();
       const isPrimary =
         findChild(famcNode, "_YUNPU_PRIMARY")?.value.trim() === "Y";
       famcMetaByChildAndFam.set(`${xref}::${famXref}`, {
-        kind: mapPediToRelationKind(pedi, yunpuKind),
+        kind: mapPediToRelationKind(pedi, pediPhrase, yunpuKind),
         isPrimary,
       });
     }

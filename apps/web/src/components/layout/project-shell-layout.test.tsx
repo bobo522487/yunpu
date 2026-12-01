@@ -482,6 +482,7 @@ describe('ProjectShellLayout business sidebar toggle', () => {
     expect(wrapper.style.transitionDuration).toBe('var(--motion-enter)')
     expect(wrapper.getAttribute('aria-hidden')).toBeNull()
     expect(wrapper.getAttribute('inert')).toBeNull()
+    expect(getComputedStyle(wrapper).overflowX).toBe('visible')
   })
 
   it('折叠态隐藏后不泄漏键盘焦点（Seam A）', async () => {

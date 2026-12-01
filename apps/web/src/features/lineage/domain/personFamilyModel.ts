@@ -7,9 +7,9 @@ import type { PersonRecord } from '../types';
 import { extractGregorianYear, extractYearLabel } from '../utils/dateRange';
 import { formatGivenName } from '../utils/nameUtils';
 import {
-  computeAutoRankLabel,
+  createLineageReadModel,
   getExtraRelationBadge,
-} from '../utils/personHelpers';
+} from './lineageReadModel';
 import {
   getChildren,
   getParents,
@@ -143,7 +143,7 @@ function toMemberDisplayItem(
     ? ''
     : p.relationTitle?.trim() && getParents(graphIndex, p.id).length === 0
       ? p.relationTitle.trim()
-      : computeAutoRankLabel(p, livePersons, graphIndex);
+      : createLineageReadModel(livePersons, graphIndex).getRankLabel(p.id);
   const extraRel = getExtraRelationBadge(p, graphIndex);
   const badgeSet = new Set<string>();
   for (const b of [rankLabel, extraRel, ...extraBadges]) {

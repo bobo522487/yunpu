@@ -7,7 +7,7 @@ import { getPersonDateDisplay } from '../../../date-input';
 import {
   formatPersonGregorianLifespan,
   resolveRomanizedDisplayName,
-} from '../../utils/personTimeline';
+} from '../../utils/personDisplay';
 import {
   getGenderAvatarToneClass,
   getGenderTopStripeClass,

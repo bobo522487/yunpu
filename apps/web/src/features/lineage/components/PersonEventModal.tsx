@@ -18,7 +18,7 @@ import {
   type EventEditContext,
   PERSONAL_EVENT_TYPE_OPTIONS,
   type UnifiedEventSubmitPayload,
-} from '../utils/personTimeline';
+} from '../utils/personEvents';
 
 interface PersonEventModalProps {
   context: EventEditContext | null;

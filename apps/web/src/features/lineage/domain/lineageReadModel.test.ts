@@ -36,6 +36,7 @@ describe('LineageReadModel — unified read interface over Person & LineageGraph
       generation: 1,
       biography: '耕读传家',
       aliasItems: [{ id: 'a1', type: '字', name: '子明' }],
+      events: [{ id: 'ev-1', type: 'career', description: '任县丞' }],
     });
     const spouse1 = makePerson({
       id: 'p-spouse-1',
@@ -176,7 +177,7 @@ describe('LineageReadModel — unified read interface over Person & LineageGraph
     // Family units & timeline & biography
     const family = model.getFamilyUnits(father.id);
     assert.ok(family);
-    assert.ok(model.getTimeline(father.id).length >= 1);
+    assert.equal(model.getPersonalEvents(father.id).length, 1);
     assert.ok(model.getBiography(father.id));
   });
 

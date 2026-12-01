@@ -4,7 +4,7 @@ import type { PersonAliasRecord } from '../types';
 import {
   formatAliasItemDisplayName,
   formatAliasItemRomanized,
-} from '../utils/personHelpers';
+} from '../utils/personAliases';
 
 interface PersonAliasSectionProps {
   aliasItems: PersonAliasRecord[];

@@ -19,11 +19,9 @@ import {
   getPrimaryParentId,
   type LineageGraphIndex,
 } from '../../lineage/domain/lineageGraphIndex';
-import {
-  computeAutoRankLabel,
-  formatPersonAliases,
-  isAttachedSpouseNode,
-} from '../../lineage/utils/personHelpers';
+import { isAttachedSpouseNode } from '../../lineage/domain/lineageGraphIndex';
+import { createLineageReadModel } from '../../lineage/domain/lineageReadModel';
+import { formatPersonAliases } from '../../lineage/utils/personAliases';
 import { resolveChartPersons, toChineseNumeral } from '../bookCompiler';
 
 const EMPTY_GRAPH_INDEX = buildLineageGraphIndex({
@@ -152,7 +150,7 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
         if (p.generation !== genNum) return false;
       }
       if (q) {
-        const rankLabel = computeAutoRankLabel(p, persons, graphIndex);
+        const rankLabel = createLineageReadModel(persons, graphIndex).getRankLabel(p.id);
         const fullText = `${p.name} ${formatPersonAliases(p)} ${rankLabel}`.toLowerCase();
         if (!fullText.includes(q)) return false;
       }
@@ -243,7 +241,7 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
             </span>
             <span className="truncate">{p.name}</span>
             {(() => {
-              const rankLabel = computeAutoRankLabel(p, persons, graphIndex);
+              const rankLabel = createLineageReadModel(persons, graphIndex).getRankLabel(p.id);
               return rankLabel ? (
                 <span className="text-[11px] text-muted-foreground truncate ml-auto">
                   {rankLabel}

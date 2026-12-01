@@ -18,7 +18,7 @@ import {
   getGenderAvatarToneClass,
   getGenderCardSurfaceClass,
 } from '../utils/lineageTheme';
-import { isAttachedSpouseNode } from '../utils/personHelpers';
+import { isAttachedSpouseNode } from '../domain/lineageGraphIndex';
 import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
 import {
   DateInput,

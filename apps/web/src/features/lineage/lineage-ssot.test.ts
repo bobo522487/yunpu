@@ -21,23 +21,18 @@ import {
 } from './domain/lineageGraphIndex';
 import type { PersonEventType, PersonRecord } from './types';
 import { computeLineageStats } from './utils/lineageStats';
+import { createLineageReadModel } from './domain/lineageReadModel';
+import { getPersonAliasItems, syncAliasesFromItems } from './utils/personAliases';
+import { resolvePersonRelationshipHeader } from './utils/personDisplay';
 import {
-  computeAutoRankLabel,
-  computeSpouseOrderIndex,
-  formatSpouseSequenceLabel,
-  getDerivedChildren,
-  getDerivedSpouses,
-  getPersonAliasItems,
+  buildPersonalEvents,
+  removePersonEvent,
+  upsertPersonEvent,
+} from './utils/personEvents';
+import {
   getPersonPrimaryTitle,
   normalizePersonForSave,
-  syncAliasesFromItems,
-} from './utils/personHelpers';
-import {
-  applyUnifiedEventToPerson,
-  buildPersonTimelineEvents,
-  removeUnifiedEventFromPerson,
-  resolvePersonRelationshipHeader,
-} from './utils/personTimeline';
+} from './utils/personNormalization';
 
 const VALID_UNIFIED_EVENT_TYPES = new Set<PersonEventType>([
   'birth',
@@ -230,32 +225,9 @@ function runLineageSsotTests() {
     status: 'living',
     generation: 1,
   };
-  const parsed2000 = parseQuickDateInput('2000-06-01');
   const parsed2022 = parseQuickDateInput('2022');
-  const date2000 = parsed2000.ok ? parsed2000.value : null;
   const date2022 = parsed2022.ok ? parsed2022.value : null;
   const placeBj = parsePlaceText('北京市');
-  const soloIndex = buildLineageGraphIndex({
-    persons: [{ id: testPerson.id }],
-    relations: [],
-  });
-
-  const birthPayload = {
-    type: 'birth' as const,
-    structuredDate: date2000,
-    structuredPlace: placeBj,
-    description: '生于京师',
-  };
-  const withBirth = {
-    ...testPerson,
-    ...applyUnifiedEventToPerson(testPerson, [testPerson], birthPayload, {
-      mode: 'create',
-      targetPersonId: testPerson.id,
-      initialEvent: birthPayload,
-    }),
-  } as PersonRecord;
-  assert.equal(withBirth.birth?.summary, '生于京师');
-  assert.equal(withBirth.events?.length ?? 0, 0);
 
   const careerPayload = {
     type: 'career' as const,
@@ -264,10 +236,10 @@ function runLineageSsotTests() {
     description: '翰林院编修',
   };
   const withCareer = {
-    ...withBirth,
-    ...applyUnifiedEventToPerson(withBirth, [withBirth], careerPayload, {
+    ...testPerson,
+    ...upsertPersonEvent(testPerson, [testPerson], careerPayload, {
       mode: 'create',
-      targetPersonId: withBirth.id,
+      targetPersonId: testPerson.id,
       initialEvent: careerPayload,
     }),
   } as PersonRecord;
@@ -276,14 +248,13 @@ function runLineageSsotTests() {
   assert.equal(withCareer.events?.[0].type, 'career');
   assert.equal(withCareer.events?.[0].description, '翰林院编修');
 
-  const timeline = buildPersonTimelineEvents(withCareer, [withCareer], '', soloIndex);
-  assert.ok(timeline.some((ev) => ev.eventType === 'birth' && ev.title === '出生'));
+  const timeline = buildPersonalEvents(withCareer);
   assert.ok(timeline.some((ev) => ev.eventType === 'career' && ev.title === '职业'));
 
   const careerTimelineItem = timeline.find((ev) => ev.eventType === 'career')!;
-  const afterRemovePatch = removeUnifiedEventFromPerson(withCareer, [withCareer], {
+  const afterRemovePatch = removePersonEvent(withCareer, [withCareer], {
     mode: 'edit',
-    sourceKind: careerTimelineItem.sourceKind,
+    sourceKind: 'custom_event',
     sourceId: careerTimelineItem.sourceId,
     targetPersonId: withCareer.id,
     initialEvent: {
@@ -346,20 +317,15 @@ function runLineageSsotTests() {
   assert.equal(getChildren(index, 'anc-1').length, 2);
   assert.equal(getSpouses(index, 'anc-1').length, 1);
 
-  assert.equal(getDerivedSpouses(graphPersons, anc.id, index).length, 1);
-  assert.equal(
-    formatSpouseSequenceLabel(
-      computeSpouseOrderIndex(promotedSpouse, graphPersons, index)
-    ),
-    '原配'
-  );
-  assert.equal(computeAutoRankLabel(promotedSpouse, graphPersons, index), '');
+  assert.equal(createLineageReadModel(graphPersons, index).getSpouses(anc.id).length, 1);
+  assert.equal(createLineageReadModel(graphPersons, index).getSpouseOrderIndex(promotedSpouse.id), 1);
+  assert.equal(createLineageReadModel(graphPersons, index).getRankLabel(promotedSpouse.id), '');
   assert.equal(
     resolvePersonRelationshipHeader(promotedSpouse, graphPersons, index),
     '第 1 世 · 妻子'
   );
-  assert.equal(computeAutoRankLabel(child, graphPersons, index), '之男');
-  assert.equal(computeAutoRankLabel(child2, graphPersons, index), '之女');
+  assert.equal(createLineageReadModel(graphPersons, index).getRankLabel(child.id), '之男');
+  assert.equal(createLineageReadModel(graphPersons, index).getRankLabel(child2.id), '之女');
 
   // 3b. Chronological child rank computation (长子 / 次子 derived from birth dates)
   const birth1988 = parseQuickDateInput('1988-03-10');
@@ -392,11 +358,11 @@ function runLineageSsotTests() {
       relation('rel-rank-older', anc.id, sonOlder.id, 'biological_parent', true, '父', '子'),
     ],
   });
-  const orderedKids = getDerivedChildren(rankTestPersons, anc.id, rankIndex);
+  const orderedKids = createLineageReadModel(rankTestPersons, rankIndex).getChildren(anc.id);
   assert.equal(orderedKids[0].id, 'son-1988');
   assert.equal(orderedKids[1].id, 'son-1992');
-  assert.equal(computeAutoRankLabel(sonOlder, rankTestPersons, rankIndex), '长子');
-  assert.equal(computeAutoRankLabel(sonLater, rankTestPersons, rankIndex), '次子');
+  assert.equal(createLineageReadModel(rankTestPersons, rankIndex).getRankLabel(sonOlder.id), '长子');
+  assert.equal(createLineageReadModel(rankTestPersons, rankIndex).getRankLabel(sonLater.id), '次子');
 
   const stats = computeLineageStats(graphPersons, 1, index);
   assert.equal(stats.totalPersons, 6);

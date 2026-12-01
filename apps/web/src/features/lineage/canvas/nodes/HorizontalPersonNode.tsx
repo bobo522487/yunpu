@@ -8,7 +8,7 @@ import {
   getGenderBarClass,
 } from '../../utils/lineageTheme';
 import { resolvePersonCardName } from '../../utils/nameUtils';
-import { formatPersonGregorianLifespan } from '../../utils/personTimeline';
+import { formatPersonGregorianLifespan } from '../../utils/personDisplay';
 import { type HorizontalPersonFlowNode } from '../types';
 
 export const HorizontalPersonNode: React.FC<

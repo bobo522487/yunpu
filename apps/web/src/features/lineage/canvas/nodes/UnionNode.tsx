@@ -1,6 +1,7 @@
 import React, { memo } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { type UnionFlowNode } from '../types';
+import { CollapseToggleButton } from './CollapseToggleButton';
 
 export const UnionNode: React.FC<NodeProps<UnionFlowNode>> = memo(({ data }) => {
   const {
@@ -40,34 +41,13 @@ export const UnionNode: React.FC<NodeProps<UnionFlowNode>> = memo(({ data }) => 
       />
 
       {hasChildren ? (
-        <button
-          type="button"
-          data-testid={`expand-down-arrow-${fatherId}`}
-          onMouseDown={(e) => e.stopPropagation()}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleCollapse?.(fatherId);
-          }}
-          aria-expanded={!isCollapsed}
-          aria-label={actionLabel}
-          title={`${actionLabel} (${childrenCount}人)`}
-          className="nodrag nopan nowheel pointer-events-auto relative z-10 w-8 h-8 rounded-full bg-card hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] active:scale-95 text-primary border border-[var(--border-strong)] shadow-[var(--shadow-card)] flex items-center justify-center transition-all duration-150 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:shadow-[var(--shadow-focus-halo)]"
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            width="20"
-            height="20"
-            fill="currentColor"
-            role="presentation"
-            className={`transition-transform duration-150 ${
-              isCollapsed ? 'rotate-90' : '-rotate-90'
-            }`}
-          >
-            <path d="M9.4 17.17 14.68 12 9.4 6.83l1.4-1.43 6.73 6.6-6.73 6.6zM6.47 12" />
-          </svg>
-        </button>
+        <CollapseToggleButton
+          isCollapsed={isCollapsed}
+          actionLabel={actionLabel}
+          count={childrenCount}
+          testId={`expand-down-arrow-${fatherId}`}
+          onToggle={() => onToggleCollapse?.(fatherId)}
+        />
       ) : (
         <span className="w-2 h-2 rounded-full bg-lineage-edge pointer-events-none" />
       )}

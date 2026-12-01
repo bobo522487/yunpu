@@ -18,6 +18,7 @@ import type {
   GenealogyFlowEdge,
   GenealogyFlowNode,
   HorizontalActionFlowNode,
+  HorizontalCollapseFlowNode,
   HorizontalPersonFlowNode,
   PersonFlowNode,
   UnionFlowNode,
@@ -35,11 +36,15 @@ const FS_JUNCTION_OFFSET_Y = FS_CARD_H + 64; // 284px
 
 // 横向谱系图几何常量（供 GenerationRuler 与测试共享水平步距）
 export const H_CARD_W = 216;
-const H_CARD_H = 64;
+export const H_CARD_H = 64;
 export const H_SPOUSE_GAP_X = 16;
 export const H_GEN_STEP_X = 256;
 const H_ROW_GAP_Y = 18;
-const H_ROW_STEP_Y = H_CARD_H + H_ROW_GAP_Y; // 82px
+export const H_ROW_STEP_Y = H_CARD_H + H_ROW_GAP_Y; // 82px
+export const H_TRUNK_OFFSET_X = 24;
+export const H_COLLAPSE_SIZE = 32;
+const H_COLLAPSED_STEM_OFFSET_Y = 22;
+const H_COLLAPSED_EXTRA_GAP_Y = 28;
 const H_ACTION_H = 34;
 const H_ACTION_ROW_STEP_Y = H_ACTION_H + 14; // 48px
 export const H_ORIGIN_X = 32;
@@ -743,9 +748,48 @@ function buildHorizontalGraph(
       });
     }
 
-    if (hasChildren && !isCollapsed) {
-      for (const child of children) {
-        traverse(child, effectiveGen + 1, person.id);
+    if (hasChildren) {
+      const collapseNodeId = `hcollapse-${person.id}`;
+      const collapseCenterX = x + H_TRUNK_OFFSET_X;
+      const collapseCenterY = isCollapsed
+        ? y + H_CARD_H + H_COLLAPSED_STEM_OFFSET_Y
+        : cursorY + H_CARD_H / 2;
+      const collapseNode: HorizontalCollapseFlowNode = {
+        id: collapseNodeId,
+        type: 'horizontalCollapse',
+        position: {
+          x: collapseCenterX - H_COLLAPSE_SIZE / 2,
+          y: collapseCenterY - H_COLLAPSE_SIZE / 2,
+        },
+        draggable: false,
+        selectable: false,
+        zIndex: 20,
+        style: { pointerEvents: 'all' },
+        data: {
+          personId: person.id,
+          personName: formatCanvasMemberName(person, false, clanSurname),
+          isCollapsed,
+          descendantCount,
+          onToggleCollapse: actions.onToggleCollapse,
+        },
+      };
+      nodes.push(collapseNode);
+
+      if (isCollapsed) {
+        edges.push({
+          id: `e-hcollapse-${person.id}`,
+          source: person.id,
+          sourceHandle: 'children-out',
+          target: collapseNodeId,
+          targetHandle: 'top-in',
+          type: 'genealogy',
+          data: { relationship: 'horizontal_collapse_stem' },
+        });
+        cursorY += H_COLLAPSED_EXTRA_GAP_Y;
+      } else {
+        for (const child of children) {
+          traverse(child, effectiveGen + 1, person.id);
+        }
       }
     }
 
@@ -948,6 +992,23 @@ export function patchCanvasNodes(
           ...node.data,
           fatherName: nextFatherName,
           spouseName: nextSpouseName,
+        },
+      };
+    }
+
+    if (node.type === 'horizontalCollapse') {
+      const person = personById.get(node.data.personId);
+      if (!person) return node;
+      const nextPersonName = formatCanvasMemberName(person, false, clanSurname);
+      if (node.data.personName === nextPersonName) {
+        return node;
+      }
+      mutated = true;
+      return {
+        ...node,
+        data: {
+          ...node.data,
+          personName: nextPersonName,
         },
       };
     }

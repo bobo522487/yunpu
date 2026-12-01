@@ -1,6 +1,5 @@
 import React, { memo, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { Minus, Plus } from 'lucide-react';
 import { cn } from '../../../../lib/utils';
 import { getPersonDateDisplay } from '../../../date-input';
 import {
@@ -20,11 +19,7 @@ export const HorizontalPersonNode: React.FC<
     clanSurname = '',
     isFirstAncestor = false,
     rankBadge,
-    hasChildren = false,
-    isCollapsed = false,
-    descendantCount = 0,
     onSelect,
-    onToggleCollapse,
   } = data;
 
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
@@ -69,7 +64,6 @@ export const HorizontalPersonNode: React.FC<
         onSelect?.(person.id);
       }}
       onKeyDown={(e) => {
-        // 避免拦截内部按钮（如折叠/展开按钮）的键盘事件
         if (e.target !== e.currentTarget) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -107,7 +101,7 @@ export const HorizontalPersonNode: React.FC<
         className="!w-2 !h-2 !opacity-0 pointer-events-none"
       />
 
-      {/* 左下方连接锚点：大纲竖向干线（通往下一代子女） */}
+      {/* 左下方连接锚点：大纲竖向干线（通往下一代子女与折线折叠节点） */}
       <Handle
         type="source"
         position={Position.Bottom}
@@ -115,39 +109,6 @@ export const HorizontalPersonNode: React.FC<
         style={{ left: 24 }}
         className="!w-2 !h-2 !opacity-0 pointer-events-none !bottom-0"
       />
-
-      {/* 左缘分支折叠/展开切换按钮 */}
-      {hasChildren && !isAttachedSpouse && (
-        <button
-          type="button"
-          data-no-print="true"
-          data-testid={`horizontal-collapse-${person.id}`}
-          aria-label={isCollapsed ? `展开${displayName}的后代` : `折叠${displayName}的后代`}
-          aria-expanded={!isCollapsed}
-          title={
-            isCollapsed
-              ? `展开后代（已折叠 ${descendantCount} 人）`
-              : '折叠后代分支'
-          }
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleCollapse?.(person.id);
-          }}
-          className={cn(
-            'nodrag nopan nowheel absolute -left-[11px] top-1/2 -translate-y-1/2 z-20 h-[22px] min-w-[22px] px-1 rounded-full border border-border bg-card text-muted-foreground hover:text-primary hover:border-primary shadow-xs flex items-center justify-center gap-0.5 text-[11px] font-semibold tabular-nums transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            isCollapsed ? 'text-primary border-primary/50 bg-[var(--surface-active)]' : ''
-          )}
-        >
-          {isCollapsed ? (
-            <>
-              <Plus size={11} strokeWidth={2.4} aria-hidden="true" />
-              {descendantCount > 0 && <span>{descendantCount}</span>}
-            </>
-          ) : (
-            <Minus size={11} strokeWidth={2.4} aria-hidden="true" />
-          )}
-        </button>
-      )}
 
       {/* 左侧 4px 性别语义色条 */}
       <div

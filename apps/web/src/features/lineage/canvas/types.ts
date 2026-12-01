@@ -90,8 +90,7 @@ export type GenealogyEdgeRelationship =
   | 'ghost_bloodline'
   | 'horizontal_tree'
   | 'horizontal_spouse'
-  | 'horizontal_action'
-  | 'horizontal_collapse_stem';
+  | 'horizontal_action';
 
 export type GenealogyFlowEdge = Edge<{
   relationship?: GenealogyEdgeRelationship;

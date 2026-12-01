@@ -5,6 +5,7 @@ export interface CollapseToggleButtonProps {
   isCollapsed: boolean;
   actionLabel: string;
   count?: number;
+  size?: 'md' | 'sm';
   testId: string;
   onToggle?: () => void;
   className?: string;
@@ -12,12 +13,13 @@ export interface CollapseToggleButtonProps {
 
 /**
  * 竖向（UnionNode）与横向（HorizontalCollapseNode）谱系图共用的圆形折叠/展开箭头按钮。
- * 保持 32×32 圆形形态、主题令牌与旋转箭头方向完全一致（展开朝上、折叠朝下）。
+ * 保持圆形形态、主题令牌与旋转箭头方向完全一致（展开朝上、折叠朝下）。
  */
 export const CollapseToggleButton: React.FC<CollapseToggleButtonProps> = ({
   isCollapsed,
   actionLabel,
   count,
+  size = 'md',
   testId,
   onToggle,
   className,
@@ -26,6 +28,7 @@ export const CollapseToggleButton: React.FC<CollapseToggleButtonProps> = ({
     typeof count === 'number' && count > 0
       ? `${actionLabel} (${count}人)`
       : actionLabel;
+  const isSm = size === 'sm';
 
   return (
     <button
@@ -41,15 +44,16 @@ export const CollapseToggleButton: React.FC<CollapseToggleButtonProps> = ({
       aria-label={actionLabel}
       title={titleText}
       className={cn(
-        'nodrag nopan nowheel pointer-events-auto relative z-10 w-8 h-8 rounded-full bg-card hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] active:scale-95 text-primary border border-[var(--border-strong)] shadow-[var(--shadow-card)] flex items-center justify-center transition-all duration-150 cursor-pointer outline-none focus-visible:border-primary focus-visible:shadow-[var(--shadow-field-focus)]',
+        'nodrag nopan nowheel pointer-events-auto relative z-10 rounded-full bg-card hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] active:scale-95 text-primary border border-[var(--border-strong)] shadow-[var(--shadow-card)] flex items-center justify-center transition-all duration-150 cursor-pointer outline-none focus-visible:border-primary focus-visible:shadow-[var(--shadow-field-focus)]',
+        isSm ? 'w-6 h-6' : 'w-8 h-8',
         className
       )}
     >
       <svg
         aria-hidden="true"
         viewBox="0 0 24 24"
-        width="20"
-        height="20"
+        width={isSm ? 16 : 20}
+        height={isSm ? 16 : 20}
         fill="currentColor"
         role="presentation"
         className={cn(

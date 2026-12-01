@@ -359,9 +359,6 @@ importers:
       element-china-area-data:
         specifier: ^6.1.0
         version: 6.1.0
-      elkjs:
-        specifier: ^0.12.1
-        version: 0.12.2
       input-otp:
         specifier: ^1.4.2
         version: 1.5.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -3908,9 +3905,6 @@ packages:
 
   element-china-area-data@6.1.0:
     resolution: {integrity: sha512-IkpcjwQv2A/2AxFiSoaISZ+oMw1rZCPUSOg5sOCwT5jKc96TaawmKZeY81xfxXsO0QbKxU5LLc6AirhG52hUmg==}
-
-  elkjs@0.12.2:
-    resolution: {integrity: sha512-YC42gyUwsOeKWB/EVTr1abEnNhDEoz+qeLshCBufNW0qrJPcxk+/s1lih4Sbke4BOgjficJGvJ2D9jL/QTC/ew==}
 
   emoji-regex@8.0.0:
     resolution: {integrity: sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==}
@@ -8522,8 +8516,6 @@ snapshots:
   element-china-area-data@6.1.0:
     dependencies:
       china-division: 2.7.0
-
-  elkjs@0.12.2: {}
 
   emoji-regex@8.0.0: {}
 

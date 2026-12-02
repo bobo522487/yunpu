@@ -512,19 +512,24 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(
       vertical.edges.some((e) => e.source === wife1.id && e.target === wife2.id)
     ).toBe(false);
-    // 长子、次子挂在 wife1 的 union 下；三子挂在 wife2 的 union 下；四子挂在 father 的 union 下
-    expect(
-      vertical.edges.some((e) => e.source === 'union-spouse-p-w1' && e.target === childA.id)
-    ).toBe(true);
-    expect(
-      vertical.edges.some((e) => e.source === 'union-spouse-p-w1' && e.target === childB.id)
-    ).toBe(true);
-    expect(
-      vertical.edges.some((e) => e.source === 'union-spouse-p-w2' && e.target === childC.id)
-    ).toBe(true);
-    expect(
-      vertical.edges.some((e) => e.source === 'union-p-f' && e.target === childUnknown.id)
-    ).toBe(true);
+    // 彻底移除中间 UnionNode：长子/次子由 wife1 直连、三子由 wife2 直连、四子由 father 直连，且三条总线高度 busOffsetY 互不重叠
+    expect(vertical.nodes.some((n) => n.type === 'union')).toBe(false);
+    const eW1A = vertical.edges.find((e) => e.source === wife1.id && e.target === childA.id);
+    const eW1B = vertical.edges.find((e) => e.source === wife1.id && e.target === childB.id);
+    const eW2C = vertical.edges.find((e) => e.source === wife2.id && e.target === childC.id);
+    const eFU = vertical.edges.find((e) => e.source === father.id && e.target === childUnknown.id);
+    expect(eW1A).toBeDefined();
+    expect(eW1B).toBeDefined();
+    expect(eW2C).toBeDefined();
+    expect(eFU).toBeDefined();
+    // 同一母亲所出子女共用同一总线高度，不同母亲/父亲总线高度严格错开避免重叠
+    expect(eW1A?.data?.busOffsetY).toBe(eW1B?.data?.busOffsetY);
+    const distinctBusOffsets = new Set([
+      eFU?.data?.busOffsetY,
+      eW1A?.data?.busOffsetY,
+      eW2C?.data?.busOffsetY,
+    ]);
+    expect(distinctBusOffsets.size).toBe(3);
 
     // 2. 横向视图断言：父亲在 Gen1 标尺、配偶居中在 H_SPOUSE_INDENT_X、所有子女仍在 Gen2 标尺
     const horizontal = buildCanvasGraph(persons, {

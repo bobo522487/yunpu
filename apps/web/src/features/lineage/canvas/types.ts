@@ -102,6 +102,8 @@ export type GenealogyEdgeRelationship =
 export type GenealogyFlowEdge = Edge<{
   relationship?: GenealogyEdgeRelationship;
   color?: string;
+  /** Vertical distance below source handle for horizontal child-distribution bus (staggered per mother lane) */
+  busOffsetY?: number;
   isLineageHighlighted?: boolean;
   isDimmed?: boolean;
 }>;

@@ -474,6 +474,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         {projectId && (
           <PersonGallerySection
             projectId={projectId}
+            personName={header.displayName}
             items={extended.mediaItems}
             collapsed={galleryCollapsed}
             onToggleCollapse={() => toggleSection('gallery')}

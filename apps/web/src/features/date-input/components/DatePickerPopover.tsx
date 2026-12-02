@@ -191,7 +191,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     if (!open) return;
     const initMode = deriveInitialMode(value);
     setMode(initMode);
-    setOpenMenu(null);
+    setOpenMenu(!value && initMode !== 'phrase' ? 'y' : null);
     setIncludeGanzhi(hasLunarGanzhiFlag(value));
 
     const lunarLikeInit =
@@ -717,7 +717,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
   const handleSelectGridOption = (opt: PartOption) => {
     if (openMenu === 'y') {
       setYearText(opt.inputLabel ?? opt.label);
-      setOpenMenu(null);
+      setOpenMenu('m');
       return;
     }
     if (openMenu === 'm') {
@@ -735,13 +735,13 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
         setIsLeapMonth(false);
         setMonthText(String(m));
       }
-      setOpenMenu(null);
+      setOpenMenu('d');
       return;
     }
     if (openMenu === 'd') {
       setDay(Number(opt.key));
       setDayText(opt.inputLabel ?? opt.label);
-      setOpenMenu(null);
+      setOpenMenu('s');
       return;
     }
     if (openMenu === 's') {
@@ -884,6 +884,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
                 type="text"
                 aria-label="年"
                 value={yearText}
+                onFocus={() => setOpenMenu('y')}
                 placeholder={mode === 'regnal' ? '1' : '年'}
                 onChange={(e) => setYearText(e.target.value)}
                 onBlur={() => {
@@ -924,6 +925,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
                 type="text"
                 aria-label="月"
                 value={monthText}
+                onFocus={() => setOpenMenu('m')}
                 onChange={(e) => {
                   const raw = e.target.value;
                   setMonthText(raw);
@@ -973,6 +975,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
                 type="text"
                 aria-label="日"
                 value={dayText}
+                onFocus={() => setOpenMenu('d')}
                 onChange={(e) => {
                   const raw = e.target.value;
                   setDayText(raw);
@@ -1016,6 +1019,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
                 type="text"
                 aria-label={mode === 'gregorian' ? '时' : '时辰'}
                 value={hourText}
+                onFocus={() => setOpenMenu('s')}
                 onChange={(e) => {
                   const raw = e.target.value;
                   setHourText(raw);
@@ -1066,16 +1070,42 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
             <span className="text-[12.5px] text-muted-foreground shrink-0">时</span>
           </div>
 
-          {/* 全宽平铺网格下拉浮层 */}
+          {/* 全宽平铺网格下拉浮层（与地点组件统一：可点击回退层级 + 平铺候选） */}
           {openMenu && (
             <div className="absolute left-0 right-0 top-full mt-1.5 z-30 rounded-lg border border-border bg-popover text-popover-foreground shadow-[var(--shadow-popover)] p-2">
-              <button
-                type="button"
-                onClick={handleClearActiveMenu}
-                className="w-full py-1.5 mb-1.5 rounded-md text-[12.5px] text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer text-center border-b border-border/50"
-              >
-                不填
-              </button>
+              <div className="flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-border/60">
+                <div className="flex items-center gap-1 text-[12px]">
+                  {(
+                    [
+                      { id: 'y', label: '年' },
+                      { id: 'm', label: '月' },
+                      { id: 'd', label: '日' },
+                      { id: 's', label: mode === 'gregorian' ? '时' : '时辰' },
+                    ] as const
+                  ).map((step) => (
+                    <button
+                      key={step.id}
+                      type="button"
+                      onClick={() => setOpenMenu(step.id)}
+                      className={cn(
+                        'px-2 py-0.5 rounded-md transition-colors cursor-pointer',
+                        openMenu === step.id
+                          ? 'bg-primary text-primary-foreground font-medium'
+                          : 'text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)]',
+                      )}
+                    >
+                      {step.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleClearActiveMenu}
+                  className="px-2 py-0.5 rounded-md text-[12px] text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer"
+                >
+                  不填
+                </button>
+              </div>
               <div
                 className={cn(
                   'grid gap-1 max-h-60 overflow-y-auto pr-0.5',

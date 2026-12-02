@@ -1338,3 +1338,127 @@ export function getPlaceRefineChildren(
     },
   }));
 }
+
+
+/** 国内 34 个省级行政区浏览候选项（不含海外）。 */
+export function getChinaProvinceBrowseOptions(): PlaceSuggestionItem[] {
+  return getChinaProvinces().map((prov, idx) => ({
+    id: `browse-p-${idx}`,
+    kind: 'region',
+    primaryLabel: prov.name,
+    displayName: prov.name,
+    parentPath: '',
+    level: 'province',
+    metaLabel: '省',
+    value: {
+      schemaVersion: 1,
+      kind: 'structured',
+      countryCode: 'CN',
+      country: '中国',
+      provinceCode: prov.code,
+      province: prov.name,
+      originalText: null,
+    },
+  }));
+}
+
+/** 指定国内省份下的地级市候选项；直辖市/港澳特区无地级市时返回空数组。 */
+export function getChinaCityBrowseOptions(
+  provinceNameOrCode?: string | null
+): PlaceSuggestionItem[] {
+  if (!provinceNameOrCode) return [];
+  const prov = getChinaProvinces().find(
+    (pr) => pr.code === provinceNameOrCode || pr.name === provinceNameOrCode
+  );
+  if (!prov) return [];
+  const nonHolderCities = prov.cities.filter(
+    (c) => !c.isInternalHolder && !isPlaceholderCityName(c.name)
+  );
+  return nonHolderCities.map((city, idx) => ({
+    id: `browse-c-${idx}`,
+    kind: 'region',
+    primaryLabel: `${prov.name}${city.name}`,
+    displayName: city.name,
+    parentPath: prov.name,
+    level: 'city',
+    metaLabel: prov.name,
+    value: {
+      schemaVersion: 1,
+      kind: 'structured',
+      countryCode: 'CN',
+      country: '中国',
+      provinceCode: prov.code,
+      province: prov.name,
+      cityCode: city.code,
+      city: city.name,
+      originalText: null,
+    },
+  }));
+}
+
+/** 指定国内省/市下的区县候选项（直辖市/港澳特区可省略 city 参数，含已撤销历史区县）。 */
+export function getChinaDistrictBrowseOptions(
+  provinceNameOrCode?: string | null,
+  cityNameOrCode?: string | null
+): PlaceSuggestionItem[] {
+  if (!provinceNameOrCode) return [];
+  const prov = getChinaProvinces().find(
+    (pr) => pr.code === provinceNameOrCode || pr.name === provinceNameOrCode
+  );
+  if (!prov) return [];
+
+  if (!cityNameOrCode) {
+    const holderDistricts = prov.cities
+      .filter((c) => c.isInternalHolder || isPlaceholderCityName(c.name))
+      .flatMap((c) => c.districts);
+    return holderDistricts.map((dist, idx) => ({
+      id: `browse-d-${idx}`,
+      kind: 'region',
+      primaryLabel: `${prov.name}${dist.name}`,
+      displayName: dist.name,
+      parentPath: prov.name,
+      level: 'district',
+      abolished: dist.abolished,
+      metaLabel: dist.abolished ? `已撤销 · ${prov.name}` : prov.name,
+      value: {
+        schemaVersion: 1,
+        kind: 'structured',
+        countryCode: 'CN',
+        country: '中国',
+        provinceCode: prov.code,
+        province: prov.name,
+        districtCode: dist.code,
+        district: dist.name,
+        originalText: null,
+      },
+    }));
+  }
+
+  const city = prov.cities.find(
+    (c) => c.code === cityNameOrCode || c.name === cityNameOrCode
+  );
+  if (!city) return [];
+  return city.districts.map((dist, idx) => ({
+    id: `browse-d-${idx}`,
+    kind: 'region',
+    primaryLabel: `${prov.name}${city.name}${dist.name}`,
+    displayName: dist.name,
+    parentPath: `${prov.name} · ${city.name}`,
+    level: 'district',
+    abolished: dist.abolished,
+    metaLabel: dist.abolished ? `已撤销 · ${city.name}` : city.name,
+    value: {
+      schemaVersion: 1,
+      kind: 'structured',
+      countryCode: 'CN',
+      country: '中国',
+      provinceCode: prov.code,
+      province: prov.name,
+      cityCode: city.code,
+      city: city.name,
+      districtCode: dist.code,
+      district: dist.name,
+      originalText: null,
+    },
+  }));
+}

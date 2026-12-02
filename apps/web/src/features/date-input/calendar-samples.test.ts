@@ -150,7 +150,7 @@ function runAllTests() {
     time: { type: 'traditional_hour', branch: 'zi' },
     originalText: '二〇一四年甲午正月初一日子时',
   });
-  assert.equal(formatGenealogyDate(ziLunar), '农历2014甲午年正月初一子时');
+  assert.equal(formatGenealogyDate(ziLunar), '二〇一四甲午年正月初一日子时');
   assert.equal(ziLunar.kind === 'date' && ziLunar.originalText, '二〇一四年甲午正月初一日子时');
 
   // 10. Canonical structuredDate Single Source of Truth & round-trip preservation
@@ -177,7 +177,7 @@ function runAllTests() {
   assert.equal(updated.birth?.structuredDate, ziLunar);
   assert.equal(
     formatGenealogyDate(updated.birth?.structuredDate),
-    '农历2014甲午年正月初一子时'
+    '二〇一四甲午年正月初一日子时'
   );
 
   // 11. Precision derivation from optional month/day
@@ -219,11 +219,11 @@ function runAllTests() {
   // 14. Quick inline parser: Explicit Lunar & Regnal shorthand
   const qLunar = parseQuickDateInput('农历2014年闰九月初一');
   assert.equal(qLunar.ok, true);
-  assert.equal(qLunar.ok && formatGenealogyDate(qLunar.value), '农历2014甲午年闰九月初一');
+  assert.equal(qLunar.ok && formatGenealogyDate(qLunar.value), '二〇一四年闰九月初一日');
 
   const qRegnal = parseQuickDateInput('光绪二十三年三月初六日');
   assert.equal(qRegnal.ok, true);
-  assert.equal(qRegnal.ok && formatGenealogyDate(qRegnal.value), '光绪二十三年三月初六');
+  assert.equal(qRegnal.ok && formatGenealogyDate(qRegnal.value), '光绪二十三年三月初六日');
 
   // 15. Quick inline parser: Rejects invalid calendar dates & malformed numbers
   assert.equal(parseQuickDateInput('1990-02-30').ok, false);
@@ -353,7 +353,7 @@ function runAllTests() {
   // 18. Live combobox suggestions (FamilySearch-style mid-typing & multi-calendar)
   const s1942 = generateDateSuggestions('1942-01-2');
   assert.equal(s1942[0]?.primaryLabel, '1942年1月2日');
-  assert.ok(s1942.some((s) => s.primaryLabel === '农历1941辛巳年冬月十六'));
+  assert.ok(s1942.some((s) => s.primaryLabel === '一九四一年冬月十六日'));
   assert.ok(s1942.some((s) => s.primaryLabel === '民国三十一年1月2日'));
   assert.equal(s1942[s1942.length - 1]?.kind, 'phrase');
 
@@ -364,7 +364,7 @@ function runAllTests() {
 
   const sTrailingDash = generateDateSuggestions('1942-');
   assert.equal(sTrailingDash[0]?.primaryLabel, '1942年');
-  assert.ok(sTrailingDash.some((s) => s.primaryLabel === '农历1942壬午年'));
+  assert.ok(sTrailingDash.some((s) => s.primaryLabel === '一九四二年'));
   assert.ok(sTrailingDash.some((s) => s.primaryLabel === '民国三十一年'));
 
   const sTrailingZero = generateDateSuggestions('约1942-01-0');
@@ -373,12 +373,58 @@ function runAllTests() {
   const sPartialRegnal = generateDateSuggestions('光绪23');
   assert.equal(sPartialRegnal[0]?.primaryLabel, '光绪二十三年');
   assert.ok(sPartialRegnal.some((s) => s.primaryLabel === '1897年'));
-  assert.ok(sPartialRegnal.some((s) => s.primaryLabel === '农历1897丁酉年'));
+  assert.ok(sPartialRegnal.some((s) => s.primaryLabel === '一八九七年'));
 
   const sInvalid = generateDateSuggestions('1990-02-30');
   assert.equal(sInvalid.length, 0);
 
-  console.log('All 18 calendar, quick-parser, combobox & conversion tests PASSED.');
+  // 19. Canonical Gregorian numeric + hour & Lunar Chinese + optional ganzhi formats
+  const gWithHour = finalizeGenealogyDate({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'gregorian',
+    qualifier: 'exact',
+    precision: 'day',
+    parts: { year: 2000, month: 1, day: 2 },
+    time: { type: 'clock', hour: 21, minute: 0 },
+  });
+  assert.equal(formatGenealogyDate(gWithHour), '2000年1月2日21时');
+
+  const gWithHourMin = finalizeGenealogyDate({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'gregorian',
+    qualifier: 'exact',
+    precision: 'day',
+    parts: { year: 2000, month: 1, day: 2 },
+    time: { type: 'clock', hour: 21, minute: 30 },
+  });
+  assert.equal(formatGenealogyDate(gWithHourMin), '2000年1月2日21时30分');
+
+  const lunarPlain = finalizeGenealogyDate({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'chinese_lunisolar',
+    qualifier: 'exact',
+    precision: 'day',
+    parts: { year: 2021, month: 11, isLeapMonth: false, day: 13 },
+    time: { type: 'traditional_hour', branch: 'mao' },
+  });
+  assert.equal(formatGenealogyDate(lunarPlain), '二〇二一年冬月十三日卯时');
+
+  const lunarWithGanzhi = finalizeGenealogyDate({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'chinese_lunisolar',
+    qualifier: 'exact',
+    precision: 'day',
+    parts: { year: 2021, month: 11, isLeapMonth: false, day: 13 },
+    time: { type: 'traditional_hour', branch: 'mao' },
+    originalText: 'ganzhi',
+  });
+  assert.equal(formatGenealogyDate(lunarWithGanzhi), '二〇二一辛丑年冬月十三日卯时');
+
+  console.log('All 19 calendar, quick-parser, combobox & conversion tests PASSED.');
 }
 
 test('calendar, quick-parser, combobox & conversion samples', () => {

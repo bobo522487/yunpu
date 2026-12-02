@@ -2,6 +2,37 @@ import React from 'react';
 import { BaseEdge, type EdgeProps } from '@xyflow/react';
 import type { GenealogyEdgeRelationship } from '../types';
 
+interface GenealogyEdgeData {
+  relationship?: GenealogyEdgeRelationship;
+  isLineageHighlighted?: boolean;
+  isDimmed?: boolean;
+}
+
+/**
+ * 构建横向大纲树的微圆角折线路径（6px 圆角半径），消除生硬 90° 尖角。
+ */
+function buildRoundedHorizontalOrthogonalPath(
+  sourceX: number,
+  sourceY: number,
+  targetX: number,
+  targetY: number
+): string {
+  const dy = targetY - sourceY;
+  const dx = targetX - sourceX;
+  if (Math.abs(dy) < 1) {
+    return `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`;
+  }
+  const r = Math.min(6, Math.abs(dy) / 2, Math.abs(dx) / 2);
+  if (r < 1) {
+    return `M ${sourceX} ${sourceY} L ${sourceX} ${targetY} L ${targetX} ${targetY}`;
+  }
+  const yDir = dy > 0 ? 1 : -1;
+  const xDir = dx >= 0 ? 1 : -1;
+  const cornerY = targetY - yDir * r;
+  const cornerX = sourceX + xDir * r;
+  return `M ${sourceX} ${sourceY} L ${sourceX} ${cornerY} Q ${sourceX} ${targetY} ${cornerX} ${targetY} L ${targetX} ${targetY}`;
+}
+
 export const GenealogyEdge: React.FC<EdgeProps> = ({
   id,
   sourceX,
@@ -13,32 +44,27 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
   selected,
   data,
 }) => {
-  const relationship =
-    (data as { relationship?: GenealogyEdgeRelationship } | undefined)
-      ?.relationship || 'bloodline';
+  const edgeData = data as GenealogyEdgeData | undefined;
+  const relationship = edgeData?.relationship || 'bloodline';
+  const isLineageHighlighted = Boolean(edgeData?.isLineageHighlighted);
+  const isDimmed = Boolean(edgeData?.isDimmed);
 
   let edgePath: string;
   const isDashedAction = relationship === 'horizontal_action';
+  const isHorizontalSpouse = relationship === 'horizontal_spouse';
 
-  if (relationship === 'horizontal_spouse') {
-    if (Math.abs(targetY - sourceY) < 1) {
-      edgePath = `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`;
-    } else {
-      // 横向大纲：父节点左下方干线垂直下行，再水平接入居中缩进的配偶节点左缘
-      edgePath = `M ${sourceX} ${sourceY} L ${sourceX} ${targetY} L ${targetX} ${targetY}`;
-    }
-  } else if (
+  if (
+    isHorizontalSpouse ||
     relationship === 'horizontal_tree' ||
-    relationship === 'horizontal_action'
+    isDashedAction
   ) {
-    if (Math.abs(targetY - sourceY) < 1) {
-      edgePath = `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`;
-    } else {
-      // 标准大纲直角折线：自父节点左下方干线垂直下行，再水平接入子节点左缘
-      edgePath = `M ${sourceX} ${sourceY} L ${sourceX} ${targetY} L ${targetX} ${targetY}`;
-    }
+    edgePath = buildRoundedHorizontalOrthogonalPath(
+      sourceX,
+      sourceY,
+      targetX,
+      targetY
+    );
   } else if (relationship === 'marriage') {
-    // Drop 32px below spouse card bottom into horizontal marriage bar, then into UnionNode (or back up to partner bottom when childless)
     const marriageBarY = sourceY + 20;
     edgePath = [
       `M ${sourceX} ${sourceY}`,
@@ -47,7 +73,6 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
       `L ${targetX} ${targetY}`,
     ].join(' ');
   } else if (relationship === 'bloodline_stem') {
-    // Straight vertical stem from single parent card bottom into UnionNode top
     if (Math.abs(targetX - sourceX) < 1) {
       edgePath = `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`;
     } else {
@@ -60,12 +85,10 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
       ].join(' ');
     }
   } else {
-    // Sharp orthogonal (0px corner radius) parent-to-child horizontal distribution bus
     const dx = targetX - sourceX;
     if (Math.abs(dx) < 1) {
       edgePath = `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`;
     } else {
-      // UnionNode source handle sits at bus center (targetY - 36); fallback gracefully after ELK
       const dy = targetY - sourceY;
       const busY =
         dy >= 20 && dy <= 48 ? sourceY : Math.min(sourceY, targetY - 24);
@@ -78,6 +101,21 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
     }
   }
 
+  const isHighlighted = Boolean(selected || isLineageHighlighted);
+  const strokeWidth = isHighlighted ? 2.2 : isDashedAction ? 1.5 : 1.5;
+  const strokeDasharray = isDashedAction
+    ? '4 3'
+    : isHorizontalSpouse
+      ? '4 3'
+      : undefined;
+  const opacity = isDimmed
+    ? 0.26
+    : isDashedAction
+      ? 0.72
+      : isHorizontalSpouse && !isHighlighted
+        ? 0.8
+        : undefined;
+
   const edgeElement = (
     <BaseEdge
       id={id}
@@ -85,15 +123,16 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
       markerEnd={markerEnd}
       className={isDashedAction ? 'print:hidden' : undefined}
       style={{
-        strokeWidth: selected ? 2.5 : isDashedAction ? 1.5 : 2,
-        stroke: selected
+        strokeWidth,
+        stroke: isHighlighted
           ? 'var(--primary)'
           : 'var(--lineage-edge, var(--border-strong))',
-        strokeDasharray: isDashedAction ? '4 3' : undefined,
-        opacity: isDashedAction ? 0.7 : undefined,
-        filter: selected
-          ? 'drop-shadow(0 0 3px color-mix(in oklab, var(--primary) 32%, transparent))'
+        strokeDasharray,
+        opacity,
+        filter: isHighlighted
+          ? 'drop-shadow(0 0 2.5px color-mix(in oklab, var(--primary) 28%, transparent))'
           : undefined,
+        transition: 'stroke 150ms ease, opacity 150ms ease, stroke-width 150ms ease',
         ...style,
       }}
     />

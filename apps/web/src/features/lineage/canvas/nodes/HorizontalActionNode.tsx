@@ -26,9 +26,9 @@ export const HorizontalActionNode: React.FC<
           e.stopPropagation();
           onTrigger?.();
         }}
-        className="pointer-events-auto h-[34px] min-w-[108px] px-3 rounded-md border border-dashed border-primary/50 bg-card/90 text-primary hover:bg-[var(--surface-active)] hover:border-primary shadow-xs inline-flex items-center justify-center gap-1.5 text-[12px] font-medium whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="pointer-events-auto h-[30px] min-w-[100px] px-2.5 rounded-md border border-dashed border-primary/50 bg-card/90 text-primary hover:bg-[var(--surface-active)] hover:border-primary shadow-xs inline-flex items-center justify-center gap-1 text-[12px] font-medium whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <Plus size={13} strokeWidth={2.2} aria-hidden="true" />
+        <Plus size={12.5} strokeWidth={2.2} aria-hidden="true" />
         <span>{label}</span>
       </button>
     </div>

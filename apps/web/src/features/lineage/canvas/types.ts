@@ -7,6 +7,10 @@ export interface PersonNodeData extends Record<string, unknown> {
   isAttachedSpouse?: boolean;
   clanSurname?: string;
   isSelected?: boolean;
+  /** True when this node lies on the active person's direct ancestry/spouse/children path */
+  isLineageHighlighted?: boolean;
+  /** True when another person is selected and this node is outside their direct lineage */
+  isDimmed?: boolean;
   isFirstAncestor?: boolean;
   canAddParent?: boolean;
   isAddMenuOpen?: boolean;
@@ -96,4 +100,6 @@ export type GenealogyEdgeRelationship =
 export type GenealogyFlowEdge = Edge<{
   relationship?: GenealogyEdgeRelationship;
   color?: string;
+  isLineageHighlighted?: boolean;
+  isDimmed?: boolean;
 }>;

@@ -19,6 +19,8 @@ export const HorizontalPersonNode: React.FC<
     clanSurname = '',
     isFirstAncestor = false,
     rankBadge,
+    isLineageHighlighted = false,
+    isDimmed = false,
     onSelect,
   } = data;
 
@@ -51,12 +53,15 @@ export const HorizontalPersonNode: React.FC<
   const avatarSrc = person.avatarUrl?.trim();
   const hasAvatar = Boolean(avatarSrc && failedAvatarUrl !== avatarSrc);
   const isActive = Boolean(selected || data.isSelected);
+  const effectiveBadge = rankBadge || (isAttachedSpouse ? '配' : undefined);
 
   return (
     <div
       role="group"
       tabIndex={0}
       data-testid={`horizontal-person-${person.id}`}
+      data-highlighted={isLineageHighlighted ? 'true' : undefined}
+      data-dimmed={isDimmed ? 'true' : undefined}
       aria-label={`${displayName}，${genderSrText}`}
       title={tooltipLines.join('\n')}
       onClick={(e) => {
@@ -71,10 +76,13 @@ export const HorizontalPersonNode: React.FC<
         }
       }}
       className={cn(
-        'group relative w-[216px] h-[64px] rounded-[var(--radius-md)] bg-card text-card-foreground flex items-stretch select-none outline-none cursor-pointer transition-shadow duration-[var(--motion-fast)] focus-visible:ring-[1.5px] focus-visible:ring-primary focus-visible:shadow-[var(--shadow-field-focus),var(--shadow-card-hover)]',
+        'group relative w-[260px] h-[44px] rounded-[var(--radius-md)] bg-card text-card-foreground flex items-stretch select-none outline-none cursor-pointer transition-[box-shadow,opacity] duration-[var(--motion-fast)] focus-visible:ring-[1.5px] focus-visible:ring-primary focus-visible:shadow-[var(--shadow-field-focus),var(--shadow-card-hover)]',
         isActive
           ? 'ring-[1.5px] ring-primary shadow-[var(--shadow-field-focus),var(--shadow-card-hover)]'
-          : 'ring-1 ring-border/75 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
+          : isLineageHighlighted
+            ? 'ring-1 ring-primary/50 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
+            : 'ring-1 ring-border/75 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]',
+        isDimmed && 'opacity-45 hover:opacity-90'
       )}
     >
       <span className="sr-only">{genderSrText}</span>
@@ -110,21 +118,21 @@ export const HorizontalPersonNode: React.FC<
         className="!w-2 !h-2 !opacity-0 pointer-events-none !bottom-0"
       />
 
-      {/* 左侧 4px 性别语义色条 */}
+      {/* 左侧 3px 性别语义色条 */}
       <div
         aria-hidden="true"
         className={cn(
-          'w-[4px] shrink-0 rounded-l-[var(--radius-md)]',
+          'w-[3px] shrink-0 rounded-l-[var(--radius-md)]',
           genderBarClass
         )}
       />
 
-      {/* 卡片主体：40px 圆形头像 + 右侧两行信息 */}
-      <div className="flex items-center gap-2.5 min-w-0 flex-1 px-2.5 py-2">
+      {/* 纤薄单行卡片主体：28px 圆形头像 + 左侧姓名/徽标 + 右对齐生卒年份 */}
+      <div className="flex items-center gap-2 min-w-0 flex-1 px-2.5">
         <div
           aria-hidden="true"
           className={cn(
-            'w-10 h-10 rounded-full overflow-hidden border flex items-center justify-center shrink-0 text-[14px] font-bold',
+            'w-7 h-7 rounded-full overflow-hidden border flex items-center justify-center shrink-0 text-[12px] font-semibold',
             avatarToneClass
           )}
         >
@@ -142,28 +150,27 @@ export const HorizontalPersonNode: React.FC<
           )}
         </div>
 
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-[14px] font-semibold text-foreground leading-snug truncate">
-              {displayName}
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <span className="text-[13.5px] font-semibold text-foreground leading-none truncate">
+            {displayName}
+          </span>
+          {effectiveBadge && (
+            <span
+              className={cn(
+                'inline-flex items-center px-1.5 py-0.5 rounded text-[10.5px] font-medium leading-none shrink-0',
+                isFirstAncestor
+                  ? 'bg-lineage-progenitor-bg text-lineage-progenitor-fg'
+                  : 'bg-muted text-muted-foreground'
+              )}
+            >
+              {effectiveBadge}
             </span>
-            {rankBadge && (
-              <span
-                className={cn(
-                  'inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium leading-none shrink-0',
-                  isFirstAncestor
-                    ? 'bg-lineage-progenitor-bg text-lineage-progenitor-fg'
-                    : 'bg-muted text-muted-foreground'
-                )}
-              >
-                {rankBadge}
-              </span>
-            )}
-          </div>
-          <div className="mt-0.5 text-[12px] text-muted-foreground tabular-nums leading-snug truncate">
-            {gregorianLifespan}
-          </div>
+          )}
         </div>
+
+        <span className="shrink-0 text-[11.5px] text-muted-foreground tabular-nums leading-none">
+          {gregorianLifespan}
+        </span>
       </div>
     </div>
   );

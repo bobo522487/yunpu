@@ -25,28 +25,28 @@ import type {
 } from '../types';
 
 // 竖向谱系图几何常量
-const FS_CARD_W = 123;
-const FS_CARD_H = 220;
+export const FS_CARD_W = 132;
+export const FS_CARD_H = 196;
 const FS_SPOUSE_GAP = 16;
-const FS_SPOUSE_STEP_X = FS_CARD_W + FS_SPOUSE_GAP; // 139px
-const FS_SIBLING_STEP_X = FS_CARD_W + 28; // 151px
+export const FS_SPOUSE_STEP_X = FS_CARD_W + FS_SPOUSE_GAP; // 148px
+const FS_SIBLING_STEP_X = FS_CARD_W + 28; // 160px
 const FS_BRANCH_GAP = 48;
-const FS_GEN_STEP_Y = 320;
-const FS_JUNCTION_OFFSET_Y = FS_CARD_H + 64; // 284px
+const FS_GEN_STEP_Y = 296;
+const FS_JUNCTION_OFFSET_Y = FS_CARD_H + 60; // 256px
 
 // 横向谱系图几何常量（供 GenerationRuler 与测试共享水平步距）
-export const H_CARD_W = 216;
-export const H_CARD_H = 64;
+export const H_CARD_W = 260;
+export const H_CARD_H = 44;
 export const H_SPOUSE_GAP_X = 16;
-export const H_GEN_STEP_X = 256;
-export const H_SPOUSE_INDENT_X = Math.round(H_GEN_STEP_X / 2); // 128px，严格位于父母与子女两道世系标尺正中
-const H_ROW_GAP_Y = 18;
-export const H_ROW_STEP_Y = H_CARD_H + H_ROW_GAP_Y; // 82px
+export const H_GEN_STEP_X = 296;
+export const H_SPOUSE_INDENT_X = Math.round(H_GEN_STEP_X / 2); // 148px，严格位于父母与子女两道世系标尺正中
+const H_ROW_GAP_Y = 10;
+export const H_ROW_STEP_Y = H_CARD_H + H_ROW_GAP_Y; // 54px
 export const H_TRUNK_OFFSET_X = 24;
 export const H_COLLAPSE_SIZE = 24;
 export const H_COLLAPSE_OFFSET_X = -24;
-const H_ACTION_H = 34;
-const H_ACTION_ROW_STEP_Y = H_ACTION_H + 14; // 48px
+const H_ACTION_H = 30;
+const H_ACTION_ROW_STEP_Y = H_ACTION_H + 10; // 40px
 export const H_ORIGIN_X = 56;
 const H_ORIGIN_Y = 56;
 
@@ -1201,4 +1201,139 @@ export function patchCanvasNodes(
   });
 
   return mutated ? nextNodes : prevNodes;
+}
+
+/**
+ * 计算选中人物的直系血脉高亮集合（ADR-0048）：
+ * 包含本人、直系上溯祖辈（含双亲）、直系配偶（若选中依附配偶则同时上溯其主脉配偶的祖辈链）与直系子女。
+ */
+export function computeLineageHighlight(
+  selectedPersonId: string | null | undefined,
+  graphIndex: LineageGraphIndex
+): Set<string> | null {
+  if (!selectedPersonId) return null;
+
+  const highlighted = new Set<string>([selectedPersonId]);
+
+  const walkAncestors = (startId: string) => {
+    const queue = [startId];
+    const visited = new Set<string>([startId]);
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      for (const edge of getParents(graphIndex, cur)) {
+        highlighted.add(edge.parentId);
+        if (!visited.has(edge.parentId)) {
+          visited.add(edge.parentId);
+          queue.push(edge.parentId);
+        }
+      }
+    }
+  };
+
+  // 1. 上溯本人直系祖辈
+  walkAncestors(selectedPersonId);
+
+  // 2. 直系配偶（若当前人物为依附配偶，也纳入锚点配偶及其祖辈链）
+  const anchorPartnerId = resolveAttachedSpouseAnchorId(
+    graphIndex,
+    selectedPersonId
+  );
+  if (anchorPartnerId) {
+    highlighted.add(anchorPartnerId);
+    walkAncestors(anchorPartnerId);
+  }
+  for (const spouseEdge of getSpouses(graphIndex, selectedPersonId)) {
+    highlighted.add(spouseEdge.spouseId);
+  }
+
+  // 3. 直系子女
+  for (const childEdge of getChildren(graphIndex, selectedPersonId)) {
+    highlighted.add(childEdge.childId);
+  }
+
+  return highlighted;
+}
+
+/**
+ * 将血脉高亮与旁支退暗态无损叠加到画布节点与连线上（不触发布局重算）。
+ */
+export function applyLineageHighlight(
+  nodes: GenealogyFlowNode[],
+  edges: GenealogyFlowEdge[],
+  selectedPersonId: string | null | undefined,
+  graphIndex: LineageGraphIndex
+): { nodes: GenealogyFlowNode[]; edges: GenealogyFlowEdge[] } {
+  const highlightedPersons = computeLineageHighlight(
+    selectedPersonId,
+    graphIndex
+  );
+  if (!highlightedPersons) {
+    return { nodes, edges };
+  }
+
+  // 构建高亮节点 ID 集合（含直系人物 + 连接两位直系人物的 UnionNode）
+  const highlightedNodeIds = new Set<string>(highlightedPersons);
+  for (const node of nodes) {
+    if (node.type !== 'union') continue;
+    const ownerHighlighted =
+      highlightedPersons.has(node.data.fatherId) ||
+      (node.data.spouseId ? highlightedPersons.has(node.data.spouseId) : false);
+    if (!ownerHighlighted) continue;
+    const connectsHighlightedChild = edges.some(
+      (e) => e.source === node.id && highlightedPersons.has(e.target)
+    );
+    if (connectsHighlightedChild) {
+      highlightedNodeIds.add(node.id);
+    }
+  }
+
+  const nextNodes = nodes.map((node) => {
+    if (node.type === 'person' || node.type === 'horizontalPerson') {
+      const isLineageHighlighted = highlightedPersons.has(node.id);
+      const isDimmed = !isLineageHighlighted;
+      if (
+        node.data.isLineageHighlighted === isLineageHighlighted &&
+        node.data.isDimmed === isDimmed
+      ) {
+        return node;
+      }
+      return {
+        ...node,
+        data: {
+          ...node.data,
+          isLineageHighlighted,
+          isDimmed,
+        },
+      } as GenealogyFlowNode;
+    }
+    return node;
+  });
+
+  const nextEdges = edges.map((edge) => {
+    const relationship = edge.data?.relationship;
+    if (relationship === 'horizontal_action') {
+      return edge;
+    }
+    const isLineageHighlighted =
+      highlightedNodeIds.has(edge.source) &&
+      highlightedNodeIds.has(edge.target);
+    const isDimmed = !isLineageHighlighted;
+    if (
+      edge.data?.isLineageHighlighted === isLineageHighlighted &&
+      edge.data?.isDimmed === isDimmed
+    ) {
+      return edge;
+    }
+    return {
+      ...edge,
+      zIndex: isLineageHighlighted ? 10 : edge.zIndex,
+      data: {
+        ...edge.data,
+        isLineageHighlighted,
+        isDimmed,
+      },
+    };
+  });
+
+  return { nodes: nextNodes, edges: nextEdges };
 }

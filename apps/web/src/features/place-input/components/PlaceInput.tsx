@@ -767,11 +767,12 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
             }
           }}
           className={cn(
-            'flex w-full rounded-md border border-input bg-card pl-3 py-1 text-foreground shadow-[var(--shadow-control)] transition-[color,border-color,box-shadow] duration-150 outline-none placeholder:text-placeholder placeholder:font-normal hover:border-[var(--border-strong)] focus-visible:border-primary focus-visible:shadow-[var(--shadow-field-focus)] disabled:cursor-not-allowed disabled:bg-muted/50 disabled:text-muted-foreground disabled:border-border/60 disabled:shadow-none disabled:hover:border-border/60 disabled:opacity-100',
+            'flex w-full rounded-md border border-input bg-card pl-3 py-1 text-foreground shadow-[var(--shadow-control)] transition-[color,border-color,box-shadow] duration-150 outline-none placeholder:text-placeholder placeholder:font-normal hover:border-[var(--border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:shadow-[var(--shadow-field-focus)] disabled:cursor-not-allowed disabled:bg-muted/50 disabled:text-muted-foreground disabled:border-border/60 disabled:shadow-none disabled:hover:border-border/60 disabled:opacity-100',
             size === 'sm' ? 'h-8 text-[13px]' : 'h-9 text-[14px]',
             hasVisibleText && canEdit ? 'pr-15' : 'pr-9',
+            isOpen && !error ? 'ring-2 ring-ring' : '',
             error
-              ? 'border-destructive hover:border-destructive focus-visible:border-destructive focus-visible:shadow-[var(--shadow-field-focus-error)]'
+              ? 'border-destructive hover:border-destructive focus-visible:border-destructive focus-visible:ring-destructive focus-visible:shadow-[var(--shadow-field-focus-error)]'
               : '',
             className
           )}

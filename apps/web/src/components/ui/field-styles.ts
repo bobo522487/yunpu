@@ -10,10 +10,10 @@ export const FIELD_CONTROL_SURFACE_CLASS =
   'rounded-md border border-input bg-card text-foreground shadow-[var(--shadow-control)] transition-[color,border-color,box-shadow] duration-150 outline-none placeholder:text-placeholder hover:border-[var(--border-strong)]'
 
 export const FIELD_CONTROL_FOCUS_CLASS =
-  'focus-visible:border-primary focus-visible:shadow-[var(--shadow-field-focus)]'
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:shadow-[var(--shadow-field-focus)]'
 
 export const FIELD_CONTROL_INVALID_CLASS =
-  'aria-invalid:border-destructive aria-invalid:hover:border-destructive aria-invalid:focus-visible:border-destructive aria-invalid:focus-visible:shadow-[var(--shadow-field-focus-error)]'
+  'aria-invalid:border-destructive aria-invalid:hover:border-destructive aria-invalid:focus-visible:border-destructive aria-invalid:focus-visible:ring-destructive aria-invalid:focus-visible:shadow-[var(--shadow-field-focus-error)]'
 
 export const FIELD_CONTROL_DISABLED_CLASS =
   'disabled:cursor-not-allowed disabled:bg-muted/50 disabled:text-muted-foreground disabled:border-border/60 disabled:shadow-none disabled:hover:border-border/60 disabled:opacity-100'
@@ -27,4 +27,4 @@ export const FIELD_CONTROL_CLASS = [
 
 /** 适用于点击即聚焦（如内联重命名、筛选输入框）的克制焦点类 */
 export const FIELD_FOCUS_ANY_CLASS =
-  'focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)]'
+  'focus:outline-none focus:ring-2 focus:ring-ring focus:shadow-[var(--shadow-field-focus)]'

@@ -267,7 +267,7 @@ export const PersonAttributesSection: React.FC<
                       required
                       value={newLabel}
                       onChange={(e) => setNewLabel(e.target.value)}
-                      className="w-28 h-8 rounded-md border border-border bg-card px-2 text-[13px] text-foreground"
+                      className="w-28 h-8 rounded-md border border-border bg-card px-2 text-[13px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                   )}
                   <input
@@ -275,7 +275,7 @@ export const PersonAttributesSection: React.FC<
                     required
                     value={newValue}
                     onChange={(e) => setNewValue(e.target.value)}
-                    className="flex-1 min-w-0 h-8 rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground"
+                    className="flex-1 min-w-0 h-8 rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   <button
                     type="submit"
@@ -373,7 +373,7 @@ export const PersonAttributesSection: React.FC<
                           autoFocus
                           value={editValue}
                           onChange={(e) => setEditValue(e.target.value)}
-                          className="flex-1 min-w-0 h-7 rounded border border-border bg-card px-2 text-[13px] text-foreground"
+                          className="flex-1 min-w-0 h-7 rounded border border-border bg-card px-2 text-[13px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         />
                         <button
                           type="submit"

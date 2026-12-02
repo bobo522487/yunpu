@@ -340,7 +340,7 @@ export const FormSelect: React.FC<FormSelectProps> = ({
           FIELD_CONTROL_CLASS,
           sizeClass,
           !selectedOption && 'text-placeholder',
-          open && 'border-primary shadow-[var(--shadow-field-focus)]',
+          open && 'ring-2 ring-ring',
           className,
         )}
       >

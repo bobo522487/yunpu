@@ -189,7 +189,7 @@ export const PersonAttributesSection: React.FC<
   return (
     <section
       data-testid="section-card-attributes"
-      className="px-5 py-4 border-b border-border/60"
+      className="px-6 py-4 border-b border-border/60"
     >
       <div className="flex items-center justify-between gap-2">
         <button
@@ -308,7 +308,7 @@ export const PersonAttributesSection: React.FC<
                       data-testid="other-info-alias-item"
                       aria-haspopup="dialog"
                       onClick={() => onEditAlias(item, idx)}
-                      className="w-full flex items-baseline gap-3 text-left rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="w-full flex items-baseline gap-3 text-left rounded-md px-2.5 py-1.5 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span className="w-22 shrink-0 text-[13px] text-muted-foreground truncate">
                         {item.type || '别名'}
@@ -338,7 +338,7 @@ export const PersonAttributesSection: React.FC<
                       type="button"
                       aria-haspopup="dialog"
                       onClick={() => onEditAddress(addr)}
-                      className="w-full flex items-baseline gap-3 text-left rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="w-full flex items-baseline gap-3 text-left rounded-md px-2.5 py-1.5 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span className="w-22 shrink-0 text-[13px] text-muted-foreground truncate">
                         {ADDRESS_KIND_LABELS[addr.kind]}
@@ -421,7 +421,7 @@ export const PersonAttributesSection: React.FC<
                   return (
                     <div
                       key={attr.id}
-                      className="group flex items-center gap-2 rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors"
+                      className="group flex items-center gap-2 rounded-md px-2.5 py-1.5 hover:bg-[var(--surface-hover)] transition-colors"
                     >
                       <button
                         type="button"

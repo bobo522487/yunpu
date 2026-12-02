@@ -84,6 +84,9 @@
   overflow: hidden;
   min-height: 0;
 }
+.yp-accordion-grid[data-state='open'] > .yp-accordion-inner {
+  overflow: visible;
+}
 .yp-stagger-item {
   opacity: 0;
   transform: translateY(4px);

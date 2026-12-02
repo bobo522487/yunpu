@@ -178,7 +178,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
       className="h-full max-w-[calc(100%-48px)] bg-card text-foreground border-l border-border flex flex-col overflow-hidden shrink-0 relative z-20"
     >
       {/* 1. 头部：肖像 + 姓名/性别/生卒 + 右上角「更多」与关闭 */}
-      <div className="shrink-0 bg-[var(--surface-subtle)] border-b border-border px-5 py-4 relative">
+      <div className="shrink-0 bg-[var(--surface-subtle)] border-b border-border px-6 py-4 relative">
         <div className="absolute top-3.5 right-3.5 flex items-center gap-1">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -288,11 +288,11 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
       </div>
 
       {/* 2. 单页主内容流：传记 → 关系 → 事实 → 属性 → 照片 */}
-      <div className="flex-1 min-h-0 overflow-y-auto bg-card">
+      <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] bg-card">
         {extended.errorMessage && (
           <div
             role="alert"
-            className="mx-5 mt-3 rounded-md bg-destructive/10 text-destructive px-3 py-2 text-[13px] flex items-center justify-between gap-2"
+            className="mx-6 mt-3 rounded-md bg-destructive/10 text-destructive px-3 py-2 text-[13px] flex items-center justify-between gap-2"
           >
             <span>{extended.errorMessage}</span>
             <button
@@ -309,7 +309,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         {/* 1. 传记 */}
         <section
           data-testid="section-card-biography"
-          className="px-5 py-4 border-b border-border/60"
+          className="px-6 py-4 border-b border-border/60"
         >
           <button
             type="button"
@@ -374,7 +374,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => setEditingBio(true)}
-                    className="w-full text-left rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="w-full text-left rounded-md px-2.5 py-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {person.biography?.trim() ? (
                       <p className="text-[14px] text-foreground leading-6 whitespace-pre-wrap">
@@ -396,7 +396,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         {family.model?.hasAnyFamily && (
           <section
             data-testid="section-card-family"
-            className="px-5 py-4 border-b border-border/60"
+            className="px-6 py-4 border-b border-border/60"
           >
             <button
               type="button"

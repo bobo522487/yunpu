@@ -221,7 +221,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
   return (
     <section
       data-testid="section-card-facts"
-      className="px-5 py-4 border-b border-border/60"
+      className="px-6 py-4 border-b border-border/60"
     >
       <div className="flex items-center justify-between gap-2">
         <button
@@ -291,7 +291,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
                     type="button"
                     aria-haspopup="dialog"
                     onClick={fact.onClick}
-                    className="flex-1 min-w-0 text-left rounded-md px-2 py-1.5 -mx-2 mb-1 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex-1 min-w-0 text-left rounded-md px-2.5 py-1.5 mb-1 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                       <span className="text-[14px] font-medium text-foreground">

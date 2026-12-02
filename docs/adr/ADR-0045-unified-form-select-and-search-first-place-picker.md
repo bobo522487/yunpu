@@ -22,6 +22,9 @@ status: accepted
 4. **全站表单字段零冗余占位提示词（Placeholder）**：
    - 统一清空有标签表单字段（`DateInput`、`PlaceInput`、`FormSelect`、姓氏/名字拼音、书稿/字辈/认证/成员/属性等表单输入框）内的占位提示词，依赖字段 `<label>` 与即点即弹的平铺选单表达语义，保持表单视觉纯净。
 
+5. **全站表单激活/聚焦态统一为 2px 清晰主色环（对齐「传记」字段）**：
+   - 将 `FIELD_CONTROL_FOCUS_CLASS`、`FIELD_FOCUS_ANY_CLASS`、`FormSelect`、`DateInput`、`PlaceInput` 及行内表单输入框统一升级为 `focus-visible:ring-2 focus-visible:ring-ring`（弹出态同步保持 `ring-2 ring-ring`），与人物详情页「传记」输入框的 2px 清晰激活边框完全一致。
+
 ## Consequences
 
 - 删除 `apps/web/src/components/ui/native-select.tsx` 与 `apps/web/src/features/place-input/components/PlaceInputDialog.tsx`，全仓零原生 `<select>` 残留。

@@ -1,6 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
-import type { VisibilityLevel } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
 import {
   ModalBody,
@@ -22,12 +21,24 @@ import {
   PERSONAL_EVENT_TYPE_OPTIONS,
   type UnifiedEventSubmitPayload,
 } from '../utils/personEvents';
-import { VisibilityPicker } from './VisibilityControls';
+
+const COUPLE_TYPES = new Set<PersonEventType>([
+  'marriage',
+  'divorce',
+  'engagement',
+  'annulment',
+]);
+
+export interface SpouseOption {
+  relationId: string;
+  spouseName: string;
+}
 
 interface PersonEventModalProps {
   context: EventEditContext | null;
   personDisplayName: string;
   allPersons: PersonRecord[];
+  spouseOptions?: SpouseOption[];
   onClose: () => void;
   onSubmit: (
     context: EventEditContext,
@@ -38,19 +49,21 @@ interface PersonEventModalProps {
 
 export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   context,
-  personDisplayName,
+  spouseOptions = [],
   onClose,
   onSubmit,
   onDelete,
 }) => {
   const titleId = useId();
   const typeSelectId = useId();
+  const spouseSelectId = useId();
   const subTypeInputId = useId();
   const dateInputId = useId();
   const placeInputId = useId();
   const descInputId = useId();
 
   const [eventType, setEventType] = useState<PersonEventType>('education');
+  const [relationId, setRelationId] = useState<string>('');
   const [subType, setSubType] = useState('');
   const [structuredDate, setStructuredDate] = useState<GenealogyDate | null>(
     null,
@@ -58,7 +71,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   const [structuredPlace, setStructuredPlace] =
     useState<GenealogyPlace | null>(null);
   const [description, setDescription] = useState('');
-  const [visibility, setVisibility] = useState<VisibilityLevel>('clan');
   const [agency, setAgency] = useState('');
   const [cause, setCause] = useState('');
   const [age, setAge] = useState('');
@@ -69,11 +81,11 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     if (!context) return;
     const init = context.initialEvent;
     setEventType(init.type);
+    setRelationId(init.relationId ?? spouseOptions[0]?.relationId ?? '');
     setSubType(init.subType ?? '');
     setStructuredDate(init.structuredDate ?? null);
     setStructuredPlace(init.structuredPlace ?? null);
     setDescription(init.description || '');
-    setVisibility(init.visibility ?? 'clan');
 
     const meta = init.metadata ?? {};
     const nextAgency = typeof meta.agency === 'string' ? meta.agency : '';
@@ -87,31 +99,20 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     setAge(nextAge);
     setDetailsOpen(Boolean(nextAgency || nextCause || nextAge));
     setConfirmDelete(false);
-  }, [context]);
+  }, [context, spouseOptions]);
 
   if (!context) return null;
 
-  const isCoupleScope =
-    context.scope === 'couple' || context.sourceKind === 'couple_event';
-  const primaryOptions = isCoupleScope
-    ? COUPLE_EVENT_TYPE_OPTIONS
-    : PERSONAL_EVENT_TYPE_OPTIONS;
-  const advancedOptions = isCoupleScope
-    ? ADVANCED_COUPLE_EVENT_TYPE_OPTIONS
-    : ADVANCED_PERSONAL_EVENT_TYPE_OPTIONS;
+  const isEditingCouple =
+    context.mode === 'edit' &&
+    (context.scope === 'couple' || context.sourceKind === 'couple_event');
+  const isCoupleEvent = COUPLE_TYPES.has(eventType);
+  const canPickCoupleInCreate =
+    context.mode === 'create' && spouseOptions.length > 0;
 
-  const typeLabel = EVENT_TYPE_LABELS[eventType] || '事件';
+  const typeLabel = EVENT_TYPE_LABELS[eventType] || '事实';
   const modalTitle =
-    context.mode === 'create'
-      ? isCoupleScope
-        ? '添加夫妻事件'
-        : '添加生平事件'
-      : `编辑${typeLabel}事件`;
-
-  const subtitle =
-    isCoupleScope && context.spouseDisplayName
-      ? `夫妻：${personDisplayName} · ${context.spouseDisplayName}`
-      : `人物：${personDisplayName}`;
+    context.mode === 'create' ? '新增事实' : `编辑${typeLabel}`;
 
   const showSubTypeField = eventType === 'other' || subType.trim().length > 0;
 
@@ -127,95 +128,132 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     if (age.trim()) nextMeta.age = age.trim();
     else delete nextMeta.age;
 
+    const resolvedRelationId = isCoupleEvent
+      ? (context.initialEvent.relationId ?? relationId) || null
+      : null;
+
     onSubmit(context, {
       type: eventType,
       subType: subType.trim() || null,
       structuredDate,
       structuredPlace,
       description,
-      visibility,
       metadata: Object.keys(nextMeta).length > 0 ? nextMeta : null,
-      ...(context.initialEvent.relationId
-        ? { relationId: context.initialEvent.relationId }
-        : {}),
+      ...(resolvedRelationId ? { relationId: resolvedRelationId } : {}),
     });
   };
 
-  const labelClass = 'block text-[13px] font-medium text-foreground/90 mb-1.5';
+  const labelClass = 'block text-[12.5px] font-medium text-muted-foreground mb-1';
   const inputClass =
-    'w-full h-9 rounded-md border border-border bg-card px-3 text-[13.5px] text-foreground placeholder:text-placeholder focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+    'w-full h-9 rounded-md border border-border bg-card px-3 text-[13px] text-foreground placeholder:text-placeholder focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
   return (
     <ModalShell
       open={Boolean(context)}
       onClose={onClose}
-      size="xl"
+      size="lg"
       zIndexClass="z-[96]"
       ariaLabelledBy={titleId}
     >
-      <ModalHeader
-        titleId={titleId}
-        title={modalTitle}
-        subtitle={subtitle}
-        onClose={onClose}
-      />
+      <ModalHeader titleId={titleId} title={modalTitle} onClose={onClose} />
 
-      <form
-        onSubmit={handleSubmit}
-        className="flex flex-col flex-1 min-h-0"
-      >
-        <ModalBody className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+        <ModalBody className="space-y-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor={typeSelectId} className={labelClass}>
-                事件类型
+                类型
               </label>
               <Select
                 id={typeSelectId}
                 value={eventType}
-                onChange={(e) =>
-                  setEventType(e.target.value as PersonEventType)
-                }
+                onChange={(e) => setEventType(e.target.value as PersonEventType)}
               >
-                <optgroup label={isCoupleScope ? '常用夫妻事件' : '常用事件'}>
-                  {primaryOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label={isCoupleScope ? '进阶夫妻事件' : '进阶生平（GEDCOM 7.0）'}>
-                  {advancedOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </optgroup>
+                {isEditingCouple ? (
+                  <>
+                    <optgroup label="婚姻">
+                      {COUPLE_EVENT_TYPE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="其他婚姻">
+                      {ADVANCED_COUPLE_EVENT_TYPE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </>
+                ) : (
+                  <>
+                    <optgroup label="常用">
+                      {PERSONAL_EVENT_TYPE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    {canPickCoupleInCreate && (
+                      <optgroup label="婚姻">
+                        {[
+                          ...COUPLE_EVENT_TYPE_OPTIONS,
+                          ...ADVANCED_COUPLE_EVENT_TYPE_OPTIONS,
+                        ].map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    <optgroup label="更多">
+                      {ADVANCED_PERSONAL_EVENT_TYPE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </>
+                )}
               </Select>
             </div>
 
-            <div>
-              <span className={labelClass}>可见范围</span>
-              <VisibilityPicker value={visibility} onChange={setVisibility} />
-            </div>
-          </div>
+            {isCoupleEvent && spouseOptions.length > 0 && context.mode === 'create' && (
+              <div>
+                <label htmlFor={spouseSelectId} className={labelClass}>
+                  配偶
+                </label>
+                <Select
+                  id={spouseSelectId}
+                  value={relationId}
+                  onChange={(e) => setRelationId(e.target.value)}
+                >
+                  {spouseOptions.map((sp) => (
+                    <option key={sp.relationId} value={sp.relationId}>
+                      {sp.spouseName}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
 
-          {showSubTypeField && (
-            <div>
-              <label htmlFor={subTypeInputId} className={labelClass}>
-                自定义子类型
-              </label>
-              <input
-                id={subTypeInputId}
-                type="text"
-                maxLength={80}
-                placeholder="例如：中举、获勋、赴京任职、立碑"
-                value={subType}
-                onChange={(e) => setSubType(e.target.value)}
-                className={inputClass}
-              />
-            </div>
-          )}
+            {showSubTypeField && (
+              <div>
+                <label htmlFor={subTypeInputId} className={labelClass}>
+                  子类型
+                </label>
+                <input
+                  id={subTypeInputId}
+                  type="text"
+                  maxLength={80}
+                  value={subType}
+                  onChange={(e) => setSubType(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+            )}
+          </div>
 
           <div>
             <label htmlFor={dateInputId} className={labelClass}>
@@ -241,43 +279,40 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
 
           <div>
             <label htmlFor={descInputId} className={labelClass}>
-              事件摘要 / 备注
+              备注
             </label>
             <Textarea
               id={descInputId}
-              rows={3}
+              rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="补充院校、职衔、迁居缘由或史料出处..."
             />
           </div>
 
-          {/* 进阶细节折叠区（机构 / 原因 / 年龄） */}
-          <div className="border-t border-border/70 pt-3">
+          <div className="pt-1">
             <button
               type="button"
               aria-expanded={detailsOpen}
               onClick={() => setDetailsOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground cursor-pointer"
             >
-              <span>更多细节（可选）</span>
+              <span>更多字段</span>
               {detailsOpen ? (
-                <ChevronUp size={14} aria-hidden="true" />
+                <ChevronUp size={13} aria-hidden="true" />
               ) : (
-                <ChevronDown size={14} aria-hidden="true" />
+                <ChevronDown size={13} aria-hidden="true" />
               )}
             </button>
 
             {detailsOpen && (
-              <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-[12px] text-muted-foreground mb-1">
-                    相关机构 / 院校
+                    机构
                   </label>
                   <input
                     type="text"
                     maxLength={120}
-                    placeholder="如：贵州大学"
                     value={agency}
                     onChange={(e) => setAgency(e.target.value)}
                     className={inputClass}
@@ -285,12 +320,11 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                 </div>
                 <div>
                   <label className="block text-[12px] text-muted-foreground mb-1">
-                    事由 / 原因
+                    事由
                   </label>
                   <input
                     type="text"
                     maxLength={120}
-                    placeholder="如：调任、战乱迁徙"
                     value={cause}
                     onChange={(e) => setCause(e.target.value)}
                     className={inputClass}
@@ -298,12 +332,11 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                 </div>
                 <div>
                   <label className="block text-[12px] text-muted-foreground mb-1">
-                    当时年龄
+                    年龄
                   </label>
                   <input
                     type="text"
                     maxLength={32}
-                    placeholder="如：22y 或 虚岁二十三"
                     value={age}
                     onChange={(e) => setAge(e.target.value)}
                     className={inputClass}
@@ -345,7 +378,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                   className="text-destructive hover:text-destructive hover:bg-destructive/10"
                 >
                   <Trash2 size={14} aria-hidden="true" />
-                  <span>删除事件</span>
+                  <span>删除</span>
                 </Button>
               )
             )}
@@ -355,7 +388,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
             <Button type="button" variant="outline" onClick={onClose}>
               取消
             </Button>
-            <Button type="submit">保存事件</Button>
+            <Button type="submit">保存</Button>
           </div>
         </ModalFooter>
       </form>

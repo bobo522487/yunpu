@@ -218,9 +218,12 @@ export function usePersonDetailController({
       canDelete: true,
       initialEvent: {
         type: normalizeEventType(ev.eventType),
+        subType: ev.subType ?? null,
         structuredDate: ev.structuredDate ?? null,
         structuredPlace: ev.structuredPlace ?? null,
         description: ev.description || '',
+        visibility: ev.visibility,
+        metadata: ev.metadata ?? null,
       },
     });
   };

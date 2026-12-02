@@ -149,10 +149,10 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
     expect(html).toContain('data-testid="focusPersonHighlight"');
     expect(html).toContain('class="sr-only">男</span>');
     expect(html).toContain('class="sr-only">女</span>');
-    expect(html).toContain('yp-accordion-grid');
-    expect(html).toContain('aria-expanded="true"');
-    expect(html).toContain('aria-controls=');
-    expect(html).toContain('子女（1）');
+    expect(html).toContain('data-testid="children-indent-block"');
+    expect(html).toContain('pl-[18px]');
+    expect(html).toContain('border-l border-border/80');
+    expect(html).not.toContain('子女（1）');
 
     // Marriage & divorce events are unified into the Fact timeline (ADR-0043), not rendered in family cards
     expect(html).not.toContain('data-testid="couple-lifecycle-events"');
@@ -272,5 +272,23 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
     expect(html).toContain('林氏');
     expect(html).not.toContain('couple-lifecycle-events');
     expect(html).not.toContain('添加婚离事件');
+  });
+
+  it('shows overflow toggle only when a family unit has more than 4 children', () => {
+    const father = makePerson({ id: 'p-f5', surname: '陈', name: '多子' });
+    const children = [1, 2, 3, 4, 5, 6].map((n) =>
+      makePerson({ id: `p-c${n}`, surname: '陈', name: `子${n}`, generation: 2, siblingOrder: n }),
+    );
+    const graphIndex = buildIndex(
+      [father, ...children],
+      children.map((c, i) => relation(`rel-p-${i}`, father.id, c.id, 'biological_parent')),
+    );
+    const model = derivePersonFamilyModel(father, [father, ...children], '陈', graphIndex);
+    const html = renderToStaticMarkup(
+      React.createElement(PersonFamilySection, { model, onSelectPerson: () => {} }),
+    );
+    expect(html).toContain('data-testid="children-overflow-button"');
+    expect(html).toContain('展开其余 2 人');
+    expect(html).not.toContain('子5');
   });
 });

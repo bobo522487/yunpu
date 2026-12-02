@@ -1,5 +1,5 @@
-import React, { useId, useState } from 'react';
-import { ChevronDown, User } from 'lucide-react';
+import React, { useState } from 'react';
+import { User } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import type {
   FamilyMemberDisplayItem,
@@ -10,6 +10,8 @@ import {
   getGenderBarClass,
   getGenderFocusBgClass,
 } from '../utils/lineageTheme';
+
+const DEFAULT_VISIBLE_CHILDREN = 4;
 
 export interface PersonFamilySectionProps {
   model: PersonFamilyModel;
@@ -90,7 +92,7 @@ const FamilyMemberRow: React.FC<FamilyMemberRowProps> = ({
             {item.badges.map((badge) => (
               <span
                 key={badge}
-                className="inline-flex items-center px-1 py-0.5 rounded bg-muted/70 text-[13px] font-medium text-muted-foreground leading-none shrink-0"
+                className="inline-flex items-center px-1 py-0.5 rounded bg-muted/70 text-[12px] font-medium text-muted-foreground leading-none shrink-0"
               >
                 {badge}
               </span>
@@ -130,28 +132,30 @@ const FamilyMemberRow: React.FC<FamilyMemberRowProps> = ({
 };
 
 interface FamilyUnitCardProps {
-  unitKey: string;
   unitLabel?: string;
   topItem: FamilyMemberDisplayItem;
   bottomItem?: FamilyMemberDisplayItem;
   childrenItems: FamilyMemberDisplayItem[];
-  expanded: boolean;
-  onToggleExpanded: () => void;
+  showAllChildren: boolean;
+  onToggleShowAllChildren: () => void;
   onSelectPerson?: (personId: string) => void;
 }
 
 const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
-  unitKey,
   unitLabel,
   topItem,
   bottomItem,
   childrenItems,
-  expanded,
-  onToggleExpanded,
+  showAllChildren,
+  onToggleShowAllChildren,
   onSelectPerson,
 }) => {
-  const reactId = useId();
-  const childrenListId = `${reactId}-${unitKey}-children`;
+  const hasOverflow = childrenItems.length > DEFAULT_VISIBLE_CHILDREN;
+  const visibleChildren =
+    hasOverflow && !showAllChildren
+      ? childrenItems.slice(0, DEFAULT_VISIBLE_CHILDREN)
+      : childrenItems;
+  const hiddenCount = childrenItems.length - visibleChildren.length;
 
   return (
     <div
@@ -161,12 +165,13 @@ const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
       {unitLabel && (
         <div
           data-testid="family-unit-label"
-          className="px-2.5 py-1 bg-[var(--surface-subtle)] border-b border-border/60 text-[13px] font-medium text-muted-foreground"
+          className="px-2.5 py-1 bg-[var(--surface-subtle)] border-b border-border/60 text-[12px] font-medium text-muted-foreground"
         >
           {unitLabel}
         </div>
       )}
 
+      {/* 上代：父母 / 夫妻层（全宽） */}
       <ul data-testid="couple-persons" className="divide-y divide-border/50">
         <li>
           <FamilyMemberRow item={topItem} onSelect={onSelectPerson} />
@@ -178,45 +183,34 @@ const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
         )}
       </ul>
 
+      {/* 下代：子女层（左侧缩进 + 细竖向导引线 + 浅底色，去除「子女（N）」文字行） */}
       {childrenItems.length > 0 && (
-        <div className="border-t border-border/60">
-          <button
-            type="button"
-            data-testid="children-expander-button"
-            aria-expanded={expanded}
-            aria-controls={childrenListId}
-            onClick={onToggleExpanded}
-            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 bg-[var(--surface-subtle)]/60 text-[13px] font-medium text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        <div
+          data-testid="children-indent-block"
+          className="border-t border-border/60 bg-[var(--surface-subtle)]/45 pl-[18px]"
+        >
+          <ol
+            data-testid="children-person-list"
+            className="border-l border-border/80 divide-y divide-border/45"
           >
-            <span className="tabular-nums">子女（{childrenItems.length}）</span>
-            <ChevronDown
-              size={14}
-              aria-hidden="true"
-              className={cn(
-                'text-muted-foreground shrink-0 transition-transform duration-[var(--motion-fast)]',
-                expanded ? 'rotate-180' : '',
-              )}
-            />
-          </button>
+            {visibleChildren.map((child) => (
+              <li key={child.key} data-testid="child-person">
+                <FamilyMemberRow item={child} onSelect={onSelectPerson} />
+              </li>
+            ))}
+          </ol>
 
-          <div
-            id={childrenListId}
-            data-state={expanded ? 'open' : 'closed'}
-            className="yp-accordion-grid"
-          >
-            <div className="yp-accordion-inner">
-              <ol
-                data-testid="children-person-list"
-                className="divide-y divide-border/45 border-t border-border/50"
-              >
-                {childrenItems.map((child) => (
-                  <li key={child.key} data-testid="child-person">
-                    <FamilyMemberRow item={child} onSelect={onSelectPerson} />
-                  </li>
-                ))}
-              </ol>
-            </div>
-          </div>
+          {hasOverflow && (
+            <button
+              type="button"
+              data-testid="children-overflow-button"
+              aria-expanded={showAllChildren}
+              onClick={onToggleShowAllChildren}
+              className="w-full text-left border-l border-border/80 border-t border-border/45 px-2.5 py-1.5 text-[12px] font-medium text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+            >
+              {showAllChildren ? '收起' : `展开其余 ${hiddenCount} 人`}
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -228,20 +222,18 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
   isWide = false,
   onSelectPerson,
 }) => {
-  const [collapsedUnits, setCollapsedUnits] = useState<Record<string, boolean>>(
-    {},
-  );
+  const [expandedOverflowUnits, setExpandedOverflowUnits] = useState<
+    Record<string, boolean>
+  >({});
 
   if (!model.hasAnyFamily) {
     return null;
   }
 
-  const isUnitExpanded = (unitKey: string) => collapsedUnits[unitKey] !== true;
-
-  const toggleUnitExpanded = (unitKey: string) => {
-    setCollapsedUnits((prev) => ({
+  const toggleShowAllChildren = (unitKey: string) => {
+    setExpandedOverflowUnits((prev) => ({
       ...prev,
-      [unitKey]: prev[unitKey] !== true,
+      [unitKey]: !prev[unitKey],
     }));
   };
 
@@ -268,13 +260,12 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
             {model.coupleUnits.map((unit) => (
               <FamilyUnitCard
                 key={unit.key}
-                unitKey={unit.key}
                 unitLabel={unit.unitLabel}
                 topItem={unit.topItem}
                 bottomItem={unit.bottomItem}
                 childrenItems={unit.children}
-                expanded={isUnitExpanded(unit.key)}
-                onToggleExpanded={() => toggleUnitExpanded(unit.key)}
+                showAllChildren={Boolean(expandedOverflowUnits[unit.key])}
+                onToggleShowAllChildren={() => toggleShowAllChildren(unit.key)}
                 onSelectPerson={onSelectPerson}
               />
             ))}
@@ -304,13 +295,12 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
             ).map((unit) => (
               <FamilyUnitCard
                 key={unit.key}
-                unitKey={unit.key}
                 unitLabel={unit.unitLabel}
                 topItem={unit.topItem}
                 bottomItem={unit.bottomItem}
                 childrenItems={unit.children}
-                expanded={isUnitExpanded(unit.key)}
-                onToggleExpanded={() => toggleUnitExpanded(unit.key)}
+                showAllChildren={Boolean(expandedOverflowUnits[unit.key])}
+                onToggleShowAllChildren={() => toggleShowAllChildren(unit.key)}
                 onSelectPerson={onSelectPerson}
               />
             ))}

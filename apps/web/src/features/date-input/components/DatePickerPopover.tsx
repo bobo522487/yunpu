@@ -1,10 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { FormSelect } from '@/components/ui/form-select';
 import { cn } from '../../../lib/utils';
 import {
-  computeRegnalGregorianYear,
   getGanzhiForLunarYear,
   getGregorianDayOptions,
   getLunarYearInfo,
@@ -12,13 +11,16 @@ import {
   LUNAR_MONTH_LABELS,
   TRADITIONAL_BRANCHES,
 } from '../calendar-adapter';
-import { finalizeGenealogyDate } from '../date-core';
+import { convertCalendarPoint, finalizeGenealogyDate } from '../date-core';
 import {
-  formatGenealogyDate,
+  formatLunarDayLabel,
+  formatLunarMonthLabel,
   hasLunarGanzhiFlag,
   toChineseYearDigits,
+  toTraditionalEraYearLabel,
 } from '../date-format';
 import type {
+  CalendarDatePoint,
   DatePrecision,
   DateTimeValue,
   GenealogyDate,
@@ -29,148 +31,62 @@ import type {
 } from '../date.types';
 import { DYNASTIES, findEraById, findEraByName, REIGN_ERAS } from '../era-data';
 
-type PickerMode = 'chinese_lunisolar' | 'gregorian' | 'regnal' | 'phrase';
-type OpenPartMenu = 'y' | 'm' | 'd' | 's' | null;
+type PickerMode = 'gregorian' | 'chinese_lunisolar' | 'regnal';
+type PickerStep = 'y' | 'm' | 'd' | 's';
 
 export interface DatePickerPopoverProps {
   open: boolean;
   anchorEl: HTMLElement | null;
   value: GenealogyDate | null;
+  onChange: (value: GenealogyDate | null) => void;
   onClose: () => void;
-  onConfirm: (value: GenealogyDate | null) => void;
   minYear?: number;
   maxYear?: number;
 }
 
 const MODE_TABS: ReadonlyArray<{ id: PickerMode; label: string }> = [
-  { id: 'chinese_lunisolar', label: '农历' },
   { id: 'gregorian', label: '公历' },
+  { id: 'chinese_lunisolar', label: '农历' },
   { id: 'regnal', label: '年号' },
-  { id: 'phrase', label: '自定义' },
 ];
 
-const CN_DIGIT_MAP: Record<string, string> = {
-  '〇': '0',
-  '零': '0',
-  '一': '1',
-  '二': '2',
-  '三': '3',
-  '四': '4',
-  '五': '5',
-  '六': '6',
-  '七': '7',
-  '八': '8',
-  '九': '9',
-};
-
-function parseYearInput(raw: string): number | null {
-  const s = raw.trim().replace(/年$/, '');
-  if (!s) return null;
-  const converted = s
-    .split('')
-    .map((ch) => CN_DIGIT_MAP[ch] ?? ch)
-    .join('');
-  if (!/^-?\d+$/.test(converted)) return null;
-  const n = Number(converted);
-  return Number.isSafeInteger(n) ? n : null;
-}
-
-function parseMonthInput(
-  raw: string,
-  isLunarLike: boolean,
-): { month: number; isLeapMonth: boolean } | null {
-  const s = raw.trim();
-  if (!s) return null;
-  const isLeap = s.startsWith('闰');
-  const body = isLeap ? s.slice(1) : s;
-  if (/^\d{1,2}$/.test(body)) {
-    const n = Number(body);
-    if (n >= 1 && n <= 12) return { month: n, isLeapMonth: isLunarLike && isLeap };
-  }
-  const normalized = body.endsWith('月') ? body : `${body}月`;
-  for (const [k, label] of Object.entries(LUNAR_MONTH_LABELS)) {
-    if (label === normalized || label.replace('月', '') === body) {
-      return { month: Number(k), isLeapMonth: isLunarLike && isLeap };
-    }
-  }
-  return null;
-}
-
-function parseDayInput(raw: string): number | null {
-  const s = raw.trim().replace(/日$/, '');
-  if (!s) return null;
-  if (/^\d{1,2}$/.test(s)) {
-    const n = Number(s);
-    if (n >= 1 && n <= 31) return n;
-  }
-  const idx = LUNAR_DAY_LABELS.indexOf(s);
-  if (idx >= 0) return idx + 1;
-  return null;
-}
-
-function parseClockHourInput(raw: string): number | null {
-  const s = raw.trim().replace(/时$/, '');
-  if (!s) return null;
-  if (/^\d{1,2}$/.test(s)) {
-    const n = Number(s);
-    if (n >= 0 && n <= 23) return n;
-  }
-  return null;
-}
-
-function parseBranchInput(raw: string): TimeBranch | null {
-  const s = raw.trim().replace(/时$/, '');
-  if (!s) return null;
-  const found = TRADITIONAL_BRANCHES.find(
-    (b) => b.shortLabel === s || b.label === `${s}时` || b.branch === s.toLowerCase(),
-  );
-  return found?.branch ?? null;
+interface GridOption {
+  key: string;
+  label: string;
+  hint?: string;
+  isSelected?: boolean;
+  isLeap?: boolean;
 }
 
 function deriveInitialMode(value: GenealogyDate | null): PickerMode {
-  if (!value) return 'gregorian';
-  if (value.kind === 'phrase') return 'phrase';
-  if (value.kind === 'date') {
+  if (value?.kind === 'date') {
     if (value.calendar === 'chinese_lunisolar') return 'chinese_lunisolar';
     if (value.calendar === 'regnal') return 'regnal';
   }
   return 'gregorian';
 }
 
-interface PartOption {
-  key: string;
-  label: string;
-  inputLabel?: string;
-  hint?: string;
-  isSelected?: boolean;
-  isLeap?: boolean;
+function deriveInitialStep(value: GenealogyDate | null): PickerStep {
+  if (!value || value.kind !== 'date') return 'y';
+  if (value.precision === 'year') return 'm';
+  if (value.precision === 'month') return 'd';
+  if (value.precision === 'day' && !value.time) return 's';
+  return 'y';
 }
 
 export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
   open,
   anchorEl,
   value,
+  onChange,
   onClose,
-  onConfirm,
-  minYear = -3000,
-  maxYear = 9999,
 }) => {
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const wasOpenRef = useRef(false);
 
   const [mode, setMode] = useState<PickerMode>('gregorian');
+  const [activeStep, setActiveStep] = useState<PickerStep>('y');
   const [includeGanzhi, setIncludeGanzhi] = useState(false);
-  const [openMenu, setOpenMenu] = useState<OpenPartMenu>(null);
-
-  // 分段框输入文本与结构值
-  const [yearText, setYearText] = useState('');
-  const [month, setMonth] = useState<number | null>(null);
-  const [monthText, setMonthText] = useState('');
-  const [isLeapMonth, setIsLeapMonth] = useState(false);
-  const [day, setDay] = useState<number | null>(null);
-  const [dayText, setDayText] = useState('');
-  const [clockHour, setClockHour] = useState<number | null>(null);
-  const [hourBranch, setHourBranch] = useState<TimeBranch | null>(null);
-  const [hourText, setHourText] = useState('');
 
   // 年号两级选择
   const [dynastyId, setDynastyId] = useState<string>(DYNASTIES[1]?.id ?? 'qing');
@@ -178,133 +94,50 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     REIGN_ERAS.find((e) => e.dynastyId === 'qing')?.id ?? REIGN_ERAS[0]?.id ?? '',
   );
 
-  // 自定义原文
-  const [phraseText, setPhraseText] = useState('');
-
   // 浮层定位
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number } | null>(
+    null,
+  );
 
-  const isLunarLike = mode === 'chinese_lunisolar' || mode === 'regnal';
-
-  // 打开时从 value 初始化
+  // 仅在浮层由关闭变为打开时初始化模式、干支与激活层级，避免点选写入时重置步骤
   useEffect(() => {
-    if (!open) return;
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!justOpened) return;
+
     const initMode = deriveInitialMode(value);
     setMode(initMode);
-    setOpenMenu(!value && initMode !== 'phrase' ? 'y' : null);
+    setActiveStep(deriveInitialStep(value));
     setIncludeGanzhi(hasLunarGanzhiFlag(value));
 
-    const lunarLikeInit =
-      initMode === 'chinese_lunisolar' || initMode === 'regnal';
-
-    if (value?.time?.type === 'clock') {
-      setClockHour(value.time.hour);
-      setHourBranch(null);
-      setHourText(String(value.time.hour));
-    } else if (value?.time?.type === 'traditional_hour') {
-      const targetBranch = value.time.branch;
-      const b = TRADITIONAL_BRANCHES.find((x) => x.branch === targetBranch);
-      setHourBranch(targetBranch);
-      setClockHour(null);
-      setHourText(b?.shortLabel ?? '');
-    } else {
-      setClockHour(null);
-      setHourBranch(null);
-      setHourText('');
-    }
-
-    if (!value) {
-      setYearText('');
-      setMonth(null);
-      setMonthText('');
-      setIsLeapMonth(false);
-      setDay(null);
-      setDayText('');
-      setPhraseText('');
-      return;
-    }
-
-    if (value.kind === 'phrase') {
-      setPhraseText(value.originalText || '');
-      setYearText('');
-      setMonth(null);
-      setMonthText('');
-      setIsLeapMonth(false);
-      setDay(null);
-      setDayText('');
-      return;
-    }
-
-    if (value.kind === 'date') {
-      if (value.calendar === 'gregorian') {
-        const p = value.parts as GregorianParts;
-        setYearText(Number.isInteger(p.year) ? String(p.year) : '');
-        setMonth(p.month ?? null);
-        setMonthText(p.month ? String(p.month) : '');
-        setIsLeapMonth(false);
-        setDay(p.day ?? null);
-        setDayText(p.day ? String(p.day) : '');
-        return;
-      }
-      if (value.calendar === 'chinese_lunisolar') {
-        const p = value.parts as LunarParts;
-        setYearText(Number.isInteger(p.year) ? toChineseYearDigits(p.year) : '');
-        setMonth(p.month ?? null);
-        setIsLeapMonth(Boolean(p.isLeapMonth));
-        setMonthText(
-          p.month
-            ? `${p.isLeapMonth ? '闰' : ''}${(LUNAR_MONTH_LABELS[p.month] ?? `${p.month}月`).replace(/月$/, '')}`
-            : '',
-        );
-        setDay(p.day ?? null);
-        setDayText(p.day ? (LUNAR_DAY_LABELS[p.day - 1] ?? String(p.day)) : '');
-        return;
-      }
-      if (value.calendar === 'regnal') {
-        const p = value.parts as RegnalParts;
-        const found = findEraById(p.eraId) ?? findEraByName(p.eraName);
-        if (found) {
-          setDynastyId(found.dynastyId);
-          setEraId(found.id);
-        }
-        setYearText(Number.isInteger(p.yearInEra) ? String(p.yearInEra) : '1');
-        setMonth(p.month ?? null);
-        setIsLeapMonth(Boolean(p.isLeapMonth));
-        setMonthText(
-          p.month
-            ? `${p.isLeapMonth ? '闰' : ''}${(LUNAR_MONTH_LABELS[p.month] ?? `${p.month}月`).replace(/月$/, '')}`
-            : '',
-        );
-        setDay(p.day ?? null);
-        setDayText(
-          p.day
-            ? lunarLikeInit
-              ? (LUNAR_DAY_LABELS[p.day - 1] ?? String(p.day))
-              : String(p.day)
-            : '',
-        );
-        return;
+    if (value?.kind === 'date' && value.calendar === 'regnal') {
+      const p = value.parts as RegnalParts;
+      const found = findEraById(p.eraId) ?? findEraByName(p.eraName);
+      if (found) {
+        setDynastyId(found.dynastyId);
+        setEraId(found.id);
       }
     }
   }, [open, value]);
 
-  // 计算浮层位置
+  // 计算浮层位置（与 PlaceInput 保持一致的视口翻转与宽度策略）
   useEffect(() => {
     if (!open || !anchorEl) return;
     const updatePosition = () => {
       const rect = anchorEl.getBoundingClientRect();
-      const width = Math.min(440, window.innerWidth - 24);
-      const estimatedHeight = 220;
+      const width = Math.min(Math.max(rect.width, 380), window.innerWidth - 24);
+      const estimatedHeight = 320;
       const spaceBelow = window.innerHeight - rect.bottom - 12;
-      const top =
-        spaceBelow >= estimatedHeight || spaceBelow >= rect.top
-          ? Math.min(rect.bottom + 6, window.innerHeight - estimatedHeight - 12)
-          : Math.max(12, rect.top - estimatedHeight - 6);
+      const spaceAbove = rect.top - 12;
       const left = Math.max(
         12,
         Math.min(rect.left, window.innerWidth - width - 12),
       );
-      setPos({ left, top: Math.max(12, top) });
+      if (spaceBelow >= estimatedHeight || spaceBelow >= spaceAbove) {
+        setPos({ left, top: rect.bottom + 6 });
+      } else {
+        setPos({ left, bottom: window.innerHeight - rect.top + 6 });
+      }
     };
     updatePosition();
     window.addEventListener('resize', updatePosition);
@@ -334,11 +167,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        if (openMenu) {
-          setOpenMenu(null);
-        } else {
-          onClose();
-        }
+        onClose();
       }
     };
     document.addEventListener('mousedown', handlePointerDown);
@@ -347,7 +176,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [open, anchorEl, openMenu, onClose]);
+  }, [open, anchorEl, onClose]);
 
   const erasForDynasty = useMemo(
     () => REIGN_ERAS.filter((e) => e.dynastyId === dynastyId),
@@ -362,281 +191,355 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     [erasForDynasty, eraId],
   );
 
-  const parsedYear = useMemo(() => parseYearInput(yearText), [yearText]);
+  // 从当前 value 派生已选年/月/日/时（若历法一致）
+  const activeDate =
+    value?.kind === 'date' && value.calendar === mode ? value : null;
+
+  const selectedYear: number | null = useMemo(() => {
+    if (!activeDate) return null;
+    if (mode === 'gregorian') {
+      const y = (activeDate.parts as GregorianParts).year;
+      return Number.isInteger(y) ? y : null;
+    }
+    if (mode === 'chinese_lunisolar') {
+      const y = (activeDate.parts as LunarParts).year;
+      return Number.isInteger(y) ? y : null;
+    }
+    const y = (activeDate.parts as RegnalParts).yearInEra;
+    return Number.isInteger(y) ? y : null;
+  }, [activeDate, mode]);
+
+  const selectedMonth: number | null = useMemo(() => {
+    if (!activeDate || activeDate.precision === 'year') return null;
+    const m = (activeDate.parts as { month?: number | null }).month;
+    return typeof m === 'number' && m >= 1 && m <= 12 ? m : null;
+  }, [activeDate]);
+
+  const selectedIsLeap = useMemo(() => {
+    if (!activeDate || mode === 'gregorian') return false;
+    return Boolean((activeDate.parts as LunarParts | RegnalParts).isLeapMonth);
+  }, [activeDate, mode]);
+
+  const selectedDay: number | null = useMemo(() => {
+    if (!activeDate || activeDate.precision !== 'day') return null;
+    const d = (activeDate.parts as { day?: number | null }).day;
+    return typeof d === 'number' && d >= 1 && d <= 31 ? d : null;
+  }, [activeDate]);
+
+  const selectedClockHour: number | null =
+    activeDate?.time?.type === 'clock' ? activeDate.time.hour : null;
+  const selectedBranch: TimeBranch | null =
+    activeDate?.time?.type === 'traditional_hour' ? activeDate.time.branch : null;
+
+  const isLunarLike = mode === 'chinese_lunisolar' || mode === 'regnal';
 
   const lunarInfo = useMemo(() => {
-    if (mode !== 'chinese_lunisolar' || parsedYear === null) return null;
+    if (mode !== 'chinese_lunisolar' || selectedYear === null) return null;
     try {
-      return getLunarYearInfo(parsedYear);
+      return getLunarYearInfo(selectedYear);
     } catch {
       return null;
     }
-  }, [mode, parsedYear]);
+  }, [mode, selectedYear]);
 
   const dayCount = useMemo(() => {
     if (mode === 'gregorian') {
-      return getGregorianDayOptions(parsedYear ?? 2000, month ?? 1).length;
+      if (selectedYear !== null && selectedMonth !== null) {
+        return getGregorianDayOptions(selectedYear, selectedMonth).length || 31;
+      }
+      return 31;
     }
-    if (mode === 'chinese_lunisolar' && lunarInfo?.supported && month) {
+    if (mode === 'chinese_lunisolar' && lunarInfo && selectedMonth !== null) {
       const found = lunarInfo.months.find(
-        (m) => m.month === month && m.isLeapMonth === isLeapMonth,
+        (m) => m.month === selectedMonth && m.isLeapMonth === selectedIsLeap,
       );
-      return found?.days ?? 30;
+      if (found) return found.days;
     }
     return 30;
-  }, [mode, parsedYear, month, isLeapMonth, lunarInfo]);
+  }, [mode, selectedYear, selectedMonth, selectedIsLeap, lunarInfo]);
 
-  // 切换模式时同步显示格式
-  const handleSwitchMode = (nextMode: PickerMode) => {
-    setMode(nextMode);
-    setOpenMenu(null);
-    if (nextMode === 'gregorian') {
-      setIsLeapMonth(false);
-      if (parsedYear !== null) setYearText(String(parsedYear));
-      setMonthText(month ? String(month) : '');
-      setDayText(day ? String(day) : '');
-      setHourBranch(null);
-      setHourText(clockHour !== null ? String(clockHour) : '');
-    } else if (nextMode === 'chinese_lunisolar') {
-      if (parsedYear !== null) setYearText(toChineseYearDigits(parsedYear));
-      setMonthText(
-        month
-          ? `${isLeapMonth ? '闰' : ''}${(LUNAR_MONTH_LABELS[month] ?? `${month}月`).replace(/月$/, '')}`
-          : '',
-      );
-      setDayText(day ? (LUNAR_DAY_LABELS[day - 1] ?? String(day)) : '');
-      setClockHour(null);
-      const b = TRADITIONAL_BRANCHES.find((x) => x.branch === hourBranch);
-      setHourText(b?.shortLabel ?? '');
-    } else if (nextMode === 'regnal') {
-      if (!yearText.trim() || (parsedYear !== null && parsedYear > (selectedEra?.maxYear ?? 60))) {
-        setYearText('1');
-      }
-      setMonthText(
-        month
-          ? `${isLeapMonth ? '闰' : ''}${(LUNAR_MONTH_LABELS[month] ?? `${month}月`).replace(/月$/, '')}`
-          : '',
-      );
-      setDayText(day ? (LUNAR_DAY_LABELS[day - 1] ?? String(day)) : '');
-      setClockHour(null);
-      const b = TRADITIONAL_BRANCHES.find((x) => x.branch === hourBranch);
-      setHourText(b?.shortLabel ?? '');
+  // 组装并立即提交 GenealogyDate
+  const emitDate = (next: {
+    mode?: PickerMode;
+    year: number | null;
+    month: number | null;
+    isLeapMonth?: boolean;
+    day: number | null;
+    clockHour?: number | null;
+    branch?: TimeBranch | null;
+    ganzhi?: boolean;
+    era?: typeof selectedEra;
+  }) => {
+    const targetMode = next.mode ?? mode;
+    if (next.year === null) {
+      onChange(null);
+      return;
     }
-  };
-
-  // 构建预览 GenealogyDate
-  const previewDate = useMemo<GenealogyDate | null>(() => {
-    if (mode === 'phrase') {
-      const text = phraseText.trim();
-      if (!text) return null;
-      return {
-        schemaVersion: 1,
-        kind: 'phrase',
-        originalText: text,
-      };
-    }
-
-    if (parsedYear === null) return null;
-
     const precision: DatePrecision =
-      month !== null && day !== null
+      next.month !== null && next.day !== null
         ? 'day'
-        : month !== null
+        : next.month !== null
           ? 'month'
           : 'year';
 
-    const time: DateTimeValue | null =
-      mode === 'gregorian'
-        ? clockHour !== null
-          ? { type: 'clock', hour: clockHour, minute: 0 }
-          : null
-        : hourBranch
-          ? { type: 'traditional_hour', branch: hourBranch }
-          : null;
+    let time: DateTimeValue | undefined;
+    if (targetMode === 'gregorian' && next.clockHour !== null && next.clockHour !== undefined) {
+      time = { type: 'clock', hour: next.clockHour, minute: 0 };
+    } else if (targetMode !== 'gregorian' && next.branch) {
+      time = { type: 'traditional_hour', branch: next.branch };
+    }
 
-    if (mode === 'gregorian') {
-      if (parsedYear < minYear || parsedYear > maxYear) return null;
+    if (targetMode === 'gregorian') {
       const safeDay =
-        precision === 'day' && day !== null
-          ? Math.min(day, dayCount)
+        precision === 'day' && next.day !== null
+          ? Math.min(
+              next.day,
+              next.month !== null
+                ? getGregorianDayOptions(next.year, next.month).length || 31
+                : 31,
+            )
           : undefined;
-      return finalizeGenealogyDate({
+      onChange(
+        finalizeGenealogyDate({
+          schemaVersion: 1,
+          kind: 'date',
+          calendar: 'gregorian',
+          qualifier: 'exact',
+          precision,
+          parts: {
+            year: next.year,
+            ...(next.month !== null ? { month: next.month } : {}),
+            ...(safeDay !== undefined ? { day: safeDay } : {}),
+          },
+          ...(time ? { time } : {}),
+        }),
+      );
+      return;
+    }
+
+    if (targetMode === 'chinese_lunisolar') {
+      const useGanzhi = next.ganzhi ?? includeGanzhi;
+      onChange(
+        finalizeGenealogyDate({
+          schemaVersion: 1,
+          kind: 'date',
+          calendar: 'chinese_lunisolar',
+          qualifier: 'exact',
+          precision,
+          parts: {
+            year: next.year,
+            ...(next.month !== null
+              ? { month: next.month, isLeapMonth: Boolean(next.isLeapMonth) }
+              : {}),
+            ...(precision === 'day' && next.day !== null
+              ? { day: Math.min(next.day, 30) }
+              : {}),
+          },
+          ...(useGanzhi ? { originalText: 'ganzhi' } : {}),
+          ...(time ? { time } : {}),
+        }),
+      );
+      return;
+    }
+
+    const era = next.era ?? selectedEra;
+    if (!era) return;
+    onChange(
+      finalizeGenealogyDate({
         schemaVersion: 1,
         kind: 'date',
-        calendar: 'gregorian',
+        calendar: 'regnal',
         qualifier: 'exact',
         precision,
         parts: {
-          year: parsedYear,
-          ...(month !== null ? { month } : {}),
-          ...(safeDay !== undefined ? { day: safeDay } : {}),
+          dynastyId: era.dynastyId,
+          eraId: era.id,
+          eraName: era.eraName,
+          yearInEra: Math.max(1, Math.min(next.year, era.maxYear)),
+          ...(next.month !== null
+            ? { month: next.month, isLeapMonth: Boolean(next.isLeapMonth) }
+            : {}),
+          ...(precision === 'day' && next.day !== null
+            ? { day: Math.min(next.day, 30) }
+            : {}),
         },
         ...(time ? { time } : {}),
-      });
+      }),
+    );
+  };
+
+  // 模式切换：若已有结构化日期则尝试历法换算并立即同步
+  const handleSwitchMode = (nextMode: PickerMode) => {
+    if (nextMode === mode) return;
+    setMode(nextMode);
+
+    if (value?.kind === 'date') {
+      const currentPoint: CalendarDatePoint | null =
+        value.calendar === 'gregorian'
+          ? {
+              calendar: 'gregorian',
+              precision: value.precision,
+              parts: value.parts as GregorianParts,
+            }
+          : value.calendar === 'chinese_lunisolar'
+            ? {
+                calendar: 'chinese_lunisolar',
+                precision: value.precision,
+                parts: value.parts as LunarParts,
+              }
+            : value.calendar === 'regnal'
+              ? {
+                  calendar: 'regnal',
+                  precision: value.precision,
+                  parts: value.parts as RegnalParts,
+                }
+              : null;
+
+      if (currentPoint) {
+        const res = convertCalendarPoint(currentPoint, nextMode);
+        if (res.carried) {
+          if (res.point.calendar === 'gregorian') {
+            emitDate({
+              mode: 'gregorian',
+              year: res.point.parts.year,
+              month: res.point.parts.month ?? null,
+              day: res.point.parts.day ?? null,
+              clockHour: value.time?.type === 'clock' ? value.time.hour : null,
+            });
+            return;
+          }
+          if (res.point.calendar === 'chinese_lunisolar') {
+            emitDate({
+              mode: 'chinese_lunisolar',
+              year: res.point.parts.year,
+              month: res.point.parts.month ?? null,
+              isLeapMonth: Boolean(res.point.parts.isLeapMonth),
+              day: res.point.parts.day ?? null,
+              branch:
+                value.time?.type === 'traditional_hour'
+                  ? value.time.branch
+                  : null,
+            });
+            return;
+          }
+          if (res.point.calendar === 'regnal') {
+            const found =
+              findEraById(res.point.parts.eraId) ??
+              findEraByName(res.point.parts.eraName);
+            if (found) {
+              setDynastyId(found.dynastyId);
+              setEraId(found.id);
+            }
+            emitDate({
+              mode: 'regnal',
+              era: found ?? selectedEra,
+              year: res.point.parts.yearInEra,
+              month: res.point.parts.month ?? null,
+              isLeapMonth: Boolean(res.point.parts.isLeapMonth),
+              day: res.point.parts.day ?? null,
+              branch:
+                value.time?.type === 'traditional_hour'
+                  ? value.time.branch
+                  : null,
+            });
+            return;
+          }
+        }
+      }
     }
 
-    if (mode === 'chinese_lunisolar') {
-      if (parsedYear < minYear || parsedYear > maxYear) return null;
-      const safeDay =
-        precision === 'day' && day !== null
-          ? Math.min(day, dayCount)
-          : undefined;
-      return finalizeGenealogyDate({
-        schemaVersion: 1,
-        kind: 'date',
-        calendar: 'chinese_lunisolar',
-        qualifier: 'exact',
-        precision,
-        parts: {
-          year: parsedYear,
-          ...(month !== null ? { month, isLeapMonth } : {}),
-          ...(safeDay !== undefined ? { day: safeDay } : {}),
-        },
-        ...(includeGanzhi ? { originalText: 'ganzhi' } : {}),
-        ...(time ? { time } : {}),
-      });
-    }
+    setActiveStep('y');
+  };
 
-    if (!selectedEra || parsedYear < 1 || parsedYear > selectedEra.maxYear) {
-      return null;
-    }
-    const safeDay =
-      precision === 'day' && day !== null ? Math.min(day, 30) : undefined;
-    return finalizeGenealogyDate({
-      schemaVersion: 1,
-      kind: 'date',
-      calendar: 'regnal',
-      qualifier: 'exact',
-      precision,
-      parts: {
-        dynastyId: selectedEra.dynastyId,
-        eraId: selectedEra.id,
-        eraName: selectedEra.eraName,
-        yearInEra: parsedYear,
-        ...(month !== null ? { month, isLeapMonth } : {}),
-        ...(safeDay !== undefined ? { day: safeDay } : {}),
-      },
-      ...(time ? { time } : {}),
-    });
-  }, [
-    mode,
-    phraseText,
-    parsedYear,
-    month,
-    isLeapMonth,
-    day,
-    dayCount,
-    clockHour,
-    hourBranch,
-    includeGanzhi,
-    minYear,
-    maxYear,
-    selectedEra,
-  ]);
-
-  const regnalGregorianHint = useMemo(() => {
-    if (mode !== 'regnal' || !selectedEra || parsedYear === null) return null;
-    if (parsedYear < 1 || parsedYear > selectedEra.maxYear) return null;
-    const gYear = computeRegnalGregorianYear(selectedEra, parsedYear);
-    return gYear < 0 ? `公元前${Math.abs(gYear)}` : `${gYear}`;
-  }, [mode, selectedEra, parsedYear]);
-
-  // 平铺网格下拉候选项
-  const yearOptions = useMemo<PartOption[]>(() => {
+  // 候选项（当前年 -> 1800 年，约 227 年，农历每格双行带干支）
+  const yearOptions = useMemo<GridOption[]>(() => {
     if (mode === 'regnal') {
       const max = Math.min(selectedEra?.maxYear ?? 60, 120);
       return Array.from({ length: max }, (_, i) => {
         const y = i + 1;
         return {
           key: String(y),
-          label: y === 1 ? '元年' : `${y}年`,
-          inputLabel: String(y),
-          isSelected: parsedYear === y,
+          label: `${toTraditionalEraYearLabel(y)}年`,
+          isSelected: selectedYear === y,
         };
       });
     }
     const currentYear = new Date().getFullYear();
-    return Array.from({ length: 140 }, (_, i) => {
+    const minGridYear = 1800;
+    const count = Math.max(1, currentYear - minGridYear + 1);
+    return Array.from({ length: count }, (_, i) => {
       const y = currentYear - i;
       if (mode === 'chinese_lunisolar') {
         const gz = getGanzhiForLunarYear(y)?.cycleYear ?? '';
         return {
           key: String(y),
           label: String(y),
-          inputLabel: toChineseYearDigits(y),
           hint: gz,
-          isSelected: parsedYear === y,
+          isSelected: selectedYear === y,
         };
       }
       return {
         key: String(y),
         label: String(y),
-        inputLabel: String(y),
-        isSelected: parsedYear === y,
+        isSelected: selectedYear === y,
       };
     });
-  }, [mode, selectedEra, parsedYear]);
+  }, [mode, selectedEra, selectedYear]);
 
-  const monthOptions = useMemo<PartOption[]>(() => {
-    const list: PartOption[] = [];
+  const monthOptions = useMemo<GridOption[]>(() => {
+    const list: GridOption[] = [];
     if (mode === 'gregorian') {
       for (let m = 1; m <= 12; m += 1) {
         list.push({
           key: String(m),
           label: `${m}月`,
-          inputLabel: String(m),
-          isSelected: month === m && !isLeapMonth,
+          isSelected: selectedMonth === m && !selectedIsLeap,
         });
       }
       return list;
     }
     for (let m = 1; m <= 12; m += 1) {
       const fullLabel = LUNAR_MONTH_LABELS[m] ?? `${m}月`;
-      const shortLabel = fullLabel.replace(/月$/, '');
       list.push({
         key: `n:${m}`,
         label: fullLabel,
-        inputLabel: shortLabel,
-        isSelected: month === m && !isLeapMonth,
+        isSelected: selectedMonth === m && !selectedIsLeap,
       });
       if (mode === 'chinese_lunisolar' && lunarInfo?.leapMonth === m) {
         list.push({
           key: `l:${m}`,
           label: `闰${fullLabel}`,
-          inputLabel: `闰${shortLabel}`,
-          isSelected: month === m && isLeapMonth,
+          isSelected: selectedMonth === m && selectedIsLeap,
           isLeap: true,
         });
       }
     }
     return list;
-  }, [mode, lunarInfo, month, isLeapMonth]);
+  }, [mode, lunarInfo, selectedMonth, selectedIsLeap]);
 
-  const dayOptions = useMemo<PartOption[]>(() => {
-    const list: PartOption[] = [];
+  const dayOptions = useMemo<GridOption[]>(() => {
+    const list: GridOption[] = [];
     for (let d = 1; d <= dayCount; d += 1) {
       const label = isLunarLike
         ? (LUNAR_DAY_LABELS[d - 1] ?? String(d))
-        : String(d);
+        : `${d}日`;
       list.push({
         key: String(d),
         label,
-        inputLabel: label,
-        isSelected: day === d,
+        isSelected: selectedDay === d,
       });
     }
     return list;
-  }, [dayCount, isLunarLike, day]);
+  }, [dayCount, isLunarLike, selectedDay]);
 
-  const hourOptions = useMemo<PartOption[]>(() => {
-    const list: PartOption[] = [];
+  const hourOptions = useMemo<GridOption[]>(() => {
+    const list: GridOption[] = [];
     if (mode === 'gregorian') {
       for (let h = 0; h < 24; h += 1) {
         list.push({
           key: String(h),
           label: `${h}时`,
-          inputLabel: String(h),
-          isSelected: clockHour === h,
+          isSelected: selectedClockHour === h,
         });
       }
       return list;
@@ -645,13 +548,12 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
       list.push({
         key: b.branch,
         label: b.label,
-        inputLabel: b.shortLabel,
         hint: b.approxRange.replace('（跨日）', ''),
-        isSelected: hourBranch === b.branch,
+        isSelected: selectedBranch === b.branch,
       });
     }
     return list;
-  }, [mode, clockHour, hourBranch]);
+  }, [mode, selectedClockHour, selectedBranch]);
 
   const dynastySelectOptions = useMemo(
     () => DYNASTIES.map((d) => ({ value: d.id, label: d.name })),
@@ -669,118 +571,200 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
 
   if (!open || !pos || typeof document === 'undefined') return null;
 
-  const previewText = previewDate ? formatGenealogyDate(previewDate) : '';
-
-  const handleConfirm = () => {
-    if (!previewDate) return;
-    onConfirm(previewDate);
-    onClose();
-  };
-
-  const handleClear = () => {
-    onConfirm(null);
-    onClose();
-  };
-
   const handleDynastyChange = (nextDynastyId: string) => {
     setDynastyId(nextDynastyId);
     const firstEra = REIGN_ERAS.find((e) => e.dynastyId === nextDynastyId);
-    if (firstEra) setEraId(firstEra.id);
-    if (!yearText.trim()) setYearText('1');
+    if (firstEra) {
+      setEraId(firstEra.id);
+      if (selectedYear !== null) {
+        emitDate({
+          mode: 'regnal',
+          era: firstEra,
+          year: Math.min(selectedYear, firstEra.maxYear),
+          month: selectedMonth,
+          isLeapMonth: selectedIsLeap,
+          day: selectedDay,
+          branch: selectedBranch,
+        });
+      }
+    }
   };
 
-  const handleClearActiveMenu = () => {
-    if (openMenu === 'y') {
-      setYearText('');
-      setMonth(null);
-      setMonthText('');
-      setIsLeapMonth(false);
-      setDay(null);
-      setDayText('');
-    } else if (openMenu === 'm') {
-      setMonth(null);
-      setMonthText('');
-      setIsLeapMonth(false);
-      setDay(null);
-      setDayText('');
-    } else if (openMenu === 'd') {
-      setDay(null);
-      setDayText('');
-    } else if (openMenu === 's') {
-      setClockHour(null);
-      setHourBranch(null);
-      setHourText('');
+  const handleEraChange = (nextEraId: string) => {
+    setEraId(nextEraId);
+    const nextEra = erasForDynasty.find((e) => e.id === nextEraId);
+    if (nextEra && selectedYear !== null) {
+      emitDate({
+        mode: 'regnal',
+        era: nextEra,
+        year: Math.min(selectedYear, nextEra.maxYear),
+        month: selectedMonth,
+        isLeapMonth: selectedIsLeap,
+        day: selectedDay,
+        branch: selectedBranch,
+      });
     }
-    setOpenMenu(null);
   };
 
-  const handleSelectGridOption = (opt: PartOption) => {
-    if (openMenu === 'y') {
-      setYearText(opt.inputLabel ?? opt.label);
-      setOpenMenu('m');
-      return;
-    }
-    if (openMenu === 'm') {
-      if (opt.key.startsWith('l:')) {
-        setMonth(Number(opt.key.slice(2)));
-        setIsLeapMonth(true);
-        setMonthText(opt.inputLabel ?? opt.label);
-      } else if (opt.key.startsWith('n:')) {
-        setMonth(Number(opt.key.slice(2)));
-        setIsLeapMonth(false);
-        setMonthText(opt.inputLabel ?? opt.label);
-      } else {
-        const m = Number(opt.key);
-        setMonth(m);
-        setIsLeapMonth(false);
-        setMonthText(String(m));
-      }
-      setOpenMenu('d');
-      return;
-    }
-    if (openMenu === 'd') {
-      setDay(Number(opt.key));
-      setDayText(opt.inputLabel ?? opt.label);
-      setOpenMenu('s');
-      return;
-    }
-    if (openMenu === 's') {
-      if (mode === 'gregorian') {
-        setClockHour(Number(opt.key));
-        setHourBranch(null);
-        setHourText(opt.inputLabel ?? opt.label);
-      } else {
-        setHourBranch(opt.key as TimeBranch);
-        setClockHour(null);
-        setHourText(opt.inputLabel ?? opt.label);
-      }
-      setOpenMenu(null);
+  const handleToggleGanzhi = (checked: boolean) => {
+    setIncludeGanzhi(checked);
+    if (mode === 'chinese_lunisolar' && selectedYear !== null) {
+      emitDate({
+        mode: 'chinese_lunisolar',
+        year: selectedYear,
+        month: selectedMonth,
+        isLeapMonth: selectedIsLeap,
+        day: selectedDay,
+        branch: selectedBranch,
+        ganzhi: checked,
+      });
     }
   };
+
+  const handleClearCurrentStep = () => {
+    if (activeStep === 'y') {
+      onChange(null);
+      return;
+    }
+    if (activeStep === 'm') {
+      emitDate({ year: selectedYear, month: null, day: null });
+      return;
+    }
+    if (activeStep === 'd') {
+      emitDate({
+        year: selectedYear,
+        month: selectedMonth,
+        isLeapMonth: selectedIsLeap,
+        day: null,
+      });
+      return;
+    }
+    emitDate({
+      year: selectedYear,
+      month: selectedMonth,
+      isLeapMonth: selectedIsLeap,
+      day: selectedDay,
+      clockHour: null,
+      branch: null,
+    });
+    onClose();
+  };
+
+  const handleSelectOption = (opt: GridOption) => {
+    if (activeStep === 'y') {
+      const y = Number(opt.key);
+      emitDate({
+        year: y,
+        month: selectedMonth,
+        isLeapMonth: false,
+        day: selectedDay,
+        clockHour: selectedClockHour,
+        branch: selectedBranch,
+      });
+      setActiveStep('m');
+      return;
+    }
+    if (activeStep === 'm') {
+      const isLeap = opt.key.startsWith('l:');
+      const m = Number(opt.key.includes(':') ? opt.key.slice(2) : opt.key);
+      emitDate({
+        year: selectedYear,
+        month: m,
+        isLeapMonth: isLeap,
+        day: selectedDay,
+        clockHour: selectedClockHour,
+        branch: selectedBranch,
+      });
+      setActiveStep('d');
+      return;
+    }
+    if (activeStep === 'd') {
+      const d = Number(opt.key);
+      emitDate({
+        year: selectedYear,
+        month: selectedMonth,
+        isLeapMonth: selectedIsLeap,
+        day: d,
+        clockHour: selectedClockHour,
+        branch: selectedBranch,
+      });
+      setActiveStep('s');
+      return;
+    }
+    if (mode === 'gregorian') {
+      emitDate({
+        year: selectedYear,
+        month: selectedMonth,
+        day: selectedDay,
+        clockHour: Number(opt.key),
+      });
+    } else {
+      emitDate({
+        year: selectedYear,
+        month: selectedMonth,
+        isLeapMonth: selectedIsLeap,
+        day: selectedDay,
+        branch: opt.key as TimeBranch,
+      });
+    }
+    onClose();
+  };
+
+  // 面包屑展示文案
+  const yearCrumbLabel =
+    selectedYear === null
+      ? '年'
+      : mode === 'gregorian'
+        ? `${selectedYear}年`
+        : mode === 'chinese_lunisolar'
+          ? `${toChineseYearDigits(selectedYear)}年`
+          : `${selectedEra?.eraName ?? ''}${toTraditionalEraYearLabel(selectedYear)}年`;
+
+  const monthCrumbLabel =
+    selectedMonth === null
+      ? '月'
+      : mode === 'gregorian'
+        ? `${selectedMonth}月`
+        : formatLunarMonthLabel(selectedMonth, selectedIsLeap);
+
+  const dayCrumbLabel =
+    selectedDay === null
+      ? '日'
+      : mode === 'gregorian'
+        ? `${selectedDay}日`
+        : formatLunarDayLabel(selectedDay);
+
+  const hourCrumbLabel =
+    mode === 'gregorian'
+      ? selectedClockHour !== null
+        ? `${selectedClockHour}时`
+        : '时'
+      : selectedBranch
+        ? (TRADITIONAL_BRANCHES.find((b) => b.branch === selectedBranch)?.label ??
+          '时')
+        : '时';
 
   const activeGridOptions =
-    openMenu === 'y'
+    activeStep === 'y'
       ? yearOptions
-      : openMenu === 'm'
+      : activeStep === 'm'
         ? monthOptions
-        : openMenu === 'd'
+        : activeStep === 'd'
           ? dayOptions
-          : openMenu === 's'
-            ? hourOptions
-            : [];
+          : hourOptions;
 
   const activeGridColsClass =
-    openMenu === 'y'
+    activeStep === 'y'
       ? 'grid-cols-4'
-      : openMenu === 'm'
+      : activeStep === 'm'
         ? 'grid-cols-4'
-        : openMenu === 'd'
+        : activeStep === 'd'
           ? 'grid-cols-5'
-          : openMenu === 's'
-            ? mode === 'gregorian'
-              ? 'grid-cols-6'
-              : 'grid-cols-4'
+          : mode === 'gregorian'
+            ? 'grid-cols-6'
             : 'grid-cols-4';
+
+  const anchorWidth = anchorEl?.getBoundingClientRect().width ?? 380;
 
   return createPortal(
     <div
@@ -791,11 +775,12 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
         position: 'fixed',
         left: pos.left,
         top: pos.top,
-        width: Math.min(440, window.innerWidth - 24),
+        bottom: pos.bottom,
+        width: Math.min(Math.max(anchorWidth, 380), window.innerWidth - 24),
       }}
-      className="z-[120] rounded-lg border border-border bg-card text-foreground shadow-[var(--shadow-popover)] p-3 space-y-2.5"
+      className="z-[130] rounded-lg border border-border bg-popover text-popover-foreground shadow-[var(--shadow-popover)] p-2.5 space-y-2"
     >
-      {/* 1. 顶部模式栏：农历 / 公历 / 年号 / 自定义 + 年份带干支 */}
+      {/* 1. 历法模式栏：公历（默认）/ 农历 / 年号 + 农历带干支 */}
       <div className="flex items-center justify-between gap-2">
         <div
           role="tablist"
@@ -809,9 +794,10 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
                 type="button"
                 role="tab"
                 aria-selected={active}
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => handleSwitchMode(t.id)}
                 className={cn(
-                  'px-2.5 py-1 rounded text-[12.5px] transition-colors cursor-pointer',
+                  'px-2.5 py-0.5 rounded text-[12.5px] transition-colors cursor-pointer',
                   active
                     ? 'bg-card text-foreground font-semibold shadow-xs'
                     : 'text-muted-foreground hover:text-foreground',
@@ -831,15 +817,15 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
             <input
               type="checkbox"
               checked={includeGanzhi}
-              onChange={(e) => setIncludeGanzhi(e.target.checked)}
+              onChange={(e) => handleToggleGanzhi(e.target.checked)}
               className="rounded border-border accent-primary"
             />
-            <span>年份带干支</span>
+            <span>带干支</span>
           </label>
         )}
       </div>
 
-      {/* 2. 年号两级选择（仅年号模式，统一使用自定义 FormSelect） */}
+      {/* 2. 年号两级选择（仅年号模式） */}
       {mode === 'regnal' && (
         <div className="grid grid-cols-2 gap-2">
           <FormSelect
@@ -853,346 +839,152 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
             aria-label="年号"
             size="sm"
             value={selectedEra?.id ?? ''}
-            onValueChange={setEraId}
+            onValueChange={handleEraChange}
             options={eraSelectOptions}
           />
         </div>
       )}
 
-      {/* 3. 输入区：自定义单行 OR 4 段可输可选框 + 全宽平铺网格下拉 */}
-      {mode === 'phrase' ? (
-        <input
-          type="text"
-          autoFocus
-          value={phraseText}
-          onChange={(e) => setPhraseText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && previewDate) {
-              e.preventDefault();
-              handleConfirm();
-            }
-          }}
-          placeholder="手动输入日期"
-          className="w-full h-9 rounded-md border border-border bg-card px-3 text-[13.5px] text-foreground placeholder:text-placeholder focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        />
-      ) : (
-        <div className="relative">
-          <div className="flex items-center gap-1">
-            {/* 年 */}
-            <div className="relative flex items-center flex-[1.5] min-w-0">
-              <input
-                type="text"
-                aria-label="年"
-                value={yearText}
-                onFocus={() => setOpenMenu('y')}
-                placeholder={mode === 'regnal' ? '1' : '年'}
-                onChange={(e) => setYearText(e.target.value)}
-                onBlur={() => {
-                  if (mode === 'chinese_lunisolar' && parsedYear !== null) {
-                    setYearText(toChineseYearDigits(parsedYear));
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && previewDate) {
-                    e.preventDefault();
-                    handleConfirm();
-                  } else if (e.key === 'ArrowDown') {
-                    setOpenMenu('y');
-                  }
-                }}
-                className={cn(
-                  'w-full h-8 rounded-md border bg-card pl-2 pr-6 text-[13px] text-foreground tabular-nums focus-visible:outline-none focus-visible:border-primary transition-colors',
-                  openMenu === 'y'
-                    ? 'border-primary ring-2 ring-primary/15'
-                    : 'border-border',
-                )}
+      {/* 3. 可点击回退的面包屑条（与 PlaceInput 省 › 市 › 地区 完全同构） */}
+      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-border/60">
+        <div className="flex items-center flex-wrap gap-1 text-[12.5px] min-w-0">
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setActiveStep('y')}
+            className={cn(
+              'px-2 py-0.5 rounded-md transition-colors cursor-pointer tabular-nums',
+              activeStep === 'y'
+                ? 'bg-primary text-primary-foreground font-medium'
+                : 'text-foreground hover:bg-[var(--surface-hover)] font-medium',
+            )}
+          >
+            {yearCrumbLabel}
+          </button>
+
+          {selectedYear !== null && (
+            <>
+              <ChevronRight
+                size={12}
+                className="text-muted-foreground shrink-0"
+                aria-hidden="true"
               />
               <button
                 type="button"
-                tabIndex={-1}
-                aria-label="选择年"
-                onClick={() => setOpenMenu((m) => (m === 'y' ? null : 'y'))}
-                className="absolute right-0.5 h-7 w-5 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                <ChevronDown size={13} aria-hidden="true" />
-              </button>
-            </div>
-            <span className="text-[12.5px] text-muted-foreground shrink-0">年</span>
-
-            {/* 月 */}
-            <div className="relative flex items-center flex-1 min-w-0">
-              <input
-                type="text"
-                aria-label="月"
-                value={monthText}
-                onFocus={() => setOpenMenu('m')}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setMonthText(raw);
-                  if (!raw.trim()) {
-                    setMonth(null);
-                    setIsLeapMonth(false);
-                    setDay(null);
-                    setDayText('');
-                    return;
-                  }
-                  const parsed = parseMonthInput(raw, isLunarLike);
-                  if (parsed) {
-                    setMonth(parsed.month);
-                    setIsLeapMonth(parsed.isLeapMonth);
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && previewDate) {
-                    e.preventDefault();
-                    handleConfirm();
-                  } else if (e.key === 'ArrowDown') {
-                    setOpenMenu('m');
-                  }
-                }}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setActiveStep('m')}
                 className={cn(
-                  'w-full h-8 rounded-md border bg-card pl-2 pr-6 text-[13px] text-foreground tabular-nums focus-visible:outline-none focus-visible:border-primary transition-colors',
-                  openMenu === 'm'
-                    ? 'border-primary ring-2 ring-primary/15'
-                    : 'border-border',
+                  'px-2 py-0.5 rounded-md transition-colors cursor-pointer tabular-nums',
+                  activeStep === 'm'
+                    ? 'bg-primary text-primary-foreground font-medium'
+                    : selectedMonth !== null
+                      ? 'text-foreground hover:bg-[var(--surface-hover)] font-medium'
+                      : 'text-muted-foreground hover:bg-[var(--surface-hover)]',
                 )}
+              >
+                {monthCrumbLabel}
+              </button>
+            </>
+          )}
+
+          {selectedYear !== null && selectedMonth !== null && (
+            <>
+              <ChevronRight
+                size={12}
+                className="text-muted-foreground shrink-0"
+                aria-hidden="true"
               />
               <button
                 type="button"
-                tabIndex={-1}
-                aria-label="选择月"
-                onClick={() => setOpenMenu((m) => (m === 'm' ? null : 'm'))}
-                className="absolute right-0.5 h-7 w-5 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                <ChevronDown size={13} aria-hidden="true" />
-              </button>
-            </div>
-            <span className="text-[12.5px] text-muted-foreground shrink-0">月</span>
-
-            {/* 日 */}
-            <div className="relative flex items-center flex-1 min-w-0">
-              <input
-                type="text"
-                aria-label="日"
-                value={dayText}
-                onFocus={() => setOpenMenu('d')}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setDayText(raw);
-                  if (!raw.trim()) {
-                    setDay(null);
-                    return;
-                  }
-                  const parsed = parseDayInput(raw);
-                  if (parsed !== null) setDay(Math.min(parsed, dayCount));
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && previewDate) {
-                    e.preventDefault();
-                    handleConfirm();
-                  } else if (e.key === 'ArrowDown') {
-                    setOpenMenu('d');
-                  }
-                }}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setActiveStep('d')}
                 className={cn(
-                  'w-full h-8 rounded-md border bg-card pl-2 pr-6 text-[13px] text-foreground tabular-nums focus-visible:outline-none focus-visible:border-primary transition-colors',
-                  openMenu === 'd'
-                    ? 'border-primary ring-2 ring-primary/15'
-                    : 'border-border',
+                  'px-2 py-0.5 rounded-md transition-colors cursor-pointer tabular-nums',
+                  activeStep === 'd'
+                    ? 'bg-primary text-primary-foreground font-medium'
+                    : selectedDay !== null
+                      ? 'text-foreground hover:bg-[var(--surface-hover)] font-medium'
+                      : 'text-muted-foreground hover:bg-[var(--surface-hover)]',
                 )}
+              >
+                {dayCrumbLabel}
+              </button>
+            </>
+          )}
+
+          {selectedYear !== null && selectedMonth !== null && selectedDay !== null && (
+            <>
+              <ChevronRight
+                size={12}
+                className="text-muted-foreground shrink-0"
+                aria-hidden="true"
               />
               <button
                 type="button"
-                tabIndex={-1}
-                aria-label="选择日"
-                onClick={() => setOpenMenu((m) => (m === 'd' ? null : 'd'))}
-                className="absolute right-0.5 h-7 w-5 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                <ChevronDown size={13} aria-hidden="true" />
-              </button>
-            </div>
-            <span className="text-[12.5px] text-muted-foreground shrink-0">日</span>
-
-            {/* 时 */}
-            <div className="relative flex items-center flex-1 min-w-0">
-              <input
-                type="text"
-                aria-label={mode === 'gregorian' ? '时' : '时辰'}
-                value={hourText}
-                onFocus={() => setOpenMenu('s')}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setHourText(raw);
-                  if (!raw.trim()) {
-                    setClockHour(null);
-                    setHourBranch(null);
-                    return;
-                  }
-                  if (mode === 'gregorian') {
-                    const h = parseClockHourInput(raw);
-                    if (h !== null) {
-                      setClockHour(h);
-                      setHourBranch(null);
-                    }
-                  } else {
-                    const b = parseBranchInput(raw);
-                    if (b) {
-                      setHourBranch(b);
-                      setClockHour(null);
-                    }
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && previewDate) {
-                    e.preventDefault();
-                    handleConfirm();
-                  } else if (e.key === 'ArrowDown') {
-                    setOpenMenu('s');
-                  }
-                }}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setActiveStep('s')}
                 className={cn(
-                  'w-full h-8 rounded-md border bg-card pl-2 pr-6 text-[13px] text-foreground tabular-nums focus-visible:outline-none focus-visible:border-primary transition-colors',
-                  openMenu === 's'
-                    ? 'border-primary ring-2 ring-primary/15'
-                    : 'border-border',
-                )}
-              />
-              <button
-                type="button"
-                tabIndex={-1}
-                aria-label={mode === 'gregorian' ? '选择时' : '选择时辰'}
-                onClick={() => setOpenMenu((m) => (m === 's' ? null : 's'))}
-                className="absolute right-0.5 h-7 w-5 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                <ChevronDown size={13} aria-hidden="true" />
-              </button>
-            </div>
-            <span className="text-[12.5px] text-muted-foreground shrink-0">时</span>
-          </div>
-
-          {/* 全宽平铺网格下拉浮层（与地点组件统一：可点击回退层级 + 平铺候选） */}
-          {openMenu && (
-            <div className="absolute left-0 right-0 top-full mt-1.5 z-30 rounded-lg border border-border bg-popover text-popover-foreground shadow-[var(--shadow-popover)] p-2">
-              <div className="flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-border/60">
-                <div className="flex items-center gap-1 text-[12px]">
-                  {(
-                    [
-                      { id: 'y', label: '年' },
-                      { id: 'm', label: '月' },
-                      { id: 'd', label: '日' },
-                      { id: 's', label: mode === 'gregorian' ? '时' : '时辰' },
-                    ] as const
-                  ).map((step) => (
-                    <button
-                      key={step.id}
-                      type="button"
-                      onClick={() => setOpenMenu(step.id)}
-                      className={cn(
-                        'px-2 py-0.5 rounded-md transition-colors cursor-pointer',
-                        openMenu === step.id
-                          ? 'bg-primary text-primary-foreground font-medium'
-                          : 'text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)]',
-                      )}
-                    >
-                      {step.label}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={handleClearActiveMenu}
-                  className="px-2 py-0.5 rounded-md text-[12px] text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer"
-                >
-                  不填
-                </button>
-              </div>
-              <div
-                className={cn(
-                  'grid gap-1 max-h-60 overflow-y-auto pr-0.5',
-                  activeGridColsClass,
+                  'px-2 py-0.5 rounded-md transition-colors cursor-pointer tabular-nums',
+                  activeStep === 's'
+                    ? 'bg-primary text-primary-foreground font-medium'
+                    : selectedClockHour !== null || selectedBranch !== null
+                      ? 'text-foreground hover:bg-[var(--surface-hover)] font-medium'
+                      : 'text-muted-foreground hover:bg-[var(--surface-hover)]',
                 )}
               >
-                {activeGridOptions.map((opt) => (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => handleSelectGridOption(opt)}
-                    className={cn(
-                      'flex flex-col items-center justify-center rounded-md px-1.5 transition-colors cursor-pointer tabular-nums',
-                      opt.hint ? 'py-1.5' : 'py-1.5 min-h-[32px]',
-                      opt.isSelected
-                        ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
-                        : opt.isLeap
-                          ? 'bg-primary/8 text-primary hover:bg-primary/15 font-medium'
-                          : 'text-foreground hover:bg-[var(--surface-hover)]',
-                    )}
-                  >
-                    <span className="text-[13px] leading-tight">{opt.label}</span>
-                    {opt.hint && (
-                      <span
-                        className={cn(
-                          'text-[11px] leading-tight mt-0.5',
-                          opt.isSelected
-                            ? 'text-primary-foreground/85'
-                            : 'text-muted-foreground',
-                        )}
-                      >
-                        {opt.hint}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
+                {hourCrumbLabel}
+              </button>
+            </>
           )}
         </div>
-      )}
 
-      {/* 4. 实时预览行 */}
-      <div
-        title={previewText || undefined}
-        className="text-[12.5px] text-muted-foreground truncate tabular-nums px-0.5"
-      >
-        {previewText ? (
-          <>
-            <span>记为：</span>
-            <span className="text-foreground font-medium">{previewText}</span>
-            {regnalGregorianHint && (
-              <span className="ml-1.5 text-muted-foreground">
-                ({regnalGregorianHint})
-              </span>
-            )}
-          </>
-        ) : (
-          <span>记为：—</span>
-        )}
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={handleClearCurrentStep}
+          className="px-2 py-0.5 rounded-md text-[12px] text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer shrink-0"
+        >
+          不填
+        </button>
       </div>
 
-      {/* 5. 底部操作栏：清空 | 取消 / 确定 */}
-      <div className="flex items-center gap-2 pt-1.5 border-t border-border/70">
-        <button
-          type="button"
-          onClick={handleClear}
-          className="px-2 py-1 rounded text-[12.5px] text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-        >
-          清空
-        </button>
-        <span className="flex-1" />
-        <button
-          type="button"
-          onClick={onClose}
-          className="px-3 py-1 rounded-md border border-border bg-card text-[12.5px] text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-        >
-          取消
-        </button>
-        <button
-          type="button"
-          disabled={!previewDate}
-          onClick={handleConfirm}
-          className="px-3.5 py-1 rounded-md bg-primary text-primary-foreground text-[12.5px] font-medium disabled:opacity-40 cursor-pointer"
-        >
-          确定
-        </button>
+      {/* 4. 全宽平铺候选网格（即点即生效，非末级自动推进下一级） */}
+      <div
+        className={cn(
+          'grid gap-1 max-h-60 overflow-y-auto pr-0.5',
+          activeGridColsClass,
+        )}
+      >
+        {activeGridOptions.map((opt) => (
+          <button
+            key={opt.key}
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => handleSelectOption(opt)}
+            className={cn(
+              'flex flex-col items-center justify-center rounded-md px-1.5 py-1.5 transition-colors cursor-pointer tabular-nums',
+              opt.isSelected
+                ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
+                : opt.isLeap
+                  ? 'bg-primary/8 text-primary hover:bg-primary/15 font-medium'
+                  : 'text-foreground hover:bg-[var(--surface-hover)]',
+            )}
+          >
+            <span className="text-[13px] leading-tight">{opt.label}</span>
+            {opt.hint && (
+              <span
+                className={cn(
+                  'text-[11px] leading-tight mt-0.5',
+                  opt.isSelected
+                    ? 'text-primary-foreground/85'
+                    : 'text-muted-foreground',
+                )}
+              >
+                {opt.hint}
+              </span>
+            )}
+          </button>
+        ))}
       </div>
     </div>,
     document.body,

@@ -332,49 +332,50 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
     setIsOpen(true);
   };
 
-  const handleSelectBrowseItem = (item: PlaceSuggestionItem) => {
+  const applyPlaceAndAdvance = (nextValue: GenealogyPlace, labelText: string) => {
     setIsTyping(false);
     setUserMovedHighlight(false);
-    setDraftText(item.primaryLabel);
-    onChange(item.value);
+    setDraftText(labelText);
+    onChange(nextValue);
 
-    if (item.level === 'province' && item.value.kind === 'structured') {
-      const key = item.value.provinceCode ?? item.value.province ?? '';
-      const nextCities = getChinaCityBrowseOptions(key);
-      if (nextCities.length > 0) {
-        setBrowseLevel('city');
-        return;
+    // 只要选中的不是末级节点，自动推进到下一级平铺候选
+    if (nextValue.kind === 'structured' && !nextValue.district) {
+      const pKey = nextValue.provinceCode ?? nextValue.province ?? '';
+      if (pKey) {
+        if (!nextValue.city) {
+          const nextCities = getChinaCityBrowseOptions(pKey);
+          if (nextCities.length > 0) {
+            setBrowseLevel('city');
+            setIsOpen(true);
+            return;
+          }
+          const nextDists = getChinaDistrictBrowseOptions(pKey);
+          if (nextDists.length > 0) {
+            setBrowseLevel('district');
+            setIsOpen(true);
+            return;
+          }
+        } else {
+          const cKey = nextValue.cityCode ?? nextValue.city ?? '';
+          const nextDists = getChinaDistrictBrowseOptions(pKey, cKey);
+          if (nextDists.length > 0) {
+            setBrowseLevel('district');
+            setIsOpen(true);
+            return;
+          }
+        }
       }
-      const nextDists = getChinaDistrictBrowseOptions(key);
-      if (nextDists.length > 0) {
-        setBrowseLevel('district');
-        return;
-      }
-      setIsOpen(false);
-      return;
-    }
-
-    if (item.level === 'city' && item.value.kind === 'structured') {
-      const pKey = item.value.provinceCode ?? item.value.province ?? '';
-      const cKey = item.value.cityCode ?? item.value.city ?? '';
-      const nextDists = getChinaDistrictBrowseOptions(pKey, cKey);
-      if (nextDists.length > 0) {
-        setBrowseLevel('district');
-        return;
-      }
-      setIsOpen(false);
-      return;
     }
 
     setIsOpen(false);
   };
 
+  const handleSelectBrowseItem = (item: PlaceSuggestionItem) => {
+    applyPlaceAndAdvance(item.value, item.primaryLabel);
+  };
+
   const handleSelectSearchItem = (item: PlaceSuggestionItem) => {
-    setIsTyping(false);
-    setUserMovedHighlight(false);
-    setDraftText(item.primaryLabel);
-    onChange(item.value);
-    setIsOpen(false);
+    applyPlaceAndAdvance(item.value, item.primaryLabel);
   };
 
   const activeSuggestion =
@@ -491,12 +492,7 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
                           key={`clan-${idx}`}
                           type="button"
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
-                            setIsTyping(false);
-                            setDraftText(cp.label);
-                            onChange(cpVal);
-                            setIsOpen(false);
-                          }}
+                          onClick={() => applyPlaceAndAdvance(cpVal, cp.label)}
                           className="px-2 py-0.5 rounded-md bg-primary/8 text-primary hover:bg-primary/15 text-[12px] font-medium transition-colors cursor-pointer truncate max-w-[170px]"
                           title={cp.label}
                         >

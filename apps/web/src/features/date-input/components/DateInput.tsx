@@ -259,33 +259,10 @@ export const DateInput: React.FC<DateInputProps> = ({
     return true;
   };
 
-  const getDialogInitialValue = (): GenealogyDate | null => {
-    if (isEditing && isDirty) {
-      const candidate =
-        suggestions[activeIndex] ??
-        suggestions.find((s) => s.kind === 'structured');
-      if (candidate) return candidate.value;
-      const res = parseQuickDateInput(draftText, {
-        calendars,
-        enableOriginal,
-        minYear,
-        maxYear,
-      });
-      if (res.ok) return res.value;
-    }
-    return value;
-  };
-
-  const [dialogSeedValue, setDialogSeedValue] = useState<GenealogyDate | null>(
-    value
-  );
-
   const handleOpenDialog = () => {
     if (!canEdit) return;
-    const seed = getDialogInitialValue();
-    setDialogSeedValue(seed);
-    if (isEditing && isDirty && seed) {
-      onChange(seed);
+    if (isEditing && isDirty) {
+      commitInlineText();
     }
     setParseError(null);
     setIsEditing(false);
@@ -298,23 +275,16 @@ export const DateInput: React.FC<DateInputProps> = ({
   const handleCloseDialog = () => {
     suppressNextFocusOpenRef.current = true;
     setOpen(false);
-    requestAnimationFrame(() => {
-      inputRef.current?.focus();
-    });
   };
 
-  const handleConfirmDialog = (next: GenealogyDate | null) => {
+  const handlePopoverChange = (next: GenealogyDate | null) => {
     setParseError(null);
     setIsEditing(false);
     setIsDirty(false);
     setForceOpenMenu(false);
     setMenuDismissed(true);
+    setDraftText(formatGenealogyDate(next));
     onChange(next);
-    suppressNextFocusOpenRef.current = true;
-    setOpen(false);
-    requestAnimationFrame(() => {
-      inputRef.current?.focus();
-    });
   };
 
   const activeSuggestion = showDropdown ? suggestions[activeIndex] : undefined;
@@ -435,13 +405,11 @@ export const DateInput: React.FC<DateInputProps> = ({
               return;
             }
             if (!open) {
-              setDialogSeedValue(value);
               setOpen(true);
             }
           }}
           onClick={() => {
             if (!canEdit || open || isDirty) return;
-            setDialogSeedValue(value);
             setOpen(true);
           }}
           onChange={(e) => {
@@ -594,9 +562,9 @@ export const DateInput: React.FC<DateInputProps> = ({
       <DatePickerPopover
         open={open}
         anchorEl={wrapperRef.current}
-        value={open ? dialogSeedValue : value}
+        value={value}
+        onChange={handlePopoverChange}
         onClose={handleCloseDialog}
-        onConfirm={handleConfirmDialog}
         minYear={minYear}
         maxYear={maxYear}
       />

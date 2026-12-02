@@ -6,6 +6,8 @@ import {
   finalizeGenealogyPlace,
   formatGenealogyPlace,
   generatePlaceSuggestions,
+  getDefaultPlaceSuggestions,
+  getPlaceRefineChildren,
   isLosslessPlaceCarry,
   matchRegionFromText,
   parsePlaceText,
@@ -209,7 +211,36 @@ function runPlaceTests() {
   assert.equal(legacyPhrase.kind, 'phrase');
   assert.equal(legacyPhrase.originalText, '庐陵郡太和县南溪里');
 
-  console.log('All 7 simplified place-input tests PASSED.');
+  // 8. Historical abolished districts & pinyin initials search
+  const sXuanwu = generatePlaceSuggestions('宣武');
+  assert.ok(sXuanwu.some((item) => item.primaryLabel === '北京市宣武区' && item.abolished === true));
+
+  const sHz = generatePlaceSuggestions('hz');
+  assert.ok(sHz.some((item) => item.primaryLabel === '浙江省杭州市'));
+
+  const sZj = generatePlaceSuggestions('zj');
+  assert.ok(sZj.some((item) => item.primaryLabel === '浙江省'));
+
+  // 9. In-popover refine children & default suggestions
+  const zjPlace = matchRegionFromText('浙江省')!;
+  const zjCities = getPlaceRefineChildren(zjPlace);
+  assert.ok(zjCities.some((c) => c.displayName === '杭州市' && c.level === 'city'));
+
+  const hzPlace = matchRegionFromText('浙江省杭州市')!;
+  const hzDistricts = getPlaceRefineChildren(hzPlace);
+  assert.ok(hzDistricts.some((d) => d.displayName === '西湖区'));
+  assert.ok(hzDistricts.some((d) => d.displayName === '下城区' && d.abolished === true));
+
+  const bjPlace = matchRegionFromText('北京市')!;
+  const bjDistricts = getPlaceRefineChildren(bjPlace);
+  assert.ok(bjDistricts.some((d) => d.displayName === '东城区'));
+  assert.ok(bjDistricts.some((d) => d.displayName === '宣武区' && d.abolished === true));
+
+  const defaults = getDefaultPlaceSuggestions(clanStats);
+  assert.equal(defaults[0].kind, 'clan');
+  assert.ok(defaults.some((d) => d.displayName === '杭州市'));
+
+  console.log('All 9 place-input tests PASSED.');
 }
 
 test('place-input samples', () => {

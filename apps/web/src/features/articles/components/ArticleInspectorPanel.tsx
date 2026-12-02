@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { FormSelect } from '@/components/ui/form-select';
 import { ChevronLeft, ChevronRight, History, ListTree, Plus, Trash2 } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
 import { useAuthStore } from '../../auth/useAuthStore';
@@ -207,20 +208,15 @@ export const ArticleInspectorPanel: React.FC<ArticleInspectorPanelProps> = ({
             >
               审校状态
             </label>
-            <select
+            <FormSelect
               id="articleInspectorStatus"
+              size="sm"
               value={article.status}
-              onChange={(e) =>
-                handleStatusChange(e.target.value as ArticleStatus)
-              }
-              className="w-full h-8 rounded-md border border-input bg-background px-2 text-[12px]"
-            >
-              {(Object.keys(STATUS_LABELS) as ArticleStatus[]).map((key) => (
-                <option key={key} value={key}>
-                  {STATUS_LABELS[key]}
-                </option>
-              ))}
-            </select>
+              onValueChange={(val) => handleStatusChange(val as ArticleStatus)}
+              options={(Object.keys(STATUS_LABELS) as ArticleStatus[]).map(
+                (key) => ({ value: key, label: STATUS_LABELS[key] })
+              )}
+            />
           </div>
           <div className="space-y-1.5">
             <label
@@ -328,26 +324,23 @@ export const ArticleInspectorPanel: React.FC<ArticleInspectorPanelProps> = ({
                       <Trash2 size={13} />
                     </button>
                   </div>
-                  <select
+                  <FormSelect
+                    size="sm"
                     value={citation.sourceType}
-                    onChange={(e) =>
+                    onValueChange={(val) =>
                       patchCitation(citation.id, {
-                        sourceType: e.target
-                          .value as ArticleCitation['sourceType'],
+                        sourceType: val as ArticleCitation['sourceType'],
                       })
                     }
-                    className="w-full h-8 rounded-md border border-input bg-background px-2 text-[12px]"
-                  >
-                    {(
+                    options={(
                       Object.keys(CITATION_SOURCE_LABELS) as Array<
                         ArticleCitation['sourceType']
                       >
-                    ).map((key) => (
-                      <option key={key} value={key}>
-                        {CITATION_SOURCE_LABELS[key]}
-                      </option>
-                    ))}
-                  </select>
+                    ).map((key) => ({
+                      value: key,
+                      label: CITATION_SOURCE_LABELS[key],
+                    }))}
+                  />
                   <textarea
                     value={citation.detail ?? ''}
                     onChange={(e) =>

@@ -7,7 +7,7 @@ import React, {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, MapPin, X } from 'lucide-react';
+import { ChevronRight, MapPin, X } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import type { PersonRecord } from '../../lineage/types';
 import {
@@ -15,11 +15,16 @@ import {
   extractClanPlaceStats,
   formatGenealogyPlace,
   generatePlaceSuggestions,
+  getDefaultPlaceSuggestions,
+  getPlaceRefineChildren,
   isLosslessPlaceCarry,
   matchRegionFromText,
 } from '../place-core';
-import type { GenealogyPlace, PlaceSuggestionItem } from '../place.types';
-import { PlaceInputDialog } from './PlaceInputDialog';
+import type {
+  GenealogyPlace,
+  PlaceAdminLevel,
+  PlaceSuggestionItem,
+} from '../place.types';
 
 export interface PlaceInputProps {
   id?: string;
@@ -44,13 +49,63 @@ interface DropdownLayout {
   maxHeight: number;
 }
 
+const LEVEL_BADGE_LABELS: Record<PlaceAdminLevel, string> = {
+  country: '国家',
+  province: '省',
+  city: '市',
+  district: '区县',
+};
+
+const LEVEL_BADGE_CLASS: Record<PlaceAdminLevel, string> = {
+  country: 'bg-primary/10 text-primary',
+  province: 'bg-primary/10 text-primary',
+  city: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+  district: 'bg-muted text-muted-foreground',
+};
+
+function renderHighlightedText(text: string, query: string): React.ReactNode {
+  const q = query.trim();
+  if (!q) return text;
+  const idx = text.toLowerCase().indexOf(q.toLowerCase());
+  if (idx < 0) return text;
+  return (
+    <>
+      {text.slice(0, idx)}
+      <mark className="bg-transparent text-primary font-semibold">
+        {text.slice(idx, idx + q.length)}
+      </mark>
+      {text.slice(idx + q.length)}
+    </>
+  );
+}
+
+function getSelectedBreadcrumbs(
+  place: GenealogyPlace | null | undefined
+): Array<{ level: PlaceAdminLevel; name: string }> {
+  if (!place || place.kind !== 'structured') return [];
+  const items: Array<{ level: PlaceAdminLevel; name: string }> = [];
+  if (place.country && place.countryCode !== 'CN' && place.country !== '中国') {
+    items.push({ level: 'country', name: place.country });
+  }
+  if (place.province) {
+    items.push({ level: 'province', name: place.province });
+  }
+  if (place.city) {
+    items.push({ level: 'city', name: place.city });
+  }
+  if (place.district) {
+    items.push({ level: 'district', name: place.district });
+  }
+  return items;
+}
+
 export const PlaceInput: React.FC<PlaceInputProps> = ({
   id,
   label = '地点',
   value,
   onChange,
   clanPersons = [],
-  placeholder = '省市区县 / 原始地名',
+  placeholder = '输入省市区县、拼音首字母或原始地名',
   error,
   disabled = false,
   readOnly = false,
@@ -61,22 +116,19 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
   const reactId = useId();
   const listboxId = `${reactId}-listbox`;
 
-  const [open, setOpen] = useState(false);
-  const [isEditing, setIsEditing] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
-  const [forceOpenMenu, setForceOpenMenu] = useState(false);
-  const [menuDismissed, setMenuDismissed] = useState(false);
   const [draftText, setDraftText] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [userMovedHighlight, setUserMovedHighlight] = useState(false);
   const [dropdownLayout, setDropdownLayout] = useState<DropdownLayout | null>(
     null
   );
-  const [dialogSeedValue, setDialogSeedValue] =
-    useState<GenealogyPlace | null>(value);
 
+  const isComposingRef = useRef(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const dropdownRef = useRef<HTMLDivElement | null>(null);
   const optionRefs = useRef<Array<HTMLDivElement | null>>([]);
 
   const displayText = useMemo(() => formatGenealogyPlace(value), [value]);
@@ -86,31 +138,40 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
   );
 
   useEffect(() => {
-    setIsEditing(false);
     setIsDirty(false);
-    setForceOpenMenu(false);
-    setMenuDismissed(false);
     setUserMovedHighlight(false);
     setDraftText(displayText);
     setActiveIndex(0);
   }, [value, displayText]);
 
   const canEdit = !disabled && !readOnly;
-  const shownText = isEditing ? draftText : displayText;
+  const shownText = isOpen || isDirty ? draftText : displayText;
   const hasVisibleText = Boolean(shownText.trim());
 
-  const suggestions = useMemo(() => {
-    if (!canEdit || !isEditing || (!isDirty && !forceOpenMenu)) return [];
-    return generatePlaceSuggestions(draftText, { clanPlaces });
-  }, [canEdit, isEditing, isDirty, forceOpenMenu, draftText, clanPlaces]);
+  const breadcrumbs = useMemo(() => getSelectedBreadcrumbs(value), [value]);
+  const refineChildren = useMemo(
+    () => (!isDirty ? getPlaceRefineChildren(value) : []),
+    [isDirty, value]
+  );
 
+  const suggestions = useMemo(() => {
+    if (!canEdit || !isOpen) return [];
+    const q = draftText.trim();
+    if (!isDirty && !q) {
+      return getDefaultPlaceSuggestions(clanPlaces);
+    }
+    if (!isDirty && refineChildren.length > 0) {
+      return [];
+    }
+    if (!q) {
+      return getDefaultPlaceSuggestions(clanPlaces);
+    }
+    return generatePlaceSuggestions(q, { clanPlaces, maxResults: 12 });
+  }, [canEdit, isOpen, isDirty, draftText, clanPlaces, refineChildren.length]);
+
+  const showRefinePanel = !isDirty && breadcrumbs.length > 0 && refineChildren.length > 0;
   const showDropdown =
-    canEdit &&
-    isEditing &&
-    !open &&
-    !menuDismissed &&
-    (isDirty || forceOpenMenu) &&
-    suggestions.length > 0;
+    canEdit && isOpen && (showRefinePanel || suggestions.length > 0);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -131,8 +192,8 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
     const desiredWidth = Math.min(
-      Math.max(rect.width, 320),
-      Math.max(240, viewportWidth - 24)
+      Math.max(rect.width, 360),
+      Math.max(260, viewportWidth - 24)
     );
     const left = Math.max(
       12,
@@ -141,19 +202,19 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
     const spaceBelow = viewportHeight - rect.bottom - 12;
     const spaceAbove = rect.top - 12;
 
-    if (spaceBelow >= 200 || spaceBelow >= spaceAbove) {
+    if (spaceBelow >= 220 || spaceBelow >= spaceAbove) {
       setDropdownLayout({
         left,
         width: desiredWidth,
-        top: rect.bottom + 4,
-        maxHeight: Math.min(288, Math.max(120, spaceBelow)),
+        top: rect.bottom + 6,
+        maxHeight: Math.min(320, Math.max(140, spaceBelow)),
       });
     } else {
       setDropdownLayout({
         left,
         width: desiredWidth,
-        bottom: viewportHeight - rect.top + 4,
-        maxHeight: Math.min(288, Math.max(120, spaceAbove)),
+        bottom: viewportHeight - rect.top + 6,
+        maxHeight: Math.min(320, Math.max(140, spaceAbove)),
       });
     }
   }, []);
@@ -173,32 +234,49 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
       window.removeEventListener('scroll', handleReposition, true);
       window.removeEventListener('resize', handleReposition);
     };
-  }, [showDropdown, updateDropdownPosition, suggestions.length]);
+  }, [showDropdown, updateDropdownPosition, suggestions.length, refineChildren.length]);
 
-  const selectSuggestion = (item: PlaceSuggestionItem) => {
+  // 点击外部关闭浮层
+  useEffect(() => {
+    if (!isOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (wrapperRef.current?.contains(target)) return;
+      if (dropdownRef.current?.contains(target)) return;
+      setIsOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [isOpen]);
+
+  const selectSuggestion = (
+    item: PlaceSuggestionItem,
+    options?: { keepOpenIfRefinable?: boolean }
+  ) => {
     setIsDirty(false);
-    setForceOpenMenu(false);
-    setMenuDismissed(true);
     setUserMovedHighlight(false);
     setDraftText(item.primaryLabel);
     onChange(item.value);
+
+    const nextChildren = options?.keepOpenIfRefinable
+      ? getPlaceRefineChildren(item.value)
+      : [];
+    if (nextChildren.length > 0) {
+      setIsOpen(true);
+    } else {
+      setIsOpen(false);
+    }
   };
 
   const commitInlineText = (): void => {
-    if (!isDirty) {
-      setIsEditing(false);
-      setForceOpenMenu(false);
-      return;
-    }
+    if (!isDirty) return;
 
     const trimmed = draftText.trim();
     if (!trimmed) {
       setIsDirty(false);
-      setForceOpenMenu(false);
-      setMenuDismissed(true);
       setDraftText('');
       onChange(null);
-      setIsEditing(false);
       return;
     }
 
@@ -208,7 +286,6 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
       (userMovedHighlight || isLosslessPlaceCarry(trimmed, activeItem))
     ) {
       selectSuggestion(activeItem);
-      setIsEditing(false);
       return;
     }
 
@@ -217,7 +294,6 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
     );
     if (firstLossless) {
       selectSuggestion(firstLossless);
-      setIsEditing(false);
       return;
     }
 
@@ -228,74 +304,18 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
       originalText: trimmed,
     };
     setIsDirty(false);
-    setForceOpenMenu(false);
-    setMenuDismissed(true);
     setDraftText(formatGenealogyPlace(nextPlace));
     onChange(nextPlace);
-    setIsEditing(false);
   };
 
-  const getDialogInitialValue = (): GenealogyPlace | null => {
-    if (isEditing && isDirty) {
-      const trimmed = draftText.trim();
-      if (!trimmed) return null;
-      const activeItem = suggestions[activeIndex];
-      if (
-        activeItem &&
-        (userMovedHighlight || isLosslessPlaceCarry(trimmed, activeItem))
-      ) {
-        return activeItem.value;
-      }
-      return (
-        matchRegionFromText(trimmed) ?? {
-          schemaVersion: 1,
-          kind: 'phrase',
-          originalText: trimmed,
-        }
-      );
-    }
-    return value;
-  };
-
-  const handleOpenDialog = () => {
-    if (!canEdit) return;
-    const seed = getDialogInitialValue();
-    setDialogSeedValue(seed);
-    if (isEditing && isDirty && seed) {
-      onChange(seed);
-    }
-    setIsEditing(false);
-    setIsDirty(false);
-    setForceOpenMenu(false);
-    setMenuDismissed(true);
-    setOpen(true);
-  };
-
-  const handleCloseDialog = () => {
-    setOpen(false);
-    requestAnimationFrame(() => {
-      inputRef.current?.focus();
-    });
-  };
-
-  const handleConfirmDialog = (next: GenealogyPlace | null) => {
-    setIsEditing(false);
-    setIsDirty(false);
-    setForceOpenMenu(false);
-    setMenuDismissed(true);
-    onChange(next);
-    setOpen(false);
-    requestAnimationFrame(() => {
-      inputRef.current?.focus();
-    });
-  };
-
-  const activeSuggestion = showDropdown ? suggestions[activeIndex] : undefined;
+  const activeSuggestion =
+    showDropdown && !showRefinePanel ? suggestions[activeIndex] : undefined;
 
   const listboxPortal =
     showDropdown && dropdownLayout && typeof document !== 'undefined'
       ? createPortal(
           <div
+            ref={dropdownRef}
             id={listboxId}
             role="listbox"
             aria-label={`${label}备选列表`}
@@ -306,66 +326,176 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
               top: dropdownLayout.top,
               bottom: dropdownLayout.bottom,
             }}
-            className="z-[105] bg-popover text-popover-foreground border border-border rounded-lg shadow-[var(--shadow-popover)] overflow-hidden transition-opacity duration-150"
+            className="z-[130] bg-popover text-popover-foreground border border-border rounded-lg shadow-[var(--shadow-popover)] overflow-hidden"
           >
-            <div
-              style={{ maxHeight: dropdownLayout.maxHeight }}
-              className="overflow-y-auto divide-y divide-border/50"
-            >
-              {suggestions.map((item, idx) => {
-                const selected = idx === activeIndex;
-                return (
-                  <div
-                    key={item.id}
-                    ref={(el) => {
-                      optionRefs.current[idx] = el;
-                    }}
-                    id={`${reactId}-${item.id}`}
-                    role="option"
-                    aria-selected={selected}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onMouseEnter={() => {
-                      setActiveIndex(idx);
-                      setUserMovedHighlight(true);
-                    }}
-                    onClick={() => selectSuggestion(item)}
-                    className={cn(
-                      'px-3 py-2 flex items-center justify-between gap-3 cursor-pointer transition-colors duration-100 text-[13px]',
-                      selected
-                        ? 'bg-[var(--surface-active)] text-foreground'
-                        : 'hover:bg-[var(--surface-hover)] text-foreground'
-                    )}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className={cn(
-                          'w-3.5 shrink-0 flex items-center justify-center',
-                          selected ? 'text-primary' : 'text-transparent'
-                        )}
-                        aria-hidden="true"
-                      >
-                        <Check size={13} strokeWidth={2.5} />
+            {/* 已选结构化地名：路径胶囊 + 细化到下一级（可选） */}
+            {showRefinePanel && (
+              <div
+                style={{ maxHeight: dropdownLayout.maxHeight }}
+                className="overflow-y-auto p-2.5 space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center gap-1 text-[12px]">
+                  {breadcrumbs.map((crumb, idx) => (
+                    <React.Fragment key={`${crumb.level}-${crumb.name}`}>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary/10 text-primary font-medium">
+                        <span>{crumb.name}</span>
+                        <span className="text-[10.5px] opacity-70">
+                          {LEVEL_BADGE_LABELS[crumb.level]}
+                        </span>
                       </span>
-                      <span
-                        className={cn(
-                          'truncate',
-                          selected ? 'font-semibold' : 'font-medium'
-                        )}
-                      >
-                        {item.primaryLabel}
-                      </span>
-                    </div>
-                    <span className="text-[12px] text-muted-foreground whitespace-nowrap shrink-0">
-                      {item.metaLabel}
-                    </span>
+                      {idx < breadcrumbs.length - 1 && (
+                        <ChevronRight
+                          size={12}
+                          className="text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </React.Fragment>
+                  ))}
+                </div>
+
+                <div className="border-t border-border/60 pt-2">
+                  <div className="text-[12px] text-muted-foreground mb-1.5">
+                    细化到下一级（可选，不强制）
                   </div>
-                );
-              })}
-            </div>
-            <div className="px-3 py-1.5 border-t border-border/60 bg-[var(--surface-subtle)] text-[12px] text-muted-foreground flex items-center justify-between gap-2">
-              <span>↑↓ 选择 · Enter 采纳 · Tab 确认首选</span>
-              <span className="whitespace-nowrap">Esc 收起</span>
-            </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {refineChildren.map((child) => (
+                      <button
+                        key={child.id}
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() =>
+                          selectSuggestion(child, { keepOpenIfRefinable: true })
+                        }
+                        className={cn(
+                          'inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[12.5px] transition-colors cursor-pointer',
+                          child.abolished
+                            ? 'border-amber-500/30 bg-amber-500/5 text-foreground hover:border-amber-500/60 hover:bg-amber-500/10'
+                            : 'border-border bg-card text-foreground hover:border-primary hover:text-primary hover:bg-primary/5'
+                        )}
+                      >
+                        <span>{child.displayName ?? child.primaryLabel}</span>
+                        {child.abolished && (
+                          <span className="text-[10.5px] text-amber-600 dark:text-amber-400">
+                            已撤销
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 搜索结果列表 / 默认常用推荐 */}
+            {!showRefinePanel && (
+              <div
+                style={{ maxHeight: dropdownLayout.maxHeight }}
+                className="overflow-y-auto p-1.5 space-y-0.5"
+              >
+                {!draftText.trim() && (
+                  <div className="px-2 py-1 text-[11.5px] text-muted-foreground">
+                    {clanPlaces.length > 0 ? '本族常用与热门地区' : '热门地区'}
+                  </div>
+                )}
+
+                {suggestions.map((item, idx) => {
+                  const selected = idx === activeIndex;
+                  const isPhrase = item.kind === 'phrase';
+
+                  if (isPhrase) {
+                    return (
+                      <div
+                        key={item.id}
+                        ref={(el) => {
+                          optionRefs.current[idx] = el;
+                        }}
+                        id={`${reactId}-${item.id}`}
+                        role="option"
+                        aria-selected={selected}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onMouseEnter={() => {
+                          setActiveIndex(idx);
+                          setUserMovedHighlight(true);
+                        }}
+                        onClick={() => selectSuggestion(item)}
+                        className={cn(
+                          'mt-1 pt-2 px-2.5 py-2 border-t border-border/60 rounded-md flex items-center justify-between gap-2 cursor-pointer transition-colors text-[13px]',
+                          selected
+                            ? 'bg-primary/10 text-primary font-medium'
+                            : 'text-primary hover:bg-[var(--surface-hover)] font-medium'
+                        )}
+                      >
+                        <span className="truncate">
+                          使用原文「{item.primaryLabel}」
+                        </span>
+                        <span className="text-[11.5px] text-muted-foreground shrink-0">
+                          自由文本
+                        </span>
+                      </div>
+                    );
+                  }
+
+                  const mainText = item.displayName ?? item.primaryLabel;
+                  const pathSub = item.parentPath ?? '';
+
+                  return (
+                    <div
+                      key={item.id}
+                      ref={(el) => {
+                        optionRefs.current[idx] = el;
+                      }}
+                      id={`${reactId}-${item.id}`}
+                      role="option"
+                      aria-selected={selected}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => {
+                        setActiveIndex(idx);
+                        setUserMovedHighlight(true);
+                      }}
+                      onClick={() =>
+                        selectSuggestion(item, { keepOpenIfRefinable: false })
+                      }
+                      className={cn(
+                        'px-2.5 py-2 rounded-md flex items-center gap-2 cursor-pointer transition-colors text-[13px]',
+                        selected
+                          ? 'bg-[var(--surface-active)] text-foreground'
+                          : 'hover:bg-[var(--surface-hover)] text-foreground'
+                      )}
+                    >
+                      <span className="font-medium whitespace-nowrap shrink-0">
+                        {renderHighlightedText(mainText, draftText)}
+                      </span>
+                      <span className="text-[12px] text-muted-foreground flex-1 min-w-0 truncate">
+                        {pathSub || (item.kind === 'clan' ? item.metaLabel : '—')}
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {item.kind === 'clan' && (
+                          <span className="px-1.5 py-0.5 rounded text-[10.5px] font-medium bg-primary/10 text-primary">
+                            本族常用
+                          </span>
+                        )}
+                        {item.abolished && (
+                          <span className="px-1.5 py-0.5 rounded text-[10.5px] font-medium bg-amber-500/12 text-amber-700 dark:text-amber-400">
+                            已撤销
+                          </span>
+                        )}
+                        {item.level && (
+                          <span
+                            className={cn(
+                              'px-1.5 py-0.5 rounded text-[10.5px] font-medium',
+                              LEVEL_BADGE_CLASS[item.level]
+                            )}
+                          >
+                            {LEVEL_BADGE_LABELS[item.level]}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>,
           document.body
         )
@@ -398,50 +528,50 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
           placeholder={placeholder}
           aria-label={label}
           aria-invalid={Boolean(error) || undefined}
+          onCompositionStart={() => {
+            isComposingRef.current = true;
+          }}
+          onCompositionEnd={(e) => {
+            isComposingRef.current = false;
+            if (!canEdit) return;
+            setDraftText(e.currentTarget.value);
+            setIsDirty(true);
+            setIsOpen(true);
+            setUserMovedHighlight(false);
+            setActiveIndex(0);
+          }}
           onFocus={() => {
             if (!canEdit) return;
-            setIsEditing(true);
             setDraftText(displayText);
             setIsDirty(false);
-            setForceOpenMenu(false);
-            setMenuDismissed(false);
+            setIsOpen(true);
             setUserMovedHighlight(false);
           }}
           onChange={(e) => {
             if (!canEdit) return;
-            setIsEditing(true);
             setDraftText(e.target.value);
+            if (isComposingRef.current) return;
             setIsDirty(true);
-            setForceOpenMenu(false);
-            setMenuDismissed(false);
+            setIsOpen(true);
             setUserMovedHighlight(false);
             setActiveIndex(0);
           }}
           onKeyDown={(e) => {
-            if (!canEdit) return;
+            if (!canEdit || isComposingRef.current) return;
             if (e.key === 'ArrowDown') {
-              if (e.altKey) {
-                e.preventDefault();
-                handleOpenDialog();
+              e.preventDefault();
+              if (!isOpen) {
+                setIsOpen(true);
                 return;
               }
-              if (showDropdown) {
-                e.preventDefault();
+              if (!showRefinePanel && suggestions.length > 0) {
                 setUserMovedHighlight(true);
                 setActiveIndex((prev) => (prev + 1) % suggestions.length);
-                return;
-              }
-              if (draftText.trim()) {
-                e.preventDefault();
-                setIsEditing(true);
-                setForceOpenMenu(true);
-                setMenuDismissed(false);
-                setActiveIndex(0);
               }
               return;
             }
             if (e.key === 'ArrowUp') {
-              if (showDropdown) {
+              if (showDropdown && !showRefinePanel && suggestions.length > 0) {
                 e.preventDefault();
                 setUserMovedHighlight(true);
                 setActiveIndex(
@@ -452,47 +582,47 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
             }
             if (e.key === 'Enter') {
               e.preventDefault();
-              if (showDropdown && suggestions[activeIndex]) {
+              if (showDropdown && !showRefinePanel && suggestions[activeIndex]) {
                 selectSuggestion(suggestions[activeIndex]);
-                setIsEditing(false);
               } else {
                 commitInlineText();
+                setIsOpen(false);
               }
               return;
             }
             if (e.key === 'Escape') {
               e.preventDefault();
               e.nativeEvent.stopPropagation();
-              if (showDropdown) {
-                setMenuDismissed(true);
-                setForceOpenMenu(false);
+              if (isOpen) {
+                setIsOpen(false);
                 return;
               }
               setDraftText(displayText);
               setIsDirty(false);
-              setForceOpenMenu(false);
-              setMenuDismissed(false);
               setUserMovedHighlight(false);
-              setIsEditing(false);
               inputRef.current?.blur();
-              return;
-            }
-            if (e.key === 'F4') {
-              e.preventDefault();
-              handleOpenDialog();
             }
           }}
           onBlur={() => {
             if (!canEdit) return;
-            setForceOpenMenu(false);
-            setMenuDismissed(true);
-            commitInlineText();
+            setTimeout(() => {
+              if (
+                dropdownRef.current &&
+                dropdownRef.current.contains(document.activeElement)
+              ) {
+                return;
+              }
+              commitInlineText();
+              setIsOpen(false);
+            }, 140);
           }}
           className={cn(
             'flex w-full rounded-md border border-input bg-card pl-3 py-1 text-foreground shadow-[var(--shadow-control)] transition-[color,border-color,box-shadow] duration-150 outline-none placeholder:text-placeholder placeholder:font-normal hover:border-[var(--border-strong)] focus-visible:border-primary focus-visible:shadow-[var(--shadow-field-focus)] disabled:cursor-not-allowed disabled:bg-muted/50 disabled:text-muted-foreground disabled:border-border/60 disabled:shadow-none disabled:hover:border-border/60 disabled:opacity-100',
             size === 'sm' ? 'h-8 text-[13px]' : 'h-9 text-[14px]',
             hasVisibleText && canEdit ? 'pr-15' : 'pr-9',
-            error ? 'border-destructive hover:border-destructive focus-visible:border-destructive focus-visible:shadow-[var(--shadow-field-focus-error)]' : '',
+            error
+              ? 'border-destructive hover:border-destructive focus-visible:border-destructive focus-visible:shadow-[var(--shadow-field-focus-error)]'
+              : '',
             className
           )}
         />
@@ -505,11 +635,9 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
             onClick={() => {
               setDraftText('');
               setIsDirty(false);
-              setForceOpenMenu(false);
-              setMenuDismissed(true);
               setUserMovedHighlight(false);
-              setIsEditing(false);
               onChange(null);
+              setIsOpen(true);
               inputRef.current?.focus();
             }}
             aria-label={`清空${label}`}
@@ -523,12 +651,19 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
         <button
           type="button"
           disabled={!canEdit}
-          aria-label={`打开${label}高级选择器`}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          title="选择标准省市区县或填写原始记载"
+          aria-label={`展开${label}候选或细化下级`}
+          aria-expanded={isOpen}
+          title={
+            refineChildren.length > 0
+              ? '细化到下一级地区'
+              : '展开常用与热门地区'
+          }
           onMouseDown={(e) => e.preventDefault()}
-          onClick={handleOpenDialog}
+          onClick={() => {
+            if (!canEdit) return;
+            setIsOpen((prev) => !prev);
+            inputRef.current?.focus();
+          }}
           className="absolute right-1.5 top-1/2 -translate-y-1/2 h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-[var(--surface-active)] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
         >
           <MapPin size={14} aria-hidden="true" />
@@ -540,14 +675,6 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
       )}
 
       {listboxPortal}
-
-      <PlaceInputDialog
-        isOpen={open}
-        title={`编辑${label}`}
-        value={open ? dialogSeedValue : value}
-        onClose={handleCloseDialog}
-        onConfirm={handleConfirmDialog}
-      />
     </div>
   );
 };

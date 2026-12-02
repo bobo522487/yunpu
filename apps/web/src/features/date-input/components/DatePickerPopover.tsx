@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
+import { FormSelect } from '@/components/ui/form-select';
 import { cn } from '../../../lib/utils';
 import {
   computeRegnalGregorianYear,
+  getGanzhiForLunarYear,
   getGregorianDayOptions,
   getLunarYearInfo,
   LUNAR_DAY_LABELS,
@@ -138,7 +140,10 @@ function deriveInitialMode(value: GenealogyDate | null): PickerMode {
 interface PartOption {
   key: string;
   label: string;
+  inputLabel?: string;
   hint?: string;
+  isSelected?: boolean;
+  isLeap?: boolean;
 }
 
 export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
@@ -318,6 +323,12 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
       if (!target) return;
       if (popoverRef.current?.contains(target)) return;
       if (anchorEl?.contains(target)) return;
+      if (
+        target instanceof Element &&
+        target.closest('[data-slot="select-content"]')
+      ) {
+        return;
+      }
       onClose();
     };
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -530,71 +541,131 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     return gYear < 0 ? `公元前${Math.abs(gYear)}` : `${gYear}`;
   }, [mode, selectedEra, parsedYear]);
 
-  // 下拉候选项
+  // 平铺网格下拉候选项
   const yearOptions = useMemo<PartOption[]>(() => {
     if (mode === 'regnal') {
       const max = Math.min(selectedEra?.maxYear ?? 60, 120);
       return Array.from({ length: max }, (_, i) => {
         const y = i + 1;
-        return { key: String(y), label: y === 1 ? '元' : String(y) };
+        return {
+          key: String(y),
+          label: y === 1 ? '元年' : `${y}年`,
+          inputLabel: String(y),
+          isSelected: parsedYear === y,
+        };
       });
     }
     const currentYear = new Date().getFullYear();
-    return Array.from({ length: 120 }, (_, i) => {
+    return Array.from({ length: 140 }, (_, i) => {
       const y = currentYear - i;
+      if (mode === 'chinese_lunisolar') {
+        const gz = getGanzhiForLunarYear(y)?.cycleYear ?? '';
+        return {
+          key: String(y),
+          label: String(y),
+          inputLabel: toChineseYearDigits(y),
+          hint: gz,
+          isSelected: parsedYear === y,
+        };
+      }
       return {
         key: String(y),
-        label: mode === 'chinese_lunisolar' ? toChineseYearDigits(y) : String(y),
+        label: String(y),
+        inputLabel: String(y),
+        isSelected: parsedYear === y,
       };
     });
-  }, [mode, selectedEra]);
+  }, [mode, selectedEra, parsedYear]);
 
   const monthOptions = useMemo<PartOption[]>(() => {
-    const list: PartOption[] = [{ key: '', label: '不填' }];
+    const list: PartOption[] = [];
     if (mode === 'gregorian') {
       for (let m = 1; m <= 12; m += 1) {
-        list.push({ key: String(m), label: String(m) });
+        list.push({
+          key: String(m),
+          label: `${m}月`,
+          inputLabel: String(m),
+          isSelected: month === m && !isLeapMonth,
+        });
       }
       return list;
     }
     for (let m = 1; m <= 12; m += 1) {
-      const base = (LUNAR_MONTH_LABELS[m] ?? `${m}月`).replace(/月$/, '');
-      list.push({ key: `n:${m}`, label: base });
+      const fullLabel = LUNAR_MONTH_LABELS[m] ?? `${m}月`;
+      const shortLabel = fullLabel.replace(/月$/, '');
+      list.push({
+        key: `n:${m}`,
+        label: fullLabel,
+        inputLabel: shortLabel,
+        isSelected: month === m && !isLeapMonth,
+      });
       if (mode === 'chinese_lunisolar' && lunarInfo?.leapMonth === m) {
-        list.push({ key: `l:${m}`, label: `闰${base}` });
+        list.push({
+          key: `l:${m}`,
+          label: `闰${fullLabel}`,
+          inputLabel: `闰${shortLabel}`,
+          isSelected: month === m && isLeapMonth,
+          isLeap: true,
+        });
       }
     }
     return list;
-  }, [mode, lunarInfo]);
+  }, [mode, lunarInfo, month, isLeapMonth]);
 
   const dayOptions = useMemo<PartOption[]>(() => {
-    const list: PartOption[] = [{ key: '', label: '不填' }];
+    const list: PartOption[] = [];
     for (let d = 1; d <= dayCount; d += 1) {
+      const label = isLunarLike
+        ? (LUNAR_DAY_LABELS[d - 1] ?? String(d))
+        : String(d);
       list.push({
         key: String(d),
-        label: isLunarLike ? (LUNAR_DAY_LABELS[d - 1] ?? String(d)) : String(d),
+        label,
+        inputLabel: label,
+        isSelected: day === d,
       });
     }
     return list;
-  }, [dayCount, isLunarLike]);
+  }, [dayCount, isLunarLike, day]);
 
   const hourOptions = useMemo<PartOption[]>(() => {
-    const list: PartOption[] = [{ key: '', label: '不填' }];
+    const list: PartOption[] = [];
     if (mode === 'gregorian') {
       for (let h = 0; h < 24; h += 1) {
-        list.push({ key: String(h), label: String(h) });
+        list.push({
+          key: String(h),
+          label: `${h}时`,
+          inputLabel: String(h),
+          isSelected: clockHour === h,
+        });
       }
       return list;
     }
     for (const b of TRADITIONAL_BRANCHES) {
       list.push({
         key: b.branch,
-        label: b.shortLabel,
+        label: b.label,
+        inputLabel: b.shortLabel,
         hint: b.approxRange.replace('（跨日）', ''),
+        isSelected: hourBranch === b.branch,
       });
     }
     return list;
-  }, [mode]);
+  }, [mode, clockHour, hourBranch]);
+
+  const dynastySelectOptions = useMemo(
+    () => DYNASTIES.map((d) => ({ value: d.id, label: d.name })),
+    [],
+  );
+
+  const eraSelectOptions = useMemo(
+    () =>
+      erasForDynasty.map((e) => ({
+        value: e.id,
+        label: `${e.eraName} · ${e.ruler}`,
+      })),
+    [erasForDynasty],
+  );
 
   if (!open || !pos || typeof document === 'undefined') return null;
 
@@ -618,6 +689,99 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     if (!yearText.trim()) setYearText('1');
   };
 
+  const handleClearActiveMenu = () => {
+    if (openMenu === 'y') {
+      setYearText('');
+      setMonth(null);
+      setMonthText('');
+      setIsLeapMonth(false);
+      setDay(null);
+      setDayText('');
+    } else if (openMenu === 'm') {
+      setMonth(null);
+      setMonthText('');
+      setIsLeapMonth(false);
+      setDay(null);
+      setDayText('');
+    } else if (openMenu === 'd') {
+      setDay(null);
+      setDayText('');
+    } else if (openMenu === 's') {
+      setClockHour(null);
+      setHourBranch(null);
+      setHourText('');
+    }
+    setOpenMenu(null);
+  };
+
+  const handleSelectGridOption = (opt: PartOption) => {
+    if (openMenu === 'y') {
+      setYearText(opt.inputLabel ?? opt.label);
+      setOpenMenu(null);
+      return;
+    }
+    if (openMenu === 'm') {
+      if (opt.key.startsWith('l:')) {
+        setMonth(Number(opt.key.slice(2)));
+        setIsLeapMonth(true);
+        setMonthText(opt.inputLabel ?? opt.label);
+      } else if (opt.key.startsWith('n:')) {
+        setMonth(Number(opt.key.slice(2)));
+        setIsLeapMonth(false);
+        setMonthText(opt.inputLabel ?? opt.label);
+      } else {
+        const m = Number(opt.key);
+        setMonth(m);
+        setIsLeapMonth(false);
+        setMonthText(String(m));
+      }
+      setOpenMenu(null);
+      return;
+    }
+    if (openMenu === 'd') {
+      setDay(Number(opt.key));
+      setDayText(opt.inputLabel ?? opt.label);
+      setOpenMenu(null);
+      return;
+    }
+    if (openMenu === 's') {
+      if (mode === 'gregorian') {
+        setClockHour(Number(opt.key));
+        setHourBranch(null);
+        setHourText(opt.inputLabel ?? opt.label);
+      } else {
+        setHourBranch(opt.key as TimeBranch);
+        setClockHour(null);
+        setHourText(opt.inputLabel ?? opt.label);
+      }
+      setOpenMenu(null);
+    }
+  };
+
+  const activeGridOptions =
+    openMenu === 'y'
+      ? yearOptions
+      : openMenu === 'm'
+        ? monthOptions
+        : openMenu === 'd'
+          ? dayOptions
+          : openMenu === 's'
+            ? hourOptions
+            : [];
+
+  const activeGridColsClass =
+    openMenu === 'y'
+      ? 'grid-cols-4'
+      : openMenu === 'm'
+        ? 'grid-cols-4'
+        : openMenu === 'd'
+          ? 'grid-cols-5'
+          : openMenu === 's'
+            ? mode === 'gregorian'
+              ? 'grid-cols-6'
+              : 'grid-cols-4'
+            : 'grid-cols-4';
+
   return createPortal(
     <div
       ref={popoverRef}
@@ -629,7 +793,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
         top: pos.top,
         width: Math.min(440, window.innerWidth - 24),
       }}
-      className="z-[120] rounded-lg border border-border bg-card text-foreground shadow-xl p-3 space-y-2.5"
+      className="z-[120] rounded-lg border border-border bg-card text-foreground shadow-[var(--shadow-popover)] p-3 space-y-2.5"
     >
       {/* 1. 顶部模式栏：农历 / 公历 / 年号 / 自定义 + 年份带干支 */}
       <div className="flex items-center justify-between gap-2">
@@ -668,44 +832,34 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
               type="checkbox"
               checked={includeGanzhi}
               onChange={(e) => setIncludeGanzhi(e.target.checked)}
-              className="rounded border-border"
+              className="rounded border-border accent-primary"
             />
             <span>年份带干支</span>
           </label>
         )}
       </div>
 
-      {/* 2. 年号两级选择（仅年号模式） */}
+      {/* 2. 年号两级选择（仅年号模式，统一使用自定义 FormSelect） */}
       {mode === 'regnal' && (
         <div className="grid grid-cols-2 gap-2">
-          <select
+          <FormSelect
             aria-label="朝代"
+            size="sm"
             value={dynastyId}
-            onChange={(e) => handleDynastyChange(e.target.value)}
-            className="h-8 rounded-md border border-border bg-card px-2 text-[13px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {DYNASTIES.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-          <select
+            onValueChange={handleDynastyChange}
+            options={dynastySelectOptions}
+          />
+          <FormSelect
             aria-label="年号"
+            size="sm"
             value={selectedEra?.id ?? ''}
-            onChange={(e) => setEraId(e.target.value)}
-            className="h-8 rounded-md border border-border bg-card px-2 text-[13px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {erasForDynasty.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.eraName} · {e.ruler}
-              </option>
-            ))}
-          </select>
+            onValueChange={setEraId}
+            options={eraSelectOptions}
+          />
         </div>
       )}
 
-      {/* 3. 输入区：自定义单行 OR 4 段可输可选框 */}
+      {/* 3. 输入区：自定义单行 OR 4 段可输可选框 + 全宽平铺网格下拉 */}
       {mode === 'phrase' ? (
         <input
           type="text"
@@ -722,285 +876,245 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
           className="w-full h-9 rounded-md border border-border bg-card px-3 text-[13.5px] text-foreground placeholder:text-placeholder focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
       ) : (
-        <div className="flex items-center gap-1">
-          {/* 年 */}
-          <div className="relative flex items-center flex-[1.5] min-w-0">
-            <input
-              type="text"
-              aria-label="年"
-              value={yearText}
-              placeholder={mode === 'regnal' ? '1' : '年'}
-              onChange={(e) => setYearText(e.target.value)}
-              onBlur={() => {
-                if (mode === 'chinese_lunisolar' && parsedYear !== null) {
-                  setYearText(toChineseYearDigits(parsedYear));
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && previewDate) {
-                  e.preventDefault();
-                  handleConfirm();
-                } else if (e.key === 'ArrowDown') {
-                  setOpenMenu('y');
-                }
-              }}
-              className="w-full h-8 rounded-md border border-border bg-card pl-2 pr-6 text-[13px] text-foreground tabular-nums focus-visible:outline-none focus-visible:border-primary"
-            />
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label="选择年"
-              onClick={() => setOpenMenu((m) => (m === 'y' ? null : 'y'))}
-              className="absolute right-0.5 h-7 w-5 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <ChevronDown size={13} aria-hidden="true" />
-            </button>
-            {openMenu === 'y' && (
-              <div className="absolute left-0 top-full mt-1 z-20 w-28 max-h-48 overflow-y-auto rounded-md border border-border bg-popover text-popover-foreground shadow-md py-1">
-                {yearOptions.map((opt) => (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => {
-                      setYearText(opt.label === '元' ? '1' : opt.label);
-                      setOpenMenu(null);
-                    }}
-                    className="w-full text-left px-2.5 py-1 text-[13px] hover:bg-[var(--surface-hover)] cursor-pointer tabular-nums"
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <span className="text-[12.5px] text-muted-foreground shrink-0">年</span>
-
-          {/* 月 */}
-          <div className="relative flex items-center flex-1 min-w-0">
-            <input
-              type="text"
-              aria-label="月"
-              value={monthText}
-              onChange={(e) => {
-                const raw = e.target.value;
-                setMonthText(raw);
-                if (!raw.trim()) {
-                  setMonth(null);
-                  setIsLeapMonth(false);
-                  setDay(null);
-                  setDayText('');
-                  return;
-                }
-                const parsed = parseMonthInput(raw, isLunarLike);
-                if (parsed) {
-                  setMonth(parsed.month);
-                  setIsLeapMonth(parsed.isLeapMonth);
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && previewDate) {
-                  e.preventDefault();
-                  handleConfirm();
-                } else if (e.key === 'ArrowDown') {
-                  setOpenMenu('m');
-                }
-              }}
-              className="w-full h-8 rounded-md border border-border bg-card pl-2 pr-6 text-[13px] text-foreground tabular-nums focus-visible:outline-none focus-visible:border-primary"
-            />
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label="选择月"
-              onClick={() => setOpenMenu((m) => (m === 'm' ? null : 'm'))}
-              className="absolute right-0.5 h-7 w-5 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <ChevronDown size={13} aria-hidden="true" />
-            </button>
-            {openMenu === 'm' && (
-              <div className="absolute left-0 top-full mt-1 z-20 w-24 max-h-48 overflow-y-auto rounded-md border border-border bg-popover text-popover-foreground shadow-md py-1">
-                {monthOptions.map((opt) => (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => {
-                      if (!opt.key) {
-                        setMonth(null);
-                        setMonthText('');
-                        setIsLeapMonth(false);
-                        setDay(null);
-                        setDayText('');
-                      } else if (opt.key.startsWith('l:')) {
-                        const m = Number(opt.key.slice(2));
-                        setMonth(m);
-                        setIsLeapMonth(true);
-                        setMonthText(opt.label);
-                      } else if (opt.key.startsWith('n:')) {
-                        const m = Number(opt.key.slice(2));
-                        setMonth(m);
-                        setIsLeapMonth(false);
-                        setMonthText(opt.label);
-                      } else {
-                        const m = Number(opt.key);
-                        setMonth(m);
-                        setIsLeapMonth(false);
-                        setMonthText(String(m));
-                      }
-                      setOpenMenu(null);
-                    }}
-                    className="w-full text-left px-2.5 py-1 text-[13px] hover:bg-[var(--surface-hover)] cursor-pointer tabular-nums"
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <span className="text-[12.5px] text-muted-foreground shrink-0">月</span>
-
-          {/* 日 */}
-          <div className="relative flex items-center flex-1 min-w-0">
-            <input
-              type="text"
-              aria-label="日"
-              value={dayText}
-              onChange={(e) => {
-                const raw = e.target.value;
-                setDayText(raw);
-                if (!raw.trim()) {
-                  setDay(null);
-                  return;
-                }
-                const parsed = parseDayInput(raw);
-                if (parsed !== null) setDay(Math.min(parsed, dayCount));
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && previewDate) {
-                  e.preventDefault();
-                  handleConfirm();
-                } else if (e.key === 'ArrowDown') {
-                  setOpenMenu('d');
-                }
-              }}
-              className="w-full h-8 rounded-md border border-border bg-card pl-2 pr-6 text-[13px] text-foreground tabular-nums focus-visible:outline-none focus-visible:border-primary"
-            />
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label="选择日"
-              onClick={() => setOpenMenu((m) => (m === 'd' ? null : 'd'))}
-              className="absolute right-0.5 h-7 w-5 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <ChevronDown size={13} aria-hidden="true" />
-            </button>
-            {openMenu === 'd' && (
-              <div className="absolute left-0 top-full mt-1 z-20 w-24 max-h-48 overflow-y-auto rounded-md border border-border bg-popover text-popover-foreground shadow-md py-1">
-                {dayOptions.map((opt) => (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => {
-                      if (!opt.key) {
-                        setDay(null);
-                        setDayText('');
-                      } else {
-                        setDay(Number(opt.key));
-                        setDayText(opt.label);
-                      }
-                      setOpenMenu(null);
-                    }}
-                    className="w-full text-left px-2.5 py-1 text-[13px] hover:bg-[var(--surface-hover)] cursor-pointer tabular-nums"
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <span className="text-[12.5px] text-muted-foreground shrink-0">日</span>
-
-          {/* 时 */}
-          <div className="relative flex items-center flex-1 min-w-0">
-            <input
-              type="text"
-              aria-label={mode === 'gregorian' ? '时' : '时辰'}
-              value={hourText}
-              onChange={(e) => {
-                const raw = e.target.value;
-                setHourText(raw);
-                if (!raw.trim()) {
-                  setClockHour(null);
-                  setHourBranch(null);
-                  return;
-                }
-                if (mode === 'gregorian') {
-                  const h = parseClockHourInput(raw);
-                  if (h !== null) {
-                    setClockHour(h);
-                    setHourBranch(null);
+        <div className="relative">
+          <div className="flex items-center gap-1">
+            {/* 年 */}
+            <div className="relative flex items-center flex-[1.5] min-w-0">
+              <input
+                type="text"
+                aria-label="年"
+                value={yearText}
+                placeholder={mode === 'regnal' ? '1' : '年'}
+                onChange={(e) => setYearText(e.target.value)}
+                onBlur={() => {
+                  if (mode === 'chinese_lunisolar' && parsedYear !== null) {
+                    setYearText(toChineseYearDigits(parsedYear));
                   }
-                } else {
-                  const b = parseBranchInput(raw);
-                  if (b) {
-                    setHourBranch(b);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && previewDate) {
+                    e.preventDefault();
+                    handleConfirm();
+                  } else if (e.key === 'ArrowDown') {
+                    setOpenMenu('y');
+                  }
+                }}
+                className={cn(
+                  'w-full h-8 rounded-md border bg-card pl-2 pr-6 text-[13px] text-foreground tabular-nums focus-visible:outline-none focus-visible:border-primary transition-colors',
+                  openMenu === 'y'
+                    ? 'border-primary ring-2 ring-primary/15'
+                    : 'border-border',
+                )}
+              />
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label="选择年"
+                onClick={() => setOpenMenu((m) => (m === 'y' ? null : 'y'))}
+                className="absolute right-0.5 h-7 w-5 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <ChevronDown size={13} aria-hidden="true" />
+              </button>
+            </div>
+            <span className="text-[12.5px] text-muted-foreground shrink-0">年</span>
+
+            {/* 月 */}
+            <div className="relative flex items-center flex-1 min-w-0">
+              <input
+                type="text"
+                aria-label="月"
+                value={monthText}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setMonthText(raw);
+                  if (!raw.trim()) {
+                    setMonth(null);
+                    setIsLeapMonth(false);
+                    setDay(null);
+                    setDayText('');
+                    return;
+                  }
+                  const parsed = parseMonthInput(raw, isLunarLike);
+                  if (parsed) {
+                    setMonth(parsed.month);
+                    setIsLeapMonth(parsed.isLeapMonth);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && previewDate) {
+                    e.preventDefault();
+                    handleConfirm();
+                  } else if (e.key === 'ArrowDown') {
+                    setOpenMenu('m');
+                  }
+                }}
+                className={cn(
+                  'w-full h-8 rounded-md border bg-card pl-2 pr-6 text-[13px] text-foreground tabular-nums focus-visible:outline-none focus-visible:border-primary transition-colors',
+                  openMenu === 'm'
+                    ? 'border-primary ring-2 ring-primary/15'
+                    : 'border-border',
+                )}
+              />
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label="选择月"
+                onClick={() => setOpenMenu((m) => (m === 'm' ? null : 'm'))}
+                className="absolute right-0.5 h-7 w-5 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <ChevronDown size={13} aria-hidden="true" />
+              </button>
+            </div>
+            <span className="text-[12.5px] text-muted-foreground shrink-0">月</span>
+
+            {/* 日 */}
+            <div className="relative flex items-center flex-1 min-w-0">
+              <input
+                type="text"
+                aria-label="日"
+                value={dayText}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setDayText(raw);
+                  if (!raw.trim()) {
+                    setDay(null);
+                    return;
+                  }
+                  const parsed = parseDayInput(raw);
+                  if (parsed !== null) setDay(Math.min(parsed, dayCount));
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && previewDate) {
+                    e.preventDefault();
+                    handleConfirm();
+                  } else if (e.key === 'ArrowDown') {
+                    setOpenMenu('d');
+                  }
+                }}
+                className={cn(
+                  'w-full h-8 rounded-md border bg-card pl-2 pr-6 text-[13px] text-foreground tabular-nums focus-visible:outline-none focus-visible:border-primary transition-colors',
+                  openMenu === 'd'
+                    ? 'border-primary ring-2 ring-primary/15'
+                    : 'border-border',
+                )}
+              />
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label="选择日"
+                onClick={() => setOpenMenu((m) => (m === 'd' ? null : 'd'))}
+                className="absolute right-0.5 h-7 w-5 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <ChevronDown size={13} aria-hidden="true" />
+              </button>
+            </div>
+            <span className="text-[12.5px] text-muted-foreground shrink-0">日</span>
+
+            {/* 时 */}
+            <div className="relative flex items-center flex-1 min-w-0">
+              <input
+                type="text"
+                aria-label={mode === 'gregorian' ? '时' : '时辰'}
+                value={hourText}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setHourText(raw);
+                  if (!raw.trim()) {
                     setClockHour(null);
+                    setHourBranch(null);
+                    return;
                   }
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && previewDate) {
-                  e.preventDefault();
-                  handleConfirm();
-                } else if (e.key === 'ArrowDown') {
-                  setOpenMenu('s');
-                }
-              }}
-              className="w-full h-8 rounded-md border border-border bg-card pl-2 pr-6 text-[13px] text-foreground tabular-nums focus-visible:outline-none focus-visible:border-primary"
-            />
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={mode === 'gregorian' ? '选择时' : '选择时辰'}
-              onClick={() => setOpenMenu((m) => (m === 's' ? null : 's'))}
-              className="absolute right-0.5 h-7 w-5 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <ChevronDown size={13} aria-hidden="true" />
-            </button>
-            {openMenu === 's' && (
-              <div className="absolute right-0 top-full mt-1 z-20 w-36 max-h-48 overflow-y-auto rounded-md border border-border bg-popover text-popover-foreground shadow-md py-1">
-                {hourOptions.map((opt) => (
+                  if (mode === 'gregorian') {
+                    const h = parseClockHourInput(raw);
+                    if (h !== null) {
+                      setClockHour(h);
+                      setHourBranch(null);
+                    }
+                  } else {
+                    const b = parseBranchInput(raw);
+                    if (b) {
+                      setHourBranch(b);
+                      setClockHour(null);
+                    }
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && previewDate) {
+                    e.preventDefault();
+                    handleConfirm();
+                  } else if (e.key === 'ArrowDown') {
+                    setOpenMenu('s');
+                  }
+                }}
+                className={cn(
+                  'w-full h-8 rounded-md border bg-card pl-2 pr-6 text-[13px] text-foreground tabular-nums focus-visible:outline-none focus-visible:border-primary transition-colors',
+                  openMenu === 's'
+                    ? 'border-primary ring-2 ring-primary/15'
+                    : 'border-border',
+                )}
+              />
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={mode === 'gregorian' ? '选择时' : '选择时辰'}
+                onClick={() => setOpenMenu((m) => (m === 's' ? null : 's'))}
+                className="absolute right-0.5 h-7 w-5 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <ChevronDown size={13} aria-hidden="true" />
+              </button>
+            </div>
+            <span className="text-[12.5px] text-muted-foreground shrink-0">时</span>
+          </div>
+
+          {/* 全宽平铺网格下拉浮层 */}
+          {openMenu && (
+            <div className="absolute left-0 right-0 top-full mt-1.5 z-30 rounded-lg border border-border bg-popover text-popover-foreground shadow-[var(--shadow-popover)] p-2">
+              <button
+                type="button"
+                onClick={handleClearActiveMenu}
+                className="w-full py-1.5 mb-1.5 rounded-md text-[12.5px] text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer text-center border-b border-border/50"
+              >
+                不填
+              </button>
+              <div
+                className={cn(
+                  'grid gap-1 max-h-60 overflow-y-auto pr-0.5',
+                  activeGridColsClass,
+                )}
+              >
+                {activeGridOptions.map((opt) => (
                   <button
                     key={opt.key}
                     type="button"
-                    onClick={() => {
-                      if (!opt.key) {
-                        setClockHour(null);
-                        setHourBranch(null);
-                        setHourText('');
-                      } else if (mode === 'gregorian') {
-                        setClockHour(Number(opt.key));
-                        setHourBranch(null);
-                        setHourText(opt.label);
-                      } else {
-                        setHourBranch(opt.key as TimeBranch);
-                        setClockHour(null);
-                        setHourText(opt.label);
-                      }
-                      setOpenMenu(null);
-                    }}
-                    className="w-full flex items-center justify-between gap-2 px-2.5 py-1 text-[13px] hover:bg-[var(--surface-hover)] cursor-pointer tabular-nums"
+                    onClick={() => handleSelectGridOption(opt)}
+                    className={cn(
+                      'flex flex-col items-center justify-center rounded-md px-1.5 transition-colors cursor-pointer tabular-nums',
+                      opt.hint ? 'py-1.5' : 'py-1.5 min-h-[32px]',
+                      opt.isSelected
+                        ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
+                        : opt.isLeap
+                          ? 'bg-primary/8 text-primary hover:bg-primary/15 font-medium'
+                          : 'text-foreground hover:bg-[var(--surface-hover)]',
+                    )}
                   >
-                    <span>{opt.label}</span>
+                    <span className="text-[13px] leading-tight">{opt.label}</span>
                     {opt.hint && (
-                      <span className="text-[11px] text-muted-foreground">
+                      <span
+                        className={cn(
+                          'text-[11px] leading-tight mt-0.5',
+                          opt.isSelected
+                            ? 'text-primary-foreground/85'
+                            : 'text-muted-foreground',
+                        )}
+                      >
                         {opt.hint}
                       </span>
                     )}
                   </button>
                 ))}
               </div>
-            )}
-          </div>
-          <span className="text-[12.5px] text-muted-foreground shrink-0">时</span>
+            </div>
+          )}
         </div>
       )}
 

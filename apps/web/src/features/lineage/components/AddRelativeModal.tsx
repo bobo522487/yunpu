@@ -7,7 +7,7 @@ import {
   ModalFooter,
   ModalShell,
 } from '@/components/ui/modal';
-import { NativeSelect as Select } from '@/components/ui/native-select';
+import { FormSelect } from '@/components/ui/form-select';
 import { cn } from '../../../lib/utils';
 import {
   buildLineageGraphIndex,
@@ -690,25 +690,14 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                     >
                       与父亲的关系
                     </label>
-                    <Select
+                    <FormSelect
                       id={fatherRelationFieldId}
                       value={fatherRelationCategory}
-                      onChange={(e) =>
-                        setFatherRelationCategory(
-                          e.target.value as ChildRelationCategory
-                        )
+                      onValueChange={(val) =>
+                        setFatherRelationCategory(val as ChildRelationCategory)
                       }
-                    >
-                      {childRelationOptions.map((opt) => (
-                        <option
-                          key={opt.value}
-                          value={opt.value}
-                          className="bg-card text-foreground"
-                        >
-                          {opt.label}
-                        </option>
-                      ))}
-                    </Select>
+                      options={childRelationOptions}
+                    />
                   </div>
                 </div>
 
@@ -794,33 +783,25 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                               </>
                             ) : (
                               <>
-                                <Select
+                                <FormSelect
                                   id={motherFieldId}
-                                  selectSize="sm"
+                                  size="sm"
                                   value={
                                     selectedMotherOption?.key ||
                                     UNKNOWN_MOTHER_KEY
                                   }
-                                  onChange={(e) =>
-                                    setSelectedMotherKey(e.target.value)
-                                  }
+                                  onValueChange={setSelectedMotherKey}
                                   className={cn(
-                                    '-mx-1.5 px-1.5 pr-7 border-transparent bg-transparent shadow-none text-[14px] font-semibold text-foreground',
+                                    '-mx-1.5 px-1.5 border-transparent bg-transparent shadow-none text-[14px] font-semibold text-foreground',
                                     isUnknownSelected
                                       ? 'hover:bg-[var(--surface-hover)/0.65]'
                                       : 'hover:bg-lineage-female/[0.09] dark:hover:bg-lineage-female/[0.15]'
                                   )}
-                                >
-                                  {motherOptions.map((opt) => (
-                                    <option
-                                      key={opt.key}
-                                      value={opt.key}
-                                      className="bg-card text-foreground"
-                                    >
-                                      {opt.name}
-                                    </option>
-                                  ))}
-                                </Select>
+                                  options={motherOptions.map((opt) => ({
+                                    value: opt.key,
+                                    label: opt.name,
+                                  }))}
+                                />
                                 {motherLifespan && (
                                   <div className="text-[12px] text-muted-foreground truncate font-mono tabular-nums mt-1">
                                     {motherLifespan}
@@ -839,25 +820,14 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                         >
                           与母亲的关系
                         </label>
-                        <Select
+                        <FormSelect
                           id={motherRelationFieldId}
                           value={motherRelationCategory}
-                          onChange={(e) =>
-                            setMotherRelationCategory(
-                              e.target.value as ChildRelationCategory
-                            )
+                          onValueChange={(val) =>
+                            setMotherRelationCategory(val as ChildRelationCategory)
                           }
-                        >
-                          {childRelationOptions.map((opt) => (
-                            <option
-                              key={opt.value}
-                              value={opt.value}
-                              className="bg-card text-foreground"
-                            >
-                              {opt.label}
-                            </option>
-                          ))}
-                        </Select>
+                          options={childRelationOptions}
+                        />
                       </div>
                     </div>
                   );

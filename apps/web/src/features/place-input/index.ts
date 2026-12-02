@@ -1,6 +1,5 @@
 export { PlaceInput } from './components/PlaceInput';
 export type { PlaceInputProps } from './components/PlaceInput';
-export { PlaceInputDialog } from './components/PlaceInputDialog';
 export {
   MAX_PLACE_TEXT_LENGTH,
   cloneGenealogyPlace,
@@ -12,6 +11,8 @@ export {
   generatePlaceSuggestions,
   getAllPlaceCountries,
   getChinaProvinces,
+  getDefaultPlaceSuggestions,
+  getPlaceRefineChildren,
   isLosslessPlaceCarry,
   matchRegionFromText,
   toSimplifiedPlaceText,
@@ -25,5 +26,6 @@ export {
 export type {
   ClanPlaceStat,
   GenealogyPlace,
+  PlaceAdminLevel,
   PlaceSuggestionItem,
 } from './place.types';

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { FormSelect } from '@/components/ui/form-select';
 import {
   ChevronDown,
   ChevronRight,
@@ -286,20 +287,16 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
           <label className="text-[12px] text-muted-foreground shrink-0 w-10">
             谱系表
           </label>
-          <select
+          <FormSelect
+            size="sm"
             value={activeChartId}
-            onChange={(e) => {
-              setChartId(e.target.value);
+            onValueChange={(val) => {
+              setChartId(val);
               setFocusedPersonId('');
             }}
-            className="flex-1 min-w-0 h-8 rounded-md border border-input bg-card px-2.5 text-[12px] text-foreground transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)]"
-          >
-            {chartOptions.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+            className="flex-1 min-w-0"
+            options={chartOptions.map((c) => ({ value: c.id, label: c.name }))}
+          />
         </div>
 
         <div className="flex items-center gap-1.5">

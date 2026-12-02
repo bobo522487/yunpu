@@ -1,4 +1,5 @@
 import React from 'react';
+import { FormSelect } from '@/components/ui/form-select';
 import { BookOpen, Check, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useProjectId } from '../../../hooks/useProjectId';
@@ -189,78 +190,60 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
               <label className="text-[12px] font-medium text-muted-foreground block">
                 纸张规格
               </label>
-              <select
+              <FormSelect
                 value={cfg.paperSize}
-                onChange={(e) =>
-                  patch({ paperSize: e.target.value as BookPaperSize })
+                onValueChange={(val) =>
+                  patch({ paperSize: val as BookPaperSize })
                 }
-                className="w-full h-9 rounded-md border border-input bg-card px-3 text-[13px] text-foreground transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)]"
-              >
-                {(Object.keys(PAPER_SIZE_LABELS) as BookPaperSize[]).map(
-                  (key) => (
-                    <option key={key} value={key}>
-                      {PAPER_SIZE_LABELS[key]}
-                    </option>
-                  )
-                )}
-              </select>
+                options={(
+                  Object.keys(PAPER_SIZE_LABELS) as BookPaperSize[]
+                ).map((key) => ({ value: key, label: PAPER_SIZE_LABELS[key] }))}
+              />
             </div>
 
             <div className="space-y-1.5">
               <label className="text-[12px] font-medium text-muted-foreground block">
                 正文字体
               </label>
-              <select
+              <FormSelect
                 value={cfg.fontFamily}
-                onChange={(e) =>
-                  patch({ fontFamily: e.target.value as BookFontFamily })
+                onValueChange={(val) =>
+                  patch({ fontFamily: val as BookFontFamily })
                 }
-                className="w-full h-9 rounded-md border border-input bg-card px-3 text-[13px] text-foreground transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)]"
-              >
-                {(Object.keys(FONT_LABELS) as BookFontFamily[]).map((key) => (
-                  <option key={key} value={key}>
-                    {FONT_LABELS[key]}
-                  </option>
-                ))}
-              </select>
+                options={(Object.keys(FONT_LABELS) as BookFontFamily[]).map(
+                  (key) => ({ value: key, label: FONT_LABELS[key] })
+                )}
+              />
             </div>
 
             <div className="space-y-1.5">
               <label className="text-[12px] font-medium text-muted-foreground block">
                 版心边框
               </label>
-              <select
+              <FormSelect
                 value={cfg.borderStyle}
-                onChange={(e) =>
-                  patch({ borderStyle: e.target.value as BookBorderStyle })
+                onValueChange={(val) =>
+                  patch({ borderStyle: val as BookBorderStyle })
                 }
-                className="w-full h-9 rounded-md border border-input bg-card px-3 text-[13px] text-foreground transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)]"
-              >
-                {(Object.keys(BORDER_LABELS) as BookBorderStyle[]).map((key) => (
-                  <option key={key} value={key}>
-                    {BORDER_LABELS[key]}
-                  </option>
-                ))}
-              </select>
+                options={(Object.keys(BORDER_LABELS) as BookBorderStyle[]).map(
+                  (key) => ({ value: key, label: BORDER_LABELS[key] })
+                )}
+              />
             </div>
 
             <div className="space-y-1.5">
               <label className="text-[12px] font-medium text-muted-foreground block">
                 字号与行距密度
               </label>
-              <select
+              <FormSelect
                 value={cfg.density}
-                onChange={(e) =>
-                  patch({ density: e.target.value as BookDensity })
+                onValueChange={(val) =>
+                  patch({ density: val as BookDensity })
                 }
-                className="w-full h-9 rounded-md border border-input bg-card px-3 text-[13px] text-foreground transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)]"
-              >
-                {(Object.keys(DENSITY_LABELS) as BookDensity[]).map((key) => (
-                  <option key={key} value={key}>
-                    {DENSITY_LABELS[key]}
-                  </option>
-                ))}
-              </select>
+                options={(Object.keys(DENSITY_LABELS) as BookDensity[]).map(
+                  (key) => ({ value: key, label: DENSITY_LABELS[key] })
+                )}
+              />
             </div>
           </div>
         </section>

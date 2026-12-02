@@ -19,11 +19,11 @@
    - 卡片采用 `3px` 左侧性别色条 + `28px` 头像 + 左侧「姓名 + 排行/配 微标」+ 右对齐公历生卒年的单行流排版；
    - 快捷操作节点 `HorizontalActionNode` 高度同步收薄至 `30px`（`H_ACTION_ROW_STEP_Y = 40`）。
 2. **连线美学与直系血脉高亮**：
-   - `GenealogyEdge` 默认细化为 `1.5px`；横向大纲折线拐角增加 `6px` 二次贝塞尔微圆角；横向配偶连线采用 `4 3` 柔和虚线以区别于实线血脉；
+   - `GenealogyEdge` 默认细化为 `1.5px`；横向大纲折线拐角增加 `6px` 二次贝塞尔微圆角；横向配偶连线保持与竖向视图一致的实线（仅快捷操作虚线 `horizontal_action` 使用虚线）；
    - 在 `canvasLayoutEngine.ts` 新增 `computeLineageHighlight` 与 `applyLineageHighlight`，选中任意人物时自动高亮本人、直系上溯祖辈（选中依附配偶时同步上溯其主脉配偶祖辈链）、直系配偶与直系子女，旁支节点与连线平滑退暗（不触发布局重算）。
-3. **世代标尺增强与交替纵带**：
+3. **世代标尺增强**：
    - `GenerationRuler` 展示各世人数（`N世 · X人`，低缩放时自动隐藏人数防止挤压）；
-   - 新增 `GenerationColumnsBackdrop` 挂载于 `<ReactFlow>` 底层（配合 `.fs-card-tree-stage .react-flow__pane` 透明底色），提供极淡奇偶世交替纵带与选中世微高亮，打印态自动隐藏。
+   - 保持画布底层为纯净 `--lineage-canvas-bg`，不叠加覆盖全画布的偶数列灰色纵带，避免干扰卡片与连线视觉纯净度。
 4. **竖向卡片精修（`132 × 196px`）**：
    - `FS_CARD_W = 132`、`FS_CARD_H = 196`、`FS_SPOUSE_STEP_X = 148`、`FS_GEN_STEP_Y = 296`；
    - 头像收敛至 `64px`，仅在存在拼音时渲染拼音行；右上角 `+` 按钮默认低对比度半透明（`opacity-35`），悬停、键盘聚焦、选中或菜单展开时全亮显示；同步支持直系血脉高亮与旁支退暗。

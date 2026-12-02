@@ -6,6 +6,9 @@ import {
   finalizeGenealogyPlace,
   formatGenealogyPlace,
   generatePlaceSuggestions,
+  getChinaCityBrowseOptions,
+  getChinaDistrictBrowseOptions,
+  getChinaProvinceBrowseOptions,
   getDefaultPlaceSuggestions,
   getPlaceRefineChildren,
   isLosslessPlaceCarry,
@@ -240,7 +243,23 @@ function runPlaceTests() {
   assert.equal(defaults[0].kind, 'clan');
   assert.ok(defaults.some((d) => d.displayName === '杭州市'));
 
-  console.log('All 9 place-input tests PASSED.');
+  // 10. Domestic China browse options (province -> city -> district, municipality skips city)
+  const provinces = getChinaProvinceBrowseOptions();
+  assert.ok(provinces.length >= 34);
+  assert.ok(provinces.every((p) => p.value.kind === 'structured' && p.value.countryCode === 'CN'));
+
+  const zjBrowseCities = getChinaCityBrowseOptions('浙江省');
+  assert.ok(zjBrowseCities.some((c) => c.displayName === '杭州市'));
+  assert.equal(getChinaCityBrowseOptions('北京市').length, 0);
+
+  const bjBrowseDistricts = getChinaDistrictBrowseOptions('北京市');
+  assert.ok(bjBrowseDistricts.some((d) => d.displayName === '东城区'));
+  assert.ok(bjBrowseDistricts.some((d) => d.displayName === '宣武区' && d.abolished === true));
+
+  const hzBrowseDistricts = getChinaDistrictBrowseOptions('浙江省', '杭州市');
+  assert.ok(hzBrowseDistricts.some((d) => d.displayName === '西湖区'));
+
+  console.log('All 10 place-input tests PASSED.');
 }
 
 test('place-input samples', () => {

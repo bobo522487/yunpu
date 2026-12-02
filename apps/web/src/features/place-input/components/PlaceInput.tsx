@@ -15,8 +15,9 @@ import {
   extractClanPlaceStats,
   formatGenealogyPlace,
   generatePlaceSuggestions,
-  getDefaultPlaceSuggestions,
-  getPlaceRefineChildren,
+  getChinaCityBrowseOptions,
+  getChinaDistrictBrowseOptions,
+  getChinaProvinceBrowseOptions,
   isLosslessPlaceCarry,
   matchRegionFromText,
 } from '../place-core';
@@ -41,6 +42,8 @@ export interface PlaceInputProps {
   className?: string;
 }
 
+type BrowseLevel = 'province' | 'city' | 'district';
+
 interface DropdownLayout {
   left: number;
   width: number;
@@ -53,7 +56,7 @@ const LEVEL_BADGE_LABELS: Record<PlaceAdminLevel, string> = {
   country: '国家',
   province: '省',
   city: '市',
-  district: '区县',
+  district: '地区',
 };
 
 const LEVEL_BADGE_CLASS: Record<PlaceAdminLevel, string> = {
@@ -61,6 +64,12 @@ const LEVEL_BADGE_CLASS: Record<PlaceAdminLevel, string> = {
   province: 'bg-primary/10 text-primary',
   city: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
   district: 'bg-muted text-muted-foreground',
+};
+
+const BROWSE_LEVEL_LABELS: Record<BrowseLevel, string> = {
+  province: '省',
+  city: '市',
+  district: '地区',
 };
 
 function renderHighlightedText(text: string, query: string): React.ReactNode {
@@ -79,24 +88,20 @@ function renderHighlightedText(text: string, query: string): React.ReactNode {
   );
 }
 
-function getSelectedBreadcrumbs(
-  place: GenealogyPlace | null | undefined
-): Array<{ level: PlaceAdminLevel; name: string }> {
-  if (!place || place.kind !== 'structured') return [];
-  const items: Array<{ level: PlaceAdminLevel; name: string }> = [];
-  if (place.country && place.countryCode !== 'CN' && place.country !== '中国') {
-    items.push({ level: 'country', name: place.country });
+function deriveInitialBrowseLevel(
+  value: GenealogyPlace | null | undefined
+): BrowseLevel {
+  if (!value || value.kind !== 'structured' || !value.province) {
+    return 'province';
   }
-  if (place.province) {
-    items.push({ level: 'province', name: place.province });
+  const cities = getChinaCityBrowseOptions(value.provinceCode ?? value.province);
+  if (cities.length === 0) {
+    return 'district';
   }
-  if (place.city) {
-    items.push({ level: 'city', name: place.city });
+  if (!value.city) {
+    return 'city';
   }
-  if (place.district) {
-    items.push({ level: 'district', name: place.district });
-  }
-  return items;
+  return 'district';
 }
 
 export const PlaceInput: React.FC<PlaceInputProps> = ({
@@ -117,7 +122,8 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
   const listboxId = `${reactId}-listbox`;
 
   const [isOpen, setIsOpen] = useState(false);
-  const [isDirty, setIsDirty] = useState(false);
+  const [isTyping, setIsTyping] = useState(false);
+  const [browseLevel, setBrowseLevel] = useState<BrowseLevel>('province');
   const [draftText, setDraftText] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [userMovedHighlight, setUserMovedHighlight] = useState(false);
@@ -138,53 +144,77 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
   );
 
   useEffect(() => {
-    setIsDirty(false);
+    setIsTyping(false);
     setUserMovedHighlight(false);
     setDraftText(displayText);
     setActiveIndex(0);
   }, [value, displayText]);
 
   const canEdit = !disabled && !readOnly;
-  const shownText = isOpen || isDirty ? draftText : displayText;
+  const shownText = isTyping ? draftText : displayText;
   const hasVisibleText = Boolean(shownText.trim());
 
-  const breadcrumbs = useMemo(() => getSelectedBreadcrumbs(value), [value]);
-  const refineChildren = useMemo(
-    () => (!isDirty ? getPlaceRefineChildren(value) : []),
-    [isDirty, value]
+  // 当前已选国内结构化省/市/区
+  const selectedProvince =
+    value?.kind === 'structured' ? (value.province ?? '') : '';
+  const selectedProvinceKey =
+    value?.kind === 'structured'
+      ? (value.provinceCode ?? value.province ?? '')
+      : '';
+  const selectedCity = value?.kind === 'structured' ? (value.city ?? '') : '';
+  const selectedCityKey =
+    value?.kind === 'structured' ? (value.cityCode ?? value.city ?? '') : '';
+  const selectedDistrict =
+    value?.kind === 'structured' ? (value.district ?? '') : '';
+
+  const provinceOptions = useMemo(() => getChinaProvinceBrowseOptions(), []);
+
+  const cityOptions = useMemo(
+    () => getChinaCityBrowseOptions(selectedProvinceKey),
+    [selectedProvinceKey]
+  );
+  const hasCityLevel = cityOptions.length > 0;
+
+  const districtOptions = useMemo(
+    () =>
+      getChinaDistrictBrowseOptions(
+        selectedProvinceKey,
+        hasCityLevel ? selectedCityKey : undefined
+      ),
+    [selectedProvinceKey, hasCityLevel, selectedCityKey]
   );
 
-  const suggestions = useMemo(() => {
-    if (!canEdit || !isOpen) return [];
-    const q = draftText.trim();
-    if (!isDirty && !q) {
-      return getDefaultPlaceSuggestions(clanPlaces);
-    }
-    if (!isDirty && refineChildren.length > 0) {
-      return [];
-    }
-    if (!q) {
-      return getDefaultPlaceSuggestions(clanPlaces);
-    }
-    return generatePlaceSuggestions(q, { clanPlaces, maxResults: 12 });
-  }, [canEdit, isOpen, isDirty, draftText, clanPlaces, refineChildren.length]);
+  const isSearchView = isTyping && Boolean(draftText.trim());
 
-  const showRefinePanel = !isDirty && breadcrumbs.length > 0 && refineChildren.length > 0;
+  const searchSuggestions = useMemo(() => {
+    if (!canEdit || !isOpen || !isSearchView) return [];
+    return generatePlaceSuggestions(draftText.trim(), {
+      clanPlaces,
+      maxResults: 12,
+    });
+  }, [canEdit, isOpen, isSearchView, draftText, clanPlaces]);
+
+  const activeBrowseOptions = useMemo(() => {
+    if (browseLevel === 'province') return provinceOptions;
+    if (browseLevel === 'city') return cityOptions;
+    return districtOptions;
+  }, [browseLevel, provinceOptions, cityOptions, districtOptions]);
+
   const showDropdown =
-    canEdit && isOpen && (showRefinePanel || suggestions.length > 0);
+    canEdit && isOpen && (isSearchView ? searchSuggestions.length > 0 : true);
 
   useEffect(() => {
     setActiveIndex(0);
     setUserMovedHighlight(false);
-  }, [draftText, suggestions.length]);
+  }, [draftText, searchSuggestions.length]);
 
   useEffect(() => {
-    if (!showDropdown) return;
+    if (!showDropdown || !isSearchView) return;
     const el = optionRefs.current[activeIndex];
     if (el) {
       el.scrollIntoView({ block: 'nearest' });
     }
-  }, [showDropdown, activeIndex]);
+  }, [showDropdown, isSearchView, activeIndex]);
 
   const updateDropdownPosition = useCallback(() => {
     if (!wrapperRef.current || typeof window === 'undefined') return;
@@ -192,8 +222,8 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
     const desiredWidth = Math.min(
-      Math.max(rect.width, 360),
-      Math.max(260, viewportWidth - 24)
+      Math.max(rect.width, 380),
+      Math.max(280, viewportWidth - 24)
     );
     const left = Math.max(
       12,
@@ -202,19 +232,19 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
     const spaceBelow = viewportHeight - rect.bottom - 12;
     const spaceAbove = rect.top - 12;
 
-    if (spaceBelow >= 220 || spaceBelow >= spaceAbove) {
+    if (spaceBelow >= 240 || spaceBelow >= spaceAbove) {
       setDropdownLayout({
         left,
         width: desiredWidth,
         top: rect.bottom + 6,
-        maxHeight: Math.min(320, Math.max(140, spaceBelow)),
+        maxHeight: Math.min(320, Math.max(160, spaceBelow)),
       });
     } else {
       setDropdownLayout({
         left,
         width: desiredWidth,
         bottom: viewportHeight - rect.top + 6,
-        maxHeight: Math.min(320, Math.max(140, spaceAbove)),
+        maxHeight: Math.min(320, Math.max(160, spaceAbove)),
       });
     }
   }, []);
@@ -234,66 +264,37 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
       window.removeEventListener('scroll', handleReposition, true);
       window.removeEventListener('resize', handleReposition);
     };
-  }, [showDropdown, updateDropdownPosition, suggestions.length, refineChildren.length]);
+  }, [showDropdown, updateDropdownPosition, browseLevel, searchSuggestions.length]);
 
-  // 点击外部关闭浮层
-  useEffect(() => {
-    if (!isOpen) return;
-    const handlePointerDown = (e: MouseEvent) => {
-      const target = e.target as Node | null;
-      if (!target) return;
-      if (wrapperRef.current?.contains(target)) return;
-      if (dropdownRef.current?.contains(target)) return;
-      setIsOpen(false);
-    };
-    document.addEventListener('mousedown', handlePointerDown);
-    return () => document.removeEventListener('mousedown', handlePointerDown);
-  }, [isOpen]);
-
-  const selectSuggestion = (
-    item: PlaceSuggestionItem,
-    options?: { keepOpenIfRefinable?: boolean }
-  ) => {
-    setIsDirty(false);
-    setUserMovedHighlight(false);
-    setDraftText(item.primaryLabel);
-    onChange(item.value);
-
-    const nextChildren = options?.keepOpenIfRefinable
-      ? getPlaceRefineChildren(item.value)
-      : [];
-    if (nextChildren.length > 0) {
-      setIsOpen(true);
-    } else {
-      setIsOpen(false);
-    }
-  };
-
-  const commitInlineText = (): void => {
-    if (!isDirty) return;
+  const commitInlineText = useCallback((): void => {
+    if (!isTyping) return;
 
     const trimmed = draftText.trim();
     if (!trimmed) {
-      setIsDirty(false);
+      setIsTyping(false);
       setDraftText('');
       onChange(null);
       return;
     }
 
-    const activeItem = suggestions[activeIndex];
+    const activeItem = searchSuggestions[activeIndex];
     if (
       activeItem &&
       (userMovedHighlight || isLosslessPlaceCarry(trimmed, activeItem))
     ) {
-      selectSuggestion(activeItem);
+      setIsTyping(false);
+      setDraftText(activeItem.primaryLabel);
+      onChange(activeItem.value);
       return;
     }
 
-    const firstLossless = suggestions.find(
+    const firstLossless = searchSuggestions.find(
       (s) => s.kind !== 'phrase' && isLosslessPlaceCarry(trimmed, s)
     );
     if (firstLossless) {
-      selectSuggestion(firstLossless);
+      setIsTyping(false);
+      setDraftText(firstLossless.primaryLabel);
+      onChange(firstLossless.value);
       return;
     }
 
@@ -303,13 +304,81 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
       kind: 'phrase',
       originalText: trimmed,
     };
-    setIsDirty(false);
+    setIsTyping(false);
     setDraftText(formatGenealogyPlace(nextPlace));
     onChange(nextPlace);
+  }, [isTyping, draftText, searchSuggestions, activeIndex, userMovedHighlight, onChange]);
+
+  // 点击外部统一收起浮层并提交未提交的键入文本
+  useEffect(() => {
+    if (!isOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (wrapperRef.current?.contains(target)) return;
+      if (dropdownRef.current?.contains(target)) return;
+      commitInlineText();
+      setIsOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [isOpen, commitInlineText]);
+
+  const openBrowsePopover = () => {
+    if (!canEdit) return;
+    setIsTyping(false);
+    setDraftText(displayText);
+    setBrowseLevel(deriveInitialBrowseLevel(value));
+    setIsOpen(true);
+  };
+
+  const handleSelectBrowseItem = (item: PlaceSuggestionItem) => {
+    setIsTyping(false);
+    setUserMovedHighlight(false);
+    setDraftText(item.primaryLabel);
+    onChange(item.value);
+
+    if (item.level === 'province' && item.value.kind === 'structured') {
+      const key = item.value.provinceCode ?? item.value.province ?? '';
+      const nextCities = getChinaCityBrowseOptions(key);
+      if (nextCities.length > 0) {
+        setBrowseLevel('city');
+        return;
+      }
+      const nextDists = getChinaDistrictBrowseOptions(key);
+      if (nextDists.length > 0) {
+        setBrowseLevel('district');
+        return;
+      }
+      setIsOpen(false);
+      return;
+    }
+
+    if (item.level === 'city' && item.value.kind === 'structured') {
+      const pKey = item.value.provinceCode ?? item.value.province ?? '';
+      const cKey = item.value.cityCode ?? item.value.city ?? '';
+      const nextDists = getChinaDistrictBrowseOptions(pKey, cKey);
+      if (nextDists.length > 0) {
+        setBrowseLevel('district');
+        return;
+      }
+      setIsOpen(false);
+      return;
+    }
+
+    setIsOpen(false);
+  };
+
+  const handleSelectSearchItem = (item: PlaceSuggestionItem) => {
+    setIsTyping(false);
+    setUserMovedHighlight(false);
+    setDraftText(item.primaryLabel);
+    onChange(item.value);
+    setIsOpen(false);
   };
 
   const activeSuggestion =
-    showDropdown && !showRefinePanel ? suggestions[activeIndex] : undefined;
+    showDropdown && isSearchView ? searchSuggestions[activeIndex] : undefined;
 
   const listboxPortal =
     showDropdown && dropdownLayout && typeof document !== 'undefined'
@@ -328,78 +397,171 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
             }}
             className="z-[130] bg-popover text-popover-foreground border border-border rounded-lg shadow-[var(--shadow-popover)] overflow-hidden"
           >
-            {/* 已选结构化地名：路径胶囊 + 细化到下一级（可选） */}
-            {showRefinePanel && (
-              <div
-                style={{ maxHeight: dropdownLayout.maxHeight }}
-                className="overflow-y-auto p-2.5 space-y-2.5"
-              >
-                <div className="flex flex-wrap items-center gap-1 text-[12px]">
-                  {breadcrumbs.map((crumb, idx) => (
-                    <React.Fragment key={`${crumb.level}-${crumb.name}`}>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary/10 text-primary font-medium">
-                        <span>{crumb.name}</span>
-                        <span className="text-[10.5px] opacity-70">
-                          {LEVEL_BADGE_LABELS[crumb.level]}
-                        </span>
-                      </span>
-                      {idx < breadcrumbs.length - 1 && (
+            {/* 统一浮层视图 A：逐级平铺浏览（省 / 市 / 地区，支持点击回退） */}
+            {!isSearchView && (
+              <div className="p-2.5 space-y-2">
+                {/* 可点击回退的层级条 */}
+                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-border/60">
+                  <div className="flex items-center flex-wrap gap-1 text-[12.5px] min-w-0">
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setBrowseLevel('province')}
+                      className={cn(
+                        'px-2 py-0.5 rounded-md transition-colors cursor-pointer',
+                        browseLevel === 'province'
+                          ? 'bg-primary text-primary-foreground font-medium'
+                          : 'text-foreground hover:bg-[var(--surface-hover)] font-medium'
+                      )}
+                    >
+                      {selectedProvince || '省'}
+                    </button>
+
+                    {selectedProvince && hasCityLevel && (
+                      <>
                         <ChevronRight
                           size={12}
-                          className="text-muted-foreground"
+                          className="text-muted-foreground shrink-0"
                           aria-hidden="true"
                         />
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setBrowseLevel('city')}
+                          className={cn(
+                            'px-2 py-0.5 rounded-md transition-colors cursor-pointer',
+                            browseLevel === 'city'
+                              ? 'bg-primary text-primary-foreground font-medium'
+                              : selectedCity
+                                ? 'text-foreground hover:bg-[var(--surface-hover)] font-medium'
+                                : 'text-muted-foreground hover:bg-[var(--surface-hover)]'
+                          )}
+                        >
+                          {selectedCity || '市'}
+                        </button>
+                      </>
+                    )}
+
+                    {selectedProvince &&
+                      (!hasCityLevel || Boolean(selectedCity)) &&
+                      districtOptions.length > 0 && (
+                        <>
+                          <ChevronRight
+                            size={12}
+                            className="text-muted-foreground shrink-0"
+                            aria-hidden="true"
+                          />
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => setBrowseLevel('district')}
+                            className={cn(
+                              'px-2 py-0.5 rounded-md transition-colors cursor-pointer',
+                              browseLevel === 'district'
+                                ? 'bg-primary text-primary-foreground font-medium'
+                                : selectedDistrict
+                                  ? 'text-foreground hover:bg-[var(--surface-hover)] font-medium'
+                                  : 'text-muted-foreground hover:bg-[var(--surface-hover)]'
+                            )}
+                          >
+                            {selectedDistrict || '地区'}
+                          </button>
+                        </>
                       )}
-                    </React.Fragment>
-                  ))}
+                  </div>
+
+                  <span className="text-[11.5px] text-muted-foreground shrink-0">
+                    {BROWSE_LEVEL_LABELS[browseLevel]}
+                  </span>
                 </div>
 
-                <div className="border-t border-border/60 pt-2">
-                  <div className="text-[12px] text-muted-foreground mb-1.5">
-                    细化到下一级（可选，不强制）
+                {/* 本族常用快捷项（仅省级首屏且存在记录时轻量展示） */}
+                {browseLevel === 'province' && clanPlaces.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pb-1.5 border-b border-border/50">
+                    {clanPlaces.slice(0, 4).map((cp, idx) => {
+                      const cpVal: GenealogyPlace = cp.structuredPlace
+                        ? { ...cp.structuredPlace }
+                        : matchRegionFromText(cp.label) ?? {
+                            schemaVersion: 1,
+                            kind: 'phrase',
+                            originalText: cp.label,
+                          };
+                      return (
+                        <button
+                          key={`clan-${idx}`}
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setIsTyping(false);
+                            setDraftText(cp.label);
+                            onChange(cpVal);
+                            setIsOpen(false);
+                          }}
+                          className="px-2 py-0.5 rounded-md bg-primary/8 text-primary hover:bg-primary/15 text-[12px] font-medium transition-colors cursor-pointer truncate max-w-[170px]"
+                          title={cp.label}
+                        >
+                          {cp.label}
+                        </button>
+                      );
+                    })}
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {refineChildren.map((child) => (
+                )}
+
+                {/* 当前级平铺候选网格 */}
+                <div
+                  style={{ maxHeight: Math.max(140, dropdownLayout.maxHeight - 64) }}
+                  className="grid grid-cols-3 sm:grid-cols-4 gap-1 overflow-y-auto pr-0.5"
+                >
+                  {activeBrowseOptions.map((opt) => {
+                    const name = opt.displayName ?? opt.primaryLabel;
+                    const isSelected =
+                      (browseLevel === 'province' && name === selectedProvince) ||
+                      (browseLevel === 'city' && name === selectedCity) ||
+                      (browseLevel === 'district' && name === selectedDistrict);
+
+                    return (
                       <button
-                        key={child.id}
+                        key={opt.id}
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
-                        onClick={() =>
-                          selectSuggestion(child, { keepOpenIfRefinable: true })
-                        }
+                        onClick={() => handleSelectBrowseItem(opt)}
                         className={cn(
-                          'inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[12.5px] transition-colors cursor-pointer',
-                          child.abolished
-                            ? 'border-amber-500/30 bg-amber-500/5 text-foreground hover:border-amber-500/60 hover:bg-amber-500/10'
-                            : 'border-border bg-card text-foreground hover:border-primary hover:text-primary hover:bg-primary/5'
+                          'flex items-center justify-center gap-1 rounded-md px-2 py-1.5 text-[12.5px] transition-colors cursor-pointer truncate',
+                          isSelected
+                            ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
+                            : opt.abolished
+                              ? 'bg-amber-500/8 text-foreground hover:bg-amber-500/15'
+                              : 'text-foreground hover:bg-[var(--surface-hover)]'
                         )}
+                        title={opt.abolished ? `${name}（已撤销）` : name}
                       >
-                        <span>{child.displayName ?? child.primaryLabel}</span>
-                        {child.abolished && (
-                          <span className="text-[10.5px] text-amber-600 dark:text-amber-400">
-                            已撤销
+                        <span className="truncate">{name}</span>
+                        {opt.abolished && (
+                          <span
+                            className={cn(
+                              'text-[10px] shrink-0',
+                              isSelected
+                                ? 'text-primary-foreground/85'
+                                : 'text-amber-600 dark:text-amber-400'
+                            )}
+                          >
+                            旧
                           </span>
                         )}
                       </button>
-                    ))}
-                  </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
 
-            {/* 搜索结果列表 / 默认常用推荐 */}
-            {!showRefinePanel && (
+            {/* 统一浮层视图 B：打字即时搜索（高亮 + 消歧路径 + 自由文本兜底） */}
+            {isSearchView && (
               <div
                 style={{ maxHeight: dropdownLayout.maxHeight }}
                 className="overflow-y-auto p-1.5 space-y-0.5"
               >
-                {!draftText.trim() && (
-                  <div className="px-2 py-1 text-[11.5px] text-muted-foreground">
-                    {clanPlaces.length > 0 ? '本族常用与热门地区' : '热门地区'}
-                  </div>
-                )}
-
-                {suggestions.map((item, idx) => {
+                {searchSuggestions.map((item, idx) => {
                   const selected = idx === activeIndex;
                   const isPhrase = item.kind === 'phrase';
 
@@ -418,7 +580,7 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
                           setActiveIndex(idx);
                           setUserMovedHighlight(true);
                         }}
-                        onClick={() => selectSuggestion(item)}
+                        onClick={() => handleSelectSearchItem(item)}
                         className={cn(
                           'mt-1 pt-2 px-2.5 py-2 border-t border-border/60 rounded-md flex items-center justify-between gap-2 cursor-pointer transition-colors text-[13px]',
                           selected
@@ -453,9 +615,7 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
                         setActiveIndex(idx);
                         setUserMovedHighlight(true);
                       }}
-                      onClick={() =>
-                        selectSuggestion(item, { keepOpenIfRefinable: false })
-                      }
+                      onClick={() => handleSelectSearchItem(item)}
                       className={cn(
                         'px-2.5 py-2 rounded-md flex items-center gap-2 cursor-pointer transition-colors text-[13px]',
                         selected
@@ -535,23 +695,26 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
             isComposingRef.current = false;
             if (!canEdit) return;
             setDraftText(e.currentTarget.value);
-            setIsDirty(true);
+            setIsTyping(true);
             setIsOpen(true);
             setUserMovedHighlight(false);
             setActiveIndex(0);
           }}
           onFocus={() => {
             if (!canEdit) return;
-            setDraftText(displayText);
-            setIsDirty(false);
-            setIsOpen(true);
-            setUserMovedHighlight(false);
+            if (!isOpen) {
+              openBrowsePopover();
+            }
           }}
           onChange={(e) => {
             if (!canEdit) return;
-            setDraftText(e.target.value);
+            const nextVal = e.target.value;
+            setDraftText(nextVal);
             if (isComposingRef.current) return;
-            setIsDirty(true);
+            setIsTyping(Boolean(nextVal.trim()));
+            if (!nextVal.trim()) {
+              setBrowseLevel('province');
+            }
             setIsOpen(true);
             setUserMovedHighlight(false);
             setActiveIndex(0);
@@ -561,29 +724,31 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
             if (e.key === 'ArrowDown') {
               e.preventDefault();
               if (!isOpen) {
-                setIsOpen(true);
+                openBrowsePopover();
                 return;
               }
-              if (!showRefinePanel && suggestions.length > 0) {
+              if (isSearchView && searchSuggestions.length > 0) {
                 setUserMovedHighlight(true);
-                setActiveIndex((prev) => (prev + 1) % suggestions.length);
+                setActiveIndex((prev) => (prev + 1) % searchSuggestions.length);
               }
               return;
             }
             if (e.key === 'ArrowUp') {
-              if (showDropdown && !showRefinePanel && suggestions.length > 0) {
+              if (showDropdown && isSearchView && searchSuggestions.length > 0) {
                 e.preventDefault();
                 setUserMovedHighlight(true);
                 setActiveIndex(
-                  (prev) => (prev - 1 + suggestions.length) % suggestions.length
+                  (prev) =>
+                    (prev - 1 + searchSuggestions.length) %
+                    searchSuggestions.length
                 );
               }
               return;
             }
             if (e.key === 'Enter') {
               e.preventDefault();
-              if (showDropdown && !showRefinePanel && suggestions[activeIndex]) {
-                selectSuggestion(suggestions[activeIndex]);
+              if (showDropdown && isSearchView && searchSuggestions[activeIndex]) {
+                handleSelectSearchItem(searchSuggestions[activeIndex]);
               } else {
                 commitInlineText();
                 setIsOpen(false);
@@ -595,26 +760,12 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
               e.nativeEvent.stopPropagation();
               if (isOpen) {
                 setIsOpen(false);
+                setIsTyping(false);
+                setDraftText(displayText);
                 return;
               }
-              setDraftText(displayText);
-              setIsDirty(false);
-              setUserMovedHighlight(false);
               inputRef.current?.blur();
             }
-          }}
-          onBlur={() => {
-            if (!canEdit) return;
-            setTimeout(() => {
-              if (
-                dropdownRef.current &&
-                dropdownRef.current.contains(document.activeElement)
-              ) {
-                return;
-              }
-              commitInlineText();
-              setIsOpen(false);
-            }, 140);
           }}
           className={cn(
             'flex w-full rounded-md border border-input bg-card pl-3 py-1 text-foreground shadow-[var(--shadow-control)] transition-[color,border-color,box-shadow] duration-150 outline-none placeholder:text-placeholder placeholder:font-normal hover:border-[var(--border-strong)] focus-visible:border-primary focus-visible:shadow-[var(--shadow-field-focus)] disabled:cursor-not-allowed disabled:bg-muted/50 disabled:text-muted-foreground disabled:border-border/60 disabled:shadow-none disabled:hover:border-border/60 disabled:opacity-100',
@@ -634,8 +785,9 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               setDraftText('');
-              setIsDirty(false);
+              setIsTyping(false);
               setUserMovedHighlight(false);
+              setBrowseLevel('province');
               onChange(null);
               setIsOpen(true);
               inputRef.current?.focus();
@@ -651,18 +803,18 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
         <button
           type="button"
           disabled={!canEdit}
-          aria-label={`展开${label}候选或细化下级`}
+          aria-label={`选择${label}`}
           aria-expanded={isOpen}
-          title={
-            refineChildren.length > 0
-              ? '细化到下一级地区'
-              : '展开常用与热门地区'
-          }
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             if (!canEdit) return;
-            setIsOpen((prev) => !prev);
-            inputRef.current?.focus();
+            if (isOpen) {
+              commitInlineText();
+              setIsOpen(false);
+            } else {
+              openBrowsePopover();
+              inputRef.current?.focus();
+            }
           }}
           className="absolute right-1.5 top-1/2 -translate-y-1/2 h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-[var(--surface-active)] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
         >

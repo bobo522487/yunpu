@@ -220,7 +220,6 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
                 </Label>
                 <Input
                   id="bookMetaVolume"
-                  placeholder="卷一"
                   type="text"
                   autoComplete="off"
                   value={volumeNo}

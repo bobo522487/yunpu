@@ -265,7 +265,6 @@ export const PersonAttributesSection: React.FC<
                     <input
                       type="text"
                       required
-                      placeholder="名称"
                       value={newLabel}
                       onChange={(e) => setNewLabel(e.target.value)}
                       className="w-28 h-8 rounded-md border border-border bg-card px-2 text-[13px] text-foreground"
@@ -274,7 +273,6 @@ export const PersonAttributesSection: React.FC<
                   <input
                     type="text"
                     required
-                    placeholder="输入内容"
                     value={newValue}
                     onChange={(e) => setNewValue(e.target.value)}
                     className="flex-1 min-w-0 h-8 rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground"
@@ -373,7 +371,6 @@ export const PersonAttributesSection: React.FC<
                         <input
                           type="text"
                           autoFocus
-                          placeholder={attr.isEncrypted ? '输入新值覆盖' : ''}
                           value={editValue}
                           onChange={(e) => setEditValue(e.target.value)}
                           className="flex-1 min-w-0 h-7 rounded border border-border bg-card px-2 text-[13px] text-foreground"

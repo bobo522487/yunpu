@@ -78,7 +78,6 @@ const LoginPage: React.FC = () => {
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="name@example.com"
             autoComplete="email"
             required
           />

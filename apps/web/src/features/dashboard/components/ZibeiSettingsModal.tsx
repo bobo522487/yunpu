@@ -84,7 +84,6 @@ export const ZibeiSettingsModal: React.FC<ZibeiSettingsModalProps> = ({
               onChange={(e) => setRawText(e.target.value)}
               rows={3}
               autoFocus
-              placeholder="忠 厚 传 家 久 诗 书 继 世 长"
               className="resize-none font-serif text-[15px] leading-relaxed"
             />
             <p className="text-[12px] text-muted-foreground">

@@ -315,7 +315,6 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                     maxLength={256}
                     value={romSurname}
                     onChange={(e) => setRomSurname(e.target.value)}
-                    placeholder="Su"
                   />
                 </div>
                 <div className="min-w-0">
@@ -329,7 +328,6 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                     maxLength={256}
                     value={romName}
                     onChange={(e) => setRomName(e.target.value)}
-                    placeholder="Shi"
                   />
                 </div>
               </div>

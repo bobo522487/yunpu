@@ -90,7 +90,6 @@ function InviteFormDialog(props: {
             type="email"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            placeholder="member@example.com"
           />
         </div>
         <div className="space-y-1.5">

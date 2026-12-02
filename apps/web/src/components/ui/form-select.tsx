@@ -94,7 +94,7 @@ export const FormSelect: React.FC<FormSelectProps> = ({
   onValueChange,
   options,
   groups,
-  placeholder = '请选择',
+  placeholder = '',
   disabled = false,
   size = 'md',
   layout = 'auto',

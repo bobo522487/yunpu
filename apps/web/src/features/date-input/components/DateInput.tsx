@@ -63,7 +63,7 @@ export const DateInput: React.FC<DateInputProps> = ({
   required = false,
   disabled = false,
   readOnly = false,
-  placeholder = 'YYYY-MM-DD',
+  placeholder = '',
   error,
   minYear = -3000,
   maxYear = 9999,

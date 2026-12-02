@@ -127,6 +127,8 @@ export interface PersonRecord {
   headingLine?: string;
 
   // 3. Cohesive Lifecycle Data
+  birthYear?: number | null;
+  deathYear?: number | null;
   birth?: PersonBirthInfo;
   death?: PersonDeathInfo;
   events?: PersonLifeEvent[];

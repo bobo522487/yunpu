@@ -231,23 +231,33 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
       ],
     });
 
-    const { nodes, edges } = buildCanvasGraph(persons, {
+    // 展开态：多配偶按序居中缩进分行，选中本人时挂出「+ 添加配偶」
+    const expanded = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      selectedPersonId: p1.id,
+    });
+    const expById = new Map(expanded.nodes.map((n) => [n.id, n]));
+    expect(expById.get('p-w1')?.position.x).toBe(H_ORIGIN_X + H_SPOUSE_INDENT_X);
+    expect(expById.get('p-w2')?.position.x).toBe(H_ORIGIN_X + H_SPOUSE_INDENT_X);
+    expect(expById.get('p-w1')!.position.y).toBeLessThan(expById.get('p-w2')!.position.y);
+    const spouseAction = expanded.nodes.find(
+      (n) => n.type === 'horizontalAction' && n.data.actionKind === 'spouse'
+    )!;
+    expect(spouseAction.position.x).toBe(H_ORIGIN_X + H_SPOUSE_INDENT_X);
+    expect(expanded.edges.find((e) => e.target === spouseAction.id)?.source).toBe('p-1');
+
+    // 折叠父亲：连带收缩隐藏其下所有配偶行与后代
+    const collapsed = buildCanvasGraph(persons, {
       viewDirection: 'horizontal',
       graphIndex,
       selectedPersonId: p1.id,
       collapsedNodeIds: new Set([p1.id]),
     });
-
-    const byId = new Map(nodes.map((n) => [n.id, n]));
-    expect(byId.get('p-w1')?.position.x).toBe(H_ORIGIN_X + H_SPOUSE_INDENT_X);
-    expect(byId.get('p-w2')?.position.x).toBe(H_ORIGIN_X + H_SPOUSE_INDENT_X);
-    expect(byId.get('p-w1')!.position.y).toBeLessThan(byId.get('p-w2')!.position.y);
-    expect(byId.has('p-2')).toBe(false);
-    const spouseAction = nodes.find(
-      (n) => n.type === 'horizontalAction' && n.data.actionKind === 'spouse'
-    )!;
-    expect(spouseAction.position.x).toBe(H_ORIGIN_X + H_SPOUSE_INDENT_X);
-    expect(edges.find((e) => e.target === spouseAction.id)?.source).toBe('p-1');
+    const colById = new Map(collapsed.nodes.map((n) => [n.id, n]));
+    expect(colById.has('p-w1')).toBe(false);
+    expect(colById.has('p-w2')).toBe(false);
+    expect(colById.has('p-2')).toBe(false);
 
     // 孤立依附配偶（锚点不在当前窗口内）不会被丢弃
     const orphanIndex = buildLineageGraphIndex({
@@ -488,5 +498,26 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(
       horizontal.edges.some((e) => e.source === father.id && e.target === childUnknown.id)
     ).toBe(true);
+
+    // 配偶前自带折叠按钮，且可单独折叠某位配偶名下的子女而不影响其他配偶
+    const w1Collapse = hById.get('hcollapse-p-w1');
+    const w2Collapse = hById.get('hcollapse-p-w2');
+    expect(w1Collapse?.type).toBe('horizontalCollapse');
+    expect(w2Collapse?.type).toBe('horizontalCollapse');
+    expect(w1Collapse!.position.x + H_COLLAPSE_SIZE / 2).toBe(
+      H_ORIGIN_X + H_TRUNK_OFFSET_X
+    );
+
+    const w1Collapsed = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      collapsedNodeIds: new Set([wife1.id]),
+    });
+    const w1ColIds = new Set(w1Collapsed.nodes.map((n) => n.id));
+    expect(w1ColIds.has(wife1.id)).toBe(true);
+    expect(w1ColIds.has(childA.id)).toBe(false);
+    expect(w1ColIds.has(childB.id)).toBe(false);
+    expect(w1ColIds.has(wife2.id)).toBe(true);
+    expect(w1ColIds.has(childC.id)).toBe(true);
   });
 });

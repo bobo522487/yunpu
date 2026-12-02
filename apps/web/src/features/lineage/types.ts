@@ -71,12 +71,6 @@ export interface PersonSequenceMeta {
   originalPage?: number;
 }
 
-export interface PersonPrivateInfo {
-  idCardNum?: string;
-  mobile?: string;
-  address?: string;
-}
-
 export type { PersonEventType };
 
 export interface PersonLifeEvent {
@@ -133,7 +127,6 @@ export interface PersonRecord {
   death?: PersonDeathInfo;
   events?: PersonLifeEvent[];
   sequenceMeta?: PersonSequenceMeta;
-  privateInfo?: PersonPrivateInfo;
 
   // 4. Biography & Archival Notes
   biography?: string;

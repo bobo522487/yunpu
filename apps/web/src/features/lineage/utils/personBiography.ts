@@ -17,13 +17,23 @@ import { normalizeEventType } from './personNormalization';
 
 const EVENT_TYPE_TEXT_MAP: Record<PersonEventType, string> = {
   birth: '出生',
-  education: '教育',
-  career: '职业',
-  marriage: '婚姻',
-  divorce: '离婚',
-  residence: '迁居',
   death: '卒葬',
   burial: '葬事',
+  cremation: '火葬',
+  adoption: '过继',
+  education: '教育',
+  graduation: '毕业',
+  career: '职业',
+  retirement: '退休',
+  residence: '迁居',
+  emigration: '迁出',
+  immigration: '迁入',
+  census: '普查',
+  will: '遗嘱',
+  engagement: '订婚',
+  marriage: '婚姻',
+  divorce: '离婚',
+  annulment: '婚姻无效',
   other: '其他',
 };
 
@@ -227,17 +237,7 @@ export function buildBiographyPreviewData(
   }
 
   const privateRows: { label: string; value: string }[] = [];
-  if (prefs.showPrivateInfo && draft.privateInfo) {
-    if (draft.privateInfo.mobile) {
-      privateRows.push({ label: '电话', value: draft.privateInfo.mobile });
-    }
-    if (draft.privateInfo.idCardNum) {
-      privateRows.push({ label: '证件', value: draft.privateInfo.idCardNum });
-    }
-    if (draft.privateInfo.address) {
-      privateRows.push({ label: '地址', value: draft.privateInfo.address });
-    }
-  }
+  void prefs.showPrivateInfo;
 
   return {
     displayName: displayName || '未命名',

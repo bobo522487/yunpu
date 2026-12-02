@@ -8,6 +8,7 @@ import {
 } from "@yunpu/db";
 import type {
   ApiRelationKind,
+  CoupleEventType,
   CreatePersonEventInput,
   CreatePersonInput,
   CreatePersonNameInput,
@@ -1020,10 +1021,15 @@ export async function createPersonEventMutation(
       personId,
       relationId: null,
       type: input.type,
+      subType: input.subType ?? null,
       structuredDate: input.structuredDate ?? null,
+      sortDate: input.sortDate ?? null,
       structuredPlace: input.structuredPlace ?? null,
       description: input.description ?? null,
       metadata: input.metadata ?? null,
+      visibility: input.visibility ?? "clan",
+      origin: input.origin ?? "asserted",
+      extras: input.extras ?? null,
       sortOrder: input.sortOrder ?? 0,
     })
     .returning(personEventColumns);
@@ -1343,10 +1349,14 @@ export interface ReplaceLineageGraphRelationSpec {
 export interface ReplaceLineageGraphCoupleEventSpec {
   husbandRefKey: string;
   wifeRefKey: string;
-  type: "marriage" | "divorce";
+  type: CoupleEventType;
+  subType?: string;
   structuredDate?: GenealogyDateInput | null;
+  sortDate?: string;
   structuredPlace?: CreatePersonEventInput["structuredPlace"];
   description?: string;
+  metadata?: CreatePersonEventInput["metadata"];
+  visibility?: CreatePersonEventInput["visibility"];
   sortOrder?: number;
 }
 
@@ -1512,10 +1522,15 @@ export async function replaceLineageGraphMutation(
 
     await createPersonEventMutation(tx, husbandId, {
       type: cev.type,
+      subType: cev.subType,
       relationId,
       structuredDate: cev.structuredDate ?? undefined,
+      sortDate: cev.sortDate,
       structuredPlace: cev.structuredPlace ?? undefined,
       description: cev.description,
+      metadata: cev.metadata,
+      visibility: cev.visibility,
+      origin: "imported",
       sortOrder: cev.sortOrder,
     });
     eventCount += 1;

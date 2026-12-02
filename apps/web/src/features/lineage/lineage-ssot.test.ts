@@ -104,10 +104,6 @@ function assertNoShadowKeys(record: PersonRecord) {
     assert.equal('burialDate' in d, false, `Unexpected death.burialDate on ${record.id}`);
     assert.equal('burialPlace' in d, false, `Unexpected death.burialPlace on ${record.id}`);
   }
-  if (record.privateInfo) {
-    const priv = record.privateInfo as unknown as Record<string, unknown>;
-    assert.equal('idCardName' in priv, false, `Unexpected privateInfo.idCardName on ${record.id}`);
-  }
   if (record.events) {
     const forbiddenEventKeys = [
       'customTypeLabel',

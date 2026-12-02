@@ -17,6 +17,12 @@ export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 export const PERSON_SEXES = ["male", "female", "unknown", "other"] as const;
 export type PersonSex = (typeof PERSON_SEXES)[number];
 
+export const VISIBILITY_LEVELS = ["public", "clan", "editors_only"] as const;
+export type VisibilityLevel = (typeof VISIBILITY_LEVELS)[number];
+
+export const DATA_ORIGINS = ["asserted", "imported", "inferred"] as const;
+export type DataOrigin = (typeof DATA_ORIGINS)[number];
+
 export const RELATION_KINDS = [
   "biological_parent",
   "adoptive_parent",
@@ -47,31 +53,102 @@ export const PERSON_NAME_KINDS = [
   "milk",
   "genealogy",
   "posthumous",
+  "former",
   "other",
 ] as const;
 export type PersonNameKind = (typeof PERSON_NAME_KINDS)[number];
 
+export const PERSON_ATTRIBUTE_KINDS = [
+  "id_card",
+  "passport",
+  "phone",
+  "wechat",
+  "email",
+  "ethnicity",
+  "religion",
+  "occupation",
+  "education_level",
+  "clan_code",
+  "custom",
+] as const;
+export type PersonAttributeKind = (typeof PERSON_ATTRIBUTE_KINDS)[number];
+
+export const SENSITIVE_ATTRIBUTE_KINDS = ["id_card", "passport"] as const;
+export type SensitiveAttributeKind = (typeof SENSITIVE_ATTRIBUTE_KINDS)[number];
+
+export const PERSON_ADDRESS_KINDS = [
+  "current",
+  "hukou",
+  "ancestral",
+  "mailing",
+  "work",
+  "other",
+] as const;
+export type PersonAddressKind = (typeof PERSON_ADDRESS_KINDS)[number];
+
 export const PERSON_EVENT_TYPES = [
   "birth",
-  "education",
-  "career",
-  "marriage",
-  "divorce",
-  "residence",
   "death",
   "burial",
+  "cremation",
+  "adoption",
+  "education",
+  "graduation",
+  "career",
+  "retirement",
+  "residence",
+  "emigration",
+  "immigration",
+  "census",
+  "will",
+  "engagement",
+  "marriage",
+  "divorce",
+  "annulment",
   "other",
 ] as const;
 export type PersonEventType = (typeof PERSON_EVENT_TYPES)[number];
 
-export const COUPLE_EVENT_TYPES = ["marriage", "divorce"] as const;
+export const COUPLE_EVENT_TYPES = [
+  "engagement",
+  "marriage",
+  "divorce",
+  "annulment",
+] as const;
 export type CoupleEventType = (typeof COUPLE_EVENT_TYPES)[number];
 
 export const SINGLETON_VITAL_EVENT_TYPES = [
   "birth",
   "death",
   "burial",
+  "cremation",
 ] as const;
+
+export const MEDIA_NAMESPACES = ["projects", "article-assets"] as const;
+export type MediaNamespaceKind = (typeof MEDIA_NAMESPACES)[number];
+
+export const MEDIA_IMAGE_MIME_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+] as const;
+export type MediaImageMimeType = (typeof MEDIA_IMAGE_MIME_TYPES)[number];
+
+export const MEDIA_LINK_TARGET_TYPES = [
+  "person",
+  "person_event",
+  "person_relation",
+] as const;
+export type MediaLinkTargetType = (typeof MEDIA_LINK_TARGET_TYPES)[number];
+
+export const MEDIA_LINK_ROLES = [
+  "avatar",
+  "gallery",
+  "document",
+  "tombstone",
+] as const;
+export type MediaLinkRole = (typeof MEDIA_LINK_ROLES)[number];
 
 export const FOLDER_KINDS = ["lineage", "article", "book"] as const;
 export type FolderKind = (typeof FOLDER_KINDS)[number];
@@ -150,9 +227,13 @@ export const TABLE_NAMES = [
   "lineage",
   "person",
   "person_name",
+  "person_attribute",
+  "person_address",
   "person_relation",
   "person_event",
   "lineage_projection",
+  "media_asset",
+  "media_link",
   "article",
   "article_revision",
   "book",

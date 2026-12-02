@@ -148,6 +148,8 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     assert.ok(!ged.includes("_YUNPU_BIO"));
     assert.ok(!ged.includes("_YUNPU_REL_KIND"));
     assert.ok(!ged.includes("_YUNPU_PRIMARY"));
+    assert.ok(!ged.includes("_YUNPU_DEATH_AGE"));
+    assert.ok(ged.includes("2 AGE 58y"));
     assert.ok(ged.includes("1 FACT 洵\n2 TYPE 字辈"));
     assert.ok(ged.includes("1 TITL 老泉公"));
     assert.ok(ged.includes("1 NAME 洵 /苏/"));
@@ -251,5 +253,92 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     assert.equal(adoptiveEdge?.isPrimary, true);
 
     assert.ok(parsed.warnings.some((w) => w.includes("循环亲子关系")));
+  });
+
+  it("aligns GEDCOM 7.0 extended events (CREM/GRAD/ENGA/ANUL) and TYPE/SDATE/AGE/AGNC/RESN", () => {
+    const bundle: GedcomExportBundle = {
+      lineage: { name: "眉山苏氏", surname: "苏" },
+      persons: [
+        {
+          id: "p-1",
+          surname: "苏",
+          displayName: "苏轼",
+          sex: "male",
+          isLiving: false,
+          names: [
+            { kind: "formal", value: "苏轼", isPrimary: true },
+            { kind: "former", value: "苏子瞻", isPrimary: false },
+          ],
+          events: [
+            {
+              type: "graduation",
+              subType: "中进士",
+              sortDate: "1057-03-15",
+              metadata: { age: "21y", agency: "礼部贡院" },
+              description: "嘉祐二年进士及第",
+              sortOrder: 0,
+            },
+            {
+              type: "other",
+              subType: "私密记录",
+              visibility: "editors_only",
+              description: "不应出现在默认导出中",
+              sortOrder: 1,
+            },
+          ],
+        },
+        {
+          id: "p-2",
+          surname: "王",
+          displayName: "王弗",
+          sex: "female",
+          isLiving: false,
+          names: [{ kind: "formal", value: "王弗", isPrimary: true }],
+          events: [],
+        },
+      ],
+      relations: [
+        {
+          id: "rel-1",
+          fromPersonId: "p-1",
+          toPersonId: "p-2",
+          kind: "spouse",
+          isPrimary: false,
+          sortOrder: 0,
+        },
+      ],
+      coupleEvents: [
+        {
+          type: "engagement",
+          relationId: "rel-1",
+          sortDate: "1053-05-01",
+          description: "定亲",
+          sortOrder: 0,
+        },
+      ],
+    };
+
+    const ged = serializeGedcomV7(bundle);
+    assert.ok(!ged.includes("_YUNPU_DEATH_AGE"));
+    assert.ok(!ged.includes("不应出现在默认导出中"));
+    assert.ok(ged.includes("1 GRAD"));
+    assert.ok(ged.includes("2 TYPE 中进士"));
+    assert.ok(ged.includes("2 SDATE 15 MAR 1057"));
+    assert.ok(ged.includes("2 AGE 21y"));
+    assert.ok(ged.includes("2 AGNC 礼部贡院"));
+    assert.ok(ged.includes("1 ENGA"));
+
+    const parsed = parseGedcomV7(ged);
+    const sushi = parsed.persons.find((p) => p.displayName === "苏轼");
+    assert.ok(sushi);
+    const grad = sushi.events.find((e) => e.type === "graduation");
+    assert.ok(grad);
+    assert.equal(grad.subType, "中进士");
+    assert.equal(grad.sortDate, "1057-03-15");
+    assert.equal(grad.metadata?.age, "21y");
+    assert.equal(grad.metadata?.agency, "礼部贡院");
+    assert.equal(parsed.coupleEvents.length, 1);
+    assert.equal(parsed.coupleEvents[0]?.type, "engagement");
+    assert.equal(parsed.coupleEvents[0]?.sortDate, "1053-05-01");
   });
 });

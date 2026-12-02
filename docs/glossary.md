@@ -64,7 +64,7 @@ Yunpu 是一个谱牒协作产品：用户登录后成为某个组织中的成�
 - _Example_: 谱中一位已故祖父从未注册过 Yunpu，他在谱系里是一个 `Person` 而非 `User`；已登录的 `User` 只有被录入某条谱系时才对应其中的 `Person`。
 
 ### PersonName
-隶属于某位 `Person` 的名称记录，支持多种名号类型（`formal` 本名、`courtesy` 字、`art` 号、`milk` 乳名、`genealogy` 谱名、`posthumous` 谥号、`other` 其他），每位 `Person` 在同一 `Project` 内至多有一条主名（`isPrimary`）。
+隶属于某位 `Person` 的名称记录，支持多种名号类型（`formal` 本名、`courtesy` 字、`art` 号、`milk` 乳名、`genealogy` 谱名、`posthumous` 谥号、`former` 曾用名、`other` 其他）与顺序号（`sortOrder >= 0`），每位 `Person` 在同一 `Project` 内至多有一条主名（`isPrimary`）。
 - _Avoid_: Alias（泛指所有名称时；仅在 UI 展示别名列表时可作补充说明）
 
 ### PersonRelation
@@ -72,7 +72,23 @@ Yunpu 是一个谱牒协作产品：用户登录后成为某个组织中的成�
 - _Avoid_: Edge, Link（在领域语义中应明确为关系类型或 `PersonRelation`）
 
 ### PersonEvent
-统一承载个人生平事件（绑定 `personId`，类型含 `birth`、`education`、`career`、`residence`、`death`、`burial`、`other`，每人至多各 1 条 `birth`/`death`/`burial`）与夫妻事件（绑定 `relationId`，类型含 `marriage`、`divorce`，同一配偶关系可存多条且每场婚离仅存单份权威记录），包含结构化历法日期、结构化地点、描述文本、按类型校验的扩展属性（`metadata`，如 `death` 的死因与手填享年）与顺序号（`sortOrder >= 0`），随所属 `Person` 或 `PersonRelation` 物理删除一并清理。
+统一承载对齐 GEDCOM 7.0 的个人生平事件（绑定 `personId`，15 类：生命核心 `birth`/`death`/`burial`/`cremation` 每人至多各 1 条，以及可重复的 `adoption`/`education`/`graduation`/`career`/`retirement`/`residence`/`emigration`/`immigration`/`census`/`will`/`other`）与夫妻事件（绑定 `relationId`，4 类：`engagement`/`marriage`/`divorce`/`annulment`），包含子类型（`subType`，对应 `2 TYPE`）、结构化历法日期、排序日期（`sortDate`，对应 `2 SDATE`）、结构化地点、描述文本、扩展详情（`metadata`：`age`/`cause`/`agency`）、可见性（`visibility`，对应 `2 RESN`）、来源标识（`origin`）与顺序号（`sortOrder >= 0`），随所属 `Person` 或 `PersonRelation` 物理删除一并清理。
+
+### PersonAttribute
+隶属于某位 `Person` 的结构化属性与证件记录（对齐 GEDCOM 7.0 `IDNO`/`OCCU`/`EDUC`/`RELI`/`FACT`），包含类型（`id_card`、`passport`、`phone`、`wechat`、`email`、`ethnicity`、`religion`、`occupation`、`education_level`、`clan_code`、`custom`）、可见性（`visibility`：`public`/`clan`/`editors_only`）与来源标识（`origin`）；高敏证件（`id_card`/`passport`）强制加密存储、脱敏展示并以项目级盲索引去重，GEDCOM 导出与谱书排版默认剥离 `editors_only` 属性。
+- _Avoid_: PrivateInfo, CustomField
+
+### PersonAddress
+隶属于某位 `Person` 的地址状态与联系住址记录（对应 GEDCOM 7.0 `ADDR`，与 `PersonEvent(residence)` 迁居事件分工），包含地址类别（`current`、`hukou`、`ancestral`、`mailing`、`work`、`other`）、复用 `GenealogyPlace` 的省市区结构、详细门牌（`streetLine`）、邮编（`postalCode`）、同类型主地址标记（`isPrimary`）与可见性（`visibility`）。
+- _Avoid_: Place（指历史地理实体时）
+
+### MediaAsset
+归属于特定 `Project` 的共享图片资产（对齐 GEDCOM 7.0 `OBJE`，当前仅支持 `image/png`、`image/jpeg`、`image/webp`、`image/gif`），遵循 `projects` / `article-assets` 存储前缀隔离，记录对象键、尺寸、SHA-256 去重校验、标题说明、拍摄时空与可见性。
+- _Avoid_: Attachment, AvatarFile
+
+### MediaLink
+将项目级 `MediaAsset` 多对多挂载至 `Person`、`PersonEvent` 或 `PersonRelation` 的关联记录，携带角色（`avatar`、`gallery`、`document`、`tombstone`）、归一化裁剪/人脸标定框（`cropRect`）与排序号；`Person` 仅允许至多一条 `role = 'avatar'` 链接并同步派生 `avatarKey`/`avatarAssetId`。
+- _Avoid_: PhotoRef
 - _Avoid_: Timeline log, History item（代码与契约统一使用 `PersonEvent`）
 
 ### LineageProjection

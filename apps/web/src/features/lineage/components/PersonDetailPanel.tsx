@@ -1,29 +1,25 @@
-import React, { useEffect, useState } from 'react';
-import { Calendar, Camera, ChevronDown, ChevronUp, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Camera, X } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
 import { usePersonExtendedData } from '../hooks/usePersonExtendedData';
 import type { PersonRecord } from '../types';
-import { PersonAddressesSection } from './PersonAddressesSection';
+import { formatVitalGenderText } from '../utils/personDisplay';
 import {
   PersonAddressModal,
   type AddressModalContext,
 } from './PersonAddressModal';
 import { PersonAliasModal } from './PersonAliasModal';
-import { PersonAliasSection } from './PersonAliasSection';
 import { PersonAttributesSection } from './PersonAttributesSection';
 import { PersonAvatarPortrait } from './PersonAvatarPortrait';
 import { PersonDeleteBar } from './PersonDeleteBar';
-import { PersonEventModal } from './PersonEventModal';
-import { PersonEventsSection } from './PersonEventsSection';
+import { PersonEventModal, type SpouseOption } from './PersonEventModal';
+import { PersonFactsSection } from './PersonFactsSection';
 import { PersonFamilySection } from './PersonFamilySection';
 import { PersonGallerySection } from './PersonGallerySection';
 import { PersonPortraitModal } from './PersonPortraitModal';
 import { PersonVitalEditModal } from './PersonVitalEditModal';
-import { PersonVitalsSection } from './PersonVitalsSection';
-
-type DrawerTab = 'overview' | 'life' | 'archive';
 
 interface PersonDetailPanelProps {
   projectId?: string;
@@ -42,6 +38,11 @@ interface PersonDetailPanelProps {
   ) => Promise<{ key: string; url: string }>;
 }
 
+/**
+ * 人物详情抽屉（ADR-0043）：
+ * 单页无 Tab，自上而下固定为：头部 → 传记 → 关系 → 事实 → 属性 → 照片。
+ * 默认纯查看态，悬停高亮整行/整块、点击进入编辑，移除所有铅笔图标与逐项可见性配置。
+ */
 export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   projectId,
   person,
@@ -74,38 +75,52 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   const extended = usePersonExtendedData(projectId, person?.id ?? null);
 
-  const [activeTab, setActiveTab] = useState<DrawerTab>('overview');
-  const [addressesExpanded, setAddressesExpanded] = useState(true);
-  const [attributesExpanded, setAttributesExpanded] = useState(true);
-  const [galleryExpanded, setGalleryExpanded] = useState(true);
   const [addressModalCtx, setAddressModalCtx] =
     useState<AddressModalContext | null>(null);
 
-  // 切换人物时重置弹窗；离开「档案」Tab 时立即清空内存明文（ADR-0042）
+  // 传记原位编辑状态
+  const [editingBio, setEditingBio] = useState(false);
+  const [bioDraft, setBioDraft] = useState('');
+
   useEffect(() => {
     setAddressModalCtx(null);
+    setEditingBio(false);
+    setBioDraft(person?.biography ?? '');
   }, [person?.id]);
 
-  const handleSelectTab = (nextTab: DrawerTab) => {
-    if (activeTab === 'archive' && nextTab !== 'archive') {
-      extended.clearRevealed();
+  useEffect(() => {
+    if (!editingBio) {
+      setBioDraft(person?.biography ?? '');
     }
-    setActiveTab(nextTab);
-  };
+  }, [person?.biography, editingBio]);
+
+  const spouseOptions = useMemo<SpouseOption[]>(() => {
+    if (!family.model) return [];
+    const options: SpouseOption[] = [];
+    for (const unit of family.model.coupleUnits) {
+      if (!unit.relationId) continue;
+      const spouseName = unit.topItem.isFocus
+        ? (unit.bottomItem?.displayName ?? '')
+        : unit.topItem.displayName;
+      if (spouseName) {
+        options.push({ relationId: unit.relationId, spouseName });
+      }
+    }
+    return options;
+  }, [family.model]);
 
   if (!person) return null;
 
-  const lifeCount = events.items.length + extended.addresses.length;
-  const archiveCount =
-    aliases.items.length +
-    extended.attributes.length +
-    extended.mediaItems.length;
+  const genderLabel = formatVitalGenderText(person.gender);
+  const statusLabel = person.status === 'living' ? '在世' : '已故';
 
-  const tabs: Array<{ id: DrawerTab; label: string; count?: number }> = [
-    { id: 'overview', label: '概览' },
-    { id: 'life', label: '生平', count: lifeCount },
-    { id: 'archive', label: '档案', count: archiveCount },
-  ];
+  const commitBio = () => {
+    setEditingBio(false);
+    const trimmed = bioDraft.trim();
+    if (trimmed !== (person.biography?.trim() ?? '')) {
+      onUpdatePerson(person.id, { biography: trimmed || undefined });
+    }
+  };
 
   return (
     <aside
@@ -113,281 +128,228 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
       aria-label="人物详情抽屉"
       className="h-full max-w-[calc(100%-48px)] bg-card text-foreground border-l border-border flex flex-col overflow-hidden shrink-0 relative z-20"
     >
-      {/* 1. 固定头部：肖像按钮与基本摘要 */}
-      <div className="shrink-0 bg-[var(--surface-subtle)] border-b border-border px-5 pt-4 pb-3.5 relative">
+      {/* 1. 头部：肖像 + 可点击编辑的姓名、性别、存殁 */}
+      <div className="shrink-0 bg-[var(--surface-subtle)] border-b border-border px-5 py-3.5 relative">
         {onClose && (
           <button
             type="button"
             aria-label="关闭人物抽屉"
             onClick={onClose}
-            className="absolute top-3.5 right-3.5 w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer"
+            className="absolute top-3 right-3 w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer"
           >
-            <X size={18} strokeWidth={2} aria-hidden="true" />
+            <X size={16} strokeWidth={2} aria-hidden="true" />
           </button>
         )}
 
-        <div className="flex items-start gap-3.5 pr-10">
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              onClick={() => portrait.setOpen(true)}
-              title={person.avatarUrl ? '管理肖像照片' : '添加肖像照片'}
-              aria-label={person.avatarUrl ? '管理肖像照片' : '添加肖像照片'}
-              className="group relative rounded-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        <div className="flex items-center gap-3.5 pr-8">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => portrait.setOpen(true)}
+            aria-label="管理肖像"
+            className="group relative rounded-full shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <PersonAvatarPortrait
+              avatarUrl={person.avatarUrl}
+              displayName={header.displayName}
+              gender={person.gender}
+              sizeClass="w-14 h-14"
+              textClass="text-[20px]"
+            />
+            <span
+              className={cn(
+                'absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-card border border-border text-muted-foreground group-hover:text-primary flex items-center justify-center transition-opacity',
+                person.avatarUrl
+                  ? 'opacity-0 group-hover:opacity-100'
+                  : 'opacity-100',
+              )}
             >
-              <PersonAvatarPortrait
-                avatarUrl={person.avatarUrl}
-                displayName={header.displayName}
-                gender={person.gender}
-                sizeClass="w-[72px] h-[72px]"
-                textClass="text-[24px]"
-              />
-              <span
-                className={cn(
-                  'absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-card border border-border text-muted-foreground group-hover:text-primary group-hover:border-primary flex items-center justify-center shadow-xs transition-all duration-150',
-                  person.avatarUrl
-                    ? 'opacity-0 scale-90 pointer-events-none group-hover:opacity-100 group-hover:scale-100 group-focus-visible:opacity-100 group-focus-visible:scale-100'
-                    : 'opacity-100 scale-100',
-                )}
-              >
-                <Camera size={12} aria-hidden="true" />
-              </span>
-            </button>
-          </div>
+              <Camera size={11} aria-hidden="true" />
+            </span>
+          </button>
 
-          <div className="min-w-0 flex-1 pt-0.5">
-            <h2 className="yp-h2 truncate">{header.displayName}</h2>
-            <div className="text-[13px] text-muted-foreground truncate mt-0.5">
-              {header.relationshipSubtitle}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-2 min-w-0">
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => vitals.openEdit('name')}
+                className="yp-h2 truncate text-left rounded px-1 -mx-1 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+              >
+                {header.displayName}
+              </button>
+              {header.romanizedDisplay && (
+                <span className="text-[12px] text-muted-foreground truncate">
+                  {header.romanizedDisplay}
+                </span>
+              )}
             </div>
-            {header.headerBirthLine && (
-              <div className="mt-1.5 flex items-center gap-1.5 text-[12px] text-muted-foreground tabular-nums">
-                <Calendar
-                  size={13}
-                  className="shrink-0 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <span className="truncate">{header.headerBirthLine}</span>
-              </div>
-            )}
+
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12.5px] text-muted-foreground">
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => vitals.openEdit('gender')}
+                className="rounded px-1 -mx-1 hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer"
+              >
+                {genderLabel}
+              </button>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={vitals.openDeathEvent}
+                className="rounded px-1 -mx-1 hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer"
+              >
+                {statusLabel}
+              </button>
+              {header.relationshipSubtitle && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate">{header.relationshipSubtitle}</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* 2. 紧贴头部的 3 档谱牒轻 Tab 栏（ADR-0042） */}
-      <div
-        role="tablist"
-        aria-label="人物档案分区"
-        className="shrink-0 bg-card border-b border-border px-5 flex items-center gap-5"
-      >
-        {tabs.map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              data-testid={`person-tab-${tab.id}`}
-              onClick={() => handleSelectTab(tab.id)}
-              className={cn(
-                'relative py-2.5 text-[13.5px] font-medium transition-colors cursor-pointer flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-t',
-                active
-                  ? 'text-foreground font-semibold'
-                  : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              <span>{tab.label}</span>
-              {tab.count !== undefined && tab.count > 0 && (
-                <span
-                  className={cn(
-                    'text-[11.5px] font-mono tabular-nums',
-                    active ? 'text-primary' : 'text-muted-foreground/80',
-                  )}
-                >
-                  {tab.count}
-                </span>
-              )}
-              {active && (
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-x-0 bottom-0 h-[2px] bg-primary rounded-full"
-                />
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* 3. 可滚动内容区 */}
+      {/* 2. 单页主内容流：传记 → 关系 → 事实 → 属性 → 照片 */}
       <div className="flex-1 min-h-0 overflow-y-auto bg-card">
-        {extended.errorMessage && activeTab !== 'overview' && (
+        {extended.errorMessage && (
           <div
             role="alert"
-            className="mx-5 mt-3 rounded-md bg-destructive/10 text-destructive px-3 py-2 text-[12px] flex items-center justify-between gap-2"
+            className="mx-5 mt-3 rounded-md bg-destructive/10 text-destructive px-3 py-1.5 text-[12px] flex items-center justify-between gap-2"
           >
             <span>{extended.errorMessage}</span>
             <button
               type="button"
-              aria-label="关闭提示"
+              aria-label="关闭"
               onClick={extended.clearError}
-              className="shrink-0 opacity-75 hover:opacity-100 cursor-pointer"
+              className="shrink-0 cursor-pointer"
             >
               <X size={13} aria-hidden="true" />
             </button>
           </div>
         )}
 
-        {/* Tab 1：概览（基本资料 → 传记简介 → 家庭成员） */}
-        {activeTab === 'overview' && (
-          <div role="tabpanel" aria-label="概览">
-            <PersonVitalsSection
-              person={person}
-              displayName={header.displayName}
-              romanizedDisplay={header.romanizedDisplay}
-              expanded={vitals.expanded}
-              onToggleExpand={vitals.toggle}
-              onQuickEditVital={vitals.openEdit}
-              onOpenBirthEvent={vitals.openBirthEvent}
-              onOpenDeathEvent={vitals.openDeathEvent}
-            />
-
-            {person.biography?.trim() && (
-              <section className="px-5 py-4 border-b border-border/70">
-                <div className="text-[14px] font-semibold text-foreground mb-2">
-                  传记简介
-                </div>
+        {/* 1. 传记（悬停点击原位编辑） */}
+        <section
+          data-testid="section-card-biography"
+          className="px-5 py-3.5 border-b border-border/60"
+        >
+          <h3 className="text-[13px] font-semibold text-foreground mb-1.5">
+            传记
+          </h3>
+          {editingBio ? (
+            <div className="space-y-2">
+              <textarea
+                autoFocus
+                rows={4}
+                value={bioDraft}
+                onChange={(e) => setBioDraft(e.target.value)}
+                onBlur={commitBio}
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                    commitBio();
+                  }
+                  if (e.key === 'Escape') {
+                    setEditingBio(false);
+                    setBioDraft(person.biography ?? '');
+                  }
+                }}
+                className="w-full rounded-md border border-border bg-card px-2.5 py-2 text-[13px] text-foreground leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y"
+              />
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setEditingBio(true)}
+              className="w-full text-left rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {person.biography?.trim() ? (
                 <p className="text-[13px] text-foreground leading-relaxed whitespace-pre-wrap">
                   {person.biography.trim()}
                 </p>
-              </section>
-            )}
+              ) : (
+                <span className="text-[12.5px] text-placeholder">添加传记</span>
+              )}
+            </button>
+          )}
+        </section>
 
-            {family.model?.hasAnyFamily && (
-              <section
-                data-testid="section-card-family"
-                className="px-5 py-4"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    aria-expanded={family.expanded}
-                    onClick={family.toggle}
-                    className="flex items-center gap-1.5 text-left py-1 rounded text-[14px] font-semibold text-foreground hover:text-primary transition-colors cursor-pointer"
-                  >
-                    <span>家庭成员</span>
-                    {family.expanded ? (
-                      <ChevronUp
-                        size={14}
-                        className="text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <ChevronDown
-                        size={14}
-                        className="text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                </div>
-
-                {family.expanded && (
-                  <div className="mt-3">
-                    <PersonFamilySection
-                      key={person.id}
-                      model={family.model}
-                      isWide={width >= 540}
-                      onSelectPerson={(targetId) => onSelectPerson?.(targetId)}
-                      onAddCoupleEvent={events.openCreateCouple}
-                      onEditCoupleEvent={events.openEditCouple}
-                    />
-                  </div>
-                )}
-              </section>
-            )}
-          </div>
+        {/* 2. 关系（默认 2 列紧凑家庭成员卡片，无婚姻事件） */}
+        {family.model?.hasAnyFamily && (
+          <section
+            data-testid="section-card-family"
+            className="px-5 py-3.5 border-b border-border/60"
+          >
+            <h3 className="text-[13px] font-semibold text-foreground mb-2.5">
+              关系
+            </h3>
+            <PersonFamilySection
+              key={person.id}
+              model={family.model}
+              isWide={width >= 520}
+              onSelectPerson={(targetId) => onSelectPerson?.(targetId)}
+            />
+          </section>
         )}
 
-        {/* Tab 2：生平（左侧年份标尺时间轴生平事件 → 地址记录） */}
-        {activeTab === 'life' && (
-          <div role="tabpanel" aria-label="生平">
-            <PersonEventsSection
-              events={events.items}
-              expanded={events.expanded}
-              onToggleExpand={events.toggle}
-              onCreateEvent={events.openCreate}
-              onEditEvent={events.openEditPersonal}
-            />
+        {/* 3. 事实（统一时间线：生卒、婚离、个人生平） */}
+        <PersonFactsSection
+          person={person}
+          personalEvents={events.items}
+          familyModel={family.model}
+          onEditBirth={vitals.openBirthEvent}
+          onEditDeath={vitals.openDeathEvent}
+          onEditPersonalEvent={events.openEditPersonal}
+          onEditCoupleEvent={events.openEditCouple}
+          onCreateFact={events.openCreate}
+        />
 
-            {projectId && (
-              <PersonAddressesSection
-                addresses={extended.addresses}
-                loading={extended.loading}
-                expanded={addressesExpanded}
-                onToggleExpand={() => setAddressesExpanded((v) => !v)}
-                onCreateAddress={() => setAddressModalCtx({ mode: 'create' })}
-                onEditAddress={(address) =>
-                  setAddressModalCtx({ mode: 'edit', address })
-                }
-              />
-            )}
-          </div>
-        )}
+        {/* 4. 属性（统一平铺：别名 + 地址 + 证件/联系/职业等扩展属性） */}
+        <PersonAttributesSection
+          projectId={projectId}
+          aliasItems={aliases.items}
+          addresses={extended.addresses}
+          attributes={extended.attributes}
+          revealed={extended.revealed}
+          revealingId={extended.revealingId}
+          nowMs={extended.nowMs}
+          onCreateAlias={aliases.openCreate}
+          onEditAlias={aliases.openEdit}
+          onCreateAddress={() => setAddressModalCtx({ mode: 'create' })}
+          onEditAddress={(address) =>
+            setAddressModalCtx({ mode: 'edit', address })
+          }
+          onToggleReveal={extended.toggleRevealAttribute}
+          onCreateAttribute={extended.createAttribute}
+          onUpdateAttribute={extended.updateAttribute}
+          onDeleteAttribute={extended.deleteAttribute}
+        />
 
-        {/* Tab 3：档案（名号与别名 → 证件与扩展属性 → 人物图集） */}
-        {activeTab === 'archive' && (
-          <div role="tabpanel" aria-label="档案">
-            <PersonAliasSection
-              aliasItems={aliases.items}
-              expanded={aliases.expanded}
-              onToggleExpand={aliases.toggle}
-              onCreateAlias={aliases.openCreate}
-              onEditAlias={aliases.openEdit}
-            />
-
-            {projectId && (
-              <>
-                <PersonAttributesSection
-                  attributes={extended.attributes}
-                  loading={extended.loading}
-                  revealed={extended.revealed}
-                  revealingId={extended.revealingId}
-                  nowMs={extended.nowMs}
-                  expanded={attributesExpanded}
-                  onToggleExpand={() => setAttributesExpanded((v) => !v)}
-                  onToggleReveal={extended.toggleRevealAttribute}
-                  onCreate={extended.createAttribute}
-                  onUpdate={extended.updateAttribute}
-                  onDelete={extended.deleteAttribute}
-                />
-
-                <PersonGallerySection
-                  projectId={projectId}
-                  items={extended.mediaItems}
-                  loading={extended.loading}
-                  expanded={galleryExpanded}
-                  onToggleExpand={() => setGalleryExpanded((v) => !v)}
-                  onUploadFile={extended.uploadGalleryImage}
-                  onSetAsAvatar={async (item) => {
-                    const updated = await extended.setGalleryItemAsAvatar(item);
-                    if (updated) {
-                      onUpdatePerson(person.id, {
-                        avatarKey: updated.avatarKey,
-                        avatarUrl: updated.avatarUrl,
-                      });
-                    }
-                  }}
-                  onDeleteLink={extended.deleteMediaLink}
-                />
-              </>
-            )}
-          </div>
+        {/* 5. 照片 */}
+        {projectId && (
+          <PersonGallerySection
+            projectId={projectId}
+            items={extended.mediaItems}
+            onUploadFile={extended.uploadGalleryImage}
+            onSetAsAvatar={async (item) => {
+              const updated = await extended.setGalleryItemAsAvatar(item);
+              if (updated) {
+                onUpdatePerson(person.id, {
+                  avatarKey: updated.avatarKey,
+                  avatarUrl: updated.avatarUrl,
+                });
+              }
+            }}
+            onDeleteLink={extended.deleteMediaLink}
+          />
         )}
       </div>
 
-      {/* 4. 底部固定安全操作栏：删除人物 */}
+      {/* 3. 底部固定安全操作栏：删除人物 */}
       <PersonDeleteBar
         isRoot={header.isRoot}
         displayName={header.displayName}
@@ -410,17 +372,18 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         onUpdateAvatar={(updates) => onUpdatePerson(person.id, updates)}
       />
 
-      {/* 生平事件 / 夫妻事件编辑弹窗 */}
+      {/* 事实编辑弹窗（个人 + 夫妻） */}
       <PersonEventModal
         context={events.editContext}
         personDisplayName={events.targetDisplayName}
         allPersons={allPersons}
+        spouseOptions={spouseOptions}
         onClose={events.closeEdit}
         onSubmit={events.submit}
         onDelete={events.remove}
       />
 
-      {/* 基本资料快捷编辑弹窗 */}
+      {/* 姓名 / 性别 / 生卒快捷编辑弹窗 */}
       <PersonVitalEditModal
         field={vitals.quickEditField}
         person={person}
@@ -431,7 +394,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         onSave={(updates) => onUpdatePerson(person.id, updates)}
       />
 
-      {/* 别名结构化编辑弹窗 */}
+      {/* 别名编辑弹窗 */}
       <PersonAliasModal
         context={aliases.editContext}
         onClose={aliases.closeEdit}
@@ -439,11 +402,10 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         onDelete={aliases.remove}
       />
 
-      {/* 地址结构化编辑弹窗（复用 PlaceInput + DateInput） */}
+      {/* 地址编辑弹窗 */}
       {projectId && (
         <PersonAddressModal
           context={addressModalCtx}
-          personDisplayName={header.displayName}
           onClose={() => setAddressModalCtx(null)}
           onCreate={extended.createAddress}
           onUpdate={extended.updateAddress}

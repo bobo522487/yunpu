@@ -154,11 +154,10 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
     expect(html).toContain('aria-controls=');
     expect(html).toContain('子女（1）');
 
-    // Read-only marriage & divorce single-line strip
-    expect(html).toContain('data-testid="couple-event-marriage"');
-    expect(html).toContain('1970年 · 贵州贵阳');
-    expect(html).toContain('data-testid="couple-event-divorce"');
-    expect(html).toContain('1985年');
+    // Marriage & divorce events are unified into the Fact timeline (ADR-0043), not rendered in family cards
+    expect(html).not.toContain('data-testid="couple-lifecycle-events"');
+    expect(html).not.toContain('data-testid="couple-event-marriage"');
+    expect(html).not.toContain('data-testid="couple-event-divorce"');
 
     // Only spouse/children group exists -> forces single column even when isWide=true
     expect(html).toContain('grid-cols-1');
@@ -239,7 +238,7 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
     expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 
-  it('supports multiple marriage/divorce events per couple and renders light entry controls when callbacks are provided (ADR-0035)', () => {
+  it('omits marriage/divorce events from compact family cards even when couple events exist (ADR-0043)', () => {
     const husband = makePerson({ id: 'p-h2', surname: '陈', name: '明远' });
     const wife = makePerson({ id: 'p-w2', surname: '林', name: '氏', gender: 'female' });
     const graphIndex = buildIndex(
@@ -260,34 +259,6 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
             parts: { year: 1990 },
           },
         },
-        {
-          id: 'ev-d1',
-          personId: null,
-          relationId: 'rel-remarry',
-          type: 'divorce',
-          structuredDate: {
-            schemaVersion: 1,
-            kind: 'date',
-            calendar: 'gregorian',
-            qualifier: 'exact',
-            precision: 'year',
-            parts: { year: 1995 },
-          },
-        },
-        {
-          id: 'ev-m2',
-          personId: null,
-          relationId: 'rel-remarry',
-          type: 'marriage',
-          structuredDate: {
-            schemaVersion: 1,
-            kind: 'date',
-            calendar: 'gregorian',
-            qualifier: 'exact',
-            precision: 'year',
-            parts: { year: 1998 },
-          },
-        },
       ]
     );
     const model = derivePersonFamilyModel(husband, [husband, wife], '陈', graphIndex);
@@ -295,14 +266,11 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
       React.createElement(PersonFamilySection, {
         model,
         onSelectPerson: () => {},
-        onAddCoupleEvent: () => {},
-        onEditCoupleEvent: () => {},
       })
     );
-    expect(html).toContain('1990年');
-    expect(html).toContain('1995年');
-    expect(html).toContain('1998年');
-    expect(html).toContain('data-testid="add-couple-event-rel-remarry"');
-    expect(html).toContain('添加婚离事件');
+    expect(html).toContain('明远');
+    expect(html).toContain('林氏');
+    expect(html).not.toContain('couple-lifecycle-events');
+    expect(html).not.toContain('添加婚离事件');
   });
 });

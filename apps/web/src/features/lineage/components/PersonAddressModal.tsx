@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
-import type { PersonAddressKind, VisibilityLevel } from '@yunpu/shared';
+import type { PersonAddressKind } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
 import {
   ModalBody,
@@ -16,8 +16,15 @@ import type {
   PersonAddressDto,
   UpdatePersonAddressInput,
 } from '../api';
-import { ADDRESS_KIND_LABELS } from './PersonAddressesSection';
-import { VisibilityPicker } from './VisibilityControls';
+
+export const ADDRESS_KIND_LABELS: Record<PersonAddressKind, string> = {
+  ancestral: '祖籍地',
+  current: '现居地',
+  hukou: '户籍地',
+  mailing: '通讯地址',
+  work: '工作地址',
+  other: '其他地址',
+};
 
 const ADDRESS_KIND_OPTIONS = Object.entries(ADDRESS_KIND_LABELS) as Array<
   [PersonAddressKind, string]
@@ -29,7 +36,6 @@ export type AddressModalContext =
 
 interface PersonAddressModalProps {
   context: AddressModalContext | null;
-  personDisplayName: string;
   onClose: () => void;
   onCreate: (payload: CreatePersonAddressInput) => Promise<unknown>;
   onUpdate: (
@@ -41,7 +47,6 @@ interface PersonAddressModalProps {
 
 export const PersonAddressModal: React.FC<PersonAddressModalProps> = ({
   context,
-  personDisplayName,
   onClose,
   onCreate,
   onUpdate,
@@ -58,7 +63,6 @@ export const PersonAddressModal: React.FC<PersonAddressModalProps> = ({
   const [streetLine, setStreetLine] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [isPrimary, setIsPrimary] = useState(false);
-  const [visibility, setVisibility] = useState<VisibilityLevel>('editors_only');
   const [validFrom, setValidFrom] = useState<GenealogyDate | null>(null);
   const [validTo, setValidTo] = useState<GenealogyDate | null>(null);
   const [periodOpen, setPeriodOpen] = useState(false);
@@ -75,7 +79,6 @@ export const PersonAddressModal: React.FC<PersonAddressModalProps> = ({
       setStreetLine('');
       setPostalCode('');
       setIsPrimary(false);
-      setVisibility('editors_only');
       setValidFrom(null);
       setValidTo(null);
       setPeriodOpen(false);
@@ -86,7 +89,6 @@ export const PersonAddressModal: React.FC<PersonAddressModalProps> = ({
       setStreetLine(a.streetLine ?? '');
       setPostalCode(a.postalCode ?? '');
       setIsPrimary(a.isPrimary);
-      setVisibility(a.visibility);
       setValidFrom((a.validFrom as GenealogyDate | null) ?? null);
       setValidTo((a.validTo as GenealogyDate | null) ?? null);
       setPeriodOpen(Boolean(a.validFrom || a.validTo));
@@ -94,13 +96,6 @@ export const PersonAddressModal: React.FC<PersonAddressModalProps> = ({
   }, [context]);
 
   if (!context) return null;
-
-  const handleKindChange = (nextKind: PersonAddressKind) => {
-    setKind(nextKind);
-    if (context.mode === 'create') {
-      setVisibility(nextKind === 'ancestral' ? 'clan' : 'editors_only');
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,7 +109,6 @@ export const PersonAddressModal: React.FC<PersonAddressModalProps> = ({
           streetLine: streetLine.trim() || undefined,
           postalCode: postalCode.trim() || undefined,
           isPrimary,
-          visibility,
           validFrom: validFrom as CreatePersonAddressInput['validFrom'],
           validTo: validTo as CreatePersonAddressInput['validTo'],
         });
@@ -125,7 +119,6 @@ export const PersonAddressModal: React.FC<PersonAddressModalProps> = ({
           streetLine: streetLine.trim() || null,
           postalCode: postalCode.trim() || null,
           isPrimary,
-          visibility,
           validFrom: validFrom as UpdatePersonAddressInput['validFrom'],
           validTo: validTo as UpdatePersonAddressInput['validTo'],
         });
@@ -147,22 +140,21 @@ export const PersonAddressModal: React.FC<PersonAddressModalProps> = ({
     }
   };
 
-  const labelClass = 'block text-[13px] font-medium text-foreground/90 mb-1.5';
+  const labelClass = 'block text-[12.5px] font-medium text-muted-foreground mb-1';
   const inputClass =
-    'w-full h-9 rounded-md border border-border bg-card px-3 text-[13.5px] text-foreground placeholder:text-placeholder focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+    'w-full h-9 rounded-md border border-border bg-card px-3 text-[13px] text-foreground placeholder:text-placeholder focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
   return (
     <ModalShell
       open={Boolean(context)}
       onClose={onClose}
-      size="xl"
+      size="lg"
       zIndexClass="z-[96]"
       ariaLabelledBy={titleId}
     >
       <ModalHeader
         titleId={titleId}
-        title={context.mode === 'create' ? '添加地址记录' : '编辑地址记录'}
-        subtitle={`人物：${personDisplayName}`}
+        title={context.mode === 'create' ? '新增地址' : '编辑地址'}
         onClose={onClose}
       />
 
@@ -170,36 +162,27 @@ export const PersonAddressModal: React.FC<PersonAddressModalProps> = ({
         onSubmit={(e) => void handleSubmit(e)}
         className="flex flex-col flex-1 min-h-0"
       >
-        <ModalBody className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor={kindId} className={labelClass}>
-                地址类型
-              </label>
-              <Select
-                id={kindId}
-                value={kind}
-                onChange={(e) =>
-                  handleKindChange(e.target.value as PersonAddressKind)
-                }
-              >
-                {ADDRESS_KIND_OPTIONS.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            <div>
-              <span className={labelClass}>可见范围</span>
-              <VisibilityPicker value={visibility} onChange={setVisibility} />
-            </div>
+        <ModalBody className="space-y-3.5">
+          <div>
+            <label htmlFor={kindId} className={labelClass}>
+              类型
+            </label>
+            <Select
+              id={kindId}
+              value={kind}
+              onChange={(e) => setKind(e.target.value as PersonAddressKind)}
+            >
+              {ADDRESS_KIND_OPTIONS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
           </div>
 
           <div>
             <label htmlFor={placeId} className={labelClass}>
-              省市区 / 历史地名
+              地区
             </label>
             <PlaceInput id={placeId} value={place} onChange={setPlace} />
           </div>
@@ -207,13 +190,12 @@ export const PersonAddressModal: React.FC<PersonAddressModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
               <label htmlFor={streetId} className={labelClass}>
-                详细街道 / 村落门牌
+                详细地址
               </label>
               <input
                 id={streetId}
                 type="text"
                 maxLength={300}
-                placeholder="如：东坡镇纱縠行 12 号"
                 value={streetLine}
                 onChange={(e) => setStreetLine(e.target.value)}
                 className={inputClass}
@@ -222,13 +204,12 @@ export const PersonAddressModal: React.FC<PersonAddressModalProps> = ({
 
             <div>
               <label htmlFor={postalId} className={labelClass}>
-                邮政编码
+                邮编
               </label>
               <input
                 id={postalId}
                 type="text"
                 maxLength={32}
-                placeholder="可选"
                 value={postalCode}
                 onChange={(e) => setPostalCode(e.target.value)}
                 className={inputClass}
@@ -243,36 +224,35 @@ export const PersonAddressModal: React.FC<PersonAddressModalProps> = ({
               onChange={(e) => setIsPrimary(e.target.checked)}
               className="rounded border-border"
             />
-            <span>设为该类型的默认主地址</span>
+            <span>设为主地址</span>
           </label>
 
-          {/* 居住起止时间折叠区 */}
-          <div className="border-t border-border/70 pt-3">
+          <div className="pt-1">
             <button
               type="button"
               aria-expanded={periodOpen}
               onClick={() => setPeriodOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground cursor-pointer"
             >
-              <span>起止时间（可选）</span>
+              <span>起止时间</span>
               {periodOpen ? (
-                <ChevronUp size={14} aria-hidden="true" />
+                <ChevronUp size={13} aria-hidden="true" />
               ) : (
-                <ChevronDown size={14} aria-hidden="true" />
+                <ChevronDown size={13} aria-hidden="true" />
               )}
             </button>
 
             {periodOpen && (
-              <div className="mt-3 space-y-3">
+              <div className="mt-2.5 space-y-2.5">
                 <div>
                   <span className="block text-[12px] text-muted-foreground mb-1">
-                    起始时间
+                    起始
                   </span>
                   <DateInput value={validFrom} onChange={setValidFrom} />
                 </div>
                 <div>
                   <span className="block text-[12px] text-muted-foreground mb-1">
-                    结束时间
+                    结束
                   </span>
                   <DateInput value={validTo} onChange={setValidTo} />
                 </div>
@@ -313,7 +293,7 @@ export const PersonAddressModal: React.FC<PersonAddressModalProps> = ({
                   className="text-destructive hover:text-destructive hover:bg-destructive/10"
                 >
                   <Trash2 size={14} aria-hidden="true" />
-                  <span>删除地址</span>
+                  <span>删除</span>
                 </Button>
               )
             )}
@@ -327,7 +307,7 @@ export const PersonAddressModal: React.FC<PersonAddressModalProps> = ({
               type="submit"
               disabled={saving || (!place && !streetLine.trim())}
             >
-              {saving ? '保存中...' : '保存地址'}
+              保存
             </Button>
           </div>
         </ModalFooter>

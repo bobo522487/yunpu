@@ -1,0 +1,290 @@
+import React, { useMemo } from 'react';
+import { Plus } from 'lucide-react';
+import { getPersonDateDisplay } from '../../date-input';
+import { getPersonPlaceDisplay } from '../../place-input';
+import type {
+  CoupleLifecycleEventSummary,
+  PersonFamilyModel,
+} from '../domain/personFamilyModel';
+import type { PersonRecord } from '../types';
+import { extractGregorianYear } from '../utils/dateRange';
+import type { PersonalEventItem } from '../utils/personEvents';
+
+interface UnifiedFactRow {
+  id: string;
+  yearText: string;
+  sortYear: number;
+  undatedRank: 0 | 1;
+  typeRank: number;
+  title: string;
+  subLabel?: string;
+  dateText?: string;
+  placeText?: string;
+  detailText?: string;
+  ageLabel?: string;
+  onClick: () => void;
+}
+
+interface PersonFactsSectionProps {
+  person: PersonRecord;
+  personalEvents: PersonalEventItem[];
+  familyModel: PersonFamilyModel | null;
+  onEditBirth: () => void;
+  onEditDeath: () => void;
+  onEditPersonalEvent: (ev: PersonalEventItem) => void;
+  onEditCoupleEvent: (
+    ev: CoupleLifecycleEventSummary,
+    spouseDisplayName: string,
+  ) => void;
+  onCreateFact: () => void;
+}
+
+/**
+ * 统一「事实」时间线（ADR-0043）：
+ * 生卒、婚离与全部个人生平事件统一按时间升序呈现；
+ * 默认纯查看态，悬停高亮整行、点击直接编辑，无铅笔图标。
+ */
+export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
+  person,
+  personalEvents,
+  familyModel,
+  onEditBirth,
+  onEditDeath,
+  onEditPersonalEvent,
+  onEditCoupleEvent,
+  onCreateFact,
+}) => {
+  const facts = useMemo<UnifiedFactRow[]>(() => {
+    const rows: UnifiedFactRow[] = [];
+    const birthYear = extractGregorianYear(person.birth?.structuredDate);
+
+    // 1. 出生事实
+    const birthDateText = getPersonDateDisplay(person, 'birth').trim();
+    const birthPlaceText = getPersonPlaceDisplay(person, 'birth').trim();
+    if (birthDateText || birthPlaceText || person.birth?.summary) {
+      rows.push({
+        id: 'fact-birth',
+        yearText: birthYear !== null ? String(birthYear) : '—',
+        sortYear: birthYear ?? 0,
+        undatedRank: birthYear !== null ? 0 : 1,
+        typeRank: 0,
+        title: '出生',
+        dateText: birthDateText || undefined,
+        placeText: birthPlaceText || undefined,
+        detailText: person.birth?.summary?.trim() || undefined,
+        onClick: onEditBirth,
+      });
+    } else {
+      // 始终保留出生入口，点击可补录
+      rows.push({
+        id: 'fact-birth',
+        yearText: '—',
+        sortYear: -99999,
+        undatedRank: 0,
+        typeRank: 0,
+        title: '出生',
+        detailText: '未填写',
+        onClick: onEditBirth,
+      });
+    }
+
+    // 2. 夫妻事实（结婚 / 离婚 / 订婚 / 婚姻无效）
+    if (familyModel) {
+      for (const unit of familyModel.coupleUnits) {
+        const spouseName = unit.topItem.isFocus
+          ? (unit.bottomItem?.displayName ?? '')
+          : unit.topItem.displayName;
+        const evList =
+          unit.lifecycleEvents.events && unit.lifecycleEvents.events.length > 0
+            ? unit.lifecycleEvents.events
+            : [unit.lifecycleEvents.marriage, unit.lifecycleEvents.divorce].filter(
+                (ev): ev is CoupleLifecycleEventSummary => Boolean(ev),
+              );
+
+        for (const ev of evList) {
+          const evYear = extractGregorianYear(ev.structuredDate);
+          const age =
+            birthYear !== null &&
+            evYear !== null &&
+            evYear - birthYear >= 0 &&
+            evYear - birthYear <= 130
+              ? `${evYear - birthYear}岁`
+              : undefined;
+          rows.push({
+            id: `fact-couple-${ev.id}`,
+            yearText: evYear !== null ? String(evYear) : '—',
+            sortYear: evYear ?? 90200,
+            undatedRank: evYear !== null ? 0 : 1,
+            typeRank: ev.type === 'marriage' ? 30 : 35,
+            title: ev.label,
+            subLabel: spouseName || undefined,
+            dateText: ev.dateText || undefined,
+            placeText: ev.placeText || undefined,
+            detailText: ev.description?.trim() || undefined,
+            ageLabel: age,
+            onClick: () => onEditCoupleEvent(ev, spouseName),
+          });
+        }
+      }
+    }
+
+    // 3. 个人生平事实
+    for (const ev of personalEvents) {
+      const evYear = extractGregorianYear(ev.structuredDate);
+      rows.push({
+        id: ev.id,
+        yearText: evYear !== null ? String(evYear) : '—',
+        sortYear: evYear ?? 90400 + ev.sortOrder,
+        undatedRank: evYear !== null ? 0 : 1,
+        typeRank: 40,
+        title: ev.title,
+        subLabel: ev.subType ?? undefined,
+        dateText: ev.dateText,
+        placeText: ev.placeText,
+        detailText: ev.detailText,
+        ageLabel: ev.ageLabel?.replace(/^年龄\s*/, '')
+          ? `${ev.ageLabel.replace(/^年龄\s*/, '')}岁`
+          : undefined,
+        onClick: () => onEditPersonalEvent(ev),
+      });
+    }
+
+    // 4. 去世事实（仅已故时呈现）
+    if (person.status === 'deceased') {
+      const deathDateText = getPersonDateDisplay(person, 'death').trim();
+      const deathPlaceText = getPersonPlaceDisplay(person, 'death').trim();
+      const deathYear = extractGregorianYear(person.death?.structuredDate);
+      const age =
+        birthYear !== null &&
+        deathYear !== null &&
+        deathYear - birthYear >= 0 &&
+        deathYear - birthYear <= 130
+          ? `${deathYear - birthYear}岁`
+          : undefined;
+      rows.push({
+        id: 'fact-death',
+        yearText: deathYear !== null ? String(deathYear) : '—',
+        sortYear: deathYear ?? 99999,
+        undatedRank: deathYear !== null ? 0 : 1,
+        typeRank: 90,
+        title: '去世',
+        dateText: deathDateText || undefined,
+        placeText: deathPlaceText || undefined,
+        detailText: !deathDateText && !deathPlaceText ? '未填写' : undefined,
+        ageLabel: age,
+        onClick: onEditDeath,
+      });
+    }
+
+    rows.sort((a, b) => {
+      // 出生永远在最前，去世永远在最后（当无年份时）
+      if (a.id === 'fact-birth' && b.id !== 'fact-birth') return -1;
+      if (b.id === 'fact-birth' && a.id !== 'fact-birth') return 1;
+      if (a.id === 'fact-death' && b.id !== 'fact-death') return 1;
+      if (b.id === 'fact-death' && a.id !== 'fact-death') return -1;
+      if (a.undatedRank !== b.undatedRank) return a.undatedRank - b.undatedRank;
+      if (a.sortYear !== b.sortYear) return a.sortYear - b.sortYear;
+      return a.typeRank - b.typeRank;
+    });
+
+    return rows;
+  }, [
+    person,
+    personalEvents,
+    familyModel,
+    onEditBirth,
+    onEditDeath,
+    onEditPersonalEvent,
+    onEditCoupleEvent,
+  ]);
+
+  return (
+    <section
+      data-testid="section-card-facts"
+      className="px-5 py-3.5 border-b border-border/60"
+    >
+      <div className="flex items-center justify-between gap-2 mb-2.5">
+        <h3 className="text-[13px] font-semibold text-foreground">事实</h3>
+        <button
+          type="button"
+          aria-label="新增事实"
+          aria-haspopup="dialog"
+          onClick={onCreateFact}
+          className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[12.5px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
+        >
+          <Plus size={13} aria-hidden="true" />
+          <span>新增</span>
+        </button>
+      </div>
+
+      <ol className="relative">
+        {facts.map((fact, idx) => {
+          const isLast = idx === facts.length - 1;
+          const isPlaceholder = fact.detailText === '未填写';
+          return (
+            <li key={fact.id} className="relative flex items-start gap-3">
+              {/* 左侧年份 */}
+              <div className="w-11 shrink-0 pt-1.5 text-right">
+                <span className="text-[12px] font-mono text-muted-foreground tabular-nums">
+                  {fact.yearText}
+                </span>
+              </div>
+
+              {/* 细竖轴与节点 */}
+              <div
+                aria-hidden="true"
+                className="relative flex flex-col items-center self-stretch pt-2.5"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-border shrink-0 z-10" />
+                {!isLast && <span className="w-px flex-1 bg-border/70 mt-1" />}
+              </div>
+
+              {/* 右侧可点击事实行（无铅笔图标） */}
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={fact.onClick}
+                className="flex-1 min-w-0 text-left rounded-md px-2 py-1.5 -mx-2 mb-1 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="text-[13px] font-medium text-foreground">
+                    {fact.title}
+                  </span>
+                  {fact.subLabel && (
+                    <span className="text-[12.5px] text-muted-foreground">
+                      {fact.subLabel}
+                    </span>
+                  )}
+                  {fact.ageLabel && (
+                    <span className="text-[11.5px] text-muted-foreground tabular-nums">
+                      {fact.ageLabel}
+                    </span>
+                  )}
+                </div>
+
+                {(fact.dateText || fact.placeText) && (
+                  <div className="flex flex-wrap items-center gap-x-2 text-[12px] text-muted-foreground tabular-nums mt-0.5">
+                    {fact.dateText && <span>{fact.dateText}</span>}
+                    {fact.placeText && <span>{fact.placeText}</span>}
+                  </div>
+                )}
+
+                {fact.detailText && (
+                  <div
+                    className={
+                      isPlaceholder
+                        ? 'text-[12px] text-placeholder mt-0.5'
+                        : 'text-[12.5px] text-foreground/90 leading-relaxed break-words mt-0.5'
+                    }
+                  >
+                    {fact.detailText}
+                  </div>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+};

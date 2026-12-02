@@ -2,6 +2,10 @@ import React, { useMemo, useState } from 'react';
 import { FileText, Folder, FolderOpen, FolderPlus, Plus } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Tree } from '../../../components/common/Tree/Tree';
+import {
+  diffTreeCollapseState,
+  diffTreeDirectoryMoves,
+} from '../../../components/common/Tree/treePersistence';
 import type { FlattenedItem, TreeItem } from '../../../components/common/Tree/types';
 import { findItemDeep } from '../../../components/common/Tree/utilities';
 import { useActiveProject } from '../../../hooks/useActiveProject';
@@ -120,57 +124,31 @@ export const ArticleTreePanel: React.FC = () => {
   const handleTreeChange = async (nextItems: TreeItem[]) => {
     if (!activeProjectId) return;
 
-    const nextCollapsed: Record<string, boolean> = {};
-    let collapseChanged = false;
-    for (const item of nextItems) {
-      if (item.type === 'folder') {
-        const isCollapsed = Boolean(item.collapsed);
-        nextCollapsed[String(item.id)] = isCollapsed;
-        if (Boolean(collapsedFolders[String(item.id)]) !== isCollapsed) {
-          collapseChanged = true;
-        }
-      }
-    }
+    const { changed: collapseChanged, nextCollapsed } = diffTreeCollapseState(
+      nextItems,
+      collapsedFolders,
+    );
     if (collapseChanged) {
       setCollapsedFolders(activeProjectId, nextCollapsed);
     }
 
-    const updates: Promise<unknown>[] = [];
-    nextItems.forEach((item, topIdx) => {
-      const id = String(item.id);
-      if (item.type === 'folder') {
-        const folder = foldersById.get(id);
-        if (folder && folder.seq !== topIdx) {
-          updates.push(
-            updateFolderRequest(activeProjectId, id, { seq: topIdx }),
-          );
-        }
-        item.children.forEach((child, childIdx) => {
-          const childId = String(child.id);
-          const doc = articlesById.get(childId);
-          if (doc && (doc.folderId !== id || doc.seq !== childIdx)) {
-            updates.push(
-              updateArticleRequest(activeProjectId, childId, {
-                folderId: id,
-                seq: childIdx,
-                version: doc.version,
-              }),
-            );
-          }
-        });
-      } else {
-        const doc = articlesById.get(id);
-        if (doc && (doc.folderId !== null || doc.seq !== topIdx)) {
-          updates.push(
-            updateArticleRequest(activeProjectId, id, {
-              folderId: null,
-              seq: topIdx,
-              version: doc.version,
-            }),
-          );
-        }
-      }
-    });
+    const { folderSeqUpdates, leafMoveUpdates } = diffTreeDirectoryMoves(
+      nextItems,
+      foldersById,
+      articlesById,
+    );
+    const updates: Promise<unknown>[] = [
+      ...folderSeqUpdates.map((u) =>
+        updateFolderRequest(activeProjectId, u.id, { seq: u.seq }),
+      ),
+      ...leafMoveUpdates.map((u) =>
+        updateArticleRequest(activeProjectId, u.id, {
+          folderId: u.folderId,
+          seq: u.seq,
+          version: u.version,
+        }),
+      ),
+    ];
 
     if (updates.length > 0) {
       setActionError(null);

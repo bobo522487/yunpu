@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { PersonAliasRecord, PersonRecord } from '../types';
+import { applyAliasDelete, applyAliasSave } from '../utils/personAliases.ts';
+import { formatVitalGenderText } from '../utils/personDisplay.ts';
 import {
-  applyAliasDelete,
-  applyAliasSave,
-  formatVitalGenderText,
-} from './personDetailActions.ts';
+  buildVitalBirthUpdate,
+  buildVitalDeathUpdate,
+  buildVitalNameUpdate,
+} from './personVitalMutations.ts';
 
 function person(partial: Partial<PersonRecord> & Pick<PersonRecord, 'id' | 'name'>): PersonRecord {
   return {
@@ -67,4 +69,61 @@ test('applyAliasDelete 删空后清除 alias 字段', () => {
   });
   assert.equal(next.aliasItems, undefined);
   assert.equal(next.aliases, undefined);
+});
+
+test('buildVitalNameUpdate 校验空姓名并保留已有后缀拼音', () => {
+  const empty = buildVitalNameUpdate({
+    surname: ' ',
+    name: '',
+    romSurname: '',
+    romName: '',
+  });
+  assert.equal(empty.ok, false);
+
+  const ok = buildVitalNameUpdate({
+    surname: '苏',
+    name: '轼',
+    romSurname: 'Su',
+    romName: 'Shi',
+    existingSuffix: 'gong',
+  });
+  assert.deepEqual(ok, {
+    ok: true,
+    updates: {
+      surname: '苏',
+      name: '轼',
+      romanizedName: { surname: 'Su', name: 'Shi', suffix: 'gong' },
+    },
+  });
+});
+
+test('buildVitalBirthUpdate 与 buildVitalDeathUpdate 保持在世/已故契约', () => {
+  assert.deepEqual(
+    buildVitalBirthUpdate({
+      structuredDate: null,
+      structuredPlace: null,
+      summary: '  眉州生  ',
+    }),
+    { birth: { summary: '眉州生' } },
+  );
+  assert.deepEqual(
+    buildVitalDeathUpdate({
+      status: 'living',
+      structuredDate: null,
+      structuredPlace: null,
+    }),
+    { status: 'living', death: undefined },
+  );
+  assert.deepEqual(
+    buildVitalDeathUpdate({
+      status: 'deceased',
+      structuredDate: null,
+      structuredPlace: null,
+      prevDeath: { cause: '病逝' },
+    }),
+    {
+      status: 'deceased',
+      death: { cause: '病逝', structuredDate: undefined, structuredPlace: undefined },
+    },
+  );
 });

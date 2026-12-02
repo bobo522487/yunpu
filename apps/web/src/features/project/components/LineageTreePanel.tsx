@@ -2,6 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Download, Folder, FolderOpen, FolderPlus, GitFork, Plus, Upload } from 'lucide-react';
 import { Tree } from '../../../components/common/Tree/Tree';
+import {
+  diffTreeCollapseState,
+  diffTreeDirectoryMoves,
+} from '../../../components/common/Tree/treePersistence';
 import { type FlattenedItem, type TreeItem } from '../../../components/common/Tree/types';
 import { findItemDeep } from '../../../components/common/Tree/utilities';
 import { useActiveProject } from '../../../hooks/useActiveProject';
@@ -327,57 +331,31 @@ export const LineageTreePanel: React.FC = () => {
   const handleTreeChange = async (nextItems: TreeItem[]) => {
     if (!activeProjectId) return;
 
-    // 1. Check if only folder collapse state toggled
-    const nextCollapsed: Record<string, boolean> = {};
-    let collapseChanged = false;
-    for (const item of nextItems) {
-      if (item.type === 'folder') {
-        const isCollapsed = Boolean(item.collapsed);
-        nextCollapsed[String(item.id)] = isCollapsed;
-        if (Boolean(collapsedFolders[String(item.id)]) !== isCollapsed) {
-          collapseChanged = true;
-        }
-      }
-    }
+    const { changed: collapseChanged, nextCollapsed } = diffTreeCollapseState(
+      nextItems,
+      collapsedFolders,
+    );
     if (collapseChanged) {
       setCollapsedFolders(activeProjectId, nextCollapsed);
     }
 
-    // 2. Persist structural/seq changes to folders and lineages
-    const updates: Promise<unknown>[] = [];
-    nextItems.forEach((item, topIdx) => {
-      const id = String(item.id);
-      if (item.type === 'folder') {
-        const folder = folderById.get(id);
-        if (folder && folder.seq !== topIdx) {
-          updates.push(updateFolderRequest(activeProjectId, id, { seq: topIdx }));
-        }
-        item.children.forEach((child, childIdx) => {
-          const childId = String(child.id);
-          const lin = lineageById.get(childId);
-          if (lin && (lin.folderId !== id || lin.seq !== childIdx)) {
-            updates.push(
-              updateLineageRequest(activeProjectId, childId, {
-                folderId: id,
-                seq: childIdx,
-                version: lin.version,
-              }),
-            );
-          }
-        });
-      } else {
-        const lin = lineageById.get(id);
-        if (lin && (lin.folderId !== null || lin.seq !== topIdx)) {
-          updates.push(
-            updateLineageRequest(activeProjectId, id, {
-              folderId: null,
-              seq: topIdx,
-              version: lin.version,
-            }),
-          );
-        }
-      }
-    });
+    const { folderSeqUpdates, leafMoveUpdates } = diffTreeDirectoryMoves(
+      nextItems,
+      folderById,
+      lineageById,
+    );
+    const updates: Promise<unknown>[] = [
+      ...folderSeqUpdates.map((u) =>
+        updateFolderRequest(activeProjectId, u.id, { seq: u.seq }),
+      ),
+      ...leafMoveUpdates.map((u) =>
+        updateLineageRequest(activeProjectId, u.id, {
+          folderId: u.folderId,
+          seq: u.seq,
+          version: u.version,
+        }),
+      ),
+    ];
 
     if (updates.length > 0) {
       setActionError(null);

@@ -2,12 +2,19 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { PersonRecord } from '../types';
 import { buildLineageGraphIndex, type IndexRelation } from './lineageGraphIndex';
+import { resolvePersonDisplayName } from '../utils/personDisplay';
+import {
+  diffTreeCollapseState,
+  diffTreeDirectoryMoves,
+} from '../../../components/common/Tree/treePersistence';
 import {
   UNKNOWN_MOTHER_KEY,
+  buildAddParentContext,
+  buildAddRelativeSubmitPayload,
   buildMotherOptionsForFather,
   getChildRelationSelectOptions,
+  initAddRelativeDraft,
   resolveChildRelationValue,
-  resolvePersonFullName,
 } from './addRelativeForm.ts';
 
 function person(partial: Partial<PersonRecord> & Pick<PersonRecord, 'id' | 'name'>): PersonRecord {
@@ -77,8 +84,8 @@ test('resolvePersonFullName 本宗与配偶姓氏规则', () => {
   const p2 = person({ id: 'b', name: '王氏', gender: 'female' });
   const graphIndex = makeIndex([p1, p2], [spouseRelation('a', 'b')]);
 
-  assert.equal(resolvePersonFullName(p1, '陈', graphIndex), '陈伯温');
-  assert.equal(resolvePersonFullName(p2, '陈', graphIndex), '王氏');
+  assert.equal(resolvePersonDisplayName(p1, '陈', graphIndex), '陈伯温');
+  assert.equal(resolvePersonDisplayName(p2, '陈', graphIndex), '王氏');
 });
 
 test('buildMotherOptionsForFather 已有不详配偶时复用，否则追加自动创建项', () => {
@@ -123,4 +130,90 @@ test('buildMotherOptionsForFather 已有不详配偶时复用，否则追加自�
   );
   assert.equal(withUnknown.at(-1)?.id, 's2');
   assert.equal(withUnknown.at(-1)?.isAutoCreateUnknown, false);
+});
+
+test('initAddRelativeDraft 与 buildAddRelativeSubmitPayload 封装添加亲属规则', () => {
+  const father = person({ id: 'f1', surname: '苏', name: '洵', gender: 'male' });
+  const graphIndex = makeIndex([father]);
+  const ctx = buildAddParentContext({
+    target: father,
+    allPersons: [father],
+    graphIndex,
+  });
+  assert.equal(ctx.defaultGender, 'male');
+
+  const draft = initAddRelativeDraft(ctx, [father], '苏', graphIndex);
+  assert.equal(draft.surname, '苏');
+  assert.equal(draft.status, 'deceased');
+
+  const bad = buildAddRelativeSubmitPayload({
+    context: ctx,
+    surname: ' ',
+    givenName: '',
+    surnamePinyin: '',
+    givenNamePinyin: '',
+    gender: 'male',
+    status: 'deceased',
+    fatherRelationCategory: 'biological',
+    motherRelationCategory: 'biological',
+    birthDate: null,
+    birthPlace: null,
+    deathDate: null,
+    deathPlace: null,
+    marriageDate: null,
+    marriagePlace: null,
+  });
+  assert.equal(bad.ok, false);
+
+  const ok = buildAddRelativeSubmitPayload({
+    context: ctx,
+    surname: '苏',
+    givenName: '苏序',
+    surnamePinyin: 'Su',
+    givenNamePinyin: 'Xu',
+    gender: 'male',
+    status: 'deceased',
+    fatherRelationCategory: 'biological',
+    motherRelationCategory: 'biological',
+    birthDate: null,
+    birthPlace: null,
+    deathDate: null,
+    deathPlace: null,
+    marriageDate: null,
+    marriagePlace: null,
+  });
+  assert.equal(ok.ok, true);
+  if (ok.ok) {
+    assert.equal(ok.payload.name, '序');
+    assert.equal(ok.payload.surname, '苏');
+  }
+});
+
+test('diffTreeCollapseState 与 diffTreeDirectoryMoves 计算目录树折叠与移动差异', () => {
+  const nextItems = [
+    {
+      id: 'folder-1',
+      type: 'folder' as const,
+      collapsed: true,
+      children: [{ id: 'leaf-1', type: 'chart' as const, children: [] }],
+    },
+    { id: 'leaf-2', type: 'chart' as const, children: [] },
+  ];
+  const collapse = diffTreeCollapseState(nextItems, { 'folder-1': false });
+  assert.equal(collapse.changed, true);
+  assert.deepEqual(collapse.nextCollapsed, { 'folder-1': true });
+
+  const moves = diffTreeDirectoryMoves(
+    nextItems,
+    new Map([['folder-1', { id: 'folder-1', seq: 1 }]]),
+    new Map([
+      ['leaf-1', { folderId: null, seq: 0, version: 2 }],
+      ['leaf-2', { folderId: 'folder-1', seq: 0, version: 3 }],
+    ]),
+  );
+  assert.deepEqual(moves.folderSeqUpdates, [{ id: 'folder-1', seq: 0 }]);
+  assert.deepEqual(moves.leafMoveUpdates, [
+    { id: 'leaf-1', folderId: 'folder-1', seq: 0, version: 2 },
+    { id: 'leaf-2', folderId: null, seq: 1, version: 3 },
+  ]);
 });

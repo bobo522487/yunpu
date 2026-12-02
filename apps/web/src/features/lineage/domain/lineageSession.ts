@@ -38,7 +38,7 @@ import { nonEmptyOrNull, nonEmptyOrUndefined } from '../utils/personNormalizatio
 import type {
   AddRelativeContext,
   AddRelativeSubmitPayload,
-} from './addRelativeTypes';
+} from './addRelativeForm';
 import {
   mergePersonDetailIntoGraph,
   personDtosToRecords,

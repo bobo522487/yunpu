@@ -2,9 +2,9 @@ import React from 'react';
 import { ChevronDown, ChevronUp, Pencil } from 'lucide-react';
 import { getPersonDateDisplay } from '../../date-input';
 import { getPersonPlaceDisplay } from '../../place-input';
-import { formatVitalGenderText } from '../domain/personDetailActions';
+import { formatVitalGenderText } from '../utils/personDisplay';
 import type { PersonRecord } from '../types';
-import type { VitalQuickEditField } from './PersonVitalEditModal';
+import type { VitalQuickEditField } from '../domain/personVitalMutations';
 
 interface PersonVitalsSectionProps {
   person: PersonRecord;

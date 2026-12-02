@@ -1,73 +1,14 @@
 import { Hono } from "hono";
 import { createContractBinder } from "../../lib/contract";
-import { notFound, validationError } from "../../lib/errors";
-import { getObject, putObject } from "../../storage";
 import type { ApiEnv } from "../../types";
+import { downloadProjectMedia, uploadProjectMedia } from "../media/service";
 import {
-  assertProjectMediaAccess,
-  assertValidImageMagicBytes,
-  buildMediaResponseHeaders,
   createProject,
   getProjectById,
   listProjectsForOrg,
   removeProject,
-  resolveDeclaredImageType,
   updateProject,
 } from "./service";
-
-const MAX_PROJECT_MEDIA_BYTES = 5 * 1024 * 1024;
-
-async function readBoundedImageBody(
-  request: Request,
-): Promise<{ body: Uint8Array } | { exceeded: true }> {
-  const declaredLength = Number(request.headers.get("content-length") ?? 0);
-  if (
-    Number.isFinite(declaredLength) &&
-    declaredLength > MAX_PROJECT_MEDIA_BYTES
-  ) {
-    return { exceeded: true };
-  }
-
-  const stream = request.body;
-  if (!stream) {
-    throw validationError({ body: "图片内容不能为空" });
-  }
-
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  let exceeded = false;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > MAX_PROJECT_MEDIA_BYTES) {
-        exceeded = true;
-        await reader.cancel();
-        break;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  if (exceeded) {
-    return { exceeded: true };
-  }
-  if (total === 0) {
-    throw validationError({ body: "图片内容不能为空" });
-  }
-
-  const body = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return { body };
-}
 
 export const projectRouter = new Hono<ApiEnv>();
 const route = createContractBinder(
@@ -118,52 +59,31 @@ route("delete", "/projects/:projectId", async (c, { user, params }) => {
 });
 
 route("post", "/projects/:projectId/media", async (c, { user, params }) => {
-  const { projectId } = params;
-  await assertProjectMediaAccess(user.id, projectId, "write");
-
-  const { ext, contentType } = resolveDeclaredImageType(
-    c.req.header("content-type"),
-  );
-  const read = await readBoundedImageBody(c.req.raw);
-  if ("exceeded" in read) {
+  const result = await uploadProjectMedia({
+    userId: user.id,
+    projectId: params.projectId,
+    namespace: "projects",
+    request: c.req.raw,
+  });
+  if (!result.ok) {
     return c.json(
       { ok: false, code: "VALIDATION", message: "图片大小不能超过 5MB" },
       413,
     );
   }
-  assertValidImageMagicBytes(read.body, ext);
-
-  const fileName = `${crypto.randomUUID()}.${ext}`;
-  const objectKey = `projects/${projectId}/${fileName}`;
-  await putObject(objectKey, read.body, contentType);
-
-  return c.json(
-    {
-      ok: true,
-      data: {
-        key: fileName,
-        url: `/api/v1/projects/${projectId}/media/${fileName}`,
-      },
-    },
-    201,
-  );
+  return c.json({ ok: true, data: { key: result.key, url: result.url } }, 201);
 });
 
 route(
   "get",
   "/projects/:projectId/media/:fileName",
-  async (_c, { user, params }) => {
-    const { projectId, fileName } = params;
-    await assertProjectMediaAccess(user.id, projectId, "read");
-
-    const bytes = await getObject(`projects/${projectId}/${fileName}`);
-    if (!bytes) throw notFound();
-
-    return new Response(new Uint8Array(bytes), {
-      status: 200,
-      headers: buildMediaResponseHeaders(fileName),
-    });
-  },
+  async (_c, { user, params }) =>
+    downloadProjectMedia({
+      userId: user.id,
+      projectId: params.projectId,
+      namespace: "projects",
+      fileName: params.fileName,
+    }),
 );
 
 export default projectRouter;

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { useWorkspaceStore } from './useWorkspaceStore.ts';
-import { migrateWorkspaceState } from './workspacePersist.ts';
+import { migrateWorkspaceState, useWorkspaceStore } from './useWorkspaceStore.ts';
 
 test('v1 里的种子项目、旧工作区与 activeProjectId 全部丢掉并保留字辈草稿', () => {
   const next = migrateWorkspaceState(

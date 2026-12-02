@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createEntityId } from '../../../lib/id';
 import {
-  applyAliasDelete,
-  applyAliasSave,
-} from '../domain/personDetailActions';
-import {
   buildLineageGraphIndex,
+  getPrimaryParent,
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
 import { createLineageReadModel } from '../domain/lineageReadModel';
 import type { CoupleLifecycleEventSummary } from '../domain/personFamilyModel';
+import type { VitalQuickEditField } from '../domain/personVitalMutations';
 import type { PersonAliasRecord, PersonRecord } from '../types';
-import { normalizeEventType } from '../utils/personNormalization';
+import {
+  type AliasEditContext,
+  applyAliasDelete,
+  applyAliasSave,
+} from '../utils/personAliases';
+import { resolvePersonDisplayName } from '../utils/personDisplay';
 import {
   type EventEditContext,
   type PersonalEventItem,
@@ -19,8 +22,7 @@ import {
   type UnifiedEventSubmitPayload,
   upsertPersonEvent,
 } from '../utils/personEvents';
-import type { AliasEditContext } from '../components/PersonAliasModal';
-import type { VitalQuickEditField } from '../components/PersonVitalEditModal';
+import { normalizeEventType } from '../utils/personNormalization';
 
 const EMPTY_GRAPH_INDEX = buildLineageGraphIndex({ persons: [], relations: [] });
 
@@ -99,11 +101,28 @@ export function usePersonDetailController({
     [readModel, personId],
   );
 
-  // 个人事件列表（仅含教育 / 职业 / 迁居 / 其他，ADR-0038）
   const personalEvents = useMemo(
     () => (personId ? readModel.getPersonalEvents(personId) : []),
     [readModel, personId],
   );
+
+  const isRoot = useMemo(() => {
+    if (!person) return false;
+    return graphIndex
+      ? person.generation === 1 && !getPrimaryParent(graphIndex, person.id)
+      : person.generation === 1;
+  }, [person, graphIndex]);
+
+  const eventTargetDisplayName = useMemo(() => {
+    if (!person) return '';
+    if (eventEditContext && eventEditContext.targetPersonId !== person.id) {
+      const target =
+        allPersons.find((p) => p.id === eventEditContext.targetPersonId) ||
+        person;
+      return resolvePersonDisplayName(target, clanSurname, effectiveGraphIndex);
+    }
+    return displayName;
+  }, [person, eventEditContext, allPersons, clanSurname, effectiveGraphIndex, displayName]);
 
   const openVitalBirthEventModal = () => {
     if (!person) return;
@@ -134,7 +153,7 @@ export function usePersonDetailController({
 
   const openCreateCoupleEventModal = (
     relationId: string,
-    spouseDisplayName: string
+    spouseDisplayName: string,
   ) => {
     if (!person) return;
     setEventEditContext({
@@ -167,7 +186,7 @@ export function usePersonDetailController({
 
   const openEditCoupleEventModal = (
     ev: CoupleLifecycleEventSummary,
-    spouseDisplayName: string
+    spouseDisplayName: string,
   ) => {
     if (!person) return;
     setEventEditContext({
@@ -190,7 +209,6 @@ export function usePersonDetailController({
 
   const openEditPersonalEventModal = (ev: PersonalEventItem) => {
     if (!person) return;
-
     setEventEditContext({
       mode: 'edit',
       scope: 'personal',
@@ -209,7 +227,7 @@ export function usePersonDetailController({
 
   const handleUnifiedEventSubmit = (
     ctx: EventEditContext,
-    payload: UnifiedEventSubmitPayload
+    payload: UnifiedEventSubmitPayload,
   ) => {
     if (!person) return;
     const target =
@@ -252,7 +270,7 @@ export function usePersonDetailController({
 
   const handleAliasSave = (
     ctx: AliasEditContext,
-    nextAlias: PersonAliasRecord
+    nextAlias: PersonAliasRecord,
   ) => {
     if (!person) return;
     onUpdatePerson(person.id, applyAliasSave(person, ctx, nextAlias));
@@ -264,42 +282,61 @@ export function usePersonDetailController({
   };
 
   return {
-    portraitModalOpen,
-    setPortraitModalOpen,
-    eventEditContext,
-    setEventEditContext,
-    vitalQuickEditField,
-    setVitalQuickEditField,
-    aliasEditContext,
-    setAliasEditContext,
-    vitalsExpanded,
-    setVitalsExpanded,
-    personalEventsExpanded,
-    setPersonalEventsExpanded,
-    otherInfoExpanded,
-    setOtherInfoExpanded,
-    familyExpanded,
-    setFamilyExpanded,
-    confirmDeleteSelf,
-    setConfirmDeleteSelf,
-    displayName,
-    romanizedDisplay,
-    relationshipSubtitle,
-    headerBirthLine,
-    familyModel,
-    personalEvents,
-    aliasItems,
-    openVitalBirthEventModal,
-    openVitalDeathEventModal,
-    openCreateEventModal,
-    openCreateCoupleEventModal,
-    openEditCoupleEventModal,
-    openEditPersonalEventModal,
-    handleUnifiedEventSubmit,
-    handleUnifiedEventDelete,
-    openCreateAliasModal,
-    openEditAliasModal,
-    handleAliasSave,
-    handleAliasDelete,
+    effectiveGraphIndex,
+    header: {
+      displayName,
+      romanizedDisplay,
+      relationshipSubtitle,
+      headerBirthLine,
+      isRoot,
+    },
+    vitals: {
+      expanded: vitalsExpanded,
+      toggle: () => setVitalsExpanded((prev) => !prev),
+      quickEditField: vitalQuickEditField,
+      openEdit: setVitalQuickEditField,
+      closeEdit: () => setVitalQuickEditField(null),
+      openBirthEvent: openVitalBirthEventModal,
+      openDeathEvent: openVitalDeathEventModal,
+    },
+    events: {
+      items: personalEvents,
+      expanded: personalEventsExpanded,
+      toggle: () => setPersonalEventsExpanded((prev) => !prev),
+      editContext: eventEditContext,
+      targetDisplayName: eventTargetDisplayName,
+      closeEdit: () => setEventEditContext(null),
+      openCreate: openCreateEventModal,
+      openEditPersonal: openEditPersonalEventModal,
+      openCreateCouple: openCreateCoupleEventModal,
+      openEditCouple: openEditCoupleEventModal,
+      submit: handleUnifiedEventSubmit,
+      remove: handleUnifiedEventDelete,
+    },
+    aliases: {
+      items: aliasItems,
+      expanded: otherInfoExpanded,
+      toggle: () => setOtherInfoExpanded((prev) => !prev),
+      editContext: aliasEditContext,
+      closeEdit: () => setAliasEditContext(null),
+      openCreate: openCreateAliasModal,
+      openEdit: openEditAliasModal,
+      save: handleAliasSave,
+      remove: handleAliasDelete,
+    },
+    family: {
+      model: familyModel,
+      expanded: familyExpanded,
+      toggle: () => setFamilyExpanded((prev) => !prev),
+    },
+    portrait: {
+      open: portraitModalOpen,
+      setOpen: setPortraitModalOpen,
+    },
+    deleteBar: {
+      confirming: confirmDeleteSelf,
+      startConfirm: () => setConfirmDeleteSelf(true),
+      cancelConfirm: () => setConfirmDeleteSelf(false),
+    },
   };
 }

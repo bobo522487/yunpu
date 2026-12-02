@@ -13,44 +13,40 @@ import {
   buildLineageGraphIndex,
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
-import type { PersonRecord, PersonRomanizedName } from '../types';
+import type { PersonRecord } from '../types';
 import {
   getGenderAvatarToneClass,
   getGenderCardSurfaceClass,
 } from '../utils/lineageTheme';
-import { isAttachedSpouseNode } from '../domain/lineageGraphIndex';
 import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
+import { resolvePersonDisplayName } from '../utils/personDisplay';
 import {
   DateInput,
-  formatGenealogyDate,
   type GenealogyDate,
 } from '../../date-input';
 import {
   PlaceInput,
-  formatGenealogyPlace,
   type GenealogyPlace,
 } from '../../place-input';
 import {
-  UNKNOWN_MOTHER_KEY,
-  formatPersonLifespan,
-  getChildRelationSelectOptions,
-  resolveChildRelationValue,
-  resolvePersonFullName,
+  type AddRelativeContext,
+  type AddRelativeRelation,
+  type AddRelativeSubmitPayload,
+  buildAddRelativeSubmitPayload,
   buildMotherOptionsForFather,
   type ChildRelationCategory,
+  formatPersonLifespan,
+  getChildRelationSelectOptions,
+  initAddRelativeDraft,
   type MotherOption,
+  UNKNOWN_MOTHER_KEY,
 } from '../domain/addRelativeForm';
-import type {
-  AddRelativeContext,
-  AddRelativeRelation,
-  AddRelativeSubmitPayload,
-} from '../domain/addRelativeTypes';
 
 export type {
   AddRelativeContext,
   AddRelativeRelation,
   AddRelativeSubmitPayload,
-} from '../domain/addRelativeTypes';
+};
 
 const EMPTY_GRAPH_INDEX = buildLineageGraphIndex({
   persons: [],
@@ -193,75 +189,24 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
   useEffect(() => {
     if (!context) return;
 
-    const { relation, targetPerson, defaultGender, motherInfo, initiatedFrom } =
-      context;
-    const resolvedGender: 'male' | 'female' | 'unknown' =
-      defaultGender ||
-      (relation === 'spouse'
-        ? targetPerson.gender === 'male'
-          ? 'female'
-          : 'male'
-        : 'male');
-
-    const inheritedSurname =
-      relation === 'spouse'
-        ? ''
-        : relation === 'parent'
-          ? resolvedGender === 'female'
-            ? ''
-            : graphIndex && isAttachedSpouseNode(graphIndex, targetPerson.id)
-              ? targetPerson.surname?.trim() || ''
-              : targetPerson.surname?.trim() || clanSurname.trim() || ''
-          : targetPerson.surname?.trim() || clanSurname.trim() || '';
-
-    const resolvedStatus: 'living' | 'deceased' =
-      relation === 'parent'
-        ? 'deceased'
-        : relation === 'spouse'
-          ? targetPerson.status || 'living'
-          : 'living';
+    const initialDraft = initAddRelativeDraft(
+      context,
+      allPersonsRef.current,
+      clanSurname,
+      effectiveGraphIndex,
+    );
 
     isSurnameComposingRef.current = false;
     isGivenNameComposingRef.current = false;
-    setSurname(inheritedSurname);
-    setSurnamePinyin(toSurnamePinyin(inheritedSurname));
+    setSurname(initialDraft.surname);
+    setSurnamePinyin(initialDraft.surnamePinyin);
     setGivenName('');
     setGivenNamePinyin('');
-    setGender(resolvedGender);
-    setStatus(resolvedStatus);
+    setGender(initialDraft.gender);
+    setStatus(initialDraft.status);
     setFatherRelationCategory('biological');
     setMotherRelationCategory('biological');
-
-    if (relation === 'child') {
-      const options = buildMotherOptionsForFather(
-        targetPerson,
-        allPersonsRef.current,
-        clanSurname,
-        effectiveGraphIndex
-      );
-      if (initiatedFrom === 'mother' && motherInfo) {
-        const matched = options.find(
-          (opt) =>
-            (motherInfo.motherId && opt.id === motherInfo.motherId) ||
-            (motherInfo.motherName && opt.name === motherInfo.motherName.trim())
-        );
-        setSelectedMotherKey(matched?.key || options[0]?.key || UNKNOWN_MOTHER_KEY);
-      } else {
-        const matched = motherInfo
-          ? options.find(
-              (opt) =>
-                (motherInfo.motherId && opt.id === motherInfo.motherId) ||
-                (motherInfo.motherName &&
-                  opt.name === motherInfo.motherName.trim())
-            )
-          : undefined;
-        setSelectedMotherKey(
-          (matched || options[0])?.key || UNKNOWN_MOTHER_KEY
-        );
-      }
-    } else {
-      setSelectedMotherKey('');
-    }
+    setSelectedMotherKey(initialDraft.selectedMotherKey);
 
     setBirthDate(null);
     setBirthPlace(null);
@@ -273,7 +218,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
     setIsMaximized(false);
 
     const timer = window.setTimeout(() => {
-      if (inheritedSurname) {
+      if (initialDraft.surname) {
         givenNameRef.current?.focus();
       } else {
         surnameRef.current?.focus();
@@ -286,7 +231,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
 
   const fatherDisplayName = useMemo(() => {
     if (!context) return '';
-    return resolvePersonFullName(context.targetPerson, clanSurname, effectiveGraphIndex);
+    return resolvePersonDisplayName(context.targetPerson, clanSurname, effectiveGraphIndex);
   }, [context, clanSurname, effectiveGraphIndex]);
 
   const selectedMotherOption = useMemo(() => {
@@ -325,112 +270,31 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-
-    const cleanSurname = surname.trim();
-    const cleanGiven = givenName.trim();
-
-    if (!cleanSurname && !cleanGiven) {
-      setNameError('请填写姓氏或名字');
+    const result = buildAddRelativeSubmitPayload({
+      context,
+      surname,
+      givenName,
+      surnamePinyin,
+      givenNamePinyin,
+      gender,
+      status,
+      fatherRelationCategory,
+      motherRelationCategory,
+      selectedMotherOption,
+      activeMotherDisplayName,
+      birthDate,
+      birthPlace,
+      deathDate,
+      deathPlace,
+      marriageDate,
+      marriagePlace,
+    });
+    if (!result.ok) {
+      setNameError(result.error);
       givenNameRef.current?.focus();
       return;
     }
-
-    const normalizedGiven =
-      cleanSurname &&
-      cleanGiven.startsWith(cleanSurname) &&
-      cleanGiven.length > cleanSurname.length
-        ? cleanGiven.slice(cleanSurname.length).trim()
-        : cleanGiven || cleanSurname;
-
-    let childRelationPayload: Partial<AddRelativeSubmitPayload> = {};
-    if (isChildMode) {
-      const resolvedFatherRelationType = resolveChildRelationValue(
-        fatherRelationCategory,
-        gender
-      );
-      const resolvedMotherRelationType = resolveChildRelationValue(
-        motherRelationCategory,
-        gender
-      );
-      const primaryRelationType =
-        fatherRelationCategory !== 'biological'
-          ? resolvedFatherRelationType
-          : motherRelationCategory !== 'biological'
-            ? resolvedMotherRelationType
-            : resolvedFatherRelationType;
-
-      if (isMotherLocked) {
-        childRelationPayload = {
-          relationType: primaryRelationType,
-          fatherRelationType: resolvedFatherRelationType,
-          motherRelationType: resolvedMotherRelationType,
-          motherId: context.motherInfo?.motherId,
-          motherName:
-            context.motherInfo?.motherName?.trim() ||
-            activeMotherDisplayName ||
-            '不详',
-          shouldAutoCreateMother: false,
-        };
-      } else {
-        const chosenMother = selectedMotherOption || {
-          key: UNKNOWN_MOTHER_KEY,
-          id: undefined,
-          name: '不详',
-          isAutoCreateUnknown: true,
-        };
-        childRelationPayload = {
-          relationType: primaryRelationType,
-          fatherRelationType: resolvedFatherRelationType,
-          motherRelationType: resolvedMotherRelationType,
-          motherId: chosenMother.id,
-          motherName: chosenMother.name,
-          shouldAutoCreateMother: Boolean(chosenMother.isAutoCreateUnknown),
-        };
-      }
-    }
-
-    const cleanSurnamePinyin = surnamePinyin.trim();
-    const cleanGivenPinyin = givenNamePinyin.trim();
-    const romanizedName: PersonRomanizedName | undefined =
-      cleanSurnamePinyin || cleanGivenPinyin
-        ? {
-            ...(cleanSurnamePinyin ? { surname: cleanSurnamePinyin } : {}),
-            ...(cleanGivenPinyin ? { name: cleanGivenPinyin } : {}),
-          }
-        : undefined;
-
-    onSubmit(context, {
-      surname: cleanSurname || undefined,
-      name: normalizedGiven,
-      romanizedName,
-      gender,
-      status,
-      ...childRelationPayload,
-      birthDate:
-        birthDate && formatGenealogyDate(birthDate).trim() ? birthDate : null,
-      birthPlace:
-        birthPlace && formatGenealogyPlace(birthPlace).trim()
-          ? birthPlace
-          : null,
-      deathDate:
-        isDeceased && deathDate && formatGenealogyDate(deathDate).trim()
-          ? deathDate
-          : null,
-      deathPlace:
-        isDeceased && deathPlace && formatGenealogyPlace(deathPlace).trim()
-          ? deathPlace
-          : null,
-      marriageDate:
-        isSpouseMode && marriageDate && formatGenealogyDate(marriageDate).trim()
-          ? marriageDate
-          : null,
-      marriagePlace:
-        isSpouseMode &&
-        marriagePlace &&
-        formatGenealogyPlace(marriagePlace).trim()
-          ? marriagePlace
-          : null,
-    });
+    onSubmit(context, result.payload);
   };
 
   const labelClass = 'block text-[13px] font-medium text-foreground/90 mb-1.5';

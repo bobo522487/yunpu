@@ -52,6 +52,21 @@ export function toProjectMediaObjectKey(
 }
 
 /**
+ * Normalize and collect referenced project media keys from `person.avatar_key`,
+ * `project.icon_key`, and `media_asset.object_key` (namespace = 'projects').
+ */
+export function collectReferencedProjectMediaKeys(
+  entries: ReadonlyArray<{ projectId: string; mediaKey: string }>,
+): Set<string> {
+  const keys = new Set<string>();
+  for (const entry of entries) {
+    const key = toProjectMediaObjectKey(entry.projectId, entry.mediaKey);
+    if (key) keys.add(key);
+  }
+  return keys;
+}
+
+/**
  * Reconcile S3 objects under `projects/` against live DB references and delete
  * only unreferenced objects older than the configured grace period.
  */

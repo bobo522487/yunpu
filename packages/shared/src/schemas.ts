@@ -846,6 +846,23 @@ export const PersonEventIdParamsSchema = z.object({
   eventId: z.uuid(),
 });
 
+export const PersonAttributeIdParamsSchema = z.object({
+  projectId: z.uuid(),
+  personId: z.uuid(),
+  attributeId: z.uuid(),
+});
+
+export const PersonAddressIdParamsSchema = z.object({
+  projectId: z.uuid(),
+  personId: z.uuid(),
+  addressId: z.uuid(),
+});
+
+export const MediaLinkIdParamsSchema = z.object({
+  projectId: z.uuid(),
+  linkId: z.uuid(),
+});
+
 export const RelationIdParamsSchema = z.object({
   projectId: z.uuid(),
   relationId: z.uuid(),

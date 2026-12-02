@@ -1,6 +1,9 @@
 import type {
   CreateFolderInput,
   CreateLineageInput,
+  CreateMediaLinkInput,
+  CreatePersonAddressInput,
+  CreatePersonAttributeInput,
   CreatePersonInput,
   CreateRelativeInput,
   FolderDto,
@@ -8,6 +11,10 @@ import type {
   ImportGedcomInput,
   ImportGedcomPayload,
   LineageDto,
+  MediaAssetDto,
+  MediaLinkDto,
+  PersonAddressDto,
+  PersonAttributeDto,
   PersonDto as SharedPersonDto,
   PersonEventDto as SharedPersonEventDto,
   PersonNameDto,
@@ -15,20 +22,31 @@ import type {
   RelationDto,
   UpdateFolderInput,
   UpdateLineageInput,
+  UpdatePersonAddressInput,
   UpdatePersonAggregateInput,
+  UpdatePersonAttributeInput,
 } from '@yunpu/shared';
 import type { GenealogyDate } from '../date-input/date.types';
 import { ApiError, apiRequest, apiUpload } from '../../lib/api';
 import type { PersonBirthInfo, PersonDeathInfo } from './types';
 
 export type {
+  CreateMediaLinkInput,
+  CreatePersonAddressInput,
+  CreatePersonAttributeInput,
   FolderDto,
   FolderKind,
   ImportGedcomInput,
   ImportGedcomPayload,
   LineageDto,
+  MediaAssetDto,
+  MediaLinkDto,
+  PersonAddressDto,
+  PersonAttributeDto,
   PersonNameDto,
   ProjectionDto,
+  UpdatePersonAddressInput,
+  UpdatePersonAttributeInput,
 };
 
 export interface LineageDirectoryPayload {
@@ -92,6 +110,12 @@ export interface CreateRelativePayload {
 export interface ProjectMediaUploadPayload {
   key: string;
   url: string;
+  asset?: MediaAssetDto;
+}
+
+export interface PersonMediaLinkItem {
+  link: MediaLinkDto;
+  asset: MediaAssetDto;
 }
 
 export function projectMediaUrl(projectId: string, avatarKey: string): string {
@@ -320,3 +344,96 @@ export async function exportLineageGedcomRequest(
   const blob = await response.blob();
   return { blob, fileName };
 }
+
+// ---- 人物扩展属性、地址与图片资产挂载 ----
+
+export const createPersonAttributeRequest = (
+  projectId: string,
+  personId: string,
+  payload: CreatePersonAttributeInput,
+) =>
+  apiRequest<{ attribute: PersonAttributeDto }>(
+    `/api/v1/projects/${projectId}/persons/${personId}/attributes`,
+    { method: 'POST', body: payload },
+  );
+
+export const updatePersonAttributeRequest = (
+  projectId: string,
+  personId: string,
+  attributeId: string,
+  payload: UpdatePersonAttributeInput,
+) =>
+  apiRequest<{ attribute: PersonAttributeDto }>(
+    `/api/v1/projects/${projectId}/persons/${personId}/attributes/${attributeId}`,
+    { method: 'PATCH', body: payload },
+  );
+
+export const deletePersonAttributeRequest = (
+  projectId: string,
+  personId: string,
+  attributeId: string,
+) =>
+  apiRequest<unknown>(
+    `/api/v1/projects/${projectId}/persons/${personId}/attributes/${attributeId}`,
+    { method: 'DELETE' },
+  );
+
+export const revealPersonAttributeRequest = (
+  projectId: string,
+  personId: string,
+  attributeId: string,
+) =>
+  apiRequest<{ id: string; kind: PersonAttributeDto['kind']; value: string }>(
+    `/api/v1/projects/${projectId}/persons/${personId}/attributes/${attributeId}/reveal`,
+    { method: 'POST' },
+  );
+
+export const createPersonAddressRequest = (
+  projectId: string,
+  personId: string,
+  payload: CreatePersonAddressInput,
+) =>
+  apiRequest<{ address: PersonAddressDto }>(
+    `/api/v1/projects/${projectId}/persons/${personId}/addresses`,
+    { method: 'POST', body: payload },
+  );
+
+export const updatePersonAddressRequest = (
+  projectId: string,
+  personId: string,
+  addressId: string,
+  payload: UpdatePersonAddressInput,
+) =>
+  apiRequest<{ address: PersonAddressDto }>(
+    `/api/v1/projects/${projectId}/persons/${personId}/addresses/${addressId}`,
+    { method: 'PATCH', body: payload },
+  );
+
+export const deletePersonAddressRequest = (
+  projectId: string,
+  personId: string,
+  addressId: string,
+) =>
+  apiRequest<unknown>(
+    `/api/v1/projects/${projectId}/persons/${personId}/addresses/${addressId}`,
+    { method: 'DELETE' },
+  );
+
+export const fetchPersonMediaLinks = (projectId: string, personId: string) =>
+  apiRequest<{ items: PersonMediaLinkItem[] }>(
+    `/api/v1/projects/${projectId}/persons/${personId}/media`,
+  );
+
+export const createMediaLinkRequest = (
+  projectId: string,
+  payload: CreateMediaLinkInput,
+) =>
+  apiRequest<{ link: MediaLinkDto }>(
+    `/api/v1/projects/${projectId}/media-links`,
+    { method: 'POST', body: payload },
+  );
+
+export const deleteMediaLinkRequest = (projectId: string, linkId: string) =>
+  apiRequest<unknown>(`/api/v1/projects/${projectId}/media-links/${linkId}`, {
+    method: 'DELETE',
+  });

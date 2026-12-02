@@ -1,12 +1,18 @@
 import type {
+  CreatePersonAddressInput,
+  CreatePersonAttributeInput,
   CreatePersonEventInput,
   CreatePersonInput,
   CreatePersonNameInput,
   CreateRelationInput,
   CreateRelativeInput,
   MemberRole,
+  PersonAddressDto,
+  PersonAttributeDto,
   SubgraphQueryInput,
+  UpdatePersonAddressInput,
   UpdatePersonAggregateInput,
+  UpdatePersonAttributeInput,
   UpdatePersonEventInput,
   UpdatePersonInput,
   UpdatePersonNameInput,
@@ -15,6 +21,15 @@ import type {
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { notFound } from "../../lib/errors";
 import { withProjectMember } from "../../lib/with-project-member";
+import {
+  createPersonAddressMutation,
+  createPersonAttributeMutation,
+  deletePersonAddressMutation,
+  deletePersonAttributeMutation,
+  revealPersonAttributeMutation,
+  updatePersonAddressMutation,
+  updatePersonAttributeMutation,
+} from "./attributes-addresses";
 import {
   casUpdatePersonCore,
   createPersonEventMutation,
@@ -69,7 +84,7 @@ function withProjectTx<T>(
     userId,
     projectId,
     { ...options, needsOrganizationId: true },
-    (db, organizationId) => fn({ db, organizationId, projectId }),
+    (db, organizationId, role) => fn({ db, organizationId, projectId, role }),
   );
 }
 
@@ -388,5 +403,91 @@ export function createRelativeForProject(
 }> {
   return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
     createRelativeMutation(tx, input),
+  );
+}
+
+// ---- detail: attributes ----
+
+export function createPersonAttributeForProject(
+  userId: string,
+  projectId: string,
+  personId: string,
+  input: CreatePersonAttributeInput,
+): Promise<PersonAttributeDto> {
+  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
+    createPersonAttributeMutation(tx, personId, input),
+  );
+}
+
+export function updatePersonAttributeForProject(
+  userId: string,
+  projectId: string,
+  personId: string,
+  attributeId: string,
+  input: UpdatePersonAttributeInput,
+): Promise<PersonAttributeDto> {
+  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
+    updatePersonAttributeMutation(tx, personId, attributeId, input),
+  );
+}
+
+export function deletePersonAttributeForProject(
+  userId: string,
+  projectId: string,
+  personId: string,
+  attributeId: string,
+): Promise<void> {
+  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
+    deletePersonAttributeMutation(tx, personId, attributeId),
+  );
+}
+
+export function revealPersonAttributeForProject(
+  userId: string,
+  projectId: string,
+  personId: string,
+  attributeId: string,
+): Promise<{ id: string; kind: PersonAttributeDto["kind"]; value: string }> {
+  return withProjectTx(
+    userId,
+    projectId,
+    { role: "editor", readOnly: true },
+    (tx) => revealPersonAttributeMutation(tx, personId, attributeId),
+  );
+}
+
+// ---- detail: addresses ----
+
+export function createPersonAddressForProject(
+  userId: string,
+  projectId: string,
+  personId: string,
+  input: CreatePersonAddressInput,
+): Promise<PersonAddressDto> {
+  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
+    createPersonAddressMutation(tx, personId, input),
+  );
+}
+
+export function updatePersonAddressForProject(
+  userId: string,
+  projectId: string,
+  personId: string,
+  addressId: string,
+  input: UpdatePersonAddressInput,
+): Promise<PersonAddressDto> {
+  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
+    updatePersonAddressMutation(tx, personId, addressId, input),
+  );
+}
+
+export function deletePersonAddressForProject(
+  userId: string,
+  projectId: string,
+  personId: string,
+  addressId: string,
+): Promise<void> {
+  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
+    deletePersonAddressMutation(tx, personId, addressId),
   );
 }

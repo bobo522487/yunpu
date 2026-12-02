@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import type { MediaImageMimeType } from "@yunpu/shared";
 import { notFound, validationError } from "../../lib/errors";
 import type { MediaStorageAdapter } from "./storage-adapter";
 
@@ -194,7 +196,15 @@ export function buildMediaPublicUrl(
 }
 
 export type MediaUploadResult =
-  | { ok: true; key: string; url: string }
+  | {
+      ok: true;
+      key: string;
+      url: string;
+      objectKey: string;
+      mimeType: MediaImageMimeType;
+      sizeBytes: number;
+      sha256: string;
+    }
   | { ok: false; exceeded: true };
 
 export async function uploadMediaWithAdapter(params: {
@@ -221,11 +231,16 @@ export async function uploadMediaWithAdapter(params: {
     fileName,
   );
   await params.storage.putObject(objectKey, read.body, contentType);
+  const sha256 = createHash("sha256").update(read.body).digest("hex");
 
   return {
     ok: true,
     key: fileName,
     url: buildMediaPublicUrl(params.namespace, params.projectId, fileName),
+    objectKey,
+    mimeType: contentType as MediaImageMimeType,
+    sizeBytes: read.body.byteLength,
+    sha256,
   };
 }
 

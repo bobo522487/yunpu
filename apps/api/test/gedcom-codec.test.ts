@@ -341,4 +341,54 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     assert.equal(parsed.coupleEvents[0]?.type, "engagement");
     assert.equal(parsed.coupleEvents[0]?.sortDate, "1053-05-01");
   });
+
+  it("sorts exported events by sortDate before sortOrder and emits 2 RESN CONFIDENTIAL when includePrivate is true", () => {
+    const bundle: GedcomExportBundle = {
+      lineage: { name: "测试谱系", surname: "张" },
+      includePrivate: true,
+      persons: [
+        {
+          id: "p1",
+          surname: "张",
+          displayName: "张三",
+          sex: "male",
+          isLiving: true,
+          names: [{ kind: "formal", value: "张三", isPrimary: true }],
+          events: [
+            {
+              type: "graduation",
+              sortDate: "2012-06-30",
+              sortOrder: 0,
+              description: "本科毕业",
+            },
+            {
+              type: "birth",
+              sortDate: "1990-05-01",
+              sortOrder: 5,
+            },
+            {
+              type: "other",
+              subType: "私密记录",
+              visibility: "editors_only",
+              sortDate: "2020-01-01",
+              sortOrder: 1,
+            },
+          ],
+        },
+      ],
+      relations: [],
+      coupleEvents: [],
+    };
+
+    const text = serializeGedcomV7(bundle);
+    const birtIdx = text.indexOf("1 BIRT");
+    const gradIdx = text.indexOf("1 GRAD");
+    const evenIdx = text.indexOf("1 EVEN");
+    assert.ok(birtIdx > 0 && gradIdx > birtIdx && evenIdx > gradIdx);
+    assert.ok(text.includes("2 RESN CONFIDENTIAL"));
+
+    const parsed = parseGedcomV7(text);
+    const privEv = parsed.persons[0]?.events.find((e) => e.subType === "私密记录");
+    assert.equal(privEv?.visibility, "editors_only");
+  });
 });

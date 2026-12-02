@@ -11,19 +11,11 @@ type ProjectMemberOptions = {
   readOnly?: boolean;
 };
 
-/**
- * Run a project-scoped operation inside one tenant transaction, with the
- * caller's project membership checked exactly once before the body runs.
- *
- * `needsOrganizationId` selects the callback shape: operations that pass an
- * organization id to an `*InTx` primitive opt in and receive it as the second
- * argument; the rest only receive the transaction handle.
- */
 export function withProjectMember<T>(
   userId: string,
   projectId: string,
   options: ProjectMemberOptions & { needsOrganizationId: true },
-  fn: (db: TxDatabase, organizationId: string) => Promise<T>,
+  fn: (db: TxDatabase, organizationId: string, role: MemberRole) => Promise<T>,
 ): Promise<T>;
 export function withProjectMember<T>(
   userId: string,
@@ -35,18 +27,18 @@ export function withProjectMember<T>(
   userId: string,
   projectId: string,
   options: ProjectMemberOptions & { needsOrganizationId?: boolean },
-  fn: (db: TxDatabase, organizationId: string) => Promise<T>,
+  fn: (db: TxDatabase, organizationId: string, role: MemberRole) => Promise<T>,
 ): Promise<T> {
   return withTenantTransaction(
     { userId, readOnly: options.readOnly },
     async (db) => {
-      const { organizationId } = await requireProjectMember(
+      const { organizationId, role } = await requireProjectMember(
         db,
         projectId,
         userId,
         options.role,
       );
-      return fn(db, organizationId);
+      return fn(db, organizationId, role);
     },
   );
 }

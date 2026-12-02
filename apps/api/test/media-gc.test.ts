@@ -1,6 +1,7 @@
 import { AppError } from "@yunpu/shared";
 import { describe, expect, test, vi } from "vitest";
 import {
+  collectReferencedProjectMediaKeys,
   runMediaReconciliationGc,
   toProjectMediaObjectKey,
 } from "../src/modules/project/media-gc";
@@ -253,10 +254,13 @@ describe("media storage adapter seam (ADR-0019 prefix isolation & truncation)", 
       storage,
       generateId: () => "id-1",
     });
-    expect(projRes).toEqual({
+    expect(projRes).toMatchObject({
       ok: true,
       key: "id-1.png",
       url: "/api/v1/projects/proj-1/media/id-1.png",
+      objectKey: "projects/proj-1/id-1.png",
+      mimeType: "image/png",
+      sizeBytes: validPng.byteLength,
     });
     expect(storage.objects.has("projects/proj-1/id-1.png")).toBe(true);
 
@@ -271,10 +275,13 @@ describe("media storage adapter seam (ADR-0019 prefix isolation & truncation)", 
       storage,
       generateId: () => "id-2",
     });
-    expect(artRes).toEqual({
+    expect(artRes).toMatchObject({
       ok: true,
       key: "id-2.png",
       url: "/api/v1/projects/proj-1/article-assets/id-2.png",
+      objectKey: "article-assets/proj-1/id-2.png",
+      mimeType: "image/png",
+      sizeBytes: validPng.byteLength,
     });
     expect(storage.objects.has("article-assets/proj-1/id-2.png")).toBe(true);
 
@@ -303,5 +310,23 @@ describe("media storage adapter seam (ADR-0019 prefix isolation & truncation)", 
     });
     expect(res).toEqual({ ok: false, exceeded: true });
     expect(storage.objects.size).toBe(0);
+  });
+});
+
+describe("media_asset GC reference collection", () => {
+  test("collectReferencedProjectMediaKeys merges avatar_key, icon_key, and media_asset object_key", () => {
+    const keys = collectReferencedProjectMediaKeys([
+      { projectId: "proj-1", mediaKey: "avatar.png" },
+      { projectId: "proj-1", mediaKey: "projects/proj-1/asset-1.webp" },
+      { projectId: "proj-2", mediaKey: "/api/v1/projects/proj-2/media/icon.jpg" },
+      { projectId: "proj-1", mediaKey: "   " },
+    ]);
+    expect(keys).toEqual(
+      new Set([
+        "projects/proj-1/avatar.png",
+        "projects/proj-1/asset-1.webp",
+        "projects/proj-2/icon.jpg",
+      ]),
+    );
   });
 });

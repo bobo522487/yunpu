@@ -1,10 +1,23 @@
 import { organization } from "@yunpu/db";
+import type {
+  CreateMediaLinkInput,
+  MediaAssetDto,
+  MediaLinkDto,
+} from "@yunpu/shared";
 import { eq } from "drizzle-orm";
 import { requireProjectMember } from "../../access";
 import { withTenantTransaction } from "../../db/with-tenant-transaction";
 import { AppError } from "../../lib/errors";
+import { withProjectMember } from "../../lib/with-project-member";
 import { getObject, putObject } from "../../storage";
 import {
+  createMediaLinkInTx,
+  deleteMediaLinkInTx,
+  listMediaLinksForTargetInTx,
+  upsertImageMediaAssetInTx,
+} from "./assets";
+import {
+  buildMediaPublicUrl,
   downloadMediaWithAdapter,
   type MediaNamespace,
   type MediaUploadResult,
@@ -22,6 +35,10 @@ export {
   SUPPORTED_IMAGE_MIME_TO_EXT,
   type SupportedImageExt,
 } from "./core";
+
+export type ProjectMediaUploadResult =
+  | (Extract<MediaUploadResult, { ok: true }> & { asset?: MediaAssetDto })
+  | Extract<MediaUploadResult, { ok: false }>;
 
 const s3MediaStorageAdapter: MediaStorageAdapter = {
   putObject,
@@ -62,14 +79,44 @@ export async function uploadProjectMedia(params: {
   namespace: MediaNamespace;
   request: Request;
   storage?: MediaStorageAdapter;
-}): Promise<MediaUploadResult> {
+}): Promise<ProjectMediaUploadResult> {
   await assertProjectMediaAccess(params.userId, params.projectId, "write");
-  return uploadMediaWithAdapter({
+  const uploaded = await uploadMediaWithAdapter({
     namespace: params.namespace,
     projectId: params.projectId,
     request: params.request,
     storage: params.storage ?? s3MediaStorageAdapter,
   });
+  if (!uploaded.ok) return uploaded;
+
+  if (params.namespace !== "projects") {
+    return uploaded;
+  }
+
+  const { asset } = await withProjectMember(
+    params.userId,
+    params.projectId,
+    { role: "editor", needsOrganizationId: true },
+    (db, orgId, role) =>
+      upsertImageMediaAssetInTx(
+        { db, organizationId: orgId, projectId: params.projectId, role },
+        {
+          namespace: "projects",
+          objectKey: uploaded.objectKey,
+          mimeType: uploaded.mimeType,
+          sizeBytes: uploaded.sizeBytes,
+          sha256: uploaded.sha256,
+        },
+      ),
+  );
+
+  const canonicalKey = asset.objectKey.split("/").pop() ?? uploaded.key;
+  return {
+    ...uploaded,
+    key: canonicalKey,
+    url: buildMediaPublicUrl("projects", params.projectId, canonicalKey),
+    asset,
+  };
 }
 
 export async function downloadProjectMedia(params: {
@@ -86,4 +133,50 @@ export async function downloadProjectMedia(params: {
     fileName: params.fileName,
     storage: params.storage ?? s3MediaStorageAdapter,
   });
+}
+
+export function createMediaLinkForProject(
+  userId: string,
+  projectId: string,
+  input: CreateMediaLinkInput,
+): Promise<MediaLinkDto> {
+  return withProjectMember(
+    userId,
+    projectId,
+    { role: "editor", needsOrganizationId: true },
+    (db, organizationId, role) =>
+      createMediaLinkInTx({ db, organizationId, projectId, role }, input),
+  );
+}
+
+export function deleteMediaLinkForProject(
+  userId: string,
+  projectId: string,
+  linkId: string,
+): Promise<void> {
+  return withProjectMember(
+    userId,
+    projectId,
+    { role: "editor", needsOrganizationId: true },
+    (db, organizationId, role) =>
+      deleteMediaLinkInTx({ db, organizationId, projectId, role }, linkId),
+  );
+}
+
+export function listPersonMediaLinksForProject(
+  userId: string,
+  projectId: string,
+  personId: string,
+): Promise<Array<{ link: MediaLinkDto; asset: MediaAssetDto }>> {
+  return withProjectMember(
+    userId,
+    projectId,
+    { role: null, readOnly: true, needsOrganizationId: true },
+    (db, organizationId, role) =>
+      listMediaLinksForTargetInTx(
+        { db, organizationId, projectId, role },
+        "person",
+        personId,
+      ),
+  );
 }

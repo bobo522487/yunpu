@@ -10,6 +10,10 @@ import type { PersonDeathInfoInput } from "@yunpu/shared";
 import { and, asc, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { parseUuidCursor, sliceCursorPage } from "../../lib/pagination";
 import {
+  listPersonAddresses,
+  listPersonAttributes,
+} from "./attributes-addresses";
+import {
   hydratePersonsDetails,
   mapEventRow,
   mapPersonRow,
@@ -26,6 +30,7 @@ import {
   relationColumns,
   type SubgraphResult,
 } from "./person-views";
+import { filterVisibleItems } from "./pii";
 
 export type ListPageOptions = {
   lineageId?: string;
@@ -56,8 +61,16 @@ export async function getPerson(
   const row = rows[0];
   if (!row) return null;
   const base = mapPersonRow(row);
-  const hydrated = await hydratePersonsDetails(tx, [base]);
-  return hydrated[0] ?? base;
+  const [hydrated, attributes, addresses] = await Promise.all([
+    hydratePersonsDetails(tx, [base]),
+    listPersonAttributes(tx, personId),
+    listPersonAddresses(tx, personId),
+  ]);
+  return {
+    ...(hydrated[0] ?? base),
+    attributes,
+    addresses,
+  };
 }
 
 export async function listPersons(
@@ -202,7 +215,10 @@ export async function queryLineageGraphData(
           ),
         )
         .orderBy(asc(personEvent.sortOrder), asc(personEvent.createdAt));
-      coupleEvents = rows.map(mapEventRow);
+      const mappedCouple = rows.map(mapEventRow);
+      coupleEvents = tx.role
+        ? filterVisibleItems(mappedCouple, tx.role)
+        : mappedCouple;
     }
   }
 

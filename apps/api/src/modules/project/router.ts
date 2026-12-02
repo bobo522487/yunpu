@@ -1,7 +1,12 @@
 import { Hono } from "hono";
 import { createContractBinder } from "../../lib/contract";
 import type { ApiEnv } from "../../types";
-import { downloadProjectMedia, uploadProjectMedia } from "../media/service";
+import {
+  createMediaLinkForProject,
+  deleteMediaLinkForProject,
+  downloadProjectMedia,
+  uploadProjectMedia,
+} from "../media/service";
 import {
   createProject,
   getProjectById,
@@ -71,7 +76,13 @@ route("post", "/projects/:projectId/media", async (c, { user, params }) => {
       413,
     );
   }
-  return c.json({ ok: true, data: { key: result.key, url: result.url } }, 201);
+  return c.json(
+    {
+      ok: true,
+      data: { key: result.key, url: result.url, asset: result.asset },
+    },
+    201,
+  );
 });
 
 route(
@@ -84,6 +95,28 @@ route(
       namespace: "projects",
       fileName: params.fileName,
     }),
+);
+
+route(
+  "post",
+  "/projects/:projectId/media-links",
+  async (c, { user, params, body }) => {
+    const link = await createMediaLinkForProject(
+      user.id,
+      params.projectId,
+      body,
+    );
+    return c.json({ ok: true, data: { link } }, 201);
+  },
+);
+
+route(
+  "delete",
+  "/projects/:projectId/media-links/:linkId",
+  async (c, { user, params }) => {
+    await deleteMediaLinkForProject(user.id, params.projectId, params.linkId);
+    return c.json({ ok: true });
+  },
 );
 
 export default projectRouter;

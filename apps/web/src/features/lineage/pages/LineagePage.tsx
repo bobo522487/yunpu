@@ -451,6 +451,7 @@ const LineagePage: React.FC = () => {
               </div>
 
               <PersonDetailPanel
+                projectId={activeProjectId}
                 person={selectedPerson}
                 allPersons={chartPersons}
                 graphIndex={session.graphIndex}

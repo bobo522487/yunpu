@@ -188,17 +188,17 @@ export const PersonAttributesSection: React.FC<
   return (
     <section
       data-testid="section-card-attributes"
-      className="px-5 py-3.5 border-b border-border/60"
+      className="px-5 py-4 border-b border-border/60"
     >
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           aria-expanded={!collapsed}
           onClick={onToggleCollapse}
-          className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-foreground hover:text-primary transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer"
         >
           <ChevronDown
-            size={14}
+            size={15}
             aria-hidden="true"
             className={cn(
               'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
@@ -207,7 +207,7 @@ export const PersonAttributesSection: React.FC<
           />
           <span>属性</span>
           {collapsed && totalCount > 0 && (
-            <span className="text-[11.5px] font-mono font-normal text-muted-foreground tabular-nums">
+            <span className="text-[12px] font-mono font-normal text-muted-foreground tabular-nums">
               {totalCount}
             </span>
           )}
@@ -223,7 +223,7 @@ export const PersonAttributesSection: React.FC<
               }
               setAdding((v) => !v);
             }}
-            className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[12.5px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
           >
             <Plus size={13} aria-hidden="true" />
             <span>{adding ? '取消' : '新增'}</span>
@@ -249,7 +249,7 @@ export const PersonAttributesSection: React.FC<
                     onChange={(e) =>
                       handleSelectAddKind(e.target.value as AddKindChoice)
                     }
-                    className="h-8 rounded-md border border-border bg-card px-2 text-[12.5px] text-foreground shrink-0"
+                    className="h-8 rounded-md border border-border bg-card px-2 text-[13px] text-foreground shrink-0"
                   >
                     <option value="__alias__">别名…</option>
                     <option value="__address__">地址…</option>
@@ -266,7 +266,7 @@ export const PersonAttributesSection: React.FC<
                       placeholder="名称"
                       value={newLabel}
                       onChange={(e) => setNewLabel(e.target.value)}
-                      className="w-28 h-8 rounded-md border border-border bg-card px-2 text-[12.5px] text-foreground"
+                      className="w-28 h-8 rounded-md border border-border bg-card px-2 text-[13px] text-foreground"
                     />
                   )}
                   <input
@@ -275,7 +275,7 @@ export const PersonAttributesSection: React.FC<
                     placeholder="输入内容"
                     value={newValue}
                     onChange={(e) => setNewValue(e.target.value)}
-                    className="flex-1 min-w-0 h-8 rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground"
+                    className="flex-1 min-w-0 h-8 rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground"
                   />
                   <button
                     type="submit"
@@ -293,7 +293,7 @@ export const PersonAttributesSection: React.FC<
             )}
 
             {totalCount === 0 && !adding ? (
-              <div className="text-[12.5px] text-placeholder py-0.5">暂无</div>
+              <div className="text-[14px] text-placeholder py-0.5">暂无</div>
             ) : (
               <div className="space-y-0.5">
                 {aliasItems.map((item, idx) => {
@@ -308,13 +308,13 @@ export const PersonAttributesSection: React.FC<
                       onClick={() => onEditAlias(item, idx)}
                       className="w-full flex items-baseline gap-3 text-left rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <span className="w-20 shrink-0 text-[12px] text-muted-foreground truncate">
+                      <span className="w-22 shrink-0 text-[13px] text-muted-foreground truncate">
                         {item.type || '别名'}
                       </span>
-                      <span className="min-w-0 flex-1 text-[13px] text-foreground break-words">
+                      <span className="min-w-0 flex-1 text-[14px] text-foreground break-words">
                         <span>{aliasName}</span>
                         {aliasPinyin && (
-                          <span className="ml-1.5 text-[12px] text-muted-foreground">
+                          <span className="ml-1.5 text-[13px] text-muted-foreground">
                             {aliasPinyin}
                           </span>
                         )}
@@ -338,13 +338,13 @@ export const PersonAttributesSection: React.FC<
                       onClick={() => onEditAddress(addr)}
                       className="w-full flex items-baseline gap-3 text-left rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <span className="w-20 shrink-0 text-[12px] text-muted-foreground truncate">
+                      <span className="w-22 shrink-0 text-[13px] text-muted-foreground truncate">
                         {ADDRESS_KIND_LABELS[addr.kind]}
                       </span>
-                      <span className="min-w-0 flex-1 text-[13px] text-foreground break-words">
+                      <span className="min-w-0 flex-1 text-[14px] text-foreground break-words">
                         {summary || '未填写'}
                         {addr.isPrimary && (
-                          <span className="ml-1.5 text-[11px] text-primary">
+                          <span className="ml-1.5 text-[12px] text-primary">
                             主
                           </span>
                         )}
@@ -374,7 +374,7 @@ export const PersonAttributesSection: React.FC<
                           placeholder={attr.isEncrypted ? '输入新值覆盖' : ''}
                           value={editValue}
                           onChange={(e) => setEditValue(e.target.value)}
-                          className="flex-1 min-w-0 h-7 rounded border border-border bg-card px-2 text-[12.5px] text-foreground"
+                          className="flex-1 min-w-0 h-7 rounded border border-border bg-card px-2 text-[13px] text-foreground"
                         />
                         <button
                           type="submit"
@@ -426,13 +426,13 @@ export const PersonAttributesSection: React.FC<
                         onClick={() => startEdit(attr)}
                         className="flex-1 min-w-0 flex items-baseline gap-3 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
                       >
-                        <span className="w-20 shrink-0 text-[12px] text-muted-foreground truncate">
+                        <span className="w-22 shrink-0 text-[13px] text-muted-foreground truncate">
                           {label}
                         </span>
-                        <span className="min-w-0 flex-1 text-[13px] text-foreground break-all tabular-nums">
+                        <span className="min-w-0 flex-1 text-[14px] text-foreground break-all tabular-nums">
                           {displayValue}
                           {revealedEntry && remainingSec > 0 && (
-                            <span className="ml-2 text-[11px] font-mono text-muted-foreground">
+                            <span className="ml-2 text-[12px] font-mono text-muted-foreground">
                               {remainingSec}s
                             </span>
                           )}

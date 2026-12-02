@@ -78,7 +78,7 @@ const FamilyMemberRow: React.FC<FamilyMemberRowProps> = ({
           <div className="flex items-center gap-1.5 min-w-0">
             <span
               className={cn(
-                'text-[13px] font-medium truncate leading-tight',
+                'text-[14px] font-medium truncate leading-snug',
                 canNavigate
                   ? 'text-foreground group-hover:text-primary'
                   : 'text-foreground',
@@ -90,14 +90,14 @@ const FamilyMemberRow: React.FC<FamilyMemberRowProps> = ({
             {item.badges.map((badge) => (
               <span
                 key={badge}
-                className="inline-flex items-center px-1 py-0.5 rounded bg-muted/70 text-[10.5px] font-medium text-muted-foreground leading-none shrink-0"
+                className="inline-flex items-center px-1 py-0.5 rounded bg-muted/70 text-[13px] font-medium text-muted-foreground leading-none shrink-0"
               >
                 {badge}
               </span>
             ))}
           </div>
           {item.lifespan && (
-            <div className="text-[11px] text-muted-foreground tabular-nums leading-tight truncate mt-0.5">
+            <div className="text-[12px] text-muted-foreground tabular-nums leading-snug truncate mt-0.5">
               {item.lifespan}
             </div>
           )}
@@ -161,7 +161,7 @@ const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
       {unitLabel && (
         <div
           data-testid="family-unit-label"
-          className="px-2.5 py-1 bg-[var(--surface-subtle)] border-b border-border/60 text-[11px] font-medium text-muted-foreground"
+          className="px-2.5 py-1 bg-[var(--surface-subtle)] border-b border-border/60 text-[13px] font-medium text-muted-foreground"
         >
           {unitLabel}
         </div>
@@ -186,7 +186,7 @@ const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
             aria-expanded={expanded}
             aria-controls={childrenListId}
             onClick={onToggleExpanded}
-            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 bg-[var(--surface-subtle)]/60 text-[12px] font-medium text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 bg-[var(--surface-subtle)]/60 text-[13px] font-medium text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             <span className="tabular-nums">子女（{childrenItems.length}）</span>
             <ChevronDown
@@ -261,7 +261,7 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
           data-testid="family-group-spouses-children"
           className="min-w-0 space-y-2"
         >
-          <div className="text-[12px] font-medium text-muted-foreground">
+          <div className="text-[13px] font-medium text-muted-foreground">
             配偶与子女
           </div>
           <div className="space-y-2.5">
@@ -292,7 +292,7 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
               : '',
           )}
         >
-          <div className="text-[12px] font-medium text-muted-foreground">
+          <div className="text-[13px] font-medium text-muted-foreground">
             父母与兄弟姐妹
           </div>
           <div className="space-y-2.5">

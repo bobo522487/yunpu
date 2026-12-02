@@ -1,5 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Camera, ChevronDown, X } from 'lucide-react';
+import { Camera, ChevronDown, MoreHorizontal, Trash2, X } from 'lucide-react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { cn } from '../../../lib/utils';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import { formatPersonLifespan } from '../domain/personFamilyModel';
@@ -14,7 +21,6 @@ import {
 import { PersonAliasModal } from './PersonAliasModal';
 import { PersonAttributesSection } from './PersonAttributesSection';
 import { PersonAvatarPortrait } from './PersonAvatarPortrait';
-import { PersonDeleteBar } from './PersonDeleteBar';
 import { PersonEventModal, type SpouseOption } from './PersonEventModal';
 import { PersonFactsSection } from './PersonFactsSection';
 import { PersonFamilySection } from './PersonFamilySection';
@@ -57,7 +63,7 @@ interface PersonDetailPanelProps {
 /**
  * 人物详情抽屉（ADR-0043）：
  * 单页 5 个可折叠段落（传记 → 关系 → 事实 → 属性 → 照片），
- * 统一事件弹窗覆盖生卒与生平，默认查看态、悬停点击即编辑。
+ * 字号对齐 domain.css 全站排版阶梯，删除操作收入右上角「更多」菜单与二次确认弹窗。
  */
 export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   projectId,
@@ -80,7 +86,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     aliases,
     family,
     portrait,
-    deleteBar,
   } = usePersonDetailController({
     person,
     allPersons,
@@ -97,6 +102,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   const [addressModalCtx, setAddressModalCtx] =
     useState<AddressModalContext | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const [editingBio, setEditingBio] = useState(false);
   const [bioDraft, setBioDraft] = useState('');
@@ -115,6 +121,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   useEffect(() => {
     setAddressModalCtx(null);
+    setDeleteDialogOpen(false);
     setEditingBio(false);
     setBioDraft(person?.biography ?? '');
   }, [person?.id]);
@@ -170,20 +177,44 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
       aria-label="人物详情抽屉"
       className="h-full max-w-[calc(100%-48px)] bg-card text-foreground border-l border-border flex flex-col overflow-hidden shrink-0 relative z-20"
     >
-      {/* 1. 头部：肖像 + 可点击编辑的姓名、性别、生卒 */}
-      <div className="shrink-0 bg-[var(--surface-subtle)] border-b border-border px-5 py-3.5 relative">
-        {onClose && (
-          <button
-            type="button"
-            aria-label="关闭人物抽屉"
-            onClick={onClose}
-            className="absolute top-3 right-3 w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer"
-          >
-            <X size={16} strokeWidth={2} aria-hidden="true" />
-          </button>
-        )}
+      {/* 1. 头部：肖像 + 姓名/性别/生卒 + 右上角「更多」与关闭 */}
+      <div className="shrink-0 bg-[var(--surface-subtle)] border-b border-border px-5 py-4 relative">
+        <div className="absolute top-3.5 right-3.5 flex items-center gap-1">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label="更多操作"
+                className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <MoreHorizontal size={17} aria-hidden="true" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="z-[90]">
+              <DropdownMenuItem
+                disabled={header.isRoot}
+                onSelect={() => setDeleteDialogOpen(true)}
+                className="text-destructive focus:text-destructive focus:bg-destructive/10 cursor-pointer"
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                <span>{header.isRoot ? '始祖不可删除' : '删除此人'}</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
-        <div className="flex items-center gap-3.5 pr-8">
+          {onClose && (
+            <button
+              type="button"
+              aria-label="关闭人物抽屉"
+              onClick={onClose}
+              className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X size={17} strokeWidth={2} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3.5 pr-16">
           <button
             type="button"
             aria-haspopup="dialog"
@@ -221,13 +252,13 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 {header.displayName}
               </button>
               {header.romanizedDisplay && (
-                <span className="text-[12px] text-muted-foreground truncate">
+                <span className="text-[13px] text-muted-foreground truncate">
                   {header.romanizedDisplay}
                 </span>
               )}
             </div>
 
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12.5px] text-muted-foreground">
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] text-muted-foreground">
               <button
                 type="button"
                 aria-haspopup="dialog"
@@ -261,7 +292,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         {extended.errorMessage && (
           <div
             role="alert"
-            className="mx-5 mt-3 rounded-md bg-destructive/10 text-destructive px-3 py-1.5 text-[12px] flex items-center justify-between gap-2"
+            className="mx-5 mt-3 rounded-md bg-destructive/10 text-destructive px-3 py-2 text-[13px] flex items-center justify-between gap-2"
           >
             <span>{extended.errorMessage}</span>
             <button
@@ -270,7 +301,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               onClick={extended.clearError}
               className="shrink-0 cursor-pointer"
             >
-              <X size={13} aria-hidden="true" />
+              <X size={14} aria-hidden="true" />
             </button>
           </div>
         )}
@@ -278,16 +309,16 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         {/* 1. 传记 */}
         <section
           data-testid="section-card-biography"
-          className="px-5 py-3.5 border-b border-border/60"
+          className="px-5 py-4 border-b border-border/60"
         >
           <button
             type="button"
             aria-expanded={!bioCollapsed}
             onClick={() => toggleSection('biography')}
-            className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-foreground hover:text-primary transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer"
           >
             <ChevronDown
-              size={14}
+              size={15}
               aria-hidden="true"
               className={cn(
                 'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
@@ -302,7 +333,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             className="yp-accordion-grid"
           >
             <div className="yp-accordion-inner">
-              <div className="mt-1.5">
+              <div className="mt-2">
                 {editingBio ? (
                   <div className="space-y-2">
                     <textarea
@@ -318,14 +349,14 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                           cancelBio();
                         }
                       }}
-                      className="w-full rounded-md border border-border bg-card px-2.5 py-2 text-[13px] text-foreground leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y"
+                      className="w-full rounded-md border border-border bg-card px-3 py-2 text-[14px] text-foreground leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y"
                     />
-                    <div className="flex items-center justify-end gap-1.5">
+                    <div className="flex items-center justify-end gap-2">
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={cancelBio}
-                        className="px-2.5 py-1 rounded-md border border-border bg-card text-[12px] text-foreground hover:bg-[var(--surface-hover)] cursor-pointer"
+                        className="px-3 py-1 rounded-md border border-border bg-card text-[13px] text-foreground hover:bg-[var(--surface-hover)] cursor-pointer"
                       >
                         取消
                       </button>
@@ -333,7 +364,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={commitBio}
-                        className="px-3 py-1 rounded-md bg-primary text-primary-foreground text-[12px] font-medium cursor-pointer"
+                        className="px-3 py-1 rounded-md bg-primary text-primary-foreground text-[13px] font-medium cursor-pointer"
                       >
                         保存
                       </button>
@@ -346,11 +377,11 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                     className="w-full text-left rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {person.biography?.trim() ? (
-                      <p className="text-[13px] text-foreground leading-relaxed whitespace-pre-wrap">
+                      <p className="text-[14px] text-foreground leading-6 whitespace-pre-wrap">
                         {person.biography.trim()}
                       </p>
                     ) : (
-                      <span className="text-[12.5px] text-placeholder">
+                      <span className="text-[14px] text-placeholder">
                         添加传记
                       </span>
                     )}
@@ -365,16 +396,16 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         {family.model?.hasAnyFamily && (
           <section
             data-testid="section-card-family"
-            className="px-5 py-3.5 border-b border-border/60"
+            className="px-5 py-4 border-b border-border/60"
           >
             <button
               type="button"
               aria-expanded={!familyCollapsed}
               onClick={() => toggleSection('family')}
-              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-foreground hover:text-primary transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer"
             >
               <ChevronDown
-                size={14}
+                size={15}
                 aria-hidden="true"
                 className={cn(
                   'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
@@ -461,15 +492,17 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         )}
       </div>
 
-      {/* 3. 底部固定安全操作栏：删除人物 */}
-      <PersonDeleteBar
-        isRoot={header.isRoot}
-        displayName={header.displayName}
-        confirming={deleteBar.confirming}
-        onStartConfirm={deleteBar.startConfirm}
-        onCancelConfirm={deleteBar.cancelConfirm}
-        onConfirmDelete={() => {
-          deleteBar.cancelConfirm();
+      {/* 删除确认弹窗 */}
+      <ConfirmDialog
+        open={deleteDialogOpen}
+        onOpenChange={setDeleteDialogOpen}
+        destructive
+        title={`删除「${header.displayName}」`}
+        desc="删除后将同时移除该人物的相关关系与档案记录，此操作无法撤销。"
+        cancelBtnText="取消"
+        confirmText="确认删除"
+        handleConfirm={() => {
+          setDeleteDialogOpen(false);
           onDeletePerson(person.id);
         }}
       />
@@ -484,7 +517,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         onUpdateAvatar={(updates) => onUpdatePerson(person.id, updates)}
       />
 
-      {/* 统一事实编辑弹窗（生卒 + 婚离 + 个人生平） */}
+      {/* 统一事实编辑弹窗（个人 + 婚姻共享事实） */}
       <PersonEventModal
         context={events.editContext}
         personDisplayName={events.targetDisplayName}

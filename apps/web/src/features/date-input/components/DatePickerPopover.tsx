@@ -831,6 +831,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
           <FormSelect
             aria-label="朝代"
             size="sm"
+            columns={4}
             value={dynastyId}
             onValueChange={handleDynastyChange}
             options={dynastySelectOptions}
@@ -838,6 +839,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
           <FormSelect
             aria-label="年号"
             size="sm"
+            columns={2}
             value={selectedEra?.id ?? ''}
             onValueChange={handleEraChange}
             options={eraSelectOptions}

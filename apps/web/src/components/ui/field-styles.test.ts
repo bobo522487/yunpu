@@ -57,6 +57,7 @@ describe('表单控件语义令牌与原语样式契约（ADR-0039）', () => {
     const formControlFiles = [
       'input.tsx',
       'textarea.tsx',
+      'form-select.tsx',
       'select.tsx',
       'checkbox.tsx',
       'radio-group.tsx',

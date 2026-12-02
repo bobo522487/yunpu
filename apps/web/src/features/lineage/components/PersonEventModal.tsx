@@ -154,6 +154,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                 </label>
                 <FormSelect
                   id={typeSelectId}
+                  columns={4}
                   value={eventType}
                   onValueChange={(val) => setEventType(val as PersonEventType)}
                   groups={
@@ -211,6 +212,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                   {spouseOptions.length > 0 ? (
                     <FormSelect
                       id={spouseSelectId}
+                      layout="list"
                       value={resolvedRelationId}
                       disabled={isEditingCouple && spouseOptions.length <= 1}
                       onValueChange={setRelationId}

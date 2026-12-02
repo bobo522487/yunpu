@@ -289,6 +289,7 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
           </label>
           <FormSelect
             size="sm"
+            layout="list"
             value={activeChartId}
             onValueChange={(val) => {
               setChartId(val);

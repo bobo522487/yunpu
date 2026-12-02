@@ -1,6 +1,7 @@
 import React, { useId, useRef, useState } from 'react';
 import { ChevronDown, ImagePlus, Trash2, Upload, UserCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ImageUploadModal } from '@/components/ui/image-upload-modal';
 import {
   ModalBody,
   ModalFooter,
@@ -12,6 +13,7 @@ import { projectMediaUrl, type PersonMediaLinkItem } from '../api';
 
 interface PersonGallerySectionProps {
   projectId: string;
+  personName?: string;
   items: PersonMediaLinkItem[];
   collapsed: boolean;
   onToggleCollapse: () => void;
@@ -20,15 +22,9 @@ interface PersonGallerySectionProps {
   onDeleteLink: (linkId: string) => Promise<unknown>;
 }
 
-const ACCEPTED_TYPES = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-  'image/gif',
-]);
-
 export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
   projectId,
+  personName,
   items,
   collapsed,
   onToggleCollapse,
@@ -37,30 +33,25 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
   onDeleteLink,
 }) => {
   const lightboxTitleId = useId();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dragDepthRef = useRef(0);
-  const [pendingCount, setPendingCount] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [initialUploadFiles, setInitialUploadFiles] = useState<
+    File[] | undefined
+  >(undefined);
   const [activeItem, setActiveItem] = useState<PersonMediaLinkItem | null>(
     null,
   );
   const [acting, setActing] = useState(false);
 
-  const handleFiles = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) return;
-    const files = Array.from(fileList).filter(
-      (f) => !f.type || ACCEPTED_TYPES.has(f.type),
-    );
-    if (files.length === 0) return;
+  const openUploadModal = (files?: File[]) => {
+    setInitialUploadFiles(files && files.length > 0 ? files : undefined);
+    setUploadModalOpen(true);
+  };
 
-    setPendingCount((c) => c + files.length);
-    for (const file of files) {
-      try {
-        await onUploadFile(file);
-      } finally {
-        setPendingCount((c) => Math.max(0, c - 1));
-      }
-    }
+  const closeUploadModal = () => {
+    setUploadModalOpen(false);
+    setInitialUploadFiles(undefined);
   };
 
   const resolveSrc = (item: PersonMediaLinkItem) => {
@@ -111,7 +102,10 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
         e.preventDefault();
         dragDepthRef.current = 0;
         setDragging(false);
-        void handleFiles(e.dataTransfer.files);
+        const dropped = Array.from(e.dataTransfer.files);
+        if (dropped.length > 0) {
+          openUploadModal(dropped);
+        }
       }}
       className="px-6 py-4 relative"
     >
@@ -120,7 +114,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
           type="button"
           aria-expanded={!collapsed}
           onClick={onToggleCollapse}
-          className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
         >
           <ChevronDown
             size={15}
@@ -139,28 +133,14 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
         </button>
 
         {!collapsed && (
-          <>
-            <button
-              type="button"
-              disabled={pendingCount > 0}
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <ImagePlus size={13} aria-hidden="true" />
-              <span>{pendingCount > 0 ? '上传中' : '上传'}</span>
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              onChange={(e) => {
-                void handleFiles(e.target.files);
-                e.target.value = '';
-              }}
-              className="hidden"
-            />
-          </>
+          <button
+            type="button"
+            onClick={() => openUploadModal()}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ImagePlus size={13} aria-hidden="true" />
+            <span>上传</span>
+          </button>
         )}
       </div>
 
@@ -177,11 +157,11 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
               </div>
             )}
 
-            {items.length === 0 && pendingCount === 0 ? (
+            {items.length === 0 ? (
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="w-full py-4 px-3 rounded-lg border border-dashed border-border/80 hover:border-primary/60 hover:bg-[var(--surface-subtle)] text-[13px] text-muted-foreground transition-colors cursor-pointer"
+                onClick={() => openUploadModal()}
+                className="w-full py-4 px-3 rounded-lg border border-dashed border-border/80 hover:border-primary/60 hover:bg-[var(--surface-subtle)] text-[13px] text-muted-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 拖拽或点击上传图片
               </button>
@@ -211,18 +191,19 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
                     </button>
                   );
                 })}
-                {Array.from({ length: pendingCount }).map((_, idx) => (
-                  <div
-                    key={`pending-${idx}`}
-                    aria-label="上传中"
-                    className="aspect-square rounded-md border border-border bg-muted/60 animate-pulse"
-                  />
-                ))}
               </div>
             )}
           </div>
         </div>
       </div>
+
+      <ImageUploadModal
+        open={uploadModalOpen}
+        onClose={closeUploadModal}
+        targetLabel={personName}
+        initialFiles={initialUploadFiles}
+        onUploadFile={onUploadFile}
+      />
 
       <ModalShell
         open={Boolean(activeItem)}

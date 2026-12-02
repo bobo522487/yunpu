@@ -451,7 +451,15 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(vWife1.position.y).toBe(vFather.position.y);
     expect(vWife2.position.y).toBe(vFather.position.y);
 
-    // 折叠 wife1 仅隐藏 wife1 所出子女，不影响 wife2、生母不详子女及其各自折叠按钮状态
+    // 展开态下，父亲与有子女的配偶均在卡片自身携带统一折叠属性与徽标计数（与横向图 100% 一致）
+    expect(vFather.type === 'person' && vFather.data.hasExpandable).toBe(true);
+    expect(vFather.type === 'person' && vFather.data.childrenCount).toBe(4);
+    expect(vWife1.type === 'person' && vWife1.data.hasExpandable).toBe(true);
+    expect(vWife1.type === 'person' && vWife1.data.childrenCount).toBe(2);
+    expect(vWife2.type === 'person' && vWife2.data.hasExpandable).toBe(true);
+    expect(vWife2.type === 'person' && vWife2.data.childrenCount).toBe(1);
+
+    // 1a. 折叠 wife1 仅隐藏 wife1 所出子女，不影响 father、wife2 与生母不详子女，且无悬空 union 节点
     const verticalW1Collapsed = buildCanvasGraph(persons, {
       viewDirection: 'vertical',
       graphIndex,
@@ -462,14 +470,34 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(vColById.has(childB.id)).toBe(false);
     expect(vColById.has(childC.id)).toBe(true);
     expect(vColById.has(childUnknown.id)).toBe(true);
-    const uW1 = vColById.get('union-spouse-p-w1');
-    const uW2 = vColById.get('union-spouse-p-w2');
-    const uF = vColById.get('union-p-f');
-    expect(uW1?.type === 'union' && uW1.data.isCollapsed).toBe(true);
-    expect(uW1?.type === 'union' && uW1.data.collapseTargetId).toBe(wife1.id);
-    expect(uW2?.type === 'union' && uW2.data.isCollapsed).toBe(false);
-    expect(uW2?.type === 'union' && uW2.data.collapseTargetId).toBe(wife2.id);
-    expect(uF?.type === 'union' && uF.data.isCollapsed).toBe(false);
+    expect(vColById.has('union-spouse-p-w1')).toBe(false);
+    const pW1Col = vColById.get(wife1.id);
+    const pW2Col = vColById.get(wife2.id);
+    const pFCol = vColById.get(father.id);
+    expect(pW1Col?.type === 'person' && pW1Col.data.isCollapsed).toBe(true);
+    expect(pW2Col?.type === 'person' && pW2Col.data.isCollapsed).toBe(false);
+    expect(pFCol?.type === 'person' && pFCol.data.isCollapsed).toBe(false);
+
+    // 1b. 折叠 father 连带收起所有配偶与全部后代（与横向图 100% 对齐，无切换死锁）
+    const verticalFatherCollapsed = buildCanvasGraph(persons, {
+      viewDirection: 'vertical',
+      graphIndex,
+      collapsedNodeIds: new Set([father.id]),
+    });
+    const vFColById = new Map(verticalFatherCollapsed.nodes.map((n) => [n.id, n]));
+    expect(vFColById.has(father.id)).toBe(true);
+    expect(vFColById.has(wife1.id)).toBe(false);
+    expect(vFColById.has(wife2.id)).toBe(false);
+    expect(vFColById.has(childA.id)).toBe(false);
+    expect(vFColById.has(childC.id)).toBe(false);
+    expect(vFColById.has(childUnknown.id)).toBe(false);
+    const collapsedFatherNode = vFColById.get(father.id);
+    expect(
+      collapsedFatherNode?.type === 'person' && collapsedFatherNode.data.isCollapsed
+    ).toBe(true);
+    expect(
+      collapsedFatherNode?.type === 'person' && collapsedFatherNode.data.childrenCount
+    ).toBe(4);
     expect(
       vertical.edges.some(
         (e) => e.source === father.id && e.target === wife1.id && e.data?.relationship === 'marriage'

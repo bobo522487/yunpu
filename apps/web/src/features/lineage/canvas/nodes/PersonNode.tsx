@@ -2,6 +2,7 @@ import React, { memo, useEffect, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { Plus } from 'lucide-react';
 import { type PersonFlowNode } from '../types';
+import { CollapseToggleButton } from './CollapseToggleButton';
 import { resolvePersonCardName, toFullNamePinyin } from '../../utils/nameUtils';
 import { getPersonDateDisplay } from '../../../date-input';
 import {
@@ -40,11 +41,15 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
       isAddMenuOpen = false,
       isLineageHighlighted = false,
       isDimmed = false,
+      hasExpandable = false,
+      isCollapsed = false,
+      childrenCount = 0,
       onSelect,
       onAddChild,
       onAddSibling,
       onAddSpouse,
       onToggleAddMenu,
+      onToggleCollapse,
     } = data;
 
     const menuContainerRef = useRef<HTMLDivElement | null>(null);
@@ -330,6 +335,30 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
             {gregorianLifespan}
           </div>
         </div>
+
+        {/* 底部居中折叠/展开按钮（与横向图语义 100% 对齐，展开与折叠原地不动） */}
+        {hasExpandable && (
+          <div
+            data-no-print="true"
+            className="nodrag nopan nowheel absolute -bottom-[12px] left-1/2 -translate-x-1/2 z-30 print:hidden"
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <CollapseToggleButton
+              size="sm"
+              isCollapsed={isCollapsed}
+              actionLabel={
+                isCollapsed
+                  ? `显示${displayName}的后代`
+                  : `隐藏${displayName}的后代`
+              }
+              count={childrenCount}
+              testId={`expand-down-arrow-${person.id}`}
+              onToggle={() => onToggleCollapse?.(person.id)}
+            />
+          </div>
+        )}
       </div>
     );
   }

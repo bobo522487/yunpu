@@ -1,34 +1,14 @@
 import React, { memo } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { type UnionFlowNode } from '../types';
-import { CollapseToggleButton } from './CollapseToggleButton';
 
-export const UnionNode: React.FC<NodeProps<UnionFlowNode>> = memo(({ data }) => {
-  const {
-    fatherId,
-    collapseTargetId,
-    fatherName,
-    spouseName,
-    hasChildren = false,
-    isCollapsed = false,
-    childrenCount = 0,
-    onToggleCollapse,
-  } = data;
-
-  const coupleLabel =
-    fatherName && spouseName
-      ? `${fatherName}和${spouseName}`
-      : fatherName || spouseName || '该成员';
-
-  const actionLabel = isCollapsed
-    ? `显示${coupleLabel}的子女`
-    : `隐藏${coupleLabel}的子女`;
-
+/**
+ * 竖向谱系图子女总线几何汇流点（ADR-0049）：
+ * 折叠交互已统一上收至各人物卡片底边居中（PersonNode），此处仅保留纯几何分叉锚点。
+ */
+export const UnionNode: React.FC<NodeProps<UnionFlowNode>> = memo(() => {
   return (
-    <div
-      className="relative w-8 h-8 flex items-center justify-center"
-      title={spouseName ? `联姻：${spouseName}` : undefined}
-    >
+    <div className="relative w-4 h-4 flex items-center justify-center pointer-events-none">
       <Handle
         type="target"
         position={Position.Top}
@@ -41,17 +21,7 @@ export const UnionNode: React.FC<NodeProps<UnionFlowNode>> = memo(({ data }) => 
         className="!w-1 !h-1 !min-w-0 !min-h-0 !opacity-0 pointer-events-none"
       />
 
-      {hasChildren ? (
-        <CollapseToggleButton
-          isCollapsed={isCollapsed}
-          actionLabel={actionLabel}
-          count={childrenCount}
-          testId={`expand-down-arrow-${collapseTargetId ?? fatherId}`}
-          onToggle={() => onToggleCollapse?.(collapseTargetId ?? fatherId)}
-        />
-      ) : (
-        <span className="w-2 h-2 rounded-full bg-lineage-edge pointer-events-none" />
-      )}
+      <span className="w-1.5 h-1.5 rounded-full bg-lineage-edge pointer-events-none" />
 
       <Handle
         type="source"

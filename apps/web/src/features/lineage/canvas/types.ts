@@ -15,6 +15,8 @@ export interface PersonNodeData extends Record<string, unknown> {
   canAddParent?: boolean;
   isAddMenuOpen?: boolean;
   hasChildren?: boolean;
+  /** True when the node has expandable spouses or descendants (shows collapse toggle) */
+  hasExpandable?: boolean;
   isCollapsed?: boolean;
   childrenCount?: number;
   biographyOrder?: number;

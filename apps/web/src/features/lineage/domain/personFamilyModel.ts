@@ -7,9 +7,10 @@ import type { PersonRecord } from '../types';
 import { extractGregorianYear, extractYearLabel } from '../utils/dateRange';
 import { formatGivenName } from '../utils/nameUtils';
 import {
-  createLineageReadModel,
+  createTopologyLookups,
   getExtraRelationBadge,
-} from './lineageReadModel';
+  type ReadModelTopologyLookups,
+} from './lineageTopology';
 import {
   getChildren,
   getParents,
@@ -132,10 +133,10 @@ function formatFullDisplayName(
 
 function toMemberDisplayItem(
   p: PersonRecord,
-  livePersons: PersonRecord[],
   clanSurname: string,
   focusPersonId: string,
   graphIndex: LineageGraphIndex,
+  lookups: Pick<ReadModelTopologyLookups, 'getRankLabel'>,
   extraBadges: string[] = []
 ): FamilyMemberDisplayItem {
   const isSpouseNode = Boolean(resolveAttachedSpouseAnchorId(graphIndex, p.id));
@@ -143,7 +144,7 @@ function toMemberDisplayItem(
     ? ''
     : p.relationTitle?.trim() && getParents(graphIndex, p.id).length === 0
       ? p.relationTitle.trim()
-      : createLineageReadModel(livePersons, graphIndex).getRankLabel(p.id);
+      : lookups.getRankLabel(p.id);
   const extraRel = getExtraRelationBadge(p, graphIndex);
   const badgeSet = new Set<string>();
   for (const b of [rankLabel, extraRel, ...extraBadges]) {
@@ -246,15 +247,17 @@ function deriveFromGraphIndex(
   person: PersonRecord,
   livePersons: PersonRecord[],
   clanSurname: string,
-  graphIndex: LineageGraphIndex
+  graphIndex: LineageGraphIndex,
+  lookups?: Pick<ReadModelTopologyLookups, 'getRankLabel'>
 ): PersonFamilyModel {
+  const resolvedLookups = lookups ?? createTopologyLookups(livePersons, graphIndex);
   const recordById = new Map(livePersons.map((p) => [p.id, p]));
   const focusItem = toMemberDisplayItem(
     person,
-    livePersons,
     clanSurname,
     person.id,
-    graphIndex
+    graphIndex,
+    resolvedLookups
   );
 
   // 1. 配偶与子女（基于 LineageGraphIndex，无母亲/无共同配偶子女独立分组）
@@ -295,10 +298,10 @@ function deriveFromGraphIndex(
       unitChildren.push(
         toMemberDisplayItem(
           childRecord,
-          livePersons,
           clanSurname,
           person.id,
           graphIndex,
+          resolvedLookups,
           relBadge ? [relBadge] : []
         )
       );
@@ -315,10 +318,10 @@ function deriveFromGraphIndex(
       topItem: focusItem,
       bottomItem: toMemberDisplayItem(
         spRecord,
-        livePersons,
         clanSurname,
         person.id,
         graphIndex,
+        resolvedLookups,
         spEdge.roleLabel ? [spEdge.roleLabel] : []
       ),
       lifecycleEvents,
@@ -339,10 +342,10 @@ function deriveFromGraphIndex(
     unassignedChildren.push(
       toMemberDisplayItem(
         childRecord,
-        livePersons,
         clanSurname,
         person.id,
         graphIndex,
+        resolvedLookups,
         relBadge ? [relBadge] : []
       )
     );
@@ -424,19 +427,19 @@ function deriveFromGraphIndex(
 
     const topItem = toMemberDisplayItem(
       topParent,
-      livePersons,
       clanSurname,
       person.id,
       graphIndex,
+      resolvedLookups,
       topEdge.roleLabel ? [topEdge.roleLabel] : []
     );
     const bottomItem = bottomParent
       ? toMemberDisplayItem(
           bottomParent,
-          livePersons,
           clanSurname,
           person.id,
           graphIndex,
+          resolvedLookups,
           bottomEdge?.roleLabel ? [bottomEdge.roleLabel] : []
         )
       : undefined;
@@ -458,7 +461,7 @@ function deriveFromGraphIndex(
       .filter((p): p is PersonRecord => Boolean(p))
       .sort((a, b) => (a.siblingOrder ?? 0) - (b.siblingOrder ?? 0))
       .map((sib) =>
-        toMemberDisplayItem(sib, livePersons, clanSurname, person.id, graphIndex)
+        toMemberDisplayItem(sib, clanSurname, person.id, graphIndex, resolvedLookups)
       );
 
     const lifecycleEvents = lifecycleEventsFromRelation(
@@ -501,12 +504,13 @@ export function derivePersonFamilyModel(
   person: PersonRecord,
   allPersons: PersonRecord[],
   clanSurname: string,
-  graphIndex: LineageGraphIndex
+  graphIndex: LineageGraphIndex,
+  lookups?: Pick<ReadModelTopologyLookups, 'getRankLabel'>
 ): PersonFamilyModel {
   const exists = allPersons.some((p) => p.id === person.id);
   const livePersons = exists
     ? allPersons.map((p) => (p.id === person.id ? person : p))
     : [...allPersons, person];
 
-  return deriveFromGraphIndex(person, livePersons, clanSurname, graphIndex);
+  return deriveFromGraphIndex(person, livePersons, clanSurname, graphIndex, lookups);
 }

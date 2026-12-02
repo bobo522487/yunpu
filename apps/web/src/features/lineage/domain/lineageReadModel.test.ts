@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'vitest';
 import type { PersonRecord } from '../types.ts';
 import { buildLineageGraphIndex } from './lineageGraphIndex.ts';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createLineageReadModel } from './lineageReadModel.ts';
 
 function makePerson(
@@ -228,5 +230,23 @@ describe('LineageReadModel — unified read interface over Person & LineageGraph
       emptyModel.getSummary(p2.id, { rankOverride: '' }),
       '谱系谱名录存录，待补行传。',
     );
+  });
+
+  test('enforces unidirectional seam with zero reverse imports from lineageReadModel', () => {
+    const downstreamFiles = [
+      resolve(__dirname, '../utils/personDisplay.ts'),
+      resolve(__dirname, '../utils/personBiography.ts'),
+      resolve(__dirname, './personFamilyModel.ts'),
+      resolve(__dirname, './addRelativeForm.ts'),
+      resolve(__dirname, './lineageTopology.ts'),
+    ];
+    for (const filePath of downstreamFiles) {
+      const content = readFileSync(filePath, 'utf8');
+      assert.equal(
+        content.includes('lineageReadModel'),
+        false,
+        `${filePath} must not import lineageReadModel`,
+      );
+    }
   });
 });

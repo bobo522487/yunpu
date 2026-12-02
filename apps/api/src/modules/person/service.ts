@@ -26,6 +26,8 @@ import {
   deletePersonMutation,
   deletePersonNameMutation,
   deleteRelationMutation,
+  type ReplaceLineageGraphInput,
+  replaceLineageGraphMutation,
   updatePersonAggregateMutation,
   updatePersonEventMutation,
   updatePersonNameMutation,
@@ -46,6 +48,7 @@ import {
   querySubgraph,
 } from "./reads";
 
+export type { ReplaceLineageGraphInput } from "./mutations";
 export type {
   PersonEventView,
   PersonNameView,
@@ -91,12 +94,33 @@ export function loadLineageGraphDataInTx(
   organizationId: string,
   projectId: string,
   lineageId: string,
+  options?: { includeEvents?: boolean },
 ): Promise<{
   persons: PersonView[];
   relations: RelationView[];
   projections: ProjectionView[];
+  coupleEvents: PersonEventView[];
 }> {
-  return queryLineageGraphData({ db, organizationId, projectId }, lineageId);
+  return queryLineageGraphData(
+    { db, organizationId, projectId },
+    lineageId,
+    options,
+  );
+}
+
+/** Caller-owned tx: replace an entire lineage graph atomically. */
+export function replaceLineageGraphInTx(
+  db: TxDatabase,
+  organizationId: string,
+  projectId: string,
+  lineageId: string,
+  bundle: ReplaceLineageGraphInput,
+): Promise<{ personCount: number; relationCount: number; eventCount: number }> {
+  return replaceLineageGraphMutation(
+    { db, organizationId, projectId },
+    lineageId,
+    bundle,
+  );
 }
 
 /** Caller-owned tx: create a PersonName using the caller's active transaction. */

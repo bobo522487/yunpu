@@ -1,7 +1,10 @@
 import { formatGenealogyDate, getPersonDateDisplay } from '../../date-input';
 import { formatGenealogyPlace, getPersonPlaceDisplay } from '../../place-input';
 import { getParents, isAttachedSpouseNode, type LineageGraphIndex } from '../domain/lineageGraphIndex';
-import { createLineageReadModel } from '../domain/lineageReadModel';
+import {
+  createTopologyLookups,
+  type ReadModelTopologyLookups,
+} from '../domain/lineageTopology';
 import type {
   BiographyPreviewPreferences,
   PersonEventType,
@@ -44,8 +47,10 @@ export function buildBiographyPreviewData(
   allPersons: PersonRecord[],
   prefs: BiographyPreviewPreferences,
   clanSurname: string = '',
-  graphIndex: LineageGraphIndex
+  graphIndex: LineageGraphIndex,
+  lookups?: ReadModelTopologyLookups
 ): LiveBiographySummary {
+  const topology = lookups ?? createTopologyLookups(allPersons, graphIndex);
   const personById = new Map(allPersons.map((person) => [person.id, person]));
   const isSpouseDraft = isAttachedSpouseNode(graphIndex, draft.id);
   const effectiveSurname = isSpouseDraft
@@ -79,7 +84,7 @@ export function buildBiographyPreviewData(
   const parentLabel = parent ? formatGivenName(parent.name, effectiveSurname) : '';
 
   const kinshipParts: string[] = [];
-  const resolvedRank = createLineageReadModel(allPersons, graphIndex).getRankLabel(draft.id);
+  const resolvedRank = topology.getRankLabel(draft.id);
   if (draft.relationTitle) {
     kinshipParts.push(draft.relationTitle);
   } else if (parentLabel) {
@@ -110,12 +115,12 @@ export function buildBiographyPreviewData(
 
   const spouseNodes = isSpouseDraft
     ? []
-    : createLineageReadModel(allPersons, graphIndex).getSpouses(draft.id);
+    : topology.getSpouses(draft.id);
   const spouseLine =
     spouseNodes.length > 0
       ? spouseNodes
           .map((sp) => {
-            const rel = createLineageReadModel(allPersons, graphIndex).getRankLabel(sp.id) || '配';
+            const rel = topology.getRankLabel(sp.id) || '配';
             const pre = sp.relationPrefix ? `${sp.relationPrefix} ` : '';
             const sSurname = sp.surname?.trim() || '';
             const sName =
@@ -202,7 +207,7 @@ export function buildBiographyPreviewData(
     }
   }
 
-  const derivedChildren = createLineageReadModel(allPersons, graphIndex).getChildren(draft.id);
+  const derivedChildren = topology.getChildren(draft.id);
   const sons = derivedChildren.filter((c) => c.gender !== 'female');
   const daughters = derivedChildren.filter((c) => c.gender === 'female');
   const childSegments: string[] = [];

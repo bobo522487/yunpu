@@ -116,11 +116,14 @@ export async function listPersons(
 export async function queryLineageGraphData(
   tx: ProjectTx,
   lineageId: string,
+  options: { includeEvents?: boolean } = {},
 ): Promise<{
   persons: PersonView[];
   relations: RelationView[];
   projections: ProjectionView[];
+  coupleEvents: PersonEventView[];
 }> {
+  const includeEvents = options.includeEvents ?? false;
   // Query person rows without joining person_name in SQL to avoid O(N^2) RLS nested-loop
   // plans on un-analyzed tables; hydratePersonsDetails resolves primary displayName & names.
   const personRows = await tx.db
@@ -138,14 +141,14 @@ export async function queryLineageGraphData(
     )
     .orderBy(primarySiblingOrderSql, asc(person.createdAt), asc(person.id));
 
-  // Omit full person_event rows from /graph; details/events are fetched on demand via GET /persons/:personId.
+  // Omit full person_event rows from /graph by default; GEDCOM export opts in via includeEvents: true.
   const persons = await hydratePersonsDetails(
     tx,
     personRows.map(mapPersonRow),
-    { includeNames: true, includeEvents: false },
+    { includeNames: true, includeEvents },
   );
   if (persons.length === 0) {
-    return { persons: [], relations: [], projections: [] };
+    return { persons: [], relations: [], projections: [], coupleEvents: [] };
   }
 
   const personIds = persons.map((item) => item.id);
@@ -182,7 +185,28 @@ export async function queryLineageGraphData(
       ),
   ]);
 
-  return { persons, relations, projections: projectionRows };
+  let coupleEvents: PersonEventView[] = [];
+  if (includeEvents) {
+    const coupleRelIds = relations
+      .filter((r) => r.kind === "spouse" || r.kind === "partner")
+      .map((r) => r.id);
+    if (coupleRelIds.length > 0) {
+      const rows = await tx.db
+        .select(personEventColumns)
+        .from(personEvent)
+        .where(
+          and(
+            eq(personEvent.organizationId, tx.organizationId),
+            eq(personEvent.projectId, tx.projectId),
+            inArray(personEvent.relationId, coupleRelIds),
+          ),
+        )
+        .orderBy(asc(personEvent.sortOrder), asc(personEvent.createdAt));
+      coupleEvents = rows.map(mapEventRow);
+    }
+  }
+
+  return { persons, relations, projections: projectionRows, coupleEvents };
 }
 
 export async function querySubgraph(

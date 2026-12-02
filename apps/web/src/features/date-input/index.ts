@@ -1,6 +1,6 @@
 export { DateInput } from './components/DateInput';
 export type { DateInputProps } from './components/DateInput';
-export { DateInputDialog } from './components/DateInputDialog';
+export { DatePickerPopover } from './components/DatePickerPopover';
 export { formatGenealogyDate, formatCalendarDatePoint } from './date-format';
 export {
   validateGenealogyDate,

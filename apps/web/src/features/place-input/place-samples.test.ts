@@ -259,7 +259,34 @@ function runPlaceTests() {
   const hzBrowseDistricts = getChinaDistrictBrowseOptions('浙江省', '杭州市');
   assert.ok(hzBrowseDistricts.some((d) => d.displayName === '西湖区'));
 
-  console.log('All 10 place-input tests PASSED.');
+  // 11. Direct search for city/district disambiguation (贵阳市 / 白云区 / gy) & domestic-only search
+  const sGuiyang = generatePlaceSuggestions('贵阳市');
+  assert.equal(sGuiyang[0]?.primaryLabel, '贵州省贵阳市');
+  assert.equal(sGuiyang[0]?.level, 'city');
+
+  const sBaiyun = generatePlaceSuggestions('白云区');
+  assert.ok(
+    sBaiyun.some(
+      (item) =>
+        item.primaryLabel === '贵州省贵阳市白云区' &&
+        item.parentPath === '贵州省 · 贵阳市'
+    )
+  );
+  assert.ok(
+    sBaiyun.some(
+      (item) =>
+        item.primaryLabel === '广东省广州市白云区' &&
+        item.parentPath === '广东省 · 广州市'
+    )
+  );
+
+  const sGy = generatePlaceSuggestions('gy');
+  assert.ok(sGy.some((item) => item.primaryLabel === '贵州省贵阳市'));
+
+  const sOverseas = generatePlaceSuggestions('美国');
+  assert.ok(sOverseas.every((item) => item.kind !== 'region'));
+
+  console.log('All 11 place-input tests PASSED.');
 }
 
 test('place-input samples', () => {

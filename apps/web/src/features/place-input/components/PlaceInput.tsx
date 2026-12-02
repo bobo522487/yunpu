@@ -151,7 +151,7 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
   }, [value, displayText]);
 
   const canEdit = !disabled && !readOnly;
-  const shownText = isTyping ? draftText : displayText;
+  const shownText = isOpen || isTyping ? draftText : displayText;
   const hasVisibleText = Boolean(shownText.trim());
 
   // 当前已选国内结构化省/市/区
@@ -690,12 +690,15 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
           aria-invalid={Boolean(error) || undefined}
           onCompositionStart={() => {
             isComposingRef.current = true;
+            if (canEdit) setIsOpen(true);
           }}
           onCompositionEnd={(e) => {
             isComposingRef.current = false;
             if (!canEdit) return;
-            setDraftText(e.currentTarget.value);
-            setIsTyping(true);
+            const nextVal = e.currentTarget.value;
+            setDraftText(nextVal);
+            setIsTyping(Boolean(nextVal.trim()));
+            if (!nextVal.trim()) setBrowseLevel('province');
             setIsOpen(true);
             setUserMovedHighlight(false);
             setActiveIndex(0);

@@ -87,6 +87,7 @@ export const DateInput: React.FC<DateInputProps> = ({
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const suppressNextFocusOpenRef = useRef(false);
   const optionRefs = useRef<Array<HTMLDivElement | null>>([]);
 
   const displayText = useMemo(() => formatGenealogyDate(value), [value]);
@@ -295,6 +296,7 @@ export const DateInput: React.FC<DateInputProps> = ({
   };
 
   const handleCloseDialog = () => {
+    suppressNextFocusOpenRef.current = true;
     setOpen(false);
     requestAnimationFrame(() => {
       inputRef.current?.focus();
@@ -308,6 +310,7 @@ export const DateInput: React.FC<DateInputProps> = ({
     setForceOpenMenu(false);
     setMenuDismissed(true);
     onChange(next);
+    suppressNextFocusOpenRef.current = true;
     setOpen(false);
     requestAnimationFrame(() => {
       inputRef.current?.focus();
@@ -427,15 +430,32 @@ export const DateInput: React.FC<DateInputProps> = ({
             setForceOpenMenu(false);
             setMenuDismissed(false);
             setParseError(null);
+            if (suppressNextFocusOpenRef.current) {
+              suppressNextFocusOpenRef.current = false;
+              return;
+            }
+            if (!open) {
+              setDialogSeedValue(value);
+              setOpen(true);
+            }
+          }}
+          onClick={() => {
+            if (!canEdit || open || isDirty) return;
+            setDialogSeedValue(value);
+            setOpen(true);
           }}
           onChange={(e) => {
             if (!canEdit) return;
+            const nextText = e.target.value;
             setIsEditing(true);
-            setDraftText(e.target.value);
+            setDraftText(nextText);
             setIsDirty(true);
             setForceOpenMenu(false);
             setMenuDismissed(false);
             setActiveIndex(0);
+            if (open && nextText.trim()) {
+              setOpen(false);
+            }
             if (parseError) setParseError(null);
           }}
           onKeyDown={(e) => {
@@ -550,7 +570,13 @@ export const DateInput: React.FC<DateInputProps> = ({
           aria-expanded={open}
           title="选择农历、年号、时辰或起止范围"
           onMouseDown={(e) => e.preventDefault()}
-          onClick={handleOpenDialog}
+          onClick={() => {
+            if (open) {
+              setOpen(false);
+            } else {
+              handleOpenDialog();
+            }
+          }}
           className="absolute right-1.5 top-1/2 -translate-y-1/2 h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-[var(--surface-active)] disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
         >
           <Calendar size={14} aria-hidden="true" />

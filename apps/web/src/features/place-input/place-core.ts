@@ -1075,6 +1075,7 @@ export function generatePlaceSuggestions(
   if (regionJoinedNorm) {
     const scoredRegions: Array<{ entry: FlattenedRegionEntry; score: number }> = [];
     for (const entry of entries) {
+      if (entry.countryCode !== 'CN') continue;
       const score = scoreRegionMatch(entry, regionTokens, regionJoinedNorm);
       if (score > 0) {
         scoredRegions.push({ entry, score });

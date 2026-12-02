@@ -249,14 +249,14 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
     <div
       data-testid="person-family-grid"
       className={cn(
-        'grid gap-3',
+        'grid gap-5',
         showTwoColumns ? 'grid-cols-2 items-start' : 'grid-cols-1',
       )}
     >
       {model.hasSpouseOrChildren && (
         <div
           data-testid="family-group-spouses-children"
-          className="min-w-0 rounded-lg border border-border bg-card px-4 pt-3 pb-3.5"
+          className="min-w-0"
         >
           <div className="text-[14px] font-semibold text-foreground mb-2">
             配偶与子女
@@ -281,7 +281,7 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
       {model.hasParentsOrSiblings && (
         <div
           data-testid="family-group-parents-siblings"
-          className="min-w-0 rounded-lg border border-border bg-card px-4 pt-3 pb-3.5"
+          className="min-w-0"
         >
           <div className="text-[14px] font-semibold text-foreground mb-2">
             父母与兄弟姐妹

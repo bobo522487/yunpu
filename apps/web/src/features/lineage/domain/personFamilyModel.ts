@@ -5,7 +5,6 @@ import { formatGenealogyPlace } from '../../place-input';
 import type { GenealogyPlace } from '../../place-input/place.types';
 import type { PersonRecord } from '../types';
 import { extractGregorianYear, extractYearLabel } from '../utils/dateRange';
-import { formatGivenName } from '../utils/nameUtils';
 import {
   createTopologyLookups,
   getExtraRelationBadge,
@@ -118,14 +117,14 @@ function formatFullDisplayName(
   const effectiveSurname = isSpouseNode
     ? p.surname?.trim() || ''
     : p.surname?.trim() || clanSurname;
-  const baseName = isSpouseNode
-    ? [
-        effectiveSurname && !p.name.startsWith(effectiveSurname)
-          ? effectiveSurname
-          : '',
-        p.name,
-      ].join('') || '配偶'
-    : formatGivenName(p.name, effectiveSurname);
+  const rawName = p.name.trim();
+  const baseName =
+    [
+      effectiveSurname && !rawName.startsWith(effectiveSurname)
+        ? effectiveSurname
+        : '',
+      rawName,
+    ].join('') || (isSpouseNode ? '配偶' : '');
   return [baseName, p.nameSuffix?.trim() || ''].join('') || '未命名';
 }
 

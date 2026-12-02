@@ -204,6 +204,21 @@ export const DateInput: React.FC<DateInputProps> = ({
     setMenuDismissed(true);
     setDraftText(item.primaryLabel);
     onChange(item.value);
+
+    // 与地点组件一致：只要选中的是非末级日期（缺月、缺日或尚无时辰），自动弹出下一级平铺选择
+    const v = item.value;
+    const isNonLeafDate =
+      v.kind === 'date' &&
+      v.calendar !== 'sexagenary' &&
+      (v.precision === 'year' ||
+        v.precision === 'month' ||
+        (v.precision === 'day' && !v.time));
+    if (isNonLeafDate) {
+      setIsEditing(false);
+      setOpen(true);
+    } else {
+      setOpen(false);
+    }
   };
 
   const commitInlineText = (): boolean => {

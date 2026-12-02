@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
+import { formatPersonGregorianLifespan } from '../utils/personDisplay';
 import type { LineageGraphPayload } from '../api.ts';
 import { buildLineageGraphIndex } from './lineageGraphIndex.ts';
 import {
@@ -185,4 +186,23 @@ test('subgraphToLineageGraphPayload computes relative generations and merge is i
   assert.notEqual(merged, graph);
   assert.equal(merged.persons[1]?.displayName, '陈伯宣');
   assert.equal(graph.persons[1]?.displayName, 'p-child');
+});
+
+test('personDtosToRecords preserves birthYear/deathYear summary for initial card lifespan display', () => {
+  const records = personDtosToRecords('proj-1', [
+    personDto('p-lifespan', {
+      displayName: '张无忌',
+      surname: '张',
+      givenName: '无忌',
+      isLiving: false,
+      birthYear: 1920,
+      deathYear: 1995,
+      birthInfo: null,
+      deathInfo: null,
+    }),
+  ]);
+  assert.equal(records[0]?.birthYear, 1920);
+  assert.equal(records[0]?.deathYear, 1995);
+  assert.equal(records[0]?.birth, undefined);
+  assert.equal(formatPersonGregorianLifespan(records[0]!), '1920 - 1995');
 });

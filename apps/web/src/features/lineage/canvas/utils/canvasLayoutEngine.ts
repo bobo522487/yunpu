@@ -763,7 +763,9 @@ function buildHorizontalGraph(
     );
 
     const hasChildren = children.length > 0;
-    const isCollapsed = hasChildren && collapsedNodeIds.has(person.id);
+    const hasSpouses = attachedSpouses.length > 0;
+    const hasExpandable = hasChildren || hasSpouses;
+    const isCollapsed = hasExpandable && collapsedNodeIds.has(person.id);
     const descendantCount = hasChildren ? countDescendants(person.id) : 0;
     const hasParents = getParents(graphIndex, person.id).length > 0;
     const isFirstAncestor = effectiveGen === 1 && !hasParents;
@@ -807,7 +809,7 @@ function buildHorizontalGraph(
       });
     }
 
-    if (hasChildren) {
+    if (hasExpandable) {
       const collapseCenterX =
         parentX !== null
           ? parentX + H_TRUNK_OFFSET_X
@@ -828,7 +830,8 @@ function buildHorizontalGraph(
           personId: person.id,
           personName: formatCanvasMemberName(person, false, clanSurname),
           isCollapsed,
-          descendantCount,
+          descendantCount:
+            descendantCount > 0 ? descendantCount : attachedSpouses.length,
           onToggleCollapse: actions.onToggleCollapse,
         },
       };
@@ -838,77 +841,114 @@ function buildHorizontalGraph(
     const isSelfSelected = selectedPersonId === person.id;
     const spouseX = x + H_SPOUSE_INDENT_X;
 
-    // 1. 依附配偶：位于父母（x）与子女（x + H_GEN_STEP_X）两道世系标尺正中，各自成行并下挂其所出子女
-    attachedSpouses.forEach((sp) => {
-      if (visited.has(sp.id)) return;
-      visited.add(sp.id);
+    // 1. 依附配偶：父亲折叠时连带隐藏其下配偶与后代；展开时每位配偶独立成行且可单独折叠其所出子女
+    if (!isCollapsed) {
+      attachedSpouses.forEach((sp) => {
+        if (visited.has(sp.id)) return;
+        visited.add(sp.id);
 
-      const spY = cursorY;
-      cursorY += H_ROW_STEP_Y;
+        const spY = cursorY;
+        cursorY += H_ROW_STEP_Y;
 
-      const spKids = childrenBySpouse.get(sp.id) ?? [];
-      const spNode: HorizontalPersonFlowNode = {
-        id: sp.id,
-        type: 'horizontalPerson',
-        position: { x: spouseX, y: spY },
-        draggable: false,
-        data: {
-          person: sp,
-          generation: effectiveGen,
-          isAttachedSpouse: true,
-          clanSurname,
-          isSelected: selectedPersonId === sp.id,
-          isFirstAncestor: false,
-          hasChildren: spKids.length > 0,
-          childrenCount: spKids.length,
-          onSelect: actions.onSelectPerson,
-        },
-      };
-      nodes.push(spNode);
+        const spKids = childrenBySpouse.get(sp.id) ?? [];
+        const spHasChildren = spKids.length > 0;
+        const spIsCollapsed = spHasChildren && collapsedNodeIds.has(sp.id);
+        const spDescendantCount = spHasChildren
+          ? spKids.reduce((acc, kid) => acc + 1 + countDescendants(kid.id), 0)
+          : 0;
 
-      // 父亲分别直连至每位配偶
-      edges.push({
-        id: `e-hspouse-${person.id}-${sp.id}`,
-        source: person.id,
-        sourceHandle: 'children-out',
-        target: sp.id,
-        targetHandle: 'parent-in',
-        type: 'genealogy',
-        data: { relationship: 'horizontal_spouse' },
-      });
+        const spNode: HorizontalPersonFlowNode = {
+          id: sp.id,
+          type: 'horizontalPerson',
+          position: { x: spouseX, y: spY },
+          draggable: false,
+          data: {
+            person: sp,
+            generation: effectiveGen,
+            isAttachedSpouse: true,
+            clanSurname,
+            isSelected: selectedPersonId === sp.id,
+            isFirstAncestor: false,
+            hasChildren: spHasChildren,
+            isCollapsed: spIsCollapsed,
+            childrenCount: spKids.length,
+            descendantCount: spDescendantCount,
+            onSelect: actions.onSelectPerson,
+            onToggleCollapse: actions.onToggleCollapse,
+          },
+        };
+        nodes.push(spNode);
 
-      // 由该配偶向右下方缩进至下一世标尺，连出其所出子女
-      if (!isCollapsed) {
-        for (const child of spKids) {
-          traverse(child, effectiveGen + 1, sp.id, spouseX);
-        }
-      }
-
-      // 选中该配偶时：在其下方挂出「+ 添加儿女」，并透传该配偶 ID
-      if (selectedPersonId === sp.id && !isCollapsed) {
-        const childGen = effectiveGen + 1;
-        if (childGen > maxGeneration) maxGeneration = childGen;
-        const childActionX = H_ORIGIN_X + (childGen - 1) * H_GEN_STEP_X;
-        const childActionY = cursorY;
-        cursorY += H_ACTION_ROW_STEP_Y;
-        appendHorizontalActionNode(nodes, edges, {
-          id: `action-child-${sp.id}`,
-          kind: 'child',
-          targetPersonId: person.id,
-          label: '添加儿女',
-          x: childActionX,
-          y: childActionY,
-          onTrigger: actions.onAddChild
-            ? () => actions.onAddChild?.(sp.id)
-            : undefined,
-          edgeSourceId: sp.id,
-          edgeSourceHandle: 'children-out',
+        // 父亲分别直连至每位配偶
+        edges.push({
+          id: `e-hspouse-${person.id}-${sp.id}`,
+          source: person.id,
+          sourceHandle: 'children-out',
+          target: sp.id,
+          targetHandle: 'parent-in',
+          type: 'genealogy',
+          data: { relationship: 'horizontal_spouse' },
         });
-      }
-    });
 
-    // 激活态快捷操作 1：选中主脉本人时，在配偶缩进列挂出「+ 添加配偶」
-    if (isSelfSelected) {
+        // 配偶节点前置折叠按钮（锚定在父亲干线与配偶入线交叉点），可独立折叠/展开该配偶名下子女
+        if (spHasChildren) {
+          const spCollapseCenterX = x + H_TRUNK_OFFSET_X;
+          const spCollapseCenterY = spY + H_CARD_H / 2;
+          const spCollapseNode: HorizontalCollapseFlowNode = {
+            id: `hcollapse-${sp.id}`,
+            type: 'horizontalCollapse',
+            position: {
+              x: spCollapseCenterX - H_COLLAPSE_SIZE / 2,
+              y: spCollapseCenterY - H_COLLAPSE_SIZE / 2,
+            },
+            draggable: false,
+            selectable: false,
+            zIndex: 20,
+            style: { pointerEvents: 'all' },
+            data: {
+              personId: sp.id,
+              personName: formatCanvasMemberName(sp, true, clanSurname),
+              isCollapsed: spIsCollapsed,
+              descendantCount: spDescendantCount,
+              onToggleCollapse: actions.onToggleCollapse,
+            },
+          };
+          nodes.push(spCollapseNode);
+        }
+
+        // 由该配偶向右下方缩进至下一世标尺，连出其所出子女
+        if (!spIsCollapsed) {
+          for (const child of spKids) {
+            traverse(child, effectiveGen + 1, sp.id, spouseX);
+          }
+        }
+
+        // 选中该配偶且未折叠时：在其下方挂出「+ 添加儿女」，并透传该配偶 ID
+        if (selectedPersonId === sp.id && !spIsCollapsed) {
+          const childGen = effectiveGen + 1;
+          if (childGen > maxGeneration) maxGeneration = childGen;
+          const childActionX = H_ORIGIN_X + (childGen - 1) * H_GEN_STEP_X;
+          const childActionY = cursorY;
+          cursorY += H_ACTION_ROW_STEP_Y;
+          appendHorizontalActionNode(nodes, edges, {
+            id: `action-child-${sp.id}`,
+            kind: 'child',
+            targetPersonId: person.id,
+            label: '添加儿女',
+            x: childActionX,
+            y: childActionY,
+            onTrigger: actions.onAddChild
+              ? () => actions.onAddChild?.(sp.id)
+              : undefined,
+            edgeSourceId: sp.id,
+            edgeSourceHandle: 'children-out',
+          });
+        }
+      });
+    }
+
+    // 激活态快捷操作 1：选中主脉本人且未折叠时，在配偶缩进列挂出「+ 添加配偶」
+    if (isSelfSelected && !isCollapsed) {
       const spouseActionY = cursorY;
       cursorY += H_ACTION_ROW_STEP_Y;
       appendHorizontalActionNode(nodes, edges, {

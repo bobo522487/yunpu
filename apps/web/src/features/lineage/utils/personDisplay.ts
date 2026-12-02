@@ -110,12 +110,15 @@ function formatCanvasGregorianYear(year: number | null): string {
 }
 
 export function formatPersonGregorianLifespan(
-  person: Pick<PersonRecord, 'status' | 'birth' | 'death'>
+  person: Pick<PersonRecord, 'status' | 'birth' | 'death' | 'birthYear' | 'deathYear'>
 ): string {
-  const birthYear = extractGregorianYear(person.birth?.structuredDate);
+  const birthYear =
+    extractGregorianYear(person.birth?.structuredDate) ??
+    (typeof person.birthYear === 'number' ? person.birthYear : null);
   const isDeceased = person.status === 'deceased';
   const deathYear = isDeceased
-    ? extractGregorianYear(person.death?.structuredDate)
+    ? (extractGregorianYear(person.death?.structuredDate) ??
+      (typeof person.deathYear === 'number' ? person.deathYear : null))
     : null;
 
   const birthStr = formatCanvasGregorianYear(birthYear);
@@ -178,10 +181,13 @@ export function calculateAgeDisplay(
 }
 
 export function formatPersonYearsSummary(person: PersonRecord): string {
-  const birthYear = extractGregorianYear(person.birth?.structuredDate);
+  const birthYear =
+    extractGregorianYear(person.birth?.structuredDate) ??
+    (typeof person.birthYear === 'number' ? person.birthYear : null);
   const deathYear =
     person.status === 'deceased'
-      ? extractGregorianYear(person.death?.structuredDate)
+      ? (extractGregorianYear(person.death?.structuredDate) ??
+        (typeof person.deathYear === 'number' ? person.deathYear : null))
       : null;
 
   if (birthYear !== null && deathYear !== null) {

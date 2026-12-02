@@ -229,6 +229,8 @@ export function personDtosToRecords(
       generationWord: dto.generationWord ?? undefined,
       siblingOrder: dto.siblingOrder ?? undefined,
       relationTitle: dto.relationTitle ?? undefined,
+      birthYear: dto.birthYear ?? null,
+      deathYear: dto.deathYear ?? null,
       birth: dto.birthInfo ?? undefined,
       death: dto.deathInfo ?? undefined,
       events,

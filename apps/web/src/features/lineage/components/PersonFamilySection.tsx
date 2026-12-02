@@ -7,7 +7,6 @@ import type {
 } from '../domain/personFamilyModel';
 import {
   getGenderAvatarToneClass,
-  getGenderBarClass,
   getGenderFocusBgClass,
 } from '../utils/lineageTheme';
 
@@ -30,7 +29,7 @@ const MemberAvatar: React.FC<{
     <div
       aria-hidden="true"
       className={cn(
-        'w-7 h-7 rounded-full overflow-hidden border flex items-center justify-center shrink-0 text-[12px] font-semibold select-none',
+        'w-9 h-9 rounded-full overflow-hidden border flex items-center justify-center shrink-0 text-[13px] font-semibold select-none',
         toneClass,
       )}
     >
@@ -45,7 +44,7 @@ const MemberAvatar: React.FC<{
       ) : displayName ? (
         <span>{displayName.slice(0, 1)}</span>
       ) : (
-        <User size={13} />
+        <User size={16} />
       )}
     </div>
   );
@@ -56,54 +55,50 @@ interface FamilyMemberRowProps {
   onSelect?: (personId: string) => void;
 }
 
+/**
+ * 人物行：无背景、无行间分割线、无左侧彩条，仅当前焦点人物带极淡圆角高亮底色。
+ */
 const FamilyMemberRow: React.FC<FamilyMemberRowProps> = ({
   item,
   onSelect,
 }) => {
   const canNavigate = Boolean(onSelect && !item.isFocus);
-  const genderBarClass = getGenderBarClass(item.gender);
   const focusBgClass = getGenderFocusBgClass(item.gender);
 
   const rowContent = (
-    <div className="flex items-stretch min-w-0 w-full">
-      <div
-        aria-hidden="true"
-        className={cn('w-[3px] shrink-0', genderBarClass)}
+    <div className="flex items-center gap-2.5 min-w-0 w-full">
+      <MemberAvatar
+        avatarUrl={item.avatarUrl}
+        displayName={item.displayName}
+        gender={item.gender}
       />
-      <div className="flex items-center gap-2 min-w-0 flex-1 px-2.5 py-1.5">
-        <MemberAvatar
-          avatarUrl={item.avatarUrl}
-          displayName={item.displayName}
-          gender={item.gender}
-        />
-        <div className="min-w-0 flex-1 text-left">
-          <div className="flex items-center gap-1.5 min-w-0">
+      <div className="min-w-0 flex-1 text-left">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span
+            className={cn(
+              'text-[14px] truncate leading-snug',
+              item.isFocus
+                ? 'font-semibold text-foreground'
+                : 'font-medium text-foreground group-hover:text-primary',
+            )}
+          >
+            {item.displayName}
+          </span>
+          <span className="sr-only">{item.genderLabel}</span>
+          {item.badges.map((badge) => (
             <span
-              className={cn(
-                'text-[14px] font-medium truncate leading-snug',
-                canNavigate
-                  ? 'text-foreground group-hover:text-primary'
-                  : 'text-foreground',
-              )}
+              key={badge}
+              className="inline-flex items-center px-1.5 py-0.5 rounded bg-muted/70 text-[12px] font-medium text-muted-foreground leading-none shrink-0"
             >
-              {item.displayName}
+              {badge}
             </span>
-            <span className="sr-only">{item.genderLabel}</span>
-            {item.badges.map((badge) => (
-              <span
-                key={badge}
-                className="inline-flex items-center px-1 py-0.5 rounded bg-muted/70 text-[12px] font-medium text-muted-foreground leading-none shrink-0"
-              >
-                {badge}
-              </span>
-            ))}
-          </div>
-          {item.lifespan && (
-            <div className="text-[12px] text-muted-foreground tabular-nums leading-snug truncate mt-0.5">
-              {item.lifespan}
-            </div>
-          )}
+          ))}
         </div>
+        {item.lifespan && (
+          <div className="text-[12px] text-muted-foreground tabular-nums leading-snug truncate mt-0.5">
+            {item.lifespan}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -114,7 +109,7 @@ const FamilyMemberRow: React.FC<FamilyMemberRowProps> = ({
         type="button"
         data-testid={`family-member-${item.personId}`}
         onClick={() => onSelect?.(item.personId)}
-        className="group w-full flex text-left hover:bg-[var(--surface-hover)] transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="group w-full flex text-left rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {rowContent}
       </button>
@@ -124,14 +119,17 @@ const FamilyMemberRow: React.FC<FamilyMemberRowProps> = ({
   return (
     <div
       data-testid={item.isFocus ? 'focusPersonHighlight' : 'family-member'}
-      className={cn('w-full flex', item.isFocus ? focusBgClass : 'bg-transparent')}
+      className={cn(
+        'w-full flex rounded-md px-2 py-1.5 -mx-2',
+        item.isFocus ? focusBgClass : 'bg-transparent',
+      )}
     >
       {rowContent}
     </div>
   );
 };
 
-interface FamilyUnitCardProps {
+interface FamilyUnitBlockProps {
   unitLabel?: string;
   topItem: FamilyMemberDisplayItem;
   bottomItem?: FamilyMemberDisplayItem;
@@ -141,7 +139,7 @@ interface FamilyUnitCardProps {
   onSelectPerson?: (personId: string) => void;
 }
 
-const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
+const FamilyUnitBlock: React.FC<FamilyUnitBlockProps> = ({
   unitLabel,
   topItem,
   bottomItem,
@@ -158,21 +156,18 @@ const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
   const hiddenCount = childrenItems.length - visibleChildren.length;
 
   return (
-    <div
-      data-testid="family-unit-card"
-      className="rounded-lg overflow-hidden bg-card border border-border"
-    >
+    <div data-testid="family-unit-card" className="min-w-0">
       {unitLabel && (
         <div
           data-testid="family-unit-label"
-          className="px-2.5 py-1 bg-[var(--surface-subtle)] border-b border-border/60 text-[12px] font-medium text-muted-foreground"
+          className="text-[12px] font-medium text-muted-foreground mb-1"
         >
           {unitLabel}
         </div>
       )}
 
-      {/* 上代：父母 / 夫妻层（全宽） */}
-      <ul data-testid="couple-persons" className="divide-y divide-border/50">
+      {/* 上代：父母 / 夫妻 */}
+      <ul data-testid="couple-persons" className="space-y-0.5">
         <li>
           <FamilyMemberRow item={topItem} onSelect={onSelectPerson} />
         </li>
@@ -183,16 +178,19 @@ const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
         )}
       </ul>
 
-      {/* 下代：子女层（左侧缩进 + 细竖向导引线 + 浅底色，去除「子女（N）」文字行） */}
+      {/* 下代：子女（纯文字小标题 + 留白，无背景、无分割线） */}
       {childrenItems.length > 0 && (
-        <div
-          data-testid="children-indent-block"
-          className="border-t border-border/60 bg-[var(--surface-subtle)]/45 pl-[18px]"
-        >
-          <ol
-            data-testid="children-person-list"
-            className="border-l border-border/80 divide-y divide-border/45"
-          >
+        <div className="mt-3">
+          <div className="flex items-baseline gap-1 mb-1">
+            <span className="text-[13px] font-semibold text-foreground">
+              子女
+            </span>
+            <span className="text-[12px] text-muted-foreground tabular-nums">
+              ({childrenItems.length})
+            </span>
+          </div>
+
+          <ol data-testid="children-person-list" className="space-y-0.5">
             {visibleChildren.map((child) => (
               <li key={child.key} data-testid="child-person">
                 <FamilyMemberRow item={child} onSelect={onSelectPerson} />
@@ -206,7 +204,7 @@ const FamilyUnitCard: React.FC<FamilyUnitCardProps> = ({
               data-testid="children-overflow-button"
               aria-expanded={showAllChildren}
               onClick={onToggleShowAllChildren}
-              className="w-full text-left border-l border-border/80 border-t border-border/45 px-2.5 py-1.5 text-[12px] font-medium text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+              className="mt-1 rounded px-2 py-1 -mx-2 text-[12px] font-medium text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
             >
               {showAllChildren ? '收起' : `展开其余 ${hiddenCount} 人`}
             </button>
@@ -240,25 +238,32 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
   const showTwoColumns =
     isWide && model.hasSpouseOrChildren && model.hasParentsOrSiblings;
 
+  const parentUnits =
+    model.parentUnits.length > 0
+      ? model.parentUnits
+      : model.parentUnit
+        ? [model.parentUnit]
+        : [];
+
   return (
     <div
       data-testid="person-family-grid"
       className={cn(
-        'grid gap-3.5',
+        'grid gap-3',
         showTwoColumns ? 'grid-cols-2 items-start' : 'grid-cols-1',
       )}
     >
       {model.hasSpouseOrChildren && (
         <div
           data-testid="family-group-spouses-children"
-          className="min-w-0 space-y-2"
+          className="min-w-0 rounded-lg border border-border bg-card px-4 pt-3 pb-3.5"
         >
-          <div className="text-[13px] font-medium text-muted-foreground">
+          <div className="text-[14px] font-semibold text-foreground mb-2">
             配偶与子女
           </div>
-          <div className="space-y-2.5">
+          <div className="space-y-4">
             {model.coupleUnits.map((unit) => (
-              <FamilyUnitCard
+              <FamilyUnitBlock
                 key={unit.key}
                 unitLabel={unit.unitLabel}
                 topItem={unit.topItem}
@@ -276,24 +281,14 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
       {model.hasParentsOrSiblings && (
         <div
           data-testid="family-group-parents-siblings"
-          className={cn(
-            'min-w-0 space-y-2',
-            !showTwoColumns && model.hasSpouseOrChildren
-              ? 'pt-3 border-t border-border/60'
-              : '',
-          )}
+          className="min-w-0 rounded-lg border border-border bg-card px-4 pt-3 pb-3.5"
         >
-          <div className="text-[13px] font-medium text-muted-foreground">
+          <div className="text-[14px] font-semibold text-foreground mb-2">
             父母与兄弟姐妹
           </div>
-          <div className="space-y-2.5">
-            {(model.parentUnits.length > 0
-              ? model.parentUnits
-              : model.parentUnit
-                ? [model.parentUnit]
-                : []
-            ).map((unit) => (
-              <FamilyUnitCard
+          <div className="space-y-4">
+            {parentUnits.map((unit) => (
+              <FamilyUnitBlock
                 key={unit.key}
                 unitLabel={unit.unitLabel}
                 topItem={unit.topItem}

@@ -474,6 +474,49 @@ export type UpdatePersonValues = {
 };
 
 /**
+ * Translate a legacy scalar vital input into its SSOT person_event row while
+ * preserving the row's id. A delete+insert would mint a new id and break any
+ * follow-up `events.update` in the same aggregate request (which addresses the
+ * event by its original id).
+ */
+async function upsertVitalEvent(
+  tx: ProjectTx,
+  personId: string,
+  type: "birth" | "death" | "burial",
+  values: Partial<typeof personEvent.$inferInsert>,
+): Promise<void> {
+  const { db, organizationId, projectId } = tx;
+  const existing = await db
+    .select({ id: personEvent.id })
+    .from(personEvent)
+    .where(
+      and(
+        eq(personEvent.projectId, projectId),
+        eq(personEvent.personId, personId),
+        eq(personEvent.type, type),
+      ),
+    )
+    .limit(1);
+  const row = existing[0];
+  if (row) {
+    await db
+      .update(personEvent)
+      .set({ ...values, updatedAt: sql`clock_timestamp()` })
+      .where(
+        and(eq(personEvent.projectId, projectId), eq(personEvent.id, row.id)),
+      );
+    return;
+  }
+  await db.insert(personEvent).values({
+    organizationId,
+    projectId,
+    personId,
+    type,
+    ...values,
+  });
+}
+
+/**
  * Shared CAS person update core used by both `PATCH /persons/:id` and
  * `PUT /persons/:id/aggregate`. Pass `{ hydrate: false }` when the caller
  * performs follow-up child mutations and hydrates once at the end.
@@ -612,22 +655,19 @@ export async function casUpdatePersonCore(
   }
 
   if (values.birthInfo !== undefined) {
-    await db
-      .delete(personEvent)
-      .where(
-        and(
-          eq(personEvent.projectId, projectId),
-          eq(personEvent.personId, personId),
-          eq(personEvent.type, "birth"),
-        ),
-      );
     const birth = values.birthInfo;
-    if (birth) {
-      await db.insert(personEvent).values({
-        organizationId,
-        projectId,
-        personId,
-        type: "birth",
+    if (!birth) {
+      await db
+        .delete(personEvent)
+        .where(
+          and(
+            eq(personEvent.projectId, projectId),
+            eq(personEvent.personId, personId),
+            eq(personEvent.type, "birth"),
+          ),
+        );
+    } else {
+      await upsertVitalEvent(tx, personId, "birth", {
         structuredDate: birth.structuredDate ?? null,
         structuredPlace: birth.structuredPlace ?? null,
         description: birth.summary ?? null,
@@ -637,22 +677,19 @@ export async function casUpdatePersonCore(
   }
 
   if (values.deathInfo !== undefined) {
-    await db
-      .delete(personEvent)
-      .where(
-        and(
-          eq(personEvent.projectId, projectId),
-          eq(personEvent.personId, personId),
-          inArray(personEvent.type, ["death", "burial"]),
-        ),
-      );
     const death = values.deathInfo;
-    if (death) {
-      await db.insert(personEvent).values({
-        organizationId,
-        projectId,
-        personId,
-        type: "death",
+    if (!death) {
+      await db
+        .delete(personEvent)
+        .where(
+          and(
+            eq(personEvent.projectId, projectId),
+            eq(personEvent.personId, personId),
+            inArray(personEvent.type, ["death", "burial"]),
+          ),
+        );
+    } else {
+      await upsertVitalEvent(tx, personId, "death", {
         structuredDate: death.structuredDate ?? null,
         structuredPlace: death.structuredPlace ?? null,
         description: death.summary ?? null,
@@ -663,15 +700,21 @@ export async function casUpdatePersonCore(
         sortOrder: 0,
       });
       if (death.structuredBurialDate || death.structuredBurialPlace) {
-        await db.insert(personEvent).values({
-          organizationId,
-          projectId,
-          personId,
-          type: "burial",
+        await upsertVitalEvent(tx, personId, "burial", {
           structuredDate: death.structuredBurialDate ?? null,
           structuredPlace: death.structuredBurialPlace ?? null,
           sortOrder: 0,
         });
+      } else {
+        await db
+          .delete(personEvent)
+          .where(
+            and(
+              eq(personEvent.projectId, projectId),
+              eq(personEvent.personId, personId),
+              eq(personEvent.type, "burial"),
+            ),
+          );
       }
     }
   }

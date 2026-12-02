@@ -751,4 +751,79 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
       "浙江省杭州府",
     );
   });
+
+  test("PUT aggregate with both birthInfo and events.update for the same birth event keeps the event id", async () => {
+    // Regression: the unified event modal sends person.birthInfo (scalar SSOT)
+    // and events.update for the same birth event in one aggregate request.
+    // The old delete+insert path minted a new event id, so the follow-up
+    // events.update resolved the old id to nothing and returned NOT_FOUND
+    // ("不存在或无权").
+    const { cookie, projectId } = await seedOwnerProject("agg-birth-id");
+    const created = await createPerson(cookie, projectId, {
+      displayName: "苏澹",
+      sex: "male",
+      birthInfo: {
+        structuredDate: {
+          schemaVersion: 1,
+          kind: "date",
+          calendar: "gregorian",
+          qualifier: "exact",
+          precision: "year",
+          parts: { year: 1898 },
+        },
+      },
+    });
+    const personId = (created.data?.person as { id: string }).id;
+
+    const detail = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}`,
+      cookie,
+    );
+    const before = detail.data?.person as {
+      version: number;
+      events: Array<{ id: string; type: string }>;
+    };
+    const birthEventId = before.events.find((e) => e.type === "birth")?.id;
+    expect(birthEventId).toBeTruthy();
+
+    const nextDate = {
+      schemaVersion: 1,
+      kind: "date",
+      calendar: "gregorian",
+      qualifier: "exact",
+      precision: "year",
+      parts: { year: 1900 },
+    };
+    const res = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}/aggregate`,
+      cookie,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          version: before.version,
+          person: { birthInfo: { structuredDate: nextDate } },
+          events: {
+            update: [
+              {
+                id: birthEventId,
+                type: "birth",
+                structuredDate: nextDate,
+                structuredPlace: null,
+                description: null,
+                sortOrder: 0,
+              },
+            ],
+          },
+        }),
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(res.json.ok).toBe(true);
+    const after = res.data?.person as {
+      birthYear: number | null;
+      events: Array<{ id: string; type: string }>;
+    };
+    expect(after.birthYear).toBe(1900);
+    expect(after.events.find((e) => e.type === "birth")?.id).toBe(birthEventId);
+  });
 });

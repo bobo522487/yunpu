@@ -1,3 +1,4 @@
+import { personEvent } from "@yunpu/db";
 import { AppError, type GenealogyDateInput } from "@yunpu/shared";
 import { describe, expect, test } from "vitest";
 import type { TxDatabase } from "../src/db/with-tenant-transaction";
@@ -337,5 +338,88 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
     await expect(
       casUpdatePersonCore(tx, "p-1", 99, { notes: "stale" }),
     ).rejects.toMatchObject({ status: 409 });
+  });
+
+  test("birthInfo updates an existing birth event in place, preserving its id", async () => {
+    // Regression for aggregate requests that carry BOTH person.birthInfo and
+    // events.update for the same birth event. The old delete+insert path
+    // replaced the event with a new id, so the follow-up events.update hit
+    // getPersonEventById(oldId) -> notFound() -> "不存在或无权".
+    const existingEventId = "ev-birth-1";
+    const calls = {
+      personEventDelete: 0,
+      personEventInsert: 0,
+      personEventUpdate: 0,
+    };
+    const selectQueue = [
+      [{ isLiving: true }], // getPersonLivingState: person
+      [], // getPersonLivingState: death event
+      [{ id: existingEventId }], // locate existing birth event for in-place update
+    ];
+    const db = {
+      select: () => {
+        const chain = {
+          from: () => chain,
+          where: () => chain,
+          orderBy: () => chain,
+          limit: () => Promise.resolve(selectQueue.shift() ?? []),
+          then: (
+            onFulfilled: (v: unknown) => unknown,
+            onRejected?: (e: unknown) => unknown,
+          ) =>
+            Promise.resolve(selectQueue.shift() ?? []).then(
+              onFulfilled,
+              onRejected,
+            ),
+        };
+        return chain;
+      },
+      update: (table: unknown) => ({
+        set: () => ({
+          where: () => {
+            if (table === personEvent) {
+              calls.personEventUpdate += 1;
+              return Promise.resolve([]);
+            }
+            return { returning: () => Promise.resolve([makeBaseRow()]) };
+          },
+        }),
+      }),
+      delete: (table: unknown) => ({
+        where: () => {
+          if (table === personEvent) calls.personEventDelete += 1;
+          return Promise.resolve([]);
+        },
+      }),
+      insert: (table: unknown) => ({
+        values: () => {
+          if (table === personEvent) calls.personEventInsert += 1;
+          return Promise.resolve([]);
+        },
+      }),
+    };
+    const tx: ProjectTx = {
+      db: db as unknown as TxDatabase,
+      organizationId: "org-1",
+      projectId: "proj-1",
+    };
+
+    await casUpdatePersonCore(tx, "p-1", 1, {
+      birthInfo: {
+        structuredDate: {
+          schemaVersion: 1,
+          kind: "date",
+          calendar: "gregorian",
+          qualifier: "exact",
+          precision: "year",
+          parts: { year: 1900 },
+        },
+      },
+    }, { hydrate: false });
+
+    // The existing row must be updated in place, not deleted and re-inserted.
+    expect(calls.personEventUpdate).toBe(1);
+    expect(calls.personEventDelete).toBe(0);
+    expect(calls.personEventInsert).toBe(0);
   });
 });

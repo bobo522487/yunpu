@@ -221,17 +221,17 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
   return (
     <section
       data-testid="section-card-facts"
-      className="px-5 py-3.5 border-b border-border/60"
+      className="px-5 py-4 border-b border-border/60"
     >
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           aria-expanded={!collapsed}
           onClick={onToggleCollapse}
-          className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-foreground hover:text-primary transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer"
         >
           <ChevronDown
-            size={14}
+            size={15}
             aria-hidden="true"
             className={cn(
               'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
@@ -240,7 +240,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
           />
           <span>事实</span>
           {collapsed && (
-            <span className="text-[11.5px] font-mono font-normal text-muted-foreground tabular-nums">
+            <span className="text-[12px] font-mono font-normal text-muted-foreground tabular-nums">
               {facts.length}
             </span>
           )}
@@ -252,7 +252,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
             aria-label="新增事实"
             aria-haspopup="dialog"
             onClick={onCreateFact}
-            className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[12.5px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
           >
             <Plus size={13} aria-hidden="true" />
             <span>新增</span>
@@ -271,8 +271,8 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
               const isPlaceholder = fact.detailText === '未填写';
               return (
                 <li key={fact.id} className="relative flex items-start gap-3">
-                  <div className="w-11 shrink-0 pt-1.5 text-right">
-                    <span className="text-[12px] font-mono text-muted-foreground tabular-nums">
+                  <div className="w-12 shrink-0 pt-1.5 text-right">
+                    <span className="text-[13px] font-mono text-muted-foreground tabular-nums">
                       {fact.yearText}
                     </span>
                   </div>
@@ -294,23 +294,23 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
                     className="flex-1 min-w-0 text-left rounded-md px-2 py-1.5 -mx-2 mb-1 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                      <span className="text-[13px] font-medium text-foreground">
+                      <span className="text-[14px] font-medium text-foreground">
                         {fact.title}
                       </span>
                       {fact.subLabel && (
-                        <span className="text-[12.5px] text-muted-foreground">
+                        <span className="text-[13px] text-muted-foreground">
                           {fact.subLabel}
                         </span>
                       )}
                       {fact.ageLabel && (
-                        <span className="text-[11.5px] text-muted-foreground tabular-nums">
+                        <span className="text-[12px] text-muted-foreground tabular-nums">
                           {fact.ageLabel}
                         </span>
                       )}
                     </div>
 
                     {(fact.dateText || fact.placeText) && (
-                      <div className="flex flex-wrap items-center gap-x-2 text-[12px] text-muted-foreground tabular-nums mt-0.5">
+                      <div className="flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground tabular-nums mt-0.5">
                         {fact.dateText && <span>{fact.dateText}</span>}
                         {fact.placeText && <span>{fact.placeText}</span>}
                       </div>
@@ -320,8 +320,8 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
                       <div
                         className={
                           isPlaceholder
-                            ? 'text-[12px] text-placeholder mt-0.5'
-                            : 'text-[12.5px] text-foreground/90 leading-relaxed break-words mt-0.5'
+                            ? 'text-[13px] text-placeholder mt-0.5'
+                            : 'text-[14px] text-foreground/90 leading-relaxed break-words mt-0.5'
                         }
                       >
                         {fact.detailText}

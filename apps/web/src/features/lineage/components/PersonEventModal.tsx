@@ -51,7 +51,8 @@ interface PersonEventModalProps {
 
 /**
  * 统一事实输入/编辑弹窗（ADR-0043）：
- * 涵盖出生、去世、婚姻与全部个人生平事件，仅保留「类型 / 日期 / 地点 / 备注」。
+ * 个人事实（含出生/去世）与婚姻共享事实统一入口；
+ * 婚姻类共享事实在新建与编辑态均显式要求并展示关联配偶。
  */
 export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   context,
@@ -98,8 +99,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     context.mode === 'edit' &&
     (context.scope === 'couple' || context.sourceKind === 'couple_event');
   const isCoupleEvent = COUPLE_TYPES.has(eventType);
-  const canPickCoupleInCreate =
-    context.mode === 'create' && !isLockedVital && spouseOptions.length > 0;
+  const hasSpouses = spouseOptions.length > 0;
 
   const typeLabel = EVENT_TYPE_LABELS[eventType] || '事实';
   const modalTitle = isLockedVital
@@ -111,12 +111,14 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
       : `编辑${typeLabel}`;
 
   const showSubTypeField = eventType === 'other' || subType.trim().length > 0;
+  const resolvedRelationId = isCoupleEvent
+    ? (relationId || context.initialEvent.relationId) ?? ''
+    : '';
+  const canSubmit = !isCoupleEvent || Boolean(resolvedRelationId);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const resolvedRelationId = isCoupleEvent
-      ? (context.initialEvent.relationId ?? relationId) || null
-      : null;
+    if (!canSubmit) return;
 
     onSubmit(context, {
       type: eventType,
@@ -128,9 +130,9 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     });
   };
 
-  const labelClass = 'block text-[12.5px] font-medium text-muted-foreground mb-1';
+  const labelClass = 'block text-[13px] font-medium text-muted-foreground mb-1.5';
   const inputClass =
-    'w-full h-9 rounded-md border border-border bg-card px-3 text-[13px] text-foreground placeholder:text-placeholder focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+    'w-full h-9 rounded-md border border-border bg-card px-3 text-[14px] text-foreground placeholder:text-placeholder focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
   return (
     <ModalShell
@@ -143,9 +145,9 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
       <ModalHeader titleId={titleId} title={modalTitle} onClose={onClose} />
 
       <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
-        <ModalBody className="space-y-3.5">
+        <ModalBody className="space-y-4">
           {!isLockedVital && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <label htmlFor={typeSelectId} className={labelClass}>
                   类型
@@ -189,13 +191,17 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                           </option>
                         ))}
                       </optgroup>
-                      {canPickCoupleInCreate && (
-                        <optgroup label="婚姻">
+                      {context.mode === 'create' && (
+                        <optgroup label={hasSpouses ? '婚姻（共享）' : '婚姻（需先添加配偶）'}>
                           {[
                             ...COUPLE_EVENT_TYPE_OPTIONS,
                             ...ADVANCED_COUPLE_EVENT_TYPE_OPTIONS,
                           ].map((opt) => (
-                            <option key={opt.value} value={opt.value}>
+                            <option
+                              key={opt.value}
+                              value={opt.value}
+                              disabled={!hasSpouses}
+                            >
                               {opt.label}
                             </option>
                           ))}
@@ -213,16 +219,16 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                 </Select>
               </div>
 
-              {isCoupleEvent &&
-                spouseOptions.length > 0 &&
-                context.mode === 'create' && (
-                  <div>
-                    <label htmlFor={spouseSelectId} className={labelClass}>
-                      配偶
-                    </label>
+              {isCoupleEvent && (
+                <div>
+                  <label htmlFor={spouseSelectId} className={labelClass}>
+                    配偶
+                  </label>
+                  {spouseOptions.length > 0 ? (
                     <Select
                       id={spouseSelectId}
-                      value={relationId}
+                      value={resolvedRelationId}
+                      disabled={isEditingCouple && spouseOptions.length <= 1}
                       onChange={(e) => setRelationId(e.target.value)}
                     >
                       {spouseOptions.map((sp) => (
@@ -231,8 +237,17 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                         </option>
                       ))}
                     </Select>
-                  </div>
-                )}
+                  ) : (
+                    <input
+                      id={spouseSelectId}
+                      type="text"
+                      readOnly
+                      value={context.spouseDisplayName || '未关联配偶'}
+                      className={`${inputClass} bg-[var(--surface-subtle)] text-muted-foreground`}
+                    />
+                  )}
+                </div>
+              )}
 
               {showSubTypeField && (
                 <div>
@@ -328,7 +343,9 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
             <Button type="button" variant="outline" onClick={onClose}>
               取消
             </Button>
-            <Button type="submit">保存</Button>
+            <Button type="submit" disabled={!canSubmit}>
+              保存
+            </Button>
           </div>
         </ModalFooter>
       </form>

@@ -113,17 +113,17 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
         setDragging(false);
         void handleFiles(e.dataTransfer.files);
       }}
-      className="px-5 py-3.5 relative"
+      className="px-5 py-4 relative"
     >
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           aria-expanded={!collapsed}
           onClick={onToggleCollapse}
-          className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-foreground hover:text-primary transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer"
         >
           <ChevronDown
-            size={14}
+            size={15}
             aria-hidden="true"
             className={cn(
               'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
@@ -132,7 +132,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
           />
           <span>照片</span>
           {collapsed && items.length > 0 && (
-            <span className="text-[11.5px] font-mono font-normal text-muted-foreground tabular-nums">
+            <span className="text-[12px] font-mono font-normal text-muted-foreground tabular-nums">
               {items.length}
             </span>
           )}
@@ -144,7 +144,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
               type="button"
               disabled={pendingCount > 0}
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[12.5px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer disabled:opacity-50"
             >
               <ImagePlus size={13} aria-hidden="true" />
               <span>{pendingCount > 0 ? '上传中' : '上传'}</span>
@@ -181,7 +181,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full py-4 px-3 rounded-lg border border-dashed border-border/80 hover:border-primary/60 hover:bg-[var(--surface-subtle)] text-[12.5px] text-muted-foreground transition-colors cursor-pointer"
+                className="w-full py-4 px-3 rounded-lg border border-dashed border-border/80 hover:border-primary/60 hover:bg-[var(--surface-subtle)] text-[13px] text-muted-foreground transition-colors cursor-pointer"
               >
                 拖拽或点击上传图片
               </button>
@@ -204,7 +204,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
                         className="w-full h-full object-cover"
                       />
                       {item.link.role === 'avatar' && (
-                        <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/65 text-white text-[10px] leading-none">
+                        <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/65 text-white text-[12px] leading-none">
                           肖像
                         </span>
                       )}

@@ -68,7 +68,6 @@ export function AccountSecurityPage() {
           <Input
             id='account-new-password'
             type='password'
-            placeholder='至少 8 位'
             autoComplete='new-password'
             aria-invalid={isTooShort}
             aria-describedby={isTooShort ? 'new-password-error' : undefined}

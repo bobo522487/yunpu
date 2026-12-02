@@ -457,7 +457,6 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                     maxLength={256}
                     value={surnamePinyin}
                     onChange={(e) => setSurnamePinyin(e.target.value)}
-                    placeholder="Su"
                   />
                 </div>
                 <div className="min-w-0">
@@ -476,7 +475,6 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                     maxLength={256}
                     value={givenNamePinyin}
                     onChange={(e) => setGivenNamePinyin(e.target.value)}
-                    placeholder="Shi"
                   />
                 </div>
               </div>

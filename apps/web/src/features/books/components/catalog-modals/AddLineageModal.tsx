@@ -299,7 +299,6 @@ export const AddLineageModal: React.FC<AddLineageModalProps> = ({
                     id="lineageTotalTitle"
                     value={totalTitle}
                     onChange={(e) => setTotalTitle(e.target.value)}
-                    placeholder="默认沿用谱书名称"
                   />
                 </div>
 

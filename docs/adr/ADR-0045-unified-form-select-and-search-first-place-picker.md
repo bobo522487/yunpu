@@ -19,6 +19,9 @@ status: accepted
    - **鼠标激活即弹出**：默认「公历」模式并直接展示年份平铺网格（当前年 → 1800 年；农历每格双行带干支，右侧提供 `带干支` 开关；年号模式附 2 列 `FormSelect` 朝代/年号选择）。
    - **即点即生效，零确认/取消/二次输入框**：彻底去掉弹窗内 4 个小输入框、「记为：…」预览行、「自定义」Tab 与底部「清空 / 取消 / 确定」按钮。每次点选实时写入主输入框并自动推进下一级（`年 → 月 → 日 → 时`），选完时自动收起；点击面包屑 `年 › 月 › 日 › 时` 随时回退，右侧 `不填` 清空当前级；直接打字自动切换为联想与自由文本兜底，清空直接用主输入框 `×`。
 
+4. **全站表单字段零冗余占位提示词（Placeholder）**：
+   - 统一清空有标签表单字段（`DateInput`、`PlaceInput`、`FormSelect`、姓氏/名字拼音、书稿/字辈/认证/成员/属性等表单输入框）内的占位提示词，依赖字段 `<label>` 与即点即弹的平铺选单表达语义，保持表单视觉纯净。
+
 ## Consequences
 
 - 删除 `apps/web/src/components/ui/native-select.tsx` 与 `apps/web/src/features/place-input/components/PlaceInputDialog.tsx`，全仓零原生 `<select>` 残留。

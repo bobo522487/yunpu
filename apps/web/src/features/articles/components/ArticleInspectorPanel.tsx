@@ -307,7 +307,6 @@ export const ArticleInspectorPanel: React.FC<ArticleInspectorPanelProps> = ({
                   <div className="flex items-start gap-2">
                     <input
                       type="text"
-                      placeholder="出处名称"
                       value={citation.label}
                       onChange={(e) =>
                         patchCitation(citation.id, { label: e.target.value })

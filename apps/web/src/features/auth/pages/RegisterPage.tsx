@@ -55,7 +55,6 @@ const RegisterPage: React.FC = () => {
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="name@example.com"
             autoComplete="email"
             required
           />
@@ -67,7 +66,6 @@ const RegisterPage: React.FC = () => {
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="至少 8 位"
             autoComplete="new-password"
             minLength={8}
             required

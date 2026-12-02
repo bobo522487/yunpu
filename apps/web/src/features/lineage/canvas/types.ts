@@ -49,6 +49,7 @@ export interface HorizontalCollapseNodeData extends Record<string, unknown> {
 export interface UnionNodeData extends Record<string, unknown> {
   unionId: string;
   fatherId: string;
+  collapseTargetId?: string;
   fatherName?: string;
   spouseName?: string;
   spouseId?: string;

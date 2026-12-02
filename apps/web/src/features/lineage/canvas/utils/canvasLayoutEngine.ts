@@ -21,7 +21,6 @@ import type {
   HorizontalCollapseFlowNode,
   HorizontalPersonFlowNode,
   PersonFlowNode,
-  UnionFlowNode,
 } from '../types';
 
 // 竖向谱系图几何常量
@@ -32,7 +31,6 @@ export const FS_SPOUSE_STEP_X = FS_CARD_W + FS_SPOUSE_GAP; // 148px
 const FS_SIBLING_STEP_X = FS_CARD_W + 28; // 160px
 const FS_BRANCH_GAP = 48;
 const FS_GEN_STEP_Y = 296;
-const FS_JUNCTION_OFFSET_Y = FS_CARD_H + 60; // 256px
 
 // 横向谱系图几何常量（供 GenerationRuler 与测试共享水平步距）
 export const H_CARD_W = 260;
@@ -556,7 +554,6 @@ function buildVerticalGraph(
 
     const attachedSpouses = visibleSpousesByPartner.get(person.id) ?? [];
     const visibleChildren = getVisibleChildren(person);
-    const fatherDisplayName = formatCanvasMemberName(person, false, clanSurname);
 
     const visibleGrouped = groupChildrenBySpouse(
       person.id,
@@ -565,7 +562,7 @@ function buildVerticalGraph(
       graphIndex
     );
 
-    // 1. 父亲分别直连每位依附配偶（星型/梳状婚姻连线），每位有子女的配偶独立下挂其所出子女
+    // 1. 父亲分别直连每位依附配偶（底部微圆角 U 型婚姻连线，走卡片下方 24px 处）
     attachedSpouses.forEach((spouse) => {
       edges.push({
         id: `e-marriage-${person.id}-${spouse.id}`,
@@ -576,115 +573,47 @@ function buildVerticalGraph(
         type: 'genealogy',
         data: { relationship: 'marriage' },
       });
+    });
 
+    // 2. 收集本家庭所有有可见子女的出线源（生母不详 → 各依附配偶），
+    //    彻底移除中间 UnionNode 改为单条完整 SVG 路径直连，并为多配偶错开各自专属水平总线高度 busOffsetY，防止连线重叠
+    const childLanes: Array<{ sourceId: string; children: PersonRecord[] }> = [];
+    if (visibleGrouped.unassignedChildren.length > 0) {
+      childLanes.push({
+        sourceId: person.id,
+        children: visibleGrouped.unassignedChildren,
+      });
+    }
+    attachedSpouses.forEach((spouse) => {
       const spVisibleKids = visibleGrouped.childrenBySpouse.get(spouse.id) ?? [];
       if (spVisibleKids.length > 0) {
-        const spPos = positions.get(spouse.id) || pos;
-        const unionId = `union-spouse-${spouse.id}`;
-        const spName = formatCanvasMemberName(spouse, true, clanSurname);
-        const unionNode: UnionFlowNode = {
-          id: unionId,
-          type: 'union',
-          initialWidth: 16,
-          initialHeight: 16,
-          position: {
-            x: spPos.x + FS_CARD_W / 2 - 8,
-            y: spPos.y + FS_JUNCTION_OFFSET_Y - 8,
-          },
-          draggable: false,
-          selectable: false,
-          style: { pointerEvents: 'none' },
-          zIndex: 10,
-          data: {
-            unionId,
-            fatherId: person.id,
-            spouseId: spouse.id,
-            collapseTargetId: spouse.id,
-            fatherName: fatherDisplayName,
-            spouseName: spName || undefined,
-            generation: person.generation,
-            hasChildren: true,
-            isCollapsed: false,
-            childrenCount: spVisibleKids.length,
-          },
-        };
-        nodes.push(unionNode);
-
-        edges.push({
-          id: `e-stem-spouse-${spouse.id}`,
-          source: spouse.id,
-          sourceHandle: 'child-out',
-          target: unionId,
-          targetHandle: 'union-top',
-          type: 'genealogy',
-          data: { relationship: 'bloodline_stem' },
-        });
-
-        spVisibleKids.forEach((child) => {
-          edges.push({
-            id: `e-bloodline-${spouse.id}-${child.id}`,
-            source: unionId,
-            sourceHandle: 'union-children-out',
-            target: child.id,
-            targetHandle: 'parent-in',
-            type: 'genealogy',
-            data: { relationship: 'bloodline' },
-          });
+        childLanes.push({
+          sourceId: spouse.id,
+          children: spVisibleKids,
         });
       }
     });
 
-    // 2. 无配偶或生母不详的子女：仅在展开可见时于父亲下方生成几何汇流点
-    if (visibleGrouped.unassignedChildren.length > 0) {
-      const unionId = `union-${person.id}`;
-      const unionNode: UnionFlowNode = {
-        id: unionId,
-        type: 'union',
-        initialWidth: 16,
-        initialHeight: 16,
-        position: {
-          x: pos.x + FS_CARD_W / 2 - 8,
-          y: pos.y + FS_JUNCTION_OFFSET_Y - 8,
-        },
-        draggable: false,
-        selectable: false,
-        style: { pointerEvents: 'none' },
-        zIndex: 10,
-        data: {
-          unionId,
-          fatherId: person.id,
-          collapseTargetId: person.id,
-          fatherName: fatherDisplayName,
-          generation: person.generation,
-          hasChildren: true,
-          isCollapsed: false,
-          childrenCount: visibleGrouped.unassignedChildren.length,
-        },
-      };
-      nodes.push(unionNode);
+    const laneCount = childLanes.length;
+    const laneStep =
+      laneCount > 1 ? Math.min(14, Math.floor(36 / (laneCount - 1))) : 0;
+    const firstLaneOffset =
+      laneCount > 1 ? Math.round(58 - ((laneCount - 1) * laneStep) / 2) : 56;
 
-      edges.push({
-        id: `e-stem-${person.id}`,
-        source: person.id,
-        sourceHandle: 'child-out',
-        target: unionId,
-        targetHandle: 'union-top',
-        type: 'genealogy',
-        data: { relationship: 'bloodline_stem' },
-      });
-
-      visibleGrouped.unassignedChildren.forEach((child) => {
+    childLanes.forEach((lane, laneIdx) => {
+      const busOffsetY = firstLaneOffset + laneIdx * laneStep;
+      lane.children.forEach((child) => {
         edges.push({
-          id: `e-bloodline-${person.id}-${child.id}`,
-          source: unionId,
-          sourceHandle: 'union-children-out',
+          id: `e-bloodline-${lane.sourceId}-${child.id}`,
+          source: lane.sourceId,
+          sourceHandle: 'child-out',
           target: child.id,
           targetHandle: 'parent-in',
           type: 'genealogy',
-          data: { relationship: 'bloodline' },
+          data: { relationship: 'bloodline', busOffsetY },
         });
       });
-    }
+    });
   });
 
   return { nodes, edges, maxGeneration: 1 };

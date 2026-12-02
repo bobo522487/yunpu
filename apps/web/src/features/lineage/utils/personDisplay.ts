@@ -8,7 +8,10 @@ import type { PersonRecord } from '../types';
 import { extractGregorianYear } from './dateRange';
 import { formatGivenName } from './nameUtils';
 import { isAttachedSpouseNode } from '../domain/lineageGraphIndex';
-import { createLineageReadModel } from '../domain/lineageReadModel';
+import {
+  createTopologyLookups,
+  type ReadModelTopologyLookups,
+} from '../domain/lineageTopology';
 
 export interface FamilyMemberRow {
   key: string;
@@ -236,7 +239,8 @@ export function formatHeaderBirthLine(person: PersonRecord): string {
 export function resolvePersonRelationshipHeader(
   person: PersonRecord,
   allPersons: PersonRecord[],
-  graphIndex: LineageGraphIndex
+  graphIndex: LineageGraphIndex,
+  lookups?: Pick<ReadModelTopologyLookups, 'getRankLabel'>
 ): string {
   if (isAttachedSpouseNode(graphIndex, person.id)) {
     const role =
@@ -248,7 +252,7 @@ export function resolvePersonRelationshipHeader(
     return `第 ${person.generation} 世 · ${role}`;
   }
 
-  const autoRank = createLineageReadModel(allPersons, graphIndex).getRankLabel(person.id);
+  const autoRank = (lookups ?? createTopologyLookups(allPersons, graphIndex)).getRankLabel(person.id);
   const titleParts = [`第 ${person.generation} 世`];
   if (person.relationTitle?.trim()) {
     titleParts.push(person.relationTitle.trim());
@@ -265,9 +269,11 @@ export function buildImmediateFamilyGroups(
   person: PersonRecord,
   allPersons: PersonRecord[],
   clanSurname: string = '',
-  graphIndex: LineageGraphIndex
+  graphIndex: LineageGraphIndex,
+  lookups?: ReadModelTopologyLookups
 ): ImmediateFamilyGroups {
   const personById = buildPersonLookup(allPersons);
+  const topology = lookups ?? createTopologyLookups(allPersons, graphIndex);
   const upperGroup: FamilyMemberRow[] = [];
   const lowerGroup: FamilyMemberRow[] = [];
   const displayName = (target: PersonRecord): string =>
@@ -294,7 +300,7 @@ export function buildImmediateFamilyGroups(
       });
 
       const matchedMother =
-        mother ?? createLineageReadModel(allPersons, graphIndex).getSpouses(father.id)[0] ?? null;
+        mother ?? topology.getSpouses(father.id)[0] ?? null;
       if (matchedMother) {
         upperGroup.push({
           key: `mother-${matchedMother.id}`,
@@ -307,7 +313,7 @@ export function buildImmediateFamilyGroups(
         });
       }
 
-      const siblings = createLineageReadModel(allPersons, graphIndex).getChildren(father.id).filter(
+      const siblings = topology.getChildren(father.id).filter(
         (sibling) => sibling.id !== person.id
       );
       siblings.forEach((sibling) => {
@@ -348,8 +354,8 @@ export function buildImmediateFamilyGroups(
         yearsLabel: formatPersonYearsSummary(primary),
       });
 
-      const primarySpouses = createLineageReadModel(allPersons, graphIndex).getSpouses(primary.id);
-      const children = createLineageReadModel(allPersons, graphIndex).getChildren(primary.id).filter(
+      const primarySpouses = topology.getSpouses(primary.id);
+      const children = topology.getChildren(primary.id).filter(
         (child) => {
           const parentIds = getParents(graphIndex, child.id).map(
             (edge) => edge.parentId
@@ -374,7 +380,7 @@ export function buildImmediateFamilyGroups(
       });
     }
   } else {
-    createLineageReadModel(allPersons, graphIndex).getSpouses(person.id).forEach((spouse) => {
+    topology.getSpouses(person.id).forEach((spouse) => {
       const baseRole =
         spouse.gender === 'male'
           ? '丈夫'
@@ -392,7 +398,7 @@ export function buildImmediateFamilyGroups(
       });
     });
 
-    createLineageReadModel(allPersons, graphIndex).getChildren(person.id).forEach((child) => {
+    topology.getChildren(person.id).forEach((child) => {
       lowerGroup.push({
         key: `child-${child.id}`,
         personId: child.id,

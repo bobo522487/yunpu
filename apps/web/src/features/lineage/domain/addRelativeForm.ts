@@ -1,7 +1,7 @@
 import type { GenealogyDate } from '../../date-input';
 import type { PersonRecord, RelationKind } from '../types';
 import type { LineageGraphIndex } from './lineageGraphIndex';
-import { createLineageReadModel } from './lineageReadModel';
+import { resolveOrderedSpouses } from './lineageTopology';
 import { resolvePersonDisplayName } from '../utils/personDisplay';
 import { extractYearLabel } from '../utils/dateRange';
 
@@ -54,7 +54,8 @@ export function buildMotherOptionsForFather(
   clanSurname: string,
   graphIndex: LineageGraphIndex
 ): MotherOption[] {
-  const nodeSpouses = createLineageReadModel(allPersons, graphIndex).getSpouses(father.id);
+  const personById = new Map(allPersons.map((p) => [p.id, p]));
+  const nodeSpouses = resolveOrderedSpouses(personById, graphIndex, father.id);
   const rawOptions: MotherOption[] = nodeSpouses.map((sp) => ({
     key: sp.id,
     id: sp.id,

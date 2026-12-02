@@ -142,6 +142,11 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
     [persons, graphIndex]
   );
 
+  const readModel = useMemo(
+    () => createLineageReadModel(persons, graphIndex),
+    [persons, graphIndex]
+  );
+
   const filteredRows = useMemo(() => {
     const genNum = Number(appliedGen.trim());
     const q = appliedName.trim().toLowerCase();
@@ -150,13 +155,13 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
         if (p.generation !== genNum) return false;
       }
       if (q) {
-        const rankLabel = createLineageReadModel(persons, graphIndex).getRankLabel(p.id);
+        const rankLabel = readModel.getRankLabel(p.id);
         const fullText = `${p.name} ${formatPersonAliases(p)} ${rankLabel}`.toLowerCase();
         if (!fullText.includes(q)) return false;
       }
       return true;
     });
-  }, [persons, graphIndex, appliedGen, appliedName]);
+  }, [persons, readModel, appliedGen, appliedName]);
 
   const handleSearch = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -241,7 +246,7 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
             </span>
             <span className="truncate">{p.name}</span>
             {(() => {
-              const rankLabel = createLineageReadModel(persons, graphIndex).getRankLabel(p.id);
+              const rankLabel = readModel.getRankLabel(p.id);
               return rankLabel ? (
                 <span className="text-[11px] text-muted-foreground truncate ml-auto">
                   {rankLabel}

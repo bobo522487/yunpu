@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import type { PersonAttributeKind } from '@yunpu/shared';
+import { FormSelect } from '@/components/ui/form-select';
 import { cn } from '../../../lib/utils';
 import { formatGenealogyPlace } from '../../place-input';
 import type {
@@ -243,22 +244,23 @@ export const PersonAttributesSection: React.FC<
                 className="mb-2.5 p-2.5 rounded-lg border border-border bg-[var(--surface-subtle)]"
               >
                 <div className="flex items-center gap-2">
-                  <select
+                  <FormSelect
                     aria-label="属性类型"
+                    size="sm"
                     value={addKind}
-                    onChange={(e) =>
-                      handleSelectAddKind(e.target.value as AddKindChoice)
+                    onValueChange={(val) =>
+                      handleSelectAddKind(val as AddKindChoice)
                     }
-                    className="h-8 rounded-md border border-border bg-card px-2 text-[13px] text-foreground shrink-0"
-                  >
-                    <option value="__alias__">别名…</option>
-                    <option value="__address__">地址…</option>
-                    {ATTRIBUTE_KIND_OPTIONS.map(([val, label]) => (
-                      <option key={val} value={val}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
+                    className="w-auto min-w-[96px] shrink-0"
+                    options={[
+                      { value: '__alias__', label: '别名…' },
+                      { value: '__address__', label: '地址…' },
+                      ...ATTRIBUTE_KIND_OPTIONS.map(([val, label]) => ({
+                        value: val,
+                        label,
+                      })),
+                    ]}
+                  />
                   {addKind === 'custom' && (
                     <input
                       type="text"

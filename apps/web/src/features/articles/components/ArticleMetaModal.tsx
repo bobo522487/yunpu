@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { FormSelect } from '@/components/ui/form-select';
 import { createPortal } from 'react-dom';
 import { Pencil, ScrollText, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -168,35 +169,27 @@ export const ArticleMetaModal: React.FC<ArticleMetaModalProps> = ({
                 <Label htmlFor="articleMetaStatus" className="block">
                   审校状态
                 </Label>
-                <select
+                <FormSelect
                   id="articleMetaStatus"
                   value={status}
-                  onChange={(e) => setStatus(e.target.value as ArticleStatus)}
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                >
-                  {(Object.keys(STATUS_LABELS) as ArticleStatus[]).map((key) => (
-                    <option key={key} value={key}>
-                      {STATUS_LABELS[key]}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={(val) => setStatus(val as ArticleStatus)}
+                  options={(Object.keys(STATUS_LABELS) as ArticleStatus[]).map(
+                    (key) => ({ value: key, label: STATUS_LABELS[key] })
+                  )}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="articleMetaPrivacy" className="block">
                   可见范围
                 </Label>
-                <select
+                <FormSelect
                   id="articleMetaPrivacy"
                   value={privacy}
-                  onChange={(e) => setPrivacy(e.target.value as ArticlePrivacy)}
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                >
-                  {(Object.keys(PRIVACY_LABELS) as ArticlePrivacy[]).map((key) => (
-                    <option key={key} value={key}>
-                      {PRIVACY_LABELS[key]}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={(val) => setPrivacy(val as ArticlePrivacy)}
+                  options={(Object.keys(PRIVACY_LABELS) as ArticlePrivacy[]).map(
+                    (key) => ({ value: key, label: PRIVACY_LABELS[key] })
+                  )}
+                />
               </div>
             </div>
 

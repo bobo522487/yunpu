@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { FormSelect } from '@/components/ui/form-select';
 import { toast } from 'sonner';
 import {
   ArrowLeft,
@@ -228,21 +229,21 @@ const ArticlesPage: React.FC = () => {
                   >
                     审校状态
                   </label>
-                  <select
+                  <FormSelect
                     id="volumeStatusFilter"
+                    size="sm"
                     value={volumeStatusFilter}
-                    onChange={(e) =>
-                      setVolumeStatusFilter(
-                        e.target.value as ArticleStatus | 'all'
-                      )
+                    onValueChange={(val) =>
+                      setVolumeStatusFilter(val as ArticleStatus | 'all')
                     }
-                    className="h-8 pl-2 pr-7 rounded-md border border-border bg-background text-[12px] font-medium text-foreground appearance-none cursor-pointer"
-                  >
-                    <option value="all">全部</option>
-                    <option value="draft">草稿</option>
-                    <option value="review">待校</option>
-                    <option value="approved">定稿</option>
-                  </select>
+                    className="w-[88px] bg-background font-medium"
+                    options={[
+                      { value: 'all', label: '全部' },
+                      { value: 'draft', label: '草稿' },
+                      { value: 'review', label: '待校' },
+                      { value: 'approved', label: '定稿' },
+                    ]}
+                  />
                 </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 {filteredVolumeChildren.map(({ child, doc }) => {

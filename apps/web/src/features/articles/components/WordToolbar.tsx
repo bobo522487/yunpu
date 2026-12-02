@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { FormSelect } from '@/components/ui/form-select';
 import type { Editor } from '@tiptap/react';
 import {
   AlignCenter,
@@ -6,7 +7,6 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
-  ChevronDown,
   Columns3,
   Download,
   Eye,
@@ -300,67 +300,45 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
         <Divider />
 
         {/* Block Style (Paragraph / Headings) */}
-        <div className="relative flex items-center">
-          <select
-            aria-label="段落样式"
-            title="段落样式"
-            value={currentHeadingValue}
-            onChange={(e) => handleHeadingChange(e.target.value)}
-            className="h-7 pl-2 pr-6 rounded-md border border-border bg-background hover:bg-muted/60 text-[12px] font-medium text-foreground appearance-none cursor-pointer transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)]"
-          >
-            <option value="p">正文</option>
-            <option value="h1">标题 1</option>
-            <option value="h2">标题 2</option>
-            <option value="h3">标题 3</option>
-          </select>
-          <ChevronDown
-            size={12}
-            className="pointer-events-none absolute right-1.5 text-muted-foreground"
-          />
-        </div>
+        <FormSelect
+          aria-label="段落样式"
+          title="段落样式"
+          size="xs"
+          value={currentHeadingValue}
+          onValueChange={handleHeadingChange}
+          className="w-[82px] bg-background font-medium"
+          options={[
+            { value: 'p', label: '正文' },
+            { value: 'h1', label: '标题 1' },
+            { value: 'h2', label: '标题 2' },
+            { value: 'h3', label: '标题 3' },
+          ]}
+        />
 
         {/* Font Family */}
-        <div className="relative flex items-center ml-1">
-          <select
-            aria-label="字体"
-            title="字体"
-            value={currentFontFamily}
-            onChange={(e) => handleFontFamilyChange(e.target.value)}
-            className="h-7 pl-2 pr-6 rounded-md border border-border bg-background hover:bg-muted/60 text-[12px] font-medium text-foreground appearance-none cursor-pointer transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)] max-w-[116px]"
-          >
-            <option value="">宋体（默认）</option>
-            {FONT_FAMILIES.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            size={12}
-            className="pointer-events-none absolute right-1.5 text-muted-foreground"
-          />
-        </div>
+        <FormSelect
+          aria-label="字体"
+          title="字体"
+          size="xs"
+          value={currentFontFamily}
+          onValueChange={handleFontFamilyChange}
+          className="ml-1 w-[112px] bg-background font-medium"
+          options={[
+            { value: '', label: '宋体（默认）' },
+            ...FONT_FAMILIES,
+          ]}
+        />
 
         {/* Font Size */}
-        <div className="relative flex items-center ml-1">
-          <select
-            aria-label="字号"
-            title="字号"
-            value={currentFontSize}
-            onChange={(e) => handleFontSizeChange(e.target.value)}
-            className="h-7 pl-2 pr-6 rounded-md border border-border bg-background hover:bg-muted/60 text-[12px] font-medium text-foreground appearance-none cursor-pointer transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)] tabular-nums"
-          >
-            {FONT_SIZES.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            size={12}
-            className="pointer-events-none absolute right-1.5 text-muted-foreground"
-          />
-        </div>
+        <FormSelect
+          aria-label="字号"
+          title="字号"
+          size="xs"
+          value={currentFontSize}
+          onValueChange={handleFontSizeChange}
+          className="ml-1 w-[78px] bg-background font-medium tabular-nums"
+          options={FONT_SIZES}
+        />
 
         <Divider />
 
@@ -465,49 +443,47 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
         <Divider />
 
         {/* First-line indent */}
-        <div className="relative flex items-center ml-1">
-          <select
-            aria-label="首行缩进"
-            title="首行缩进"
-            defaultValue=""
-            onChange={(e) => {
-              if (!editor) return;
-              const value = (e.target.value || '0') as '0' | '2em';
-              editor.chain().focus().setTextIndent(value).run();
-            }}
-            className="h-7 pl-2 pr-6 rounded-md border border-border bg-background hover:bg-muted/60 text-[12px] font-medium text-foreground appearance-none cursor-pointer transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)]"
-          >
-            <option value="0">无缩进</option>
-            <option value="2em">首行 2 字</option>
-          </select>
-          <ChevronDown
-            size={12}
-            className="pointer-events-none absolute right-1.5 text-muted-foreground"
-          />
-        </div>
+        <FormSelect
+          aria-label="首行缩进"
+          title="首行缩进"
+          size="xs"
+          defaultValue="0"
+          onValueChange={(val) => {
+            if (!editor) return;
+            editor
+              .chain()
+              .focus()
+              .setTextIndent((val || '0') as '0' | '2em')
+              .run();
+          }}
+          className="ml-1 w-[88px] bg-background font-medium"
+          options={[
+            { value: '0', label: '无缩进' },
+            { value: '2em', label: '首行 2 字' },
+          ]}
+        />
 
         {/* Line height */}
-        <div className="relative flex items-center ml-1">
-          <select
-            aria-label="行距"
-            title="行距"
-            defaultValue="1.8"
-            onChange={(e) => {
-              if (!editor) return;
-              const value = e.target.value as '1.5' | '1.8' | '2.0';
-              editor.chain().focus().setLineHeight(value).run();
-            }}
-            className="h-7 pl-2 pr-6 rounded-md border border-border bg-background hover:bg-muted/60 text-[12px] font-medium text-foreground appearance-none cursor-pointer transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)] tabular-nums"
-          >
-            <option value="1.5">行距 1.5</option>
-            <option value="1.8">行距 1.8</option>
-            <option value="2.0">行距 2.0</option>
-          </select>
-          <ChevronDown
-            size={12}
-            className="pointer-events-none absolute right-1.5 text-muted-foreground"
-          />
-        </div>
+        <FormSelect
+          aria-label="行距"
+          title="行距"
+          size="xs"
+          defaultValue="1.8"
+          onValueChange={(val) => {
+            if (!editor) return;
+            editor
+              .chain()
+              .focus()
+              .setLineHeight(val as '1.5' | '1.8' | '2.0')
+              .run();
+          }}
+          className="ml-1 w-[84px] bg-background font-medium tabular-nums"
+          options={[
+            { value: '1.5', label: '行距 1.5' },
+            { value: '1.8', label: '行距 1.8' },
+            { value: '2.0', label: '行距 2.0' },
+          ]}
+        />
 
         <Divider />
 

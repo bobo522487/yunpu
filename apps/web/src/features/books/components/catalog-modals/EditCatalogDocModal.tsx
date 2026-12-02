@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { FormSelect } from '@/components/ui/form-select';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -97,23 +98,20 @@ export const EditCatalogDocModal: React.FC<EditCatalogDocModalProps> = ({
 
             <div className="space-y-1.5">
               <Label htmlFor="catalogDocSource">引用谱文来源</Label>
-              <select
+              <FormSelect
                 id="catalogDocSource"
                 value={selectedSourceId}
-                onChange={(e) => setSelectedSourceId(e.target.value)}
-                className="w-full h-9 rounded-md border border-input bg-card px-3 text-[13px] text-foreground transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)]"
-              >
-                {allArticles.map((art) => (
-                  <option key={art.id} value={art.id}>
-                    {art.folderName} / {art.title}
-                  </option>
-                ))}
-                {!allArticles.some((a) => a.id === node.sourceArticleId) && (
-                  <option value={node.sourceArticleId}>
-                    {node.sourceTitle}
-                  </option>
-                )}
-              </select>
+                onValueChange={setSelectedSourceId}
+                options={[
+                  ...allArticles.map((art) => ({
+                    value: art.id,
+                    label: `${art.folderName} / ${art.title}`,
+                  })),
+                  ...(!allArticles.some((a) => a.id === node.sourceArticleId)
+                    ? [{ value: node.sourceArticleId, label: node.sourceTitle }]
+                    : []),
+                ]}
+              />
               <p className="text-[12px] text-muted-foreground">
                 当前引用：{currentSourceTitle}
               </p>

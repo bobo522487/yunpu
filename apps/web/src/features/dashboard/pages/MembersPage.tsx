@@ -4,7 +4,7 @@ import { Crown, Trash2, UserPlus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { NativeSelect as Select } from '@/components/ui/native-select';
+import { FormSelect } from '@/components/ui/form-select';
 import {
   ModalBody,
   ModalFooter,
@@ -95,17 +95,16 @@ function InviteFormDialog(props: {
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="invite-role">角色</Label>
-          <Select
+          <FormSelect
             id="invite-role"
             value={role}
-            onChange={(event) =>
-              setRole(event.target.value as MemberRecord['role'])
-            }
-          >
-            <option value="editor">编辑者</option>
-            <option value="viewer">查看者</option>
-            <option value="admin">管理员</option>
-          </Select>
+            onValueChange={(val) => setRole(val as MemberRecord['role'])}
+            options={[
+              { value: 'editor', label: '编辑者' },
+              { value: 'viewer', label: '查看者' },
+              { value: 'admin', label: '管理员' },
+            ]}
+          />
         </div>
         {error && <p className="text-[13px] text-destructive">{error}</p>}
       </ModalBody>
@@ -308,26 +307,21 @@ const MembersPage: React.FC = () => {
                       </td>
                       <td className="px-4 py-3">
                         {isAdmin && !member.isOwner ? (
-                          <Select
-                            selectSize="sm"
-                            containerClassName="w-28"
+                          <FormSelect
+                            size="sm"
+                            className="w-28"
                             value={member.role}
-                            onChange={(event) =>
-                              handleChangeRole(
-                                member,
-                                event.target.value as MemberRecord['role'],
-                              )
+                            onValueChange={(val) =>
+                              handleChangeRole(member, val as MemberRecord['role'])
                             }
                             aria-label={`${member.name} 的角色`}
-                          >
-                            {(Object.keys(ROLE_LABELS) as MemberRecord['role'][]).map(
-                              (value) => (
-                                <option key={value} value={value}>
-                                  {ROLE_LABELS[value]}
-                                </option>
-                              ),
-                            )}
-                          </Select>
+                            options={(
+                              Object.keys(ROLE_LABELS) as MemberRecord['role'][]
+                            ).map((value) => ({
+                              value,
+                              label: ROLE_LABELS[value],
+                            }))}
+                          />
                         ) : (
                           <span className="text-[13px] text-foreground">
                             {ROLE_LABELS[member.role]}

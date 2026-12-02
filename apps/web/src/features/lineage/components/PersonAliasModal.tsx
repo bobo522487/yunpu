@@ -8,7 +8,7 @@ import {
   ModalHeader,
   ModalShell,
 } from '@/components/ui/modal';
-import { NativeSelect as Select } from '@/components/ui/native-select';
+import { FormSelect } from '@/components/ui/form-select';
 import { type PersonAliasRecord } from '../types';
 import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
 import {
@@ -127,27 +127,18 @@ export const PersonAliasModal: React.FC<PersonAliasModalProps> = ({
             <label htmlFor={typeSelectId} className={labelClass}>
               别名类型
             </label>
-            <Select
+            <FormSelect
               id={typeSelectId}
               value={aliasType}
-              onChange={(e) => setAliasType(e.target.value)}
-            >
-              {ALIAS_TYPE_OPTIONS.map((opt) => (
-                <option
-                  key={opt.value || '__none__'}
-                  value={opt.value}
-                  className="bg-card text-foreground"
-                >
-                  {opt.label}
-                </option>
-              ))}
-              {aliasType &&
-                !ALIAS_TYPE_OPTIONS.some((o) => o.value === aliasType) && (
-                  <option value={aliasType} className="bg-card text-foreground">
-                    {aliasType}
-                  </option>
-                )}
-            </Select>
+              onValueChange={setAliasType}
+              options={[
+                ...ALIAS_TYPE_OPTIONS,
+                ...(aliasType &&
+                !ALIAS_TYPE_OPTIONS.some((o) => o.value === aliasType)
+                  ? [{ value: aliasType, label: aliasType }]
+                  : []),
+              ]}
+            />
           </div>
 
           <div className="space-y-4">

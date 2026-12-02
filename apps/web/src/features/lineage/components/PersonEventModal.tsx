@@ -7,7 +7,7 @@ import {
   ModalHeader,
   ModalShell,
 } from '@/components/ui/modal';
-import { NativeSelect as Select } from '@/components/ui/native-select';
+import { FormSelect } from '@/components/ui/form-select';
 import { Textarea } from '@/components/ui/textarea';
 import { DateInput, type GenealogyDate } from '../../date-input';
 import { PlaceInput, type GenealogyPlace } from '../../place-input';
@@ -152,71 +152,55 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                 <label htmlFor={typeSelectId} className={labelClass}>
                   类型
                 </label>
-                <Select
+                <FormSelect
                   id={typeSelectId}
                   value={eventType}
-                  onChange={(e) =>
-                    setEventType(e.target.value as PersonEventType)
+                  onValueChange={(val) => setEventType(val as PersonEventType)}
+                  groups={
+                    isEditingCouple
+                      ? [
+                          { label: '婚姻', options: COUPLE_EVENT_TYPE_OPTIONS },
+                          {
+                            label: '其他婚姻',
+                            options: ADVANCED_COUPLE_EVENT_TYPE_OPTIONS,
+                          },
+                        ]
+                      : [
+                          {
+                            label: '常用',
+                            options: [
+                              ...(context.mode === 'create'
+                                ? [
+                                    { value: 'birth', label: '出生' },
+                                    { value: 'death', label: '去世' },
+                                  ]
+                                : []),
+                              ...PERSONAL_EVENT_TYPE_OPTIONS,
+                            ],
+                          },
+                          ...(context.mode === 'create'
+                            ? [
+                                {
+                                  label: hasSpouses
+                                    ? '婚姻（共享）'
+                                    : '婚姻（需先添加配偶）',
+                                  options: [
+                                    ...COUPLE_EVENT_TYPE_OPTIONS,
+                                    ...ADVANCED_COUPLE_EVENT_TYPE_OPTIONS,
+                                  ].map((opt) => ({
+                                    ...opt,
+                                    disabled: !hasSpouses,
+                                  })),
+                                },
+                              ]
+                            : []),
+                          {
+                            label: '更多',
+                            options: ADVANCED_PERSONAL_EVENT_TYPE_OPTIONS,
+                          },
+                        ]
                   }
-                >
-                  {isEditingCouple ? (
-                    <>
-                      <optgroup label="婚姻">
-                        {COUPLE_EVENT_TYPE_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="其他婚姻">
-                        {ADVANCED_COUPLE_EVENT_TYPE_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    </>
-                  ) : (
-                    <>
-                      <optgroup label="常用">
-                        {context.mode === 'create' && (
-                          <>
-                            <option value="birth">出生</option>
-                            <option value="death">去世</option>
-                          </>
-                        )}
-                        {PERSONAL_EVENT_TYPE_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                      {context.mode === 'create' && (
-                        <optgroup label={hasSpouses ? '婚姻（共享）' : '婚姻（需先添加配偶）'}>
-                          {[
-                            ...COUPLE_EVENT_TYPE_OPTIONS,
-                            ...ADVANCED_COUPLE_EVENT_TYPE_OPTIONS,
-                          ].map((opt) => (
-                            <option
-                              key={opt.value}
-                              value={opt.value}
-                              disabled={!hasSpouses}
-                            >
-                              {opt.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                      <optgroup label="更多">
-                        {ADVANCED_PERSONAL_EVENT_TYPE_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    </>
-                  )}
-                </Select>
+                />
               </div>
 
               {isCoupleEvent && (
@@ -225,18 +209,16 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                     配偶
                   </label>
                   {spouseOptions.length > 0 ? (
-                    <Select
+                    <FormSelect
                       id={spouseSelectId}
                       value={resolvedRelationId}
                       disabled={isEditingCouple && spouseOptions.length <= 1}
-                      onChange={(e) => setRelationId(e.target.value)}
-                    >
-                      {spouseOptions.map((sp) => (
-                        <option key={sp.relationId} value={sp.relationId}>
-                          {sp.spouseName}
-                        </option>
-                      ))}
-                    </Select>
+                      onValueChange={setRelationId}
+                      options={spouseOptions.map((sp) => ({
+                        value: sp.relationId,
+                        label: sp.spouseName,
+                      }))}
+                    />
                   ) : (
                     <input
                       id={spouseSelectId}

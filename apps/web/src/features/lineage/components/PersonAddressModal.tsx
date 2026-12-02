@@ -8,7 +8,7 @@ import {
   ModalHeader,
   ModalShell,
 } from '@/components/ui/modal';
-import { NativeSelect as Select } from '@/components/ui/native-select';
+import { FormSelect } from '@/components/ui/form-select';
 import { DateInput, type GenealogyDate } from '../../date-input';
 import { PlaceInput, type GenealogyPlace } from '../../place-input';
 import type {
@@ -167,17 +167,15 @@ export const PersonAddressModal: React.FC<PersonAddressModalProps> = ({
             <label htmlFor={kindId} className={labelClass}>
               类型
             </label>
-            <Select
+            <FormSelect
               id={kindId}
               value={kind}
-              onChange={(e) => setKind(e.target.value as PersonAddressKind)}
-            >
-              {ADDRESS_KIND_OPTIONS.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
+              onValueChange={(val) => setKind(val as PersonAddressKind)}
+              options={ADDRESS_KIND_OPTIONS.map(([value, label]) => ({
+                value,
+                label,
+              }))}
+            />
           </div>
 
           <div>

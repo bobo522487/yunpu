@@ -311,13 +311,9 @@ function buildVerticalGraph(
   const markDescendantsHidden = (personId: string, stack: Set<string>) => {
     if (stack.has(personId)) return;
     stack.add(personId);
-    // 1. 作为主脉父辈：隐藏其名下全部子女
-    for (const child of childrenByParent.get(personId) ?? []) {
-      markChildAndSubtreeHidden(child, stack);
-    }
-    // 2. 作为依附配偶：仅隐藏归属该配偶所出的子女，不影响其他未折叠配偶或主脉
     const anchorId = resolveAttachedSpouseAnchorId(graphIndex, personId);
     if (anchorId) {
+      // 1. 作为依附配偶：仅隐藏归属该配偶所出的子女，不影响其他未折叠配偶或主脉
       for (const child of childrenByParent.get(anchorId) ?? []) {
         const isThisSpouseChild = getParents(graphIndex, child.id).some(
           (e) => e.parentId === personId
@@ -325,6 +321,14 @@ function buildVerticalGraph(
         if (isThisSpouseChild) {
           markChildAndSubtreeHidden(child, stack);
         }
+      }
+    } else {
+      // 2. 作为主脉父辈：连带隐藏其名下全部依附配偶及全部后代（与横向图 100% 一致）
+      for (const sp of spousesByPartner.get(personId) ?? []) {
+        hiddenPersonIds.add(sp.id);
+      }
+      for (const child of childrenByParent.get(personId) ?? []) {
+        markChildAndSubtreeHidden(child, stack);
       }
     }
     stack.delete(personId);
@@ -482,11 +486,34 @@ function buildVerticalGraph(
   visiblePersons.forEach((person) => {
     const pos = positions.get(person.id) || { x: 0, y: 0 };
     const allChildren = childrenByParent.get(person.id) ?? [];
-    const isCollapsed = collapsedNodeIds.has(person.id);
-    const descendantsCount = countDescendants(person.id);
+    const allSpouses = spousesByPartner.get(person.id) ?? [];
     const hasAnyParents = getParents(graphIndex, person.id).length > 0;
     const anchor = resolveAttachedSpouseAnchorId(graphIndex, person.id);
     const isAttachedSpouse = Boolean(anchor && allVisibleIds.has(anchor));
+
+    // 与横向图 100% 统一折叠口径（ADR-0049）：
+    // 主脉父辈有配偶或子女即可折叠（徽标数优先显示全部后代总数，无后代时显示配偶数）；
+    // 依附配偶有归属子女即可独立折叠（徽标数显示该配偶所出全部后代总数）。
+    let hasExpandable = false;
+    let collapseBadgeCount = 0;
+    if (isAttachedSpouse && anchor) {
+      const anchorKids = childrenByParent.get(anchor) ?? [];
+      const spAllKids = anchorKids.filter((kid) =>
+        getParents(graphIndex, kid.id).some((e) => e.parentId === person.id)
+      );
+      hasExpandable = spAllKids.length > 0;
+      collapseBadgeCount = spAllKids.reduce(
+        (acc, kid) => acc + 1 + countDescendants(kid.id),
+        0
+      );
+    } else {
+      const descendantsCount = countDescendants(person.id);
+      hasExpandable = allChildren.length > 0 || allSpouses.length > 0;
+      collapseBadgeCount =
+        descendantsCount > 0 ? descendantsCount : allSpouses.length;
+    }
+    const isCollapsed = hasExpandable && collapsedNodeIds.has(person.id);
+
     const isFirstAncestor =
       person.id === primaryRootId &&
       (person.generation || 1) === 1 &&
@@ -509,9 +536,10 @@ function buildVerticalGraph(
         isFirstAncestor,
         canAddParent: true,
         isAddMenuOpen: person.id === openMenuPersonId,
-        hasChildren: allChildren.length > 0,
+        hasChildren: isAttachedSpouse ? hasExpandable : allChildren.length > 0,
+        hasExpandable,
         isCollapsed,
-        childrenCount: descendantsCount,
+        childrenCount: collapseBadgeCount,
         onSelect: actions.onSelectPerson,
         onAddChild: actions.onAddChild,
         onAddSibling: actions.onAddSibling,
@@ -530,12 +558,6 @@ function buildVerticalGraph(
     const visibleChildren = getVisibleChildren(person);
     const fatherDisplayName = formatCanvasMemberName(person, false, clanSurname);
 
-    const allGrouped = groupChildrenBySpouse(
-      person.id,
-      allChildren,
-      attachedSpouses,
-      graphIndex
-    );
     const visibleGrouped = groupChildrenBySpouse(
       person.id,
       visibleChildren,
@@ -555,42 +577,35 @@ function buildVerticalGraph(
         data: { relationship: 'marriage' },
       });
 
-      const spAllKids = allGrouped.childrenBySpouse.get(spouse.id) ?? [];
       const spVisibleKids = visibleGrouped.childrenBySpouse.get(spouse.id) ?? [];
-      if (spAllKids.length > 0) {
+      if (spVisibleKids.length > 0) {
         const spPos = positions.get(spouse.id) || pos;
         const unionId = `union-spouse-${spouse.id}`;
         const spName = formatCanvasMemberName(spouse, true, clanSurname);
-        const spDescCount = spAllKids.reduce(
-          (acc, kid) => acc + 1 + countDescendants(kid.id),
-          0
-        );
-
-        const spIsCollapsed = isCollapsed || collapsedNodeIds.has(spouse.id);
         const unionNode: UnionFlowNode = {
           id: unionId,
           type: 'union',
-          initialWidth: 32,
-          initialHeight: 32,
+          initialWidth: 16,
+          initialHeight: 16,
           position: {
-            x: spPos.x + FS_CARD_W / 2 - 16,
-            y: spPos.y + FS_JUNCTION_OFFSET_Y - 16,
+            x: spPos.x + FS_CARD_W / 2 - 8,
+            y: spPos.y + FS_JUNCTION_OFFSET_Y - 8,
           },
           draggable: false,
           selectable: false,
-          style: { pointerEvents: 'all' },
-          zIndex: 20,
+          style: { pointerEvents: 'none' },
+          zIndex: 10,
           data: {
             unionId,
             fatherId: person.id,
+            spouseId: spouse.id,
             collapseTargetId: spouse.id,
             fatherName: fatherDisplayName,
             spouseName: spName || undefined,
             generation: person.generation,
             hasChildren: true,
-            isCollapsed: spIsCollapsed,
-            childrenCount: spDescCount,
-            onToggleCollapse: actions.onToggleCollapse,
+            isCollapsed: false,
+            childrenCount: spVisibleKids.length,
           },
         };
         nodes.push(unionNode);
@@ -619,27 +634,22 @@ function buildVerticalGraph(
       }
     });
 
-    // 2. 无配偶或生母不详的子女：直接从父亲（主脉本人）正下方连出
-    if (allGrouped.unassignedChildren.length > 0) {
+    // 2. 无配偶或生母不详的子女：仅在展开可见时于父亲下方生成几何汇流点
+    if (visibleGrouped.unassignedChildren.length > 0) {
       const unionId = `union-${person.id}`;
-      const unassignedDescCount = allGrouped.unassignedChildren.reduce(
-        (acc, kid) => acc + 1 + countDescendants(kid.id),
-        0
-      );
-
       const unionNode: UnionFlowNode = {
         id: unionId,
         type: 'union',
-        initialWidth: 32,
-        initialHeight: 32,
+        initialWidth: 16,
+        initialHeight: 16,
         position: {
-          x: pos.x + FS_CARD_W / 2 - 16,
-          y: pos.y + FS_JUNCTION_OFFSET_Y - 16,
+          x: pos.x + FS_CARD_W / 2 - 8,
+          y: pos.y + FS_JUNCTION_OFFSET_Y - 8,
         },
         draggable: false,
         selectable: false,
-        style: { pointerEvents: 'all' },
-        zIndex: 20,
+        style: { pointerEvents: 'none' },
+        zIndex: 10,
         data: {
           unionId,
           fatherId: person.id,
@@ -647,9 +657,8 @@ function buildVerticalGraph(
           fatherName: fatherDisplayName,
           generation: person.generation,
           hasChildren: true,
-          isCollapsed,
-          childrenCount: unassignedDescCount,
-          onToggleCollapse: actions.onToggleCollapse,
+          isCollapsed: false,
+          childrenCount: visibleGrouped.unassignedChildren.length,
         },
       };
       nodes.push(unionNode);

@@ -435,11 +435,39 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
       ],
     });
 
-    // 1. 竖向视图断言
+    // 1. 竖向视图断言：父亲与多位配偶紧挨在一起（固定步距 139px），且各自独立折叠互不影响
     const vertical = buildCanvasGraph(persons, {
       viewDirection: 'vertical',
       graphIndex,
     });
+    const vById = new Map(vertical.nodes.map((n) => [n.id, n]));
+    const vFather = vById.get(father.id)!;
+    const vWife1 = vById.get(wife1.id)!;
+    const vWife2 = vById.get(wife2.id)!;
+    expect(vWife1.position.x - vFather.position.x).toBe(139);
+    expect(vWife2.position.x - vWife1.position.x).toBe(139);
+    expect(vWife1.position.y).toBe(vFather.position.y);
+    expect(vWife2.position.y).toBe(vFather.position.y);
+
+    // 折叠 wife1 仅隐藏 wife1 所出子女，不影响 wife2、生母不详子女及其各自折叠按钮状态
+    const verticalW1Collapsed = buildCanvasGraph(persons, {
+      viewDirection: 'vertical',
+      graphIndex,
+      collapsedNodeIds: new Set([wife1.id]),
+    });
+    const vColById = new Map(verticalW1Collapsed.nodes.map((n) => [n.id, n]));
+    expect(vColById.has(childA.id)).toBe(false);
+    expect(vColById.has(childB.id)).toBe(false);
+    expect(vColById.has(childC.id)).toBe(true);
+    expect(vColById.has(childUnknown.id)).toBe(true);
+    const uW1 = vColById.get('union-spouse-p-w1');
+    const uW2 = vColById.get('union-spouse-p-w2');
+    const uF = vColById.get('union-p-f');
+    expect(uW1?.type === 'union' && uW1.data.isCollapsed).toBe(true);
+    expect(uW1?.type === 'union' && uW1.data.collapseTargetId).toBe(wife1.id);
+    expect(uW2?.type === 'union' && uW2.data.isCollapsed).toBe(false);
+    expect(uW2?.type === 'union' && uW2.data.collapseTargetId).toBe(wife2.id);
+    expect(uF?.type === 'union' && uF.data.isCollapsed).toBe(false);
     expect(
       vertical.edges.some(
         (e) => e.source === father.id && e.target === wife1.id && e.data?.relationship === 'marriage'

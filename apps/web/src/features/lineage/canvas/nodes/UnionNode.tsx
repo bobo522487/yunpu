@@ -6,6 +6,7 @@ import { CollapseToggleButton } from './CollapseToggleButton';
 export const UnionNode: React.FC<NodeProps<UnionFlowNode>> = memo(({ data }) => {
   const {
     fatherId,
+    collapseTargetId,
     fatherName,
     spouseName,
     hasChildren = false,
@@ -45,8 +46,8 @@ export const UnionNode: React.FC<NodeProps<UnionFlowNode>> = memo(({ data }) => 
           isCollapsed={isCollapsed}
           actionLabel={actionLabel}
           count={childrenCount}
-          testId={`expand-down-arrow-${fatherId}`}
-          onToggle={() => onToggleCollapse?.(fatherId)}
+          testId={`expand-down-arrow-${collapseTargetId ?? fatherId}`}
+          onToggle={() => onToggleCollapse?.(collapseTargetId ?? fatherId)}
         />
       ) : (
         <span className="w-2 h-2 rounded-full bg-lineage-edge pointer-events-none" />

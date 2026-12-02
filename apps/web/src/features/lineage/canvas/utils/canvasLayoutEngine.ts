@@ -300,16 +300,32 @@ function buildVerticalGraph(
   const { childrenByParent, spousesByPartner, countDescendants } = topology;
 
   const hiddenPersonIds = new Set<string>();
+  const markChildAndSubtreeHidden = (child: PersonRecord, stack: Set<string>) => {
+    hiddenPersonIds.add(child.id);
+    for (const sp of spousesByPartner.get(child.id) ?? []) {
+      hiddenPersonIds.add(sp.id);
+      markDescendantsHidden(sp.id, stack);
+    }
+    markDescendantsHidden(child.id, stack);
+  };
   const markDescendantsHidden = (personId: string, stack: Set<string>) => {
     if (stack.has(personId)) return;
     stack.add(personId);
+    // 1. 作为主脉父辈：隐藏其名下全部子女
     for (const child of childrenByParent.get(personId) ?? []) {
-      hiddenPersonIds.add(child.id);
-      for (const sp of spousesByPartner.get(child.id) ?? []) {
-        hiddenPersonIds.add(sp.id);
-        markDescendantsHidden(sp.id, stack);
+      markChildAndSubtreeHidden(child, stack);
+    }
+    // 2. 作为依附配偶：仅隐藏归属该配偶所出的子女，不影响其他未折叠配偶或主脉
+    const anchorId = resolveAttachedSpouseAnchorId(graphIndex, personId);
+    if (anchorId) {
+      for (const child of childrenByParent.get(anchorId) ?? []) {
+        const isThisSpouseChild = getParents(graphIndex, child.id).some(
+          (e) => e.parentId === personId
+        );
+        if (isThisSpouseChild) {
+          markChildAndSubtreeHidden(child, stack);
+        }
       }
-      markDescendantsHidden(child.id, stack);
     }
     stack.delete(personId);
   };
@@ -363,35 +379,6 @@ function buildVerticalGraph(
     }
   };
 
-  const layoutChildrenGroup = (
-    kids: PersonRecord[],
-    minCardX: number
-  ): { cardX: number; childIds: string[] } => {
-    const childCenters: number[] = [];
-    const childIds: string[] = [];
-    for (const child of kids) {
-      if (placed.has(child.id)) continue;
-      childCenters.push(layoutPersonBlock(child));
-      childIds.push(child.id);
-    }
-    if (childCenters.length === 0) {
-      const x = Math.max(currentLeafX, minCardX);
-      currentLeafX = Math.max(currentLeafX, x + FS_CARD_W + FS_SPOUSE_GAP);
-      return { cardX: x, childIds };
-    }
-    const midCenter =
-      (Math.min(...childCenters) + Math.max(...childCenters)) / 2;
-    let cardX = midCenter - FS_CARD_W / 2;
-    if (cardX < minCardX) {
-      const shift = minCardX - cardX;
-      childIds.forEach((cId) => shiftSubtree(cId, shift, new Set<string>()));
-      currentLeafX += shift;
-      cardX = minCardX;
-    }
-    currentLeafX = Math.max(currentLeafX, cardX + FS_CARD_W + FS_SPOUSE_GAP);
-    return { cardX, childIds };
-  };
-
   const layoutPersonBlock = (person: PersonRecord): number => {
     if (placed.has(person.id)) {
       const existing = positions.get(person.id);
@@ -401,6 +388,11 @@ function buildVerticalGraph(
 
     const y = ((person.generation || 1) - 1) * FS_GEN_STEP_Y;
     const attachedSpouses = visibleSpousesByPartner.get(person.id) ?? [];
+    const spouseCount = attachedSpouses.length;
+    const coupleWidth = FS_CARD_W + spouseCount * FS_SPOUSE_STEP_X;
+    const occupiedWidth =
+      spouseCount > 0 ? coupleWidth + 28 : FS_SIBLING_STEP_X;
+
     const visibleChildren = getVisibleChildren(person);
     const { childrenBySpouse, unassignedChildren } = groupChildrenBySpouse(
       person.id,
@@ -409,50 +401,63 @@ function buildVerticalGraph(
       graphIndex
     );
 
-    const allPlacedChildIds: string[] = [];
+    // 固定将父亲与所有依附配偶紧挨排成一排（固定 FS_SPOUSE_GAP = 16px）
+    const placeRowCards = (personX: number) => {
+      positions.set(person.id, { x: personX, y });
+      attachedSpouses.forEach((spouse, sIdx) => {
+        placed.add(spouse.id);
+        positions.set(spouse.id, {
+          x: personX + (sIdx + 1) * FS_SPOUSE_STEP_X,
+          y,
+        });
+      });
+    };
 
-    // 1. 排布主脉本人（及其未指定生母的子女）
-    const fatherMinX = currentLeafX;
-    let personX: number;
-    if (unassignedChildren.length > 0) {
-      const res = layoutChildrenGroup(unassignedChildren, fatherMinX);
-      personX = res.cardX;
-      allPlacedChildIds.push(...res.childIds);
-    } else {
-      personX = fatherMinX;
-      currentLeafX = Math.max(
-        currentLeafX,
-        personX + (attachedSpouses.length > 0 ? FS_SPOUSE_STEP_X : FS_SIBLING_STEP_X)
-      );
+    // 按「生母不详子女 → 各配偶所出子女」自左向右顺序排布子女子树，避免连线交叉
+    const orderedChildren: PersonRecord[] = [
+      ...unassignedChildren,
+      ...attachedSpouses.flatMap((sp) => childrenBySpouse.get(sp.id) ?? []),
+    ];
+
+    if (orderedChildren.length === 0) {
+      const x = currentLeafX;
+      placeRowCards(x);
+      currentLeafX += occupiedWidth;
+      return x + coupleWidth / 2;
     }
-    positions.set(person.id, { x: personX, y });
 
-    // 2. 在右侧依次排布每位依附配偶及其各自所出子女，互不交叉
-    let lastCardRight = personX + FS_CARD_W;
-    attachedSpouses.forEach((spouse) => {
-      placed.add(spouse.id);
-      const spMinX = lastCardRight + FS_SPOUSE_GAP;
-      const spKids = childrenBySpouse.get(spouse.id) ?? [];
-      let spX: number;
-      if (spKids.length > 0) {
-        currentLeafX = Math.max(currentLeafX, spMinX);
-        const res = layoutChildrenGroup(spKids, spMinX);
-        spX = res.cardX;
-        allPlacedChildIds.push(...res.childIds);
-      } else {
-        spX = Math.max(spMinX, currentLeafX);
-        currentLeafX = Math.max(currentLeafX, spX + FS_SPOUSE_STEP_X);
-      }
-      positions.set(spouse.id, { x: spX, y });
-      lastCardRight = spX + FS_CARD_W;
-    });
-
-    if (attachedSpouses.length > 0) {
-      currentLeafX = Math.max(currentLeafX, lastCardRight + 28);
+    const subtreeStartX = currentLeafX;
+    const childCenters: number[] = [];
+    const childIds: string[] = [];
+    for (const child of orderedChildren) {
+      if (placed.has(child.id)) continue;
+      childCenters.push(layoutPersonBlock(child));
+      childIds.push(child.id);
     }
-    subtreePlacedIds.set(person.id, allPlacedChildIds);
+    subtreePlacedIds.set(person.id, childIds);
 
-    return (personX + lastCardRight) / 2;
+    if (childCenters.length === 0) {
+      const x = currentLeafX;
+      placeRowCards(x);
+      currentLeafX += occupiedWidth;
+      return x + coupleWidth / 2;
+    }
+
+    const minChildCenter = Math.min(...childCenters);
+    const maxChildCenter = Math.max(...childCenters);
+    const childrenMidCenter = (minChildCenter + maxChildCenter) / 2;
+
+    let personX = childrenMidCenter - coupleWidth / 2;
+    if (personX < subtreeStartX) {
+      const shift = subtreeStartX - personX;
+      childIds.forEach((cId) => shiftSubtree(cId, shift, new Set<string>()));
+      currentLeafX += shift;
+      personX = subtreeStartX;
+    }
+
+    placeRowCards(personX);
+    currentLeafX = Math.max(currentLeafX, personX + occupiedWidth);
+    return personX + coupleWidth / 2;
   };
 
   roots.forEach((root, idx) => {
@@ -561,6 +566,7 @@ function buildVerticalGraph(
           0
         );
 
+        const spIsCollapsed = isCollapsed || collapsedNodeIds.has(spouse.id);
         const unionNode: UnionFlowNode = {
           id: unionId,
           type: 'union',
@@ -577,11 +583,12 @@ function buildVerticalGraph(
           data: {
             unionId,
             fatherId: person.id,
+            collapseTargetId: spouse.id,
             fatherName: fatherDisplayName,
             spouseName: spName || undefined,
             generation: person.generation,
             hasChildren: true,
-            isCollapsed,
+            isCollapsed: spIsCollapsed,
             childrenCount: spDescCount,
             onToggleCollapse: actions.onToggleCollapse,
           },
@@ -636,6 +643,7 @@ function buildVerticalGraph(
         data: {
           unionId,
           fatherId: person.id,
+          collapseTargetId: person.id,
           fatherName: fatherDisplayName,
           generation: person.generation,
           hasChildren: true,

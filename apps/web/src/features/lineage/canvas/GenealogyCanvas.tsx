@@ -23,7 +23,7 @@ import {
   CanvasToolbar,
   type LineageViewDirection,
 } from './components/CanvasToolbar';
-import { GenerationRuler } from './components/GenerationRuler';
+import { GenerationColumnsBackdrop, GenerationRuler } from './components/GenerationRuler';
 import { GenealogyEdge } from './edges/GenealogyEdge';
 import { HorizontalActionNode } from './nodes/HorizontalActionNode';
 import { HorizontalCollapseNode } from './nodes/HorizontalCollapseNode';
@@ -32,6 +32,7 @@ import { PersonNode } from './nodes/PersonNode';
 import { UnionNode } from './nodes/UnionNode';
 import { type GenealogyFlowEdge, type GenealogyFlowNode } from './types';
 import {
+  applyLineageHighlight,
   buildCanvasGraph,
   type CanvasActions,
   computeCanvasSignature,
@@ -293,6 +294,23 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     return target?.generation ?? null;
   }, [nodes, persons, selectedPersonId, viewDirection]);
 
+  const generationCounts = useMemo(() => {
+    const counts = new Map<number, number>();
+    if (viewDirection !== 'horizontal') return counts;
+    for (const node of nodes) {
+      if (node.type === 'horizontalPerson') {
+        const gen = node.data.generation;
+        counts.set(gen, (counts.get(gen) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [nodes, viewDirection]);
+
+  const { nodes: displayNodes, edges: displayEdges } = useMemo(
+    () => applyLineageHighlight(nodes, edges, selectedPersonId, graphIndex),
+    [nodes, edges, selectedPersonId, graphIndex]
+  );
+
   const isValidConnection = useCallback(
     (connection: Connection | Edge) => {
       if (connection.source === connection.target) return false;
@@ -345,17 +363,18 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
 
   return (
     <div className="w-full h-full relative border border-border">
-      {/* 横向谱系图顶部世代标尺（ADR-0037） */}
+      {/* 横向谱系图顶部世代标尺（ADR-0037 / ADR-0048） */}
       {viewDirection === 'horizontal' && (
         <GenerationRuler
           maxGeneration={maxGeneration}
           activeGeneration={activeGeneration}
+          generationCounts={generationCounts}
         />
       )}
 
       <ReactFlow
-        nodes={nodes}
-        edges={edges}
+        nodes={displayNodes}
+        edges={displayEdges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
@@ -370,7 +389,14 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         maxZoom={MAX_ZOOM}
         defaultViewport={{ x: 60, y: 60, zoom: 0.9 }}
         className="touch-none fs-card-tree-stage"
-      />
+      >
+        {viewDirection === 'horizontal' && (
+          <GenerationColumnsBackdrop
+            maxGeneration={maxGeneration}
+            activeGeneration={activeGeneration}
+          />
+        )}
+      </ReactFlow>
 
       {/* 左下角统一谱系画布工具栏（ADR-0036 / ADR-0037） */}
       <div className="absolute bottom-3 left-3 z-30 pointer-events-none">

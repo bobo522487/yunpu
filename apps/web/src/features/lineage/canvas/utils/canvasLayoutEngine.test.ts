@@ -5,8 +5,10 @@ import {
 } from '../../domain/lineageGraphIndex';
 import type { PersonRecord } from '../../types';
 import {
+  applyLineageHighlight,
   buildCanvasGraph,
   computeCanvasSignature,
+  FS_SPOUSE_STEP_X,
   H_CARD_H,
   H_COLLAPSE_SIZE,
   H_TRUNK_OFFSET_X,
@@ -444,8 +446,8 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     const vFather = vById.get(father.id)!;
     const vWife1 = vById.get(wife1.id)!;
     const vWife2 = vById.get(wife2.id)!;
-    expect(vWife1.position.x - vFather.position.x).toBe(139);
-    expect(vWife2.position.x - vWife1.position.x).toBe(139);
+    expect(vWife1.position.x - vFather.position.x).toBe(FS_SPOUSE_STEP_X);
+    expect(vWife2.position.x - vWife1.position.x).toBe(FS_SPOUSE_STEP_X);
     expect(vWife1.position.y).toBe(vFather.position.y);
     expect(vWife2.position.y).toBe(vFather.position.y);
 
@@ -547,5 +549,70 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(w1ColIds.has(childB.id)).toBe(false);
     expect(w1ColIds.has(wife2.id)).toBe(true);
     expect(w1ColIds.has(childC.id)).toBe(true);
+  });
+
+  it('选中人物血脉高亮：高亮本人、直系上溯祖辈、配偶与直系子女，退暗无关旁支节点与连线', () => {
+    const root = makePerson({ id: 'p-root', name: '始祖', generation: 1 });
+    const elder = makePerson({ id: 'p-elder', name: '长子', generation: 2 });
+    const elderWife = makePerson({
+      id: 'p-ew',
+      name: '长媳',
+      surname: '李',
+      gender: 'female',
+      generation: 2,
+    });
+    const younger = makePerson({ id: 'p-younger', name: '次子', generation: 2 });
+    const grand = makePerson({ id: 'p-grand', name: '长孙', generation: 3 });
+    const persons = [root, elder, elderWife, younger, grand];
+    const graphIndex = buildLineageGraphIndex({
+      persons: persons.map(({ id }) => ({ id })),
+      relations: [
+        rel('r-1', root.id, elder.id, 'biological_parent', 0),
+        rel('r-2', root.id, younger.id, 'biological_parent', 1),
+        rel('r-s', elder.id, elderWife.id, 'spouse', 0),
+        rel('r-3', elder.id, grand.id, 'biological_parent', 0),
+      ],
+    });
+
+    const horizontal = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      selectedPersonId: elder.id,
+    });
+    const highlighted = applyLineageHighlight(
+      horizontal.nodes,
+      horizontal.edges,
+      elder.id,
+      graphIndex
+    );
+    const byId = new Map(highlighted.nodes.map((n) => [n.id, n]));
+    for (const id of [root.id, elder.id, elderWife.id, grand.id]) {
+      const node = byId.get(id);
+      expect(node?.type === 'horizontalPerson' && node.data.isLineageHighlighted).toBe(true);
+      expect(node?.type === 'horizontalPerson' && node.data.isDimmed).toBe(false);
+    }
+    const youngerNode = byId.get(younger.id);
+    expect(
+      youngerNode?.type === 'horizontalPerson' && youngerNode.data.isDimmed
+    ).toBe(true);
+
+    const rootToYoungerEdge = highlighted.edges.find(
+      (e) => e.source === root.id && e.target === younger.id
+    );
+    const rootToElderEdge = highlighted.edges.find(
+      (e) => e.source === root.id && e.target === elder.id
+    );
+    expect(rootToElderEdge?.data?.isLineageHighlighted).toBe(true);
+    expect(rootToYoungerEdge?.data?.isDimmed).toBe(true);
+
+    // 未选中任何人物时原样透传，不做退暗
+    const cleared = applyLineageHighlight(
+      horizontal.nodes,
+      horizontal.edges,
+      null,
+      graphIndex
+    );
+    expect(cleared.nodes).toBe(horizontal.nodes);
+    expect(cleared.edges).toBe(horizontal.edges);
   });
 });

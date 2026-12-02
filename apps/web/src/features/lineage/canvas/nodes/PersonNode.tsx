@@ -38,6 +38,8 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
       clanSurname = '',
       isFirstAncestor = false,
       isAddMenuOpen = false,
+      isLineageHighlighted = false,
+      isDimmed = false,
       onSelect,
       onAddChild,
       onAddSibling,
@@ -129,11 +131,15 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
             onSelect?.(person.id);
           }
         }}
-        className={`group relative w-[123px] h-[220px] rounded-[var(--radius-md)] border-t-[4px] ${topStripeClass} bg-card text-card-foreground flex flex-col items-center select-none outline-none transition-shadow duration-150 focus-visible:ring-[1.5px] focus-visible:ring-primary focus-visible:shadow-[var(--shadow-field-focus),var(--shadow-card-hover)] ${
+        data-highlighted={isLineageHighlighted ? 'true' : undefined}
+        data-dimmed={isDimmed ? 'true' : undefined}
+        className={`group relative w-[132px] h-[196px] rounded-[var(--radius-md)] border-t-[4px] ${topStripeClass} bg-card text-card-foreground flex flex-col items-center select-none outline-none transition-[box-shadow,opacity] duration-150 focus-visible:ring-[1.5px] focus-visible:ring-primary focus-visible:shadow-[var(--shadow-field-focus),var(--shadow-card-hover)] ${
           selected || data.isSelected
             ? 'ring-[1.5px] ring-primary shadow-[var(--shadow-field-focus),var(--shadow-card-hover)]'
-            : 'ring-1 ring-border/75 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
-        }`}
+            : isLineageHighlighted
+              ? 'ring-1 ring-primary/50 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
+              : 'ring-1 ring-border/75 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
+        } ${isDimmed ? 'opacity-45 hover:opacity-90' : ''}`}
       >
         <span className="sr-only">{genderSrText}</span>
 
@@ -187,10 +193,12 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
               e.stopPropagation();
               onToggleAddMenu?.(isAddMenuOpen ? null : person.id);
             }}
-            className={`w-[35px] h-[35px] rounded-full flex items-center justify-center transition-colors duration-150 cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-primary focus-visible:shadow-[var(--shadow-field-focus)] ${
+            className={`w-[32px] h-[32px] rounded-full flex items-center justify-center transition-[color,background-color,opacity] duration-150 cursor-pointer outline-none focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-primary focus-visible:shadow-[var(--shadow-field-focus)] ${
               isAddMenuOpen
-                ? 'bg-[var(--surface-active)] text-primary'
-                : 'text-muted-foreground hover:bg-[var(--surface-active)] hover:text-primary'
+                ? 'opacity-100 bg-[var(--surface-active)] text-primary'
+                : selected || data.isSelected
+                  ? 'opacity-90 text-muted-foreground hover:bg-[var(--surface-active)] hover:text-primary'
+                  : 'opacity-35 group-hover:opacity-100 text-muted-foreground hover:bg-[var(--surface-active)] hover:text-primary'
             }`}
           >
             <Plus size={19} strokeWidth={2} />
@@ -280,13 +288,13 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
         </div>
 
         {/* 主体内容区：统一为圆形头像 + 横排姓名 */}
-        <div className="flex-1 w-full min-h-0 flex flex-col items-center justify-start overflow-hidden px-[10px] pt-[28px] pb-[4px] pointer-events-none">
+        <div className="flex-1 w-full min-h-0 flex flex-col items-center justify-start overflow-hidden px-[10px] pt-[22px] pb-[4px] pointer-events-none">
           <div
             aria-hidden="true"
-            className={`w-[72px] h-[72px] rounded-full overflow-hidden border flex items-center justify-center shrink-0 select-none ${
+            className={`w-[64px] h-[64px] rounded-full overflow-hidden border flex items-center justify-center shrink-0 select-none ${
               hasAvatar
                 ? 'border-border bg-[var(--surface-subtle)]'
-                : `${avatarToneClass} text-[24px] font-bold`
+                : `${avatarToneClass} text-[22px] font-bold`
             }`}
           >
             {hasAvatar ? (
@@ -307,17 +315,15 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
           </div>
         </div>
 
-        {/* 底部统一对齐区：姓名拼音 + 公历生殁年份（增加底部留白） */}
-        <div className="w-full shrink-0 px-[10px] pb-[24px] flex flex-col items-center gap-[3px] pointer-events-none">
-          {pinyinName ? (
+        {/* 底部统一对齐区：姓名拼音（有值时渲染） + 公历生殁年份 */}
+        <div className="w-full shrink-0 px-[10px] pb-[16px] flex flex-col items-center gap-[2px] pointer-events-none">
+          {pinyinName && (
             <div
               lang="zh-Latn"
-              className="w-full text-[12px] leading-[1.3] text-muted-foreground text-center truncate"
+              className="w-full text-[11.5px] leading-[1.3] text-muted-foreground text-center truncate"
             >
               {pinyinName}
             </div>
-          ) : (
-            <div className="min-h-[15.6px] w-full" aria-hidden="true" />
           )}
 
           <div className="w-full text-[12px] leading-[1.3] text-muted-foreground tabular-nums text-center truncate">

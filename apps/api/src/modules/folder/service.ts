@@ -4,50 +4,22 @@ import type {
   UpdateFolderInput,
 } from "@yunpu/shared";
 import { requireProjectMember } from "../../access";
-import {
-  type TxDatabase,
-  withTenantTransaction,
-} from "../../db/with-tenant-transaction";
+import { withTenantTransaction } from "../../db/with-tenant-transaction";
 import { notFound } from "../../lib/errors";
 import {
   deleteFolder,
   type FolderRecord,
-  folderExists,
   insertFolder,
   listFolders,
   updateFolder,
 } from "./queries";
 
 export type { FolderRecord };
-
-/** List flat folders within an existing tenant transaction. */
-export async function listFoldersInTx(
-  db: TxDatabase,
-  projectId: string,
-  kind: FolderKind = "lineage",
-): Promise<FolderRecord[]> {
-  return listFolders(db, projectId, kind);
-}
-
-/** Check folder existence inside a project within an existing transaction. */
-export async function folderExistsInTx(
-  db: TxDatabase,
-  projectId: string,
-  folderId: string,
-  kind: FolderKind = "lineage",
-): Promise<boolean> {
-  return folderExists(db, projectId, folderId, kind);
-}
-
-/** Create a flat folder within an existing tenant transaction. */
-export async function insertFolderInTx(
-  db: TxDatabase,
-  organizationId: string,
-  projectId: string,
-  input: CreateFolderInput,
-): Promise<FolderRecord> {
-  return insertFolder(db, organizationId, projectId, input);
-}
+export {
+  folderExists as folderExistsInTx,
+  insertFolder as insertFolderInTx,
+  listFolders as listFoldersInTx,
+} from "./queries";
 
 export async function listFoldersForProject(
   userId: string,

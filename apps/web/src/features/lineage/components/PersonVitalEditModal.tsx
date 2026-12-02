@@ -23,7 +23,14 @@ import { isAttachedSpouseNode, type LineageGraphIndex } from '../domain/lineageG
 import { type PersonRecord } from '../types';
 import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
 
-export type VitalQuickEditField = 'name' | 'gender' | 'birth' | 'death' | null;
+import {
+  buildVitalBirthUpdate,
+  buildVitalDeathUpdate,
+  buildVitalNameUpdate,
+  type VitalQuickEditField,
+} from '../domain/personVitalMutations';
+
+export type { VitalQuickEditField };
 
 interface PersonVitalEditModalProps {
   field: VitalQuickEditField;
@@ -157,27 +164,18 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (field === 'name') {
-      const cleanName = name.trim();
-      const cleanSurname = surname.trim();
-      if (!cleanName && !cleanSurname) {
-        setNameError('请填写姓氏或名字');
+      const result = buildVitalNameUpdate({
+        surname,
+        name,
+        romSurname,
+        romName,
+        existingSuffix: person.romanizedName?.suffix,
+      });
+      if (!result.ok) {
+        setNameError(result.error);
         return;
       }
-      const rSur = romSurname.trim();
-      const rNam = romName.trim();
-      const rSuffix = person.romanizedName?.suffix?.trim();
-      onSave({
-        surname: cleanSurname || undefined,
-        name: cleanName || cleanSurname,
-        romanizedName:
-          rSur || rNam || rSuffix
-            ? {
-                ...(rSur ? { surname: rSur } : {}),
-                ...(rNam ? { name: rNam } : {}),
-                ...(rSuffix ? { suffix: rSuffix } : {}),
-              }
-            : undefined,
-      });
+      onSave(result.updates);
       onClose();
       return;
     }
@@ -189,36 +187,26 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
     }
 
     if (field === 'birth') {
-      const cleanSummary = summary.trim();
-      const nextBirth =
-        structuredDate || structuredPlace || cleanSummary
-          ? {
-              ...(structuredDate ? { structuredDate } : {}),
-              ...(structuredPlace ? { structuredPlace } : {}),
-              ...(cleanSummary ? { summary: cleanSummary } : {}),
-            }
-          : {};
-      onSave({ birth: nextBirth });
+      onSave(
+        buildVitalBirthUpdate({
+          structuredDate,
+          structuredPlace,
+          summary,
+        }),
+      );
       onClose();
       return;
     }
 
     if (field === 'death') {
-      if (status === 'living') {
-        onSave({ status: 'living', death: undefined });
-        onClose();
-        return;
-      }
-
-      // 保留后端已有扩展字段的向后兼容，仅更新死亡日期与死亡地点（ADR-0038）
-      const prevDeath = person.death ?? {};
-      const nextDeath: NonNullable<PersonRecord['death']> = {
-        ...prevDeath,
-        structuredDate: structuredDate ?? undefined,
-        structuredPlace: structuredPlace ?? undefined,
-      };
-      // 清空死亡日期/地点时保持已故（殁）状态，不自动翻回在世（存）
-      onSave({ status: 'deceased', death: nextDeath });
+      onSave(
+        buildVitalDeathUpdate({
+          status,
+          structuredDate,
+          structuredPlace,
+          prevDeath: person.death,
+        }),
+      );
       onClose();
     }
   };

@@ -417,3 +417,11 @@ export function buildImmediateFamilyGroups(
     totalCount: upperGroup.length + lowerGroup.length,
   };
 }
+
+export function formatVitalGenderText(
+  gender: PersonRecord['gender'],
+): string {
+  if (gender === 'male') return '男';
+  if (gender === 'female') return '女';
+  return '未知';
+}

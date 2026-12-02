@@ -8,8 +8,11 @@ import {
   assertValidImageMagicBytes,
   buildMediaResponseHeaders,
   detectImageExtension,
+  downloadMediaWithAdapter,
   resolveDeclaredImageType,
-} from "../src/modules/project/service";
+  uploadMediaWithAdapter,
+} from "../src/modules/media/core";
+import { createInMemoryMediaStorageAdapter } from "../src/modules/media/storage-adapter";
 import { parseGcArgs } from "../../../scripts/gc-media";
 
 describe("project media magic-byte & header guards", () => {
@@ -228,5 +231,77 @@ describe("media reconciliation GC", () => {
     expect(() => parseGcArgs(["--grace-hours", "-5"])).toThrow(
       /invalid grace hours/,
     );
+  });
+});
+
+describe("media storage adapter seam (ADR-0019 prefix isolation & truncation)", () => {
+  const validPng = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00,
+  ]);
+
+  test("isolates projects/ and article-assets/ namespaces via in-memory adapter", async () => {
+    const storage = createInMemoryMediaStorageAdapter();
+
+    const projRes = await uploadMediaWithAdapter({
+      namespace: "projects",
+      projectId: "proj-1",
+      request: new Request("http://localhost/media", {
+        method: "POST",
+        headers: { "content-type": "image/png" },
+        body: validPng,
+      }),
+      storage,
+      generateId: () => "id-1",
+    });
+    expect(projRes).toEqual({
+      ok: true,
+      key: "id-1.png",
+      url: "/api/v1/projects/proj-1/media/id-1.png",
+    });
+    expect(storage.objects.has("projects/proj-1/id-1.png")).toBe(true);
+
+    const artRes = await uploadMediaWithAdapter({
+      namespace: "article-assets",
+      projectId: "proj-1",
+      request: new Request("http://localhost/article-assets", {
+        method: "POST",
+        headers: { "content-type": "image/png" },
+        body: validPng,
+      }),
+      storage,
+      generateId: () => "id-2",
+    });
+    expect(artRes).toEqual({
+      ok: true,
+      key: "id-2.png",
+      url: "/api/v1/projects/proj-1/article-assets/id-2.png",
+    });
+    expect(storage.objects.has("article-assets/proj-1/id-2.png")).toBe(true);
+
+    const downloaded = await downloadMediaWithAdapter({
+      namespace: "article-assets",
+      projectId: "proj-1",
+      fileName: "id-2.png",
+      storage,
+    });
+    expect(downloaded.status).toBe(200);
+    expect(downloaded.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+
+  test("returns exceeded when payload exceeds maxBytes without touching storage", async () => {
+    const storage = createInMemoryMediaStorageAdapter();
+    const res = await uploadMediaWithAdapter({
+      namespace: "projects",
+      projectId: "proj-1",
+      request: new Request("http://localhost/media", {
+        method: "POST",
+        headers: { "content-type": "image/png" },
+        body: validPng,
+      }),
+      storage,
+      maxBytes: 4,
+    });
+    expect(res).toEqual({ ok: false, exceeded: true });
+    expect(storage.objects.size).toBe(0);
   });
 });

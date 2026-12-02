@@ -4,7 +4,7 @@ import type { LineageDto, LineageGraphPayload, PersonDto } from '../api';
 import type {
   AddRelativeContext,
   AddRelativeSubmitPayload,
-} from '../domain/addRelativeTypes';
+} from '../domain/addRelativeForm';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import {
   createLineageSession,

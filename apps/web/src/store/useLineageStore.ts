@@ -3,6 +3,10 @@ import type { TreeItem } from '../components/common/Tree/types';
 import { findFirstTreeNodeByType } from '../lib/treeOps';
 import type { LineageViewMode } from '../features/lineage/types';
 import type { GenealogyPlace } from '../features/place-input';
+import {
+  createProjectTreeUiSlice,
+  type ProjectTreeUiSlice,
+} from './createProjectTreeUiSlice';
 
 export function resolveChartSurname(
   node: TreeItem | undefined,
@@ -31,43 +35,22 @@ export interface LineageChartMeta {
   region?: GenealogyPlace | null;
 }
 
-export interface LineageUiState {
-  selectedNodeIdByProject: Record<string, string>;
+export interface LineageUiState extends ProjectTreeUiSlice {
   selectedPersonIdByChart: Record<string, string | null>;
   viewModeByProject: Record<string, LineageViewMode>;
-  collapsedFoldersByProject: Record<string, Record<string, boolean>>;
 
-  selectNode: (projectId: string, nodeId: string) => void;
   selectPerson: (
     projectId: string,
     chartId: string,
     personId: string | null,
   ) => void;
   setViewMode: (projectId: string, mode: LineageViewMode) => void;
-  setFolderCollapsed: (
-    projectId: string,
-    folderId: string,
-    collapsed: boolean,
-  ) => void;
-  setCollapsedFolders: (
-    projectId: string,
-    collapsedMap: Record<string, boolean>,
-  ) => void;
 }
 
 export const useLineageStore = create<LineageUiState>()((set) => ({
-  selectedNodeIdByProject: {},
+  ...createProjectTreeUiSlice(set),
   selectedPersonIdByChart: {},
   viewModeByProject: {},
-  collapsedFoldersByProject: {},
-
-  selectNode: (projectId, nodeId) =>
-    set((state) => ({
-      selectedNodeIdByProject: {
-        ...state.selectedNodeIdByProject,
-        [projectId]: nodeId,
-      },
-    })),
 
   selectPerson: (projectId, chartId, personId) =>
     set((state) => ({
@@ -80,24 +63,5 @@ export const useLineageStore = create<LineageUiState>()((set) => ({
   setViewMode: (projectId, mode) =>
     set((state) => ({
       viewModeByProject: { ...state.viewModeByProject, [projectId]: mode },
-    })),
-
-  setFolderCollapsed: (projectId, folderId, collapsed) =>
-    set((state) => ({
-      collapsedFoldersByProject: {
-        ...state.collapsedFoldersByProject,
-        [projectId]: {
-          ...(state.collapsedFoldersByProject[projectId] ?? {}),
-          [folderId]: collapsed,
-        },
-      },
-    })),
-
-  setCollapsedFolders: (projectId, collapsedMap) =>
-    set((state) => ({
-      collapsedFoldersByProject: {
-        ...state.collapsedFoldersByProject,
-        [projectId]: collapsedMap,
-      },
     })),
 }));

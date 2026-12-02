@@ -1,7 +1,27 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { createAppStorage } from './storageAdapter';
-import { migrateWorkspaceState } from './workspacePersist';
+
+export function migrateWorkspaceState(persisted: unknown, version: number): unknown {
+  const state = (persisted ?? {}) as Record<string, unknown>;
+  const zibeiByProject =
+    state.zibeiByProject && typeof state.zibeiByProject === 'object'
+      ? (state.zibeiByProject as Record<string, string[]>)
+      : {};
+
+  if (version < 2) {
+    return {
+      activeProjectId: '',
+      zibeiByProject,
+    };
+  }
+
+  return {
+    activeProjectId:
+      typeof state.activeProjectId === 'string' ? state.activeProjectId : '',
+    zibeiByProject,
+  };
+}
 
 interface WorkspaceState {
   /** 当前会话内选中的 Organization ID（仅内存态，不持久化，避免覆盖服务端 Default Organization）。 */

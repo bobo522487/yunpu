@@ -32,11 +32,6 @@ import {
   useLineageDirectoryQuery,
 } from '../queries';
 import {
-  getParents,
-  getSpouses,
-  resolveAttachedSpouseAnchorId,
-} from '../domain/lineageGraphIndex';
-import {
   MAX_SUBGRAPH_DOWN_DEPTH,
   MAX_SUBGRAPH_LIMIT,
   MAX_SUBGRAPH_UP_DEPTH,
@@ -45,10 +40,14 @@ import { useLineageSession } from '../hooks/useLineageSession';
 import { GenealogyCanvas } from '../canvas/GenealogyCanvas';
 import { PersonDetailPanel } from '../components/PersonDetailPanel';
 import { AddRelativeModal } from '../components/AddRelativeModal';
-import type {
-  AddRelativeContext,
-  AddRelativeSubmitPayload,
-} from '../domain/addRelativeTypes';
+import {
+  type AddRelativeContext,
+  type AddRelativeSubmitPayload,
+  buildAddChildContext,
+  buildAddParentContext,
+  buildAddSiblingContext,
+  buildAddSpouseContext,
+} from '../domain/addRelativeForm';
 import { LineageEditorModal } from '../../project/components/LineageEditorModal';
 
 const EMPTY_COLLAPSED: Record<string, boolean> = {};
@@ -183,34 +182,15 @@ const LineagePage: React.FC = () => {
     if (!chartId) return;
     const rawParent = chartPersons.find((p) => p.id === parentId);
     if (!rawParent) return;
-    const attachedAnchorId = resolveAttachedSpouseAnchorId(
-      session.graphIndex,
-      rawParent.id,
+    setAddRelativeContext(
+      buildAddChildContext({
+        rawParent,
+        allPersons: chartPersons,
+        graphIndex: session.graphIndex,
+        gender,
+        motherInfo,
+      }),
     );
-    const isSpouseNode = Boolean(attachedAnchorId);
-    const resolvedPartnerId = attachedAnchorId || rawParent.id;
-    const anchor =
-      chartPersons.find((p) => p.id === resolvedPartnerId) || rawParent;
-    const resolvedMotherId =
-      motherInfo?.motherId || (isSpouseNode ? rawParent.id : undefined);
-    const resolvedMotherName =
-      motherInfo?.motherName ||
-      (isSpouseNode
-        ? [rawParent.surname?.trim() || '', rawParent.name?.trim() || '']
-            .filter(Boolean)
-            .join('') || undefined
-        : undefined);
-
-    setAddRelativeContext({
-      relation: 'child',
-      targetPerson: anchor,
-      defaultGender: gender,
-      initiatedFrom: isSpouseNode ? 'mother' : 'father',
-      motherInfo:
-        resolvedMotherId || resolvedMotherName
-          ? { motherId: resolvedMotherId, motherName: resolvedMotherName }
-          : undefined,
-    });
   };
 
   const handleOpenAddSibling = (
@@ -220,61 +200,40 @@ const LineagePage: React.FC = () => {
     if (!chartId) return;
     const rawTarget = chartPersons.find((p) => p.id === refPersonId);
     if (!rawTarget) return;
-    const resolvedRefId =
-      resolveAttachedSpouseAnchorId(session.graphIndex, rawTarget.id) ||
-      rawTarget.id;
-    const refPerson =
-      chartPersons.find((p) => p.id === resolvedRefId) || rawTarget;
-
-    setAddRelativeContext({
-      relation: 'sibling',
-      targetPerson: refPerson,
-      defaultGender: gender,
-    });
+    setAddRelativeContext(
+      buildAddSiblingContext({
+        rawTarget,
+        allPersons: chartPersons,
+        graphIndex: session.graphIndex,
+        gender,
+      }),
+    );
   };
 
   const handleOpenAddSpouse = (personId: string) => {
     if (!chartId) return;
     const rawTarget = chartPersons.find((p) => p.id === personId);
     if (!rawTarget) return;
-    const partnerId =
-      resolveAttachedSpouseAnchorId(session.graphIndex, rawTarget.id) ||
-      rawTarget.id;
-    const partner = chartPersons.find((p) => p.id === partnerId) || rawTarget;
-
-    setAddRelativeContext({
-      relation: 'spouse',
-      targetPerson: partner,
-      defaultGender: partner.gender === 'male' ? 'female' : 'male',
-    });
+    setAddRelativeContext(
+      buildAddSpouseContext({
+        rawTarget,
+        allPersons: chartPersons,
+        graphIndex: session.graphIndex,
+      }),
+    );
   };
 
   const handleOpenAddParent = (personId: string) => {
     if (!chartId) return;
     const target = chartPersons.find((p) => p.id === personId);
     if (!target) return;
-
-    const existingFatherId =
-      getParents(session.graphIndex, target.id).find(
-        (pe) =>
-          chartPersons.find((p) => p.id === pe.parentId)?.gender !== 'female',
-      )?.parentId ?? null;
-    const existingFather = existingFatherId
-      ? chartPersons.find((p) => p.id === existingFatherId)
-      : null;
-
-    const existingFatherSpouses = existingFather
-      ? getSpouses(session.graphIndex, existingFather.id)
-      : [];
-
-    const defaultGender: 'male' | 'female' =
-      existingFather && existingFatherSpouses.length === 0 ? 'female' : 'male';
-
-    setAddRelativeContext({
-      relation: 'parent',
-      targetPerson: target,
-      defaultGender,
-    });
+    setAddRelativeContext(
+      buildAddParentContext({
+        target,
+        allPersons: chartPersons,
+        graphIndex: session.graphIndex,
+      }),
+    );
   };
 
   const handleConfirmAddRelative = async (

@@ -77,6 +77,8 @@ export interface GedcomExportBundle {
   relations: GedcomExportRelation[];
   coupleEvents: GedcomExportEvent[];
   exportedAt?: Date;
+  /** 是否包含 editors_only 事件（开启时会输出 2 RESN CONFIDENTIAL，默认 false 裁剪） */
+  includePrivate?: boolean;
 }
 
 // ---- 导入解析输出模型 ----
@@ -750,15 +752,34 @@ function needsExtensionPlace(place: GenealogyPlaceInput): boolean {
   );
 }
 
+const COUPLE_EVENT_SET = new Set<string>([
+  "engagement",
+  "marriage",
+  "divorce",
+  "annulment",
+]);
+
+function sortExportEvents(events: GedcomExportEvent[]): GedcomExportEvent[] {
+  return [...events].sort((a, b) => {
+    const da = a.sortDate?.trim() || "";
+    const db = b.sortDate?.trim() || "";
+    if (da && db && da !== db) return da.localeCompare(db);
+    if (da && !db) return -1;
+    if (!da && db) return 1;
+    return (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+  });
+}
+
 function writeEventSubtree(
   lines: string[],
   level: number,
   ev: GedcomExportEvent,
   usedExtTags: Set<string>,
+  includePrivate = false,
 ): void {
   const tag = mapEventTypeToGedcomTag(ev.type);
-  // 隐私裁剪：editors_only 事件默认不导出
-  if (ev.visibility === "editors_only") return;
+  // 隐私裁剪：editors_only 事件默认不导出；显式 includePrivate 时带 2 RESN CONFIDENTIAL
+  if (ev.visibility === "editors_only" && !includePrivate) return;
 
   const hasPayload =
     ev.subType ||
@@ -843,6 +864,10 @@ function writeEventSubtree(
     } else if (typeof rawAge === "string" && rawAge.trim()) {
       pushLine(lines, level + 1, "AGE", escapeGedcomPayload(rawAge.trim()));
     }
+  }
+
+  if (ev.visibility === "editors_only" && includePrivate) {
+    pushLine(lines, level + 1, "RESN", "CONFIDENTIAL");
   }
 
   if (ev.description?.trim()) {
@@ -1091,12 +1116,12 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
       pushLine(lines, 1, "TITL", escapeGedcomPayload(p.relationTitle.trim()));
     }
 
-    // 个人事件
+    // 个人事件（优先按 sortDate 排序，回退 sortOrder）
     let hasDeathEvent = false;
-    for (const ev of p.events) {
-      if (ev.type === "marriage" || ev.type === "divorce") continue;
+    for (const ev of sortExportEvents(p.events)) {
+      if (COUPLE_EVENT_SET.has(ev.type)) continue;
       if (ev.type === "death") hasDeathEvent = true;
-      writeEventSubtree(lines, 1, ev, usedExtTags);
+      writeEventSubtree(lines, 1, ev, usedExtTags, bundle.includePrivate);
     }
 
     // 无死亡事件但标记已故：按 GEDCOM 7.0 输出 1 DEAT Y
@@ -1160,8 +1185,8 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
       }
     }
 
-    for (const ev of fam.events) {
-      writeEventSubtree(lines, 1, ev, usedExtTags);
+    for (const ev of sortExportEvents(fam.events)) {
+      writeEventSubtree(lines, 1, ev, usedExtTags, bundle.includePrivate);
     }
 
     if (fam.notes?.trim()) {

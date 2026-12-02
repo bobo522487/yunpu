@@ -10,12 +10,14 @@ import { PersonAvatarPortrait } from './PersonAvatarPortrait';
 import { PersonDeleteBar } from './PersonDeleteBar';
 import { PersonEventModal } from './PersonEventModal';
 import { PersonEventsSection } from './PersonEventsSection';
+import { PersonExtendedSection } from './PersonExtendedSection';
 import { PersonFamilySection } from './PersonFamilySection';
 import { PersonPortraitModal } from './PersonPortraitModal';
 import { PersonVitalEditModal } from './PersonVitalEditModal';
 import { PersonVitalsSection } from './PersonVitalsSection';
 
 interface PersonDetailPanelProps {
+  projectId?: string;
   person: PersonRecord | null;
   allPersons: PersonRecord[];
   graphIndex?: LineageGraphIndex;
@@ -32,6 +34,7 @@ interface PersonDetailPanelProps {
 }
 
 export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
+  projectId,
   person,
   allPersons,
   graphIndex,
@@ -161,6 +164,11 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           onCreateAlias={aliases.openCreate}
           onEditAlias={aliases.openEdit}
         />
+
+        {/* 区块 3.5：档案属性、地址与图片图集（Phase 2） */}
+        {projectId && (
+          <PersonExtendedSection projectId={projectId} personId={person.id} />
+        )}
 
         {/* 区块 4：传记简介 */}
         {person.biography?.trim() && (

@@ -1,12 +1,17 @@
 import { Hono } from "hono";
 import { createContractBinder } from "../../lib/contract";
 import type { ApiEnv } from "../../types";
+import { listPersonMediaLinksForProject } from "../media/service";
 import {
+  createPersonAddressForProject,
+  createPersonAttributeForProject,
   createPersonEventForProject,
   createPersonForProject,
   createPersonNameForProject,
   createRelationForProject,
   createRelativeForProject,
+  deletePersonAddressForProject,
+  deletePersonAttributeForProject,
   deletePersonEventForProject,
   deletePersonForProject,
   deletePersonNameForProject,
@@ -14,7 +19,10 @@ import {
   getPersonForProject,
   getSubgraphForProject,
   listPersonsForProject,
+  revealPersonAttributeForProject,
+  updatePersonAddressForProject,
   updatePersonAggregateForProject,
+  updatePersonAttributeForProject,
   updatePersonEventForProject,
   updatePersonForProject,
   updatePersonNameForProject,
@@ -248,6 +256,119 @@ route(
   async (c, { user, params, query }) => {
     const data = await getSubgraphForProject(user.id, params.projectId, query);
     return c.json({ ok: true, data });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/persons/:personId/attributes",
+  async (c, { user, params, body }) => {
+    const attribute = await createPersonAttributeForProject(
+      user.id,
+      params.projectId,
+      params.personId,
+      body,
+    );
+    return c.json({ ok: true, data: { attribute } }, 201);
+  },
+);
+
+route(
+  "patch",
+  "/projects/:projectId/persons/:personId/attributes/:attributeId",
+  async (c, { user, params, body }) => {
+    const attribute = await updatePersonAttributeForProject(
+      user.id,
+      params.projectId,
+      params.personId,
+      params.attributeId,
+      body,
+    );
+    return c.json({ ok: true, data: { attribute } });
+  },
+);
+
+route(
+  "delete",
+  "/projects/:projectId/persons/:personId/attributes/:attributeId",
+  async (c, { user, params }) => {
+    await deletePersonAttributeForProject(
+      user.id,
+      params.projectId,
+      params.personId,
+      params.attributeId,
+    );
+    return c.json({ ok: true });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/persons/:personId/attributes/:attributeId/reveal",
+  async (c, { user, params }) => {
+    const revealed = await revealPersonAttributeForProject(
+      user.id,
+      params.projectId,
+      params.personId,
+      params.attributeId,
+    );
+    return c.json({ ok: true, data: revealed });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/persons/:personId/addresses",
+  async (c, { user, params, body }) => {
+    const address = await createPersonAddressForProject(
+      user.id,
+      params.projectId,
+      params.personId,
+      body,
+    );
+    return c.json({ ok: true, data: { address } }, 201);
+  },
+);
+
+route(
+  "patch",
+  "/projects/:projectId/persons/:personId/addresses/:addressId",
+  async (c, { user, params, body }) => {
+    const address = await updatePersonAddressForProject(
+      user.id,
+      params.projectId,
+      params.personId,
+      params.addressId,
+      body,
+    );
+    return c.json({ ok: true, data: { address } });
+  },
+);
+
+route(
+  "delete",
+  "/projects/:projectId/persons/:personId/addresses/:addressId",
+  async (c, { user, params }) => {
+    await deletePersonAddressForProject(
+      user.id,
+      params.projectId,
+      params.personId,
+      params.addressId,
+    );
+    return c.json({ ok: true });
+  },
+);
+
+route(
+  "get",
+  "/projects/:projectId/persons/:personId/media",
+  async (c, { user, params }) => {
+    const items = await listPersonMediaLinksForProject(
+      user.id,
+      params.projectId,
+      params.personId,
+    );
+    return c.json({ ok: true, data: { items } });
   },
 );
 

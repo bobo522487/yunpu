@@ -10,6 +10,7 @@ import {
   isSensitiveAttributeKind,
   maskSensitiveValue,
 } from "../src/modules/person/pii";
+import { derivePiiKeys } from "../src/modules/person/pii-keys";
 
 const TEST_KEY = Buffer.alloc(32, 0x42);
 const TEST_PEPPER = Buffer.alloc(32, 0x24);
@@ -90,5 +91,17 @@ describe("person PII crypto, masking, blind index & visibility seam", () => {
       filterVisibleItems(rows, "editor").map((r) => r.id),
       ["1", "2", "3"],
     );
+  });
+
+  it("derives independent 32-byte encryption and blind-index keys via HKDF-SHA256", () => {
+    const k1 = derivePiiKeys("test-master-secret-32-bytes-minimum");
+    const k2 = derivePiiKeys("test-master-secret-32-bytes-minimum");
+    const kOther = derivePiiKeys("another-master-secret-32-bytes-min");
+
+    assert.equal(k1.encryptionKey.length, 32);
+    assert.equal(k1.blindIndexPepper.length, 32);
+    assert.deepEqual(k1.encryptionKey, k2.encryptionKey);
+    assert.notDeepEqual(k1.encryptionKey, k1.blindIndexPepper);
+    assert.notDeepEqual(k1.encryptionKey, kOther.encryptionKey);
   });
 });

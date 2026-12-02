@@ -133,7 +133,11 @@ export async function queryAllReferencedMediaKeys(
          UNION ALL
          SELECT id::text AS project_id, icon_key AS media_key
            FROM public.project
-          WHERE icon_key IS NOT NULL AND btrim(icon_key) <> ''`,
+          WHERE icon_key IS NOT NULL AND btrim(icon_key) <> ''
+         UNION ALL
+         SELECT project_id::text AS project_id, object_key AS media_key
+           FROM public.media_asset
+          WHERE namespace = 'projects' AND btrim(object_key) <> ''`,
       );
       await client.query("COMMIT");
 

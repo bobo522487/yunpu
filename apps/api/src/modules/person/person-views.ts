@@ -1,5 +1,6 @@
 import { person, personEvent, personName, personRelation } from "@yunpu/db";
 import type {
+  MemberRole,
   PersonDto,
   PersonEventDto,
   PersonNameDto,
@@ -10,11 +11,13 @@ import type {
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { isoTimestamp as timestamp } from "../../lib/sql";
+import { filterVisibleItems } from "./pii";
 
 export type ProjectTx = {
   db: TxDatabase;
   organizationId: string;
   projectId: string;
+  role?: MemberRole;
 };
 
 export type PersonNameView = PersonNameDto;
@@ -194,7 +197,7 @@ export function mapEventRow(row: PersonEventView): PersonEventView {
 }
 
 export async function hydratePersonsDetails(
-  tx: Pick<ProjectTx, "db" | "projectId">,
+  tx: Pick<ProjectTx, "db" | "projectId" | "role">,
   persons: PersonView[],
   options: { includeNames?: boolean; includeEvents?: boolean } = {},
 ): Promise<PersonView[]> {
@@ -300,7 +303,8 @@ export async function hydratePersonsDetails(
 
   return persons.map((item) => {
     const names = namesByPerson.get(item.id) ?? [];
-    const events = eventsByPerson.get(item.id) ?? [];
+    const rawEvents = eventsByPerson.get(item.id) ?? [];
+    const events = tx.role ? filterVisibleItems(rawEvents, tx.role) : rawEvents;
     const derived = deriveLegacyFields(item, names, events);
     return {
       ...derived,

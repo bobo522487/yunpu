@@ -109,7 +109,7 @@ const FamilyMemberRow: React.FC<FamilyMemberRowProps> = ({
         type="button"
         data-testid={`family-member-${item.personId}`}
         onClick={() => onSelect?.(item.personId)}
-        className="group w-full flex text-left rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="group w-full flex text-left rounded-md px-2.5 py-1.5 hover:bg-[var(--surface-hover)] transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {rowContent}
       </button>
@@ -120,7 +120,7 @@ const FamilyMemberRow: React.FC<FamilyMemberRowProps> = ({
     <div
       data-testid={item.isFocus ? 'focusPersonHighlight' : 'family-member'}
       className={cn(
-        'w-full flex rounded-md px-2 py-1.5 -mx-2',
+        'w-full flex rounded-md px-2.5 py-1.5',
         item.isFocus ? focusBgClass : 'bg-transparent',
       )}
     >
@@ -204,7 +204,7 @@ const FamilyUnitBlock: React.FC<FamilyUnitBlockProps> = ({
               data-testid="children-overflow-button"
               aria-expanded={showAllChildren}
               onClick={onToggleShowAllChildren}
-              className="mt-1 rounded px-2 py-1 -mx-2 text-[12px] font-medium text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+              className="mt-1 rounded px-2.5 py-1 text-[12px] font-medium text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
             >
               {showAllChildren ? '收起' : `展开其余 ${hiddenCount} 人`}
             </button>

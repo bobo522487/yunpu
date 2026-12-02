@@ -113,7 +113,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
         setDragging(false);
         void handleFiles(e.dataTransfer.files);
       }}
-      className="px-5 py-4 relative"
+      className="px-6 py-4 relative"
     >
       <div className="flex items-center justify-between gap-2">
         <button

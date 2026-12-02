@@ -17,7 +17,7 @@ import {
   type DateSuggestionItem,
 } from '../date-parser';
 import type { CalendarType, GenealogyDate } from '../date.types';
-import { DateInputDialog } from './DateInputDialog';
+import { DatePickerPopover } from './DatePickerPopover';
 
 export interface DateInputProps {
   id?: string;
@@ -59,7 +59,6 @@ export const DateInput: React.FC<DateInputProps> = ({
   value,
   onChange,
   calendars = DEFAULT_CALENDARS,
-  enableTime = false,
   enableOriginal = true,
   required = false,
   disabled = false,
@@ -566,15 +565,12 @@ export const DateInput: React.FC<DateInputProps> = ({
 
       {listboxPortal}
 
-      <DateInputDialog
-        isOpen={open}
-        title={`编辑${label}`}
+      <DatePickerPopover
+        open={open}
+        anchorEl={wrapperRef.current}
         value={open ? dialogSeedValue : value}
         onClose={handleCloseDialog}
         onConfirm={handleConfirmDialog}
-        calendars={calendars}
-        enableTime={enableTime}
-        enableOriginal={enableOriginal}
         minYear={minYear}
         maxYear={maxYear}
       />

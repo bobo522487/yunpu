@@ -100,6 +100,7 @@ export const EditCatalogDocModal: React.FC<EditCatalogDocModalProps> = ({
               <Label htmlFor="catalogDocSource">引用谱文来源</Label>
               <FormSelect
                 id="catalogDocSource"
+                layout="list"
                 value={selectedSourceId}
                 onValueChange={setSelectedSourceId}
                 options={[

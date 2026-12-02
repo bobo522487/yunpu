@@ -8,8 +8,9 @@ status: accepted
 
 ## Decision
 
-1. **全站统一 `FormSelect`（基于 Radix `Select`）**：
-   - 新增 `apps/web/src/components/ui/form-select.tsx`，封装选项、分组（`groups`）、空值哨兵（兼容 `value=""`）、尺寸预设（`xs / sm / md`）与高 `z-[150]` 浮层层级；全站 15 处原生 `<select>` / `NativeSelect` 全部迁移并移除 `native-select.tsx`。
+1. **全站统一 `FormSelect` 平铺网格浮层**：
+   - 新增并升级 `apps/web/src/components/ui/form-select.tsx`，采用与地点/日期组件 100% 一致的平铺网格浮层（圆角边框阴影、主色选中高亮、分组小标题、即点即生效收起、`Esc`/外部关闭、`z-[150]` 层级与 `FIELD_CONTROL_CLASS` 焦点令牌）。
+   - 短标签选项（事件类型、属性类型、别名类型、地址类型、亲属关系、朝代/年号、书稿排版、成员角色、文章字号/状态等）默认自适应 2–4 列平铺网格；长标题/动态名称（引用谱文来源、图谱名称、配偶/母亲姓名）采用 `layout="list"` 单列宽行展示。全站 15 处原生 `<select>` / `NativeSelect` 全部迁移并移除 `native-select.tsx`。
 2. **地点组件（`PlaceInput`）单一浮层 + 非末级自动推进（仅国内）**：
    - 彻底移除 `PlaceInputDialog.tsx`，鼠标激活输入框即刻弹出国内 34 省级平铺网格。
    - **逐级浏览与打字搜索共用同一递进规则**：无论通过平铺点选还是直接键入搜索（支持中文 IME 合成不吞字、直接搜 `贵阳市`/`白云区`/`gy`、同名消歧路径、历史 `已撤销` 徽标与底部自由文本兜底），只要选中的不是末级节点（如省或市），立即写入主输入框并自动推进到下一级平铺候选（省 → 市/地区，市 → 地区）；末级（地区或自由文本）自动收起。

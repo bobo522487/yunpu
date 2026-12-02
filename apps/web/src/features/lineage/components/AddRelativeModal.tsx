@@ -786,6 +786,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                                 <FormSelect
                                   id={motherFieldId}
                                   size="sm"
+                                  layout="list"
                                   value={
                                     selectedMotherOption?.key ||
                                     UNKNOWN_MOTHER_KEY

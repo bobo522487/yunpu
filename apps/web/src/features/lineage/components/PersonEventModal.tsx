@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
-import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   ModalBody,
@@ -29,6 +29,8 @@ const COUPLE_TYPES = new Set<PersonEventType>([
   'annulment',
 ]);
 
+const VITAL_TYPES = new Set<PersonEventType>(['birth', 'death']);
+
 export interface SpouseOption {
   relationId: string;
   spouseName: string;
@@ -47,6 +49,10 @@ interface PersonEventModalProps {
   onDelete?: (context: EventEditContext) => void;
 }
 
+/**
+ * 统一事实输入/编辑弹窗（ADR-0043）：
+ * 涵盖出生、去世、婚姻与全部个人生平事件，仅保留「类型 / 日期 / 地点 / 备注」。
+ */
 export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   context,
   spouseOptions = [],
@@ -71,10 +77,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   const [structuredPlace, setStructuredPlace] =
     useState<GenealogyPlace | null>(null);
   const [description, setDescription] = useState('');
-  const [agency, setAgency] = useState('');
-  const [cause, setCause] = useState('');
-  const [age, setAge] = useState('');
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
@@ -86,48 +88,32 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     setStructuredDate(init.structuredDate ?? null);
     setStructuredPlace(init.structuredPlace ?? null);
     setDescription(init.description || '');
-
-    const meta = init.metadata ?? {};
-    const nextAgency = typeof meta.agency === 'string' ? meta.agency : '';
-    const nextCause = typeof meta.cause === 'string' ? meta.cause : '';
-    const nextAge =
-      typeof meta.age === 'string' || typeof meta.age === 'number'
-        ? String(meta.age)
-        : '';
-    setAgency(nextAgency);
-    setCause(nextCause);
-    setAge(nextAge);
-    setDetailsOpen(Boolean(nextAgency || nextCause || nextAge));
     setConfirmDelete(false);
   }, [context, spouseOptions]);
 
   if (!context) return null;
 
+  const isLockedVital = VITAL_TYPES.has(context.initialEvent.type);
   const isEditingCouple =
     context.mode === 'edit' &&
     (context.scope === 'couple' || context.sourceKind === 'couple_event');
   const isCoupleEvent = COUPLE_TYPES.has(eventType);
   const canPickCoupleInCreate =
-    context.mode === 'create' && spouseOptions.length > 0;
+    context.mode === 'create' && !isLockedVital && spouseOptions.length > 0;
 
   const typeLabel = EVENT_TYPE_LABELS[eventType] || '事实';
-  const modalTitle =
-    context.mode === 'create' ? '新增事实' : `编辑${typeLabel}`;
+  const modalTitle = isLockedVital
+    ? context.mode === 'create'
+      ? `记录${typeLabel}`
+      : `编辑${typeLabel}`
+    : context.mode === 'create'
+      ? '新增事实'
+      : `编辑${typeLabel}`;
 
   const showSubTypeField = eventType === 'other' || subType.trim().length > 0;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const nextMeta: Record<string, unknown> = {
-      ...(context.initialEvent.metadata ?? {}),
-    };
-    if (agency.trim()) nextMeta.agency = agency.trim();
-    else delete nextMeta.agency;
-    if (cause.trim()) nextMeta.cause = cause.trim();
-    else delete nextMeta.cause;
-    if (age.trim()) nextMeta.age = age.trim();
-    else delete nextMeta.age;
-
     const resolvedRelationId = isCoupleEvent
       ? (context.initialEvent.relationId ?? relationId) || null
       : null;
@@ -138,7 +124,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
       structuredDate,
       structuredPlace,
       description,
-      metadata: Object.keys(nextMeta).length > 0 ? nextMeta : null,
       ...(resolvedRelationId ? { relationId: resolvedRelationId } : {}),
     });
   };
@@ -159,101 +144,113 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
 
       <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
         <ModalBody className="space-y-3.5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor={typeSelectId} className={labelClass}>
-                类型
-              </label>
-              <Select
-                id={typeSelectId}
-                value={eventType}
-                onChange={(e) => setEventType(e.target.value as PersonEventType)}
-              >
-                {isEditingCouple ? (
-                  <>
-                    <optgroup label="婚姻">
-                      {COUPLE_EVENT_TYPE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="其他婚姻">
-                      {ADVANCED_COUPLE_EVENT_TYPE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  </>
-                ) : (
-                  <>
-                    <optgroup label="常用">
-                      {PERSONAL_EVENT_TYPE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                    {canPickCoupleInCreate && (
+          {!isLockedVital && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor={typeSelectId} className={labelClass}>
+                  类型
+                </label>
+                <Select
+                  id={typeSelectId}
+                  value={eventType}
+                  onChange={(e) =>
+                    setEventType(e.target.value as PersonEventType)
+                  }
+                >
+                  {isEditingCouple ? (
+                    <>
                       <optgroup label="婚姻">
-                        {[
-                          ...COUPLE_EVENT_TYPE_OPTIONS,
-                          ...ADVANCED_COUPLE_EVENT_TYPE_OPTIONS,
-                        ].map((opt) => (
+                        {COUPLE_EVENT_TYPE_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {opt.label}
                           </option>
                         ))}
                       </optgroup>
-                    )}
-                    <optgroup label="更多">
-                      {ADVANCED_PERSONAL_EVENT_TYPE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  </>
-                )}
-              </Select>
-            </div>
-
-            {isCoupleEvent && spouseOptions.length > 0 && context.mode === 'create' && (
-              <div>
-                <label htmlFor={spouseSelectId} className={labelClass}>
-                  配偶
-                </label>
-                <Select
-                  id={spouseSelectId}
-                  value={relationId}
-                  onChange={(e) => setRelationId(e.target.value)}
-                >
-                  {spouseOptions.map((sp) => (
-                    <option key={sp.relationId} value={sp.relationId}>
-                      {sp.spouseName}
-                    </option>
-                  ))}
+                      <optgroup label="其他婚姻">
+                        {ADVANCED_COUPLE_EVENT_TYPE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </>
+                  ) : (
+                    <>
+                      <optgroup label="常用">
+                        {context.mode === 'create' && (
+                          <>
+                            <option value="birth">出生</option>
+                            <option value="death">去世</option>
+                          </>
+                        )}
+                        {PERSONAL_EVENT_TYPE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                      {canPickCoupleInCreate && (
+                        <optgroup label="婚姻">
+                          {[
+                            ...COUPLE_EVENT_TYPE_OPTIONS,
+                            ...ADVANCED_COUPLE_EVENT_TYPE_OPTIONS,
+                          ].map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      <optgroup label="更多">
+                        {ADVANCED_PERSONAL_EVENT_TYPE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </>
+                  )}
                 </Select>
               </div>
-            )}
 
-            {showSubTypeField && (
-              <div>
-                <label htmlFor={subTypeInputId} className={labelClass}>
-                  子类型
-                </label>
-                <input
-                  id={subTypeInputId}
-                  type="text"
-                  maxLength={80}
-                  value={subType}
-                  onChange={(e) => setSubType(e.target.value)}
-                  className={inputClass}
-                />
-              </div>
-            )}
-          </div>
+              {isCoupleEvent &&
+                spouseOptions.length > 0 &&
+                context.mode === 'create' && (
+                  <div>
+                    <label htmlFor={spouseSelectId} className={labelClass}>
+                      配偶
+                    </label>
+                    <Select
+                      id={spouseSelectId}
+                      value={relationId}
+                      onChange={(e) => setRelationId(e.target.value)}
+                    >
+                      {spouseOptions.map((sp) => (
+                        <option key={sp.relationId} value={sp.relationId}>
+                          {sp.spouseName}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                )}
+
+              {showSubTypeField && (
+                <div>
+                  <label htmlFor={subTypeInputId} className={labelClass}>
+                    子类型
+                  </label>
+                  <input
+                    id={subTypeInputId}
+                    type="text"
+                    maxLength={80}
+                    value={subType}
+                    onChange={(e) => setSubType(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
           <div>
             <label htmlFor={dateInputId} className={labelClass}>
@@ -287,63 +284,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
             />
-          </div>
-
-          <div className="pt-1">
-            <button
-              type="button"
-              aria-expanded={detailsOpen}
-              onClick={() => setDetailsOpen((v) => !v)}
-              className="inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <span>更多字段</span>
-              {detailsOpen ? (
-                <ChevronUp size={13} aria-hidden="true" />
-              ) : (
-                <ChevronDown size={13} aria-hidden="true" />
-              )}
-            </button>
-
-            {detailsOpen && (
-              <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div>
-                  <label className="block text-[12px] text-muted-foreground mb-1">
-                    机构
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={120}
-                    value={agency}
-                    onChange={(e) => setAgency(e.target.value)}
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12px] text-muted-foreground mb-1">
-                    事由
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={120}
-                    value={cause}
-                    onChange={(e) => setCause(e.target.value)}
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12px] text-muted-foreground mb-1">
-                    年龄
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={32}
-                    value={age}
-                    onChange={(e) => setAge(e.target.value)}
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-            )}
           </div>
         </ModalBody>
 

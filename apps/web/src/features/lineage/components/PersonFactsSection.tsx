@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { Plus } from 'lucide-react';
+import { ChevronDown, Plus } from 'lucide-react';
+import { cn } from '../../../lib/utils';
 import { getPersonDateDisplay } from '../../date-input';
 import { getPersonPlaceDisplay } from '../../place-input';
 import type {
@@ -29,6 +30,8 @@ interface PersonFactsSectionProps {
   person: PersonRecord;
   personalEvents: PersonalEventItem[];
   familyModel: PersonFamilyModel | null;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
   onEditBirth: () => void;
   onEditDeath: () => void;
   onEditPersonalEvent: (ev: PersonalEventItem) => void;
@@ -39,15 +42,28 @@ interface PersonFactsSectionProps {
   onCreateFact: () => void;
 }
 
+/** 左侧年份栏已显示公历年且日期文本仅为「XXXX年」时去重，避免视觉重复。 */
+function dedupeYearOnlyDate(
+  yearText: string,
+  dateText?: string,
+): string | undefined {
+  if (!dateText) return undefined;
+  if (yearText !== '—' && (dateText === yearText || dateText === `${yearText}年`)) {
+    return undefined;
+  }
+  return dateText;
+}
+
 /**
  * 统一「事实」时间线（ADR-0043）：
- * 生卒、婚离与全部个人生平事件统一按时间升序呈现；
- * 默认纯查看态，悬停高亮整行、点击直接编辑，无铅笔图标。
+ * 生卒、婚离与全部个人生平事件统一按时间升序呈现；支持平滑折叠展开。
  */
 export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
   person,
   personalEvents,
   familyModel,
+  collapsed,
+  onToggleCollapse,
   onEditBirth,
   onEditDeath,
   onEditPersonalEvent,
@@ -61,21 +77,21 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
     // 1. 出生事实
     const birthDateText = getPersonDateDisplay(person, 'birth').trim();
     const birthPlaceText = getPersonPlaceDisplay(person, 'birth').trim();
+    const birthYearText = birthYear !== null ? String(birthYear) : '—';
     if (birthDateText || birthPlaceText || person.birth?.summary) {
       rows.push({
         id: 'fact-birth',
-        yearText: birthYear !== null ? String(birthYear) : '—',
+        yearText: birthYearText,
         sortYear: birthYear ?? 0,
         undatedRank: birthYear !== null ? 0 : 1,
         typeRank: 0,
         title: '出生',
-        dateText: birthDateText || undefined,
+        dateText: dedupeYearOnlyDate(birthYearText, birthDateText),
         placeText: birthPlaceText || undefined,
         detailText: person.birth?.summary?.trim() || undefined,
         onClick: onEditBirth,
       });
     } else {
-      // 始终保留出生入口，点击可补录
       rows.push({
         id: 'fact-birth',
         yearText: '—',
@@ -103,6 +119,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
 
         for (const ev of evList) {
           const evYear = extractGregorianYear(ev.structuredDate);
+          const evYearText = evYear !== null ? String(evYear) : '—';
           const age =
             birthYear !== null &&
             evYear !== null &&
@@ -112,13 +129,13 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
               : undefined;
           rows.push({
             id: `fact-couple-${ev.id}`,
-            yearText: evYear !== null ? String(evYear) : '—',
+            yearText: evYearText,
             sortYear: evYear ?? 90200,
             undatedRank: evYear !== null ? 0 : 1,
             typeRank: ev.type === 'marriage' ? 30 : 35,
             title: ev.label,
             subLabel: spouseName || undefined,
-            dateText: ev.dateText || undefined,
+            dateText: dedupeYearOnlyDate(evYearText, ev.dateText || undefined),
             placeText: ev.placeText || undefined,
             detailText: ev.description?.trim() || undefined,
             ageLabel: age,
@@ -131,15 +148,16 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
     // 3. 个人生平事实
     for (const ev of personalEvents) {
       const evYear = extractGregorianYear(ev.structuredDate);
+      const evYearText = evYear !== null ? String(evYear) : '—';
       rows.push({
         id: ev.id,
-        yearText: evYear !== null ? String(evYear) : '—',
+        yearText: evYearText,
         sortYear: evYear ?? 90400 + ev.sortOrder,
         undatedRank: evYear !== null ? 0 : 1,
         typeRank: 40,
         title: ev.title,
         subLabel: ev.subType ?? undefined,
-        dateText: ev.dateText,
+        dateText: dedupeYearOnlyDate(evYearText, ev.dateText),
         placeText: ev.placeText,
         detailText: ev.detailText,
         ageLabel: ev.ageLabel?.replace(/^年龄\s*/, '')
@@ -154,6 +172,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
       const deathDateText = getPersonDateDisplay(person, 'death').trim();
       const deathPlaceText = getPersonPlaceDisplay(person, 'death').trim();
       const deathYear = extractGregorianYear(person.death?.structuredDate);
+      const deathYearText = deathYear !== null ? String(deathYear) : '—';
       const age =
         birthYear !== null &&
         deathYear !== null &&
@@ -163,21 +182,22 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
           : undefined;
       rows.push({
         id: 'fact-death',
-        yearText: deathYear !== null ? String(deathYear) : '—',
+        yearText: deathYearText,
         sortYear: deathYear ?? 99999,
         undatedRank: deathYear !== null ? 0 : 1,
         typeRank: 90,
         title: '去世',
-        dateText: deathDateText || undefined,
+        dateText: dedupeYearOnlyDate(deathYearText, deathDateText),
         placeText: deathPlaceText || undefined,
-        detailText: !deathDateText && !deathPlaceText ? '未填写' : undefined,
+        detailText:
+          person.death?.summary?.trim() ||
+          (!deathDateText && !deathPlaceText ? '未填写' : undefined),
         ageLabel: age,
         onClick: onEditDeath,
       });
     }
 
     rows.sort((a, b) => {
-      // 出生永远在最前，去世永远在最后（当无年份时）
       if (a.id === 'fact-birth' && b.id !== 'fact-birth') return -1;
       if (b.id === 'fact-birth' && a.id !== 'fact-birth') return 1;
       if (a.id === 'fact-death' && b.id !== 'fact-death') return 1;
@@ -203,88 +223,117 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
       data-testid="section-card-facts"
       className="px-5 py-3.5 border-b border-border/60"
     >
-      <div className="flex items-center justify-between gap-2 mb-2.5">
-        <h3 className="text-[13px] font-semibold text-foreground">事实</h3>
+      <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          aria-label="新增事实"
-          aria-haspopup="dialog"
-          onClick={onCreateFact}
-          className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[12.5px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
+          aria-expanded={!collapsed}
+          onClick={onToggleCollapse}
+          className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-foreground hover:text-primary transition-colors cursor-pointer"
         >
-          <Plus size={13} aria-hidden="true" />
-          <span>新增</span>
+          <ChevronDown
+            size={14}
+            aria-hidden="true"
+            className={cn(
+              'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
+              collapsed ? '-rotate-90' : '',
+            )}
+          />
+          <span>事实</span>
+          {collapsed && (
+            <span className="text-[11.5px] font-mono font-normal text-muted-foreground tabular-nums">
+              {facts.length}
+            </span>
+          )}
         </button>
+
+        {!collapsed && (
+          <button
+            type="button"
+            aria-label="新增事实"
+            aria-haspopup="dialog"
+            onClick={onCreateFact}
+            className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[12.5px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
+          >
+            <Plus size={13} aria-hidden="true" />
+            <span>新增</span>
+          </button>
+        )}
       </div>
 
-      <ol className="relative">
-        {facts.map((fact, idx) => {
-          const isLast = idx === facts.length - 1;
-          const isPlaceholder = fact.detailText === '未填写';
-          return (
-            <li key={fact.id} className="relative flex items-start gap-3">
-              {/* 左侧年份 */}
-              <div className="w-11 shrink-0 pt-1.5 text-right">
-                <span className="text-[12px] font-mono text-muted-foreground tabular-nums">
-                  {fact.yearText}
-                </span>
-              </div>
-
-              {/* 细竖轴与节点 */}
-              <div
-                aria-hidden="true"
-                className="relative flex flex-col items-center self-stretch pt-2.5"
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-border shrink-0 z-10" />
-                {!isLast && <span className="w-px flex-1 bg-border/70 mt-1" />}
-              </div>
-
-              {/* 右侧可点击事实行（无铅笔图标） */}
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={fact.onClick}
-                className="flex-1 min-w-0 text-left rounded-md px-2 py-1.5 -mx-2 mb-1 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <span className="text-[13px] font-medium text-foreground">
-                    {fact.title}
-                  </span>
-                  {fact.subLabel && (
-                    <span className="text-[12.5px] text-muted-foreground">
-                      {fact.subLabel}
+      <div
+        data-state={collapsed ? 'closed' : 'open'}
+        className="yp-accordion-grid"
+      >
+        <div className="yp-accordion-inner">
+          <ol className="relative mt-2.5">
+            {facts.map((fact, idx) => {
+              const isLast = idx === facts.length - 1;
+              const isPlaceholder = fact.detailText === '未填写';
+              return (
+                <li key={fact.id} className="relative flex items-start gap-3">
+                  <div className="w-11 shrink-0 pt-1.5 text-right">
+                    <span className="text-[12px] font-mono text-muted-foreground tabular-nums">
+                      {fact.yearText}
                     </span>
-                  )}
-                  {fact.ageLabel && (
-                    <span className="text-[11.5px] text-muted-foreground tabular-nums">
-                      {fact.ageLabel}
-                    </span>
-                  )}
-                </div>
-
-                {(fact.dateText || fact.placeText) && (
-                  <div className="flex flex-wrap items-center gap-x-2 text-[12px] text-muted-foreground tabular-nums mt-0.5">
-                    {fact.dateText && <span>{fact.dateText}</span>}
-                    {fact.placeText && <span>{fact.placeText}</span>}
                   </div>
-                )}
 
-                {fact.detailText && (
                   <div
-                    className={
-                      isPlaceholder
-                        ? 'text-[12px] text-placeholder mt-0.5'
-                        : 'text-[12.5px] text-foreground/90 leading-relaxed break-words mt-0.5'
-                    }
+                    aria-hidden="true"
+                    className="relative flex flex-col items-center self-stretch pt-2.5"
                   >
-                    {fact.detailText}
+                    <span className="w-1.5 h-1.5 rounded-full bg-border shrink-0 z-10" />
+                    {!isLast && (
+                      <span className="w-px flex-1 bg-border/70 mt-1" />
+                    )}
                   </div>
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={fact.onClick}
+                    className="flex-1 min-w-0 text-left rounded-md px-2 py-1.5 -mx-2 mb-1 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <span className="text-[13px] font-medium text-foreground">
+                        {fact.title}
+                      </span>
+                      {fact.subLabel && (
+                        <span className="text-[12.5px] text-muted-foreground">
+                          {fact.subLabel}
+                        </span>
+                      )}
+                      {fact.ageLabel && (
+                        <span className="text-[11.5px] text-muted-foreground tabular-nums">
+                          {fact.ageLabel}
+                        </span>
+                      )}
+                    </div>
+
+                    {(fact.dateText || fact.placeText) && (
+                      <div className="flex flex-wrap items-center gap-x-2 text-[12px] text-muted-foreground tabular-nums mt-0.5">
+                        {fact.dateText && <span>{fact.dateText}</span>}
+                        {fact.placeText && <span>{fact.placeText}</span>}
+                      </div>
+                    )}
+
+                    {fact.detailText && (
+                      <div
+                        className={
+                          isPlaceholder
+                            ? 'text-[12px] text-placeholder mt-0.5'
+                            : 'text-[12.5px] text-foreground/90 leading-relaxed break-words mt-0.5'
+                        }
+                      >
+                        {fact.detailText}
+                      </div>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      </div>
     </section>
   );
 };

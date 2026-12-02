@@ -1,6 +1,16 @@
 import React, { useState } from 'react';
-import { Check, Copy, Eye, EyeOff, Plus, Trash2, X } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  Copy,
+  Eye,
+  EyeOff,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type { PersonAttributeKind } from '@yunpu/shared';
+import { cn } from '../../../lib/utils';
 import { formatGenealogyPlace } from '../../place-input';
 import type {
   CreatePersonAttributeInput,
@@ -43,6 +53,8 @@ interface PersonAttributesSectionProps {
   revealed: Record<string, { value: string; expiresAt: number }>;
   revealingId: string | null;
   nowMs: number;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
   onCreateAlias: () => void;
   onEditAlias: (item: PersonAliasRecord, index: number) => void;
   onCreateAddress: () => void;
@@ -56,12 +68,6 @@ interface PersonAttributesSectionProps {
   onDeleteAttribute: (attributeId: string) => Promise<unknown>;
 }
 
-/**
- * 统一「属性」区块（ADR-0043）：
- * 将别名（person_name）、地址（person_address）与扩展属性（person_attribute）
- * 收口为平铺的「标签 — 值」列表，无子分组、无铅笔图标、无逐项可见性配置。
- * 悬停高亮整行，点击直接进入对应编辑。
- */
 export const PersonAttributesSection: React.FC<
   PersonAttributesSectionProps
 > = ({
@@ -72,6 +78,8 @@ export const PersonAttributesSection: React.FC<
   revealed,
   revealingId,
   nowMs,
+  collapsed,
+  onToggleCollapse,
   onCreateAlias,
   onEditAlias,
   onCreateAddress,
@@ -175,273 +183,309 @@ export const PersonAttributesSection: React.FC<
     }
   };
 
-  const isEmpty =
-    aliasItems.length === 0 && addresses.length === 0 && attributes.length === 0;
+  const totalCount = aliasItems.length + addresses.length + attributes.length;
 
   return (
     <section
       data-testid="section-card-attributes"
       className="px-5 py-3.5 border-b border-border/60"
     >
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <h3 className="text-[13px] font-semibold text-foreground">属性</h3>
+      <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={() => {
-            if (!projectId) {
-              onCreateAlias();
-              return;
-            }
-            setAdding((v) => !v);
-          }}
-          className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[12.5px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
+          aria-expanded={!collapsed}
+          onClick={onToggleCollapse}
+          className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-foreground hover:text-primary transition-colors cursor-pointer"
         >
-          <Plus size={13} aria-hidden="true" />
-          <span>{adding ? '取消' : '新增'}</span>
+          <ChevronDown
+            size={14}
+            aria-hidden="true"
+            className={cn(
+              'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
+              collapsed ? '-rotate-90' : '',
+            )}
+          />
+          <span>属性</span>
+          {collapsed && totalCount > 0 && (
+            <span className="text-[11.5px] font-mono font-normal text-muted-foreground tabular-nums">
+              {totalCount}
+            </span>
+          )}
         </button>
+
+        {!collapsed && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!projectId) {
+                onCreateAlias();
+                return;
+              }
+              setAdding((v) => !v);
+            }}
+            className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[12.5px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
+          >
+            <Plus size={13} aria-hidden="true" />
+            <span>{adding ? '取消' : '新增'}</span>
+          </button>
+        )}
       </div>
 
-      {adding && projectId && (
-        <form
-          onSubmit={(e) => void handleCreateSubmit(e)}
-          className="mb-2.5 p-2.5 rounded-lg border border-border bg-[var(--surface-subtle)] space-y-2"
-        >
-          <div className="flex items-center gap-2">
-            <select
-              aria-label="属性类型"
-              value={addKind}
-              onChange={(e) =>
-                handleSelectAddKind(e.target.value as AddKindChoice)
-              }
-              className="h-8 rounded-md border border-border bg-card px-2 text-[12.5px] text-foreground shrink-0"
-            >
-              <option value="__alias__">别名…</option>
-              <option value="__address__">地址…</option>
-              {ATTRIBUTE_KIND_OPTIONS.map(([val, label]) => (
-                <option key={val} value={val}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            {addKind === 'custom' && (
-              <input
-                type="text"
-                required
-                placeholder="名称"
-                value={newLabel}
-                onChange={(e) => setNewLabel(e.target.value)}
-                className="w-28 h-8 rounded-md border border-border bg-card px-2 text-[12.5px] text-foreground"
-              />
-            )}
-            <input
-              type="text"
-              required
-              placeholder="输入内容"
-              value={newValue}
-              onChange={(e) => setNewValue(e.target.value)}
-              className="flex-1 min-w-0 h-8 rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground"
-            />
-            <button
-              type="submit"
-              disabled={
-                savingNew ||
-                !newValue.trim() ||
-                (addKind === 'custom' && !newLabel.trim())
-              }
-              className="h-8 px-3 rounded-md bg-primary text-primary-foreground text-[12px] font-medium disabled:opacity-50 cursor-pointer shrink-0"
-            >
-              保存
-            </button>
-          </div>
-        </form>
-      )}
-
-      {isEmpty && !adding ? (
-        <div className="text-[12.5px] text-placeholder py-0.5">暂无</div>
-      ) : (
-        <div className="space-y-0.5">
-          {/* 1. 别名条目 */}
-          {aliasItems.map((item, idx) => {
-            const aliasName = formatAliasItemDisplayName(item);
-            const aliasPinyin = formatAliasItemRomanized(item);
-            return (
-              <button
-                key={item.id || `alias-${idx}`}
-                type="button"
-                data-testid="other-info-alias-item"
-                aria-haspopup="dialog"
-                onClick={() => onEditAlias(item, idx)}
-                className="w-full flex items-baseline gap-3 text-left rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      <div
+        data-state={collapsed ? 'closed' : 'open'}
+        className="yp-accordion-grid"
+      >
+        <div className="yp-accordion-inner">
+          <div className="mt-2">
+            {adding && projectId && (
+              <form
+                onSubmit={(e) => void handleCreateSubmit(e)}
+                className="mb-2.5 p-2.5 rounded-lg border border-border bg-[var(--surface-subtle)]"
               >
-                <span className="w-20 shrink-0 text-[12px] text-muted-foreground truncate">
-                  {item.type || '别名'}
-                </span>
-                <span className="min-w-0 flex-1 text-[13px] text-foreground break-words">
-                  <span>{aliasName}</span>
-                  {aliasPinyin && (
-                    <span className="ml-1.5 text-[12px] text-muted-foreground">
-                      {aliasPinyin}
-                    </span>
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label="属性类型"
+                    value={addKind}
+                    onChange={(e) =>
+                      handleSelectAddKind(e.target.value as AddKindChoice)
+                    }
+                    className="h-8 rounded-md border border-border bg-card px-2 text-[12.5px] text-foreground shrink-0"
+                  >
+                    <option value="__alias__">别名…</option>
+                    <option value="__address__">地址…</option>
+                    {ATTRIBUTE_KIND_OPTIONS.map(([val, label]) => (
+                      <option key={val} value={val}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  {addKind === 'custom' && (
+                    <input
+                      type="text"
+                      required
+                      placeholder="名称"
+                      value={newLabel}
+                      onChange={(e) => setNewLabel(e.target.value)}
+                      className="w-28 h-8 rounded-md border border-border bg-card px-2 text-[12.5px] text-foreground"
+                    />
                   )}
-                </span>
-              </button>
-            );
-          })}
-
-          {/* 2. 地址条目 */}
-          {addresses.map((addr) => {
-            const placeText = addr.place
-              ? formatGenealogyPlace(addr.place).trim()
-              : '';
-            const summary = [placeText, addr.streetLine?.trim()]
-              .filter(Boolean)
-              .join(' ');
-            return (
-              <button
-                key={addr.id}
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => onEditAddress(addr)}
-                className="w-full flex items-baseline gap-3 text-left rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <span className="w-20 shrink-0 text-[12px] text-muted-foreground truncate">
-                  {ADDRESS_KIND_LABELS[addr.kind]}
-                </span>
-                <span className="min-w-0 flex-1 text-[13px] text-foreground break-words">
-                  {summary || '未填写'}
-                  {addr.isPrimary && (
-                    <span className="ml-1.5 text-[11px] text-primary">主</span>
-                  )}
-                </span>
-              </button>
-            );
-          })}
-
-          {/* 3. 扩展属性条目（证件 / 联系 / 职业等） */}
-          {attributes.map((attr) => {
-            const isEditing = editingId === attr.id;
-            const label =
-              attr.label?.trim() || ATTRIBUTE_KIND_LABELS[attr.kind];
-
-            if (isEditing) {
-              return (
-                <form
-                  key={attr.id}
-                  onSubmit={(e) => void handleEditSubmit(e, attr)}
-                  className="p-2 rounded-lg border border-border bg-[var(--surface-subtle)] flex items-center gap-2 my-1"
-                >
-                  <span className="text-[12px] text-muted-foreground shrink-0">
-                    {label}
-                  </span>
                   <input
                     type="text"
-                    autoFocus
-                    placeholder={attr.isEncrypted ? '输入新值覆盖' : ''}
-                    value={editValue}
-                    onChange={(e) => setEditValue(e.target.value)}
-                    className="flex-1 min-w-0 h-7 rounded border border-border bg-card px-2 text-[12.5px] text-foreground"
+                    required
+                    placeholder="输入内容"
+                    value={newValue}
+                    onChange={(e) => setNewValue(e.target.value)}
+                    className="flex-1 min-w-0 h-8 rounded-md border border-border bg-card px-2.5 text-[12.5px] text-foreground"
                   />
                   <button
                     type="submit"
-                    disabled={savingEdit}
-                    className="h-7 px-2.5 rounded bg-primary text-primary-foreground text-[12px] font-medium cursor-pointer shrink-0"
+                    disabled={
+                      savingNew ||
+                      !newValue.trim() ||
+                      (addKind === 'custom' && !newLabel.trim())
+                    }
+                    className="h-8 px-3 rounded-md bg-primary text-primary-foreground text-[12px] font-medium disabled:opacity-50 cursor-pointer shrink-0"
                   >
                     保存
                   </button>
-                  <button
-                    type="button"
-                    aria-label="删除"
-                    onClick={() => {
-                      setEditingId(null);
-                      void onDeleteAttribute(attr.id);
-                    }}
-                    className="w-7 h-7 rounded flex items-center justify-center text-muted-foreground hover:text-destructive cursor-pointer shrink-0"
-                  >
-                    <Trash2 size={13} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="取消"
-                    onClick={() => setEditingId(null)}
-                    className="w-7 h-7 rounded flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
-                  >
-                    <X size={13} aria-hidden="true" />
-                  </button>
-                </form>
-              );
-            }
-
-            const revealedEntry = revealed[attr.id];
-            const remainingSec = revealedEntry
-              ? Math.max(0, Math.ceil((revealedEntry.expiresAt - nowMs) / 1000))
-              : 0;
-            const displayValue = revealedEntry?.value ?? attr.valuePlain ?? '';
-
-            return (
-              <div
-                key={attr.id}
-                className="group flex items-center gap-2 rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors"
-              >
-                <button
-                  type="button"
-                  onClick={() => startEdit(attr)}
-                  className="flex-1 min-w-0 flex items-baseline gap-3 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-                >
-                  <span className="w-20 shrink-0 text-[12px] text-muted-foreground truncate">
-                    {label}
-                  </span>
-                  <span className="min-w-0 flex-1 text-[13px] text-foreground break-all tabular-nums">
-                    {displayValue}
-                    {revealedEntry && remainingSec > 0 && (
-                      <span className="ml-2 text-[11px] font-mono text-muted-foreground">
-                        {remainingSec}s
-                      </span>
-                    )}
-                  </span>
-                </button>
-
-                <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                  {attr.isEncrypted && (
-                    <button
-                      type="button"
-                      disabled={revealingId === attr.id}
-                      onClick={() => void onToggleReveal(attr.id)}
-                      title={revealedEntry ? '隐藏' : '查看明文'}
-                      aria-label={revealedEntry ? '隐藏' : '查看明文'}
-                      className="w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-                    >
-                      {revealedEntry ? (
-                        <EyeOff size={13} aria-hidden="true" />
-                      ) : (
-                        <Eye size={13} aria-hidden="true" />
-                      )}
-                    </button>
-                  )}
-                  {displayValue && (
-                    <button
-                      type="button"
-                      onClick={() => void handleCopy(attr.id, displayValue)}
-                      title="复制"
-                      aria-label="复制"
-                      className="w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-                    >
-                      {copiedId === attr.id ? (
-                        <Check
-                          size={13}
-                          className="text-emerald-600"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <Copy size={13} aria-hidden="true" />
-                      )}
-                    </button>
-                  )}
                 </div>
+              </form>
+            )}
+
+            {totalCount === 0 && !adding ? (
+              <div className="text-[12.5px] text-placeholder py-0.5">暂无</div>
+            ) : (
+              <div className="space-y-0.5">
+                {aliasItems.map((item, idx) => {
+                  const aliasName = formatAliasItemDisplayName(item);
+                  const aliasPinyin = formatAliasItemRomanized(item);
+                  return (
+                    <button
+                      key={item.id || `alias-${idx}`}
+                      type="button"
+                      data-testid="other-info-alias-item"
+                      aria-haspopup="dialog"
+                      onClick={() => onEditAlias(item, idx)}
+                      className="w-full flex items-baseline gap-3 text-left rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="w-20 shrink-0 text-[12px] text-muted-foreground truncate">
+                        {item.type || '别名'}
+                      </span>
+                      <span className="min-w-0 flex-1 text-[13px] text-foreground break-words">
+                        <span>{aliasName}</span>
+                        {aliasPinyin && (
+                          <span className="ml-1.5 text-[12px] text-muted-foreground">
+                            {aliasPinyin}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+
+                {addresses.map((addr) => {
+                  const placeText = addr.place
+                    ? formatGenealogyPlace(addr.place).trim()
+                    : '';
+                  const summary = [placeText, addr.streetLine?.trim()]
+                    .filter(Boolean)
+                    .join(' ');
+                  return (
+                    <button
+                      key={addr.id}
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={() => onEditAddress(addr)}
+                      className="w-full flex items-baseline gap-3 text-left rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="w-20 shrink-0 text-[12px] text-muted-foreground truncate">
+                        {ADDRESS_KIND_LABELS[addr.kind]}
+                      </span>
+                      <span className="min-w-0 flex-1 text-[13px] text-foreground break-words">
+                        {summary || '未填写'}
+                        {addr.isPrimary && (
+                          <span className="ml-1.5 text-[11px] text-primary">
+                            主
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+
+                {attributes.map((attr) => {
+                  const isEditing = editingId === attr.id;
+                  const label =
+                    attr.label?.trim() || ATTRIBUTE_KIND_LABELS[attr.kind];
+
+                  if (isEditing) {
+                    return (
+                      <form
+                        key={attr.id}
+                        onSubmit={(e) => void handleEditSubmit(e, attr)}
+                        className="p-2 rounded-lg border border-border bg-[var(--surface-subtle)] flex items-center gap-2 my-1"
+                      >
+                        <span className="text-[12px] text-muted-foreground shrink-0">
+                          {label}
+                        </span>
+                        <input
+                          type="text"
+                          autoFocus
+                          placeholder={attr.isEncrypted ? '输入新值覆盖' : ''}
+                          value={editValue}
+                          onChange={(e) => setEditValue(e.target.value)}
+                          className="flex-1 min-w-0 h-7 rounded border border-border bg-card px-2 text-[12.5px] text-foreground"
+                        />
+                        <button
+                          type="submit"
+                          disabled={savingEdit}
+                          className="h-7 px-2.5 rounded bg-primary text-primary-foreground text-[12px] font-medium cursor-pointer shrink-0"
+                        >
+                          保存
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="删除"
+                          onClick={() => {
+                            setEditingId(null);
+                            void onDeleteAttribute(attr.id);
+                          }}
+                          className="w-7 h-7 rounded flex items-center justify-center text-muted-foreground hover:text-destructive cursor-pointer shrink-0"
+                        >
+                          <Trash2 size={13} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="取消"
+                          onClick={() => setEditingId(null)}
+                          className="w-7 h-7 rounded flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
+                        >
+                          <X size={13} aria-hidden="true" />
+                        </button>
+                      </form>
+                    );
+                  }
+
+                  const revealedEntry = revealed[attr.id];
+                  const remainingSec = revealedEntry
+                    ? Math.max(
+                        0,
+                        Math.ceil((revealedEntry.expiresAt - nowMs) / 1000),
+                      )
+                    : 0;
+                  const displayValue =
+                    revealedEntry?.value ?? attr.valuePlain ?? '';
+
+                  return (
+                    <div
+                      key={attr.id}
+                      className="group flex items-center gap-2 rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => startEdit(attr)}
+                        className="flex-1 min-w-0 flex items-baseline gap-3 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                      >
+                        <span className="w-20 shrink-0 text-[12px] text-muted-foreground truncate">
+                          {label}
+                        </span>
+                        <span className="min-w-0 flex-1 text-[13px] text-foreground break-all tabular-nums">
+                          {displayValue}
+                          {revealedEntry && remainingSec > 0 && (
+                            <span className="ml-2 text-[11px] font-mono text-muted-foreground">
+                              {remainingSec}s
+                            </span>
+                          )}
+                        </span>
+                      </button>
+
+                      <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                        {attr.isEncrypted && (
+                          <button
+                            type="button"
+                            disabled={revealingId === attr.id}
+                            onClick={() => void onToggleReveal(attr.id)}
+                            title={revealedEntry ? '隐藏' : '查看明文'}
+                            aria-label={revealedEntry ? '隐藏' : '查看明文'}
+                            className="w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+                          >
+                            {revealedEntry ? (
+                              <EyeOff size={13} aria-hidden="true" />
+                            ) : (
+                              <Eye size={13} aria-hidden="true" />
+                            )}
+                          </button>
+                        )}
+                        {displayValue && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopy(attr.id, displayValue)
+                            }
+                            title="复制"
+                            aria-label="复制"
+                            className="w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+                          >
+                            {copiedId === attr.id ? (
+                              <Check
+                                size={13}
+                                className="text-emerald-600"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <Copy size={13} aria-hidden="true" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })}
+            )}
+          </div>
         </div>
-      )}
+      </div>
     </section>
   );
 };

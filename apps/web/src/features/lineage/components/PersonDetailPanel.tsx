@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Camera, X } from 'lucide-react';
+import { Camera, ChevronDown, X } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
+import { formatPersonLifespan } from '../domain/personFamilyModel';
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
 import { usePersonExtendedData } from '../hooks/usePersonExtendedData';
 import type { PersonRecord } from '../types';
@@ -20,6 +21,21 @@ import { PersonFamilySection } from './PersonFamilySection';
 import { PersonGallerySection } from './PersonGallerySection';
 import { PersonPortraitModal } from './PersonPortraitModal';
 import { PersonVitalEditModal } from './PersonVitalEditModal';
+
+type SectionKey = 'biography' | 'family' | 'facts' | 'attributes' | 'gallery';
+
+const COLLAPSE_STORAGE_KEY = 'yunpu:person-drawer:collapsed';
+
+function loadCollapsedSections(): Partial<Record<SectionKey, boolean>> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(COLLAPSE_STORAGE_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as Partial<Record<SectionKey, boolean>>;
+  } catch {
+    return {};
+  }
+}
 
 interface PersonDetailPanelProps {
   projectId?: string;
@@ -40,8 +56,8 @@ interface PersonDetailPanelProps {
 
 /**
  * 人物详情抽屉（ADR-0043）：
- * 单页无 Tab，自上而下固定为：头部 → 传记 → 关系 → 事实 → 属性 → 照片。
- * 默认纯查看态，悬停高亮整行/整块、点击进入编辑，移除所有铅笔图标与逐项可见性配置。
+ * 单页 5 个可折叠段落（传记 → 关系 → 事实 → 属性 → 照片），
+ * 统一事件弹窗覆盖生卒与生平，默认查看态、悬停点击即编辑。
  */
 export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   projectId,
@@ -75,12 +91,27 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   const extended = usePersonExtendedData(projectId, person?.id ?? null);
 
+  const [collapsedMap, setCollapsedMap] = useState<
+    Partial<Record<SectionKey, boolean>>
+  >(loadCollapsedSections);
+
   const [addressModalCtx, setAddressModalCtx] =
     useState<AddressModalContext | null>(null);
 
-  // 传记原位编辑状态
   const [editingBio, setEditingBio] = useState(false);
   const [bioDraft, setBioDraft] = useState('');
+
+  const toggleSection = (key: SectionKey) => {
+    setCollapsedMap((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        window.localStorage.setItem(COLLAPSE_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     setAddressModalCtx(null);
@@ -112,7 +143,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   if (!person) return null;
 
   const genderLabel = formatVitalGenderText(person.gender);
-  const statusLabel = person.status === 'living' ? '在世' : '已故';
+  const lifespanText = formatPersonLifespan(person);
 
   const commitBio = () => {
     setEditingBio(false);
@@ -122,13 +153,24 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     }
   };
 
+  const cancelBio = () => {
+    setEditingBio(false);
+    setBioDraft(person.biography ?? '');
+  };
+
+  const bioCollapsed = Boolean(collapsedMap.biography);
+  const familyCollapsed = Boolean(collapsedMap.family);
+  const factsCollapsed = Boolean(collapsedMap.facts);
+  const attributesCollapsed = Boolean(collapsedMap.attributes);
+  const galleryCollapsed = Boolean(collapsedMap.gallery);
+
   return (
     <aside
       style={{ width }}
       aria-label="人物详情抽屉"
       className="h-full max-w-[calc(100%-48px)] bg-card text-foreground border-l border-border flex flex-col overflow-hidden shrink-0 relative z-20"
     >
-      {/* 1. 头部：肖像 + 可点击编辑的姓名、性别、存殁 */}
+      {/* 1. 头部：肖像 + 可点击编辑的姓名、性别、生卒 */}
       <div className="shrink-0 bg-[var(--surface-subtle)] border-b border-border px-5 py-3.5 relative">
         {onClose && (
           <button
@@ -199,9 +241,9 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 type="button"
                 aria-haspopup="dialog"
                 onClick={vitals.openDeathEvent}
-                className="rounded px-1 -mx-1 hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer"
+                className="rounded px-1 -mx-1 hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer tabular-nums"
               >
-                {statusLabel}
+                {lifespanText}
               </button>
               {header.relationshipSubtitle && (
                 <>
@@ -233,74 +275,140 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           </div>
         )}
 
-        {/* 1. 传记（悬停点击原位编辑） */}
+        {/* 1. 传记 */}
         <section
           data-testid="section-card-biography"
           className="px-5 py-3.5 border-b border-border/60"
         >
-          <h3 className="text-[13px] font-semibold text-foreground mb-1.5">
-            传记
-          </h3>
-          {editingBio ? (
-            <div className="space-y-2">
-              <textarea
-                autoFocus
-                rows={4}
-                value={bioDraft}
-                onChange={(e) => setBioDraft(e.target.value)}
-                onBlur={commitBio}
-                onKeyDown={(e) => {
-                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                    commitBio();
-                  }
-                  if (e.key === 'Escape') {
-                    setEditingBio(false);
-                    setBioDraft(person.biography ?? '');
-                  }
-                }}
-                className="w-full rounded-md border border-border bg-card px-2.5 py-2 text-[13px] text-foreground leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y"
-              />
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setEditingBio(true)}
-              className="w-full text-left rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {person.biography?.trim() ? (
-                <p className="text-[13px] text-foreground leading-relaxed whitespace-pre-wrap">
-                  {person.biography.trim()}
-                </p>
-              ) : (
-                <span className="text-[12.5px] text-placeholder">添加传记</span>
+          <button
+            type="button"
+            aria-expanded={!bioCollapsed}
+            onClick={() => toggleSection('biography')}
+            className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-foreground hover:text-primary transition-colors cursor-pointer"
+          >
+            <ChevronDown
+              size={14}
+              aria-hidden="true"
+              className={cn(
+                'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
+                bioCollapsed ? '-rotate-90' : '',
               )}
-            </button>
-          )}
+            />
+            <span>传记</span>
+          </button>
+
+          <div
+            data-state={bioCollapsed ? 'closed' : 'open'}
+            className="yp-accordion-grid"
+          >
+            <div className="yp-accordion-inner">
+              <div className="mt-1.5">
+                {editingBio ? (
+                  <div className="space-y-2">
+                    <textarea
+                      autoFocus
+                      rows={4}
+                      value={bioDraft}
+                      onChange={(e) => setBioDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                          commitBio();
+                        }
+                        if (e.key === 'Escape') {
+                          cancelBio();
+                        }
+                      }}
+                      className="w-full rounded-md border border-border bg-card px-2.5 py-2 text-[13px] text-foreground leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y"
+                    />
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={cancelBio}
+                        className="px-2.5 py-1 rounded-md border border-border bg-card text-[12px] text-foreground hover:bg-[var(--surface-hover)] cursor-pointer"
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={commitBio}
+                        className="px-3 py-1 rounded-md bg-primary text-primary-foreground text-[12px] font-medium cursor-pointer"
+                      >
+                        保存
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setEditingBio(true)}
+                    className="w-full text-left rounded-md px-2 py-1.5 -mx-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {person.biography?.trim() ? (
+                      <p className="text-[13px] text-foreground leading-relaxed whitespace-pre-wrap">
+                        {person.biography.trim()}
+                      </p>
+                    ) : (
+                      <span className="text-[12.5px] text-placeholder">
+                        添加传记
+                      </span>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
         </section>
 
-        {/* 2. 关系（默认 2 列紧凑家庭成员卡片，无婚姻事件） */}
+        {/* 2. 关系 */}
         {family.model?.hasAnyFamily && (
           <section
             data-testid="section-card-family"
             className="px-5 py-3.5 border-b border-border/60"
           >
-            <h3 className="text-[13px] font-semibold text-foreground mb-2.5">
-              关系
-            </h3>
-            <PersonFamilySection
-              key={person.id}
-              model={family.model}
-              isWide={width >= 520}
-              onSelectPerson={(targetId) => onSelectPerson?.(targetId)}
-            />
+            <button
+              type="button"
+              aria-expanded={!familyCollapsed}
+              onClick={() => toggleSection('family')}
+              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-foreground hover:text-primary transition-colors cursor-pointer"
+            >
+              <ChevronDown
+                size={14}
+                aria-hidden="true"
+                className={cn(
+                  'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
+                  familyCollapsed ? '-rotate-90' : '',
+                )}
+              />
+              <span>关系</span>
+            </button>
+
+            <div
+              data-state={familyCollapsed ? 'closed' : 'open'}
+              className="yp-accordion-grid"
+            >
+              <div className="yp-accordion-inner">
+                <div className="mt-2.5">
+                  <PersonFamilySection
+                    key={person.id}
+                    model={family.model}
+                    isWide={width >= 520}
+                    onSelectPerson={(targetId) => onSelectPerson?.(targetId)}
+                  />
+                </div>
+              </div>
+            </div>
           </section>
         )}
 
-        {/* 3. 事实（统一时间线：生卒、婚离、个人生平） */}
+        {/* 3. 事实 */}
         <PersonFactsSection
           person={person}
           personalEvents={events.items}
           familyModel={family.model}
+          collapsed={factsCollapsed}
+          onToggleCollapse={() => toggleSection('facts')}
           onEditBirth={vitals.openBirthEvent}
           onEditDeath={vitals.openDeathEvent}
           onEditPersonalEvent={events.openEditPersonal}
@@ -308,7 +416,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           onCreateFact={events.openCreate}
         />
 
-        {/* 4. 属性（统一平铺：别名 + 地址 + 证件/联系/职业等扩展属性） */}
+        {/* 4. 属性 */}
         <PersonAttributesSection
           projectId={projectId}
           aliasItems={aliases.items}
@@ -317,6 +425,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           revealed={extended.revealed}
           revealingId={extended.revealingId}
           nowMs={extended.nowMs}
+          collapsed={attributesCollapsed}
+          onToggleCollapse={() => toggleSection('attributes')}
           onCreateAlias={aliases.openCreate}
           onEditAlias={aliases.openEdit}
           onCreateAddress={() => setAddressModalCtx({ mode: 'create' })}
@@ -334,6 +444,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           <PersonGallerySection
             projectId={projectId}
             items={extended.mediaItems}
+            collapsed={galleryCollapsed}
+            onToggleCollapse={() => toggleSection('gallery')}
             onUploadFile={extended.uploadGalleryImage}
             onSetAsAvatar={async (item) => {
               const updated = await extended.setGalleryItemAsAvatar(item);
@@ -372,7 +484,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         onUpdateAvatar={(updates) => onUpdatePerson(person.id, updates)}
       />
 
-      {/* 事实编辑弹窗（个人 + 夫妻） */}
+      {/* 统一事实编辑弹窗（生卒 + 婚离 + 个人生平） */}
       <PersonEventModal
         context={events.editContext}
         personDisplayName={events.targetDisplayName}
@@ -383,7 +495,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         onDelete={events.remove}
       />
 
-      {/* 姓名 / 性别 / 生卒快捷编辑弹窗 */}
+      {/* 姓名 / 性别快捷编辑弹窗 */}
       <PersonVitalEditModal
         field={vitals.quickEditField}
         person={person}

@@ -98,11 +98,6 @@ export function hydratePersonDraft(
       subNumber: person.sequenceMeta?.subNumber,
       originalPage: person.sequenceMeta?.originalPage,
     },
-    privateInfo: {
-      idCardNum: person.privateInfo?.idCardNum ?? '',
-      mobile: person.privateInfo?.mobile ?? '',
-      address: person.privateInfo?.address ?? '',
-    },
   };
 }
 
@@ -201,17 +196,6 @@ export function normalizePersonForSave(
         }
       : undefined;
 
-  const privObj =
-    draft.privateInfo?.idCardNum?.trim() ||
-    draft.privateInfo?.mobile?.trim() ||
-    draft.privateInfo?.address?.trim()
-      ? {
-          idCardNum: draft.privateInfo?.idCardNum?.trim() || undefined,
-          mobile: draft.privateInfo?.mobile?.trim() || undefined,
-          address: draft.privateInfo?.address?.trim() || undefined,
-        }
-      : undefined;
-
   return {
     id: draft.id,
     branchId: draft.branchId,
@@ -242,7 +226,6 @@ export function normalizePersonForSave(
     death: deathObj,
     events: cleanedEvents.length > 0 ? cleanedEvents : undefined,
     sequenceMeta: seqObj,
-    privateInfo: privObj,
     biography: draft.biography?.trim() || undefined,
     biographyOrder: draft.biographyOrder,
     notes: draft.notes?.trim() || undefined,

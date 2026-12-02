@@ -8,14 +8,22 @@ import {
   BOOK_EDITION_PRINT_STATUSES,
   BOOK_LINEAGE_STYLES,
   BOOK_PAPER_SIZES,
+  DATA_ORIGINS,
   FOLDER_KINDS,
   INVITE_STATUSES,
+  MEDIA_IMAGE_MIME_TYPES,
+  MEDIA_LINK_ROLES,
+  MEDIA_LINK_TARGET_TYPES,
+  MEDIA_NAMESPACES,
   MEMBER_ROLES,
   ORGANIZATION_STATUSES,
+  PERSON_ADDRESS_KINDS,
+  PERSON_ATTRIBUTE_KINDS,
   PERSON_EVENT_TYPES,
   PERSON_NAME_KINDS,
   PERSON_SEXES,
   PROJECT_STATUSES,
+  VISIBILITY_LEVELS,
 } from "./enums.ts";
 import {
   ArticleCitationSchema,
@@ -23,6 +31,7 @@ import {
   BookLayoutConfigSchema,
   BookSectionsSchema,
   CompiledPageSchema,
+  CropRectSchema,
   GenealogyDateSchema,
   GenealogyPlaceSchema,
   PersonBirthInfoSchema,
@@ -288,6 +297,7 @@ export const PersonNameSchema = z.object({
   romanizedSuffix: nullableText,
   label: nullableText,
   isPrimary: z.boolean(),
+  sortOrder: z.number().int().nonnegative().optional(),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -299,15 +309,90 @@ export const PersonEventSchema = z.object({
   personId: id.nullable(),
   relationId: id.nullable(),
   type: z.enum(PERSON_EVENT_TYPES),
+  subType: nullableText.optional(),
   structuredDate: GenealogyDateSchema.nullable(),
+  sortDate: nullableText.optional(),
   structuredPlace: GenealogyPlaceSchema.nullable(),
   description: nullableText,
   metadata: PersonEventMetadataSchema.nullable(),
+  visibility: z.enum(VISIBILITY_LEVELS).optional(),
+  origin: z.enum(DATA_ORIGINS).optional(),
+  extras: z.record(z.string(), z.unknown()).nullable().optional(),
   sortOrder: z.number().int().nonnegative(),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
 export type PersonEventDto = z.infer<typeof PersonEventSchema>;
+
+export const PersonAttributeSchema = z.object({
+  id,
+  projectId: id,
+  personId: id,
+  kind: z.enum(PERSON_ATTRIBUTE_KINDS),
+  label: nullableText,
+  valuePlain: nullableText,
+  isEncrypted: z.boolean(),
+  visibility: z.enum(VISIBILITY_LEVELS),
+  origin: z.enum(DATA_ORIGINS),
+  validPeriod: GenealogyDateSchema.nullable(),
+  metadata: z.record(z.string(), z.unknown()).nullable(),
+  sortOrder: z.number().int().nonnegative(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+export type PersonAttributeDto = z.infer<typeof PersonAttributeSchema>;
+
+export const PersonAddressSchema = z.object({
+  id,
+  projectId: id,
+  personId: id,
+  kind: z.enum(PERSON_ADDRESS_KINDS),
+  place: GenealogyPlaceSchema.nullable(),
+  streetLine: nullableText,
+  postalCode: nullableText,
+  isPrimary: z.boolean(),
+  visibility: z.enum(VISIBILITY_LEVELS),
+  validFrom: GenealogyDateSchema.nullable(),
+  validTo: GenealogyDateSchema.nullable(),
+  sortOrder: z.number().int().nonnegative(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+export type PersonAddressDto = z.infer<typeof PersonAddressSchema>;
+
+export const MediaAssetSchema = z.object({
+  id,
+  projectId: id,
+  namespace: z.enum(MEDIA_NAMESPACES),
+  objectKey: z.string(),
+  mimeType: z.enum(MEDIA_IMAGE_MIME_TYPES),
+  sizeBytes: z.number().int().nonnegative(),
+  width: z.number().int().positive().nullable(),
+  height: z.number().int().positive().nullable(),
+  sha256: nullableText,
+  title: nullableText,
+  caption: nullableText,
+  takenAt: GenealogyDateSchema.nullable(),
+  takenPlace: GenealogyPlaceSchema.nullable(),
+  visibility: z.enum(VISIBILITY_LEVELS),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+export type MediaAssetDto = z.infer<typeof MediaAssetSchema>;
+
+export const MediaLinkSchema = z.object({
+  id,
+  projectId: id,
+  assetId: id,
+  targetType: z.enum(MEDIA_LINK_TARGET_TYPES),
+  targetId: id,
+  role: z.enum(MEDIA_LINK_ROLES),
+  cropRect: CropRectSchema.nullable(),
+  sortOrder: z.number().int().nonnegative(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+export type MediaLinkDto = z.infer<typeof MediaLinkSchema>;
 
 export const PersonSchema = z.object({
   id,
@@ -331,11 +416,17 @@ export const PersonSchema = z.object({
   biography: nullableText,
   notes: nullableText,
   avatarKey: nullableText,
+  avatarAssetId: id.nullable().optional(),
+  privacyLevel: z.enum(VISIBILITY_LEVELS).optional(),
+  mergedIntoId: id.nullable().optional(),
+  extras: z.record(z.string(), z.unknown()).nullable().optional(),
   version: z.number().int().positive(),
   createdAt: timestamp,
   updatedAt: timestamp,
   names: z.array(PersonNameSchema).optional(),
   events: z.array(PersonEventSchema).optional(),
+  attributes: z.array(PersonAttributeSchema).optional(),
+  addresses: z.array(PersonAddressSchema).optional(),
 });
 export type PersonDto = z.infer<typeof PersonSchema>;
 

@@ -29,13 +29,23 @@ export const COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
 
 export const EVENT_TYPE_LABELS: Record<PersonEventType, string> = {
   birth: '出生',
-  education: '教育',
-  career: '职业',
-  marriage: '结婚',
-  divorce: '离婚',
-  residence: '迁居',
   death: '去世',
   burial: '葬事',
+  cremation: '火葬',
+  adoption: '过继/收养',
+  education: '教育',
+  graduation: '毕业',
+  career: '职业',
+  retirement: '退休',
+  residence: '迁居',
+  emigration: '迁出',
+  immigration: '迁入',
+  census: '户籍普查',
+  will: '遗嘱',
+  engagement: '订婚',
+  marriage: '结婚',
+  divorce: '离婚',
+  annulment: '婚姻无效',
   other: '其他',
 };
 
@@ -87,14 +97,24 @@ const PERSONAL_REPEATABLE_TYPES = new Set<PersonEventType>([
 
 const PERSONAL_TYPE_RANK: Record<PersonEventType, number> = {
   birth: 0,
+  adoption: 5,
   education: 10,
+  graduation: 15,
   career: 20,
+  engagement: 25,
   marriage: 30,
   divorce: 35,
+  annulment: 38,
   residence: 40,
+  emigration: 42,
+  immigration: 44,
+  census: 46,
+  retirement: 48,
+  will: 49,
   other: 50,
   death: 80,
   burial: 90,
+  cremation: 95,
 };
 
 function computeAgeLabel(

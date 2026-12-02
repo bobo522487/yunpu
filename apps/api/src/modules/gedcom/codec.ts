@@ -1,5 +1,6 @@
 import {
   type ApiRelationKind,
+  type CoupleEventType,
   type GenealogyDateInput,
   GenealogyDateSchema,
   type GenealogyPlaceInput,
@@ -9,6 +10,7 @@ import {
   type PersonNameKind,
   type PersonSex,
   RELATION_KINDS,
+  type VisibilityLevel,
 } from "@yunpu/shared";
 
 // ---- 导出输入模型（与数据库解耦的纯数据结构） ----
@@ -29,12 +31,15 @@ export interface GedcomExportPersonName {
 
 export interface GedcomExportEvent {
   type: PersonEventType;
+  subType?: string | null;
   personId?: string | null;
   relationId?: string | null;
   structuredDate?: GenealogyDateInput | null;
+  sortDate?: string | null;
   structuredPlace?: GenealogyPlaceInput | null;
   description?: string | null;
   metadata?: Record<string, unknown> | null;
+  visibility?: VisibilityLevel | null;
   sortOrder?: number;
 }
 
@@ -94,11 +99,14 @@ export interface GedcomImportPerson {
     label?: string;
   }>;
   events: Array<{
-    type: Exclude<PersonEventType, "marriage" | "divorce">;
+    type: Exclude<PersonEventType, CoupleEventType>;
+    subType?: string;
     structuredDate?: GenealogyDateInput | null;
+    sortDate?: string;
     structuredPlace?: GenealogyPlaceInput | null;
     description?: string;
     metadata?: Record<string, unknown>;
+    visibility?: VisibilityLevel;
     sortOrder: number;
   }>;
 }
@@ -115,10 +123,14 @@ export interface GedcomImportRelation {
 export interface GedcomImportCoupleEvent {
   husbandXref: string;
   wifeXref: string;
-  type: "marriage" | "divorce";
+  type: CoupleEventType;
+  subType?: string;
   structuredDate?: GenealogyDateInput | null;
+  sortDate?: string;
   structuredPlace?: GenealogyPlaceInput | null;
   description?: string;
+  metadata?: Record<string, unknown>;
+  visibility?: VisibilityLevel;
   sortOrder: number;
 }
 
@@ -157,7 +169,6 @@ const SCHMA_TAGS: ReadonlyArray<readonly [string, string]> = [
   ["_YUNPU_PRIMARY", "https://yunpu.app/gedcom/v1/primary-parent"],
   ["_YUNPU_DATE", "https://yunpu.app/gedcom/v1/date"],
   ["_YUNPU_PLACE", "https://yunpu.app/gedcom/v1/place"],
-  ["_YUNPU_DEATH_AGE", "https://yunpu.app/gedcom/v1/death-age"],
 ];
 
 const PARENT_RELATION_SET = new Set<ApiRelationKind>([
@@ -180,6 +191,7 @@ const NAME_KIND_LABEL: Record<PersonNameKind, string> = {
   milk: "乳名",
   genealogy: "谱名",
   posthumous: "谥号",
+  former: "曾用名",
   other: "其他",
 };
 
@@ -565,16 +577,36 @@ function mapEventTypeToGedcomTag(type: PersonEventType): string {
       return "DEAT";
     case "burial":
       return "BURI";
+    case "cremation":
+      return "CREM";
+    case "adoption":
+      return "ADOP";
+    case "education":
+      return "EDUC";
+    case "graduation":
+      return "GRAD";
+    case "career":
+      return "OCCU";
+    case "retirement":
+      return "RETI";
+    case "residence":
+      return "RESI";
+    case "emigration":
+      return "EMIG";
+    case "immigration":
+      return "IMMI";
+    case "census":
+      return "CENS";
+    case "will":
+      return "WILL";
+    case "engagement":
+      return "ENGA";
     case "marriage":
       return "MARR";
     case "divorce":
       return "DIV";
-    case "education":
-      return "EDUC";
-    case "career":
-      return "OCCU";
-    case "residence":
-      return "RESI";
+    case "annulment":
+      return "ANUL";
     default:
       return "EVEN";
   }
@@ -582,7 +614,7 @@ function mapEventTypeToGedcomTag(type: PersonEventType): string {
 
 function mapGedcomTagToPersonEventType(
   tag: string,
-): Exclude<PersonEventType, "marriage" | "divorce"> | null {
+): Exclude<PersonEventType, CoupleEventType> | null {
   switch (tag) {
     case "BIRT":
       return "birth";
@@ -590,17 +622,70 @@ function mapGedcomTagToPersonEventType(
       return "death";
     case "BURI":
       return "burial";
+    case "CREM":
+      return "cremation";
+    case "ADOP":
+      return "adoption";
     case "EDUC":
       return "education";
+    case "GRAD":
+      return "graduation";
     case "OCCU":
       return "career";
+    case "RETI":
+      return "retirement";
     case "RESI":
       return "residence";
+    case "EMIG":
+      return "emigration";
+    case "IMMI":
+      return "immigration";
+    case "CENS":
+      return "census";
+    case "WILL":
+      return "will";
     case "EVEN":
       return "other";
     default:
       return null;
   }
+}
+
+function mapGedcomTagToCoupleEventType(tag: string): CoupleEventType | null {
+  switch (tag) {
+    case "ENGA":
+      return "engagement";
+    case "MARR":
+      return "marriage";
+    case "DIV":
+      return "divorce";
+    case "ANUL":
+      return "annulment";
+    default:
+      return null;
+  }
+}
+
+function formatIsoDateToGedcomSdate(iso: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const mon = GEDCOM_MONTHS[month - 1];
+  if (!mon || day < 1 || day > 31) return null;
+  return `${day} ${mon} ${year}`;
+}
+
+function parseGedcomSdateToIso(raw: string | undefined): string | undefined {
+  if (!raw?.trim()) return undefined;
+  const m = /^(\d{1,2})\s+([A-Z]{3})\s+(\d{4})$/.exec(raw.trim().toUpperCase());
+  if (!m) return undefined;
+  const day = Number(m[1]);
+  const month = GEDCOM_MONTH_INDEX.get(m[2]);
+  const year = Number(m[3]);
+  if (!month || day < 1 || day > 31) return undefined;
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 function mapRelationKindToPedi(kind: ApiRelationKind): string {
@@ -672,13 +757,22 @@ function writeEventSubtree(
   usedExtTags: Set<string>,
 ): void {
   const tag = mapEventTypeToGedcomTag(ev.type);
+  // 隐私裁剪：editors_only 事件默认不导出
+  if (ev.visibility === "editors_only") return;
+
   const hasPayload =
+    ev.subType ||
     ev.structuredDate ||
+    ev.sortDate ||
     ev.structuredPlace ||
     ev.description ||
     (ev.metadata && Object.keys(ev.metadata).length > 0);
 
   pushLine(lines, level, tag, !hasPayload && tag === "DEAT" ? "Y" : undefined);
+
+  if (ev.subType?.trim()) {
+    pushLine(lines, level + 1, "TYPE", escapeGedcomPayload(ev.subType.trim()));
+  }
 
   if (ev.structuredDate) {
     const formatted = formatDateToGedcom(ev.structuredDate);
@@ -725,16 +819,29 @@ function writeEventSubtree(
     }
   }
 
-  if (ev.type === "death" && ev.metadata) {
+  if (ev.sortDate) {
+    const sdate = formatIsoDateToGedcomSdate(ev.sortDate);
+    if (sdate) {
+      pushLine(lines, level + 1, "SDATE", sdate);
+    }
+  }
+
+  if (ev.metadata) {
     const cause =
       typeof ev.metadata.cause === "string" ? ev.metadata.cause.trim() : "";
     if (cause) {
       pushLine(lines, level + 1, "CAUS", escapeGedcomPayload(cause));
     }
-    const manualAge = ev.metadata.manualAge;
-    if (typeof manualAge === "number" && Number.isInteger(manualAge)) {
-      usedExtTags.add("_YUNPU_DEATH_AGE");
-      pushLine(lines, level + 1, "_YUNPU_DEATH_AGE", String(manualAge));
+    const agency =
+      typeof ev.metadata.agency === "string" ? ev.metadata.agency.trim() : "";
+    if (agency) {
+      pushLine(lines, level + 1, "AGNC", escapeGedcomPayload(agency));
+    }
+    const rawAge = ev.metadata.age ?? ev.metadata.manualAge;
+    if (typeof rawAge === "number" && Number.isInteger(rawAge)) {
+      pushLine(lines, level + 1, "AGE", `${rawAge}y`);
+    } else if (typeof rawAge === "string" && rawAge.trim()) {
+      pushLine(lines, level + 1, "AGE", escapeGedcomPayload(rawAge.trim()));
     }
   }
 
@@ -1191,10 +1298,13 @@ function parseEventNode(
   node: GedcomNode,
   snoteMap: Map<string, string>,
 ): {
+  subType?: string;
   structuredDate: GenealogyDateInput | null;
+  sortDate?: string;
   structuredPlace: GenealogyPlaceInput | null;
   description?: string;
   metadata?: Record<string, unknown>;
+  visibility?: VisibilityLevel;
 } {
   const dateNode = findChild(node, "DATE");
   const datePhrase = dateNode
@@ -1221,30 +1331,54 @@ function parseEventNode(
   const noteTexts = findChildren(node, "NOTE")
     .map((n) => resolveNoteValue(n.value, snoteMap))
     .filter(Boolean);
-  const typeLabel =
-    node.tag === "EVEN" ? findChild(node, "TYPE")?.value.trim() : "";
+  const subType = findChild(node, "TYPE")?.value.trim() || undefined;
+  const sortDate = parseGedcomSdateToIso(findChild(node, "SDATE")?.value);
+  const resnRaw = findChild(node, "RESN")?.value.trim().toUpperCase() ?? "";
+  const visibility: VisibilityLevel | undefined =
+    resnRaw.includes("CONFIDENTIAL") || resnRaw.includes("PRIVACY")
+      ? "editors_only"
+      : undefined;
+
   const descriptionParts = [
-    typeLabel,
     node.value && node.value.toUpperCase() !== "Y" ? node.value.trim() : "",
     ...noteTexts,
   ].filter(Boolean);
   const description = descriptionParts.join("\n").trim() || undefined;
 
+  const cause = findChild(node, "CAUS")?.value.trim();
+  const agency = findChild(node, "AGNC")?.value.trim();
+  const ageTag =
+    findChild(node, "AGE")?.value.trim() ??
+    findChild(node, "_YUNPU_DEATH_AGE")?.value.trim();
+
   let metadata: Record<string, unknown> | undefined;
-  if (node.tag === "DEAT") {
-    const cause = findChild(node, "CAUS")?.value.trim();
-    const ageRaw = findChild(node, "_YUNPU_DEATH_AGE")?.value.trim();
-    const ageNum = ageRaw ? Number(ageRaw) : NaN;
-    if (cause || (Number.isInteger(ageNum) && ageNum >= 0 && ageNum <= 200)) {
-      metadata = {};
-      if (cause) metadata.cause = cause;
+  if (cause || agency || ageTag) {
+    metadata = {};
+    if (cause) metadata.cause = cause;
+    if (agency) metadata.agency = agency;
+    if (ageTag) {
+      const yearsMatch = /^(\d+)y?$/i.exec(ageTag);
+      const ageNum = yearsMatch ? Number(yearsMatch[1]) : NaN;
       if (Number.isInteger(ageNum) && ageNum >= 0 && ageNum <= 200) {
-        metadata.manualAge = ageNum;
+        metadata.age = `${ageNum}y`;
+        if (node.tag === "DEAT") {
+          metadata.manualAge = ageNum;
+        }
+      } else {
+        metadata.age = ageTag;
       }
     }
   }
 
-  return { structuredDate, structuredPlace, description, metadata };
+  return {
+    subType,
+    structuredDate,
+    sortDate,
+    structuredPlace,
+    description,
+    metadata,
+    visibility,
+  };
 }
 
 function resolveNoteValue(raw: string, snoteMap: Map<string, string>): string {
@@ -1359,7 +1493,12 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
       if (!evType) continue;
       if (evType === "death") hasDeathNode = true;
 
-      if (evType === "birth" || evType === "death" || evType === "burial") {
+      if (
+        evType === "birth" ||
+        evType === "death" ||
+        evType === "burial" ||
+        evType === "cremation"
+      ) {
         if (seenSingleton.has(evType)) {
           warnings.push(
             `人物 ${displayName} (${xref}) 存在重复 ${child.tag} 事件，已保留首条`,
@@ -1376,7 +1515,9 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
 
       // 如果是纯 `1 DEAT Y`（无日期地点备注），只用来标记已故，不必写空事件
       const hasContent = Boolean(
-        parsed.structuredDate ||
+        parsed.subType ||
+          parsed.structuredDate ||
+          parsed.sortDate ||
           parsed.structuredPlace ||
           parsed.description ||
           parsed.metadata,
@@ -1384,10 +1525,13 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
       if (hasContent) {
         events.push({
           type: evType,
+          subType: parsed.subType,
           structuredDate: parsed.structuredDate,
+          sortDate: parsed.sortDate,
           structuredPlace: parsed.structuredPlace,
           description: parsed.description,
           metadata: parsed.metadata,
+          visibility: parsed.visibility,
           sortOrder: events.length,
         });
       }
@@ -1511,18 +1655,23 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
           });
         }
 
-        // 夫妻事件（MARR / DIV）
+        // 夫妻事件（ENGA / MARR / DIV / ANUL）
         let evIdx = 0;
         for (const child of node.children) {
-          if (child.tag !== "MARR" && child.tag !== "DIV") continue;
+          const coupleType = mapGedcomTagToCoupleEventType(child.tag);
+          if (!coupleType) continue;
           const parsed = parseEventNode(child, snoteMap);
           coupleEvents.push({
             husbandXref: husb.xref,
             wifeXref: wife.xref,
-            type: child.tag === "MARR" ? "marriage" : "divorce",
+            type: coupleType,
+            subType: parsed.subType,
             structuredDate: parsed.structuredDate,
+            sortDate: parsed.sortDate,
             structuredPlace: parsed.structuredPlace,
             description: parsed.description,
+            metadata: parsed.metadata,
+            visibility: parsed.visibility,
             sortOrder: evIdx++,
           });
         }

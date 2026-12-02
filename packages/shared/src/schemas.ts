@@ -15,15 +15,21 @@ import {
   BOOK_PAGE_NUMBER_STYLES,
   BOOK_PAPER_SIZES,
   COUPLE_EVENT_TYPES,
+  DATA_ORIGINS,
   FOLDER_KINDS,
   INVITE_STATUSES,
   LINEAGE_PARENT_RELATION_KINDS,
+  MEDIA_LINK_ROLES,
+  MEDIA_LINK_TARGET_TYPES,
   MEMBER_ROLES,
   ORGANIZATION_STATUSES,
+  PERSON_ADDRESS_KINDS,
+  PERSON_ATTRIBUTE_KINDS,
   PERSON_EVENT_TYPES,
   PERSON_NAME_KINDS,
   PERSON_SEXES,
   PROJECT_STATUSES,
+  VISIBILITY_LEVELS,
 } from "./enums.ts";
 
 const normalizedEmail = z.string().trim().toLowerCase().pipe(z.email());
@@ -514,73 +520,171 @@ export type PersonAggregateRelationUpdateInput = z.infer<
   typeof PersonAggregateRelationUpdateSchema
 >;
 
+const isoDateOnly = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "排序日期格式须为 YYYY-MM-DD");
+
 export const PersonEventMetadataSchema = z
   .object({
-    cause: z.string().trim().max(500).optional(),
+    /** GEDCOM 7.0 2 AGE（如 "58y" 或数值享年），替代历史 _YUNPU_DEATH_AGE */
+    age: z
+      .union([
+        z.string().trim().max(64),
+        z.coerce.number().int().min(0).max(200),
+      ])
+      .optional(),
+    /** 向后兼容旧版 manualAge 字段 */
     manualAge: z.coerce.number().int().min(0).max(200).optional(),
+    /** GEDCOM 7.0 2 CAUS */
+    cause: z.string().trim().max(500).optional(),
+    /** GEDCOM 7.0 2 AGNC（经办机构/学校/单位/官署） */
+    agency: z.string().trim().max(200).optional(),
   })
   .strict();
 export type PersonEventMetadataInput = z.infer<
   typeof PersonEventMetadataSchema
 >;
 
+export const CropRectSchema = z
+  .object({
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    w: z.number().gt(0).max(1),
+    h: z.number().gt(0).max(1),
+  })
+  .strict();
+export type CropRectInput = z.infer<typeof CropRectSchema>;
+
+export const CreatePersonAttributeSchema = z
+  .object({
+    kind: z.enum(PERSON_ATTRIBUTE_KINDS),
+    label: z.string().trim().max(80).optional(),
+    value: z.string().trim().min(1, "属性值不能为空").max(500),
+    visibility: z.enum(VISIBILITY_LEVELS).optional(),
+    origin: z.enum(DATA_ORIGINS).optional(),
+    validPeriod: GenealogyDateSchema.nullable().optional(),
+    metadata: z.record(z.string(), z.unknown()).nullable().optional(),
+    sortOrder: z.coerce.number().int().min(0).optional(),
+  })
+  .refine(
+    (v) => v.kind !== "custom" || Boolean(v.label && v.label.trim().length > 0),
+    { message: "自定义属性必须填写属性名称 label", path: ["label"] },
+  );
+export type CreatePersonAttributeInput = z.infer<
+  typeof CreatePersonAttributeSchema
+>;
+
+export const UpdatePersonAttributeSchema = z
+  .object({
+    label: z.string().trim().max(80).nullable().optional(),
+    value: z.string().trim().min(1).max(500).optional(),
+    visibility: z.enum(VISIBILITY_LEVELS).optional(),
+    validPeriod: GenealogyDateSchema.nullable().optional(),
+    metadata: z.record(z.string(), z.unknown()).nullable().optional(),
+    sortOrder: z.coerce.number().int().min(0).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "至少提供一个要修改的字段",
+  });
+export type UpdatePersonAttributeInput = z.infer<
+  typeof UpdatePersonAttributeSchema
+>;
+
+export const CreatePersonAddressSchema = z.object({
+  kind: z.enum(PERSON_ADDRESS_KINDS),
+  place: GenealogyPlaceSchema.nullable().optional(),
+  streetLine: z.string().trim().max(300).optional(),
+  postalCode: z.string().trim().max(32).optional(),
+  isPrimary: z.boolean().optional(),
+  visibility: z.enum(VISIBILITY_LEVELS).optional(),
+  validFrom: GenealogyDateSchema.nullable().optional(),
+  validTo: GenealogyDateSchema.nullable().optional(),
+  sortOrder: z.coerce.number().int().min(0).optional(),
+});
+export type CreatePersonAddressInput = z.infer<
+  typeof CreatePersonAddressSchema
+>;
+
+export const UpdatePersonAddressSchema = z
+  .object({
+    kind: z.enum(PERSON_ADDRESS_KINDS).optional(),
+    place: GenealogyPlaceSchema.nullable().optional(),
+    streetLine: z.string().trim().max(300).nullable().optional(),
+    postalCode: z.string().trim().max(32).nullable().optional(),
+    isPrimary: z.boolean().optional(),
+    visibility: z.enum(VISIBILITY_LEVELS).optional(),
+    validFrom: GenealogyDateSchema.nullable().optional(),
+    validTo: GenealogyDateSchema.nullable().optional(),
+    sortOrder: z.coerce.number().int().min(0).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "至少提供一个要修改的字段",
+  });
+export type UpdatePersonAddressInput = z.infer<
+  typeof UpdatePersonAddressSchema
+>;
+
+export const CreateMediaLinkSchema = z.object({
+  assetId: z.uuid(),
+  targetType: z.enum(MEDIA_LINK_TARGET_TYPES),
+  targetId: z.uuid(),
+  role: z.enum(MEDIA_LINK_ROLES).optional(),
+  cropRect: CropRectSchema.nullable().optional(),
+  sortOrder: z.coerce.number().int().min(0).optional(),
+});
+export type CreateMediaLinkInput = z.infer<typeof CreateMediaLinkSchema>;
+
 const createPersonEventShape = {
   type: z.enum(PERSON_EVENT_TYPES),
+  subType: z.string().trim().max(120).nullable().optional(),
   relationId: z.uuid().nullable().optional(),
   structuredDate: GenealogyDateSchema.nullable().optional(),
+  sortDate: isoDateOnly.nullable().optional(),
   structuredPlace: GenealogyPlaceSchema.nullable().optional(),
   description: z.string().trim().max(5000).optional(),
   metadata: PersonEventMetadataSchema.nullable().optional(),
+  visibility: z.enum(VISIBILITY_LEVELS).optional(),
+  origin: z.enum(DATA_ORIGINS).optional(),
+  extras: z.record(z.string(), z.unknown()).nullable().optional(),
   sortOrder: z.coerce.number().int().min(0).optional(),
 };
 
-const eventMetadataOnlyForDeath = {
-  message: "仅死亡事件支持 cause/manualAge 扩展元数据",
-  path: ["metadata"],
-};
-
-export const CreatePersonEventSchema = z
-  .object(createPersonEventShape)
-  .refine(
-    (value) => {
-      const isCouple = (COUPLE_EVENT_TYPES as readonly string[]).includes(
-        value.type,
-      );
-      return isCouple ? Boolean(value.relationId) : !value.relationId;
-    },
-    {
-      message:
-        "结婚/离婚事件必须绑定配偶关系 relationId，其余事件不得绑定 relationId",
-      path: ["relationId"],
-    },
-  )
-  .refine(
-    (value) => !value.metadata || value.type === "death",
-    eventMetadataOnlyForDeath,
-  );
+export const CreatePersonEventSchema = z.object(createPersonEventShape).refine(
+  (value) => {
+    const isCouple = (COUPLE_EVENT_TYPES as readonly string[]).includes(
+      value.type,
+    );
+    return isCouple ? Boolean(value.relationId) : !value.relationId;
+  },
+  {
+    message:
+      "订婚/结婚/离婚/婚姻无效事件必须绑定配偶关系 relationId，其余事件不得绑定 relationId",
+    path: ["relationId"],
+  },
+);
 export type CreatePersonEventInput = z.infer<typeof CreatePersonEventSchema>;
 
 /**
  * Events nested in POST /relatives. Couple events may omit `relationId` here:
  * the service binds them to the spouse relation created in the same transaction.
  */
-export const CreateRelativeEventSchema = z
-  .object(createPersonEventShape)
-  .refine(
-    (value) => !value.metadata || value.type === "death",
-    eventMetadataOnlyForDeath,
-  );
+export const CreateRelativeEventSchema = z.object(createPersonEventShape);
 export type CreateRelativeEventInput = z.infer<
   typeof CreateRelativeEventSchema
 >;
 
 const personEventUpdateShape = {
   type: z.enum(PERSON_EVENT_TYPES).optional(),
+  subType: z.string().trim().max(120).nullable().optional(),
   relationId: z.uuid().nullable().optional(),
   structuredDate: GenealogyDateSchema.nullable().optional(),
+  sortDate: isoDateOnly.nullable().optional(),
   structuredPlace: GenealogyPlaceSchema.nullable().optional(),
   description: z.string().trim().max(5000).nullable().optional(),
   metadata: PersonEventMetadataSchema.nullable().optional(),
+  visibility: z.enum(VISIBILITY_LEVELS).optional(),
+  origin: z.enum(DATA_ORIGINS).optional(),
+  extras: z.record(z.string(), z.unknown()).nullable().optional(),
   sortOrder: z.coerce.number().int().min(0).optional(),
 };
 

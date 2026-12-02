@@ -89,20 +89,18 @@ const CHILD_KIND_BADGES: Partial<Record<ApiRelationKind, string>> = {
 };
 
 function formatLifespanYear(structuredDate?: GenealogyDate | null): string {
-  const label = extractYearLabel(structuredDate).trim();
-  if (!label) return '';
-  return /^-?\d+$/.test(label) ? `${label}年` : label;
+  return extractYearLabel(structuredDate).trim();
 }
 
-function formatLifespan(p: PersonRecord): string {
+export function formatPersonLifespan(p: PersonRecord): string {
   const birth = formatLifespanYear(p.birth?.structuredDate);
   const death =
     p.status === 'living'
       ? '存'
       : formatLifespanYear(p.death?.structuredDate) || '歿';
 
-  if (birth) return `${birth}–${death}`;
-  if (death !== '存' && death !== '歿') return `–${death}`;
+  if (birth) return `${birth} – ${death}`;
+  if (death !== '存' && death !== '歿') return `– ${death}`;
   return death;
 }
 
@@ -158,7 +156,7 @@ function toMemberDisplayItem(
     avatarUrl: p.avatarUrl,
     gender: p.gender,
     genderLabel: formatGenderSrLabel(p.gender),
-    lifespan: formatLifespan(p),
+    lifespan: formatPersonLifespan(p),
     badges: [...badgeSet],
     isFocus: p.id === focusPersonId,
   };

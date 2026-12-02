@@ -1,5 +1,5 @@
 import React, { useId, useRef, useState } from 'react';
-import { ImagePlus, Trash2, UserCheck } from 'lucide-react';
+import { ChevronDown, ImagePlus, Trash2, Upload, UserCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   ModalBody,
@@ -13,35 +13,53 @@ import { projectMediaUrl, type PersonMediaLinkItem } from '../api';
 interface PersonGallerySectionProps {
   projectId: string;
   items: PersonMediaLinkItem[];
+  collapsed: boolean;
+  onToggleCollapse: () => void;
   onUploadFile: (file: File) => Promise<unknown>;
   onSetAsAvatar: (item: PersonMediaLinkItem) => Promise<unknown>;
   onDeleteLink: (linkId: string) => Promise<unknown>;
 }
 
+const ACCEPTED_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+]);
+
 export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
   projectId,
   items,
+  collapsed,
+  onToggleCollapse,
   onUploadFile,
   onSetAsAvatar,
   onDeleteLink,
 }) => {
   const lightboxTitleId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [uploading, setUploading] = useState(false);
+  const dragDepthRef = useRef(0);
+  const [pendingCount, setPendingCount] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [activeItem, setActiveItem] = useState<PersonMediaLinkItem | null>(
     null,
   );
   const [acting, setActing] = useState(false);
 
-  const handleFiles = async (files: FileList | null) => {
-    const file = files?.[0];
-    if (!file) return;
-    setUploading(true);
-    try {
-      await onUploadFile(file);
-    } finally {
-      setUploading(false);
+  const handleFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList).filter(
+      (f) => !f.type || ACCEPTED_TYPES.has(f.type),
+    );
+    if (files.length === 0) return;
+
+    setPendingCount((c) => c + files.length);
+    for (const file of files) {
+      try {
+        await onUploadFile(file);
+      } finally {
+        setPendingCount((c) => Math.max(0, c - 1));
+      }
     }
   };
 
@@ -76,74 +94,135 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
   return (
     <section
       data-testid="section-card-gallery"
-      onDragOver={(e) => {
+      onDragEnter={(e) => {
         e.preventDefault();
+        dragDepthRef.current += 1;
         setDragging(true);
       }}
-      onDragLeave={() => setDragging(false)}
+      onDragOver={(e) => {
+        e.preventDefault();
+      }}
+      onDragLeave={(e) => {
+        e.preventDefault();
+        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+        if (dragDepthRef.current === 0) setDragging(false);
+      }}
       onDrop={(e) => {
         e.preventDefault();
+        dragDepthRef.current = 0;
         setDragging(false);
         void handleFiles(e.dataTransfer.files);
       }}
-      className={cn(
-        'px-5 py-3.5 transition-colors',
-        dragging && 'bg-[var(--surface-active)]',
-      )}
+      className="px-5 py-3.5 relative"
     >
-      <div className="flex items-center justify-between gap-2 mb-2.5">
-        <h3 className="text-[13px] font-semibold text-foreground">照片</h3>
+      <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          disabled={uploading}
-          onClick={() => fileInputRef.current?.click()}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[12.5px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer disabled:opacity-50"
+          aria-expanded={!collapsed}
+          onClick={onToggleCollapse}
+          className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-foreground hover:text-primary transition-colors cursor-pointer"
         >
-          <ImagePlus size={13} aria-hidden="true" />
-          <span>{uploading ? '上传中' : '上传'}</span>
+          <ChevronDown
+            size={14}
+            aria-hidden="true"
+            className={cn(
+              'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
+              collapsed ? '-rotate-90' : '',
+            )}
+          />
+          <span>照片</span>
+          {collapsed && items.length > 0 && (
+            <span className="text-[11.5px] font-mono font-normal text-muted-foreground tabular-nums">
+              {items.length}
+            </span>
+          )}
         </button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
-          onChange={(e) => {
-            void handleFiles(e.target.files);
-            e.target.value = '';
-          }}
-          className="hidden"
-        />
+
+        {!collapsed && (
+          <>
+            <button
+              type="button"
+              disabled={pendingCount > 0}
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[12.5px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <ImagePlus size={13} aria-hidden="true" />
+              <span>{pendingCount > 0 ? '上传中' : '上传'}</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              onChange={(e) => {
+                void handleFiles(e.target.files);
+                e.target.value = '';
+              }}
+              className="hidden"
+            />
+          </>
+        )}
       </div>
 
-      {items.length === 0 ? (
-        <div className="text-[12.5px] text-placeholder py-0.5">暂无</div>
-      ) : (
-        <div className="grid grid-cols-4 gap-2">
-          {items.map((item) => {
-            const src = resolveSrc(item);
-            return (
+      <div
+        data-state={collapsed ? 'closed' : 'open'}
+        className="yp-accordion-grid"
+      >
+        <div className="yp-accordion-inner">
+          <div className="mt-2.5 relative">
+            {dragging && (
+              <div className="absolute inset-0 z-10 rounded-lg border-2 border-dashed border-primary bg-card/90 backdrop-blur-[1px] flex items-center justify-center gap-1.5 text-[13px] font-medium text-primary pointer-events-none">
+                <Upload size={15} aria-hidden="true" />
+                <span>松开上传</span>
+              </div>
+            )}
+
+            {items.length === 0 && pendingCount === 0 ? (
               <button
-                key={item.link.id}
                 type="button"
-                onClick={() => setActiveItem(item)}
-                aria-label="预览照片"
-                className="group relative aspect-square rounded-md overflow-hidden border border-border bg-[var(--surface-subtle)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full py-4 px-3 rounded-lg border border-dashed border-border/80 hover:border-primary/60 hover:bg-[var(--surface-subtle)] text-[12.5px] text-muted-foreground transition-colors cursor-pointer"
               >
-                <img
-                  src={src}
-                  alt={item.asset.title || ''}
-                  loading="lazy"
-                  className="w-full h-full object-cover"
-                />
-                {item.link.role === 'avatar' && (
-                  <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/65 text-white text-[10px] leading-none">
-                    肖像
-                  </span>
-                )}
+                拖拽或点击上传图片
               </button>
-            );
-          })}
+            ) : (
+              <div className="grid grid-cols-4 gap-2">
+                {items.map((item) => {
+                  const src = resolveSrc(item);
+                  return (
+                    <button
+                      key={item.link.id}
+                      type="button"
+                      onClick={() => setActiveItem(item)}
+                      aria-label="预览照片"
+                      className="group relative aspect-square rounded-md overflow-hidden border border-border bg-[var(--surface-subtle)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <img
+                        src={src}
+                        alt={item.asset.title || ''}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                      {item.link.role === 'avatar' && (
+                        <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/65 text-white text-[10px] leading-none">
+                          肖像
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+                {Array.from({ length: pendingCount }).map((_, idx) => (
+                  <div
+                    key={`pending-${idx}`}
+                    aria-label="上传中"
+                    className="aspect-square rounded-md border border-border bg-muted/60 animate-pulse"
+                  />
+                ))}
+              </div>
+            )}
+          </div>
         </div>
-      )}
+      </div>
 
       <ModalShell
         open={Boolean(activeItem)}

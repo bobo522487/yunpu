@@ -31,3 +31,11 @@ status: accepted
 
 - 取代 `ADR-0042` 与 `ADR-0038` 中相关前端抽屉布局条款；`ADR-0041` 后端数据模型与 API 契约保持不变。
 - 移除 `PersonVitalsSection.tsx`、`PersonAliasSection.tsx`、`PersonEventsSection.tsx`、`PersonAddressesSection.tsx` 与 `VisibilityControls.tsx`，新增 `PersonFactsSection.tsx`，重构 `PersonDetailPanel.tsx`、`PersonFamilySection.tsx`、`PersonAttributesSection.tsx`、`PersonEventModal.tsx`、`PersonAddressModal.tsx` 与 `PersonGallerySection.tsx`。
+
+## 2026-12-02 细节收口补充
+
+- **统一事件弹窗覆盖生卒**：`PersonEventModal` 统一承接「出生 / 去世 / 婚离 / 个人生平」全部事件，仅保留「类型 / 日期 / 地点 / 备注」，移除「更多字段（机构/事由/年龄）」；新增去世事实自动将人物转为 `deceased`，删除去世事实自动翻回 `living`。
+- **家庭卡片与头部生卒格式**：去掉公历年份后的「年」字，统一以 `1059 – 1119`（或 `1059 – 存` / `1059 – 歿`）展示。
+- **全段落平滑折叠**：传记、关系、事实、属性、照片 5 个段落均支持点击标题折叠/展开（`.yp-accordion-grid` + `localStorage` 记忆），仅在折叠态显示极淡数量。
+- **照片多图拖拽上传与骨架占位**：支持单张/多张图片直接拖入「照片」区块，拖拽时显示虚线高亮遮罩，上传中以等比骨架格占位防跳动。
+- **时间线年份去重与传记原位闭环**：时间线左侧年份栏已显示年份且日期精度仅为「年」时，右侧不再重复输出 `XXXX年`；传记原位编辑提供极简「保存 / 取消」操作。

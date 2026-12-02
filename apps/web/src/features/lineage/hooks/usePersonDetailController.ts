@@ -22,7 +22,7 @@ import {
   type UnifiedEventSubmitPayload,
   upsertPersonEvent,
 } from '../utils/personEvents';
-import { normalizeEventType } from '../utils/personNormalization';
+import { normalizeEventType, normalizePersonForSave } from '../utils/personNormalization';
 
 const EMPTY_GRAPH_INDEX = buildLineageGraphIndex({ persons: [], relations: [] });
 
@@ -126,12 +126,42 @@ export function usePersonDetailController({
 
   const openVitalBirthEventModal = () => {
     if (!person) return;
-    setVitalQuickEditField('birth');
+    const hasBirth = Boolean(
+      person.birth?.structuredDate ||
+        person.birth?.structuredPlace ||
+        person.birth?.summary,
+    );
+    setEventEditContext({
+      mode: hasBirth ? 'edit' : 'create',
+      scope: 'personal',
+      sourceKind: 'custom_event',
+      targetPersonId: person.id,
+      canDelete: hasBirth,
+      initialEvent: {
+        type: 'birth',
+        structuredDate: person.birth?.structuredDate ?? null,
+        structuredPlace: person.birth?.structuredPlace ?? null,
+        description: person.birth?.summary ?? '',
+      },
+    });
   };
 
   const openVitalDeathEventModal = () => {
     if (!person) return;
-    setVitalQuickEditField('death');
+    const isDeceased = person.status === 'deceased';
+    setEventEditContext({
+      mode: isDeceased ? 'edit' : 'create',
+      scope: 'personal',
+      sourceKind: 'custom_event',
+      targetPersonId: person.id,
+      canDelete: isDeceased,
+      initialEvent: {
+        type: 'death',
+        structuredDate: person.death?.structuredDate ?? null,
+        structuredPlace: person.death?.structuredPlace ?? null,
+        description: person.death?.summary ?? '',
+      },
+    });
   };
 
   const openCreateEventModal = () => {
@@ -235,6 +265,50 @@ export function usePersonDetailController({
     if (!person) return;
     const target =
       allPersons.find((p) => p.id === ctx.targetPersonId) || person;
+
+    if (payload.type === 'birth') {
+      const summary = payload.description.trim() || undefined;
+      const nextBirth =
+        payload.structuredDate || payload.structuredPlace || summary
+          ? {
+              structuredDate: payload.structuredDate ?? undefined,
+              structuredPlace: payload.structuredPlace ?? undefined,
+              summary,
+            }
+          : undefined;
+      const normalized = normalizePersonForSave(
+        { ...target, birth: nextBirth },
+        allPersons,
+      );
+      onUpdatePerson(target.id, { ...normalized, birth: nextBirth });
+      setEventEditContext(null);
+      return;
+    }
+
+    if (payload.type === 'death') {
+      const summary = payload.description.trim() || undefined;
+      const nextDeath =
+        payload.structuredDate || payload.structuredPlace || summary
+          ? {
+              ...target.death,
+              structuredDate: payload.structuredDate ?? undefined,
+              structuredPlace: payload.structuredPlace ?? undefined,
+              summary,
+            }
+          : target.death;
+      const normalized = normalizePersonForSave(
+        { ...target, status: 'deceased', death: nextDeath },
+        allPersons,
+      );
+      onUpdatePerson(target.id, {
+        ...normalized,
+        status: 'deceased',
+        death: nextDeath,
+      });
+      setEventEditContext(null);
+      return;
+    }
+
     const updates = upsertPersonEvent(target, allPersons, payload, ctx);
     onUpdatePerson(target.id, updates);
     setEventEditContext(null);
@@ -244,6 +318,31 @@ export function usePersonDetailController({
     if (!person) return;
     const target =
       allPersons.find((p) => p.id === ctx.targetPersonId) || person;
+
+    if (ctx.initialEvent.type === 'birth') {
+      const normalized = normalizePersonForSave(
+        { ...target, birth: undefined },
+        allPersons,
+      );
+      onUpdatePerson(target.id, { ...normalized, birth: undefined });
+      setEventEditContext(null);
+      return;
+    }
+
+    if (ctx.initialEvent.type === 'death') {
+      const normalized = normalizePersonForSave(
+        { ...target, status: 'living', death: undefined },
+        allPersons,
+      );
+      onUpdatePerson(target.id, {
+        ...normalized,
+        status: 'living',
+        death: undefined,
+      });
+      setEventEditContext(null);
+      return;
+    }
+
     const updates = removePersonEvent(target, allPersons, ctx);
     if (updates) {
       onUpdatePerson(target.id, updates);

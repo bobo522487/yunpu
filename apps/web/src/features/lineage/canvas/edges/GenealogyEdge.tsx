@@ -103,18 +103,8 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
 
   const isHighlighted = Boolean(selected || isLineageHighlighted);
   const strokeWidth = isHighlighted ? 2.2 : isDashedAction ? 1.5 : 1.5;
-  const strokeDasharray = isDashedAction
-    ? '4 3'
-    : isHorizontalSpouse
-      ? '4 3'
-      : undefined;
-  const opacity = isDimmed
-    ? 0.26
-    : isDashedAction
-      ? 0.72
-      : isHorizontalSpouse && !isHighlighted
-        ? 0.8
-        : undefined;
+  const strokeDasharray = isDashedAction ? '4 3' : undefined;
+  const opacity = isDimmed ? 0.26 : isDashedAction ? 0.72 : undefined;
 
   const edgeElement = (
     <BaseEdge

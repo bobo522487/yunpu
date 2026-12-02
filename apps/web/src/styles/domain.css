@@ -74,11 +74,9 @@
   background-color: var(--background) !important;
 }
 
-.fs-card-tree-stage.react-flow {
-  background-color: var(--lineage-canvas-bg) !important;
-}
+.fs-card-tree-stage.react-flow,
 .fs-card-tree-stage .react-flow__pane {
-  background-color: transparent !important;
+  background-color: var(--lineage-canvas-bg) !important;
 }
 
 .react-flow__controls {

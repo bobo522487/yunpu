@@ -23,7 +23,7 @@ import {
   CanvasToolbar,
   type LineageViewDirection,
 } from './components/CanvasToolbar';
-import { GenerationColumnsBackdrop, GenerationRuler } from './components/GenerationRuler';
+import { GenerationRuler } from './components/GenerationRuler';
 import { GenealogyEdge } from './edges/GenealogyEdge';
 import { HorizontalActionNode } from './nodes/HorizontalActionNode';
 import { HorizontalCollapseNode } from './nodes/HorizontalCollapseNode';
@@ -389,14 +389,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         maxZoom={MAX_ZOOM}
         defaultViewport={{ x: 60, y: 60, zoom: 0.9 }}
         className="touch-none fs-card-tree-stage"
-      >
-        {viewDirection === 'horizontal' && (
-          <GenerationColumnsBackdrop
-            maxGeneration={maxGeneration}
-            activeGeneration={activeGeneration}
-          />
-        )}
-      </ReactFlow>
+      />
 
       {/* 左下角统一谱系画布工具栏（ADR-0036 / ADR-0037） */}
       <div className="absolute bottom-3 left-3 z-30 pointer-events-none">

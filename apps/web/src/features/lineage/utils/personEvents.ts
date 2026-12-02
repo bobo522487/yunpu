@@ -3,7 +3,7 @@ import { formatGenealogyDate } from '../../date-input';
 import type { GenealogyDate } from '../../date-input/date.types';
 import { formatGenealogyPlace } from '../../place-input';
 import type { GenealogyPlace } from '../../place-input/place.types';
-import type { PersonEventType, PersonLifeEvent, PersonRecord } from '../types';
+import type { PersonEventType, PersonLifeEvent, PersonRecord, VisibilityLevel } from '../types';
 import { extractGregorianYear, extractYearDisplay } from './dateRange';
 import { normalizeEventType, normalizePersonForSave } from './personNormalization';
 
@@ -18,6 +18,21 @@ export const PERSONAL_EVENT_TYPE_OPTIONS: ReadonlyArray<{
   { value: 'other', label: '其他' },
 ];
 
+/** 个人事件「进阶生平」分组可选类型（ADR-0042 / GEDCOM 7.0） */
+export const ADVANCED_PERSONAL_EVENT_TYPE_OPTIONS: ReadonlyArray<{
+  value: PersonEventType;
+  label: string;
+}> = [
+  { value: 'graduation', label: '毕业' },
+  { value: 'retirement', label: '退休' },
+  { value: 'adoption', label: '过继/收养' },
+  { value: 'emigration', label: '迁出' },
+  { value: 'immigration', label: '迁入' },
+  { value: 'census', label: '户籍普查' },
+  { value: 'will', label: '遗嘱' },
+  { value: 'cremation', label: '火葬' },
+];
+
 /** 家庭单元配偶行婚离弹窗可选类型（ADR-0035） */
 export const COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
   value: 'marriage' | 'divorce';
@@ -25,6 +40,15 @@ export const COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
 }> = [
   { value: 'marriage', label: '结婚' },
   { value: 'divorce', label: '离婚' },
+];
+
+/** 夫妻事件「进阶」分组可选类型（ADR-0042 / GEDCOM 7.0） */
+export const ADVANCED_COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
+  value: 'engagement' | 'annulment';
+  label: string;
+}> = [
+  { value: 'engagement', label: '订婚' },
+  { value: 'annulment', label: '婚姻无效' },
 ];
 
 export const EVENT_TYPE_LABELS: Record<PersonEventType, string> = {
@@ -54,9 +78,12 @@ export type EventSourceKind = 'custom_event' | 'couple_event';
 
 export interface UnifiedEventSubmitPayload {
   type: PersonEventType;
+  subType?: string | null;
   structuredDate: GenealogyDate | null;
   structuredPlace: GenealogyPlace | null;
   description: string;
+  metadata?: Record<string, unknown> | null;
+  visibility?: VisibilityLevel;
   relationId?: string | null;
 }
 
@@ -84,14 +111,25 @@ export interface PersonalEventItem {
   structuredDate: GenealogyDate | null;
   placeText?: string;
   structuredPlace: GenealogyPlace | null;
+  subType?: string | null;
+  visibility?: VisibilityLevel;
+  metadata?: Record<string, unknown> | null;
   detailText?: string;
   description?: string;
 }
 
 const PERSONAL_REPEATABLE_TYPES = new Set<PersonEventType>([
   'education',
+  'graduation',
   'career',
+  'retirement',
   'residence',
+  'emigration',
+  'immigration',
+  'adoption',
+  'census',
+  'will',
+  'cremation',
   'other',
 ]);
 
@@ -182,6 +220,9 @@ export function buildPersonalEvents(person: PersonRecord): PersonalEventItem[] {
         structuredDate: ev.structuredDate ?? null,
         placeText: evPlaceText || undefined,
         structuredPlace: ev.structuredPlace ?? null,
+        subType: ev.subType ?? null,
+        visibility: ev.visibility,
+        metadata: ev.metadata ?? null,
         detailText: desc,
         description: desc,
       },
@@ -223,9 +264,14 @@ export function upsertPersonEvent(
   const nextLifeEvent: PersonLifeEvent = {
     id: eventId,
     type: normalizedType,
+    ...(payload.subType?.trim() ? { subType: payload.subType.trim() } : {}),
     structuredDate: payload.structuredDate ?? undefined,
     structuredPlace: payload.structuredPlace ?? undefined,
     description: desc || undefined,
+    ...(payload.metadata && Object.keys(payload.metadata).length > 0
+      ? { metadata: payload.metadata }
+      : {}),
+    ...(payload.visibility ? { visibility: payload.visibility } : {}),
     ...(resolvedRelationId ? { relationId: resolvedRelationId } : {}),
   };
 

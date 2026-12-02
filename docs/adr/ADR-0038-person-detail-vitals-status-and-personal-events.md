@@ -29,3 +29,5 @@ status: accepted
 
 - 修订 `ADR-0035` 中关于「人物详情抽屉底部展示聚合时间线（含生卒葬、婚离与子女出生衍生事件）」及「`PersonVitalEditModal` 展示死因/手填享年/葬事」的前端条款；`ADR-0035` 中关于三元事件数据模型、夫妻事件单份权威记录及家庭成员配偶行婚离轻入口的条款继续有效。
 - 前端需更新 `PersonVitalsSection`、`PersonVitalEditModal`、`PersonDetailPanel`、`usePersonDetailController`、`personTimeline.ts`（及事件类型标签），新增 `PersonEventsSection` 列表组件并移除废弃的 `PersonTimelineSection`。
+
+> 注（2026-12-02）：本 ADR 中关于「单列纵向 5 区块」与「个人事件仅开放 4 类枚举」的条款已由 `ADR-0042`（人物详情抽屉 v2 3-Tab 分区与 GEDCOM 7.0 分组渐进披露）局部修订；基本资料「状态（存/殁）」对齐条款继续有效。

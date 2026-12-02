@@ -2,6 +2,7 @@ import type {
   PersonBirthInfoInput as SharedPersonBirthInfo,
   PersonDeathInfoInput as SharedPersonDeathInfo,
   PersonEventType,
+  VisibilityLevel,
 } from '@yunpu/shared';
 import type { GenealogyDate } from '../date-input/date.types';
 import type { GenealogyPlace } from '../place-input/place.types';
@@ -71,14 +72,17 @@ export interface PersonSequenceMeta {
   originalPage?: number;
 }
 
-export type { PersonEventType };
+export type { PersonEventType, VisibilityLevel };
 
 export interface PersonLifeEvent {
   id: string;
   type: PersonEventType;
+  subType?: string | null;
   structuredDate?: GenealogyDate | null;
   structuredPlace?: GenealogyPlace | null;
   description?: string;
+  metadata?: Record<string, unknown> | null;
+  visibility?: VisibilityLevel;
   relationId?: string | null;
   sortOrder?: number;
 }

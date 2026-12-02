@@ -199,10 +199,13 @@ export function personDtosToRecords(
     const events: PersonLifeEvent[] | undefined = dto.events?.map((ev) => ({
       id: ev.id,
       type: ev.type,
+      ...(ev.subType ? { subType: ev.subType } : {}),
       ...(ev.relationId ? { relationId: ev.relationId } : {}),
       structuredDate: ev.structuredDate,
       structuredPlace: ev.structuredPlace,
       description: ev.description ?? undefined,
+      ...(ev.metadata ? { metadata: ev.metadata } : {}),
+      ...(ev.visibility ? { visibility: ev.visibility } : {}),
       sortOrder: ev.sortOrder,
     }));
     const avatarUrl = dto.avatarKey

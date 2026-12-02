@@ -50,6 +50,10 @@ export const personBaseColumns = {
   biography: person.biography,
   notes: person.notes,
   avatarKey: person.avatarKey,
+  avatarAssetId: person.avatarAssetId,
+  privacyLevel: person.privacyLevel,
+  mergedIntoId: person.mergedIntoId,
+  extras: person.extras,
   version: person.version,
   createdAt: timestamp(person.createdAt),
   updatedAt: timestamp(person.updatedAt),
@@ -67,6 +71,7 @@ export const personNameColumns = {
   romanizedSuffix: personName.romanizedSuffix,
   label: personName.label,
   isPrimary: personName.isPrimary,
+  sortOrder: personName.sortOrder,
   createdAt: timestamp(personName.createdAt),
   updatedAt: timestamp(personName.updatedAt),
 };

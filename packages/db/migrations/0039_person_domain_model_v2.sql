@@ -49,6 +49,8 @@ ALTER TABLE public.person
 ALTER TABLE public.person
   ADD CONSTRAINT fk_person_avatar_asset FOREIGN KEY (project_id, avatar_asset_id)
     REFERENCES public.media_asset (project_id, id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_person_merged_into FOREIGN KEY (project_id, merged_into_id)
+    REFERENCES public.person (project_id, id) ON DELETE SET NULL,
   ADD CONSTRAINT ck_person_privacy_level CHECK (privacy_level IN ('public', 'clan', 'editors_only')),
   ADD CONSTRAINT ck_person_not_self_merged CHECK (merged_into_id IS NULL OR merged_into_id <> id);
 
@@ -99,7 +101,7 @@ CREATE TABLE public.person_attribute (
   ),
   CONSTRAINT ck_person_attribute_sensitive_encrypted CHECK (
     kind NOT IN ('id_card', 'passport')
-    OR (value_encrypted IS NOT NULL AND visibility = 'editors_only')
+    OR (value_encrypted IS NOT NULL AND value_hash IS NOT NULL AND visibility = 'editors_only')
   ),
   CONSTRAINT ck_person_attribute_visibility CHECK (visibility IN ('public', 'clan', 'editors_only')),
   CONSTRAINT ck_person_attribute_origin CHECK (origin IN ('asserted', 'imported', 'inferred')),

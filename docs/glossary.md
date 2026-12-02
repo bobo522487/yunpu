@@ -73,6 +73,7 @@ Yunpu 是一个谱牒协作产品：用户登录后成为某个组织中的成�
 
 ### PersonEvent
 统一承载对齐 GEDCOM 7.0 的个人生平事件（绑定 `personId`，15 类：生命核心 `birth`/`death`/`burial`/`cremation` 每人至多各 1 条，以及可重复的 `adoption`/`education`/`graduation`/`career`/`retirement`/`residence`/`emigration`/`immigration`/`census`/`will`/`other`）与夫妻事件（绑定 `relationId`，4 类：`engagement`/`marriage`/`divorce`/`annulment`），包含子类型（`subType`，对应 `2 TYPE`）、结构化历法日期、排序日期（`sortDate`，对应 `2 SDATE`）、结构化地点、描述文本、扩展详情（`metadata`：`age`/`cause`/`agency`）、可见性（`visibility`，对应 `2 RESN`）、来源标识（`origin`）与顺序号（`sortOrder >= 0`），随所属 `Person` 或 `PersonRelation` 物理删除一并清理。
+- _Avoid_: Timeline log, History item（代码与契约统一使用 `PersonEvent`）
 
 ### PersonAttribute
 隶属于某位 `Person` 的结构化属性与证件记录（对齐 GEDCOM 7.0 `IDNO`/`OCCU`/`EDUC`/`RELI`/`FACT`），包含类型（`id_card`、`passport`、`phone`、`wechat`、`email`、`ethnicity`、`religion`、`occupation`、`education_level`、`clan_code`、`custom`）、可见性（`visibility`：`public`/`clan`/`editors_only`）与来源标识（`origin`）；高敏证件（`id_card`/`passport`）强制加密存储、脱敏展示并以项目级盲索引去重，GEDCOM 导出与谱书排版默认剥离 `editors_only` 属性。
@@ -89,7 +90,6 @@ Yunpu 是一个谱牒协作产品：用户登录后成为某个组织中的成�
 ### MediaLink
 将项目级 `MediaAsset` 多对多挂载至 `Person`、`PersonEvent` 或 `PersonRelation` 的关联记录，携带角色（`avatar`、`gallery`、`document`、`tombstone`）、归一化裁剪/人脸标定框（`cropRect`）与排序号；`Person` 仅允许至多一条 `role = 'avatar'` 链接并同步派生 `avatarKey`/`avatarAssetId`。
 - _Avoid_: PhotoRef
-- _Avoid_: Timeline log, History item（代码与契约统一使用 `PersonEvent`）
 
 ### LineageProjection
 针对 `Project` 内人物的派生世系投影视图，记录基于 PostgreSQL `ltree` 的主脉路径（`primaryPath`）与世代号（`generation`），随人物及亲子关系变更在同一事务内维护，用于受控子图与世系树快速查询。

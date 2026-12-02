@@ -254,6 +254,11 @@ export const person = pgTable(
       foreignColumns: [mediaAsset.projectId, mediaAsset.id],
       name: "fk_person_avatar_asset",
     }).onDelete("set null"),
+    foreignKey({
+      columns: [table.projectId, table.mergedIntoId],
+      foreignColumns: [table.projectId, table.id],
+      name: "fk_person_merged_into",
+    }).onDelete("set null"),
     check(
       "ck_person_sex",
       sql`${table.sex} IN ('male', 'female', 'unknown', 'other')`,
@@ -391,7 +396,7 @@ export const personAttribute = pgTable(
     ),
     check(
       "ck_person_attribute_sensitive_encrypted",
-      sql`${table.kind} NOT IN ('id_card', 'passport') OR (${table.valueEncrypted} IS NOT NULL AND ${table.visibility} = 'editors_only')`,
+      sql`${table.kind} NOT IN ('id_card', 'passport') OR (${table.valueEncrypted} IS NOT NULL AND ${table.valueHash} IS NOT NULL AND ${table.visibility} = 'editors_only')`,
     ),
     check(
       "ck_person_attribute_visibility",

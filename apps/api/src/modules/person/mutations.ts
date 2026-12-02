@@ -999,10 +999,15 @@ export async function createPersonEventMutation(
         personId: null,
         relationId: input.relationId,
         type: input.type,
+        subType: input.subType ?? null,
         structuredDate: input.structuredDate ?? null,
+        sortDate: input.sortDate ?? null,
         structuredPlace: input.structuredPlace ?? null,
         description: input.description ?? null,
         metadata: input.metadata ?? null,
+        visibility: input.visibility ?? "clan",
+        origin: input.origin ?? "asserted",
+        extras: input.extras ?? null,
         sortOrder: input.sortOrder ?? 0,
       })
       .returning(personEventColumns);
@@ -1083,26 +1088,23 @@ export async function updatePersonEventMutation(
     ownerUpdates = { personId, relationId: null };
   }
 
-  const nextMetadata =
-    input.metadata !== undefined ? input.metadata : existing.metadata;
-  if (nextMetadata && nextType !== "death") {
-    throw validationError({
-      metadata: ["仅死亡事件支持 cause/manualAge 扩展元数据"],
-    });
-  }
-
   const set: Record<string, unknown> = {
     updatedAt: sql`clock_timestamp()`,
     personId: ownerUpdates.personId,
     relationId: ownerUpdates.relationId,
   };
   if (input.type !== undefined) set.type = input.type;
+  if (input.subType !== undefined) set.subType = input.subType;
   if (input.structuredDate !== undefined)
     set.structuredDate = input.structuredDate;
+  if (input.sortDate !== undefined) set.sortDate = input.sortDate;
   if (input.structuredPlace !== undefined)
     set.structuredPlace = input.structuredPlace;
   if (input.description !== undefined) set.description = input.description;
   if (input.metadata !== undefined) set.metadata = input.metadata;
+  if (input.visibility !== undefined) set.visibility = input.visibility;
+  if (input.origin !== undefined) set.origin = input.origin;
+  if (input.extras !== undefined) set.extras = input.extras;
   if (input.sortOrder !== undefined) set.sortOrder = input.sortOrder;
 
   const rows = await tx.db

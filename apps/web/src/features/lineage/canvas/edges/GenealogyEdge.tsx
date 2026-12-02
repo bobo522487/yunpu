@@ -21,7 +21,12 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
   const isDashedAction = relationship === 'horizontal_action';
 
   if (relationship === 'horizontal_spouse') {
-    edgePath = `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`;
+    if (Math.abs(targetY - sourceY) < 1) {
+      edgePath = `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`;
+    } else {
+      // 横向大纲：父节点左下方干线垂直下行，再水平接入居中缩进的配偶节点左缘
+      edgePath = `M ${sourceX} ${sourceY} L ${sourceX} ${targetY} L ${targetX} ${targetY}`;
+    }
   } else if (
     relationship === 'horizontal_tree' ||
     relationship === 'horizontal_action'
@@ -34,7 +39,7 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
     }
   } else if (relationship === 'marriage') {
     // Drop 32px below spouse card bottom into horizontal marriage bar, then into UnionNode (or back up to partner bottom when childless)
-    const marriageBarY = sourceY + 32;
+    const marriageBarY = sourceY + 20;
     edgePath = [
       `M ${sourceX} ${sourceY}`,
       `L ${sourceX} ${marriageBarY}`,

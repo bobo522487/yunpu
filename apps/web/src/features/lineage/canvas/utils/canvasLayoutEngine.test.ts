@@ -8,13 +8,12 @@ import {
   buildCanvasGraph,
   computeCanvasSignature,
   H_CARD_H,
-  H_CARD_W,
   H_COLLAPSE_SIZE,
   H_TRUNK_OFFSET_X,
   H_GEN_STEP_X,
   H_ORIGIN_X,
   H_ROW_STEP_Y,
-  H_SPOUSE_GAP_X,
+  H_SPOUSE_INDENT_X,
   patchCanvasNodes,
 } from './canvasLayoutEngine';
 
@@ -86,7 +85,7 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(horizontal.nodes.length).toBeGreaterThanOrEqual(0);
   });
 
-  it('横向视图：按世代自左向右缩进、同代子女竖向排列、配偶同行紧随本人右侧', () => {
+  it('横向视图：按世代对齐世系标尺、配偶居中缩进于父母与子女标尺之间、同代子女竖向排列', () => {
     const p1 = makePerson({ id: 'p-1', name: '三丰', generation: 1 });
     const w1 = makePerson({ id: 'p-w1', name: '氏', surname: '李', gender: 'female', generation: 1 });
     const p2 = makePerson({ id: 'p-2', name: '远桥', generation: 2 });
@@ -118,8 +117,8 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(byId.get('p-2')?.position.x).toBe(H_ORIGIN_X + H_GEN_STEP_X);
     expect(byId.get('p-3')?.position.x).toBe(H_ORIGIN_X + H_GEN_STEP_X);
     expect(byId.get('p-4')?.position.x).toBe(H_ORIGIN_X + 2 * H_GEN_STEP_X);
-    expect(byId.get('p-w1')?.position.y).toBe(byId.get('p-1')?.position.y);
-    expect(byId.get('p-w1')?.position.x).toBe(H_ORIGIN_X + H_CARD_W + H_SPOUSE_GAP_X);
+    expect(byId.get('p-w1')?.position.x).toBe(H_ORIGIN_X + H_SPOUSE_INDENT_X);
+    expect(byId.get('p-w1')!.position.y).toBeGreaterThan(byId.get('p-1')!.position.y);
     expect(byId.get('p-1')!.position.y).toBeLessThan(byId.get('p-2')!.position.y);
     expect(byId.get('p-2')!.position.y).toBeLessThan(byId.get('p-3')!.position.y);
     expect(byId.get('p-3')!.position.y).toBeLessThan(byId.get('p-4')!.position.y);
@@ -203,7 +202,7 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(onAddSibling).toHaveBeenCalledWith(child.id);
   });
 
-  it('横向视图：多配偶按权重右排、折叠隐藏后代且孤立配偶不丢失', () => {
+  it('横向视图：多配偶居中缩进分行、折叠隐藏后代且孤立配偶不丢失', () => {
     const p1 = makePerson({ id: 'p-1', name: '三丰', generation: 1 });
     const w1 = makePerson({
       id: 'p-w1',
@@ -240,15 +239,15 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     });
 
     const byId = new Map(nodes.map((n) => [n.id, n]));
-    expect(byId.get('p-w1')?.position.x).toBe(H_ORIGIN_X + H_CARD_W + H_SPOUSE_GAP_X);
-    expect(byId.get('p-w2')?.position.x).toBe(
-      H_ORIGIN_X + 2 * (H_CARD_W + H_SPOUSE_GAP_X)
-    );
+    expect(byId.get('p-w1')?.position.x).toBe(H_ORIGIN_X + H_SPOUSE_INDENT_X);
+    expect(byId.get('p-w2')?.position.x).toBe(H_ORIGIN_X + H_SPOUSE_INDENT_X);
+    expect(byId.get('p-w1')!.position.y).toBeLessThan(byId.get('p-w2')!.position.y);
     expect(byId.has('p-2')).toBe(false);
     const spouseAction = nodes.find(
       (n) => n.type === 'horizontalAction' && n.data.actionKind === 'spouse'
     )!;
-    expect(edges.find((e) => e.target === spouseAction.id)?.source).toBe('p-w2');
+    expect(spouseAction.position.x).toBe(H_ORIGIN_X + H_SPOUSE_INDENT_X);
+    expect(edges.find((e) => e.target === spouseAction.id)?.source).toBe('p-1');
 
     // 孤立依附配偶（锚点不在当前窗口内）不会被丢弃
     const orphanIndex = buildLineageGraphIndex({
@@ -377,5 +376,117 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
       expect(patchedP1.data.isSelected).toBe(true);
       expect(patchedP1.data.rankBadge).toBe('太祖');
     }
+  });
+
+  it('双视图多配偶拓扑：父亲分别直连各配偶，各配偶连出各自所出子女，生母不详子女直接由父亲连出', () => {
+    const father = makePerson({ id: 'p-f', name: '父亲', generation: 1 });
+    const wife1 = makePerson({
+      id: 'p-w1',
+      name: '元配',
+      surname: '张',
+      gender: 'female',
+      generation: 1,
+      biographyOrder: 1,
+    });
+    const wife2 = makePerson({
+      id: 'p-w2',
+      name: '继室',
+      surname: '李',
+      gender: 'female',
+      generation: 1,
+      biographyOrder: 2,
+    });
+    const childA = makePerson({ id: 'p-a', name: '长子', generation: 2, siblingOrder: 1 });
+    const childB = makePerson({ id: 'p-b', name: '次子', generation: 2, siblingOrder: 2 });
+    const childC = makePerson({ id: 'p-c', name: '三子', generation: 2, siblingOrder: 3 });
+    const childUnknown = makePerson({ id: 'p-u', name: '四子', generation: 2, siblingOrder: 4 });
+
+    const persons = [father, wife1, wife2, childA, childB, childC, childUnknown];
+    const nonPrimaryRel = (id: string, from: string, to: string): IndexRelation => ({
+      ...rel(id, from, to, 'biological_parent', 0),
+      isPrimary: false,
+    });
+
+    const graphIndex = buildLineageGraphIndex({
+      persons: persons.map(({ id }) => ({ id })),
+      relations: [
+        rel('r-sw1', father.id, wife1.id, 'spouse', 0),
+        rel('r-sw2', father.id, wife2.id, 'spouse', 1),
+        // 长子、次子归属元配张氏
+        rel('r-fa', father.id, childA.id, 'biological_parent', 0),
+        nonPrimaryRel('r-w1a', wife1.id, childA.id),
+        rel('r-fb', father.id, childB.id, 'biological_parent', 1),
+        nonPrimaryRel('r-w1b', wife1.id, childB.id),
+        // 三子归属继室李氏
+        rel('r-fc', father.id, childC.id, 'biological_parent', 2),
+        nonPrimaryRel('r-w2c', wife2.id, childC.id),
+        // 四子生母不详（仅连父亲）
+        rel('r-fu', father.id, childUnknown.id, 'biological_parent', 3),
+      ],
+    });
+
+    // 1. 竖向视图断言
+    const vertical = buildCanvasGraph(persons, {
+      viewDirection: 'vertical',
+      graphIndex,
+    });
+    expect(
+      vertical.edges.some(
+        (e) => e.source === father.id && e.target === wife1.id && e.data?.relationship === 'marriage'
+      )
+    ).toBe(true);
+    expect(
+      vertical.edges.some(
+        (e) => e.source === father.id && e.target === wife2.id && e.data?.relationship === 'marriage'
+      )
+    ).toBe(true);
+    // 配偶之间不串联
+    expect(
+      vertical.edges.some((e) => e.source === wife1.id && e.target === wife2.id)
+    ).toBe(false);
+    // 长子、次子挂在 wife1 的 union 下；三子挂在 wife2 的 union 下；四子挂在 father 的 union 下
+    expect(
+      vertical.edges.some((e) => e.source === 'union-spouse-p-w1' && e.target === childA.id)
+    ).toBe(true);
+    expect(
+      vertical.edges.some((e) => e.source === 'union-spouse-p-w1' && e.target === childB.id)
+    ).toBe(true);
+    expect(
+      vertical.edges.some((e) => e.source === 'union-spouse-p-w2' && e.target === childC.id)
+    ).toBe(true);
+    expect(
+      vertical.edges.some((e) => e.source === 'union-p-f' && e.target === childUnknown.id)
+    ).toBe(true);
+
+    // 2. 横向视图断言：父亲在 Gen1 标尺、配偶居中在 H_SPOUSE_INDENT_X、所有子女仍在 Gen2 标尺
+    const horizontal = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+    });
+    const hById = new Map(horizontal.nodes.map((n) => [n.id, n]));
+    expect(hById.get(father.id)?.position.x).toBe(H_ORIGIN_X);
+    expect(hById.get(wife1.id)?.position.x).toBe(H_ORIGIN_X + H_SPOUSE_INDENT_X);
+    expect(hById.get(wife2.id)?.position.x).toBe(H_ORIGIN_X + H_SPOUSE_INDENT_X);
+    for (const kid of [childA, childB, childC, childUnknown]) {
+      expect(hById.get(kid.id)?.position.x).toBe(H_ORIGIN_X + H_GEN_STEP_X);
+    }
+    expect(
+      horizontal.edges.some((e) => e.source === father.id && e.target === wife1.id)
+    ).toBe(true);
+    expect(
+      horizontal.edges.some((e) => e.source === father.id && e.target === wife2.id)
+    ).toBe(true);
+    expect(
+      horizontal.edges.some((e) => e.source === wife1.id && e.target === childA.id)
+    ).toBe(true);
+    expect(
+      horizontal.edges.some((e) => e.source === wife1.id && e.target === childB.id)
+    ).toBe(true);
+    expect(
+      horizontal.edges.some((e) => e.source === wife2.id && e.target === childC.id)
+    ).toBe(true);
+    expect(
+      horizontal.edges.some((e) => e.source === father.id && e.target === childUnknown.id)
+    ).toBe(true);
   });
 });

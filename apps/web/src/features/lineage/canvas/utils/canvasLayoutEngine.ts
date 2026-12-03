@@ -711,10 +711,11 @@ function buildHorizontalGraph(
     const hasChildren = children.length > 0;
     const hasSpouses = attachedSpouses.length > 0;
     const hasExpandable = hasChildren || hasSpouses;
-    const isCollapsed = hasExpandable && collapsedNodeIds.has(person.id);
     const descendantCount = hasChildren ? countDescendants(person.id) : 0;
     const hasParents = getParents(graphIndex, person.id).length > 0;
     const isFirstAncestor = effectiveGen === 1 && !hasParents;
+    const canCollapse = hasExpandable && !isFirstAncestor;
+    const isCollapsed = canCollapse && collapsedNodeIds.has(person.id);
 
     const rankBadge = isFirstAncestor
       ? person.relationTitle?.trim() || '始祖'
@@ -755,7 +756,7 @@ function buildHorizontalGraph(
       });
     }
 
-    if (hasExpandable) {
+    if (canCollapse) {
       const collapseCenterX =
         parentX !== null
           ? parentX + H_TRUNK_OFFSET_X

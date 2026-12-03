@@ -1,9 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Camera, ChevronDown, Sunrise, Sunset, Trash2, X } from 'lucide-react';
+import { Camera, ChevronDown, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { cn } from '../../../lib/utils';
-import { getPersonDateDisplay } from '../../date-input';
-import { getPersonPlaceDisplay } from '../../place-input';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
 import { usePersonExtendedData } from '../hooks/usePersonExtendedData';
@@ -157,14 +155,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   const genderLabel = formatVitalGenderText(person.gender);
   const ageValue = calculateAgeDisplay(person);
-  const birthDateText = getPersonDateDisplay(person, 'birth').trim();
-  const birthPlaceText = getPersonPlaceDisplay(person, 'birth').trim();
-  const birthLineText = [birthDateText, birthPlaceText].filter(Boolean).join(' ');
-  const deathDateText = getPersonDateDisplay(person, 'death').trim();
-  const deathPlaceText = getPersonPlaceDisplay(person, 'death').trim();
-  const deathLineText = [deathDateText, deathPlaceText].filter(Boolean).join(' ');
-  const showDeathLine =
-    person.status === 'deceased' || Boolean(deathLineText);
 
   const commitBio = async () => {
     if (savingBio) return;
@@ -202,7 +192,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
       aria-label="人物详情抽屉"
       className="h-full max-w-[calc(100%-48px)] bg-card text-foreground border-l border-border flex flex-col overflow-hidden shrink-0 relative z-20"
     >
-      {/* 1. 头部：肖像 + 姓名/性别/年龄 + 出生/死亡日期地点 + 右上角删除与关闭（ADR-0055） */}
+      {/* 1. 头部：肖像 + 姓名 / 性别与年龄 + 右上角删除与关闭 */}
       <div className="shrink-0 bg-[var(--surface-subtle)] border-b border-border px-6 py-4 relative">
         <div className="absolute top-3.5 right-3.5 flex items-center gap-1">
           <button
@@ -228,13 +218,13 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           )}
         </div>
 
-        <div className="flex items-start gap-3.5 pr-16">
+        <div className="flex items-center gap-3.5 pr-16">
           <button
             type="button"
             aria-haspopup="dialog"
             onClick={() => portrait.setOpen(true)}
             aria-label="管理肖像"
-            className="group relative rounded-full shrink-0 mt-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group relative rounded-full shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <PersonAvatarPortrait
               avatarUrl={person.avatarUrl}
@@ -255,9 +245,9 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             </span>
           </button>
 
-          <div className="min-w-0 flex-1 space-y-1">
-            {/* 第一行：姓名 / 性别 / 年龄 */}
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+          <div className="min-w-0 flex-1">
+            {/* 第一行：姓名 */}
+            <div className="flex items-center min-w-0">
               <button
                 type="button"
                 aria-haspopup="dialog"
@@ -266,7 +256,10 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               >
                 {header.displayName}
               </button>
+            </div>
 
+            {/* 第二行：性别 / 年龄 */}
+            <div className="mt-1.5 flex items-center gap-2 text-[13px] text-muted-foreground">
               <button
                 type="button"
                 aria-haspopup="dialog"
@@ -277,59 +270,11 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               </button>
 
               {ageValue !== null && (
-                <span className="text-[13px] text-muted-foreground tabular-nums leading-none">
+                <span className="tabular-nums leading-none">
                   {ageValue}岁
                 </span>
               )}
             </div>
-
-            {/* 第二行：出生日期 / 地点 */}
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              aria-label="编辑出生信息"
-              onClick={vitals.openBirthEvent}
-              className="w-full flex items-center gap-1.5 text-left rounded px-1 -mx-1 py-0.5 text-[13px] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Sunrise
-                size={13}
-                aria-hidden="true"
-                className="text-muted-foreground/80 shrink-0"
-              />
-              <span
-                className={cn(
-                  'min-w-0 flex-1 truncate tabular-nums',
-                  birthLineText ? 'text-muted-foreground' : 'text-placeholder',
-                )}
-              >
-                {birthLineText || '添加出生信息'}
-              </span>
-            </button>
-
-            {/* 第三行：死亡日期 / 地点（若有） */}
-            {showDeathLine && (
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                aria-label="编辑去世信息"
-                onClick={vitals.openDeathEvent}
-                className="w-full flex items-center gap-1.5 text-left rounded px-1 -mx-1 py-0.5 text-[13px] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Sunset
-                  size={13}
-                  aria-hidden="true"
-                  className="text-muted-foreground/80 shrink-0"
-                />
-                <span
-                  className={cn(
-                    'min-w-0 flex-1 truncate tabular-nums',
-                    deathLineText ? 'text-muted-foreground' : 'text-placeholder',
-                  )}
-                >
-                  {deathLineText || '添加去世信息'}
-                </span>
-              </button>
-            )}
           </div>
         </div>
       </div>

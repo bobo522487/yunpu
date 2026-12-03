@@ -44,7 +44,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   zoom,
   minZoom = 0.2,
   maxZoom = 2.8,
-  viewDirection = 'vertical',
+  viewDirection = 'horizontal',
   onZoomIn,
   onZoomOut,
   onResetView,

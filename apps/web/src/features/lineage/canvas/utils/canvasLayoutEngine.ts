@@ -524,7 +524,7 @@ function buildVerticalGraph(
       initialWidth: FS_CARD_W,
       initialHeight: FS_CARD_H,
       position: pos,
-      zIndex: person.id === openMenuPersonId ? 1000 : undefined,
+      zIndex: person.id === openMenuPersonId ? 1000 : 15,
       data: {
         person,
         generation: person.generation,
@@ -1018,7 +1018,7 @@ export function patchCanvasNodes(
 
       const nextSelected = node.id === selectedPersonId;
       const nextMenuOpen = node.id === openMenuPersonId;
-      const nextZIndex = nextMenuOpen ? 1000 : undefined;
+      const nextZIndex = nextMenuOpen ? 1000 : 15;
       const anchorId = resolveAttachedSpouseAnchorId(graphIndex, nextPerson.id);
       const nextIsAttachedSpouse = Boolean(anchorId && personById.has(anchorId));
 
@@ -1264,7 +1264,7 @@ export function applyLineageHighlight(
     }
     return {
       ...edge,
-      zIndex: isLineageHighlighted ? 10 : edge.zIndex,
+      zIndex: isLineageHighlighted ? 5 : edge.zIndex,
       data: {
         ...edge.data,
         isLineageHighlighted,

@@ -25,7 +25,7 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037)', () => {
     expect(html).toContain('data-testid="print-lineage-button"');
     expect(html).toContain('aria-label="打印"');
     expect(html).toContain('data-testid="lineage-view-menu-button"');
-    expect(html).toContain('竖向谱系图');
+    expect(html).toContain('横向谱系图');
     // 严格遵守 docs/glossary.md，不出现「世系」或「pedigree」文案/标识
     expect(html).not.toContain('世系');
     expect(html).not.toContain('pedigree');

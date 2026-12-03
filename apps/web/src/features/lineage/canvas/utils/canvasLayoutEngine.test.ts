@@ -648,4 +648,38 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(cleared.nodes).toBe(horizontal.nodes);
     expect(cleared.edges).toBe(horizontal.edges);
   });
+
+  it('竖向视图选中高亮后，人物节点（含折叠按钮）zIndex 严格高于高亮连线', () => {
+    const father = makePerson({ id: 'p-f', surname: '苏', name: '轼', generation: 1 });
+    const wife = makePerson({ id: 'p-w', surname: '王', name: '弗', gender: 'female', generation: 1 });
+    const child = makePerson({ id: 'p-c', surname: '苏', name: '迈', generation: 2 });
+    const graphIndex = buildLineageGraphIndex({
+      persons: [{ id: father.id }, { id: wife.id }, { id: child.id }],
+      relations: [
+        rel('r-sp', father.id, wife.id, 'spouse'),
+        rel('r-f', father.id, child.id, 'biological_parent'),
+        rel('r-m', wife.id, child.id, 'biological_parent'),
+      ],
+    });
+    const base = buildCanvasGraph([father, wife, child], {
+      viewDirection: 'vertical',
+      selectedPersonId: father.id,
+      graphIndex,
+    });
+    const { nodes, edges } = applyLineageHighlight(
+      base.nodes,
+      base.edges,
+      father.id,
+      graphIndex
+    );
+    const personNodes = nodes.filter((n) => n.type === 'person');
+    const highlightedEdges = edges.filter((e) => e.data?.isLineageHighlighted);
+    expect(personNodes.length).toBe(3);
+    expect(highlightedEdges.length).toBeGreaterThan(0);
+    for (const node of personNodes) {
+      for (const edge of highlightedEdges) {
+        expect(node.zIndex ?? 0).toBeGreaterThan(edge.zIndex ?? 0);
+      }
+    }
+  });
 });

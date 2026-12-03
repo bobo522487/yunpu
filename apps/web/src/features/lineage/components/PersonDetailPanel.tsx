@@ -8,12 +8,17 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '../../../lib/utils';
+import type { DerivedPersonAvatarDto, PersonDto } from '../api';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
+import type { PersonAggregateMutation } from '../domain/lineageSession';
 import { formatPersonLifespan } from '../domain/personFamilyModel';
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
 import { usePersonExtendedData } from '../hooks/usePersonExtendedData';
-import type { PersonRecord } from '../types';
-import { formatVitalGenderText } from '../utils/personDisplay';
+import {
+  formatVitalGenderText,
+  getPersonAvatarUrl,
+  getPersonGender,
+} from '../utils/personDisplay';
 import {
   PersonAttributeModal,
   type AttributeModalContext,
@@ -44,24 +49,21 @@ function loadCollapsedSections(): Partial<Record<SectionKey, boolean>> {
 
 interface PersonDetailPanelProps {
   projectId?: string;
-  person: PersonRecord | null;
-  allPersons: PersonRecord[];
+  person: PersonDto | null;
+  allPersons: PersonDto[];
   graphIndex?: LineageGraphIndex;
   clanSurname?: string;
   onSelectPerson?: (personId: string) => void;
-  onUpdatePerson: (
+  onUpdatePersonAggregate: (
     id: string,
-    updates: Partial<PersonRecord>,
+    mutation: PersonAggregateMutation,
   ) => Promise<boolean> | void;
+  onAvatarUpdated?: (avatar: DerivedPersonAvatarDto) => void;
   onDeletePerson: (id: string) => void;
   mutationError?: string | null;
   onClearMutationError?: () => void;
   width: number;
   onClose?: () => void;
-  onUploadPortrait?: (
-    blob: Blob,
-    contentType: string,
-  ) => Promise<{ key: string; url: string }>;
 }
 
 /**
@@ -76,13 +78,13 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   graphIndex,
   clanSurname = '',
   onSelectPerson,
-  onUpdatePerson,
+  onUpdatePersonAggregate,
+  onAvatarUpdated,
   onDeletePerson,
   mutationError,
   onClearMutationError,
   width,
   onClose,
-  onUploadPortrait,
 }) => {
   const {
     effectiveGraphIndex,
@@ -93,11 +95,12 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     family,
     portrait,
   } = usePersonDetailController({
+    projectId,
     person,
     allPersons,
     graphIndex,
     clanSurname,
-    onUpdatePerson,
+    onUpdatePersonAggregate,
   });
 
   const extended = usePersonExtendedData(projectId, person?.id ?? null);
@@ -157,7 +160,9 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   if (!person) return null;
 
-  const genderLabel = formatVitalGenderText(person.gender);
+  const gender = getPersonGender(person);
+  const avatarUrl = getPersonAvatarUrl(projectId, person);
+  const genderLabel = formatVitalGenderText(gender);
   const lifespanText = formatPersonLifespan(person);
 
   const commitBio = async () => {
@@ -169,7 +174,9 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     }
     setSavingBio(true);
     try {
-      const result = await onUpdatePerson(person.id, { biography: trimmed });
+      const result = await onUpdatePersonAggregate(person.id, {
+        person: { biography: trimmed || null },
+      });
       if (result !== false) {
         setEditingBio(false);
       }
@@ -242,18 +249,16 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             className="group relative rounded-full shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <PersonAvatarPortrait
-              avatarUrl={person.avatarUrl}
+              avatarUrl={avatarUrl}
               displayName={header.displayName}
-              gender={person.gender}
+              gender={gender}
               sizeClass="w-14 h-14"
               textClass="text-[20px]"
             />
             <span
               className={cn(
                 'absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-card border border-border text-muted-foreground group-hover:text-primary flex items-center justify-center transition-opacity',
-                person.avatarUrl
-                  ? 'opacity-0 group-hover:opacity-100'
-                  : 'opacity-100',
+                avatarUrl ? 'opacity-0 group-hover:opacity-100' : 'opacity-100',
               )}
             >
               <Camera size={11} aria-hidden="true" />
@@ -521,13 +526,15 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             onSetAsAvatar={async (item) => {
               const updated = await extended.setGalleryItemAsAvatar(item);
               if (updated) {
-                onUpdatePerson(person.id, {
-                  avatarKey: updated.avatarKey,
-                  avatarUrl: updated.avatarUrl,
-                });
+                onAvatarUpdated?.(updated);
               }
             }}
-            onDeleteLink={extended.deleteMediaLink}
+            onDeleteLink={async (linkId) => {
+              const avatar = await extended.deleteMediaLink(linkId);
+              if (avatar) {
+                onAvatarUpdated?.(avatar);
+              }
+            }}
           />
         )}
       </div>
@@ -550,11 +557,15 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
       {/* 肖像照片管理弹窗 */}
       <PersonPortraitModal
         isOpen={portrait.open}
+        projectId={projectId}
         person={person}
         displayName={header.displayName}
+        mediaItems={extended.mediaItems}
         onClose={() => portrait.setOpen(false)}
-        onUploadPortrait={onUploadPortrait}
-        onUpdateAvatar={(updates) => onUpdatePerson(person.id, updates)}
+        onUploadAvatar={extended.uploadAndSetAvatar}
+        onRemoveAvatar={extended.removeActiveAvatar}
+        onDeleteMediaLink={extended.deleteMediaLink}
+        onAvatarUpdated={onAvatarUpdated}
       />
 
       {/* 统一事实编辑弹窗（个人 + 婚姻共享事实） */}
@@ -576,7 +587,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         clanSurname={clanSurname}
         graphIndex={effectiveGraphIndex}
         onClose={vitals.closeEdit}
-        onSave={(updates) => onUpdatePerson(person.id, updates)}
+        onSave={(mutation) => onUpdatePersonAggregate(person.id, mutation)}
       />
 
       {/* 统一属性弹窗（别名 / 地址 / 普通属性） */}

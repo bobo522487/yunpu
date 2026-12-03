@@ -178,8 +178,8 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
       setAddressStreet(addr.streetLine ?? '');
       setAddressPostal(addr.postalCode ?? '');
       setAddressIsPrimary(addr.isPrimary);
-      setAddressValidFrom((addr.validFrom as GenealogyDate | null) ?? null);
-      setAddressValidTo((addr.validTo as GenealogyDate | null) ?? null);
+      setAddressValidFrom(addr.validFrom ?? null);
+      setAddressValidTo(addr.validTo ?? null);
       setAddressPeriodOpen(Boolean(addr.validFrom || addr.validTo));
     } else if (context.mode === 'edit_attribute') {
       const attr = context.attribute;
@@ -319,8 +319,8 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
             streetLine: addressStreet.trim() || null,
             postalCode: addressPostal.trim() || null,
             isPrimary: addressIsPrimary,
-            validFrom: addressValidFrom as UpdatePersonAddressInput['validFrom'],
-            validTo: addressValidTo as UpdatePersonAddressInput['validTo'],
+            validFrom: addressValidFrom,
+            validTo: addressValidTo,
           });
         } else {
           await onCreateAddress?.({
@@ -329,8 +329,8 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
             streetLine: addressStreet.trim() || undefined,
             postalCode: addressPostal.trim() || undefined,
             isPrimary: addressIsPrimary,
-            validFrom: addressValidFrom as CreatePersonAddressInput['validFrom'],
-            validTo: addressValidTo as CreatePersonAddressInput['validTo'],
+            validFrom: addressValidFrom,
+            validTo: addressValidTo,
           });
         }
         onClose();

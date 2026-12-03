@@ -6,6 +6,7 @@ import type {
   CreatePersonAttributeInput,
   CreatePersonInput,
   CreateRelativeInput,
+  DerivedPersonAvatar,
   FolderDto,
   FolderKind,
   ImportGedcomInput,
@@ -15,8 +16,8 @@ import type {
   MediaLinkDto,
   PersonAddressDto,
   PersonAttributeDto,
-  PersonDto as SharedPersonDto,
-  PersonEventDto as SharedPersonEventDto,
+  PersonDto,
+  PersonEventDto,
   PersonNameDto,
   ProjectionDto,
   RelationDto,
@@ -26,9 +27,9 @@ import type {
   UpdatePersonAggregateInput,
   UpdatePersonAttributeInput,
 } from '@yunpu/shared';
-import type { GenealogyDate } from '../date-input/date.types';
 import { ApiError, apiRequest, apiUpload } from '../../lib/api';
-import type { PersonBirthInfo, PersonDeathInfo } from './types';
+
+export type DerivedPersonAvatarDto = DerivedPersonAvatar;
 
 export type {
   CreateMediaLinkInput,
@@ -43,6 +44,8 @@ export type {
   MediaLinkDto,
   PersonAddressDto,
   PersonAttributeDto,
+  PersonDto,
+  PersonEventDto,
   PersonNameDto,
   ProjectionDto,
   UpdatePersonAddressInput,
@@ -53,19 +56,6 @@ export interface LineageDirectoryPayload {
   folders: FolderDto[];
   lineages: LineageDto[];
 }
-
-export type PersonEventDto = Omit<SharedPersonEventDto, 'structuredDate'> & {
-  structuredDate: GenealogyDate | null;
-};
-
-export type PersonDto = Omit<
-  SharedPersonDto,
-  'birthInfo' | 'deathInfo' | 'events'
-> & {
-  birthInfo: PersonBirthInfo | null;
-  deathInfo: PersonDeathInfo | null;
-  events?: PersonEventDto[];
-};
 
 export interface LineageGraphPayload {
   lineage: LineageDto;
@@ -428,12 +418,15 @@ export const createMediaLinkRequest = (
   projectId: string,
   payload: CreateMediaLinkInput,
 ) =>
-  apiRequest<{ link: MediaLinkDto }>(
+  apiRequest<{ link: MediaLinkDto; avatar?: DerivedPersonAvatarDto }>(
     `/api/v1/projects/${projectId}/media-links`,
     { method: 'POST', body: payload },
   );
 
 export const deleteMediaLinkRequest = (projectId: string, linkId: string) =>
-  apiRequest<unknown>(`/api/v1/projects/${projectId}/media-links/${linkId}`, {
-    method: 'DELETE',
-  });
+  apiRequest<{ avatar?: DerivedPersonAvatarDto }>(
+    `/api/v1/projects/${projectId}/media-links/${linkId}`,
+    {
+      method: 'DELETE',
+    },
+  );

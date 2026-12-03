@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { withAdminDb } from "../auth/fixtures";
-import { call, createPerson, seedOwnerProject } from "./fixtures/helpers";
+import {
+  call,
+  createPerson,
+  createRelation,
+  seedOwnerProject,
+  updatePersonAggregate,
+} from "./fixtures/helpers";
 
 describe("person CRUD (genealogy)", () => {
   test("create, read, update with version conflict, and delete cascades", async () => {
@@ -25,9 +31,13 @@ describe("person CRUD (genealogy)", () => {
       cookie,
     );
     expect(fetched.status).toBe(200);
-    expect((fetched.data?.person as { displayName: string }).displayName).toBe(
-      "张明德",
-    );
+    const fetchedPerson = fetched.data?.person as {
+      displayName: string;
+      names: Array<{ id: string; isPrimary: boolean }>;
+    };
+    expect(fetchedPerson.displayName).toBe("张明德");
+    const primaryNameId = fetchedPerson.names.find((n) => n.isPrimary)?.id;
+    expect(primaryNameId).toBeTruthy();
 
     const listed = await call(`/api/v1/projects/${projectId}/persons`, cookie);
     expect(listed.status).toBe(200);
@@ -37,34 +47,38 @@ describe("person CRUD (genealogy)", () => {
       ),
     ).toBe(true);
 
-    const patched = await call(
-      `/api/v1/projects/${projectId}/persons/${person.id}`,
+    const updated = await updatePersonAggregate(
       cookie,
+      projectId,
+      person.id as string,
       {
-        method: "PATCH",
-        body: JSON.stringify({ displayName: "张明德（修订）", version: 1 }),
+        version: 1,
+        names: {
+          update: [{ id: primaryNameId, value: "张明德（修订）" }],
+        },
       },
     );
-    expect(patched.status).toBe(200);
-    const patchedPerson = patched.data?.person as {
+    expect(updated.status).toBe(200);
+    const updatedPerson = updated.data?.person as {
       displayName: string;
       surname: string | null;
       birthYear: number | null;
       deathYear: number | null;
       version: number;
     };
-    expect(patchedPerson.displayName).toBe("张明德（修订）");
-    expect(patchedPerson.surname).toBe("张");
-    expect(patchedPerson.birthYear).toBe(1920);
-    expect(patchedPerson.deathYear).toBeNull();
-    expect(patchedPerson.version).toBe(2);
+    expect(updatedPerson.displayName).toBe("张明德（修订）");
+    expect(updatedPerson.surname).toBe("张");
+    expect(updatedPerson.birthYear).toBe(1920);
+    expect(updatedPerson.deathYear).toBeNull();
+    expect(updatedPerson.version).toBe(2);
 
-    const cleared = await call(
-      `/api/v1/projects/${projectId}/persons/${person.id}`,
+    const cleared = await updatePersonAggregate(
       cookie,
+      projectId,
+      person.id as string,
       {
-        method: "PATCH",
-        body: JSON.stringify({ surname: null, birthYear: null, version: 2 }),
+        version: 2,
+        person: { surname: null, birthYear: null },
       },
     );
     expect(cleared.status).toBe(200);
@@ -76,12 +90,13 @@ describe("person CRUD (genealogy)", () => {
     ).toBeNull();
     expect((cleared.data?.person as { version: number }).version).toBe(3);
 
-    const stale = await call(
-      `/api/v1/projects/${projectId}/persons/${person.id}`,
+    const stale = await updatePersonAggregate(
       cookie,
+      projectId,
+      person.id as string,
       {
-        method: "PATCH",
-        body: JSON.stringify({ displayName: "冲突", version: 2 }),
+        version: 2,
+        person: { notes: "冲突" },
       },
     );
     expect(stale.status).toBe(409);
@@ -91,15 +106,12 @@ describe("person CRUD (genealogy)", () => {
       displayName: "张子",
     });
     const childId = (child.data?.person as { id: string }).id;
-    const edge = await call(`/api/v1/projects/${projectId}/relations`, cookie, {
-      method: "POST",
-      body: JSON.stringify({
-        fromPersonId: person.id,
-        toPersonId: childId,
-        kind: "biological_parent",
-      }),
+    const edge = await createRelation(cookie, projectId, {
+      fromPersonId: person.id,
+      toPersonId: childId,
+      kind: "biological_parent",
     });
-    expect(edge.status).toBe(201);
+    expect(edge.status).toBe(200);
 
     const removed = await call(
       `/api/v1/projects/${projectId}/persons/${person.id}`,
@@ -158,15 +170,12 @@ describe("person CRUD (genealogy)", () => {
     const parentId = (parent.data?.person as { id: string }).id;
     const childId = (child.data?.person as { id: string }).id;
 
-    const edge = await call(`/api/v1/projects/${projectId}/relations`, cookie, {
-      method: "POST",
-      body: JSON.stringify({
-        fromPersonId: parentId,
-        toPersonId: childId,
-        kind: "biological_parent",
-      }),
+    const edge = await createRelation(cookie, projectId, {
+      fromPersonId: parentId,
+      toPersonId: childId,
+      kind: "biological_parent",
     });
-    expect(edge.status).toBe(201);
+    expect(edge.status).toBe(200);
 
     const removedChild = await call(
       `/api/v1/projects/${projectId}/persons/${childId}`,

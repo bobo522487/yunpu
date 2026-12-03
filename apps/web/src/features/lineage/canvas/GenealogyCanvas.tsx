@@ -18,7 +18,8 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
-import { type PersonRecord } from '../types';
+import type { PersonDto } from '../api';
+import { getPersonGeneration } from '../utils/personDisplay';
 import {
   CanvasToolbar,
   type LineageViewDirection,
@@ -73,7 +74,8 @@ function writeStoredViewDirection(direction: LineageViewDirection): void {
 }
 
 interface GenealogyCanvasProps {
-  persons: PersonRecord[];
+  projectId?: string;
+  persons: PersonDto[];
   graphIndex: LineageGraphIndex;
   selectedPersonId?: string | null;
   clanSurname?: string;
@@ -92,6 +94,7 @@ interface CardTreeCanvasViewProps extends GenealogyCanvasProps {
 }
 
 const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
+  projectId,
   persons,
   graphIndex,
   selectedPersonId,
@@ -197,6 +200,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   const buildGraphWithLatestCallbacks = useCallback(
     () =>
       buildCanvasGraph(persons, {
+        projectId,
         viewDirection,
         selectedPersonId,
         graphIndex,
@@ -206,6 +210,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         actions: stableActions,
       }),
     [
+      projectId,
       viewDirection,
       persons,
       selectedPersonId,
@@ -245,6 +250,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
 
     setNodes((prev) =>
       patchCanvasNodes(prev, {
+        projectId,
         persons,
         graphIndex,
         selectedPersonId,
@@ -254,6 +260,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     );
   }, [
     topologySignature,
+    projectId,
     persons,
     graphIndex,
     selectedPersonId,
@@ -291,8 +298,8 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       }
     }
     const target = persons.find((p) => p.id === selectedPersonId);
-    return target?.generation ?? null;
-  }, [nodes, persons, selectedPersonId, viewDirection]);
+    return target ? getPersonGeneration(target.id, graphIndex) : null;
+  }, [nodes, persons, selectedPersonId, viewDirection, graphIndex]);
 
   const generationCounts = useMemo(() => {
     const counts = new Map<number, number>();
@@ -318,22 +325,8 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       const targetNode = nodes.find((n) => n.id === connection.target);
       if (!sourceNode || !targetNode) return false;
 
-      const sourceGen =
-        (
-          sourceNode.data as {
-            person?: { generation?: number };
-            generation?: number;
-          }
-        )?.person?.generation ||
-        (sourceNode.data as { generation?: number })?.generation;
-      const targetGen =
-        (
-          targetNode.data as {
-            person?: { generation?: number };
-            generation?: number;
-          }
-        )?.person?.generation ||
-        (targetNode.data as { generation?: number })?.generation;
+      const sourceGen = (sourceNode.data as { generation?: number })?.generation;
+      const targetGen = (targetNode.data as { generation?: number })?.generation;
       if (sourceGen && targetGen) {
         return sourceGen < targetGen;
       }

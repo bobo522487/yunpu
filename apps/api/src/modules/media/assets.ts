@@ -1,7 +1,14 @@
 import { createHash } from "node:crypto";
-import { mediaAsset, mediaLink, person } from "@yunpu/db";
+import {
+  mediaAsset,
+  mediaLink,
+  person,
+  personEvent,
+  personRelation,
+} from "@yunpu/db";
 import type {
   CreateMediaLinkInput,
+  DerivedPersonAvatar,
   MediaAssetDto,
   MediaImageMimeType,
   MediaLinkDto,
@@ -114,6 +121,48 @@ export async function upsertImageMediaAssetInTx(
   return { asset: rows[0], deduplicated: false };
 }
 
+async function assertMediaTargetExistsInTx(
+  tx: MediaTx,
+  targetType: MediaLinkTargetType,
+  targetId: string,
+): Promise<void> {
+  let rows: Array<{ id: string }>;
+  switch (targetType) {
+    case "person":
+      rows = await tx.db
+        .select({ id: person.id })
+        .from(person)
+        .where(and(eq(person.projectId, tx.projectId), eq(person.id, targetId)))
+        .limit(1);
+      break;
+    case "person_event":
+      rows = await tx.db
+        .select({ id: personEvent.id })
+        .from(personEvent)
+        .where(
+          and(
+            eq(personEvent.projectId, tx.projectId),
+            eq(personEvent.id, targetId),
+          ),
+        )
+        .limit(1);
+      break;
+    case "person_relation":
+      rows = await tx.db
+        .select({ id: personRelation.id })
+        .from(personRelation)
+        .where(
+          and(
+            eq(personRelation.projectId, tx.projectId),
+            eq(personRelation.id, targetId),
+          ),
+        )
+        .limit(1);
+      break;
+  }
+  if (rows.length === 0) throw notFound();
+}
+
 /**
  * Attach a project-level image asset to a Person, PersonEvent, or PersonRelation.
  * When `targetType = 'person'` and `role = 'avatar'`, replaces any prior avatar link
@@ -122,7 +171,7 @@ export async function upsertImageMediaAssetInTx(
 export async function createMediaLinkInTx(
   tx: MediaTx,
   input: CreateMediaLinkInput,
-): Promise<MediaLinkDto> {
+): Promise<{ link: MediaLinkDto; avatar?: DerivedPersonAvatar }> {
   const assetRows = await tx.db
     .select({ id: mediaAsset.id, objectKey: mediaAsset.objectKey })
     .from(mediaAsset)
@@ -135,6 +184,8 @@ export async function createMediaLinkInTx(
     .limit(1);
   const asset = assetRows[0];
   if (!asset) throw notFound();
+
+  await assertMediaTargetExistsInTx(tx, input.targetType, input.targetId);
 
   const role = input.role ?? "gallery";
   if (input.targetType === "person" && role === "avatar") {
@@ -164,9 +215,10 @@ export async function createMediaLinkInTx(
     })
     .returning(mediaLinkColumns);
 
+  let avatar: DerivedPersonAvatar | undefined;
   if (input.targetType === "person" && role === "avatar") {
     const fileName = asset.objectKey.split("/").pop() ?? asset.objectKey;
-    await tx.db
+    const updatedPersons = await tx.db
       .update(person)
       .set({
         avatarAssetId: asset.id,
@@ -175,10 +227,17 @@ export async function createMediaLinkInTx(
       })
       .where(
         and(eq(person.projectId, tx.projectId), eq(person.id, input.targetId)),
-      );
+      )
+      .returning({
+        avatarKey: person.avatarKey,
+        avatarAssetId: person.avatarAssetId,
+      });
+    const updatedPerson = updatedPersons[0];
+    if (!updatedPerson) throw notFound();
+    avatar = updatedPerson;
   }
 
-  return rows[0];
+  return avatar ? { link: rows[0], avatar } : { link: rows[0] };
 }
 
 export async function listMediaLinksForTargetInTx(
@@ -221,7 +280,7 @@ export async function listMediaLinksForTargetInTx(
 export async function deleteMediaLinkInTx(
   tx: MediaTx,
   linkId: string,
-): Promise<void> {
+): Promise<{ avatar?: DerivedPersonAvatar }> {
   const rows = await tx.db
     .delete(mediaLink)
     .where(and(eq(mediaLink.projectId, tx.projectId), eq(mediaLink.id, linkId)))
@@ -235,7 +294,7 @@ export async function deleteMediaLinkInTx(
   if (!deleted) throw notFound();
 
   if (deleted.targetType === "person" && deleted.role === "avatar") {
-    await tx.db
+    const updatedPersons = await tx.db
       .update(person)
       .set({
         avatarAssetId: null,
@@ -247,6 +306,16 @@ export async function deleteMediaLinkInTx(
           eq(person.projectId, tx.projectId),
           eq(person.id, deleted.targetId),
         ),
-      );
+      )
+      .returning({
+        avatarKey: person.avatarKey,
+        avatarAssetId: person.avatarAssetId,
+      });
+    const updatedPerson = updatedPersons[0];
+    if (!updatedPerson) throw notFound();
+    return {
+      avatar: updatedPerson,
+    };
   }
+  return {};
 }

@@ -63,21 +63,15 @@ function makePerson(
     displayName,
     sex: 'male',
     surname: '陈',
-    givenName: displayName,
-    romanizedSurname: null,
-    romanizedName: null,
-    romanizedSuffix: null,
     birthYear: null,
     deathYear: null,
     isLiving: true,
-    birthInfo: null,
-    deathInfo: null,
     generationWord: null,
     relationTitle: null,
-    siblingOrder: null,
     biography: null,
     notes: null,
     avatarKey: null,
+    avatarAssetId: null,
     version: 3,
     createdAt: TS,
     updatedAt: TS,
@@ -231,7 +225,6 @@ function createInMemoryTransport(seed: {
         person: makePerson('new-person-id', payload.displayName, {
           sex: payload.sex ?? 'male',
           surname: payload.surname ?? null,
-          givenName: payload.givenName ?? null,
         }),
       };
     },
@@ -340,14 +333,10 @@ describe('LineageSession — canvas loading & windowing', () => {
   });
 });
 
-describe('LineageSession — hydration, updates & conflict recovery', () => {
-  test('hydrates unhydrated person before diffing alias/event updates and sends one aggregate patch', async () => {
-    const slimGraph = makeRichGraph({ hydratedChild: false });
-    const hydratedChild = makeRichGraph({ hydratedChild: true }).persons[3]!;
-    const { transport, calls } = createInMemoryTransport({
-      graph: slimGraph,
-      personDetails: { [UUID_CHILD]: hydratedChild },
-    });
+describe('LineageSession — explicit aggregate updates, portrait decoupling & conflict recovery', () => {
+  test('updatePersonAggregate forwards explicit names/events intent without fetching detail or sending legacy scalars', async () => {
+    const graph = makeRichGraph({ hydratedChild: false });
+    const { transport, calls } = createInMemoryTransport({ graph });
     const session = createLineageSession({
       projectId: UUID_PROJECT,
       lineage: LINEAGE,
@@ -356,37 +345,18 @@ describe('LineageSession — hydration, updates & conflict recovery', () => {
     });
     await session.loadCanvas();
 
-    const ok = await session.updatePerson(UUID_CHILD, {
-      name: '新子',
-      aliasItems: [{ id: 'alias-new', type: '号', name: '青峰' }],
-      events: [
-        {
-          id: UUID_EVENT_1,
-          type: 'marriage',
-          description: '婚事',
-          relationId: UUID_EDGE_MOTHER,
-        },
-        {
-          id: 'new-event-id',
-          type: 'marriage',
-          description: '再婚',
-          relationId: UUID_RELATION_EVENT,
-        },
-      ],
-    });
-
-    assert.equal(ok, true);
-    assert.equal(
-      calls.some((c) => c.op === 'fetchPersonDetail' && c.args[1] === UUID_CHILD),
-      true,
-    );
-    const aggCall = calls.find((c) => c.op === 'updatePersonAggregate');
-    assert.ok(aggCall);
-    assert.deepEqual(aggCall.args[2], {
-      version: 3,
-      person: { displayName: '陈新子', givenName: '新子' },
+    const ok = await session.updatePersonAggregate(UUID_CHILD, {
+      person: { surname: '陈' },
       names: {
-        create: [{ kind: 'art', value: '青峰', label: '号' }],
+        create: [
+          {
+            kind: 'former',
+            value: '青峰',
+            label: '曾用名',
+            romanizedSuffix: 'feng',
+            isPrimary: false,
+          },
+        ],
         deleteIds: [UUID_NAME_ALIAS],
       },
       events: {
@@ -397,7 +367,6 @@ describe('LineageSession — hydration, updates & conflict recovery', () => {
             structuredDate: null,
             structuredPlace: null,
             description: '婚事',
-            sortOrder: 0,
             relationId: UUID_EDGE_MOTHER,
           },
         ],
@@ -413,6 +382,76 @@ describe('LineageSession — hydration, updates & conflict recovery', () => {
         ],
       },
     });
+
+    assert.equal(ok, true);
+    assert.equal(
+      calls.some((c) => c.op === 'fetchPersonDetail'),
+      false,
+    );
+    const aggCall = calls.find((c) => c.op === 'updatePersonAggregate');
+    assert.ok(aggCall);
+    assert.deepEqual(aggCall.args[2], {
+      version: 3,
+      person: { surname: '陈' },
+      names: {
+        create: [
+          {
+            kind: 'former',
+            value: '青峰',
+            label: '曾用名',
+            romanizedSuffix: 'feng',
+            isPrimary: false,
+          },
+        ],
+        deleteIds: [UUID_NAME_ALIAS],
+      },
+      events: {
+        update: [
+          {
+            id: UUID_EVENT_1,
+            type: 'marriage',
+            structuredDate: null,
+            structuredPlace: null,
+            description: '婚事',
+            relationId: UUID_EDGE_MOTHER,
+          },
+        ],
+        create: [
+          {
+            type: 'marriage',
+            structuredDate: null,
+            structuredPlace: null,
+            description: '再婚',
+            relationId: UUID_RELATION_EVENT,
+            sortOrder: 1,
+          },
+        ],
+      },
+    });
+  });
+
+  test('patchPersonAvatar updates avatarKey and avatarAssetId locally without bumping version or reloading /graph (ADR-0041 §4)', async () => {
+    const graph = makeRichGraph();
+    const { transport, calls } = createInMemoryTransport({ graph });
+    const session = createLineageSession({
+      projectId: UUID_PROJECT,
+      lineage: LINEAGE,
+      clanSurname: '陈',
+      transport,
+    });
+    await session.loadCanvas();
+    const callsBefore = calls.length;
+
+    session.patchPersonAvatar(UUID_CHILD, {
+      avatarKey: 'portrait-new.webp',
+      avatarAssetId: '00000000-0000-4000-8000-000000000777',
+    });
+
+    const child = session.getSnapshot().persons.find((p) => p.id === UUID_CHILD);
+    assert.equal(child?.avatarKey, 'portrait-new.webp');
+    assert.equal(child?.avatarAssetId, '00000000-0000-4000-8000-000000000777');
+    assert.equal(child?.version, 3);
+    assert.equal(calls.length, callsBefore);
   });
 
 
@@ -504,11 +543,10 @@ describe('LineageSession — hydration, updates & conflict recovery', () => {
     );
 
     // 1. 新增个人事件后调用 loadCanvas（与 useLineageSession 一致）
-    const createdOk = await session.updatePerson(UUID_CHILD, {
-      events: [
-        ...(session.getSnapshot().persons.find((p) => p.id === UUID_CHILD)?.events ?? []),
-        { id: 'temp-new-ev', type: 'career', description: '入职研究院' },
-      ],
+    const createdOk = await session.updatePersonAggregate(UUID_CHILD, {
+      events: {
+        create: [{ type: 'career', description: '入职研究院', sortOrder: 1 }],
+      },
     });
     assert.equal(createdOk, true);
     await session.loadCanvas();
@@ -521,8 +559,12 @@ describe('LineageSession — hydration, updates & conflict recovery', () => {
     );
 
     // 2. 删除个人事件后调用 loadCanvas
-    const deleteOk = await session.updatePerson(UUID_CHILD, {
-      events: afterAddEvents.filter((e) => e.description !== '入职研究院'),
+    const addedEvent = afterAddEvents.find((e) => e.description === '入职研究院');
+    assert.ok(addedEvent);
+    const deleteOk = await session.updatePersonAggregate(UUID_CHILD, {
+      events: {
+        deleteIds: [addedEvent.id],
+      },
     });
     assert.equal(deleteOk, true);
     await session.loadCanvas();
@@ -551,7 +593,9 @@ describe('LineageSession — hydration, updates & conflict recovery', () => {
     });
     await session.loadCanvas();
 
-    const ok = await session.updatePerson(UUID_CHILD, { biography: '新传记' });
+    const ok = await session.updatePersonAggregate(UUID_CHILD, {
+      person: { biography: '新传记' },
+    });
 
     assert.equal(ok, false);
     assert.equal(session.getSnapshot().isVersionConflict, true);
@@ -633,6 +677,7 @@ describe('LineageSession — reparent, addRelative (ADR-0035) & direct CRUD', ()
       {
         surname: '林',
         name: '氏',
+        romanizedName: { surname: 'Lin', name: 'Shi', suffix: 'furen' },
         gender: 'female',
         status: 'living',
         marriageDate: {
@@ -650,6 +695,10 @@ describe('LineageSession — reparent, addRelative (ADR-0035) & direct CRUD', ()
     const relCall = calls.find((c) => c.op === 'createRelative');
     assert.ok(relCall);
     const body = relCall.args[1] as CreateRelativeInput;
+    assert.equal('givenName' in body.person, false);
+    assert.equal('siblingOrder' in body.person, false);
+    assert.equal(body.names?.[0]?.romanizedSuffix, 'furen');
+    assert.equal(body.relations[0]?.sortOrder, 0);
     assert.equal(body.events?.length, 1);
     assert.equal(body.events?.[0]?.type, 'marriage');
     assert.equal(body.anchorEvents, undefined);
@@ -700,7 +749,7 @@ describe('LineageSession — reparent, addRelative (ADR-0035) & direct CRUD', ()
     });
     await session.loadCanvas();
 
-    const created = await session.addPersonDirectly({ name: '新族人' });
+    const created = await session.addPersonDirectly({ givenName: '新族人' });
     const deleted = await session.deletePerson(UUID_CHILD);
 
     assert.equal(created?.id, 'new-person-id');

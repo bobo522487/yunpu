@@ -23,10 +23,8 @@ import {
   useLineageStore,
 } from '../../../store/useLineageStore';
 import { directoryToTreeItems } from '../domain/lineageDtoAdapters';
-import {
-  createLineageRequest,
-  uploadProjectMediaRequest,
-} from '../api';
+import { createLineageRequest } from '../api';
+import { getPersonGivenName } from '../utils/personDisplay';
 import {
   invalidateLineageDirectory,
   useLineageDirectoryQuery,
@@ -379,7 +377,7 @@ const LineagePage: React.FC = () => {
                         className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-accent cursor-pointer"
                       >
                         以「{selectedPerson.surname ?? ''}
-                        {selectedPerson.name}」为中心展开
+                        {getPersonGivenName(selectedPerson)}」为中心展开
                       </button>
                     )}
                   {session.subgraphMeta?.hasMoreAncestors &&
@@ -423,6 +421,7 @@ const LineagePage: React.FC = () => {
             ) : (
               <div className="flex-1 min-h-0 w-full h-full relative overflow-hidden bg-background">
                 <GenealogyCanvas
+                  projectId={activeProjectId}
                   persons={chartPersons}
                   graphIndex={session.graphIndex}
                   selectedPersonId={selectedPerson?.id ?? null}
@@ -457,15 +456,15 @@ const LineagePage: React.FC = () => {
                 graphIndex={session.graphIndex}
                 clanSurname={effectiveSurname}
                 onSelectPerson={handleSelectPerson}
-                onUpdatePerson={(id, updates) =>
-                  session.updatePerson(id, updates)
+                onUpdatePersonAggregate={(id, mutation) =>
+                  session.updatePersonAggregate(id, mutation)
+                }
+                onAvatarUpdated={(avatar) =>
+                  session.patchPersonAvatar(selectedPerson.id, avatar)
                 }
                 onDeletePerson={(id) => void handleDeletePerson(id)}
                 mutationError={session.mutationError}
                 onClearMutationError={session.clearError}
-                onUploadPortrait={(blob, contentType) =>
-                  uploadProjectMediaRequest(activeProjectId, blob, contentType)
-                }
                 width={inspectorWidth}
                 onClose={() => handleSelectPerson(null)}
               />
@@ -474,6 +473,7 @@ const LineagePage: React.FC = () => {
         </div>
 
         <AddRelativeModal
+          projectId={activeProjectId}
           context={addRelativeContext}
           allPersons={chartPersons}
           clanSurname={effectiveSurname}

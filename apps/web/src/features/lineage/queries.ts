@@ -5,10 +5,7 @@ import {
   useQuery,
 } from '@tanstack/react-query';
 import { useLineageStore } from '../../store/useLineageStore';
-import {
-  directoryToTreeItems,
-  personDtosToRecords,
-} from './domain/lineageDtoAdapters';
+import { directoryToTreeItems } from './domain/lineageDtoAdapters';
 import {
   fetchLineageDirectory,
   fetchLineageGraph,
@@ -32,7 +29,6 @@ import {
   selectWindowAnchorPersonId,
   type WindowedCanvasLoadResult,
 } from './domain/lineageSession';
-import type { PersonRecord } from './types';
 
 export {
   DEFAULT_SUBGRAPH_DOWN_DEPTH,
@@ -153,7 +149,7 @@ export async function invalidateLineageGraph(
 const EMPTY_COLLAPSED: Record<string, boolean> = {};
 
 /**
- * Provides full project lineage tree + mapped PersonRecord map for cross-module
+ * Provides full project lineage tree + canonical PersonDto map for cross-module
  * consumers (stats modal, article mentions, book workspace, catalog modals).
  */
 export function useProjectLineageSnapshot(projectId: string) {
@@ -203,21 +199,15 @@ export function useProjectLineageSnapshot(projectId: string) {
   }, [projectId, lineages, graphSignature]);
 
   const personsByChart = useMemo(() => {
-    const map: Record<string, PersonRecord[]> = {};
+    const map: Record<string, PersonDto[]> = {};
     lineages.forEach((lin, index) => {
       const payload = graphPayloads[index];
-      const graphIndex = graphIndexByChart[`${projectId}::${lin.id}`];
-      if (!payload || !graphIndex) return;
-      map[`${projectId}::${lin.id}`] = personDtosToRecords(
-        projectId,
-        payload.persons,
-        payload.projections,
-        graphIndex,
-      );
+      if (!payload) return;
+      map[`${projectId}::${lin.id}`] = payload.persons;
     });
     return map;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, lineages, graphSignature, graphIndexByChart]);
+  }, [projectId, lineages, graphSignature]);
 
   return {
     directory: directoryQuery.data,

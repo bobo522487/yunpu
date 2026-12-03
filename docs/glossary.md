@@ -59,7 +59,7 @@ Yunpu 是一个谱牒协作产品：用户登录后成为某个组织中的成�
 - _Avoid_: Chart, Canvas（在后端领域模型中统一称 `Lineage`）
 
 ### Person
-谱系人物；谱系图中的一个人物节点，归属于特定 `Project` 与特定 `Lineage`，记录其核心身份属性（性别 `sex`、在世状态 `isLiving`、字辈 `generationWord`、谱系尊称 `relationTitle`、传记 `biography`、备注 `notes`、肖像引用 `avatarKey` 与乐观锁版本号 `version`），并保留由事务原子同步的只读派生索引列（`surname`、`displayName`、`birthYear`、`deathYear`）。名号真源在 `PersonName`，生卒葬真源在 `PersonEvent`，兄弟排行真源在亲子 `PersonRelation.sortOrder`。`Person` 可以是已故者，也可以没有 Yunpu 登录账号，只描述谱系事实。
+谱系人物；谱系图中的一个人物节点，归属于特定 `Project` 与特定 `Lineage`，核心可写标量仅包括性别 `sex`、在世状态 `isLiving`、字辈 `generationWord`、谱系尊称 `relationTitle`、传记 `biography`、备注 `notes` 与乐观锁版本号 `version`，同时持有由数据库触发器/事务或 `MediaLink` 同步维护的只读派生索引列（`surname`、`displayName`、`birthYear`、`deathYear`、`avatarKey`、`avatarAssetId`）。名号真源在 `PersonName`，生卒葬与生平真源在 `PersonEvent`，兄弟排行与配偶顺序真源在 `PersonRelation.sortOrder`，肖像真源在 `MediaLink(role = 'avatar')`；核心标量与名号/事件/关系的唯一聚合写入接缝为 `PUT /projects/:projectId/persons/:personId/aggregate`（`avatarKey` 不通过 `PUT /aggregate` 写入）。`Person` 可以是已故者，也可以没有 Yunpu 登录账号，只描述谱系事实。
 - _Avoid_: User, Account, Member, Profile（这些指账号或组织身份，不是谱系人物）
 - _Example_: 谱中一位已故祖父从未注册过 Yunpu，他在谱系里是一个 `Person` 而非 `User`；已登录的 `User` 只有被录入某条谱系时才对应其中的 `Person`。
 
@@ -88,7 +88,7 @@ Yunpu 是一个谱牒协作产品：用户登录后成为某个组织中的成�
 - _Avoid_: Attachment, AvatarFile
 
 ### MediaLink
-将项目级 `MediaAsset` 多对多挂载至 `Person`、`PersonEvent` 或 `PersonRelation` 的关联记录，携带角色（`avatar`、`gallery`、`document`、`tombstone`）、归一化裁剪/人脸标定框（`cropRect`）与排序号；`Person` 仅允许至多一条 `role = 'avatar'` 链接并同步派生 `avatarKey`/`avatarAssetId`。
+将项目级 `MediaAsset` 多对多挂载至 `Person`、`PersonEvent` 或 `PersonRelation` 的关联记录，携带角色（`avatar`、`gallery`、`document`、`tombstone`）、归一化裁剪/人脸标定框（`cropRect`）与排序号；`Person` 仅允许至多一条 `role = 'avatar'` 链接。`POST /media-links` 与 `DELETE /media-links/:linkId` 是人物肖像的**唯一**写入接缝（`ADR-0041 §4`），同步更新 `person.avatar_asset_id`/`person.avatar_key` 并返回可选派生 `avatar` 字段，且完全独立于 `person.version`（不校验也不递增版本号）。
 - _Avoid_: PhotoRef
 
 ### LineageProjection
@@ -182,8 +182,18 @@ Yunpu 是一个谱牒协作产品：用户登录后成为某个组织中的成�
 **组织侧栏**或**业务侧栏**右侧承载当前页面主体内容的区域，顶部为全局页头，下方为可滚动的正文；_Avoid (UI)_: 主区域、右栏、内容面板
 
 ### 人物详情抽屉（UI 对应人物详情面板）
+围绕单个焦点人物的单页详档面板（传记 → 关系 → 事实 → 属性 → 照片）：人物信息直接消费规范 `PersonDto` 与纯只读选择器；基本资料/事实/名号写入以显式意图走**人物聚合写入**接缝，肖像变更直接通过 `MediaLink(role = 'avatar')` 接缝完成并局部刷新 `avatarKey`/`avatarAssetId`，不经 `PUT /aggregate` 也不触发 `/graph` 全量重载。
 - **状态（存/殁）**：基本资料与新建亲属弹窗中标识人物在世（`living`，界面称「存」）或已故（`deceased`，界面称「殁」）的状态项；基本资料第 4 格在「存」时仅展示「状态：存」，在「殁」时直接展示「死亡」及死亡日期/死亡地点（无日期地点时显示「未填写」），编辑弹窗选「殁」仅展示死亡日期与死亡地点，前端不展示安葬字段；_Avoid (UI)_: 去世（作为基本资料格标题时）、在世/已故（在状态单选项中统一用「存/殁」）
-- **个人事件**：人物详情抽屉中紧接基本资料下方的可重复生平事件列表，包含教育（`education`）、职业（`career`）、迁居（`residence`）、其他（`other`）四类，不含生卒、婚离或子女衍生事件；_Avoid (UI)_: 时间线、求学/任职（界面统一用「教育/职业」）
+- **个人事件**：人物详情抽屉中的可重复个人生平事件列表，包含生卒外的人生/教育/职业/户籍/其他等 GEDCOM 7.0 事件类型，不含夫妻事件；_Avoid (UI)_: 时间线、求学/任职（界面统一用分组事件名）
 - **家庭单元**：在人物详情抽屉中，把一对夫妻（或单方父母与其子女）及所属子女、结婚/离婚事件收拢在一起的分组；亲属关系拓扑保持只读，配偶行承载结婚/离婚事件的轻入口；同一人物在多配偶场景下可归属多个家庭单元；_Avoid (UI)_: 家庭卡片、夫妻卡片（仅指其中一块时）
 - **焦点人物**：人物详情抽屉当前正在查看的人物；在家庭成员区以高亮区分，查看其他成员即切换焦点；_Avoid (UI)_: 当前人物、选中人物
-- **夫妻事件**：归属于一对配偶关系（`PersonRelation`）的结婚（`marriage`）与离婚（`divorce`）事件，在夫妻双方的家庭单元中共用同一份权威记录；_Avoid (UI)_: 个人婚姻事件
+- **夫妻事件**：归属于一对配偶关系（`PersonRelation`）的夫妻事件（`engagement`/`marriage`/`divorce`/`annulment`），在夫妻双方的家庭单元中共用同一份权威记录；_Avoid (UI)_: 个人婚姻事件
+
+### 谱系图摘要
+`GET /projects/:projectId/lineages/:lineageId/graph`、`GET /projects/:projectId/persons/subgraph` 与 `GET /projects/:projectId/persons` 返回的轻量 `PersonDto` 投影，仅含核心字段与只读派生摘要列（`displayName`、`birthYear`、`deathYear`、`avatarKey`、`avatarAssetId` 等），其中 `/graph` 与 `/subgraph` 默认省略 `events`、`attributes`、`addresses` 等重子集以控制传输体积。
+
+### 人物完整档案
+`GET /projects/:projectId/persons/:personId` 返回的单人完整 `PersonDto` 档案，完整水合 `names`、`events`、`attributes` 与 `addresses`，供人物详情抽屉、名号/事件编辑与写前状态对齐消费。
+
+### 人物聚合写入
+`PUT /projects/:projectId/persons/:personId/aggregate` 提供的唯一规范人物写入接缝：在同一数据库事务与 `person.version` 乐观锁校验下，按显式意图提交 `person` 核心标量及 `names` / `events` / `relations` 的增改删操作，不写旧标量兼容列也不负责人物肖像 `avatarKey`。

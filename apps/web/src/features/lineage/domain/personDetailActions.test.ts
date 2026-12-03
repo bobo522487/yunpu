@@ -1,21 +1,41 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import type { PersonAliasRecord, PersonRecord } from '../types';
-import { applyAliasDelete, applyAliasSave } from '../utils/personAliases.ts';
+import type { PersonDto } from '../api';
+import type { PersonAliasRecord } from '../types';
+import {
+  aliasTypeToPersonNameKind,
+  buildAliasDeleteMutation,
+  buildAliasSaveMutation,
+  formatPersonAliases,
+  getPersonAliasItems,
+  personNameKindToAliasType,
+} from '../utils/personAliases.ts';
 import { formatVitalGenderText } from '../utils/personDisplay.ts';
 import {
-  buildVitalBirthUpdate,
-  buildVitalDeathUpdate,
-  buildVitalNameUpdate,
+  buildVitalBirthMutation,
+  buildVitalDeathMutation,
+  buildVitalNameMutation,
 } from './personVitalMutations.ts';
 
-function person(partial: Partial<PersonRecord> & Pick<PersonRecord, 'id' | 'name'>): PersonRecord {
+function personDto(partial: Partial<PersonDto> = {}): PersonDto {
   return {
-    generation: 1,
-    gender: 'male',
-    status: 'living',
-    branchId: 'chart-1',
-    biographyOrder: 1,
+    id: '00000000-0000-7000-8000-000000000001',
+    projectId: '00000000-0000-7000-8000-000000000002',
+    lineageId: '00000000-0000-7000-8000-000000000003',
+    displayName: '陈伯温',
+    sex: 'male',
+    surname: '陈',
+    birthYear: null,
+    deathYear: null,
+    isLiving: true,
+    generationWord: null,
+    relationTitle: null,
+    biography: null,
+    notes: null,
+    avatarKey: null,
+    version: 1,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
     ...partial,
   };
 }
@@ -26,104 +46,279 @@ test('formatVitalGenderText 映射性别文案', () => {
   assert.equal(formatVitalGenderText('unknown'), '未知');
 });
 
-test('applyAliasSave 创建与编辑别名并同步 aliases', () => {
-  const base = person({ id: 'p1', name: '伯温' });
-  const created = applyAliasSave(
-    base,
-    { mode: 'create', initialAlias: { id: 'a1', type: '', surname: '', name: '' } },
-    { id: 'a1', type: '字', surname: '陈', name: '文正' }
-  );
-  assert.equal(created.aliasItems?.length, 1);
-  assert.ok((created.aliases?.length ?? 0) > 0);
+test('buildAliasSaveMutation / buildAliasDeleteMutation 与 曾用名<->former 及 romanizedSuffix 双向一致', () => {
+  assert.equal(aliasTypeToPersonNameKind('曾用名'), 'former');
+  assert.equal(personNameKindToAliasType('former', null), '曾用名');
 
-  const edited = applyAliasSave(
-    { ...base, aliasItems: created.aliasItems },
+  const created = buildAliasSaveMutation(
+    { mode: 'create', initialAlias: { id: 'a1', type: '', surname: '', name: '' } },
+    {
+      id: 'a1',
+      type: '曾用名',
+      surname: '陈',
+      name: '文正',
+      romanizedName: { surname: 'Chen', name: 'Wenzheng', suffix: 'gong' },
+    },
+  );
+  assert.deepEqual(created, {
+    names: {
+      create: [
+        {
+          kind: 'former',
+          value: '文正',
+          label: '曾用名',
+          surname: '陈',
+          romanizedSurname: 'Chen',
+          romanizedName: 'Wenzheng',
+          romanizedSuffix: 'gong',
+          isPrimary: false,
+        },
+      ],
+    },
+  });
+
+  const edited = buildAliasSaveMutation(
     {
       mode: 'edit',
       index: 0,
-      initialAlias: created.aliasItems![0] as PersonAliasRecord,
+      initialAlias: { id: 'name-uuid-1', type: '字', surname: '陈', name: '文正' },
     },
-    { id: 'a1', type: '号', surname: '陈', name: '青田' }
+    {
+      id: 'name-uuid-1',
+      type: '号',
+      surname: '陈',
+      name: '青田',
+      romanizedName: { surname: 'Chen', name: 'Qingtian', suffix: 'jushi' },
+    },
   );
-  assert.equal(edited.aliasItems?.[0]?.type, '号');
-  assert.equal(edited.aliasItems?.[0]?.name, '青田');
-});
-
-test('applyAliasDelete 删空后清除 alias 字段', () => {
-  const alias: PersonAliasRecord = {
-    id: 'a1',
-    type: '字',
-    surname: '陈',
-    name: '文正',
-  };
-  const base = person({
-    id: 'p1',
-    name: '伯温',
-    aliasItems: [alias],
-    aliases: ['字 陈文正'],
+  assert.deepEqual(edited, {
+    names: {
+      update: [
+        {
+          id: 'name-uuid-1',
+          kind: 'art',
+          value: '青田',
+          label: '号',
+          surname: '陈',
+          romanizedSurname: 'Chen',
+          romanizedName: 'Qingtian',
+          romanizedSuffix: 'jushi',
+        },
+      ],
+    },
   });
-  const next = applyAliasDelete(base, {
+
+  const hydratedPerson = personDto({
+    names: [
+      {
+        id: 'name-uuid-1',
+        projectId: '00000000-0000-7000-8000-000000000002',
+        personId: '00000000-0000-7000-8000-000000000001',
+        kind: 'former',
+        value: '文正',
+        surname: '陈',
+        romanizedSurname: 'Chen',
+        romanizedName: 'Wenzheng',
+        romanizedSuffix: 'gong',
+        label: null,
+        isPrimary: false,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+    ],
+  });
+  const aliasItems = getPersonAliasItems(hydratedPerson);
+  assert.equal(aliasItems[0]?.type, '曾用名');
+  assert.equal(aliasItems[0]?.romanizedName?.suffix, 'gong');
+  assert.equal(formatPersonAliases(hydratedPerson), '陈文正');
+
+  const del = buildAliasDeleteMutation({
     mode: 'edit',
     index: 0,
-    initialAlias: alias,
+    initialAlias: { id: 'name-uuid-1', type: '曾用名', surname: '陈', name: '文正' } satisfies PersonAliasRecord,
   });
-  assert.equal(next.aliasItems, undefined);
-  assert.equal(next.aliases, undefined);
+  assert.deepEqual(del, { names: { deleteIds: ['name-uuid-1'] } });
 });
 
-test('buildVitalNameUpdate 校验空姓名并保留已有后缀拼音', () => {
-  const empty = buildVitalNameUpdate({
-    surname: ' ',
-    name: '',
-    romSurname: '',
-    romName: '',
-  });
+test('buildVitalNameMutation 校验空姓名并保留或更新 romanizedSuffix', () => {
+  const empty = buildVitalNameMutation(
+    { names: [] },
+    {
+      surname: ' ',
+      name: '',
+      romSurname: '',
+      romName: '',
+    },
+  );
   assert.equal(empty.ok, false);
 
-  const ok = buildVitalNameUpdate({
-    surname: '苏',
-    name: '轼',
-    romSurname: 'Su',
-    romName: 'Shi',
-    existingSuffix: 'gong',
-  });
-  assert.deepEqual(ok, {
-    ok: true,
-    updates: {
+  const createdPrimary = buildVitalNameMutation(
+    { names: [] },
+    {
       surname: '苏',
       name: '轼',
-      romanizedName: { surname: 'Su', name: 'Shi', suffix: 'gong' },
+      romSurname: 'Su',
+      romName: 'Shi',
+      existingSuffix: 'gong',
+    },
+  );
+  assert.deepEqual(createdPrimary, {
+    ok: true,
+    mutation: {
+      person: { surname: '苏' },
+      names: {
+        create: [
+          {
+            kind: 'formal',
+            value: '苏轼',
+            surname: '苏',
+            romanizedSurname: 'Su',
+            romanizedName: 'Shi',
+            romanizedSuffix: 'gong',
+            isPrimary: true,
+          },
+        ],
+      },
+    },
+  });
+
+  const updatedPrimary = buildVitalNameMutation(
+    {
+      names: [
+        {
+          id: 'pn-1',
+          projectId: 'proj-1',
+          personId: 'p1',
+          kind: 'formal',
+          value: '苏轼',
+          surname: '苏',
+          romanizedSurname: 'Su',
+          romanizedName: 'Shi',
+          romanizedSuffix: 'old',
+          label: null,
+          isPrimary: true,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+        },
+      ],
+    },
+    {
+      surname: '苏',
+      name: '子瞻',
+      romSurname: 'Su',
+      romName: 'Zizhan',
+      romSuffix: 'xiansheng',
+    },
+  );
+  assert.deepEqual(updatedPrimary, {
+    ok: true,
+    mutation: {
+      person: { surname: '苏' },
+      names: {
+        update: [
+          {
+            id: 'pn-1',
+            value: '苏子瞻',
+            surname: '苏',
+            romanizedSurname: 'Su',
+            romanizedName: 'Zizhan',
+            romanizedSuffix: 'xiansheng',
+          },
+        ],
+      },
     },
   });
 });
 
-test('buildVitalBirthUpdate 与 buildVitalDeathUpdate 保持在世/已故契约', () => {
+test('buildVitalBirthMutation 与 buildVitalDeathMutation 保持在世/已故契约', () => {
   assert.deepEqual(
-    buildVitalBirthUpdate({
-      structuredDate: null,
-      structuredPlace: null,
-      summary: '  眉州生  ',
-    }),
-    { birth: { summary: '眉州生' } },
-  );
-  assert.deepEqual(
-    buildVitalDeathUpdate({
-      status: 'living',
-      structuredDate: null,
-      structuredPlace: null,
-    }),
-    { status: 'living', death: undefined },
-  );
-  assert.deepEqual(
-    buildVitalDeathUpdate({
-      status: 'deceased',
-      structuredDate: null,
-      structuredPlace: null,
-      prevDeath: { cause: '病逝' },
-    }),
+    buildVitalBirthMutation(
+      { events: [] },
+      {
+        structuredDate: null,
+        structuredPlace: null,
+        summary: '  眉州生  ',
+      },
+    ),
     {
-      status: 'deceased',
-      death: { cause: '病逝', structuredDate: undefined, structuredPlace: undefined },
+      events: {
+        create: [
+          {
+            type: 'birth',
+            structuredDate: null,
+            structuredPlace: null,
+            description: '眉州生',
+          },
+        ],
+      },
+    },
+  );
+  assert.deepEqual(
+    buildVitalDeathMutation(
+      {
+        isLiving: false,
+        events: [
+          {
+            id: 'ev-death-1',
+            projectId: 'proj-1',
+            personId: 'p1',
+            relationId: null,
+            type: 'death',
+            structuredDate: null,
+            structuredPlace: null,
+            description: null,
+            metadata: null,
+            sortOrder: 0,
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+          },
+        ],
+      },
+      {
+        status: 'living',
+        structuredDate: null,
+        structuredPlace: null,
+      },
+    ),
+    {
+      person: { isLiving: true, deathYear: null },
+      events: { deleteIds: ['ev-death-1'] },
+    },
+  );
+  assert.deepEqual(
+    buildVitalDeathMutation(
+      { isLiving: true, events: [] },
+      {
+        status: 'deceased',
+        structuredDate: {
+          schemaVersion: 1,
+          kind: 'date',
+          calendar: 'gregorian',
+          qualifier: 'exact',
+          precision: 'year',
+          parts: { year: 1101 },
+        },
+        structuredPlace: null,
+      },
+    ),
+    {
+      person: { isLiving: false },
+      events: {
+        create: [
+          {
+            type: 'death',
+            structuredDate: {
+              schemaVersion: 1,
+              kind: 'date',
+              calendar: 'gregorian',
+              qualifier: 'exact',
+              precision: 'year',
+              parts: { year: 1101 },
+            },
+            structuredPlace: null,
+          },
+        ],
+      },
     },
   );
 });

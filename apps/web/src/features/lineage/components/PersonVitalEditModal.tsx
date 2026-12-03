@@ -9,24 +9,25 @@ import {
 } from '@/components/ui/modal';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '../../../lib/utils';
-import {
-  DateInput,
-  type GenealogyDate,
-  readGenealogyDate,
-} from '../../date-input';
-import {
-  type GenealogyPlace,
-  PlaceInput,
-  readGenealogyPlace,
-} from '../../place-input';
+import { DateInput, type GenealogyDate } from '../../date-input';
+import { type GenealogyPlace, PlaceInput } from '../../place-input';
+import type { PersonDto } from '../api';
 import { isAttachedSpouseNode, type LineageGraphIndex } from '../domain/lineageGraphIndex';
-import { type PersonRecord } from '../types';
+import type { PersonGender } from '../types';
 import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
+import {
+  getPersonGender,
+  getPersonGivenName,
+  getPersonVitalEvent,
+  getPrimaryName,
+} from '../utils/personDisplay';
 
 import {
-  buildVitalBirthUpdate,
-  buildVitalDeathUpdate,
-  buildVitalNameUpdate,
+  buildVitalBirthMutation,
+  buildVitalDeathMutation,
+  buildVitalGenderMutation,
+  buildVitalNameMutation,
+  type PersonAggregateMutation,
   type VitalQuickEditField,
 } from '../domain/personVitalMutations';
 
@@ -34,12 +35,12 @@ export type { VitalQuickEditField };
 
 interface PersonVitalEditModalProps {
   field: VitalQuickEditField;
-  person: PersonRecord | null;
-  allPersons?: PersonRecord[];
+  person: PersonDto | null;
+  allPersons?: PersonDto[];
   clanSurname?: string;
   graphIndex?: LineageGraphIndex;
   onClose: () => void;
-  onSave: (updates: Partial<PersonRecord>) => void;
+  onSave: (mutation: PersonAggregateMutation) => void;
 }
 
 interface VitalRadioOptionProps {
@@ -118,7 +119,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
   const [name, setName] = useState('');
   const [romSurname, setRomSurname] = useState('');
   const [romName, setRomName] = useState('');
-  const [gender, setGender] = useState<'male' | 'female' | 'unknown'>('male');
+  const [gender, setGender] = useState<PersonGender>('male');
   const [nameError, setNameError] = useState<string | null>(null);
 
   // 出生与状态/死亡字段（ADR-0038：选「殁」仅展示死亡日期与死亡地点）
@@ -137,25 +138,29 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
     if (!field || !person) return;
     isSurnameComposingRef.current = false;
     isGivenNameComposingRef.current = false;
+    const primary = getPrimaryName(person);
+    const birthEv = getPersonVitalEvent(person, 'birth');
+    const deathEv = getPersonVitalEvent(person, 'death');
+
     setSurname(
       graphIndex && isAttachedSpouseNode(graphIndex, person.id)
         ? person.surname || ''
         : person.surname || clanSurname || ''
     );
-    setName(person.name || '');
-    setRomSurname(person.romanizedName?.surname || '');
-    setRomName(person.romanizedName?.name || '');
-    setGender(person.gender || 'unknown');
+    setName(getPersonGivenName(person));
+    setRomSurname(primary?.romanizedSurname || '');
+    setRomName(primary?.romanizedName || '');
+    setGender(getPersonGender(person));
     setNameError(null);
 
     if (field === 'birth') {
-      setStructuredDate(readGenealogyDate(person, 'birth'));
-      setStructuredPlace(readGenealogyPlace(person, 'birth'));
-      setSummary(person.birth?.summary || '');
+      setStructuredDate(birthEv?.structuredDate ?? null);
+      setStructuredPlace(birthEv?.structuredPlace ?? null);
+      setSummary(birthEv?.description || '');
     } else if (field === 'death') {
-      setStatus(person.status);
-      setStructuredDate(readGenealogyDate(person, 'death'));
-      setStructuredPlace(readGenealogyPlace(person, 'death'));
+      setStatus(person.isLiving ? 'living' : 'deceased');
+      setStructuredDate(deathEv?.structuredDate ?? null);
+      setStructuredPlace(deathEv?.structuredPlace ?? null);
     }
   }, [field, person, clanSurname, graphIndex]);
 
@@ -164,49 +169,46 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (field === 'name') {
-      const result = buildVitalNameUpdate({
+      const result = buildVitalNameMutation(person, {
         surname,
         name,
         romSurname,
         romName,
-        existingSuffix: person.romanizedName?.suffix,
+        existingSuffix: getPrimaryName(person)?.romanizedSuffix ?? undefined,
       });
       if (!result.ok) {
         setNameError(result.error);
         return;
       }
-      onSave(result.updates);
+      onSave(result.mutation);
       onClose();
       return;
     }
 
     if (field === 'gender') {
-      onSave({ gender });
+      onSave(buildVitalGenderMutation(gender));
       onClose();
       return;
     }
 
     if (field === 'birth') {
-      onSave(
-        buildVitalBirthUpdate({
-          structuredDate,
-          structuredPlace,
-          summary,
-        }),
-      );
+      const mutation = buildVitalBirthMutation(person, {
+        structuredDate,
+        structuredPlace,
+        summary,
+      });
+      if (mutation) onSave(mutation);
       onClose();
       return;
     }
 
     if (field === 'death') {
-      onSave(
-        buildVitalDeathUpdate({
-          status,
-          structuredDate,
-          structuredPlace,
-          prevDeath: person.death,
-        }),
-      );
+      const mutation = buildVitalDeathMutation(person, {
+        status,
+        structuredDate,
+        structuredPlace,
+      });
+      if (mutation) onSave(mutation);
       onClose();
     }
   };

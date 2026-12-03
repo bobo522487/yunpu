@@ -1,5 +1,6 @@
 ---
 status: accepted
+amended_by: ADR-0043
 ---
 
 # ADR-0042: 人物详情抽屉 v2 信息架构、现代谱牒排版与分层录入规范

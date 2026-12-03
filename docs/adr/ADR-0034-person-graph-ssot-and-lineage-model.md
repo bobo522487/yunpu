@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # ADR-0034: 人丁与谱系核心图模型重塑（单真源收口、`isPrimary` 主脉边与去前端适配层）

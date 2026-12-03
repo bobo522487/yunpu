@@ -1,45 +1,53 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createEntityId } from '../../../lib/id';
+import type { PersonDto } from '../api';
 import {
   buildLineageGraphIndex,
   getPrimaryParent,
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
 import { createLineageReadModel } from '../domain/lineageReadModel';
+import type { PersonAggregateMutation } from '../domain/lineageSession';
 import type { CoupleLifecycleEventSummary } from '../domain/personFamilyModel';
 import type { VitalQuickEditField } from '../domain/personVitalMutations';
-import type { PersonAliasRecord, PersonRecord } from '../types';
+import type { PersonAliasRecord } from '../types';
 import {
   type AliasEditContext,
-  applyAliasDelete,
-  applyAliasSave,
+  buildAliasDeleteMutation,
+  buildAliasSaveMutation,
 } from '../utils/personAliases';
-import { resolvePersonDisplayName } from '../utils/personDisplay';
 import {
+  getPersonGeneration,
+  getPersonVitalEvent,
+  normalizeEventType,
+  resolvePersonDisplayName,
+} from '../utils/personDisplay';
+import {
+  buildEventDeleteMutation,
+  buildEventSaveMutation,
   type EventEditContext,
   type PersonalEventItem,
-  removePersonEvent,
   type UnifiedEventSubmitPayload,
-  upsertPersonEvent,
 } from '../utils/personEvents';
-import { normalizeEventType, normalizePersonForSave } from '../utils/personNormalization';
 
 const EMPTY_GRAPH_INDEX = buildLineageGraphIndex({ persons: [], relations: [] });
 
 interface UsePersonDetailControllerParams {
-  person: PersonRecord | null;
-  allPersons: PersonRecord[];
+  projectId?: string;
+  person: PersonDto | null;
+  allPersons: PersonDto[];
   graphIndex?: LineageGraphIndex;
   clanSurname: string;
-  onUpdatePerson: (id: string, updates: Partial<PersonRecord>) => void;
+  onUpdatePersonAggregate: (id: string, mutation: PersonAggregateMutation) => void;
 }
 
 export function usePersonDetailController({
+  projectId,
   person,
   allPersons,
   graphIndex,
   clanSurname,
-  onUpdatePerson,
+  onUpdatePersonAggregate,
 }: UsePersonDetailControllerParams) {
   const [portraitModalOpen, setPortraitModalOpen] = useState(false);
   const [eventEditContext, setEventEditContext] =
@@ -81,8 +89,14 @@ export function usePersonDetailController({
   }, [personId]);
 
   const readModel = useMemo(
-    () => createLineageReadModel(allPersons, effectiveGraphIndex, clanSurname),
-    [allPersons, effectiveGraphIndex, clanSurname],
+    () =>
+      createLineageReadModel(
+        allPersons,
+        effectiveGraphIndex,
+        clanSurname,
+        projectId,
+      ),
+    [allPersons, effectiveGraphIndex, clanSurname, projectId],
   );
 
   const display = useMemo(
@@ -108,10 +122,11 @@ export function usePersonDetailController({
 
   const isRoot = useMemo(() => {
     if (!person) return false;
+    const generation = getPersonGeneration(person.id, effectiveGraphIndex);
     return graphIndex
-      ? person.generation === 1 && !getPrimaryParent(graphIndex, person.id)
-      : person.generation === 1;
-  }, [person, graphIndex]);
+      ? generation === 1 && !getPrimaryParent(graphIndex, person.id)
+      : generation === 1;
+  }, [person, graphIndex, effectiveGraphIndex]);
 
   const eventTargetDisplayName = useMemo(() => {
     if (!person) return '';
@@ -126,40 +141,44 @@ export function usePersonDetailController({
 
   const openVitalBirthEventModal = () => {
     if (!person) return;
+    const birthEv = getPersonVitalEvent(person, 'birth');
     const hasBirth = Boolean(
-      person.birth?.structuredDate ||
-        person.birth?.structuredPlace ||
-        person.birth?.summary,
+      birthEv?.structuredDate ||
+        birthEv?.structuredPlace ||
+        birthEv?.description,
     );
     setEventEditContext({
       mode: hasBirth ? 'edit' : 'create',
       scope: 'personal',
       sourceKind: 'custom_event',
+      sourceId: birthEv?.id,
       targetPersonId: person.id,
       canDelete: hasBirth,
       initialEvent: {
         type: 'birth',
-        structuredDate: person.birth?.structuredDate ?? null,
-        structuredPlace: person.birth?.structuredPlace ?? null,
-        description: person.birth?.summary ?? '',
+        structuredDate: birthEv?.structuredDate ?? null,
+        structuredPlace: birthEv?.structuredPlace ?? null,
+        description: birthEv?.description ?? '',
       },
     });
   };
 
   const openVitalDeathEventModal = () => {
     if (!person) return;
-    const isDeceased = person.status === 'deceased';
+    const deathEv = getPersonVitalEvent(person, 'death');
+    const isDeceased = !person.isLiving;
     setEventEditContext({
-      mode: isDeceased ? 'edit' : 'create',
+      mode: isDeceased || Boolean(deathEv) ? 'edit' : 'create',
       scope: 'personal',
       sourceKind: 'custom_event',
+      sourceId: deathEv?.id,
       targetPersonId: person.id,
       canDelete: isDeceased,
       initialEvent: {
         type: 'death',
-        structuredDate: person.death?.structuredDate ?? null,
-        structuredPlace: person.death?.structuredPlace ?? null,
-        description: person.death?.summary ?? '',
+        structuredDate: deathEv?.structuredDate ?? null,
+        structuredPlace: deathEv?.structuredPlace ?? null,
+        description: deathEv?.description ?? '',
       },
     });
   };
@@ -229,6 +248,7 @@ export function usePersonDetailController({
       canDelete: true,
       initialEvent: {
         type: ev.type,
+        subType: ev.subType ?? null,
         structuredDate: ev.structuredDate,
         structuredPlace: ev.structuredPlace,
         description: ev.description,
@@ -265,52 +285,8 @@ export function usePersonDetailController({
     if (!person) return;
     const target =
       allPersons.find((p) => p.id === ctx.targetPersonId) || person;
-
-    if (payload.type === 'birth') {
-      const summary = payload.description.trim() || undefined;
-      const nextBirth =
-        payload.structuredDate || payload.structuredPlace || summary
-          ? {
-              structuredDate: payload.structuredDate ?? undefined,
-              structuredPlace: payload.structuredPlace ?? undefined,
-              summary,
-            }
-          : undefined;
-      const normalized = normalizePersonForSave(
-        { ...target, birth: nextBirth },
-        allPersons,
-      );
-      onUpdatePerson(target.id, { ...normalized, birth: nextBirth });
-      setEventEditContext(null);
-      return;
-    }
-
-    if (payload.type === 'death') {
-      const summary = payload.description.trim() || undefined;
-      const nextDeath =
-        payload.structuredDate || payload.structuredPlace || summary
-          ? {
-              ...target.death,
-              structuredDate: payload.structuredDate ?? undefined,
-              structuredPlace: payload.structuredPlace ?? undefined,
-              summary,
-            }
-          : target.death;
-      const normalized = normalizePersonForSave(
-        { ...target, status: 'deceased', death: nextDeath },
-        allPersons,
-      );
-      onUpdatePerson(target.id, {
-        ...normalized,
-        status: 'deceased',
-        death: nextDeath,
-      });
-      setEventEditContext(null);
-      return;
-    }
-
-    const updates = upsertPersonEvent(target, allPersons, payload, ctx);
-    onUpdatePerson(target.id, updates);
+    const mutation = buildEventSaveMutation(target, payload, ctx);
+    onUpdatePersonAggregate(target.id, mutation);
     setEventEditContext(null);
   };
 
@@ -318,34 +294,9 @@ export function usePersonDetailController({
     if (!person) return;
     const target =
       allPersons.find((p) => p.id === ctx.targetPersonId) || person;
-
-    if (ctx.initialEvent.type === 'birth') {
-      const normalized = normalizePersonForSave(
-        { ...target, birth: undefined },
-        allPersons,
-      );
-      onUpdatePerson(target.id, { ...normalized, birth: undefined });
-      setEventEditContext(null);
-      return;
-    }
-
-    if (ctx.initialEvent.type === 'death') {
-      const normalized = normalizePersonForSave(
-        { ...target, status: 'living', death: undefined },
-        allPersons,
-      );
-      onUpdatePerson(target.id, {
-        ...normalized,
-        status: 'living',
-        death: undefined,
-      });
-      setEventEditContext(null);
-      return;
-    }
-
-    const updates = removePersonEvent(target, allPersons, ctx);
-    if (updates) {
-      onUpdatePerson(target.id, updates);
+    const mutation = buildEventDeleteMutation(target, ctx);
+    if (mutation) {
+      onUpdatePersonAggregate(target.id, mutation);
     }
     setEventEditContext(null);
   };
@@ -375,12 +326,15 @@ export function usePersonDetailController({
     nextAlias: PersonAliasRecord,
   ) => {
     if (!person) return;
-    onUpdatePerson(person.id, applyAliasSave(person, ctx, nextAlias));
+    onUpdatePersonAggregate(person.id, buildAliasSaveMutation(ctx, nextAlias));
   };
 
   const handleAliasDelete = (ctx: AliasEditContext) => {
     if (!person) return;
-    onUpdatePerson(person.id, applyAliasDelete(person, ctx));
+    const mutation = buildAliasDeleteMutation(ctx);
+    if (mutation) {
+      onUpdatePersonAggregate(person.id, mutation);
+    }
   };
 
   return {

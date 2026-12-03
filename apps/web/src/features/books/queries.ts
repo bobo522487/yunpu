@@ -15,7 +15,7 @@ import { createEntityId } from '../../lib/id';
 import { useBookStore } from '../../store/useBookStore';
 import type { ArticleDocument } from '../articles/types';
 import type { LineageGraphIndex } from '../lineage/domain/lineageGraphIndex';
-import type { PersonRecord } from '../lineage/types';
+import type { PersonDto } from '../lineage/api';
 import {
   createBookEditionRequest,
   createBookRequest,
@@ -737,7 +737,7 @@ export function useBookActions(projectId: string) {
       ctx: {
         articlesByKey: Record<string, ArticleDocument>;
         lineageTree: TreeItem[];
-        personsByChart: Record<string, PersonRecord[]>;
+        personsByChart: Record<string, PersonDto[]>;
         graphIndexByChart: Record<string, LineageGraphIndex>;
         projectSurname?: string;
       },

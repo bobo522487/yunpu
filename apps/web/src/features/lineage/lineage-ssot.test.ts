@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
+import { PERSON_EVENT_TYPES, type PersonEventType } from '@yunpu/shared';
 import type { TreeItem } from '../../components/common/Tree/types';
 import {
   collectTreeNodesByType,
@@ -9,9 +10,10 @@ import {
   insertTreeNode,
   removeTreeNode,
 } from '../../lib/treeOps';
-import { formatGenealogyDate, parseQuickDateInput } from '../date-input';
-import { formatGenealogyPlace, parsePlaceText } from '../place-input';
+import { parseQuickDateInput } from '../date-input';
+import { parsePlaceText } from '../place-input';
 import { createSeedLineageDataForChart } from './__fixtures__/lineageData';
+import type { PersonDto, PersonEventDto, PersonNameDto } from './api';
 import {
   buildLineageGraphIndex,
   getChildren,
@@ -19,30 +21,85 @@ import {
   getSpouses,
   type IndexRelation,
 } from './domain/lineageGraphIndex';
-import type { PersonEventType, PersonRecord } from './types';
-import { computeLineageStats } from './utils/lineageStats';
 import { createLineageReadModel } from './domain/lineageReadModel';
-import { getPersonAliasItems, syncAliasesFromItems } from './utils/personAliases';
-import { resolvePersonRelationshipHeader } from './utils/personDisplay';
 import {
-  buildPersonalEvents,
-  removePersonEvent,
-  upsertPersonEvent,
-} from './utils/personEvents';
+  aliasTypeToPersonNameKind,
+  buildAliasSaveMutation,
+  formatPersonAliases,
+  getPersonAliasItems,
+} from './utils/personAliases';
 import {
+  getPersonDateDisplay,
+  getPersonPlaceDisplay,
   getPersonPrimaryTitle,
-  normalizePersonForSave,
-} from './utils/personNormalization';
+  resolvePersonRelationshipHeader,
+} from './utils/personDisplay';
+import {
+  buildEventDeleteMutation,
+  buildEventSaveMutation,
+  buildPersonalEvents,
+} from './utils/personEvents';
+import { computeLineageStats } from './utils/lineageStats';
 
-const VALID_UNIFIED_EVENT_TYPES = new Set<PersonEventType>([
-  'birth',
-  'education',
-  'career',
-  'marriage',
-  'residence',
-  'death',
-  'other',
-]);
+const VALID_UNIFIED_EVENT_TYPES = new Set<PersonEventType>(PERSON_EVENT_TYPES);
+const TS = '2026-01-01T00:00:00Z';
+
+function makePerson(
+  partial: Partial<PersonDto> & Pick<PersonDto, 'id' | 'displayName'>,
+): PersonDto {
+  return {
+    projectId: 'proj-1',
+    lineageId: 'chart-1',
+    sex: 'male',
+    surname: '陈',
+    birthYear: null,
+    deathYear: null,
+    isLiving: true,
+    generationWord: null,
+    relationTitle: null,
+    biography: null,
+    notes: null,
+    avatarKey: null,
+    version: 1,
+    createdAt: TS,
+    updatedAt: TS,
+    ...partial,
+  };
+}
+
+function makeName(
+  partial: Partial<PersonNameDto> & Pick<PersonNameDto, 'id' | 'personId' | 'kind' | 'value'>,
+): PersonNameDto {
+  return {
+    projectId: 'proj-1',
+    surname: null,
+    romanizedSurname: null,
+    romanizedName: null,
+    romanizedSuffix: null,
+    label: null,
+    isPrimary: false,
+    createdAt: TS,
+    updatedAt: TS,
+    ...partial,
+  };
+}
+
+function makeEvent(
+  partial: Partial<PersonEventDto> & Pick<PersonEventDto, 'id' | 'personId' | 'type'>,
+): PersonEventDto {
+  return {
+    projectId: 'proj-1',
+    relationId: null,
+    structuredDate: null,
+    structuredPlace: null,
+    description: null,
+    metadata: null,
+    sortOrder: 0,
+    createdAt: TS,
+    updatedAt: TS,
+    ...partial,
+  };
+}
 
 function relation(
   id: string,
@@ -66,9 +123,19 @@ function relation(
   };
 }
 
-function assertNoShadowKeys(record: PersonRecord) {
-  const obj = record as unknown as Record<string, unknown>;
+function assertNoShadowKeys(person: PersonDto) {
+  const obj = person as unknown as Record<string, unknown>;
   const forbiddenTopKeys = [
+    'givenName',
+    'birthInfo',
+    'deathInfo',
+    'romanizedSurname',
+    'romanizedName',
+    'romanizedSuffix',
+    'siblingOrder',
+    'avatarOriginalUrl',
+    'avatarPhotos',
+    'avatarCropRect',
     'fatherId',
     'motherId',
     'spouseOfId',
@@ -88,23 +155,13 @@ function assertNoShadowKeys(record: PersonRecord) {
     'officialTitle',
     'biographyPage',
     'career',
+    'aliasItems',
+    'aliases',
   ];
   for (const key of forbiddenTopKeys) {
-    assert.equal(key in obj, false, `Unexpected legacy key "${key}" on ${record.id}`);
+    assert.equal(key in obj, false, `Unexpected legacy key "${key}" on ${person.id}`);
   }
-  if (record.birth) {
-    const b = record.birth as unknown as Record<string, unknown>;
-    assert.equal('date' in b, false, `Unexpected birth.date on ${record.id}`);
-    assert.equal('place' in b, false, `Unexpected birth.place on ${record.id}`);
-  }
-  if (record.death) {
-    const d = record.death as unknown as Record<string, unknown>;
-    assert.equal('date' in d, false, `Unexpected death.date on ${record.id}`);
-    assert.equal('place' in d, false, `Unexpected death.place on ${record.id}`);
-    assert.equal('burialDate' in d, false, `Unexpected death.burialDate on ${record.id}`);
-    assert.equal('burialPlace' in d, false, `Unexpected death.burialPlace on ${record.id}`);
-  }
-  if (record.events) {
+  if (person.events) {
     const forbiddenEventKeys = [
       'customTypeLabel',
       'organization',
@@ -116,17 +173,17 @@ function assertNoShadowKeys(record: PersonRecord) {
       'date',
       'place',
     ];
-    for (const ev of record.events) {
+    for (const ev of person.events) {
       assert.ok(
         VALID_UNIFIED_EVENT_TYPES.has(ev.type),
-        `Invalid unified event type "${String(ev.type)}" on ${record.id}`
+        `Invalid unified event type "${String(ev.type)}" on ${person.id}`
       );
       const evObj = ev as unknown as Record<string, unknown>;
       for (const ek of forbiddenEventKeys) {
         assert.equal(
           ek in evObj,
           false,
-          `Unexpected legacy event key "${ek}" on ${record.id}#${ev.id}`
+          `Unexpected legacy event key "${ek}" on ${person.id}#${ev.id}`
         );
       }
     }
@@ -134,68 +191,65 @@ function assertNoShadowKeys(record: PersonRecord) {
 }
 
 function runLineageSsotTests() {
-  // 1. Canonical SSOT fixtures & normalization
+  // 1. Canonical SSOT fixtures
   const date1900 = parseQuickDateInput('1900-05-12');
   const date1978 = parseQuickDateInput('1978-11-03');
   const date1902 = parseQuickDateInput('1902-03-01');
   const deanPlace = parsePlaceText('江西省/九江市/德安县');
 
-  const anc: PersonRecord = normalizePersonForSave(
-    {
-      id: 'anc-1',
-      branchId: 'chart-1',
-      name: '陈伯康',
-      legalName: '陈伯康',
-      aliases: ['字子安', '号竹溪'],
-      gender: 'male',
-      status: 'deceased',
-      generation: 1,
-      birth: { structuredDate: date1900.ok ? date1900.value : null },
-      death: {
-        structuredDate: date1978.ok ? date1978.value : null,
-        structuredBurialPlace: deanPlace,
-      },
-      sequenceMeta: { originalPage: 20 },
-      events: [{ id: 'ev-title-1', type: 'career', description: '乡贤' }],
-    },
-    []
-  );
+  const anc = makePerson({
+    id: 'anc-1',
+    displayName: '陈伯康',
+    surname: '陈',
+    sex: 'male',
+    isLiving: false,
+    birthYear: 1900,
+    deathYear: 1978,
+    names: [
+      makeName({ id: 'pn-anc', personId: 'anc-1', kind: 'formal', value: '陈伯康', surname: '陈', isPrimary: true }),
+      makeName({ id: 'al-z', personId: 'anc-1', kind: 'courtesy', value: '子安', label: '字' }),
+      makeName({ id: 'al-h', personId: 'anc-1', kind: 'art', value: '竹溪', label: '号' }),
+    ],
+    events: [
+      makeEvent({ id: 'ev-b-1', personId: 'anc-1', type: 'birth', structuredDate: date1900.ok ? date1900.value : null }),
+      makeEvent({ id: 'ev-d-1', personId: 'anc-1', type: 'death', structuredDate: date1978.ok ? date1978.value : null }),
+      makeEvent({ id: 'ev-bu-1', personId: 'anc-1', type: 'burial', structuredPlace: deanPlace }),
+      makeEvent({ id: 'ev-title-1', personId: 'anc-1', type: 'career', description: '乡贤' }),
+    ],
+  });
 
-  const promotedSpouse: PersonRecord = normalizePersonForSave(
-    {
-      id: 'spouse-1',
-      branchId: 'chart-1',
-      name: '王氏',
-      gender: 'female',
-      status: 'deceased',
-      generation: 1,
-      siblingOrder: 1,
-      notes: '太原王氏',
-      birth: { structuredDate: date1902.ok ? date1902.value : null },
-      death: { structuredBurialPlace: deanPlace },
-    },
-    [anc]
-  );
+  const promotedSpouse = makePerson({
+    id: 'spouse-1',
+    displayName: '王氏',
+    surname: '王',
+    sex: 'female',
+    isLiving: false,
+    birthYear: 1902,
+    notes: '太原王氏',
+    events: [
+      makeEvent({ id: 'ev-b-sp', personId: 'spouse-1', type: 'birth', structuredDate: date1902.ok ? date1902.value : null }),
+      makeEvent({ id: 'ev-bu-sp', personId: 'spouse-1', type: 'burial', structuredPlace: deanPlace }),
+    ],
+  });
 
-  const child: PersonRecord = normalizePersonForSave(
-    {
-      id: 'child-1',
-      branchId: 'chart-1',
-      name: '陈仲文',
-      gender: 'male',
-      status: 'living',
-      generation: 2,
-      siblingOrder: 1,
-    },
-    [anc, promotedSpouse]
-  );
+  const child = makePerson({
+    id: 'child-1',
+    displayName: '陈仲文',
+    surname: '陈',
+    sex: 'male',
+    isLiving: true,
+  });
 
-  const basePersons = [anc, promotedSpouse, child];
+  const basePersons: PersonDto[] = [anc, promotedSpouse, child];
   for (const p of basePersons) {
     assertNoShadowKeys(p);
   }
   const baseIndex = buildLineageGraphIndex({
     persons: basePersons.map(({ id }) => ({ id })),
+    projections: [
+      { personId: anc.id, primaryPath: '0', generation: 0 },
+      { personId: child.id, primaryPath: '0.0', generation: 1 },
+    ],
     relations: [
       relation('rel-anc-spouse', anc.id, promotedSpouse.id, 'spouse', false, '夫', '妻'),
       relation('rel-anc-child', anc.id, child.id, 'biological_parent', true, '父', '子'),
@@ -203,8 +257,8 @@ function runLineageSsotTests() {
     ],
   });
   assert.equal(getPersonPrimaryTitle(anc), '乡贤');
-  assert.equal(formatGenealogyDate(anc.birth?.structuredDate), '1900年5月12日');
-  assert.equal(formatGenealogyPlace(anc.death?.structuredBurialPlace), '江西省九江市德安县');
+  assert.equal(getPersonDateDisplay(anc, 'birth'), '1900年5月12日');
+  assert.equal(getPersonPlaceDisplay(anc, 'burial'), '江西省九江市德安县');
   assert.equal(
     getParentsForAssert(baseIndex, child.id).some(
       (edge) => edge.parentId === promotedSpouse.id
@@ -212,15 +266,13 @@ function runLineageSsotTests() {
     true
   );
 
-  // 2. Unified event apply/remove & timeline building
-  const testPerson: PersonRecord = {
+  // 2. Unified event mutation & timeline building
+  const testPerson = makePerson({
     id: 'u-1',
-    branchId: 'c-1',
-    name: '测试人物',
-    gender: 'male',
-    status: 'living',
-    generation: 1,
-  };
+    lineageId: 'c-1',
+    displayName: '测试人物',
+    isLiving: true,
+  });
   const parsed2022 = parseQuickDateInput('2022');
   const date2022 = parsed2022.ok ? parsed2022.value : null;
   const placeBj = parsePlaceText('北京市');
@@ -231,24 +283,36 @@ function runLineageSsotTests() {
     structuredPlace: placeBj,
     description: '翰林院编修',
   };
-  const withCareer = {
+  const createMutation = buildEventSaveMutation(testPerson, careerPayload, {
+    mode: 'create',
+    targetPersonId: testPerson.id,
+    initialEvent: careerPayload,
+  });
+  const createdSpec = createMutation.events?.create?.[0];
+  assert.ok(createdSpec);
+  const withCareer: PersonDto = {
     ...testPerson,
-    ...upsertPersonEvent(testPerson, [testPerson], careerPayload, {
-      mode: 'create',
-      targetPersonId: testPerson.id,
-      initialEvent: careerPayload,
-    }),
-  } as PersonRecord;
+    events: [
+      makeEvent({
+        id: 'ev-career-1',
+        personId: testPerson.id,
+        type: createdSpec.type,
+        structuredDate: createdSpec.structuredDate ?? null,
+        structuredPlace: createdSpec.structuredPlace ?? null,
+        description: createdSpec.description ?? null,
+      }),
+    ],
+  };
   assertNoShadowKeys(withCareer);
   assert.equal(withCareer.events?.length, 1);
-  assert.equal(withCareer.events?.[0].type, 'career');
-  assert.equal(withCareer.events?.[0].description, '翰林院编修');
+  assert.equal(withCareer.events?.[0]?.type, 'career');
+  assert.equal(withCareer.events?.[0]?.description, '翰林院编修');
 
   const timeline = buildPersonalEvents(withCareer);
   assert.ok(timeline.some((ev) => ev.eventType === 'career' && ev.title === '职业'));
 
   const careerTimelineItem = timeline.find((ev) => ev.eventType === 'career')!;
-  const afterRemovePatch = removePersonEvent(withCareer, [withCareer], {
+  const deleteMutation = buildEventDeleteMutation(withCareer, {
     mode: 'edit',
     sourceKind: 'custom_event',
     sourceId: careerTimelineItem.sourceId,
@@ -260,39 +324,29 @@ function runLineageSsotTests() {
       description: careerTimelineItem.description ?? '',
     },
   });
-  assert.ok(afterRemovePatch, 'Unified event deletion must return updated record patch');
-  assert.equal(afterRemovePatch.events?.length ?? 0, 0);
+  assert.deepEqual(deleteMutation, { events: { deleteIds: ['ev-career-1'] } });
 
   // 3. O(N) Graph index, rank derivation & independent spouse statistics
-  const childWife: PersonRecord = {
+  const childWife = makePerson({
     id: 'child-1-wife',
-    branchId: 'chart-1',
-    name: '李氏',
-    gender: 'female',
-    status: 'living',
-    generation: 2,
-    siblingOrder: 1,
-  };
-  const child2: PersonRecord = {
+    displayName: '李氏',
+    surname: '李',
+    sex: 'female',
+  });
+  const child2 = makePerson({
     id: 'child-2',
-    branchId: 'chart-1',
-    name: '陈季芳',
-    gender: 'female',
-    status: 'living',
-    generation: 2,
-    siblingOrder: 2,
-  };
-  const child2Husband: PersonRecord = {
+    displayName: '陈季芳',
+    surname: '陈',
+    sex: 'female',
+  });
+  const child2Husband = makePerson({
     id: 'child-2-husband',
-    branchId: 'chart-1',
-    name: '张明',
-    gender: 'male',
-    status: 'living',
-    generation: 2,
-    siblingOrder: 1,
-  };
+    displayName: '张明',
+    surname: '张',
+    sex: 'male',
+  });
 
-  const graphPersons: PersonRecord[] = [
+  const graphPersons: PersonDto[] = [
     ...basePersons,
     childWife,
     child2,
@@ -300,12 +354,17 @@ function runLineageSsotTests() {
   ];
   const index = buildLineageGraphIndex({
     persons: graphPersons.map(({ id }) => ({ id })),
+    projections: [
+      { personId: anc.id, primaryPath: '0', generation: 0 },
+      { personId: child.id, primaryPath: '0.0', generation: 1 },
+      { personId: child2.id, primaryPath: '0.1', generation: 1 },
+    ],
     relations: [
       relation('rel-anc-spouse', anc.id, promotedSpouse.id, 'spouse', false, '夫', '妻'),
-      relation('rel-anc-child-1', anc.id, child.id, 'biological_parent', true, '父', '子'),
-      relation('rel-spouse-child-1', promotedSpouse.id, child.id, 'biological_parent', false, '母', '子'),
+      relation('rel-anc-child-1', anc.id, child.id, 'biological_parent', true, '父', '子', 0),
+      relation('rel-spouse-child-1', promotedSpouse.id, child.id, 'biological_parent', false, '母', '子', 0),
       relation('rel-child-wife', child.id, childWife.id, 'spouse', false, '夫', '妻'),
-      relation('rel-anc-child-2', anc.id, child2.id, 'biological_parent', true, '父', '女'),
+      relation('rel-anc-child-2', anc.id, child2.id, 'biological_parent', true, '父', '女', 1),
       relation('rel-child2-husband', child2.id, child2Husband.id, 'spouse', false, '妻', '夫'),
     ],
   });
@@ -326,37 +385,36 @@ function runLineageSsotTests() {
   // 3b. Chronological child rank computation (长子 / 次子 derived from birth dates)
   const birth1988 = parseQuickDateInput('1988-03-10');
   const birth1992 = parseQuickDateInput('1992-05-01');
-  const sonLater: PersonRecord = {
+  const sonLater = makePerson({
     id: 'son-1992',
-    branchId: 'c-rank',
-    name: '次子测试',
-    gender: 'male',
-    status: 'living',
-    generation: 2,
-    siblingOrder: 1,
-    birth: { structuredDate: birth1992.ok ? birth1992.value : null },
-  };
-  const sonOlder: PersonRecord = {
+    lineageId: 'c-rank',
+    displayName: '次子测试',
+    birthYear: 1992,
+    events: [makeEvent({ id: 'ev-b-1992', personId: 'son-1992', type: 'birth', structuredDate: birth1992.ok ? birth1992.value : null })],
+  });
+  const sonOlder = makePerson({
     id: 'son-1988',
-    branchId: 'c-rank',
-    name: '长子测试',
-    gender: 'male',
-    status: 'living',
-    generation: 2,
-    siblingOrder: 2,
-    birth: { structuredDate: birth1988.ok ? birth1988.value : null },
-  };
-  const rankTestPersons: PersonRecord[] = [anc, sonLater, sonOlder];
+    lineageId: 'c-rank',
+    displayName: '长子测试',
+    birthYear: 1988,
+    events: [makeEvent({ id: 'ev-b-1988', personId: 'son-1988', type: 'birth', structuredDate: birth1988.ok ? birth1988.value : null })],
+  });
+  const rankTestPersons: PersonDto[] = [anc, sonLater, sonOlder];
   const rankIndex = buildLineageGraphIndex({
     persons: rankTestPersons.map(({ id }) => ({ id })),
+    projections: [
+      { personId: anc.id, primaryPath: '0', generation: 0 },
+      { personId: sonLater.id, primaryPath: '0.0', generation: 1 },
+      { personId: sonOlder.id, primaryPath: '0.1', generation: 1 },
+    ],
     relations: [
-      relation('rel-rank-later', anc.id, sonLater.id, 'biological_parent', false, '父', '子'),
-      relation('rel-rank-older', anc.id, sonOlder.id, 'biological_parent', true, '父', '子'),
+      relation('rel-rank-later', anc.id, sonLater.id, 'biological_parent', true, '父', '子', 0),
+      relation('rel-rank-older', anc.id, sonOlder.id, 'biological_parent', true, '父', '子', 1),
     ],
   });
   const orderedKids = createLineageReadModel(rankTestPersons, rankIndex).getChildren(anc.id);
-  assert.equal(orderedKids[0].id, 'son-1988');
-  assert.equal(orderedKids[1].id, 'son-1992');
+  assert.equal(orderedKids[0]?.id, 'son-1988');
+  assert.equal(orderedKids[1]?.id, 'son-1992');
   assert.equal(createLineageReadModel(rankTestPersons, rankIndex).getRankLabel(sonOlder.id), '长子');
   assert.equal(createLineageReadModel(rankTestPersons, rankIndex).getRankLabel(sonLater.id), '次子');
 
@@ -382,41 +440,28 @@ function runLineageSsotTests() {
     assert.equal(seed.graphIndex.personById.size, seed.persons.length);
   }
 
-  // 5. Structured alias items & legacy string alias compatibility
+  // 5. Structured aliases via PersonNameDto ('曾用名' <-> 'former' & romanizedSuffix)
   const legacyAliasItems = getPersonAliasItems(anc);
   assert.equal(legacyAliasItems.length, 2);
-  assert.equal(legacyAliasItems[0].type, '字');
-  assert.equal(legacyAliasItems[0].name, '子安');
-  assert.equal(legacyAliasItems[1].type, '号');
-  assert.equal(legacyAliasItems[1].name, '竹溪');
+  assert.equal(legacyAliasItems[0]?.type, '字');
+  assert.equal(legacyAliasItems[0]?.name, '子安');
+  assert.equal(legacyAliasItems[1]?.type, '号');
+  assert.equal(legacyAliasItems[1]?.name, '竹溪');
+  assert.equal(formatPersonAliases(anc), '字子安、号竹溪');
 
-  const withStructuredAliases = normalizePersonForSave(
+  assert.equal(aliasTypeToPersonNameKind('曾用名'), 'former');
+  const aliasMutation = buildAliasSaveMutation(
+    { mode: 'create', initialAlias: { id: 'al-2', type: '曾用名', name: '' } },
     {
-      ...anc,
-      aliasItems: [
-        {
-          id: 'al-1',
-          type: '字',
-          name: '伯宣',
-          romanizedName: { name: 'Boxuan' },
-        },
-        {
-          id: 'al-2',
-          type: '曾用名',
-          surname: '陈',
-          name: '明远',
-          romanizedName: { surname: 'Chen', name: 'Mingyuan' },
-        },
-      ],
+      id: 'al-2',
+      type: '曾用名',
+      surname: '陈',
+      name: '明远',
+      romanizedName: { surname: 'Chen', name: 'Mingyuan', suffix: 'gong' },
     },
-    basePersons
   );
-  assert.deepEqual(withStructuredAliases.aliases, ['字伯宣', '陈明远']);
-  assert.equal(withStructuredAliases.aliasItems?.length, 2);
-  assert.deepEqual(
-    syncAliasesFromItems(withStructuredAliases.aliasItems || []),
-    ['字伯宣', '陈明远']
-  );
+  assert.equal(aliasMutation.names?.create?.[0]?.kind, 'former');
+  assert.equal(aliasMutation.names?.create?.[0]?.romanizedSuffix, 'gong');
 
   // 6. Generic treeOps utilities
   const sampleTree: TreeItem[] = [

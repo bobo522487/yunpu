@@ -34,8 +34,6 @@ import {
   CropRectSchema,
   GenealogyDateSchema,
   GenealogyPlaceSchema,
-  PersonBirthInfoSchema,
-  PersonDeathInfoSchema,
   PersonEventMetadataSchema,
 } from "./schemas.ts";
 
@@ -394,6 +392,12 @@ export const MediaLinkSchema = z.object({
 });
 export type MediaLinkDto = z.infer<typeof MediaLinkSchema>;
 
+export const DerivedPersonAvatarSchema = z.object({
+  avatarKey: nullableText,
+  avatarAssetId: id.nullable(),
+});
+export type DerivedPersonAvatar = z.infer<typeof DerivedPersonAvatarSchema>;
+
 export const PersonSchema = z.object({
   id,
   projectId: id,
@@ -401,18 +405,11 @@ export const PersonSchema = z.object({
   displayName: z.string(),
   sex: z.enum(PERSON_SEXES),
   surname: nullableText,
-  givenName: nullableText,
-  romanizedSurname: nullableText,
-  romanizedName: nullableText,
-  romanizedSuffix: nullableText,
   birthYear: z.number().int().nullable(),
   deathYear: z.number().int().nullable(),
   isLiving: z.boolean(),
-  birthInfo: PersonBirthInfoSchema.nullable(),
-  deathInfo: PersonDeathInfoSchema.nullable(),
   generationWord: nullableText,
   relationTitle: nullableText,
-  siblingOrder: z.number().int().nonnegative().nullable(),
   biography: nullableText,
   notes: nullableText,
   avatarKey: nullableText,

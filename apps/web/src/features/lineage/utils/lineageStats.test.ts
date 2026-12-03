@@ -5,21 +5,32 @@ import {
   type IndexProjection,
   type IndexRelation,
 } from '../domain/lineageGraphIndex';
-import type { PersonRecord } from '../types';
+import type { PersonDto } from '../api';
 import { computeLineageStats } from './lineageStats';
 
 function person(
   id: string,
-  gender: PersonRecord['gender'],
-  status: PersonRecord['status'] = 'living'
-): PersonRecord {
+  sex: PersonDto['sex'],
+  isLiving = true,
+): PersonDto {
   return {
     id,
-    branchId: 'default',
-    name: id,
-    gender,
-    status,
-    generation: 1,
+    projectId: 'proj-1',
+    lineageId: 'default',
+    displayName: id,
+    sex,
+    surname: null,
+    birthYear: null,
+    deathYear: null,
+    isLiving,
+    generationWord: null,
+    relationTitle: null,
+    biography: null,
+    notes: null,
+    avatarKey: null,
+    version: 1,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
   };
 }
 
@@ -57,9 +68,9 @@ test('counts attached spouses and lineage hasSpouse using graph edges only', () 
     person('p2', 'female'),
     person('p3', 'male'),
     person('p4', 'female'),
-    person('p5', 'female', 'deceased'),
+    person('p5', 'female', false),
     person('p6', 'male'),
-    person('p7', 'male', 'deceased'),
+    person('p7', 'male', false),
   ];
 
   // p1 and p4 have parent edges, so their spouses (p2/p5 and p3) are attached nodes.
@@ -102,7 +113,7 @@ test('multi-spouse root without parent edges counts married members from graph i
   const persons = [
     person('root', 'male'),
     person('wife-1', 'female'),
-    person('wife-2', 'female', 'deceased'),
+    person('wife-2', 'female', false),
   ];
 
   // All three nodes are parentless. The projection marks `root` as the lineage member;

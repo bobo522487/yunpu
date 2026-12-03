@@ -4,9 +4,11 @@ import { Plus } from 'lucide-react';
 import { type PersonFlowNode } from '../types';
 import { CollapseToggleButton } from './CollapseToggleButton';
 import { resolvePersonCardName, toFullNamePinyin } from '../../utils/nameUtils';
-import { getPersonDateDisplay } from '../../../date-input';
 import {
   formatPersonGregorianLifespan,
+  getPersonAvatarUrl,
+  getPersonDateDisplay,
+  getPersonGender,
   resolveRomanizedDisplayName,
 } from '../../utils/personDisplay';
 import {
@@ -35,6 +37,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
   ({ data, selected }) => {
     const {
       person,
+      projectId,
       isAttachedSpouse = false,
       clanSurname = '',
       isFirstAncestor = false,
@@ -54,10 +57,11 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
 
     const menuContainerRef = useRef<HTMLDivElement | null>(null);
     const [imgError, setImgError] = useState(false);
+    const avatarSrc = getPersonAvatarUrl(projectId, person);
 
     useEffect(() => {
       setImgError(false);
-    }, [person.avatarUrl]);
+    }, [avatarSrc]);
 
     useEffect(() => {
       if (!isAddMenuOpen) return;
@@ -82,10 +86,11 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
       };
     }, [isAddMenuOpen, onToggleAddMenu]);
 
-    const isFemale = person.gender === 'female';
-    const isUnknownGender = person.gender === 'unknown';
+    const gender = getPersonGender(person);
+    const isFemale = gender === 'female';
+    const isUnknownGender = gender === 'unknown';
     const isSpouseNode = isAttachedSpouse;
-    const isDeceased = person.status === 'deceased';
+    const isDeceased = !person.isLiving;
 
     const { effectiveSurname, displayName } = resolvePersonCardName(
       person,
@@ -93,7 +98,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
       clanSurname
     );
 
-    const avatarToneClass = getGenderAvatarToneClass(person.gender);
+    const avatarToneClass = getGenderAvatarToneClass(gender);
 
     const pinyinName =
       resolveRomanizedDisplayName(person) ||
@@ -103,7 +108,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
     const rawDeathText = getPersonDateDisplay(person, 'death').trim();
     const gregorianLifespan = formatPersonGregorianLifespan(person);
 
-    const topStripeClass = getGenderTopStripeClass(person.gender);
+    const topStripeClass = getGenderTopStripeClass(gender);
 
     const genderSrText = isFemale ? '女' : isUnknownGender ? '性别不详' : '男';
 
@@ -114,7 +119,6 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
       rawDeathText ? `卒：${rawDeathText}` : isDeceased ? '歿' : '存',
     ].filter(Boolean);
 
-    const avatarSrc = person.avatarUrl?.trim();
     const hasAvatar = Boolean(avatarSrc && !imgError);
 
     return (

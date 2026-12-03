@@ -1,6 +1,7 @@
 import { organization } from "@yunpu/db";
 import type {
   CreateMediaLinkInput,
+  DerivedPersonAvatar,
   MediaAssetDto,
   MediaLinkDto,
 } from "@yunpu/shared";
@@ -139,7 +140,7 @@ export function createMediaLinkForProject(
   userId: string,
   projectId: string,
   input: CreateMediaLinkInput,
-): Promise<MediaLinkDto> {
+): Promise<{ link: MediaLinkDto; avatar?: DerivedPersonAvatar }> {
   return withProjectMember(
     userId,
     projectId,
@@ -153,7 +154,7 @@ export function deleteMediaLinkForProject(
   userId: string,
   projectId: string,
   linkId: string,
-): Promise<void> {
+): Promise<{ avatar?: DerivedPersonAvatar }> {
   return withProjectMember(
     userId,
     projectId,

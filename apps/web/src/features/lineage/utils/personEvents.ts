@@ -1,11 +1,21 @@
-import { createEntityId } from '../../../lib/id';
-import { formatGenealogyDate } from '../../date-input';
-import type { GenealogyDate } from '../../date-input/date.types';
-import { formatGenealogyPlace } from '../../place-input';
-import type { GenealogyPlace } from '../../place-input/place.types';
-import type { PersonEventType, PersonLifeEvent, PersonRecord, VisibilityLevel } from '../types';
+import type {
+  GenealogyDateInput,
+  PersonEventType,
+  UpdatePersonAggregateInput,
+  VisibilityLevel,
+} from '@yunpu/shared';
+import { formatGenealogyDate, type GenealogyDate } from '../../date-input';
+import { formatGenealogyPlace, type GenealogyPlace } from '../../place-input';
+import type { PersonDto } from '../api';
 import { extractGregorianYear, extractYearDisplay } from './dateRange';
-import { normalizeEventType, normalizePersonForSave } from './personNormalization';
+import {
+  getPersonVitalEvent,
+  nonEmptyOrNull,
+  nonEmptyOrUndefined,
+  normalizeEventType,
+} from './personDisplay';
+
+export type PersonAggregateMutation = Omit<UpdatePersonAggregateInput, 'version'>;
 
 export interface EventTypeOption {
   value: PersonEventType;
@@ -272,7 +282,7 @@ const PERSONAL_TYPE_RANK: Record<PersonEventType, number> = {
 
 function computeAgeLabel(
   birthYear: number | null,
-  eventYear: number | null
+  eventYear: number | null,
 ): string | undefined {
   if (birthYear === null || eventYear === null) return undefined;
   const age = eventYear - birthYear;
@@ -285,9 +295,12 @@ function computeAgeLabel(
  * 过滤生卒与夫妻事件，保留全部个人生平事件（含埋葬、洗礼、学位、兵役及自定义类型），
  * 按「有公历年升序（同年按类型序与 sortOrder）→ 无公历年置后（按 sortOrder 与创建序）」确定性排序。
  */
-export function buildPersonalEvents(person: PersonRecord): PersonalEventItem[] {
+export function buildPersonalEvents(person: PersonDto): PersonalEventItem[] {
   const customEvents = person.events || [];
-  const birthYear = extractGregorianYear(person.birth?.structuredDate);
+  const birthEv = getPersonVitalEvent(person, 'birth');
+  const birthYear =
+    extractGregorianYear(birthEv?.structuredDate) ??
+    (typeof person.birthYear === 'number' ? person.birthYear : null);
 
   const entries: Array<{
     item: PersonalEventItem;
@@ -358,83 +371,108 @@ export function buildPersonalEvents(person: PersonRecord): PersonalEventItem[] {
 }
 
 /**
- * 新增或编辑个人事件 / 夫妻婚离事件（单份权威记录；夫妻事件携带 relationId）。
+ * 构建显式意图的事件保存聚合作业：
+ * 仅提交弹窗编辑过的字段，绝不覆盖未修改的 `subType`、`sortDate`、`metadata`、`visibility`、`origin` 或 `extras`。
  */
-export function upsertPersonEvent(
-  targetPerson: PersonRecord,
-  allPersons: PersonRecord[],
+export function buildEventSaveMutation(
+  targetPerson: PersonDto,
   payload: UnifiedEventSubmitPayload,
-  context: EventEditContext
-): Partial<PersonRecord> {
-  const desc = payload.description.trim();
+  context: EventEditContext,
+): PersonAggregateMutation {
   const normalizedType = normalizeEventType(payload.type);
-  const existingEvents: PersonLifeEvent[] = [...(targetPerson.events || [])];
-  const eventId =
-    context.mode === 'edit' && context.sourceId
-      ? context.sourceId
-      : createEntityId('ev');
-  const resolvedRelationId =
-    payload.relationId ?? context.initialEvent.relationId ?? undefined;
-
-  const nextLifeEvent: PersonLifeEvent = {
-    id: eventId,
-    type: normalizedType,
-    ...(payload.subType?.trim() ? { subType: payload.subType.trim() } : {}),
-    structuredDate: payload.structuredDate ?? undefined,
-    structuredPlace: payload.structuredPlace ?? undefined,
-    description: desc || undefined,
-    ...(payload.metadata && Object.keys(payload.metadata).length > 0
-      ? { metadata: payload.metadata }
-      : {}),
-    ...(payload.visibility ? { visibility: payload.visibility } : {}),
-    ...(resolvedRelationId ? { relationId: resolvedRelationId } : {}),
-  };
-
-  const idx = existingEvents.findIndex((e) => e.id === eventId);
-  const nextEvents =
-    idx >= 0
-      ? existingEvents.map((e, i) => (i === idx ? nextLifeEvent : e))
-      : [...existingEvents, nextLifeEvent];
-
-  const normalized = normalizePersonForSave(
-    {
-      ...targetPerson,
-      events: nextEvents,
-    },
-    allPersons
+  const descNull = nonEmptyOrNull(payload.description);
+  const descOpt = nonEmptyOrUndefined(payload.description);
+  const structuredDate = (payload.structuredDate ?? null) as GenealogyDateInput | null;
+  const structuredPlace = payload.structuredPlace ?? null;
+  const relationId = nonEmptyOrUndefined(
+    payload.relationId ?? context.initialEvent.relationId,
   );
+  const markDeceased = normalizedType === 'death' && targetPerson.isLiving;
+
+  const existingByVital =
+    normalizedType === 'birth' || normalizedType === 'death'
+      ? getPersonVitalEvent(targetPerson, normalizedType)
+      : undefined;
+  const targetEventId =
+    context.mode === 'edit'
+      ? (context.sourceId ?? existingByVital?.id)
+      : existingByVital?.id;
+  const existing = targetEventId
+    ? targetPerson.events?.find((ev) => ev.id === targetEventId)
+    : undefined;
+
+  if (targetEventId) {
+    const subTypeChanged =
+      payload.subType !== undefined &&
+      nonEmptyOrNull(payload.subType) !== (existing?.subType ?? null);
+    const updateItem = {
+      id: targetEventId,
+      type: normalizedType,
+      ...(subTypeChanged ? { subType: nonEmptyOrNull(payload.subType) } : {}),
+      structuredDate,
+      structuredPlace,
+      description: descNull,
+      ...(payload.metadata !== undefined ? { metadata: payload.metadata } : {}),
+      ...(payload.visibility !== undefined ? { visibility: payload.visibility } : {}),
+      ...(relationId ? { relationId } : {}),
+    };
+    return {
+      ...(markDeceased ? { person: { isLiving: false } } : {}),
+      events: { update: [updateItem] },
+    };
+  }
+
   return {
-    ...normalized,
-    events: nextEvents,
+    ...(markDeceased ? { person: { isLiving: false } } : {}),
+    events: {
+      create: [
+        {
+          type: normalizedType,
+          ...(nonEmptyOrUndefined(payload.subType)
+            ? { subType: payload.subType!.trim() }
+            : {}),
+          structuredDate,
+          structuredPlace,
+          ...(descOpt ? { description: descOpt } : {}),
+          ...(payload.metadata ? { metadata: payload.metadata } : {}),
+          ...(payload.visibility ? { visibility: payload.visibility } : {}),
+          ...(relationId ? { relationId } : {}),
+          sortOrder: targetPerson.events?.length ?? 0,
+        },
+      ],
+    },
   };
 }
 
 /**
- * 删除个人事件或夫妻婚离事件。
+ * 构建显式意图的事件删除聚合作业；删除死亡事件时原子切回在世状态并清空 deathYear。
  */
-export function removePersonEvent(
-  targetPerson: PersonRecord,
-  allPersons: PersonRecord[],
-  context: EventEditContext
-): Partial<PersonRecord> | null {
+export function buildEventDeleteMutation(
+  targetPerson: PersonDto,
+  context: EventEditContext,
+): PersonAggregateMutation | null {
+  if (context.initialEvent.type === 'birth') {
+    const birthId =
+      context.sourceId ?? getPersonVitalEvent(targetPerson, 'birth')?.id;
+    return birthId ? { events: { deleteIds: [birthId] } } : null;
+  }
+
+  if (context.initialEvent.type === 'death') {
+    const deathId =
+      context.sourceId ?? getPersonVitalEvent(targetPerson, 'death')?.id;
+    return {
+      person: { isLiving: true, deathYear: null },
+      ...(deathId ? { events: { deleteIds: [deathId] } } : {}),
+    };
+  }
+
   if (
     (context.sourceKind === 'custom_event' ||
       context.sourceKind === 'couple_event') &&
     context.sourceId
   ) {
-    const nextEvents = (targetPerson.events || []).filter(
-      (e) => e.id !== context.sourceId
-    );
-    const normalized = normalizePersonForSave(
-      {
-        ...targetPerson,
-        events: nextEvents,
-      },
-      allPersons
-    );
     return {
-      ...normalized,
-      events: nextEvents,
+      events: { deleteIds: [context.sourceId] },
     };
   }
 

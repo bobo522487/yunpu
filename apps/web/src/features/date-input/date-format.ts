@@ -13,7 +13,7 @@ import type {
   LunarParts,
   RegnalParts,
   SexagenaryParts,
-} from './date.types';
+} from '@yunpu/shared';
 
 const CHINESE_NUM_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
 const CHINESE_YEAR_DIGITS = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];

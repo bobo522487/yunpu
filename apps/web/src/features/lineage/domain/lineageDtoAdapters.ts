@@ -1,25 +1,14 @@
-import type { PersonNameKind, ApiRelationKind } from '@yunpu/shared';
+import type { ApiRelationKind } from '@yunpu/shared';
 import type { TreeItem } from '../../../components/common/Tree/types';
-import {
-  type FolderDto,
-  type LineageDto,
-  type LineageGraphPayload,
-  type PersonDto,
-  type PersonNameDto,
-  type ProjectionDto,
-  projectMediaUrl,
-  type SubgraphPayload,
-} from '../api';
-import {
-  type LineageGraphIndex,
-  resolveAttachedSpouseAnchorId,
-} from './lineageGraphIndex';
 import type {
-  PersonAliasRecord,
-  PersonAliasType,
-  PersonLifeEvent,
-  PersonRecord,
-} from '../types';
+  DerivedPersonAvatarDto,
+  FolderDto,
+  LineageDto,
+  LineageGraphPayload,
+  PersonDto,
+  ProjectionDto,
+  SubgraphPayload,
+} from '../api';
 
 const PARENT_RELATION_KINDS: ReadonlySet<ApiRelationKind> = new Set([
   'biological_parent',
@@ -110,148 +99,29 @@ export function directoryToTreeItems(
   return topLevel.map((entry) => entry.item);
 }
 
-function extractGivenName(dto: PersonDto): string {
-  const surname = dto.surname?.trim() ?? '';
-  const display = dto.displayName.trim();
-  if (surname && display.startsWith(surname) && display.length > surname.length) {
-    return display.slice(surname.length);
-  }
-  if (dto.givenName?.trim()) {
-    return dto.givenName.trim();
-  }
-  return display;
-}
-
-function personNameKindToChinese(
-  kind: PersonNameKind,
-  label?: string | null,
-): PersonAliasType | string {
-  if (label?.trim()) return label.trim();
-  switch (kind) {
-    case 'courtesy':
-      return '字';
-    case 'art':
-      return '号';
-    case 'milk':
-      return '乳名';
-    case 'genealogy':
-      return '谱名';
-    case 'posthumous':
-      return '谥号';
-    case 'formal':
-      return '曾用名';
-    case 'other':
-    default:
-      return '其他';
-  }
-}
-
-function dtoNamesToAliasItems(
-  names: PersonNameDto[] | undefined,
-): PersonAliasRecord[] | undefined {
-  if (!names) return undefined;
-  const secondary = names.filter((n) => !n.isPrimary);
-  if (secondary.length === 0) return [];
-  return secondary.map((n) => ({
-    id: n.id,
-    type: personNameKindToChinese(n.kind, n.label),
-    ...(n.surname ? { surname: n.surname } : {}),
-    name: n.value,
-    ...(n.romanizedSurname || n.romanizedName
-      ? {
-          romanizedName: {
-            ...(n.romanizedSurname ? { surname: n.romanizedSurname } : {}),
-            ...(n.romanizedName ? { name: n.romanizedName } : {}),
-          },
-        }
-      : {}),
-  }));
-}
-
-function dtoToGender(sex: PersonDto['sex']): PersonRecord['gender'] {
-  return sex === 'female' ? 'female' : sex === 'male' ? 'male' : 'unknown';
-}
-
-/**
- * Convert DTO persons into display records. Structural relationships live only in
- * `LineageGraphIndex`; this adapter never derives father/mother/spouse fields.
- */
-export function personDtosToRecords(
-  projectId: string,
-  persons: readonly PersonDto[],
-  projections: readonly ProjectionDto[] = [],
-  graphIndex?: LineageGraphIndex,
-): PersonRecord[] {
-  const projectionByPersonId = new Map(
-    projections.map((proj) => [proj.personId, proj]),
-  );
-  const records = persons.map((dto, index): PersonRecord => {
-    const proj = projectionByPersonId.get(dto.id);
-    const aliasItems = dtoNamesToAliasItems(dto.names);
-    const romanizedName =
-      dto.romanizedSurname || dto.romanizedName || dto.romanizedSuffix
-        ? {
-            ...(dto.romanizedSurname ? { surname: dto.romanizedSurname } : {}),
-            ...(dto.romanizedName ? { name: dto.romanizedName } : {}),
-            ...(dto.romanizedSuffix ? { suffix: dto.romanizedSuffix } : {}),
-          }
-        : undefined;
-    const events: PersonLifeEvent[] | undefined = dto.events?.map((ev) => ({
-      id: ev.id,
-      type: ev.type,
-      ...(ev.subType ? { subType: ev.subType } : {}),
-      ...(ev.relationId ? { relationId: ev.relationId } : {}),
-      structuredDate: ev.structuredDate,
-      structuredPlace: ev.structuredPlace,
-      description: ev.description ?? undefined,
-      ...(ev.metadata ? { metadata: ev.metadata } : {}),
-      ...(ev.visibility ? { visibility: ev.visibility } : {}),
-      sortOrder: ev.sortOrder,
-    }));
-    const avatarUrl = dto.avatarKey
-      ? projectMediaUrl(projectId, dto.avatarKey)
-      : undefined;
-
+/** Patches a person's derived portrait fields locally without mutating `version` or calling PUT /aggregate. */
+export function patchPersonAvatarInGraph(
+  graph: LineageGraphPayload,
+  personId: string,
+  avatar: DerivedPersonAvatarDto,
+): LineageGraphPayload {
+  let changed = false;
+  const persons = graph.persons.map((item) => {
+    if (item.id !== personId) return item;
+    if (
+      item.avatarKey === avatar.avatarKey &&
+      item.avatarAssetId === avatar.avatarAssetId
+    ) {
+      return item;
+    }
+    changed = true;
     return {
-      id: dto.id,
-      branchId: dto.lineageId,
-      version: dto.version,
-      avatarKey: dto.avatarKey,
-      avatarUrl,
-      avatarOriginalUrl: avatarUrl,
-      avatarPhotos: avatarUrl ? [avatarUrl] : undefined,
-      surname: dto.surname ?? undefined,
-      name: extractGivenName(dto),
-      ...(romanizedName ? { romanizedName } : {}),
-      gender: dtoToGender(dto.sex),
-      status: dto.isLiving ? 'living' : 'deceased',
-      generation: (proj?.generation ?? 0) + 1,
-      generationWord: dto.generationWord ?? undefined,
-      siblingOrder: dto.siblingOrder ?? undefined,
-      relationTitle: dto.relationTitle ?? undefined,
-      birthYear: dto.birthYear ?? null,
-      deathYear: dto.deathYear ?? null,
-      birth: dto.birthInfo ?? undefined,
-      death: dto.deathInfo ?? undefined,
-      events,
-      biography: dto.biography ?? undefined,
-      biographyOrder: index + 1,
-      notes: dto.notes ?? undefined,
-      aliasItems,
-      aliases: aliasItems?.map((a) => `${a.surname ?? ''}${a.name}`),
+      ...item,
+      avatarKey: avatar.avatarKey,
+      avatarAssetId: avatar.avatarAssetId,
     };
   });
-
-  if (!graphIndex) return records;
-  const generationById = new Map(records.map((p) => [p.id, p.generation]));
-  return records.map((record) => {
-    const anchorId = resolveAttachedSpouseAnchorId(graphIndex, record.id);
-    if (!anchorId) return record;
-    const anchorGeneration = generationById.get(anchorId);
-    return anchorGeneration && anchorGeneration !== record.generation
-      ? { ...record, generation: anchorGeneration }
-      : record;
-  });
+  return changed ? { ...graph, persons } : graph;
 }
 
 /**

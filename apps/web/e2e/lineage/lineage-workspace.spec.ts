@@ -86,69 +86,71 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
 
     // 5. Switch back to 眉山苏氏总世系, select 苏序, add child + alias + event
     await page.getByText('眉山苏氏总世系').first().click();
-    const chenWangNode = page.locator('[role="group"][aria-label*="苏序"]');
-    await expect(chenWangNode).toBeVisible({ timeout: 15_000 });
-    await chenWangNode.click();
+    const suXuNode = page.locator('[role="group"][aria-label*="苏序"]');
+    await expect(suXuNode).toBeVisible({ timeout: 15_000 });
+    await suXuNode.click();
 
     const drawer = page.getByRole('complementary', { name: '人物详情抽屉' });
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByText('子兴')).toBeVisible();
+    await expect(drawer.getByText('仲先')).toBeVisible();
 
-    // Add child via PersonDetailPanel
-    await drawer.getByTestId('add-child').click();
+    // Add child via canvas PersonNode quick-add menu (atomic POST /relatives)
+    await suXuNode.getByRole('button', { name: '为苏序加入亲属' }).click();
+    await page.getByRole('menuitem', { name: '加入儿子' }).click();
     await page.getByTestId('zh-first-name').fill('季常');
     const createChildRes = page.waitForResponse(
       (res) =>
         res.request().method() === 'POST' &&
-        /\/api\/v1\/projects\/[^/]+\/persons$/.test(res.url()),
-    );
-    const createRelRes = page.waitForResponse(
-      (res) =>
-        res.request().method() === 'POST' &&
-        /\/api\/v1\/projects\/[^/]+\/relations$/.test(res.url()),
+        /\/api\/v1\/projects\/[^/]+\/relatives$/.test(res.url()),
     );
     await page.getByRole('button', { name: '保存并加入' }).click();
     expect((await createChildRes).status()).toBe(201);
-    expect((await createRelRes).status()).toBe(201);
     await expect(
-      page.locator('[role="group"][aria-label*="陈季常"]'),
+      page.locator('[role="group"][aria-label*="苏季常"]'),
     ).toBeVisible({ timeout: 15_000 });
 
-    // Add alias to 苏序 (now auto-selected or re-select 苏序)
-    await chenWangNode.click();
-    await drawer.getByTestId('add-alias-button').click();
-    await page.getByRole('dialog').getByLabel(/名字/).fill('义门公');
+    // Add alias to 苏序 via attributes section (PUT /persons/:personId/aggregate)
+    await suXuNode.click();
+    await drawer
+      .getByTestId('section-card-attributes')
+      .getByRole('button', { name: '新增属性' })
+      .click();
+    const attrDialog = page.getByRole('dialog');
+    await attrDialog.getByRole('combobox', { name: '类型' }).click();
+    await page.getByRole('option', { name: '别名', exact: true }).click();
+    await attrDialog.getByLabel('名字', { exact: true }).fill('义门公');
     const createNameRes = page.waitForResponse(
       (res) =>
-        res.request().method() === 'POST' &&
-        /\/api\/v1\/projects\/[^/]+\/persons\/[^/]+\/names$/.test(res.url()),
+        res.request().method() === 'PUT' &&
+        /\/api\/v1\/projects\/[^/]+\/persons\/[^/]+\/aggregate$/.test(res.url()),
     );
-    await page.getByRole('button', { name: '保存', exact: true }).click();
-    expect((await createNameRes).status()).toBe(201);
+    await attrDialog.getByRole('button', { name: '保存', exact: true }).click();
+    expect((await createNameRes).status()).toBe(200);
     await expect(drawer.getByText('义门公')).toBeVisible();
 
-    // Add life event to 苏序
+    // Add fact event to 苏序 via facts section (PUT /persons/:personId/aggregate)
     await drawer
-      .getByTestId('section-card-personal-events')
-      .getByRole('button', { name: '新增个人事件' })
+      .getByTestId('section-card-facts')
+      .getByRole('button', { name: '新增事实' })
       .click();
-    await page
-      .getByLabel('描述')
-      .fill('立义门家法三十三条');
+    const eventDialog = page.getByRole('dialog');
+    await eventDialog.getByRole('combobox', { name: '类型' }).click();
+    await page.getByRole('option', { name: '求学', exact: true }).click();
+    await eventDialog.getByLabel('备注', { exact: true }).fill('立义门家法三十三条');
     const createEventRes = page.waitForResponse(
       (res) =>
-        res.request().method() === 'POST' &&
-        /\/api\/v1\/projects\/[^/]+\/persons\/[^/]+\/events$/.test(res.url()),
+        res.request().method() === 'PUT' &&
+        /\/api\/v1\/projects\/[^/]+\/persons\/[^/]+\/aggregate$/.test(res.url()),
     );
-    await page.getByRole('button', { name: '保存', exact: true }).click();
-    expect((await createEventRes).status()).toBe(201);
+    await eventDialog.getByRole('button', { name: '保存', exact: true }).click();
+    expect((await createEventRes).status()).toBe(200);
     await expect(drawer.getByText('立义门家法三十三条')).toBeVisible();
 
     // 6. Reload and verify all genealogy mutations persist in PostgreSQL
     await page.reload();
     await page.getByText('眉山苏氏总世系').first().click();
     await expect(
-      page.locator('[role="group"][aria-label*="陈季常"]'),
+      page.locator('[role="group"][aria-label*="苏季常"]'),
     ).toBeVisible({ timeout: 15_000 });
     await page.locator('[role="group"][aria-label*="苏序"]').click();
     await expect(drawer.getByText('义门公')).toBeVisible({ timeout: 15_000 });

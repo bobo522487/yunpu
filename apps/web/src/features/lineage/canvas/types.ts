@@ -1,8 +1,9 @@
 import { type Node, type Edge } from '@xyflow/react';
-import { type PersonRecord } from '../types';
+import type { PersonDto } from '../api';
 
 export interface PersonNodeData extends Record<string, unknown> {
-  person: PersonRecord;
+  person: PersonDto;
+  projectId?: string;
   generation: number;
   isAttachedSpouse?: boolean;
   clanSurname?: string;
@@ -19,7 +20,6 @@ export interface PersonNodeData extends Record<string, unknown> {
   hasExpandable?: boolean;
   isCollapsed?: boolean;
   childrenCount?: number;
-  biographyOrder?: number;
   onSelect?: (personId: string) => void;
   onAddChild?: (personId: string, gender?: 'male' | 'female') => void;
   onAddSibling?: (personId: string, gender?: 'male' | 'female') => void;

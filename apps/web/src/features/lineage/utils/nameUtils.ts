@@ -36,23 +36,30 @@ export function composeDisplayName(
  * 依附配偶不自动补宗族姓氏，无姓名时回退「配偶」；主脉人物缺省姓氏回退宗族姓氏。
  */
 export function resolvePersonCardName(
-  person: { name: string; surname?: string | null },
+  person: { displayName: string; surname?: string | null },
   isAttachedSpouse: boolean,
   clanSurname: string = ''
 ): { effectiveSurname: string; displayName: string } {
+  const rawDisplay = person.displayName.trim();
+  const rawSurname = person.surname?.trim() ?? '';
+  const rawGiven =
+    rawSurname && rawDisplay.startsWith(rawSurname) && rawDisplay.length > rawSurname.length
+      ? rawDisplay.slice(rawSurname.length)
+      : rawDisplay;
+
   const effectiveSurname = isAttachedSpouse
-    ? person.surname?.trim() || ''
-    : person.surname?.trim() || clanSurname.trim();
+    ? rawSurname
+    : rawSurname || clanSurname.trim();
 
   const displayName = isAttachedSpouse
     ? [
-        effectiveSurname && !person.name.startsWith(effectiveSurname)
+        effectiveSurname && !rawDisplay.startsWith(effectiveSurname)
           ? effectiveSurname
           : '',
-        person.name,
+        rawDisplay,
       ].join('') || '配偶'
     : (() => {
-        const given = formatGivenName(person.name, effectiveSurname);
+        const given = formatGivenName(rawGiven, effectiveSurname);
         if (effectiveSurname && given && !given.startsWith(effectiveSurname)) {
           return `${effectiveSurname}${given}`;
         }

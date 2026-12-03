@@ -22,7 +22,7 @@ import type {
   LunarParts,
   RegnalParts,
   SexagenaryParts,
-} from './date.types';
+} from '@yunpu/shared';
 import { REIGN_ERAS, findEraById, findEraByName } from './era-data';
 
 export const MAX_ORIGINAL_TEXT_LENGTH = 300;
@@ -85,10 +85,8 @@ export function createDefaultGenealogyDate(
   return {
     schemaVersion: 1,
     kind: 'date',
-    calendar: pt.calendar,
+    ...pt,
     qualifier: 'exact',
-    precision: pt.precision,
-    parts: pt.parts,
     time: null,
     originalText: null,
     normalized: null,
@@ -422,10 +420,8 @@ export function finalizeGenealogyDate(draft: GenealogyDate): GenealogyDate {
   return {
     schemaVersion: 1,
     kind: 'date',
-    calendar: cleanedPoint.calendar,
+    ...cleanedPoint,
     qualifier: draft.qualifier,
-    precision: cleanedPoint.precision,
-    parts: cleanedPoint.parts,
     time: draft.time ?? null,
     originalText: draft.originalText?.trim() || null,
     normalized,

@@ -33,16 +33,19 @@ describe("US2 tenant isolation (security)", () => {
     const projectBId = (projectB.data?.project as { id: string }).id;
 
     // Cross-tenant person read/write → NOT_FOUND (undiscoverable)
-    for (const init of [
-      {},
-      {
-        method: "PATCH",
-        body: JSON.stringify({ displayName: "偷改", version: 1 }),
-      },
-      { method: "DELETE" },
-    ] as RequestInit[]) {
+    for (const [suffix, init] of [
+      ["", {}],
+      [
+        "/aggregate",
+        {
+          method: "PUT",
+          body: JSON.stringify({ version: 1, person: { biography: "偷改" } }),
+        },
+      ],
+      ["", { method: "DELETE" }],
+    ] as Array<[string, RequestInit]>) {
       const result = await call(
-        `/api/v1/projects/${ownerA.projectId}/persons/${personId}`,
+        `/api/v1/projects/${ownerA.projectId}/persons/${personId}${suffix}`,
         userB.cookie,
         init,
       );

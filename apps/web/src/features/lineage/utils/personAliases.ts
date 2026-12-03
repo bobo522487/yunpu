@@ -1,4 +1,6 @@
-import type { PersonAliasRecord, PersonRecord } from '../types';
+import type { PersonNameKind, UpdatePersonAggregateInput } from '@yunpu/shared';
+import type { PersonDto } from '../api';
+import type { PersonAliasRecord, PersonAliasType } from '../types';
 
 export const ALIAS_TYPE_OPTIONS: ReadonlyArray<{
   value: string;
@@ -14,23 +16,58 @@ export const ALIAS_TYPE_OPTIONS: ReadonlyArray<{
   { value: '其他', label: '其他' },
 ];
 
-export function getPersonAliases(
-  person: Pick<PersonRecord, 'aliases'> | null | undefined
-): string[] {
-  if (!person?.aliases?.length) return [];
-  return Array.from(
-    new Set(person.aliases.map((item) => item.trim()).filter(Boolean))
-  );
+export function aliasTypeToPersonNameKind(type?: string): PersonNameKind {
+  switch (type?.trim()) {
+    case '字':
+      return 'courtesy';
+    case '号':
+      return 'art';
+    case '乳名':
+      return 'milk';
+    case '谱名':
+      return 'genealogy';
+    case '谥':
+    case '谥号':
+      return 'posthumous';
+    case '曾用名':
+      return 'former';
+    default:
+      return 'other';
+  }
+}
+
+export function personNameKindToAliasType(
+  kind: PersonNameKind,
+  label?: string | null,
+): PersonAliasType | string {
+  if (label?.trim()) return label.trim();
+  switch (kind) {
+    case 'courtesy':
+      return '字';
+    case 'art':
+      return '号';
+    case 'milk':
+      return '乳名';
+    case 'genealogy':
+      return '谱名';
+    case 'posthumous':
+      return '谥号';
+    case 'former':
+      return '曾用名';
+    case 'other':
+    default:
+      return '其他';
+  }
 }
 
 export function formatAliasItemDisplayName(
-  item: Pick<PersonAliasRecord, 'surname' | 'name'>
+  item: Pick<PersonAliasRecord, 'surname' | 'name'>,
 ): string {
   return [item.surname?.trim(), item.name?.trim()].filter(Boolean).join('');
 }
 
 export function formatAliasItemRomanized(
-  item: Pick<PersonAliasRecord, 'romanizedName'>
+  item: Pick<PersonAliasRecord, 'romanizedName'>,
 ): string {
   return [
     item.romanizedName?.surname?.trim(),
@@ -42,7 +79,7 @@ export function formatAliasItemRomanized(
 }
 
 export function formatAliasItemToSummaryString(
-  item: PersonAliasRecord
+  item: PersonAliasRecord,
 ): string {
   const fullName = formatAliasItemDisplayName(item);
   if (!fullName) return '';
@@ -54,7 +91,7 @@ export function formatAliasItemToSummaryString(
 }
 
 export function normalizeAliasItems(
-  items: PersonAliasRecord[] | undefined
+  items: PersonAliasRecord[] | undefined,
 ): PersonAliasRecord[] {
   if (!items?.length) return [];
   const result: PersonAliasRecord[] = [];
@@ -85,72 +122,42 @@ export function normalizeAliasItems(
   return result;
 }
 
-export function syncAliasesFromItems(items: PersonAliasRecord[]): string[] {
-  return Array.from(
-    new Set(
-      items.map((item) => formatAliasItemToSummaryString(item)).filter(Boolean)
-    )
-  );
-}
-
-const KNOWN_ALIAS_PREFIXES = ['字', '号'] as const;
-
-export function parseLegacyAliasString(
-  raw: string,
-  index: number
-): PersonAliasRecord {
-  const trimmed = raw.trim();
-  for (const prefix of KNOWN_ALIAS_PREFIXES) {
-    if (trimmed.startsWith(prefix) && trimmed.length > prefix.length) {
-      const rest = trimmed
-        .slice(prefix.length)
-        .replace(/^[:：\s]+/, '')
-        .trim();
-      if (rest) {
-        return {
-          id: `legacy-alias-${index}`,
-          type: prefix,
-          name: rest,
-        };
-      }
-    }
-  }
-  return {
-    id: `legacy-alias-${index}`,
-    name: trimmed,
-  };
-}
-
 export function getPersonAliasItems(
-  person: Pick<PersonRecord, 'aliasItems' | 'aliases'> | null | undefined
+  person: Pick<PersonDto, 'names'> | null | undefined,
 ): PersonAliasRecord[] {
-  if (!person) return [];
-  const normalized = normalizeAliasItems(person.aliasItems);
-  if (normalized.length > 0) return normalized;
-  if (person.aliasItems !== undefined) return [];
-  const legacyList = getPersonAliases(person);
-  return legacyList.map((raw, idx) => parseLegacyAliasString(raw, idx));
+  if (!person?.names?.length) return [];
+  return person.names
+    .filter((n) => !n.isPrimary)
+    .map((n) => {
+      const rSur = n.romanizedSurname?.trim() || undefined;
+      const rNam = n.romanizedName?.trim() || undefined;
+      const rSuf = n.romanizedSuffix?.trim() || undefined;
+      return {
+        id: n.id,
+        type: personNameKindToAliasType(n.kind, n.label),
+        ...(n.surname?.trim() ? { surname: n.surname.trim() } : {}),
+        name: n.value,
+        ...(rSur || rNam || rSuf
+          ? {
+              romanizedName: {
+                ...(rSur ? { surname: rSur } : {}),
+                ...(rNam ? { name: rNam } : {}),
+                ...(rSuf ? { suffix: rSuf } : {}),
+              },
+            }
+          : {}),
+      };
+    });
 }
 
 export function formatPersonAliases(
-  person: Pick<PersonRecord, 'aliases' | 'aliasItems'> | null | undefined
+  person: Pick<PersonDto, 'names'> | null | undefined,
 ): string {
-  const items = normalizeAliasItems(person?.aliasItems);
-  if (items.length > 0) {
-    return syncAliasesFromItems(items).join('、');
-  }
-  return getPersonAliases(person).join('、');
-}
-
-export function parseAliasInput(raw: string): string[] {
-  return Array.from(
-    new Set(
-      raw
-        .split(/[、,，;；\s]+/)
-        .map((item) => item.trim())
-        .filter(Boolean)
-    )
-  );
+  const items = getPersonAliasItems(person);
+  return items
+    .map((item) => formatAliasItemToSummaryString(item))
+    .filter(Boolean)
+    .join('、');
 }
 
 export type AliasEditContext = {
@@ -159,36 +166,62 @@ export type AliasEditContext = {
   initialAlias: PersonAliasRecord;
 };
 
-export function applyAliasSave(
-  person: PersonRecord,
+export function buildAliasSaveMutation(
   ctx: AliasEditContext,
   nextAlias: PersonAliasRecord,
-): Pick<PersonRecord, 'aliasItems' | 'aliases'> {
-  const currentItems = getPersonAliasItems(person);
-  const nextItems =
-    ctx.mode === 'create'
-      ? [...currentItems, nextAlias]
-      : currentItems.map((it, idx) =>
-          idx === ctx.index || it.id === ctx.initialAlias.id ? nextAlias : it,
-        );
-  const syncedAliases = syncAliasesFromItems(nextItems);
+): Omit<UpdatePersonAggregateInput, 'version'> {
+  const kind = aliasTypeToPersonNameKind(nextAlias.type);
+  const label = nextAlias.type?.trim() || null;
+  const surname = nextAlias.surname?.trim() || null;
+  const romanizedSurname = nextAlias.romanizedName?.surname?.trim() || null;
+  const romanizedName = nextAlias.romanizedName?.name?.trim() || null;
+  const romanizedSuffix = nextAlias.romanizedName?.suffix?.trim() || null;
+  const value = nextAlias.name.trim() || surname || '';
+
+  if (ctx.mode === 'edit' && ctx.initialAlias.id) {
+    return {
+      names: {
+        update: [
+          {
+            id: ctx.initialAlias.id,
+            kind,
+            value,
+            label,
+            surname,
+            romanizedSurname,
+            romanizedName,
+            romanizedSuffix,
+          },
+        ],
+      },
+    };
+  }
+
   return {
-    aliasItems: nextItems.length > 0 ? nextItems : undefined,
-    aliases: syncedAliases.length > 0 ? syncedAliases : undefined,
+    names: {
+      create: [
+        {
+          kind,
+          value,
+          ...(label ? { label } : {}),
+          ...(surname ? { surname } : {}),
+          ...(romanizedSurname ? { romanizedSurname } : {}),
+          ...(romanizedName ? { romanizedName } : {}),
+          ...(romanizedSuffix ? { romanizedSuffix } : {}),
+          isPrimary: false,
+        },
+      ],
+    },
   };
 }
 
-export function applyAliasDelete(
-  person: PersonRecord,
+export function buildAliasDeleteMutation(
   ctx: AliasEditContext,
-): Pick<PersonRecord, 'aliasItems' | 'aliases'> {
-  const currentItems = getPersonAliasItems(person);
-  const nextItems = currentItems.filter(
-    (it, idx) => idx !== ctx.index && it.id !== ctx.initialAlias.id,
-  );
-  const syncedAliases = syncAliasesFromItems(nextItems);
+): Omit<UpdatePersonAggregateInput, 'version'> | null {
+  if (ctx.mode !== 'edit' || !ctx.initialAlias.id) return null;
   return {
-    aliasItems: nextItems.length > 0 ? nextItems : undefined,
-    aliases: syncedAliases.length > 0 ? syncedAliases : undefined,
+    names: {
+      deleteIds: [ctx.initialAlias.id],
+    },
   };
 }

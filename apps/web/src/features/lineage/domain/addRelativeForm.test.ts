@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import type { PersonRecord } from '../types';
+import type { PersonDto } from '../api';
 import { buildLineageGraphIndex, type IndexRelation } from './lineageGraphIndex';
 import { resolvePersonDisplayName } from '../utils/personDisplay';
 import {
@@ -17,13 +17,24 @@ import {
   resolveChildRelationValue,
 } from './addRelativeForm.ts';
 
-function person(partial: Partial<PersonRecord> & Pick<PersonRecord, 'id' | 'name'>): PersonRecord {
+function person(partial: Partial<PersonDto> & Pick<PersonDto, 'id'>): PersonDto {
   return {
-    generation: 1,
-    gender: 'male',
-    status: 'living',
-    branchId: 'chart-1',
-    biographyOrder: 1,
+    projectId: 'proj-1',
+    lineageId: 'chart-1',
+    displayName: partial.displayName ?? partial.id,
+    sex: 'male',
+    surname: null,
+    birthYear: null,
+    deathYear: null,
+    isLiving: true,
+    generationWord: null,
+    relationTitle: null,
+    biography: null,
+    notes: null,
+    avatarKey: null,
+    version: 1,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
     ...partial,
   };
 }
@@ -46,7 +57,7 @@ function spouseRelation(
 }
 
 function makeIndex(
-  persons: PersonRecord[],
+  persons: PersonDto[],
   relations: IndexRelation[] = []
 ) {
   return buildLineageGraphIndex({
@@ -80,8 +91,8 @@ test('getChildRelationSelectOptions 按性别返回选项文案', () => {
 });
 
 test('resolvePersonFullName 本宗与配偶姓氏规则', () => {
-  const p1 = person({ id: 'a', surname: '陈', name: '伯温' });
-  const p2 = person({ id: 'b', name: '王氏', gender: 'female' });
+  const p1 = person({ id: 'a', surname: '陈', displayName: '陈伯温' });
+  const p2 = person({ id: 'b', displayName: '王氏', sex: 'female' });
   const graphIndex = makeIndex([p1, p2], [spouseRelation('a', 'b')]);
 
   assert.equal(resolvePersonDisplayName(p1, '陈', graphIndex), '陈伯温');
@@ -89,11 +100,11 @@ test('resolvePersonFullName 本宗与配偶姓氏规则', () => {
 });
 
 test('buildMotherOptionsForFather 已有不详配偶时复用，否则追加自动创建项', () => {
-  const father = person({ id: 'f1', surname: '陈', name: '太祖' });
+  const father = person({ id: 'f1', surname: '陈', displayName: '陈太祖' });
   const knownSpouse = person({
     id: 's1',
-    name: '李氏',
-    gender: 'female',
+    displayName: '李氏',
+    sex: 'female',
   });
   const withKnownIndex = makeIndex(
     [father, knownSpouse],
@@ -112,8 +123,8 @@ test('buildMotherOptionsForFather 已有不详配偶时复用，否则追加自�
 
   const unknownSpouse = person({
     id: 's2',
-    name: '不详',
-    gender: 'female',
+    displayName: '不详',
+    sex: 'female',
   });
   const withUnknownIndex = makeIndex(
     [father, knownSpouse, unknownSpouse],
@@ -133,7 +144,7 @@ test('buildMotherOptionsForFather 已有不详配偶时复用，否则追加自�
 });
 
 test('initAddRelativeDraft 与 buildAddRelativeSubmitPayload 封装添加亲属规则', () => {
-  const father = person({ id: 'f1', surname: '苏', name: '洵', gender: 'male' });
+  const father = person({ id: 'f1', surname: '苏', displayName: '苏洵', sex: 'male' });
   const graphIndex = makeIndex([father]);
   const ctx = buildAddParentContext({
     target: father,

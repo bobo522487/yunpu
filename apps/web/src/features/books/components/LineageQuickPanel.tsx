@@ -12,17 +12,21 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
-import type { PersonRecord } from '../../lineage/types';
+import type { PersonDto } from '../../lineage/api';
 import {
   buildLineageGraphIndex,
   getChildren,
   getParents,
   getPrimaryParentId,
+  isAttachedSpouseNode,
   type LineageGraphIndex,
 } from '../../lineage/domain/lineageGraphIndex';
-import { isAttachedSpouseNode } from '../../lineage/domain/lineageGraphIndex';
 import { createLineageReadModel } from '../../lineage/domain/lineageReadModel';
 import { formatPersonAliases } from '../../lineage/utils/personAliases';
+import {
+  getPersonGeneration,
+  getPersonGivenName,
+} from '../../lineage/utils/personDisplay';
 import { resolveChartPersons, toChineseNumeral } from '../bookCompiler';
 
 const EMPTY_GRAPH_INDEX = buildLineageGraphIndex({
@@ -33,7 +37,8 @@ const EMPTY_GRAPH_INDEX = buildLineageGraphIndex({
 export interface SelectedLineageMember {
   chartId: string;
   chartName: string;
-  person: PersonRecord;
+  person: PersonDto;
+  generation: number;
 }
 
 interface LineageQuickPanelProps {
@@ -82,7 +87,7 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
 
   const { chartName, persons } = useMemo(() => {
     if (!activeChartId) {
-      return { chartName: '暂无谱系图', persons: [] as PersonRecord[] };
+      return { chartName: '暂无谱系图', persons: [] as PersonDto[] };
     }
     return resolveChartPersons(
       activeProjectId,
@@ -120,7 +125,7 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
   );
 
   const childrenByParent = useMemo(() => {
-    const map = new Map<string, PersonRecord[]>();
+    const map = new Map<string, PersonDto[]>();
     for (const p of persons) {
       for (const edge of getChildren(graphIndex, p.id)) {
         const child = personMap.get(edge.childId);
@@ -153,16 +158,16 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
     const q = appliedName.trim().toLowerCase();
     return persons.filter((p) => {
       if (appliedGen.trim() && Number.isFinite(genNum) && genNum > 0) {
-        if (p.generation !== genNum) return false;
+        if (getPersonGeneration(p.id, graphIndex) !== genNum) return false;
       }
       if (q) {
         const rankLabel = readModel.getRankLabel(p.id);
-        const fullText = `${p.name} ${formatPersonAliases(p)} ${rankLabel}`.toLowerCase();
+        const fullText = `${p.displayName} ${formatPersonAliases(p)} ${rankLabel}`.toLowerCase();
         if (!fullText.includes(q)) return false;
       }
       return true;
     });
-  }, [persons, readModel, appliedGen, appliedName]);
+  }, [persons, graphIndex, readModel, appliedGen, appliedName]);
 
   const handleSearch = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -174,20 +179,21 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
     setCollapsedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const handlePickPerson = (person: PersonRecord) => {
+  const handlePickPerson = (person: PersonDto) => {
     setFocusedPersonId(person.id);
     if (onSelectMember && activeChartId) {
       onSelectMember({
         chartId: activeChartId,
         chartName,
         person,
+        generation: getPersonGeneration(person.id, graphIndex),
       });
     }
   };
 
-  const expandAncestors = (person: PersonRecord) => {
+  const expandAncestors = (person: PersonDto) => {
     const updates: Record<string, boolean> = {};
-    let curr: PersonRecord | undefined = person;
+    let curr: PersonDto | undefined = person;
     const guard = new Set<string>();
     while (curr) {
       const parentId = getPrimaryParentId(graphIndex, curr.id);
@@ -201,7 +207,7 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
   };
 
   const renderTreeNodes = (
-    list: PersonRecord[],
+    list: PersonDto[],
     depth: number,
     visited: Set<string>
   ): React.ReactNode => {
@@ -243,9 +249,9 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
               )}
             </button>
             <span className="text-[11px] text-primary/85 font-medium shrink-0 tabular-nums">
-              [{toChineseNumeral(p.generation)}世]
+              [{toChineseNumeral(getPersonGeneration(p.id, graphIndex))}世]
             </span>
-            <span className="truncate">{p.name}</span>
+            <span className="truncate">{getPersonGivenName(p)}</span>
             {(() => {
               const rankLabel = readModel.getRankLabel(p.id);
               return rankLabel ? (
@@ -389,16 +395,16 @@ export const LineageQuickPanel: React.FC<LineageQuickPanelProps> = ({
                         }`}
                       >
                         <td className="py-1.5 px-2.5 text-muted-foreground tabular-nums whitespace-nowrap">
-                          第{toChineseNumeral(p.generation)}世
+                          第{toChineseNumeral(getPersonGeneration(p.id, graphIndex))}世
                         </td>
                         <td className="py-1.5 px-2 font-medium text-foreground whitespace-nowrap">
-                          {p.name}
+                          {getPersonGivenName(p)}
                         </td>
                         <td className="py-1.5 px-2 text-muted-foreground whitespace-nowrap">
-                          {father?.name || '—'}
+                          {father ? getPersonGivenName(father) : '—'}
                         </td>
                         <td className="py-1.5 px-2 text-muted-foreground whitespace-nowrap">
-                          {grandfather?.name || '—'}
+                          {grandfather ? getPersonGivenName(grandfather) : '—'}
                         </td>
                         <td className="py-1.5 px-2.5 text-right whitespace-nowrap">
                           {mode === 'select' ? (

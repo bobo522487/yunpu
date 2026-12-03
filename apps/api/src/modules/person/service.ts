@@ -13,10 +13,6 @@ import type {
   UpdatePersonAddressInput,
   UpdatePersonAggregateInput,
   UpdatePersonAttributeInput,
-  UpdatePersonEventInput,
-  UpdatePersonInput,
-  UpdatePersonNameInput,
-  UpdateRelationInput,
 } from "@yunpu/shared";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { notFound } from "../../lib/errors";
@@ -31,22 +27,15 @@ import {
   updatePersonAttributeMutation,
 } from "./attributes-addresses";
 import {
-  casUpdatePersonCore,
   createPersonEventMutation,
   createPersonMutation,
   createPersonNameMutation,
   createRelationMutation,
   createRelativeMutation,
-  deletePersonEventMutation,
   deletePersonMutation,
-  deletePersonNameMutation,
-  deleteRelationMutation,
   type ReplaceLineageGraphInput,
   replaceLineageGraphMutation,
   updatePersonAggregateMutation,
-  updatePersonEventMutation,
-  updatePersonNameMutation,
-  updateRelationMutation,
 } from "./mutations";
 import type {
   PersonEventView,
@@ -225,18 +214,6 @@ export function listPersonsForProject(
   );
 }
 
-export function updatePersonForProject(
-  userId: string,
-  projectId: string,
-  personId: string,
-  input: UpdatePersonInput,
-): Promise<PersonView> {
-  const { version, ...values } = input;
-  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
-    casUpdatePersonCore(tx, personId, version, values),
-  );
-}
-
 export function deletePersonForProject(
   userId: string,
   projectId: string,
@@ -266,111 +243,6 @@ export function getSubgraphForProject(
       if (!graph) throw notFound();
       return graph;
     },
-  );
-}
-
-// ---- detail: names ----
-
-export function createPersonNameForProject(
-  userId: string,
-  projectId: string,
-  personId: string,
-  input: CreatePersonNameInput,
-): Promise<PersonNameView> {
-  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
-    createPersonNameMutation(tx, personId, input),
-  );
-}
-
-export function updatePersonNameForProject(
-  userId: string,
-  projectId: string,
-  personId: string,
-  nameId: string,
-  input: UpdatePersonNameInput,
-): Promise<PersonNameView> {
-  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
-    updatePersonNameMutation(tx, personId, nameId, input),
-  );
-}
-
-export function deletePersonNameForProject(
-  userId: string,
-  projectId: string,
-  personId: string,
-  nameId: string,
-): Promise<void> {
-  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
-    deletePersonNameMutation(tx, personId, nameId),
-  );
-}
-
-// ---- detail: relations ----
-
-export function createRelationForProject(
-  userId: string,
-  projectId: string,
-  input: CreateRelationInput,
-): Promise<RelationView> {
-  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
-    createRelationMutation(tx, input),
-  );
-}
-
-export function updateRelationForProject(
-  userId: string,
-  projectId: string,
-  relationId: string,
-  input: UpdateRelationInput,
-): Promise<RelationView> {
-  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
-    updateRelationMutation(tx, relationId, input),
-  );
-}
-
-export function deleteRelationForProject(
-  userId: string,
-  projectId: string,
-  relationId: string,
-): Promise<void> {
-  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
-    deleteRelationMutation(tx, relationId),
-  );
-}
-
-// ---- detail: events ----
-
-export function createPersonEventForProject(
-  userId: string,
-  projectId: string,
-  personId: string,
-  input: CreatePersonEventInput,
-): Promise<PersonEventView> {
-  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
-    createPersonEventMutation(tx, personId, input),
-  );
-}
-
-export function updatePersonEventForProject(
-  userId: string,
-  projectId: string,
-  personId: string,
-  eventId: string,
-  input: UpdatePersonEventInput,
-): Promise<PersonEventView> {
-  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
-    updatePersonEventMutation(tx, personId, eventId, input),
-  );
-}
-
-export function deletePersonEventForProject(
-  userId: string,
-  projectId: string,
-  personId: string,
-  eventId: string,
-): Promise<void> {
-  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
-    deletePersonEventMutation(tx, personId, eventId),
   );
 }
 

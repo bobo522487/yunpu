@@ -1,17 +1,31 @@
-import { personEvent } from "@yunpu/db";
-import { AppError, type GenealogyDateInput } from "@yunpu/shared";
+import {
+  AppError,
+  CalendarDatePointSchema,
+  CreateMediaLinkSchema,
+  CreatePersonSchema,
+  type GenealogyDateInput,
+  GenealogyDateSchema,
+  PersonScalarPatchSchema,
+} from "@yunpu/shared";
 import { describe, expect, test } from "vitest";
 import type { TxDatabase } from "../src/db/with-tenant-transaction";
 import {
-  assertLivingDeathConsistency,
+  createMediaLinkInTx,
+  deleteMediaLinkInTx,
+  type MediaTx,
+} from "../src/modules/media/assets";
+import {
   bindCoupleEventRelation,
   casUpdatePersonCore,
+  createPersonNameMutation,
   extractYearFromDate,
   isSymmetricRelationKind,
   normalizeSymmetricPair,
-  resolveUpdateLifeYears,
+  updatePersonAggregateMutation,
+  updatePersonNameMutation,
 } from "../src/modules/person/mutations";
 import type { ProjectTx, RelationView } from "../src/modules/person/person-views";
+import { OPENAPI_OPERATIONS } from "../src/openapi/operations";
 
 describe("extractYearFromDate (unified year-sync rule)", () => {
   test("extracts integer year from gregorian date", () => {
@@ -38,7 +52,7 @@ describe("extractYearFromDate (unified year-sync rule)", () => {
     expect(extractYearFromDate(date)).toBe(1924);
   });
 
-  test("extracts start year from range date (fixes PATCH vs /events divergence)", () => {
+  test("extracts start year from range date (shared across PUT /aggregate & event sync)", () => {
     const date: GenealogyDateInput = {
       schemaVersion: 1,
       kind: "range",
@@ -96,76 +110,118 @@ describe("extractYearFromDate (unified year-sync rule)", () => {
   });
 });
 
-describe("resolveUpdateLifeYears", () => {
-  test("explicit birthYear/deathYear take precedence over structuredDate", () => {
-    const result = resolveUpdateLifeYears({
-      birthYear: 1911,
-      birthInfo: {
-        structuredDate: {
-          schemaVersion: 1,
-          kind: "date",
-          calendar: "gregorian",
-          qualifier: "exact",
-          precision: "year",
-          parts: { year: 1910 },
-        },
-      },
-      deathYear: null,
-      deathInfo: {
-        structuredDate: {
-          schemaVersion: 1,
-          kind: "date",
-          calendar: "gregorian",
-          qualifier: "exact",
-          precision: "year",
-          parts: { year: 1980 },
-        },
-      },
+describe("shared schema & OpenAPI seam contracts (Candidate 01)", () => {
+  test("CreatePersonSchema and PersonScalarPatchSchema reject legacy scalar track fields and avatarKey", () => {
+    const legacyFields = {
+      birthInfo: { structuredDate: null },
+      deathInfo: { cause: "病逝" },
+      givenName: "伯温",
+      romanizedSurname: "Liu",
+      romanizedName: "Bowen",
+      romanizedSuffix: "gong",
+      siblingOrder: 1,
+      avatarKey: "a.png",
+    };
+
+    for (const [key, value] of Object.entries(legacyFields)) {
+      const created = CreatePersonSchema.safeParse({
+        displayName: "刘伯温",
+        [key]: value,
+      });
+      expect(created.success, `CreatePersonSchema must reject ${key}`).toBe(
+        false,
+      );
+
+      const patched = PersonScalarPatchSchema.safeParse({
+        notes: "ok",
+        [key]: value,
+      });
+      expect(
+        patched.success,
+        `PersonScalarPatchSchema must reject ${key}`,
+      ).toBe(false);
+    }
+
+    const patchDisplayName = PersonScalarPatchSchema.safeParse({
+      displayName: "禁止从标量补丁写显示名",
     });
-    expect(result).toEqual({ birthYear: 1911, deathYear: null });
+    expect(patchDisplayName.success).toBe(false);
   });
 
-  test("derives years from range and date when explicit years are omitted", () => {
-    const result = resolveUpdateLifeYears({
-      birthInfo: {
-        structuredDate: {
-          schemaVersion: 1,
-          kind: "range",
-          start: {
-            calendar: "gregorian",
-            precision: "year",
-            parts: { year: 1880 },
-          },
-          end: {
-            calendar: "gregorian",
-            precision: "year",
-            parts: { year: 1885 },
-          },
-        },
-      },
-      deathInfo: null,
-    });
-    expect(result).toEqual({ birthYear: 1880, deathYear: null });
+  test("CalendarDatePointSchema & GenealogyDateSchema enforce discriminated calendar union", () => {
+    expect(
+      CalendarDatePointSchema.safeParse({
+        calendar: "gregorian",
+        precision: "day",
+        parts: { year: 2020, month: 4, day: 1, isLeapMonth: true },
+      }).success,
+    ).toBe(false);
+
+    expect(
+      CalendarDatePointSchema.safeParse({
+        calendar: "sexagenary",
+        precision: "month",
+        parts: { cycleYear: "甲子", cycleIndex: 0, basis: "lichun" },
+      }).success,
+    ).toBe(false);
+
+    expect(
+      GenealogyDateSchema.safeParse({
+        schemaVersion: 1,
+        kind: "date",
+        calendar: "sexagenary",
+        qualifier: "exact",
+        precision: "month",
+        parts: { cycleYear: "甲子", cycleIndex: 0, basis: "lichun" },
+      }).success,
+    ).toBe(false);
   });
 
-  test("leaves years undefined when neither explicit year nor info is provided", () => {
-    expect(resolveUpdateLifeYears({})).toEqual({
-      birthYear: undefined,
-      deathYear: undefined,
-    });
+  test("CreateMediaLinkSchema enforces .strict() and rejects unknown fields", () => {
+    const valid = {
+      assetId: "01950000-0000-7000-8000-000000000001",
+      targetType: "person",
+      targetId: "01950000-0000-7000-8000-000000000002",
+      role: "avatar",
+    };
+    expect(CreateMediaLinkSchema.safeParse(valid).success).toBe(true);
+    expect(
+      CreateMediaLinkSchema.safeParse({
+        ...valid,
+        avatarKey: "legacy.png",
+      }).success,
+    ).toBe(false);
+  });
+
+  test("OPENAPI_OPERATIONS exposes PUT /aggregate & /media-links avatar sync and omits 10 deleted person sub-routes", () => {
+    const ops = OPENAPI_OPERATIONS.map((o) => `${o.method.toUpperCase()} ${o.path}`);
+    expect(ops).toContain(
+      "PUT /api/v1/projects/{projectId}/persons/{personId}/aggregate",
+    );
+    expect(ops).toContain("POST /api/v1/projects/{projectId}/media-links");
+    expect(ops).toContain(
+      "DELETE /api/v1/projects/{projectId}/media-links/{linkId}",
+    );
+
+    const deleted = [
+      "PATCH /api/v1/projects/{projectId}/persons/{personId}",
+      "POST /api/v1/projects/{projectId}/persons/{personId}/names",
+      "PATCH /api/v1/projects/{projectId}/persons/{personId}/names/{nameId}",
+      "DELETE /api/v1/projects/{projectId}/persons/{personId}/names/{nameId}",
+      "POST /api/v1/projects/{projectId}/persons/{personId}/events",
+      "PATCH /api/v1/projects/{projectId}/persons/{personId}/events/{eventId}",
+      "DELETE /api/v1/projects/{projectId}/persons/{personId}/events/{eventId}",
+      "POST /api/v1/projects/{projectId}/relations",
+      "PATCH /api/v1/projects/{projectId}/relations/{relationId}",
+      "DELETE /api/v1/projects/{projectId}/relations/{relationId}",
+    ];
+    for (const signature of deleted) {
+      expect(ops).not.toContain(signature);
+    }
   });
 });
 
 describe("person write invariants", () => {
-  test("assertLivingDeathConsistency rejects living person with deathInfo", () => {
-    expect(() =>
-      assertLivingDeathConsistency(true, { cause: "寿终" }),
-    ).toThrowError(AppError);
-    expect(() =>
-      assertLivingDeathConsistency(false, { cause: "寿终" }),
-    ).not.toThrow();
-    expect(() => assertLivingDeathConsistency(true, null)).not.toThrow();
-  });
 
   test("normalizeSymmetricPair orders UUIDs canonically and swaps role labels", () => {
     expect(isSymmetricRelationKind("spouse")).toBe(true);
@@ -216,6 +272,69 @@ describe("person write invariants", () => {
   });
 });
 
+function createMockDb(config: {
+  selectQueue?: unknown[][];
+  updateReturn?: unknown[];
+  insertReturn?: unknown[];
+  deleteReturn?: unknown[];
+}) {
+  let selectCalls = 0;
+  let deleteCalls = 0;
+  const setPayloads: Record<string, unknown>[] = [];
+  const insertPayloads: Record<string, unknown>[] = [];
+  const db = {
+    select: () => {
+      const result = config.selectQueue?.[selectCalls++] ?? [];
+      const chain = {
+        from: () => chain,
+        leftJoin: () => chain,
+        where: () => chain,
+        orderBy: () => chain,
+        limit: () => Promise.resolve(result),
+        // biome-ignore lint/suspicious/noThenProperty: mock Drizzle thenable query builder
+        then: (
+          onFulfilled: (v: unknown) => unknown,
+          onRejected?: (e: unknown) => unknown,
+        ) => Promise.resolve(result).then(onFulfilled, onRejected),
+      };
+      return chain;
+    },
+    update: () => ({
+      set: (values: Record<string, unknown>) => {
+        setPayloads.push(values);
+        return {
+          where: () => ({
+            returning: () => Promise.resolve(config.updateReturn ?? []),
+          }),
+        };
+      },
+    }),
+    insert: () => ({
+      values: (values: Record<string, unknown>) => {
+        insertPayloads.push(values);
+        return {
+          returning: () => Promise.resolve(config.insertReturn ?? []),
+        };
+      },
+    }),
+    delete: () => ({
+      where: () => {
+        deleteCalls += 1;
+        return {
+          returning: () => Promise.resolve(config.deleteReturn ?? [{ id: "del-1" }]),
+        };
+      },
+    }),
+  };
+  return {
+    db: db as unknown as TxDatabase,
+    getSelectCalls: () => selectCalls,
+    getDeleteCalls: () => deleteCalls,
+    setPayloads,
+    insertPayloads,
+  };
+}
+
 describe("casUpdatePersonCore hydration & CAS behavior", () => {
   function makeBaseRow(overrides: Record<string, unknown> = {}) {
     return {
@@ -230,10 +349,10 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
       isLiving: true,
       generationWord: null,
       relationTitle: null,
-      siblingOrder: null,
       biography: null,
       notes: null,
       avatarKey: null,
+      avatarAssetId: null,
       version: 2,
       createdAt: "2026-01-01T00:00:00.000000Z",
       updatedAt: "2026-01-01T00:00:00.000000Z",
@@ -241,45 +360,9 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
     };
   }
 
-  function createMockDb(config: {
-    selectQueue: unknown[][];
-    updateReturn: unknown[];
-  }) {
-    let selectCalls = 0;
-    const db = {
-      select: () => {
-        const result = config.selectQueue[selectCalls++] ?? [];
-        const chain = {
-          from: () => chain,
-          where: () => chain,
-          orderBy: () => chain,
-          limit: () => Promise.resolve(result),
-          // biome-ignore lint/suspicious/noThenProperty: mock Drizzle thenable query builder
-          then: (
-            onFulfilled: (v: unknown) => unknown,
-            onRejected?: (e: unknown) => unknown,
-          ) => Promise.resolve(result).then(onFulfilled, onRejected),
-        };
-        return chain;
-      },
-      update: () => ({
-        set: () => ({
-          where: () => ({
-            returning: () => Promise.resolve(config.updateReturn),
-          }),
-        }),
-      }),
-    };
-    return {
-      db: db as unknown as TxDatabase,
-      getSelectCalls: () => selectCalls,
-    };
-  }
-
   test("hydrate: false skips hydratePersonsDetails queries (avoids double hydration in aggregate)", async () => {
-    // 2 selects for getPersonLivingState (person + death event), 0 selects for hydration
     const mock = createMockDb({
-      selectQueue: [[{ isLiving: true }], []],
+      selectQueue: [],
       updateReturn: [makeBaseRow()],
     });
     const tx: ProjectTx = {
@@ -298,13 +381,13 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
 
     expect(result.version).toBe(2);
     expect(result.names).toBeUndefined();
-    expect(mock.getSelectCalls()).toBe(2);
+    expect(mock.getSelectCalls()).toBe(0);
   });
 
   test("hydrate: true (default) runs hydratePersonsDetails once", async () => {
-    // 2 selects for getPersonLivingState + 3 selects inside hydratePersonsDetails (names, personal events, couple relations)
+    // 3 selects inside hydratePersonsDetails (names, personal events, couple relations)
     const mock = createMockDb({
-      selectQueue: [[{ isLiving: true }], [], [], [], []],
+      selectQueue: [[], [], []],
       updateReturn: [makeBaseRow()],
     });
     const tx: ProjectTx = {
@@ -320,13 +403,12 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
     expect(result.version).toBe(2);
     expect(result.names).toEqual([]);
     expect(result.events).toEqual([]);
-    expect(mock.getSelectCalls()).toBe(5);
+    expect(mock.getSelectCalls()).toBe(3);
   });
 
   test("throws 409 versionConflict when person exists but version mismatches", async () => {
-    // 2 selects for getPersonLivingState + 1 select for personExistsInProject -> exists
     const mock = createMockDb({
-      selectQueue: [[{ isLiving: true }], [], [{ id: "p-1" }]],
+      selectQueue: [[{ id: "p-1" }]],
       updateReturn: [],
     });
     const tx: ProjectTx = {
@@ -340,86 +422,262 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
     ).rejects.toMatchObject({ status: 409 });
   });
 
-  test("birthInfo updates an existing birth event in place, preserving its id", async () => {
-    // Regression for aggregate requests that carry BOTH person.birthInfo and
-    // events.update for the same birth event. The old delete+insert path
-    // replaced the event with a new id, so the follow-up events.update hit
-    // getPersonEventById(oldId) -> notFound() -> "不存在或无权".
-    const existingEventId = "ev-birth-1";
-    const calls = {
-      personEventDelete: 0,
-      personEventInsert: 0,
-      personEventUpdate: 0,
-    };
-    const selectQueue = [
-      [{ isLiving: true }], // getPersonLivingState: person
-      [], // getPersonLivingState: death event
-      [{ id: existingEventId }], // locate existing birth event for in-place update
-    ];
-    const db = {
-      select: () => {
-        const chain = {
-          from: () => chain,
-          where: () => chain,
-          orderBy: () => chain,
-          limit: () => Promise.resolve(selectQueue.shift() ?? []),
-          then: (
-            onFulfilled: (v: unknown) => unknown,
-            onRejected?: (e: unknown) => unknown,
-          ) =>
-            Promise.resolve(selectQueue.shift() ?? []).then(
-              onFulfilled,
-              onRejected,
-            ),
-        };
-        return chain;
-      },
-      update: (table: unknown) => ({
-        set: () => ({
-          where: () => {
-            if (table === personEvent) {
-              calls.personEventUpdate += 1;
-              return Promise.resolve([]);
-            }
-            return { returning: () => Promise.resolve([makeBaseRow()]) };
-          },
-        }),
-      }),
-      delete: (table: unknown) => ({
-        where: () => {
-          if (table === personEvent) calls.personEventDelete += 1;
-          return Promise.resolve([]);
-        },
-      }),
-      insert: (table: unknown) => ({
-        values: () => {
-          if (table === personEvent) calls.personEventInsert += 1;
-          return Promise.resolve([]);
-        },
-      }),
-    };
+  test("rejects isLiving=true with non-null deathYear and auto-clears deathYear=null when omitted", async () => {
+    const mock = createMockDb({
+      updateReturn: [makeBaseRow({ isLiving: true, deathYear: null })],
+    });
     const tx: ProjectTx = {
-      db: db as unknown as TxDatabase,
+      db: mock.db,
       organizationId: "org-1",
       projectId: "proj-1",
     };
 
-    await casUpdatePersonCore(tx, "p-1", 1, {
-      birthInfo: {
-        structuredDate: {
-          schemaVersion: 1,
-          kind: "date",
-          calendar: "gregorian",
-          qualifier: "exact",
-          precision: "year",
-          parts: { year: 1900 },
-        },
-      },
-    }, { hydrate: false });
+    await expect(
+      casUpdatePersonCore(
+        tx,
+        "p-1",
+        1,
+        { isLiving: true, deathYear: 1990 },
+        { hydrate: false },
+      ),
+    ).rejects.toMatchObject({ status: 400, code: "VALIDATION" });
 
-    // The existing row must be updated in place, not deleted and re-inserted.
-    expect(calls.personEventUpdate).toBe(1);
-    expect(calls.personEventDelete).toBe(0);
-    expect(calls.personEventInsert).toBe(0);
+    await casUpdatePersonCore(
+      tx,
+      "p-1",
+      1,
+      { isLiving: true },
+      { hydrate: false },
+    );
+    expect(mock.setPayloads[0]?.isLiving).toBe(true);
+    expect(mock.setPayloads[0]?.deathYear).toBeNull();
+  });
+
+  test("createPersonNameMutation and updatePersonNameMutation persist romanizedSuffix", async () => {
+    const nameRow = {
+      id: "n-1",
+      projectId: "proj-1",
+      personId: "p-1",
+      kind: "former",
+      value: "林伯",
+      surname: "林",
+      romanizedSurname: "Lin",
+      romanizedName: "Bo",
+      romanizedSuffix: "gong",
+      label: "曾用名",
+      isPrimary: false,
+      createdAt: "2026-01-01T00:00:00.000000Z",
+      updatedAt: "2026-01-01T00:00:00.000000Z",
+    };
+    const createMock = createMockDb({
+      selectQueue: [[{ id: "p-1" }]],
+      insertReturn: [nameRow],
+    });
+    const created = await createPersonNameMutation(
+      { db: createMock.db, organizationId: "org-1", projectId: "proj-1" },
+      "p-1",
+      {
+        kind: "former",
+        value: "林伯",
+        surname: "林",
+        romanizedSurname: "Lin",
+        romanizedName: "Bo",
+        romanizedSuffix: "gong",
+        label: "曾用名",
+        isPrimary: false,
+      },
+    );
+    expect(createMock.insertPayloads[0]?.romanizedSuffix).toBe("gong");
+    expect(created.romanizedSuffix).toBe("gong");
+
+    const updateMock = createMockDb({
+      selectQueue: [[{ ...nameRow, romanizedSuffix: null }]],
+      updateReturn: [{ ...nameRow, romanizedSuffix: "xiansheng" }],
+    });
+    const updated = await updatePersonNameMutation(
+      { db: updateMock.db, organizationId: "org-1", projectId: "proj-1" },
+      "p-1",
+      "n-1",
+      { romanizedSuffix: "xiansheng" },
+    );
+    expect(updateMock.setPayloads[0]?.romanizedSuffix).toBe("xiansheng");
+    expect(updated.romanizedSuffix).toBe("xiansheng");
+  });
+
+  test("updatePersonAggregateMutation enforces atomic isLiving=true + death event deletion", async () => {
+    const mockFail = createMockDb({
+      updateReturn: [makeBaseRow({ isLiving: true, deathYear: null })],
+      // getPersonLivingState check after events still sees a remaining death row
+      selectQueue: [[{ id: "ev-death-remaining" }]],
+    });
+    const txFail: ProjectTx = {
+      db: mockFail.db,
+      organizationId: "org-1",
+      projectId: "proj-1",
+    };
+
+    await expect(
+      updatePersonAggregateMutation(txFail, "p-1", {
+        version: 1,
+        person: { isLiving: true },
+        events: {
+          create: [{ type: "death" }],
+        },
+      }),
+    ).rejects.toMatchObject({ status: 400, code: "VALIDATION" });
+
+    await expect(
+      updatePersonAggregateMutation(txFail, "p-1", {
+        version: 1,
+        person: { isLiving: true },
+      }),
+    ).rejects.toMatchObject({ status: 400, code: "VALIDATION" });
+
+    const mockOk = createMockDb({
+      updateReturn: [makeBaseRow({ isLiving: true, deathYear: null })],
+      selectQueue: [
+        // getPersonEventById inside deletePersonEventMutation
+        [{ id: "ev-death-1", projectId: "proj-1", personId: "p-1", relationId: null, type: "death" }],
+        // syncPersonVitalYearForType("death"): remaining death events -> []
+        [],
+        // updatePersonAggregateMutation remainingDeaths check -> []
+        [],
+        // getPerson, listRelationsForPerson, getProjectionForPerson (started synchronously in Promise.all)
+        [makeBaseRow({ isLiving: true, deathYear: null })],
+        [],
+        [],
+        // hydratePersonsDetails: names, events, spouse relations
+        [],
+        [],
+        [],
+      ],
+    });
+    const res = await updatePersonAggregateMutation(
+      { db: mockOk.db, organizationId: "org-1", projectId: "proj-1" },
+      "p-1",
+      {
+        version: 1,
+        person: { isLiving: true, deathYear: null },
+        events: { deleteIds: ["ev-death-1"] },
+      },
+    );
+    expect(res.person.isLiving).toBe(true);
+    expect(res.person.deathYear).toBeNull();
+  });
+});
+
+describe("createMediaLinkInTx & deleteMediaLinkInTx target check & avatar decoupling", () => {
+  const assetRow = {
+    id: "asset-1",
+    objectKey: "projects/proj-1/portrait.png",
+  };
+  const linkRow = {
+    id: "link-1",
+    projectId: "proj-1",
+    assetId: "asset-1",
+    targetType: "person" as const,
+    targetId: "p-1",
+    role: "avatar" as const,
+    cropRect: null,
+    sortOrder: 0,
+    createdAt: "2026-01-01T00:00:00.000000Z",
+    updatedAt: "2026-01-01T00:00:00.000000Z",
+  };
+
+  test("rejects missing targetId across all targetTypes with 404 before inserting media_link", async () => {
+    for (const targetType of ["person", "person_event", "person_relation"] as const) {
+      const mock = createMockDb({
+        selectQueue: [[assetRow], []],
+      });
+      const tx: MediaTx = {
+        db: mock.db,
+        organizationId: "org-1",
+        projectId: "proj-1",
+      };
+
+      await expect(
+        createMediaLinkInTx(tx, {
+          assetId: assetRow.id,
+          targetType,
+          targetId: "missing-target",
+          role: "gallery",
+        }),
+      ).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+      expect(mock.insertPayloads).toHaveLength(0);
+    }
+  });
+
+  test("throws 404 instead of faking avatar response when person update returns 0 rows on link create", async () => {
+    const mock = createMockDb({
+      selectQueue: [[assetRow], [{ id: "p-1" }]],
+      insertReturn: [linkRow],
+      updateReturn: [],
+    });
+    const tx: MediaTx = {
+      db: mock.db,
+      organizationId: "org-1",
+      projectId: "proj-1",
+    };
+
+    await expect(
+      createMediaLinkInTx(tx, {
+        assetId: assetRow.id,
+        targetType: "person",
+        targetId: "p-1",
+        role: "avatar",
+      }),
+    ).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+  });
+
+  test("syncs avatarKey and avatarAssetId without touching person.version on avatar create & delete", async () => {
+    const createMock = createMockDb({
+      selectQueue: [[assetRow], [{ id: "p-1" }]],
+      insertReturn: [linkRow],
+      updateReturn: [{ avatarKey: "portrait.png", avatarAssetId: "asset-1" }],
+    });
+    const created = await createMediaLinkInTx(
+      { db: createMock.db, organizationId: "org-1", projectId: "proj-1" },
+      {
+        assetId: assetRow.id,
+        targetType: "person",
+        targetId: "p-1",
+        role: "avatar",
+      },
+    );
+    expect(created.avatar).toEqual({
+      avatarKey: "portrait.png",
+      avatarAssetId: "asset-1",
+    });
+    expect(createMock.setPayloads[0]).not.toHaveProperty("version");
+
+    const deleteOkMock = createMockDb({
+      deleteReturn: [
+        { id: "link-1", targetType: "person", targetId: "p-1", role: "avatar" },
+      ],
+      updateReturn: [{ avatarKey: null, avatarAssetId: null }],
+    });
+    const deleted = await deleteMediaLinkInTx(
+      { db: deleteOkMock.db, organizationId: "org-1", projectId: "proj-1" },
+      "link-1",
+    );
+    expect(deleted.avatar).toEqual({ avatarKey: null, avatarAssetId: null });
+    expect(deleteOkMock.setPayloads[0]).not.toHaveProperty("version");
+
+    const deleteMissingPersonMock = createMockDb({
+      deleteReturn: [
+        { id: "link-1", targetType: "person", targetId: "p-missing", role: "avatar" },
+      ],
+      updateReturn: [],
+    });
+    await expect(
+      deleteMediaLinkInTx(
+        {
+          db: deleteMissingPersonMock.db,
+          organizationId: "org-1",
+          projectId: "proj-1",
+        },
+        "link-1",
+      ),
+    ).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
   });
 });

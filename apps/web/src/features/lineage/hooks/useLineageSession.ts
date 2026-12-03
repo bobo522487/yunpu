@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { LineageDto, LineageGraphPayload, PersonDto } from '../api';
+import type { CreatePersonInput } from '@yunpu/shared';
+import type {
+  DerivedPersonAvatarDto,
+  LineageDto,
+  LineageGraphPayload,
+  PersonDto,
+} from '../api';
 import type {
   AddRelativeContext,
   AddRelativeSubmitPayload,
@@ -14,10 +20,10 @@ import {
   EMPTY_LINEAGE_GRAPH_INDEX,
   LINEAGE_WINDOW_THRESHOLD,
   type LineageSessionSnapshot,
+  type PersonAggregateMutation,
   type SubgraphMeta,
 } from '../domain/lineageSession';
 import { invalidateLineageGraph } from '../queries';
-import type { PersonRecord } from '../types';
 
 export interface UseLineageSessionParams {
   projectId: string;
@@ -31,7 +37,7 @@ export interface UseLineageSessionResult {
   mode: 'graph' | 'subgraph';
   graphData: LineageGraphPayload | undefined;
   graphIndex: LineageGraphIndex;
-  persons: PersonRecord[];
+  persons: PersonDto[];
   subgraphMeta: SubgraphMeta | null;
   windowUpDepth: number;
   windowDownDepth: number;
@@ -46,9 +52,10 @@ export interface UseLineageSessionResult {
   expandAncestors: () => void;
   expandDescendants: () => void;
   expandLimit: () => void;
-  updatePerson: (
+  patchPersonAvatar: (personId: string, avatar: DerivedPersonAvatarDto) => void;
+  updatePersonAggregate: (
     personId: string,
-    updates: Partial<PersonRecord>,
+    mutation: PersonAggregateMutation,
   ) => Promise<boolean>;
   reparentPerson: (
     childId: string,
@@ -59,9 +66,12 @@ export interface UseLineageSessionResult {
     context: AddRelativeContext,
     payload: AddRelativeSubmitPayload,
   ) => Promise<{ selectId: string } | null>;
-  addPersonDirectly: (
-    initialData: Partial<PersonRecord>,
-  ) => Promise<PersonDto | null>;
+  addPersonDirectly: (initialData?: {
+    surname?: string;
+    givenName?: string;
+    sex?: CreatePersonInput['sex'];
+    isLiving?: boolean;
+  }) => Promise<PersonDto | null>;
   deletePerson: (personId: string) => Promise<boolean>;
 }
 
@@ -166,9 +176,12 @@ export function useLineageSession({
     expandLimit: () => {
       void session?.expandLimit();
     },
-    updatePerson: async (personId, updates) => {
+    patchPersonAvatar: (personId, avatar) => {
+      session?.patchPersonAvatar(personId, avatar);
+    },
+    updatePersonAggregate: async (personId, mutation) => {
       if (!session) return false;
-      const ok = await session.updatePerson(personId, updates);
+      const ok = await session.updatePersonAggregate(personId, mutation);
       if (ok) await session.loadCanvas();
       return ok;
     },

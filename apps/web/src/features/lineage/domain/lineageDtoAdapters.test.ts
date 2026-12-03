@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { formatPersonGregorianLifespan } from '../utils/personDisplay';
-import type { LineageGraphPayload } from '../api.ts';
+import {
+  formatPersonGregorianLifespan,
+  getPersonGeneration,
+  getPersonGivenName,
+} from '../utils/personDisplay';
+import type { LineageGraphPayload, PersonDto } from '../api.ts';
 import { buildLineageGraphIndex } from './lineageGraphIndex.ts';
 import {
   directoryToTreeItems,
   mergePersonDetailIntoGraph,
-  personDtosToRecords,
+  patchPersonAvatarInGraph,
   subgraphToLineageGraphPayload,
 } from './lineageDtoAdapters.ts';
 
@@ -35,29 +39,23 @@ const lineage = {
   updatedAt: '2026-01-01T00:00:00Z',
 };
 
-function personDto(id: string, overrides: Record<string, unknown> = {}) {
+function personDto(id: string, overrides: Partial<PersonDto> = {}): PersonDto {
   return {
     id,
     projectId: 'proj-1',
     lineageId: 'lin-1',
     displayName: id,
-    sex: 'male' as const,
+    sex: 'male',
     surname: null,
-    givenName: null,
-    romanizedSurname: null,
-    romanizedName: null,
-    romanizedSuffix: null,
     birthYear: null,
     deathYear: null,
     isLiving: true,
-    birthInfo: null,
-    deathInfo: null,
     generationWord: null,
     relationTitle: null,
-    siblingOrder: null,
     biography: null,
     notes: null,
     avatarKey: null,
+    avatarAssetId: null,
     version: 1,
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
@@ -92,13 +90,13 @@ test('directoryToTreeItems constructs flat 1-level folders and root lineages sor
   assert.equal(items[1]?.children[0]?.id, 'lin-child');
 });
 
-test('personDtosToRecords maps display data and attaches spouse generation from the graph index', () => {
+test('selectors derive given name and spouse generation from canonical PersonDto and graph index', () => {
   const graph: LineageGraphPayload = {
     lineage,
     persons: [
-      personDto('p-root', { displayName: '陈旺', surname: '陈', givenName: '旺' }),
+      personDto('p-root', { displayName: '陈旺', surname: '陈' }),
       personDto('p-spouse', { displayName: '林氏', sex: 'female', surname: '林' }),
-      personDto('p-child', { displayName: '陈伯宣', givenName: '伯宣' }),
+      personDto('p-child', { displayName: '陈伯宣', surname: '陈' }),
     ],
     relations: [
       {
@@ -137,21 +135,11 @@ test('personDtosToRecords maps display data and attaches spouse generation from 
   };
 
   const graphIndex = buildLineageGraphIndex(graph);
-  const persons = personDtosToRecords(
-    'proj-1',
-    graph.persons,
-    graph.projections,
-    graphIndex,
-  );
-  const spouse = persons.find((p) => p.id === 'p-spouse');
-  const child = persons.find((p) => p.id === 'p-child');
+  const child = graph.persons.find((p) => p.id === 'p-child');
 
-  assert.equal(spouse?.generation, 1);
-  assert.equal(child?.generation, 2);
-  assert.equal(child?.name, '伯宣');
-  assert.deepEqual(Object.keys(spouse ?? {}).filter((key) =>
-    ['fatherId', 'motherId', 'spouseOfId', 'relationType'].includes(key),
-  ), []);
+  assert.equal(getPersonGeneration('p-spouse', graphIndex), 1);
+  assert.equal(getPersonGeneration('p-child', graphIndex), 2);
+  assert.equal(getPersonGivenName(child), '伯宣');
 });
 
 test('subgraphToLineageGraphPayload computes relative generations and merge is immutable', () => {
@@ -188,21 +176,54 @@ test('subgraphToLineageGraphPayload computes relative generations and merge is i
   assert.equal(graph.persons[1]?.displayName, 'p-child');
 });
 
-test('personDtosToRecords preserves birthYear/deathYear summary for initial card lifespan display', () => {
-  const records = personDtosToRecords('proj-1', [
-    personDto('p-lifespan', {
-      displayName: '张无忌',
-      surname: '张',
-      givenName: '无忌',
-      isLiving: false,
-      birthYear: 1920,
-      deathYear: 1995,
-      birthInfo: null,
-      deathInfo: null,
-    }),
-  ]);
-  assert.equal(records[0]?.birthYear, 1920);
-  assert.equal(records[0]?.deathYear, 1995);
-  assert.equal(records[0]?.birth, undefined);
-  assert.equal(formatPersonGregorianLifespan(records[0]!), '1920 - 1995');
+test('formatPersonGregorianLifespan formats birthYear/deathYear summary directly from PersonDto', () => {
+  const p = personDto('p-lifespan', {
+    displayName: '张无忌',
+    surname: '张',
+    isLiving: false,
+    birthYear: 1920,
+    deathYear: 1995,
+  });
+  assert.equal(p.birthYear, 1920);
+  assert.equal(p.deathYear, 1995);
+  assert.equal(formatPersonGregorianLifespan(p), '1920 - 1995');
+});
+
+test('patchPersonAvatarInGraph updates avatarKey/avatarAssetId immutably without incrementing version', () => {
+  const graph: LineageGraphPayload = {
+    lineage,
+    persons: [
+      personDto('p-1', { displayName: '陈旺', version: 4 }),
+      personDto('p-2', { displayName: '陈兴', version: 2 }),
+    ],
+    relations: [],
+    projections: [],
+  };
+
+  const patched = patchPersonAvatarInGraph(graph, 'p-1', {
+    avatarKey: 'avatar-1.webp',
+    avatarAssetId: '00000000-0000-7000-8000-000000000123',
+  });
+  assert.notEqual(patched, graph);
+  assert.equal(patched.persons[0]?.avatarKey, 'avatar-1.webp');
+  assert.equal(
+    patched.persons[0]?.avatarAssetId,
+    '00000000-0000-7000-8000-000000000123',
+  );
+  assert.equal(patched.persons[0]?.version, 4);
+  assert.equal(patched.persons[1], graph.persons[1]);
+
+  const noOp = patchPersonAvatarInGraph(patched, 'p-1', {
+    avatarKey: 'avatar-1.webp',
+    avatarAssetId: '00000000-0000-7000-8000-000000000123',
+  });
+  assert.equal(noOp, patched);
+
+  const cleared = patchPersonAvatarInGraph(patched, 'p-1', {
+    avatarKey: null,
+    avatarAssetId: null,
+  });
+  assert.equal(cleared.persons[0]?.avatarKey, null);
+  assert.equal(cleared.persons[0]?.avatarAssetId, null);
+  assert.equal(cleared.persons[0]?.version, 4);
 });

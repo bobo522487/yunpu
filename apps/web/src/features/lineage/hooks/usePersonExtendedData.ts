@@ -15,6 +15,7 @@ import {
   uploadProjectMediaRequest,
   type CreatePersonAddressInput,
   type CreatePersonAttributeInput,
+  type DerivedPersonAvatarDto,
   type PersonAddressDto,
   type PersonAttributeDto,
   type PersonMediaLinkItem,
@@ -321,23 +322,71 @@ export function usePersonExtendedData(
     [projectId, personId],
   );
 
-  const setGalleryItemAsAvatar = useCallback(
-    async (item: PersonMediaLinkItem) => {
+  const uploadAndSetAvatar = useCallback(
+    async (
+      blob: Blob,
+      contentType: string,
+    ): Promise<DerivedPersonAvatarDto | null> => {
       if (!projectId || !personId) return null;
       setErrorMessage(null);
       try {
-        await createMediaLinkRequest(projectId, {
+        const uploaded = await uploadProjectMediaRequest(
+          projectId,
+          blob,
+          contentType,
+        );
+        if (!uploaded.asset) {
+          throw new Error('图片资产登记失败');
+        }
+        const { link, avatar } = await createMediaLinkRequest(projectId, {
+          assetId: uploaded.asset.id,
+          targetType: 'person',
+          targetId: personId,
+          role: 'avatar',
+        });
+        const entry: PersonMediaLinkItem = { link, asset: uploaded.asset };
+        setMediaItems((prev) => [
+          ...prev.filter((item) => item.link.role !== 'avatar'),
+          entry,
+        ]);
+        return (
+          avatar ?? {
+            avatarKey: uploaded.key,
+            avatarAssetId: uploaded.asset.id,
+          }
+        );
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : '上传肖像失败');
+        throw err;
+      }
+    },
+    [projectId, personId],
+  );
+
+  const setGalleryItemAsAvatar = useCallback(
+    async (item: PersonMediaLinkItem): Promise<DerivedPersonAvatarDto | null> => {
+      if (!projectId || !personId) return null;
+      setErrorMessage(null);
+      try {
+        const { link, avatar } = await createMediaLinkRequest(projectId, {
           assetId: item.asset.id,
           targetType: 'person',
           targetId: personId,
           role: 'avatar',
         });
+        const entry: PersonMediaLinkItem = { link, asset: item.asset };
+        setMediaItems((prev) => [
+          ...prev.filter((existing) => existing.link.role !== 'avatar'),
+          entry,
+        ]);
         const fileName =
           item.asset.objectKey.split('/').pop() ?? item.asset.objectKey;
-        return {
-          avatarKey: fileName,
-          avatarUrl: projectMediaUrl(projectId, fileName),
-        };
+        return (
+          avatar ?? {
+            avatarKey: fileName,
+            avatarAssetId: item.asset.id,
+          }
+        );
       } catch (err) {
         setErrorMessage(err instanceof Error ? err.message : '设置肖像失败');
         throw err;
@@ -347,12 +396,13 @@ export function usePersonExtendedData(
   );
 
   const deleteMediaLink = useCallback(
-    async (linkId: string) => {
-      if (!projectId) return;
+    async (linkId: string): Promise<DerivedPersonAvatarDto | null> => {
+      if (!projectId) return null;
       setErrorMessage(null);
       try {
-        await deleteMediaLinkRequest(projectId, linkId);
+        const res = await deleteMediaLinkRequest(projectId, linkId);
         setMediaItems((prev) => prev.filter((item) => item.link.id !== linkId));
+        return res.avatar ?? null;
       } catch (err) {
         setErrorMessage(err instanceof Error ? err.message : '解除关联失败');
         throw err;
@@ -360,6 +410,43 @@ export function usePersonExtendedData(
     },
     [projectId],
   );
+
+  const removeActiveAvatar =
+    useCallback(async (): Promise<DerivedPersonAvatarDto | null> => {
+      if (!projectId || !personId) return null;
+      setErrorMessage(null);
+      try {
+        const avatarLinks = mediaItems.filter(
+          (item) => item.link.role === 'avatar',
+        );
+        const resolvedLinks =
+          avatarLinks.length > 0
+            ? avatarLinks
+            : (await fetchPersonMediaLinks(projectId, personId)).items.filter(
+                (item) => item.link.role === 'avatar',
+              );
+        let latestAvatar: DerivedPersonAvatarDto = {
+          avatarKey: null,
+          avatarAssetId: null,
+        };
+        for (const item of resolvedLinks) {
+          const res = await deleteMediaLinkRequest(projectId, item.link.id);
+          if (res.avatar) {
+            latestAvatar = res.avatar;
+          }
+        }
+        const removedIds = new Set(resolvedLinks.map((item) => item.link.id));
+        if (removedIds.size > 0) {
+          setMediaItems((prev) =>
+            prev.filter((item) => !removedIds.has(item.link.id)),
+          );
+        }
+        return latestAvatar;
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : '移除肖像失败');
+        throw err;
+      }
+    }, [projectId, personId, mediaItems]);
 
   return {
     loading,
@@ -380,7 +467,12 @@ export function usePersonExtendedData(
     updateAddress,
     deleteAddress,
     uploadGalleryImage,
+    uploadAndSetAvatar,
     setGalleryItemAsAvatar,
     deleteMediaLink,
+    removeActiveAvatar,
+    // Keep projectMediaUrl imported for any callers deriving avatar preview URLs cleanly.
+    resolveMediaUrl: (key: string) =>
+      projectId ? projectMediaUrl(projectId, key) : undefined,
   };
 }

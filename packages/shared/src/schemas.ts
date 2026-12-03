@@ -182,24 +182,124 @@ export const GenealogyPlaceSchema = z.object({
   originalText: z.string().trim().max(500).nullable().optional(),
 });
 export type GenealogyPlaceInput = z.infer<typeof GenealogyPlaceSchema>;
+export type GenealogyPlace = GenealogyPlaceInput;
 
-const DateTimeValueSchema = z.discriminatedUnion("type", [
+export const CalendarTypeSchema = z.enum([
+  "gregorian",
+  "chinese_lunisolar",
+  "regnal",
+  "sexagenary",
+]);
+export type CalendarType = z.infer<typeof CalendarTypeSchema>;
+
+export const DatePrecisionSchema = z.enum(["year", "month", "day"]);
+export type DatePrecision = z.infer<typeof DatePrecisionSchema>;
+
+export const DateQualifierSchema = z.enum([
+  "exact",
+  "about",
+  "before",
+  "after",
+]);
+export type DateQualifier = z.infer<typeof DateQualifierSchema>;
+
+export const TimeBranchSchema = z.enum([
+  "zi",
+  "chou",
+  "yin",
+  "mao",
+  "chen",
+  "si",
+  "wu",
+  "wei",
+  "shen",
+  "you",
+  "xu",
+  "hai",
+]);
+export type TimeBranch = z.infer<typeof TimeBranchSchema>;
+
+export const SexagenaryBasisSchema = z.enum(["lunar_new_year", "lichun"]);
+export type SexagenaryBasis = z.infer<typeof SexagenaryBasisSchema>;
+
+export const CalendarBasisSchema = z.enum([
+  "gregorian",
+  "julian",
+  "julian_gregorian_hybrid",
+  "historical_chinese",
+]);
+export type CalendarBasis = z.infer<typeof CalendarBasisSchema>;
+
+export const GregorianPartsSchema = z
+  .object({
+    year: z.number().int().min(-5000).max(9999),
+    month: z.number().int().min(1).max(12).nullable().optional(),
+    day: z.number().int().min(1).max(31).nullable().optional(),
+  })
+  .strict();
+export type GregorianParts = z.infer<typeof GregorianPartsSchema>;
+
+export const LunarPartsSchema = z
+  .object({
+    year: z.number().int().min(-5000).max(9999),
+    month: z.number().int().min(1).max(12).nullable().optional(),
+    isLeapMonth: z.boolean().optional(),
+    day: z.number().int().min(1).max(30).nullable().optional(),
+  })
+  .strict();
+export type LunarParts = z.infer<typeof LunarPartsSchema>;
+
+/** 历史年号独立定义月日结构，避免混同现代农历置闰规则。 */
+export const RegnalPartsSchema = z
+  .object({
+    dynastyId: z.string().max(64).optional(),
+    eraId: z.string().max(64).optional(),
+    eraName: z.string().min(1).max(64),
+    yearInEra: z.number().int().min(1).max(200),
+    month: z.number().int().min(1).max(12).nullable().optional(),
+    isLeapMonth: z.boolean().optional(),
+    day: z.number().int().min(1).max(31).nullable().optional(),
+  })
+  .strict();
+export type RegnalParts = z.infer<typeof RegnalPartsSchema>;
+
+export const SexagenaryPartsSchema = z
+  .object({
+    cycleYear: z.string().min(1).max(16),
+    cycleIndex: z.number().int().min(0).max(59),
+    basis: SexagenaryBasisSchema,
+  })
+  .strict();
+export type SexagenaryParts = z.infer<typeof SexagenaryPartsSchema>;
+
+export const CalendarDatePointSchema = z.discriminatedUnion("calendar", [
+  z.object({
+    calendar: z.literal("gregorian"),
+    precision: DatePrecisionSchema,
+    parts: GregorianPartsSchema,
+  }),
+  z.object({
+    calendar: z.literal("chinese_lunisolar"),
+    precision: DatePrecisionSchema,
+    parts: LunarPartsSchema,
+  }),
+  z.object({
+    calendar: z.literal("regnal"),
+    precision: DatePrecisionSchema,
+    parts: RegnalPartsSchema,
+  }),
+  z.object({
+    calendar: z.literal("sexagenary"),
+    precision: z.literal("year"),
+    parts: SexagenaryPartsSchema,
+  }),
+]);
+export type CalendarDatePoint = z.infer<typeof CalendarDatePointSchema>;
+
+export const DateTimeValueSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("traditional_hour"),
-    branch: z.enum([
-      "zi",
-      "chou",
-      "yin",
-      "mao",
-      "chen",
-      "si",
-      "wu",
-      "wei",
-      "shen",
-      "you",
-      "xu",
-      "hai",
-    ]),
+    branch: TimeBranchSchema,
     subPeriod: z.enum(["early", "late"]).optional(),
   }),
   z.object({
@@ -208,70 +308,57 @@ const DateTimeValueSchema = z.discriminatedUnion("type", [
     minute: z.number().int().min(0).max(59),
   }),
 ]);
+export type DateTimeValue = z.infer<typeof DateTimeValueSchema>;
 
-const CalendarDatePartsSchema = z.union([
-  z.object({
-    year: z.number().int().min(-5000).max(9999),
-    month: z.number().int().min(1).max(12).nullable().optional(),
-    isLeapMonth: z.boolean().optional(),
-    day: z.number().int().min(1).max(31).nullable().optional(),
-  }),
-  z.object({
-    dynastyId: z.string().max(64).optional(),
-    eraId: z.string().max(64).optional(),
-    eraName: z.string().min(1).max(64),
-    yearInEra: z.number().int().min(1).max(200),
-    month: z.number().int().min(1).max(12).nullable().optional(),
-    isLeapMonth: z.boolean().optional(),
-    day: z.number().int().min(1).max(31).nullable().optional(),
-  }),
-  z.object({
-    cycleYear: z.string().min(1).max(16),
-    cycleIndex: z.number().int().min(0).max(59),
-    basis: z.enum(["lunar_new_year", "lichun"]),
-  }),
-]);
-
-const CalendarDatePointSchema = z.object({
-  calendar: z.enum(["gregorian", "chinese_lunisolar", "regnal", "sexagenary"]),
-  precision: z.enum(["year", "month", "day"]),
-  parts: CalendarDatePartsSchema,
-});
-
-const NormalizedDateSchema = z.object({
+export const NormalizedDateSchema = z.object({
   status: z.enum(["exact", "period", "ambiguous", "unsupported"]),
-  calendarBasis: z
-    .enum([
-      "gregorian",
-      "julian",
-      "julian_gregorian_hybrid",
-      "historical_chinese",
-    ])
-    .optional(),
+  calendarBasis: CalendarBasisSchema.optional(),
   start: z.string().max(32).nullable().optional(),
   end: z.string().max(32).nullable().optional(),
   engine: z.string().max(64).optional(),
   engineVersion: z.string().max(64).optional(),
   note: z.string().max(500).optional(),
 });
+export type NormalizedDate = z.infer<typeof NormalizedDateSchema>;
 
-export const GenealogyDateSchema = z.discriminatedUnion("kind", [
+const singleDateTailShape = {
+  schemaVersion: z.literal(1),
+  kind: z.literal("date"),
+  qualifier: DateQualifierSchema,
+  time: DateTimeValueSchema.nullable().optional(),
+  originalText: z.string().max(500).nullable().optional(),
+  normalized: NormalizedDateSchema.nullable().optional(),
+};
+
+const GenealogySingleDateSchema = z.discriminatedUnion("calendar", [
   z.object({
-    schemaVersion: z.literal(1),
-    kind: z.literal("date"),
-    calendar: z.enum([
-      "gregorian",
-      "chinese_lunisolar",
-      "regnal",
-      "sexagenary",
-    ]),
-    qualifier: z.enum(["exact", "about", "before", "after"]),
-    precision: z.enum(["year", "month", "day"]),
-    parts: CalendarDatePartsSchema,
-    time: DateTimeValueSchema.nullable().optional(),
-    originalText: z.string().max(500).nullable().optional(),
-    normalized: NormalizedDateSchema.nullable().optional(),
+    ...singleDateTailShape,
+    calendar: z.literal("gregorian"),
+    precision: DatePrecisionSchema,
+    parts: GregorianPartsSchema,
   }),
+  z.object({
+    ...singleDateTailShape,
+    calendar: z.literal("chinese_lunisolar"),
+    precision: DatePrecisionSchema,
+    parts: LunarPartsSchema,
+  }),
+  z.object({
+    ...singleDateTailShape,
+    calendar: z.literal("regnal"),
+    precision: DatePrecisionSchema,
+    parts: RegnalPartsSchema,
+  }),
+  z.object({
+    ...singleDateTailShape,
+    calendar: z.literal("sexagenary"),
+    precision: z.literal("year"),
+    parts: SexagenaryPartsSchema,
+  }),
+]);
+
+export const GenealogyDateSchema = z.union([
+  GenealogySingleDateSchema,
   z.object({
     schemaVersion: z.literal(1),
     kind: z.literal("range"),
@@ -284,32 +371,12 @@ export const GenealogyDateSchema = z.discriminatedUnion("kind", [
     schemaVersion: z.literal(1),
     kind: z.literal("phrase"),
     originalText: z.string().trim().min(1).max(500),
-    calendarHint: z
-      .enum(["gregorian", "chinese_lunisolar", "regnal", "sexagenary"])
-      .nullable()
-      .optional(),
+    calendarHint: CalendarTypeSchema.nullable().optional(),
     time: DateTimeValueSchema.nullable().optional(),
   }),
 ]);
 export type GenealogyDateInput = z.infer<typeof GenealogyDateSchema>;
-
-export const PersonBirthInfoSchema = z.object({
-  structuredDate: GenealogyDateSchema.nullable().optional(),
-  structuredPlace: GenealogyPlaceSchema.nullable().optional(),
-  summary: z.string().trim().max(500).optional(),
-});
-export type PersonBirthInfoInput = z.infer<typeof PersonBirthInfoSchema>;
-
-export const PersonDeathInfoSchema = z.object({
-  structuredDate: GenealogyDateSchema.nullable().optional(),
-  structuredPlace: GenealogyPlaceSchema.nullable().optional(),
-  structuredBurialDate: GenealogyDateSchema.nullable().optional(),
-  structuredBurialPlace: GenealogyPlaceSchema.nullable().optional(),
-  cause: z.string().trim().max(500).optional(),
-  summary: z.string().trim().max(500).optional(),
-  manualAge: z.coerce.number().int().min(0).max(200).optional(),
-});
-export type PersonDeathInfoInput = z.infer<typeof PersonDeathInfoSchema>;
+export type GenealogyDate = GenealogyDateInput;
 
 export const CreateFolderSchema = z.object({
   name: z.string().trim().min(1, "分组名不能为空").max(120),
@@ -360,62 +427,48 @@ export const UpdateLineageSchema = z
   });
 export type UpdateLineageInput = z.infer<typeof UpdateLineageSchema>;
 
-export const CreatePersonSchema = z.object({
-  lineageId: z.uuid().optional(),
-  displayName: z.string().trim().min(1, "显示名不能为空").max(120),
-  sex: z.enum(PERSON_SEXES).optional(),
-  surname: optionalNonBlank(50),
-  givenName: optionalNonBlank(120),
-  romanizedSurname: optionalNonBlank(120),
-  romanizedName: optionalNonBlank(120),
-  romanizedSuffix: optionalNonBlank(120),
-  birthYear: z.coerce.number().int().min(-5000).max(9999).optional(),
-  deathYear: z.coerce.number().int().min(-5000).max(9999).optional(),
-  isLiving: z.boolean().optional(),
-  birthInfo: PersonBirthInfoSchema.optional(),
-  deathInfo: PersonDeathInfoSchema.optional(),
-  generationWord: optionalNonBlank(20),
-  relationTitle: optionalNonBlank(50),
-  siblingOrder: z.coerce.number().int().min(0).optional(),
-  biography: z.string().trim().max(20000).optional(),
-  notes: z.string().trim().max(10000).optional(),
-  avatarKey: optionalNonBlank(255),
-});
+export const CreatePersonSchema = z
+  .object({
+    lineageId: z.uuid().optional(),
+    displayName: z.string().trim().min(1, "显示名不能为空").max(120),
+    sex: z.enum(PERSON_SEXES).optional(),
+    surname: optionalNonBlank(50),
+    birthYear: z.coerce.number().int().min(-5000).max(9999).optional(),
+    deathYear: z.coerce.number().int().min(-5000).max(9999).optional(),
+    isLiving: z.boolean().optional(),
+    generationWord: optionalNonBlank(20),
+    relationTitle: optionalNonBlank(50),
+    biography: z.string().trim().max(20000).optional(),
+    notes: z.string().trim().max(10000).optional(),
+  })
+  .strict();
 export type CreatePersonInput = z.infer<typeof CreatePersonSchema>;
 
-const personScalarUpdateShape = {
-  displayName: z.string().trim().min(1, "显示名不能为空").max(120).optional(),
-  sex: z.enum(PERSON_SEXES).optional(),
-  surname: optionalNonBlank(50).nullable().optional(),
-  givenName: optionalNonBlank(120).nullable().optional(),
-  romanizedSurname: optionalNonBlank(120).nullable().optional(),
-  romanizedName: optionalNonBlank(120).nullable().optional(),
-  romanizedSuffix: optionalNonBlank(120).nullable().optional(),
-  birthYear: z.coerce.number().int().min(-5000).max(9999).nullable().optional(),
-  deathYear: z.coerce.number().int().min(-5000).max(9999).nullable().optional(),
-  isLiving: z.boolean().optional(),
-  birthInfo: PersonBirthInfoSchema.nullable().optional(),
-  deathInfo: PersonDeathInfoSchema.nullable().optional(),
-  generationWord: optionalNonBlank(20).nullable().optional(),
-  relationTitle: optionalNonBlank(50).nullable().optional(),
-  siblingOrder: z.coerce.number().int().min(0).nullable().optional(),
-  biography: z.string().trim().max(20000).nullable().optional(),
-  notes: z.string().trim().max(10000).nullable().optional(),
-  avatarKey: optionalNonBlank(255).nullable().optional(),
-};
-
-export const UpdatePersonSchema = z
-  .object({
-    ...personScalarUpdateShape,
-    version: z.coerce.number().int().positive(),
-  })
-  .refine((value) => Object.keys(value).some((key) => key !== "version"), {
-    message: "至少提供一个要修改的字段",
-  });
-export type UpdatePersonInput = z.infer<typeof UpdatePersonSchema>;
-
 export const PersonScalarPatchSchema = z
-  .object(personScalarUpdateShape)
+  .object({
+    sex: z.enum(PERSON_SEXES).optional(),
+    surname: optionalNonBlank(50).nullable().optional(),
+    birthYear: z.coerce
+      .number()
+      .int()
+      .min(-5000)
+      .max(9999)
+      .nullable()
+      .optional(),
+    deathYear: z.coerce
+      .number()
+      .int()
+      .min(-5000)
+      .max(9999)
+      .nullable()
+      .optional(),
+    isLiving: z.boolean().optional(),
+    generationWord: optionalNonBlank(20).nullable().optional(),
+    relationTitle: optionalNonBlank(50).nullable().optional(),
+    biography: z.string().trim().max(20000).nullable().optional(),
+    notes: z.string().trim().max(10000).nullable().optional(),
+  })
+  .strict()
   .refine((value) => Object.keys(value).length > 0, {
     message: "至少提供一个要修改的字段",
   });
@@ -624,14 +677,16 @@ export type UpdatePersonAddressInput = z.infer<
   typeof UpdatePersonAddressSchema
 >;
 
-export const CreateMediaLinkSchema = z.object({
-  assetId: z.uuid(),
-  targetType: z.enum(MEDIA_LINK_TARGET_TYPES),
-  targetId: z.uuid(),
-  role: z.enum(MEDIA_LINK_ROLES).optional(),
-  cropRect: CropRectSchema.nullable().optional(),
-  sortOrder: z.coerce.number().int().min(0).optional(),
-});
+export const CreateMediaLinkSchema = z
+  .object({
+    assetId: z.uuid(),
+    targetType: z.enum(MEDIA_LINK_TARGET_TYPES),
+    targetId: z.uuid(),
+    role: z.enum(MEDIA_LINK_ROLES).optional(),
+    cropRect: CropRectSchema.nullable().optional(),
+    sortOrder: z.coerce.number().int().min(0).optional(),
+  })
+  .strict();
 export type CreateMediaLinkInput = z.infer<typeof CreateMediaLinkSchema>;
 
 const createPersonEventShape = {
@@ -729,6 +784,7 @@ export const UpdatePersonAggregateSchema = z
         update: z.array(PersonAggregateNameUpdateSchema).optional(),
         deleteIds: z.array(z.uuid()).optional(),
       })
+      .strict()
       .optional(),
     relations: z
       .object({
@@ -736,6 +792,7 @@ export const UpdatePersonAggregateSchema = z
         update: z.array(PersonAggregateRelationUpdateSchema).optional(),
         deleteIds: z.array(z.uuid()).optional(),
       })
+      .strict()
       .optional(),
     events: z
       .object({
@@ -743,8 +800,10 @@ export const UpdatePersonAggregateSchema = z
         update: z.array(PersonAggregateEventUpdateSchema).optional(),
         deleteIds: z.array(z.uuid()).optional(),
       })
+      .strict()
       .optional(),
   })
+  .strict()
   .refine(
     (value) =>
       value.person !== undefined ||
@@ -834,18 +893,6 @@ export const PersonIdParamsSchema = z.object({
   personId: z.uuid(),
 });
 
-export const PersonNameIdParamsSchema = z.object({
-  projectId: z.uuid(),
-  personId: z.uuid(),
-  nameId: z.uuid(),
-});
-
-export const PersonEventIdParamsSchema = z.object({
-  projectId: z.uuid(),
-  personId: z.uuid(),
-  eventId: z.uuid(),
-});
-
 export const PersonAttributeIdParamsSchema = z.object({
   projectId: z.uuid(),
   personId: z.uuid(),
@@ -861,11 +908,6 @@ export const PersonAddressIdParamsSchema = z.object({
 export const MediaLinkIdParamsSchema = z.object({
   projectId: z.uuid(),
   linkId: z.uuid(),
-});
-
-export const RelationIdParamsSchema = z.object({
-  projectId: z.uuid(),
-  relationId: z.uuid(),
 });
 
 export const PageQuerySchema = z.object({

@@ -11,7 +11,8 @@ import { FormSelect } from '@/components/ui/form-select';
 import { Textarea } from '@/components/ui/textarea';
 import { DateInput, type GenealogyDate } from '../../date-input';
 import { PlaceInput, type GenealogyPlace } from '../../place-input';
-import { type PersonEventType, type PersonRecord } from '../types';
+import type { PersonDto } from '../api';
+import { type PersonEventType } from '../types';
 import {
   buildEventTypeGroups,
   type EventEditContext,
@@ -36,7 +37,7 @@ export interface SpouseOption {
 interface PersonEventModalProps {
   context: EventEditContext | null;
   personDisplayName: string;
-  allPersons: PersonRecord[];
+  allPersons: PersonDto[];
   spouseOptions?: SpouseOption[];
   onClose: () => void;
   onSubmit: (

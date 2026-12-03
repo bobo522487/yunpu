@@ -1,13 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { FormSelect } from '@/components/ui/form-select';
 import { createPortal } from 'react-dom';
 import { Pencil, ScrollText, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { PRIVACY_LABELS, STATUS_LABELS } from '../articleLabels';
-import { ARTICLE_TEMPLATES } from '../domain/articleTemplates';
-import type { ArticleMetaInput, ArticlePrivacy, ArticleStatus } from '../types';
+import type { ArticleMetaInput } from '../types';
 
 export interface ArticleMetaModalProps {
   open: boolean;
@@ -25,22 +22,12 @@ export const ArticleMetaModal: React.FC<ArticleMetaModalProps> = ({
   onSubmit,
 }) => {
   const [title, setTitle] = useState('');
-  const [subtitle, setSubtitle] = useState('');
-  const [author, setAuthor] = useState('');
-  const [templateId, setTemplateId] = useState('blank');
-  const [status, setStatus] = useState<ArticleStatus>('draft');
-  const [privacy, setPrivacy] = useState<ArticlePrivacy>('clan');
   const [titleError, setTitleError] = useState('');
 
   useEffect(() => {
     if (!open) return;
     setTitleError('');
     setTitle(initialValue?.title ?? '');
-    setSubtitle(initialValue?.subtitle ?? '');
-    setAuthor(initialValue?.author ?? '家族编委会');
-    setTemplateId(initialValue?.templateId ?? 'blank');
-    setStatus(initialValue?.status ?? 'draft');
-    setPrivacy(initialValue?.privacy ?? 'clan');
   }, [open, initialValue]);
 
   useEffect(() => {
@@ -56,24 +43,17 @@ export const ArticleMetaModal: React.FC<ArticleMetaModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) {
+    const trimmed = title.trim();
+    if (!trimmed) {
       setTitleError('请输入谱文标题');
       return;
     }
-    const template = ARTICLE_TEMPLATES.find((t) => t.id === templateId);
     onSubmit({
-      title: title.trim(),
-      subtitle:
-        subtitle.trim() ||
-        (mode === 'create' ? template?.defaultSubtitle : undefined) ||
-        undefined,
-      author: author.trim() || undefined,
-      status,
-      privacy,
+      title: trimmed,
       ...(mode === 'create'
         ? {
-            templateId,
-            docType: template?.docType ?? 'custom',
+            templateId: 'blank',
+            docType: 'custom',
           }
         : {}),
     });
@@ -90,179 +70,65 @@ export const ArticleMetaModal: React.FC<ArticleMetaModalProps> = ({
         className="fixed inset-0 bg-black/45 backdrop-blur-xs"
         onClick={onClose}
       />
-
-      <div className="relative z-10 w-full max-w-[460px] rounded-xl border border-border bg-card text-card-foreground shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-border bg-card">
-          <h3
-            id="articleMetaModalTitle"
-            className="text-[15px] font-semibold text-foreground flex items-center gap-2.5 min-w-0"
-          >
-            <span className="w-7 h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+      <div className="relative z-10 w-full max-w-[420px] rounded-xl border border-border bg-card shadow-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-border flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
               {mode === 'create' ? (
-                <ScrollText className="w-4 h-4" />
+                <ScrollText size={16} />
               ) : (
-                <Pencil className="w-3.5 h-3.5" />
+                <Pencil size={15} />
               )}
-            </span>
-            <span className="truncate">
-              {mode === 'create' ? '新建谱文' : '编辑谱文属性'}
-            </span>
-          </h3>
-          <Button
+            </div>
+            <h2
+              id="articleMetaModalTitle"
+              className="text-[15px] font-semibold text-foreground"
+            >
+              {mode === 'create' ? '新建谱文' : '重命名谱文'}
+            </h2>
+          </div>
+          <button
             type="button"
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 rounded-full shrink-0"
             onClick={onClose}
             aria-label="关闭弹窗"
+            className="w-7 h-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted flex items-center justify-center transition-colors cursor-pointer"
           >
             <X size={15} />
-          </Button>
+          </button>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="p-6 space-y-4">
-            <div className="space-y-1.5">
-              <Label
-                htmlFor="articleMetaTitle"
-                className="flex items-center gap-1"
-              >
-                <span>篇名标题</span>
-                <span className="text-destructive">*</span>
-              </Label>
-              <Input
-                id="articleMetaTitle"
-                type="text"
-                autoFocus
-                autoComplete="off"
-                value={title}
-                onChange={(e) => {
-                  setTitle(e.target.value);
-                  if (titleError) setTitleError('');
-                }}
-                className={
-                  titleError
-                    ? 'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20'
-                    : ''
-                }
-              />
-              {titleError && (
-                <p className="text-[12px] text-destructive">{titleError}</p>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="articleMetaSubtitle" className="block">
-                副标题 / 卷次题注
-              </Label>
-              <Input
-                id="articleMetaSubtitle"
-                type="text"
-                autoComplete="off"
-                value={subtitle}
-                onChange={(e) => setSubtitle(e.target.value)}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="articleMetaStatus" className="block">
-                  审校状态
-                </Label>
-                <FormSelect
-                  id="articleMetaStatus"
-                  value={status}
-                  onValueChange={(val) => setStatus(val as ArticleStatus)}
-                  options={(Object.keys(STATUS_LABELS) as ArticleStatus[]).map(
-                    (key) => ({ value: key, label: STATUS_LABELS[key] })
-                  )}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="articleMetaPrivacy" className="block">
-                  可见范围
-                </Label>
-                <FormSelect
-                  id="articleMetaPrivacy"
-                  value={privacy}
-                  onValueChange={(val) => setPrivacy(val as ArticlePrivacy)}
-                  options={(Object.keys(PRIVACY_LABELS) as ArticlePrivacy[]).map(
-                    (key) => ({ value: key, label: PRIVACY_LABELS[key] })
-                  )}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="articleMetaAuthor" className="block">
-                撰稿 / 编修落款
-              </Label>
-              <Input
-                id="articleMetaAuthor"
-                type="text"
-                autoComplete="off"
-                value={author}
-                onChange={(e) => setAuthor(e.target.value)}
-              />
-            </div>
-
-            {mode === 'create' && (
-              <div className="space-y-2">
-                <Label className="block">篇目模板</Label>
-                <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
-                  {ARTICLE_TEMPLATES.map((tpl) => (
-                    <label
-                      key={tpl.id}
-                      className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-colors ${
-                        templateId === tpl.id
-                          ? 'border-primary bg-primary/8'
-                          : 'border-border hover:bg-muted/50'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="articleTemplate"
-                        value={tpl.id}
-                        checked={templateId === tpl.id}
-                        onChange={() => {
-                          setTemplateId(tpl.id);
-                          if (!subtitle.trim() && tpl.defaultSubtitle) {
-                            setSubtitle(tpl.defaultSubtitle);
-                          }
-                        }}
-                        className="mt-0.5 shrink-0"
-                      />
-                      <span className="min-w-0">
-                        <span className="text-[13px] font-medium text-foreground block">
-                          {tpl.name}
-                        </span>
-                        <span className="text-[12px] text-muted-foreground leading-snug">
-                          {tpl.description}
-                        </span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </div>
+        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="articleTitleInput" className="text-[13px]">
+              谱文标题
+            </Label>
+            <Input
+              id="articleTitleInput"
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (titleError) setTitleError('');
+              }}
+              placeholder="例如：重修谱序、凡例、姓氏源流……"
+              autoFocus
+              maxLength={100}
+            />
+            {titleError && (
+              <p className="text-[12px] text-destructive">{titleError}</p>
             )}
           </div>
 
-          <div className="px-6 py-3.5 border-t border-border bg-[var(--surface-subtle)] flex gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              className="flex-1 h-9 font-medium"
-            >
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <Button type="button" variant="outline" size="sm" onClick={onClose}>
               取消
             </Button>
-            <Button type="submit" className="flex-1 h-9 font-medium">
-              确认
+            <Button type="submit" size="sm">
+              {mode === 'create' ? '创建并开始撰写' : '保存'}
             </Button>
           </div>
         </form>
       </div>
     </div>,
-    document.body
+    document.body,
   );
 };

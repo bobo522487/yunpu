@@ -16,6 +16,7 @@ import { FontSize } from './FontSize';
 import { TextIndent } from './TextIndent';
 import { LineHeight } from './LineHeight';
 import { FigureImage } from './FigureImage';
+import { PageBreak } from './PageBreak';
 import { FigureImageView } from '../components/FigureImageView';
 import { PersonMention } from './PersonMention';
 import { InlineAnnotation } from './InlineAnnotation';
@@ -57,6 +58,7 @@ export function createArticleExtensions(options?: {
     TextIndent,
     LineHeight,
     figureImage,
+    PageBreak,
     personMention,
     InlineAnnotation,
     Table.configure({ resizable: true }),

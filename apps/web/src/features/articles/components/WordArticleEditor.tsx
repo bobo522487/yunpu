@@ -9,7 +9,22 @@ import React, {
 import { EditorContent, useEditor, type JSONContent } from '@tiptap/react';
 import { Check, Minus, Plus } from 'lucide-react';
 import '../styles/puwen-prose.css';
-import { ArticleInspectorPanel } from './ArticleInspectorPanel';
+import { ArticleUtilityRail } from './ArticleUtilityRail';
+import { ArticleRevisionModal } from './ArticleRevisionModal';
+import {
+  computeArticlePages,
+  extractArticleAssetIds,
+  loadProjectAssetLibrary,
+  mergeAssetLibraryWithDoc,
+  saveProjectAssetLibrary,
+  type ArticlePageSummary,
+  type ProjectAssetItem,
+} from '../domain/articlePagination';
+import {
+  convertEditorChineseScript,
+  type ChineseScriptTarget,
+} from '../domain/chineseScript';
+import type { ArticleTemplate } from '../domain/articleTemplates';
 import { WordToolbar } from './WordToolbar';
 import type { ArticleDocument } from '../types';
 import { createArticleExtensions } from '../extensions/createArticleExtensions';
@@ -144,7 +159,11 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const [isPreview, setIsPreview] = useState(false);
   const [theme, setTheme] = useState<ArticleTheme>('modern');
   const [selectionTick, setSelectionTick] = useState(0);
-  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  const [activePage, setActivePage] = useState(1);
+  const [revisionModalOpen, setRevisionModalOpen] = useState(false);
+  const [uploadingAsset, setUploadingAsset] = useState(false);
+  const [storedAssets, setStoredAssets] = useState<ProjectAssetItem[]>([]);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
   const [wordIoError, setWordIoError] = useState<string | null>(null);
   const saveStateRef = useRef(saveState);
@@ -358,9 +377,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   })();
 
   const paragraphCount = liveMetrics.paragraphCount;
-  const readingLabel = readingTimeLabel(
-    editor ? liveMetrics.wordCount : article.wordCount
-  );
 
   const handleExportWord = async () => {
     try {
@@ -463,6 +479,154 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     setZoom(ZOOM_LEVELS[nextIdx]);
   };
 
+  useEffect(() => {
+    setStoredAssets(loadProjectAssetLibrary(activeProjectId ?? ''));
+  }, [activeProjectId]);
+
+  const currentDocJson = useMemo<JSONContent | undefined>(() => {
+    void selectionTick;
+    return editor ? editor.getJSON() : article.contentJson;
+  }, [editor, article.contentJson, selectionTick]);
+
+  const pages = useMemo(
+    () => computeArticlePages(currentDocJson),
+    [currentDocJson],
+  );
+
+  useEffect(() => {
+    if (activePage > pages.length) {
+      setActivePage(pages.length);
+    }
+  }, [activePage, pages.length]);
+
+  const mergedAssets = useMemo(
+    () =>
+      mergeAssetLibraryWithDoc(
+        storedAssets,
+        extractArticleAssetIds(currentDocJson),
+      ),
+    [storedAssets, currentDocJson],
+  );
+
+  const handleConvertScript = useCallback(
+    (target: ChineseScriptTarget) => {
+      if (!editor || isPreview) return;
+      convertEditorChineseScript(editor, target);
+    },
+    [editor, isPreview],
+  );
+
+  const handleSelectPage = useCallback((page: ArticlePageSummary) => {
+    setActivePage(page.pageNumber);
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    if (page.pageNumber === 1) {
+      container.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    const proseRoot = container.querySelector('.article-word-prose');
+    const blockEl = proseRoot?.children[page.startBlockIndex] as
+      | HTMLElement
+      | undefined;
+    if (blockEl) {
+      blockEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, []);
+
+  const handleInsertPageBreak = useCallback(() => {
+    if (!editor || isPreview) return;
+    editor.chain().focus().setPageBreak().run();
+  }, [editor, isPreview]);
+
+  const handleApplyTemplate = useCallback(
+    (template: ArticleTemplate) => {
+      if (!editor || isPreview) return;
+      const plainText = editor.getText().trim();
+      if (
+        plainText.length > 0 &&
+        !window.confirm(
+          `当前谱文已有内容，确定套用「${template.name}」范文并替换现有正文吗？`,
+        )
+      ) {
+        return;
+      }
+      const nextHtml = template.buildContent({
+        familyName,
+        hallName,
+      });
+      editor.commands.setContent(nextHtml, true);
+      setWordIoError(null);
+    },
+    [editor, isPreview, familyName, hallName],
+  );
+
+  const handleUploadAsset = useCallback(
+    async (file: File) => {
+      if (!activeProjectId) return;
+      setUploadingAsset(true);
+      setWordIoError(null);
+      try {
+        const uploaded = await uploadArticleAssetRequest(
+          activeProjectId,
+          file,
+          file.type || 'image/png',
+        );
+        const nextItem: ProjectAssetItem = {
+          assetId: uploaded.key,
+          name: file.name.replace(/\.[^.]+$/, '') || '谱文插图',
+          uploadedAt: new Date().toISOString(),
+        };
+        setStoredAssets((prev) => {
+          const next = [
+            nextItem,
+            ...prev.filter((item) => item.assetId !== nextItem.assetId),
+          ];
+          saveProjectAssetLibrary(activeProjectId, next);
+          return next;
+        });
+      } catch (err) {
+        setWordIoError(
+          err instanceof Error ? `图片上传失败：${err.message}` : '图片上传失败',
+        );
+      } finally {
+        setUploadingAsset(false);
+      }
+    },
+    [activeProjectId],
+  );
+
+  const handleInsertAsset = useCallback(
+    (asset: ProjectAssetItem) => {
+      if (!editor || isPreview) return;
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: 'figureImage',
+          attrs: {
+            assetId: asset.assetId,
+            caption: asset.name === '谱文插图' ? '' : asset.name,
+            widthPct: 80,
+            align: 'center',
+          },
+        })
+        .run();
+    },
+    [editor, isPreview],
+  );
+
+  const handleRemoveAsset = useCallback(
+    (assetId: string) => {
+      if (!activeProjectId) return;
+      setStoredAssets((prev) => {
+        const next = prev.filter((item) => item.assetId !== assetId);
+        saveProjectAssetLibrary(activeProjectId, next);
+        return next;
+      });
+    },
+    [activeProjectId],
+  );
+
   const headerRunningTitle =
     hallName || familyName || '云谱数字修谱';
 
@@ -479,6 +643,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         onExportWord={handleExportWord}
         onImportWord={handleImportWord}
         onPrint={handlePrint}
+        onConvertScript={handleConvertScript}
+        onOpenHistory={() => setRevisionModalOpen(true)}
       />
 
       {isPreview && (
@@ -524,7 +690,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 
       {/* Centered Paper Desk Canvas + outline inspector */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        <div className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col items-center">
+        <div ref={scrollContainerRef} className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col items-center">
         <div
           style={{
             width: `${Math.round(794 * zoom)}px`,
@@ -541,7 +707,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
             {/* Paper Running Header */}
             <div className="px-10 sm:px-16 pt-8 pb-3 flex items-center justify-between gap-4 border-b border-border/60 text-[12px] text-muted-foreground select-none">
               <span className="truncate">{headerRunningTitle}</span>
-              <span className="truncate">{article.subtitle || '谱文正稿'}</span>
+              <span className="truncate">谱文正稿</span>
             </div>
 
             {/* Paper Body Margin Container */}
@@ -575,41 +741,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                   />
                 )}
 
-                <div className="flex flex-wrap items-center justify-center gap-2 text-[13px] text-muted-foreground">
-                  {isPreview ? (
-                    <>
-                      {article.subtitle && <span>{article.subtitle}</span>}
-                      {article.subtitle && article.author && (
-                        <span aria-hidden="true">·</span>
-                      )}
-                      {article.author && <span>{article.author}</span>}
-                    </>
-                  ) : (
-                    <>
-                      <ImeSafeInput
-                        type="text"
-                        value={article.subtitle || ''}
-                        onCommit={(nextSub) =>
-                          onUpdateArticle({ subtitle: nextSub })
-                        }
-                        placeholder="副标题"
-                        aria-label="副标题"
-                        className="w-44 sm:w-52 text-right bg-transparent border-0 border-b border-transparent focus:border-border focus:outline-none text-[13px] text-muted-foreground placeholder:text-muted-foreground/45"
-                      />
-                      <span aria-hidden="true">·</span>
-                      <ImeSafeInput
-                        type="text"
-                        value={article.author || ''}
-                        onCommit={(nextAuthor) =>
-                          onUpdateArticle({ author: nextAuthor })
-                        }
-                        placeholder="作者"
-                        aria-label="撰稿落款"
-                        className="w-36 sm:w-44 text-left bg-transparent border-0 border-b border-transparent focus:border-border focus:outline-none text-[13px] text-muted-foreground placeholder:text-muted-foreground/45"
-                      />
-                    </>
-                  )}
-                </div>
+
               </div>
 
               {/* TipTap Rich Text Canvas */}
@@ -636,17 +768,26 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           </article>
         </div>
         </div>
-        <ArticleInspectorPanel
+        <ArticleUtilityRail
+          projectId={activeProjectId ?? ''}
+          articleTitle={article.title}
+          pages={pages}
+          activePage={activePage}
+          assets={mergedAssets}
+          isPreview={isPreview}
+          uploadingAsset={uploadingAsset}
+          onSelectPage={handleSelectPage}
+          onInsertPageBreak={handleInsertPageBreak}
+          onApplyTemplate={handleApplyTemplate}
+          onUploadAsset={handleUploadAsset}
+          onInsertAsset={handleInsertAsset}
+          onRemoveAsset={handleRemoveAsset}
+        />
+        <ArticleRevisionModal
           projectId={activeProjectId ?? ''}
           article={article}
-          headings={liveMetrics.headings}
-          wordCount={liveMetrics.wordCount}
-          paragraphCount={liveMetrics.paragraphCount}
-          readingLabel={readingLabel}
-          citations={article.citations}
-          collapsed={inspectorCollapsed}
-          onToggle={() => setInspectorCollapsed((v) => !v)}
-          onUpdateArticle={onUpdateArticle}
+          open={revisionModalOpen}
+          onClose={() => setRevisionModalOpen(false)}
           onFlushPendingSave={flushPendingSave}
         />
       </div>

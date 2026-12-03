@@ -3,7 +3,7 @@
 本文说明如何通过**个人主体微信小程序**零成本接入云谱电脑端微信扫码登录与个人资料微信绑定（对应 ADR-0056）。
 
 - **当前已注册小程序信息**：
-  - AppID：`wx80785f6261e49341`
+  - AppID：`wx6e775e5a09ac0465`
   - 原始 ID：`gh_0d79bda4b7a2`
 - **默认行为**：未配置 `WECHAT_MP_APP_SECRET` 时，后端自动停留在 `dev` 本地联调模式（网页提供「模拟扫码 / 模拟确认」按钮）；配置后即切换为真实小程序码。
 
@@ -16,7 +16,7 @@
 
 ## 二、导入并上传体验版 / 正式版小程序
 
-仓库已内置零构建依赖的原生小程序工程 `apps/miniprogram/`（已预填 AppID `wx80785f6261e49341`）：
+仓库已内置零构建依赖的原生小程序工程 `apps/miniprogram/`（已预填 AppID `wx6e775e5a09ac0465`）：
 
 1. 打开「微信开发者工具」→ 导入项目 → 选择目录 `apps/miniprogram`。
 2. 修改 `apps/miniprogram/config.js` 中的 `API_BASE_URL` 为你的后端地址：
@@ -30,7 +30,7 @@
 
 ```bash
 WECHAT_PROVIDER=miniprogram
-WECHAT_MP_APP_ID=wx80785f6261e49341
+WECHAT_MP_APP_ID=wx6e775e5a09ac0465
 WECHAT_MP_APP_SECRET=你的AppSecret
 # 体验版联调填 trial，正式上线后改为 release
 WECHAT_MP_ENV_VERSION=trial

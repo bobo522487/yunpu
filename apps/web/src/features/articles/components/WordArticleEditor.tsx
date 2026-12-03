@@ -27,6 +27,54 @@ import {
   extractArticleMetrics,
   readingTimeLabel,
 } from '../domain/articleContentCodec';
+import {
+  isEditorComposing,
+  shouldSyncExternalArticleContent,
+} from '../domain/imeGuard';
+
+/**
+ * 中文等 IME 输入法安全的受控单行输入框：
+ * 组合态（compositionstart → compositionend）期间仅更新本地草稿，
+ * 避免同步写缓存导致光标复位、拼音截断或频繁发保存请求。
+ */
+const ImeSafeInput: React.FC<
+  Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & {
+    value: string;
+    onCommit: (nextValue: string) => void;
+  }
+> = ({ value, onCommit, ...rest }) => {
+  const [draft, setDraft] = useState(value);
+  const composingRef = useRef(false);
+
+  useEffect(() => {
+    if (!composingRef.current) {
+      setDraft(value);
+    }
+  }, [value]);
+
+  return (
+    <input
+      {...rest}
+      value={draft}
+      onCompositionStart={() => {
+        composingRef.current = true;
+      }}
+      onCompositionEnd={(e) => {
+        composingRef.current = false;
+        const next = e.currentTarget.value;
+        setDraft(next);
+        onCommit(next);
+      }}
+      onChange={(e) => {
+        const next = e.target.value;
+        setDraft(next);
+        if (!composingRef.current) {
+          onCommit(next);
+        }
+      }}
+    />
+  );
+};
 
 function rewriteArticleAssetIds(
   node: JSONContent,
@@ -107,6 +155,9 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const activeScopeKeyRef = useRef(activeScopeKey);
   const activeArticleIdRef = useRef(article.id);
   const isSyncingContentRef = useRef(false);
+  const isEditorComposingRef = useRef(false);
+  const pendingUpdateAfterCompositionRef = useRef(false);
+  const editorInstanceRef = useRef<ReturnType<typeof useEditor>>(null);
 
   const { personsByChart } = useProjectLineageSnapshot(activeProjectId ?? '');
   const {
@@ -142,33 +193,70 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 
   const editor = useEditor(
     {
-    extensions,
-    content: article.contentJson ?? { type: 'doc', content: [{ type: 'paragraph' }] },
-    editable: !isPreview,
-    editorProps: {
-      attributes: {
-        class: 'article-word-prose min-h-[720px]',
-        'data-theme': theme,
+      extensions,
+      content: article.contentJson ?? {
+        type: 'doc',
+        content: [{ type: 'paragraph' }],
       },
-    },
-    onUpdate: ({ editor: ed }) => {
-      if (isSyncingContentRef.current) return;
-      setSaveState('saving');
-      noteArticleEditRef.current(
-        activeArticleIdRef.current,
-        () => ed.getJSON(),
-        () => setSaveState('saved'),
-      );
-    },
-    onSelectionUpdate: () => {
-      setSelectionTick((t) => t + 1);
-    },
-    onTransaction: () => {
-      setSelectionTick((t) => t + 1);
-    },
+      editable: !isPreview,
+      editorProps: {
+        attributes: {
+          class: 'article-word-prose min-h-[720px]',
+          'data-theme': theme,
+        },
+        handleDOMEvents: {
+          compositionstart: () => {
+            isEditorComposingRef.current = true;
+            return false;
+          },
+          compositionend: () => {
+            isEditorComposingRef.current = false;
+            requestAnimationFrame(() => {
+              const ed = editorInstanceRef.current;
+              if (!ed || ed.isDestroyed) return;
+              if (pendingUpdateAfterCompositionRef.current) {
+                pendingUpdateAfterCompositionRef.current = false;
+                if (!isSyncingContentRef.current) {
+                  setSaveState('saving');
+                  noteArticleEditRef.current(
+                    activeArticleIdRef.current,
+                    () => ed.getJSON(),
+                    () => setSaveState('saved'),
+                  );
+                }
+              }
+              setSelectionTick((tick) => tick + 1);
+            });
+            return false;
+          },
+        },
+      },
+      onUpdate: ({ editor: ed }) => {
+        if (isSyncingContentRef.current) return;
+        // 中文等 IME 输入法组合态期间暂缓触发自动保存与 React 状态更新，待 compositionend 统一落盘
+        if (isEditorComposing(ed, isEditorComposingRef.current)) {
+          pendingUpdateAfterCompositionRef.current = true;
+          return;
+        }
+        setSaveState('saving');
+        noteArticleEditRef.current(
+          activeArticleIdRef.current,
+          () => ed.getJSON(),
+          () => setSaveState('saved'),
+        );
+      },
+      onSelectionUpdate: ({ editor: ed }) => {
+        if (isEditorComposing(ed, isEditorComposingRef.current)) return;
+        setSelectionTick((tick) => tick + 1);
+      },
+      onTransaction: ({ editor: ed }) => {
+        if (isEditorComposing(ed, isEditorComposingRef.current)) return;
+        setSelectionTick((tick) => tick + 1);
+      },
     },
     [extensions],
   );
+  editorInstanceRef.current = editor;
 
   const flushPendingSave = useCallback(() => {
     flushArticleEditRef.current();
@@ -197,10 +285,18 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     if (!editor) return;
     if (activeScopeKeyRef.current !== activeScopeKey) return;
     if (!article.contentJson) return;
-    if (hasPendingArticleEdit(article.id)) return;
 
     const editorJson = editor.getJSON();
-    if (JSON.stringify(editorJson) === JSON.stringify(article.contentJson)) return;
+    if (
+      !shouldSyncExternalArticleContent({
+        hasPendingEdit: hasPendingArticleEdit(article.id),
+        isComposing: isEditorComposing(editor, isEditorComposingRef.current),
+        editorJson,
+        externalJson: article.contentJson,
+      })
+    ) {
+      return;
+    }
 
     isSyncingContentRef.current = true;
     editor.commands.setContent(article.contentJson, false);
@@ -221,6 +317,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 
   useEffect(() => {
     if (!editor) return;
+    if (isEditorComposing(editor, isEditorComposingRef.current)) return;
     const tr = editor.state.tr.setMeta('personMentionRefresh', Date.now());
     tr.setMeta('addToHistory', false);
     editor.view.dispatch(tr);
@@ -438,9 +535,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           <article
             data-article-paper="true"
             data-theme={theme}
-            style={{
-              zoom: zoom,
-            }}
+            style={zoom !== 1 ? { zoom } : undefined}
             className="w-[794px] max-w-full min-h-[1060px] mx-auto bg-card border border-border rounded-sm shadow-[0_4px_24px_-6px_rgba(0,0,0,0.08)] dark:shadow-[0_8px_32px_-8px_rgba(0,0,0,0.45)] flex flex-col"
           >
             {/* Paper Running Header */}
@@ -464,11 +559,11 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                     {article.title || '未命名谱文'}
                   </h1>
                 ) : (
-                  <input
+                  <ImeSafeInput
                     type="text"
                     value={article.title}
-                    onChange={(e) =>
-                      onUpdateArticle({ title: e.target.value })
+                    onCommit={(nextTitle) =>
+                      onUpdateArticle({ title: nextTitle })
                     }
                     placeholder="无标题谱文"
                     aria-label="谱文标题"
@@ -491,22 +586,22 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                     </>
                   ) : (
                     <>
-                      <input
+                      <ImeSafeInput
                         type="text"
                         value={article.subtitle || ''}
-                        onChange={(e) =>
-                          onUpdateArticle({ subtitle: e.target.value })
+                        onCommit={(nextSub) =>
+                          onUpdateArticle({ subtitle: nextSub })
                         }
                         placeholder="副标题"
                         aria-label="副标题"
                         className="w-44 sm:w-52 text-right bg-transparent border-0 border-b border-transparent focus:border-border focus:outline-none text-[13px] text-muted-foreground placeholder:text-muted-foreground/45"
                       />
                       <span aria-hidden="true">·</span>
-                      <input
+                      <ImeSafeInput
                         type="text"
                         value={article.author || ''}
-                        onChange={(e) =>
-                          onUpdateArticle({ author: e.target.value })
+                        onCommit={(nextAuthor) =>
+                          onUpdateArticle({ author: nextAuthor })
                         }
                         placeholder="作者"
                         aria-label="撰稿落款"

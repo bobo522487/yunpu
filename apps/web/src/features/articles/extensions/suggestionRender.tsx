@@ -8,6 +8,7 @@ import {
   type SlashCommandMenuProps,
   type SlashCommandMenuHandle,
 } from '../components/SlashCommandMenu';
+import { isImeComposingKeyEvent } from '../domain/imeGuard';
 
 function positionPopup(
   popup: HTMLElement,
@@ -60,6 +61,10 @@ export function createSuggestionRender<T>(
     },
 
     onKeyDown: ({ event }: SuggestionKeyDownProps) => {
+      // 中文等 IME 输入法组合态下不拦截任何按键，避免劫持候选词选词或取消
+      if (isImeComposingKeyEvent(event)) {
+        return false;
+      }
       if (event.key === 'Escape') {
         return true;
       }

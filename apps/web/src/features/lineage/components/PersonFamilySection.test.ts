@@ -150,8 +150,11 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
     expect(html).toContain('class="sr-only">男</span>');
     expect(html).toContain('class="sr-only">女</span>');
     expect(html).toContain('data-testid="children-person-list"');
-    expect(html).toContain('>子女<');
-    expect(html).toContain('(1)');
+    expect(html).toContain('data-testid="family-tree-connectors"');
+    expect(html).toContain('h-[44px]');
+    expect(html).toContain('padding-left:16px');
+    expect(html).toContain('padding-left:32px');
+    expect(html).not.toContain('>子女<');
     expect(html).not.toContain('divide-y');
 
     // Marriage & divorce events are unified into the Fact timeline (ADR-0043), not rendered in family cards

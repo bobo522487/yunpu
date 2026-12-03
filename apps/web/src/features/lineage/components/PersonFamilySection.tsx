@@ -18,8 +18,7 @@ const DEFAULT_VISIBLE_CHILDREN = 4;
 const CARD_H = 44;
 const ROW_GAP = 8;
 const ROW_STEP = CARD_H + ROW_GAP; // 52px
-const ROOT_INDENT = 24; // 左侧预留 24px 放置根节点折叠按钮（与横向谱系图对齐）
-const INDENT_STEP = 32; // L0 = 24px, L1 = 56px, L2 = 88px
+const INDENT_STEP = 32; // L0 = 0px, L1 = 32px, L2 = 64px
 const TRUNK_OFFSET = 14; // 垂直干线位于父卡片左缘右侧 14px，配偶折叠按钮居中于干线交叉点
 const COLLAPSE_SIZE = 24;
 const OVERFLOW_BTN_H = 30;
@@ -271,18 +270,7 @@ const FamilyTreeBlock: React.FC<FamilyTreeBlockProps> = ({
   onToggleOverflow,
   onSelectPerson,
 }) => {
-  const totalChildrenCount =
-    tree.unassignedChildren.length +
-    tree.spouseBranches.reduce((sum, b) => sum + b.children.length, 0);
-  const rootHasExpandable =
-    tree.spouseBranches.length > 0 || tree.unassignedChildren.length > 0;
-  const rootCollapseKey = `${tree.key}::root`;
-  const isRootCollapsed =
-    rootHasExpandable && Boolean(collapsedBranches[rootCollapseKey]);
-  const rootBadgeCount =
-    totalChildrenCount > 0 ? totalChildrenCount : tree.spouseBranches.length;
-
-  const l0X = rootHasExpandable ? ROOT_INDENT : 0;
+  const l0X = 0;
   const l1X = l0X + INDENT_STEP;
   const l2X = l1X + INDENT_STEP;
   const rootTrunkX = l0X + TRUNK_OFFSET;
@@ -293,21 +281,9 @@ const FamilyTreeBlock: React.FC<FamilyTreeBlockProps> = ({
   const lines: SvgLineSegment[] = [];
   const collapseButtons: TreeCollapseButtonSpec[] = [];
 
-  // Row 0: 根节点
+  // Row 0: 根节点（本人 / 父亲主节点不展示折叠按钮，左缘顶格对齐）
   const rootY = cursorY;
   cursorY += ROW_STEP;
-  if (rootHasExpandable) {
-    collapseButtons.push({
-      key: rootCollapseKey,
-      personId: tree.rootItem.personId,
-      personName: tree.rootItem.displayName,
-      isCollapsed: isRootCollapsed,
-      count: rootBadgeCount,
-      centerX: COLLAPSE_SIZE / 2,
-      centerY: rootY + CARD_H / 2,
-      onToggle: () => onToggleBranchCollapse(rootCollapseKey),
-    });
-  }
 
   interface RenderedSpouseSection {
     branch: MergedSpouseBranch;
@@ -324,7 +300,7 @@ const FamilyTreeBlock: React.FC<FamilyTreeBlockProps> = ({
   let unassignedShowAll = false;
   let unassignedHiddenCount = 0;
 
-  if (!isRootCollapsed) {
+  {
     let lastRootTargetMidY: number | null = null;
 
     // 1. 依附配偶分支（每位配偶缩进至 L1，其所出子女缩进至 L2）
@@ -520,8 +496,7 @@ const FamilyTreeBlock: React.FC<FamilyTreeBlockProps> = ({
           </li>
 
           {/* 多个配偶依次挂在同一主脉干线下，各自连接其所出子女 */}
-          {!isRootCollapsed &&
-            renderedSpouses.map(
+          {renderedSpouses.map(
               ({
                 branch,
                 visibleChildren,
@@ -584,7 +559,7 @@ const FamilyTreeBlock: React.FC<FamilyTreeBlockProps> = ({
         </ul>
 
         {/* 生母不详子女（直接挂在主脉干线下） */}
-        {!isRootCollapsed && visibleUnassigned.length > 0 && (
+        {visibleUnassigned.length > 0 && (
           <ol
             data-testid="children-person-list"
             className="mt-2 space-y-2"
@@ -598,7 +573,7 @@ const FamilyTreeBlock: React.FC<FamilyTreeBlockProps> = ({
           </ol>
         )}
 
-        {!isRootCollapsed && unassignedHasOverflow && (
+        {unassignedHasOverflow && (
           <div className="mt-2" style={{ paddingLeft: l1X }}>
             <button
               type="button"

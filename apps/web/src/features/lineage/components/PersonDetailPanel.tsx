@@ -49,8 +49,13 @@ interface PersonDetailPanelProps {
   graphIndex?: LineageGraphIndex;
   clanSurname?: string;
   onSelectPerson?: (personId: string) => void;
-  onUpdatePerson: (id: string, updates: Partial<PersonRecord>) => void;
+  onUpdatePerson: (
+    id: string,
+    updates: Partial<PersonRecord>,
+  ) => Promise<boolean> | void;
   onDeletePerson: (id: string) => void;
+  mutationError?: string | null;
+  onClearMutationError?: () => void;
   width: number;
   onClose?: () => void;
   onUploadPortrait?: (
@@ -73,6 +78,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   onSelectPerson,
   onUpdatePerson,
   onDeletePerson,
+  mutationError,
+  onClearMutationError,
   width,
   onClose,
   onUploadPortrait,
@@ -105,6 +112,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   const [editingBio, setEditingBio] = useState(false);
   const [bioDraft, setBioDraft] = useState('');
+  const [savingBio, setSavingBio] = useState(false);
 
   const toggleSection = (key: SectionKey) => {
     setCollapsedMap((prev) => {
@@ -122,6 +130,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     setAttributeModalCtx(null);
     setDeleteDialogOpen(false);
     setEditingBio(false);
+    setSavingBio(false);
     setBioDraft(person?.biography ?? '');
   }, [person?.id]);
 
@@ -151,15 +160,26 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const genderLabel = formatVitalGenderText(person.gender);
   const lifespanText = formatPersonLifespan(person);
 
-  const commitBio = () => {
-    setEditingBio(false);
+  const commitBio = async () => {
+    if (savingBio) return;
     const trimmed = bioDraft.trim();
-    if (trimmed !== (person.biography?.trim() ?? '')) {
-      onUpdatePerson(person.id, { biography: trimmed || undefined });
+    if (trimmed === (person.biography?.trim() ?? '')) {
+      setEditingBio(false);
+      return;
+    }
+    setSavingBio(true);
+    try {
+      const result = await onUpdatePerson(person.id, { biography: trimmed });
+      if (result !== false) {
+        setEditingBio(false);
+      }
+    } finally {
+      setSavingBio(false);
     }
   };
 
   const cancelBio = () => {
+    if (savingBio) return;
     setEditingBio(false);
     setBioDraft(person.biography ?? '');
   };
@@ -288,16 +308,19 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
       {/* 2. 单页主内容流：传记 → 关系 → 事实 → 属性 → 照片 */}
       <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] bg-card">
-        {extended.errorMessage && (
+        {(mutationError || extended.errorMessage) && (
           <div
             role="alert"
             className="mx-6 mt-3 rounded-md bg-destructive/10 text-destructive px-3 py-2 text-[13px] flex items-center justify-between gap-2"
           >
-            <span>{extended.errorMessage}</span>
+            <span>{mutationError || extended.errorMessage}</span>
             <button
               type="button"
               aria-label="关闭"
-              onClick={extended.clearError}
+              onClick={() => {
+                if (mutationError) onClearMutationError?.();
+                if (extended.errorMessage) extended.clearError();
+              }}
               className="shrink-0 cursor-pointer"
             >
               <X size={14} aria-hidden="true" />
@@ -310,22 +333,35 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           data-testid="section-card-biography"
           className="px-6 py-4 border-b border-border/60"
         >
-          <button
-            type="button"
-            aria-expanded={!bioCollapsed}
-            onClick={() => toggleSection('biography')}
-            className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer"
-          >
-            <ChevronDown
-              size={15}
-              aria-hidden="true"
-              className={cn(
-                'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
-                bioCollapsed ? '-rotate-90' : '',
-              )}
-            />
-            <span>传记</span>
-          </button>
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              aria-expanded={!bioCollapsed}
+              onClick={() => toggleSection('biography')}
+              className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer"
+            >
+              <ChevronDown
+                size={15}
+                aria-hidden="true"
+                className={cn(
+                  'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
+                  bioCollapsed ? '-rotate-90' : '',
+                )}
+              />
+              <span>传记</span>
+            </button>
+
+            {!bioCollapsed && !editingBio && (
+              <button
+                type="button"
+                aria-label="编辑传记"
+                onClick={() => setEditingBio(true)}
+                className="inline-flex items-center px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
+              >
+                编辑
+              </button>
+            )}
+          </div>
 
           <div
             data-state={bioCollapsed ? 'closed' : 'open'}
@@ -340,32 +376,35 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                       rows={4}
                       value={bioDraft}
                       onChange={(e) => setBioDraft(e.target.value)}
+                      disabled={savingBio}
                       onKeyDown={(e) => {
                         if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                          commitBio();
+                          void commitBio();
                         }
                         if (e.key === 'Escape') {
                           cancelBio();
                         }
                       }}
-                      className="w-full rounded-md border border-border bg-card px-3 py-2 text-[14px] text-foreground leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y"
+                      className="w-full rounded-md border border-border bg-card px-3 py-2 text-[14px] text-foreground leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y disabled:opacity-60"
                     />
                     <div className="flex items-center justify-end gap-2">
                       <button
                         type="button"
+                        disabled={savingBio}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={cancelBio}
-                        className="px-3 py-1 rounded-md border border-border bg-card text-[13px] text-foreground hover:bg-[var(--surface-hover)] cursor-pointer"
+                        className="px-3 py-1 rounded-md border border-border bg-card text-[13px] text-foreground hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
                       >
                         取消
                       </button>
                       <button
                         type="button"
+                        disabled={savingBio}
                         onMouseDown={(e) => e.preventDefault()}
-                        onClick={commitBio}
-                        className="px-3 py-1 rounded-md bg-primary text-primary-foreground text-[13px] font-medium cursor-pointer"
+                        onClick={() => void commitBio()}
+                        className="px-3 py-1 rounded-md bg-primary text-primary-foreground text-[13px] font-medium cursor-pointer disabled:opacity-50"
                       >
-                        保存
+                        {savingBio ? '保存中…' : '保存'}
                       </button>
                     </div>
                   </div>
@@ -451,9 +490,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           aliasItems={aliases.items}
           addresses={extended.addresses}
           attributes={extended.attributes}
-          revealed={extended.revealed}
-          revealingId={extended.revealingId}
-          nowMs={extended.nowMs}
           collapsed={attributesCollapsed}
           onToggleCollapse={() => toggleSection('attributes')}
           onCreate={() =>
@@ -471,7 +507,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           onEditAttribute={(attribute) =>
             setAttributeModalCtx({ mode: 'edit_attribute', attribute })
           }
-          onToggleReveal={extended.toggleRevealAttribute}
         />
 
         {/* 5. 照片 */}

@@ -19,6 +19,10 @@ import {
   type AddressModalContext,
 } from './PersonAddressModal';
 import { PersonAliasModal } from './PersonAliasModal';
+import {
+  PersonAttributeModal,
+  type AttributeModalContext,
+} from './PersonAttributeModal';
 import { PersonAttributesSection } from './PersonAttributesSection';
 import { PersonAvatarPortrait } from './PersonAvatarPortrait';
 import { PersonEventModal, type SpouseOption } from './PersonEventModal';
@@ -102,6 +106,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   const [addressModalCtx, setAddressModalCtx] =
     useState<AddressModalContext | null>(null);
+  const [attributeModalCtx, setAttributeModalCtx] =
+    useState<AttributeModalContext | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const [editingBio, setEditingBio] = useState(false);
@@ -121,6 +127,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   useEffect(() => {
     setAddressModalCtx(null);
+    setAttributeModalCtx(null);
     setDeleteDialogOpen(false);
     setEditingBio(false);
     setBioDraft(person?.biography ?? '');
@@ -460,14 +467,14 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           onToggleCollapse={() => toggleSection('attributes')}
           onCreateAlias={aliases.openCreate}
           onEditAlias={aliases.openEdit}
-          onCreateAddress={() => setAddressModalCtx({ mode: 'create' })}
           onEditAddress={(address) =>
             setAddressModalCtx({ mode: 'edit', address })
           }
+          onCreateAttribute={() => setAttributeModalCtx({ mode: 'create' })}
+          onEditAttribute={(attribute) =>
+            setAttributeModalCtx({ mode: 'edit', attribute })
+          }
           onToggleReveal={extended.toggleRevealAttribute}
-          onCreateAttribute={extended.createAttribute}
-          onUpdateAttribute={extended.updateAttribute}
-          onDeleteAttribute={extended.deleteAttribute}
         />
 
         {/* 5. 照片 */}
@@ -556,6 +563,19 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           onCreate={extended.createAddress}
           onUpdate={extended.updateAddress}
           onDelete={extended.deleteAddress}
+        />
+      )}
+
+      {/* 统一属性编辑弹窗 */}
+      {projectId && (
+        <PersonAttributeModal
+          context={attributeModalCtx}
+          onClose={() => setAttributeModalCtx(null)}
+          onSwitchToAlias={aliases.openCreate}
+          onSwitchToAddress={() => setAddressModalCtx({ mode: 'create' })}
+          onCreate={extended.createAttribute}
+          onUpdate={extended.updateAttribute}
+          onDelete={extended.deleteAttribute}
         />
       )}
     </aside>

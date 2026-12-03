@@ -66,7 +66,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   const descInputId = useId();
   const subTypeInputRef = useRef<HTMLInputElement>(null);
 
-  const [eventType, setEventType] = useState<PersonEventType>('education');
+  const [eventType, setEventType] = useState<PersonEventType | ''>('');
   const [relationId, setRelationId] = useState<string>('');
   const [subType, setSubType] = useState('');
   const [structuredDate, setStructuredDate] = useState<GenealogyDate | null>(
@@ -87,9 +87,16 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     setStructuredPlace(init.structuredPlace ?? null);
     setDescription(init.description || '');
     setConfirmDelete(false);
-  }, [context, spouseOptions]);
+    if (context.mode === 'create' && !init.type) {
+      requestAnimationFrame(() => {
+        document.getElementById(typeSelectId)?.focus();
+      });
+    }
+  }, [context, spouseOptions, typeSelectId]);
 
-  const isLockedVital = context ? VITAL_TYPES.has(context.initialEvent.type) : false;
+  const isLockedVital = Boolean(
+    context && context.initialEvent.type && VITAL_TYPES.has(context.initialEvent.type),
+  );
   const isEditingCouple = Boolean(
     context &&
       context.mode === 'edit' &&
@@ -111,10 +118,12 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
 
   if (!context) return null;
 
-  const isCoupleEvent = COUPLE_TYPES.has(eventType);
+  const isCoupleEvent = Boolean(eventType && COUPLE_TYPES.has(eventType));
   const isOtherType = eventType === 'other';
 
-  const typeLabel = resolveEventDisplayTitle(eventType, subType);
+  const typeLabel = eventType
+    ? resolveEventDisplayTitle(eventType, subType)
+    : '事实';
   const modalTitle = isLockedVital
     ? context.mode === 'create'
       ? `记录${typeLabel}`
@@ -128,6 +137,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     ? (relationId || context.initialEvent.relationId) ?? ''
     : '';
   const canSubmit =
+    Boolean(eventType) &&
     (!isCoupleEvent || Boolean(resolvedRelationId)) &&
     (!isOtherType || subType.trim().length > 0);
 
@@ -143,7 +153,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSubmit) return;
+    if (!canSubmit || !eventType) return;
 
     onSubmit(context, {
       type: eventType,
@@ -181,6 +191,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                   id={typeSelectId}
                   columns={4}
                   value={eventType}
+                  placeholder="请选择"
                   onValueChange={handleTypeChange}
                   groups={eventTypeGroups}
                 />

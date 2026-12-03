@@ -24,6 +24,12 @@ const envFields = [
   "YUNPU_CAPABILITY_TOKEN",
   "CORS_ORIGINS",
   "SMS_PROVIDER",
+  "SMS_ALIYUN_ACCESS_KEY_ID",
+  "SMS_ALIYUN_ACCESS_KEY_SECRET",
+  "SMS_ALIYUN_SIGN_NAME",
+  "SMS_ALIYUN_TEMPLATE_CODE",
+  "SMS_ALIYUN_TEMPLATE_CODE_KEY",
+  "SMS_ALIYUN_TEMPLATE_MIN_KEY",
   "WECHAT_APP_ID",
   "WECHAT_APP_SECRET",
   "WECHAT_REDIRECT_URI",
@@ -126,6 +132,13 @@ const envSchema = z.object({
         : [],
     ),
   SMS_PROVIDER: z.enum(["console", "aliyun", "tencent"]).default("console"),
+  SMS_ALIYUN_ACCESS_KEY_ID: z.string().trim().min(1).optional(),
+  SMS_ALIYUN_ACCESS_KEY_SECRET: z.string().trim().min(1).optional(),
+  SMS_ALIYUN_SIGN_NAME: z.string().trim().min(1).optional(),
+  SMS_ALIYUN_TEMPLATE_CODE: z.string().trim().min(1).optional(),
+  // 赠送模板里的变量名，默认 code（验证码）与 min（有效期分钟）
+  SMS_ALIYUN_TEMPLATE_CODE_KEY: z.string().trim().min(1).default("code"),
+  SMS_ALIYUN_TEMPLATE_MIN_KEY: z.string().trim().min(1).default("min"),
   WECHAT_APP_ID: z.string().trim().min(1).optional(),
   WECHAT_APP_SECRET: z.string().trim().min(1).optional(),
   WECHAT_REDIRECT_URI: z.url().optional(),
@@ -144,10 +157,30 @@ function failingFieldNames(error: z.ZodError): string[] {
   return envFields.filter((field) => found.has(field));
 }
 
+/**
+ * 阿里云短信认证通道需要的四项凭证。缺失时直接启动失败，
+ * 避免服务跑起来后才在用户点「获取验证码」时才发现没配置。
+ */
+function missingAliyunSmsFields(env: AppEnv): string[] {
+  if (env.SMS_PROVIDER !== "aliyun") return [];
+  const required = [
+    "SMS_ALIYUN_ACCESS_KEY_ID",
+    "SMS_ALIYUN_ACCESS_KEY_SECRET",
+    "SMS_ALIYUN_SIGN_NAME",
+    "SMS_ALIYUN_TEMPLATE_CODE",
+  ] as const;
+  return required.filter((field) => !env[field]);
+}
+
 export function parseEnv(): AppEnv {
   const parsed = envSchema.safeParse(process.env);
   if (!parsed.success) {
     console.error(failingFieldNames(parsed.error).join("\n"));
+    process.exit(1);
+  }
+  const missingSmsFields = missingAliyunSmsFields(parsed.data);
+  if (missingSmsFields.length > 0) {
+    console.error(missingSmsFields.join("\n"));
     process.exit(1);
   }
   return parsed.data;

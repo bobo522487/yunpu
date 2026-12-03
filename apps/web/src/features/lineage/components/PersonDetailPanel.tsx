@@ -6,7 +6,7 @@ import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
 import { usePersonExtendedData } from '../hooks/usePersonExtendedData';
 import type { PersonRecord } from '../types';
-import { getGenderTopStripeClass } from '../utils/lineageTheme';
+import { getGenderBarClass } from '../utils/lineageTheme';
 import { formatPersonGregorianLifespan } from '../utils/personDisplay';
 import {
   PersonAttributeModal,
@@ -152,7 +152,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   if (!person) return null;
 
   const lifespanText = formatPersonGregorianLifespan(person);
-  const genderStripeClass = getGenderTopStripeClass(person.gender);
+  const genderStripeClass = getGenderBarClass(person.gender);
 
   const commitBio = async () => {
     if (savingBio) return;

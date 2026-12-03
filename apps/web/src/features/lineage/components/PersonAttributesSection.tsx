@@ -18,11 +18,12 @@ import {
   formatAliasItemDisplayName,
   formatAliasItemRomanized,
 } from '../utils/personAliases';
-import { resolveAttributeDisplayLabel } from '../utils/personAttributes';
-import { ADDRESS_KIND_LABELS } from './PersonAddressModal';
+import {
+  ADDRESS_KIND_LABELS,
+  resolveAttributeDisplayLabel,
+} from '../utils/personAttributes';
 
 interface PersonAttributesSectionProps {
-  projectId?: string;
   aliasItems: PersonAliasRecord[];
   addresses: PersonAddressDto[];
   attributes: PersonAttributeDto[];
@@ -31,23 +32,21 @@ interface PersonAttributesSectionProps {
   nowMs: number;
   collapsed: boolean;
   onToggleCollapse: () => void;
-  onCreateAlias: () => void;
+  onCreate: () => void;
   onEditAlias: (item: PersonAliasRecord, index: number) => void;
   onEditAddress: (address: PersonAddressDto) => void;
-  onCreateAttribute: () => void;
   onEditAttribute: (attribute: PersonAttributeDto) => void;
   onToggleReveal: (attributeId: string) => Promise<void>;
 }
 
 /**
- * 人物「属性」段落（ADR-0053）：
- * 与「事实」保持完全一致的纯只读列表 + 弹窗录入范式，
+ * 人物「属性」段落（ADR-0053 / ADR-0054）：
+ * 与「事实」保持完全一致的纯只读列表 + 单一弹窗录入范式，
  * 抽屉内仅保留快捷查看明文与复制按钮。
  */
 export const PersonAttributesSection: React.FC<
   PersonAttributesSectionProps
 > = ({
-  projectId,
   aliasItems,
   addresses,
   attributes,
@@ -56,10 +55,9 @@ export const PersonAttributesSection: React.FC<
   nowMs,
   collapsed,
   onToggleCollapse,
-  onCreateAlias,
+  onCreate,
   onEditAlias,
   onEditAddress,
-  onCreateAttribute,
   onEditAttribute,
   onToggleReveal,
 }) => {
@@ -113,13 +111,7 @@ export const PersonAttributesSection: React.FC<
             type="button"
             aria-label="新增属性"
             aria-haspopup="dialog"
-            onClick={() => {
-              if (!projectId) {
-                onCreateAlias();
-                return;
-              }
-              onCreateAttribute();
-            }}
+            onClick={onCreate}
             className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
           >
             <Plus size={13} aria-hidden="true" />

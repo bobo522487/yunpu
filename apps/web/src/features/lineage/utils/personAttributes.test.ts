@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'vitest';
-import { PERSON_ATTRIBUTE_KINDS } from '@yunpu/shared';
+import { PERSON_ADDRESS_KINDS, PERSON_ATTRIBUTE_KINDS } from '@yunpu/shared';
 import {
+  ADDRESS_KIND_LABELS,
   ATTRIBUTE_KIND_LABELS,
   buildAttributeTypeGroups,
   resolveAttributeDisplayLabel,
 } from './personAttributes.ts';
 
-describe('personAttributes — 4 语义分组词表与展示标签（ADR-0053）', () => {
-  test('新建态包含 4 个语义分组且覆盖别名、地址及全部 11 种属性枚举', () => {
-    const groups = buildAttributeTypeGroups({ mode: 'create' });
+describe('personAttributes — 4 语义分组词表、地址词表与展示标签（ADR-0053 / ADR-0054）', () => {
+  test('完整模式下包含 4 个语义分组且覆盖别名、地址及全部 11 种属性枚举', () => {
+    const groups = buildAttributeTypeGroups({ mode: 'create', allowExtended: true });
     assert.deepEqual(
       groups.map((g) => g.label),
       ['身份', '联系', '背景', '其他']
@@ -27,14 +28,18 @@ describe('personAttributes — 4 语义分组词表与展示标签（ADR-0053）
       );
       assert.ok(ATTRIBUTE_KIND_LABELS[kind]);
     }
+
+    for (const addrKind of PERSON_ADDRESS_KINDS) {
+      assert.ok(ADDRESS_KIND_LABELS[addrKind], `缺少地址枚举标签: ${addrKind}`);
+    }
   });
 
-  test('编辑态不包含别名与地址切换项，仍保留全部 11 种属性枚举', () => {
-    const groups = buildAttributeTypeGroups({ mode: 'edit' });
-    const allValues = groups.flatMap((g) => g.options.map((o) => o.value));
-    assert.equal(allValues.includes('__alias__'), false);
-    assert.equal(allValues.includes('__address__'), false);
-    assert.equal(allValues.length, PERSON_ATTRIBUTE_KINDS.length);
+  test('无项目上下文模式（allowExtended: false）仅提供别名入口', () => {
+    const groups = buildAttributeTypeGroups({ mode: 'create', allowExtended: false });
+    assert.deepEqual(
+      groups.flatMap((g) => g.options.map((o) => o.value)),
+      ['__alias__']
+    );
   });
 
   test('resolveAttributeDisplayLabel 优先展示自定义名称，否则回退标准标签', () => {

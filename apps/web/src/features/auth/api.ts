@@ -86,10 +86,13 @@ export const resetPasswordBySmsRequest = (
     body: { phone, code, newPassword },
   });
 
-export const createWechatQrRequest = (inviteToken?: string) =>
+export const createWechatQrRequest = (
+  inviteToken?: string,
+  purpose: 'login' | 'bind' = 'login',
+) =>
   apiRequest<WechatQrInit>('/api/v1/auth/wechat/qr', {
     method: 'POST',
-    body: { inviteToken: inviteToken || undefined },
+    body: { inviteToken: inviteToken || undefined, purpose },
   });
 
 export const pollWechatQrRequest = (ticket: string) =>

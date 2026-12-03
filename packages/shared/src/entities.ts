@@ -75,6 +75,8 @@ export const AccountSchema = z.object({
   email: z.string(),
   name: z.string(),
   phoneNumber: z.string().nullable().optional(),
+  wechatBound: z.boolean().optional(),
+  hasPassword: z.boolean().optional(),
 });
 export type AccountRecord = z.infer<typeof AccountSchema>;
 

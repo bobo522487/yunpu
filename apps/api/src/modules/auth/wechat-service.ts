@@ -33,6 +33,7 @@ const WECHAT_QR_TTL_SECONDS = 300; // 5 minutes
 type WechatTicketPayload = {
   status: "pending" | "scanned" | "confirmed";
   mode: "live" | "dev";
+  purpose?: "login" | "bind";
   inviteToken?: string;
   wechatAccountId?: string;
   nickname?: string;
@@ -76,6 +77,7 @@ export async function createWechatQrSession(
   const payload: WechatTicketPayload = {
     status: "pending",
     mode,
+    purpose: input.purpose ?? "login",
     inviteToken: input.inviteToken,
   };
 
@@ -307,6 +309,16 @@ export async function pollWechatQrStatus(
     };
   }
 
+  // 绑定场景：仅返回 confirmed，交由已登录态的 /account/wechat/bind 原子消费，不签发新登录会话
+  if (payload.purpose === "bind") {
+    return {
+      status: {
+        status: "confirmed",
+        mode: payload.mode,
+      },
+    };
+  }
+
   // 已确认：原子消费票据并签发会话
   const deleted = await authDb
     .delete(authVerification)
@@ -481,4 +493,46 @@ async function findOrCreateWechatUser(
     if (mapped) throw mapped;
     throw error;
   }
+}
+
+/**
+ * 原子消费一张已确认的微信绑定票据，返回微信身份标识与昵称。
+ */
+export async function consumeConfirmedWechatTicket(
+  ticket: string,
+): Promise<{ wechatAccountId: string; nickname: string }> {
+  const identifier = ticketIdentifier(ticket);
+  const [record] = await authDb
+    .select()
+    .from(authVerification)
+    .where(eq(authVerification.identifier, identifier))
+    .limit(1);
+
+  if (!record || record.expiresAt.getTime() <= Date.now()) {
+    throw new AppError("VALIDATION", "绑定二维码已过期，请刷新重试");
+  }
+
+  const payload = parseTicketPayload(record.value);
+  if (
+    !payload ||
+    payload.purpose !== "bind" ||
+    payload.status !== "confirmed" ||
+    !payload.wechatAccountId
+  ) {
+    throw new AppError("VALIDATION", "微信尚未确认授权，请扫码确认后重试");
+  }
+
+  const deleted = await authDb
+    .delete(authVerification)
+    .where(eq(authVerification.id, record.id))
+    .returning({ id: authVerification.id });
+
+  if (deleted.length === 0) {
+    throw new AppError("VALIDATION", "绑定二维码已失效，请重新扫码");
+  }
+
+  return {
+    wechatAccountId: payload.wechatAccountId,
+    nickname: payload.nickname || "微信用户",
+  };
 }

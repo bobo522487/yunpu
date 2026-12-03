@@ -195,10 +195,35 @@ export const updateAccountRequest = (name: string) =>
   });
 
 export const changePasswordRequest = (
-  currentPassword: string,
+  currentPassword: string | undefined,
   newPassword: string,
 ) =>
   apiRequest<{ changed: true }>('/api/v1/account/password', {
     method: 'POST',
-    body: { currentPassword, newPassword },
+    body: currentPassword
+      ? { currentPassword, newPassword }
+      : { newPassword },
+  });
+
+export const bindAccountPhoneRequest = (phone: string, code: string) =>
+  apiRequest<AccountRecord>('/api/v1/account/phone', {
+    method: 'POST',
+    body: { phone, code },
+  });
+
+export const updateAccountEmailRequest = (email: string) =>
+  apiRequest<AccountRecord>('/api/v1/account/email', {
+    method: 'PATCH',
+    body: { email },
+  });
+
+export const bindAccountWechatRequest = (ticket: string) =>
+  apiRequest<AccountRecord>('/api/v1/account/wechat/bind', {
+    method: 'POST',
+    body: { ticket },
+  });
+
+export const unbindAccountWechatRequest = () =>
+  apiRequest<AccountRecord>('/api/v1/account/wechat', {
+    method: 'DELETE',
   });

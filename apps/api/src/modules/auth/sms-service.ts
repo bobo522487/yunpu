@@ -197,7 +197,7 @@ export async function sendSmsCode(
   };
 }
 
-async function verifyAndConsumeSmsCode(
+export async function verifyAndConsumeSmsCode(
   phone: string,
   purpose: SmsPurpose,
   code: string,

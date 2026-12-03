@@ -276,7 +276,28 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     expect(wifeModel.parentUnits).toHaveLength(1);
     expect(wifeModel.parentUnits[0]?.topItem.personId).toBe('p-wf');
     expect(wifeModel.coupleUnits).toHaveLength(1);
-    expect(wifeModel.coupleUnits[0]?.bottomItem?.personId).toBe('p-h');
+    // 选中妻子时男方置于顶层 L0，妻子置于 L1（焦点高亮），与横向谱系图层级一致
+    expect(wifeModel.coupleUnits[0]?.topItem.personId).toBe('p-h');
+    expect(wifeModel.coupleUnits[0]?.bottomItem?.personId).toBe('p-w');
+    expect(wifeModel.coupleUnits[0]?.bottomItem?.isFocus).toBe(true);
+  });
+
+  it('infers male co-parent at L0 when selecting a wife who shares children without an explicit spouse edge', () => {
+    const husband = makePerson({ id: 'p-h', surname: '苏', name: '轼', gender: 'male', generation: 1 });
+    const wife = makePerson({ id: 'p-w', surname: '王', name: '弗', gender: 'female', generation: 1 });
+    const child = makePerson({ id: 'p-c', surname: '苏', name: '迈', gender: 'male', generation: 2 });
+    const all = [husband, wife, child];
+    const graphIndex = makeIndex(all, [
+      makeRelation('rel-f-c', husband.id, child.id, 'biological_parent', true, '父', '子'),
+      makeRelation('rel-m-c', wife.id, child.id, 'biological_parent', false, '母', '子'),
+    ]);
+
+    const wifeModel = derivePersonFamilyModel(wife, all, '苏', graphIndex);
+    expect(wifeModel.coupleUnits).toHaveLength(1);
+    expect(wifeModel.coupleUnits[0]?.topItem.personId).toBe('p-h');
+    expect(wifeModel.coupleUnits[0]?.bottomItem?.personId).toBe('p-w');
+    expect(wifeModel.coupleUnits[0]?.bottomItem?.isFocus).toBe(true);
+    expect(wifeModel.coupleUnits[0]?.children.map((c) => c.personId)).toEqual(['p-c']);
   });
 
   it('resolves marriage and divorce lifecycle events strictly by relationId without description string guessing', () => {

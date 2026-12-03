@@ -13,12 +13,7 @@ import { ArticleUtilityRail } from './ArticleUtilityRail';
 import { ArticleRevisionModal } from './ArticleRevisionModal';
 import {
   computeArticlePages,
-  extractArticleAssetIds,
-  loadProjectAssetLibrary,
-  mergeAssetLibraryWithDoc,
-  saveProjectAssetLibrary,
   type ArticlePageSummary,
-  type ProjectAssetItem,
 } from '../domain/articlePagination';
 import {
   convertEditorChineseScript,
@@ -161,8 +156,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const [selectionTick, setSelectionTick] = useState(0);
   const [activePage, setActivePage] = useState(1);
   const [revisionModalOpen, setRevisionModalOpen] = useState(false);
-  const [uploadingAsset, setUploadingAsset] = useState(false);
-  const [storedAssets, setStoredAssets] = useState<ProjectAssetItem[]>([]);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
   const [wordIoError, setWordIoError] = useState<string | null>(null);
@@ -479,10 +472,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     setZoom(ZOOM_LEVELS[nextIdx]);
   };
 
-  useEffect(() => {
-    setStoredAssets(loadProjectAssetLibrary(activeProjectId ?? ''));
-  }, [activeProjectId]);
-
   const currentDocJson = useMemo<JSONContent | undefined>(() => {
     void selectionTick;
     return editor ? editor.getJSON() : article.contentJson;
@@ -498,15 +487,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       setActivePage(pages.length);
     }
   }, [activePage, pages.length]);
-
-  const mergedAssets = useMemo(
-    () =>
-      mergeAssetLibraryWithDoc(
-        storedAssets,
-        extractArticleAssetIds(currentDocJson),
-      ),
-    [storedAssets, currentDocJson],
-  );
 
   const handleConvertScript = useCallback(
     (target: ChineseScriptTarget) => {
@@ -560,10 +540,9 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     [editor, isPreview, familyName, hallName],
   );
 
-  const handleUploadAsset = useCallback(
+  const handleInsertImage = useCallback(
     async (file: File) => {
-      if (!activeProjectId) return;
-      setUploadingAsset(true);
+      if (!activeProjectId || !editor || isPreview) return;
       setWordIoError(null);
       try {
         const uploaded = await uploadArticleAssetRequest(
@@ -571,60 +550,26 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           file,
           file.type || 'image/png',
         );
-        const nextItem: ProjectAssetItem = {
-          assetId: uploaded.key,
-          name: file.name.replace(/\.[^.]+$/, '') || '谱文插图',
-          uploadedAt: new Date().toISOString(),
-        };
-        setStoredAssets((prev) => {
-          const next = [
-            nextItem,
-            ...prev.filter((item) => item.assetId !== nextItem.assetId),
-          ];
-          saveProjectAssetLibrary(activeProjectId, next);
-          return next;
-        });
+        editor
+          .chain()
+          .focus()
+          .insertContent({
+            type: 'figureImage',
+            attrs: {
+              assetId: uploaded.key,
+              caption: file.name.replace(/\.[^.]+$/, ''),
+              widthPct: 80,
+              align: 'center',
+            },
+          })
+          .run();
       } catch (err) {
         setWordIoError(
           err instanceof Error ? `图片上传失败：${err.message}` : '图片上传失败',
         );
-      } finally {
-        setUploadingAsset(false);
       }
     },
-    [activeProjectId],
-  );
-
-  const handleInsertAsset = useCallback(
-    (asset: ProjectAssetItem) => {
-      if (!editor || isPreview) return;
-      editor
-        .chain()
-        .focus()
-        .insertContent({
-          type: 'figureImage',
-          attrs: {
-            assetId: asset.assetId,
-            caption: asset.name === '谱文插图' ? '' : asset.name,
-            widthPct: 80,
-            align: 'center',
-          },
-        })
-        .run();
-    },
-    [editor, isPreview],
-  );
-
-  const handleRemoveAsset = useCallback(
-    (assetId: string) => {
-      if (!activeProjectId) return;
-      setStoredAssets((prev) => {
-        const next = prev.filter((item) => item.assetId !== assetId);
-        saveProjectAssetLibrary(activeProjectId, next);
-        return next;
-      });
-    },
-    [activeProjectId],
+    [activeProjectId, editor, isPreview],
   );
 
   const headerRunningTitle =
@@ -645,6 +590,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         onPrint={handlePrint}
         onConvertScript={handleConvertScript}
         onOpenHistory={() => setRevisionModalOpen(true)}
+        onInsertImage={handleInsertImage}
       />
 
       {isPreview && (
@@ -769,19 +715,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         </div>
         </div>
         <ArticleUtilityRail
-          projectId={activeProjectId ?? ''}
           articleTitle={article.title}
           pages={pages}
           activePage={activePage}
-          assets={mergedAssets}
           isPreview={isPreview}
-          uploadingAsset={uploadingAsset}
           onSelectPage={handleSelectPage}
           onInsertPageBreak={handleInsertPageBreak}
           onApplyTemplate={handleApplyTemplate}
-          onUploadAsset={handleUploadAsset}
-          onInsertAsset={handleInsertAsset}
-          onRemoveAsset={handleRemoveAsset}
         />
         <ArticleRevisionModal
           projectId={activeProjectId ?? ''}

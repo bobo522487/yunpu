@@ -11,6 +11,7 @@ import {
   Download,
   Eye,
   History,
+  ImagePlus,
   Upload,
   Italic,
   List,
@@ -39,6 +40,7 @@ interface WordToolbarProps {
   onPrint: () => void;
   onConvertScript?: (target: 'traditional' | 'simplified') => void;
   onOpenHistory?: () => void;
+  onInsertImage?: (file: File) => void;
 }
 
 const DOCX_ACCEPT =
@@ -166,7 +168,9 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
   onPrint,
   onConvertScript,
   onOpenHistory,
+  onInsertImage,
 }) => {
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const [showColorMenu, setShowColorMenu] = useState(false);
   const [showTablePicker, setShowTablePicker] = useState(false);
   const [hoverGrid, setHoverGrid] = useState<{ rows: number; cols: number }>({
@@ -567,6 +571,28 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
               onClick={() => onConvertScript('simplified')}
             >
               <span className="text-[12px] font-semibold px-0.5">简</span>
+            </ToolbarButton>
+          </>
+        )}
+
+        {onInsertImage && (
+          <>
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) onInsertImage(file);
+                e.target.value = '';
+              }}
+            />
+            <ToolbarButton
+              title="插入图片"
+              onClick={() => imageInputRef.current?.click()}
+            >
+              <ImagePlus size={14} />
             </ToolbarButton>
           </>
         )}

@@ -287,15 +287,65 @@ function deriveFromGraphIndex(
   const coupleUnits: FamilyUnitModel[] = [];
   const assignedChildIds = new Set<string>();
 
+  // 合并显式配偶边 + 共同子女回退识别出的另一方父母（防止缺 spouse 边时选中妻子看不到男方）
+  interface PartnerCandidate {
+    key: string;
+    partnerId: string;
+    relationId?: string;
+    partnerRoleLabel: string | null;
+    selfRoleLabel: string | null;
+  }
+  const partnerCandidates: PartnerCandidate[] = [];
+  const seenPartnerIds = new Set<string>();
+
   for (const spEdge of spouseEdges) {
-    const spRecord = recordById.get(spEdge.spouseId);
+    if (!recordById.has(spEdge.spouseId) || seenPartnerIds.has(spEdge.spouseId)) {
+      continue;
+    }
+    seenPartnerIds.add(spEdge.spouseId);
+    const selfRoleLabel =
+      spEdge.relation.fromPersonId === person.id
+        ? spEdge.relation.fromRoleLabel
+        : spEdge.relation.toRoleLabel;
+    partnerCandidates.push({
+      key: `couple-${spEdge.relation.id}`,
+      partnerId: spEdge.spouseId,
+      relationId: spEdge.relation.id,
+      partnerRoleLabel: spEdge.roleLabel,
+      selfRoleLabel,
+    });
+  }
+
+  for (const cEdge of uniqueChildEdges) {
+    const childParents = getParents(graphIndex, cEdge.childId);
+    for (const pe of childParents) {
+      if (
+        pe.parentId === person.id ||
+        seenPartnerIds.has(pe.parentId) ||
+        !recordById.has(pe.parentId)
+      ) {
+        continue;
+      }
+      seenPartnerIds.add(pe.parentId);
+      partnerCandidates.push({
+        key: `couple-coparent-${pe.parentId}`,
+        partnerId: pe.parentId,
+        relationId: undefined,
+        partnerRoleLabel: null,
+        selfRoleLabel: null,
+      });
+    }
+  }
+
+  for (const candidate of partnerCandidates) {
+    const spRecord = recordById.get(candidate.partnerId);
     if (!spRecord) continue;
 
     const unitChildren: FamilyMemberDisplayItem[] = [];
     for (const cEdge of uniqueChildEdges) {
       const childParents = getParents(graphIndex, cEdge.childId);
       const sharesSpouse = childParents.some(
-        (pe) => pe.parentId === spEdge.spouseId
+        (pe) => pe.parentId === candidate.partnerId
       );
       if (!sharesSpouse) continue;
       assignedChildIds.add(cEdge.childId);
@@ -319,21 +369,46 @@ function deriveFromGraphIndex(
 
     const lifecycleEvents = lifecycleEventsFromRelation(
       graphIndex,
-      spEdge.relation.id
+      candidate.relationId
     );
 
+    // 与横向谱系图一致：选中依附配偶（妻子）时，男方主脉置于顶层 L0，选中妻子置于 L1（高亮焦点），共同子女在 L2
+    const partnerIsTop =
+      resolveAttachedSpouseAnchorId(graphIndex, person.id) === spRecord.id ||
+      (person.gender === 'female' && spRecord.gender === 'male');
+
+    const topItem = partnerIsTop
+      ? toMemberDisplayItem(
+          spRecord,
+          clanSurname,
+          person.id,
+          graphIndex,
+          resolvedLookups
+        )
+      : focusItem;
+    const bottomItem = partnerIsTop
+      ? toMemberDisplayItem(
+          person,
+          clanSurname,
+          person.id,
+          graphIndex,
+          resolvedLookups,
+          candidate.selfRoleLabel ? [candidate.selfRoleLabel] : []
+        )
+      : toMemberDisplayItem(
+          spRecord,
+          clanSurname,
+          person.id,
+          graphIndex,
+          resolvedLookups,
+          candidate.partnerRoleLabel ? [candidate.partnerRoleLabel] : []
+        );
+
     coupleUnits.push({
-      key: `couple-${spEdge.relation.id}`,
-      relationId: spEdge.relation.id,
-      topItem: focusItem,
-      bottomItem: toMemberDisplayItem(
-        spRecord,
-        clanSurname,
-        person.id,
-        graphIndex,
-        resolvedLookups,
-        spEdge.roleLabel ? [spEdge.roleLabel] : []
-      ),
+      key: candidate.key,
+      relationId: candidate.relationId,
+      topItem,
+      bottomItem,
       lifecycleEvents,
       children: unitChildren,
     });
@@ -364,10 +439,11 @@ function deriveFromGraphIndex(
   if (unassignedChildren.length > 0) {
     coupleUnits.push({
       key:
-        spouseEdges.length > 0
+        partnerCandidates.length > 0
           ? 'couple-unassigned-children'
           : 'couple-primary-only',
-      unitLabel: spouseEdges.length > 0 ? '未关联另一方父母的子女' : undefined,
+      unitLabel:
+        partnerCandidates.length > 0 ? '未关联另一方父母的子女' : undefined,
       topItem: focusItem,
       lifecycleEvents: {},
       children: unassignedChildren,

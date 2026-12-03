@@ -35,8 +35,8 @@ interface WordToolbarProps {
   onExportWord: () => void;
   onImportWord: (file: File) => void;
   onPrint: () => void;
-  proofOrientation?: 'horizontal' | 'vertical';
-  onChangeProofOrientation?: (next: 'horizontal' | 'vertical') => void;
+  writingMode?: 'horizontal' | 'vertical';
+  onChangeWritingMode?: (next: 'horizontal' | 'vertical') => void;
   proofBanxinSummary?: string;
   onConvertScript?: (target: 'traditional' | 'simplified') => void;
   onOpenHistory?: () => void;
@@ -165,8 +165,8 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
   onExportWord,
   onImportWord,
   onPrint,
-  proofOrientation = 'horizontal',
-  onChangeProofOrientation,
+  writingMode = 'horizontal',
+  onChangeWritingMode,
   proofBanxinSummary,
   onConvertScript,
   onOpenHistory,
@@ -209,42 +209,9 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
         className="h-11 px-4 border-b border-border bg-background flex items-center justify-between gap-3 shrink-0"
       >
         <div className="flex items-center gap-2 min-w-0">
-          {onChangeProofOrientation && (
-            <>
-              <span className="text-[12px] text-muted-foreground shrink-0">
-                排版方向
-              </span>
-              <button
-                type="button"
-                aria-pressed={proofOrientation === 'horizontal'}
-                onClick={() => onChangeProofOrientation('horizontal')}
-                className={`h-7 px-2.5 rounded-md border text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  proofOrientation === 'horizontal'
-                    ? 'border-primary bg-primary/12 text-primary'
-                    : 'border-border bg-background hover:bg-muted text-foreground'
-                }`}
-              >
-                横排
-              </button>
-              <button
-                type="button"
-                aria-pressed={proofOrientation === 'vertical'}
-                onClick={() => onChangeProofOrientation('vertical')}
-                className={`h-7 px-2.5 rounded-md border text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  proofOrientation === 'vertical'
-                    ? 'border-primary bg-primary/12 text-primary'
-                    : 'border-border bg-background hover:bg-muted text-foreground'
-                }`}
-              >
-                古籍竖排
-              </button>
-            </>
-          )}
-          {proofBanxinSummary && (
-            <span className="hidden lg:inline text-[11px] text-muted-foreground truncate ml-2">
-              {proofBanxinSummary}
-            </span>
-          )}
+          <span className="text-[12px] text-muted-foreground truncate">
+            {proofBanxinSummary || 'PDF 印刷同源预览'}
+          </span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <WordDocxActions
@@ -599,6 +566,26 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
               onClick={() => onConvertScript('simplified')}
             >
               <span className="text-[12px] font-semibold px-0.5">简</span>
+            </ToolbarButton>
+          </>
+        )}
+
+        {onChangeWritingMode && (
+          <>
+            <Divider />
+            <ToolbarButton
+              title="横排编辑（同步至 PDF 预览）"
+              active={writingMode === 'horizontal'}
+              onClick={() => onChangeWritingMode('horizontal')}
+            >
+              <span className="text-[12px] font-medium px-0.5">横排</span>
+            </ToolbarButton>
+            <ToolbarButton
+              title="古籍竖排编辑（同步至 PDF 预览）"
+              active={writingMode === 'vertical'}
+              onClick={() => onChangeWritingMode('vertical')}
+            >
+              <span className="text-[12px] font-medium px-0.5">竖排</span>
             </ToolbarButton>
           </>
         )}

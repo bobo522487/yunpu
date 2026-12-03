@@ -1,10 +1,26 @@
 import type { JSONContent } from '@tiptap/core';
 
+/**
+ * Single-Source-of-Truth page geometry shared identically between
+ * WordArticleEditor (Edit mode) and articleProofHtml (Preview / PDF).
+ */
+export const ARTICLE_PAGE_SPEC = {
+  innerWidthPx: 560,
+  innerHeightPx: 860,
+  padXPx: 34,
+  padYPx: 32,
+  pageGapPx: 28,
+  /** Approximate space occupied by the Page 1 document title header */
+  page1TitleReservePx: 92,
+} as const;
+
 export interface ArticlePageSummary {
   /** 1-based logical page number */
   pageNumber: number;
   /** Index of the top-level ProseMirror block where this page starts */
   startBlockIndex: number;
+  /** Exclusive end block index (top-level ProseMirror block) */
+  endBlockIndex: number;
   /** Whether this page starts immediately after an explicit pageBreak node */
   startsWithExplicitBreak: boolean;
   /** Preview lines rendered inside the right-rail thumbnail card */
@@ -13,6 +29,34 @@ export interface ArticlePageSummary {
   charCount: number;
   /** Number of figureImage blocks on this page */
   imageCount: number;
+}
+
+export interface MeasuredBlockInput {
+  index: number;
+  pos: number;
+  type: string;
+  sizePx: number;
+}
+
+export interface MeasuredPageBreakSpacer {
+  /** ProseMirror position right before the first block of the new page */
+  beforePos: number;
+  /** 1-based page number that just ended */
+  endedPageNumber: number;
+  /** 1-based page number that is starting */
+  nextPageNumber: number;
+  /** Remaining whitespace to pad out the bottom of the ended page */
+  remainingPx: number;
+}
+
+export interface MeasuredPagePlan {
+  slices: Array<{
+    pageNumber: number;
+    startBlockIndex: number;
+    endBlockIndex: number;
+    startsWithExplicitBreak: boolean;
+  }>;
+  spacers: MeasuredPageBreakSpacer[];
 }
 
 export interface ProjectAssetItem {
@@ -27,13 +71,102 @@ const IMAGE_WEIGHT = 320;
 const TABLE_WEIGHT = 280;
 const PARAGRAPH_OVERHEAD = 45;
 
+/**
+ * Pure block-level pagination planner (ADR-0060).
+ * Measures real rendered block sizes and inserts page breaks STRICTLY between
+ * blocks — never slicing inside a paragraph or line of text.
+ */
+export function planMeasuredPages(
+  blocks: MeasuredBlockInput[],
+  page1BudgetPx: number = ARTICLE_PAGE_SPEC.innerHeightPx -
+    ARTICLE_PAGE_SPEC.page1TitleReservePx,
+  subsequentBudgetPx: number = ARTICLE_PAGE_SPEC.innerHeightPx,
+): MeasuredPagePlan {
+  if (blocks.length === 0) {
+    return {
+      slices: [
+        {
+          pageNumber: 1,
+          startBlockIndex: 0,
+          endBlockIndex: 0,
+          startsWithExplicitBreak: false,
+        },
+      ],
+      spacers: [],
+    };
+  }
+
+  const slices: MeasuredPagePlan['slices'] = [];
+  const spacers: MeasuredPageBreakSpacer[] = [];
+
+  let pageNumber = 1;
+  let pageStartIdx = 0;
+  let startsWithExplicitBreak = false;
+  let usedPx = 0;
+
+  const currentBudget = () =>
+    pageNumber === 1 ? page1BudgetPx : subsequentBudgetPx;
+
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i];
+
+    if (block.type === 'pageBreak') {
+      slices.push({
+        pageNumber,
+        startBlockIndex: pageStartIdx,
+        endBlockIndex: i,
+        startsWithExplicitBreak,
+      });
+      pageNumber += 1;
+      pageStartIdx = i + 1;
+      startsWithExplicitBreak = true;
+      usedPx = 0;
+      continue;
+    }
+
+    const budget = currentBudget();
+    const blockSize = Math.max(1, block.sizePx);
+
+    if (usedPx > 0 && usedPx + blockSize > budget) {
+      const remainingPx = Math.max(0, Math.round(budget - usedPx));
+      slices.push({
+        pageNumber,
+        startBlockIndex: pageStartIdx,
+        endBlockIndex: i,
+        startsWithExplicitBreak,
+      });
+      spacers.push({
+        beforePos: block.pos,
+        endedPageNumber: pageNumber,
+        nextPageNumber: pageNumber + 1,
+        remainingPx,
+      });
+      pageNumber += 1;
+      pageStartIdx = i;
+      startsWithExplicitBreak = false;
+      usedPx = blockSize;
+    } else {
+      usedPx += blockSize;
+    }
+  }
+
+  slices.push({
+    pageNumber,
+    startBlockIndex: pageStartIdx,
+    endBlockIndex: blocks.length,
+    startsWithExplicitBreak,
+  });
+
+  return { slices, spacers };
+}
+
 function collectNodeText(node: JSONContent | undefined): string {
   if (!node) return '';
   if (node.type === 'text' && typeof node.text === 'string') {
     return node.text;
   }
   if (node.type === 'personMention') {
-    const label = node.attrs?.label;
+    const label = node.attrs?.label ?? node.attrs?.fallbackName;
     return typeof label === 'string' && label ? `@${label}` : '';
   }
   if (!Array.isArray(node.content)) return '';
@@ -80,9 +213,64 @@ function estimateBlockWeight(node: JSONContent): {
 }
 
 /**
- * Pure flow-based logical pagination for the right-rail Page navigator.
- * Splits pages at explicit `pageBreak` nodes and automatically wraps long
- * continuous prose using an A4-equivalent character budget.
+ * Builds rich `ArticlePageSummary[]` from exact DOM-measured page slices so
+ * the right-side Page navigator and PDF preview stay 1:1 synchronized with
+ * the live editor.
+ */
+export function buildPageSummariesFromSlices(
+  doc: JSONContent | undefined,
+  slices: MeasuredPagePlan['slices'],
+): ArticlePageSummary[] {
+  const blocks = Array.isArray(doc?.content) ? doc.content : [];
+  if (slices.length === 0) {
+    return [
+      {
+        pageNumber: 1,
+        startBlockIndex: 0,
+        endBlockIndex: blocks.length,
+        startsWithExplicitBreak: false,
+        previewLines: [],
+        charCount: 0,
+        imageCount: 0,
+      },
+    ];
+  }
+
+  return slices.map((slice) => {
+    const previewLines: string[] = [];
+    let charCount = 0;
+    let imageCount = 0;
+
+    for (
+      let i = slice.startBlockIndex;
+      i < Math.min(slice.endBlockIndex, blocks.length);
+      i += 1
+    ) {
+      const block = blocks[i];
+      if (!block || block.type === 'pageBreak') continue;
+      const metrics = estimateBlockWeight(block);
+      charCount += metrics.chars;
+      imageCount += metrics.imageCount;
+      if (metrics.line && previewLines.length < 6) {
+        previewLines.push(metrics.line);
+      }
+    }
+
+    return {
+      pageNumber: slice.pageNumber,
+      startBlockIndex: slice.startBlockIndex,
+      endBlockIndex: slice.endBlockIndex,
+      startsWithExplicitBreak: slice.startsWithExplicitBreak,
+      previewLines,
+      charCount,
+      imageCount,
+    };
+  });
+}
+
+/**
+ * Fallback character-budget logical pagination when DOM measurements are
+ * unavailable (e.g. headless export or SSR).
  */
 export function computeArticlePages(
   doc: JSONContent | undefined,
@@ -94,6 +282,7 @@ export function computeArticlePages(
       {
         pageNumber: 1,
         startBlockIndex: 0,
+        endBlockIndex: 0,
         startsWithExplicitBreak: false,
         previewLines: [],
         charCount: 0,
@@ -102,62 +291,57 @@ export function computeArticlePages(
     ];
   }
 
-  const pages: ArticlePageSummary[] = [];
-  let current: ArticlePageSummary = {
-    pageNumber: 1,
-    startBlockIndex: 0,
-    startsWithExplicitBreak: false,
-    previewLines: [],
-    charCount: 0,
-    imageCount: 0,
-  };
+  const slices: MeasuredPagePlan['slices'] = [];
+  let pageNumber = 1;
+  let pageStartIdx = 0;
+  let startsWithExplicitBreak = false;
   let currentWeight = 0;
-
-  const pushNewPage = (
-    startBlockIndex: number,
-    startsWithExplicitBreak: boolean,
-  ) => {
-    pages.push(current);
-    current = {
-      pageNumber: pages.length + 1,
-      startBlockIndex,
-      startsWithExplicitBreak,
-      previewLines: [],
-      charCount: 0,
-      imageCount: 0,
-    };
-    currentWeight = 0;
-  };
+  let hasContent = false;
 
   blocks.forEach((block, index) => {
     if (block.type === 'pageBreak') {
-      pushNewPage(Math.min(index + 1, blocks.length - 1), true);
+      slices.push({
+        pageNumber,
+        startBlockIndex: pageStartIdx,
+        endBlockIndex: index,
+        startsWithExplicitBreak,
+      });
+      pageNumber += 1;
+      pageStartIdx = index + 1;
+      startsWithExplicitBreak = true;
+      currentWeight = 0;
+      hasContent = false;
       return;
     }
 
     const metrics = estimateBlockWeight(block);
-    const hasContentOnCurrentPage =
-      current.previewLines.length > 0 ||
-      current.charCount > 0 ||
-      current.imageCount > 0;
-
-    if (
-      hasContentOnCurrentPage &&
-      currentWeight + metrics.weight > charsPerPage
-    ) {
-      pushNewPage(index, false);
+    if (hasContent && currentWeight + metrics.weight > charsPerPage) {
+      slices.push({
+        pageNumber,
+        startBlockIndex: pageStartIdx,
+        endBlockIndex: index,
+        startsWithExplicitBreak,
+      });
+      pageNumber += 1;
+      pageStartIdx = index;
+      startsWithExplicitBreak = false;
+      currentWeight = metrics.weight;
+      hasContent = true;
+      return;
     }
 
     currentWeight += metrics.weight;
-    current.charCount += metrics.chars;
-    current.imageCount += metrics.imageCount;
-    if (metrics.line && current.previewLines.length < 6) {
-      current.previewLines.push(metrics.line);
-    }
+    hasContent = true;
   });
 
-  pages.push(current);
-  return pages;
+  slices.push({
+    pageNumber,
+    startBlockIndex: pageStartIdx,
+    endBlockIndex: blocks.length,
+    startsWithExplicitBreak,
+  });
+
+  return buildPageSummariesFromSlices(doc, slices);
 }
 
 /**

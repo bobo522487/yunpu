@@ -72,6 +72,7 @@
     "input-otp": "^1.4.2",
     "lucide-react": "^1.8.0",
     "mammoth": "^1.13.0",
+    "opencc-js": "^1.4.2",
     "pinyin-pro": "^3.29.5",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",

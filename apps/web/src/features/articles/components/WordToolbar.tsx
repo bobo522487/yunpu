@@ -10,6 +10,7 @@ import {
   Columns3,
   Download,
   Eye,
+  History,
   Upload,
   Italic,
   List,
@@ -36,6 +37,8 @@ interface WordToolbarProps {
   onExportWord: () => void;
   onImportWord: (file: File) => void;
   onPrint: () => void;
+  onConvertScript?: (target: 'traditional' | 'simplified') => void;
+  onOpenHistory?: () => void;
 }
 
 const DOCX_ACCEPT =
@@ -161,6 +164,8 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
   onExportWord,
   onImportWord,
   onPrint,
+  onConvertScript,
+  onOpenHistory,
 }) => {
   const [showColorMenu, setShowColorMenu] = useState(false);
   const [showTablePicker, setShowTablePicker] = useState(false);
@@ -548,6 +553,24 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
           <Minus size={14} />
         </ToolbarButton>
 
+        {onConvertScript && (
+          <>
+            <Divider />
+            <ToolbarButton
+              title="转为繁体中文（有选区转选区，否则转全文）"
+              onClick={() => onConvertScript('traditional')}
+            >
+              <span className="text-[12px] font-semibold px-0.5">繁</span>
+            </ToolbarButton>
+            <ToolbarButton
+              title="转为简体中文（有选区转选区，否则转全文）"
+              onClick={() => onConvertScript('simplified')}
+            >
+              <span className="text-[12px] font-semibold px-0.5">简</span>
+            </ToolbarButton>
+          </>
+        )}
+
         {/* Table Grid Picker */}
         <div ref={tablePickerRef} className="relative">
           <ToolbarButton
@@ -647,6 +670,17 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
 
       {/* Right Action Zone */}
       <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+        {onOpenHistory && (
+          <button
+            type="button"
+            onClick={onOpenHistory}
+            title="历史版本"
+            aria-label="历史版本"
+            className="h-7 w-7 rounded-md border border-border bg-background hover:bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors cursor-pointer shrink-0"
+          >
+            <History size={13} />
+          </button>
+        )}
         <button
           type="button"
           onClick={onTogglePreview}

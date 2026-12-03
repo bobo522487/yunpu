@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FormSelect } from '@/components/ui/form-select';
 import { toast } from 'sonner';
 import {
   ArrowLeft,
@@ -16,11 +15,7 @@ import { Button } from '@/components/ui/button';
 import { findItemDeep } from '../../../components/common/Tree/utilities';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { useArticleStore } from '../../../store/useArticleStore';
-import {
-  DOC_TYPE_LABELS,
-  STATUS_LABELS,
-  filterArticlesByStatus,
-} from '../articleLabels';
+
 import {
   extractPlainTextFromHtml,
   findFirstArticleId,
@@ -31,7 +26,6 @@ import {
   useArticleActions,
   useProjectArticlesSnapshot,
 } from '../queries';
-import type { ArticleStatus } from '../types';
 import { WordArticleEditor } from '../components/WordArticleEditor';
 import { ArticleConflictDialog } from '../components/ArticleConflictDialog';
 import { ArticleMetaModal } from '../components/ArticleMetaModal';
@@ -45,9 +39,6 @@ const ArticlesPage: React.FC = () => {
   } = useActiveProject();
 
   const [isCreateArticleOpen, setIsCreateArticleOpen] = useState(false);
-  const [volumeStatusFilter, setVolumeStatusFilter] = useState<
-    ArticleStatus | 'all'
-  >('all');
 
   const selectedArticleNodeIdByProject = useArticleStore(
     (s) => s.selectedNodeIdByProject,
@@ -95,26 +86,12 @@ const ArticlesPage: React.FC = () => {
 
   const filteredVolumeChildren = useMemo(() => {
     if (!selectedArticleNode?.children?.length) return [];
-    const withDocs = selectedArticleNode.children.map((child) => {
+    return selectedArticleNode.children.map((child) => {
       const childId = String(child.id);
       const doc = articlesById.get(childId);
       return { child, doc };
     });
-    if (volumeStatusFilter === 'all') {
-      return withDocs;
-    }
-    const matching = new Set(
-      filterArticlesByStatus(
-        withDocs
-          .map((item) => item.doc)
-          .filter((doc): doc is NonNullable<typeof doc> => Boolean(doc)),
-        volumeStatusFilter,
-      ).map((doc) => doc.id),
-    );
-    return withDocs.filter(
-      (item) => item.doc && matching.has(item.doc.id),
-    );
-  }, [selectedArticleNode, articlesById, volumeStatusFilter]);
+  }, [selectedArticleNode, articlesById]);
 
   const activeArticleDoc = useMemo(() => {
     if (!selectedArticleNode || selectedArticleNode.type !== 'article') {
@@ -222,29 +199,7 @@ const ArticlesPage: React.FC = () => {
 
             {selectedArticleNode.children?.length ? (
               <div className="space-y-4">
-                <div className="flex items-center gap-2">
-                  <label
-                    htmlFor="volumeStatusFilter"
-                    className="text-[12px] text-muted-foreground shrink-0"
-                  >
-                    审校状态
-                  </label>
-                  <FormSelect
-                    id="volumeStatusFilter"
-                    size="sm"
-                    value={volumeStatusFilter}
-                    onValueChange={(val) =>
-                      setVolumeStatusFilter(val as ArticleStatus | 'all')
-                    }
-                    className="w-[88px] bg-background font-medium"
-                    options={[
-                      { value: 'all', label: '全部' },
-                      { value: 'draft', label: '草稿' },
-                      { value: 'review', label: '待校' },
-                      { value: 'approved', label: '定稿' },
-                    ]}
-                  />
-                </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 {filteredVolumeChildren.map(({ child, doc }) => {
                   const childId = String(child.id);
@@ -270,16 +225,7 @@ const ArticlesPage: React.FC = () => {
                             <span className="text-[14px] font-semibold text-foreground truncate group-hover:text-primary transition-colors">
                               {doc?.title || child.data?.name || childId}
                             </span>
-                            {doc && (
-                              <>
-                                <span className="text-[10px] px-1.5 py-0.5 rounded border border-border bg-muted/50 text-muted-foreground shrink-0">
-                                  {DOC_TYPE_LABELS[doc.docType]}
-                                </span>
-                                <span className="text-[10px] px-1.5 py-0.5 rounded border border-border bg-muted/50 text-muted-foreground shrink-0">
-                                  {STATUS_LABELS[doc.status]}
-                                </span>
-                              </>
-                            )}
+
                           </div>
                           <ArrowRight
                             size={14}
@@ -293,8 +239,6 @@ const ArticlesPage: React.FC = () => {
                         )}
                       </div>
                       <div className="flex items-center gap-2 text-[12px] text-muted-foreground tabular-nums pt-2 border-t border-border/60">
-                        <span>{doc?.author || '家族编委会'}</span>
-                        <span aria-hidden="true">·</span>
                         <span>{doc?.wordCount ?? 0} 字</span>
                         {doc?.updatedAt && (
                           <>

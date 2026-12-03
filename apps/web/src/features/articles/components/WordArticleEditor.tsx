@@ -697,8 +697,9 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           >
             <div
               style={{
-                width: `${Math.round(628 * zoom)}px`,
-                maxWidth: '100%',
+                ...(writingMode === 'horizontal'
+                  ? { width: `${Math.round(628 * zoom)}px`, maxWidth: '100%' }
+                  : { minWidth: `${Math.round(628 * zoom)}px` }),
               }}
               className="transition-[width] duration-150 shrink-0"
             >
@@ -706,8 +707,9 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                 data-article-paper="true"
                 style={{
                   ...(zoom !== 1 ? { zoom } : {}),
-                  width: '628px',
-                  minHeight: '924px',
+                  ...(writingMode === 'horizontal'
+                    ? { width: '628px', minHeight: '924px' }
+                    : { minWidth: '628px', height: '924px' }),
                 }}
                 className="relative max-w-full mx-auto bg-card border border-border rounded-sm shadow-[0_4px_24px_-6px_rgba(0,0,0,0.08)] dark:shadow-[0_8px_32px_-8px_rgba(0,0,0,0.45)] flex flex-col"
               >
@@ -716,10 +718,20 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                   style={{
                     padding: `${ARTICLE_PAGE_SPEC.padYPx}px ${ARTICLE_PAGE_SPEC.padXPx}px`,
                   }}
-                  className="flex-1 flex flex-col"
+                  className={
+                    writingMode === 'vertical'
+                      ? 'flex-1 min-h-0 flex flex-row-reverse items-stretch gap-6 overflow-x-auto'
+                      : 'flex-1 flex flex-col'
+                  }
                 >
                   {/* Editable Document Title */}
-                  <div className="text-center pb-6 mb-6 border-b border-border/70">
+                  <div
+                    className={
+                      writingMode === 'vertical'
+                        ? 'pl-5 border-l border-border/70 flex items-center justify-center shrink-0'
+                        : 'text-center pb-5 mb-5 border-b border-border/70'
+                    }
+                  >
                     <ImeSafeInput
                       type="text"
                       value={article.title}
@@ -731,21 +743,32 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                       style={{
                         fontFamily:
                           "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
+                        ...(writingMode === 'vertical'
+                          ? {
+                              writingMode: 'vertical-rl',
+                              textOrientation: 'upright',
+                              height: '100%',
+                            }
+                          : {}),
                       }}
-                      className="w-full text-center text-[26px] sm:text-[28px] font-bold text-foreground bg-transparent border-0 focus:outline-none placeholder:text-muted-foreground/45 tracking-tight"
+                      className={
+                        writingMode === 'vertical'
+                          ? 'w-11 text-center text-[24px] font-bold text-foreground bg-transparent border-0 focus:outline-none placeholder:text-muted-foreground/45 tracking-[0.2em]'
+                          : 'w-full text-center text-[24px] font-bold text-foreground bg-transparent border-0 focus:outline-none placeholder:text-muted-foreground/45 tracking-[0.12em]'
+                      }
                     />
                   </div>
 
                   {/* TipTap Rich Text Canvas */}
                   <div
-                    className="flex-1 cursor-text"
+                    className="flex-1 min-w-0 min-h-0 cursor-text"
                     onClick={() => {
                       if (editor && !editor.isFocused) {
                         editor.commands.focus();
                       }
                     }}
                   >
-                    <EditorContent editor={editor} />
+                    <EditorContent editor={editor} className="h-full" />
                   </div>
                 </div>
               </article>

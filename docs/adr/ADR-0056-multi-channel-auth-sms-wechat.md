@@ -38,6 +38,15 @@
   - 生产配置 `WECHAT_APP_ID` + `WECHAT_APP_SECRET` 时，返回微信开放平台网站应用 QRConnect 标准授权地址并通过 `/api/v1/auth/wechat/callback` 完成 OAuth2 换取 `unionid/openid`。
   - 在 `development` / `test` 环境未配置微信密钥时，自动启用 Dev Sandbox 模拟扫码通道（`POST /api/v1/auth/wechat/dev-action`，生产或已配真实微信时禁用），保障端到端流程可验证。
 
+
+### 4.1 补充决策（2026-12-03）：个人微信小程序免费扫码通道
+
+- 面向无企业主体的个人运营阶段，微信开放平台网站应用（300 元/年且需企业资质）不可用；新增 `WECHAT_PROVIDER=miniprogram` 免费通道：
+  - 票据 `ticket` 统一缩短为 24 位十六进制，原生满足 `wxa/getwxacodeunlimit` 的 `scene <= 32` 字符硬限制；
+  - 后端缓存 `access_token` 并调用 `getUnlimitedQRCode` 直接返回 PNG `qrImageDataUrl` 给网页端渲染；
+  - 小程序确认页通过 `POST /api/v1/auth/wechat/miniprogram/scan` 与 `confirm` 回传 `wx.login()` 的 `js_code`，后端调用 `sns/jscode2session` 换取身份；
+  - 未绑定开放平台无 `unionid` 时，使用 `mp:<openid>` 前缀落库于 `auth.account (provider_id = 'wechat')`，与未来开放平台 `openid` / `unionid` 严格隔离。
+
 ### 5. 原生 Better Auth 会话签发
 
 - 短信与微信登录通过 `issueSessionHeaders` 直接写入 `auth.session` 并使用 Better Auth 原生 `makeSignature` + `getCookies` 签发签名 `Set-Cookie`，与现有 `auth.api.getSession`、组织初始化（`provisioning.ts`）和邀请机制 100% 兼容。

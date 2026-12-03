@@ -109,6 +109,8 @@ import {
   UpdateRelationSchema,
   WechatCallbackQuerySchema,
   WechatDevActionSchema,
+  WechatMpConfirmSchema,
+  WechatMpScanSchema,
   WechatQrInitSchema,
   WechatQrStatusSchema,
   WechatQrTicketParamsSchema,
@@ -291,6 +293,38 @@ export const CONTRACT_OPERATIONS = [
     successStatus: 200,
     successContentType: "text/html",
     success: z.string(),
+    errors: ErrorResponseSchema,
+  },
+  {
+    method: "post",
+    route: "/wechat/miniprogram/scan",
+    path: "/api/v1/auth/wechat/miniprogram/scan",
+    source: auth,
+    summary: "微信小程序上报已扫码",
+    body: WechatMpScanSchema,
+    successStatus: 200,
+    success: okDataSchema(
+      z.object({
+        status: z.enum(["scanned", "expired"]),
+        purpose: z.enum(["login", "bind"]).optional(),
+      }),
+    ),
+    errors: ErrorResponseSchema,
+  },
+  {
+    method: "post",
+    route: "/wechat/miniprogram/confirm",
+    path: "/api/v1/auth/wechat/miniprogram/confirm",
+    source: auth,
+    summary: "微信小程序确认授权登录或绑定",
+    body: WechatMpConfirmSchema,
+    successStatus: 200,
+    success: okDataSchema(
+      z.object({
+        status: z.enum(["confirmed", "expired"]),
+        purpose: z.enum(["login", "bind"]).optional(),
+      }),
+    ),
     errors: ErrorResponseSchema,
   },
   {

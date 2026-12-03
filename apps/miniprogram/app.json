@@ -1,0 +1,15 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/auth/confirm"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#f8f7f4",
+    "navigationBarTitleText": "云谱",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f8f7f4",
+    "backgroundTextStyle": "dark"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

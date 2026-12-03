@@ -17,8 +17,10 @@ import {
 } from "./sms-service";
 import {
   applyWechatDevAction,
+  confirmMiniProgramQr,
   createWechatQrSession,
   handleWechatOAuthCallback,
+  markMiniProgramQrScanned,
   pollWechatQrStatus,
 } from "./wechat-service";
 
@@ -164,4 +166,14 @@ route.public("get", "/wechat/callback", async (c, { query }) => {
   return c.html(
     `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><title>云谱微信授权</title></head><body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f8fafc;color:#0f172a;"><div style="text-align:center;padding:32px;"><p style="font-size:16px;font-weight:600;">${safeMsg}</p></div></body></html>`,
   );
+});
+
+route.public("post", "/wechat/miniprogram/scan", async (c, { body }) => {
+  const data = await markMiniProgramQrScanned(body.ticket, c.get("requestId"));
+  return c.json({ ok: true, data });
+});
+
+route.public("post", "/wechat/miniprogram/confirm", async (c, { body }) => {
+  const data = await confirmMiniProgramQr(body, c.get("requestId"));
+  return c.json({ ok: true, data });
 });

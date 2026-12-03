@@ -178,7 +178,14 @@ export const WechatQrPanel: React.FC<WechatQrPanelProps> = ({
           </div>
         ) : (
           <>
-            <svg
+{qr?.qrImageDataUrl ? (
+              <img
+                src={qr.qrImageDataUrl}
+                alt="微信小程序扫码登录码"
+                className="w-full h-full object-contain"
+              />
+            ) : (
+              <svg
               role="img"
               aria-label="微信扫码登录二维码"
               viewBox="0 0 21 21"
@@ -201,6 +208,7 @@ export const WechatQrPanel: React.FC<WechatQrPanelProps> = ({
                 ),
               )}
             </svg>
+            )}
 
             {phase === 'scanned' && (
               <div className="absolute inset-0 bg-background/92 backdrop-blur-[2px] flex flex-col items-center justify-center p-4 gap-2">

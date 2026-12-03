@@ -195,6 +195,13 @@ export const BindWechatModal: React.FC<BindWechatModalProps> = ({
             </div>
           ) : (
             <>
+{qr?.qrImageDataUrl ? (
+              <img
+                src={qr.qrImageDataUrl}
+                alt="微信小程序扫码绑定码"
+                className="w-full h-full object-contain"
+              />
+            ) : (
               <svg
                 role="img"
                 aria-label="绑定微信二维码"
@@ -218,6 +225,7 @@ export const BindWechatModal: React.FC<BindWechatModalProps> = ({
                   ),
                 )}
               </svg>
+            )}
               {phase === 'scanned' && (
                 <div className="absolute inset-0 bg-background/92 backdrop-blur-[2px] flex flex-col items-center justify-center p-4 gap-1.5">
                   <CheckCircle2

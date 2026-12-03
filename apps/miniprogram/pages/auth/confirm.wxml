@@ -1,0 +1,46 @@
+<view class="container">
+  <view class="card">
+    <view class="seal">谱</view>
+
+    <block wx:if="{{status === 'ready'}}">
+      <view class="title">{{purpose === 'bind' ? '确认绑定微信账号' : '确认登录云谱电脑端'}}</view>
+      <view class="desc">
+        {{purpose === 'bind' ? '绑定后可使用当前微信扫码快速登录云谱。' : '请确认本次登录由本人发起，首次登录将自动创建云谱账号。'}}
+      </view>
+
+      <view wx:if="{{purpose !== 'bind'}}" class="nickname-field">
+        <text class="label">显示昵称（选填）</text>
+        <input
+          type="nickname"
+          class="input"
+          placeholder="点击自动填入微信昵称"
+          value="{{nickname}}"
+          bindinput="onNicknameInput"
+          bindblur="onNicknameInput"
+        />
+      </view>
+
+      <button class="confirm-btn" loading="{{submitting}}" disabled="{{submitting}}" bindtap="onConfirm">
+        {{purpose === 'bind' ? '确认绑定' : '确认登录'}}
+      </button>
+      <button class="cancel-btn" disabled="{{submitting}}" bindtap="onCancel">取消</button>
+    </block>
+
+    <block wx:elif="{{status === 'done'}}">
+      <view class="title success">{{purpose === 'bind' ? '已确认绑定' : '已确认登录'}}</view>
+      <view class="desc">电脑端页面将在 2 秒内自动跳转，现在可返回或关闭小程序。</view>
+      <button class="cancel-btn" bindtap="onCancel">返回首页</button>
+    </block>
+
+    <block wx:elif="{{status === 'expired'}}">
+      <view class="title warn">二维码已过期</view>
+      <view class="desc">请在电脑端刷新二维码后重新扫码。</view>
+      <button class="cancel-btn" bindtap="onCancel">返回首页</button>
+    </block>
+
+    <block wx:else>
+      <view class="title">正在校验二维码…</view>
+      <view wx:if="{{errorMsg}}" class="desc warn">{{errorMsg}}</view>
+    </block>
+  </view>
+</view>

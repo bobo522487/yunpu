@@ -138,6 +138,18 @@ export const WechatCallbackQuerySchema = z.object({
 });
 export type WechatCallbackQuery = z.infer<typeof WechatCallbackQuerySchema>;
 
+export const WechatMpScanSchema = z.object({
+  ticket: z.string().trim().min(8).max(32),
+});
+export type WechatMpScanInput = z.infer<typeof WechatMpScanSchema>;
+
+export const WechatMpConfirmSchema = z.object({
+  ticket: z.string().trim().min(8).max(32),
+  jsCode: z.string().trim().min(1).max(256),
+  nickname: z.string().trim().min(1).max(40).optional(),
+});
+export type WechatMpConfirmInput = z.infer<typeof WechatMpConfirmSchema>;
+
 export const CreateOrganizationSchema = z.object({
   name: z.string().trim().min(1, "组织名不能为空").max(120),
 });

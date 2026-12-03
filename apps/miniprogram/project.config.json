@@ -16,5 +16,6 @@
   "libVersion": "3.6.0",
   "appid": "wx6e775e5a09ac0465",
   "projectname": "yunpu-miniprogram",
-  "condition": {}
+  "condition": {},
+  "cloudfunctionRoot": "cloudfunctions/"
 }

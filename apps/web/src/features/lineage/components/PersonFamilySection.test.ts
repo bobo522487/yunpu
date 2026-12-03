@@ -152,10 +152,10 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
     expect(html).toContain('data-testid="children-person-list"');
     expect(html).toContain('data-testid="family-tree-connectors"');
     expect(html).toContain('h-[44px]');
-    expect(html).toContain('padding-left:24px');
-    expect(html).toContain('padding-left:56px');
-    expect(html).toContain('padding-left:88px');
-    expect(html).toContain('data-testid="drawer-collapse-p-f"');
+    expect(html).toContain('padding-left:0');
+    expect(html).toContain('padding-left:32px');
+    expect(html).toContain('padding-left:64px');
+    expect(html).not.toContain('data-testid="drawer-collapse-p-f"');
     expect(html).toContain('data-testid="drawer-collapse-p-w"');
     expect(html).not.toContain('>子女<');
     expect(html).not.toContain('divide-y');
@@ -333,7 +333,7 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
     expect(html).toContain('王闰之');
     expect(html).toContain('苏迈');
     expect(html).toContain('苏迨');
-    expect(html).toContain('data-testid="drawer-collapse-p-su"');
+    expect(html).not.toContain('data-testid="drawer-collapse-p-su"');
     expect(html).toContain('data-testid="drawer-collapse-p-w1"');
     expect(html).toContain('data-testid="drawer-collapse-p-w2"');
   });

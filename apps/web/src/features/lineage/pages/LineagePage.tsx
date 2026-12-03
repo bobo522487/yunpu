@@ -458,9 +458,11 @@ const LineagePage: React.FC = () => {
                 clanSurname={effectiveSurname}
                 onSelectPerson={handleSelectPerson}
                 onUpdatePerson={(id, updates) =>
-                  void session.updatePerson(id, updates)
+                  session.updatePerson(id, updates)
                 }
                 onDeletePerson={(id) => void handleDeletePerson(id)}
+                mutationError={session.mutationError}
+                onClearMutationError={session.clearError}
                 onUploadPortrait={(blob, contentType) =>
                   uploadProjectMediaRequest(activeProjectId, blob, contentType)
                 }

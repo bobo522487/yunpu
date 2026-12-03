@@ -1,12 +1,5 @@
-import React, { useState } from 'react';
-import {
-  Check,
-  ChevronDown,
-  Copy,
-  Eye,
-  EyeOff,
-  Plus,
-} from 'lucide-react';
+import React from 'react';
+import { ChevronDown, Plus } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { formatGenealogyPlace } from '../../place-input';
 import type {
@@ -27,22 +20,18 @@ interface PersonAttributesSectionProps {
   aliasItems: PersonAliasRecord[];
   addresses: PersonAddressDto[];
   attributes: PersonAttributeDto[];
-  revealed: Record<string, { value: string; expiresAt: number }>;
-  revealingId: string | null;
-  nowMs: number;
   collapsed: boolean;
   onToggleCollapse: () => void;
   onCreate: () => void;
   onEditAlias: (item: PersonAliasRecord, index: number) => void;
   onEditAddress: (address: PersonAddressDto) => void;
   onEditAttribute: (attribute: PersonAttributeDto) => void;
-  onToggleReveal: (attributeId: string) => Promise<void>;
 }
 
 /**
  * 人物「属性」段落（ADR-0053 / ADR-0054）：
  * 与「事实」保持完全一致的纯只读列表 + 单一弹窗录入范式，
- * 抽屉内仅保留快捷查看明文与复制按钮。
+ * 行末无多余悬浮图标按钮，点击任意条目直接打开弹窗编辑。
  */
 export const PersonAttributesSection: React.FC<
   PersonAttributesSectionProps
@@ -50,32 +39,13 @@ export const PersonAttributesSection: React.FC<
   aliasItems,
   addresses,
   attributes,
-  revealed,
-  revealingId,
-  nowMs,
   collapsed,
   onToggleCollapse,
   onCreate,
   onEditAlias,
   onEditAddress,
   onEditAttribute,
-  onToggleReveal,
 }) => {
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  const handleCopy = async (id: string, text: string) => {
-    if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedId(id);
-      setTimeout(() => {
-        setCopiedId((curr) => (curr === id ? null : curr));
-      }, 1500);
-    } catch {
-      // ignore
-    }
-  };
-
   const totalCount = aliasItems.length + addresses.length + attributes.length;
 
   return (
@@ -192,80 +162,23 @@ export const PersonAttributesSection: React.FC<
                     attr.kind,
                     attr.label,
                   );
-                  const revealedEntry = revealed[attr.id];
-                  const remainingSec = revealedEntry
-                    ? Math.max(
-                        0,
-                        Math.ceil((revealedEntry.expiresAt - nowMs) / 1000),
-                      )
-                    : 0;
-                  const displayValue =
-                    revealedEntry?.value ?? attr.valuePlain ?? '';
+                  const displayValue = attr.valuePlain ?? '';
 
                   return (
-                    <div
+                    <button
                       key={attr.id}
-                      className="group flex items-center gap-2 rounded-md px-2.5 py-1.5 hover:bg-[var(--surface-hover)] transition-colors"
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={() => onEditAttribute(attr)}
+                      className="w-full flex items-baseline gap-3 text-left rounded-md px-2.5 py-1.5 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <button
-                        type="button"
-                        aria-haspopup="dialog"
-                        onClick={() => onEditAttribute(attr)}
-                        className="flex-1 min-w-0 flex items-baseline gap-3 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-                      >
-                        <span className="w-22 shrink-0 text-[13px] text-muted-foreground truncate">
-                          {label}
-                        </span>
-                        <span className="min-w-0 flex-1 text-[14px] text-foreground break-all tabular-nums">
-                          {displayValue}
-                          {revealedEntry && remainingSec > 0 && (
-                            <span className="ml-2 text-[12px] font-mono text-muted-foreground">
-                              {remainingSec}s
-                            </span>
-                          )}
-                        </span>
-                      </button>
-
-                      <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                        {attr.isEncrypted && (
-                          <button
-                            type="button"
-                            disabled={revealingId === attr.id}
-                            onClick={() => void onToggleReveal(attr.id)}
-                            title={revealedEntry ? '隐藏' : '查看明文'}
-                            aria-label={revealedEntry ? '隐藏' : '查看明文'}
-                            className="w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-                          >
-                            {revealedEntry ? (
-                              <EyeOff size={13} aria-hidden="true" />
-                            ) : (
-                              <Eye size={13} aria-hidden="true" />
-                            )}
-                          </button>
-                        )}
-                        {displayValue && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleCopy(attr.id, displayValue)
-                            }
-                            title="复制"
-                            aria-label="复制"
-                            className="w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-                          >
-                            {copiedId === attr.id ? (
-                              <Check
-                                size={13}
-                                className="text-emerald-600"
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <Copy size={13} aria-hidden="true" />
-                            )}
-                          </button>
-                        )}
-                      </div>
-                    </div>
+                      <span className="w-22 shrink-0 text-[13px] text-muted-foreground truncate">
+                        {label}
+                      </span>
+                      <span className="min-w-0 flex-1 text-[14px] text-foreground break-all tabular-nums">
+                        {displayValue}
+                      </span>
+                    </button>
                   );
                 })}
               </div>

@@ -33,3 +33,9 @@
 
 - 底层保持单一连续 TipTap 文档，确保跨页输入、选区、中文输入法与撤销零卡顿。
 - 通过 `ResizeObserver` 监听正文实际渲染高度，结合标准单页高度（`1060px`）自动在纸面渲染清晰的页间分隔缝与页码标记，并与右侧 `ArticleUtilityRail` 的页卡数严格同步、点击精准定位。
+
+### 4. 顶栏居中「编辑 / 预览」统一入口与版心篇目名字体修复（补充决策）
+
+- **全局页头居中切换**：在 `AppHeader` 新增与面包屑同行的正中 `center` 插槽，`ProjectShellLayout` 在进入谱文（`articles`）或谱书（`books`）路由时，于页头正中统一渲染 `[ 编辑 | 预览 ]` 分段切换（通过 `useArticleStore` / `useBookStore` 的 `viewMode` 驱动），并移除 `WordToolbar` 与 `BookWorkspace` 内嵌工具栏中的重复切换按钮。
+- **谱文预览单行印刷条**：谱文切至「预览」后，顶部工具栏收敛为单行极简印刷条（左：`横排 / 古籍竖排`；右：`导入 Word / 导出 Word / 打印 PDF`），把最大高度留给同源 PDF 书稿。
+- **版心篇目名字体与字号**：为 `.banxin-article-label` 显式声明宋体字体族（`"Noto Serif SC", "Songti SC", "SimSun", serif`）、字号 `14px`（编辑态缩略画布 `12px`）与 `font-weight: 500`，确保版心内篇目名渲染清晰庄重。

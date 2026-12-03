@@ -232,3 +232,58 @@ test('signOut and markUnauthorized reset tenant workspace state to prevent cross
   assert.equal(ws.activeOrganizationId, '');
   assert.equal(ws.activeProjectId, '');
 });
+
+test('signInWithSms authenticates user with phoneNumber and propagates errors cleanly', async () => {
+  const calls: Array<{ url: string; body: string }> = [];
+  globalThis.fetch = (async (input, init) => {
+    calls.push({ url: String(input), body: String(init?.body ?? '') });
+    return jsonEnvelope({
+      user: {
+        id: 'u-sms-1',
+        email: '',
+        name: '用户8888',
+        phoneNumber: '13800138888',
+      },
+      defaultOrganization: {
+        id: 'org-sms-1',
+        name: '用户8888的组织',
+        role: 'admin',
+        isOwner: true,
+      },
+      onboarding: false,
+    });
+  }) as typeof fetch;
+
+  const payload = await useAuthStore
+    .getState()
+    .signInWithSms('13800138888', '123456', 'inv-123');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, '/api/v1/auth/sms/sign-in');
+  assert.deepEqual(JSON.parse(calls[0].body), {
+    phone: '13800138888',
+    code: '123456',
+    inviteToken: 'inv-123',
+  });
+  assert.equal(payload.user.phoneNumber, '13800138888');
+  assert.equal(useAuthStore.getState().status, 'authenticated');
+  assert.equal(useAuthStore.getState().user?.id, 'u-sms-1');
+});
+
+test('completeExternalAuth hydrates authenticated state for WeChat QR login', () => {
+  useAuthStore.getState().completeExternalAuth({
+    user: { id: 'u-wx-1', email: '', name: '微信宗亲', phoneNumber: null },
+    defaultOrganization: {
+      id: 'org-wx-1',
+      name: '微信宗亲的组织',
+      role: 'admin',
+      isOwner: true,
+    },
+    onboarding: false,
+  });
+
+  const state = useAuthStore.getState();
+  assert.equal(state.status, 'authenticated');
+  assert.equal(state.user?.name, '微信宗亲');
+  assert.equal(state.defaultOrganization?.id, 'org-wx-1');
+  assert.equal(state.error, null);
+});

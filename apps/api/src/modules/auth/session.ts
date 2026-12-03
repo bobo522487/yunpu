@@ -1,16 +1,27 @@
+import { authUser } from "@yunpu/db";
+import { eq } from "drizzle-orm";
 import type { SessionUser } from "../../types";
-import { auth } from "./better-auth";
+import { auth, authDb } from "./better-auth";
 import { unauthorized } from "./errors";
+import { toPublicEmail } from "./session-issuer";
 
 export async function getSession(
   headers: Headers,
 ): Promise<SessionUser | null> {
   const session = await auth.api.getSession({ headers });
   if (!session?.user) return null;
+
+  const [row] = await authDb
+    .select({ phoneNumber: authUser.phoneNumber })
+    .from(authUser)
+    .where(eq(authUser.id, session.user.id))
+    .limit(1);
+
   return {
     id: session.user.id,
-    email: String(session.user.email ?? ""),
+    email: toPublicEmail(session.user.email),
     name: String(session.user.name ?? ""),
+    phoneNumber: row?.phoneNumber ?? null,
   };
 }
 

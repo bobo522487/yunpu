@@ -23,6 +23,10 @@ const envFields = [
   "S3_SECRET_ACCESS_KEY",
   "YUNPU_CAPABILITY_TOKEN",
   "CORS_ORIGINS",
+  "SMS_PROVIDER",
+  "WECHAT_APP_ID",
+  "WECHAT_APP_SECRET",
+  "WECHAT_REDIRECT_URI",
 ] as const;
 
 function databaseTarget(
@@ -121,6 +125,10 @@ const envSchema = z.object({
             .filter((item) => item.length > 0)
         : [],
     ),
+  SMS_PROVIDER: z.enum(["console", "aliyun", "tencent"]).default("console"),
+  WECHAT_APP_ID: z.string().trim().min(1).optional(),
+  WECHAT_APP_SECRET: z.string().trim().min(1).optional(),
+  WECHAT_REDIRECT_URI: z.url().optional(),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

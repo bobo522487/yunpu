@@ -1,27 +1,41 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
   pgSchema,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
 export const authSchema = pgSchema("auth");
 
-export const authUser = authSchema.table("user", {
-  id: uuid("id").primaryKey(),
-  name: text("name").notNull(),
-  email: text("email").notNull().unique(),
-  emailVerified: boolean("email_verified").notNull().default(false),
-  image: text("image"),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const authUser = authSchema.table(
+  "user",
+  {
+    id: uuid("id").primaryKey(),
+    name: text("name").notNull(),
+    email: text("email").notNull().unique(),
+    emailVerified: boolean("email_verified").notNull().default(false),
+    phoneNumber: text("phone_number"),
+    phoneNumberVerified: boolean("phone_number_verified")
+      .notNull()
+      .default(false),
+    image: text("image"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("ux_auth_user_phone_number")
+      .on(table.phoneNumber)
+      .where(sql`${table.phoneNumber} IS NOT NULL`),
+  ],
+);
 
 export const authSession = authSchema.table(
   "session",
@@ -71,7 +85,13 @@ export const authAccount = authSchema.table(
       .notNull()
       .defaultNow(),
   },
-  (table) => [index("idx_auth_account_user").on(table.userId)],
+  (table) => [
+    index("idx_auth_account_user").on(table.userId),
+    uniqueIndex("ux_auth_account_provider_account").on(
+      table.providerId,
+      table.accountId,
+    ),
+  ],
 );
 
 export const authVerification = authSchema.table(

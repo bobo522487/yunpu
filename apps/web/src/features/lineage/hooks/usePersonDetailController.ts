@@ -94,6 +94,10 @@ export function usePersonDetailController({
   const romanizedDisplay = display?.romanizedDisplay ?? '';
   const relationshipSubtitle = display?.relationshipSubtitle ?? '';
   const headerBirthLine = display?.headerBirthLine ?? '';
+  const rankBadge = personId
+    ? readModel.getRankLabel(personId) ||
+      (readModel.isAttachedSpouse(personId) ? '配' : '')
+    : '';
   const aliasItems = useMemo(() => display?.aliasItems ?? [], [display]);
 
   const familyModel = useMemo(
@@ -390,6 +394,7 @@ export function usePersonDetailController({
       romanizedDisplay,
       relationshipSubtitle,
       headerBirthLine,
+      rankBadge,
       isRoot,
     },
     vitals: {

@@ -175,7 +175,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
         setNameError(result.error);
         return;
       }
-      onSave(result.updates);
+      onSave({ ...result.updates, gender });
       onClose();
       return;
     }
@@ -334,7 +334,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
             </div>
           )}
 
-          {field === 'gender' && (
+          {(field === 'name' || field === 'gender') && (
             <div>
               <div className={labelClass}>性别</div>
               <div

@@ -26,6 +26,7 @@ import { createArticleExtensions } from '../extensions/createArticleExtensions';
 import { createPersonMentionView } from './PersonMentionView';
 import type { MentionCandidate } from '../domain/personMention';
 import { useProjectId } from '../../../hooks/useProjectId';
+import { useArticleStore } from '../../../store/useArticleStore';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { uploadArticleAssetRequest } from '../api';
 import { useArticleActions } from '../queries';
@@ -148,7 +149,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   onUpdateArticle,
 }) => {
   const [zoom, setZoom] = useState<number>(1);
-  const [isPreview, setIsPreview] = useState(false);
+  const viewMode = useArticleStore((s) => s.viewMode);
+  const isPreview = viewMode === 'preview';
   const [proofOrientation, setProofOrientation] =
     useState<ProofTextOrientation>('horizontal');
   const [measuredPageCount, setMeasuredPageCount] = useState(1);
@@ -472,12 +474,11 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     setTimeout(() => win.print(), 250);
   };
 
-  const handleTogglePreview = () => {
-    if (!isPreview) {
+  useEffect(() => {
+    if (isPreview) {
       flushArticleEditRef.current();
     }
-    setIsPreview((v) => !v);
-  };
+  }, [isPreview]);
 
   const stepZoom = (dir: -1 | 1) => {
     const idx = ZOOM_LEVELS.findIndex((z) => z === zoom);
@@ -666,52 +667,16 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       <WordToolbar
         editor={editor}
         isPreview={isPreview}
-        onTogglePreview={handleTogglePreview}
         onExportWord={handleExportWord}
         onImportWord={handleImportWord}
         onPrint={handlePrint}
+        proofOrientation={proofOrientation}
+        onChangeProofOrientation={setProofOrientation}
+        proofBanxinSummary={`PDF 印刷同源预览 · 版心：${resolvedBookName} · 卷一 · ${resolvedHallName}`}
         onConvertScript={handleConvertScript}
         onOpenHistory={() => setRevisionModalOpen(true)}
         onInsertImage={handleInsertImage}
       />
-
-      {isPreview && (
-        <div
-          data-no-print="true"
-          className="h-9 px-4 border-b border-border bg-background flex items-center justify-between gap-3 shrink-0"
-        >
-          <div className="flex items-center gap-2">
-            <span className="text-[12px] text-muted-foreground">排版方向</span>
-            <button
-              type="button"
-              aria-pressed={proofOrientation === 'horizontal'}
-              onClick={() => setProofOrientation('horizontal')}
-              className={`h-7 px-2.5 rounded-md border text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                proofOrientation === 'horizontal'
-                  ? 'border-primary bg-primary/12 text-primary'
-                  : 'border-border bg-background hover:bg-muted text-foreground'
-              }`}
-            >
-              横排
-            </button>
-            <button
-              type="button"
-              aria-pressed={proofOrientation === 'vertical'}
-              onClick={() => setProofOrientation('vertical')}
-              className={`h-7 px-2.5 rounded-md border text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                proofOrientation === 'vertical'
-                  ? 'border-primary bg-primary/12 text-primary'
-                  : 'border-border bg-background hover:bg-muted text-foreground'
-              }`}
-            >
-              古籍竖排
-            </button>
-          </div>
-          <span className="text-[11px] text-muted-foreground truncate">
-            PDF 印刷同源预览 · 版心：{resolvedBookName} · 卷一 · {resolvedHallName}
-          </span>
-        </div>
-      )}
 
       {/* Centered Paper Desk Canvas (Edit: Visual Multi-Page Word Flow | Preview: True PDF Proof) */}
       <div className="flex-1 min-h-0 flex overflow-hidden">

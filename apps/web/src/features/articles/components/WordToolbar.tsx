@@ -9,7 +9,6 @@ import {
   Bold,
   Columns3,
   Download,
-  Eye,
   History,
   ImagePlus,
   Upload,
@@ -18,7 +17,6 @@ import {
   ListOrdered,
   Minus,
   Palette,
-  Pencil,
   Printer,
   Quote,
   Redo2,
@@ -34,10 +32,12 @@ import {
 interface WordToolbarProps {
   editor: Editor | null;
   isPreview: boolean;
-  onTogglePreview: () => void;
   onExportWord: () => void;
   onImportWord: (file: File) => void;
   onPrint: () => void;
+  proofOrientation?: 'horizontal' | 'vertical';
+  onChangeProofOrientation?: (next: 'horizontal' | 'vertical') => void;
+  proofBanxinSummary?: string;
   onConvertScript?: (target: 'traditional' | 'simplified') => void;
   onOpenHistory?: () => void;
   onInsertImage?: (file: File) => void;
@@ -162,10 +162,12 @@ const Divider: React.FC = () => (
 export const WordToolbar: React.FC<WordToolbarProps> = ({
   editor,
   isPreview,
-  onTogglePreview,
   onExportWord,
   onImportWord,
   onPrint,
+  proofOrientation = 'horizontal',
+  onChangeProofOrientation,
+  proofBanxinSummary,
   onConvertScript,
   onOpenHistory,
   onInsertImage,
@@ -206,9 +208,43 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
         data-no-print="true"
         className="h-11 px-4 border-b border-border bg-background flex items-center justify-between gap-3 shrink-0"
       >
-        <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          <Eye size={14} className="text-primary" />
-          <span>成文预览模式</span>
+        <div className="flex items-center gap-2 min-w-0">
+          {onChangeProofOrientation && (
+            <>
+              <span className="text-[12px] text-muted-foreground shrink-0">
+                排版方向
+              </span>
+              <button
+                type="button"
+                aria-pressed={proofOrientation === 'horizontal'}
+                onClick={() => onChangeProofOrientation('horizontal')}
+                className={`h-7 px-2.5 rounded-md border text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  proofOrientation === 'horizontal'
+                    ? 'border-primary bg-primary/12 text-primary'
+                    : 'border-border bg-background hover:bg-muted text-foreground'
+                }`}
+              >
+                横排
+              </button>
+              <button
+                type="button"
+                aria-pressed={proofOrientation === 'vertical'}
+                onClick={() => onChangeProofOrientation('vertical')}
+                className={`h-7 px-2.5 rounded-md border text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  proofOrientation === 'vertical'
+                    ? 'border-primary bg-primary/12 text-primary'
+                    : 'border-border bg-background hover:bg-muted text-foreground'
+                }`}
+              >
+                古籍竖排
+              </button>
+            </>
+          )}
+          {proofBanxinSummary && (
+            <span className="hidden lg:inline text-[11px] text-muted-foreground truncate ml-2">
+              {proofBanxinSummary}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <WordDocxActions
@@ -218,18 +254,10 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
           <button
             type="button"
             onClick={onPrint}
-            className="h-7 px-2.5 rounded-md border border-border bg-background hover:bg-muted text-[12px] font-medium text-foreground flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            className="h-7 px-3 rounded-md bg-primary text-primary-foreground hover:opacity-90 text-[12px] font-medium flex items-center gap-1.5 transition-opacity cursor-pointer whitespace-nowrap"
           >
             <Printer size={13} />
             <span>打印 / PDF</span>
-          </button>
-          <button
-            type="button"
-            onClick={onTogglePreview}
-            className="h-7 px-3 rounded-md bg-primary text-primary-foreground hover:opacity-90 text-[12px] font-medium flex items-center gap-1.5 transition-opacity cursor-pointer whitespace-nowrap"
-          >
-            <Pencil size={13} />
-            <span>返回编辑</span>
           </button>
         </div>
       </div>
@@ -707,15 +735,6 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
             <History size={13} />
           </button>
         )}
-        <button
-          type="button"
-          onClick={onTogglePreview}
-          title="成文预览"
-          className="h-7 px-2.5 rounded-md border border-border bg-background hover:bg-muted text-[12px] font-medium text-foreground flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-        >
-          <Eye size={13} />
-          <span>预览</span>
-        </button>
         <WordDocxActions
           onExportWord={onExportWord}
           onImportWord={onImportWord}

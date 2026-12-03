@@ -1,3 +1,5 @@
+import { useArticleStore } from '@/store/useArticleStore'
+import { useBookStore } from '@/store/useBookStore'
 import {
   lazy,
   Suspense,
@@ -69,6 +71,62 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
   const hasBusinessSidebar =
     section === 'lineage' || section === 'articles' || section === 'books'
   const showStats = section === '' || section === 'lineage'
+  const articleViewMode = useArticleStore((s) => s.viewMode)
+  const setArticleViewMode = useArticleStore((s) => s.setViewMode)
+  const bookViewMode = useBookStore((s) => s.viewMode)
+  const setBookViewMode = useBookStore((s) => s.setViewMode)
+
+  const headerCenter =
+    section === 'articles' || section === 'books' ? (
+      <div
+        role='tablist'
+        aria-label='编辑与预览切换'
+        className='inline-flex items-center rounded-lg border border-border bg-[var(--surface-subtle)] p-0.5'
+      >
+        <button
+          type='button'
+          role='tab'
+          aria-selected={
+            (section === 'articles' ? articleViewMode : bookViewMode) === 'edit'
+          }
+          onClick={() =>
+            section === 'articles'
+              ? setArticleViewMode('edit')
+              : setBookViewMode('edit')
+          }
+          className={cn(
+            'h-7 px-3.5 rounded-md text-[12px] font-medium transition-all cursor-pointer',
+            (section === 'articles' ? articleViewMode : bookViewMode) === 'edit'
+              ? 'bg-background text-primary shadow-xs'
+              : 'text-muted-foreground hover:text-foreground'
+          )}
+        >
+          编辑
+        </button>
+        <button
+          type='button'
+          role='tab'
+          aria-selected={
+            (section === 'articles' ? articleViewMode : bookViewMode) ===
+            'preview'
+          }
+          onClick={() =>
+            section === 'articles'
+              ? setArticleViewMode('preview')
+              : setBookViewMode('preview')
+          }
+          className={cn(
+            'h-7 px-3.5 rounded-md text-[12px] font-medium transition-all cursor-pointer',
+            (section === 'articles' ? articleViewMode : bookViewMode) ===
+              'preview'
+              ? 'bg-background text-primary shadow-xs'
+              : 'text-muted-foreground hover:text-foreground'
+          )}
+        >
+          预览
+        </button>
+      </div>
+    ) : undefined
 
   const isDesktop = useSyncExternalStore(
     subscribeToDesktop,
@@ -273,7 +331,7 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
       )}
 
       <div className='flex min-w-0 flex-1 flex-col overflow-hidden'>
-        <AppHeader leading={headerLeading} actions={headerActions} />
+        <AppHeader leading={headerLeading} center={headerCenter} actions={headerActions} />
         <main
           id='content'
           className='@container/content flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'

@@ -56,8 +56,7 @@ export function getTraditionalBanxinCss(): string {
       min-height: 0;
     }
     .banxin-rail {
-      width: 50px;
-      shrink: 0;
+      width: 52px;
       flex-shrink: 0;
       border-right: 1.5px solid #111827;
       display: flex;
@@ -66,6 +65,7 @@ export function getTraditionalBanxinCss(): string {
       justify-content: space-between;
       box-sizing: border-box;
       background: #ffffff;
+      font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
     }
     .banxin-black-box {
       position: relative;
@@ -133,10 +133,13 @@ export function getTraditionalBanxinCss(): string {
     .banxin-article-label {
       writing-mode: vertical-rl;
       text-orientation: upright;
-      font-size: 11px;
-      letter-spacing: 2px;
-      color: #374151;
-      max-height: 180px;
+      font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 1.25;
+      letter-spacing: 3px;
+      color: #111827;
+      max-height: 220px;
       overflow: hidden;
     }
     .banxin-page-code {

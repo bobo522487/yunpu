@@ -4,11 +4,9 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Eye,
   History,
   PanelLeftClose,
   PanelLeftOpen,
-  Pencil,
   Plus,
   Printer,
   Save,
@@ -46,8 +44,6 @@ import { BookEditionsStep } from './BookEditionsStep';
 import { BookMetaModal } from './BookMetaModal';
 import { BookRightPanel } from './BookRightPanel';
 
-type BookViewMode = 'edit' | 'preview';
-
 export const BookWorkspace: React.FC = () => {
   const {
     projectId: activeProjectId,
@@ -71,7 +67,8 @@ export const BookWorkspace: React.FC = () => {
     createBook,
   } = useBookActions(activeProjectId);
 
-  const [viewMode, setViewMode] = useState<BookViewMode>('edit');
+  const viewMode = useBookStore((s) => s.viewMode);
+  const setViewMode = useBookStore((s) => s.setViewMode);
   const [catalogOpen, setCatalogOpen] = useState(true);
   const [activePageIndex, setActivePageIndex] = useState(0);
   const [zoomPct, setZoomPct] = useState(100);
@@ -383,36 +380,6 @@ export const BookWorkspace: React.FC = () => {
           />
         </div>
 
-        {/* Center: Edit / Print-Identical Preview Toggle */}
-        <div className="flex items-center rounded-lg border border-border bg-[var(--surface-subtle)] p-0.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setViewMode('edit')}
-            aria-pressed={viewMode === 'edit'}
-            className={`h-7 px-3 rounded-md text-[12px] font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
-              viewMode === 'edit'
-                ? 'bg-background text-primary shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <Pencil size={12} />
-            <span>编辑</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('preview')}
-            aria-pressed={viewMode === 'preview'}
-            className={`h-7 px-3 rounded-md text-[12px] font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
-              viewMode === 'preview'
-                ? 'bg-background text-primary shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <Eye size={12} />
-            <span>预览</span>
-          </button>
-        </div>
-
         {/* Right: Save, Editions Drawer, Print PDF */}
         <div className="flex items-center gap-1.5 shrink-0">
           <Button
@@ -578,8 +545,12 @@ export const BookWorkspace: React.FC = () => {
                                 </span>
                                 {(currentPage.title || currentPage.eyebrowTitle) && (
                                   <span
-                                    className="text-[10px] tracking-[0.15em] text-[#4b5563] dark:text-muted-foreground max-h-[120px] overflow-hidden"
-                                    style={{ writingMode: 'vertical-rl', textOrientation: 'upright' }}
+                                    className="text-[12px] font-medium tracking-[0.18em] text-[#111827] dark:text-foreground max-h-[150px] overflow-hidden"
+                                    style={{
+                                      writingMode: 'vertical-rl',
+                                      textOrientation: 'upright',
+                                      fontFamily: "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
+                                    }}
                                   >
                                     {currentPage.title || currentPage.eyebrowTitle}
                                   </span>

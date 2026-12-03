@@ -156,7 +156,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
         undatedRank: evYear !== null ? 0 : 1,
         typeRank: 40,
         title: ev.title,
-        subLabel: ev.subType ?? undefined,
+        subLabel: ev.eventType === 'other' ? undefined : (ev.subType ?? undefined),
         dateText: dedupeYearOnlyDate(evYearText, ev.dateText),
         placeText: ev.placeText,
         detailText: ev.detailText,

@@ -1,19 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Camera, ChevronDown, MoreHorizontal, Trash2, X } from 'lucide-react';
+import { Camera, ChevronDown, Sunrise, Sunset, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { cn } from '../../../lib/utils';
+import { getPersonDateDisplay } from '../../date-input';
+import { getPersonPlaceDisplay } from '../../place-input';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
-import { formatPersonLifespan } from '../domain/personFamilyModel';
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
 import { usePersonExtendedData } from '../hooks/usePersonExtendedData';
 import type { PersonRecord } from '../types';
-import { formatVitalGenderText } from '../utils/personDisplay';
+import {
+  calculateAgeDisplay,
+  formatVitalGenderText,
+} from '../utils/personDisplay';
 import {
   PersonAttributeModal,
   type AttributeModalContext,
@@ -158,7 +156,15 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   if (!person) return null;
 
   const genderLabel = formatVitalGenderText(person.gender);
-  const lifespanText = formatPersonLifespan(person);
+  const ageValue = calculateAgeDisplay(person);
+  const birthDateText = getPersonDateDisplay(person, 'birth').trim();
+  const birthPlaceText = getPersonPlaceDisplay(person, 'birth').trim();
+  const birthLineText = [birthDateText, birthPlaceText].filter(Boolean).join(' ');
+  const deathDateText = getPersonDateDisplay(person, 'death').trim();
+  const deathPlaceText = getPersonPlaceDisplay(person, 'death').trim();
+  const deathLineText = [deathDateText, deathPlaceText].filter(Boolean).join(' ');
+  const showDeathLine =
+    person.status === 'deceased' || Boolean(deathLineText);
 
   const commitBio = async () => {
     if (savingBio) return;
@@ -196,30 +202,19 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
       aria-label="人物详情抽屉"
       className="h-full max-w-[calc(100%-48px)] bg-card text-foreground border-l border-border flex flex-col overflow-hidden shrink-0 relative z-20"
     >
-      {/* 1. 头部：肖像 + 姓名/性别/生卒 + 右上角「更多」与关闭 */}
+      {/* 1. 头部：肖像 + 姓名/性别/年龄 + 出生/死亡日期地点 + 右上角删除与关闭（ADR-0055） */}
       <div className="shrink-0 bg-[var(--surface-subtle)] border-b border-border px-6 py-4 relative">
         <div className="absolute top-3.5 right-3.5 flex items-center gap-1">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label="更多操作"
-                className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <MoreHorizontal size={17} aria-hidden="true" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="z-[90]">
-              <DropdownMenuItem
-                disabled={header.isRoot}
-                onSelect={() => setDeleteDialogOpen(true)}
-                className="text-destructive focus:text-destructive focus:bg-destructive/10 cursor-pointer"
-              >
-                <Trash2 size={14} aria-hidden="true" />
-                <span>{header.isRoot ? '始祖不可删除' : '删除此人'}</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <button
+            type="button"
+            disabled={header.isRoot}
+            aria-label={header.isRoot ? '始祖不可删除' : '删除此人'}
+            title={header.isRoot ? '始祖不可删除' : '删除此人'}
+            onClick={() => setDeleteDialogOpen(true)}
+            className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Trash2 size={16} aria-hidden="true" />
+          </button>
 
           {onClose && (
             <button
@@ -233,13 +228,13 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-3.5 pr-16">
+        <div className="flex items-start gap-3.5 pr-16">
           <button
             type="button"
             aria-haspopup="dialog"
             onClick={() => portrait.setOpen(true)}
             aria-label="管理肖像"
-            className="group relative rounded-full shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group relative rounded-full shrink-0 mt-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <PersonAvatarPortrait
               avatarUrl={person.avatarUrl}
@@ -260,48 +255,81 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             </span>
           </button>
 
-          <div className="min-w-0 flex-1">
-            <div className="flex items-baseline gap-2 min-w-0">
+          <div className="min-w-0 flex-1 space-y-1">
+            {/* 第一行：姓名 / 性别 / 年龄 */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
               <button
                 type="button"
                 aria-haspopup="dialog"
                 onClick={() => vitals.openEdit('name')}
-                className="yp-h2 truncate text-left rounded px-1 -mx-1 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+                className="yp-h2 truncate text-left rounded px-1 -mx-1 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {header.displayName}
               </button>
-              {header.romanizedDisplay && (
-                <span className="text-[13px] text-muted-foreground truncate">
-                  {header.romanizedDisplay}
-                </span>
-              )}
-            </div>
 
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] text-muted-foreground">
               <button
                 type="button"
                 aria-haspopup="dialog"
                 onClick={() => vitals.openEdit('gender')}
-                className="rounded px-1 -mx-1 hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer"
+                className="inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-[12px] leading-none text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {genderLabel}
               </button>
-              <span aria-hidden="true">·</span>
+
+              {ageValue !== null && (
+                <span className="text-[13px] text-muted-foreground tabular-nums leading-none">
+                  {ageValue}岁
+                </span>
+              )}
+            </div>
+
+            {/* 第二行：出生日期 / 地点 */}
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-label="编辑出生信息"
+              onClick={vitals.openBirthEvent}
+              className="w-full flex items-center gap-1.5 text-left rounded px-1 -mx-1 py-0.5 text-[13px] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Sunrise
+                size={13}
+                aria-hidden="true"
+                className="text-muted-foreground/80 shrink-0"
+              />
+              <span
+                className={cn(
+                  'min-w-0 flex-1 truncate tabular-nums',
+                  birthLineText ? 'text-muted-foreground' : 'text-placeholder',
+                )}
+              >
+                {birthLineText || '添加出生信息'}
+              </span>
+            </button>
+
+            {/* 第三行：死亡日期 / 地点（若有） */}
+            {showDeathLine && (
               <button
                 type="button"
                 aria-haspopup="dialog"
+                aria-label="编辑去世信息"
                 onClick={vitals.openDeathEvent}
-                className="rounded px-1 -mx-1 hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer tabular-nums"
+                className="w-full flex items-center gap-1.5 text-left rounded px-1 -mx-1 py-0.5 text-[13px] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {lifespanText}
+                <Sunset
+                  size={13}
+                  aria-hidden="true"
+                  className="text-muted-foreground/80 shrink-0"
+                />
+                <span
+                  className={cn(
+                    'min-w-0 flex-1 truncate tabular-nums',
+                    deathLineText ? 'text-muted-foreground' : 'text-placeholder',
+                  )}
+                >
+                  {deathLineText || '添加去世信息'}
+                </span>
               </button>
-              {header.relationshipSubtitle && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="truncate">{header.relationshipSubtitle}</span>
-                </>
-              )}
-            </div>
+            )}
           </div>
         </div>
       </div>

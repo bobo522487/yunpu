@@ -7,7 +7,10 @@ import type {
 } from '../types';
 import { extractYearLabel } from '../utils/dateRange';
 import { toSurnamePinyin } from '../utils/nameUtils';
-import { resolvePersonDisplayName } from '../utils/personDisplay';
+import {
+  calculateAgeDisplay,
+  resolvePersonDisplayName,
+} from '../utils/personDisplay';
 import {
   getParents,
   getSpouses,
@@ -73,15 +76,27 @@ function formatLifespanYear(structuredDate?: GenealogyDate | null): string {
 }
 
 export function formatPersonLifespan(p: PersonRecord): string {
-  const birth = formatLifespanYear(p.birth?.structuredDate);
+  const birth =
+    formatLifespanYear(p.birth?.structuredDate) ||
+    (typeof p.birthYear === 'number' ? `${p.birthYear}年` : '');
   const death =
     p.status === 'living'
       ? '存'
-      : formatLifespanYear(p.death?.structuredDate) || '歿';
+      : formatLifespanYear(p.death?.structuredDate) ||
+        (typeof p.deathYear === 'number' ? `${p.deathYear}年` : '') ||
+        '歿';
 
-  if (birth) return `${birth}–${death}`;
-  if (death !== '存' && death !== '歿') return `–${death}`;
-  return death;
+  let base: string;
+  if (birth) {
+    base = `${birth}–${death}`;
+  } else if (death !== '存' && death !== '歿') {
+    base = `–${death}`;
+  } else {
+    base = death;
+  }
+
+  const age = calculateAgeDisplay(p);
+  return age !== null ? `${base} | ${age}` : base;
 }
 
 export function buildMotherOptionsForFather(

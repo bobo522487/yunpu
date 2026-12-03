@@ -124,14 +124,23 @@ export function formatPersonGregorianLifespan(
   const birthStr = formatCanvasGregorianYear(birthYear);
   const deathStr = formatCanvasGregorianYear(deathYear);
 
-  if (birthStr && deathStr) return `${birthStr} - ${deathStr}`;
-  if (birthStr) return isDeceased ? `${birthStr} - 歿` : `${birthStr} - 存`;
-  if (deathStr) return `卒 ${deathStr}`;
-  return isDeceased ? '歿' : '存';
+  let base: string;
+  if (birthStr && deathStr) {
+    base = `${birthStr} - ${deathStr}`;
+  } else if (birthStr) {
+    base = isDeceased ? `${birthStr} - 歿` : `${birthStr} - 存`;
+  } else if (deathStr) {
+    base = `卒 ${deathStr}`;
+  } else {
+    base = isDeceased ? '歿' : '存';
+  }
+
+  const age = calculateAgeDisplay(person);
+  return age !== null ? `${base} | ${age}` : base;
 }
 
 export function calculateAgeDisplay(
-  person: PersonRecord,
+  person: Pick<PersonRecord, 'status' | 'birth' | 'death' | 'birthYear' | 'deathYear'>,
   atYear?: number | null
 ): number | null {
   if (
@@ -142,7 +151,9 @@ export function calculateAgeDisplay(
     return person.death.manualAge;
   }
 
-  const birthYear = extractGregorianYear(person.birth?.structuredDate);
+  const birthYear =
+    extractGregorianYear(person.birth?.structuredDate) ??
+    (typeof person.birthYear === 'number' ? person.birthYear : null);
   if (birthYear === null) return null;
 
   if (typeof atYear === 'number') {
@@ -151,7 +162,9 @@ export function calculateAgeDisplay(
   }
 
   if (person.status === 'deceased') {
-    const deathYear = extractGregorianYear(person.death?.structuredDate);
+    const deathYear =
+      extractGregorianYear(person.death?.structuredDate) ??
+      (typeof person.deathYear === 'number' ? person.deathYear : null);
     if (deathYear !== null) {
       const diff = deathYear - birthYear;
       return diff >= 0 && diff <= 130 ? diff : null;
@@ -177,7 +190,7 @@ export function calculateAgeDisplay(
       }
     }
   }
-  return age >= 0 && age <= 130 ? age : null;
+  return age >= 0 && age <= 120 ? age : null;
 }
 
 export function formatPersonYearsSummary(person: PersonRecord): string {

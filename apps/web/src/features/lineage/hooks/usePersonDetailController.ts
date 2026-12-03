@@ -173,7 +173,7 @@ export function usePersonDetailController({
       targetPersonId: person.id,
       canDelete: false,
       initialEvent: {
-        type: 'education',
+        type: '',
         structuredDate: null,
         structuredPlace: null,
         description: '',

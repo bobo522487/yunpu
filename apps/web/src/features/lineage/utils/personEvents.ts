@@ -191,6 +191,10 @@ export interface UnifiedEventSubmitPayload {
   relationId?: string | null;
 }
 
+export type EventEditInitialPayload = Omit<UnifiedEventSubmitPayload, 'type'> & {
+  type: PersonEventType | '';
+};
+
 export interface EventEditContext {
   mode: 'create' | 'edit';
   scope?: EventModalScope;
@@ -198,7 +202,7 @@ export interface EventEditContext {
   sourceId?: string;
   targetPersonId: string;
   spouseDisplayName?: string;
-  initialEvent: UnifiedEventSubmitPayload;
+  initialEvent: EventEditInitialPayload;
   canDelete?: boolean;
 }
 

@@ -282,6 +282,17 @@ EOF
   if [ "$name" = development ]; then
     printf 'CORS_ORIGINS=%s\n' "$dev_cors_origins" >> "$runtime_dir/.env"
   fi
+  # 可选的短信通道凭证：只有 shell 里显式提供时才写入，否则保持默认 console，
+  # 保证未配置短信的本地环境与既有测试基线完全一致。
+  for sms_var in SMS_PROVIDER SMS_ALIYUN_ACCESS_KEY_ID \
+    SMS_ALIYUN_ACCESS_KEY_SECRET SMS_ALIYUN_SIGN_NAME \
+    SMS_ALIYUN_TEMPLATE_CODE SMS_ALIYUN_TEMPLATE_CODE_KEY \
+    SMS_ALIYUN_TEMPLATE_MIN_KEY; do
+    eval "sms_value=\${$sms_var:-}"
+    if [ -n "$sms_value" ]; then
+      printf '%s=%s\n' "$sms_var" "$sms_value" >> "$runtime_dir/.env"
+    fi
+  done
   # Repo-root copies are gitignored; Vitest loads `.env.test` in CI after
   # `env.sh up test`, so the runtime file must be mirrored here.
   case $name in

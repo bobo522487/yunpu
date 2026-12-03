@@ -152,8 +152,11 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
     expect(html).toContain('data-testid="children-person-list"');
     expect(html).toContain('data-testid="family-tree-connectors"');
     expect(html).toContain('h-[44px]');
-    expect(html).toContain('padding-left:16px');
-    expect(html).toContain('padding-left:32px');
+    expect(html).toContain('padding-left:24px');
+    expect(html).toContain('padding-left:56px');
+    expect(html).toContain('padding-left:88px');
+    expect(html).toContain('data-testid="drawer-collapse-p-f"');
+    expect(html).toContain('data-testid="drawer-collapse-p-w"');
     expect(html).not.toContain('>子女<');
     expect(html).not.toContain('divide-y');
 
@@ -176,7 +179,7 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
     expect(html).not.toContain('couple-relationship-view-button');
   });
 
-  it('uses two columns when both groups exist in wide drawer and omits empty event/children blocks', () => {
+  it('keeps single-column layout even in wide drawer so horizontal-tree cards have ample width', () => {
     const grandpa = makePerson({ id: 'p-g', surname: '陈', name: '祖' });
     const father = makePerson({
       id: 'p-f',
@@ -213,7 +216,8 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
       })
     );
 
-    expect(html).toContain('grid-cols-2');
+    expect(html).toContain('grid-cols-1');
+    expect(html).not.toContain('grid-cols-2');
     expect(html).toContain('family-group-spouses-children');
     expect(html).toContain('family-group-parents-siblings');
     // No marriage/divorce events recorded -> omitted
@@ -293,5 +297,44 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
     expect(html).toContain('data-testid="children-overflow-button"');
     expect(html).toContain('展开其余 2 人');
     expect(html).not.toContain('子5');
+  });
+
+  it('merges multiple spouses under a single primary root tree without repeating the root person', () => {
+    const father = makePerson({ id: 'p-su', surname: '苏', name: '轼', generation: 1 });
+    const wife1 = makePerson({ id: 'p-w1', surname: '王', name: '弗', gender: 'female', generation: 1 });
+    const wife2 = makePerson({ id: 'p-w2', surname: '王', name: '闰之', gender: 'female', generation: 1 });
+    const child1 = makePerson({ id: 'p-c1', surname: '苏', name: '迈', generation: 2, siblingOrder: 1 });
+    const child2 = makePerson({ id: 'p-c2', surname: '苏', name: '迨', generation: 2, siblingOrder: 2 });
+    const graphIndex = buildIndex(
+      [father, wife1, wife2, child1, child2],
+      [
+        relation('rel-s1', father.id, wife1.id, 'spouse'),
+        relation('rel-s2', father.id, wife2.id, 'spouse'),
+        relation('rel-f1', father.id, child1.id, 'biological_parent'),
+        relation('rel-w1', wife1.id, child1.id, 'biological_parent'),
+        relation('rel-f2', father.id, child2.id, 'biological_parent'),
+        relation('rel-w2', wife2.id, child2.id, 'biological_parent'),
+      ]
+    );
+    const model = derivePersonFamilyModel(
+      father,
+      [father, wife1, wife2, child1, child2],
+      '苏',
+      graphIndex
+    );
+    const html = renderToStaticMarkup(
+      React.createElement(PersonFamilySection, { model, isWide: true, onSelectPerson: () => {} })
+    );
+
+    // 仅生成一个统一树块，苏轼只出现 1 次
+    expect(html.match(/data-testid="family-unit-card"/g)).toHaveLength(1);
+    expect(html.match(/data-testid="focusPersonHighlight"/g)).toHaveLength(1);
+    expect(html).toContain('王弗');
+    expect(html).toContain('王闰之');
+    expect(html).toContain('苏迈');
+    expect(html).toContain('苏迨');
+    expect(html).toContain('data-testid="drawer-collapse-p-su"');
+    expect(html).toContain('data-testid="drawer-collapse-p-w1"');
+    expect(html).toContain('data-testid="drawer-collapse-p-w2"');
   });
 });

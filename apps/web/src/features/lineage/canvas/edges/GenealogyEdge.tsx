@@ -9,99 +9,63 @@ interface GenealogyEdgeData {
   isDimmed?: boolean;
 }
 
-const CORNER_RADIUS = 6;
 const DEFAULT_VERTICAL_BUS_OFFSET_Y = 56;
 const MARRIAGE_BAR_OFFSET_Y = 24;
 
 /**
- * 构建横向大纲树的微圆角折线路径（6px 圆角半径），消除生硬 90° 尖角。
+ * 构建横向大纲树的标准 90° 直角折线路径（0px 圆角，干练清晰）。
  */
-function buildRoundedHorizontalOrthogonalPath(
+function buildHorizontalOrthogonalPath(
   sourceX: number,
   sourceY: number,
   targetX: number,
   targetY: number
 ): string {
-  const dy = targetY - sourceY;
-  const dx = targetX - sourceX;
-  if (Math.abs(dy) < 1) {
+  if (Math.abs(targetY - sourceY) < 1) {
     return `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`;
   }
-  const r = Math.min(CORNER_RADIUS, Math.abs(dy) / 2, Math.abs(dx) / 2);
-  if (r < 1) {
-    return `M ${sourceX} ${sourceY} L ${sourceX} ${targetY} L ${targetX} ${targetY}`;
-  }
-  const yDir = dy > 0 ? 1 : -1;
-  const xDir = dx >= 0 ? 1 : -1;
-  const cornerY = targetY - yDir * r;
-  const cornerX = sourceX + xDir * r;
-  return `M ${sourceX} ${sourceY} L ${sourceX} ${cornerY} Q ${sourceX} ${targetY} ${cornerX} ${targetY} L ${targetX} ${targetY}`;
+  return `M ${sourceX} ${sourceY} L ${sourceX} ${targetY} L ${targetX} ${targetY}`;
 }
 
 /**
- * 构建竖向谱系图「父/配偶 → 子女」单条连续微圆角折线路径：
+ * 构建竖向谱系图「父/配偶 → 子女」单条连续 90° 直角折线路径：
  * 彻底消除中间 UnionNode 拼接断口，并按 busOffsetY 为不同配偶分层错开水平总线，防止多配偶连线重叠。
  */
-function buildRoundedVerticalBusPath(
+function buildVerticalBusPath(
   sourceX: number,
   sourceY: number,
   targetX: number,
   targetY: number,
   busOffsetY: number
 ): string {
-  const dx = targetX - sourceX;
-  if (Math.abs(dx) < 1) {
+  if (Math.abs(targetX - sourceX) < 1) {
     return `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`;
   }
   const dy = targetY - sourceY;
   const clampedOffset = Math.max(16, Math.min(busOffsetY, Math.max(16, dy - 16)));
   const busY = sourceY + clampedOffset;
-  const r = Math.min(
-    CORNER_RADIUS,
-    Math.abs(dx) / 2,
-    Math.abs(busY - sourceY) / 2,
-    Math.abs(targetY - busY) / 2
-  );
-  if (r < 1) {
-    return `M ${sourceX} ${sourceY} L ${sourceX} ${busY} L ${targetX} ${busY} L ${targetX} ${targetY}`;
-  }
-  const xDir = dx > 0 ? 1 : -1;
   return [
     `M ${sourceX} ${sourceY}`,
-    `L ${sourceX} ${busY - r}`,
-    `Q ${sourceX} ${busY} ${sourceX + xDir * r} ${busY}`,
-    `L ${targetX - xDir * r} ${busY}`,
-    `Q ${targetX} ${busY} ${targetX} ${busY + r}`,
+    `L ${sourceX} ${busY}`,
+    `L ${targetX} ${busY}`,
     `L ${targetX} ${targetY}`,
   ].join(' ');
 }
 
 /**
- * 构建竖向谱系图「父 → 配偶」底部微圆角 U 型婚姻连线（走在卡片下方 24px 处，与下方子女总线严格分层）。
+ * 构建竖向谱系图「父 → 配偶」底部 90° 直角 U 型婚姻连线（走在卡片下方 24px 处，与下方子女总线严格分层）。
  */
-function buildRoundedMarriageBracketPath(
+function buildMarriageBracketPath(
   sourceX: number,
   sourceY: number,
   targetX: number,
   targetY: number
 ): string {
-  const dx = targetX - sourceX;
   const barY = Math.max(sourceY, targetY) + MARRIAGE_BAR_OFFSET_Y;
-  const r = Math.min(
-    CORNER_RADIUS,
-    Math.abs(dx) / 2,
-    MARRIAGE_BAR_OFFSET_Y / 2
-  );
-  if (Math.abs(dx) < 1 || r < 1) {
-    return `M ${sourceX} ${sourceY} L ${sourceX} ${barY} L ${targetX} ${barY} L ${targetX} ${targetY}`;
-  }
-  const xDir = dx > 0 ? 1 : -1;
   return [
     `M ${sourceX} ${sourceY}`,
-    `L ${sourceX} ${barY - r}`,
-    `Q ${sourceX} ${barY} ${sourceX + xDir * r} ${barY}`,
-    `L ${targetX - xDir * r} ${barY}`,
-    `Q ${targetX} ${barY} ${targetX} ${barY - r}`,
+    `L ${sourceX} ${barY}`,
+    `L ${targetX} ${barY}`,
     `L ${targetX} ${targetY}`,
   ].join(' ');
 }
@@ -131,14 +95,14 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
     relationship === 'horizontal_tree' ||
     isDashedAction
   ) {
-    edgePath = buildRoundedHorizontalOrthogonalPath(
+    edgePath = buildHorizontalOrthogonalPath(
       sourceX,
       sourceY,
       targetX,
       targetY
     );
   } else if (relationship === 'marriage') {
-    edgePath = buildRoundedMarriageBracketPath(
+    edgePath = buildMarriageBracketPath(
       sourceX,
       sourceY,
       targetX,
@@ -157,7 +121,7 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
       ].join(' ');
     }
   } else {
-    edgePath = buildRoundedVerticalBusPath(
+    edgePath = buildVerticalBusPath(
       sourceX,
       sourceY,
       targetX,

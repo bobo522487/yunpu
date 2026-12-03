@@ -5,6 +5,7 @@ import { formatGenealogyPlace } from '../../place-input';
 import type { GenealogyPlace } from '../../place-input/place.types';
 import type { PersonRecord } from '../types';
 import { extractGregorianYear, extractYearLabel } from '../utils/dateRange';
+import { calculateAgeDisplay } from '../utils/personDisplay';
 import {
   createTopologyLookups,
   getExtraRelationBadge,
@@ -92,15 +93,27 @@ function formatLifespanYear(structuredDate?: GenealogyDate | null): string {
 }
 
 export function formatPersonLifespan(p: PersonRecord): string {
-  const birth = formatLifespanYear(p.birth?.structuredDate);
+  const birth =
+    formatLifespanYear(p.birth?.structuredDate) ||
+    (typeof p.birthYear === 'number' ? String(p.birthYear) : '');
   const death =
     p.status === 'living'
       ? '存'
-      : formatLifespanYear(p.death?.structuredDate) || '歿';
+      : formatLifespanYear(p.death?.structuredDate) ||
+        (typeof p.deathYear === 'number' ? String(p.deathYear) : '') ||
+        '歿';
 
-  if (birth) return `${birth} – ${death}`;
-  if (death !== '存' && death !== '歿') return `– ${death}`;
-  return death;
+  let base: string;
+  if (birth) {
+    base = `${birth} – ${death}`;
+  } else if (death !== '存' && death !== '歿') {
+    base = `– ${death}`;
+  } else {
+    base = death;
+  }
+
+  const age = calculateAgeDisplay(p);
+  return age !== null ? `${base} | ${age}` : base;
 }
 
 function formatGenderSrLabel(gender: 'male' | 'female' | 'unknown'): string {

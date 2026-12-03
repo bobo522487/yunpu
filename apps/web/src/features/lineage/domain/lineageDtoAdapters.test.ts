@@ -204,5 +204,5 @@ test('personDtosToRecords preserves birthYear/deathYear summary for initial card
   assert.equal(records[0]?.birthYear, 1920);
   assert.equal(records[0]?.deathYear, 1995);
   assert.equal(records[0]?.birth, undefined);
-  assert.equal(formatPersonGregorianLifespan(records[0]!), '1920 - 1995');
+  assert.equal(formatPersonGregorianLifespan(records[0]!), '1920 - 1995 | 75');
 });

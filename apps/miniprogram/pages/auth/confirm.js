@@ -1,4 +1,39 @@
-const { API_BASE_URL } = require("../../config");
+const {
+  USE_CLOUD_RELAY,
+  CLOUD_FUNCTION_NAME,
+  API_BASE_URL,
+} = require("../../config");
+
+function callAuthApi(action, body) {
+  return new Promise((resolve, reject) => {
+    if (USE_CLOUD_RELAY && wx.cloud) {
+      wx.cloud.callFunction({
+        name: CLOUD_FUNCTION_NAME,
+        data: { action, body },
+        success: (res) => {
+          const result = res.result || {};
+          resolve({
+            statusCode: result.statusCode || 500,
+            data: result.data || null,
+          });
+        },
+        fail: (err) => reject(err),
+      });
+      return;
+    }
+
+    const base = API_BASE_URL.replace(/\/+$/, "");
+    wx.request({
+      url: `${base}/api/v1/auth/wechat/miniprogram/${action}`,
+      method: "POST",
+      header: { "content-type": "application/json" },
+      data: body,
+      success: (res) =>
+        resolve({ statusCode: res.statusCode, data: res.data }),
+      fail: (err) => reject(err),
+    });
+  });
+}
 
 Page({
   data: {
@@ -22,13 +57,8 @@ Page({
   },
 
   reportScanned(ticket) {
-    const base = API_BASE_URL.replace(/\/+$/, "");
-    wx.request({
-      url: `${base}/api/v1/auth/wechat/miniprogram/scan`,
-      method: "POST",
-      header: { "content-type": "application/json" },
-      data: { ticket },
-      success: (res) => {
+    callAuthApi("scan", { ticket })
+      .then((res) => {
         const payload = res.data && res.data.data;
         if (res.statusCode === 200 && payload && payload.status === "scanned") {
           this.setData({
@@ -38,14 +68,15 @@ Page({
           return;
         }
         this.setData({ status: "expired" });
-      },
-      fail: () => {
+      })
+      .catch(() => {
         this.setData({
           status: "loading",
-          errorMsg: "网络连接失败，请检查小程序服务器域名配置",
+          errorMsg: USE_CLOUD_RELAY
+            ? "云函数调用失败，请确认已部署 yunpu-auth-relay 并配置 YUNPU_API_BASE_URL"
+            : "网络连接失败，请检查小程序服务器域名配置",
         });
-      },
-    });
+      });
   },
 
   onNicknameInput(e) {
@@ -62,7 +93,6 @@ Page({
           this.setData({ submitting: false, errorMsg: "获取微信凭证失败" });
           return;
         }
-        const base = API_BASE_URL.replace(/\/+$/, "");
         const body = {
           ticket: this.data.ticket,
           jsCode: loginRes.code,
@@ -71,14 +101,14 @@ Page({
         if (trimmedName) {
           body.nickname = trimmedName;
         }
-        wx.request({
-          url: `${base}/api/v1/auth/wechat/miniprogram/confirm`,
-          method: "POST",
-          header: { "content-type": "application/json" },
-          data: body,
-          success: (res) => {
+        callAuthApi("confirm", body)
+          .then((res) => {
             const payload = res.data && res.data.data;
-            if (res.statusCode === 200 && payload && payload.status === "confirmed") {
+            if (
+              res.statusCode === 200 &&
+              payload &&
+              payload.status === "confirmed"
+            ) {
               this.setData({ status: "done", submitting: false });
               return;
             }
@@ -91,12 +121,11 @@ Page({
               icon: "none",
             });
             this.setData({ submitting: false });
-          },
-          fail: () => {
+          })
+          .catch(() => {
             wx.showToast({ title: "网络异常，请重试", icon: "none" });
             this.setData({ submitting: false });
-          },
-        });
+          });
       },
       fail: () => {
         this.setData({ submitting: false, errorMsg: "微信登录调用失败" });

@@ -14,15 +14,18 @@
 3. **配置 HTTPS 合法域名**：在「开发管理 → 开发设置 → 服务器域名 → `request` 合法域名」中填写云谱 API 的正式 HTTPS 域名（如 `https://api.example.com`）。
 4. **免费完成小程序 ICP 备案**：左侧「设置 → 基本信息 → 小程序备案」，个人主体免费提交（通常 3–7 个工作日完成，备案通过后方可发布正式版）。
 
-## 二、导入并上传体验版 / 正式版小程序
+## 二、微信云开发中继部署（免配置 `request` 合法域名，当前默认）
 
-仓库已内置零构建依赖的原生小程序工程 `apps/miniprogram/`（已预填 AppID `wx6e775e5a09ac0465`）：
+已预配置云环境 ID：`bobo522487-d7gfce1ou15ed473c`（`apps/miniprogram/config.js` 中 `USE_CLOUD_RELAY: true`），无需在微信公众平台配置 `request` 合法域名：
 
-1. 打开「微信开发者工具」→ 导入项目 → 选择目录 `apps/miniprogram`。
-2. 修改 `apps/miniprogram/config.js` 中的 `API_BASE_URL` 为你的后端地址：
-   - **开发版联调**：可在微信开发者工具右上角「详情 → 本地设置」勾选「不校验合法域名」，指向局域网或内网穿透地址。
-   - **体验版 / 正式版**：必须指向已配置在 `request` 合法域名中的 HTTPS 地址。
-3. 点击右上角「上传」→ 登录公众平台「管理 → 版本管理」将其设为**体验版**（可先在体验版完整跑通扫码登录），备案通过后点击「提交审核」发布为**正式版**。
+1. 打开「微信开发者工具」→ 导入 `apps/miniprogram`（AppID `wx6e775e5a09ac0465`）。
+2. 在左侧文件树右键点击 `cloudfunctions/yunpu-auth-relay` → 选择 **「上传并部署：所有文件」**（零外部依赖，使用 Node 原生 `http/https`）。
+3. 打开「云开发控制台 → 云函数 → `yunpu-auth-relay` → 配置 → 环境变量」，新增：
+   - 变量名：`YUNPU_API_BASE_URL`
+   - 变量值：你的云谱后端公网地址（如 `http://你的服务器IP:3001`、`https://你的域名` 或内网穿透地址，末尾不加 `/`）。
+4. 点击开发者工具右上角「上传」→ 在公众平台「管理 → 版本管理」设为**体验版**即可真机扫码联调。
+
+> 如果后续改为直连 HTTPS 域名，只需在 `apps/miniprogram/config.js` 将 `USE_CLOUD_RELAY` 改为 `false` 并填写 `API_BASE_URL`。
 
 ## 三、后端环境变量配置
 

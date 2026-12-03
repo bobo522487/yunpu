@@ -58,9 +58,9 @@ const VIEW_DIRECTION_STORAGE_KEY = 'yunpu:lineage-view-direction';
 function readStoredViewDirection(): LineageViewDirection {
   try {
     const raw = window.localStorage.getItem(VIEW_DIRECTION_STORAGE_KEY);
-    return raw === 'horizontal' ? 'horizontal' : 'vertical';
+    return raw === 'vertical' ? 'vertical' : 'horizontal';
   } catch {
-    return 'vertical';
+    return 'horizontal';
   }
 }
 

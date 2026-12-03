@@ -13,17 +13,21 @@ import type {
 import { extractGregorianYear } from './dateRange';
 import { formatGivenName } from './nameUtils';
 import { formatPersonAliases } from './personAliases';
+import { resolveEventDisplayTitle } from './personEvents';
 import { normalizeEventType } from './personNormalization';
 
 const EVENT_TYPE_TEXT_MAP: Record<PersonEventType, string> = {
   birth: '出生',
-  death: '卒葬',
-  burial: '葬事',
+  death: '去世',
+  burial: '埋葬',
   cremation: '火葬',
-  adoption: '过继',
-  education: '教育',
+  adoption: '收养',
+  baptism: '洗礼',
+  education: '求学',
   graduation: '毕业',
+  degree: '学位',
   career: '职业',
+  military_service: '兵役',
   retirement: '退休',
   residence: '迁居',
   emigration: '迁出',
@@ -31,9 +35,9 @@ const EVENT_TYPE_TEXT_MAP: Record<PersonEventType, string> = {
   census: '普查',
   will: '遗嘱',
   engagement: '订婚',
-  marriage: '婚姻',
+  marriage: '结婚',
   divorce: '离婚',
-  annulment: '婚姻无效',
+  annulment: '无效',
   other: '其他',
 };
 
@@ -173,8 +177,10 @@ export function buildBiographyPreviewData(
             ? formatGenealogyPlace(ev.structuredPlace).trim()
             : '';
           const descText = ev.description?.trim() || '';
-          if (!dText && !pText && !descText) return '';
-          const typeLabel = EVENT_TYPE_TEXT_MAP[normalizeEventType(ev.type)];
+          const evType = normalizeEventType(ev.type);
+          const customLabel = evType === 'other' ? ev.subType?.trim() || '' : '';
+          if (!dText && !pText && !descText && !customLabel) return '';
+          const typeLabel = customLabel || EVENT_TYPE_TEXT_MAP[evType] || resolveEventDisplayTitle(evType, ev.subType);
           const body = [dText, pText, descText].filter(Boolean).join(' ');
           return typeLabel && !descText ? `${typeLabel} ${body}`.trim() : body;
         })

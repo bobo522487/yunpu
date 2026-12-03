@@ -430,8 +430,10 @@ const diffEvents = (
     nextEventsInput ?? [],
     (old, next, idx) => {
       const description = nonEmptyOrNull(next.description);
+      const subType = nonEmptyOrNull(next.subType);
       const relationId = nonEmptyOrNull(next.relationId);
       return old.type !== next.type ||
+        (old.subType ?? null) !== subType ||
         old.description !== description ||
         (old.relationId ?? null) !== relationId ||
         old.sortOrder !== idx ||
@@ -442,6 +444,7 @@ const diffEvents = (
         ? {
             id: old.id,
             type: next.type,
+            ...((old.subType ?? null) !== subType ? { subType } : {}),
             structuredDate: next.structuredDate ?? null,
             structuredPlace: next.structuredPlace ?? null,
             description,
@@ -452,6 +455,9 @@ const diffEvents = (
     },
     (item, idx) => ({
       type: item.type,
+      ...(nonEmptyOrUndefined(item.subType)
+        ? { subType: item.subType!.trim() }
+        : {}),
       structuredDate: item.structuredDate ?? null,
       structuredPlace: item.structuredPlace ?? null,
       ...(nonEmptyOrUndefined(item.description)

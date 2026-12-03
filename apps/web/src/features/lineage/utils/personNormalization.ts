@@ -56,6 +56,7 @@ export function hydratePersonDraft(
     (ev, idx) => ({
       id: ev.id || `ev-${idx + 1}`,
       type: normalizeEventType(ev.type),
+      ...(ev.subType ? { subType: ev.subType } : {}),
       structuredDate: ev.structuredDate ?? undefined,
       structuredPlace: ev.structuredPlace ?? undefined,
       description: ev.description ?? '',
@@ -119,9 +120,11 @@ export function normalizePersonForSave(
   const cleanedEvents: PersonLifeEvent[] = (draft.events || [])
     .map((ev, idx) => {
       const desc = ev.description?.trim() || undefined;
+      const subType = ev.subType?.trim() || undefined;
       return {
         id: ev.id || `ev-${idx + 1}`,
         type: normalizeEventType(ev.type),
+        ...(subType ? { subType } : {}),
         ...(ev.structuredDate ? { structuredDate: ev.structuredDate } : {}),
         ...(ev.structuredPlace ? { structuredPlace: ev.structuredPlace } : {}),
         ...(desc ? { description: desc } : {}),
@@ -129,7 +132,9 @@ export function normalizePersonForSave(
       };
     })
     .filter((ev) =>
-      Boolean(ev.structuredDate || ev.structuredPlace || ev.description)
+      Boolean(
+        ev.structuredDate || ev.structuredPlace || ev.description || ev.subType
+      )
     );
 
   const romSurname = draft.romanizedName?.surname?.trim() || undefined;

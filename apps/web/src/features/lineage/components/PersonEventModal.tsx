@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,12 +13,9 @@ import { DateInput, type GenealogyDate } from '../../date-input';
 import { PlaceInput, type GenealogyPlace } from '../../place-input';
 import { type PersonEventType, type PersonRecord } from '../types';
 import {
-  ADVANCED_COUPLE_EVENT_TYPE_OPTIONS,
-  ADVANCED_PERSONAL_EVENT_TYPE_OPTIONS,
-  COUPLE_EVENT_TYPE_OPTIONS,
-  EVENT_TYPE_LABELS,
+  buildEventTypeGroups,
   type EventEditContext,
-  PERSONAL_EVENT_TYPE_OPTIONS,
+  resolveEventDisplayTitle,
   type UnifiedEventSubmitPayload,
 } from '../utils/personEvents';
 
@@ -50,9 +47,8 @@ interface PersonEventModalProps {
 }
 
 /**
- * 统一事实输入/编辑弹窗（ADR-0043）：
- * 个人事实（含出生/去世）与婚姻共享事实统一入口；
- * 婚姻类共享事实在新建与编辑态均显式要求并展示关联配偶。
+ * 统一事实输入/编辑弹窗（ADR-0043 / ADR-0052）：
+ * 6 语义分组（人生/家庭/教育/职业/户籍/其他），支持自定义类型名称并在前端直接呈现。
  */
 export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   context,
@@ -68,6 +64,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   const dateInputId = useId();
   const placeInputId = useId();
   const descInputId = useId();
+  const subTypeInputRef = useRef<HTMLInputElement>(null);
 
   const [eventType, setEventType] = useState<PersonEventType>('education');
   const [relationId, setRelationId] = useState<string>('');
@@ -92,16 +89,32 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     setConfirmDelete(false);
   }, [context, spouseOptions]);
 
-  if (!context) return null;
-
-  const isLockedVital = VITAL_TYPES.has(context.initialEvent.type);
-  const isEditingCouple =
-    context.mode === 'edit' &&
-    (context.scope === 'couple' || context.sourceKind === 'couple_event');
-  const isCoupleEvent = COUPLE_TYPES.has(eventType);
+  const isLockedVital = context ? VITAL_TYPES.has(context.initialEvent.type) : false;
+  const isEditingCouple = Boolean(
+    context &&
+      context.mode === 'edit' &&
+      (context.scope === 'couple' || context.sourceKind === 'couple_event'),
+  );
   const hasSpouses = spouseOptions.length > 0;
 
-  const typeLabel = EVENT_TYPE_LABELS[eventType] || '事实';
+  const eventTypeGroups = useMemo(
+    () =>
+      context
+        ? buildEventTypeGroups({
+            mode: context.mode,
+            isEditingCouple,
+            hasSpouses,
+          })
+        : [],
+    [context, isEditingCouple, hasSpouses],
+  );
+
+  if (!context) return null;
+
+  const isCoupleEvent = COUPLE_TYPES.has(eventType);
+  const isOtherType = eventType === 'other';
+
+  const typeLabel = resolveEventDisplayTitle(eventType, subType);
   const modalTitle = isLockedVital
     ? context.mode === 'create'
       ? `记录${typeLabel}`
@@ -110,11 +123,23 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
       ? '新增事实'
       : `编辑${typeLabel}`;
 
-  const showSubTypeField = eventType === 'other' || subType.trim().length > 0;
+  const showSubTypeField = isOtherType || subType.trim().length > 0;
   const resolvedRelationId = isCoupleEvent
     ? (relationId || context.initialEvent.relationId) ?? ''
     : '';
-  const canSubmit = !isCoupleEvent || Boolean(resolvedRelationId);
+  const canSubmit =
+    (!isCoupleEvent || Boolean(resolvedRelationId)) &&
+    (!isOtherType || subType.trim().length > 0);
+
+  const handleTypeChange = (val: string) => {
+    const nextType = val as PersonEventType;
+    setEventType(nextType);
+    if (nextType === 'other') {
+      requestAnimationFrame(() => {
+        subTypeInputRef.current?.focus();
+      });
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,51 +181,8 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                   id={typeSelectId}
                   columns={4}
                   value={eventType}
-                  onValueChange={(val) => setEventType(val as PersonEventType)}
-                  groups={
-                    isEditingCouple
-                      ? [
-                          { label: '婚姻', options: COUPLE_EVENT_TYPE_OPTIONS },
-                          {
-                            label: '其他婚姻',
-                            options: ADVANCED_COUPLE_EVENT_TYPE_OPTIONS,
-                          },
-                        ]
-                      : [
-                          {
-                            label: '常用',
-                            options: [
-                              ...(context.mode === 'create'
-                                ? [
-                                    { value: 'birth', label: '出生' },
-                                    { value: 'death', label: '去世' },
-                                  ]
-                                : []),
-                              ...PERSONAL_EVENT_TYPE_OPTIONS,
-                            ],
-                          },
-                          ...(context.mode === 'create'
-                            ? [
-                                {
-                                  label: hasSpouses
-                                    ? '婚姻（共享）'
-                                    : '婚姻（需先添加配偶）',
-                                  options: [
-                                    ...COUPLE_EVENT_TYPE_OPTIONS,
-                                    ...ADVANCED_COUPLE_EVENT_TYPE_OPTIONS,
-                                  ].map((opt) => ({
-                                    ...opt,
-                                    disabled: !hasSpouses,
-                                  })),
-                                },
-                              ]
-                            : []),
-                          {
-                            label: '更多',
-                            options: ADVANCED_PERSONAL_EVENT_TYPE_OPTIONS,
-                          },
-                        ]
-                  }
+                  onValueChange={handleTypeChange}
+                  groups={eventTypeGroups}
                 />
               </div>
 
@@ -236,11 +218,18 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
               {showSubTypeField && (
                 <div>
                   <label htmlFor={subTypeInputId} className={labelClass}>
-                    子类型
+                    {isOtherType ? '类型名称' : '子类型'}
+                    {isOtherType && (
+                      <span className="text-destructive ml-0.5" aria-hidden="true">
+                        *
+                      </span>
+                    )}
                   </label>
                   <input
+                    ref={subTypeInputRef}
                     id={subTypeInputId}
                     type="text"
+                    required={isOtherType}
                     maxLength={80}
                     value={subType}
                     onChange={(e) => setSubType(e.target.value)}

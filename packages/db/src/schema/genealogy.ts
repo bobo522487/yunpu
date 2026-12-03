@@ -655,9 +655,10 @@ export const personEvent = pgTable(
     check(
       "ck_person_event_type",
       sql`${table.type} IN (
-        'birth', 'death', 'burial', 'cremation', 'adoption',
-        'education', 'graduation', 'career', 'retirement', 'residence',
-        'emigration', 'immigration', 'census', 'will',
+        'birth', 'death', 'burial', 'cremation', 'adoption', 'baptism',
+        'education', 'graduation', 'degree',
+        'career', 'military_service', 'retirement',
+        'residence', 'emigration', 'immigration', 'census', 'will',
         'engagement', 'marriage', 'divorce', 'annulment', 'other'
       )`,
     ),

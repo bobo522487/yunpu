@@ -583,6 +583,8 @@ function mapEventTypeToGedcomTag(type: PersonEventType): string {
       return "CREM";
     case "adoption":
       return "ADOP";
+    case "baptism":
+      return "BAPM";
     case "education":
       return "EDUC";
     case "graduation":
@@ -628,6 +630,9 @@ function mapGedcomTagToPersonEventType(
       return "cremation";
     case "ADOP":
       return "adoption";
+    case "BAPM":
+    case "CHR":
+      return "baptism";
     case "EDUC":
       return "education";
     case "GRAD":
@@ -791,8 +796,15 @@ function writeEventSubtree(
 
   pushLine(lines, level, tag, !hasPayload && tag === "DEAT" ? "Y" : undefined);
 
-  if (ev.subType?.trim()) {
-    pushLine(lines, level + 1, "TYPE", escapeGedcomPayload(ev.subType.trim()));
+  const resolvedSubType =
+    ev.subType?.trim() ||
+    (ev.type === "degree"
+      ? "学位"
+      : ev.type === "military_service"
+        ? "兵役"
+        : "");
+  if (resolvedSubType) {
+    pushLine(lines, level + 1, "TYPE", escapeGedcomPayload(resolvedSubType));
   }
 
   if (ev.structuredDate) {
@@ -1547,10 +1559,19 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
           parsed.description ||
           parsed.metadata,
       );
+      let resolvedEvType = evType;
+      let resolvedSubType = parsed.subType;
+      if (evType === "other" && parsed.subType === "学位") {
+        resolvedEvType = "degree";
+        resolvedSubType = undefined;
+      } else if (evType === "other" && parsed.subType === "兵役") {
+        resolvedEvType = "military_service";
+        resolvedSubType = undefined;
+      }
       if (hasContent) {
         events.push({
-          type: evType,
-          subType: parsed.subType,
+          type: resolvedEvType,
+          subType: resolvedSubType,
           structuredDate: parsed.structuredDate,
           sortDate: parsed.sortDate,
           structuredPlace: parsed.structuredPlace,

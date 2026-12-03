@@ -7,33 +7,75 @@ import type { PersonEventType, PersonLifeEvent, PersonRecord, VisibilityLevel } 
 import { extractGregorianYear, extractYearDisplay } from './dateRange';
 import { normalizeEventType, normalizePersonForSave } from './personNormalization';
 
-/** 个人事件「+ 新增」弹窗可选类型（ADR-0038） */
-export const PERSONAL_EVENT_TYPE_OPTIONS: ReadonlyArray<{
+export interface EventTypeOption {
   value: PersonEventType;
   label: string;
+  disabled?: boolean;
+}
+
+export interface EventTypeGroup {
+  label: string;
+  options: ReadonlyArray<EventTypeOption>;
+}
+
+/** 人生分组（含生卒，新建个人事实可用；编辑非生卒事实时过滤出生/去世） */
+export const LIFE_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
+  { value: 'birth', label: '出生' },
+  { value: 'death', label: '去世' },
+  { value: 'burial', label: '埋葬' },
+  { value: 'cremation', label: '火葬' },
+  { value: 'adoption', label: '收养' },
+  { value: 'baptism', label: '洗礼' },
+  { value: 'will', label: '遗嘱' },
+];
+
+/** 家庭分组（夫妻共享事件） */
+export const FAMILY_EVENT_TYPE_OPTIONS: ReadonlyArray<{
+  value: 'engagement' | 'marriage' | 'divorce' | 'annulment';
+  label: string;
 }> = [
-  { value: 'education', label: '教育' },
+  { value: 'engagement', label: '订婚' },
+  { value: 'marriage', label: '结婚' },
+  { value: 'divorce', label: '离婚' },
+  { value: 'annulment', label: '无效' },
+];
+
+/** 教育分组 */
+export const EDUCATION_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
+  { value: 'education', label: '求学' },
+  { value: 'graduation', label: '毕业' },
+  { value: 'degree', label: '学位' },
+];
+
+/** 职业分组 */
+export const CAREER_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
+  { value: 'career', label: '职业' },
+  { value: 'military_service', label: '兵役' },
+  { value: 'retirement', label: '退休' },
+];
+
+/** 户籍分组 */
+export const RESIDENCE_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
+  { value: 'residence', label: '迁居' },
+  { value: 'emigration', label: '迁出' },
+  { value: 'immigration', label: '迁入' },
+  { value: 'census', label: '普查' },
+];
+
+/** 其他分组（支持用户输入自定义类型名称） */
+export const OTHER_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
+  { value: 'other', label: '其他' },
+];
+
+/** 兼容导出：个人常用事件词表 */
+export const PERSONAL_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
+  { value: 'education', label: '求学' },
   { value: 'career', label: '职业' },
   { value: 'residence', label: '迁居' },
   { value: 'other', label: '其他' },
 ];
 
-/** 个人事件「进阶生平」分组可选类型（ADR-0042 / GEDCOM 7.0） */
-export const ADVANCED_PERSONAL_EVENT_TYPE_OPTIONS: ReadonlyArray<{
-  value: PersonEventType;
-  label: string;
-}> = [
-  { value: 'graduation', label: '毕业' },
-  { value: 'retirement', label: '退休' },
-  { value: 'adoption', label: '过继/收养' },
-  { value: 'emigration', label: '迁出' },
-  { value: 'immigration', label: '迁入' },
-  { value: 'census', label: '户籍普查' },
-  { value: 'will', label: '遗嘱' },
-  { value: 'cremation', label: '火葬' },
-];
-
-/** 家庭单元配偶行婚离弹窗可选类型（ADR-0035） */
+/** 兼容导出：家庭常用事件词表（结婚 / 离婚） */
 export const COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
   value: 'marriage' | 'divorce';
   label: string;
@@ -42,36 +84,98 @@ export const COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
   { value: 'divorce', label: '离婚' },
 ];
 
-/** 夫妻事件「进阶」分组可选类型（ADR-0042 / GEDCOM 7.0） */
+/** 兼容导出：家庭进阶事件词表（订婚 / 无效） */
 export const ADVANCED_COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
   value: 'engagement' | 'annulment';
   label: string;
 }> = [
   { value: 'engagement', label: '订婚' },
-  { value: 'annulment', label: '婚姻无效' },
+  { value: 'annulment', label: '无效' },
 ];
+
+/**
+ * 构建事件类型分组选项（ADR-0052）：
+ * 全部分组名与类型名严格 2 字，无冗余括注。
+ */
+export function buildEventTypeGroups(params: {
+  mode: 'create' | 'edit';
+  isEditingCouple: boolean;
+  hasSpouses: boolean;
+}): EventTypeGroup[] {
+  const { mode, isEditingCouple, hasSpouses } = params;
+
+  if (isEditingCouple) {
+    return [{ label: '家庭', options: FAMILY_EVENT_TYPE_OPTIONS }];
+  }
+
+  const lifeOptions =
+    mode === 'create'
+      ? LIFE_EVENT_TYPE_OPTIONS
+      : LIFE_EVENT_TYPE_OPTIONS.filter(
+          (opt) => opt.value !== 'birth' && opt.value !== 'death',
+        );
+
+  const groups: EventTypeGroup[] = [{ label: '人生', options: lifeOptions }];
+
+  if (mode === 'create') {
+    groups.push({
+      label: '家庭',
+      options: FAMILY_EVENT_TYPE_OPTIONS.map((opt) => ({
+        ...opt,
+        disabled: !hasSpouses,
+      })),
+    });
+  }
+
+  groups.push(
+    { label: '教育', options: EDUCATION_EVENT_TYPE_OPTIONS },
+    { label: '职业', options: CAREER_EVENT_TYPE_OPTIONS },
+    { label: '户籍', options: RESIDENCE_EVENT_TYPE_OPTIONS },
+    { label: '其他', options: OTHER_EVENT_TYPE_OPTIONS },
+  );
+
+  return groups;
+}
 
 export const EVENT_TYPE_LABELS: Record<PersonEventType, string> = {
   birth: '出生',
   death: '去世',
-  burial: '葬事',
+  burial: '埋葬',
   cremation: '火葬',
-  adoption: '过继/收养',
-  education: '教育',
+  adoption: '收养',
+  baptism: '洗礼',
+  education: '求学',
   graduation: '毕业',
+  degree: '学位',
   career: '职业',
+  military_service: '兵役',
   retirement: '退休',
   residence: '迁居',
   emigration: '迁出',
   immigration: '迁入',
-  census: '户籍普查',
+  census: '普查',
   will: '遗嘱',
   engagement: '订婚',
   marriage: '结婚',
   divorce: '离婚',
-  annulment: '婚姻无效',
+  annulment: '无效',
   other: '其他',
 };
+
+/**
+ * 解析事件的前端展示标题：
+ * 当类型为 `other` 且存在非空 `subType` 时，直接展示自定义类型名称；否则回退到标准 2 字标签。
+ */
+export function resolveEventDisplayTitle(
+  type: PersonEventType,
+  subType?: string | null,
+): string {
+  if (type === 'other') {
+    const customLabel = subType?.trim();
+    if (customLabel) return customLabel;
+  }
+  return EVENT_TYPE_LABELS[type] || '其他';
+}
 
 export type EventModalScope = 'personal' | 'couple';
 export type EventSourceKind = 'custom_event' | 'couple_event';
@@ -119,27 +223,34 @@ export interface PersonalEventItem {
 }
 
 const PERSONAL_REPEATABLE_TYPES = new Set<PersonEventType>([
+  'baptism',
+  'adoption',
   'education',
   'graduation',
+  'degree',
   'career',
+  'military_service',
   'retirement',
   'residence',
   'emigration',
   'immigration',
-  'adoption',
   'census',
   'will',
+  'burial',
   'cremation',
   'other',
 ]);
 
 const PERSONAL_TYPE_RANK: Record<PersonEventType, number> = {
   birth: 0,
+  baptism: 3,
   adoption: 5,
   education: 10,
   graduation: 15,
+  degree: 17,
   career: 20,
-  engagement: 25,
+  military_service: 23,
+  engagement: 26,
   marriage: 30,
   divorce: 35,
   annulment: 38,
@@ -166,8 +277,8 @@ function computeAgeLabel(
 }
 
 /**
- * 构建人物详情抽屉「个人事件」列表（ADR-0038）：
- * 仅包含可重复的个人事件（教育 / 职业 / 迁居 / 其他），
+ * 构建人物详情抽屉「个人事件」列表（ADR-0038 / ADR-0052）：
+ * 过滤生卒与夫妻事件，保留全部个人生平事件（含埋葬、洗礼、学位、兵役及自定义类型），
  * 按「有公历年升序（同年按类型序与 sortOrder）→ 无公历年置后（按 sortOrder 与创建序）」确定性排序。
  */
 export function buildPersonalEvents(person: PersonRecord): PersonalEventItem[] {
@@ -195,7 +306,7 @@ export function buildPersonalEvents(person: PersonRecord): PersonalEventItem[] {
       ? formatGenealogyPlace(ev.structuredPlace).trim()
       : '';
     const evYear = extractGregorianYear(ev.structuredDate);
-    const title = EVENT_TYPE_LABELS[evType] || '其他';
+    const title = resolveEventDisplayTitle(evType, ev.subType);
     const desc = ev.description?.trim() || undefined;
 
     entries.push({

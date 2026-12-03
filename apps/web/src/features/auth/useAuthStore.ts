@@ -42,6 +42,7 @@ interface AuthState {
   markUnauthorized: () => void;
   setDefaultOrganization: (org: OrganizationSummary | null) => void;
   setUserName: (name: string) => void;
+  patchUser: (partial: Partial<AuthUser>) => void;
   clearError: () => void;
 }
 
@@ -191,6 +192,11 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   setUserName: (name) =>
     set((state) => ({
       user: state.user ? { ...state.user, name } : null,
+    })),
+
+  patchUser: (partial) =>
+    set((state) => ({
+      user: state.user ? { ...state.user, ...partial } : null,
     })),
 
   clearError: () => set({ error: null }),

@@ -14,11 +14,20 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { SignOutDialog } from '@/components/sign-out-dialog'
 
+function maskPhone(phone: string): string {
+  if (/^1\d{10}$/.test(phone)) {
+    return `${phone.slice(0, 3)}****${phone.slice(-4)}`
+  }
+  return phone
+}
+
 export function ProfileDropdown() {
   const [open, setOpen] = useDialogState()
   const user = useAuthStore((s) => s.user)
   const displayName = user?.name || '云谱用户'
-  const email = user?.email || ''
+  const secondaryIdentity = user?.phoneNumber
+    ? maskPhone(user.phoneNumber)
+    : user?.email || '微信登录用户'
   const initial = displayName.trim().slice(0, 1).toUpperCase() || '云'
 
   return (
@@ -39,11 +48,9 @@ export function ProfileDropdown() {
           <DropdownMenuLabel className='font-normal'>
             <div className='flex flex-col gap-1.5'>
               <p className='text-sm leading-none font-medium'>{displayName}</p>
-              {email && (
-                <p className='text-xs leading-none text-muted-foreground'>
-                  {email}
-                </p>
-              )}
+              <p className='text-xs leading-none text-muted-foreground tabular-nums'>
+                {secondaryIdentity}
+              </p>
             </div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />

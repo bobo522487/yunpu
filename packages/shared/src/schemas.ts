@@ -81,7 +81,11 @@ export const SignInSchema = z.object({
 });
 export type SignInInput = z.infer<typeof SignInSchema>;
 
-export const SmsPurposeSchema = z.enum(["login", "reset_password"]);
+export const SmsPurposeSchema = z.enum([
+  "login",
+  "reset_password",
+  "bind_phone",
+]);
 export type SmsPurpose = z.infer<typeof SmsPurposeSchema>;
 
 export const SendSmsCodeSchema = z.object({
@@ -112,6 +116,7 @@ export type ResetPasswordBySmsInput = z.infer<typeof ResetPasswordBySmsSchema>;
 
 export const CreateWechatQrSchema = z.object({
   inviteToken: z.string().trim().min(1).optional(),
+  purpose: z.enum(["login", "bind"]).default("login"),
 });
 export type CreateWechatQrInput = z.infer<typeof CreateWechatQrSchema>;
 
@@ -184,9 +189,28 @@ export const UpdateAccountSchema = z.object({
 export type UpdateAccountInput = z.infer<typeof UpdateAccountSchema>;
 
 export const ChangePasswordSchema = z.object({
-  currentPassword: z.string().min(1, "请输入当前密码").max(128),
+  currentPassword: z.string().min(1, "请输入当前密码").max(128).optional(),
   newPassword: password,
 });
+
+export const BindAccountPhoneSchema = z.object({
+  phone: normalizedCnPhone,
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "请输入 6 位数字验证码"),
+});
+export type BindAccountPhoneInput = z.infer<typeof BindAccountPhoneSchema>;
+
+export const UpdateAccountEmailSchema = z.object({
+  email: normalizedEmail,
+});
+export type UpdateAccountEmailInput = z.infer<typeof UpdateAccountEmailSchema>;
+
+export const BindAccountWechatSchema = z.object({
+  ticket: z.string().trim().min(8).max(128),
+});
+export type BindAccountWechatInput = z.infer<typeof BindAccountWechatSchema>;
 export type ChangePasswordInput = z.infer<typeof ChangePasswordSchema>;
 
 export const CreateInviteSchema = z.object({

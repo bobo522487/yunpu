@@ -154,17 +154,21 @@ export const SmsSendResultSchema = z.object({
 });
 export type SmsSendResult = z.infer<typeof SmsSendResultSchema>;
 
+export const WechatQrModeSchema = z.enum(["live", "miniprogram", "dev"]);
+export type WechatQrMode = z.infer<typeof WechatQrModeSchema>;
+
 export const WechatQrInitSchema = z.object({
   ticket: z.string(),
-  mode: z.enum(["live", "dev"]),
+  mode: WechatQrModeSchema,
   qrUrl: z.string(),
+  qrImageDataUrl: z.string().optional(),
   expiresInSeconds: z.number().int().positive(),
 });
 export type WechatQrInit = z.infer<typeof WechatQrInitSchema>;
 
 export const WechatQrStatusSchema = z.object({
   status: z.enum(["pending", "scanned", "confirmed", "expired"]),
-  mode: z.enum(["live", "dev"]),
+  mode: WechatQrModeSchema,
   auth: AuthDataSchema.optional(),
 });
 export type WechatQrStatus = z.infer<typeof WechatQrStatusSchema>;

@@ -3,7 +3,9 @@ import { authAccount, authUser, authVerification } from "@yunpu/db";
 import type {
   CreateWechatQrInput,
   WechatDevActionInput,
+  WechatMpConfirmInput,
   WechatQrInit,
+  WechatQrMode,
   WechatQrStatus,
 } from "@yunpu/shared";
 import { and, eq } from "drizzle-orm";
@@ -29,10 +31,11 @@ import {
 } from "./session-issuer";
 
 const WECHAT_QR_TTL_SECONDS = 300; // 5 minutes
+const WECHAT_HTTP_TIMEOUT_MS = 8_000;
 
 type WechatTicketPayload = {
   status: "pending" | "scanned" | "confirmed";
-  mode: "live" | "dev";
+  mode: WechatQrMode;
   purpose?: "login" | "bind";
   inviteToken?: string;
   wechatAccountId?: string;
@@ -40,13 +43,25 @@ type WechatTicketPayload = {
   avatarUrl?: string | null;
 };
 
+type AccessTokenCache = {
+  token: string;
+  expiresAtMs: number;
+};
+
+let mpAccessTokenCache: AccessTokenCache | null = null;
+
 function ticketIdentifier(ticket: string): string {
   return `wechat:qr:${ticket}`;
 }
 
-function isLiveWechatConfigured(): boolean {
+function resolveWechatMode(): WechatQrMode {
   const env = config();
-  return Boolean(env.WECHAT_APP_ID && env.WECHAT_APP_SECRET);
+  if (env.WECHAT_PROVIDER === "miniprogram") return "miniprogram";
+  if (env.WECHAT_PROVIDER === "open_platform") return "live";
+  if (env.WECHAT_PROVIDER === "dev") return "dev";
+  if (env.WECHAT_MP_APP_ID && env.WECHAT_MP_APP_SECRET) return "miniprogram";
+  if (env.WECHAT_APP_ID && env.WECHAT_APP_SECRET) return "live";
+  return "dev";
 }
 
 function parseTicketPayload(raw: string): WechatTicketPayload | null {
@@ -56,7 +71,9 @@ function parseTicketPayload(raw: string): WechatTicketPayload | null {
       (parsed.status === "pending" ||
         parsed.status === "scanned" ||
         parsed.status === "confirmed") &&
-      (parsed.mode === "live" || parsed.mode === "dev")
+      (parsed.mode === "live" ||
+        parsed.mode === "miniprogram" ||
+        parsed.mode === "dev")
     ) {
       return parsed as WechatTicketPayload;
     }
@@ -66,13 +83,133 @@ function parseTicketPayload(raw: string): WechatTicketPayload | null {
   }
 }
 
+async function getMiniProgramAccessToken(requestId?: string): Promise<string> {
+  const now = Date.now();
+  if (mpAccessTokenCache && mpAccessTokenCache.expiresAtMs > now + 60_000) {
+    return mpAccessTokenCache.token;
+  }
+
+  const env = config();
+  if (!env.WECHAT_MP_APP_ID || !env.WECHAT_MP_APP_SECRET) {
+    throw new AppError(
+      "INTERNAL",
+      "微信小程序缺少配置：需要 WECHAT_MP_APP_ID 与 WECHAT_MP_APP_SECRET",
+    );
+  }
+
+  const params = new URLSearchParams({
+    grant_type: "client_credential",
+    appid: env.WECHAT_MP_APP_ID,
+    secret: env.WECHAT_MP_APP_SECRET,
+  });
+
+  const res = await fetch(
+    `https://api.weixin.qq.com/cgi-bin/token?${params.toString()}`,
+    { signal: AbortSignal.timeout(WECHAT_HTTP_TIMEOUT_MS) },
+  );
+  const body = (await res.json().catch(() => null)) as {
+    access_token?: string;
+    expires_in?: number;
+    errcode?: number;
+    errmsg?: string;
+  } | null;
+
+  if (!res.ok || !body?.access_token) {
+    logEvent({
+      event: "auth.wechat.mp_token_failed",
+      request_id: requestId,
+      result: "failed",
+      reason: String(body?.errcode ?? res.status),
+    });
+    throw new AppError("INTERNAL", "获取微信小程序调用凭证失败，请稍后重试");
+  }
+
+  const ttlMs = Math.max(300, (body.expires_in ?? 7200) - 300) * 1000;
+  mpAccessTokenCache = {
+    token: body.access_token,
+    expiresAtMs: now + ttlMs,
+  };
+  return body.access_token;
+}
+
+async function fetchMiniProgramQrDataUrl(
+  ticket: string,
+  requestId?: string,
+): Promise<string> {
+  const env = config();
+  const accessToken = await getMiniProgramAccessToken(requestId);
+  const envVersion = env.WECHAT_MP_ENV_VERSION;
+  const page = env.WECHAT_MP_PAGE;
+
+  const res = await fetch(
+    `https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=${encodeURIComponent(accessToken)}`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        scene: ticket,
+        page,
+        check_path: envVersion === "release",
+        env_version: envVersion,
+        width: 430,
+      }),
+      signal: AbortSignal.timeout(WECHAT_HTTP_TIMEOUT_MS),
+    },
+  );
+
+  const contentType = res.headers.get("content-type") ?? "";
+  if (!res.ok || contentType.includes("application/json")) {
+    const errBody = (await res.json().catch(() => null)) as {
+      errcode?: number;
+      errmsg?: string;
+    } | null;
+    if (errBody?.errcode === 40001 || errBody?.errcode === 42001) {
+      mpAccessTokenCache = null;
+    }
+    logEvent({
+      event: "auth.wechat.mp_qr_failed",
+      request_id: requestId,
+      result: "failed",
+      reason: `${errBody?.errcode ?? res.status}:${errBody?.errmsg ?? "unknown"}`,
+    });
+    throw new AppError("INTERNAL", "生成微信小程序码失败，请稍后重试");
+  }
+
+  const buffer = Buffer.from(await res.arrayBuffer());
+  const mime = contentType.startsWith("image/")
+    ? contentType.split(";")[0]
+    : "image/png";
+  return `data:${mime};base64,${buffer.toString("base64")}`;
+}
+
 export async function createWechatQrSession(
   input: CreateWechatQrInput,
   requestId?: string,
 ): Promise<WechatQrInit> {
   const env = config();
-  const ticket = randomBytes(18).toString("hex");
-  const mode: "live" | "dev" = isLiveWechatConfigured() ? "live" : "dev";
+  // 24 位十六进制严格满足小程序 getUnlimitedQRCode 的 scene <= 32 字符限制
+  const ticket = randomBytes(12).toString("hex");
+  const mode = resolveWechatMode();
+
+  let qrUrl = `${env.BETTER_AUTH_URL.replace(/\/$/, "")}/login?wechat_dev_ticket=${ticket}`;
+  let qrImageDataUrl: string | undefined;
+
+  if (mode === "miniprogram") {
+    qrImageDataUrl = await fetchMiniProgramQrDataUrl(ticket, requestId);
+    qrUrl = `weixin://dl/business/?t=${ticket}`;
+  } else if (mode === "live" && env.WECHAT_APP_ID) {
+    const redirectUri =
+      env.WECHAT_REDIRECT_URI ||
+      `${env.BETTER_AUTH_URL.replace(/\/$/, "")}/api/v1/auth/wechat/callback`;
+    const params = new URLSearchParams({
+      appid: env.WECHAT_APP_ID,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: "snsapi_login",
+      state: ticket,
+    });
+    qrUrl = `https://open.weixin.qq.com/connect/qrconnect?${params.toString()}#wechat_redirect`;
+  }
 
   const payload: WechatTicketPayload = {
     status: "pending",
@@ -91,23 +228,6 @@ export async function createWechatQrSession(
     updatedAt: now,
   });
 
-  let qrUrl: string;
-  if (mode === "live" && env.WECHAT_APP_ID) {
-    const redirectUri =
-      env.WECHAT_REDIRECT_URI ||
-      `${env.BETTER_AUTH_URL.replace(/\/$/, "")}/api/v1/auth/wechat/callback`;
-    const params = new URLSearchParams({
-      appid: env.WECHAT_APP_ID,
-      redirect_uri: redirectUri,
-      response_type: "code",
-      scope: "snsapi_login",
-      state: ticket,
-    });
-    qrUrl = `https://open.weixin.qq.com/connect/qrconnect?${params.toString()}#wechat_redirect`;
-  } else {
-    qrUrl = `${env.BETTER_AUTH_URL.replace(/\/$/, "")}/login?wechat_dev_ticket=${ticket}`;
-  }
-
   logEvent({
     event: "auth.wechat.qr_created",
     request_id: requestId,
@@ -119,8 +239,129 @@ export async function createWechatQrSession(
     ticket,
     mode,
     qrUrl,
+    qrImageDataUrl,
     expiresInSeconds: WECHAT_QR_TTL_SECONDS,
   };
+}
+
+export async function markMiniProgramQrScanned(
+  ticket: string,
+  requestId?: string,
+): Promise<{ status: "scanned" | "expired"; purpose?: "login" | "bind" }> {
+  const identifier = ticketIdentifier(ticket);
+  const [record] = await authDb
+    .select()
+    .from(authVerification)
+    .where(eq(authVerification.identifier, identifier))
+    .limit(1);
+
+  if (!record || record.expiresAt.getTime() <= Date.now()) {
+    return { status: "expired" };
+  }
+
+  const payload = parseTicketPayload(record.value);
+  if (!payload || payload.mode !== "miniprogram") {
+    return { status: "expired" };
+  }
+
+  if (payload.status === "pending") {
+    await authDb
+      .update(authVerification)
+      .set({
+        value: JSON.stringify({ ...payload, status: "scanned" }),
+        updatedAt: new Date(),
+      })
+      .where(eq(authVerification.id, record.id));
+  }
+
+  logEvent({
+    event: "auth.wechat.mp_scanned",
+    request_id: requestId,
+    result: "ok",
+  });
+
+  return { status: "scanned", purpose: payload.purpose ?? "login" };
+}
+
+export async function confirmMiniProgramQr(
+  input: WechatMpConfirmInput,
+  requestId?: string,
+): Promise<{ status: "confirmed" | "expired"; purpose?: "login" | "bind" }> {
+  const env = config();
+  if (!env.WECHAT_MP_APP_ID || !env.WECHAT_MP_APP_SECRET) {
+    throw new AppError("INTERNAL", "尚未配置微信小程序密钥");
+  }
+
+  const identifier = ticketIdentifier(input.ticket);
+  const [record] = await authDb
+    .select()
+    .from(authVerification)
+    .where(eq(authVerification.identifier, identifier))
+    .limit(1);
+
+  if (!record || record.expiresAt.getTime() <= Date.now()) {
+    return { status: "expired" };
+  }
+
+  const payload = parseTicketPayload(record.value);
+  if (!payload || payload.mode !== "miniprogram") {
+    return { status: "expired" };
+  }
+
+  const params = new URLSearchParams({
+    appid: env.WECHAT_MP_APP_ID,
+    secret: env.WECHAT_MP_APP_SECRET,
+    js_code: input.jsCode,
+    grant_type: "authorization_code",
+  });
+  const res = await fetch(
+    `https://api.weixin.qq.com/sns/jscode2session?${params.toString()}`,
+    { signal: AbortSignal.timeout(WECHAT_HTTP_TIMEOUT_MS) },
+  );
+  const session = (await res.json().catch(() => null)) as {
+    openid?: string;
+    unionid?: string;
+    errcode?: number;
+    errmsg?: string;
+  } | null;
+
+  if (!res.ok || !session?.openid) {
+    logEvent({
+      event: "auth.wechat.mp_code2session_failed",
+      request_id: requestId,
+      result: "failed",
+      reason: String(session?.errcode ?? res.status),
+    });
+    throw new AppError("UNAUTHORIZED", "微信登录凭证校验失败，请重新扫码");
+  }
+
+  // 有 unionid 时优先存 unionid；否则带 mp: 前缀隔离小程序 openid，避免与未来开放平台 openid 冲突
+  const wechatAccountId = session.unionid || `mp:${session.openid}`;
+  const fallbackName = `微信用户${session.openid.slice(-4)}`;
+
+  const updated: WechatTicketPayload = {
+    ...payload,
+    status: "confirmed",
+    wechatAccountId,
+    nickname: input.nickname?.trim() || fallbackName,
+  };
+
+  await authDb
+    .update(authVerification)
+    .set({
+      value: JSON.stringify(updated),
+      updatedAt: new Date(),
+    })
+    .where(eq(authVerification.id, record.id));
+
+  logEvent({
+    event: "auth.wechat.mp_confirmed",
+    request_id: requestId,
+    result: "ok",
+    reason: payload.purpose ?? "login",
+  });
+
+  return { status: "confirmed", purpose: payload.purpose ?? "login" };
 }
 
 export async function applyWechatDevAction(
@@ -128,7 +369,7 @@ export async function applyWechatDevAction(
   requestId?: string,
 ): Promise<WechatQrStatus> {
   const env = config();
-  if (isLiveWechatConfigured()) {
+  if (resolveWechatMode() !== "dev") {
     throw new AppError("FORBIDDEN", "生产微信通道已启用，禁止调用开发模拟接口");
   }
   if (env.YUNPU_ENV !== "development" && env.YUNPU_ENV !== "test") {
@@ -213,6 +454,7 @@ export async function handleWechatOAuthCallback(
   });
   const tokenRes = await fetch(
     `https://api.weixin.qq.com/sns/oauth2/access_token?${tokenParams.toString()}`,
+    { signal: AbortSignal.timeout(WECHAT_HTTP_TIMEOUT_MS) },
   );
   const tokenJson = (await tokenRes.json()) as {
     access_token?: string;
@@ -240,6 +482,7 @@ export async function handleWechatOAuthCallback(
     });
     const infoRes = await fetch(
       `https://api.weixin.qq.com/sns/userinfo?${infoParams.toString()}`,
+      { signal: AbortSignal.timeout(WECHAT_HTTP_TIMEOUT_MS) },
     );
     const infoJson = (await infoRes.json()) as {
       nickname?: string;
@@ -285,9 +528,7 @@ export async function pollWechatQrStatus(
     .where(eq(authVerification.identifier, identifier))
     .limit(1);
 
-  const fallbackMode: "live" | "dev" = isLiveWechatConfigured()
-    ? "live"
-    : "dev";
+  const fallbackMode = resolveWechatMode();
 
   if (!record || record.expiresAt.getTime() <= Date.now()) {
     if (record) {

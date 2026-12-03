@@ -1,0 +1,484 @@
+import { randomBytes } from "node:crypto";
+import { authAccount, authUser, authVerification } from "@yunpu/db";
+import type {
+  CreateWechatQrInput,
+  WechatDevActionInput,
+  WechatQrInit,
+  WechatQrStatus,
+} from "@yunpu/shared";
+import { and, eq } from "drizzle-orm";
+import { config } from "../../config";
+import { AppError, tryMapDatabaseError } from "../../lib/errors";
+import { uuidv7 } from "../../lib/ids";
+import { logEvent } from "../../lib/logger";
+import {
+  type OrganizationSummary,
+  resolveDefaultOrganization,
+} from "../organization/service";
+import { authDb } from "./better-auth";
+import {
+  deleteAuthUser,
+  provisionDefaultOrganization,
+  provisionWithInvite,
+} from "./provisioning";
+import type { AuthResponse, InviteResult } from "./service";
+import {
+  issueSessionHeaders,
+  syntheticWechatEmail,
+  toPublicEmail,
+} from "./session-issuer";
+
+const WECHAT_QR_TTL_SECONDS = 300; // 5 minutes
+
+type WechatTicketPayload = {
+  status: "pending" | "scanned" | "confirmed";
+  mode: "live" | "dev";
+  inviteToken?: string;
+  wechatAccountId?: string;
+  nickname?: string;
+  avatarUrl?: string | null;
+};
+
+function ticketIdentifier(ticket: string): string {
+  return `wechat:qr:${ticket}`;
+}
+
+function isLiveWechatConfigured(): boolean {
+  const env = config();
+  return Boolean(env.WECHAT_APP_ID && env.WECHAT_APP_SECRET);
+}
+
+function parseTicketPayload(raw: string): WechatTicketPayload | null {
+  try {
+    const parsed = JSON.parse(raw) as Partial<WechatTicketPayload>;
+    if (
+      (parsed.status === "pending" ||
+        parsed.status === "scanned" ||
+        parsed.status === "confirmed") &&
+      (parsed.mode === "live" || parsed.mode === "dev")
+    ) {
+      return parsed as WechatTicketPayload;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function createWechatQrSession(
+  input: CreateWechatQrInput,
+  requestId?: string,
+): Promise<WechatQrInit> {
+  const env = config();
+  const ticket = randomBytes(18).toString("hex");
+  const mode: "live" | "dev" = isLiveWechatConfigured() ? "live" : "dev";
+
+  const payload: WechatTicketPayload = {
+    status: "pending",
+    mode,
+    inviteToken: input.inviteToken,
+  };
+
+  const now = new Date();
+  await authDb.insert(authVerification).values({
+    id: uuidv7(),
+    identifier: ticketIdentifier(ticket),
+    value: JSON.stringify(payload),
+    expiresAt: new Date(now.getTime() + WECHAT_QR_TTL_SECONDS * 1000),
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  let qrUrl: string;
+  if (mode === "live" && env.WECHAT_APP_ID) {
+    const redirectUri =
+      env.WECHAT_REDIRECT_URI ||
+      `${env.BETTER_AUTH_URL.replace(/\/$/, "")}/api/v1/auth/wechat/callback`;
+    const params = new URLSearchParams({
+      appid: env.WECHAT_APP_ID,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: "snsapi_login",
+      state: ticket,
+    });
+    qrUrl = `https://open.weixin.qq.com/connect/qrconnect?${params.toString()}#wechat_redirect`;
+  } else {
+    qrUrl = `${env.BETTER_AUTH_URL.replace(/\/$/, "")}/login?wechat_dev_ticket=${ticket}`;
+  }
+
+  logEvent({
+    event: "auth.wechat.qr_created",
+    request_id: requestId,
+    result: "ok",
+    reason: mode,
+  });
+
+  return {
+    ticket,
+    mode,
+    qrUrl,
+    expiresInSeconds: WECHAT_QR_TTL_SECONDS,
+  };
+}
+
+export async function applyWechatDevAction(
+  input: WechatDevActionInput,
+  requestId?: string,
+): Promise<WechatQrStatus> {
+  const env = config();
+  if (isLiveWechatConfigured()) {
+    throw new AppError("FORBIDDEN", "生产微信通道已启用，禁止调用开发模拟接口");
+  }
+  if (env.YUNPU_ENV !== "development" && env.YUNPU_ENV !== "test") {
+    throw new AppError("FORBIDDEN", "当前环境不允许模拟扫码");
+  }
+
+  const identifier = ticketIdentifier(input.ticket);
+  const [record] = await authDb
+    .select()
+    .from(authVerification)
+    .where(eq(authVerification.identifier, identifier))
+    .limit(1);
+
+  if (!record || record.expiresAt.getTime() <= Date.now()) {
+    return { status: "expired", mode: "dev" };
+  }
+
+  const payload = parseTicketPayload(record.value);
+  if (!payload || payload.mode !== "dev") {
+    throw new AppError("VALIDATION", "无效的模拟扫码票据");
+  }
+
+  const nextStatus = input.action === "scan" ? "scanned" : "confirmed";
+  const nickname = input.nickname?.trim() || "微信测试用户";
+  const updated: WechatTicketPayload = {
+    ...payload,
+    status: nextStatus,
+    wechatAccountId:
+      payload.wechatAccountId || `dev_wx_${input.ticket.slice(0, 12)}`,
+    nickname,
+  };
+
+  await authDb
+    .update(authVerification)
+    .set({
+      value: JSON.stringify(updated),
+      updatedAt: new Date(),
+    })
+    .where(eq(authVerification.id, record.id));
+
+  logEvent({
+    event: "auth.wechat.dev_action",
+    request_id: requestId,
+    result: "ok",
+    reason: nextStatus,
+  });
+
+  return { status: nextStatus, mode: "dev" };
+}
+
+export async function handleWechatOAuthCallback(
+  code: string,
+  state: string,
+  requestId?: string,
+): Promise<{ ok: boolean; message: string }> {
+  const env = config();
+  if (!env.WECHAT_APP_ID || !env.WECHAT_APP_SECRET) {
+    throw new AppError("INTERNAL", "尚未配置微信开放平台密钥");
+  }
+
+  const identifier = ticketIdentifier(state);
+  const [record] = await authDb
+    .select()
+    .from(authVerification)
+    .where(eq(authVerification.identifier, identifier))
+    .limit(1);
+
+  if (!record || record.expiresAt.getTime() <= Date.now()) {
+    return { ok: false, message: "登录二维码已过期，请返回页面刷新重试" };
+  }
+
+  const payload = parseTicketPayload(record.value);
+  if (!payload) {
+    return { ok: false, message: "登录票据无效" };
+  }
+
+  const tokenParams = new URLSearchParams({
+    appid: env.WECHAT_APP_ID,
+    secret: env.WECHAT_APP_SECRET,
+    code,
+    grant_type: "authorization_code",
+  });
+  const tokenRes = await fetch(
+    `https://api.weixin.qq.com/sns/oauth2/access_token?${tokenParams.toString()}`,
+  );
+  const tokenJson = (await tokenRes.json()) as {
+    access_token?: string;
+    openid?: string;
+    unionid?: string;
+    errmsg?: string;
+  };
+  if (!tokenJson.access_token || !tokenJson.openid) {
+    logEvent({
+      event: "auth.wechat.oauth_failed",
+      request_id: requestId,
+      result: "failed",
+      reason: tokenJson.errmsg || "missing_openid",
+    });
+    return { ok: false, message: "微信授权失败，请返回重试" };
+  }
+
+  let nickname = "微信用户";
+  let avatarUrl: string | null = null;
+  try {
+    const infoParams = new URLSearchParams({
+      access_token: tokenJson.access_token,
+      openid: tokenJson.openid,
+      lang: "zh_CN",
+    });
+    const infoRes = await fetch(
+      `https://api.weixin.qq.com/sns/userinfo?${infoParams.toString()}`,
+    );
+    const infoJson = (await infoRes.json()) as {
+      nickname?: string;
+      headimgurl?: string;
+    };
+    if (infoJson.nickname) nickname = infoJson.nickname;
+    if (infoJson.headimgurl) avatarUrl = infoJson.headimgurl;
+  } catch {
+    // 非致命：拉取昵称头像失败时降级默认昵称
+  }
+
+  const updated: WechatTicketPayload = {
+    ...payload,
+    status: "confirmed",
+    wechatAccountId: tokenJson.unionid || tokenJson.openid,
+    nickname,
+    avatarUrl,
+  };
+
+  await authDb
+    .update(authVerification)
+    .set({
+      value: JSON.stringify(updated),
+      updatedAt: new Date(),
+    })
+    .where(eq(authVerification.id, record.id));
+
+  return { ok: true, message: "授权成功，正在自动登录云谱，可关闭此窗口" };
+}
+
+export async function pollWechatQrStatus(
+  ticket: string,
+  meta?: {
+    ipAddress?: string | null;
+    userAgent?: string | null;
+    requestId?: string;
+  },
+): Promise<{ status: WechatQrStatus; headers?: Headers }> {
+  const identifier = ticketIdentifier(ticket);
+  const [record] = await authDb
+    .select()
+    .from(authVerification)
+    .where(eq(authVerification.identifier, identifier))
+    .limit(1);
+
+  const fallbackMode: "live" | "dev" = isLiveWechatConfigured()
+    ? "live"
+    : "dev";
+
+  if (!record || record.expiresAt.getTime() <= Date.now()) {
+    if (record) {
+      await authDb
+        .delete(authVerification)
+        .where(eq(authVerification.id, record.id));
+    }
+    return { status: { status: "expired", mode: fallbackMode } };
+  }
+
+  const payload = parseTicketPayload(record.value);
+  if (!payload) {
+    return { status: { status: "expired", mode: fallbackMode } };
+  }
+
+  if (payload.status !== "confirmed" || !payload.wechatAccountId) {
+    return {
+      status: { status: payload.status, mode: payload.mode },
+    };
+  }
+
+  // 已确认：原子消费票据并签发会话
+  const deleted = await authDb
+    .delete(authVerification)
+    .where(eq(authVerification.id, record.id))
+    .returning({ id: authVerification.id });
+
+  if (deleted.length === 0) {
+    return { status: { status: "expired", mode: payload.mode } };
+  }
+
+  const authResult = await findOrCreateWechatUser(
+    {
+      wechatAccountId: payload.wechatAccountId,
+      nickname: payload.nickname || "微信用户",
+      avatarUrl: payload.avatarUrl ?? null,
+      inviteToken: payload.inviteToken,
+    },
+    meta,
+  );
+
+  return {
+    status: {
+      status: "confirmed",
+      mode: payload.mode,
+      auth: {
+        user: authResult.user,
+        defaultOrganization: authResult.defaultOrganization,
+        onboarding: authResult.onboarding,
+        invite: authResult.invite,
+      },
+    },
+    headers: authResult.headers,
+  };
+}
+
+async function findOrCreateWechatUser(
+  profile: {
+    wechatAccountId: string;
+    nickname: string;
+    avatarUrl: string | null;
+    inviteToken?: string;
+  },
+  meta?: {
+    ipAddress?: string | null;
+    userAgent?: string | null;
+    requestId?: string;
+  },
+): Promise<AuthResponse> {
+  const [linked] = await authDb
+    .select({
+      userId: authAccount.userId,
+    })
+    .from(authAccount)
+    .where(
+      and(
+        eq(authAccount.providerId, "wechat"),
+        eq(authAccount.accountId, profile.wechatAccountId),
+      ),
+    )
+    .limit(1);
+
+  if (linked) {
+    const [existingUser] = await authDb
+      .select()
+      .from(authUser)
+      .where(eq(authUser.id, linked.userId))
+      .limit(1);
+    if (existingUser) {
+      const defaultOrganization = await resolveDefaultOrganization(
+        existingUser.id,
+      );
+      const headers = await issueSessionHeaders(existingUser.id, meta);
+      logEvent({
+        event: "auth.wechat.signed_in",
+        request_id: meta?.requestId,
+        user_id: existingUser.id,
+        organization_id: defaultOrganization?.id,
+        result: "ok",
+      });
+      return {
+        user: {
+          id: existingUser.id,
+          email: toPublicEmail(existingUser.email),
+          name: existingUser.name,
+          phoneNumber: existingUser.phoneNumber,
+        },
+        defaultOrganization,
+        onboarding: defaultOrganization === null,
+        headers,
+      };
+    }
+  }
+
+  // 首次微信扫码：免强绑直接自动建号并进入工作区
+  const userId = uuidv7();
+  const now = new Date();
+  const internalEmail = syntheticWechatEmail(profile.wechatAccountId);
+
+  try {
+    await authDb.insert(authUser).values({
+      id: userId,
+      name: profile.nickname,
+      email: internalEmail,
+      emailVerified: false,
+      image: profile.avatarUrl,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await authDb.insert(authAccount).values({
+      id: uuidv7(),
+      providerId: "wechat",
+      accountId: profile.wechatAccountId,
+      userId,
+      createdAt: now,
+      updatedAt: now,
+    });
+  } catch (error) {
+    const mapped = tryMapDatabaseError(error);
+    if (mapped) throw mapped;
+    throw error;
+  }
+
+  try {
+    let defaultOrganization: OrganizationSummary;
+    let invite: InviteResult;
+    if (profile.inviteToken) {
+      const outcome = await provisionWithInvite(
+        userId,
+        profile.nickname,
+        profile.inviteToken,
+      );
+      defaultOrganization = outcome.organization;
+      invite = { accepted: outcome.accepted, reason: outcome.reason };
+    } else {
+      defaultOrganization = await provisionDefaultOrganization(
+        userId,
+        profile.nickname,
+      );
+      invite = { accepted: false };
+    }
+
+    const headers = await issueSessionHeaders(userId, meta);
+    logEvent({
+      event: "auth.wechat.registered",
+      request_id: meta?.requestId,
+      user_id: userId,
+      organization_id: defaultOrganization.id,
+      result: "ok",
+    });
+
+    return {
+      user: {
+        id: userId,
+        email: "",
+        name: profile.nickname,
+        phoneNumber: null,
+      },
+      defaultOrganization,
+      onboarding: false,
+      invite,
+      headers,
+    };
+  } catch (error) {
+    try {
+      await deleteAuthUser(userId);
+    } catch {
+      // ignore cleanup error
+    }
+    const mapped =
+      error instanceof AppError ? error : tryMapDatabaseError(error);
+    if (mapped) throw mapped;
+    throw error;
+  }
+}

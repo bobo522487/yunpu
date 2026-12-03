@@ -4,6 +4,7 @@ import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import {
   fetchSession,
   signInRequest,
+  signInWithSmsRequest,
   signOutRequest,
   signUpRequest,
   type AuthUser,
@@ -25,6 +26,12 @@ interface AuthState {
   bootstrap: () => Promise<void>;
   refreshSession: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<SignInPayload>;
+  signInWithSms: (
+    phone: string,
+    code: string,
+    inviteToken?: string,
+  ) => Promise<SignInPayload>;
+  completeExternalAuth: (payload: SignInPayload) => void;
   signUp: (
     email: string,
     password: string,
@@ -100,6 +107,34 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       set({ error: errorMessage(error) });
       throw error;
     }
+  },
+
+  signInWithSms: async (phone, code, inviteToken) => {
+    set({ error: null });
+    try {
+      const payload = await signInWithSmsRequest(phone, code, inviteToken);
+      set({
+        status: 'authenticated',
+        user: payload.user,
+        defaultOrganization: payload.defaultOrganization,
+        onboarding: payload.onboarding,
+        error: null,
+      });
+      return payload;
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      throw error;
+    }
+  },
+
+  completeExternalAuth: (payload) => {
+    set({
+      status: 'authenticated',
+      user: payload.user,
+      defaultOrganization: payload.defaultOrganization,
+      onboarding: payload.onboarding,
+      error: null,
+    });
   },
 
   signUp: async (email, password, inviteToken) => {

@@ -540,51 +540,81 @@ export const BookWorkspace: React.FC = () => {
                         <div
                           className={`flex-1 flex ${
                             layout.borderStyle === 'double'
-                              ? 'border-[3px] border-double border-[#2b2118] dark:border-foreground/60'
+                              ? 'border-y-[4px] border-r-[4px] border-l border-double border-[#111827] dark:border-foreground/70'
                               : layout.borderStyle === 'single'
-                                ? 'border border-[#2b2118] dark:border-foreground/60'
+                                ? 'border border-[#111827] dark:border-foreground/70'
                                 : ''
                           }`}
                         >
+                          {/* Left-Side Traditional Double-Black-Frame Fishtail Banxin (ADR-0059) */}
+                          <aside
+                            aria-label="古籍版心"
+                            title={currentBanxinText}
+                            className="w-11 border-r border-[#111827] dark:border-foreground/60 flex flex-col items-stretch justify-between bg-white dark:bg-card shrink-0"
+                          >
+                            <div className="bg-[#111827] dark:bg-foreground px-1 py-3 min-h-[155px] flex items-center justify-center">
+                              <div
+                                className="w-full h-full min-h-[115px] bg-white dark:bg-card flex items-center justify-center py-2.5"
+                                style={{
+                                  clipPath:
+                                    'polygon(50% 0%, 100% 10%, 100% 90%, 50% 100%, 0% 90%, 0% 10%)',
+                                }}
+                              >
+                                <span
+                                  className="text-[15px] font-bold tracking-[0.2em] text-[#111827] dark:text-foreground leading-none"
+                                  style={{ writingMode: 'vertical-rl', textOrientation: 'upright' }}
+                                >
+                                  {layout.showHeaderName ? resolvedBookTitle : ''}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="flex-1 flex flex-col items-center justify-between py-3.5 px-1">
+                              <div className="flex flex-col items-center gap-2.5">
+                                <span
+                                  className="text-[14px] font-bold tracking-[0.18em] text-[#111827] dark:text-foreground"
+                                  style={{ writingMode: 'vertical-rl', textOrientation: 'upright' }}
+                                >
+                                  {layout.showHeaderName ? resolvedVolume : ''}
+                                </span>
+                                {(currentPage.title || currentPage.eyebrowTitle) && (
+                                  <span
+                                    className="text-[10px] tracking-[0.15em] text-[#4b5563] dark:text-muted-foreground max-h-[120px] overflow-hidden"
+                                    style={{ writingMode: 'vertical-rl', textOrientation: 'upright' }}
+                                  >
+                                    {currentPage.title || currentPage.eyebrowTitle}
+                                  </span>
+                                )}
+                              </div>
+                              <span
+                                className="text-[11px] tracking-[0.15em] text-[#111827] dark:text-foreground"
+                                style={{ writingMode: 'vertical-rl', textOrientation: 'upright' }}
+                              >
+                                {currentPageCode}
+                              </span>
+                            </div>
+                            <div className="bg-[#111827] dark:bg-foreground px-1 py-3 min-h-[125px] flex items-center justify-center">
+                              <div
+                                className="w-full h-full min-h-[92px] bg-white dark:bg-card flex items-center justify-center py-2"
+                                style={{
+                                  clipPath:
+                                    'polygon(50% 0%, 100% 10%, 100% 90%, 50% 100%, 0% 90%, 0% 10%)',
+                                }}
+                              >
+                                <span
+                                  className="text-[15px] font-bold tracking-[0.2em] text-[#111827] dark:text-foreground leading-none"
+                                  style={{ writingMode: 'vertical-rl', textOrientation: 'upright' }}
+                                >
+                                  {layout.showHallName ? resolvedHall : ''}
+                                </span>
+                              </div>
+                            </div>
+                          </aside>
                           <div className="flex-1 p-6 min-w-0">
                             <BookLivePageBody
                               page={currentPage}
                               pageNumberStyle={layout.pageNumberStyle}
                             />
                           </div>
-                          {/* Authentic Vertical Banxin Strip: 张氏族谱卷一〇〇一百忍堂 */}
-                          <aside
-                            aria-label="古籍版心"
-                            title={currentBanxinText}
-                            className="w-8 border-l border-[#2b2118] dark:border-foreground/50 py-5 px-1 flex flex-col items-center justify-between bg-[#2b2118]/[0.025] shrink-0"
-                          >
-                            <span
-                              className="text-[12px] font-bold tracking-[0.18em]"
-                              style={{ writingMode: 'vertical-rl', textOrientation: 'upright' }}
-                            >
-                              {layout.showHeaderName
-                                ? `${resolvedBookTitle}${resolvedVolume}`
-                                : ''}
-                            </span>
-                            {layout.fishtailStyle !== 'none' && (
-                              <FishtailIcon styleType={layout.fishtailStyle} />
-                            )}
-                            <span
-                              className="text-[11px] text-[#6b5c4d] dark:text-muted-foreground tracking-[0.15em]"
-                              style={{ writingMode: 'vertical-rl', textOrientation: 'upright' }}
-                            >
-                              {currentPageCode}
-                            </span>
-                            {layout.fishtailStyle !== 'none' && (
-                              <FishtailIcon styleType={layout.fishtailStyle} />
-                            )}
-                            <span
-                              className="text-[11px] font-semibold text-[#8c2d25] dark:text-primary tracking-[0.18em]"
-                              style={{ writingMode: 'vertical-rl', textOrientation: 'upright' }}
-                            >
-                              {layout.showHallName ? resolvedHall : ''}
-                            </span>
-                          </aside>
                         </div>
                       ) : (
                         <div
@@ -620,10 +650,7 @@ export const BookWorkspace: React.FC = () => {
                         </div>
                       )}
 
-                      {/* Bottom Banxin Preview Caption */}
-                      <div className="pt-2.5 text-center text-[11px] text-[#8a7b6b] dark:text-muted-foreground tracking-[0.15em]">
-                        {currentBanxinText}
-                      </div>
+
                     </article>
                   </div>
                 )}
@@ -740,19 +767,6 @@ export const BookWorkspace: React.FC = () => {
     </div>
   );
 };
-
-const FishtailIcon: React.FC<{ styleType: 'black' | 'white' | 'double' }> = ({
-  styleType,
-}) => (
-  <svg width="14" height="10" viewBox="0 0 14 10" aria-hidden="true">
-    <path
-      d="M1 1 H13 V9 L7 5.5 L1 9 Z"
-      fill={styleType === 'white' ? 'none' : 'currentColor'}
-      stroke="currentColor"
-      strokeWidth={styleType === 'white' ? 1.2 : 0}
-    />
-  </svg>
-);
 
 const BookLivePageBody: React.FC<{
   page: CompiledPage;

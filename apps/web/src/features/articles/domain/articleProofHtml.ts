@@ -199,6 +199,7 @@ export function getTraditionalBanxinCss(): string {
     }
     .article-proof-body p {
       margin: 0 0 0.75em;
+      text-indent: 2em;
     }
     .article-proof-body h1,
     .article-proof-body h2,

@@ -207,16 +207,26 @@ export const BlockPagination = Extension.create<BlockPaginationOptions>({
             rafId = requestAnimationFrame(measureAndPaginate);
           };
 
+          let ro: ResizeObserver | null = null;
+          if (typeof ResizeObserver !== 'undefined') {
+            ro = new ResizeObserver(() => schedule());
+            ro.observe(editorView.dom);
+          }
+
+          let lastWritingMode = getWritingMode();
           schedule();
 
           return {
             update(view, prevState) {
-              if (!view.state.doc.eq(prevState.doc)) {
+              const currentMode = getWritingMode();
+              if (!view.state.doc.eq(prevState.doc) || currentMode !== lastWritingMode) {
+                lastWritingMode = currentMode;
                 schedule();
               }
             },
             destroy() {
               if (rafId) cancelAnimationFrame(rafId);
+              ro?.disconnect();
             },
           };
         },

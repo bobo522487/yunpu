@@ -1,8 +1,8 @@
-/* Word-style Article Rich Text Editor — 赫蹏排版 */
+/* Word-style Article Rich Text Editor — 赫蹏排版 (1:1 synced with PDF proof, ADR-0061) */
 .article-word-prose {
   font-family: 'Noto Serif SC', 'Songti SC', 'SimSun', 'STSong', Georgia, serif;
   font-size: 16px;
-  line-height: 1.85;
+  line-height: 1.9;
   text-spacing-trim: space-all;
   hanging-punctuation: allow-end;
   color: var(--foreground);
@@ -11,6 +11,7 @@
 }
 
 .article-word-prose p {
+  margin: 0 0 0.75em;
   text-indent: 2em;
 }
 
@@ -63,57 +64,38 @@
   vertical-align: super;
 }
 
-.article-word-prose[data-theme='classic'] {
-  color: #2b2118;
-  background-image: linear-gradient(#8c2d25, #8c2d25), linear-gradient(#8c2d25, #8c2d25);
-  background-size: 1px 100%, 1px 100%;
-  background-position: 0 0, 100% 0;
-  background-repeat: no-repeat;
-  padding-inline: 1.2em;
-}
-
-.article-word-prose[data-theme='classic'] p[style*='text-align: center'],
-.article-word-prose[data-theme='classic'] h1,
-.article-word-prose[data-theme='classic'] h2 {
-  text-indent: 0;
-  text-align: center;
-}
-
-.article-word-prose p {
-  margin: 0.65em 0;
-}
-
 .article-word-prose p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   float: left;
   color: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
   pointer-events: none;
   height: 0;
+  text-indent: 0;
 }
 
 .article-word-prose h1 {
-  font-size: 1.65em;
+  font-size: 1.55em;
   font-weight: 700;
   line-height: 1.35;
-  margin: 1.1em 0 0.5em;
+  margin: 1em 0 0.5em;
   color: var(--foreground);
   text-wrap: balance;
 }
 
 .article-word-prose h2 {
-  font-size: 1.32em;
+  font-size: 1.28em;
   font-weight: 700;
   line-height: 1.4;
-  margin: 1em 0 0.45em;
+  margin: 0.95em 0 0.45em;
   color: var(--foreground);
   text-wrap: balance;
 }
 
 .article-word-prose h3 {
-  font-size: 1.12em;
+  font-size: 1.1em;
   font-weight: 600;
   line-height: 1.45;
-  margin: 0.9em 0 0.4em;
+  margin: 0.85em 0 0.4em;
   color: var(--foreground);
 }
 
@@ -249,11 +231,11 @@
   }
 }
 
-/* ProseMirror BlockPagination visual page-break spacer (never slices text, ADR-0060) */
+/* Clean in-flow page divider without negative margins (ADR-0061) */
 .article-word-prose .puwen-auto-page-break {
   display: flex;
   flex-direction: column;
-  margin-inline: -34px;
+  width: 100%;
   user-select: none;
   pointer-events: none;
 }
@@ -263,17 +245,17 @@
 }
 
 .article-word-prose .puwen-auto-page-gap {
-  background-color: var(--surface-subtle);
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 18px;
-  font-size: 10px;
+  padding: 0 6px;
+  font-size: 11px;
   color: var(--muted-foreground);
-  box-shadow: inset 0 4px 8px -6px rgba(0, 0, 0, 0.12),
-    inset 0 -4px 8px -6px rgba(0, 0, 0, 0.08);
+  border-top: 1px dashed var(--border-strong);
+  border-bottom: 1px dashed var(--border-strong);
+  background: color-mix(in oklab, var(--muted) 45%, transparent);
+  border-radius: 4px;
 }
 
 .article-word-prose .puwen-auto-page-pad-start {
@@ -284,20 +266,22 @@
 .article-word-prose.is-vertical {
   writing-mode: vertical-rl;
   text-orientation: upright;
-  line-height: 2;
+  line-height: 1.95;
+  height: 100%;
+  min-height: 760px;
 }
 
 .article-word-prose.is-vertical .puwen-auto-page-break.is-vertical {
   flex-direction: row;
-  margin-inline: 0;
-  margin-block: -32px;
+  width: auto;
+  height: 100%;
 }
 
 .article-word-prose.is-vertical .puwen-auto-page-gap {
   flex-direction: column;
-  padding: 16px 0;
+  padding: 12px 0;
   border-top: 0;
   border-bottom: 0;
-  border-left: 1px solid var(--border);
-  border-right: 1px solid var(--border);
+  border-left: 1px dashed var(--border-strong);
+  border-right: 1px dashed var(--border-strong);
 }

@@ -4,12 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { CanvasToolbar, LINEAGE_VIEW_OPTIONS } from './CanvasToolbar';
 
 describe('CanvasToolbar (ADR-0036 / ADR-0037)', () => {
-  it('按顺序渲染左下角 4 个等高 40px 悬浮单元，无缩放百分比且标注 data-no-print', () => {
+  it('按顺序渲染左下角 4 个等高 40px 悬浮单元，展示缩放百分比且标注 data-no-print', () => {
     const html = renderToStaticMarkup(
       React.createElement(CanvasToolbar, {
-        zoom: 1,
+        zoom: 1.25,
         onZoomIn: () => {},
         onZoomOut: () => {},
+        onZoomReset: () => {},
         onResetView: () => {},
         onPrint: () => {},
       })
@@ -17,9 +18,10 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037)', () => {
 
     expect(html).toContain('data-no-print="true"');
     expect(html).toContain('role="group" aria-label="缩放控制"');
-    expect(html).toContain('aria-label="放大"');
     expect(html).toContain('aria-label="缩小"');
-    expect(html).not.toContain('100%');
+    expect(html).toContain('data-testid="zoom-percentage-button"');
+    expect(html).toContain('125%');
+    expect(html).toContain('aria-label="放大"');
     expect(html).toContain('data-testid="reset-lineage-view-button"');
     expect(html).toContain('aria-label="重置视图"');
     expect(html).toContain('data-testid="print-lineage-button"');
@@ -30,14 +32,16 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037)', () => {
     expect(html).not.toContain('世系');
     expect(html).not.toContain('pedigree');
 
-    // 验证 4 单元从左到右的 DOM 顺序：放大 -> 缩小 -> 重置视图 -> 打印 -> 视图切换
-    const zoomInIdx = html.indexOf('aria-label="放大"');
+    // 验证 4 单元从左到右的 DOM 顺序：缩小 -> 百分比 -> 放大 -> 重置视图 -> 打印 -> 视图切换
     const zoomOutIdx = html.indexOf('aria-label="缩小"');
+    const percentIdx = html.indexOf('data-testid="zoom-percentage-button"');
+    const zoomInIdx = html.indexOf('aria-label="放大"');
     const resetIdx = html.indexOf('data-testid="reset-lineage-view-button"');
     const printIdx = html.indexOf('data-testid="print-lineage-button"');
     const menuIdx = html.indexOf('data-testid="lineage-view-menu-button"');
-    expect(zoomInIdx).toBeLessThan(zoomOutIdx);
-    expect(zoomOutIdx).toBeLessThan(resetIdx);
+    expect(zoomOutIdx).toBeLessThan(percentIdx);
+    expect(percentIdx).toBeLessThan(zoomInIdx);
+    expect(zoomInIdx).toBeLessThan(resetIdx);
     expect(resetIdx).toBeLessThan(printIdx);
     expect(printIdx).toBeLessThan(menuIdx);
   });
@@ -57,6 +61,7 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037)', () => {
     expect(atMax).toMatch(
       /disabled=""[^>]*aria-label="放大"|aria-label="放大"[^>]*disabled=""/
     );
+    expect(atMax).toContain('280%');
 
     const atMin = renderToStaticMarkup(
       React.createElement(CanvasToolbar, {
@@ -72,6 +77,7 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037)', () => {
     expect(atMin).toMatch(
       /disabled=""[^>]*aria-label="缩小"|aria-label="缩小"[^>]*disabled=""/
     );
+    expect(atMin).toContain('20%');
   });
 
   it('解锁横向谱系图后视图选项均可用，且按钮文案随 viewDirection 切换', () => {
@@ -91,5 +97,6 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037)', () => {
       })
     );
     expect(horizontalHtml).toContain('横向谱系图');
+    expect(horizontalHtml).toContain('100%');
   });
 });

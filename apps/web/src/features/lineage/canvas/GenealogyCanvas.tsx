@@ -263,22 +263,80 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     setEdges,
   ]);
 
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const resetViewportToFirstAncestor = useCallback(
+    (duration = 350) => {
+      const targetZoom = 1;
+      const currentNodes = reactFlow.getNodes();
+
+      if (viewDirection === 'horizontal') {
+        const rootNode =
+          currentNodes.find(
+            (n) =>
+              n.type === 'horizontalPerson' &&
+              Boolean((n.data as { isFirstAncestor?: boolean })?.isFirstAncestor)
+          ) ?? currentNodes.find((n) => n.type === 'horizontalPerson');
+
+        if (rootNode) {
+          reactFlow.setViewport(
+            {
+              x: 64 - rootNode.position.x * targetZoom,
+              y: 80 - rootNode.position.y * targetZoom,
+              zoom: targetZoom,
+            },
+            { duration }
+          );
+          return;
+        }
+        reactFlow.setViewport({ x: 64, y: 80, zoom: targetZoom }, { duration });
+        return;
+      }
+
+      const rootNode =
+        currentNodes.find(
+          (n) =>
+            n.type === 'person' &&
+            Boolean((n.data as { isFirstAncestor?: boolean })?.isFirstAncestor)
+        ) ?? currentNodes.find((n) => n.type === 'person');
+
+      if (rootNode) {
+        const containerWidth = containerRef.current?.clientWidth || 1000;
+        const cardWidth = rootNode.measured?.width ?? 176;
+        reactFlow.setViewport(
+          {
+            x:
+              containerWidth / 2 -
+              (rootNode.position.x + cardWidth / 2) * targetZoom,
+            y: 56 - rootNode.position.y * targetZoom,
+            zoom: targetZoom,
+          },
+          { duration }
+        );
+        return;
+      }
+
+      reactFlow.setViewport({ x: 64, y: 56, zoom: targetZoom }, { duration });
+    },
+    [reactFlow, viewDirection]
+  );
+
   useEffect(() => {
     let rafId = 0;
     const timer = setTimeout(() => {
       rafId = requestAnimationFrame(() => {
-        reactFlow.fitView({ padding: 0.15, duration: 400 });
+        resetViewportToFirstAncestor(350);
       });
     }, 150);
     return () => {
       clearTimeout(timer);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [persons.length, viewDirection, reactFlow]);
+  }, [persons.length, viewDirection, resetViewportToFirstAncestor]);
 
   const handleResetView = useCallback(() => {
-    reactFlow.fitView({ padding: 0.15, duration: 400 });
-  }, [reactFlow]);
+    resetViewportToFirstAncestor(350);
+  }, [resetViewportToFirstAncestor]);
 
   const activeGeneration = useMemo(() => {
     if (!selectedPersonId) return null;
@@ -362,7 +420,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   );
 
   return (
-    <div className="w-full h-full relative border border-border">
+    <div ref={containerRef} className="w-full h-full relative border border-border">
       {/* 横向谱系图顶部世代标尺（ADR-0037 / ADR-0048） */}
       {viewDirection === 'horizontal' && (
         <GenerationRuler
@@ -387,7 +445,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         }}
         minZoom={MIN_ZOOM}
         maxZoom={MAX_ZOOM}
-        defaultViewport={{ x: 60, y: 60, zoom: 0.9 }}
+        defaultViewport={{ x: 64, y: 80, zoom: 1 }}
         className="touch-none fs-card-tree-stage"
       />
 
@@ -401,6 +459,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
             viewDirection={viewDirection}
             onZoomIn={() => reactFlow.zoomIn({ duration: 150 })}
             onZoomOut={() => reactFlow.zoomOut({ duration: 150 })}
+            onZoomReset={() => reactFlow.zoomTo(1, { duration: 150 })}
             onResetView={handleResetView}
             onPrint={() => window.print()}
             onChangeViewDirection={onChangeViewDirection}

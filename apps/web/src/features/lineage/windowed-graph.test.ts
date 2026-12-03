@@ -13,9 +13,10 @@ import {
 } from './utils/personDisplay.ts';
 import type { LineageDto, PersonDto, SubgraphPayload } from './api.ts';
 import {
-  loadWindowedLineageCanvas,
+  httpLineageTransport,
+  loadWindowedLineageGraph,
   selectWindowAnchorPersonId,
-} from './queries.ts';
+} from './domain/lineageSession.ts';
 
 const originalFetch = globalThis.fetch;
 
@@ -70,7 +71,7 @@ afterEach(() => {
   resetApiTransportForTests();
 });
 
-test('loadWindowedLineageCanvas uses /graph when lineage size is within threshold', async () => {
+test('loadWindowedLineageGraph uses /graph when lineage size is within threshold', async () => {
   const requestedUrls: string[] = [];
   const p1 = makePersonDto('p-1', '陈旺', { relationTitle: '始祖' });
 
@@ -97,7 +98,7 @@ test('loadWindowedLineageCanvas uses /graph when lineage size is within threshol
     );
   }) as typeof fetch;
 
-  const result = await loadWindowedLineageCanvas({
+  const result = await loadWindowedLineageGraph(httpLineageTransport, {
     projectId: 'proj-1',
     lineage: LINEAGE,
     threshold: 5,
@@ -110,7 +111,7 @@ test('loadWindowedLineageCanvas uses /graph when lineage size is within threshol
   assert.equal(requestedUrls.some((u) => u.includes('/subgraph')), false);
 });
 
-test('loadWindowedLineageCanvas switches to /subgraph centered on anchor when exceeding threshold', async () => {
+test('loadWindowedLineageGraph switches to /subgraph centered on anchor when exceeding threshold', async () => {
   const requestedUrls: string[] = [];
   const p1 = makePersonDto('p-1', '陈旺');
   const p2 = makePersonDto('p-2', '陈始', { relationTitle: '始祖' });
@@ -159,7 +160,7 @@ test('loadWindowedLineageCanvas switches to /subgraph centered on anchor when ex
     throw new Error(`Unexpected request: ${url}`);
   }) as typeof fetch;
 
-  const result = await loadWindowedLineageCanvas({
+  const result = await loadWindowedLineageGraph(httpLineageTransport, {
     projectId: 'proj-1',
     lineage: LINEAGE,
     threshold: 2,

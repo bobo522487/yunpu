@@ -190,17 +190,53 @@ export function subgraphToLineageGraphPayload(
   };
 }
 
-/** Merges an on-demand GET /persons/:personId payload into the loaded graph DTOs. */
+/** Merges an on-demand GET /persons/:personId or PUT /aggregate payload into the loaded graph DTOs. */
 export function mergePersonDetailIntoGraph(
   graph: LineageGraphPayload,
   detail: PersonDto | null | undefined,
 ): LineageGraphPayload {
   if (!detail) return graph;
-  let replaced = false;
+
+  // Build lookup of spouse/partner relations touching `detail.id` so hydrated spouses
+  // stay in sync when shared couple events (marriage/divorce/engagement/annulment) change.
+  const sharedRelIdsBySpouse = new Map<string, Set<string>>();
+  if (detail.events !== undefined) {
+    for (const rel of graph.relations) {
+      if (rel.kind !== 'spouse' && rel.kind !== 'partner') continue;
+      let spouseId: string | null = null;
+      if (rel.fromPersonId === detail.id) {
+        spouseId = rel.toPersonId;
+      } else if (rel.toPersonId === detail.id) {
+        spouseId = rel.fromPersonId;
+      }
+      if (!spouseId) continue;
+      const set = sharedRelIdsBySpouse.get(spouseId) ?? new Set<string>();
+      set.add(rel.id);
+      sharedRelIdsBySpouse.set(spouseId, set);
+    }
+  }
+
+  let changed = false;
   const persons = graph.persons.map((item) => {
-    if (item.id !== detail.id) return item;
-    replaced = true;
-    return detail;
+    if (item.id === detail.id) {
+      changed = true;
+      return detail;
+    }
+    if (item.events === undefined) return item;
+    const sharedRelIds = sharedRelIdsBySpouse.get(item.id);
+    if (!sharedRelIds || sharedRelIds.size === 0) return item;
+
+    const latestSharedEvents = (detail.events ?? []).filter(
+      (ev) => ev.relationId !== null && sharedRelIds.has(ev.relationId),
+    );
+    const preservedEvents = item.events.filter(
+      (ev) => ev.relationId === null || !sharedRelIds.has(ev.relationId),
+    );
+    changed = true;
+    return {
+      ...item,
+      events: [...preservedEvents, ...latestSharedEvents],
+    };
   });
-  return replaced ? { ...graph, persons } : graph;
+  return changed ? { ...graph, persons } : graph;
 }

@@ -35,6 +35,7 @@ import {
   MAX_SUBGRAPH_UP_DEPTH,
 } from '../domain/lineageSession';
 import { useLineageSession } from '../hooks/useLineageSession';
+import { usePersonDetail } from '../hooks/usePersonDetail';
 import { GenealogyCanvas } from '../canvas/GenealogyCanvas';
 import { PersonDetailPanel } from '../components/PersonDetailPanel';
 import { AddRelativeModal } from '../components/AddRelativeModal';
@@ -132,11 +133,15 @@ const LineagePage: React.FC = () => {
     [selectedLineageNode, projectSurname],
   );
 
+  const personDetail = usePersonDetail();
+  const { selectPerson: selectPersonDetail } = personDetail;
+
   const session = useLineageSession({
     projectId: activeProjectId,
     lineage: activeLineage,
     clanSurname: effectiveSurname,
     selectedPersonId,
+    personDetail: personDetail.session,
   });
 
   const chartPersons = useMemo(
@@ -151,6 +156,35 @@ const LineagePage: React.FC = () => {
         : null,
     [chartPersons, selectedPersonId],
   );
+
+  useEffect(() => {
+    if (!activeProjectId || !chartId || isFolderSelected || !selectedPersonId) {
+      selectPersonDetail(null, null, null);
+      return;
+    }
+    if (selectedPerson) {
+      selectPersonDetail(activeProjectId, selectedPerson.id, selectedPerson);
+      return;
+    }
+    if (!session.isPending) {
+      selectPersonDetail(null, null, null);
+    }
+  }, [
+    activeProjectId,
+    chartId,
+    isFolderSelected,
+    selectedPersonId,
+    selectedPerson,
+    session.isPending,
+    selectPersonDetail,
+  ]);
+
+  const panelPerson =
+    selectedPerson &&
+    personDetail.person &&
+    personDetail.person.id === selectedPerson.id
+      ? personDetail.person
+      : selectedPerson;
 
   const [addRelativeContext, setAddRelativeContext] =
     useState<AddRelativeContext | null>(null);
@@ -240,7 +274,9 @@ const LineagePage: React.FC = () => {
   ) => {
     if (!chartId) return;
     const keepSelection = Boolean(selectedPersonId);
-    const created = await session.addRelative(context, payload);
+    const created = await session.addRelative(context, payload, {
+      selectCreated: keepSelection,
+    });
     if (!created) return;
     if (keepSelection) {
       selectPersonStore(activeProjectId, chartId, created.selectId);
@@ -451,16 +487,14 @@ const LineagePage: React.FC = () => {
 
               <PersonDetailPanel
                 projectId={activeProjectId}
-                person={selectedPerson}
+                person={panelPerson}
+                personDetail={personDetail}
                 allPersons={chartPersons}
                 graphIndex={session.graphIndex}
                 clanSurname={effectiveSurname}
                 onSelectPerson={handleSelectPerson}
                 onUpdatePersonAggregate={(id, mutation) =>
                   session.updatePersonAggregate(id, mutation)
-                }
-                onAvatarUpdated={(avatar) =>
-                  session.patchPersonAvatar(selectedPerson.id, avatar)
                 }
                 onDeletePerson={(id) => void handleDeletePerson(id)}
                 mutationError={session.mutationError}

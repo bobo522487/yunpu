@@ -12,8 +12,7 @@ import {
 } from '../utils/personAliases.ts';
 import { formatVitalGenderText } from '../utils/personDisplay.ts';
 import {
-  buildVitalBirthMutation,
-  buildVitalDeathMutation,
+  buildVitalGenderMutation,
   buildVitalNameMutation,
 } from './personVitalMutations.ts';
 
@@ -230,95 +229,11 @@ test('buildVitalNameMutation 校验空姓名并保留或更新 romanizedSuffix',
   });
 });
 
-test('buildVitalBirthMutation 与 buildVitalDeathMutation 保持在世/已故契约', () => {
-  assert.deepEqual(
-    buildVitalBirthMutation(
-      { events: [] },
-      {
-        structuredDate: null,
-        structuredPlace: null,
-        summary: '  眉州生  ',
-      },
-    ),
-    {
-      events: {
-        create: [
-          {
-            type: 'birth',
-            structuredDate: null,
-            structuredPlace: null,
-            description: '眉州生',
-          },
-        ],
-      },
-    },
-  );
-  assert.deepEqual(
-    buildVitalDeathMutation(
-      {
-        isLiving: false,
-        events: [
-          {
-            id: 'ev-death-1',
-            projectId: 'proj-1',
-            personId: 'p1',
-            relationId: null,
-            type: 'death',
-            structuredDate: null,
-            structuredPlace: null,
-            description: null,
-            metadata: null,
-            sortOrder: 0,
-            createdAt: '2026-01-01T00:00:00Z',
-            updatedAt: '2026-01-01T00:00:00Z',
-          },
-        ],
-      },
-      {
-        status: 'living',
-        structuredDate: null,
-        structuredPlace: null,
-      },
-    ),
-    {
-      person: { isLiving: true, deathYear: null },
-      events: { deleteIds: ['ev-death-1'] },
-    },
-  );
-  assert.deepEqual(
-    buildVitalDeathMutation(
-      { isLiving: true, events: [] },
-      {
-        status: 'deceased',
-        structuredDate: {
-          schemaVersion: 1,
-          kind: 'date',
-          calendar: 'gregorian',
-          qualifier: 'exact',
-          precision: 'year',
-          parts: { year: 1101 },
-        },
-        structuredPlace: null,
-      },
-    ),
-    {
-      person: { isLiving: false },
-      events: {
-        create: [
-          {
-            type: 'death',
-            structuredDate: {
-              schemaVersion: 1,
-              kind: 'date',
-              calendar: 'gregorian',
-              qualifier: 'exact',
-              precision: 'year',
-              parts: { year: 1101 },
-            },
-            structuredPlace: null,
-          },
-        ],
-      },
-    },
-  );
+test('buildVitalGenderMutation 生成规范性别聚合写入', () => {
+  assert.deepEqual(buildVitalGenderMutation('female'), {
+    person: { sex: 'female' },
+  });
+  assert.deepEqual(buildVitalGenderMutation('unknown'), {
+    person: { sex: 'unknown' },
+  });
 });

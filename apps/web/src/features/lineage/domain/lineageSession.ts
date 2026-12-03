@@ -134,6 +134,7 @@ export interface LineageSessionSnapshot {
   window: LineageWindowState;
   isPending: boolean;
   isDetailFetching: boolean;
+  detailError: string | null;
   mutationError: string | null;
   isVersionConflict: boolean;
 }
@@ -146,6 +147,15 @@ export interface CreateLineageSessionOptions {
   threshold?: number;
   selectedPersonId?: string | null;
   onMutated?: () => Promise<void> | void;
+  hydrateSelectedPerson?: (
+    personId: string,
+    summaryPerson: PersonDto,
+    options?: { reloadMedia?: boolean },
+  ) => Promise<PersonDto | null>;
+  onPersonUpdated?: (
+    updatedPerson: PersonDto,
+    mergedGraph: LineageGraphPayload,
+  ) => void;
 }
 
 export type LineageSession = ReturnType<typeof createLineageSession>;
@@ -169,6 +179,7 @@ export const EMPTY_LINEAGE_SESSION_SNAPSHOT: LineageSessionSnapshot = {
   },
   isPending: false,
   isDetailFetching: false,
+  detailError: null,
   mutationError: null,
   isVersionConflict: false,
 };
@@ -389,6 +400,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     graph: LineageGraphPayload,
     subgraphMeta: SubgraphMeta | null,
     isPending = false,
+    detailError: string | null = null,
   ): LineageSessionSnapshot {
     const graphIndex = buildLineageGraphIndex(graph);
     return emit({
@@ -399,13 +411,21 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
       persons: graph.persons,
       subgraphMeta,
       isPending,
+      detailError,
     });
   }
 
   function clearError() {
-    if (!snapshot.mutationError && !snapshot.isVersionConflict) return;
+    if (
+      !snapshot.mutationError &&
+      !snapshot.isVersionConflict &&
+      !snapshot.detailError
+    ) {
+      return;
+    }
     emit({
       ...snapshot,
+      detailError: null,
       mutationError: null,
       isVersionConflict: false,
     });
@@ -435,19 +455,50 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     }
   }
 
+  function setSelectedPersonId(personId: string | null): void {
+    selectedPersonId = personId;
+    if (!personId && snapshot.detailError) {
+      emit({ ...snapshot, detailError: null });
+    }
+  }
+
+  function syncPersonDetail(person: PersonDto): void {
+    if (!snapshot.graph) return;
+    const merged = mergePersonDetailIntoGraph(snapshot.graph, person);
+    if (merged === snapshot.graph) return;
+    const graphIndex = buildLineageGraphIndex(merged);
+    emit({
+      ...snapshot,
+      graph: merged,
+      graphIndex,
+      persons: merged.persons,
+      detailError: null,
+    });
+  }
+
   async function hydrateSelectedPerson(personId: string | null): Promise<void> {
     selectedPersonId = personId;
-    if (!personId || !snapshot.graph) return;
+    if (!personId) {
+      if (snapshot.detailError || snapshot.isDetailFetching) {
+        emit({ ...snapshot, isDetailFetching: false, detailError: null });
+      }
+      return;
+    }
+    if (!snapshot.graph) return;
     const dto = snapshot.graph.persons.find((p) => p.id === personId);
     if (!dto) return;
     const seq = ++detailSeq;
-    emit({ ...snapshot, isDetailFetching: true });
+    emit({ ...snapshot, isDetailFetching: true, detailError: null });
     try {
-      const { person } = await transport.fetchPersonDetail(
-        options.projectId,
-        personId,
-      );
+      const person = options.hydrateSelectedPerson
+        ? await options.hydrateSelectedPerson(personId, dto)
+        : (await transport.fetchPersonDetail(options.projectId, personId))
+            .person;
       if (seq !== detailSeq || !snapshot.graph) return;
+      if (!person) {
+        emit({ ...snapshot, isDetailFetching: false });
+        return;
+      }
       const merged = mergePersonDetailIntoGraph(snapshot.graph, person);
       const graphIndex = buildLineageGraphIndex(merged);
       emit({
@@ -456,32 +507,58 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
         graphIndex,
         persons: merged.persons,
         isDetailFetching: false,
+        detailError: null,
       });
-    } catch {
+    } catch (err) {
       if (seq === detailSeq) {
-        emit({ ...snapshot, isDetailFetching: false });
+        emit({
+          ...snapshot,
+          isDetailFetching: false,
+          detailError: errorMessage(err),
+        });
       }
     }
   }
 
   async function mergeSelectedDetailIfPresent(
     graph: LineageGraphPayload,
-  ): Promise<LineageGraphPayload> {
+    opts?: { reloadMedia?: boolean },
+  ): Promise<{ graph: LineageGraphPayload; detailError: string | null }> {
     const targetId = selectedPersonId;
-    if (!targetId) return graph;
-    if (!graph.persons.some((p) => p.id === targetId)) return graph;
+    if (!targetId) return { graph, detailError: null };
+    const summary = graph.persons.find((p) => p.id === targetId);
+    if (!summary) return { graph, detailError: null };
+    if (options.hydrateSelectedPerson) {
+      const hydrated = await options.hydrateSelectedPerson(
+        targetId,
+        summary,
+        opts,
+      );
+      return {
+        graph: hydrated ? mergePersonDetailIntoGraph(graph, hydrated) : graph,
+        detailError: null,
+      };
+    }
     try {
       const { person } = await transport.fetchPersonDetail(
         options.projectId,
         targetId,
       );
-      return mergePersonDetailIntoGraph(graph, person);
-    } catch {
-      return graph;
+      return {
+        graph: mergePersonDetailIntoGraph(graph, person),
+        detailError: null,
+      };
+    } catch (err) {
+      return {
+        graph,
+        detailError: errorMessage(err),
+      };
     }
   }
 
-  async function loadCanvas(): Promise<LineageSessionSnapshot> {
+  async function loadCanvas(opts?: {
+    reloadMedia?: boolean;
+  }): Promise<LineageSessionSnapshot> {
     const seq = ++loadSeq;
     emit({ ...snapshot, isPending: true });
     try {
@@ -497,9 +574,16 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
       });
       if (seq !== loadSeq) return snapshot;
       // 同步回填当前选中人物的完整详情（events/names），避免图重载后个人事件与别名被摘要 DTO 覆盖且不刷新
-      const hydratedGraph = await mergeSelectedDetailIfPresent(loaded.graph);
+      const { graph: hydratedGraph, detailError } =
+        await mergeSelectedDetailIfPresent(loaded.graph, opts);
       if (seq !== loadSeq) return snapshot;
-      return setGraphState(loaded.mode, hydratedGraph, loaded.subgraphMeta, false);
+      return setGraphState(
+        loaded.mode,
+        hydratedGraph,
+        loaded.subgraphMeta,
+        false,
+        detailError,
+      );
     } catch (err) {
       if (seq === loadSeq) {
         emit({
@@ -516,7 +600,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
 
   async function refresh(): Promise<LineageSessionSnapshot> {
     clearError();
-    return loadCanvas();
+    return loadCanvas({ reloadMedia: true });
   }
 
   async function reloadSubgraphWithWindow(): Promise<LineageSessionSnapshot> {
@@ -527,27 +611,42 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     }
     const seq = ++loadSeq;
     emit({ ...snapshot, isPending: true });
-    const subgraph = await transport.fetchSubgraph(options.projectId, {
-      rootPersonId,
-      upDepth: snapshot.window.upDepth,
-      downDepth: snapshot.window.downDepth,
-      limit: snapshot.window.limit,
-    });
-    if (seq !== loadSeq) return snapshot;
-    const hydratedSubgraph = await mergeSelectedDetailIfPresent(
-      subgraphToLineageGraphPayload(options.lineage, subgraph),
-    );
-    if (seq !== loadSeq) return snapshot;
-    return setGraphState(
-      'subgraph',
-      hydratedSubgraph,
-      {
-        rootPersonId: subgraph.rootPersonId,
-        hasMoreAncestors: subgraph.hasMoreAncestors,
-        hasMoreDescendants: subgraph.hasMoreDescendants,
-      },
-      false,
-    );
+    try {
+      const subgraph = await transport.fetchSubgraph(options.projectId, {
+        rootPersonId,
+        upDepth: snapshot.window.upDepth,
+        downDepth: snapshot.window.downDepth,
+        limit: snapshot.window.limit,
+      });
+      if (seq !== loadSeq) return snapshot;
+      const { graph: hydratedSubgraph, detailError } =
+        await mergeSelectedDetailIfPresent(
+          subgraphToLineageGraphPayload(options.lineage, subgraph),
+        );
+      if (seq !== loadSeq) return snapshot;
+      return setGraphState(
+        'subgraph',
+        hydratedSubgraph,
+        {
+          rootPersonId: subgraph.rootPersonId,
+          hasMoreAncestors: subgraph.hasMoreAncestors,
+          hasMoreDescendants: subgraph.hasMoreDescendants,
+        },
+        false,
+        detailError,
+      );
+    } catch (err) {
+      if (seq === loadSeq) {
+        emit({
+          ...snapshot,
+          isPending: false,
+          mutationError: errorMessage(err),
+          isVersionConflict:
+            err instanceof ApiError && err.code === 'VERSION_CONFLICT',
+        });
+      }
+      return snapshot;
+    }
   }
 
   /** Local portrait sync (ADR-0041 §4): patches avatarKey/avatarAssetId without PUT /aggregate or /graph reload. */
@@ -563,6 +662,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
       graph: patched,
       persons: patched.persons,
     });
+    void options.onMutated?.();
   }
 
   /** Explicit-intent aggregate mutation seam (PUT /persons/:personId/aggregate). */
@@ -575,10 +675,30 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
       if (!hasAggregateMutationContent(mutation)) return true;
       const dto = snapshot.graph?.persons.find((p) => p.id === personId);
       if (!dto) return false;
-      await transport.updatePersonAggregate(options.projectId, personId, {
-        version: dto.version,
-        ...mutation,
-      });
+      const result = await transport.updatePersonAggregate(
+        options.projectId,
+        personId,
+        {
+          version: dto.version,
+          ...mutation,
+        },
+      );
+      if (hasCollectionOps(mutation.relations)) {
+        await loadCanvas();
+        return true;
+      }
+      if (snapshot.graph) {
+        const merged = mergePersonDetailIntoGraph(snapshot.graph, result.person);
+        const graphIndex = buildLineageGraphIndex(merged);
+        emit({
+          ...snapshot,
+          graph: merged,
+          graphIndex,
+          persons: merged.persons,
+          detailError: null,
+        });
+        options.onPersonUpdated?.(result.person, merged);
+      }
       return true;
     }, false);
   }
@@ -630,6 +750,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
         version: dto.version,
         relations,
       });
+      await loadCanvas();
       return true;
     }, false);
   }
@@ -637,6 +758,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
   function addRelative(
     context: AddRelativeContext,
     payload: AddRelativeSubmitPayload,
+    addOpts?: { selectCreated?: boolean },
   ): Promise<{ selectId: string } | null> {
     if (!snapshot.graph) return Promise.resolve(null);
     return runMutation(async () => {
@@ -853,6 +975,10 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
             },
           );
         }
+        if (addOpts?.selectCreated) {
+          selectedPersonId = created.person.id;
+        }
+        await loadCanvas();
         return { selectId: created.person.id };
       }
 
@@ -864,6 +990,10 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
         ...(companion ? { companion } : {}),
         ...(vitalEvents.length > 0 ? { events: vitalEvents } : {}),
       });
+      if (addOpts?.selectCreated) {
+        selectedPersonId = created.person.id;
+      }
+      await loadCanvas();
       return { selectId: created.person.id };
     }, null);
   }
@@ -884,6 +1014,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
         sex: initialData?.sex ?? 'male',
         isLiving: initialData?.isLiving ?? true,
       });
+      await loadCanvas();
       return person;
     }, null);
   }
@@ -891,6 +1022,10 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
   function deletePerson(personId: string): Promise<boolean> {
     return runMutation(async () => {
       await transport.deletePerson(options.projectId, personId);
+      if (selectedPersonId === personId) {
+        selectedPersonId = null;
+      }
+      await loadCanvas();
       return true;
     }, false);
   }
@@ -906,6 +1041,8 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     setClanSurname(nextSurname: string) {
       clanSurname = nextSurname;
     },
+    setSelectedPersonId,
+    syncPersonDetail,
     hydrateSelectedPerson,
     patchPersonAvatar,
     clearError,

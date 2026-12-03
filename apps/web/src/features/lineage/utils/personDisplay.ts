@@ -362,37 +362,6 @@ export function formatPersonYearsSummary(
   return person.isLiving ? '健在' : '已故';
 }
 
-export function formatHeaderBirthLine(
-  person: Pick<PersonDto, 'isLiving' | 'birthYear' | 'deathYear' | 'events'>,
-): string {
-  const birthDateText = getPersonDateDisplay(person, 'birth').trim();
-  const deathDateText = !person.isLiving
-    ? getPersonDateDisplay(person, 'death').trim()
-    : '';
-
-  const age = calculateAgeDisplay(person);
-
-  if (birthDateText && person.isLiving) {
-    return age !== null ? `${birthDateText}（年龄 ${age}）` : birthDateText;
-  }
-  if (birthDateText && deathDateText) {
-    return age !== null
-      ? `${birthDateText} – ${deathDateText}（享寿 ${age} 岁）`
-      : `${birthDateText} – ${deathDateText}`;
-  }
-  if (birthDateText) {
-    return age !== null
-      ? `生于 ${birthDateText}（享寿 ${age} 岁）`
-      : `生于 ${birthDateText}`;
-  }
-  if (deathDateText) {
-    return age !== null
-      ? `卒于 ${deathDateText}（享寿 ${age} 岁）`
-      : `卒于 ${deathDateText}`;
-  }
-  return '';
-}
-
 export function resolvePersonRelationshipHeader(
   person: PersonDto,
   allPersons: PersonDto[],

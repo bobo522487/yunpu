@@ -182,18 +182,18 @@ Yunpu 是一个谱牒协作产品：用户登录后成为某个组织中的成�
 **组织侧栏**或**业务侧栏**右侧承载当前页面主体内容的区域，顶部为全局页头，下方为可滚动的正文；_Avoid (UI)_: 主区域、右栏、内容面板
 
 ### 人物详情抽屉（UI 对应人物详情面板）
-围绕单个焦点人物的单页详档面板（传记 → 关系 → 事实 → 属性 → 照片）：人物信息直接消费规范 `PersonDto` 与纯只读选择器；基本资料/事实/名号写入以显式意图走**人物聚合写入**接缝，肖像变更直接通过 `MediaLink(role = 'avatar')` 接缝完成并局部刷新 `avatarKey`/`avatarAssetId`，不经 `PUT /aggregate` 也不触发 `/graph` 全量重载。
-- **状态（存/殁）**：基本资料与新建亲属弹窗中标识人物在世（`living`，界面称「存」）或已故（`deceased`，界面称「殁」）的状态项；基本资料第 4 格在「存」时仅展示「状态：存」，在「殁」时直接展示「死亡」及死亡日期/死亡地点（无日期地点时显示「未填写」），编辑弹窗选「殁」仅展示死亡日期与死亡地点，前端不展示安葬字段；_Avoid (UI)_: 去世（作为基本资料格标题时）、在世/已故（在状态单选项中统一用「存/殁」）
+围绕单个焦点人物的单页详档面板（传记 → 关系 → 事实 → 属性 → 照片）：按焦点人物单次水合完整档案与照片图集，两类数据分层展示错误并支持独立重试（完整档案加载失败时保留画布摘要不清空）；非拓扑编辑走**人物聚合写入**接缝后仅局部刷新本地快照与画布节点（含共享夫妻事件），肖像变更直接通过 `MediaLink(role = 'avatar')` 接缝局部同步 `avatarKey`/`avatarAssetId`，均不触发 `/graph` 全量重载（仅关系拓扑变更触发全量重载）；敏感属性支持按需 30 秒明文揭示，切人、修改、删除或关闭抽屉时立即清空。
+- **状态（存/殁）**：头部与新建亲属/事实弹窗中标识人物在世（`living`，界面称「存」）或已故（`deceased`，界面称「殁」）的状态项；生卒记录并入「事实」时间线，新增或删除去世事实时同步切换在世状态，前端不展示安葬字段；_Avoid (UI)_: 去世（作为状态标题时）、在世/已故（在状态单选项中统一用「存/殁」）
 - **个人事件**：人物详情抽屉中的可重复个人生平事件列表，包含生卒外的人生/教育/职业/户籍/其他等 GEDCOM 7.0 事件类型，不含夫妻事件；_Avoid (UI)_: 时间线、求学/任职（界面统一用分组事件名）
-- **家庭单元**：在人物详情抽屉中，把一对夫妻（或单方父母与其子女）及所属子女、结婚/离婚事件收拢在一起的分组；亲属关系拓扑保持只读，配偶行承载结婚/离婚事件的轻入口；同一人物在多配偶场景下可归属多个家庭单元；_Avoid (UI)_: 家庭卡片、夫妻卡片（仅指其中一块时）
+- **家庭单元**：在人物详情抽屉中，把一对夫妻（或单方父母与其子女）及所属子女、结婚/离婚事件收拢在一起的分组；亲属关系拓扑与家庭卡片保持纯只读，同一人物在多配偶场景下可归属多个家庭单元；_Avoid (UI)_: 家庭卡片、夫妻卡片（仅指其中一块时）
 - **焦点人物**：人物详情抽屉当前正在查看的人物；在家庭成员区以高亮区分，查看其他成员即切换焦点；_Avoid (UI)_: 当前人物、选中人物
-- **夫妻事件**：归属于一对配偶关系（`PersonRelation`）的夫妻事件（`engagement`/`marriage`/`divorce`/`annulment`），在夫妻双方的家庭单元中共用同一份权威记录；_Avoid (UI)_: 个人婚姻事件
+- **夫妻事件**：归属于一对配偶关系（`PersonRelation`）的夫妻事件（`engagement`/`marriage`/`divorce`/`annulment`），在夫妻双方的家庭单元与事实时间线中共用同一份权威记录；_Avoid (UI)_: 个人婚姻事件
 
 ### 谱系图摘要
 `GET /projects/:projectId/lineages/:lineageId/graph`、`GET /projects/:projectId/persons/subgraph` 与 `GET /projects/:projectId/persons` 返回的轻量 `PersonDto` 投影，仅含核心字段与只读派生摘要列（`displayName`、`birthYear`、`deathYear`、`avatarKey`、`avatarAssetId` 等），其中 `/graph` 与 `/subgraph` 默认省略 `events`、`attributes`、`addresses` 等重子集以控制传输体积。
 
 ### 人物完整档案
-`GET /projects/:projectId/persons/:personId` 返回的单人完整 `PersonDto` 档案，完整水合 `names`、`events`、`attributes` 与 `addresses`，供人物详情抽屉、名号/事件编辑与写前状态对齐消费。
+`GET /projects/:projectId/persons/:personId` 返回的单人完整 `PersonDto` 档案，完整水合 `names`、`events`、`attributes` 与 `addresses`，按焦点人物单次加载并支持失败保留摘要与显式重试，供人物详情抽屉、名号/事件编辑与详情状态消费。
 
 ### 人物聚合写入
 `PUT /projects/:projectId/persons/:personId/aggregate` 提供的唯一规范人物写入接缝：在同一数据库事务与 `person.version` 乐观锁校验下，按显式意图提交 `person` 核心标量及 `names` / `events` / `relations` 的增改删操作，不写旧标量兼容列也不负责人物肖像 `avatarKey`。

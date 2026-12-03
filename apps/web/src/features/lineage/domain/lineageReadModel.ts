@@ -6,7 +6,6 @@ import {
   type LiveBiographySummary,
 } from '../utils/personBiography';
 import {
-  formatHeaderBirthLine,
   getPersonDateDisplay,
   getPersonGivenName,
   getPersonPlaceDisplay,
@@ -53,7 +52,6 @@ export interface PersonDisplayView {
   displayName: string;
   romanizedDisplay: string;
   relationshipSubtitle: string;
-  headerBirthLine: string;
   aliasItems: PersonAliasRecord[];
   aliasesText: string;
 }
@@ -99,7 +97,6 @@ const EMPTY_DISPLAY: PersonDisplayView = {
   displayName: '',
   romanizedDisplay: '',
   relationshipSubtitle: '',
-  headerBirthLine: '',
   aliasItems: [],
   aliasesText: '',
 };
@@ -182,7 +179,6 @@ export function createLineageReadModel(
         graphIndex,
         topologyLookups,
       ),
-      headerBirthLine: formatHeaderBirthLine(person),
       aliasItems: getPersonAliasItems(person),
       aliasesText: formatPersonAliases(person),
     };

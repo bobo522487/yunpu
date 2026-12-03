@@ -227,3 +227,108 @@ test('patchPersonAvatarInGraph updates avatarKey/avatarAssetId immutably without
   assert.equal(cleared.persons[0]?.avatarAssetId, null);
   assert.equal(cleared.persons[0]?.version, 4);
 });
+
+test('mergePersonDetailIntoGraph syncs shared couple events to hydrated spouses while preserving personal events and unhydrated spouses', () => {
+  const graph: LineageGraphPayload = {
+    lineage,
+    persons: [
+      personDto('p-husband', {
+        displayName: '陈旺',
+        events: [
+          {
+            id: 'ev-h-personal',
+            projectId: 'proj-1',
+            personId: 'p-husband',
+            relationId: null,
+            type: 'career',
+            structuredDate: null,
+            structuredPlace: null,
+            description: '入仕',
+            metadata: null,
+            sortOrder: 0,
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+          },
+          {
+            id: 'ev-marriage-old',
+            projectId: 'proj-1',
+            personId: 'p-husband',
+            relationId: 'rel-spouse',
+            type: 'marriage',
+            structuredDate: null,
+            structuredPlace: null,
+            description: '旧婚约',
+            metadata: null,
+            sortOrder: 1,
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+          },
+        ],
+      }),
+      personDto('p-wife', { displayName: '林氏', sex: 'female' }),
+      personDto('p-unhydrated-concubine', { displayName: '王氏', sex: 'female' }),
+    ],
+    relations: [
+      {
+        id: 'rel-spouse',
+        projectId: 'proj-1',
+        fromPersonId: 'p-husband',
+        toPersonId: 'p-wife',
+        kind: 'spouse',
+        fromRoleLabel: '夫',
+        toRoleLabel: '妻',
+        sortOrder: 0,
+        isPrimary: false,
+        note: null,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+      {
+        id: 'rel-spouse-2',
+        projectId: 'proj-1',
+        fromPersonId: 'p-husband',
+        toPersonId: 'p-unhydrated-concubine',
+        kind: 'spouse',
+        fromRoleLabel: '夫',
+        toRoleLabel: '侧室',
+        sortOrder: 1,
+        isPrimary: false,
+        note: null,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+    ],
+    projections: [],
+  };
+
+  const updatedWife = personDto('p-wife', {
+    displayName: '林氏',
+    sex: 'female',
+    events: [
+      {
+        id: 'ev-marriage-new',
+        projectId: 'proj-1',
+        personId: 'p-wife',
+        relationId: 'rel-spouse',
+        type: 'marriage',
+        structuredDate: null,
+        structuredPlace: null,
+        description: '更新婚事',
+        metadata: null,
+        sortOrder: 0,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+    ],
+  });
+
+  const merged = mergePersonDetailIntoGraph(graph, updatedWife);
+  const syncedHusband = merged.persons.find((p) => p.id === 'p-husband');
+  const unhydrated = merged.persons.find((p) => p.id === 'p-unhydrated-concubine');
+
+  assert.deepEqual(
+    syncedHusband?.events?.map((ev) => ev.description),
+    ['入仕', '更新婚事'],
+  );
+  assert.equal(unhydrated?.events, undefined);
+});

@@ -455,19 +455,19 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
   });
 
 
-  test('选中人物新增或删除个人事件后重新加载画布，仍立即保留并刷新最新个人事件列表', async () => {
+  test('选中人物非拓扑更新（事件/传记/别名）直接局部同步当前人物与已水合配偶，0 次 /graph 重载且 0 次重复详情拉取', async () => {
     const graph = makeRichGraph();
-    // 模拟真实后端 /graph 接口：列表 DTO 不包含 events/names，仅 /persons/:id 返回完整详情
     const makeEventDto = (
       id: string,
       type: NonNullable<PersonDto['events']>[number]['type'],
       description: string | null,
       sortOrder: number,
+      relationId: string | null = null,
     ): NonNullable<PersonDto['events']>[number] => ({
       id,
       projectId: UUID_PROJECT,
       personId: UUID_CHILD,
-      relationId: null,
+      relationId,
       type,
       structuredDate: null,
       structuredPlace: null,
@@ -477,12 +477,39 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-01T00:00:00.000Z',
     });
+
+    graph.relations.push({
+      id: UUID_RELATION_EVENT,
+      projectId: UUID_PROJECT,
+      fromPersonId: UUID_CHILD,
+      toPersonId: UUID_FATHER_NEW,
+      kind: 'spouse',
+      fromRoleLabel: '夫',
+      toRoleLabel: '妻',
+      sortOrder: 0,
+      isPrimary: false,
+      note: null,
+      createdAt: TS,
+      updatedAt: TS,
+    });
+    graph.persons = graph.persons.map((p) =>
+      p.id === UUID_FATHER_NEW
+        ? {
+            ...p,
+            events: [
+              makeEventDto('ev-old-couple', 'marriage', '旧婚期', 0, UUID_RELATION_EVENT),
+            ],
+          }
+        : p,
+    );
+
     let serverEvents: NonNullable<PersonDto['events']> = [
       makeEventDto(UUID_EVENT_1, 'education', '初学', 0),
     ];
     let serverVersion = 3;
+    const syncedUpdates: PersonDto[] = [];
 
-    const { transport } = createInMemoryTransport({
+    const { transport, calls } = createInMemoryTransport({
       graph,
       personDetails: new Proxy(
         {} as Record<string, PersonDto>,
@@ -511,6 +538,7 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
                 ev.type,
                 ev.description ?? null,
                 ev.sortOrder ?? serverEvents.length,
+                ev.relationId ?? null,
               ),
             );
           });
@@ -533,48 +561,118 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
       clanSurname: '陈',
       selectedPersonId: UUID_CHILD,
       transport,
+      onPersonUpdated: (updated) => syncedUpdates.push(updated),
     });
 
     await session.loadCanvas();
-    await session.hydrateSelectedPerson(UUID_CHILD);
-    assert.equal(
-      session.getSnapshot().persons.find((p) => p.id === UUID_CHILD)?.events?.length,
-      1,
-    );
+    const graphCallsAfterLoad = calls.filter((c) => c.op === 'fetchGraph').length;
+    const detailCallsAfterLoad = calls.filter(
+      (c) => c.op === 'fetchPersonDetail',
+    ).length;
 
-    // 1. 新增个人事件后调用 loadCanvas（与 useLineageSession 一致）
+    // 1. 新增个人事件与夫妻事件：原地局部刷新，0 次 fetchGraph、0 次 fetchPersonDetail
     const createdOk = await session.updatePersonAggregate(UUID_CHILD, {
       events: {
-        create: [{ type: 'career', description: '入职研究院', sortOrder: 1 }],
+        create: [
+          { type: 'career', description: '入职研究院', sortOrder: 1 },
+          {
+            type: 'marriage',
+            description: '辛亥完婚',
+            relationId: UUID_RELATION_EVENT,
+            sortOrder: 2,
+          },
+        ],
       },
     });
     assert.equal(createdOk, true);
-    await session.loadCanvas();
+    assert.equal(
+      calls.filter((c) => c.op === 'fetchGraph').length,
+      graphCallsAfterLoad,
+    );
+    assert.equal(
+      calls.filter((c) => c.op === 'fetchPersonDetail').length,
+      detailCallsAfterLoad,
+    );
+    assert.equal(syncedUpdates.length, 1);
 
-    const afterAddEvents =
-      session.getSnapshot().persons.find((p) => p.id === UUID_CHILD)?.events ?? [];
+    const afterAddPerson = session
+      .getSnapshot()
+      .persons.find((p) => p.id === UUID_CHILD);
+    assert.equal(afterAddPerson?.version, 4);
     assert.deepEqual(
-      afterAddEvents.map((e) => e.description),
-      ['初学', '入职研究院'],
+      afterAddPerson?.events?.map((e) => e.description),
+      ['初学', '入职研究院', '辛亥完婚'],
+    );
+    const syncedSpouse = session
+      .getSnapshot()
+      .persons.find((p) => p.id === UUID_FATHER_NEW);
+    assert.deepEqual(
+      syncedSpouse?.events?.map((e) => e.description),
+      ['辛亥完婚'],
     );
 
-    // 2. 删除个人事件后调用 loadCanvas
-    const addedEvent = afterAddEvents.find((e) => e.description === '入职研究院');
+    // 2. 删除个人事件：同样局部刷新，0 次 /graph 重载
+    const addedEvent = afterAddPerson?.events?.find(
+      (e) => e.description === '入职研究院',
+    );
     assert.ok(addedEvent);
     const deleteOk = await session.updatePersonAggregate(UUID_CHILD, {
-      events: {
-        deleteIds: [addedEvent.id],
-      },
+      events: { deleteIds: [addedEvent.id] },
     });
     assert.equal(deleteOk, true);
-    await session.loadCanvas();
-
+    assert.equal(
+      calls.filter((c) => c.op === 'fetchGraph').length,
+      graphCallsAfterLoad,
+    );
     const afterDeleteEvents =
       session.getSnapshot().persons.find((p) => p.id === UUID_CHILD)?.events ?? [];
     assert.deepEqual(
       afterDeleteEvents.map((e) => e.description),
-      ['初学'],
+      ['初学', '辛亥完婚'],
     );
+  });
+
+  test('topology mutations (reparent / relations / addRelative / deletePerson) reload /graph and surface hydration errors loudly', async () => {
+    const graph = makeRichGraph({ hydratedChild: false });
+    const { transport, calls } = createInMemoryTransport({ graph });
+    const baseDetail = transport.fetchPersonDetail;
+    let failDetail = false;
+    transport.fetchPersonDetail = async (projectId, personId) => {
+      if (failDetail) {
+        throw new ApiError('详情加载失败', 'INTERNAL', 500);
+      }
+      return baseDetail(projectId, personId);
+    };
+
+    const session = createLineageSession({
+      projectId: UUID_PROJECT,
+      lineage: LINEAGE,
+      clanSurname: '陈',
+      selectedPersonId: UUID_CHILD,
+      transport,
+    });
+    await session.loadCanvas();
+    assert.equal(calls.filter((c) => c.op === 'fetchGraph').length, 1);
+
+    failDetail = true;
+    await session.hydrateSelectedPerson(UUID_CHILD);
+    assert.equal(session.getSnapshot().detailError, '详情加载失败');
+    assert.equal(
+      session.getSnapshot().persons.some((p) => p.id === UUID_CHILD),
+      true,
+    );
+
+    // Topology mutation via updatePersonAggregate({ relations }) reloads /graph and surfaces hydration failure without clearing graph
+    await session.updatePersonAggregate(UUID_CHILD, {
+      relations: { deleteIds: [UUID_EDGE_MOTHER] },
+    });
+    assert.equal(calls.filter((c) => c.op === 'fetchGraph').length, 2);
+    assert.equal(session.getSnapshot().detailError, '详情加载失败');
+
+    // Recovery when detail endpoint succeeds again
+    failDetail = false;
+    await session.hydrateSelectedPerson(UUID_CHILD);
+    assert.equal(session.getSnapshot().detailError, null);
   });
 
   test('captures VERSION_CONFLICT error state and recovers on refresh', async () => {

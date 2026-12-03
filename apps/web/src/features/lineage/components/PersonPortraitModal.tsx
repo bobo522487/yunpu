@@ -31,6 +31,7 @@ interface PersonPortraitModalProps {
   person: PersonDto;
   displayName: string;
   mediaItems: PersonMediaLinkItem[];
+  actionError?: string | null;
   onClose: () => void;
   onUploadAvatar?: (
     blob: Blob,
@@ -39,8 +40,7 @@ interface PersonPortraitModalProps {
   onRemoveAvatar?: () => Promise<DerivedPersonAvatarDto | null>;
   onDeleteMediaLink?: (
     linkId: string,
-  ) => Promise<DerivedPersonAvatarDto | null>;
-  onAvatarUpdated?: (avatar: DerivedPersonAvatarDto) => void;
+  ) => Promise<{ ok: boolean; avatar: DerivedPersonAvatarDto | null }>;
 }
 
 const STAGE_SIZE = 280;
@@ -89,11 +89,11 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
   person,
   displayName,
   mediaItems,
+  actionError = null,
   onClose,
   onUploadAvatar,
   onRemoveAvatar,
   onDeleteMediaLink,
-  onAvatarUpdated,
 }) => {
   const titleId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -364,8 +364,8 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
         );
       });
       const avatar = await onUploadAvatar(blob, 'image/jpeg');
-      if (avatar) {
-        onAvatarUpdated?.(avatar);
+      if (!avatar) {
+        return;
       }
       setView('overview');
       setCropError(null);
@@ -385,10 +385,7 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
     setIsSavingPortrait(true);
     setCropError(null);
     try {
-      const avatar = await onRemoveAvatar();
-      if (avatar) {
-        onAvatarUpdated?.(avatar);
-      }
+      await onRemoveAvatar();
     } catch (err) {
       setCropError(errorMessage(err));
     } finally {
@@ -400,10 +397,7 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
     if (!onDeleteMediaLink) return;
     setCropError(null);
     try {
-      const avatar = await onDeleteMediaLink(linkId);
-      if (avatar) {
-        onAvatarUpdated?.(avatar);
-      }
+      await onDeleteMediaLink(linkId);
     } catch (err) {
       setCropError(errorMessage(err));
     }
@@ -641,12 +635,12 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
               })}
             </div>
 
-            {cropError && (
+            {(actionError || cropError) && (
               <div
                 role="alert"
                 className="rounded-md bg-destructive/10 border border-destructive/25 px-3 py-2 text-[12px] text-destructive"
               >
-                {cropError}
+                {actionError || cropError}
               </div>
             )}
           </div>
@@ -769,12 +763,12 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
                 </button>
               </div>
 
-              {cropError && (
+              {(actionError || cropError) && (
                 <div
                   role="alert"
                   className="rounded-md bg-destructive/10 border border-destructive/25 px-3 py-2 text-[12px] text-destructive"
                 >
-                  {cropError}
+                  {actionError || cropError}
                 </div>
               )}
             </div>

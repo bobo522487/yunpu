@@ -15,17 +15,25 @@ interface PersonGallerySectionProps {
   projectId: string;
   personName?: string;
   items: PersonMediaLinkItem[];
+  loading?: boolean;
+  errorMessage?: string | null;
+  actionError?: string | null;
+  onRetry?: () => void;
   collapsed: boolean;
   onToggleCollapse: () => void;
   onUploadFile: (file: File) => Promise<unknown>;
   onSetAsAvatar: (item: PersonMediaLinkItem) => Promise<unknown>;
-  onDeleteLink: (linkId: string) => Promise<unknown>;
+  onDeleteLink: (linkId: string) => Promise<{ ok: boolean } | boolean | unknown>;
 }
 
 export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
   projectId,
   personName,
   items,
+  loading = false,
+  errorMessage = null,
+  actionError = null,
+  onRetry,
   collapsed,
   onToggleCollapse,
   onUploadFile,
@@ -61,22 +69,34 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
   };
 
   const handleSetAvatar = async () => {
-    if (!activeItem) return;
+    if (!activeItem || acting) return;
     setActing(true);
     try {
-      await onSetAsAvatar(activeItem);
-      setActiveItem(null);
+      const result = await onSetAsAvatar(activeItem);
+      if (result !== null && result !== false) {
+        setActiveItem(null);
+      }
+    } catch {
+      // Error state is handled by PersonDetail
     } finally {
       setActing(false);
     }
   };
 
   const handleRemove = async () => {
-    if (!activeItem) return;
+    if (!activeItem || acting) return;
     setActing(true);
     try {
-      await onDeleteLink(activeItem.link.id);
-      setActiveItem(null);
+      const result = await onDeleteLink(activeItem.link.id);
+      const ok =
+        typeof result === 'object' && result !== null && 'ok' in result
+          ? Boolean((result as { ok?: boolean }).ok)
+          : result !== false && result !== null;
+      if (ok) {
+        setActiveItem(null);
+      }
+    } catch {
+      // Error state is handled by PersonDetail
     } finally {
       setActing(false);
     }
@@ -157,14 +177,40 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
               </div>
             )}
 
-            {items.length === 0 ? (
-              <button
-                type="button"
-                onClick={() => openUploadModal()}
-                className="w-full py-4 px-3 rounded-lg border border-dashed border-border/80 hover:border-primary/60 hover:bg-[var(--surface-subtle)] text-[13px] text-muted-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            {errorMessage && (
+              <div
+                role="alert"
+                className="mb-2.5 rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-[12px] text-destructive flex items-center justify-between gap-2"
               >
-                拖拽或点击上传图片
-              </button>
+                <span>照片加载失败：{errorMessage}</span>
+                {onRetry && (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={onRetry}
+                    className="shrink-0 font-medium underline hover:no-underline cursor-pointer disabled:opacity-50"
+                  >
+                    {loading ? '重试中…' : '重试'}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {items.length === 0 ? (
+              loading ? (
+                <div className="grid grid-cols-4 gap-2" aria-label="正在加载照片">
+                  <div className="aspect-square rounded-md bg-[var(--surface-subtle)] animate-pulse" />
+                  <div className="aspect-square rounded-md bg-[var(--surface-subtle)] animate-pulse" />
+                </div>
+              ) : errorMessage ? null : (
+                <button
+                  type="button"
+                  onClick={() => openUploadModal()}
+                  className="w-full py-4 px-3 rounded-lg border border-dashed border-border/80 hover:border-primary/60 hover:bg-[var(--surface-subtle)] text-[13px] text-muted-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  拖拽或点击上传图片
+                </button>
+              )
             ) : (
               <div className="grid grid-cols-4 gap-2">
                 {items.map((item) => {
@@ -219,12 +265,20 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
               title={activeItem.asset.title || '照片'}
               onClose={() => setActiveItem(null)}
             />
-            <ModalBody className="flex items-center justify-center bg-[var(--surface-subtle)]">
+            <ModalBody className="flex flex-col items-center justify-center gap-3 bg-[var(--surface-subtle)]">
               <img
                 src={resolveSrc(activeItem)}
                 alt={activeItem.asset.title || ''}
                 className="max-h-[60vh] max-w-full rounded object-contain"
               />
+              {actionError && (
+                <div
+                  role="alert"
+                  className="w-full rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-[12px] text-destructive"
+                >
+                  {actionError}
+                </div>
+              )}
             </ModalBody>
             <ModalFooter className="justify-between">
               <Button

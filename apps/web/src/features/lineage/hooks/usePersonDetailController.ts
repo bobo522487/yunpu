@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createEntityId } from '../../../lib/id';
 import type { PersonDto } from '../api';
 import {
   buildLineageGraphIndex,
@@ -38,7 +37,10 @@ interface UsePersonDetailControllerParams {
   allPersons: PersonDto[];
   graphIndex?: LineageGraphIndex;
   clanSurname: string;
-  onUpdatePersonAggregate: (id: string, mutation: PersonAggregateMutation) => void;
+  onUpdatePersonAggregate: (
+    id: string,
+    mutation: PersonAggregateMutation,
+  ) => Promise<boolean> | void;
 }
 
 export function usePersonDetailController({
@@ -54,14 +56,6 @@ export function usePersonDetailController({
     useState<EventEditContext | null>(null);
   const [vitalQuickEditField, setVitalQuickEditField] =
     useState<VitalQuickEditField>(null);
-  const [aliasEditContext, setAliasEditContext] =
-    useState<AliasEditContext | null>(null);
-
-  const [vitalsExpanded, setVitalsExpanded] = useState(true);
-  const [personalEventsExpanded, setPersonalEventsExpanded] = useState(true);
-  const [otherInfoExpanded, setOtherInfoExpanded] = useState(true);
-  const [familyExpanded, setFamilyExpanded] = useState(true);
-  const [confirmDeleteSelf, setConfirmDeleteSelf] = useState(false);
 
   const prevPersonIdRef = useRef<string | null>(null);
   const personId = person?.id ?? null;
@@ -73,8 +67,6 @@ export function usePersonDetailController({
       setPortraitModalOpen(false);
       setEventEditContext(null);
       setVitalQuickEditField(null);
-      setAliasEditContext(null);
-      setConfirmDeleteSelf(false);
       return;
     }
 
@@ -83,8 +75,6 @@ export function usePersonDetailController({
       setPortraitModalOpen(false);
       setEventEditContext(null);
       setVitalQuickEditField(null);
-      setAliasEditContext(null);
-      setConfirmDeleteSelf(false);
     }
   }, [personId]);
 
@@ -107,7 +97,6 @@ export function usePersonDetailController({
   const displayName = display?.displayName ?? '';
   const romanizedDisplay = display?.romanizedDisplay ?? '';
   const relationshipSubtitle = display?.relationshipSubtitle ?? '';
-  const headerBirthLine = display?.headerBirthLine ?? '';
   const aliasItems = useMemo(() => display?.aliasItems ?? [], [display]);
 
   const familyModel = useMemo(
@@ -200,28 +189,6 @@ export function usePersonDetailController({
     });
   };
 
-  const openCreateCoupleEventModal = (
-    relationId: string,
-    spouseDisplayName: string,
-  ) => {
-    if (!person) return;
-    setEventEditContext({
-      mode: 'create',
-      scope: 'couple',
-      sourceKind: 'couple_event',
-      targetPersonId: person.id,
-      spouseDisplayName,
-      canDelete: false,
-      initialEvent: {
-        type: 'marriage',
-        structuredDate: null,
-        structuredPlace: null,
-        description: '',
-        relationId,
-      },
-    });
-  };
-
   const resolveCoupleEventTargetId = (eventId?: string) => {
     if (!person) return '';
     if (!eventId || person.events?.some((e) => e.id === eventId)) {
@@ -278,7 +245,7 @@ export function usePersonDetailController({
     });
   };
 
-  const handleUnifiedEventSubmit = (
+  const handleUnifiedEventSubmit = async (
     ctx: EventEditContext,
     payload: UnifiedEventSubmitPayload,
   ) => {
@@ -286,55 +253,45 @@ export function usePersonDetailController({
     const target =
       allPersons.find((p) => p.id === ctx.targetPersonId) || person;
     const mutation = buildEventSaveMutation(target, payload, ctx);
-    onUpdatePersonAggregate(target.id, mutation);
-    setEventEditContext(null);
+    const ok = await onUpdatePersonAggregate(target.id, mutation);
+    if (ok !== false) {
+      setEventEditContext(null);
+    }
   };
 
-  const handleUnifiedEventDelete = (ctx: EventEditContext) => {
+  const handleUnifiedEventDelete = async (ctx: EventEditContext) => {
     if (!person) return;
     const target =
       allPersons.find((p) => p.id === ctx.targetPersonId) || person;
     const mutation = buildEventDeleteMutation(target, ctx);
-    if (mutation) {
-      onUpdatePersonAggregate(target.id, mutation);
+    if (!mutation) {
+      setEventEditContext(null);
+      return;
     }
-    setEventEditContext(null);
+    const ok = await onUpdatePersonAggregate(target.id, mutation);
+    if (ok !== false) {
+      setEventEditContext(null);
+    }
   };
 
-  const openCreateAliasModal = () => {
-    setAliasEditContext({
-      mode: 'create',
-      initialAlias: {
-        id: createEntityId('alias'),
-        type: '',
-        surname: '',
-        name: '',
-      },
-    });
-  };
-
-  const openEditAliasModal = (item: PersonAliasRecord, index: number) => {
-    setAliasEditContext({
-      mode: 'edit',
-      index,
-      initialAlias: item,
-    });
-  };
-
-  const handleAliasSave = (
+  const handleAliasSave = async (
     ctx: AliasEditContext,
     nextAlias: PersonAliasRecord,
-  ) => {
-    if (!person) return;
-    onUpdatePersonAggregate(person.id, buildAliasSaveMutation(ctx, nextAlias));
+  ): Promise<boolean> => {
+    if (!person) return false;
+    const result = await onUpdatePersonAggregate(
+      person.id,
+      buildAliasSaveMutation(ctx, nextAlias),
+    );
+    return result !== false;
   };
 
-  const handleAliasDelete = (ctx: AliasEditContext) => {
-    if (!person) return;
+  const handleAliasDelete = async (ctx: AliasEditContext): Promise<boolean> => {
+    if (!person) return false;
     const mutation = buildAliasDeleteMutation(ctx);
-    if (mutation) {
-      onUpdatePersonAggregate(person.id, mutation);
-    }
+    if (!mutation) return true;
+    const result = await onUpdatePersonAggregate(person.id, mutation);
+    return result !== false;
   };
 
   return {
@@ -343,12 +300,9 @@ export function usePersonDetailController({
       displayName,
       romanizedDisplay,
       relationshipSubtitle,
-      headerBirthLine,
       isRoot,
     },
     vitals: {
-      expanded: vitalsExpanded,
-      toggle: () => setVitalsExpanded((prev) => !prev),
       quickEditField: vitalQuickEditField,
       openEdit: setVitalQuickEditField,
       closeEdit: () => setVitalQuickEditField(null),
@@ -357,42 +311,26 @@ export function usePersonDetailController({
     },
     events: {
       items: personalEvents,
-      expanded: personalEventsExpanded,
-      toggle: () => setPersonalEventsExpanded((prev) => !prev),
       editContext: eventEditContext,
       targetDisplayName: eventTargetDisplayName,
       closeEdit: () => setEventEditContext(null),
       openCreate: openCreateEventModal,
       openEditPersonal: openEditPersonalEventModal,
-      openCreateCouple: openCreateCoupleEventModal,
       openEditCouple: openEditCoupleEventModal,
       submit: handleUnifiedEventSubmit,
       remove: handleUnifiedEventDelete,
     },
     aliases: {
       items: aliasItems,
-      expanded: otherInfoExpanded,
-      toggle: () => setOtherInfoExpanded((prev) => !prev),
-      editContext: aliasEditContext,
-      closeEdit: () => setAliasEditContext(null),
-      openCreate: openCreateAliasModal,
-      openEdit: openEditAliasModal,
       save: handleAliasSave,
       remove: handleAliasDelete,
     },
     family: {
       model: familyModel,
-      expanded: familyExpanded,
-      toggle: () => setFamilyExpanded((prev) => !prev),
     },
     portrait: {
       open: portraitModalOpen,
       setOpen: setPortraitModalOpen,
-    },
-    deleteBar: {
-      confirming: confirmDeleteSelf,
-      startConfirm: () => setConfirmDeleteSelf(true),
-      cancelConfirm: () => setConfirmDeleteSelf(false),
     },
   };
 }

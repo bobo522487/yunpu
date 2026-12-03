@@ -1,12 +1,10 @@
-import type { GenealogyDateInput, UpdatePersonAggregateInput } from '@yunpu/shared';
-import type { GenealogyDate } from '../../date-input';
-import type { GenealogyPlace } from '../../place-input';
+import type { UpdatePersonAggregateInput } from '@yunpu/shared';
 import type { PersonDto } from '../api';
 import type { PersonGender } from '../types';
 import { composeDisplayName } from '../utils/nameUtils';
-import { getPersonVitalEvent, getPrimaryName } from '../utils/personDisplay';
+import { getPrimaryName } from '../utils/personDisplay';
 
-export type VitalQuickEditField = 'name' | 'gender' | 'birth' | 'death' | null;
+export type VitalQuickEditField = 'name' | 'gender' | null;
 
 export type PersonAggregateMutation = Omit<UpdatePersonAggregateInput, 'version'>;
 
@@ -83,112 +81,4 @@ export function buildVitalGenderMutation(
   return {
     person: { sex },
   };
-}
-
-export function buildVitalBirthMutation(
-  person: Pick<PersonDto, 'events'>,
-  input: {
-    structuredDate: GenealogyDate | null;
-    structuredPlace: GenealogyPlace | null;
-    summary: string;
-  },
-): PersonAggregateMutation | null {
-  const existing = getPersonVitalEvent(person, 'birth');
-  const cleanSummary = input.summary.trim();
-  const structuredDate = (input.structuredDate ?? null) as GenealogyDateInput | null;
-  const structuredPlace = input.structuredPlace ?? null;
-  const hasAny = Boolean(structuredDate || structuredPlace || cleanSummary);
-
-  if (!hasAny) {
-    return existing ? { events: { deleteIds: [existing.id] } } : null;
-  }
-
-  if (existing) {
-    return {
-      events: {
-        update: [
-          {
-            id: existing.id,
-            type: 'birth',
-            structuredDate,
-            structuredPlace,
-            description: cleanSummary || null,
-          },
-        ],
-      },
-    };
-  }
-
-  return {
-    events: {
-      create: [
-        {
-          type: 'birth',
-          structuredDate,
-          structuredPlace,
-          ...(cleanSummary ? { description: cleanSummary } : {}),
-        },
-      ],
-    },
-  };
-}
-
-export function buildVitalDeathMutation(
-  person: Pick<PersonDto, 'events' | 'isLiving'>,
-  input: {
-    status: 'living' | 'deceased';
-    structuredDate: GenealogyDate | null;
-    structuredPlace: GenealogyPlace | null;
-  },
-): PersonAggregateMutation | null {
-  const existing = getPersonVitalEvent(person, 'death');
-
-  if (input.status === 'living') {
-    if (person.isLiving && !existing) return null;
-    return {
-      person: {
-        isLiving: true,
-        deathYear: null,
-      },
-      ...(existing ? { events: { deleteIds: [existing.id] } } : {}),
-    };
-  }
-
-  const structuredDate = (input.structuredDate ?? null) as GenealogyDateInput | null;
-  const structuredPlace = input.structuredPlace ?? null;
-  const hasDateOrPlace = Boolean(structuredDate || structuredPlace);
-  const markDeceased = person.isLiving ? { person: { isLiving: false } } : {};
-
-  if (existing) {
-    return {
-      ...markDeceased,
-      events: {
-        update: [
-          {
-            id: existing.id,
-            type: 'death',
-            structuredDate,
-            structuredPlace,
-          },
-        ],
-      },
-    };
-  }
-
-  if (hasDateOrPlace) {
-    return {
-      ...markDeceased,
-      events: {
-        create: [
-          {
-            type: 'death',
-            structuredDate,
-            structuredPlace,
-          },
-        ],
-      },
-    };
-  }
-
-  return person.isLiving ? { person: { isLiving: false } } : null;
 }

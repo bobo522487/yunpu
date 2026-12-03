@@ -9,35 +9,13 @@ import { directoryToTreeItems } from './domain/lineageDtoAdapters';
 import {
   fetchLineageDirectory,
   fetchLineageGraph,
-  fetchPersonDetail,
   type LineageDirectoryPayload,
-  type LineageDto,
-  type LineageGraphPayload,
   type PersonDto,
 } from './api';
 import {
   buildLineageGraphIndex,
   type LineageGraphIndex,
 } from './domain/lineageGraphIndex';
-import {
-  DEFAULT_SUBGRAPH_DOWN_DEPTH,
-  DEFAULT_SUBGRAPH_LIMIT,
-  DEFAULT_SUBGRAPH_UP_DEPTH,
-  httpLineageTransport,
-  LINEAGE_WINDOW_THRESHOLD,
-  loadWindowedLineageGraph,
-  selectWindowAnchorPersonId,
-  type WindowedCanvasLoadResult,
-} from './domain/lineageSession';
-
-export {
-  DEFAULT_SUBGRAPH_DOWN_DEPTH,
-  DEFAULT_SUBGRAPH_LIMIT,
-  DEFAULT_SUBGRAPH_UP_DEPTH,
-  LINEAGE_WINDOW_THRESHOLD,
-  selectWindowAnchorPersonId,
-  type WindowedCanvasLoadResult,
-};
 
 export const lineageKeys = {
   all: ['lineage'] as const,
@@ -45,74 +23,13 @@ export const lineageKeys = {
     ['lineage', 'directory', projectId] as const,
   graph: (projectId: string, lineageId: string) =>
     ['lineage', 'graph', projectId, lineageId] as const,
-  personProbe: (projectId: string, lineageId: string, threshold: number) =>
-    ['lineage', 'probe', projectId, lineageId, threshold] as const,
-  subgraph: (
-    projectId: string,
-    lineageId: string,
-    rootPersonId: string,
-    upDepth: number,
-    downDepth: number,
-    limit: number,
-  ) =>
-    [
-      'lineage',
-      'subgraph',
-      projectId,
-      lineageId,
-      rootPersonId,
-      upDepth,
-      downDepth,
-      limit,
-    ] as const,
-  personDetail: (projectId: string, personId: string) =>
-    ['lineage', 'person', projectId, personId] as const,
 };
-
-/**
- * Probes lineage size against threshold and loads either full /graph
- * or windowed /subgraph centered on the resolved anchor person.
- */
-export function loadWindowedLineageCanvas(params: {
-  projectId: string;
-  lineage: LineageDto;
-  threshold?: number;
-  anchorPersonId?: string | null;
-  selectedPersonId?: string | null;
-  upDepth?: number;
-  downDepth?: number;
-  limit?: number;
-}): Promise<WindowedCanvasLoadResult> {
-  return loadWindowedLineageGraph(httpLineageTransport, params);
-}
 
 export function useLineageDirectoryQuery(projectId: string) {
   return useQuery<LineageDirectoryPayload>({
     queryKey: lineageKeys.directory(projectId),
     queryFn: () => fetchLineageDirectory(projectId),
     enabled: Boolean(projectId),
-  });
-}
-
-export function useLineageGraphQuery(projectId: string, lineageId: string) {
-  return useQuery<LineageGraphPayload>({
-    queryKey: lineageKeys.graph(projectId, lineageId),
-    queryFn: () => fetchLineageGraph(projectId, lineageId),
-    enabled: Boolean(projectId && lineageId),
-  });
-}
-
-export function usePersonDetailQuery(
-  projectId: string,
-  personId: string | null,
-) {
-  return useQuery<PersonDto>({
-    queryKey: lineageKeys.personDetail(projectId, personId ?? ''),
-    queryFn: async () => {
-      const res = await fetchPersonDetail(projectId, personId!);
-      return res.person;
-    },
-    enabled: Boolean(projectId && personId),
   });
 }
 
@@ -130,20 +47,9 @@ export async function invalidateLineageGraph(
   projectId: string,
   lineageId: string,
 ) {
-  await Promise.all([
-    queryClient.invalidateQueries({
-      queryKey: lineageKeys.graph(projectId, lineageId),
-    }),
-    queryClient.invalidateQueries({
-      queryKey: ['lineage', 'probe', projectId, lineageId],
-    }),
-    queryClient.invalidateQueries({
-      queryKey: ['lineage', 'subgraph', projectId, lineageId],
-    }),
-    queryClient.invalidateQueries({
-      queryKey: ['lineage', 'person', projectId],
-    }),
-  ]);
+  await queryClient.invalidateQueries({
+    queryKey: lineageKeys.graph(projectId, lineageId),
+  });
 }
 
 const EMPTY_COLLAPSED: Record<string, boolean> = {};

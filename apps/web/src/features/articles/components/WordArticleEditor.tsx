@@ -12,9 +12,13 @@ import '../styles/puwen-prose.css';
 import { ArticleUtilityRail } from './ArticleUtilityRail';
 import { ArticleRevisionModal } from './ArticleRevisionModal';
 import {
+  ARTICLE_PAGE_SPEC,
+  buildPageSummariesFromSlices,
   computeArticlePages,
   type ArticlePageSummary,
+  type MeasuredPagePlan,
 } from '../domain/articlePagination';
+import type { ArticleWritingMode } from '../extensions/ArticleDocument';
 import {
   convertEditorChineseScript,
   type ChineseScriptTarget,
@@ -30,10 +34,7 @@ import { useArticleStore } from '../../../store/useArticleStore';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { uploadArticleAssetRequest } from '../api';
 import { useArticleActions } from '../queries';
-import {
-  generateArticleProofHtml,
-  type ProofTextOrientation,
-} from '../domain/articleProofHtml';
+import { generateArticleProofHtml } from '../domain/articleProofHtml';
 import { extractArticleMetrics, readingTimeLabel } from '../domain/articleContentCodec';
 import {
   isEditorComposing,
@@ -151,10 +152,16 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const [zoom, setZoom] = useState<number>(1);
   const viewMode = useArticleStore((s) => s.viewMode);
   const isPreview = viewMode === 'preview';
-  const [proofOrientation, setProofOrientation] =
-    useState<ProofTextOrientation>('horizontal');
-  const [measuredPageCount, setMeasuredPageCount] = useState(1);
-  const paperContentRef = useRef<HTMLDivElement>(null);
+  const [writingMode, setWritingMode] = useState<ArticleWritingMode>(() =>
+    article.contentJson?.attrs?.writingMode === 'vertical'
+      ? 'vertical'
+      : 'horizontal',
+  );
+  const writingModeRef = useRef<ArticleWritingMode>(writingMode);
+  writingModeRef.current = writingMode;
+  const [measuredPlan, setMeasuredPlan] = useState<MeasuredPagePlan | null>(
+    null,
+  );
   const [selectionTick, setSelectionTick] = useState(0);
   const [activePage, setActivePage] = useState(1);
   const [revisionModalOpen, setRevisionModalOpen] = useState(false);
@@ -195,6 +202,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       createArticleExtensions({
         withFigureView: true,
         getPeople: () => mentionPeopleRef.current,
+        onPaginationChange: (plan) => setMeasuredPlan(plan),
+        getWritingMode: () => writingModeRef.current,
         mentionView: createPersonMentionView(() =>
           mentionPeopleRef.current.map((p) => ({
             id: p.personId,
@@ -459,7 +468,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       articleTitle: article.title || '未命名谱文',
       hallName: resolvedHallName,
       contentJson: editor?.getJSON() ?? article.contentJson,
-      orientation: proofOrientation,
+      pageSlices: measuredPlan?.slices,
+      orientation: writingMode,
       mode: 'print',
     });
     const win = window.open('', '_blank', 'width=900,height=820');
@@ -480,6 +490,30 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     }
   }, [isPreview]);
 
+  useEffect(() => {
+    const nextMode: ArticleWritingMode =
+      article.contentJson?.attrs?.writingMode === 'vertical'
+        ? 'vertical'
+        : 'horizontal';
+    setWritingMode(nextMode);
+  }, [article.id]);
+
+  useEffect(() => {
+    if (!editor) return;
+    editor.view.dom.classList.toggle('is-vertical', writingMode === 'vertical');
+  }, [editor, writingMode]);
+
+  const handleChangeWritingMode = useCallback(
+    (nextMode: ArticleWritingMode) => {
+      setWritingMode(nextMode);
+      writingModeRef.current = nextMode;
+      if (editor && !editor.isDestroyed) {
+        editor.commands.setWritingMode(nextMode);
+      }
+    },
+    [editor],
+  );
+
   const stepZoom = (dir: -1 | 1) => {
     const idx = ZOOM_LEVELS.findIndex((z) => z === zoom);
     if (idx < 0) {
@@ -498,44 +532,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     return editor ? editor.getJSON() : article.contentJson;
   }, [editor, article.contentJson, selectionTick]);
 
-  const PAGE_HEIGHT_PX = 1060;
-
-  useEffect(() => {
-    const el = paperContentRef.current;
-    if (!el || isPreview) return;
-    const updateHeight = () => {
-      const h = el.scrollHeight;
-      setMeasuredPageCount(Math.max(1, Math.ceil(h / PAGE_HEIGHT_PX)));
-    };
-    updateHeight();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(updateHeight);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [isPreview, selectionTick, article.id]);
-
-  const rawPages = useMemo(
-    () => computeArticlePages(currentDocJson),
-    [currentDocJson],
-  );
-
-  // Keep right-side page list and center visual page seams 1:1 synchronized
+  // Single-source-of-truth pages: driven by live DOM-measured BlockPagination slices
   const pages = useMemo(() => {
-    const targetCount = Math.max(rawPages.length, measuredPageCount);
-    if (rawPages.length >= targetCount) return rawPages;
-    const extended = [...rawPages];
-    for (let n = rawPages.length + 1; n <= targetCount; n += 1) {
-      extended.push({
-        pageNumber: n,
-        startBlockIndex: rawPages[rawPages.length - 1]?.startBlockIndex ?? 0,
-        startsWithExplicitBreak: false,
-        previewLines: ['（续上页正文）'],
-        charCount: 0,
-        imageCount: 0,
-      });
+    if (measuredPlan && measuredPlan.slices.length > 0) {
+      return buildPageSummariesFromSlices(currentDocJson, measuredPlan.slices);
     }
-    return extended;
-  }, [rawPages, measuredPageCount]);
+    return computeArticlePages(currentDocJson);
+  }, [currentDocJson, measuredPlan]);
 
   const articleProofHtml = useMemo(() => {
     if (!isPreview) return '';
@@ -545,7 +548,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       articleTitle: article.title || '未命名谱文',
       hallName: resolvedHallName,
       contentJson: currentDocJson,
-      orientation: proofOrientation,
+      pageSlices: measuredPlan?.slices,
+      orientation: writingMode,
       mode: 'proof',
     });
   }, [
@@ -554,7 +558,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     article.title,
     resolvedHallName,
     currentDocJson,
-    proofOrientation,
+    measuredPlan,
+    writingMode,
   ]);
 
   useEffect(() => {
@@ -571,32 +576,29 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     [editor, isPreview],
   );
 
-  const handleSelectPage = useCallback(
-    (page: ArticlePageSummary) => {
-      setActivePage(page.pageNumber);
-      const container = scrollContainerRef.current;
-      if (!container) return;
-      if (page.pageNumber === 1) {
-        container.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
-      if (page.startsWithExplicitBreak) {
-        const proseRoot = container.querySelector('.article-word-prose');
-        const blockEl = proseRoot?.children[page.startBlockIndex] as
-          | HTMLElement
-          | undefined;
-        if (blockEl) {
-          blockEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          return;
-        }
-      }
-      container.scrollTo({
-        top: Math.round((page.pageNumber - 1) * PAGE_HEIGHT_PX * zoom),
-        behavior: 'smooth',
-      });
-    },
-    [zoom],
-  );
+  const handleSelectPage = useCallback((page: ArticlePageSummary) => {
+    setActivePage(page.pageNumber);
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    if (page.pageNumber === 1) {
+      container.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    const breakEl = container.querySelector(
+      `[data-next-page="${page.pageNumber}"]`,
+    ) as HTMLElement | null;
+    if (breakEl) {
+      breakEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    const proseRoot = container.querySelector('.article-word-prose');
+    const blockEl = proseRoot?.children[page.startBlockIndex] as
+      | HTMLElement
+      | undefined;
+    if (blockEl) {
+      blockEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, []);
 
   const handleInsertPageBreak = useCallback(() => {
     if (!editor || isPreview) return;
@@ -670,9 +672,9 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         onExportWord={handleExportWord}
         onImportWord={handleImportWord}
         onPrint={handlePrint}
-        proofOrientation={proofOrientation}
-        onChangeProofOrientation={setProofOrientation}
-        proofBanxinSummary={`PDF 印刷同源预览 · 版心：${resolvedBookName} · 卷一 · ${resolvedHallName}`}
+        writingMode={writingMode}
+        onChangeWritingMode={handleChangeWritingMode}
+        proofBanxinSummary={`PDF 印刷同源预览（${writingMode === 'vertical' ? '古籍竖排' : '横排'} · 共 ${pages.length} 页） · 版心：${resolvedBookName} · 卷一 · ${resolvedHallName}`}
         onConvertScript={handleConvertScript}
         onOpenHistory={() => setRevisionModalOpen(true)}
         onInsertImage={handleInsertImage}
@@ -695,7 +697,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           >
             <div
               style={{
-                width: `${Math.round(794 * zoom)}px`,
+                width: `${Math.round(628 * zoom)}px`,
                 maxWidth: '100%',
               }}
               className="transition-[width] duration-150 shrink-0"
@@ -704,27 +706,17 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                 data-article-paper="true"
                 style={{
                   ...(zoom !== 1 ? { zoom } : {}),
-                  minHeight: `${pages.length * PAGE_HEIGHT_PX}px`,
+                  width: '628px',
+                  minHeight: '924px',
                 }}
-                className="relative w-[794px] max-w-full mx-auto bg-card border border-border rounded-sm shadow-[0_4px_24px_-6px_rgba(0,0,0,0.08)] dark:shadow-[0_8px_32px_-8px_rgba(0,0,0,0.45)] flex flex-col"
+                className="relative max-w-full mx-auto bg-card border border-border rounded-sm shadow-[0_4px_24px_-6px_rgba(0,0,0,0.08)] dark:shadow-[0_8px_32px_-8px_rgba(0,0,0,0.45)] flex flex-col"
               >
-                {/* Visual Multi-Page Sheet Seams synced 1:1 with Right Page List */}
-                {pages.slice(1).map((page) => (
-                  <div
-                    key={`page-seam-${page.pageNumber}`}
-                    aria-hidden="true"
-                    style={{ top: `${(page.pageNumber - 1) * PAGE_HEIGHT_PX}px` }}
-                    className="pointer-events-none absolute inset-x-[-1px] z-10 h-6 -translate-y-1/2 bg-[var(--surface-subtle)] border-y border-border flex items-center justify-between px-4 text-[10px] text-muted-foreground/80 select-none"
-                  >
-                    <span>第 {page.pageNumber - 1} 页 结束</span>
-                    <span>第 {page.pageNumber} 页</span>
-                  </div>
-                ))}
-
-                {/* Clean Paper Body Margin Container (No Running Header/Footer) */}
+                {/* 1:1 SSOT Paper Content Area matching PDF Proof (560x860px + 32/34px padding) */}
                 <div
-                  ref={paperContentRef}
-                  className="flex-1 px-10 sm:px-16 pt-12 pb-16 flex flex-col"
+                  style={{
+                    padding: `${ARTICLE_PAGE_SPEC.padYPx}px ${ARTICLE_PAGE_SPEC.padXPx}px`,
+                  }}
+                  className="flex-1 flex flex-col"
                 >
                   {/* Editable Document Title */}
                   <div className="text-center pb-6 mb-6 border-b border-border/70">

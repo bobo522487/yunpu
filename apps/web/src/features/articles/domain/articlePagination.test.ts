@@ -99,3 +99,68 @@ describe('articlePagination', () => {
     expect(merged[1]).toMatchObject({ assetId: 'asset-2', name: '谱文插图' });
   });
 });
+
+describe('planMeasuredPages (ADR-0060 SSOT block-level pagination)', () => {
+  it('pushes overflowing blocks cleanly to the next page without slicing text', async () => {
+    const { planMeasuredPages } = await import('./articlePagination');
+    const plan = planMeasuredPages(
+      [
+        { index: 0, pos: 0, type: 'paragraph', sizePx: 400 },
+        { index: 1, pos: 20, type: 'paragraph', sizePx: 300 },
+        { index: 2, pos: 40, type: 'paragraph', sizePx: 250 },
+      ],
+      768,
+      860,
+    );
+
+    expect(plan.slices).toEqual([
+      {
+        pageNumber: 1,
+        startBlockIndex: 0,
+        endBlockIndex: 2,
+        startsWithExplicitBreak: false,
+      },
+      {
+        pageNumber: 2,
+        startBlockIndex: 2,
+        endBlockIndex: 3,
+        startsWithExplicitBreak: false,
+      },
+    ]);
+    expect(plan.spacers).toEqual([
+      {
+        beforePos: 40,
+        endedPageNumber: 1,
+        nextPageNumber: 2,
+        remainingPx: 68,
+      },
+    ]);
+  });
+
+  it('respects explicit pageBreak nodes cleanly without emitting duplicate spacers', async () => {
+    const { planMeasuredPages } = await import('./articlePagination');
+    const plan = planMeasuredPages(
+      [
+        { index: 0, pos: 0, type: 'paragraph', sizePx: 200 },
+        { index: 1, pos: 15, type: 'pageBreak', sizePx: 20 },
+        { index: 2, pos: 16, type: 'paragraph', sizePx: 200 },
+      ],
+      768,
+      860,
+    );
+
+    expect(plan.slices).toHaveLength(2);
+    expect(plan.slices[0]).toMatchObject({
+      pageNumber: 1,
+      startBlockIndex: 0,
+      endBlockIndex: 1,
+    });
+    expect(plan.slices[1]).toMatchObject({
+      pageNumber: 2,
+      startBlockIndex: 2,
+      endBlockIndex: 3,
+      startsWithExplicitBreak: true,
+    });
+    expect(plan.spacers).toHaveLength(0);
+  });
+});

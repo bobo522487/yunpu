@@ -1,7 +1,11 @@
 import type { JSONContent } from '@tiptap/core';
 import { formatBanxinPageNumber } from '../../books/bookFormat';
 import { contentJsonToHtml } from './articleContentCodec';
-import { computeArticlePages } from './articlePagination';
+import {
+  ARTICLE_PAGE_SPEC,
+  computeArticlePages,
+  type MeasuredPagePlan,
+} from './articlePagination';
 
 export type ProofTextOrientation = 'horizontal' | 'vertical';
 
@@ -11,6 +15,8 @@ export interface ArticleProofOptions {
   articleTitle: string;
   hallName?: string;
   contentJson?: JSONContent;
+  /** Exact DOM-measured page slices from BlockPagination for 1:1 WYSIWYG parity */
+  pageSlices?: MeasuredPagePlan['slices'];
   orientation?: ProofTextOrientation;
   mode?: 'proof' | 'print';
 }
@@ -27,16 +33,22 @@ function escapeHtml(raw: string): string {
 /**
  * Shared CSS for the authentic left-side double-black-frame fishtail Banxin
  * (版心) + double outer border frame used across both Article PDF Preview and
- * Book PDF Proof (ADR-0059).
+ * Book PDF Proof (ADR-0059 & ADR-0060).
+ * Inner content pane matches ARTICLE_PAGE_SPEC (560x860px + 32px/34px padding)
+ * pixel-for-pixel with WordArticleEditor Edit mode.
  */
 export function getTraditionalBanxinCss(): string {
+  const outerW =
+    52 + ARTICLE_PAGE_SPEC.innerWidthPx + ARTICLE_PAGE_SPEC.padXPx * 2 + 38;
+  const outerH =
+    ARTICLE_PAGE_SPEC.innerHeightPx + ARTICLE_PAGE_SPEC.padYPx * 2 + 56;
   return `
     .banxin-page-shell {
-      width: 680px;
-      height: 980px;
+      width: ${outerW}px;
+      height: ${outerH}px;
       margin: 0 auto 24px;
       background: #ffffff;
-      padding: 26px 28px 26px 0;
+      padding: 24px 28px 24px 0;
       box-sizing: border-box;
       display: flex;
       box-shadow: 0 6px 24px rgba(15, 23, 42, 0.1);
@@ -154,7 +166,7 @@ export function getTraditionalBanxinCss(): string {
       flex: 1;
       min-width: 0;
       min-height: 0;
-      padding: 28px 34px;
+      padding: ${ARTICLE_PAGE_SPEC.padYPx}px ${ARTICLE_PAGE_SPEC.padXPx}px;
       box-sizing: border-box;
       overflow: hidden;
       display: flex;
@@ -163,37 +175,36 @@ export function getTraditionalBanxinCss(): string {
     .banxin-content-pane.is-vertical {
       writing-mode: vertical-rl;
       text-orientation: upright;
-      padding: 34px 32px;
     }
     .banxin-content-pane.is-vertical .article-proof-title {
-      font-size: 22px;
+      font-size: 24px;
       font-weight: 700;
       letter-spacing: 6px;
       margin: 0 0 0 24px;
       text-align: center;
     }
     .banxin-content-pane.is-horizontal .article-proof-title {
-      font-size: 22px;
+      font-size: 24px;
       font-weight: 700;
       letter-spacing: 4px;
       margin: 0 0 20px 0;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #e5e7eb;
       text-align: center;
     }
     .article-proof-body {
-      font-size: 15px;
-      line-height: 1.95;
+      font-size: 16px;
+      line-height: 1.9;
       color: #1f2937;
     }
     .article-proof-body p {
       margin: 0 0 0.75em;
-      text-indent: 2em;
     }
     .article-proof-body h1,
     .article-proof-body h2,
     .article-proof-body h3 {
       font-weight: 700;
       margin: 0.9em 0 0.5em;
-      text-indent: 0;
     }
     .article-proof-body table {
       width: 100%;
@@ -260,30 +271,30 @@ export function renderTraditionalBanxinRailHtml(params: {
 }
 
 /**
- * Slices a TipTap JSON document into discrete per-page JSONContent slices
- * aligned with `computeArticlePages` so the PDF preview renders true multi-page
- * sheets.
+ * Slices a TipTap JSON document into discrete per-page JSONContent slices.
+ * Prefers exact DOM-measured `pageSlices` from `BlockPagination` for 1:1
+ * Edit === Preview parity; falls back to `computeArticlePages` when headless.
  */
 export function sliceArticleDocIntoPages(
   doc: JSONContent | undefined,
+  measuredSlices?: MeasuredPagePlan['slices'],
 ): Array<{ pageNumber: number; doc: JSONContent }> {
   const blocks = Array.isArray(doc?.content) ? doc.content : [];
   if (blocks.length === 0) {
     return [{ pageNumber: 1, doc: { type: 'doc', content: [] } }];
   }
 
-  const summaries = computeArticlePages(doc);
-  return summaries.map((summary, idx) => {
-    const start = summary.startBlockIndex;
-    const nextStart =
-      idx + 1 < summaries.length
-        ? summaries[idx + 1].startBlockIndex
-        : blocks.length;
+  const slices =
+    measuredSlices && measuredSlices.length > 0
+      ? measuredSlices
+      : computeArticlePages(doc);
+
+  return slices.map((slice) => {
     const pageBlocks = blocks
-      .slice(start, nextStart)
+      .slice(slice.startBlockIndex, slice.endBlockIndex)
       .filter((b) => b.type !== 'pageBreak');
     return {
-      pageNumber: summary.pageNumber,
+      pageNumber: slice.pageNumber,
       doc: { type: 'doc', content: pageBlocks },
     };
   });
@@ -294,14 +305,21 @@ export function sliceArticleDocIntoPages(
  * used identically in both the Preview iframe and browser Print/Save-as-PDF.
  */
 export function generateArticleProofHtml(options: ArticleProofOptions): string {
-  const orientation = options.orientation ?? 'horizontal';
+  const docWritingMode =
+    options.contentJson?.attrs?.writingMode === 'vertical'
+      ? 'vertical'
+      : 'horizontal';
+  const orientation = options.orientation ?? docWritingMode;
   const mode = options.mode ?? 'proof';
   const bookName = options.bookName.trim() || '家族族谱';
   const volumeNo = options.volumeNo?.trim() || '卷一';
   const articleTitle = options.articleTitle.trim() || '未命名谱文';
   const hallName = options.hallName?.trim() || '家族堂号';
 
-  const pageSlices = sliceArticleDocIntoPages(options.contentJson);
+  const pageSlices = sliceArticleDocIntoPages(
+    options.contentJson,
+    options.pageSlices,
+  );
 
   const pagesHtml = pageSlices
     .map((slice) => {

@@ -12,6 +12,8 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import type { AnyExtension } from '@tiptap/core';
 import type { ComponentType } from 'react';
+import { ArticleDocument } from './ArticleDocument';
+import { BlockPagination } from './BlockPagination';
 import { FontSize } from './FontSize';
 import { TextIndent } from './TextIndent';
 import { LineHeight } from './LineHeight';
@@ -22,12 +24,15 @@ import { PersonMention } from './PersonMention';
 import { InlineAnnotation } from './InlineAnnotation';
 import { SlashCommand, PersonMentionSuggestion } from './SlashCommand';
 import { PersonMentionLiveRefresh } from './PersonMentionLiveRefresh';
+import type { MeasuredPagePlan } from '../domain/articlePagination';
 import type { MentionCandidate } from '../domain/personMention';
 
 export function createArticleExtensions(options?: {
   mentionView?: ComponentType<ReactNodeViewProps>;
   getPeople?: () => MentionCandidate[];
   withFigureView?: boolean;
+  onPaginationChange?: (plan: MeasuredPagePlan) => void;
+  getWritingMode?: () => 'horizontal' | 'vertical';
 }): AnyExtension[] {
   const personMention = options?.mentionView
     ? PersonMention.extend({
@@ -48,7 +53,11 @@ export function createArticleExtensions(options?: {
   const getPeople = options?.getPeople ?? (() => [] as MentionCandidate[]);
 
   const extensions: AnyExtension[] = [
-    StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
+    ArticleDocument,
+    StarterKit.configure({
+      document: false,
+      heading: { levels: [1, 2, 3] },
+    }),
     Underline,
     TextStyle,
     FontFamily,
@@ -71,6 +80,15 @@ export function createArticleExtensions(options?: {
     SlashCommand,
     PersonMentionSuggestion.configure({ getPeople }),
   ];
+
+  if (options?.onPaginationChange) {
+    extensions.push(
+      BlockPagination.configure({
+        onPlanChange: options.onPaginationChange,
+        getWritingMode: options.getWritingMode,
+      }),
+    );
+  }
 
   if (options?.mentionView) {
     extensions.push(PersonMentionLiveRefresh);

@@ -248,3 +248,56 @@
     page-break-after: always;
   }
 }
+
+/* ProseMirror BlockPagination visual page-break spacer (never slices text, ADR-0060) */
+.article-word-prose .puwen-auto-page-break {
+  display: flex;
+  flex-direction: column;
+  margin-inline: -34px;
+  user-select: none;
+  pointer-events: none;
+}
+
+.article-word-prose .puwen-auto-page-pad-end {
+  background: transparent;
+}
+
+.article-word-prose .puwen-auto-page-gap {
+  background-color: var(--surface-subtle);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  font-size: 10px;
+  color: var(--muted-foreground);
+  box-shadow: inset 0 4px 8px -6px rgba(0, 0, 0, 0.12),
+    inset 0 -4px 8px -6px rgba(0, 0, 0, 0.08);
+}
+
+.article-word-prose .puwen-auto-page-pad-start {
+  background: transparent;
+}
+
+/* Vertical ancient writing mode inside Edit canvas (1:1 with PDF preview) */
+.article-word-prose.is-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  line-height: 2;
+}
+
+.article-word-prose.is-vertical .puwen-auto-page-break.is-vertical {
+  flex-direction: row;
+  margin-inline: 0;
+  margin-block: -32px;
+}
+
+.article-word-prose.is-vertical .puwen-auto-page-gap {
+  flex-direction: column;
+  padding: 16px 0;
+  border-top: 0;
+  border-bottom: 0;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+}

@@ -191,10 +191,15 @@ class AliyunSmsProvider implements SmsProvider {
       const body = (await response.json().catch(() => null)) as {
         Code?: string;
         code?: string;
+        Message?: string;
+        message?: string;
+        RequestId?: string;
+        requestId?: string;
         Success?: boolean;
         success?: boolean;
       } | null;
       const resultCode = body?.Code ?? body?.code;
+      const resultMessage = body?.Message ?? body?.message;
       if (
         !response.ok ||
         !body ||
@@ -207,6 +212,11 @@ class AliyunSmsProvider implements SmsProvider {
           request_id: payload.requestId,
           result: "failed",
           reason: `${this.name}:${resultCode ?? `http_${response.status}`}`,
+          // 原样保留平台返回，便于区分签名错误/频控/余额不足等；redact() 统一脱敏
+          provider_code: resultCode,
+          provider_message: resultMessage,
+          provider_request_id: body?.RequestId ?? body?.requestId,
+          http_status: response.status,
         });
         throw new AppError(
           "INTERNAL",

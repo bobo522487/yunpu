@@ -15,11 +15,6 @@ import { usePersonExtendedData } from '../hooks/usePersonExtendedData';
 import type { PersonRecord } from '../types';
 import { formatVitalGenderText } from '../utils/personDisplay';
 import {
-  PersonAddressModal,
-  type AddressModalContext,
-} from './PersonAddressModal';
-import { PersonAliasModal } from './PersonAliasModal';
-import {
   PersonAttributeModal,
   type AttributeModalContext,
 } from './PersonAttributeModal';
@@ -104,8 +99,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     Partial<Record<SectionKey, boolean>>
   >(loadCollapsedSections);
 
-  const [addressModalCtx, setAddressModalCtx] =
-    useState<AddressModalContext | null>(null);
   const [attributeModalCtx, setAttributeModalCtx] =
     useState<AttributeModalContext | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -126,7 +119,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   };
 
   useEffect(() => {
-    setAddressModalCtx(null);
     setAttributeModalCtx(null);
     setDeleteDialogOpen(false);
     setEditingBio(false);
@@ -456,7 +448,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
         {/* 4. 属性 */}
         <PersonAttributesSection
-          projectId={projectId}
           aliasItems={aliases.items}
           addresses={extended.addresses}
           attributes={extended.attributes}
@@ -465,14 +456,20 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           nowMs={extended.nowMs}
           collapsed={attributesCollapsed}
           onToggleCollapse={() => toggleSection('attributes')}
-          onCreateAlias={aliases.openCreate}
-          onEditAlias={aliases.openEdit}
-          onEditAddress={(address) =>
-            setAddressModalCtx({ mode: 'edit', address })
+          onCreate={() =>
+            setAttributeModalCtx({
+              mode: 'create',
+              allowExtended: Boolean(projectId),
+            })
           }
-          onCreateAttribute={() => setAttributeModalCtx({ mode: 'create' })}
+          onEditAlias={(alias, index) =>
+            setAttributeModalCtx({ mode: 'edit_alias', index, alias })
+          }
+          onEditAddress={(address) =>
+            setAttributeModalCtx({ mode: 'edit_address', address })
+          }
           onEditAttribute={(attribute) =>
-            setAttributeModalCtx({ mode: 'edit', attribute })
+            setAttributeModalCtx({ mode: 'edit_attribute', attribute })
           }
           onToggleReveal={extended.toggleRevealAttribute}
         />
@@ -547,37 +544,19 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         onSave={(updates) => onUpdatePerson(person.id, updates)}
       />
 
-      {/* 别名编辑弹窗 */}
-      <PersonAliasModal
-        context={aliases.editContext}
-        onClose={aliases.closeEdit}
-        onSave={aliases.save}
-        onDelete={aliases.remove}
+      {/* 统一属性弹窗（别名 / 地址 / 普通属性） */}
+      <PersonAttributeModal
+        context={attributeModalCtx}
+        onClose={() => setAttributeModalCtx(null)}
+        onSaveAlias={aliases.save}
+        onDeleteAlias={aliases.remove}
+        onCreateAddress={projectId ? extended.createAddress : undefined}
+        onUpdateAddress={projectId ? extended.updateAddress : undefined}
+        onDeleteAddress={projectId ? extended.deleteAddress : undefined}
+        onCreateAttribute={projectId ? extended.createAttribute : undefined}
+        onUpdateAttribute={projectId ? extended.updateAttribute : undefined}
+        onDeleteAttribute={projectId ? extended.deleteAttribute : undefined}
       />
-
-      {/* 地址编辑弹窗 */}
-      {projectId && (
-        <PersonAddressModal
-          context={addressModalCtx}
-          onClose={() => setAddressModalCtx(null)}
-          onCreate={extended.createAddress}
-          onUpdate={extended.updateAddress}
-          onDelete={extended.deleteAddress}
-        />
-      )}
-
-      {/* 统一属性编辑弹窗 */}
-      {projectId && (
-        <PersonAttributeModal
-          context={attributeModalCtx}
-          onClose={() => setAttributeModalCtx(null)}
-          onSwitchToAlias={aliases.openCreate}
-          onSwitchToAddress={() => setAddressModalCtx({ mode: 'create' })}
-          onCreate={extended.createAttribute}
-          onUpdate={extended.updateAttribute}
-          onDelete={extended.deleteAttribute}
-        />
-      )}
     </aside>
   );
 };

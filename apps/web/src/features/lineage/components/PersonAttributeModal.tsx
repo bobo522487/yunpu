@@ -1,66 +1,131 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Trash2 } from 'lucide-react';
-import type { PersonAttributeKind } from '@yunpu/shared';
+import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
+import type { PersonAddressKind, PersonAttributeKind } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
 import { FormSelect } from '@/components/ui/form-select';
+import { Input } from '@/components/ui/input';
 import {
   ModalBody,
   ModalFooter,
   ModalHeader,
   ModalShell,
 } from '@/components/ui/modal';
+import { createEntityId } from '../../../lib/id';
+import { DateInput, type GenealogyDate } from '../../date-input';
+import { PlaceInput, type GenealogyPlace } from '../../place-input';
 import type {
+  CreatePersonAddressInput,
   CreatePersonAttributeInput,
+  PersonAddressDto,
   PersonAttributeDto,
+  UpdatePersonAddressInput,
   UpdatePersonAttributeInput,
 } from '../api';
+import type { PersonAliasRecord } from '../types';
+import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
 import {
+  ALIAS_TYPE_OPTIONS,
+  type AliasEditContext,
+} from '../utils/personAliases';
+import {
+  ADDRESS_KIND_OPTIONS,
   type AttributeChoiceValue,
   buildAttributeTypeGroups,
   resolveAttributeDisplayLabel,
 } from '../utils/personAttributes';
 
 export type AttributeModalContext =
-  | { mode: 'create' }
-  | { mode: 'edit'; attribute: PersonAttributeDto };
+  | { mode: 'create'; allowExtended: boolean }
+  | { mode: 'edit_alias'; index: number; alias: PersonAliasRecord }
+  | { mode: 'edit_address'; address: PersonAddressDto }
+  | { mode: 'edit_attribute'; attribute: PersonAttributeDto };
 
 interface PersonAttributeModalProps {
   context: AttributeModalContext | null;
   onClose: () => void;
-  onSwitchToAlias: () => void;
-  onSwitchToAddress: () => void;
-  onCreate: (payload: CreatePersonAttributeInput) => Promise<unknown>;
-  onUpdate: (
+  onSaveAlias: (ctx: AliasEditContext, nextAlias: PersonAliasRecord) => void;
+  onDeleteAlias: (ctx: AliasEditContext) => void;
+  onCreateAddress?: (payload: CreatePersonAddressInput) => Promise<unknown>;
+  onUpdateAddress?: (
+    addressId: string,
+    payload: UpdatePersonAddressInput,
+  ) => Promise<unknown>;
+  onDeleteAddress?: (addressId: string) => Promise<unknown>;
+  onCreateAttribute?: (payload: CreatePersonAttributeInput) => Promise<unknown>;
+  onUpdateAttribute?: (
     attributeId: string,
     payload: UpdatePersonAttributeInput,
   ) => Promise<unknown>;
-  onDelete: (attributeId: string) => Promise<unknown>;
+  onDeleteAttribute?: (attributeId: string) => Promise<unknown>;
 }
 
 /**
- * 统一属性新增/编辑弹窗（ADR-0053）：
- * 与 PersonEventModal / PersonAddressModal 保持一致的弹窗录入范式；
- * 新建态类型默认为空，选择「别名」「地址」时无缝切换至对应专有弹窗。
+ * 统一属性弹窗（ADR-0053 / ADR-0054）：
+ * 在单一弹窗内原地完成「别名」「地址」与 11 种普通属性的新建、编辑与删除，
+ * 首行保持「左列主类型 + 右列子类型/属性名称」的一致双列排版节奏。
  */
 export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
   context,
   onClose,
-  onSwitchToAlias,
-  onSwitchToAddress,
-  onCreate,
-  onUpdate,
-  onDelete,
+  onSaveAlias,
+  onDeleteAlias,
+  onCreateAddress,
+  onUpdateAddress,
+  onDeleteAddress,
+  onCreateAttribute,
+  onUpdateAttribute,
+  onDeleteAttribute,
 }) => {
   const titleId = useId();
-  const kindSelectId = useId();
-  const labelInputId = useId();
-  const valueInputId = useId();
-  const labelInputRef = useRef<HTMLInputElement>(null);
-  const valueInputRef = useRef<HTMLInputElement>(null);
+  const mainTypeSelectId = useId();
 
-  const [kind, setKind] = useState<PersonAttributeKind | ''>('');
-  const [label, setLabel] = useState('');
-  const [value, setValue] = useState('');
+  // 普通属性字段 ID & refs
+  const attrLabelInputId = useId();
+  const attrValueInputId = useId();
+  const attrLabelInputRef = useRef<HTMLInputElement>(null);
+  const attrValueInputRef = useRef<HTMLInputElement>(null);
+
+  // 别名字段 ID & refs
+  const aliasTypeSelectId = useId();
+  const aliasSurnameInputId = useId();
+  const aliasGivenNameInputId = useId();
+  const aliasSurnamePinyinId = useId();
+  const aliasGivenNamePinyinId = useId();
+  const isSurnameComposingRef = useRef(false);
+  const isGivenNameComposingRef = useRef(false);
+
+  // 地址字段 ID
+  const addressKindSelectId = useId();
+  const addressPlaceInputId = useId();
+  const addressStreetInputId = useId();
+  const addressPostalInputId = useId();
+
+  // 主类型选择
+  const [choice, setChoice] = useState<AttributeChoiceValue | ''>('');
+
+  // 普通属性状态
+  const [attrLabel, setAttrLabel] = useState('');
+  const [attrValue, setAttrValue] = useState('');
+
+  // 别名状态
+  const [aliasType, setAliasType] = useState('');
+  const [aliasSurname, setAliasSurname] = useState('');
+  const [aliasName, setAliasName] = useState('');
+  const [aliasRomSurname, setAliasRomSurname] = useState('');
+  const [aliasRomName, setAliasRomName] = useState('');
+
+  // 地址状态
+  const [addressKind, setAddressKind] = useState<PersonAddressKind>('current');
+  const [addressPlace, setAddressPlace] = useState<GenealogyPlace | null>(null);
+  const [addressStreet, setAddressStreet] = useState('');
+  const [addressPostal, setAddressPostal] = useState('');
+  const [addressIsPrimary, setAddressIsPrimary] = useState(false);
+  const [addressValidFrom, setAddressValidFrom] =
+    useState<GenealogyDate | null>(null);
+  const [addressValidTo, setAddressValidTo] =
+    useState<GenealogyDate | null>(null);
+  const [addressPeriodOpen, setAddressPeriodOpen] = useState(false);
+
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -68,109 +133,231 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
     if (!context) return;
     setSaving(false);
     setConfirmDelete(false);
+    isSurnameComposingRef.current = false;
+    isGivenNameComposingRef.current = false;
+
+    // 重置所有分支状态
+    setAttrLabel('');
+    setAttrValue('');
+    setAliasType('');
+    setAliasSurname('');
+    setAliasName('');
+    setAliasRomSurname('');
+    setAliasRomName('');
+    setAddressKind('current');
+    setAddressPlace(null);
+    setAddressStreet('');
+    setAddressPostal('');
+    setAddressIsPrimary(false);
+    setAddressValidFrom(null);
+    setAddressValidTo(null);
+    setAddressPeriodOpen(false);
+
     if (context.mode === 'create') {
-      setKind('');
-      setLabel('');
-      setValue('');
+      setChoice(context.allowExtended ? '' : '__alias__');
       requestAnimationFrame(() => {
-        document.getElementById(kindSelectId)?.focus();
+        if (context.allowExtended) {
+          document.getElementById(mainTypeSelectId)?.focus();
+        } else {
+          document.getElementById(aliasGivenNameInputId)?.focus();
+        }
       });
-    } else {
+    } else if (context.mode === 'edit_alias') {
+      const a = context.alias;
+      setChoice('__alias__');
+      setAliasType(a.type || '');
+      setAliasSurname(a.surname || '');
+      setAliasName(a.name || '');
+      setAliasRomSurname(a.romanizedName?.surname || '');
+      setAliasRomName(a.romanizedName?.name || '');
+    } else if (context.mode === 'edit_address') {
+      const addr = context.address;
+      setChoice('__address__');
+      setAddressKind(addr.kind);
+      setAddressPlace(addr.place ?? null);
+      setAddressStreet(addr.streetLine ?? '');
+      setAddressPostal(addr.postalCode ?? '');
+      setAddressIsPrimary(addr.isPrimary);
+      setAddressValidFrom((addr.validFrom as GenealogyDate | null) ?? null);
+      setAddressValidTo((addr.validTo as GenealogyDate | null) ?? null);
+      setAddressPeriodOpen(Boolean(addr.validFrom || addr.validTo));
+    } else if (context.mode === 'edit_attribute') {
       const attr = context.attribute;
-      setKind(attr.kind);
-      setLabel(attr.label ?? '');
-      setValue(attr.isEncrypted ? '' : (attr.valuePlain ?? ''));
+      setChoice(attr.kind);
+      setAttrLabel(attr.label ?? '');
+      setAttrValue(attr.isEncrypted ? '' : (attr.valuePlain ?? ''));
       requestAnimationFrame(() => {
-        valueInputRef.current?.focus();
+        attrValueInputRef.current?.focus();
       });
     }
-  }, [context, kindSelectId]);
+  }, [context, mainTypeSelectId, aliasGivenNameInputId]);
 
-  const groups = useMemo(
-    () =>
-      context
-        ? buildAttributeTypeGroups({ mode: context.mode })
-        : [],
-    [context],
-  );
+  const groups = useMemo(() => {
+    if (!context) return [];
+    const allowExtended =
+      context.mode === 'create' ? context.allowExtended : true;
+    return buildAttributeTypeGroups({
+      mode: context.mode === 'create' ? 'create' : 'edit',
+      allowExtended,
+    });
+  }, [context]);
 
   if (!context) return null;
 
-  const isEdit = context.mode === 'edit';
-  const editAttr = isEdit ? context.attribute : null;
+  const isCreate = context.mode === 'create';
+  const isAlias = choice === '__alias__';
+  const isAddress = choice === '__address__';
+  const isPlainAttr = Boolean(choice && !isAlias && !isAddress);
+  const plainKind = isPlainAttr ? (choice as PersonAttributeKind) : null;
+
+  const editAttr =
+    context.mode === 'edit_attribute' ? context.attribute : null;
   const isEncryptedEdit = Boolean(editAttr?.isEncrypted);
-  const isCustom = kind === 'custom';
-  const showLabelField = isCustom || (isEdit && Boolean(editAttr?.label));
+  const isCustomAttr = plainKind === 'custom';
+  const showAttrLabelField =
+    isCustomAttr || (Boolean(editAttr) && Boolean(editAttr?.label));
 
-  const modalTitle = isEdit && editAttr
-    ? `编辑${resolveAttributeDisplayLabel(editAttr.kind, label || editAttr.label)}`
-    : '新增属性';
-
-  const trimmedLabel = label.trim();
-  const trimmedValue = value.trim();
-
-  const canSubmit = (() => {
-    if (saving) return false;
-    if (!kind) return false;
-    if (isCustom && !trimmedLabel) return false;
-    if (isEdit && editAttr) {
-      if (isEncryptedEdit) {
-        const labelChanged = trimmedLabel !== (editAttr.label ?? '');
-        return Boolean(trimmedValue) || labelChanged;
-      }
-      return Boolean(trimmedValue);
-    }
-    return Boolean(trimmedValue);
+  const modalTitle = (() => {
+    if (isCreate) return '新增属性';
+    if (context.mode === 'edit_alias') return '编辑别名';
+    if (context.mode === 'edit_address') return '编辑地址';
+    return `编辑${resolveAttributeDisplayLabel(
+      context.attribute.kind,
+      attrLabel || context.attribute.label,
+    )}`;
   })();
 
-  const handleKindChange = (rawVal: string) => {
-    const choice = rawVal as AttributeChoiceValue;
-    if (choice === '__alias__') {
-      onClose();
-      onSwitchToAlias();
-      return;
+  const trimmedAttrLabel = attrLabel.trim();
+  const trimmedAttrValue = attrValue.trim();
+
+  const canSubmit = (() => {
+    if (saving || !choice) return false;
+    if (isAlias) {
+      return Boolean(aliasName.trim() || aliasSurname.trim());
     }
-    if (choice === '__address__') {
-      onClose();
-      onSwitchToAddress();
-      return;
+    if (isAddress) {
+      return Boolean(addressPlace || addressStreet.trim());
     }
-    setKind(choice);
+    if (isCustomAttr && !trimmedAttrLabel) return false;
+    if (editAttr) {
+      if (isEncryptedEdit) {
+        const labelChanged = trimmedAttrLabel !== (editAttr.label ?? '');
+        return Boolean(trimmedAttrValue) || labelChanged;
+      }
+      return Boolean(trimmedAttrValue);
+    }
+    return Boolean(trimmedAttrValue);
+  })();
+
+  const handleMainTypeChange = (val: string) => {
+    const nextChoice = val as AttributeChoiceValue;
+    setChoice(nextChoice);
     requestAnimationFrame(() => {
-      if (choice === 'custom') {
-        labelInputRef.current?.focus();
-      } else {
-        valueInputRef.current?.focus();
+      if (nextChoice === 'custom') {
+        attrLabelInputRef.current?.focus();
+      } else if (nextChoice === '__alias__') {
+        document.getElementById(aliasGivenNameInputId)?.focus();
+      } else if (nextChoice !== '__address__') {
+        attrValueInputRef.current?.focus();
       }
     });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSubmit || !kind) return;
+    if (!canSubmit || !choice) return;
 
     setSaving(true);
     try {
-      if (!isEdit) {
-        await onCreate({
-          kind,
-          label: trimmedLabel || undefined,
-          value: trimmedValue,
-        });
+      if (isAlias) {
+        const cleanName = aliasName.trim();
+        const cleanSurname = aliasSurname.trim();
+        const rSur = aliasRomSurname.trim();
+        const rNam = aliasRomName.trim();
+        const rSuffix =
+          context.mode === 'edit_alias'
+            ? context.alias.romanizedName?.suffix?.trim()
+            : undefined;
+        const cleanType = aliasType.trim();
+
+        const initialAlias: PersonAliasRecord =
+          context.mode === 'edit_alias'
+            ? context.alias
+            : { id: createEntityId('alias'), type: '', surname: '', name: '' };
+
+        const aliasCtx: AliasEditContext =
+          context.mode === 'edit_alias'
+            ? { mode: 'edit', index: context.index, initialAlias }
+            : { mode: 'create', initialAlias };
+
+        const nextAlias: PersonAliasRecord = {
+          id: initialAlias.id,
+          ...(cleanType ? { type: cleanType } : {}),
+          ...(cleanSurname ? { surname: cleanSurname } : {}),
+          name: cleanName || cleanSurname,
+          ...(rSur || rNam || rSuffix
+            ? {
+                romanizedName: {
+                  ...(rSur ? { surname: rSur } : {}),
+                  ...(rNam ? { name: rNam } : {}),
+                  ...(rSuffix ? { suffix: rSuffix } : {}),
+                },
+              }
+            : {}),
+        };
+
+        onSaveAlias(aliasCtx, nextAlias);
         onClose();
         return;
       }
 
-      if (editAttr) {
-        const payload: UpdatePersonAttributeInput = {};
-        if (trimmedLabel !== (editAttr.label ?? '')) {
-          payload.label = trimmedLabel || null;
+      if (isAddress) {
+        if (context.mode === 'edit_address') {
+          await onUpdateAddress?.(context.address.id, {
+            kind: addressKind,
+            place: addressPlace,
+            streetLine: addressStreet.trim() || null,
+            postalCode: addressPostal.trim() || null,
+            isPrimary: addressIsPrimary,
+            validFrom: addressValidFrom as UpdatePersonAddressInput['validFrom'],
+            validTo: addressValidTo as UpdatePersonAddressInput['validTo'],
+          });
+        } else {
+          await onCreateAddress?.({
+            kind: addressKind,
+            place: addressPlace,
+            streetLine: addressStreet.trim() || undefined,
+            postalCode: addressPostal.trim() || undefined,
+            isPrimary: addressIsPrimary,
+            validFrom: addressValidFrom as CreatePersonAddressInput['validFrom'],
+            validTo: addressValidTo as CreatePersonAddressInput['validTo'],
+          });
         }
-        if (trimmedValue && (isEncryptedEdit || trimmedValue !== editAttr.valuePlain)) {
-          payload.value = trimmedValue;
-        }
-        if (Object.keys(payload).length > 0) {
-          await onUpdate(editAttr.id, payload);
+        onClose();
+        return;
+      }
+
+      if (plainKind) {
+        if (editAttr) {
+          const payload: UpdatePersonAttributeInput = {};
+          if (trimmedAttrLabel !== (editAttr.label ?? '')) {
+            payload.label = trimmedAttrLabel || null;
+          }
+          if (
+            trimmedAttrValue &&
+            (isEncryptedEdit || trimmedAttrValue !== editAttr.valuePlain)
+          ) {
+            payload.value = trimmedAttrValue;
+          }
+          if (Object.keys(payload).length > 0) {
+            await onUpdateAttribute?.(editAttr.id, payload);
+          }
+        } else {
+          await onCreateAttribute?.({
+            kind: plainKind,
+            label: trimmedAttrLabel || undefined,
+            value: trimmedAttrValue,
+          });
         }
         onClose();
       }
@@ -180,10 +367,20 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
   };
 
   const handleDelete = async () => {
-    if (!editAttr) return;
+    if (isCreate) return;
     setSaving(true);
     try {
-      await onDelete(editAttr.id);
+      if (context.mode === 'edit_alias') {
+        onDeleteAlias({
+          mode: 'edit',
+          index: context.index,
+          initialAlias: context.alias,
+        });
+      } else if (context.mode === 'edit_address') {
+        await onDeleteAddress?.(context.address.id);
+      } else if (context.mode === 'edit_attribute') {
+        await onDeleteAttribute?.(context.attribute.id);
+      }
       onClose();
     } finally {
       setSaving(false);
@@ -198,91 +395,330 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
     <ModalShell
       open={Boolean(context)}
       onClose={onClose}
-      size="md"
+      size="lg"
       zIndexClass="z-[96]"
       ariaLabelledBy={titleId}
     >
       <ModalHeader titleId={titleId} title={modalTitle} onClose={onClose} />
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col flex-1 min-h-0">
+      <form
+        onSubmit={(e) => void handleSubmit(e)}
+        className="flex flex-col flex-1 min-h-0"
+      >
         <ModalBody className="space-y-4">
+          {/* 首行统一双列布局：左列主类型 + 右列子类型/属性名称 */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label htmlFor={kindSelectId} className={labelClass}>
+              <label htmlFor={mainTypeSelectId} className={labelClass}>
                 类型
               </label>
               <FormSelect
-                id={kindSelectId}
+                id={mainTypeSelectId}
                 columns={4}
-                value={kind}
-                disabled={isEdit}
+                value={choice}
+                disabled={!isCreate || !context.allowExtended}
                 placeholder="请选择"
-                onValueChange={handleKindChange}
+                onValueChange={handleMainTypeChange}
                 groups={groups}
               />
             </div>
 
-            {showLabelField && (
+            {isAlias && (
               <div>
-                <label htmlFor={labelInputId} className={labelClass}>
+                <label htmlFor={aliasTypeSelectId} className={labelClass}>
+                  别名类型
+                </label>
+                <FormSelect
+                  id={aliasTypeSelectId}
+                  value={aliasType}
+                  onValueChange={setAliasType}
+                  options={[
+                    ...ALIAS_TYPE_OPTIONS,
+                    ...(aliasType &&
+                    !ALIAS_TYPE_OPTIONS.some((o) => o.value === aliasType)
+                      ? [{ value: aliasType, label: aliasType }]
+                      : []),
+                  ]}
+                />
+              </div>
+            )}
+
+            {isAddress && (
+              <div>
+                <label htmlFor={addressKindSelectId} className={labelClass}>
+                  地址类型
+                </label>
+                <FormSelect
+                  id={addressKindSelectId}
+                  value={addressKind}
+                  onValueChange={(val) =>
+                    setAddressKind(val as PersonAddressKind)
+                  }
+                  options={ADDRESS_KIND_OPTIONS.map(([value, label]) => ({
+                    value,
+                    label,
+                  }))}
+                />
+              </div>
+            )}
+
+            {isPlainAttr && showAttrLabelField && (
+              <div>
+                <label htmlFor={attrLabelInputId} className={labelClass}>
                   属性名称
-                  {isCustom && (
+                  {isCustomAttr && (
                     <span className="text-destructive ml-0.5" aria-hidden="true">
                       *
                     </span>
                   )}
                 </label>
                 <input
-                  ref={labelInputRef}
-                  id={labelInputId}
+                  ref={attrLabelInputRef}
+                  id={attrLabelInputId}
                   type="text"
-                  required={isCustom}
+                  required={isCustomAttr}
                   maxLength={80}
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
+                  value={attrLabel}
+                  onChange={(e) => setAttrLabel(e.target.value)}
                   className={inputClass}
                 />
               </div>
             )}
           </div>
 
-          <div>
-            <div className="flex items-baseline justify-between gap-2 mb-1.5">
-              <label htmlFor={valueInputId} className="text-[13px] font-medium text-muted-foreground">
-                {isEncryptedEdit ? '新内容' : '内容'}
-                {!isEncryptedEdit && (
-                  <span className="text-destructive ml-0.5" aria-hidden="true">
-                    *
+          {/* 分支 1：别名表单字段 */}
+          {isAlias && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="min-w-0">
+                  <label htmlFor={aliasSurnameInputId} className={labelClass}>
+                    姓氏
+                  </label>
+                  <Input
+                    id={aliasSurnameInputId}
+                    data-lang="zh"
+                    autoComplete="off"
+                    maxLength={256}
+                    value={aliasSurname}
+                    onCompositionStart={() => {
+                      isSurnameComposingRef.current = true;
+                    }}
+                    onCompositionEnd={(e) => {
+                      isSurnameComposingRef.current = false;
+                      const nextValue = e.currentTarget.value;
+                      setAliasSurname(nextValue);
+                      setAliasRomSurname(toSurnamePinyin(nextValue));
+                    }}
+                    onChange={(e) => {
+                      const nextValue = e.target.value;
+                      setAliasSurname(nextValue);
+                      if (!isSurnameComposingRef.current) {
+                        setAliasRomSurname(toSurnamePinyin(nextValue));
+                      }
+                    }}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor={aliasGivenNameInputId} className={labelClass}>
+                    名字
+                    <span className="text-destructive ml-0.5" aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <Input
+                    id={aliasGivenNameInputId}
+                    data-lang="zh"
+                    autoComplete="off"
+                    maxLength={256}
+                    value={aliasName}
+                    onCompositionStart={() => {
+                      isGivenNameComposingRef.current = true;
+                    }}
+                    onCompositionEnd={(e) => {
+                      isGivenNameComposingRef.current = false;
+                      const nextValue = e.currentTarget.value;
+                      setAliasName(nextValue);
+                      setAliasRomName(toGivenNamePinyin(nextValue));
+                    }}
+                    onChange={(e) => {
+                      const nextValue = e.target.value;
+                      setAliasName(nextValue);
+                      if (!isGivenNameComposingRef.current) {
+                        setAliasRomName(toGivenNamePinyin(nextValue));
+                      }
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="min-w-0">
+                  <label htmlFor={aliasSurnamePinyinId} className={labelClass}>
+                    姓氏拼音
+                  </label>
+                  <Input
+                    id={aliasSurnamePinyinId}
+                    data-lang="zh-Latn"
+                    autoComplete="off"
+                    maxLength={256}
+                    value={aliasRomSurname}
+                    onChange={(e) => setAliasRomSurname(e.target.value)}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor={aliasGivenNamePinyinId} className={labelClass}>
+                    名字拼音
+                  </label>
+                  <Input
+                    id={aliasGivenNamePinyinId}
+                    data-lang="zh-Latn"
+                    autoComplete="off"
+                    maxLength={256}
+                    value={aliasRomName}
+                    onChange={(e) => setAliasRomName(e.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 分支 2：地址表单字段 */}
+          {isAddress && (
+            <div className="space-y-3.5">
+              <div>
+                <label htmlFor={addressPlaceInputId} className={labelClass}>
+                  地区
+                </label>
+                <PlaceInput
+                  id={addressPlaceInputId}
+                  value={addressPlace}
+                  onChange={setAddressPlace}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label htmlFor={addressStreetInputId} className={labelClass}>
+                    详细地址
+                  </label>
+                  <input
+                    id={addressStreetInputId}
+                    type="text"
+                    maxLength={300}
+                    value={addressStreet}
+                    onChange={(e) => setAddressStreet(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label htmlFor={addressPostalInputId} className={labelClass}>
+                    邮编
+                  </label>
+                  <input
+                    id={addressPostalInputId}
+                    type="text"
+                    maxLength={32}
+                    value={addressPostal}
+                    onChange={(e) => setAddressPostal(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-[13px] text-foreground cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={addressIsPrimary}
+                  onChange={(e) => setAddressIsPrimary(e.target.checked)}
+                  className="rounded border-border"
+                />
+                <span>设为主地址</span>
+              </label>
+
+              <div className="pt-0.5">
+                <button
+                  type="button"
+                  aria-expanded={addressPeriodOpen}
+                  onClick={() => setAddressPeriodOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <span>起止时间</span>
+                  {addressPeriodOpen ? (
+                    <ChevronUp size={13} aria-hidden="true" />
+                  ) : (
+                    <ChevronDown size={13} aria-hidden="true" />
+                  )}
+                </button>
+
+                {addressPeriodOpen && (
+                  <div className="mt-2.5 space-y-2.5">
+                    <div>
+                      <span className="block text-[12px] text-muted-foreground mb-1">
+                        起始
+                      </span>
+                      <DateInput
+                        value={addressValidFrom}
+                        onChange={setAddressValidFrom}
+                      />
+                    </div>
+                    <div>
+                      <span className="block text-[12px] text-muted-foreground mb-1">
+                        结束
+                      </span>
+                      <DateInput
+                        value={addressValidTo}
+                        onChange={setAddressValidTo}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 分支 3：普通属性表单字段 */}
+          {isPlainAttr && (
+            <div>
+              <div className="flex items-baseline justify-between gap-2 mb-1.5">
+                <label
+                  htmlFor={attrValueInputId}
+                  className="text-[13px] font-medium text-muted-foreground"
+                >
+                  {isEncryptedEdit ? '新内容' : '内容'}
+                  {!isEncryptedEdit && (
+                    <span className="text-destructive ml-0.5" aria-hidden="true">
+                      *
+                    </span>
+                  )}
+                </label>
+                {isEncryptedEdit && editAttr?.valuePlain && (
+                  <span className="text-[12px] font-mono text-muted-foreground tabular-nums">
+                    当前：{editAttr.valuePlain}
                   </span>
                 )}
-              </label>
-              {isEncryptedEdit && editAttr?.valuePlain && (
-                <span className="text-[12px] font-mono text-muted-foreground tabular-nums">
-                  当前：{editAttr.valuePlain}
-                </span>
+              </div>
+              <input
+                ref={attrValueInputRef}
+                id={attrValueInputId}
+                type="text"
+                required={!isEncryptedEdit}
+                maxLength={500}
+                value={attrValue}
+                onChange={(e) => setAttrValue(e.target.value)}
+                className={inputClass}
+              />
+              {isEncryptedEdit && (
+                <p className="mt-1.5 text-[12px] text-muted-foreground">
+                  留空将保留原加密内容，填写新值后会重新加密覆盖。
+                </p>
               )}
             </div>
-            <input
-              ref={valueInputRef}
-              id={valueInputId}
-              type="text"
-              required={!isEncryptedEdit}
-              maxLength={500}
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              className={inputClass}
-            />
-            {isEncryptedEdit && (
-              <p className="mt-1.5 text-[12px] text-muted-foreground">
-                留空将保留原加密内容，填写新值后会重新加密覆盖。
-              </p>
-            )}
-          </div>
+          )}
         </ModalBody>
 
         <ModalFooter className="justify-between">
           <div>
-            {isEdit && editAttr && (
+            {!isCreate && (
               confirmDelete ? (
                 <div className="flex items-center gap-2">
                   <Button

@@ -1,22 +1,13 @@
 import {
-  formatBanxinPageNumber,
+  getTraditionalBanxinCss,
+  renderTraditionalBanxinRailHtml,
+} from '../articles/domain/articleProofHtml';
+import {
   formatBanxinText,
   formatPageNumberLabel,
   toChineseNumeral,
 } from './bookFormat';
 import type { BookEdition, BookRecord } from './types';
-
-function renderFishtailSvg(style: 'black' | 'white' | 'double' | 'none'): string {
-  if (style === 'none') return '';
-  if (style === 'white') {
-    return `<svg class="banxin-fishtail" width="14" height="10" viewBox="0 0 14 10" aria-hidden="true">
-      <path d="M1 1 H13 V9 L7 5.5 L1 9 Z" fill="none" stroke="#2b2118" stroke-width="1.2"/>
-    </svg>`;
-  }
-  return `<svg class="banxin-fishtail" width="14" height="10" viewBox="0 0 14 10" aria-hidden="true">
-    <path d="M1 1 H13 V9 L7 5.5 L1 9 Z" fill="#2b2118"/>
-  </svg>`;
-}
 
 export function generateProofHtmlDocument(
   book: BookRecord,
@@ -36,9 +27,9 @@ export function generateProofHtmlDocument(
   const isThread = layout.bindingStyle === 'thread';
   const frameBorderCss =
     layout.borderStyle === 'double'
-      ? '3px double #2b2118'
+      ? '3px double #111827'
       : layout.borderStyle === 'single'
-        ? '1px solid #2b2118'
+        ? '1px solid #111827'
         : 'none';
 
   const pagesHtml = edition.pages
@@ -55,10 +46,6 @@ export function generateProofHtmlDocument(
         showHallName: layout.showHallName,
         pageNumberStyle: layout.pageNumberStyle,
       });
-      const pageNumShort =
-        layout.pageNumberStyle === 'arabic'
-          ? String(p.pageNo).padStart(3, '0')
-          : formatBanxinPageNumber(p.pageNo);
 
       let body = '';
       if (p.type === 'cover') {
@@ -76,10 +63,10 @@ export function generateProofHtmlDocument(
               </div>`
           )
           .join('');
-        body = `<h2 style="font-size:20px; border-bottom:1px solid #2b2118; padding-bottom:8px; margin-bottom:16px;">谱书总目</h2>${rows || '<p>暂无目录条目</p>'}`;
+        body = `<h2 style="font-size:20px; border-bottom:1px solid #111827; padding-bottom:8px; margin-bottom:16px;">谱书总目</h2>${rows || '<p>暂无目录条目</p>'}`;
       } else if (p.type === 'article') {
         body = `<h2 style="font-size:19px; margin-bottom:14px;">${p.title || ''}</h2>
-          <div style="line-height:1.95; font-size:14px;">${p.contentHtml || ''}</div>`;
+          <div class="article-proof-body">${p.contentHtml || ''}</div>`;
       } else if (p.type === 'lineage_index') {
         const rows = (p.indexRows || [])
           .map(
@@ -89,7 +76,7 @@ export function generateProofHtmlDocument(
           .join('');
         body = `<h2 style="font-size:18px; margin-bottom:12px;">${p.title || '族丁检索表'}</h2>
           <table style="width:100%; border-collapse:collapse; font-size:13px;">
-            <thead><tr style="border-bottom:1.5px solid #2b2118;"><th style="text-align:left;padding:6px;">世次</th><th style="text-align:left;padding:6px;">谱名</th><th style="text-align:left;padding:6px;">父讳</th><th style="text-align:right;padding:6px;">页码</th></tr></thead>
+            <thead><tr style="border-bottom:1.5px solid #111827;"><th style="text-align:left;padding:6px;">世次</th><th style="text-align:left;padding:6px;">谱名</th><th style="text-align:left;padding:6px;">父讳</th><th style="text-align:right;padding:6px;">页码</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>`;
       } else if (p.type === 'lineage_tree') {
@@ -116,21 +103,21 @@ export function generateProofHtmlDocument(
       }
 
       if (isThread && p.type !== 'cover') {
-        const fishtail = renderFishtailSvg(layout.fishtailStyle);
-        return `<section class="book-page book-page-thread" data-banxin="${banxinText}">
-          <div class="thread-frame">
-            <div class="thread-content">
-              <div class="page-body">${body}</div>
+        const railHtml = renderTraditionalBanxinRailHtml({
+          bookName: layout.showHeaderName ? resolvedBookTitle : '',
+          volumeNo: layout.showHeaderName ? resolvedVolume : '',
+          articleLabel: p.title || p.eyebrowTitle || '',
+          pageNo: p.pageNo,
+          hallName: layout.showHallName ? resolvedHall : '',
+          pageNumberStyle: layout.pageNumberStyle,
+        });
+        return `<section class="banxin-page-shell" data-banxin="${banxinText}">
+          <div class="banxin-outer-frame">
+            ${railHtml}
+            <div class="banxin-content-pane is-horizontal">
+              ${body}
             </div>
-            <aside class="banxin-strip" aria-label="版心">
-              <div class="banxin-top">${layout.showHeaderName ? `${resolvedBookTitle}${resolvedVolume}` : ''}</div>
-              ${fishtail}
-              <div class="banxin-page-no">${pageNumShort}</div>
-              ${fishtail}
-              <div class="banxin-hall">${layout.showHallName ? resolvedHall : ''}</div>
-            </aside>
           </div>
-          <div class="page-foot">${banxinText}</div>
         </section>`;
       }
 
@@ -153,11 +140,12 @@ export function generateProofHtmlDocument(
       ? `
     @page {
       size: A4;
-      margin: 18mm 16mm 20mm;
+      margin: 12mm;
       @bottom-center { content: counter(page) " / " counter(pages); }
     }
     @media print {
       .page-foot { display: none; }
+      .banxin-page-shell { margin: 0 auto; box-shadow: none; width: 100%; height: 272mm; }
     }`
       : '';
 
@@ -167,24 +155,17 @@ export function generateProofHtmlDocument(
   <meta charset="UTF-8" />
   <title>${book.bookName} - ${mode === 'print' ? '高清印刷版' : '校对稿'}</title>
   <style>
-    body { margin: 0; padding: 24px; background: #f3f1ec; font-family: ${fontCss}; color: #1f1a14; }
-    .book-page { width: 720px; min-height: 980px; margin: 0 auto 24px; background: #fffdf8; border: 1px solid #cfc8ba; padding: 28px 32px; box-sizing: border-box; display: flex; flex-direction: column; page-break-after: always; box-shadow: 0 4px 20px rgba(0,0,0,0.06); }
+    body { margin: 0; padding: 24px; background: #e9e6df; font-family: ${fontCss}; color: #111827; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    ${getTraditionalBanxinCss()}
+    .book-page { width: 680px; min-height: 980px; margin: 0 auto 24px; background: #ffffff; border: 1px solid #d1d5db; padding: 28px 32px; box-sizing: border-box; display: flex; flex-direction: column; page-break-after: always; box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08); }
     .modern-frame { flex: 1; display: flex; flex-direction: column; border: ${frameBorderCss}; padding: ${layout.borderStyle === 'none' ? '0' : '22px 26px'}; box-sizing: border-box; }
-    .thread-frame { flex: 1; display: flex; flex-direction: row; border: ${frameBorderCss}; box-sizing: border-box; }
-    .thread-content { flex: 1; padding: 24px 28px; box-sizing: border-box; min-width: 0; }
-    .banxin-strip { width: 34px; border-left: 1px solid #2b2118; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 18px 4px; box-sizing: border-box; background: rgba(43,33,24,0.02); }
-    .banxin-top, .banxin-page-no, .banxin-hall { writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 2px; color: #2b2118; }
-    .banxin-top { font-size: 13px; font-weight: 700; }
-    .banxin-page-no { font-size: 12px; color: #6b5c4d; }
-    .banxin-hall { font-size: 12px; font-weight: 600; color: #8c2d25; }
-    .banxin-fishtail { flex-shrink: 0; margin: 6px 0; }
-    .cover-box { text-align: center; padding: 90px 32px; border: 2px double #2b2118; height: 100%; min-height: 760px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; }
-    .cover-hall { font-size: 14px; letter-spacing: 5px; color: #6b5c4d; }
+    .cover-box { text-align: center; padding: 90px 32px; border: 3px double #111827; height: 100%; min-height: 760px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; }
+    .cover-hall { font-size: 14px; letter-spacing: 5px; color: #4b5563; }
     .cover-title { font-size: 38px; letter-spacing: 10px; margin: 24px 0; font-weight: 700; }
-    .cover-meta { font-size: 14px; color: #4b3f35; letter-spacing: 2px; }
-    .page-head { display: flex; justify-content: space-between; font-size: 12px; color: #6b5c4d; border-bottom: 1px solid #2b2118; padding-bottom: 8px; margin-bottom: 20px; }
+    .cover-meta { font-size: 14px; color: #374151; letter-spacing: 2px; }
+    .page-head { display: flex; justify-content: space-between; font-size: 12px; color: #4b5563; border-bottom: 1px solid #111827; padding-bottom: 8px; margin-bottom: 20px; }
     .page-body { flex: 1; }
-    .page-foot { text-align: center; font-size: 11px; color: #8a7b6b; padding-top: 10px; margin-top: 10px; letter-spacing: 1.5px; }
+    .page-foot { text-align: center; font-size: 11px; color: #6b7280; padding-top: 10px; margin-top: 10px; letter-spacing: 1.5px; }
     @media print { body { background: #fff; padding: 0; } .book-page { border: none; margin: 0; box-shadow: none; } }${printPageCss}
   </style>
 </head>

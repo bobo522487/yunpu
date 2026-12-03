@@ -30,13 +30,10 @@ import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { uploadArticleAssetRequest } from '../api';
 import { useArticleActions } from '../queries';
 import {
-  nextArticleTheme,
-  type ArticleTheme,
-} from '../domain/articleTheme';
-import {
-  extractArticleMetrics,
-  readingTimeLabel,
-} from '../domain/articleContentCodec';
+  generateArticleProofHtml,
+  type ProofTextOrientation,
+} from '../domain/articleProofHtml';
+import { extractArticleMetrics, readingTimeLabel } from '../domain/articleContentCodec';
 import {
   isEditorComposing,
   shouldSyncExternalArticleContent,
@@ -152,7 +149,10 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 }) => {
   const [zoom, setZoom] = useState<number>(1);
   const [isPreview, setIsPreview] = useState(false);
-  const [theme, setTheme] = useState<ArticleTheme>('modern');
+  const [proofOrientation, setProofOrientation] =
+    useState<ProofTextOrientation>('horizontal');
+  const [measuredPageCount, setMeasuredPageCount] = useState(1);
+  const paperContentRef = useRef<HTMLDivElement>(null);
   const [selectionTick, setSelectionTick] = useState(0);
   const [activePage, setActivePage] = useState(1);
   const [revisionModalOpen, setRevisionModalOpen] = useState(false);
@@ -213,8 +213,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       editable: !isPreview,
       editorProps: {
         attributes: {
-          class: 'article-word-prose min-h-[720px]',
-          'data-theme': theme,
+          class: 'article-word-prose min-h-[820px]',
         },
         handleDOMEvents: {
           compositionstart: () => {
@@ -321,11 +320,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     if (!editor) return;
     editor.setEditable(!isPreview);
   }, [editor, isPreview]);
-
-  useEffect(() => {
-    if (!editor) return;
-    editor.view.dom.setAttribute('data-theme', theme);
-  }, [editor, theme]);
 
   useEffect(() => {
     if (!editor) return;
@@ -448,8 +442,34 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     }
   };
 
+  const resolvedBookName = familyName
+    ? familyName.endsWith('谱')
+      ? familyName
+      : `${familyName}族谱`
+    : '家族族谱';
+  const resolvedHallName = hallName || '家族堂号';
+
   const handlePrint = () => {
-    window.print();
+    flushArticleEditRef.current();
+    const html = generateArticleProofHtml({
+      bookName: resolvedBookName,
+      volumeNo: '卷一',
+      articleTitle: article.title || '未命名谱文',
+      hallName: resolvedHallName,
+      contentJson: editor?.getJSON() ?? article.contentJson,
+      orientation: proofOrientation,
+      mode: 'print',
+    });
+    const win = window.open('', '_blank', 'width=900,height=820');
+    if (!win) {
+      window.print();
+      return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 250);
   };
 
   const handleTogglePreview = () => {
@@ -477,10 +497,64 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     return editor ? editor.getJSON() : article.contentJson;
   }, [editor, article.contentJson, selectionTick]);
 
-  const pages = useMemo(
+  const PAGE_HEIGHT_PX = 1060;
+
+  useEffect(() => {
+    const el = paperContentRef.current;
+    if (!el || isPreview) return;
+    const updateHeight = () => {
+      const h = el.scrollHeight;
+      setMeasuredPageCount(Math.max(1, Math.ceil(h / PAGE_HEIGHT_PX)));
+    };
+    updateHeight();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(updateHeight);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isPreview, selectionTick, article.id]);
+
+  const rawPages = useMemo(
     () => computeArticlePages(currentDocJson),
     [currentDocJson],
   );
+
+  // Keep right-side page list and center visual page seams 1:1 synchronized
+  const pages = useMemo(() => {
+    const targetCount = Math.max(rawPages.length, measuredPageCount);
+    if (rawPages.length >= targetCount) return rawPages;
+    const extended = [...rawPages];
+    for (let n = rawPages.length + 1; n <= targetCount; n += 1) {
+      extended.push({
+        pageNumber: n,
+        startBlockIndex: rawPages[rawPages.length - 1]?.startBlockIndex ?? 0,
+        startsWithExplicitBreak: false,
+        previewLines: ['（续上页正文）'],
+        charCount: 0,
+        imageCount: 0,
+      });
+    }
+    return extended;
+  }, [rawPages, measuredPageCount]);
+
+  const articleProofHtml = useMemo(() => {
+    if (!isPreview) return '';
+    return generateArticleProofHtml({
+      bookName: resolvedBookName,
+      volumeNo: '卷一',
+      articleTitle: article.title || '未命名谱文',
+      hallName: resolvedHallName,
+      contentJson: currentDocJson,
+      orientation: proofOrientation,
+      mode: 'proof',
+    });
+  }, [
+    isPreview,
+    resolvedBookName,
+    article.title,
+    resolvedHallName,
+    currentDocJson,
+    proofOrientation,
+  ]);
 
   useEffect(() => {
     if (activePage > pages.length) {
@@ -496,22 +570,32 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     [editor, isPreview],
   );
 
-  const handleSelectPage = useCallback((page: ArticlePageSummary) => {
-    setActivePage(page.pageNumber);
-    const container = scrollContainerRef.current;
-    if (!container) return;
-    if (page.pageNumber === 1) {
-      container.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-    const proseRoot = container.querySelector('.article-word-prose');
-    const blockEl = proseRoot?.children[page.startBlockIndex] as
-      | HTMLElement
-      | undefined;
-    if (blockEl) {
-      blockEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  }, []);
+  const handleSelectPage = useCallback(
+    (page: ArticlePageSummary) => {
+      setActivePage(page.pageNumber);
+      const container = scrollContainerRef.current;
+      if (!container) return;
+      if (page.pageNumber === 1) {
+        container.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (page.startsWithExplicitBreak) {
+        const proseRoot = container.querySelector('.article-word-prose');
+        const blockEl = proseRoot?.children[page.startBlockIndex] as
+          | HTMLElement
+          | undefined;
+        if (blockEl) {
+          blockEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+      }
+      container.scrollTo({
+        top: Math.round((page.pageNumber - 1) * PAGE_HEIGHT_PX * zoom),
+        behavior: 'smooth',
+      });
+    },
+    [zoom],
+  );
 
   const handleInsertPageBreak = useCallback(() => {
     if (!editor || isPreview) return;
@@ -572,8 +656,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     [activeProjectId, editor, isPreview],
   );
 
-  const headerRunningTitle =
-    hallName || familyName || '云谱数字修谱';
 
   return (
     <div
@@ -596,124 +678,123 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       {isPreview && (
         <div
           data-no-print="true"
-          className="h-9 px-4 border-b border-border bg-background flex items-center gap-2 shrink-0"
+          className="h-9 px-4 border-b border-border bg-background flex items-center justify-between gap-3 shrink-0"
         >
-          <span className="text-[12px] text-muted-foreground">版面主题</span>
-          <button
-            type="button"
-            aria-pressed={theme === 'modern'}
-            onClick={() => {
-              if (theme !== 'modern') {
-                setTheme(nextArticleTheme(theme));
-              }
-            }}
-            className={`h-7 px-2.5 rounded-md border text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-              theme === 'modern'
-                ? 'border-primary bg-primary/12 text-primary'
-                : 'border-border bg-background hover:bg-muted text-foreground'
-            }`}
-          >
-            现代
-          </button>
-          <button
-            type="button"
-            aria-pressed={theme === 'classic'}
-            onClick={() => {
-              if (theme !== 'classic') {
-                setTheme(nextArticleTheme(theme));
-              }
-            }}
-            className={`h-7 px-2.5 rounded-md border text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-              theme === 'classic'
-                ? 'border-primary bg-primary/12 text-primary'
-                : 'border-border bg-background hover:bg-muted text-foreground'
-            }`}
-          >
-            仿古
-          </button>
+          <div className="flex items-center gap-2">
+            <span className="text-[12px] text-muted-foreground">排版方向</span>
+            <button
+              type="button"
+              aria-pressed={proofOrientation === 'horizontal'}
+              onClick={() => setProofOrientation('horizontal')}
+              className={`h-7 px-2.5 rounded-md border text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                proofOrientation === 'horizontal'
+                  ? 'border-primary bg-primary/12 text-primary'
+                  : 'border-border bg-background hover:bg-muted text-foreground'
+              }`}
+            >
+              横排
+            </button>
+            <button
+              type="button"
+              aria-pressed={proofOrientation === 'vertical'}
+              onClick={() => setProofOrientation('vertical')}
+              className={`h-7 px-2.5 rounded-md border text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                proofOrientation === 'vertical'
+                  ? 'border-primary bg-primary/12 text-primary'
+                  : 'border-border bg-background hover:bg-muted text-foreground'
+              }`}
+            >
+              古籍竖排
+            </button>
+          </div>
+          <span className="text-[11px] text-muted-foreground truncate">
+            PDF 印刷同源预览 · 版心：{resolvedBookName} · 卷一 · {resolvedHallName}
+          </span>
         </div>
       )}
 
-      {/* Centered Paper Desk Canvas + outline inspector */}
+      {/* Centered Paper Desk Canvas (Edit: Visual Multi-Page Word Flow | Preview: True PDF Proof) */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        <div ref={scrollContainerRef} className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col items-center">
-        <div
-          style={{
-            width: `${Math.round(794 * zoom)}px`,
-            maxWidth: '100%',
-          }}
-          className="transition-[width] duration-150 shrink-0"
-        >
-          <article
-            data-article-paper="true"
-            data-theme={theme}
-            style={zoom !== 1 ? { zoom } : undefined}
-            className="w-[794px] max-w-full min-h-[1060px] mx-auto bg-card border border-border rounded-sm shadow-[0_4px_24px_-6px_rgba(0,0,0,0.08)] dark:shadow-[0_8px_32px_-8px_rgba(0,0,0,0.45)] flex flex-col"
+        {isPreview ? (
+          <div className="flex-1 min-h-0 min-w-0 flex flex-col bg-[#e9e6df]">
+            <iframe
+              title="谱文印刷预览（与导出 PDF 同源）"
+              srcDoc={articleProofHtml}
+              className="flex-1 w-full border-0 bg-[#e9e6df]"
+            />
+          </div>
+        ) : (
+          <div
+            ref={scrollContainerRef}
+            className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col items-center"
           >
-            {/* Paper Running Header */}
-            <div className="px-10 sm:px-16 pt-8 pb-3 flex items-center justify-between gap-4 border-b border-border/60 text-[12px] text-muted-foreground select-none">
-              <span className="truncate">{headerRunningTitle}</span>
-              <span className="truncate">谱文正稿</span>
-            </div>
+            <div
+              style={{
+                width: `${Math.round(794 * zoom)}px`,
+                maxWidth: '100%',
+              }}
+              className="transition-[width] duration-150 shrink-0"
+            >
+              <article
+                data-article-paper="true"
+                style={{
+                  ...(zoom !== 1 ? { zoom } : {}),
+                  minHeight: `${pages.length * PAGE_HEIGHT_PX}px`,
+                }}
+                className="relative w-[794px] max-w-full mx-auto bg-card border border-border rounded-sm shadow-[0_4px_24px_-6px_rgba(0,0,0,0.08)] dark:shadow-[0_8px_32px_-8px_rgba(0,0,0,0.45)] flex flex-col"
+              >
+                {/* Visual Multi-Page Sheet Seams synced 1:1 with Right Page List */}
+                {pages.slice(1).map((page) => (
+                  <div
+                    key={`page-seam-${page.pageNumber}`}
+                    aria-hidden="true"
+                    style={{ top: `${(page.pageNumber - 1) * PAGE_HEIGHT_PX}px` }}
+                    className="pointer-events-none absolute inset-x-[-1px] z-10 h-6 -translate-y-1/2 bg-[var(--surface-subtle)] border-y border-border flex items-center justify-between px-4 text-[10px] text-muted-foreground/80 select-none"
+                  >
+                    <span>第 {page.pageNumber - 1} 页 结束</span>
+                    <span>第 {page.pageNumber} 页</span>
+                  </div>
+                ))}
 
-            {/* Paper Body Margin Container */}
-            <div className="flex-1 px-10 sm:px-16 pt-9 pb-14 flex flex-col">
-              {/* Editable Document Title & Byline */}
-              <div className="text-center space-y-2.5 pb-6 mb-6 border-b border-border">
-                {isPreview ? (
-                  <h1
-                    className="text-[26px] sm:text-[28px] font-bold text-foreground tracking-tight text-balance"
-                    style={{
-                      fontFamily:
-                        "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
+                {/* Clean Paper Body Margin Container (No Running Header/Footer) */}
+                <div
+                  ref={paperContentRef}
+                  className="flex-1 px-10 sm:px-16 pt-12 pb-16 flex flex-col"
+                >
+                  {/* Editable Document Title */}
+                  <div className="text-center pb-6 mb-6 border-b border-border/70">
+                    <ImeSafeInput
+                      type="text"
+                      value={article.title}
+                      onCommit={(nextTitle) =>
+                        onUpdateArticle({ title: nextTitle })
+                      }
+                      placeholder="无标题谱文"
+                      aria-label="谱文标题"
+                      style={{
+                        fontFamily:
+                          "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
+                      }}
+                      className="w-full text-center text-[26px] sm:text-[28px] font-bold text-foreground bg-transparent border-0 focus:outline-none placeholder:text-muted-foreground/45 tracking-tight"
+                    />
+                  </div>
+
+                  {/* TipTap Rich Text Canvas */}
+                  <div
+                    className="flex-1 cursor-text"
+                    onClick={() => {
+                      if (editor && !editor.isFocused) {
+                        editor.commands.focus();
+                      }
                     }}
                   >
-                    {article.title || '未命名谱文'}
-                  </h1>
-                ) : (
-                  <ImeSafeInput
-                    type="text"
-                    value={article.title}
-                    onCommit={(nextTitle) =>
-                      onUpdateArticle({ title: nextTitle })
-                    }
-                    placeholder="无标题谱文"
-                    aria-label="谱文标题"
-                    style={{
-                      fontFamily:
-                        "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
-                    }}
-                    className="w-full text-center text-[26px] sm:text-[28px] font-bold text-foreground bg-transparent border-0 focus:outline-none placeholder:text-muted-foreground/45 tracking-tight"
-                  />
-                )}
-
-
-              </div>
-
-              {/* TipTap Rich Text Canvas */}
-              <div
-                className="flex-1 cursor-text"
-                onClick={() => {
-                  if (!isPreview && editor && !editor.isFocused) {
-                    editor.commands.focus();
-                  }
-                }}
-              >
-                <EditorContent editor={editor} />
-              </div>
+                    <EditorContent editor={editor} />
+                  </div>
+                </div>
+              </article>
             </div>
-
-            {/* Paper Running Footer */}
-            <div className="px-10 sm:px-16 py-4 border-t border-border/50 flex items-center justify-between text-[12px] text-muted-foreground font-mono tabular-nums select-none">
-              <span>{article.title || '谱文'}</span>
-              <span>
-                {article.wordCount} 字 · {paragraphCount} 段 ·{' '}
-                {readingTimeLabel(article.wordCount)}
-              </span>
-            </div>
-          </article>
-        </div>
-        </div>
+          </div>
+        )}
         <ArticleUtilityRail
           articleTitle={article.title}
           pages={pages}

@@ -262,12 +262,6 @@ export async function createPersonMutation(
   const deathYear = input.deathYear ?? null;
   const isLiving = input.isLiving ?? true;
 
-  if (isLiving && deathYear !== null) {
-    throw validationError({
-      deathYear: ["在世人物不能设置卒年"],
-    });
-  }
-
   const sex = input.sex ?? "unknown";
   const surname = input.surname ?? null;
   const generationWord = input.generationWord ?? null;

@@ -73,7 +73,7 @@ export async function listLineageDirectoryForProject(
   return withTenantTransaction({ userId, readOnly: true }, async (db) => {
     await requireProjectMember(db, projectId, userId, null);
     const [folders, lineages] = await Promise.all([
-      listFoldersInTx(db, projectId),
+      listFoldersInTx(db, projectId, "lineage"),
       listLineages(db, projectId),
     ]);
     return { folders, lineages };

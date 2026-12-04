@@ -168,6 +168,6 @@ describe("person_relation isPrimary & deterministic lineage_projection (P1-T2)",
     expect(bad.json.ok).toBe(false);
     expect(typeof bad.json.code).toBe("string");
     expect(typeof bad.json.message).toBe("string");
-    expect(bad.json.details).toHaveProperty("isPrimary");
+    expect(bad.json.details).toHaveProperty("relations");
   });
 });

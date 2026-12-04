@@ -1,4 +1,8 @@
 import { describe, expect, test } from "vitest";
+import {
+  DEMO_PERSONS,
+  DEMO_PROJECT_NAME,
+} from "../../apps/api/src/modules/auth/demo-seed-data";
 import { call } from "../fixtures/http";
 import {
   findUserIdByEmail,
@@ -27,7 +31,7 @@ describe("new user demo family provisioning (auth)", () => {
       version: number;
     }[];
     expect(items.length).toBe(1);
-    expect(items[0]?.name).toBe("义门陈氏宗谱（范例）");
+    expect(items[0]?.name).toBe(DEMO_PROJECT_NAME);
     const demoProjectId = items[0].id;
 
     const directory = await call(
@@ -51,7 +55,7 @@ describe("new user demo family provisioning (auth)", () => {
       events?: unknown[];
     }[];
     const relations = graph.data?.relations as { kind: string }[];
-    expect(persons.length).toBe(9);
+    expect(persons.length).toBe(DEMO_PERSONS.length);
     expect(relations.length).toBeGreaterThanOrEqual(8);
     expect(persons.every((p) => !("events" in p))).toBe(true);
     expect(persons.some((p) => (p.names?.length ?? 0) > 1)).toBe(true);
@@ -79,7 +83,7 @@ describe("new user demo family provisioning (auth)", () => {
       {
         method: "PATCH",
         body: JSON.stringify({
-          name: "我修改后的义门陈谱",
+          name: "我修改后的眉山苏谱",
           version: items[0].version,
         }),
       },

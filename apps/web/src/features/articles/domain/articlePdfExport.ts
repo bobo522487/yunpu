@@ -1,4 +1,10 @@
 import { PAGINATED_SHEET_SPEC } from '../extensions/createArticleExtensions';
+import type { ArticleWritingMode } from '../extensions/ArticleDocument';
+import {
+  computeVerticalPrintSliceRightOffset,
+  computeVerticalStageWidth,
+  VERTICAL_PROSE_PAGE_WIDTH,
+} from './articleVerticalLayout';
 
 export interface PaginatedPdfSpec {
   pageWidth: number;
@@ -25,6 +31,7 @@ export function buildVectorPrintDocumentHtml(params: {
   headStylesHtml: string;
   pageCount: number;
   title: string;
+  writingMode?: ArticleWritingMode;
   spec?: PaginatedPdfSpec;
 }): string {
   const {
@@ -32,6 +39,7 @@ export function buildVectorPrintDocumentHtml(params: {
     headStylesHtml,
     pageCount,
     title,
+    writingMode = 'horizontal',
     spec = PAGINATED_SHEET_SPEC,
   } = params;
 
@@ -43,16 +51,32 @@ export function buildVectorPrintDocumentHtml(params: {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-  const sheetsHtml = Array.from({ length: safeCount }, (_, idx) => {
-    const offsetTop = idx * stride;
-    return `<div class="puwen-print-sheet" data-print-page="${idx + 1}">
+  const sheetsHtml =
+    writingMode === 'vertical'
+      ? Array.from({ length: safeCount }, (_, idx) => {
+          const totalWidth = computeVerticalStageWidth(safeCount);
+          const rightOffset = computeVerticalPrintSliceRightOffset(
+            idx,
+            VERTICAL_PROSE_PAGE_WIDTH,
+          );
+          return `<div class="puwen-print-sheet" data-print-page="${idx + 1}">
+  <div class="puwen-print-viewport" style="width:${spec.pageWidth}px;height:${spec.pageHeight}px;">
+    <div class="puwen-print-offset-vertical" style="width:${totalWidth}px;height:${spec.pageHeight}px;right:-${rightOffset}px;">
+      ${stageHtml}
+    </div>
+  </div>
+</div>`;
+        }).join('\n')
+      : Array.from({ length: safeCount }, (_, idx) => {
+          const offsetTop = idx * stride;
+          return `<div class="puwen-print-sheet" data-print-page="${idx + 1}">
   <div class="puwen-print-viewport" style="width:${spec.pageWidth}px;height:${spec.pageHeight}px;">
     <div class="puwen-print-offset" style="top:-${offsetTop}px;width:${spec.pageWidth}px;">
       ${stageHtml}
     </div>
   </div>
 </div>`;
-  }).join('\n');
+        }).join('\n');
 
   return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -98,6 +122,13 @@ export function buildVectorPrintDocumentHtml(params: {
       position: relative;
       left: 0;
     }
+    .puwen-print-offset-vertical {
+      position: absolute;
+      top: 0;
+    }
+    [data-no-print="true"] {
+      display: none !important;
+    }
   </style>
 </head>
 <body>
@@ -109,15 +140,22 @@ ${sheetsHtml}
 /**
  * Prints the live paginated article stage via an isolated hidden iframe with
  * per-page A4 viewport slicing so browser Print / Save-as-PDF outputs clean
- * selectable vector text matching Edit & Preview 1:1 (ADR-0065 / ADR-0066).
+ * selectable vector text matching Edit & Preview 1:1 (ADR-0065 / ADR-0067).
  */
 export function printPaginatedStageVector(params: {
   stageEl: HTMLElement;
   pageCount: number;
   title: string;
+  writingMode?: ArticleWritingMode;
   spec?: PaginatedPdfSpec;
 }): void {
-  const { stageEl, pageCount, title, spec = PAGINATED_SHEET_SPEC } = params;
+  const {
+    stageEl,
+    pageCount,
+    title,
+    writingMode = 'horizontal',
+    spec = PAGINATED_SHEET_SPEC,
+  } = params;
 
   const clone = stageEl.cloneNode(true) as HTMLElement;
   clone.classList.add('puwen-pdf-capturing');
@@ -135,6 +173,7 @@ export function printPaginatedStageVector(params: {
     headStylesHtml,
     pageCount,
     title,
+    writingMode,
     spec,
   });
 

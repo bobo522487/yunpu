@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { EditorContent, useEditor } from '@tiptap/react';
+import { EditorContent, useEditor, type JSONContent } from '@tiptap/react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import '../styles/puwen-prose.css';
 import { ArticleUtilityRail } from './ArticleUtilityRail';
@@ -32,6 +32,10 @@ import { articleAssetUrl, uploadArticleAssetRequest } from '../api';
 import { useArticleActions } from '../queries';
 import { extractArticleMetrics, persistableContentJson } from '../domain/articleContentCodec';
 import { printPaginatedStageVector } from '../domain/articlePdfExport';
+import {
+  computeVerticalPageCount,
+  computeVerticalStageWidth,
+} from '../domain/articleVerticalLayout';
 import {
   clampZoomPercent,
   computeCurrentPageFromScroll,
@@ -124,6 +128,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const isEditorComposingRef = useRef(false);
   const pendingUpdateAfterCompositionRef = useRef(false);
   const editorInstanceRef = useRef<ReturnType<typeof useEditor>>(null);
+  const latestDocJsonRef = useRef<JSONContent | undefined>(article.contentJson);
 
   const { personsByChart } = useProjectLineageSnapshot(activeProjectId ?? '');
   const {
@@ -146,7 +151,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     () =>
       createArticleExtensions({
         withFigureView: true,
-        withPagination: true,
+        withPagination: writingMode === 'horizontal',
         getProjectId: () => activeProjectIdRef.current,
         getPeople: () => mentionPeopleRef.current,
         mentionView: createPersonMentionView(() =>
@@ -156,13 +161,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           })),
         ),
       }),
-    [],
+    [writingMode],
   );
 
   const editor = useEditor(
     {
       extensions,
-      content: article.contentJson ?? {
+      content: latestDocJsonRef.current ?? article.contentJson ?? {
         type: 'doc',
         content: [{ type: 'paragraph' }],
       },
@@ -241,6 +246,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         type: 'doc',
         content: [{ type: 'paragraph' }],
       };
+      latestDocJsonRef.current = content;
       editor.commands.setContent(content, false);
       isSyncingContentRef.current = false;
       hasPendingSaveRef.current = false;
@@ -316,11 +322,12 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         stageEl: stageRef.current,
         pageCount: paginatedPageCount,
         title: article.title,
+        writingMode,
       });
       return;
     }
     window.print();
-  }, [article.title, paginatedPageCount]);
+  }, [article.title, paginatedPageCount, writingMode]);
 
   // Register print action in AppHeader (same row as 编辑 / 预览)
   useEffect(() => {
@@ -347,20 +354,48 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     editor.view.dom.classList.toggle('is-vertical', writingMode === 'vertical');
   }, [editor, writingMode]);
 
-  // Sync live page count directly from tiptap-pagination-plus rendered pages
+  // Sync live page count (horizontal: tiptap-pagination-plus; vertical: scrollWidth / 582px)
   useEffect(() => {
     if (!editor) return;
     const root = editor.view.dom;
     const syncCount = () => {
+      if (writingMode === 'vertical') {
+        const innerWidth = Math.max(
+          0,
+          root.scrollWidth -
+            PAGINATED_SHEET_SPEC.marginLeft -
+            PAGINATED_SHEET_SPEC.marginRight,
+        );
+        const count = computeVerticalPageCount(innerWidth);
+        setPaginatedPageCount(count);
+        setCurrentPage((prev) => Math.min(prev, count));
+        return;
+      }
       const count = Math.max(1, root.querySelectorAll('.rm-page-break').length);
       setPaginatedPageCount(count);
       setCurrentPage((prev) => Math.min(prev, count));
     };
     syncCount();
-    const observer = new MutationObserver(syncCount);
-    observer.observe(root, { childList: true, subtree: true });
-    return () => observer.disconnect();
-  }, [editor, article.id]);
+    const mutationObserver = new MutationObserver(syncCount);
+    mutationObserver.observe(root, { childList: true, subtree: true, characterData: true });
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncCount) : null;
+    resizeObserver?.observe(root);
+    return () => {
+      mutationObserver.disconnect();
+      resizeObserver?.disconnect();
+    };
+  }, [editor, article.id, writingMode]);
+
+  // In vertical mode, scroll to the rightmost edge on entry so Page 1 (top-right) is immediately visible
+  useEffect(() => {
+    if (writingMode !== 'vertical') return;
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    requestAnimationFrame(() => {
+      el.scrollLeft = el.scrollWidth;
+    });
+  }, [writingMode, article.id]);
 
   // Keep fitMode synced when viewport resizes
   const recomputeFitZoom = useCallback(
@@ -472,11 +507,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 
   const handleChangeWritingMode = useCallback(
     (nextMode: ArticleWritingMode) => {
-      setWritingMode(nextMode);
-      writingModeRef.current = nextMode;
+      if (nextMode === writingModeRef.current) return;
       if (editor && !editor.isDestroyed) {
         editor.commands.setWritingMode(nextMode);
+        latestDocJsonRef.current = editor.getJSON();
       }
+      setWritingMode(nextMode);
+      writingModeRef.current = nextMode;
     },
     [editor],
   );
@@ -575,40 +612,50 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           onScroll={handleCanvasScroll}
           className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col items-center"
         >
-          {/* Paginated Book Sheet Stage: tiptap-pagination-plus + 1:1 BanxinPageOverlay */}
-          <div
-            style={{
-              width: `${Math.round(PAGINATED_SHEET_SPEC.pageWidth * zoom)}px`,
-              maxWidth: '100%',
-            }}
-            className="transition-[width] duration-150 shrink-0"
-          >
-            <div
-              ref={stageRef}
-              data-article-paper="true"
-              style={{
-                ...(zoom !== 1 ? { zoom } : {}),
-                width: `${PAGINATED_SHEET_SPEC.pageWidth}px`,
-              }}
-              className={`puwen-paginated-stage relative mx-auto ${
-                isPreview ? 'cursor-default' : 'cursor-text'
-              }`}
-              onClick={() => {
-                if (!isPreview && editor && !editor.isFocused) {
-                  editor.commands.focus();
-                }
-              }}
-            >
-              <BanxinPageOverlay
-                pageCount={paginatedPageCount}
-                bookName={resolvedBookName}
-                volumeNo="卷一"
-                articleTitle={article.title || '未命名谱文'}
-                hallName={resolvedHallName}
-              />
-              <EditorContent editor={editor} />
-            </div>
-          </div>
+          {/* Paginated Book Sheet Stage: horizontal PaginationPlus OR vertical-rl ancient scroll */}
+          {(() => {
+            const stageWidth =
+              writingMode === 'vertical'
+                ? computeVerticalStageWidth(paginatedPageCount)
+                : PAGINATED_SHEET_SPEC.pageWidth;
+            return (
+              <div
+                style={{
+                  width: `${Math.round(stageWidth * zoom)}px`,
+                  maxWidth: writingMode === 'vertical' ? 'none' : '100%',
+                }}
+                className="transition-[width] duration-150 shrink-0"
+              >
+                <div
+                  ref={stageRef}
+                  data-article-paper="true"
+                  data-writing-mode={writingMode}
+                  style={{
+                    ...(zoom !== 1 ? { zoom } : {}),
+                    width: `${stageWidth}px`,
+                  }}
+                  className={`puwen-paginated-stage relative mx-auto ${
+                    isPreview ? 'cursor-default' : 'cursor-text'
+                  }`}
+                  onClick={() => {
+                    if (!isPreview && editor && !editor.isFocused) {
+                      editor.commands.focus();
+                    }
+                  }}
+                >
+                  <BanxinPageOverlay
+                    pageCount={paginatedPageCount}
+                    bookName={resolvedBookName}
+                    volumeNo="卷一"
+                    articleTitle={article.title || '未命名谱文'}
+                    hallName={resolvedHallName}
+                    writingMode={writingMode}
+                  />
+                  <EditorContent editor={editor} />
+                </div>
+              </div>
+            );
+          })()}
         </div>
         <ArticleUtilityRail
           isPreview={isPreview}

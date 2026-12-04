@@ -492,8 +492,8 @@ function buildVerticalGraph(
     // 与横向图 100% 统一折叠口径（ADR-0049）：
     // 主脉父辈有配偶或子女即可折叠（徽标数优先显示全部后代总数，无后代时显示配偶数）；
     // 依附配偶有归属子女即可独立折叠（徽标数显示该配偶所出全部后代总数）。
-    let hasExpandable = false;
-    let collapseBadgeCount = 0;
+    let hasExpandable: boolean;
+    let collapseBadgeCount: number;
     if (isAttachedSpouse && anchor) {
       const anchorKids = childrenByParent.get(anchor) ?? [];
       const spAllKids = anchorKids.filter((kid) =>

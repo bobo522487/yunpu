@@ -18,9 +18,9 @@ import {
   getChildren,
   getParents,
   getPrimaryParentId,
+  isAttachedSpouseNode,
   type LineageGraphIndex,
 } from '../../lineage/domain/lineageGraphIndex';
-import { isAttachedSpouseNode } from '../../lineage/domain/lineageGraphIndex';
 import { createLineageReadModel } from '../../lineage/domain/lineageReadModel';
 import { formatPersonAliases } from '../../lineage/utils/personAliases';
 import { resolveChartPersons, toChineseNumeral } from '../bookCompiler';

@@ -143,6 +143,8 @@ const isoDateTimeSignature = JSON.stringify(isoDateTimeJsonSchema);
 
 const exportedRegistry = z.toJSONSchema(registry, {
   uri: (id) => `#/components/schemas/${id}`,
+  io: "input",
+  unrepresentable: "any",
 });
 
 const schemas: Record<string, unknown> = {};
@@ -207,7 +209,11 @@ function toOpenApiSchema(schema: z.ZodType): unknown {
   if (directId) {
     return { $ref: `#/components/schemas/${directId}` };
   }
-  const encoded = z.toJSONSchema(schema, { metadata: registry }) as Record<
+  const encoded = z.toJSONSchema(schema, {
+    metadata: registry,
+    io: "input",
+    unrepresentable: "any",
+  }) as Record<
     string,
     unknown
   >;
@@ -232,7 +238,10 @@ function toOpenApiSchema(schema: z.ZodType): unknown {
 
 function parametersFor(schema: z.ZodType | undefined, where: "path" | "query") {
   if (!schema) return [];
-  const encoded = z.toJSONSchema(schema) as Record<string, unknown>;
+  const encoded = z.toJSONSchema(schema, {
+    io: "input",
+    unrepresentable: "any",
+  }) as Record<string, unknown>;
   const properties = (encoded.properties ?? {}) as Record<
     string,
     Record<string, unknown>

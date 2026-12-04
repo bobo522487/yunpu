@@ -1,13 +1,13 @@
 import { getPersonDateDisplay } from '../../date-input';
 import {
   getParents,
+  isAttachedSpouseNode,
   resolveAttachedSpouseAnchorId,
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
 import type { PersonRecord } from '../types';
 import { extractGregorianYear } from './dateRange';
 import { formatGivenName } from './nameUtils';
-import { isAttachedSpouseNode } from '../domain/lineageGraphIndex';
 import {
   createTopologyLookups,
   type ReadModelTopologyLookups,

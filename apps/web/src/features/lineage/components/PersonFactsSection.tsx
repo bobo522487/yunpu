@@ -7,7 +7,7 @@ import type {
   CoupleLifecycleEventSummary,
   PersonFamilyModel,
 } from '../domain/personFamilyModel';
-import type { PersonRecord } from '../types';
+import type { PersonEventType, PersonRecord } from '../types';
 import { extractGregorianYear } from '../utils/dateRange';
 import {
   getFactComparableDateKey,
@@ -15,7 +15,6 @@ import {
   sortUnifiedFacts,
   type PersonalEventItem,
 } from '../utils/personEvents';
-import type { PersonEventType } from '../types';
 
 interface UnifiedFactRow {
   id: string;

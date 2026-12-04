@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import { isImeComposingEvent } from '@/lib/ime';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   BookmarkPlus,
   Check,
@@ -61,6 +62,7 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
   const [newTemplateName, setNewTemplateName] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renamingValue, setRenamingValue] = useState('');
+  const isImeComposingRef = useRef(false);
 
   const groupedTemplates = useMemo(() => {
     const all = [...customTemplates, ...BUILTIN_BOOK_TEMPLATES];
@@ -338,7 +340,14 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
                             type="text"
                             value={renamingValue}
                             onChange={(e) => setRenamingValue(e.target.value)}
+                            onCompositionStart={() => {
+                              isImeComposingRef.current = true;
+                            }}
+                            onCompositionEnd={() => {
+                              isImeComposingRef.current = false;
+                            }}
                             onKeyDown={(e) => {
+                              if (isImeComposingEvent(e, isImeComposingRef.current)) return;
                               if (e.key === 'Enter') handleConfirmRename(tpl.id);
                               if (e.key === 'Escape') setRenamingId(null);
                             }}

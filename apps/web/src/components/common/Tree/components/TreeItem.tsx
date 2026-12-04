@@ -1,6 +1,7 @@
 
 import React, { forwardRef, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { isImeComposingEvent } from '../../../../lib/ime';
 import { cn } from '../../../../lib/utils';
 import { Pencil, SquarePen, Trash2, File, Folder, FolderOpen, Plus, MoreVertical, Copy } from 'lucide-react';
 import { type FlattenedItem } from '../types';
@@ -81,6 +82,19 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
   ) => {
     const [isEditing, setIsEditing] = useState(false);
     const [editName, setEditName] = useState(item.data?.name || '');
+    const isImeComposingRef = useRef(false);
+
+    const startEditing = () => {
+        isImeComposingRef.current = false;
+        setEditName(item.data?.name || '');
+        startEditing();
+    };
+
+    const cancelEditing = () => {
+        isImeComposingRef.current = false;
+        setEditName(item.data?.name || '');
+        setIsEditing(false);
+    };
     const inputRef = useRef<HTMLInputElement>(null);
     
     // Menu State
@@ -126,15 +140,29 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
     }, [showMenu]);
 
     const handleSave = () => {
+        isImeComposingRef.current = false;
         if (onRename && editName.trim()) {
             onRename(item.id as string, editName);
         }
         setIsEditing(false);
     };
 
-    const handleKeyDown = (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter') handleSave();
-        if (e.key === 'Escape') setIsEditing(false);
+    const handleBlur = () => {
+        if (isImeComposingRef.current) return;
+        handleSave();
+    };
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        // Prevent dnd-kit keyboard sensor on parent node from hijacking Space/Enter/Arrows
+        e.stopPropagation();
+        if (isImeComposingEvent(e, isImeComposingRef.current)) return;
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            handleSave();
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            cancelEditing();
+        }
     };
 
     const handleMenuOpen = (e: React.MouseEvent) => {
@@ -230,7 +258,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
             onClick={() => {
                 onClick?.(item);
             }}
-            {...(!disableInteraction ? handleProps : {})}
+            {...(!disableInteraction && !isEditing ? handleProps : {})}
         >
             {/* Folder/Node Icon (folder icon acts directly as expand/collapse toggle, ADR-0069) */}
             {!hideCollapseButton && canCollapse && onCollapse ? (
@@ -258,13 +286,19 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
             )}
 
             {/* Label / Edit Mode */}
-            <div className="flex-1 truncate text-[13px] select-none" onDoubleClick={() => !disableInteraction && onRename && setIsEditing(true)}>
+            <div className="flex-1 truncate text-[13px] select-none" onDoubleClick={() => !disableInteraction && onRename && startEditing()}>
                 {isEditing ? (
-                    <input 
+                    <input
                         ref={inputRef}
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
-                        onBlur={handleSave}
+                        onCompositionStart={() => {
+                            isImeComposingRef.current = true;
+                        }}
+                        onCompositionEnd={() => {
+                            isImeComposingRef.current = false;
+                        }}
+                        onBlur={handleBlur}
                         onKeyDown={handleKeyDown}
                         className="w-full bg-card border border-input rounded-sm px-1 text-[13px] h-6 transition-all duration-150 focus:outline-none focus:border-primary focus:shadow-[var(--shadow-field-focus)]"
                         onClick={(e) => e.stopPropagation()}
@@ -344,7 +378,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         setShowMenu(false);
-                                                        setIsEditing(true);
+                                                        startEditing();
                                                     }}
                                                 >
                                                     <Pencil size={12} className="text-muted-foreground" />

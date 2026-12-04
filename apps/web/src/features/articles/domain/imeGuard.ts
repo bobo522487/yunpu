@@ -2,10 +2,12 @@
  * 中文 / CJK 输入法（IME）组合态判定与同步保护工具。
  */
 
+import { isImeComposingEvent } from '../../../lib/ime';
+
 export function isImeComposingKeyEvent(
   event: Pick<KeyboardEvent, 'isComposing' | 'keyCode'>,
 ): boolean {
-  return Boolean(event.isComposing || event.keyCode === 229);
+  return isImeComposingEvent(event);
 }
 
 export function isEditorComposing(

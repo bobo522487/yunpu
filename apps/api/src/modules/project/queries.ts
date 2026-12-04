@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { project } from "@yunpu/db";
 import type { ProjectRecord, ProjectStatus } from "@yunpu/shared";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -51,25 +52,30 @@ export type CreateProjectValues = {
   iconKey?: string;
 };
 
+/**
+ * 先在应用层生成 id 再插入，避免 INSERT ... RETURNING 触发 project 的 SELECT RLS：
+ * 新家族的 owner project_member 行要在插入之后才写入， RETURNING 此时会被
+ * tenant_select(app.project_role(id) IS NOT NULL) 拒绝（42501）。
+ * 调用方需在插入 project_member 后用 getProject 读取整行。
+ */
 export async function insertProject(
   db: TxDatabase,
   values: CreateProjectValues,
-): Promise<ProjectRow> {
-  const rows = await db
-    .insert(project)
-    .values({
-      name: values.name,
-      status: values.status ?? "planning",
-      surname: values.surname ?? null,
-      ancestor: values.ancestor ?? null,
-      hallName: values.hallName ?? null,
-      originText: values.originText ?? null,
-      description: values.description ?? null,
-      projectLevel: values.projectLevel ?? 1,
-      iconKey: values.iconKey ?? null,
-    })
-    .returning(projectColumns);
-  return rows[0];
+): Promise<string> {
+  const id = randomUUID();
+  await db.insert(project).values({
+    id,
+    name: values.name,
+    status: values.status ?? "planning",
+    surname: values.surname ?? null,
+    ancestor: values.ancestor ?? null,
+    hallName: values.hallName ?? null,
+    originText: values.originText ?? null,
+    description: values.description ?? null,
+    projectLevel: values.projectLevel ?? 1,
+    iconKey: values.iconKey ?? null,
+  });
+  return id;
 }
 
 export type UpdateProjectValues = Omit<

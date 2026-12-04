@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { describe, expect, test } from "vitest";
+import app from "../../apps/api/src/app";
 import { PG_OPTIONS } from "../../packages/db/src/client";
 
 function adminClient(): Client {
@@ -9,12 +9,8 @@ function adminClient(): Client {
   return new Client({ connectionString: url, options: PG_OPTIONS });
 }
 
-// ADR-0076 / 0048 moved organizations into the auth schema and dropped
-// public.organization + public.organization_member.  Five SQL functions were
-// left behind and made every project write fail with 42P01.  These tests pin
-// both the structural invariant and the archived-org behaviour.
-describe("0048 stale org function repair", () => {
-  test("no app function still references the dropped public org tables", async () => {
+describe("post-0048/0052 org-layer removal invariants", () => {
+  test("no app function still references the dropped organization tables", async () => {
     const client = adminClient();
     await client.connect();
     try {
@@ -38,60 +34,61 @@ describe("0048 stale org function repair", () => {
     }
   });
 
-  test("archived org writes raise GX012 using auth.organization.metadata", async () => {
+  test("organization tables and organization_id columns are gone after 0052", async () => {
     const client = adminClient();
     await client.connect();
-    const userId = randomUUID();
-    const orgId = randomUUID();
     try {
-      await client.query("BEGIN");
-      await client.query(
-        `INSERT INTO auth."user" (id, name, email)
-         VALUES ($1, $2, $3)`,
-        [userId, "stale-fn-probe", `stale-fn-${userId}@example.invalid`],
+      const tables = await client.query<{
+        org: string | null;
+        member: string | null;
+        invitation: string | null;
+      }>(
+        `SELECT to_regclass('auth.organization')::text AS org,
+                to_regclass('auth.member')::text AS member,
+                to_regclass('auth.invitation')::text AS invitation`,
       );
-      await client.query(
-        `INSERT INTO auth.organization (id, name, slug, metadata)
-         VALUES ($1, $2, $3, '{"status": "active"}')`,
-        [orgId, "stale-fn-probe", `stale-fn-${orgId}`],
-      );
-      await client.query(
-        `INSERT INTO auth.member (id, organization_id, user_id, role)
-         VALUES ($1, $2, $3, 'owner')`,
-        [randomUUID(), orgId, userId],
-      );
-
-      const insertProject = () =>
-        client.query(
-          `INSERT INTO public.project (organization_id, name, status)
-           VALUES ($1, 'stale-fn-probe', 'in_progress') RETURNING id`,
-          [orgId],
-        );
-
-      await client.query("SET LOCAL ROLE genealogy_app");
-      await client.query("SELECT set_config('app.user_id', $1, true)", [
-        userId,
-      ]);
-      await expect(insertProject()).resolves.toMatchObject({
-        rows: [{ id: expect.any(String) }],
+      expect(tables.rows[0]).toEqual({
+        org: null,
+        member: null,
+        invitation: null,
       });
-      await client.query("RESET ROLE");
-
-      await client.query(
-        `UPDATE auth.organization
-            SET metadata = '{"status": "archived"}'
-          WHERE id = $1`,
-        [orgId],
+      const columns = await client.query<{ count: string }>(
+        `SELECT count(*)::text AS count
+           FROM information_schema.columns
+          WHERE table_schema = 'public' AND column_name = 'organization_id'`,
       );
-
-      await client.query("SET LOCAL ROLE genealogy_app");
-      await expect(insertProject()).rejects.toMatchObject({ code: "GX012" });
+      expect(Number(columns.rows[0].count)).toBe(0);
     } finally {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        // ignore
-      }
+      await client.end();
+    }
+  });
+
+  test("sign-up creates a project with an owner member under RLS", async () => {
+    const email = `post-0052-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
+    const response = await app.request("/api/v1/auth/sign-up", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, password: "correct-horse" }),
+    });
+    expect(response.status).toBe(201);
+
+    const client = adminClient();
+    await client.connect();
+    try {
+      const result = await client.query<{
+        id: string;
+        role: string;
+        email: string;
+      }>(
+        `SELECT p.id, pm.role, u.email
+           FROM public.project p
+           JOIN public.project_member pm ON pm.project_id = p.id
+           JOIN auth.user u ON u.id = pm.user_id
+          WHERE u.email = $1 AND pm.role = 'owner'`,
+        [email],
+      );
+      expect(result.rows).toHaveLength(1);
+    } finally {
       await client.end();
     }
   });

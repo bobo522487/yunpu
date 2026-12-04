@@ -179,6 +179,8 @@ CREATE INDEX IF NOT EXISTS idx_project_active_updated
   ON public.project (updated_at DESC, id DESC)
   WHERE deleted_at IS NULL;
 
+-- 旧索引是 (project_id, created_at) 升序，重建为 created_at DESC 必须显式删除
+DROP INDEX IF EXISTS public.idx_audit_log_project_created;
 CREATE INDEX IF NOT EXISTS idx_audit_log_project_created
   ON public.audit_log (project_id, created_at DESC);
 
@@ -364,6 +366,8 @@ END;
 $$;
 
 -- 家族成员与邀请 SECURITY DEFINER 辅助函数（纯 project_id + owner 校验）
+-- 旧签名返回 boolean，新签名返回 text；PostgreSQL 不允许 CREATE OR REPLACE 改返回类型
+DROP FUNCTION IF EXISTS app.direct_add_project_member(uuid, uuid, text);
 CREATE OR REPLACE FUNCTION app.direct_add_project_member(
   p_project_id uuid,
   p_target_user_id uuid,
@@ -407,6 +411,8 @@ ALTER FUNCTION app.direct_add_project_member(uuid, uuid, text) OWNER TO rls_defi
 REVOKE ALL ON FUNCTION app.direct_add_project_member(uuid, uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.direct_add_project_member(uuid, uuid, text) TO genealogy_app;
 
+-- 旧签名返回 boolean，新签名返回 void；PostgreSQL 不允许 CREATE OR REPLACE 改返回类型
+DROP FUNCTION IF EXISTS app.update_project_member_role(uuid, uuid, text);
 CREATE OR REPLACE FUNCTION app.update_project_member_role(
   p_project_id uuid,
   p_target_user_id uuid,
@@ -547,7 +553,7 @@ AS $$
          i.expires_at
     FROM public.invite i
     JOIN public.project p ON p.id = i.project_id AND p.deleted_at IS NULL
-   WHERE i.token_hash = pg_catalog.digest(p_token, 'sha256')
+   WHERE i.token_hash = pg_catalog.sha256(convert_to(p_token, 'UTF8'))
    LIMIT 1;
 $$;
 ALTER FUNCTION app.resolve_invite_by_token(text) OWNER TO rls_definer;
@@ -591,7 +597,7 @@ AS $$
          END AS target_masked
     FROM public.invite i
     JOIN public.project p ON p.id = i.project_id AND p.deleted_at IS NULL
-   WHERE i.token_hash = pg_catalog.digest(p_token, 'sha256')
+   WHERE i.token_hash = pg_catalog.sha256(convert_to(p_token, 'UTF8'))
    LIMIT 1;
 $$;
 ALTER FUNCTION app.inspect_invite_target(text) OWNER TO rls_definer;
@@ -668,7 +674,7 @@ BEGIN
   SELECT i.* INTO v_inv
     FROM public.invite i
     JOIN public.project p ON p.id = i.project_id AND p.deleted_at IS NULL
-   WHERE i.token_hash = pg_catalog.digest(p_token, 'sha256')
+   WHERE i.token_hash = pg_catalog.sha256(convert_to(p_token, 'UTF8'))
    FOR UPDATE OF i;
 
   IF NOT FOUND THEN
@@ -896,6 +902,8 @@ ALTER FUNCTION app.revoke_invite(uuid, text) OWNER TO rls_definer;
 REVOKE ALL ON FUNCTION app.revoke_invite(uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.revoke_invite(uuid, text) TO genealogy_app;
 
+-- 4 参数重载引用已删除的 app.member_role / app.project_role='admin' 旧语义，一并清理
+DROP FUNCTION IF EXISTS app.rotate_invite(uuid, text, bytea, timestamptz);
 DROP FUNCTION IF EXISTS app.rotate_invite(uuid, bytea, timestamptz);
 CREATE OR REPLACE FUNCTION app.rotate_invite(
   p_invite_id uuid,

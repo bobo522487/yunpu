@@ -22,12 +22,14 @@ export async function createProjectInTx(
   userId: string,
   values: CreateProjectValues,
 ) {
-  const created = await insertProject(db, values);
+  const projectId = await insertProject(db, values);
   await db.insert(projectMember).values({
-    projectId: created.id,
+    projectId,
     userId,
     role: "owner",
   });
+  const created = await getProject(db, projectId);
+  if (!created) throw notFound();
   return created;
 }
 
@@ -36,12 +38,14 @@ export async function createProject(
   values: CreateProjectValues,
 ): Promise<ProjectRecord> {
   return withTenantTransaction({ userId }, async (db) => {
-    const created = await insertProject(db, values);
+    const projectId = await insertProject(db, values);
     await db.insert(projectMember).values({
-      projectId: created.id,
+      projectId,
       userId,
       role: "owner",
     });
+    const created = await getProject(db, projectId);
+    if (!created) throw notFound();
     return {
       ...created,
       myRole: "owner",

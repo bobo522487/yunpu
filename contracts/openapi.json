@@ -19,12 +19,10 @@
                     "checks": {
                       "type": "object",
                       "properties": {"process":{"type":"string","const":"up"},"database":{"type":"string","enum":["up","down"]}},
-                      "required": ["process","database"],
-                      "additionalProperties": false
+                      "required": ["process","database"]
                     }
                   },
-                  "required": ["ok","checks"],
-                  "additionalProperties": false
+                  "required": ["ok","checks"]
                 }
               }
             }
@@ -55,8 +53,7 @@
                     "version": {"type":"string"},
                     "reason": {"type":"string"}
                   },
-                  "required": ["ok","checks"],
-                  "additionalProperties": false
+                  "required": ["ok","checks"]
                 }
               }
             }
@@ -78,8 +75,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/AuthDataSchema"}},
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -109,8 +105,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/AuthDataSchema"}},
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -144,12 +139,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"signedOut":{"type":"boolean","const":true}},
-                      "required": ["signedOut"],
-                      "additionalProperties": false
+                      "required": ["signedOut"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -175,14 +168,302 @@
                 "schema": {
                   "type": "object",
                   "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/SessionDataSchema"}},
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
           }
         },
         "x-source": "apps/api/src/modules/auth/router.ts"
+      }
+    },
+    "/api/v1/auth/sms/send": {
+      "post": {
+        "operationId": "post_api_v1_auth_sms_send",
+        "summary": "发送短信验证码",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "发送短信验证码",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/SmsSendResultSchema"}},
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/SendSmsCodeSchema"}}}
+        }
+      }
+    },
+    "/api/v1/auth/sms/sign-in": {
+      "post": {
+        "operationId": "post_api_v1_auth_sms_sign_in",
+        "summary": "短信验证码登录（未注册自动建号）",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "短信验证码登录（未注册自动建号）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/AuthDataSchema"}},
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/SmsSignInSchema"}}}
+        }
+      }
+    },
+    "/api/v1/auth/sms/reset-password": {
+      "post": {
+        "operationId": "post_api_v1_auth_sms_reset_password",
+        "summary": "短信验证码重置密码",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "短信验证码重置密码",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"type":"object","properties":{"reset":{"type":"boolean","const":true}},"required":["reset"]}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ResetPasswordBySmsSchema"}}}
+        }
+      }
+    },
+    "/api/v1/auth/wechat/qr": {
+      "post": {
+        "operationId": "post_api_v1_auth_wechat_qr",
+        "summary": "创建微信扫码登录票据",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "创建微信扫码登录票据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/WechatQrInitSchema"}},
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CreateWechatQrSchema"}}}
+        }
+      }
+    },
+    "/api/v1/auth/wechat/qr/{ticket}": {
+      "get": {
+        "operationId": "get_api_v1_auth_wechat_qr_ticket",
+        "summary": "轮询微信扫码登录状态",
+        "parameters": [
+          {
+            "name": "ticket",
+            "in": "path",
+            "required": true,
+            "schema": {"type":"string","minLength":8,"maxLength":128}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "轮询微信扫码登录状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/WechatQrStatusSchema"}},
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts"
+      }
+    },
+    "/api/v1/auth/wechat/dev-action": {
+      "post": {
+        "operationId": "post_api_v1_auth_wechat_dev_action",
+        "summary": "本地开发态模拟微信扫码/确认",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "本地开发态模拟微信扫码/确认",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/WechatQrStatusSchema"}},
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/WechatDevActionSchema"}}}
+        }
+      }
+    },
+    "/api/v1/auth/wechat/callback": {
+      "get": {
+        "operationId": "get_api_v1_auth_wechat_callback",
+        "summary": "微信开放平台扫码回调",
+        "parameters": [
+          {"name":"code","in":"query","required":true,"schema":{"type":"string","minLength":1}},
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {"type":"string","minLength":8,"maxLength":128}
+          }
+        ],
+        "responses": {
+          "200": {"description":"微信开放平台扫码回调","content":{"text/html":{"schema":{"type":"string"}}}},
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts"
+      }
+    },
+    "/api/v1/auth/wechat/miniprogram/scan": {
+      "post": {
+        "operationId": "post_api_v1_auth_wechat_miniprogram_scan",
+        "summary": "微信小程序上报已扫码",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "微信小程序上报已扫码",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "status": {"type":"string","enum":["scanned","expired"]},
+                        "purpose": {"type":"string","enum":["login","bind"]}
+                      },
+                      "required": ["status"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/WechatMpScanSchema"}}}
+        }
+      }
+    },
+    "/api/v1/auth/wechat/miniprogram/confirm": {
+      "post": {
+        "operationId": "post_api_v1_auth_wechat_miniprogram_confirm",
+        "summary": "微信小程序确认授权登录或绑定",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "微信小程序确认授权登录或绑定",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "status": {"type":"string","enum":["confirmed","expired"]},
+                        "purpose": {"type":"string","enum":["login","bind"]}
+                      },
+                      "required": ["status"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/WechatMpConfirmSchema"}}}
+        }
       }
     },
     "/api/v1/account": {
@@ -198,8 +479,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/AccountSchema"}},
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -223,8 +503,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/AccountSchema"}},
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -244,26 +523,20 @@
     "/api/v1/account/password": {
       "post": {
         "operationId": "post_api_v1_account_password",
-        "summary": "修改密码",
+        "summary": "设置或修改密码",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "修改密码",
+            "description": "设置或修改密码",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
                     "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"changed":{"type":"boolean","const":true}},
-                      "required": ["changed"],
-                      "additionalProperties": false
-                    }
+                    "data": {"type":"object","properties":{"changed":{"type":"boolean","const":true}},"required":["changed"]}
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -278,6 +551,122 @@
           "required": true,
           "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ChangePasswordSchema"}}}
         }
+      }
+    },
+    "/api/v1/account/phone": {
+      "post": {
+        "operationId": "post_api_v1_account_phone",
+        "summary": "绑定或更换手机号",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "绑定或更换手机号",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/AccountSchema"}},
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/account/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/BindAccountPhoneSchema"}}}
+        }
+      }
+    },
+    "/api/v1/account/email": {
+      "patch": {
+        "operationId": "patch_api_v1_account_email",
+        "summary": "绑定或修改邮箱",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "绑定或修改邮箱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/AccountSchema"}},
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/account/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/UpdateAccountEmailSchema"}}}
+        }
+      }
+    },
+    "/api/v1/account/wechat/bind": {
+      "post": {
+        "operationId": "post_api_v1_account_wechat_bind",
+        "summary": "绑定微信账号",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "绑定微信账号",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/AccountSchema"}},
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/account/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/BindAccountWechatSchema"}}}
+        }
+      }
+    },
+    "/api/v1/account/wechat": {
+      "delete": {
+        "operationId": "delete_api_v1_account_wechat",
+        "summary": "解绑微信账号",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "解绑微信账号",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/AccountSchema"}},
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/account/router.ts"
       }
     },
     "/api/v1/organizations": {
@@ -296,8 +685,7 @@
                     "ok": {"type":"boolean","const":true},
                     "data": {"$ref":"#/components/schemas/OrganizationsPayloadSchema"}
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -325,12 +713,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"organization":{"$ref":"#/components/schemas/OrganizationSummarySchema"}},
-                      "required": ["organization"],
-                      "additionalProperties": false
+                      "required": ["organization"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -366,12 +752,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"organization":{"$ref":"#/components/schemas/OrganizationDetailSchema"}},
-                      "required": ["organization"],
-                      "additionalProperties": false
+                      "required": ["organization"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -401,12 +785,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"organization":{"$ref":"#/components/schemas/OrganizationDetailSchema"}},
-                      "required": ["organization"],
-                      "additionalProperties": false
+                      "required": ["organization"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -439,15 +821,9 @@
                   "type": "object",
                   "properties": {
                     "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"left":{"type":"boolean","const":true}},
-                      "required": ["left"],
-                      "additionalProperties": false
-                    }
+                    "data": {"type":"object","properties":{"left":{"type":"boolean","const":true}},"required":["left"]}
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -479,12 +855,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"ownerUserId":{"$ref":"#/components/schemas/Uuid"}},
-                      "required": ["ownerUserId"],
-                      "additionalProperties": false
+                      "required": ["ownerUserId"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -520,12 +894,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"organization":{"$ref":"#/components/schemas/OrganizationSummarySchema"}},
-                      "required": ["organization"],
-                      "additionalProperties": false
+                      "required": ["organization"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -558,12 +930,10 @@
                         "organization": {"$ref":"#/components/schemas/OrganizationSummarySchema"},
                         "defaultOrganizationChanged": {"type":"boolean","const":true}
                       },
-                      "required": ["organization","defaultOrganizationChanged"],
-                      "additionalProperties": false
+                      "required": ["organization","defaultOrganizationChanged"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -604,12 +974,10 @@
                         "items": {"type":"array","items":{"$ref":"#/components/schemas/MemberSchema"}},
                         "nextCursor": {"type":["string","null"]}
                       },
-                      "required": ["items","nextCursor"],
-                      "additionalProperties": false
+                      "required": ["items","nextCursor"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -642,12 +1010,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"member":{"$ref":"#/components/schemas/MemberSchema"}},
-                      "required": ["member"],
-                      "additionalProperties": false
+                      "required": ["member"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -679,15 +1045,9 @@
                   "type": "object",
                   "properties": {
                     "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"removed":{"type":"boolean","const":true}},
-                      "required": ["removed"],
-                      "additionalProperties": false
-                    }
+                    "data": {"type":"object","properties":{"removed":{"type":"boolean","const":true}},"required":["removed"]}
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -724,12 +1084,10 @@
                         "items": {"type":"array","items":{"$ref":"#/components/schemas/InviteSchema"}},
                         "nextCursor": {"type":["string","null"]}
                       },
-                      "required": ["items","nextCursor"],
-                      "additionalProperties": false
+                      "required": ["items","nextCursor"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -759,12 +1117,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"invite":{"$ref":"#/components/schemas/InviteSchema"},"inviteUrl":{"type":"string"}},
-                      "required": ["invite","inviteUrl"],
-                      "additionalProperties": false
+                      "required": ["invite","inviteUrl"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -798,15 +1154,9 @@
                   "type": "object",
                   "properties": {
                     "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"revoked":{"type":"boolean","const":true}},
-                      "required": ["revoked"],
-                      "additionalProperties": false
-                    }
+                    "data": {"type":"object","properties":{"revoked":{"type":"boolean","const":true}},"required":["revoked"]}
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -844,12 +1194,10 @@
                         "items": {"type":"array","items":{"$ref":"#/components/schemas/ProjectSchema"}},
                         "nextCursor": {"type":["string","null"]}
                       },
-                      "required": ["items","nextCursor"],
-                      "additionalProperties": false
+                      "required": ["items","nextCursor"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -879,12 +1227,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"project":{"$ref":"#/components/schemas/ProjectSchema"}},
-                      "required": ["project"],
-                      "additionalProperties": false
+                      "required": ["project"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -918,12 +1264,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"project":{"$ref":"#/components/schemas/ProjectSchema"}},
-                      "required": ["project"],
-                      "additionalProperties": false
+                      "required": ["project"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -951,12 +1295,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"project":{"$ref":"#/components/schemas/ProjectSchema"}},
-                      "required": ["project"],
-                      "additionalProperties": false
+                      "required": ["project"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -985,15 +1327,9 @@
                   "type": "object",
                   "properties": {
                     "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"deleted":{"type":"boolean","const":true}},
-                      "required": ["deleted"],
-                      "additionalProperties": false
-                    }
+                    "data": {"type":"object","properties":{"deleted":{"type":"boolean","const":true}},"required":["deleted"]}
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1027,12 +1363,10 @@
                         "url": {"type":"string"},
                         "asset": {"$ref":"#/components/schemas/MediaAssetSchema"}
                       },
-                      "required": ["key","url"],
-                      "additionalProperties": false
+                      "required": ["key","url"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1085,12 +1419,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"link":{"$ref":"#/components/schemas/MediaLinkSchema"}},
-                      "required": ["link"],
-                      "additionalProperties": false
+                      "required": ["link"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1138,7 +1470,7 @@
             "name": "kind",
             "in": "query",
             "required": false,
-            "schema": {"type":"string","enum":["lineage","article","book"]}
+            "schema": {"type":"string","enum":["lineage","article","book","media"]}
           }
         ],
         "responses": {
@@ -1153,12 +1485,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"folders":{"type":"array","items":{"$ref":"#/components/schemas/FolderSchema"}}},
-                      "required": ["folders"],
-                      "additionalProperties": false
+                      "required": ["folders"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1186,12 +1516,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"folder":{"$ref":"#/components/schemas/FolderSchema"}},
-                      "required": ["folder"],
-                      "additionalProperties": false
+                      "required": ["folder"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1228,12 +1556,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"folder":{"$ref":"#/components/schemas/FolderSchema"}},
-                      "required": ["folder"],
-                      "additionalProperties": false
+                      "required": ["folder"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1265,15 +1591,9 @@
                   "type": "object",
                   "properties": {
                     "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"deleted":{"type":"boolean","const":true}},
-                      "required": ["deleted"],
-                      "additionalProperties": false
-                    }
+                    "data": {"type":"object","properties":{"deleted":{"type":"boolean","const":true}},"required":["deleted"]}
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1302,8 +1622,7 @@
                     "ok": {"type":"boolean","const":true},
                     "data": {"$ref":"#/components/schemas/LineageDirectoryPayloadSchema"}
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1334,12 +1653,10 @@
                         "lineage": {"$ref":"#/components/schemas/LineageSchema"},
                         "progenitorPerson": {"anyOf":[{"$ref":"#/components/schemas/PersonSchema"},{"type":"null"}]}
                       },
-                      "required": ["lineage","progenitorPerson"],
-                      "additionalProperties": false
+                      "required": ["lineage","progenitorPerson"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1376,12 +1693,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"lineage":{"$ref":"#/components/schemas/LineageSchema"}},
-                      "required": ["lineage"],
-                      "additionalProperties": false
+                      "required": ["lineage"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1413,15 +1728,9 @@
                   "type": "object",
                   "properties": {
                     "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"deleted":{"type":"boolean","const":true}},
-                      "required": ["deleted"],
-                      "additionalProperties": false
-                    }
+                    "data": {"type":"object","properties":{"deleted":{"type":"boolean","const":true}},"required":["deleted"]}
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1453,8 +1762,7 @@
                     "ok": {"type":"boolean","const":true},
                     "data": {"$ref":"#/components/schemas/LineageGraphPayloadSchema"}
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1504,8 +1812,7 @@
                     "ok": {"type":"boolean","const":true},
                     "data": {"$ref":"#/components/schemas/ImportGedcomPayloadSchema"}
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1541,8 +1848,7 @@
                     "ok": {"type":"boolean","const":true},
                     "data": {"$ref":"#/components/schemas/ImportGedcomPayloadSchema"}
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1576,12 +1882,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"person":{"$ref":"#/components/schemas/PersonSchema"}},
-                      "required": ["person"],
-                      "additionalProperties": false
+                      "required": ["person"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1621,12 +1925,10 @@
                         "persons": {"type":"array","items":{"$ref":"#/components/schemas/PersonSchema"}},
                         "nextCursor": {"type":["string","null"]}
                       },
-                      "required": ["persons","nextCursor"],
-                      "additionalProperties": false
+                      "required": ["persons","nextCursor"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1659,12 +1961,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"person":{"$ref":"#/components/schemas/PersonSchema"}},
-                      "required": ["person"],
-                      "additionalProperties": false
+                      "required": ["person"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1695,12 +1995,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"person":{"$ref":"#/components/schemas/PersonSchema"}},
-                      "required": ["person"],
-                      "additionalProperties": false
+                      "required": ["person"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1760,12 +2058,10 @@
                         "relations": {"type":"array","items":{"$ref":"#/components/schemas/RelationSchema"}},
                         "projection": {"anyOf":[{"$ref":"#/components/schemas/ProjectionSchema"},{"type":"null"}]}
                       },
-                      "required": ["person","relations","projection"],
-                      "additionalProperties": false
+                      "required": ["person","relations","projection"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1804,12 +2100,10 @@
                         "relations": {"type":"array","items":{"$ref":"#/components/schemas/RelationSchema"}},
                         "anchorEvents": {"type":"array","items":{"$ref":"#/components/schemas/PersonEventSchema"}}
                       },
-                      "required": ["person","companionPerson","relations","anchorEvents"],
-                      "additionalProperties": false
+                      "required": ["person","companionPerson","relations","anchorEvents"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1846,12 +2140,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"name":{"$ref":"#/components/schemas/PersonNameSchema"}},
-                      "required": ["name"],
-                      "additionalProperties": false
+                      "required": ["name"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1889,12 +2181,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"name":{"$ref":"#/components/schemas/PersonNameSchema"}},
-                      "required": ["name"],
-                      "additionalProperties": false
+                      "required": ["name"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1948,12 +2238,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"relation":{"$ref":"#/components/schemas/RelationSchema"}},
-                      "required": ["relation"],
-                      "additionalProperties": false
+                      "required": ["relation"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -1990,12 +2278,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"relation":{"$ref":"#/components/schemas/RelationSchema"}},
-                      "required": ["relation"],
-                      "additionalProperties": false
+                      "required": ["relation"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2051,12 +2337,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"event":{"$ref":"#/components/schemas/PersonEventSchema"}},
-                      "required": ["event"],
-                      "additionalProperties": false
+                      "required": ["event"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2094,12 +2378,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"event":{"$ref":"#/components/schemas/PersonEventSchema"}},
-                      "required": ["event"],
-                      "additionalProperties": false
+                      "required": ["event"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2170,8 +2452,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/SubgraphPayloadSchema"}},
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2204,12 +2485,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"attribute":{"$ref":"#/components/schemas/PersonAttributeSchema"}},
-                      "required": ["attribute"],
-                      "additionalProperties": false
+                      "required": ["attribute"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2247,12 +2526,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"attribute":{"$ref":"#/components/schemas/PersonAttributeSchema"}},
-                      "required": ["attribute"],
-                      "additionalProperties": false
+                      "required": ["attribute"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2314,12 +2591,10 @@
                         "kind": {"type":"string","enum":["id_card","passport","phone","wechat","email","ethnicity","religion","occupation","education_level","clan_code","custom"]},
                         "value": {"type":"string"}
                       },
-                      "required": ["id","kind","value"],
-                      "additionalProperties": false
+                      "required": ["id","kind","value"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2352,12 +2627,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"address":{"$ref":"#/components/schemas/PersonAddressSchema"}},
-                      "required": ["address"],
-                      "additionalProperties": false
+                      "required": ["address"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2395,12 +2668,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"address":{"$ref":"#/components/schemas/PersonAddressSchema"}},
-                      "required": ["address"],
-                      "additionalProperties": false
+                      "required": ["address"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2465,17 +2736,14 @@
                               "link": {"$ref":"#/components/schemas/MediaLinkSchema"},
                               "asset": {"$ref":"#/components/schemas/MediaAssetSchema"}
                             },
-                            "required": ["link","asset"],
-                            "additionalProperties": false
+                            "required": ["link","asset"]
                           }
                         }
                       },
-                      "required": ["items"],
-                      "additionalProperties": false
+                      "required": ["items"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2508,8 +2776,7 @@
                     "ok": {"type":"boolean","const":true},
                     "data": {"$ref":"#/components/schemas/ArticlesDirectoryPayloadSchema"}
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2537,12 +2804,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"article":{"$ref":"#/components/schemas/ArticleSchema"}},
-                      "required": ["article"],
-                      "additionalProperties": false
+                      "required": ["article"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2579,12 +2844,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"article":{"$ref":"#/components/schemas/ArticleSchema"}},
-                      "required": ["article"],
-                      "additionalProperties": false
+                      "required": ["article"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2615,12 +2878,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"article":{"$ref":"#/components/schemas/ArticleSchema"}},
-                      "required": ["article"],
-                      "additionalProperties": false
+                      "required": ["article"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2652,15 +2913,9 @@
                   "type": "object",
                   "properties": {
                     "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"deleted":{"type":"boolean","const":true}},
-                      "required": ["deleted"],
-                      "additionalProperties": false
-                    }
+                    "data": {"type":"object","properties":{"deleted":{"type":"boolean","const":true}},"required":["deleted"]}
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2693,12 +2948,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"article":{"$ref":"#/components/schemas/ArticleSchema"}},
-                      "required": ["article"],
-                      "additionalProperties": false
+                      "required": ["article"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2731,12 +2984,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"revisions":{"type":"array","items":{"$ref":"#/components/schemas/ArticleRevisionSchema"}}},
-                      "required": ["revisions"],
-                      "additionalProperties": false
+                      "required": ["revisions"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2767,12 +3018,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"revision":{"$ref":"#/components/schemas/ArticleRevisionSchema"}},
-                      "required": ["revision"],
-                      "additionalProperties": false
+                      "required": ["revision"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2813,12 +3062,10 @@
                         "article": {"$ref":"#/components/schemas/ArticleSchema"},
                         "revision": {"$ref":"#/components/schemas/ArticleRevisionSchema"}
                       },
-                      "required": ["article","revision"],
-                      "additionalProperties": false
+                      "required": ["article","revision"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2836,6 +3083,40 @@
       }
     },
     "/api/v1/projects/{projectId}/article-assets": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_article_assets",
+        "summary": "列出谱文图片库与图片分组",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "列出谱文图片库与图片分组",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "folders": {"type":"array","items":{"$ref":"#/components/schemas/FolderSchema"}},
+                        "assets": {"type":"array","items":{"$ref":"#/components/schemas/MediaAssetSchema"}}
+                      },
+                      "required": ["folders","assets"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/article/router.ts"
+      },
       "post": {
         "operationId": "post_api_v1_projects_projectId_article_assets",
         "summary": "上传谱文图片资产",
@@ -2851,13 +3132,95 @@
                     "ok": {"type":"boolean","const":true},
                     "data": {
                       "type": "object",
-                      "properties": {"key":{"type":"string"},"url":{"type":"string"}},
-                      "required": ["key","url"],
-                      "additionalProperties": false
+                      "properties": {
+                        "key": {"type":"string"},
+                        "url": {"type":"string"},
+                        "asset": {"$ref":"#/components/schemas/MediaAssetSchema"}
+                      },
+                      "required": ["key","url"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/article/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/article-assets/{assetId}": {
+      "patch": {
+        "operationId": "patch_api_v1_projects_projectId_article_assets_assetId",
+        "summary": "更新谱文图片分组或标题",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"assetId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "更新谱文图片分组或标题",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"asset":{"$ref":"#/components/schemas/MediaAssetSchema"}},
+                      "required": ["asset"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/article/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "folderId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+                  "title": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]}
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_api_v1_projects_projectId_article_assets_assetId",
+        "summary": "删除谱文图片资产记录",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"assetId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "删除谱文图片资产记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"type":"object","properties":{"id":{"$ref":"#/components/schemas/Uuid"}},"required":["id"]}
+                  },
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2910,12 +3273,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"books":{"type":"array","items":{"$ref":"#/components/schemas/BookSchema"}}},
-                      "required": ["books"],
-                      "additionalProperties": false
+                      "required": ["books"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2943,12 +3304,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"book":{"$ref":"#/components/schemas/BookSchema"}},
-                      "required": ["book"],
-                      "additionalProperties": false
+                      "required": ["book"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -2982,12 +3341,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"books":{"type":"array","items":{"$ref":"#/components/schemas/BookSchema"}}},
-                      "required": ["books"],
-                      "additionalProperties": false
+                      "required": ["books"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -3024,12 +3381,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"book":{"$ref":"#/components/schemas/BookSchema"}},
-                      "required": ["book"],
-                      "additionalProperties": false
+                      "required": ["book"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -3060,12 +3415,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"book":{"$ref":"#/components/schemas/BookSchema"}},
-                      "required": ["book"],
-                      "additionalProperties": false
+                      "required": ["book"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -3097,15 +3450,9 @@
                   "type": "object",
                   "properties": {
                     "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"deleted":{"type":"boolean","const":true}},
-                      "required": ["deleted"],
-                      "additionalProperties": false
-                    }
+                    "data": {"type":"object","properties":{"deleted":{"type":"boolean","const":true}},"required":["deleted"]}
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -3138,12 +3485,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"book":{"$ref":"#/components/schemas/BookSchema"}},
-                      "required": ["book"],
-                      "additionalProperties": false
+                      "required": ["book"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -3176,12 +3521,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"editions":{"type":"array","items":{"$ref":"#/components/schemas/BookEditionSchema"}}},
-                      "required": ["editions"],
-                      "additionalProperties": false
+                      "required": ["editions"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -3212,12 +3555,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"edition":{"$ref":"#/components/schemas/BookEditionSchema"}},
-                      "required": ["edition"],
-                      "additionalProperties": false
+                      "required": ["edition"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -3255,12 +3596,10 @@
                     "data": {
                       "type": "object",
                       "properties": {"edition":{"$ref":"#/components/schemas/BookEditionSchema"}},
-                      "required": ["edition"],
-                      "additionalProperties": false
+                      "required": ["edition"]
                     }
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -3293,15 +3632,9 @@
                   "type": "object",
                   "properties": {
                     "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"deleted":{"type":"boolean","const":true}},
-                      "required": ["deleted"],
-                      "additionalProperties": false
-                    }
+                    "data": {"type":"object","properties":{"deleted":{"type":"boolean","const":true}},"required":["deleted"]}
                   },
-                  "required": ["ok","data"],
-                  "additionalProperties": false
+                  "required": ["ok","data"]
                 }
               }
             }
@@ -3327,8 +3660,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {"ok":{"type":"boolean","const":true},"key":{"type":"string"}},
-                  "required": ["ok","key"],
-                  "additionalProperties": false
+                  "required": ["ok","key"]
                 }
               }
             }
@@ -3340,8 +3672,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {"ok":{"type":"boolean","const":false},"reason":{"type":"string"}},
-                  "required": ["ok","reason"],
-                  "additionalProperties": false
+                  "required": ["ok","reason"]
                 }
               }
             }
@@ -3364,8 +3695,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {"ok":{"type":"boolean","const":false},"reason":{"type":"string"}},
-                  "required": ["ok","reason"],
-                  "additionalProperties": false
+                  "required": ["ok","reason"]
                 }
               }
             }
@@ -3379,21 +3709,18 @@
     "schemas": {
       "Uuid": {"type":"string","format":"uuid","pattern":"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"},
       "IsoDateTime": {"type":"string","format":"date-time","pattern":"^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"},
-      "AcceptInviteSchema": {
-        "type": "object",
-        "properties": {"token":{"type":"string","minLength":1}},
-        "required": ["token"],
-        "additionalProperties": false
-      },
+      "AcceptInviteSchema": {"type":"object","properties":{"token":{"type":"string","minLength":1}},"required":["token"]},
       "AccountSchema": {
         "type": "object",
         "properties": {
           "id": {"$ref":"#/components/schemas/Uuid"},
-          "email": {"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},
-          "name": {"type":"string"}
+          "email": {"type":"string"},
+          "name": {"type":"string"},
+          "phoneNumber": {"type":["string","null"]},
+          "wechatBound": {"type":"boolean"},
+          "hasPassword": {"type":"boolean"}
         },
-        "required": ["id","email","name"],
-        "additionalProperties": false
+        "required": ["id","email","name"]
       },
       "ArticleCitationSchema": {
         "type": "object",
@@ -3404,8 +3731,7 @@
           "detail": {"type":"string","maxLength":2000},
           "mediaAssetId": {"type":"string","maxLength":255}
         },
-        "required": ["id","label","sourceType"],
-        "additionalProperties": false
+        "required": ["id","label","sourceType"]
       },
       "ArticleContentJsonSchema": {
         "type": "object",
@@ -3416,8 +3742,7 @@
       "ArticleIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"articleId":{"$ref":"#/components/schemas/Uuid"}},
-        "required": ["projectId","articleId"],
-        "additionalProperties": false
+        "required": ["projectId","articleId"]
       },
       "ArticleRevisionIdParamsSchema": {
         "type": "object",
@@ -3426,8 +3751,7 @@
           "articleId": {"$ref":"#/components/schemas/Uuid"},
           "revisionId": {"$ref":"#/components/schemas/Uuid"}
         },
-        "required": ["projectId","articleId","revisionId"],
-        "additionalProperties": false
+        "required": ["projectId","articleId","revisionId"]
       },
       "ArticleRevisionSchema": {
         "type": "object",
@@ -3445,8 +3769,7 @@
           "createdBy": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","articleId","version","title","status","contentJson","wordCount","summary","authorName","createdBy","createdAt"],
-        "additionalProperties": false
+        "required": ["id","projectId","articleId","version","title","status","contentJson","wordCount","summary","authorName","createdBy","createdAt"]
       },
       "ArticleSchema": {
         "type": "object",
@@ -3471,8 +3794,7 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","folderId","seq","title","subtitle","author","docType","status","privacy","contentJson","linkedPersonIds","linkedChartIds","citations","wordCount","version","updatedBy","createdAt","updatedAt"],
-        "additionalProperties": false
+        "required": ["id","projectId","folderId","seq","title","subtitle","author","docType","status","privacy","contentJson","linkedPersonIds","linkedChartIds","citations","wordCount","version","updatedBy","createdAt","updatedAt"]
       },
       "ArticlesDirectoryPayloadSchema": {
         "type": "object",
@@ -3480,8 +3802,7 @@
           "folders": {"type":"array","items":{"$ref":"#/components/schemas/FolderSchema"}},
           "articles": {"type":"array","items":{"$ref":"#/components/schemas/ArticleSchema"}}
         },
-        "required": ["folders","articles"],
-        "additionalProperties": false
+        "required": ["folders","articles"]
       },
       "AuthDataSchema": {
         "type": "object",
@@ -3491,8 +3812,20 @@
           "invite": {},
           "onboarding": {"type":"boolean"}
         },
-        "required": ["user","defaultOrganization"],
-        "additionalProperties": false
+        "required": ["user","defaultOrganization"]
+      },
+      "BindAccountPhoneSchema": {
+        "type": "object",
+        "properties": {
+          "phone": {"$ref":"#/components/schemas/normalizedCnPhone"},
+          "code": {"type":"string","pattern":"^\\d{6}$"}
+        },
+        "required": ["phone","code"]
+      },
+      "BindAccountWechatSchema": {
+        "type": "object",
+        "properties": {"ticket":{"type":"string","minLength":8,"maxLength":128}},
+        "required": ["ticket"]
       },
       "BookEditionIdParamsSchema": {
         "type": "object",
@@ -3501,8 +3834,7 @@
           "bookId": {"$ref":"#/components/schemas/Uuid"},
           "editionId": {"$ref":"#/components/schemas/Uuid"}
         },
-        "required": ["projectId","bookId","editionId"],
-        "additionalProperties": false
+        "required": ["projectId","bookId","editionId"]
       },
       "BookEditionSchema": {
         "type": "object",
@@ -3521,14 +3853,12 @@
           "pages": {"type":"array","items":{"$ref":"#/components/schemas/CompiledPageSchema"}},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","bookId","bindingStyle","lineageStyle","paperSize","pageCount","memberCount","wordCount","printStatus","layoutSnapshot","pages","createdAt"],
-        "additionalProperties": false
+        "required": ["id","projectId","bookId","bindingStyle","lineageStyle","paperSize","pageCount","memberCount","wordCount","printStatus","layoutSnapshot","pages","createdAt"]
       },
       "BookIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"bookId":{"$ref":"#/components/schemas/Uuid"}},
-        "required": ["projectId","bookId"],
-        "additionalProperties": false
+        "required": ["projectId","bookId"]
       },
       "BookLayoutConfigSchema": {
         "type": "object",
@@ -3544,8 +3874,7 @@
           "showHeaderName": {"type":"boolean"},
           "pageNumberStyle": {"type":"string","enum":["chinese","arabic"]}
         },
-        "required": ["bindingStyle","lineageStyle","paperSize","borderStyle","fontFamily","density","fishtailStyle","showHallName","showHeaderName","pageNumberStyle"],
-        "additionalProperties": false
+        "required": ["bindingStyle","lineageStyle","paperSize","borderStyle","fontFamily","density","fishtailStyle","showHallName","showHeaderName","pageNumberStyle"]
       },
       "BookSchema": {
         "type": "object",
@@ -3566,8 +3895,7 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","folderId","bookName","headerName","hallName","volumeNo","editor","compilationDate","sections","layoutConfig","seq","version","createdAt","updatedAt"],
-        "additionalProperties": false
+        "required": ["id","projectId","folderId","bookName","headerName","hallName","volumeNo","editor","compilationDate","sections","layoutConfig","seq","version","createdAt","updatedAt"]
       },
       "BookSectionsSchema": {
         "type": "object",
@@ -3577,8 +3905,7 @@
           "lineage": {"$ref":"#/components/schemas/CatalogSectionStateSchema"},
           "appendix": {"$ref":"#/components/schemas/CatalogSectionStateSchema"}
         },
-        "required": ["preface","body","lineage","appendix"],
-        "additionalProperties": false
+        "required": ["preface","body","lineage","appendix"]
       },
       "CatalogArticleNodeSchema": {
         "type": "object",
@@ -3589,8 +3916,7 @@
           "sourceTitle": {"type":"string","maxLength":300},
           "displayTitle": {"type":"string","maxLength":300}
         },
-        "required": ["id","nodeType","sourceArticleId","sourceTitle","displayTitle"],
-        "additionalProperties": false
+        "required": ["id","nodeType","sourceArticleId","sourceTitle","displayTitle"]
       },
       "CatalogChapterNodeSchema": {
         "type": "object",
@@ -3601,8 +3927,7 @@
           "collapsed": {"type":"boolean"},
           "children": {"type":"array","items":{"$ref":"#/components/schemas/CatalogLeafNodeSchema"}}
         },
-        "required": ["id","nodeType","title","children"],
-        "additionalProperties": false
+        "required": ["id","nodeType","title","children"]
       },
       "CatalogLeafNodeSchema": {
         "oneOf": [
@@ -3629,8 +3954,7 @@
           "diaoxianConfig": {"$ref":"#/components/schemas/LineageSubTableConfigSchema"},
           "shixiConfig": {"$ref":"#/components/schemas/LineageSubTableConfigSchema"}
         },
-        "required": ["id","nodeType","totalTitle","eyebrowTitle","chartId","chartName","startMemberId","startMemberName","descendantScope","indexConfig","diaoxianConfig","shixiConfig"],
-        "additionalProperties": false
+        "required": ["id","nodeType","totalTitle","eyebrowTitle","chartId","chartName","startMemberId","startMemberName","descendantScope","indexConfig","diaoxianConfig","shixiConfig"]
       },
       "CatalogNodeSchema": {
         "oneOf": [
@@ -3648,8 +3972,7 @@
           "collapsed": {"type":"boolean"},
           "items": {"type":"array","items":{"$ref":"#/components/schemas/CatalogNodeSchema"}}
         },
-        "required": ["code","label","hint","collapsed","items"],
-        "additionalProperties": false
+        "required": ["code","label","hint","collapsed","items"]
       },
       "ChangePasswordSchema": {
         "type": "object",
@@ -3657,8 +3980,7 @@
           "currentPassword": {"type":"string","minLength":1,"maxLength":128},
           "newPassword": {"type":"string","minLength":8,"maxLength":128}
         },
-        "required": ["currentPassword","newPassword"],
-        "additionalProperties": false
+        "required": ["newPassword"]
       },
       "CompiledPageSchema": {
         "type": "object",
@@ -3675,8 +3997,7 @@
       },
       "CreateArticleRevisionSchema": {
         "type": "object",
-        "properties": {"summary":{"type":"string","maxLength":300},"authorName":{"type":"string","maxLength":120}},
-        "additionalProperties": false
+        "properties": {"summary":{"type":"string","maxLength":300},"authorName":{"type":"string","maxLength":120}}
       },
       "CreateArticleSchema": {
         "type": "object",
@@ -3693,8 +4014,7 @@
           "citations": {"type":"array","items":{"$ref":"#/components/schemas/ArticleCitationSchema"}},
           "wordCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["title"],
-        "additionalProperties": false
+        "required": ["title"]
       },
       "CreateBookEditionSchema": {
         "type": "object",
@@ -3705,8 +4025,7 @@
           "layoutSnapshot": {"$ref":"#/components/schemas/BookLayoutConfigSchema"},
           "pages": {"type":"array","items":{"$ref":"#/components/schemas/CompiledPageSchema"}}
         },
-        "required": ["pageCount","memberCount","wordCount","layoutSnapshot","pages"],
-        "additionalProperties": false
+        "required": ["pageCount","memberCount","wordCount","layoutSnapshot","pages"]
       },
       "CreateBookSchema": {
         "type": "object",
@@ -3722,27 +4041,21 @@
           "sections": {"$ref":"#/components/schemas/BookSectionsSchema"},
           "layoutConfig": {"$ref":"#/components/schemas/BookLayoutConfigSchema"}
         },
-        "required": ["bookName"],
-        "additionalProperties": false
+        "required": ["bookName"]
       },
       "CreateFolderSchema": {
         "type": "object",
         "properties": {
           "name": {"type":"string","minLength":1,"maxLength":120},
-          "kind": {"type":"string","enum":["lineage","article","book"]},
+          "kind": {"type":"string","enum":["lineage","article","book","media"]},
           "seq": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["name"],
-        "additionalProperties": false
+        "required": ["name"]
       },
       "CreateInviteSchema": {
         "type": "object",
-        "properties": {
-          "email": {"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},
-          "role": {"default":"viewer","$ref":"#/components/schemas/RoleSchema"}
-        },
-        "required": ["email"],
-        "additionalProperties": false
+        "properties": {"email":{"type":"string"},"role":{"default":"viewer","$ref":"#/components/schemas/RoleSchema"}},
+        "required": ["email"]
       },
       "CreateLineageSchema": {
         "type": "object",
@@ -3755,8 +4068,7 @@
           "region": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "seq": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["name"],
-        "additionalProperties": false
+        "required": ["name"]
       },
       "CreateMediaLinkSchema": {
         "type": "object",
@@ -3768,14 +4080,12 @@
           "cropRect": {"anyOf":[{"$ref":"#/components/schemas/CropRectSchema"},{"type":"null"}]},
           "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["assetId","targetType","targetId"],
-        "additionalProperties": false
+        "required": ["assetId","targetType","targetId"]
       },
       "CreateOrganizationSchema": {
         "type": "object",
         "properties": {"name":{"type":"string","minLength":1,"maxLength":120}},
-        "required": ["name"],
-        "additionalProperties": false
+        "required": ["name"]
       },
       "CreatePersonAddressSchema": {
         "type": "object",
@@ -3790,8 +4100,7 @@
           "validTo": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["kind"],
-        "additionalProperties": false
+        "required": ["kind"]
       },
       "CreatePersonAttributeSchema": {
         "type": "object",
@@ -3807,8 +4116,7 @@
           },
           "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["kind","value"],
-        "additionalProperties": false
+        "required": ["kind","value"]
       },
       "CreatePersonEventSchema": {
         "type": "object",
@@ -3828,8 +4136,7 @@
           },
           "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["type"],
-        "additionalProperties": false
+        "required": ["type"]
       },
       "CreatePersonNameSchema": {
         "type": "object",
@@ -3843,8 +4150,7 @@
           "label": {"type":"string","maxLength":50},
           "isPrimary": {"type":"boolean"}
         },
-        "required": ["kind","value"],
-        "additionalProperties": false
+        "required": ["kind","value"]
       },
       "CreatePersonSchema": {
         "type": "object",
@@ -3869,8 +4175,7 @@
           "notes": {"type":"string","maxLength":10000},
           "avatarKey": {"type":"string","maxLength":255}
         },
-        "required": ["displayName"],
-        "additionalProperties": false
+        "required": ["displayName"]
       },
       "CreateProjectSchema": {
         "type": "object",
@@ -3885,8 +4190,7 @@
           "projectLevel": {"type":"integer","minimum":1,"maximum":5},
           "iconKey": {"type":"string","maxLength":255}
         },
-        "required": ["name"],
-        "additionalProperties": false
+        "required": ["name"]
       },
       "CreateRelationSchema": {
         "type": "object",
@@ -3921,8 +4225,7 @@
           },
           "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["type"],
-        "additionalProperties": false
+        "required": ["type"]
       },
       "CreateRelativeRelationSchema": {
         "type": "object",
@@ -3935,8 +4238,7 @@
           "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "note": {"type":"string","maxLength":1000}
         },
-        "required": ["direction","kind"],
-        "additionalProperties": false
+        "required": ["direction","kind"]
       },
       "CreateRelativeSchema": {
         "type": "object",
@@ -3957,8 +4259,7 @@
                   "fromRoleLabel": {"type":"string","maxLength":50},
                   "toRoleLabel": {"type":"string","maxLength":50},
                   "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
-                },
-                "additionalProperties": false
+                }
               },
               "childRelation": {
                 "type": "object",
@@ -3966,16 +4267,20 @@
                   "kind": {"type":"string","enum":["biological_parent","adoptive_parent","ritual_heir","step_parent","foster_parent","spouse","partner"]},
                   "toRoleLabel": {"type":"string","maxLength":50}
                 },
-                "required": ["kind"],
-                "additionalProperties": false
+                "required": ["kind"]
               }
             },
-            "required": ["person","childRelation"],
-            "additionalProperties": false
+            "required": ["person","childRelation"]
           }
         },
-        "required": ["anchorPersonId","person","relations"],
-        "additionalProperties": false
+        "required": ["anchorPersonId","person","relations"]
+      },
+      "CreateWechatQrSchema": {
+        "type": "object",
+        "properties": {
+          "inviteToken": {"type":"string","minLength":1},
+          "purpose": {"default":"login","type":"string","enum":["login","bind"]}
+        }
       },
       "CropRectSchema": {
         "type": "object",
@@ -3996,28 +4301,25 @@
           "message": {"type":"string"},
           "details": {}
         },
-        "required": ["ok","code","message"],
-        "additionalProperties": false
+        "required": ["ok","code","message"]
       },
       "FolderIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"folderId":{"$ref":"#/components/schemas/Uuid"}},
-        "required": ["projectId","folderId"],
-        "additionalProperties": false
+        "required": ["projectId","folderId"]
       },
       "FolderSchema": {
         "type": "object",
         "properties": {
           "id": {"$ref":"#/components/schemas/Uuid"},
           "projectId": {"$ref":"#/components/schemas/Uuid"},
-          "kind": {"type":"string","enum":["lineage","article","book"]},
+          "kind": {"type":"string","enum":["lineage","article","book","media"]},
           "name": {"type":"string"},
           "seq": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","kind","name","seq","createdAt","updatedAt"],
-        "additionalProperties": false
+        "required": ["id","projectId","kind","name","seq","createdAt","updatedAt"]
       },
       "GenealogyDateSchema": {
         "oneOf": [
@@ -4039,8 +4341,7 @@
                       "isLeapMonth": {"type":"boolean"},
                       "day": {"anyOf":[{"type":"integer","minimum":1,"maximum":31},{"type":"null"}]}
                     },
-                    "required": ["year"],
-                    "additionalProperties": false
+                    "required": ["year"]
                   },
                   {
                     "type": "object",
@@ -4053,8 +4354,7 @@
                       "isLeapMonth": {"type":"boolean"},
                       "day": {"anyOf":[{"type":"integer","minimum":1,"maximum":31},{"type":"null"}]}
                     },
-                    "required": ["eraName","yearInEra"],
-                    "additionalProperties": false
+                    "required": ["eraName","yearInEra"]
                   },
                   {
                     "type": "object",
@@ -4063,8 +4363,7 @@
                       "cycleIndex": {"type":"integer","minimum":0,"maximum":59},
                       "basis": {"type":"string","enum":["lunar_new_year","lichun"]}
                     },
-                    "required": ["cycleYear","cycleIndex","basis"],
-                    "additionalProperties": false
+                    "required": ["cycleYear","cycleIndex","basis"]
                   }
                 ]
               },
@@ -4079,8 +4378,7 @@
                           "branch": {"type":"string","enum":["zi","chou","yin","mao","chen","si","wu","wei","shen","you","xu","hai"]},
                           "subPeriod": {"type":"string","enum":["early","late"]}
                         },
-                        "required": ["type","branch"],
-                        "additionalProperties": false
+                        "required": ["type","branch"]
                       },
                       {
                         "type": "object",
@@ -4089,8 +4387,7 @@
                           "hour": {"type":"integer","minimum":0,"maximum":23},
                           "minute": {"type":"integer","minimum":0,"maximum":59}
                         },
-                        "required": ["type","hour","minute"],
-                        "additionalProperties": false
+                        "required": ["type","hour","minute"]
                       }
                     ]
                   },
@@ -4111,15 +4408,13 @@
                       "engineVersion": {"type":"string","maxLength":64},
                       "note": {"type":"string","maxLength":500}
                     },
-                    "required": ["status"],
-                    "additionalProperties": false
+                    "required": ["status"]
                   },
                   {"type":"null"}
                 ]
               }
             },
-            "required": ["schemaVersion","kind","calendar","qualifier","precision","parts"],
-            "additionalProperties": false
+            "required": ["schemaVersion","kind","calendar","qualifier","precision","parts"]
           },
           {
             "type": "object",
@@ -4141,8 +4436,7 @@
                           "isLeapMonth": {"type":"boolean"},
                           "day": {"anyOf":[{"type":"integer","minimum":1,"maximum":31},{"type":"null"}]}
                         },
-                        "required": ["year"],
-                        "additionalProperties": false
+                        "required": ["year"]
                       },
                       {
                         "type": "object",
@@ -4155,8 +4449,7 @@
                           "isLeapMonth": {"type":"boolean"},
                           "day": {"anyOf":[{"type":"integer","minimum":1,"maximum":31},{"type":"null"}]}
                         },
-                        "required": ["eraName","yearInEra"],
-                        "additionalProperties": false
+                        "required": ["eraName","yearInEra"]
                       },
                       {
                         "type": "object",
@@ -4165,14 +4458,12 @@
                           "cycleIndex": {"type":"integer","minimum":0,"maximum":59},
                           "basis": {"type":"string","enum":["lunar_new_year","lichun"]}
                         },
-                        "required": ["cycleYear","cycleIndex","basis"],
-                        "additionalProperties": false
+                        "required": ["cycleYear","cycleIndex","basis"]
                       }
                     ]
                   }
                 },
-                "required": ["calendar","precision","parts"],
-                "additionalProperties": false
+                "required": ["calendar","precision","parts"]
               },
               "end": {
                 "type": "object",
@@ -4189,8 +4480,7 @@
                           "isLeapMonth": {"type":"boolean"},
                           "day": {"anyOf":[{"type":"integer","minimum":1,"maximum":31},{"type":"null"}]}
                         },
-                        "required": ["year"],
-                        "additionalProperties": false
+                        "required": ["year"]
                       },
                       {
                         "type": "object",
@@ -4203,8 +4493,7 @@
                           "isLeapMonth": {"type":"boolean"},
                           "day": {"anyOf":[{"type":"integer","minimum":1,"maximum":31},{"type":"null"}]}
                         },
-                        "required": ["eraName","yearInEra"],
-                        "additionalProperties": false
+                        "required": ["eraName","yearInEra"]
                       },
                       {
                         "type": "object",
@@ -4213,14 +4502,12 @@
                           "cycleIndex": {"type":"integer","minimum":0,"maximum":59},
                           "basis": {"type":"string","enum":["lunar_new_year","lichun"]}
                         },
-                        "required": ["cycleYear","cycleIndex","basis"],
-                        "additionalProperties": false
+                        "required": ["cycleYear","cycleIndex","basis"]
                       }
                     ]
                   }
                 },
-                "required": ["calendar","precision","parts"],
-                "additionalProperties": false
+                "required": ["calendar","precision","parts"]
               },
               "time": {
                 "anyOf": [
@@ -4233,8 +4520,7 @@
                           "branch": {"type":"string","enum":["zi","chou","yin","mao","chen","si","wu","wei","shen","you","xu","hai"]},
                           "subPeriod": {"type":"string","enum":["early","late"]}
                         },
-                        "required": ["type","branch"],
-                        "additionalProperties": false
+                        "required": ["type","branch"]
                       },
                       {
                         "type": "object",
@@ -4243,8 +4529,7 @@
                           "hour": {"type":"integer","minimum":0,"maximum":23},
                           "minute": {"type":"integer","minimum":0,"maximum":59}
                         },
-                        "required": ["type","hour","minute"],
-                        "additionalProperties": false
+                        "required": ["type","hour","minute"]
                       }
                     ]
                   },
@@ -4253,8 +4538,7 @@
               },
               "originalText": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]}
             },
-            "required": ["schemaVersion","kind","start","end"],
-            "additionalProperties": false
+            "required": ["schemaVersion","kind","start","end"]
           },
           {
             "type": "object",
@@ -4276,8 +4560,7 @@
                           "branch": {"type":"string","enum":["zi","chou","yin","mao","chen","si","wu","wei","shen","you","xu","hai"]},
                           "subPeriod": {"type":"string","enum":["early","late"]}
                         },
-                        "required": ["type","branch"],
-                        "additionalProperties": false
+                        "required": ["type","branch"]
                       },
                       {
                         "type": "object",
@@ -4286,8 +4569,7 @@
                           "hour": {"type":"integer","minimum":0,"maximum":23},
                           "minute": {"type":"integer","minimum":0,"maximum":59}
                         },
-                        "required": ["type","hour","minute"],
-                        "additionalProperties": false
+                        "required": ["type","hour","minute"]
                       }
                     ]
                   },
@@ -4295,8 +4577,7 @@
                 ]
               }
             },
-            "required": ["schemaVersion","kind","originalText"],
-            "additionalProperties": false
+            "required": ["schemaVersion","kind","originalText"]
           }
         ]
       },
@@ -4315,8 +4596,7 @@
           "district": {"type":"string","maxLength":120},
           "originalText": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]}
         },
-        "required": ["schemaVersion","kind"],
-        "additionalProperties": false
+        "required": ["schemaVersion","kind"]
       },
       "ImportGedcomPayloadSchema": {
         "type": "object",
@@ -4325,8 +4605,7 @@
           "stats": {"$ref":"#/components/schemas/ImportGedcomStatsSchema"},
           "warnings": {"type":"array","items":{"type":"string"}}
         },
-        "required": ["lineage","stats","warnings"],
-        "additionalProperties": false
+        "required": ["lineage","stats","warnings"]
       },
       "ImportGedcomSchema": {
         "type": "object",
@@ -4335,8 +4614,7 @@
           "folderId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "gedcomText": {"type":"string","minLength":1,"maxLength":10485760}
         },
-        "required": ["gedcomText"],
-        "additionalProperties": false
+        "required": ["gedcomText"]
       },
       "ImportGedcomStatsSchema": {
         "type": "object",
@@ -4345,8 +4623,7 @@
           "relationCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "eventCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["personCount","relationCount","eventCount"],
-        "additionalProperties": false
+        "required": ["personCount","relationCount","eventCount"]
       },
       "InviteParamsSchema": {
         "type": "object",
@@ -4354,8 +4631,7 @@
           "organizationId": {"$ref":"#/components/schemas/Uuid"},
           "inviteId": {"$ref":"#/components/schemas/Uuid"}
         },
-        "required": ["organizationId","inviteId"],
-        "additionalProperties": false
+        "required": ["organizationId","inviteId"]
       },
       "InviteSchema": {
         "type": "object",
@@ -4367,8 +4643,7 @@
           "expiresAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","email","role","status","expiresAt","createdAt"],
-        "additionalProperties": false
+        "required": ["id","email","role","status","expiresAt","createdAt"]
       },
       "InviteStatusSchema": {"type":"string","enum":["pending","accepted","revoked"]},
       "LineageDirectoryPayloadSchema": {
@@ -4377,8 +4652,7 @@
           "folders": {"type":"array","items":{"$ref":"#/components/schemas/FolderSchema"}},
           "lineages": {"type":"array","items":{"$ref":"#/components/schemas/LineageSchema"}}
         },
-        "required": ["folders","lineages"],
-        "additionalProperties": false
+        "required": ["folders","lineages"]
       },
       "LineageGraphPayloadSchema": {
         "type": "object",
@@ -4388,14 +4662,12 @@
           "relations": {"type":"array","items":{"$ref":"#/components/schemas/RelationSchema"}},
           "projections": {"type":"array","items":{"$ref":"#/components/schemas/ProjectionSchema"}}
         },
-        "required": ["lineage","persons","relations","projections"],
-        "additionalProperties": false
+        "required": ["lineage","persons","relations","projections"]
       },
       "LineageIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"lineageId":{"$ref":"#/components/schemas/Uuid"}},
-        "required": ["projectId","lineageId"],
-        "additionalProperties": false
+        "required": ["projectId","lineageId"]
       },
       "LineageSchema": {
         "type": "object",
@@ -4413,8 +4685,7 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","folderId","name","surname","hallName","progenitor","region","seq","version","createdAt","updatedAt"],
-        "additionalProperties": false
+        "required": ["id","projectId","folderId","name","surname","hallName","progenitor","region","seq","version","createdAt","updatedAt"]
       },
       "LineageSubTableConfigSchema": {
         "type": "object",
@@ -4423,18 +4694,15 @@
           "inToc": {"type":"boolean"},
           "tocTitle": {"type":"string","maxLength":120}
         },
-        "required": ["enabled","inToc","tocTitle"],
-        "additionalProperties": false
+        "required": ["enabled","inToc","tocTitle"]
       },
       "ListArticlesQuerySchema": {
         "type": "object",
-        "properties": {"personId":{"$ref":"#/components/schemas/Uuid"},"lineageId":{"$ref":"#/components/schemas/Uuid"}},
-        "additionalProperties": false
+        "properties": {"personId":{"$ref":"#/components/schemas/Uuid"},"lineageId":{"$ref":"#/components/schemas/Uuid"}}
       },
       "ListFoldersQuerySchema": {
         "type": "object",
-        "properties": {"kind":{"type":"string","enum":["lineage","article","book"]}},
-        "additionalProperties": false
+        "properties": {"kind":{"type":"string","enum":["lineage","article","book","media"]}}
       },
       "ListPersonsQuerySchema": {
         "type": "object",
@@ -4442,8 +4710,7 @@
           "cursor": {"type":"string","minLength":1},
           "limit": {"type":"integer","minimum":1,"maximum":200},
           "lineageId": {"$ref":"#/components/schemas/Uuid"}
-        },
-        "additionalProperties": false
+        }
       },
       "ListProjectsQuerySchema": {
         "type": "object",
@@ -4451,8 +4718,7 @@
           "cursor": {"type":"string","minLength":1},
           "limit": {"type":"integer","minimum":1,"maximum":200},
           "sort": {"type":"string","const":"recent"}
-        },
-        "additionalProperties": false
+        }
       },
       "MediaAssetSchema": {
         "type": "object",
@@ -4460,6 +4726,7 @@
           "id": {"$ref":"#/components/schemas/Uuid"},
           "projectId": {"$ref":"#/components/schemas/Uuid"},
           "namespace": {"type":"string","enum":["projects","article-assets"]},
+          "folderId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "objectKey": {"type":"string"},
           "mimeType": {"type":"string","enum":["image/png","image/jpeg","image/webp","image/gif"]},
           "sizeBytes": {"type":"integer","minimum":0,"maximum":9007199254740991},
@@ -4474,14 +4741,12 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","namespace","objectKey","mimeType","sizeBytes","width","height","sha256","title","caption","takenAt","takenPlace","visibility","createdAt","updatedAt"],
-        "additionalProperties": false
+        "required": ["id","projectId","namespace","objectKey","mimeType","sizeBytes","width","height","sha256","title","caption","takenAt","takenPlace","visibility","createdAt","updatedAt"]
       },
       "MediaLinkIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"linkId":{"$ref":"#/components/schemas/Uuid"}},
-        "required": ["projectId","linkId"],
-        "additionalProperties": false
+        "required": ["projectId","linkId"]
       },
       "MediaLinkSchema": {
         "type": "object",
@@ -4497,23 +4762,16 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","assetId","targetType","targetId","role","cropRect","sortOrder","createdAt","updatedAt"],
-        "additionalProperties": false
+        "required": ["id","projectId","assetId","targetType","targetId","role","cropRect","sortOrder","createdAt","updatedAt"]
       },
-      "MediaPathParamsSchema": {
-        "type": "object",
-        "properties": {"path":{"type":"string"}},
-        "required": ["path"],
-        "additionalProperties": false
-      },
+      "MediaPathParamsSchema": {"type":"object","properties":{"path":{"type":"string"}},"required":["path"]},
       "MemberParamsSchema": {
         "type": "object",
         "properties": {
           "organizationId": {"$ref":"#/components/schemas/Uuid"},
           "userId": {"$ref":"#/components/schemas/Uuid"}
         },
-        "required": ["organizationId","userId"],
-        "additionalProperties": false
+        "required": ["organizationId","userId"]
       },
       "MemberSchema": {
         "type": "object",
@@ -4525,8 +4783,7 @@
           "isOwner": {"type":"boolean"},
           "joinedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["userId","name","email","role","isOwner","joinedAt"],
-        "additionalProperties": false
+        "required": ["userId","name","email","role","isOwner","joinedAt"]
       },
       "OrganizationDetailSchema": {
         "type": "object",
@@ -4541,14 +4798,12 @@
           "pendingInviteCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "projectCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["id","name","isOwner","status","ownerUserId","myRole","memberCount","pendingInviteCount","projectCount"],
-        "additionalProperties": false
+        "required": ["id","name","isOwner","status","ownerUserId","myRole","memberCount","pendingInviteCount","projectCount"]
       },
       "OrganizationIdParamsSchema": {
         "type": "object",
         "properties": {"organizationId":{"$ref":"#/components/schemas/Uuid"}},
-        "required": ["organizationId"],
-        "additionalProperties": false
+        "required": ["organizationId"]
       },
       "OrganizationListItemSchema": {
         "type": "object",
@@ -4559,8 +4814,7 @@
           "isOwner": {"type":"boolean"},
           "lastUsedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]}
         },
-        "required": ["id","name","role","isOwner","lastUsedAt"],
-        "additionalProperties": false
+        "required": ["id","name","role","isOwner","lastUsedAt"]
       },
       "OrganizationSummarySchema": {
         "type": "object",
@@ -4570,8 +4824,7 @@
           "role": {"type":"string","enum":["admin","editor","viewer"]},
           "isOwner": {"type":"boolean"}
         },
-        "required": ["id","name","role","isOwner"],
-        "additionalProperties": false
+        "required": ["id","name","role","isOwner"]
       },
       "OrganizationsPayloadSchema": {
         "type": "object",
@@ -4579,13 +4832,11 @@
           "organizations": {"type":"array","items":{"$ref":"#/components/schemas/OrganizationListItemSchema"}},
           "defaultOrganizationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]}
         },
-        "required": ["organizations","defaultOrganizationId"],
-        "additionalProperties": false
+        "required": ["organizations","defaultOrganizationId"]
       },
       "PageQuerySchema": {
         "type": "object",
-        "properties": {"cursor":{"type":"string","minLength":1},"limit":{"type":"integer","minimum":1,"maximum":200}},
-        "additionalProperties": false
+        "properties": {"cursor":{"type":"string","minLength":1},"limit":{"type":"integer","minimum":1,"maximum":200}}
       },
       "PersonAddressIdParamsSchema": {
         "type": "object",
@@ -4594,8 +4845,7 @@
           "personId": {"$ref":"#/components/schemas/Uuid"},
           "addressId": {"$ref":"#/components/schemas/Uuid"}
         },
-        "required": ["projectId","personId","addressId"],
-        "additionalProperties": false
+        "required": ["projectId","personId","addressId"]
       },
       "PersonAddressSchema": {
         "type": "object",
@@ -4615,8 +4865,7 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","personId","kind","place","streetLine","postalCode","isPrimary","visibility","validFrom","validTo","sortOrder","createdAt","updatedAt"],
-        "additionalProperties": false
+        "required": ["id","projectId","personId","kind","place","streetLine","postalCode","isPrimary","visibility","validFrom","validTo","sortOrder","createdAt","updatedAt"]
       },
       "PersonAggregateEventUpdateSchema": {
         "type": "object",
@@ -4637,8 +4886,7 @@
           },
           "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["id"],
-        "additionalProperties": false
+        "required": ["id"]
       },
       "PersonAggregateNameUpdateSchema": {
         "type": "object",
@@ -4653,8 +4901,7 @@
           "label": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "isPrimary": {"type":"boolean"}
         },
-        "required": ["id"],
-        "additionalProperties": false
+        "required": ["id"]
       },
       "PersonAggregateRelationUpdateSchema": {
         "type": "object",
@@ -4677,8 +4924,7 @@
           "personId": {"$ref":"#/components/schemas/Uuid"},
           "attributeId": {"$ref":"#/components/schemas/Uuid"}
         },
-        "required": ["projectId","personId","attributeId"],
-        "additionalProperties": false
+        "required": ["projectId","personId","attributeId"]
       },
       "PersonAttributeSchema": {
         "type": "object",
@@ -4700,8 +4946,7 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","personId","kind","label","valuePlain","isEncrypted","visibility","origin","validPeriod","metadata","sortOrder","createdAt","updatedAt"],
-        "additionalProperties": false
+        "required": ["id","projectId","personId","kind","label","valuePlain","isEncrypted","visibility","origin","validPeriod","metadata","sortOrder","createdAt","updatedAt"]
       },
       "PersonBirthInfoSchema": {
         "type": "object",
@@ -4709,8 +4954,7 @@
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "summary": {"type":"string","maxLength":500}
-        },
-        "additionalProperties": false
+        }
       },
       "PersonDeathInfoSchema": {
         "type": "object",
@@ -4722,8 +4966,7 @@
           "cause": {"type":"string","maxLength":500},
           "summary": {"type":"string","maxLength":500},
           "manualAge": {"type":"integer","minimum":0,"maximum":200}
-        },
-        "additionalProperties": false
+        }
       },
       "PersonEventIdParamsSchema": {
         "type": "object",
@@ -4732,8 +4975,7 @@
           "personId": {"$ref":"#/components/schemas/Uuid"},
           "eventId": {"$ref":"#/components/schemas/Uuid"}
         },
-        "required": ["projectId","personId","eventId"],
-        "additionalProperties": false
+        "required": ["projectId","personId","eventId"]
       },
       "PersonEventMetadataSchema": {
         "type": "object",
@@ -4768,14 +5010,12 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","personId","relationId","type","structuredDate","structuredPlace","description","metadata","sortOrder","createdAt","updatedAt"],
-        "additionalProperties": false
+        "required": ["id","projectId","personId","relationId","type","structuredDate","structuredPlace","description","metadata","sortOrder","createdAt","updatedAt"]
       },
       "PersonIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"personId":{"$ref":"#/components/schemas/Uuid"}},
-        "required": ["projectId","personId"],
-        "additionalProperties": false
+        "required": ["projectId","personId"]
       },
       "PersonNameIdParamsSchema": {
         "type": "object",
@@ -4784,8 +5024,7 @@
           "personId": {"$ref":"#/components/schemas/Uuid"},
           "nameId": {"$ref":"#/components/schemas/Uuid"}
         },
-        "required": ["projectId","personId","nameId"],
-        "additionalProperties": false
+        "required": ["projectId","personId","nameId"]
       },
       "PersonNameSchema": {
         "type": "object",
@@ -4805,8 +5044,7 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","personId","kind","value","surname","romanizedSurname","romanizedName","romanizedSuffix","label","isPrimary","createdAt","updatedAt"],
-        "additionalProperties": false
+        "required": ["id","projectId","personId","kind","value","surname","romanizedSurname","romanizedName","romanizedSuffix","label","isPrimary","createdAt","updatedAt"]
       },
       "PersonScalarPatchSchema": {
         "type": "object",
@@ -4829,8 +5067,7 @@
           "biography": {"anyOf":[{"type":"string","maxLength":20000},{"type":"null"}]},
           "notes": {"anyOf":[{"type":"string","maxLength":10000},{"type":"null"}]},
           "avatarKey": {"anyOf":[{"type":"string","maxLength":255},{"type":"null"}]}
-        },
-        "additionalProperties": false
+        }
       },
       "PersonSchema": {
         "type": "object",
@@ -4874,14 +5111,12 @@
           "attributes": {"type":"array","items":{"$ref":"#/components/schemas/PersonAttributeSchema"}},
           "addresses": {"type":"array","items":{"$ref":"#/components/schemas/PersonAddressSchema"}}
         },
-        "required": ["id","projectId","lineageId","displayName","sex","surname","givenName","romanizedSurname","romanizedName","romanizedSuffix","birthYear","deathYear","isLiving","birthInfo","deathInfo","generationWord","relationTitle","siblingOrder","biography","notes","avatarKey","version","createdAt","updatedAt"],
-        "additionalProperties": false
+        "required": ["id","projectId","lineageId","displayName","sex","surname","givenName","romanizedSurname","romanizedName","romanizedSuffix","birthYear","deathYear","isLiving","birthInfo","deathInfo","generationWord","relationTitle","siblingOrder","biography","notes","avatarKey","version","createdAt","updatedAt"]
       },
       "ProjectIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"}},
-        "required": ["projectId"],
-        "additionalProperties": false
+        "required": ["projectId"]
       },
       "ProjectMediaParamsSchema": {
         "type": "object",
@@ -4889,8 +5124,7 @@
           "projectId": {"$ref":"#/components/schemas/Uuid"},
           "fileName": {"type":"string","pattern":"^[0-9a-f-]{36}\\.(png|jpg|jpeg|webp|gif)$"}
         },
-        "required": ["projectId","fileName"],
-        "additionalProperties": false
+        "required": ["projectId","fileName"]
       },
       "ProjectSchema": {
         "type": "object",
@@ -4910,8 +5144,7 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","organizationId","name","status","surname","ancestor","hallName","originText","description","projectLevel","iconKey","version","createdAt","updatedAt"],
-        "additionalProperties": false
+        "required": ["id","organizationId","name","status","surname","ancestor","hallName","originText","description","projectLevel","iconKey","version","createdAt","updatedAt"]
       },
       "ProjectionSchema": {
         "type": "object",
@@ -4920,14 +5153,12 @@
           "primaryPath": {"type":"string"},
           "generation": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["personId","primaryPath","generation"],
-        "additionalProperties": false
+        "required": ["personId","primaryPath","generation"]
       },
       "RelationIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"relationId":{"$ref":"#/components/schemas/Uuid"}},
-        "required": ["projectId","relationId"],
-        "additionalProperties": false
+        "required": ["projectId","relationId"]
       },
       "RelationSchema": {
         "type": "object",
@@ -4945,14 +5176,21 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","fromPersonId","toPersonId","kind","fromRoleLabel","toRoleLabel","sortOrder","isPrimary","note","createdAt","updatedAt"],
-        "additionalProperties": false
+        "required": ["id","projectId","fromPersonId","toPersonId","kind","fromRoleLabel","toRoleLabel","sortOrder","isPrimary","note","createdAt","updatedAt"]
       },
       "ReorderBooksSchema": {
         "type": "object",
         "properties": {"bookIds":{"minItems":1,"type":"array","items":{"$ref":"#/components/schemas/Uuid"}}},
-        "required": ["bookIds"],
-        "additionalProperties": false
+        "required": ["bookIds"]
+      },
+      "ResetPasswordBySmsSchema": {
+        "type": "object",
+        "properties": {
+          "phone": {"$ref":"#/components/schemas/normalizedCnPhone"},
+          "code": {"type":"string","pattern":"^\\d{6}$"},
+          "newPassword": {"type":"string","minLength":8,"maxLength":128}
+        },
+        "required": ["phone","code","newPassword"]
       },
       "RestoreArticleRevisionSchema": {
         "type": "object",
@@ -4960,10 +5198,17 @@
           "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
           "authorName": {"type":"string","maxLength":120}
         },
-        "required": ["version"],
-        "additionalProperties": false
+        "required": ["version"]
       },
       "RoleSchema": {"type":"string","enum":["admin","editor","viewer"]},
+      "SendSmsCodeSchema": {
+        "type": "object",
+        "properties": {
+          "phone": {"$ref":"#/components/schemas/normalizedCnPhone"},
+          "purpose": {"default":"login","$ref":"#/components/schemas/SmsPurposeSchema"}
+        },
+        "required": ["phone"]
+      },
       "SessionDataSchema": {
         "type": "object",
         "properties": {
@@ -4971,27 +5216,41 @@
           "defaultOrganization": {"anyOf":[{"$ref":"#/components/schemas/OrganizationSummarySchema"},{"type":"null"}]},
           "onboarding": {"type":"boolean"}
         },
-        "required": ["user","defaultOrganization","onboarding"],
-        "additionalProperties": false
+        "required": ["user","defaultOrganization","onboarding"]
       },
       "SignInSchema": {
         "type": "object",
-        "properties": {
-          "email": {"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},
-          "password": {"type":"string","minLength":1,"maxLength":128}
-        },
-        "required": ["email","password"],
-        "additionalProperties": false
+        "properties": {"email":{"type":"string","minLength":1},"password":{"type":"string","minLength":1,"maxLength":128}},
+        "required": ["email","password"]
       },
       "SignUpSchema": {
         "type": "object",
         "properties": {
-          "email": {"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},
+          "email": {"type":"string"},
           "password": {"type":"string","minLength":8,"maxLength":128},
           "inviteToken": {"type":"string","minLength":1}
         },
-        "required": ["email","password"],
-        "additionalProperties": false
+        "required": ["email","password"]
+      },
+      "SmsPurposeSchema": {"type":"string","enum":["login","reset_password","bind_phone"]},
+      "SmsSendResultSchema": {
+        "type": "object",
+        "properties": {
+          "sent": {"type":"boolean","const":true},
+          "cooldownSeconds": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+          "expiresInSeconds": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+          "devCode": {"type":"string"}
+        },
+        "required": ["sent","cooldownSeconds","expiresInSeconds"]
+      },
+      "SmsSignInSchema": {
+        "type": "object",
+        "properties": {
+          "phone": {"$ref":"#/components/schemas/normalizedCnPhone"},
+          "code": {"type":"string","pattern":"^\\d{6}$"},
+          "inviteToken": {"type":"string","minLength":1}
+        },
+        "required": ["phone","code"]
       },
       "SubgraphPayloadSchema": {
         "type": "object",
@@ -5002,8 +5261,7 @@
           "hasMoreAncestors": {"type":"boolean"},
           "hasMoreDescendants": {"type":"boolean"}
         },
-        "required": ["rootPersonId","persons","relations","hasMoreAncestors","hasMoreDescendants"],
-        "additionalProperties": false
+        "required": ["rootPersonId","persons","relations","hasMoreAncestors","hasMoreDescendants"]
       },
       "SubgraphQuerySchema": {
         "type": "object",
@@ -5013,20 +5271,18 @@
           "downDepth": {"type":"integer","minimum":0,"maximum":20},
           "limit": {"type":"integer","minimum":1,"maximum":1000}
         },
-        "required": ["rootPersonId"],
-        "additionalProperties": false
+        "required": ["rootPersonId"]
       },
       "TransferOwnerSchema": {
         "type": "object",
         "properties": {"newOwnerUserId":{"$ref":"#/components/schemas/Uuid"}},
-        "required": ["newOwnerUserId"],
-        "additionalProperties": false
+        "required": ["newOwnerUserId"]
       },
+      "UpdateAccountEmailSchema": {"type":"object","properties":{"email":{"type":"string"}},"required":["email"]},
       "UpdateAccountSchema": {
         "type": "object",
         "properties": {"name":{"type":"string","minLength":1,"maxLength":100}},
-        "required": ["name"],
-        "additionalProperties": false
+        "required": ["name"]
       },
       "UpdateArticleSchema": {
         "type": "object",
@@ -5044,14 +5300,12 @@
           "citations": {"type":"array","items":{"$ref":"#/components/schemas/ArticleCitationSchema"}},
           "wordCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["version"],
-        "additionalProperties": false
+        "required": ["version"]
       },
       "UpdateBookEditionSchema": {
         "type": "object",
         "properties": {"printStatus":{"type":"string","enum":["none","finalized"]}},
-        "required": ["printStatus"],
-        "additionalProperties": false
+        "required": ["printStatus"]
       },
       "UpdateBookSchema": {
         "type": "object",
@@ -5068,16 +5322,14 @@
           "sections": {"$ref":"#/components/schemas/BookSectionsSchema"},
           "layoutConfig": {"$ref":"#/components/schemas/BookLayoutConfigSchema"}
         },
-        "required": ["version"],
-        "additionalProperties": false
+        "required": ["version"]
       },
       "UpdateFolderSchema": {
         "type": "object",
         "properties": {
           "name": {"type":"string","minLength":1,"maxLength":120},
           "seq": {"type":"integer","minimum":0,"maximum":9007199254740991}
-        },
-        "additionalProperties": false
+        }
       },
       "UpdateLineageSchema": {
         "type": "object",
@@ -5091,22 +5343,19 @@
           "seq": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991}
         },
-        "required": ["version"],
-        "additionalProperties": false
+        "required": ["version"]
       },
       "UpdateMemberRoleSchema": {
         "type": "object",
         "properties": {"role":{"$ref":"#/components/schemas/RoleSchema"}},
-        "required": ["role"],
-        "additionalProperties": false
+        "required": ["role"]
       },
       "UpdateOrganizationSchema": {
         "type": "object",
         "properties": {
           "name": {"type":"string","minLength":1,"maxLength":120},
           "status": {"type":"string","enum":["active","archived"]}
-        },
-        "additionalProperties": false
+        }
       },
       "UpdatePersonAddressSchema": {
         "type": "object",
@@ -5120,8 +5369,7 @@
           "validFrom": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "validTo": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
-        },
-        "additionalProperties": false
+        }
       },
       "UpdatePersonAggregateSchema": {
         "type": "object",
@@ -5134,8 +5382,7 @@
               "create": {"type":"array","items":{"$ref":"#/components/schemas/CreatePersonNameSchema"}},
               "update": {"type":"array","items":{"$ref":"#/components/schemas/PersonAggregateNameUpdateSchema"}},
               "deleteIds": {"type":"array","items":{"$ref":"#/components/schemas/Uuid"}}
-            },
-            "additionalProperties": false
+            }
           },
           "relations": {
             "type": "object",
@@ -5143,8 +5390,7 @@
               "create": {"type":"array","items":{"$ref":"#/components/schemas/CreateRelationSchema"}},
               "update": {"type":"array","items":{"$ref":"#/components/schemas/PersonAggregateRelationUpdateSchema"}},
               "deleteIds": {"type":"array","items":{"$ref":"#/components/schemas/Uuid"}}
-            },
-            "additionalProperties": false
+            }
           },
           "events": {
             "type": "object",
@@ -5152,12 +5398,10 @@
               "create": {"type":"array","items":{"$ref":"#/components/schemas/CreatePersonEventSchema"}},
               "update": {"type":"array","items":{"$ref":"#/components/schemas/PersonAggregateEventUpdateSchema"}},
               "deleteIds": {"type":"array","items":{"$ref":"#/components/schemas/Uuid"}}
-            },
-            "additionalProperties": false
+            }
           }
         },
-        "required": ["version"],
-        "additionalProperties": false
+        "required": ["version"]
       },
       "UpdatePersonAttributeSchema": {
         "type": "object",
@@ -5170,8 +5414,7 @@
             "anyOf": [{"type":"object","propertyNames":{"type":"string"},"additionalProperties":{}},{"type":"null"}]
           },
           "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
-        },
-        "additionalProperties": false
+        }
       },
       "UpdatePersonEventSchema": {
         "type": "object",
@@ -5190,8 +5433,7 @@
             "anyOf": [{"type":"object","propertyNames":{"type":"string"},"additionalProperties":{}},{"type":"null"}]
           },
           "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
-        },
-        "additionalProperties": false
+        }
       },
       "UpdatePersonNameSchema": {
         "type": "object",
@@ -5204,8 +5446,7 @@
           "romanizedSuffix": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "label": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "isPrimary": {"type":"boolean"}
-        },
-        "additionalProperties": false
+        }
       },
       "UpdatePersonSchema": {
         "type": "object",
@@ -5230,8 +5471,7 @@
           "avatarKey": {"anyOf":[{"type":"string","maxLength":255},{"type":"null"}]},
           "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991}
         },
-        "required": ["version"],
-        "additionalProperties": false
+        "required": ["version"]
       },
       "UpdateProjectSchema": {
         "type": "object",
@@ -5247,8 +5487,7 @@
           "iconKey": {"anyOf":[{"type":"string","maxLength":255},{"type":"null"}]},
           "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991}
         },
-        "required": ["version"],
-        "additionalProperties": false
+        "required": ["version"]
       },
       "UpdateRelationSchema": {
         "type": "object",
@@ -5262,12 +5501,62 @@
         },
         "additionalProperties": false
       },
-      "okOnlySchema": {
+      "WechatCallbackQuerySchema": {
         "type": "object",
-        "properties": {"ok":{"type":"boolean","const":true}},
-        "required": ["ok"],
-        "additionalProperties": false
+        "properties": {"code":{"type":"string","minLength":1},"state":{"type":"string","minLength":8,"maxLength":128}},
+        "required": ["code","state"]
       },
+      "WechatDevActionSchema": {
+        "type": "object",
+        "properties": {
+          "ticket": {"type":"string","minLength":8,"maxLength":128},
+          "action": {"type":"string","enum":["scan","confirm"]},
+          "nickname": {"type":"string","minLength":1,"maxLength":40}
+        },
+        "required": ["ticket","action"]
+      },
+      "WechatMpConfirmSchema": {
+        "type": "object",
+        "properties": {
+          "ticket": {"type":"string","minLength":8,"maxLength":32},
+          "jsCode": {"type":"string","minLength":1,"maxLength":256},
+          "nickname": {"type":"string","minLength":1,"maxLength":40}
+        },
+        "required": ["ticket","jsCode"]
+      },
+      "WechatMpScanSchema": {
+        "type": "object",
+        "properties": {"ticket":{"type":"string","minLength":8,"maxLength":32}},
+        "required": ["ticket"]
+      },
+      "WechatQrInitSchema": {
+        "type": "object",
+        "properties": {
+          "ticket": {"type":"string"},
+          "mode": {"$ref":"#/components/schemas/WechatQrModeSchema"},
+          "qrUrl": {"type":"string"},
+          "qrImageDataUrl": {"type":"string"},
+          "expiresInSeconds": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991}
+        },
+        "required": ["ticket","mode","qrUrl","expiresInSeconds"]
+      },
+      "WechatQrModeSchema": {"type":"string","enum":["live","miniprogram","dev"]},
+      "WechatQrStatusSchema": {
+        "type": "object",
+        "properties": {
+          "status": {"type":"string","enum":["pending","scanned","confirmed","expired"]},
+          "mode": {"$ref":"#/components/schemas/WechatQrModeSchema"},
+          "auth": {"$ref":"#/components/schemas/AuthDataSchema"}
+        },
+        "required": ["status","mode"]
+      },
+      "WechatQrTicketParamsSchema": {
+        "type": "object",
+        "properties": {"ticket":{"type":"string","minLength":8,"maxLength":128}},
+        "required": ["ticket"]
+      },
+      "normalizedCnPhone": {"type":"string"},
+      "okOnlySchema": {"type":"object","properties":{"ok":{"type":"boolean","const":true}},"required":["ok"]},
       "Account": {"$ref":"#/components/schemas/AccountSchema"},
       "OrganizationSummary": {"$ref":"#/components/schemas/OrganizationSummarySchema"},
       "OrganizationDetail": {"$ref":"#/components/schemas/OrganizationDetailSchema"},

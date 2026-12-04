@@ -107,7 +107,6 @@ function assertNoShadowKeys(record: PersonRecord) {
   if (record.events) {
     const forbiddenEventKeys = [
       'customTypeLabel',
-      'organization',
       'position',
       'educationLevel',
       'deathCause',

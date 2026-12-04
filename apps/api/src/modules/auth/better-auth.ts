@@ -18,7 +18,7 @@ export const authPool = authDatabase.pool;
 
 /**
  * Better Auth 配置（ADR-0078）：
- * 仅负责用户认证与会话，已彻底移除 organization 插件与自动建组织钩子。
+ * 仅负责用户认证与会话；ADR-0078 已移除中间组织层。
  */
 export const auth = betterAuth({
   appName: "yunpu",

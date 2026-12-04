@@ -1,6 +1,33 @@
 import { describe, expect, test } from "vitest";
 import { withAdminDb } from "./fixtures";
 
+const PUBLIC_TABLES = [
+  "article",
+  "article_lineage_ref",
+  "article_person_ref",
+  "article_revision",
+  "audit_log",
+  "book",
+  "book_edition",
+  "folder",
+  "invite",
+  "lineage",
+  "lineage_projection",
+  "media_asset",
+  "media_link",
+  "person",
+  "person_address",
+  "person_attribute",
+  "person_event",
+  "person_name",
+  "person_relation",
+  "project",
+  "project_join_request",
+  "project_member",
+  "project_person_binding",
+  "schema_migrations",
+];
+
 describe("database foundation", () => {
   test("contains auth schema and expected public business tables", async () => {
     const tables = await withAdminDb(async (client) => {
@@ -10,27 +37,18 @@ describe("database foundation", () => {
       return result.rows.map((row) => row.tablename);
     });
 
-    expect(tables).toEqual([
-      "article",
-      "article_lineage_ref",
-      "article_person_ref",
-      "article_revision",
-      "audit_log",
-      "book",
-      "book_edition",
-      "folder",
-      "invite",
-      "lineage",
-      "lineage_projection",
-      "organization",
-      "organization_member",
-      "person",
-      "person_event",
-      "person_name",
-      "person_relation",
-      "project",
-      "schema_migrations",
-    ]);
+    expect(tables).toEqual(PUBLIC_TABLES);
+    expect(tables).toEqual(
+      expect.arrayContaining([
+        "project",
+        "project_member",
+        "project_join_request",
+        "invite",
+        "audit_log",
+      ]),
+    );
+    // ADR-0078 已删除组织层：任何以 org 开头的旧表都不应再存在。
+    expect(tables.filter((table) => table.startsWith("org"))).toEqual([]);
   });
 
   test("tenant tables have enabled and forced RLS", async () => {
@@ -49,49 +67,30 @@ describe("database foundation", () => {
       return result.rows;
     });
 
-    expect(rows.map((row) => row.relname)).toEqual([
-      "article",
-      "article_lineage_ref",
-      "article_person_ref",
-      "article_revision",
-      "audit_log",
-      "book",
-      "book_edition",
-      "folder",
-      "invite",
-      "lineage",
-      "lineage_projection",
-      "organization",
-      "organization_member",
-      "person",
-      "person_event",
-      "person_name",
-      "person_relation",
-      "project",
-    ]);
+    expect(rows.map((row) => row.relname)).toEqual(
+      PUBLIC_TABLES.filter((table) => table !== "schema_migrations"),
+    );
     for (const row of rows) {
       expect(row.relrowsecurity).toBe(true);
       expect(row.relforcerowsecurity).toBe(true);
     }
   });
 
-  test("organization_member exposes last_used_at", async () => {
-    const column = await withAdminDb(async (client) => {
-      const result = await client.query<{
-        data_type: string;
-        is_nullable: string;
-      }>(
-        `SELECT data_type, is_nullable
+  test("project_member exposes the single role source of truth", async () => {
+    const columns = await withAdminDb(async (client) => {
+      const result = await client.query<{ column_name: string }>(
+        `SELECT column_name
          FROM information_schema.columns
          WHERE table_schema = 'public'
-           AND table_name = 'organization_member'
-           AND column_name = 'last_used_at'`,
+           AND table_name = 'project_member'
+         ORDER BY column_name`,
       );
-      return result.rows[0];
+      return result.rows.map((row) => row.column_name);
     });
 
-    expect(column?.data_type).toBe("timestamp with time zone");
-    expect(column?.is_nullable).toBe("YES");
+    expect(columns).toEqual(
+      expect.arrayContaining(["project_id", "user_id", "role"]),
+    );
   });
 
   test("controlled functions are owned by rls_definer", async () => {
@@ -100,7 +99,7 @@ describe("database foundation", () => {
         `SELECT p.proname, pg_get_userbyid(p.proowner) AS owner
          FROM pg_proc p
          WHERE p.pronamespace = 'app'::regnamespace
-           AND p.proname IN ('create_organization', 'accept_invite', 'visible_org_array')
+           AND p.proname IN ('accept_invite', 'direct_add_project_member', 'visible_project_array')
          ORDER BY p.proname`,
       );
       return result.rows;

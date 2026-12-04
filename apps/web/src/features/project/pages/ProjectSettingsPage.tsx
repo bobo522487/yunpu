@@ -8,7 +8,7 @@ import { FamilyIcon } from '@/components/common/FamilyIcon';
 import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import PageError from '../../dashboard/components/PageError';
 import PageSkeleton from '../../dashboard/components/PageSkeleton';
-import { classifyOrganizationMutationError } from '../../dashboard/organizationMutationError';
+import { classifyFamilyMutationError } from '../../dashboard/familyMutationError';
 import {
   formatGenealogyPlace,
   parsePlaceText,
@@ -187,7 +187,8 @@ const ProjectSettingsPage: React.FC = () => {
       setDraft(null);
       toast.success('已保存更改');
     } catch (err) {
-      const classified = classifyOrganizationMutationError(
+      // ADR-0031：只有 VERSION_CONFLICT 才提供「刷新最新数据」；其它错误展示原始指引。
+      const classified = classifyFamilyMutationError(
         err instanceof ApiError ? err.code : undefined,
         '项目已被他人修改，请刷新后重试',
       );

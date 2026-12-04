@@ -121,7 +121,11 @@ test("42501 RLS rejections and TypeErrors inside tenant services log unhandled_e
     lines.push(String(line));
   });
   const sessionSpy = vi.spyOn(auth.api, "getSession").mockResolvedValue({
-    user: { id: "u-1", email: "u@example.com", name: "U" },
+    user: {
+      id: "00000000-0000-4000-8000-000000000001",
+      email: "u@example.com",
+      name: "U",
+    },
   } as never);
   const pg42501 = new DrizzleQueryError(
     "insert into project",

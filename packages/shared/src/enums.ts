@@ -276,27 +276,3 @@ export type BookPageNumberStyle = (typeof BOOK_PAGE_NUMBER_STYLES)[number];
 export const BOOK_EDITION_PRINT_STATUSES = ["none", "finalized"] as const;
 export type BookEditionPrintStatus =
   (typeof BOOK_EDITION_PRINT_STATUSES)[number];
-
-export const TABLE_NAMES = [
-  "organization",
-  "organization_member",
-  "invite",
-  "audit_log",
-  "project",
-  "folder",
-  "lineage",
-  "person",
-  "person_name",
-  "person_attribute",
-  "person_address",
-  "person_relation",
-  "person_event",
-  "lineage_projection",
-  "media_asset",
-  "media_link",
-  "article",
-  "article_revision",
-  "book",
-  "book_edition",
-] as const;
-export type TableName = (typeof TABLE_NAMES)[number];

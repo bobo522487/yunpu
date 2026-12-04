@@ -34,18 +34,19 @@ function loggedEvents(): LoggedEvent[] {
 }
 
 describe("US2 login and session", () => {
-  test("signs in and returns the default organization", async () => {
+  test("signs in and returns the same user", async () => {
     const email = uniqueEmail("login");
     const registered = await signUp(email);
-    const defaultOrganization = registered.json.data?.defaultOrganization as {
-      id: string;
-    };
+    const user = registered.json.data?.user as { id: string; email: string };
 
     const signedIn = await signIn(email);
     expect(signedIn.response.status).toBe(200);
-    expect((signedIn.json.data?.defaultOrganization as { id: string }).id).toBe(
-      defaultOrganization.id,
-    );
+    const signedInUser = signedIn.json.data?.user as {
+      id: string;
+      email: string;
+    };
+    expect(signedInUser.id).toBe(user.id);
+    expect(signedInUser.email).toBe(email);
   });
 
   test("uses the same generic message for unknown email and wrong password", async () => {

@@ -130,13 +130,11 @@ export async function deleteProject(
   db: TxDatabase,
   projectId: string,
 ): Promise<boolean> {
-  const rows = await db
-    .update(project)
-    .set({
-      deletedAt: sql`now()`,
-      updatedAt: sql`clock_timestamp()`,
-    })
-    .where(and(eq(project.id, projectId), isNull(project.deletedAt)))
-    .returning({ id: project.id });
-  return rows.length > 0;
+  // A direct UPDATE cannot satisfy RLS: tenant_select deliberately hides rows
+  // once deleted_at is set. The SECURITY DEFINER helper performs the soft delete.
+  const executed = await db.execute(sql`
+    SELECT app.soft_delete_project(${projectId}::uuid) AS deleted
+  `);
+  const rows = (executed as unknown as { rows: { deleted: boolean }[] }).rows;
+  return rows[0]?.deleted === true;
 }

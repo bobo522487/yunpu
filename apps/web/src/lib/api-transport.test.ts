@@ -47,7 +47,7 @@ test('apiRequest 将业务错误信封映射为 ApiError，并将非 JSON / 断�
   }) as typeof fetch;
 
   await assert.rejects(
-    () => apiRequest('/api/v1/organizations'),
+    () => apiRequest('/api/v1/projects'),
     (error: unknown) => {
       assert.ok(error instanceof ApiError);
       assert.equal(error.code, 'UNREACHABLE');

@@ -114,8 +114,8 @@ export async function removeProject(
 ): Promise<void> {
   await withTenantTransaction({ userId }, async (db) => {
     await requireProjectAction(db, projectId, userId, "delete_project");
-    const deleted = await deleteProject(db, projectId);
-    if (!deleted) throw notFound();
+    // Write the audit row while the project is still active: app.project_role()
+    // stops seeing the project as soon as deleted_at is set.
     await recordAuditLog(db, {
       projectId,
       actorUserId: userId,
@@ -124,5 +124,7 @@ export async function removeProject(
       entityId: projectId,
       payload: { softDelete: true },
     });
+    const deleted = await deleteProject(db, projectId);
+    if (!deleted) throw notFound();
   });
 }

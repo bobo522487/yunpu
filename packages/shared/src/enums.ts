@@ -1,14 +1,15 @@
-export const MEMBER_ROLES = ["admin", "editor", "viewer"] as const;
+/** 家族成员单表三角色（ADR-0078）：彻底移除组织层与 admin 角色。 */
+export const MEMBER_ROLES = ["owner", "editor", "viewer"] as const;
 export type MemberRole = (typeof MEMBER_ROLES)[number];
 
-/** 家族协作者角色（ADR-0076）：仅允许编辑者与查看者，管理者由组织 owner/admin 推导。 */
-export const PROJECT_COLLABORATOR_ROLES = ["editor", "viewer"] as const;
+/** 邀请协作者默认可选角色（editor / viewer）；owner 亦可通过成员管理升任。 */
+export const PROJECT_COLLABORATOR_ROLES = [
+  "owner",
+  "editor",
+  "viewer",
+] as const;
 export type ProjectCollaboratorRole =
   (typeof PROJECT_COLLABORATOR_ROLES)[number];
-
-/** 组织管理者角色（Better Auth organization 插件 member.role）。 */
-export const ORG_MANAGER_ROLES = ["owner", "admin"] as const;
-export type OrgManagerRole = (typeof ORG_MANAGER_ROLES)[number];
 
 /** 显式四动作权限模型（ADR-0076）。 */
 export const PROJECT_ACTIONS = [
@@ -46,9 +47,6 @@ export const PERSON_BINDING_VERIFICATION_METHODS = [
 export type PersonBindingVerificationMethod =
   (typeof PERSON_BINDING_VERIFICATION_METHODS)[number];
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
-
-export const ORGANIZATION_STATUSES = ["active", "archived"] as const;
-export type OrganizationStatus = (typeof ORGANIZATION_STATUSES)[number];
 
 export const INVITE_STATUSES = ["pending", "accepted", "revoked"] as const;
 export type InviteStatus = (typeof INVITE_STATUSES)[number];

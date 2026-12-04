@@ -14,31 +14,19 @@ type ProjectMemberOptions = {
 export function withProjectMember<T>(
   userId: string,
   projectId: string,
-  options: ProjectMemberOptions & { needsOrganizationId: true },
-  fn: (db: TxDatabase, organizationId: string, role: MemberRole) => Promise<T>,
-): Promise<T>;
-export function withProjectMember<T>(
-  userId: string,
-  projectId: string,
-  options: ProjectMemberOptions & { needsOrganizationId?: false },
-  fn: (db: TxDatabase) => Promise<T>,
-): Promise<T>;
-export function withProjectMember<T>(
-  userId: string,
-  projectId: string,
-  options: ProjectMemberOptions & { needsOrganizationId?: boolean },
-  fn: (db: TxDatabase, organizationId: string, role: MemberRole) => Promise<T>,
+  options: ProjectMemberOptions,
+  fn: (db: TxDatabase, role: MemberRole) => Promise<T>,
 ): Promise<T> {
   return withTenantTransaction(
     { userId, readOnly: options.readOnly },
     async (db) => {
-      const { organizationId, role } = await requireProjectMember(
+      const { role } = await requireProjectMember(
         db,
         projectId,
         userId,
         options.role,
       );
-      return fn(db, organizationId, role);
+      return fn(db, role);
     },
   );
 }

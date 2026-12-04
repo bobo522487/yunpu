@@ -124,7 +124,6 @@ async function hydrateArticleRefs(
 
 export async function syncArticleRefs(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   articleId: string,
   refs: { personIds: string[]; lineageIds: string[] },
@@ -166,7 +165,6 @@ export async function syncArticleRefs(
         .insert(articlePersonRef)
         .values(
           validPersonIds.map((personId) => ({
-            organizationId,
             projectId,
             articleId,
             personId,
@@ -194,7 +192,6 @@ export async function syncArticleRefs(
         .insert(articleLineageRef)
         .values(
           validLineageIds.map((lineageId) => ({
-            organizationId,
             projectId,
             articleId,
             lineageId,
@@ -261,7 +258,6 @@ export async function getArticle(
 
 export async function insertArticle(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   userId: string,
   values: CreateArticleInput,
@@ -270,7 +266,6 @@ export async function insertArticle(
   const rows = await db
     .insert(article)
     .values({
-      organizationId,
       projectId,
       folderId: values.folderId ?? null,
       seq: values.seq ?? 0,
@@ -287,19 +282,12 @@ export async function insertArticle(
     })
     .returning(articleBaseColumns);
   const created = rows[0];
-  const synced = await syncArticleRefs(
-    db,
-    organizationId,
-    projectId,
-    created.id,
-    refs,
-  );
+  const synced = await syncArticleRefs(db, projectId, created.id, refs);
   return { ...created, ...synced };
 }
 
 export async function casUpdateArticle(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   articleId: string,
   userId: string,
@@ -339,13 +327,7 @@ export async function casUpdateArticle(
   if (!updated) return null;
 
   if (refs) {
-    const synced = await syncArticleRefs(
-      db,
-      organizationId,
-      projectId,
-      articleId,
-      refs,
-    );
+    const synced = await syncArticleRefs(db, projectId, articleId, refs);
     return { ...updated, ...synced };
   }
 
@@ -404,7 +386,6 @@ export async function getArticleRevision(
 
 export async function insertArticleRevision(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   articleId: string,
   userId: string,
@@ -421,7 +402,6 @@ export async function insertArticleRevision(
   const rows = await db
     .insert(articleRevision)
     .values({
-      organizationId,
       projectId,
       articleId,
       version: values.version,

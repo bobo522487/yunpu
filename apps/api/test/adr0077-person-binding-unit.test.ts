@@ -73,13 +73,13 @@ describe("ADR-0077: 账号绑定谱系人物纯规则单测", () => {
   });
 
   it("canDirectBindSelf 仅允许 owner/admin 与 editor，viewer 必须短信核验", () => {
-    expect(canDirectBindSelf("admin")).toBe(true);
+    expect(canDirectBindSelf("owner")).toBe(true);
     expect(canDirectBindSelf("editor")).toBe(true);
     expect(canDirectBindSelf("viewer")).toBe(false);
   });
 
   it("canReadPersonSensitiveFields 仅放开 viewer 自己已绑定人物的敏感字段", () => {
-    expect(canReadPersonSensitiveFields("admin", null, "p1")).toBe(true);
+    expect(canReadPersonSensitiveFields("owner", null, "p1")).toBe(true);
     expect(canReadPersonSensitiveFields("editor", null, "p1")).toBe(true);
     expect(canReadPersonSensitiveFields("viewer", null, "p1")).toBe(false);
     expect(canReadPersonSensitiveFields("viewer", "p2", "p1")).toBe(false);

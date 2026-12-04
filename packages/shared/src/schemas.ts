@@ -23,7 +23,6 @@ import {
   MEDIA_LINK_ROLES,
   MEDIA_LINK_TARGET_TYPES,
   MEMBER_ROLES,
-  ORGANIZATION_STATUSES,
   PERSON_ADDRESS_KINDS,
   PERSON_ATTRIBUTE_KINDS,
   PERSON_EVENT_TYPES,
@@ -153,59 +152,15 @@ export const WechatMpConfirmSchema = z.object({
 });
 export type WechatMpConfirmInput = z.infer<typeof WechatMpConfirmSchema>;
 
-export const CreateOrganizationSchema = z.object({
-  name: z.string().trim().min(1, "组织名不能为空").max(120),
-});
-export type CreateOrganizationInput = z.infer<typeof CreateOrganizationSchema>;
-
-export const UpdateOrganizationSchema = z
-  .object({
-    name: z.string().trim().min(1).max(120).optional(),
-    status: z.enum(ORGANIZATION_STATUSES).optional(),
-  })
-  .refine((value) => value.name !== undefined || value.status !== undefined, {
-    message: "至少提供一个要修改的字段",
-  });
-export type UpdateOrganizationInput = z.infer<typeof UpdateOrganizationSchema>;
-
 export const AcceptInviteSchema = z.object({
   token: z.string().trim().min(1, "邀请 token 不能为空"),
 });
 export type AcceptInviteInput = z.infer<typeof AcceptInviteSchema>;
 
-export const OrganizationIdParamsSchema = z.object({
-  organizationId: z.uuid(),
-});
-export type OrganizationIdParams = z.infer<typeof OrganizationIdParamsSchema>;
-
-export const MemberParamsSchema = z.object({
-  organizationId: z.uuid(),
-  userId: z.uuid(),
-});
-export type MemberParams = z.infer<typeof MemberParamsSchema>;
-
-export const InviteParamsSchema = z.object({
-  organizationId: z.uuid(),
-  inviteId: z.uuid(),
-});
-export type InviteParams = z.infer<typeof InviteParamsSchema>;
-
 export const MyInviteParamsSchema = z.object({
   inviteId: z.uuid(),
 });
 export type MyInviteParams = z.infer<typeof MyInviteParamsSchema>;
-
-export const JoinRequestParamsSchema = z.object({
-  organizationId: z.uuid(),
-  requestId: z.uuid(),
-});
-export type JoinRequestParams = z.infer<typeof JoinRequestParamsSchema>;
-
-export const OrgCollaboratorParamsSchema = z.object({
-  organizationId: z.uuid(),
-  userId: z.uuid(),
-});
-export type OrgCollaboratorParams = z.infer<typeof OrgCollaboratorParamsSchema>;
 
 export const ProjectMemberParamsSchema = z.object({
   projectId: z.uuid(),

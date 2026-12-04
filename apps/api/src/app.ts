@@ -20,7 +20,6 @@ import { authRouter } from "./modules/auth";
 import { bookRouter } from "./modules/book/router";
 import { folderRouter } from "./modules/folder/router";
 import { lineageRouter } from "./modules/lineage/router";
-import { organizationRouter } from "./modules/organization/router";
 import { personRouter } from "./modules/person/router";
 import { personBindingRouter } from "./modules/person-binding/router";
 import { projectRouter } from "./modules/project/router";
@@ -196,7 +195,6 @@ rootRoute.public("get", "/api/ready", async (c) => {
 
 const apiRoutes = new Hono<ApiEnv>()
   .route("/auth", authRouter)
-  .route("/", organizationRouter)
   .route("/", projectRouter)
   .route("/", personBindingRouter)
   .route("/", folderRouter)

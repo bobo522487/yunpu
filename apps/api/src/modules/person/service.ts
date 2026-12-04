@@ -81,12 +81,8 @@ function withProjectTx<T>(
   options: { role: Exclude<MemberRole, "viewer"> | null; readOnly?: boolean },
   fn: (tx: ProjectTx) => Promise<T>,
 ): Promise<T> {
-  return withProjectMember(
-    userId,
-    projectId,
-    { ...options, needsOrganizationId: true },
-    (db, organizationId, role) =>
-      fn({ db, organizationId, projectId, userId, role }),
+  return withProjectMember(userId, projectId, { ...options }, (db, role) =>
+    fn({ db, projectId, userId, role }),
   );
 }
 
@@ -98,17 +94,15 @@ function withProjectTx<T>(
 /** Caller-owned tx: insert a Person using the caller's active transaction. */
 export function createPersonInTx(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   input: CreatePersonInput,
 ): Promise<PersonView> {
-  return createPersonMutation({ db, organizationId, projectId }, input);
+  return createPersonMutation({ db, projectId }, input);
 }
 
 /** Caller-owned tx: load a lineage graph using the caller's active transaction. */
 export function loadLineageGraphDataInTx(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   lineageId: string,
   options?: { includeEvents?: boolean },
@@ -118,66 +112,46 @@ export function loadLineageGraphDataInTx(
   projections: ProjectionView[];
   coupleEvents: PersonEventView[];
 }> {
-  return queryLineageGraphData(
-    { db, organizationId, projectId },
-    lineageId,
-    options,
-  );
+  return queryLineageGraphData({ db, projectId }, lineageId, options);
 }
 
 /** Caller-owned tx: replace an entire lineage graph atomically. */
 export function replaceLineageGraphInTx(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   lineageId: string,
   bundle: ReplaceLineageGraphInput,
 ): Promise<{ personCount: number; relationCount: number; eventCount: number }> {
-  return replaceLineageGraphMutation(
-    { db, organizationId, projectId },
-    lineageId,
-    bundle,
-  );
+  return replaceLineageGraphMutation({ db, projectId }, lineageId, bundle);
 }
 
 /** Caller-owned tx: create a PersonName using the caller's active transaction. */
 export function createPersonNameInTx(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   personId: string,
   input: CreatePersonNameInput,
 ): Promise<PersonNameView> {
-  return createPersonNameMutation(
-    { db, organizationId, projectId },
-    personId,
-    input,
-  );
+  return createPersonNameMutation({ db, projectId }, personId, input);
 }
 
 /** Caller-owned tx: create a Relation using the caller's active transaction. */
 export function createRelationInTx(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   input: CreateRelationInput,
 ): Promise<RelationView> {
-  return createRelationMutation({ db, organizationId, projectId }, input);
+  return createRelationMutation({ db, projectId }, input);
 }
 
 /** Caller-owned tx: create a PersonEvent using the caller's active transaction. */
 export function createPersonEventInTx(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   personId: string,
   input: CreatePersonEventInput,
 ): Promise<PersonEventView> {
-  return createPersonEventMutation(
-    { db, organizationId, projectId },
-    personId,
-    input,
-  );
+  return createPersonEventMutation({ db, projectId }, personId, input);
 }
 
 // ---- core ----

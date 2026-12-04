@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { RotateCcw, Trash2, Upload } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -14,11 +15,9 @@ import {
   parsePlaceText,
 } from '../../place-input';
 import { useProjectId } from '../../../hooks/useProjectId';
+import { deleteProject, updateProject } from '../../dashboard/api';
 import {
-  useCurrentOrganization,
-  useCurrentOrganizationId,
-  useOrganizationProjectActions,
-  useOrganizationQuery,
+  invalidateVisibleProjects,
   useProjectQuery,
 } from '../../dashboard/queries';
 import { uploadProjectMediaRequest } from '../../lineage/api';
@@ -52,32 +51,17 @@ type SaveError = {
 
 const ProjectSettingsPage: React.FC = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const activeProjectId = useProjectId();
-  const activeOrganizationId = useCurrentOrganizationId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const { updateProject, deleteProject } = useOrganizationProjectActions();
-  const currentOrg = useCurrentOrganization();
-  const isCollaboratorOnly = Boolean(currentOrg?.isCollaboratorOnly);
-  const organizationQuery = useOrganizationQuery(activeOrganizationId, {
-    enabled: Boolean(activeOrganizationId) && !isCollaboratorOnly,
-  });
 
-  const projectQuery = useProjectQuery(activeProjectId, { retry: false });
+  const projectQuery = useProjectQuery(activeProjectId);
   const activeProject = projectQuery.data;
   const expectedVersion = activeProject?.version;
 
-  const effectiveRole = activeProject?.myRole ?? organizationQuery.data?.myRole;
-  const effectiveOrgStatus =
-    activeProject?.organizationStatus ?? organizationQuery.data?.status;
-  const isOrgAdmin = activeProject?.isOrgAdmin;
   const access = useMemo(
-    () =>
-      resolveProjectSettingsAccess(
-        effectiveRole,
-        effectiveOrgStatus,
-        isOrgAdmin !== undefined ? { isOrgAdmin } : undefined,
-      ),
-    [effectiveRole, effectiveOrgStatus, isOrgAdmin],
+    () => resolveProjectSettingsAccess(activeProject?.myRole),
+    [activeProject?.myRole],
   );
   const { canEdit, canDelete, canManageMembers, readonlyReason } = access;
 
@@ -184,7 +168,7 @@ const ProjectSettingsPage: React.FC = () => {
         originText: formattedRegion || null,
         description: trimmedDesc || null,
         iconKey: values.iconKey,
-        version: expectedVersion,
+        version: expectedVersion ?? 1,
       });
 
       setDraft(null);
@@ -220,6 +204,7 @@ const ProjectSettingsPage: React.FC = () => {
     setDeleteError(null);
     try {
       await deleteProject(activeProjectId);
+      await invalidateVisibleProjects(queryClient);
       setConfirmDelete(false);
       toast.success('已删除家族项目');
       await navigate({ to: '/projects' });

@@ -20,7 +20,6 @@ const mounts: { file: string; prefix: string }[] = [
   { file: "apps/api/src/app.ts", prefix: "" },
   { file: "apps/api/src/modules/auth/router.ts", prefix: "/api/v1/auth" },
   { file: "apps/api/src/modules/account/router.ts", prefix: "/api/v1" },
-  { file: "apps/api/src/modules/organization/router.ts", prefix: "/api/v1" },
   { file: "apps/api/src/modules/project/router.ts", prefix: "/api/v1" },
   { file: "apps/api/src/modules/person-binding/router.ts", prefix: "/api/v1" },
   { file: "apps/api/src/modules/folder/router.ts", prefix: "/api/v1" },

@@ -38,7 +38,6 @@ import {
   type InviteKind,
   type InviteRecord,
   type MemberRole,
-  type ProjectCollaboratorRole,
   type ProjectMemberRecord,
 } from '../../dashboard/api';
 import {
@@ -51,7 +50,7 @@ import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import InviteLinkDialog from '../../dashboard/components/InviteLinkDialog';
 
 const ROLE_LABELS: Record<MemberRole, string> = {
-  admin: '所有者',
+  owner: '所有者',
   editor: '编辑者',
   viewer: '查看者',
 };
@@ -79,7 +78,7 @@ function ProjectInviteFormDialog(props: {
     props;
   const [tab, setTab] = useState<'targeted' | 'link'>('targeted');
   const [identifier, setIdentifier] = useState('');
-  const [role, setRole] = useState<ProjectCollaboratorRole>('editor');
+  const [role, setRole] = useState<MemberRole>('editor');
   const [expiresInHours, setExpiresInHours] = useState<string>('168');
   const [maxUsesOption, setMaxUsesOption] = useState<string>('1');
   const [requireApproval, setRequireApproval] = useState(false);
@@ -302,7 +301,7 @@ function ProjectInviteFormDialog(props: {
           <FormSelect
             id="project-invite-role"
             value={role}
-            onValueChange={(value) => setRole(value as ProjectCollaboratorRole)}
+            onValueChange={(value) => setRole(value as MemberRole)}
             disabled={saving}
             options={[
               { value: 'editor', label: '编辑者（推荐 · 可编辑谱系与文章）' },
@@ -399,7 +398,7 @@ export const ProjectCollaboratorsSection: React.FC<{
     ]);
   };
 
-  const handleRoleChange = async (userId: string, role: ProjectCollaboratorRole) => {
+  const handleRoleChange = async (userId: string, role: MemberRole) => {
     setBusyUserId(userId);
     try {
       await updateProjectMemberRoleRequest(projectId, userId, role);
@@ -483,7 +482,7 @@ export const ProjectCollaboratorsSection: React.FC<{
             家族协作成员
           </h2>
           <p className="text-[12px] text-muted-foreground mt-1">
-            单家族协作者仅能访问「{projectName}」，看不到组织内其他家族；组织核心成员自动继承本家族权限。
+            家族成员者仅能访问「{projectName}」，看不到组织内其他家族；家族成员自动继承本家族权限。
           </p>
         </div>
         {canManageMembers && (
@@ -581,13 +580,13 @@ export const ProjectCollaboratorsSection: React.FC<{
             ) : (
               members.map((member) => {
                 const isSelf = currentUser?.id === member.userId;
-                const isProjectOnly = member.source === 'project';
+                const isProjectOnly = true;
                 return (
                   <tr key={member.userId} className="hover:bg-muted/20">
                     <td className="px-4 py-2.5">
                       <div className="flex items-center gap-1.5 font-medium text-foreground">
                         <span>{member.name || '未命名用户'}</span>
-                        {member.isOrgOwner && (
+                        {member.role === 'owner' && (
                           <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
                             <Crown size={10} />
                             所有者
@@ -606,12 +605,12 @@ export const ProjectCollaboratorsSection: React.FC<{
                     <td className="px-4 py-2.5">
                       {isProjectOnly ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                          单家族协作
+                          家族成员
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
                           <Shield size={10} />
-                          组织核心成员
+                          家族成员
                         </span>
                       )}
                     </td>
@@ -624,11 +623,11 @@ export const ProjectCollaboratorsSection: React.FC<{
                             onValueChange={(value) =>
                               void handleRoleChange(
                                 member.userId,
-                                value as ProjectCollaboratorRole,
+                                value as MemberRole,
                               )
                             }
                             options={[
-                              { value: 'admin', label: '管理员' },
+                              { value: 'owner', label: '所有者' },
                               { value: 'editor', label: '编辑者' },
                               { value: 'viewer', label: '查看者' },
                             ]}
@@ -678,7 +677,7 @@ export const ProjectCollaboratorsSection: React.FC<{
                           </Button>
                         ) : (
                           <span className="text-[11px] text-muted-foreground">
-                            {isProjectOnly ? '当前账号' : '由组织继承'}
+                            {isProjectOnly ? '当前账号' : '家族所有者'}
                           </span>
                         )}
                       </td>

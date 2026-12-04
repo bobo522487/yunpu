@@ -65,7 +65,7 @@ export function findUniquePhoneMatchCandidate(
 
 /** owner/admin（映射为 admin）与 editor 可自助直绑，viewer 必须走预留手机号短信核验或管理员指派。 */
 export function canDirectBindSelf(role: MemberRole): boolean {
-  return role === "admin" || role === "editor";
+  return role === "owner" || role === "editor";
 }
 
 /** ADR-0077：viewer 仅对「自己已生效绑定的谱系人物」放开敏感字段与 reveal，其余一律脱敏/403。 */
@@ -74,6 +74,6 @@ export function canReadPersonSensitiveFields(
   boundPersonId: string | null | undefined,
   targetPersonId: string,
 ): boolean {
-  if (role === "admin" || role === "editor") return true;
+  if (role === "owner" || role === "editor") return true;
   return Boolean(boundPersonId) && boundPersonId === targetPersonId;
 }

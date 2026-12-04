@@ -181,7 +181,7 @@ const LineagePage: React.FC = () => {
     activeProject?.suggestedBindPerson ??
     null;
   const canDirectBind =
-    activeProject?.myRole === 'admin' || activeProject?.myRole === 'editor';
+    activeProject?.myRole === 'owner' || activeProject?.myRole === 'editor';
 
   const kinshipPersonsById = useMemo(() => {
     const map = new Map<string, KinshipPersonInfo>();

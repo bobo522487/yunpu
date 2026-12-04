@@ -38,13 +38,8 @@ export async function createFolderForProject(
   input: CreateFolderInput,
 ): Promise<FolderRecord> {
   return withTenantTransaction({ userId }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      "editor",
-    );
-    return insertFolder(db, organizationId, projectId, input);
+    await requireProjectMember(db, projectId, userId, "editor");
+    return insertFolder(db, projectId, input);
   });
 }
 

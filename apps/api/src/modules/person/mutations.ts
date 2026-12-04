@@ -221,7 +221,6 @@ async function resolveOrCreateDefaultLineageId(tx: ProjectTx): Promise<string> {
   const inserted = await tx.db
     .insert(lineage)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       name: "主谱系",
     })
@@ -343,16 +342,15 @@ export async function createPersonMutation(
   const notes = input.notes ?? null;
   const avatarKey = input.avatarKey ?? null;
 
-  const { db, organizationId, projectId } = tx;
+  const { db, projectId } = tx;
   const executed = await db.execute<PersonView>(sql`
     WITH inserted_person AS (
       INSERT INTO person (
-        organization_id, project_id, lineage_id, sex, surname,
+        project_id, lineage_id, sex, surname,
         birth_year, death_year, is_living,
         generation_word, relation_title, biography, notes, avatar_key
       )
       VALUES (
-        ${organizationId}::uuid,
         ${projectId}::uuid,
         ${lineageId}::uuid,
         ${sex},
@@ -374,11 +372,10 @@ export async function createPersonMutation(
     ),
     inserted_name AS (
       INSERT INTO person_name (
-        organization_id, project_id, person_id, kind, value,
+        project_id, person_id, kind, value,
         surname, romanized_surname, romanized_name, romanized_suffix, is_primary
       )
       SELECT
-        ${organizationId}::uuid,
         ${projectId}::uuid,
         ip.id,
         'formal',
@@ -395,10 +392,10 @@ export async function createPersonMutation(
     ),
     inserted_birth AS (
       INSERT INTO person_event (
-        organization_id, project_id, person_id, type,
+        project_id, person_id, type,
         structured_date, structured_place, description, sort_order
       )
-      SELECT ${organizationId}::uuid, ${projectId}::uuid, ip.id, 'birth',
+      SELECT ${projectId}::uuid, ip.id, 'birth',
              (${birthInfoJson}::jsonb -> 'structuredDate'),
              (${birthInfoJson}::jsonb -> 'structuredPlace'),
              (${birthInfoJson}::jsonb ->> 'summary'), 0
@@ -408,10 +405,10 @@ export async function createPersonMutation(
     ),
     inserted_death AS (
       INSERT INTO person_event (
-        organization_id, project_id, person_id, type,
+        project_id, person_id, type,
         structured_date, structured_place, description, metadata, sort_order
       )
-      SELECT ${organizationId}::uuid, ${projectId}::uuid, ip.id, 'death',
+      SELECT ${projectId}::uuid, ip.id, 'death',
              (${deathInfoJson}::jsonb -> 'structuredDate'),
              (${deathInfoJson}::jsonb -> 'structuredPlace'),
              (${deathInfoJson}::jsonb ->> 'summary'),
@@ -425,10 +422,10 @@ export async function createPersonMutation(
     ),
     inserted_burial AS (
       INSERT INTO person_event (
-        organization_id, project_id, person_id, type,
+        project_id, person_id, type,
         structured_date, structured_place, sort_order
       )
-      SELECT ${organizationId}::uuid, ${projectId}::uuid, ip.id, 'burial',
+      SELECT ${projectId}::uuid, ip.id, 'burial',
              (${deathInfoJson}::jsonb -> 'structuredBurialDate'),
              (${deathInfoJson}::jsonb -> 'structuredBurialPlace'), 0
       FROM inserted_person ip
@@ -511,7 +508,7 @@ async function upsertVitalEvent(
   type: "birth" | "death" | "burial",
   values: Partial<typeof personEvent.$inferInsert>,
 ): Promise<void> {
-  const { db, organizationId, projectId } = tx;
+  const { db, projectId } = tx;
   const existing = await db
     .select({ id: personEvent.id })
     .from(personEvent)
@@ -534,7 +531,6 @@ async function upsertVitalEvent(
     return;
   }
   await db.insert(personEvent).values({
-    organizationId,
     projectId,
     personId,
     type,
@@ -588,7 +584,7 @@ export async function casUpdatePersonCore(
     if (effectiveValues[key] !== undefined) set[key] = effectiveValues[key];
   }
 
-  const { db, organizationId, projectId } = tx;
+  const { db, projectId } = tx;
   const rows = await db
     .update(person)
     .set(set)
@@ -666,7 +662,6 @@ export async function casUpdatePersonCore(
         );
     } else {
       await db.insert(personName).values({
-        organizationId,
         projectId,
         personId,
         kind: "formal",
@@ -791,7 +786,6 @@ export async function createPersonNameMutation(
   const rows = await tx.db
     .insert(personName)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       personId,
       kind: input.kind,
@@ -918,7 +912,6 @@ export async function createRelationMutation(
   const rows = await tx.db
     .insert(personRelation)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       fromPersonId,
       toPersonId,
@@ -1063,7 +1056,6 @@ export async function createPersonEventMutation(
     const rows = await tx.db
       .insert(personEvent)
       .values({
-        organizationId: tx.organizationId,
         projectId: tx.projectId,
         personId: null,
         relationId: input.relationId,
@@ -1090,7 +1082,6 @@ export async function createPersonEventMutation(
   const rows = await tx.db
     .insert(personEvent)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       personId,
       relationId: null,
@@ -1451,11 +1442,7 @@ export async function replaceLineageGraphMutation(
     .select({ id: person.id })
     .from(person)
     .where(
-      and(
-        eq(person.organizationId, tx.organizationId),
-        eq(person.projectId, tx.projectId),
-        eq(person.lineageId, lineageId),
-      ),
+      and(eq(person.projectId, tx.projectId), eq(person.lineageId, lineageId)),
     );
   const existingIds = existingRows.map((row) => row.id);
 
@@ -1465,7 +1452,6 @@ export async function replaceLineageGraphMutation(
       .from(personRelation)
       .where(
         and(
-          eq(personRelation.organizationId, tx.organizationId),
           eq(personRelation.projectId, tx.projectId),
           or(
             inArray(personRelation.fromPersonId, existingIds),
@@ -1479,7 +1465,6 @@ export async function replaceLineageGraphMutation(
       .delete(lineageProjection)
       .where(
         and(
-          eq(lineageProjection.organizationId, tx.organizationId),
           eq(lineageProjection.projectId, tx.projectId),
           inArray(lineageProjection.personId, existingIds),
         ),
@@ -1489,7 +1474,6 @@ export async function replaceLineageGraphMutation(
       .delete(personEvent)
       .where(
         and(
-          eq(personEvent.organizationId, tx.organizationId),
           eq(personEvent.projectId, tx.projectId),
           existingRelIds.length > 0
             ? or(
@@ -1504,7 +1488,6 @@ export async function replaceLineageGraphMutation(
       .delete(personRelation)
       .where(
         and(
-          eq(personRelation.organizationId, tx.organizationId),
           eq(personRelation.projectId, tx.projectId),
           or(
             inArray(personRelation.fromPersonId, existingIds),
@@ -1517,7 +1500,6 @@ export async function replaceLineageGraphMutation(
       .delete(personName)
       .where(
         and(
-          eq(personName.organizationId, tx.organizationId),
           eq(personName.projectId, tx.projectId),
           inArray(personName.personId, existingIds),
         ),
@@ -1527,7 +1509,6 @@ export async function replaceLineageGraphMutation(
       .delete(person)
       .where(
         and(
-          eq(person.organizationId, tx.organizationId),
           eq(person.projectId, tx.projectId),
           eq(person.lineageId, lineageId),
         ),

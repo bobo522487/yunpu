@@ -146,7 +146,6 @@ export async function createPersonAttributeMutation(
   const rows = await tx.db
     .insert(personAttribute)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       personId,
       kind: input.kind,
@@ -354,7 +353,6 @@ export async function createPersonAddressMutation(
   const rows = await tx.db
     .insert(personAddress)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       personId,
       kind: input.kind,

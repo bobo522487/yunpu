@@ -36,7 +36,6 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
 }) => {
   const navigate = useNavigate();
   const status = useAuthStore((s) => s.status);
-  const onboarding = useAuthStore((s) => s.onboarding);
   const storeError = useAuthStore((s) => s.error);
   const completeExternalAuth = useAuthStore((s) => s.completeExternalAuth);
   const clearError = useAuthStore((s) => s.clearError);
@@ -44,26 +43,19 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
   const [activeTab, setActiveTab] = useState<AuthTabKey>(initialTab);
   const [inviteNotice, setInviteNotice] = useState<string | null>(null);
 
-  const navigateAfterAuth = useCallback(
-    (isOnboarding: boolean) => {
-      if (isOnboarding) {
-        void navigate({ to: '/onboarding', replace: true });
-        return;
-      }
-      if (redirectTarget) {
-        void navigate({ href: redirectTarget, replace: true });
-        return;
-      }
-      void navigate({ to: '/projects', replace: true });
-    },
-    [navigate, redirectTarget],
-  );
+  const navigateAfterAuth = useCallback(() => {
+    if (redirectTarget) {
+      void navigate({ href: redirectTarget, replace: true });
+      return;
+    }
+    void navigate({ to: '/', replace: true });
+  }, [navigate, redirectTarget]);
 
   useEffect(() => {
     if (status === 'authenticated') {
-      navigateAfterAuth(onboarding);
+      navigateAfterAuth();
     }
-  }, [status, onboarding, navigateAfterAuth]);
+  }, [status, navigateAfterAuth]);
 
   if (status === 'authenticated') {
     return null;
@@ -98,19 +90,19 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
     if (payload.invite && !payload.invite.accepted && payload.invite.reason) {
       setInviteNotice(formatInviteReasonNotice(payload.invite.reason));
     }
-    navigateAfterAuth(payload.onboarding);
+    navigateAfterAuth();
   };
 
   const handleRegisterSuccess = (payload: SignUpPayload) => {
     if (payload.invite && !payload.invite.accepted && payload.invite.reason) {
       setInviteNotice(formatInviteReasonNotice(payload.invite.reason));
     }
-    navigateAfterAuth(false);
+    navigateAfterAuth();
   };
 
   const handleWechatAuthenticated = (payload: SignInPayload) => {
     completeExternalAuth(payload);
-    navigateAfterAuth(payload.onboarding);
+    navigateAfterAuth();
   };
 
   return (

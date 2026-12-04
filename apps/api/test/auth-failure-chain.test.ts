@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { AppError } from "../src/lib/errors";
 import { loginRateLimiter } from "../src/middleware/login-rate-limit";
-import * as orgService from "../src/modules/organization/service";
+import * as orgService from "../src/modules/project/collaboration";
 import { auth, provisionWithInvite } from "../src/modules/auth";
 import { signIn } from "../src/modules/auth/service";
 import app from "../src/app";
@@ -27,13 +27,10 @@ test("credential 4xx is still a 401", async () => {
 test("invite provisioning only absorbs known GX sqlstates", async () => {
   const accept = vi.spyOn(orgService, "acceptInvite")
     .mockRejectedValue(new AppError("UNAVAILABLE", "db down", 503));
-  const create = vi.spyOn(orgService, "createOrganization")
-    .mockRejectedValue(new Error("NO_DB_IN_TEST"));
   try {
-    await expect(provisionWithInvite("u1", "a@example.com", "tok"))
+    await expect(provisionWithInvite("u1", "tok"))
       .rejects.toMatchObject({ code: "UNAVAILABLE" });
-    expect(create.mock.calls).toHaveLength(0);
-  } finally { accept.mockRestore(); create.mockRestore(); }
+  } finally { accept.mockRestore(); }
 });
 
 test("a database failure is not counted as a login failure", async () => {

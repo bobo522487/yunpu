@@ -1,3 +1,4 @@
+import * as projectCollab from "../src/modules/project/collaboration";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import { expect, test, vi } from "vitest";
 import { Hono } from "hono";
@@ -9,7 +10,6 @@ import { onApiError, probeDatabase } from "../src/app";
 import { logEvent, redact } from "../src/lib/logger";
 import { signIn } from "../src/modules/auth/service";
 import app from "../src/app";
-import * as orgService from "../src/modules/organization/service";
 
 test("uninitialised storage throws instead of returning undefined", async () => {
   await expect(getObject("media/x/y")).rejects.toThrow("storage not initialized");
@@ -131,12 +131,12 @@ test("42501 RLS rejections and TypeErrors inside tenant services log unhandled_e
     }),
   );
   const orgSpy = vi
-    .spyOn(orgService, "listMyOrganizations")
+    .spyOn(projectCollab, "listVisibleProjects")
     .mockRejectedValueOnce(pg42501)
     .mockRejectedValueOnce(new TypeError("cannot read property x of undefined"));
 
   try {
-    const r1 = await app.request("/api/v1/organizations");
+    const r1 = await app.request("/api/v1/projects");
     expect(r1.status).toBe(500);
     await expect(r1.json()).resolves.toEqual({
       ok: false,
@@ -144,7 +144,7 @@ test("42501 RLS rejections and TypeErrors inside tenant services log unhandled_e
       message: "服务器内部错误",
     });
 
-    const r2 = await app.request("/api/v1/organizations");
+    const r2 = await app.request("/api/v1/projects");
     expect(r2.status).toBe(500);
 
     const unhandledLogs = lines

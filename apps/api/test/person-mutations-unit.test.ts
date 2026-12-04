@@ -314,7 +314,6 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
     });
     const tx: ProjectTx = {
       db: mock.db,
-      organizationId: "org-1",
       projectId: "proj-1",
     };
 
@@ -339,7 +338,6 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
     });
     const tx: ProjectTx = {
       db: mock.db,
-      organizationId: "org-1",
       projectId: "proj-1",
     };
 
@@ -361,7 +359,6 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
     });
     const tx: ProjectTx = {
       db: mock.db,
-      organizationId: "org-1",
       projectId: "proj-1",
     };
 
@@ -430,7 +427,6 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
     };
     const tx: ProjectTx = {
       db: db as unknown as TxDatabase,
-      organizationId: "org-1",
       projectId: "proj-1",
     };
 

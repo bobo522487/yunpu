@@ -1,13 +1,14 @@
 import {
+  AUDIT_ACTIONS,
   PROJECT_ACTIONS,
-  type ProjectAction,
   SENSITIVE_FIELDS,
 } from "@yunpu/shared";
-import { describe, expect, test } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   evaluateProjectAction,
-  isManagerOrgRole,
-  resolveEffectiveProjectRole,
+  hasMinimumRole,
+  parseMemberRole,
+  ROLE_ALLOW,
 } from "../src/access-helpers";
 import {
   filterAddressesForRole,
@@ -15,190 +16,90 @@ import {
   redact,
 } from "../src/modules/person/pii";
 
-describe("ADR-0076 four-action permission model", () => {
-  test("org owner and admin have all 4 actions on active projects", () => {
-    for (const orgRole of ["owner", "admin"] as const) {
-      for (const action of PROJECT_ACTIONS) {
-        expect(
-          evaluateProjectAction(
-            {
-              deletedAt: null,
-              orgMemberRole: orgRole,
-              projectCollaboratorRole: null,
-            },
-            action,
-          ),
-        ).toBe(true);
-      }
-    }
-  });
-
-  test("external editor with own personal org cannot escalate to manage_members or delete_project", () => {
-    // 回归用例：用户有自己组织的 owner 身份，但对他人家族按 project.organization_id 查询 orgMemberRole 必为 null
-    const facts = {
-      deletedAt: null,
-      orgMemberRole: null,
-      projectCollaboratorRole: "editor",
-    };
-    expect(evaluateProjectAction(facts, "read")).toBe(true);
-    expect(evaluateProjectAction(facts, "write")).toBe(true);
-    expect(evaluateProjectAction(facts, "manage_members")).toBe(false);
-    expect(evaluateProjectAction(facts, "delete_project")).toBe(false);
-  });
-
-  test("viewer can only read and cannot write or manage", () => {
-    const facts = {
-      deletedAt: null,
-      orgMemberRole: null,
-      projectCollaboratorRole: "viewer",
-    };
-    expect(evaluateProjectAction(facts, "read")).toBe(true);
-    for (const action of [
-      "write",
-      "manage_members",
-      "delete_project",
-    ] as ProjectAction[]) {
-      expect(evaluateProjectAction(facts, action)).toBe(false);
-    }
-  });
-
-  test("soft-deleted projects deny every action even for org owner", () => {
+describe("ADR-0076 / ADR-0078: 单表三角色（owner / editor / viewer）权限模型与脱敏", () => {
+  it("owner 拥有全部四项显式动作，软删除家族一律拒绝", () => {
     for (const action of PROJECT_ACTIONS) {
       expect(
+        evaluateProjectAction({ deletedAt: null, role: "owner" }, action),
+      ).toBe(true);
+      expect(
         evaluateProjectAction(
-          {
-            deletedAt: "2026-12-04T00:00:00.000Z",
-            orgMemberRole: "owner",
-            projectCollaboratorRole: "editor",
-          },
+          { deletedAt: "2026-12-04T00:00:00Z", role: "owner" },
           action,
         ),
       ).toBe(false);
     }
   });
 
-  test("project_member role 'admin' is never accepted as collaborator role", () => {
+  it("editor 仅允许 read / write，禁止 manage_members 与 delete_project", () => {
+    expect(evaluateProjectAction({ deletedAt: null, role: "editor" }, "read")).toBe(true);
+    expect(evaluateProjectAction({ deletedAt: null, role: "editor" }, "write")).toBe(true);
     expect(
-      evaluateProjectAction(
-        {
-          deletedAt: null,
-          orgMemberRole: null,
-          projectCollaboratorRole: "admin",
-        },
-        "read",
-      ),
+      evaluateProjectAction({ deletedAt: null, role: "editor" }, "manage_members"),
     ).toBe(false);
-    expect(resolveEffectiveProjectRole(null, "admin")).toBeNull();
+    expect(
+      evaluateProjectAction({ deletedAt: null, role: "editor" }, "delete_project"),
+    ).toBe(false);
   });
 
-  test("visibleProjects(u).has(p) === can(u, 'read', p) parity across full matrix", () => {
-    type UserFixture = { id: string; myOrgId: string; myOrgRole: string };
-    type ProjectFixture = {
-      id: string;
-      organizationId: string;
-      deletedAt: string | null;
-    };
-    type CollabFixture = {
-      userId: string;
-      projectId: string;
-      role: "editor" | "viewer";
-    };
-
-    const users: UserFixture[] = [
-      { id: "u-owner-a", myOrgId: "org-a", myOrgRole: "owner" },
-      { id: "u-admin-a", myOrgId: "org-a", myOrgRole: "admin" },
-      { id: "u-owner-b", myOrgId: "org-b", myOrgRole: "owner" },
-      { id: "u-outsider", myOrgId: "org-c", myOrgRole: "owner" },
-    ];
-    const projects: ProjectFixture[] = [
-      { id: "p-a1", organizationId: "org-a", deletedAt: null },
-      {
-        id: "p-a-deleted",
-        organizationId: "org-a",
-        deletedAt: "2026-12-04T00:00:00.000Z",
-      },
-      { id: "p-b1", organizationId: "org-b", deletedAt: null },
-    ];
-    const collabs: CollabFixture[] = [
-      { userId: "u-owner-b", projectId: "p-a1", role: "editor" },
-      { userId: "u-outsider", projectId: "p-a1", role: "viewer" },
-      { userId: "u-outsider", projectId: "p-a-deleted", role: "editor" },
-    ];
-
-    const visibleProjectIds = (u: UserFixture): Set<string> => {
-      const set = new Set<string>();
-      for (const p of projects) {
-        if (p.deletedAt !== null) continue;
-        const isOwn =
-          p.organizationId === u.myOrgId && isManagerOrgRole(u.myOrgRole);
-        const hasCollab = collabs.some(
-          (c) => c.userId === u.id && c.projectId === p.id,
-        );
-        if (isOwn || hasCollab) set.add(p.id);
-      }
-      return set;
-    };
-
-    for (const u of users) {
-      const visible = visibleProjectIds(u);
-      for (const p of projects) {
-        const orgMemberRole =
-          p.organizationId === u.myOrgId ? u.myOrgRole : null;
-        const collab = collabs.find(
-          (c) => c.userId === u.id && c.projectId === p.id,
-        );
-        const canRead = evaluateProjectAction(
-          {
-            deletedAt: p.deletedAt,
-            orgMemberRole,
-            projectCollaboratorRole: collab?.role ?? null,
-          },
-          "read",
-        );
-        expect(visible.has(p.id)).toBe(canRead);
-      }
-    }
+  it("viewer 仅允许 read，未知或空角色默认全部拒绝", () => {
+    expect(evaluateProjectAction({ deletedAt: null, role: "viewer" }, "read")).toBe(true);
+    expect(evaluateProjectAction({ deletedAt: null, role: "viewer" }, "write")).toBe(false);
+    expect(evaluateProjectAction({ deletedAt: null, role: "admin" }, "read")).toBe(false);
+    expect(evaluateProjectAction({ deletedAt: null, role: null }, "read")).toBe(false);
   });
-});
 
-describe("ADR-0076 unified redact() and viewer sensitive-field stripping", () => {
-  test("redact is fail-closed and never exposes SENSITIVE_FIELDS even if allowlisted", () => {
-    const person = {
-      name: "陈某",
-      gender: "male",
-      id_card: "520322199001011234",
+  it("ROLE_ALLOW 与 parseMemberRole 严格收口为 owner / editor / viewer", () => {
+    expect(Object.keys(ROLE_ALLOW).sort()).toEqual(["editor", "owner", "viewer"]);
+    expect(parseMemberRole("owner")).toBe("owner");
+    expect(parseMemberRole("editor")).toBe("editor");
+    expect(parseMemberRole("viewer")).toBe("viewer");
+    expect(parseMemberRole("admin")).toBeNull();
+    expect(hasMinimumRole("owner", "owner")).toBe(true);
+    expect(hasMinimumRole("editor", "owner")).toBe(false);
+    expect(hasMinimumRole("editor", "editor")).toBe(true);
+    expect(hasMinimumRole("viewer", "editor")).toBe(false);
+    expect(hasMinimumRole("viewer", null)).toBe(true);
+  });
+
+  it("redact() 默认 fail-closed 且强制剔除 SENSITIVE_FIELDS", () => {
+    const entity = {
+      name: "陈明",
+      id_card: "110101199001011234",
       phone: "13800138000",
-      address: "贵州省桐梓县",
-      email: "chen@example.com",
+      address: "贵州桐梓",
+      email: "a@b.com",
     };
-
-    expect(redact(person, [])).toEqual({});
-    expect(redact(person, undefined)).toEqual({});
-    expect(redact(person, ["name", ...SENSITIVE_FIELDS])).toEqual({
-      name: "陈某",
+    expect(redact(entity, [])).toEqual({});
+    expect(redact(entity, null)).toEqual({});
+    expect(redact(entity, ["name", ...SENSITIVE_FIELDS])).toEqual({
+      name: "陈明",
     });
   });
 
-  test("viewer read path strips sensitive attributes and all addresses while owner/editor retain full data", () => {
+  it("viewer 读路径剔除敏感属性与住址；owner / editor 全量可见", () => {
     const attrs = [
-      { id: "1", kind: "id_card" as const, visibility: "public" as const },
-      { id: "2", kind: "phone" as const, visibility: "clan" as const },
-      { id: "3", kind: "email" as const, visibility: "clan" as const },
-      { id: "4", kind: "ethnicity" as const, visibility: "clan" as const },
+      { kind: "phone" as const, visibility: "clan" as const },
+      { kind: "id_card" as const, visibility: "editors_only" as const },
+      { kind: "occupation" as const, visibility: "clan" as const },
     ];
-    const addrs = [
-      { id: "a1", visibility: "clan" as const },
-      { id: "a2", visibility: "editors_only" as const },
-    ];
+    const addrs = [{ id: "addr-1", visibility: "clan" as const }];
 
-    expect(filterAttributesForRole(attrs, "viewer").map((a) => a.id)).toEqual([
-      "4",
+    expect(filterAttributesForRole(attrs, "owner")).toHaveLength(3);
+    expect(filterAttributesForRole(attrs, "editor")).toHaveLength(3);
+    expect(filterAttributesForRole(attrs, "viewer").map((a) => a.kind)).toEqual([
+      "occupation",
     ]);
-    expect(filterAttributesForRole(attrs, "editor")).toHaveLength(4);
-    expect(filterAttributesForRole(attrs, "admin")).toHaveLength(4);
+    expect(filterAddressesForRole(addrs, "owner")).toHaveLength(1);
+    expect(filterAddressesForRole(addrs, "viewer")).toHaveLength(0);
+  });
 
-    expect(filterAddressesForRole(addrs, "viewer")).toEqual([]);
-    expect(filterAddressesForRole(addrs, "editor")).toHaveLength(2);
-    expect(filterAddressesForRole(addrs, "admin")).toHaveLength(2);
+  it("AUDIT_ACTIONS 包含成员、家族软删除与人物绑定审计动作", () => {
+    expect(AUDIT_ACTIONS).toContain("member.grant");
+    expect(AUDIT_ACTIONS).toContain("member.revoke");
+    expect(AUDIT_ACTIONS).toContain("member.role_change");
+    expect(AUDIT_ACTIONS).toContain("project.delete");
+    expect(AUDIT_ACTIONS).toContain("person.bind");
+    expect(AUDIT_ACTIONS).toContain("person.unbind");
   });
 });

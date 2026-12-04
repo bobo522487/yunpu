@@ -1,5 +1,7 @@
 import { useArticleStore } from '@/store/useArticleStore'
 import { useBookStore } from '@/store/useBookStore'
+import { useWorkspaceStore } from '@/store/useWorkspaceStore'
+import { useVisibleProjectsQuery } from '@/features/dashboard/queries'
 import {
   lazy,
   Suspense,
@@ -66,11 +68,21 @@ function getDesktopSnapshot() {
 export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
   const pathname = useLocation({ select: (location) => location.pathname })
   const segments = pathname.split('/').filter(Boolean)
-  const projectId = segments[1] ?? ''
-  const section = segments[2] ?? ''
+  const urlProjectId = segments[0] === 'projects' && segments[1] ? segments[1] : ''
+  const storedProjectId = useWorkspaceStore((s) => s.activeProjectId)
+  const visibleProjectsQuery = useVisibleProjectsQuery({ enabled: !urlProjectId })
+  const visibleItems = visibleProjectsQuery.data?.items ?? []
+  const projectId =
+    urlProjectId ||
+    (storedProjectId &&
+    (visibleItems.length === 0 || visibleItems.some((item) => item.id === storedProjectId))
+      ? storedProjectId
+      : (visibleItems[0]?.id ?? ''))
+  const section = urlProjectId ? (segments[2] ?? '') : ''
   const hasBusinessSidebar =
-    section === 'lineage' || section === 'articles' || section === 'books'
-  const showStats = section === '' || section === 'lineage'
+    Boolean(urlProjectId) &&
+    (section === 'lineage' || section === 'articles' || section === 'books')
+  const showStats = Boolean(urlProjectId) && section === 'lineage'
   const articleViewMode = useArticleStore((s) => s.viewMode)
   const setArticleViewMode = useArticleStore((s) => s.setViewMode)
   const articlePrintHandler = useArticleStore((s) => s.printHandler)

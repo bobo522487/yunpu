@@ -18,11 +18,13 @@ export interface ArticleUiState extends ProjectTreeUiSlice {
   articleConflict: ArticleConflictState | null;
   saveError: string | null;
   viewMode: EditorViewMode;
+  printHandler: (() => void) | null;
 
   setArticleConflict: (conflict: ArticleConflictState | null) => void;
   setSaveError: (error: string | null) => void;
   clearSaveError: () => void;
   setViewMode: (mode: EditorViewMode) => void;
+  setPrintHandler: (handler: (() => void) | null) => void;
 }
 
 export const useArticleStore = create<ArticleUiState>()((set) => ({
@@ -30,6 +32,7 @@ export const useArticleStore = create<ArticleUiState>()((set) => ({
   articleConflict: null,
   saveError: null,
   viewMode: 'edit',
+  printHandler: null,
 
   setArticleConflict: (articleConflict) => set({ articleConflict }),
 
@@ -38,4 +41,6 @@ export const useArticleStore = create<ArticleUiState>()((set) => ({
   clearSaveError: () => set({ saveError: null }),
 
   setViewMode: (viewMode) => set({ viewMode }),
+
+  setPrintHandler: (printHandler) => set({ printHandler }),
 }));

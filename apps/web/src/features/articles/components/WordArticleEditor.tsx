@@ -6,21 +6,15 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { EditorContent, useEditor, type JSONContent } from '@tiptap/react';
-import { Check, Minus, Plus } from 'lucide-react';
+import { EditorContent, useEditor } from '@tiptap/react';
+import { Minus, Plus } from 'lucide-react';
 import '../styles/puwen-prose.css';
 import { ArticleUtilityRail } from './ArticleUtilityRail';
-import { ArticleRevisionModal } from './ArticleRevisionModal';
-import {
-  computeArticlePages,
-  type ArticlePageSummary,
-} from '../domain/articlePagination';
 import type { ArticleWritingMode } from '../extensions/ArticleDocument';
 import {
   convertEditorChineseScript,
   type ChineseScriptTarget,
 } from '../domain/chineseScript';
-import type { ArticleTemplate } from '../domain/articleTemplates';
 import { WordToolbar } from './WordToolbar';
 import type { ArticleDocument } from '../types';
 import {
@@ -35,51 +29,17 @@ import { useArticleStore } from '../../../store/useArticleStore';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { articleAssetUrl, uploadArticleAssetRequest } from '../api';
 import { useArticleActions } from '../queries';
-import { extractArticleMetrics, readingTimeLabel } from '../domain/articleContentCodec';
-import {
-  exportPaginatedStageToPdf,
-  printPaginatedStageVector,
-} from '../domain/articlePdfExport';
+import { printPaginatedStageVector } from '../domain/articlePdfExport';
 import {
   isEditorComposing,
   shouldSyncExternalArticleContent,
 } from '../domain/imeGuard';
 
-function rewriteArticleAssetIds(
-  node: JSONContent,
-  keyMap: Map<string, string>,
-  projectId: string,
-): JSONContent {
-  const mappedKey =
-    node.attrs && typeof node.attrs.assetId === 'string'
-      ? keyMap.get(node.attrs.assetId)
-      : undefined;
-  const nextAttrs = mappedKey
-    ? {
-        ...node.attrs,
-        assetId: mappedKey,
-        ...(node.type === 'imagePlus' && projectId
-          ? { src: articleAssetUrl(projectId, mappedKey) }
-          : {}),
-      }
-    : node.attrs;
-  const nextContent = Array.isArray(node.content)
-    ? node.content.map((child) =>
-        rewriteArticleAssetIds(child, keyMap, projectId),
-      )
-    : node.content;
-  return {
-    ...node,
-    ...(nextAttrs !== undefined ? { attrs: nextAttrs } : {}),
-    ...(nextContent !== undefined ? { content: nextContent } : {}),
-  };
-}
-
 interface WordArticleEditorProps {
   article: ArticleDocument;
   familyName?: string;
   hallName?: string;
-  onUpdateArticle: (
+  onUpdateArticle?: (
     updates: Partial<
       Pick<
         ArticleDocument,
@@ -89,7 +49,9 @@ interface WordArticleEditorProps {
   ) => void;
 }
 
-const ZOOM_LEVELS = [0.75, 0.9, 1, 1.15, 1.25];
+const MIN_ZOOM_PERCENT = 50;
+const MAX_ZOOM_PERCENT = 150;
+const ZOOM_STEP_PERCENT = 10;
 
 function flattenMentionCandidates(
   projectId: string | undefined,
@@ -117,10 +79,11 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   article,
   familyName,
   hallName,
-  onUpdateArticle,
 }) => {
-  const [zoom, setZoom] = useState<number>(1);
+  const [zoomPercent, setZoomPercent] = useState<number>(100);
+  const zoom = zoomPercent / 100;
   const viewMode = useArticleStore((s) => s.viewMode);
+  const setPrintHandler = useArticleStore((s) => s.setPrintHandler);
   const isPreview = viewMode === 'preview';
   const [writingMode, setWritingMode] = useState<ArticleWritingMode>(() =>
     article.contentJson?.attrs?.writingMode === 'vertical'
@@ -130,16 +93,10 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const writingModeRef = useRef<ArticleWritingMode>(writingMode);
   writingModeRef.current = writingMode;
   const [paginatedPageCount, setPaginatedPageCount] = useState(1);
-  const [selectionTick, setSelectionTick] = useState(0);
-  const [activePage, setActivePage] = useState(1);
-  const [revisionModalOpen, setRevisionModalOpen] = useState(false);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [, setSelectionTick] = useState(0);
   const stageRef = useRef<HTMLDivElement>(null);
-  const [isExportingPdf, setIsExportingPdf] = useState(false);
-  const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
   const [wordIoError, setWordIoError] = useState<string | null>(null);
-  const saveStateRef = useRef(saveState);
-  saveStateRef.current = saveState;
+  const hasPendingSaveRef = useRef(false);
 
   const activeProjectId = useProjectId();
   const activeProjectIdRef = useRef(activeProjectId ?? '');
@@ -211,11 +168,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
               if (pendingUpdateAfterCompositionRef.current) {
                 pendingUpdateAfterCompositionRef.current = false;
                 if (!isSyncingContentRef.current) {
-                  setSaveState('saving');
+                  hasPendingSaveRef.current = true;
                   noteArticleEditRef.current(
                     activeArticleIdRef.current,
                     () => ed.getJSON(),
-                    () => setSaveState('saved'),
+                    () => {
+                      hasPendingSaveRef.current = false;
+                    },
                   );
                 }
               }
@@ -232,11 +191,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           pendingUpdateAfterCompositionRef.current = true;
           return;
         }
-        setSaveState('saving');
+        hasPendingSaveRef.current = true;
         noteArticleEditRef.current(
           activeArticleIdRef.current,
           () => ed.getJSON(),
-          () => setSaveState('saved'),
+          () => {
+            hasPendingSaveRef.current = false;
+          },
         );
       },
       onSelectionUpdate: ({ editor: ed }) => {
@@ -252,10 +213,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   );
   editorInstanceRef.current = editor;
 
-  const flushPendingSave = useCallback(() => {
-    flushArticleEditRef.current();
-  }, []);
-
   // Switch document content cleanly when user switches article OR project
   useLayoutEffect(() => {
     if (!editor) return;
@@ -270,7 +227,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       };
       editor.commands.setContent(content, false);
       isSyncingContentRef.current = false;
-      setSaveState('saved');
+      hasPendingSaveRef.current = false;
     }
   }, [activeScopeKey, article.id, article.contentJson, editor]);
 
@@ -295,7 +252,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     isSyncingContentRef.current = true;
     editor.commands.setContent(article.contentJson, false);
     isSyncingContentRef.current = false;
-    setSaveState('saved');
+    hasPendingSaveRef.current = false;
   }, [activeScopeKey, article.contentJson, article.id, editor, hasPendingArticleEdit]);
 
   // Keep editable flag synced with preview mode
@@ -314,7 +271,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 
   useEffect(() => {
     const onBeforeUnload = () => {
-      if (saveStateRef.current === 'saving') {
+      if (hasPendingSaveRef.current) {
         flushArticleEditRef.current();
       }
     };
@@ -328,100 +285,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     };
   }, []);
 
-  const liveMetrics = (() => {
-    void selectionTick;
-    if (editor) {
-      return extractArticleMetrics(editor.getJSON());
-    }
-    if (article.contentJson) {
-      return extractArticleMetrics(article.contentJson);
-    }
-    return {
-      wordCount: article.wordCount,
-      paragraphCount: 1,
-      readingMinutes: 0,
-      headings: [] as ReturnType<typeof extractArticleMetrics>['headings'],
-      linkedPersonIds: [],
-      linkedChartIds: [],
-    };
-  })();
-
-  const paragraphCount = liveMetrics.paragraphCount;
-
-  const handleExportWord = async () => {
-    try {
-      flushArticleEditRef.current();
-      const contentJson =
-        editor?.getJSON() ??
-        article.contentJson ?? {
-          type: 'doc',
-          content: [{ type: 'paragraph' }],
-        };
-      const [{ Packer }, { sanitizeArticleFileName, tiptapJsonToDocx }] =
-        await Promise.all([import('docx'), import('../domain/docxCodec')]);
-      const doc = tiptapJsonToDocx(
-        {
-          title: article.title,
-          subtitle: article.subtitle,
-          author: article.author,
-          contentJson,
-        },
-        {
-          hallName,
-          mentionContext: activeProjectId
-            ? { projectId: activeProjectId, personsByChart }
-            : undefined,
-        },
-      );
-      const blob = await Packer.toBlob(doc);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = sanitizeArticleFileName(article.title);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      setWordIoError(null);
-    } catch {
-      setWordIoError('导出 Word 失败，请重试');
-    }
-  };
-
-  const handleImportWord = async (file: File) => {
-    try {
-      const arrayBuffer = await file.arrayBuffer();
-      const { importDocxArrayBuffer } = await import('../domain/docxCodec');
-      const { contentJson, images } = await importDocxArrayBuffer(arrayBuffer);
-      let resolvedJson = contentJson;
-      if (images.length > 0 && activeProjectId) {
-        const uploadedPairs = await Promise.all(
-          images.map(async (img) => {
-            const blob = new Blob([new Uint8Array(img.bytes)], {
-              type: img.contentType || 'image/png',
-            });
-            const uploaded = await uploadArticleAssetRequest(
-              activeProjectId,
-              blob,
-              img.contentType || 'image/png',
-            );
-            return [img.assetId, uploaded.key] as const;
-          }),
-        );
-        resolvedJson = rewriteArticleAssetIds(contentJson, new Map(uploadedPairs), activeProjectId ?? '');
-      }
-      flushArticleEditRef.current();
-      isSyncingContentRef.current = true;
-      onUpdateArticle({ contentJson: resolvedJson });
-      editor?.commands.setContent(resolvedJson, false);
-      isSyncingContentRef.current = false;
-      setSaveState('saved');
-      setWordIoError(null);
-    } catch {
-      setWordIoError('导入 Word 失败，请检查文件后重试');
-    }
-  };
-
   const resolvedBookName = familyName
     ? familyName.endsWith('谱')
       ? familyName
@@ -429,25 +292,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     : '家族族谱';
   const resolvedHallName = hallName || '家族堂号';
 
-  const handleExportPdf = async () => {
-    if (isExportingPdf || !stageRef.current) return;
-    setIsExportingPdf(true);
-    setWordIoError(null);
-    try {
-      flushArticleEditRef.current();
-      await exportPaginatedStageToPdf({
-        stageEl: stageRef.current,
-        pageCount: paginatedPageCount,
-        title: article.title,
-      });
-    } catch {
-      setWordIoError('导出 PDF 失败，请重试');
-    } finally {
-      setIsExportingPdf(false);
-    }
-  };
-
-  const handlePrint = () => {
+  const handlePrint = useCallback(() => {
     flushArticleEditRef.current();
     if (stageRef.current) {
       printPaginatedStageVector({
@@ -458,7 +303,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       return;
     }
     window.print();
-  };
+  }, [article.title, paginatedPageCount]);
+
+  // Register print action in AppHeader (same row as 编辑 / 预览)
+  useEffect(() => {
+    setPrintHandler(handlePrint);
+    return () => setPrintHandler(null);
+  }, [handlePrint, setPrintHandler]);
 
   useEffect(() => {
     if (isPreview) {
@@ -504,52 +355,11 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     [editor],
   );
 
-  const stepZoom = (dir: -1 | 1) => {
-    const idx = ZOOM_LEVELS.findIndex((z) => z === zoom);
-    if (idx < 0) {
-      setZoom(1);
-      return;
-    }
-    const nextIdx = Math.min(
-      ZOOM_LEVELS.length - 1,
-      Math.max(0, idx + dir)
+  const adjustZoom = (delta: number) => {
+    setZoomPercent((prev) =>
+      Math.min(MAX_ZOOM_PERCENT, Math.max(MIN_ZOOM_PERCENT, prev + delta)),
     );
-    setZoom(ZOOM_LEVELS[nextIdx]);
   };
-
-  const currentDocJson = useMemo<JSONContent | undefined>(() => {
-    void selectionTick;
-    return editor ? editor.getJSON() : article.contentJson;
-  }, [editor, article.contentJson, selectionTick]);
-
-  // Right-rail page cards synced 1:1 with tiptap-pagination-plus live page count
-  const pages = useMemo<ArticlePageSummary[]>(() => {
-    const estimated = computeArticlePages(currentDocJson);
-    const result: ArticlePageSummary[] = [];
-    for (let n = 1; n <= paginatedPageCount; n += 1) {
-      const matched = estimated[n - 1];
-      result.push(
-        matched
-          ? { ...matched, pageNumber: n }
-          : {
-              pageNumber: n,
-              startBlockIndex: 0,
-              endBlockIndex: 0,
-              startsWithExplicitBreak: false,
-              previewLines: ['（续上页正文）'],
-              charCount: 0,
-              imageCount: 0,
-            },
-      );
-    }
-    return result;
-  }, [currentDocJson, paginatedPageCount]);
-
-  useEffect(() => {
-    if (activePage > pages.length) {
-      setActivePage(pages.length);
-    }
-  }, [activePage, pages.length]);
 
   const handleConvertScript = useCallback(
     (target: ChineseScriptTarget) => {
@@ -559,46 +369,22 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     [editor, isPreview],
   );
 
-  const handleSelectPage = useCallback(
-    (page: ArticlePageSummary) => {
-      setActivePage(page.pageNumber);
-      const container = scrollContainerRef.current;
-      if (!container) return;
-      const stride =
-        PAGINATED_SHEET_SPEC.pageHeight + PAGINATED_SHEET_SPEC.pageGap;
-      container.scrollTo({
-        top: Math.round((page.pageNumber - 1) * stride * zoom),
-        behavior: 'smooth',
-      });
-    },
-    [zoom],
-  );
-
-  const handleInsertPageBreak = useCallback(() => {
-    if (!editor || isPreview) return;
-    editor.chain().focus().setPageBreak().run();
-  }, [editor, isPreview]);
-
-  const handleApplyTemplate = useCallback(
-    (template: ArticleTemplate) => {
+  const handleApplyTemplateHtml = useCallback(
+    (templateName: string, html: string) => {
       if (!editor || isPreview) return;
       const plainText = editor.getText().trim();
       if (
         plainText.length > 0 &&
         !window.confirm(
-          `当前谱文已有内容，确定套用「${template.name}」范文并替换现有正文吗？`,
+          `当前谱文已有内容，确定套用「${templateName}」模板并替换现有正文吗？`,
         )
       ) {
         return;
       }
-      const nextHtml = template.buildContent({
-        familyName,
-        hallName,
-      });
-      editor.commands.setContent(nextHtml, true);
+      editor.commands.setContent(html, true);
       setWordIoError(null);
     },
-    [editor, isPreview, familyName, hallName],
+    [editor, isPreview],
   );
 
   const handleInsertImage = useCallback(
@@ -636,35 +422,32 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     [activeProjectId, editor, isPreview],
   );
 
+  const seedContext = useMemo(
+    () => ({
+      familyName,
+      hallName,
+    }),
+    [familyName, hallName],
+  );
 
   return (
     <div
       className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-background"
       data-testid="word-article-editor"
     >
-      {/* Top Word Formatting Toolbar */}
+      {/* Top Word Formatting Toolbar (Edit mode only) */}
       <WordToolbar
         editor={editor}
         isPreview={isPreview}
-        onExportWord={handleExportWord}
-        onImportWord={handleImportWord}
-        onExportPdf={handleExportPdf}
-        isExportingPdf={isExportingPdf}
-        onPrint={handlePrint}
         writingMode={writingMode}
         onChangeWritingMode={handleChangeWritingMode}
-        proofBanxinSummary={`PDF 印刷同源预览（${writingMode === 'vertical' ? '古籍竖排' : '横排'} · 共 ${pages.length} 页） · 版心：${resolvedBookName} · 卷一 · ${resolvedHallName}`}
         onConvertScript={handleConvertScript}
-        onOpenHistory={() => setRevisionModalOpen(true)}
         onInsertImage={handleInsertImage}
       />
 
-      {/* Unified True-WYSIWYG Paginated Canvas (Edit === Preview === Print PDF, ADR-0063) */}
+      {/* Unified True-WYSIWYG Paginated Canvas (Edit === Preview === Print PDF) */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        <div
-          ref={scrollContainerRef}
-          className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col items-center"
-        >
+        <div className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col items-center">
           {/* Paginated Book Sheet Stage: tiptap-pagination-plus + 1:1 BanxinPageOverlay */}
           <div
             style={{
@@ -701,86 +484,65 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           </div>
         </div>
         <ArticleUtilityRail
-          articleTitle={article.title}
-          pages={pages}
-          activePage={activePage}
           isPreview={isPreview}
-          onSelectPage={handleSelectPage}
-          onInsertPageBreak={handleInsertPageBreak}
-          onApplyTemplate={handleApplyTemplate}
-        />
-        <ArticleRevisionModal
-          projectId={activeProjectId ?? ''}
-          article={article}
-          open={revisionModalOpen}
-          onClose={() => setRevisionModalOpen(false)}
-          onFlushPendingSave={flushPendingSave}
+          seedContext={seedContext}
+          onApplyTemplateHtml={handleApplyTemplateHtml}
+          getCurrentHtml={() => editor?.getHTML() ?? ''}
+          currentArticleTitle={article.title}
         />
       </div>
 
-      {/* Bottom Word Status Bar */}
+      {/* Minimalist Word-Style Bottom Zoom Bar */}
       <div
         data-no-print="true"
         className="h-8 px-4 border-t border-border bg-background flex items-center justify-between gap-4 text-[12px] text-muted-foreground shrink-0 select-none"
       >
-        <div className="flex items-center gap-3 min-w-0 tabular-nums">
-          <span className="whitespace-nowrap">
-            字数：{article.wordCount.toLocaleString()} 字
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="whitespace-nowrap hidden sm:inline">
-            段落：{paragraphCount} 段
-          </span>
-          <span aria-hidden="true" className="hidden sm:inline">
-            ·
-          </span>
-          <span className="whitespace-nowrap hidden md:inline">
-            {readingTimeLabel(article.wordCount)}
-          </span>
-          <span aria-hidden="true" className="hidden md:inline">
-            ·
-          </span>
-          {wordIoError ? (
+        <div className="min-w-0 truncate">
+          {wordIoError && (
             <span className="text-destructive whitespace-nowrap">{wordIoError}</span>
-          ) : (
-            <span className="inline-flex items-center gap-1 text-foreground/75 whitespace-nowrap">
-              <Check size={12} className="text-emerald-600 dark:text-emerald-400" />
-              {saveState === 'saving'
-                ? '保存中...'
-                : `已自动保存 (${article.updatedAt})`}
-            </span>
           )}
         </div>
 
-        {/* Zoom Controls */}
-        <div className="flex items-center gap-1 shrink-0 tabular-nums">
+        {/* Word-style Zoom Slider & Percentage */}
+        <div className="flex items-center gap-2 shrink-0 tabular-nums">
           <button
             type="button"
-            onClick={() => stepZoom(-1)}
-            disabled={zoom <= ZOOM_LEVELS[0]}
-            title="缩小视图"
-            aria-label="缩小视图"
+            onClick={() => adjustZoom(-ZOOM_STEP_PERCENT)}
+            disabled={zoomPercent <= MIN_ZOOM_PERCENT}
+            title="缩小显示比例"
+            aria-label="缩小显示比例"
             className="w-6 h-6 rounded flex items-center justify-center hover:bg-muted disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
           >
             <Minus size={12} />
           </button>
+          <input
+            type="range"
+            min={MIN_ZOOM_PERCENT}
+            max={MAX_ZOOM_PERCENT}
+            step={5}
+            value={zoomPercent}
+            onChange={(e) => setZoomPercent(Number(e.target.value))}
+            aria-label="显示比例滑杆"
+            title={`显示比例 ${zoomPercent}%`}
+            className="w-28 h-1 accent-primary cursor-pointer"
+          />
           <button
             type="button"
-            onClick={() => setZoom(1)}
-            title="重置为 100%"
-            className="px-1.5 h-6 rounded hover:bg-muted text-[12px] font-medium font-mono text-foreground cursor-pointer"
-          >
-            {Math.round(zoom * 100)}%
-          </button>
-          <button
-            type="button"
-            onClick={() => stepZoom(1)}
-            disabled={zoom >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1]}
-            title="放大视图"
-            aria-label="放大视图"
+            onClick={() => adjustZoom(ZOOM_STEP_PERCENT)}
+            disabled={zoomPercent >= MAX_ZOOM_PERCENT}
+            title="放大显示比例"
+            aria-label="放大显示比例"
             className="w-6 h-6 rounded flex items-center justify-center hover:bg-muted disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
           >
             <Plus size={12} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoomPercent(100)}
+            title="点击重置为 100%"
+            className="w-11 h-6 rounded hover:bg-muted text-[12px] font-medium font-mono text-foreground text-center cursor-pointer"
+          >
+            {zoomPercent}%
           </button>
         </div>
       </div>

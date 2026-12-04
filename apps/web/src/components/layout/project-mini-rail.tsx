@@ -11,6 +11,7 @@ import {
 import { cn } from '@/lib/utils'
 import { useProjectQuery } from '@/features/dashboard/queries'
 import { FamilyIcon } from '@/components/common/FamilyIcon'
+import { ProfileDropdown } from '@/components/profile-dropdown'
 import { useSlidingIndicator } from '@/hooks/useSlidingIndicator'
 import {
   Tooltip,
@@ -171,6 +172,19 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
           {renderNavItem(settingsItem)}
         </div>
       </nav>
+
+      {/* Bottom User Menu — consistent with Organization Sidebar footer (ADR-0062) */}
+      <div
+        data-testid='nc-mini-rail-user-footer'
+        className='flex w-full shrink-0 items-center justify-center border-t border-border py-2.5'
+      >
+        <ProfileDropdown
+          side='right'
+          align='end'
+          sideOffset={8}
+          triggerClassName='h-9 w-9 rounded-lg hover:bg-[var(--surface-hover)]'
+        />
+      </div>
     </aside>
   )
 }

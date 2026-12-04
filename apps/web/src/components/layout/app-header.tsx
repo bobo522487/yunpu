@@ -1,22 +1,13 @@
 import type { ReactNode } from 'react'
 import Breadcrumb from '@/components/common/Breadcrumb'
-import { ProfileDropdown } from '@/components/profile-dropdown'
-import { Search } from '@/components/search'
-import { ThemeSwitch } from '@/components/theme-switch'
 
 type AppHeaderProps = {
   leading?: ReactNode
   center?: ReactNode
   actions?: ReactNode
-  showGlobalControls?: boolean
 }
 
-export function AppHeader({
-  leading,
-  center,
-  actions,
-  showGlobalControls = true,
-}: AppHeaderProps) {
+export function AppHeader({ leading, center, actions }: AppHeaderProps) {
   return (
     <header
       data-slot='main-content-header'
@@ -31,16 +22,11 @@ export function AppHeader({
           <div className='pointer-events-auto'>{center}</div>
         </div>
       )}
-      <div className='relative z-10 flex shrink-0 items-center justify-end gap-2'>
-        {actions}
-        {showGlobalControls && (
-          <>
-            <Search className='hidden sm:flex' />
-            <ThemeSwitch />
-            <ProfileDropdown />
-          </>
-        )}
-      </div>
+      {actions && (
+        <div className='relative z-10 flex shrink-0 items-center justify-end gap-2'>
+          {actions}
+        </div>
+      )}
     </header>
   )
 }

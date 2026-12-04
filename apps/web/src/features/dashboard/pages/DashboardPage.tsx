@@ -334,10 +334,8 @@ const DashboardPage: React.FC = () => {
                 }
                 maintainerName={user?.name || '家族编委会'}
                 zibeiWords={zibeiByProject[project.id] ?? []}
-                canEdit={canCreate}
                 canDelete={canDelete}
                 onOpen={handleOpen}
-                onEdit={(proj) => setFormDialog({ mode: 'edit', project: proj })}
                 onDelete={(proj) => setDeleteTarget(proj)}
                 onManageZibei={(proj) => setZibeiTarget(proj)}
               />

@@ -341,20 +341,6 @@ const Breadcrumb: React.FC = () => {
                       type='button'
                       onClick={() => {
                         setIsProjMenuOpen(false)
-                        void navigate({
-                          to: '/projects/$projectId/settings',
-                          params: { projectId: activeProjectId },
-                        })
-                      }}
-                      className='flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[12px] font-medium text-foreground transition-colors hover:bg-[var(--surface-hover)]'
-                    >
-                      <Settings size={13} className='text-muted-foreground' />
-                      <span>家族设置</span>
-                    </button>
-                    <button
-                      type='button'
-                      onClick={() => {
-                        setIsProjMenuOpen(false)
                         void duplicateProject(activeProject.id)
                           .then((copy) => {
                             void navigate({

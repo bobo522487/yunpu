@@ -3,7 +3,6 @@ import {
   BookOpen,
   GitFork,
   MapPin,
-  Pencil,
   Trash2,
   User,
   Users,
@@ -24,10 +23,8 @@ interface FamilyCardProps {
   metrics: FamilyCardMetrics;
   maintainerName: string;
   zibeiWords: string[];
-  canEdit: boolean;
   canDelete: boolean;
   onOpen: (project: ProjectRecord, subPath?: '' | '/lineage' | '/articles' | '/books') => void;
-  onEdit: (project: ProjectRecord) => void;
   onDelete: (project: ProjectRecord) => void;
   onManageZibei: (project: ProjectRecord) => void;
 }
@@ -44,10 +41,8 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
   metrics,
   maintainerName,
   zibeiWords,
-  canEdit,
   canDelete,
   onOpen,
-  onEdit,
   onDelete,
   onManageZibei,
 }) => {
@@ -87,18 +82,6 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
           </button>
 
           <div className="family-card__actions flex items-center gap-1">
-            {canEdit && (
-              <button
-                type="button"
-                onClick={() => onEdit(project)}
-                title="修改家族"
-                aria-label="修改家族"
-                className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Pencil size={15} />
-              </button>
-            )}
-
             {canDelete && (
               <button
                 type="button"

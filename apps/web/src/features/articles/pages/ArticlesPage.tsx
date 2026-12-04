@@ -8,7 +8,6 @@ import {
   FolderPlus,
   Plus,
   ScrollText,
-  Settings,
 } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
@@ -158,19 +157,6 @@ const ArticlesPage: React.FC = () => {
               className="h-8 gap-1.5 text-[13px] whitespace-nowrap"
             >
               <ArrowLeft size={14} /> 返回工作台概览
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() =>
-                void navigate({
-                  to: '/projects/$projectId/settings',
-                  params: { projectId: activeProjectId },
-                })
-              }
-              className="h-8 gap-1.5 text-[13px] whitespace-nowrap"
-            >
-              <Settings size={14} /> 家族设置
             </Button>
           </div>
         </div>

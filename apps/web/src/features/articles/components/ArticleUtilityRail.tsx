@@ -1,11 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronRight,
   PanelRightOpen,
+  Pencil,
   Plus,
   RotateCcw,
   X,
 } from 'lucide-react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Button } from '@/components/ui/button';
+import { FormSelect } from '@/components/ui/form-select';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import {
   ARTICLE_TEMPLATE_CATEGORIES,
   resolveTemplateHtml,
@@ -23,6 +31,11 @@ export interface ArticleUtilityRailProps {
   currentArticleTitle: string;
 }
 
+const CATEGORY_OPTIONS = ARTICLE_TEMPLATE_CATEGORIES.map((cat) => ({
+  label: cat,
+  value: cat,
+}));
+
 export const ArticleUtilityRail: React.FC<ArticleUtilityRailProps> = ({
   isPreview,
   seedContext,
@@ -33,6 +46,10 @@ export const ArticleUtilityRail: React.FC<ArticleUtilityRailProps> = ({
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [pendingDelete, setPendingDelete] = useState<StoredArticleTemplate | null>(
+    null,
+  );
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<{
     id: string;
     name: string;
@@ -48,6 +65,15 @@ export const ArticleUtilityRail: React.FC<ArticleUtilityRailProps> = ({
   const deleteTemplate = useArticleTemplateStore((s) => s.deleteTemplate);
   const addTemplate = useArticleTemplateStore((s) => s.addTemplate);
   const resetDefaults = useArticleTemplateStore((s) => s.resetDefaults);
+
+  useEffect(() => {
+    if (!editingTemplate) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEditingTemplate(null);
+    };
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [editingTemplate]);
 
   const groupedTemplates = useMemo(() => {
     return ARTICLE_TEMPLATE_CATEGORIES.map((category) => ({
@@ -78,12 +104,6 @@ export const ArticleUtilityRail: React.FC<ArticleUtilityRailProps> = ({
       description: tpl.description,
       html: resolveTemplateHtml(tpl, seedContext),
     });
-  };
-
-  const handleDelete = (tpl: StoredArticleTemplate, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!window.confirm(`确定删除模板「${tpl.name}」吗？`)) return;
-    deleteTemplate(tpl.id);
   };
 
   const handleSaveCurrentAsTemplate = () => {
@@ -152,7 +172,7 @@ export const ArticleUtilityRail: React.FC<ArticleUtilityRailProps> = ({
               <button
                 type="button"
                 onClick={resetDefaults}
-                className="text-[12px] text-[#8B0000] hover:underline cursor-pointer"
+                className="text-[12px] text-primary hover:underline cursor-pointer"
               >
                 恢复默认模板
               </button>
@@ -175,7 +195,7 @@ export const ArticleUtilityRail: React.FC<ArticleUtilityRailProps> = ({
                     return (
                       <div
                         key={tpl.id}
-                        className="group relative bg-card border border-border rounded-lg p-2 hover:border-[#8B0000] transition-all"
+                        className="group relative bg-card border border-border rounded-lg p-2 hover:border-primary transition-all"
                       >
                         <div className="template-card-thumb aspect-[210/297] bg-muted/40 rounded overflow-hidden mb-2 relative flex items-center justify-center">
                           {/* Miniature Traditional Vertical Paper Preview */}
@@ -217,7 +237,7 @@ export const ArticleUtilityRail: React.FC<ArticleUtilityRailProps> = ({
                                   resolveTemplateHtml(tpl, seedContext),
                                 )
                               }
-                              className="bg-[#8B0000] hover:bg-[#700000] disabled:opacity-50 text-white text-[11px] font-medium py-1.5 px-4 rounded-full opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer disabled:cursor-not-allowed shadow-sm"
+                              className="bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground text-[11px] font-medium py-1.5 px-4 rounded-full opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer disabled:cursor-not-allowed shadow-sm"
                             >
                               应用模板
                             </button>
@@ -240,8 +260,11 @@ export const ArticleUtilityRail: React.FC<ArticleUtilityRailProps> = ({
                               <span className="opacity-35">|</span>
                               <button
                                 type="button"
-                                onClick={(e) => handleDelete(tpl, e)}
-                                className="hover:text-red-300 cursor-pointer"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setPendingDelete(tpl);
+                                }}
+                                className="hover:text-destructive-foreground hover:underline cursor-pointer"
                               >
                                 删除模板
                               </button>
@@ -266,7 +289,7 @@ export const ArticleUtilityRail: React.FC<ArticleUtilityRailProps> = ({
                               }
                             }}
                             aria-label="重命名模板"
-                            className="w-full text-[11px] font-medium text-foreground text-center bg-background border border-[#8B0000] rounded px-1.5 py-0.5 focus:outline-none"
+                            className="w-full text-[11px] font-medium text-foreground text-center bg-background border border-primary rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-primary/30"
                           />
                         ) : (
                           <div
@@ -300,11 +323,7 @@ export const ArticleUtilityRail: React.FC<ArticleUtilityRailProps> = ({
             {hasCustomized && (
               <button
                 type="button"
-                onClick={() => {
-                  if (window.confirm('确定恢复系统默认模板吗？')) {
-                    resetDefaults();
-                  }
-                }}
+                onClick={() => setConfirmResetOpen(true)}
                 title="恢复默认模板"
                 aria-label="恢复默认模板"
                 className="h-7 px-2 rounded-md border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground text-[11px] flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0"
@@ -316,100 +335,46 @@ export const ArticleUtilityRail: React.FC<ArticleUtilityRailProps> = ({
         )}
       </aside>
 
-      {/* Edit Template Modal */}
-      {editingTemplate && (
-        <div
-          data-no-print="true"
-          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
-          onClick={() => setEditingTemplate(null)}
-        >
+      {/* Unified Theme Edit Template Modal (matching ArticleMetaModal) */}
+      {editingTemplate &&
+        createPortal(
           <div
-            className="w-full max-w-lg rounded-xl border border-border bg-background shadow-xl overflow-hidden flex flex-col"
-            onClick={(e) => e.stopPropagation()}
+            data-no-print="true"
+            className="fixed inset-0 z-[95] flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="editTemplateModalTitle"
           >
-            <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-              <h3 className="text-[14px] font-semibold text-foreground">
-                编辑模板
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditingTemplate(null)}
-                aria-label="关闭"
-                className="w-7 h-7 rounded hover:bg-muted text-muted-foreground flex items-center justify-center cursor-pointer"
-              >
-                <X size={15} />
-              </button>
-            </div>
-            <div className="p-4 space-y-3 text-[12px]">
-              <div className="grid grid-cols-2 gap-3">
-                <label className="space-y-1 block">
-                  <span className="text-muted-foreground font-medium">模板名称</span>
-                  <input
-                    type="text"
-                    value={editingTemplate.name}
-                    onChange={(e) =>
-                      setEditingTemplate({ ...editingTemplate, name: e.target.value })
-                    }
-                    className="w-full h-8 px-2.5 rounded-md border border-border bg-card text-foreground focus:outline-none focus:border-primary"
-                  />
-                </label>
-                <label className="space-y-1 block">
-                  <span className="text-muted-foreground font-medium">所属分组</span>
-                  <select
-                    value={editingTemplate.category}
-                    onChange={(e) =>
-                      setEditingTemplate({
-                        ...editingTemplate,
-                        category: e.target.value as ArticleTemplateCategory,
-                      })
-                    }
-                    className="w-full h-8 px-2.5 rounded-md border border-border bg-card text-foreground focus:outline-none focus:border-primary"
+            <div
+              className="fixed inset-0 bg-black/45 backdrop-blur-xs"
+              onClick={() => setEditingTemplate(null)}
+            />
+            <div className="relative z-10 w-full max-w-lg rounded-xl border border-border bg-card shadow-xl overflow-hidden flex flex-col">
+              <div className="px-5 py-4 border-b border-border flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                    <Pencil size={15} />
+                  </div>
+                  <h2
+                    id="editTemplateModalTitle"
+                    className="text-[15px] font-semibold text-foreground"
                   >
-                    {ARTICLE_TEMPLATE_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    编辑模板
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingTemplate(null)}
+                  aria-label="关闭弹窗"
+                  className="w-7 h-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <X size={15} />
+                </button>
               </div>
-              <label className="space-y-1 block">
-                <span className="text-muted-foreground font-medium">模板简介（显示于缩略图）</span>
-                <input
-                  type="text"
-                  value={editingTemplate.description}
-                  onChange={(e) =>
-                    setEditingTemplate({
-                      ...editingTemplate,
-                      description: e.target.value,
-                    })
-                  }
-                  className="w-full h-8 px-2.5 rounded-md border border-border bg-card text-foreground focus:outline-none focus:border-primary"
-                />
-              </label>
-              <label className="space-y-1 block">
-                <span className="text-muted-foreground font-medium">模板正文内容（HTML）</span>
-                <textarea
-                  rows={8}
-                  value={editingTemplate.html}
-                  onChange={(e) =>
-                    setEditingTemplate({ ...editingTemplate, html: e.target.value })
-                  }
-                  className="w-full p-2.5 rounded-md border border-border bg-card text-foreground font-mono text-[11px] leading-relaxed focus:outline-none focus:border-primary resize-y"
-                />
-              </label>
-            </div>
-            <div className="px-4 py-3 border-t border-border flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEditingTemplate(null)}
-                className="h-8 px-3 rounded-md border border-border bg-card hover:bg-muted text-[12px] text-foreground cursor-pointer"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                onClick={() => {
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
                   updateTemplate(editingTemplate.id, {
                     name: editingTemplate.name,
                     category: editingTemplate.category,
@@ -418,14 +383,127 @@ export const ArticleUtilityRail: React.FC<ArticleUtilityRailProps> = ({
                   });
                   setEditingTemplate(null);
                 }}
-                className="h-8 px-4 rounded-md bg-[#8B0000] hover:bg-[#700000] text-[12px] font-medium text-white cursor-pointer"
+                className="p-5 space-y-4"
               >
-                保存修改
-              </button>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="tplNameInput" className="text-[13px]">
+                      模板名称
+                    </Label>
+                    <Input
+                      id="tplNameInput"
+                      value={editingTemplate.name}
+                      onChange={(e) =>
+                        setEditingTemplate({
+                          ...editingTemplate,
+                          name: e.target.value,
+                        })
+                      }
+                      maxLength={60}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-[13px]">所属分组</Label>
+                    <FormSelect
+                      value={editingTemplate.category}
+                      onValueChange={(val) =>
+                        setEditingTemplate({
+                          ...editingTemplate,
+                          category: val as ArticleTemplateCategory,
+                        })
+                      }
+                      options={CATEGORY_OPTIONS}
+                      aria-label="所属分组"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="tplDescInput" className="text-[13px]">
+                    模板简介（显示于缩略图）
+                  </Label>
+                  <Input
+                    id="tplDescInput"
+                    value={editingTemplate.description}
+                    onChange={(e) =>
+                      setEditingTemplate({
+                        ...editingTemplate,
+                        description: e.target.value,
+                      })
+                    }
+                    maxLength={120}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="tplHtmlInput" className="text-[13px]">
+                    模板正文内容（HTML）
+                  </Label>
+                  <Textarea
+                    id="tplHtmlInput"
+                    rows={8}
+                    value={editingTemplate.html}
+                    onChange={(e) =>
+                      setEditingTemplate({
+                        ...editingTemplate,
+                        html: e.target.value,
+                      })
+                    }
+                    className="font-mono text-[12px] leading-relaxed resize-y"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setEditingTemplate(null)}
+                  >
+                    取消
+                  </Button>
+                  <Button type="submit" size="sm">
+                    保存修改
+                  </Button>
+                </div>
+              </form>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
+
+      {/* Unified Confirm Dialogs */}
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+        title="删除模板"
+        desc={`确定删除模板「${pendingDelete?.name ?? ''}」吗？`}
+        cancelBtnText="取消"
+        confirmText="删除"
+        destructive
+        handleConfirm={() => {
+          if (pendingDelete) {
+            deleteTemplate(pendingDelete.id);
+          }
+          setPendingDelete(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmResetOpen}
+        onOpenChange={setConfirmResetOpen}
+        title="恢复默认模板"
+        desc="确定恢复系统默认模板吗？当前自定义修改与新增模板将被重置。"
+        cancelBtnText="取消"
+        confirmText="恢复默认"
+        destructive
+        handleConfirm={() => {
+          resetDefaults();
+          setConfirmResetOpen(false);
+        }}
+      />
     </>
   );
 };

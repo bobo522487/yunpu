@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { Minus, Plus } from 'lucide-react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import '../styles/puwen-prose.css';
 import { ArticleUtilityRail } from './ArticleUtilityRail';
 import type { ArticleWritingMode } from '../extensions/ArticleDocument';
@@ -96,6 +97,10 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const [, setSelectionTick] = useState(0);
   const stageRef = useRef<HTMLDivElement>(null);
   const [wordIoError, setWordIoError] = useState<string | null>(null);
+  const [pendingTemplateApply, setPendingTemplateApply] = useState<{
+    name: string;
+    html: string;
+  } | null>(null);
   const hasPendingSaveRef = useRef(false);
 
   const activeProjectId = useProjectId();
@@ -373,12 +378,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     (templateName: string, html: string) => {
       if (!editor || isPreview) return;
       const plainText = editor.getText().trim();
-      if (
-        plainText.length > 0 &&
-        !window.confirm(
-          `当前谱文已有内容，确定套用「${templateName}」模板并替换现有正文吗？`,
-        )
-      ) {
+      if (plainText.length > 0) {
+        setPendingTemplateApply({ name: templateName, html });
         return;
       }
       editor.commands.setContent(html, true);
@@ -546,6 +547,24 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           </button>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingTemplateApply)}
+        onOpenChange={(open) => {
+          if (!open) setPendingTemplateApply(null);
+        }}
+        title="套用谱文模板"
+        desc={`当前谱文已有内容，确定套用「${pendingTemplateApply?.name ?? ''}」模板并替换现有正文吗？`}
+        cancelBtnText="取消"
+        confirmText="确定套用"
+        handleConfirm={() => {
+          if (pendingTemplateApply && editor && !isPreview) {
+            editor.commands.setContent(pendingTemplateApply.html, true);
+            setWordIoError(null);
+          }
+          setPendingTemplateApply(null);
+        }}
+      />
     </div>
   );
 };

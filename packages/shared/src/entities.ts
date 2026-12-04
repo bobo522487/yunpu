@@ -306,6 +306,14 @@ export const ProjectSchema = z.object({
 });
 export type ProjectRecord = z.infer<typeof ProjectSchema>;
 
+export const CollaboratedProjectSchema = ProjectSchema.extend({
+  organizationName: z.string(),
+  myRole: z.enum(MEMBER_ROLES),
+});
+export type CollaboratedProjectRecord = z.infer<
+  typeof CollaboratedProjectSchema
+>;
+
 export const FolderSchema = z.object({
   id,
   projectId: id,

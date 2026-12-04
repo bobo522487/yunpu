@@ -14,6 +14,7 @@ import { fetchLineageDirectory } from '../../lineage/api';
 import { lineageKeys } from '../../lineage/queries';
 import { type ProjectRecord } from '../api';
 import {
+  useCollaboratedProjectsQuery,
   useCurrentOrganization,
   useCurrentOrganizationId,
   useOrganizationProjectActions,
@@ -32,6 +33,12 @@ import { FamilyCard, type FamilyCardMetrics } from '../components/FamilyCard';
 import { ZibeiSettingsModal } from '../components/ZibeiSettingsModal';
 
 const EMPTY_ZIBEI_BY_PROJECT: Record<string, string[]> = {};
+
+const ROLE_LABELS = {
+  admin: '家族管理员',
+  editor: '编辑者',
+  viewer: '查看者',
+} as const;
 
 const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
@@ -71,8 +78,21 @@ const DashboardPage: React.FC = () => {
     [projectsQuery.data],
   );
 
+  const collaboratedProjectsQuery = useCollaboratedProjectsQuery();
+  const externalCollaborations = useMemo(() => {
+    const currentIds = new Set(projects.map((p) => p.id));
+    return (collaboratedProjectsQuery.data ?? []).filter(
+      (p) => !currentIds.has(p.id),
+    );
+  }, [projects, collaboratedProjectsQuery.data]);
+
+  const allVisibleProjects = useMemo(
+    () => [...projects, ...externalCollaborations],
+    [projects, externalCollaborations],
+  );
+
   const directoryQueries = useQueries({
-    queries: projects.map((proj) => ({
+    queries: allVisibleProjects.map((proj) => ({
       queryKey: lineageKeys.directory(proj.id),
       queryFn: () => fetchLineageDirectory(proj.id),
       enabled: Boolean(proj.id),
@@ -86,7 +106,7 @@ const DashboardPage: React.FC = () => {
   );
 
   const articleDirQueries = useQueries({
-    queries: projects.map((proj) => ({
+    queries: allVisibleProjects.map((proj) => ({
       queryKey: articlesKeys.directory(proj.id),
       queryFn: () => fetchArticlesDirectory(proj.id),
       enabled: Boolean(proj.id),
@@ -100,7 +120,7 @@ const DashboardPage: React.FC = () => {
   );
 
   const booksQueries = useQueries({
-    queries: projects.map((proj) => ({
+    queries: allVisibleProjects.map((proj) => ({
       queryKey: booksKeys.list(proj.id),
       queryFn: () => fetchBooks(proj.id).then((res) => res.books),
       enabled: Boolean(proj.id),
@@ -133,7 +153,7 @@ const DashboardPage: React.FC = () => {
 
   const metricsByProject = useMemo(() => {
     const map: Record<string, FamilyCardMetrics> = {};
-    projects.forEach((project, idx) => {
+    allVisibleProjects.forEach((project, idx) => {
       const lineageCount = directoryCounts[idx] ?? 0;
       const articleCount = articleCounts[idx] ?? 0;
       const bookCount = bookCounts[idx] ?? 0;
@@ -148,7 +168,7 @@ const DashboardPage: React.FC = () => {
     return map;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    projects,
+    allVisibleProjects,
     directorySignature,
     articleDirSignature,
     booksSignature,
@@ -354,6 +374,45 @@ const DashboardPage: React.FC = () => {
               {projectsQuery.isFetchingNextPage ? '加载中…' : '加载更多'}
             </Button>
           </div>
+        )}
+
+        {externalCollaborations.length > 0 && (
+          <section className="pt-4 space-y-3" aria-label="我协作的家族">
+            <div className="flex items-baseline justify-between gap-4">
+              <div>
+                <h2 className="text-[16px] font-semibold text-foreground">
+                  我协作的家族
+                </h2>
+                <p className="text-[13px] text-muted-foreground mt-0.5 tabular-nums">
+                  来自其他组织的单家族协作 · 共 {externalCollaborations.length} 个家族
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+              {externalCollaborations.map((project) => (
+                <FamilyCard
+                  key={project.id}
+                  project={project}
+                  isCurrent={project.id === activeProjectId}
+                  metrics={
+                    metricsByProject[project.id] ?? {
+                      lineageCount: 0,
+                      personCount: 0,
+                      articleCount: 0,
+                      bookCount: 0,
+                    }
+                  }
+                  maintainerName={project.organizationName}
+                  collaborationBadge={ROLE_LABELS[project.myRole]}
+                  zibeiWords={zibeiByProject[project.id] ?? []}
+                  canDelete={false}
+                  onOpen={handleOpen}
+                  onDelete={() => undefined}
+                  onManageZibei={(proj) => setZibeiTarget(proj)}
+                />
+              ))}
+            </div>
+          </section>
         )}
       </div>
 

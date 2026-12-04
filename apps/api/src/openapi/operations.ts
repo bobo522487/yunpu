@@ -15,6 +15,7 @@ import {
   BookIdParamsSchema,
   BookSchema,
   ChangePasswordSchema,
+  CollaboratedProjectSchema,
   CreateArticleRevisionSchema,
   CreateArticleSchema,
   CreateBookEditionSchema,
@@ -696,6 +697,18 @@ export const CONTRACT_OPERATIONS = [
     body: CreateProjectSchema,
     successStatus: 201,
     success: okDataSchema(z.object({ project: ProjectSchema })),
+    errors: ErrorResponseSchema,
+  },
+  {
+    method: "get",
+    route: "/projects/collaborations",
+    path: "/api/v1/projects/collaborations",
+    source: project,
+    summary: "列出当前用户跨组织被授权的单家族协作项目",
+    successStatus: 200,
+    success: okDataSchema(
+      z.object({ items: z.array(CollaboratedProjectSchema) }),
+    ),
     errors: ErrorResponseSchema,
   },
   {

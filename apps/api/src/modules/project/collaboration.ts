@@ -8,6 +8,7 @@ import {
   projectMember,
 } from "@yunpu/db";
 import type {
+  CollaboratedProjectRecord,
   CreateInviteInput,
   CreateInviteResult,
   InviteRecord,
@@ -576,5 +577,59 @@ export async function reviewProjectJoinRequest(
       sql`SELECT app.review_join_request(${requestId}::uuid, ${approve})`,
     );
     return { reviewed: true, approved: approve };
+  });
+}
+
+/**
+ * 列出当前用户跨组织被授权的全部「单家族协作」项目（ADR-0075）。
+ * 排除用户本身已是组织核心成员的组织，避免与用户自己组织下的家族重复。
+ */
+export async function listMyCollaboratedProjects(
+  userId: string,
+): Promise<CollaboratedProjectRecord[]> {
+  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
+    const memberOrgs = await db
+      .select({ organizationId: organizationMember.organizationId })
+      .from(organizationMember)
+      .where(eq(organizationMember.userId, userId));
+    const memberOrgIds = new Set(memberOrgs.map((m) => m.organizationId));
+
+    const rows = await db
+      .select({
+        id: project.id,
+        organizationId: project.organizationId,
+        organizationName: organization.name,
+        organizationStatus: organization.status,
+        name: project.name,
+        status: project.status,
+        surname: project.surname,
+        ancestor: project.ancestor,
+        hallName: project.hallName,
+        originText: project.originText,
+        description: project.description,
+        projectLevel: project.projectLevel,
+        iconKey: project.iconKey,
+        version: project.version,
+        myRole: projectMember.role,
+        createdAt: timestamp(project.createdAt),
+        updatedAt: timestamp(project.updatedAt),
+      })
+      .from(projectMember)
+      .innerJoin(project, eq(project.id, projectMember.projectId))
+      .innerJoin(organization, eq(organization.id, project.organizationId))
+      .where(
+        and(
+          eq(projectMember.userId, userId),
+          eq(organization.status, "active"),
+        ),
+      )
+      .orderBy(desc(project.updatedAt), desc(project.id));
+
+    return rows
+      .filter((row) => !memberOrgIds.has(row.organizationId))
+      .map((row) => ({
+        ...row,
+        isOrgAdmin: false,
+      }));
   });
 }

@@ -10,6 +10,7 @@ import {
 import { trustedInviteOrigin } from "../organization/router";
 import {
   createProjectInvite,
+  listMyCollaboratedProjects,
   listProjectInvites,
   listProjectJoinRequests,
   listProjectMembers,
@@ -53,6 +54,11 @@ route(
     return c.json({ ok: true, data: { project } }, 201);
   },
 );
+
+route("get", "/projects/collaborations", async (c, { user }) => {
+  const items = await listMyCollaboratedProjects(user.id);
+  return c.json({ ok: true, data: { items } });
+});
 
 route("get", "/projects/:projectId", async (c, { user, params }) => {
   const project = await getProjectById(user.id, params.projectId);

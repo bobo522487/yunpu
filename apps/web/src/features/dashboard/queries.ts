@@ -12,6 +12,7 @@ import {
   fetchInvites,
   fetchJoinRequests,
   fetchMembers,
+  fetchMyCollaboratedProjects,
   fetchMyPendingInvites,
   fetchOrgCollaborators,
   fetchOrganization,
@@ -145,6 +146,16 @@ export function useMyPendingInvitesQuery(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: dashboardKeys.myPendingInvites(),
     queryFn: () => fetchMyPendingInvites(),
+    enabled: options.enabled ?? true,
+  });
+}
+
+export function useCollaboratedProjectsQuery(
+  options: { enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: dashboardKeys.collaboratedProjects(),
+    queryFn: async () => (await fetchMyCollaboratedProjects()).items,
     enabled: options.enabled ?? true,
   });
 }

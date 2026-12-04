@@ -1508,6 +1508,39 @@
         }
       }
     },
+    "/api/v1/projects/collaborations": {
+      "get": {
+        "operationId": "get_api_v1_projects_collaborations",
+        "summary": "列出当前用户跨组织被授权的单家族协作项目",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "列出当前用户跨组织被授权的单家族协作项目",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"items":{"type":"array","items":{"$ref":"#/components/schemas/CollaboratedProjectSchema"}}},
+                      "required": ["items"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
+      }
+    },
     "/api/v1/projects/{projectId}": {
       "get": {
         "operationId": "get_api_v1_projects_projectId",
@@ -4604,6 +4637,30 @@
           "newPassword": {"type":"string","minLength":8,"maxLength":128}
         },
         "required": ["newPassword"]
+      },
+      "CollaboratedProjectSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "organizationId": {"$ref":"#/components/schemas/Uuid"},
+          "name": {"type":"string"},
+          "status": {"type":"string","enum":["planning","in_progress","completed"]},
+          "surname": {"type":["string","null"]},
+          "ancestor": {"type":["string","null"]},
+          "hallName": {"type":["string","null"]},
+          "originText": {"type":["string","null"]},
+          "description": {"type":["string","null"]},
+          "projectLevel": {"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},
+          "iconKey": {"type":["string","null"]},
+          "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+          "myRole": {"type":"string","enum":["admin","editor","viewer"]},
+          "isOrgAdmin": {"type":"boolean"},
+          "organizationStatus": {"type":"string","enum":["active","archived"]},
+          "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
+          "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"},
+          "organizationName": {"type":"string"}
+        },
+        "required": ["id","organizationId","name","status","surname","ancestor","hallName","originText","description","projectLevel","iconKey","version","myRole","createdAt","updatedAt","organizationName"]
       },
       "CompiledPageSchema": {
         "type": "object",

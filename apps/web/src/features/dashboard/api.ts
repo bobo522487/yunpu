@@ -1,6 +1,7 @@
 import type {
   AcceptInvitePayload,
   AccountRecord,
+  CollaboratedProjectRecord,
   CreateInviteInput,
   CreateInviteResult,
   CreateProjectInput,
@@ -32,6 +33,7 @@ import { apiRequest } from '../../lib/api';
 export type {
   AcceptInvitePayload,
   AccountRecord,
+  CollaboratedProjectRecord,
   CreateInviteInput,
   CreateInviteResult,
   InviteDelivery,
@@ -378,4 +380,9 @@ export const rejectProjectJoinRequest = (
   apiRequest<{ reviewed: true; approved: boolean }>(
     `/api/v1/projects/${projectId}/join-requests/${requestId}/reject`,
     { method: 'POST' },
+  );
+
+export const fetchMyCollaboratedProjects = () =>
+  apiRequest<{ items: CollaboratedProjectRecord[] }>(
+    '/api/v1/projects/collaborations',
   );

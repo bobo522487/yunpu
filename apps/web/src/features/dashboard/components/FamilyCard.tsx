@@ -24,6 +24,7 @@ interface FamilyCardProps {
   maintainerName: string;
   zibeiWords: string[];
   canDelete: boolean;
+  collaborationBadge?: string;
   onOpen: (project: ProjectRecord, subPath?: '' | '/lineage' | '/articles' | '/books') => void;
   onDelete: (project: ProjectRecord) => void;
   onManageZibei: (project: ProjectRecord) => void;
@@ -42,6 +43,7 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
   maintainerName,
   zibeiWords,
   canDelete,
+  collaborationBadge,
   onOpen,
   onDelete,
   onManageZibei,
@@ -103,9 +105,16 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
             onClick={() => onOpen(project, '')}
             className="w-full text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
           >
-            <h3 className="yp-h2 text-foreground truncate group-hover:text-primary transition-colors">
-              {project.name}
-            </h3>
+            <div className="flex items-center gap-2 min-w-0">
+              <h3 className="yp-h2 text-foreground truncate group-hover:text-primary transition-colors">
+                {project.name}
+              </h3>
+              {collaborationBadge && (
+                <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                  {collaborationBadge}
+                </span>
+              )}
+            </div>
           </button>
           <div className="text-[12px] leading-4 text-muted-foreground mt-1 truncate tabular-nums">
             {isCurrent && (

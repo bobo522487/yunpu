@@ -29,12 +29,8 @@ _Avoid_: 扩展属性、普通档案字段
 _Avoid_: 成员、用户
 
 **人物绑定（Person Binding）**:
-平台注册账号与同一家族内某一位在世谱系人物（`is_living = true`）之间经过身份核验的 1 对 1 映射关系（存放在独立表 `project_person_binding`，覆盖 `owner` / `admin` / `editor` / `viewer` 全角色）。绑定不改变家族读写权限，仅提供谱系高亮定位、亲属称谓计算以及 `viewer` 查看本人节点敏感字段的例外能力。
-_Avoid_: 认领权限、绑定成员
-
-**人物认领申请（Person Claim Request）**:
-家族 `viewer` 针对某位未绑定的在世谱系人物提交的身份核验申请（`person_claim_request`），须经家族管理者（`owner` / `admin`）批准后方才生效为人物绑定。
-_Avoid_: 加入申请、改绑请求
+平台注册账号与同一家族内某一位在世谱系人物（`is_living = true`）之间经过身份核验的 1 对 1 映射关系（存放在独立表 `project_person_binding`，覆盖 `owner` / `admin` / `editor` / `viewer` 全角色）。`owner` / `admin` / `editor` 可直接绑定，`viewer` 通过核验谱系人物预留手机号的短信验证码一键绑定（免人工审批），无预留或共用手机号由管理员直接指派。绑定不改变家族读写权限，仅提供谱系高亮定位、亲属称谓计算以及 `viewer` 查看本人节点敏感字段的例外能力。
+_Avoid_: 认领权限、绑定成员、认领审批
 
 **定向邀请（Targeted Invite）**:
 面向已知手机号或邮箱的 1 对 1 家族加入凭证，受邀人须通过匹配该目标手机号或邮箱的身份验证后方可接受成为该家族协作者。

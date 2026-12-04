@@ -1566,10 +1566,15 @@ export const CONTRACT_OPERATIONS = [
     route: "/projects/:projectId/books",
     path: "/api/v1/projects/{projectId}/books",
     source: book,
-    summary: "列出项目谱书",
+    summary: "列出项目谱书与谱书分组",
     params: ProjectIdParamsSchema,
     successStatus: 200,
-    success: okDataSchema(z.object({ books: z.array(BookSchema) })),
+    success: okDataSchema(
+      z.object({
+        books: z.array(BookSchema),
+        folders: z.array(FolderSchema),
+      }),
+    ),
     errors: ErrorResponseSchema,
   },
   {

@@ -45,7 +45,12 @@ export async function createLineageInTx(
   options?: { skipStarterProgenitor?: boolean },
 ): Promise<{ lineage: LineageRecord; progenitorPerson: PersonView | null }> {
   if (input.folderId) {
-    const exists = await folderExistsInTx(db, projectId, input.folderId);
+    const exists = await folderExistsInTx(
+      db,
+      projectId,
+      input.folderId,
+      "lineage",
+    );
     if (!exists) throw notFound();
   }
 
@@ -74,7 +79,7 @@ export async function listLineageDirectoryForProject(
   return withTenantTransaction({ userId, readOnly: true }, async (db) => {
     await requireProjectMember(db, projectId, userId, null);
     const [folders, lineages] = await Promise.all([
-      listFoldersInTx(db, projectId),
+      listFoldersInTx(db, projectId, "lineage"),
       listLineages(db, projectId),
     ]);
     return { folders, lineages };
@@ -107,7 +112,12 @@ export async function updateLineageForProject(
     await requireProjectMember(db, projectId, userId, "editor");
     const { version, ...values } = input;
     if (values.folderId) {
-      const exists = await folderExistsInTx(db, projectId, values.folderId);
+      const exists = await folderExistsInTx(
+        db,
+        projectId,
+        values.folderId,
+        "lineage",
+      );
       if (!exists) throw notFound();
     }
 

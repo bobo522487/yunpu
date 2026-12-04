@@ -480,7 +480,7 @@ export type PersonDeathInfoInput = z.infer<typeof PersonDeathInfoSchema>;
 
 export const CreateFolderSchema = z.object({
   name: z.string().trim().min(1, "分组名不能为空").max(120),
-  kind: z.enum(FOLDER_KINDS).optional(),
+  kind: z.enum(FOLDER_KINDS),
   seq: z.coerce.number().int().min(0).optional(),
 });
 export type CreateFolderInput = z.infer<typeof CreateFolderSchema>;

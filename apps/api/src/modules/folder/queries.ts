@@ -31,23 +31,32 @@ export async function listFolders(
     .orderBy(asc(folder.seq), asc(folder.createdAt), asc(folder.id));
 }
 
+/** 业务模块内部查询目录分组时必须显式传入 kind，防止跨模块串数据。 */
+export async function listFoldersByKind(
+  db: TxDatabase,
+  projectId: string,
+  kind: FolderKind,
+): Promise<FolderRecord[]> {
+  return listFolders(db, projectId, kind);
+}
+
+/** 业务模块校验归属分组时必须显式传入 kind，防止跨模块挂载。 */
 export async function folderExists(
   db: TxDatabase,
   projectId: string,
   folderId: string,
-  kind?: FolderKind,
+  kind: FolderKind,
 ): Promise<boolean> {
-  const predicate = kind
-    ? and(
-        eq(folder.projectId, projectId),
-        eq(folder.id, folderId),
-        eq(folder.kind, kind),
-      )
-    : and(eq(folder.projectId, projectId), eq(folder.id, folderId));
   const rows = await db
     .select({ id: folder.id })
     .from(folder)
-    .where(predicate)
+    .where(
+      and(
+        eq(folder.projectId, projectId),
+        eq(folder.id, folderId),
+        eq(folder.kind, kind),
+      ),
+    )
     .limit(1);
   return rows.length > 0;
 }
@@ -56,14 +65,14 @@ export async function insertFolder(
   db: TxDatabase,
   organizationId: string,
   projectId: string,
-  values: { name: string; kind?: FolderKind; seq?: number },
+  values: { name: string; kind: FolderKind; seq?: number },
 ): Promise<FolderRecord> {
   const rows = await db
     .insert(folder)
     .values({
       organizationId,
       projectId,
-      kind: values.kind ?? "lineage",
+      kind: values.kind,
       name: values.name,
       seq: values.seq ?? 0,
     })

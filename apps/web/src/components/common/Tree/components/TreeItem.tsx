@@ -87,7 +87,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
     const startEditing = () => {
         isImeComposingRef.current = false;
         setEditName(item.data?.name || '');
-        startEditing();
+        setIsEditing(true);
     };
 
     const cancelEditing = () => {

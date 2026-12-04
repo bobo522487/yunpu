@@ -3867,11 +3867,11 @@
     "/api/v1/projects/{projectId}/books": {
       "get": {
         "operationId": "get_api_v1_projects_projectId_books",
-        "summary": "列出项目谱书",
+        "summary": "列出项目谱书与谱书分组",
         "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
         "responses": {
           "200": {
-            "description": "列出项目谱书",
+            "description": "列出项目谱书与谱书分组",
             "content": {
               "application/json": {
                 "schema": {
@@ -3880,8 +3880,11 @@
                     "ok": {"type":"boolean","const":true},
                     "data": {
                       "type": "object",
-                      "properties": {"books":{"type":"array","items":{"$ref":"#/components/schemas/BookSchema"}}},
-                      "required": ["books"]
+                      "properties": {
+                        "books": {"type":"array","items":{"$ref":"#/components/schemas/BookSchema"}},
+                        "folders": {"type":"array","items":{"$ref":"#/components/schemas/FolderSchema"}}
+                      },
+                      "required": ["books","folders"]
                     }
                   },
                   "required": ["ok","data"]
@@ -4670,7 +4673,7 @@
           "kind": {"type":"string","enum":["lineage","article","book","media"]},
           "seq": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["name"]
+        "required": ["name","kind"]
       },
       "CreateInviteResultSchema": {
         "type": "object",

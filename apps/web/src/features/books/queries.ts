@@ -9,6 +9,7 @@ import type {
   BookLayoutConfigInput,
   BookSectionsInput,
   CreateBookEditionInput,
+  FolderDto,
 } from '@yunpu/shared';
 import type { TreeItem } from '../../components/common/Tree/types';
 import { createEntityId } from '../../lib/id';
@@ -50,6 +51,7 @@ import type {
 export const booksKeys = {
   all: ['books'] as const,
   list: (projectId: string) => ['books', 'list', projectId] as const,
+  directory: (projectId: string) => ['books', 'directory', projectId] as const,
   editions: (projectId: string, bookId: string) =>
     ['books', 'editions', projectId, bookId] as const,
 };
@@ -87,6 +89,17 @@ export function useBooksQuery(projectId: string) {
   });
 }
 
+export function useBooksDirectoryQuery(projectId: string) {
+  return useQuery<{ books: BookRecord[]; folders: FolderDto[] }>({
+    queryKey: booksKeys.directory(projectId),
+    queryFn: async () => {
+      const data = await fetchBooks(projectId);
+      return { books: data.books, folders: data.folders ?? [] };
+    },
+    enabled: Boolean(projectId),
+  });
+}
+
 export function useBookEditionsQuery(projectId: string, bookId: string) {
   return useQuery<BookEdition[]>({
     queryKey: booksKeys.editions(projectId, bookId),
@@ -102,9 +115,10 @@ export async function invalidateBooksList(
   queryClient: QueryClient,
   projectId: string,
 ) {
-  await queryClient.invalidateQueries({
-    queryKey: booksKeys.list(projectId),
-  });
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: booksKeys.list(projectId) }),
+    queryClient.invalidateQueries({ queryKey: booksKeys.directory(projectId) }),
+  ]);
 }
 
 export interface BookListSnapshot {
@@ -351,12 +365,13 @@ export function useBookActions(projectId: string) {
   );
 
   const createBook = useCallback(
-    async (meta: BookMetaInput) => {
+    async (meta: BookMetaInput, folderId?: string | null) => {
       if (!projectId) return null;
       const list =
         queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? [];
       const bookName = meta.bookName.trim() || '新建谱书';
       const { book } = await createBookRequest(projectId, {
+        folderId: folderId ?? null,
         bookName,
         headerName: meta.headerName.trim() || bookName || '谱书',
         hallName: meta.hallName.trim(),

@@ -37,7 +37,7 @@ import {
   MAX_SUBGRAPH_UP_DEPTH,
 } from '../domain/lineageSession';
 import { useLineageSession } from '../hooks/useLineageSession';
-import { GenealogyCanvas } from '../canvas/GenealogyCanvas';
+import { GenealogyCanvas, type CanvasFocusRequest } from '../canvas/GenealogyCanvas';
 import { PersonDetailPanel } from '../components/PersonDetailPanel';
 import { AddRelativeModal } from '../components/AddRelativeModal';
 import {
@@ -156,6 +156,15 @@ const LineagePage: React.FC = () => {
 
   const [addRelativeContext, setAddRelativeContext] =
     useState<AddRelativeContext | null>(null);
+  const [canvasFocusRequest, setCanvasFocusRequest] =
+    useState<CanvasFocusRequest | null>(null);
+  const [canvasHighlightPersonId, setCanvasHighlightPersonId] =
+    useState<string | null>(null);
+
+  useEffect(() => {
+    setCanvasFocusRequest(null);
+    setCanvasHighlightPersonId(null);
+  }, [chartId]);
 
   useEffect(() => {
     setAddRelativeContext(null);
@@ -163,6 +172,7 @@ const LineagePage: React.FC = () => {
 
   const handleSelectPerson = (personId: string | null) => {
     if (!chartId) return;
+    setCanvasHighlightPersonId(null);
     selectPersonStore(activeProjectId, chartId, personId);
   };
 
@@ -241,11 +251,15 @@ const LineagePage: React.FC = () => {
     payload: AddRelativeSubmitPayload,
   ) => {
     if (!chartId) return;
-    const keepSelection = Boolean(selectedPersonId);
+    const wasInspectorOpen = Boolean(selectedPersonId);
     const created = await session.addRelative(context, payload);
     if (!created) return;
-    if (keepSelection) {
+    setCanvasFocusRequest({ personId: created.selectId, nonce: Date.now() });
+    if (wasInspectorOpen) {
+      setCanvasHighlightPersonId(null);
       selectPersonStore(activeProjectId, chartId, created.selectId);
+    } else {
+      setCanvasHighlightPersonId(created.selectId);
     }
     setAddRelativeContext(null);
   };
@@ -423,9 +437,13 @@ const LineagePage: React.FC = () => {
             ) : (
               <div className="flex-1 min-h-0 w-full h-full relative overflow-hidden bg-background">
                 <GenealogyCanvas
+                  chartKey={chartId ?? ''}
                   persons={chartPersons}
                   graphIndex={session.graphIndex}
-                  selectedPersonId={selectedPerson?.id ?? null}
+                  selectedPersonId={
+                    selectedPerson?.id ?? canvasHighlightPersonId ?? null
+                  }
+                  focusRequest={canvasFocusRequest}
                   clanSurname={effectiveSurname}
                   onSelectPerson={handleSelectPerson}
                   onAddChild={handleOpenAddChild}

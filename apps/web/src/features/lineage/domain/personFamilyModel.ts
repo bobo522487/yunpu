@@ -5,6 +5,7 @@ import { formatGenealogyPlace } from '../../place-input';
 import type { GenealogyPlace } from '../../place-input/place.types';
 import type { PersonRecord } from '../types';
 import { extractGregorianYear, extractYearLabel } from '../utils/dateRange';
+import { resolvePersonCardName } from '../utils/nameUtils';
 import { calculateAgeDisplay } from '../utils/personDisplay';
 import {
   createTopologyLookups,
@@ -122,23 +123,13 @@ function formatGenderSrLabel(gender: 'male' | 'female' | 'unknown'): string {
   return '性别不详';
 }
 
-function formatFullDisplayName(
+function formatFamilyMemberDisplayName(
   p: PersonRecord,
   clanSurname: string,
   isSpouseNode: boolean
 ): string {
-  const effectiveSurname = isSpouseNode
-    ? p.surname?.trim() || ''
-    : p.surname?.trim() || clanSurname;
-  const rawName = p.name.trim();
-  const baseName =
-    [
-      effectiveSurname && !rawName.startsWith(effectiveSurname)
-        ? effectiveSurname
-        : '',
-      rawName,
-    ].join('') || (isSpouseNode ? '配偶' : '');
-  return [baseName, p.nameSuffix?.trim() || ''].join('') || '未命名';
+  const { displayName } = resolvePersonCardName(p, isSpouseNode, clanSurname);
+  return [displayName, p.nameSuffix?.trim() || ''].join('') || '未命名';
 }
 
 function toMemberDisplayItem(
@@ -164,7 +155,7 @@ function toMemberDisplayItem(
   return {
     key: p.id,
     personId: p.id,
-    displayName: formatFullDisplayName(p, clanSurname, isSpouseNode),
+    displayName: formatFamilyMemberDisplayName(p, clanSurname, isSpouseNode),
     avatarUrl: p.avatarUrl,
     gender: p.gender,
     genderLabel: formatGenderSrLabel(p.gender),

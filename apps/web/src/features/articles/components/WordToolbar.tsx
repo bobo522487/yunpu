@@ -9,7 +9,9 @@ import {
   Bold,
   Columns3,
   Download,
+  FileDown,
   History,
+  Loader2,
   ImagePlus,
   Upload,
   Italic,
@@ -34,6 +36,8 @@ interface WordToolbarProps {
   isPreview: boolean;
   onExportWord: () => void;
   onImportWord: (file: File) => void;
+  onExportPdf?: () => void;
+  isExportingPdf?: boolean;
   onPrint: () => void;
   writingMode?: 'horizontal' | 'vertical';
   onChangeWritingMode?: (next: 'horizontal' | 'vertical') => void;
@@ -164,6 +168,8 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
   isPreview,
   onExportWord,
   onImportWord,
+  onExportPdf,
+  isExportingPdf = false,
   onPrint,
   writingMode = 'horizontal',
   onChangeWritingMode,
@@ -221,11 +227,28 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
           <button
             type="button"
             onClick={onPrint}
-            className="h-7 px-3 rounded-md bg-primary text-primary-foreground hover:opacity-90 text-[12px] font-medium flex items-center gap-1.5 transition-opacity cursor-pointer whitespace-nowrap"
+            title="打印或另存为矢量 PDF"
+            className="h-7 px-2.5 rounded-md border border-border bg-background hover:bg-muted text-foreground text-[12px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Printer size={13} />
-            <span>打印 / PDF</span>
+            <span>打印</span>
           </button>
+          {onExportPdf && (
+            <button
+              type="button"
+              onClick={onExportPdf}
+              disabled={isExportingPdf}
+              title="直接导出高清 A4 PDF 文件"
+              className="h-7 px-3 rounded-md bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-60 text-[12px] font-medium flex items-center gap-1.5 transition-opacity cursor-pointer disabled:cursor-wait whitespace-nowrap"
+            >
+              {isExportingPdf ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <FileDown size={13} />
+              )}
+              <span>{isExportingPdf ? '导出中...' : '导出 PDF'}</span>
+            </button>
+          )}
         </div>
       </div>
     );
@@ -743,12 +766,28 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
         <button
           type="button"
           onClick={onPrint}
-          title="打印或另存为 PDF"
-          className="h-7 px-2.5 rounded-md bg-primary text-primary-foreground hover:opacity-90 text-[12px] font-medium flex items-center gap-1.5 transition-opacity cursor-pointer whitespace-nowrap"
+          title="打印或另存为矢量 PDF"
+          className="h-7 px-2 rounded-md border border-border bg-background hover:bg-muted text-foreground text-[12px] font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
         >
           <Printer size={13} />
           <span>打印</span>
         </button>
+        {onExportPdf && (
+          <button
+            type="button"
+            onClick={onExportPdf}
+            disabled={isExportingPdf}
+            title="直接导出高清 A4 PDF 文件"
+            className="h-7 px-2.5 rounded-md bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-60 text-[12px] font-medium flex items-center gap-1.5 transition-opacity cursor-pointer disabled:cursor-wait whitespace-nowrap"
+          >
+            {isExportingPdf ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <FileDown size={13} />
+            )}
+            <span>{isExportingPdf ? '导出中...' : '导出 PDF'}</span>
+          </button>
+        )}
       </div>
     </div>
   );

@@ -10,7 +10,9 @@ import { useAuthStore } from '../auth/useAuthStore';
 import {
   fetchAccount,
   fetchInvites,
+  fetchJoinRequests,
   fetchMembers,
+  fetchMyPendingInvites,
   fetchOrganization,
   fetchOrganizations,
   fetchProject,
@@ -118,6 +120,25 @@ export function useInvitesQuery(
     queryKey: dashboardKeys.invites(organizationId, { limit: params.limit }),
     queryFn: () => fetchInvites(organizationId, { limit: params.limit }),
     enabled: Boolean(organizationId) && (params.enabled ?? true),
+  });
+}
+
+export function useJoinRequestsQuery(
+  organizationId: string,
+  options: { enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: dashboardKeys.joinRequests(organizationId),
+    queryFn: () => fetchJoinRequests(organizationId),
+    enabled: Boolean(organizationId) && (options.enabled ?? true),
+  });
+}
+
+export function useMyPendingInvitesQuery(options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: dashboardKeys.myPendingInvites(),
+    queryFn: () => fetchMyPendingInvites(),
+    enabled: options.enabled ?? true,
   });
 }
 

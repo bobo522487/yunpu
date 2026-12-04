@@ -913,25 +913,18 @@
     "/api/v1/invites/accept": {
       "post": {
         "operationId": "post_api_v1_invites_accept",
-        "summary": "接受邀请",
+        "summary": "接受邀请（支持定向邀请与链接/审批邀请）",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "接受邀请",
+            "description": "接受邀请（支持定向邀请与链接/审批邀请）",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
                     "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "organization": {"$ref":"#/components/schemas/OrganizationSummarySchema"},
-                        "defaultOrganizationChanged": {"type":"boolean","const":true}
-                      },
-                      "required": ["organization","defaultOrganizationChanged"]
-                    }
+                    "data": {"$ref":"#/components/schemas/AcceptInvitePayloadSchema"}
                   },
                   "required": ["ok","data"]
                 }
@@ -948,6 +941,68 @@
           "required": true,
           "content": {"application/json":{"schema":{"$ref":"#/components/schemas/AcceptInviteSchema"}}}
         }
+      }
+    },
+    "/api/v1/invites/mine": {
+      "get": {
+        "operationId": "get_api_v1_invites_mine",
+        "summary": "获取当前账号名下的待处理定向邀请",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "获取当前账号名下的待处理定向邀请",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"items":{"type":"array","items":{"$ref":"#/components/schemas/MyPendingInviteSchema"}}},
+                      "required": ["items"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/organization/router.ts"
+      }
+    },
+    "/api/v1/invites/{inviteId}/accept": {
+      "post": {
+        "operationId": "post_api_v1_invites_inviteId_accept",
+        "summary": "从站内待处理列表一键接受定向邀请",
+        "parameters": [{"name":"inviteId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "从站内待处理列表一键接受定向邀请",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/AcceptInvitePayloadSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/organization/router.ts"
       }
     },
     "/api/v1/organizations/{organizationId}/members": {
@@ -1101,24 +1156,20 @@
       },
       "post": {
         "operationId": "post_api_v1_organizations_organizationId_invites",
-        "summary": "创建邀请",
+        "summary": "统一添加已注册成员或创建定向/链接邀请",
         "parameters": [
           {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
         ],
         "responses": {
           "201": {
-            "description": "创建邀请",
+            "description": "统一添加已注册成员或创建定向/链接邀请",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
                     "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"invite":{"$ref":"#/components/schemas/InviteSchema"},"inviteUrl":{"type":"string"}},
-                      "required": ["invite","inviteUrl"]
-                    }
+                    "data": {"$ref":"#/components/schemas/CreateInviteResultSchema"}
                   },
                   "required": ["ok","data"]
                 }
@@ -1135,6 +1186,38 @@
           "required": true,
           "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CreateInviteSchema"}}}
         }
+      }
+    },
+    "/api/v1/organizations/{organizationId}/invites/{inviteId}/resend": {
+      "post": {
+        "operationId": "post_api_v1_organizations_organizationId_invites_inviteId_resend",
+        "summary": "重发定向邀请（60秒冷却，轮换token并刷新有效期）",
+        "parameters": [
+          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"inviteId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "重发定向邀请（60秒冷却，轮换token并刷新有效期）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/ResendInviteResultSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/organization/router.ts"
       }
     },
     "/api/v1/organizations/{organizationId}/invites/{inviteId}": {
@@ -1155,6 +1238,113 @@
                   "properties": {
                     "ok": {"type":"boolean","const":true},
                     "data": {"type":"object","properties":{"revoked":{"type":"boolean","const":true}},"required":["revoked"]}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/organization/router.ts"
+      }
+    },
+    "/api/v1/organizations/{organizationId}/join-requests": {
+      "get": {
+        "operationId": "get_api_v1_organizations_organizationId_join_requests",
+        "summary": "列出组织待审批加入申请",
+        "parameters": [
+          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "列出组织待审批加入申请",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"items":{"type":"array","items":{"$ref":"#/components/schemas/JoinRequestSchema"}}},
+                      "required": ["items"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/organization/router.ts"
+      }
+    },
+    "/api/v1/organizations/{organizationId}/join-requests/{requestId}/approve": {
+      "post": {
+        "operationId": "post_api_v1_organizations_organizationId_join_requests_requestId_approve",
+        "summary": "通过组织加入申请",
+        "parameters": [
+          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"requestId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "通过组织加入申请",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"reviewed":{"type":"boolean","const":true},"approved":{"type":"boolean"}},
+                      "required": ["reviewed","approved"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/organization/router.ts"
+      }
+    },
+    "/api/v1/organizations/{organizationId}/join-requests/{requestId}/reject": {
+      "post": {
+        "operationId": "post_api_v1_organizations_organizationId_join_requests_requestId_reject",
+        "summary": "拒绝组织加入申请",
+        "parameters": [
+          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"requestId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "拒绝组织加入申请",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"reviewed":{"type":"boolean","const":true},"approved":{"type":"boolean"}},
+                      "required": ["reviewed","approved"]
+                    }
                   },
                   "required": ["ok","data"]
                 }
@@ -3709,6 +3899,16 @@
     "schemas": {
       "Uuid": {"type":"string","format":"uuid","pattern":"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"},
       "IsoDateTime": {"type":"string","format":"date-time","pattern":"^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"},
+      "AcceptInvitePayloadSchema": {
+        "type": "object",
+        "properties": {
+          "status": {"type":"string","enum":["accepted","already_member","pending_approval"]},
+          "organization": {"anyOf":[{"$ref":"#/components/schemas/OrganizationSummarySchema"},{"type":"null"}]},
+          "organizationName": {"type":"string"},
+          "defaultOrganizationChanged": {"type":"boolean"}
+        },
+        "required": ["status","organization","defaultOrganizationChanged"]
+      },
       "AcceptInviteSchema": {"type":"object","properties":{"token":{"type":"string","minLength":1}},"required":["token"]},
       "AccountSchema": {
         "type": "object",
@@ -4052,10 +4252,29 @@
         },
         "required": ["name"]
       },
+      "CreateInviteResultSchema": {
+        "type": "object",
+        "properties": {
+          "outcome": {"type":"string","enum":["added_member","already_member","invited"]},
+          "member": {"$ref":"#/components/schemas/MemberSchema"},
+          "invite": {"$ref":"#/components/schemas/InviteSchema"},
+          "inviteUrl": {"type":"string"},
+          "delivery": {"$ref":"#/components/schemas/InviteDeliverySchema"}
+        },
+        "required": ["outcome"]
+      },
       "CreateInviteSchema": {
         "type": "object",
-        "properties": {"email":{"type":"string"},"role":{"default":"viewer","$ref":"#/components/schemas/RoleSchema"}},
-        "required": ["email"]
+        "properties": {
+          "kind": {"type":"string","enum":["targeted","link"]},
+          "identifier": {"type":"string","minLength":1},
+          "email": {"type":"string"},
+          "phone": {"$ref":"#/components/schemas/normalizedCnPhone"},
+          "role": {"default":"viewer","$ref":"#/components/schemas/RoleSchema"},
+          "expiresInHours": {"type":"integer","minimum":1,"maximum":720},
+          "maxUses": {"anyOf":[{"type":"integer","minimum":1,"maximum":1000},{"type":"null"}]},
+          "requireApproval": {"type":"boolean"}
+        }
       },
       "CreateLineageSchema": {
         "type": "object",
@@ -4625,6 +4844,11 @@
         },
         "required": ["personCount","relationCount","eventCount"]
       },
+      "InviteDeliverySchema": {
+        "type": "object",
+        "properties": {"channel":{"type":"string","enum":["sms","email","link"]},"sent":{"type":"boolean"}},
+        "required": ["channel","sent"]
+      },
       "InviteParamsSchema": {
         "type": "object",
         "properties": {
@@ -4637,15 +4861,47 @@
         "type": "object",
         "properties": {
           "id": {"$ref":"#/components/schemas/Uuid"},
-          "email": {"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},
+          "kind": {"type":"string","enum":["targeted","link"]},
+          "email": {"type":["string","null"]},
+          "phone": {"type":["string","null"]},
           "role": {"type":"string","enum":["admin","editor","viewer"]},
           "status": {"type":"string","enum":["pending","accepted","revoked"]},
+          "maxUses": {"anyOf":[{"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},{"type":"null"}]},
+          "usedCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "requireApproval": {"type":"boolean"},
+          "lastSentAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]},
           "expiresAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","email","role","status","expiresAt","createdAt"]
+        "required": ["id","kind","email","phone","role","status","maxUses","usedCount","requireApproval","lastSentAt","expiresAt","createdAt"]
       },
       "InviteStatusSchema": {"type":"string","enum":["pending","accepted","revoked"]},
+      "JoinRequestParamsSchema": {
+        "type": "object",
+        "properties": {
+          "organizationId": {"$ref":"#/components/schemas/Uuid"},
+          "requestId": {"$ref":"#/components/schemas/Uuid"}
+        },
+        "required": ["organizationId","requestId"]
+      },
+      "JoinRequestSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "organizationId": {"$ref":"#/components/schemas/Uuid"},
+          "inviteId": {"$ref":"#/components/schemas/Uuid"},
+          "userId": {"$ref":"#/components/schemas/Uuid"},
+          "userName": {"type":"string"},
+          "userEmail": {"type":"string"},
+          "userPhone": {"type":["string","null"]},
+          "role": {"type":"string","enum":["admin","editor","viewer"]},
+          "status": {"type":"string","enum":["pending","approved","rejected"]},
+          "note": {"type":["string","null"]},
+          "reviewedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]},
+          "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
+        },
+        "required": ["id","organizationId","inviteId","userId","userName","userEmail","userPhone","role","status","note","reviewedAt","createdAt"]
+      },
       "LineageDirectoryPayloadSchema": {
         "type": "object",
         "properties": {
@@ -4778,12 +5034,32 @@
         "properties": {
           "userId": {"$ref":"#/components/schemas/Uuid"},
           "name": {"type":"string"},
-          "email": {"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},
+          "email": {"type":"string"},
+          "phoneNumber": {"type":["string","null"]},
           "role": {"type":"string","enum":["admin","editor","viewer"]},
           "isOwner": {"type":"boolean"},
           "joinedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
         "required": ["userId","name","email","role","isOwner","joinedAt"]
+      },
+      "MyInviteParamsSchema": {
+        "type": "object",
+        "properties": {"inviteId":{"$ref":"#/components/schemas/Uuid"}},
+        "required": ["inviteId"]
+      },
+      "MyPendingInviteSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "organizationId": {"$ref":"#/components/schemas/Uuid"},
+          "organizationName": {"type":"string"},
+          "email": {"type":["string","null"]},
+          "phone": {"type":["string","null"]},
+          "role": {"type":"string","enum":["admin","editor","viewer"]},
+          "expiresAt": {"$ref":"#/components/schemas/IsoDateTime"},
+          "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
+        },
+        "required": ["id","organizationId","organizationName","email","phone","role","expiresAt","createdAt"]
       },
       "OrganizationDetailSchema": {
         "type": "object",
@@ -5182,6 +5458,15 @@
         "type": "object",
         "properties": {"bookIds":{"minItems":1,"type":"array","items":{"$ref":"#/components/schemas/Uuid"}}},
         "required": ["bookIds"]
+      },
+      "ResendInviteResultSchema": {
+        "type": "object",
+        "properties": {
+          "invite": {"$ref":"#/components/schemas/InviteSchema"},
+          "inviteUrl": {"type":"string"},
+          "delivery": {"$ref":"#/components/schemas/InviteDeliverySchema"}
+        },
+        "required": ["invite","inviteUrl","delivery"]
       },
       "ResetPasswordBySmsSchema": {
         "type": "object",

@@ -1,4 +1,5 @@
 import type {
+  AcceptInvitePayload,
   AccountRecord,
   OrganizationSummary,
   SessionDataPayload,
@@ -120,10 +121,7 @@ export const createOrganizationRequest = (name: string) =>
   });
 
 export const acceptInviteRequest = (token: string) =>
-  apiRequest<{
-    organization: OrganizationSummary;
-    defaultOrganizationChanged: boolean;
-  }>('/api/v1/invites/accept', {
+  apiRequest<AcceptInvitePayload>('/api/v1/invites/accept', {
     method: 'POST',
     body: { token },
   });

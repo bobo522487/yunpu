@@ -4,15 +4,20 @@ import { createContractBinder } from "../../lib/contract";
 import type { ApiEnv } from "../../types";
 import {
   acceptInvite,
+  acceptMyInviteById,
   activateOrganizationForUser,
   createInviteForOrg,
   createOrganization,
   getOrganization,
   leaveOrganizationForUser,
   listInvitesForOrg,
+  listJoinRequestsForOrg,
   listMembersForOrg,
   listMyOrganizations,
+  listMyPendingInvites,
   removeMemberFromOrg,
+  resendInviteForOrg,
+  reviewJoinRequestForOrg,
   revokeInviteForOrg,
   transferOwnerForOrg,
   updateMemberRoleForOrg,
@@ -81,11 +86,18 @@ route(
 );
 
 route("post", "/invites/accept", async (c, { user, body }) => {
-  const organization = await acceptInvite(user.id, body.token);
-  return c.json({
-    ok: true,
-    data: { organization, defaultOrganizationChanged: true },
-  });
+  const result = await acceptInvite(user.id, body.token);
+  return c.json({ ok: true, data: result });
+});
+
+route("get", "/invites/mine", async (c, { user }) => {
+  const items = await listMyPendingInvites(user.id);
+  return c.json({ ok: true, data: { items } });
+});
+
+route("post", "/invites/:inviteId/accept", async (c, { user, params }) => {
+  const result = await acceptMyInviteById(user.id, params.inviteId);
+  return c.json({ ok: true, data: result });
 });
 
 // ---- 控制台：成员 ----
@@ -173,11 +185,65 @@ route(
 );
 
 route(
+  "post",
+  "/organizations/:organizationId/invites/:inviteId/resend",
+  async (c, { user, params }) => {
+    const origin = trustedInviteOrigin(c.req.header("origin"));
+    const result = await resendInviteForOrg(
+      user.id,
+      params.organizationId,
+      params.inviteId,
+      origin,
+    );
+    return c.json({ ok: true, data: result });
+  },
+);
+
+route(
   "delete",
   "/organizations/:organizationId/invites/:inviteId",
   async (c, { user, params }) => {
     await revokeInviteForOrg(user.id, params.organizationId, params.inviteId);
     return c.json({ ok: true, data: { revoked: true } });
+  },
+);
+
+// ---- 控制台：加入申请审批 ----
+
+route(
+  "get",
+  "/organizations/:organizationId/join-requests",
+  async (c, { user, params }) => {
+    const items = await listJoinRequestsForOrg(user.id, params.organizationId);
+    return c.json({ ok: true, data: { items } });
+  },
+);
+
+route(
+  "post",
+  "/organizations/:organizationId/join-requests/:requestId/approve",
+  async (c, { user, params }) => {
+    const result = await reviewJoinRequestForOrg(
+      user.id,
+      params.organizationId,
+      params.requestId,
+      true,
+    );
+    return c.json({ ok: true, data: result });
+  },
+);
+
+route(
+  "post",
+  "/organizations/:organizationId/join-requests/:requestId/reject",
+  async (c, { user, params }) => {
+    const result = await reviewJoinRequestForOrg(
+      user.id,
+      params.organizationId,
+      params.requestId,
+      false,
+    );
+    return c.json({ ok: true, data: result });
   },
 );
 

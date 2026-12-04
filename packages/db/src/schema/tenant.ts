@@ -1,11 +1,14 @@
 import {
+  INVITE_KINDS,
   INVITE_STATUSES,
+  JOIN_REQUEST_STATUSES,
   MEMBER_ROLES,
   ORGANIZATION_STATUSES,
   PROJECT_STATUSES,
 } from "@yunpu/shared";
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   customType,
   index,
@@ -76,12 +79,18 @@ export const invite = pgTable(
     organizationId: uuid("organization_id")
       .notNull()
       .references(() => organization.id, { onDelete: "restrict" }),
-    email: text("email").notNull(),
+    kind: text("kind", { enum: INVITE_KINDS }).notNull().default("targeted"),
+    email: text("email"),
+    phone: text("phone"),
     role: text("role", { enum: MEMBER_ROLES }).notNull(),
     tokenHash: bytea("token_hash").notNull(),
     status: text("status", { enum: INVITE_STATUSES })
       .notNull()
       .default("pending"),
+    maxUses: integer("max_uses").default(1),
+    usedCount: integer("used_count").notNull().default(0),
+    requireApproval: boolean("require_approval").notNull().default(false),
+    lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     acceptedAt: timestamp("accepted_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
@@ -95,9 +104,49 @@ export const invite = pgTable(
     uniqueIndex("uk_invite_token_hash").on(table.tokenHash),
     uniqueIndex("uq_invite_pending_email")
       .on(table.organizationId, table.email)
-      .where(sql`status = 'pending'`),
+      .where(sql`status = 'pending' AND email IS NOT NULL`),
+    uniqueIndex("uq_invite_pending_phone")
+      .on(table.organizationId, table.phone)
+      .where(sql`status = 'pending' AND phone IS NOT NULL`),
     index("idx_invite_org_status").on(table.organizationId, table.status),
     index("idx_invite_invited_by").on(table.invitedBy),
+  ],
+);
+
+export const organizationJoinRequest = pgTable(
+  "organization_join_request",
+  {
+    id: uuid("id").primaryKey().default(sql`uuidv7()`),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "restrict" }),
+    inviteId: uuid("invite_id")
+      .notNull()
+      .references(() => invite.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    role: text("role", { enum: MEMBER_ROLES }).notNull(),
+    status: text("status", { enum: JOIN_REQUEST_STATUSES })
+      .notNull()
+      .default("pending"),
+    note: text("note"),
+    reviewedBy: uuid("reviewed_by").references(() => authUser.id, {
+      onDelete: "set null",
+    }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt,
+    updatedAt,
+  },
+  (table) => [
+    uniqueIndex("uq_join_request_pending_org_user")
+      .on(table.organizationId, table.userId)
+      .where(sql`status = 'pending'`),
+    index("idx_join_request_org_status").on(
+      table.organizationId,
+      table.status,
+      table.createdAt,
+    ),
   ],
 );
 

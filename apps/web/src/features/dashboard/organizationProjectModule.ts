@@ -40,6 +40,9 @@ export const dashboardKeys = {
     [...dashboardKeys.all, 'members', orgId, params ?? {}] as const,
   invites: (orgId: string, params?: { limit?: number }) =>
     [...dashboardKeys.all, 'invites', orgId, params ?? {}] as const,
+  joinRequests: (orgId: string) =>
+    [...dashboardKeys.all, 'join-requests', orgId] as const,
+  myPendingInvites: () => [...dashboardKeys.all, 'my-pending-invites'] as const,
   account: () => [...dashboardKeys.all, 'account'] as const,
 };
 

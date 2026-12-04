@@ -10,7 +10,10 @@ import {
   BOOK_PAPER_SIZES,
   DATA_ORIGINS,
   FOLDER_KINDS,
+  INVITE_DELIVERY_CHANNELS,
+  INVITE_KINDS,
   INVITE_STATUSES,
+  JOIN_REQUEST_STATUSES,
   MEDIA_IMAGE_MIME_TYPES,
   MEDIA_LINK_ROLES,
   MEDIA_LINK_TARGET_TYPES,
@@ -114,7 +117,8 @@ export type OrganizationDetail = z.infer<typeof OrganizationDetailSchema>;
 export const MemberSchema = z.object({
   userId: id,
   name: z.string(),
-  email: z.email(),
+  email: z.string(),
+  phoneNumber: z.string().nullable().optional(),
   role: z.enum(MEMBER_ROLES),
   isOwner: z.boolean(),
   joinedAt: timestamp,
@@ -123,13 +127,77 @@ export type MemberRecord = z.infer<typeof MemberSchema>;
 
 export const InviteSchema = z.object({
   id,
-  email: z.email(),
+  kind: z.enum(INVITE_KINDS),
+  email: z.string().nullable(),
+  phone: z.string().nullable(),
   role: z.enum(MEMBER_ROLES),
   status: z.enum(INVITE_STATUSES),
+  maxUses: z.number().int().positive().nullable(),
+  usedCount: z.number().int().nonnegative(),
+  requireApproval: z.boolean(),
+  lastSentAt: timestamp.nullable(),
   expiresAt: timestamp,
   createdAt: timestamp,
 });
 export type InviteRecord = z.infer<typeof InviteSchema>;
+
+export const InviteDeliverySchema = z.object({
+  channel: z.enum(INVITE_DELIVERY_CHANNELS),
+  sent: z.boolean(),
+});
+export type InviteDelivery = z.infer<typeof InviteDeliverySchema>;
+
+export const CreateInviteResultSchema = z.object({
+  outcome: z.enum(["added_member", "already_member", "invited"]),
+  member: MemberSchema.optional(),
+  invite: InviteSchema.optional(),
+  inviteUrl: z.string().optional(),
+  delivery: InviteDeliverySchema.optional(),
+});
+export type CreateInviteResult = z.infer<typeof CreateInviteResultSchema>;
+
+export const ResendInviteResultSchema = z.object({
+  invite: InviteSchema,
+  inviteUrl: z.string(),
+  delivery: InviteDeliverySchema,
+});
+export type ResendInviteResult = z.infer<typeof ResendInviteResultSchema>;
+
+export const MyPendingInviteSchema = z.object({
+  id,
+  organizationId: id,
+  organizationName: z.string(),
+  email: z.string().nullable(),
+  phone: z.string().nullable(),
+  role: z.enum(MEMBER_ROLES),
+  expiresAt: timestamp,
+  createdAt: timestamp,
+});
+export type MyPendingInvite = z.infer<typeof MyPendingInviteSchema>;
+
+export const JoinRequestSchema = z.object({
+  id,
+  organizationId: id,
+  inviteId: id,
+  userId: id,
+  userName: z.string(),
+  userEmail: z.string(),
+  userPhone: z.string().nullable(),
+  role: z.enum(MEMBER_ROLES),
+  status: z.enum(JOIN_REQUEST_STATUSES),
+  note: z.string().nullable(),
+  reviewedAt: timestamp.nullable(),
+  createdAt: timestamp,
+});
+export type JoinRequestRecord = z.infer<typeof JoinRequestSchema>;
+
+export const AcceptInvitePayloadSchema = z.object({
+  status: z.enum(["accepted", "already_member", "pending_approval"]),
+  organization: OrganizationSummarySchema.nullable(),
+  organizationName: z.string().optional(),
+  defaultOrganizationChanged: z.boolean(),
+});
+export type AcceptInvitePayload = z.infer<typeof AcceptInvitePayloadSchema>;
 
 export const AuthDataSchema = z.object({
   user: AccountSchema,

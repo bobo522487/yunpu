@@ -89,20 +89,21 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
     }
   };
 
+  const formatInviteReasonNotice = (reason: string) =>
+    reason === 'pending_approval'
+      ? '加入申请已提交，等待管理员审批通过后即可进入该组织；已先为你准备好个人工作区。'
+      : '邀请链接未能自动生效（可能已过期或绑定手机号/邮箱不匹配），已为你创建个人工作区。';
+
   const handleSignInSuccess = (payload: SignInPayload) => {
     if (payload.invite && !payload.invite.accepted && payload.invite.reason) {
-      setInviteNotice(
-        '邀请链接未能自动生效（可能已过期或邮箱不匹配），已为你创建个人工作区。',
-      );
+      setInviteNotice(formatInviteReasonNotice(payload.invite.reason));
     }
     navigateAfterAuth(payload.onboarding);
   };
 
   const handleRegisterSuccess = (payload: SignUpPayload) => {
     if (payload.invite && !payload.invite.accepted && payload.invite.reason) {
-      setInviteNotice(
-        '邀请链接未能自动生效（可能已过期或邮箱不匹配），已为你创建个人工作区。',
-      );
+      setInviteNotice(formatInviteReasonNotice(payload.invite.reason));
     }
     navigateAfterAuth(false);
   };

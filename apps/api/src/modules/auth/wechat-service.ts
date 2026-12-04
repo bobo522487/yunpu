@@ -48,6 +48,17 @@ type AccessTokenCache = {
   expiresAtMs: number;
 };
 
+/**
+ * 微信 errcode → 用户可见文案。85412（personal entity not verified）是可操作的
+ * 账号配置问题，不能和临时故障一样笼统提示"稍后重试"。
+ */
+function miniProgramQrErrorMessage(errcode?: number): string {
+  if (errcode === 85412) {
+    return "微信小程序个人主体尚未完成微信认证，请在公众平台或服务商处完成认证后再试";
+  }
+  return "生成微信小程序码失败，请稍后重试";
+}
+
 let mpAccessTokenCache: AccessTokenCache | null = null;
 
 function ticketIdentifier(ticket: string): string {
@@ -172,7 +183,7 @@ async function fetchMiniProgramQrDataUrl(
       result: "failed",
       reason: `${errBody?.errcode ?? res.status}:${errBody?.errmsg ?? "unknown"}`,
     });
-    throw new AppError("INTERNAL", "生成微信小程序码失败，请稍后重试");
+    throw new AppError("INTERNAL", miniProgramQrErrorMessage(errBody?.errcode));
   }
 
   const buffer = Buffer.from(await res.arrayBuffer());

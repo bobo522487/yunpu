@@ -1,6 +1,8 @@
-# 微信扫码登录配置（个人微信小程序免费方案）
+# 微信扫码登录配置（个人微信小程序低成本方案）
 
-本文说明如何通过**个人主体微信小程序**零成本接入云谱电脑端微信扫码登录与个人资料微信绑定（对应 ADR-0056）。
+本文说明如何通过**个人主体微信小程序**接入云谱电脑端微信扫码登录与个人资料微信绑定（对应 ADR-0056）。
+
+> **成本前提修正（2026-12-03 实测）**：个人主体**免**微信开放平台网站应用的 300 元/年企业资质费，但「生成小程序码」这一步调用 `wxa/getwxacodeunlimit` 时，微信要求账号已完成微信认证（个人主体未认证会返回 `85412 personal entity not verified`，`trial` / `develop` / `release` 三种版本均如此）。未完成认证前只能使用 `dev` 模拟扫码。认证入口与费用以公众平台/服务商页面当前口径为准；参见下方第四节。
 
 - **当前已注册小程序信息**：
   - AppID：`wx6e775e5a09ac0465`
@@ -13,6 +15,7 @@
 2. **获取 AppSecret**：左侧菜单「开发管理 → 开发设置 → 开发者 ID」，点击生成并妥善保存 `AppSecret`（**切勿提交到 Git 仓库**）。
 3. **配置 HTTPS 合法域名**：在「开发管理 → 开发设置 → 服务器域名 → `request` 合法域名」中填写云谱 API 的正式 HTTPS 域名（如 `https://api.example.com`）。
 4. **免费完成小程序 ICP 备案**：左侧「设置 → 基本信息 → 小程序备案」，个人主体免费提交（通常 3–7 个工作日完成，备案通过后方可发布正式版）。
+5. **完成微信认证（真实小程序码的前置条件）**：个人主体自助认证入口通常不可用；官方[服务商代认证小程序](https://developers.weixin.qq.com/doc/oplatform/Third-party_Platforms/2.0/product/weapp_wxverify.html)接口明确支持代个人类型小程序发起认证（`principal_type=0,1` 或 `customer_type=1,12,15`）。若不愿走服务商，可改用企业/个体工商户主体并自助认证。未完成认证时，`getwxacodeunlimit` 会稳定报 `85412`，后端会直接提示去完成认证。
 
 ## 二、微信云开发中继部署（免配置 `request` 合法域名，当前默认）
 
@@ -46,6 +49,7 @@ WECHAT_MP_PAGE=pages/auth/confirm
 
 | 错误码 / 现象 | 原因 | 处理 |
 | --- | --- | --- |
+| `85412 personal entity not verified` | 个人主体小程序未完成微信认证，`getwxacodeunlimit` 对所有 `env_version` 一律拒绝 | 按第一节第 5 步完成认证（服务商代认证或更换为企业/个体工商户主体）；未认证时只能退回 `WECHAT_PROVIDER=dev` 模拟扫码。后端已把该码转成明确的认证提示 |
 | `41030 invalid page` | `WECHAT_MP_ENV_VERSION=release` 时正式版尚未发布 `pages/auth/confirm` | 联调阶段改为 `WECHAT_MP_ENV_VERSION=trial` 或 `develop` |
 | `40125 invalid appsecret` | AppSecret 填错或已在后台重置 | 重新复制最新 AppSecret 并重启 API |
 | `40029 invalid code` | `wx.login()` 拿到的 `js_code` 已过期或被重复使用 | 刷新二维码重新扫码确认 |

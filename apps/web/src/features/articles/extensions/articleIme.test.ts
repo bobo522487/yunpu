@@ -102,4 +102,71 @@ describe('谱文编辑器中文输入法（IME）兼容回归测试', () => {
       }),
     ).toBe(true);
   });
+
+  it('PostgreSQL jsonb 自动保存回写导致对象键顺序重排时，不得误判为外部变更而触发 setContent 清空选区', () => {
+    // 模拟用户选中文本并修改字体后，TipTap editor.getJSON() 的原始键序
+    const editorJson = {
+      type: 'doc',
+      attrs: { writingMode: 'horizontal' },
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { textAlign: 'left' },
+          content: [
+            {
+              type: 'text',
+              marks: [
+                {
+                  type: 'textStyle',
+                  attrs: {
+                    fontFamily: "'Kaiti SC', 'KaiTi', serif",
+                    fontSize: null,
+                    color: null,
+                  },
+                },
+              ],
+              text: '苏氏族谱引',
+            },
+          ],
+        },
+      ],
+    };
+
+    // 模拟 PostgreSQL jsonb 存储并返回后的重排键序（按 key 长度升序 + 字典序）
+    const serverJsonbReordered = {
+      type: 'doc',
+      attrs: { writingMode: 'horizontal' },
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { textAlign: 'left' },
+          content: [
+            {
+              text: '苏氏族谱引',
+              type: 'text',
+              marks: [
+                {
+                  type: 'textStyle',
+                  attrs: {
+                    color: null,
+                    fontSize: null,
+                    fontFamily: "'Kaiti SC', 'KaiTi', serif",
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(
+      shouldSyncExternalArticleContent({
+        hasPendingEdit: false,
+        isComposing: false,
+        editorJson,
+        externalJson: serverJsonbReordered,
+      }),
+    ).toBe(false);
+  });
 });

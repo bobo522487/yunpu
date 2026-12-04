@@ -37,14 +37,12 @@ export const H_CARD_W = 260;
 export const H_CARD_H = 44;
 export const H_SPOUSE_GAP_X = 16;
 export const H_GEN_STEP_X = 180;
-export const H_SPOUSE_INDENT_X = 48; // 紧贴丈夫右下方（2 × H_TRUNK_OFFSET_X），一眼成对
+export const H_SPOUSE_INDENT_X = 48; // 紧贴丈夫右下方，一眼成对
 const H_ROW_GAP_Y = 10;
 export const H_ROW_STEP_Y = H_CARD_H + H_ROW_GAP_Y; // 54px
-const H_SPOUSE_ROW_GAP_Y = 4;
-export const H_SPOUSE_ROW_STEP_Y = H_CARD_H + H_SPOUSE_ROW_GAP_Y; // 48px，夫妻竖向紧凑间距
 export const H_TRUNK_OFFSET_X = 24;
 export const H_COLLAPSE_SIZE = 24;
-export const H_COLLAPSE_OFFSET_X = -24; // 折叠按钮中心距各自卡片左缘固定 24px（净距 12px）
+export const H_COLLAPSE_OFFSET_X = -24;
 const H_ACTION_H = 30;
 const H_ACTION_ROW_STEP_Y = H_ACTION_H + 10; // 40px
 export const H_ORIGIN_X = 56;
@@ -688,7 +686,8 @@ function buildHorizontalGraph(
   const traverse = (
     person: PersonRecord,
     depth: number,
-    parentId: string | null
+    parentId: string | null,
+    parentX: number | null
   ) => {
     if (visited.has(person.id)) return;
     visited.add(person.id);
@@ -698,6 +697,7 @@ function buildHorizontalGraph(
 
     const x = H_ORIGIN_X + (effectiveGen - 1) * H_GEN_STEP_X;
     const y = cursorY;
+    cursorY += H_ROW_STEP_Y;
 
     const children = childrenByParent.get(person.id) ?? [];
     const attachedSpouses = spousesByPartner.get(person.id) ?? [];
@@ -716,12 +716,6 @@ function buildHorizontalGraph(
     const isFirstAncestor = effectiveGen === 1 && !hasParents;
     const canCollapse = hasExpandable && !isFirstAncestor;
     const isCollapsed = canCollapse && collapsedNodeIds.has(person.id);
-
-    // 紧跟依附配偶时使用夫妻紧凑行距（4px），其余情况保持标准行距（10px）
-    cursorY +=
-      !isCollapsed && attachedSpouses.length > 0
-        ? H_SPOUSE_ROW_STEP_Y
-        : H_ROW_STEP_Y;
 
     const rankBadge = isFirstAncestor
       ? person.relationTitle?.trim() || '始祖'
@@ -763,7 +757,10 @@ function buildHorizontalGraph(
     }
 
     if (canCollapse) {
-      const collapseCenterX = x + H_COLLAPSE_OFFSET_X;
+      const collapseCenterX =
+        parentX !== null
+          ? parentX + H_TRUNK_OFFSET_X
+          : x + H_COLLAPSE_OFFSET_X;
       const collapseCenterY = y + H_CARD_H / 2;
       const collapseNode: HorizontalCollapseFlowNode = {
         id: `hcollapse-${person.id}`,
@@ -793,19 +790,16 @@ function buildHorizontalGraph(
 
     // 1. 依附配偶：父亲折叠时连带隐藏其下配偶与后代；展开时每位配偶独立成行且可单独折叠其所出子女
     if (!isCollapsed) {
-      attachedSpouses.forEach((sp, spIdx) => {
+      attachedSpouses.forEach((sp) => {
         if (visited.has(sp.id)) return;
         visited.add(sp.id);
 
         const spY = cursorY;
+        cursorY += H_ROW_STEP_Y;
+
         const spKids = childrenBySpouse.get(sp.id) ?? [];
         const spHasChildren = spKids.length > 0;
         const spIsCollapsed = spHasChildren && collapsedNodeIds.has(sp.id);
-        const nextIsSpouseImmediately =
-          spIdx < attachedSpouses.length - 1 &&
-          (!spHasChildren || spIsCollapsed) &&
-          selectedPersonId !== sp.id;
-        cursorY += nextIsSpouseImmediately ? H_SPOUSE_ROW_STEP_Y : H_ROW_STEP_Y;
         const spDescendantCount = spHasChildren
           ? spKids.reduce((acc, kid) => acc + 1 + countDescendants(kid.id), 0)
           : 0;
@@ -843,9 +837,9 @@ function buildHorizontalGraph(
           data: { relationship: 'horizontal_spouse' },
         });
 
-        // 配偶节点前置折叠按钮：距配偶卡片左缘固定 24px（恰好落在父亲干线拐点），与丈夫等距
+        // 配偶节点前置折叠按钮（锚定在父亲干线与配偶入线交叉点），可独立折叠/展开该配偶名下子女
         if (spHasChildren) {
-          const spCollapseCenterX = spouseX + H_COLLAPSE_OFFSET_X;
+          const spCollapseCenterX = x + H_TRUNK_OFFSET_X;
           const spCollapseCenterY = spY + H_CARD_H / 2;
           const spCollapseNode: HorizontalCollapseFlowNode = {
             id: `hcollapse-${sp.id}`,
@@ -872,7 +866,7 @@ function buildHorizontalGraph(
         // 由该配偶向右下方缩进至下一世标尺，连出其所出子女
         if (!spIsCollapsed) {
           for (const child of spKids) {
-            traverse(child, effectiveGen + 1, sp.id);
+            traverse(child, effectiveGen + 1, sp.id, spouseX);
           }
         }
 
@@ -922,7 +916,7 @@ function buildHorizontalGraph(
     // 2. 无配偶或生母不详的子女：直接从父亲连出至下一世标尺
     if (!isCollapsed) {
       for (const child of unassignedChildren) {
-        traverse(child, effectiveGen + 1, person.id);
+        traverse(child, effectiveGen + 1, person.id, x);
       }
     }
 
@@ -969,7 +963,7 @@ function buildHorizontalGraph(
   };
 
   for (const root of roots) {
-    traverse(root, root.generation || 1, null);
+    traverse(root, root.generation || 1, null, null);
   }
 
   return { nodes, edges, maxGeneration };

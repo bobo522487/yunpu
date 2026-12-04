@@ -1,13 +1,20 @@
-/* Word-style Article Rich Text Editor — 赫蹏排版 (1:1 synced with PDF proof, ADR-0061) */
+/* Word-style Article Rich Text Editor — 赫蹏排版 + tiptap-pagination-plus (ADR-0063) */
 .article-word-prose {
   font-family: 'Noto Serif SC', 'Songti SC', 'SimSun', 'STSong', Georgia, serif;
   font-size: 16px;
   line-height: 1.9;
   text-spacing-trim: space-all;
   hanging-punctuation: allow-end;
-  color: var(--foreground);
+  color: #111827;
   outline: none;
   word-break: break-word;
+  background: #ffffff;
+  box-sizing: border-box;
+}
+
+.dark .article-word-prose {
+  color: var(--foreground);
+  background: var(--card);
 }
 
 .article-word-prose p {
@@ -73,12 +80,15 @@
   text-indent: 0;
 }
 
+.article-word-prose[contenteditable='false'] p.is-editor-empty:first-child::before {
+  display: none;
+}
+
 .article-word-prose h1 {
   font-size: 1.55em;
   font-weight: 700;
   line-height: 1.35;
-  margin: 1em 0 0.5em;
-  color: var(--foreground);
+  margin: 0.85em 0 0.5em;
   text-wrap: balance;
 }
 
@@ -86,8 +96,7 @@
   font-size: 1.28em;
   font-weight: 700;
   line-height: 1.4;
-  margin: 0.95em 0 0.45em;
-  color: var(--foreground);
+  margin: 0.85em 0 0.45em;
   text-wrap: balance;
 }
 
@@ -95,8 +104,7 @@
   font-size: 1.1em;
   font-weight: 600;
   line-height: 1.45;
-  margin: 0.85em 0 0.4em;
-  color: var(--foreground);
+  margin: 0.8em 0 0.4em;
 }
 
 .article-word-prose ul {
@@ -185,7 +193,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 1.75em 0;
+  margin: 1.5em 0;
   height: 20px;
   user-select: none;
   cursor: pointer;
@@ -221,7 +229,43 @@
   color: var(--primary);
 }
 
+/* tiptap-pagination-plus visual refinement */
+.puwen-paginated-stage .rm-with-pagination {
+  margin: 0 auto;
+  box-shadow: none;
+}
+
+.puwen-paginated-stage .rm-pagination-gap {
+  box-shadow: inset 0 6px 10px -8px rgba(0, 0, 0, 0.14),
+    inset 0 -6px 10px -8px rgba(0, 0, 0, 0.08);
+}
+
+/* Vertical ancient writing mode */
+.article-word-prose.is-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  line-height: 1.95;
+}
+
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  [data-no-print='true'],
+  aside[data-panel='mini-rail'],
+  header[data-slot='main-content-header'],
+  [data-testid='nc-business-sidebar-separator'] {
+    display: none !important;
+  }
+
   .article-word-prose .puwen-page-break {
     height: 0;
     margin: 0;
@@ -229,59 +273,10 @@
     break-after: page;
     page-break-after: always;
   }
-}
 
-/* Clean in-flow page divider without negative margins (ADR-0061) */
-.article-word-prose .puwen-auto-page-break {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  user-select: none;
-  pointer-events: none;
-}
-
-.article-word-prose .puwen-auto-page-pad-end {
-  background: transparent;
-}
-
-.article-word-prose .puwen-auto-page-gap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 6px;
-  font-size: 11px;
-  color: var(--muted-foreground);
-  border-top: 1px dashed var(--border-strong);
-  border-bottom: 1px dashed var(--border-strong);
-  background: color-mix(in oklab, var(--muted) 45%, transparent);
-  border-radius: 4px;
-}
-
-.article-word-prose .puwen-auto-page-pad-start {
-  background: transparent;
-}
-
-/* Vertical ancient writing mode inside Edit canvas (1:1 with PDF preview) */
-.article-word-prose.is-vertical {
-  writing-mode: vertical-rl;
-  text-orientation: upright;
-  line-height: 1.95;
-  height: 100%;
-  min-height: 760px;
-}
-
-.article-word-prose.is-vertical .puwen-auto-page-break.is-vertical {
-  flex-direction: row;
-  width: auto;
-  height: 100%;
-}
-
-.article-word-prose.is-vertical .puwen-auto-page-gap {
-  flex-direction: column;
-  padding: 12px 0;
-  border-top: 0;
-  border-bottom: 0;
-  border-left: 1px dashed var(--border-strong);
-  border-right: 1px dashed var(--border-strong);
+  .puwen-paginated-stage .rm-pagination-gap {
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
 }

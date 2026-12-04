@@ -10,6 +10,7 @@ import {
   MEDIA_NAMESPACES,
   PERSON_ADDRESS_KINDS,
   PERSON_ATTRIBUTE_KINDS,
+  PERSON_BINDING_VERIFICATION_METHODS,
   PERSON_EVENT_TYPES,
   PERSON_NAME_KINDS,
   PERSON_SEXES,
@@ -36,6 +37,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { authOrganization, authUser } from "./auth";
 import { project } from "./tenant";
 
 const createdAt = timestamp("created_at", { withTimezone: true })
@@ -764,6 +766,64 @@ export const mediaLink = pgTable(
       table.projectId,
       table.targetType,
       table.targetId,
+    ),
+  ],
+);
+
+/**
+ * 账号绑定谱系人物表（ADR-0077）：
+ * 独立于 project_member，覆盖 owner / admin / editor / viewer 全角色，
+ * 同一家族内严格 1 对 1（PK(project_id, user_id) + UNIQUE(project_id, person_id)）。
+ */
+export const projectPersonBinding = pgTable(
+  "project_person_binding",
+  {
+    projectId: uuid("project_id").notNull(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => authOrganization.id, { onDelete: "restrict" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    personId: uuid("person_id").notNull(),
+    verificationMethod: text("verification_method", {
+      enum: PERSON_BINDING_VERIFICATION_METHODS,
+    })
+      .notNull()
+      .default("direct"),
+    boundBy: uuid("bound_by").references(() => authUser.id, {
+      onDelete: "set null",
+    }),
+    createdAt,
+    updatedAt,
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.projectId, table.userId],
+      name: "pk_project_person_binding",
+    }),
+    uniqueIndex("uq_project_person_binding_person").on(
+      table.projectId,
+      table.personId,
+    ),
+    foreignKey({
+      columns: [table.organizationId, table.projectId],
+      foreignColumns: [project.organizationId, project.id],
+      name: "fk_project_person_binding_project",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.projectId, table.personId],
+      foreignColumns: [person.projectId, person.id],
+      name: "fk_project_person_binding_person",
+    }).onDelete("cascade"),
+    check(
+      "ck_project_person_binding_verification_method",
+      sql`${table.verificationMethod} IN ('direct', 'sms_phone')`,
+    ),
+    index("idx_project_person_binding_user").on(table.userId),
+    index("idx_project_person_binding_org_user").on(
+      table.organizationId,
+      table.userId,
     ),
   ],
 );

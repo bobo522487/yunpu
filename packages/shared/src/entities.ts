@@ -22,6 +22,7 @@ import {
   ORGANIZATION_STATUSES,
   PERSON_ADDRESS_KINDS,
   PERSON_ATTRIBUTE_KINDS,
+  PERSON_BINDING_VERIFICATION_METHODS,
   PERSON_EVENT_TYPES,
   PERSON_NAME_KINDS,
   PERSON_SEXES,
@@ -127,6 +128,22 @@ export const MemberSchema = z.object({
 });
 export type MemberRecord = z.infer<typeof MemberSchema>;
 
+export const BoundPersonSummarySchema = z.object({
+  personId: id,
+  lineageId: id,
+  displayName: z.string(),
+  verificationMethod: z.enum(PERSON_BINDING_VERIFICATION_METHODS).optional(),
+});
+export type BoundPersonSummary = z.infer<typeof BoundPersonSummarySchema>;
+
+export const MyPersonBindingPayloadSchema = z.object({
+  boundPerson: BoundPersonSummarySchema.nullable(),
+  suggestedBindPerson: BoundPersonSummarySchema.nullable(),
+});
+export type MyPersonBindingPayload = z.infer<
+  typeof MyPersonBindingPayloadSchema
+>;
+
 export const ProjectMemberSchema = z.object({
   userId: id,
   name: z.string(),
@@ -135,6 +152,7 @@ export const ProjectMemberSchema = z.object({
   role: z.enum(MEMBER_ROLES),
   source: z.enum(["project", "organization"]),
   isOrgOwner: z.boolean().optional(),
+  boundPerson: BoundPersonSummarySchema.nullable().optional(),
   joinedAt: timestamp,
 });
 export type ProjectMemberRecord = z.infer<typeof ProjectMemberSchema>;
@@ -302,6 +320,8 @@ export const ProjectSchema = z.object({
   myRole: z.enum(MEMBER_ROLES).optional(),
   isOrgAdmin: z.boolean().optional(),
   organizationStatus: z.enum(ORGANIZATION_STATUSES).optional(),
+  myBoundPerson: BoundPersonSummarySchema.nullable().optional(),
+  suggestedBindPerson: BoundPersonSummarySchema.nullable().optional(),
   createdAt: timestamp,
   updatedAt: timestamp,
 });

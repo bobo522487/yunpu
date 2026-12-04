@@ -28,13 +28,23 @@ export const SENSITIVE_FIELDS = [
 ] as const;
 export type SensitiveField = (typeof SENSITIVE_FIELDS)[number];
 
-/** 审计留痕固定动作枚举（ADR-0076）。 */
+/** 审计留痕固定动作枚举（ADR-0076 / ADR-0077）。 */
 export const AUDIT_ACTIONS = [
   "member.grant",
   "member.revoke",
   "member.role_change",
   "project.delete",
+  "person.bind",
+  "person.unbind",
 ] as const;
+
+/** 账号绑定谱系人物核验方式（ADR-0077）。 */
+export const PERSON_BINDING_VERIFICATION_METHODS = [
+  "direct",
+  "sms_phone",
+] as const;
+export type PersonBindingVerificationMethod =
+  (typeof PERSON_BINDING_VERIFICATION_METHODS)[number];
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 export const ORGANIZATION_STATUSES = ["active", "archived"] as const;

@@ -6,6 +6,7 @@ import {
   organizationJoinRequest,
   project,
   projectMember,
+  projectPersonBinding,
 } from "@yunpu/db";
 import type {
   CollaboratedProjectRecord,
@@ -44,6 +45,10 @@ import {
   revokeInviteViaFunction,
   rotateInviteViaFunction,
 } from "../organization/service";
+import {
+  getMyPersonBindingMapForProjects,
+  getProjectMemberBindingsMap,
+} from "../person-binding/service";
 import { projectColumns } from "./queries";
 
 const DEFAULT_INVITE_TTL_HOURS = 7 * 24;
@@ -216,8 +221,13 @@ export async function listProjectMembers(
       });
     }
 
+    const bindingsMap = await getProjectMemberBindingsMap(db, projectId);
+    const enrichedItems = items.map((item) => ({
+      ...item,
+      boundPerson: bindingsMap.get(item.userId) ?? null,
+    }));
     return {
-      items,
+      items: enrichedItems,
       myRole: access.role,
       isOrgAdmin: access.isOrgManager,
     };
@@ -274,6 +284,14 @@ export async function removeProjectMember(
     const result = await db.execute<{ removed: boolean }>(
       sql`SELECT app.remove_project_member(${projectId}::uuid, ${targetUserId}::uuid) AS removed`,
     );
+    await db
+      .delete(projectPersonBinding)
+      .where(
+        and(
+          eq(projectPersonBinding.projectId, projectId),
+          eq(projectPersonBinding.userId, targetUserId),
+        ),
+      );
     const removed = Boolean(
       (result as unknown as { rows: { removed: boolean }[] }).rows[0]?.removed,
     );
@@ -714,14 +732,35 @@ export async function listVisibleProjects(
       managedOrgIds,
     );
 
+    const allProjectIds = [
+      ...ownProjects.map((p) => p.id),
+      ...collaboratedProjects.map((p) => p.id),
+    ];
+    const bindingMap = await getMyPersonBindingMapForProjects(
+      db,
+      userId,
+      allProjectIds,
+    );
     return {
-      ownProjects: ownProjects.map((item) => ({
-        ...item,
-        myRole: "admin" as const,
-        isOrgAdmin: true,
-        organizationStatus: "active" as const,
-      })),
-      collaboratedProjects,
+      ownProjects: ownProjects.map((item) => {
+        const binding = bindingMap.get(item.id);
+        return {
+          ...item,
+          myRole: "admin" as const,
+          isOrgAdmin: true,
+          organizationStatus: "active" as const,
+          myBoundPerson: binding?.boundPerson ?? null,
+          suggestedBindPerson: binding?.suggestedBindPerson ?? null,
+        };
+      }),
+      collaboratedProjects: collaboratedProjects.map((item) => {
+        const binding = bindingMap.get(item.id);
+        return {
+          ...item,
+          myBoundPerson: binding?.boundPerson ?? null,
+          suggestedBindPerson: binding?.suggestedBindPerson ?? null,
+        };
+      }),
     };
   });
 }

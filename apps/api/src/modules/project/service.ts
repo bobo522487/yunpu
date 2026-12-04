@@ -10,6 +10,7 @@ import {
 import { recordAuditLog } from "../../lib/audit";
 import { notFound, versionConflict } from "../../lib/errors";
 import { createLineageInTx } from "../lineage/service";
+import { getMyPersonBindingMapForProjects } from "../person-binding/service";
 import {
   type CreateProjectValues,
   casUpdateProject,
@@ -84,11 +85,17 @@ export async function getProjectById(
     const existing = await getProject(db, projectId);
     if (!existing) throw notFound();
     const access = await requireProjectAction(db, projectId, userId, "read");
+    const bindingMap = await getMyPersonBindingMapForProjects(db, userId, [
+      projectId,
+    ]);
+    const binding = bindingMap.get(projectId);
     return {
       ...existing,
       myRole: access.role,
       isOrgAdmin: access.isOrgManager,
       organizationStatus: "active",
+      myBoundPerson: binding?.boundPerson ?? null,
+      suggestedBindPerson: binding?.suggestedBindPerson ?? null,
     };
   });
 }

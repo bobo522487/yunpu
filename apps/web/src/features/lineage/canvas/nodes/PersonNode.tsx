@@ -2,6 +2,7 @@ import React, { memo, useEffect, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { Plus } from 'lucide-react';
 import { type PersonFlowNode } from '../types';
+import { useSelfBoundPersonId } from '../SelfBoundPersonContext';
 import { CollapseToggleButton } from './CollapseToggleButton';
 import { resolvePersonCardName } from '../../utils/nameUtils';
 import { getPersonDateDisplay } from '../../../date-input';
@@ -49,6 +50,8 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
       onToggleCollapse,
     } = data;
 
+    const selfBoundPersonId = useSelfBoundPersonId();
+    const isSelfBound = selfBoundPersonId === person.id;
     const menuContainerRef = useRef<HTMLDivElement | null>(null);
     const [imgError, setImgError] = useState(false);
 
@@ -128,12 +131,15 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
             onSelect?.(person.id);
           }
         }}
+        data-self-bound={isSelfBound ? 'true' : undefined}
         data-highlighted={isLineageHighlighted ? 'true' : undefined}
         data-dimmed={isDimmed ? 'true' : undefined}
         className={`group relative w-[132px] h-[196px] rounded-[var(--radius-md)] border-t-[4px] ${topStripeClass} bg-card text-card-foreground flex flex-col items-center select-none outline-none transition-[box-shadow,opacity] duration-150 focus-visible:ring-[1.5px] focus-visible:ring-primary focus-visible:shadow-[var(--shadow-field-focus),var(--shadow-card-hover)] ${
           selected || data.isSelected
             ? 'ring-[1.5px] ring-primary shadow-[var(--shadow-field-focus),var(--shadow-card-hover)]'
-            : isLineageHighlighted
+            : isSelfBound
+              ? 'ring-2 ring-emerald-500/80 shadow-[var(--shadow-card-hover)]'
+              : isLineageHighlighted
               ? 'ring-1 ring-primary/50 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
               : 'ring-1 ring-border/75 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
         } ${isDimmed ? 'opacity-45 hover:opacity-90' : ''}`}
@@ -162,8 +168,18 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
           className="!w-2 !h-2 !opacity-0 pointer-events-none !bottom-0"
         />
 
+        {/* Top-Left Self Bound Badge (ADR-0077) */}
+        {isSelfBound && (
+          <div
+            className="absolute top-[9px] left-[9px] px-1.5 h-[20px] rounded-full bg-emerald-600 text-white text-[11px] font-semibold flex items-center justify-center pointer-events-none z-20 shadow-sm"
+            title="已绑定为我"
+          >
+            我
+          </div>
+        )}
+
         {/* Top-Left First Ancestor Badge */}
-        {isFirstAncestor && (
+        {isFirstAncestor && !isSelfBound && (
           <div
             className="absolute top-[9px] left-[9px] w-[22.5px] h-[22.5px] rounded-full bg-lineage-progenitor-bg flex items-center justify-center pointer-events-none z-10"
             title="开基始祖"

@@ -17,6 +17,7 @@ export type ProjectTx = {
   db: TxDatabase;
   organizationId: string;
   projectId: string;
+  userId?: string;
   role?: MemberRole;
 };
 

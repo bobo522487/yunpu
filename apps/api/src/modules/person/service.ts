@@ -19,8 +19,9 @@ import type {
   UpdateRelationInput,
 } from "@yunpu/shared";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
-import { notFound } from "../../lib/errors";
+import { forbidden, notFound } from "../../lib/errors";
 import { withProjectMember } from "../../lib/with-project-member";
+import { isUserBoundToPerson } from "../person-binding/service";
 import {
   createPersonAddressMutation,
   createPersonAttributeMutation,
@@ -84,7 +85,8 @@ function withProjectTx<T>(
     userId,
     projectId,
     { ...options, needsOrganizationId: true },
-    (db, organizationId, role) => fn({ db, organizationId, projectId, role }),
+    (db, organizationId, role) =>
+      fn({ db, organizationId, projectId, userId, role }),
   );
 }
 
@@ -451,8 +453,21 @@ export function revealPersonAttributeForProject(
   return withProjectTx(
     userId,
     projectId,
-    { role: "editor", readOnly: true },
-    (tx) => revealPersonAttributeMutation(tx, personId, attributeId),
+    { role: null, readOnly: true },
+    async (tx) => {
+      if (tx.role === "viewer") {
+        const isSelfBound = await isUserBoundToPerson(
+          tx.db,
+          tx.projectId,
+          userId,
+          personId,
+        );
+        if (!isSelfBound) {
+          throw forbidden("仅允许查看自己已绑定人物的敏感证件明文");
+        }
+      }
+      return revealPersonAttributeMutation(tx, personId, attributeId);
+    },
   );
 }
 

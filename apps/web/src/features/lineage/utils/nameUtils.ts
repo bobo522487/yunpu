@@ -32,33 +32,43 @@ export function composeDisplayName(
 }
 
 /**
- * 解析谱系人物卡片（竖向/横向通用）的有效姓氏与展示全名。
- * 依附配偶不自动补宗族姓氏，无姓名时回退「配偶」；主脉人物缺省姓氏回退宗族姓氏。
+ * 解析谱系人物卡片（竖向/横向通用）的有效姓氏与画布展示名（ADR-0071）。
+ * - 依附配偶：保留自身姓氏+名，不自动补宗族姓氏，无姓名时回退「配偶」。
+ * - 主脉人物：与宗族同姓（或未单独填姓）时省略姓氏仅展示名；本人姓氏与宗族姓氏不同时保留其自身姓氏。
  */
 export function resolvePersonCardName(
   person: { name: string; surname?: string | null },
   isAttachedSpouse: boolean,
   clanSurname: string = ''
 ): { effectiveSurname: string; displayName: string } {
+  const ownSurname = person.surname?.trim() || '';
+  const cleanClanSurname = clanSurname.trim();
+  const cleanName = person.name?.trim() || '';
   const effectiveSurname = isAttachedSpouse
-    ? person.surname?.trim() || ''
-    : person.surname?.trim() || clanSurname.trim();
+    ? ownSurname
+    : ownSurname || cleanClanSurname;
 
-  const displayName = isAttachedSpouse
-    ? [
-        effectiveSurname && !person.name.startsWith(effectiveSurname)
+  if (isAttachedSpouse) {
+    const displayName =
+      [
+        effectiveSurname && !cleanName.startsWith(effectiveSurname)
           ? effectiveSurname
           : '',
-        person.name,
-      ].join('') || '配偶'
-    : (() => {
-        const given = formatGivenName(person.name, effectiveSurname);
-        if (effectiveSurname && given && !given.startsWith(effectiveSurname)) {
-          return `${effectiveSurname}${given}`;
-        }
-        return given || effectiveSurname || '未命名';
-      })();
+        cleanName,
+      ].join('') || '配偶';
+    return { effectiveSurname, displayName };
+  }
 
+  const isDifferentSurname = Boolean(
+    ownSurname && cleanClanSurname && ownSurname !== cleanClanSurname,
+  );
+  if (isDifferentSurname) {
+    const displayName = composeDisplayName(ownSurname, cleanName);
+    return { effectiveSurname, displayName };
+  }
+
+  const given = formatGivenName(cleanName, effectiveSurname);
+  const displayName = given || effectiveSurname || '未命名';
   return { effectiveSurname, displayName };
 }
 

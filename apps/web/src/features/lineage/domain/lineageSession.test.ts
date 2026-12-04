@@ -655,7 +655,7 @@ describe('LineageSession — reparent, addRelative (ADR-0035) & direct CRUD', ()
     assert.equal(body.anchorEvents, undefined);
   });
 
-  test('addRelative for child with auto-created mother sends companion payload', async () => {
+  test('addRelative for child without mother links directly to father without creating companion node', async () => {
     const graph = makeRichGraph();
     const { transport, calls } = createInMemoryTransport({ graph });
     const session = createLineageSession({
@@ -676,8 +676,6 @@ describe('LineageSession — reparent, addRelative (ADR-0035) & direct CRUD', ()
         name: '季常',
         gender: 'male',
         status: 'living',
-        shouldAutoCreateMother: true,
-        motherName: '王氏',
       },
     );
 
@@ -686,7 +684,8 @@ describe('LineageSession — reparent, addRelative (ADR-0035) & direct CRUD', ()
     assert.ok(relCall);
     const body = relCall.args[1] as CreateRelativeInput;
     assert.equal(body.anchorPersonId, UUID_FATHER_NEW);
-    assert.ok(body.companion);
+    assert.equal(body.companion, undefined);
+    assert.equal(body.relations.length, 1);
   });
 
   test('addPersonDirectly and deletePerson invoke transport port', async () => {

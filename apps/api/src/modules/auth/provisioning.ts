@@ -2,10 +2,9 @@ import { withTenantTransaction } from "../../db/with-tenant-transaction";
 import { AppError, extractDatabaseError } from "../../lib/errors";
 import {
   acceptInvite,
-  createOrganizationInTx,
   type OrganizationSummary,
 } from "../organization/service";
-import { authPool } from "./better-auth";
+import { authPool, ensurePersonalOrganization } from "./better-auth";
 import { seedDemoFamilyProjectInTx } from "./demo-seed";
 
 export type InviteOutcome = {
@@ -19,24 +18,15 @@ export type InviteOutcome = {
     | "pending_approval";
 };
 
-function defaultOrganizationName(email: string): string {
-  const prefix = email.split("@")[0] || email;
-  return `${prefix}的组织`;
-}
-
 export async function provisionDefaultOrganization(
   userId: string,
   email: string,
 ): Promise<OrganizationSummary> {
-  return withTenantTransaction({ userId }, async (db) => {
-    const organization = await createOrganizationInTx(
-      db,
-      userId,
-      defaultOrganizationName(email),
-    );
+  const organization = await ensurePersonalOrganization({ id: userId, email });
+  await withTenantTransaction({ userId }, async (db) => {
     await seedDemoFamilyProjectInTx(db, organization.id, userId);
-    return organization;
   });
+  return organization;
 }
 
 export async function provisionWithInvite(
@@ -44,13 +34,18 @@ export async function provisionWithInvite(
   email: string,
   token: string,
 ): Promise<InviteOutcome> {
+  // ADR-0076：一人一组织，受邀注册用户同样确保拥有自己的个人组织
+  const personalOrg = await ensurePersonalOrganization({ id: userId, email });
   try {
     const result = await acceptInvite(userId, token);
-    if (result.status === "pending_approval" || !result.organization) {
-      const organization = await provisionDefaultOrganization(userId, email);
-      return { organization, accepted: false, reason: "pending_approval" };
+    if (result.status === "pending_approval") {
+      return {
+        organization: personalOrg,
+        accepted: false,
+        reason: "pending_approval",
+      };
     }
-    return { organization: result.organization, accepted: true };
+    return { organization: personalOrg, accepted: true };
   } catch (error) {
     const sqlstate =
       error instanceof AppError
@@ -65,8 +60,10 @@ export async function provisionWithInvite(
             ? "expired"
             : undefined;
     if (!reason) throw error;
-    const organization = await provisionDefaultOrganization(userId, email);
-    return { organization, accepted: false, reason };
+    await withTenantTransaction({ userId }, async (db) => {
+      await seedDemoFamilyProjectInTx(db, personalOrg.id, userId);
+    });
+    return { organization: personalOrg, accepted: false, reason };
   }
 }
 

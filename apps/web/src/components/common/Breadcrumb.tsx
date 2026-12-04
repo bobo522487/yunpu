@@ -21,7 +21,7 @@ import {
   useCurrentOrganizationId,
   useOrganizationProjectActions,
   useProjectQuery,
-  useProjectSwitcherQuery,
+  useVisibleProjectsQuery,
 } from '../../features/dashboard/queries'
 import { useProjectId } from '../../hooks/useProjectId'
 import { errorMessage } from '../../lib/api'
@@ -100,8 +100,11 @@ const Breadcrumb: React.FC = () => {
     }
   }, [])
 
-  const switcherQuery = useProjectSwitcherQuery(activeOrgId, isProjMenuOpen)
-  const workspaceProjects = switcherQuery.data?.items ?? []
+  const switcherQuery = useVisibleProjectsQuery({ enabled: isProjMenuOpen })
+  const workspaceProjects = [
+    ...(switcherQuery.data?.ownProjects ?? []),
+    ...(switcherQuery.data?.collaboratedProjects ?? []),
+  ]
   const activeProject = isWorkspaceShell ? undefined : projectQuery.data
 
   const filteredProjects = workspaceProjects.filter((p) =>

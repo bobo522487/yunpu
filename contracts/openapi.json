@@ -1508,6 +1508,35 @@
         }
       }
     },
+    "/api/v1/projects": {
+      "get": {
+        "operationId": "get_api_v1_projects",
+        "summary": "列出当前用户全部可见家族（本人创建的家族 + 协作中的家族）",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "列出当前用户全部可见家族（本人创建的家族 + 协作中的家族）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/VisibleProjectsPayloadSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
+      }
+    },
     "/api/v1/projects/collaborations": {
       "get": {
         "operationId": "get_api_v1_projects_collaborations",
@@ -1709,7 +1738,7 @@
         "x-source": "apps/api/src/modules/project/router.ts",
         "requestBody": {
           "required": true,
-          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/UpdateMemberRoleSchema"}}}
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/UpdateProjectMemberRoleSchema"}}}
         }
       },
       "delete": {
@@ -1810,7 +1839,7 @@
         "x-source": "apps/api/src/modules/project/router.ts",
         "requestBody": {
           "required": true,
-          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CreateInviteSchema"}}}
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CreateProjectInviteSchema"}}}
         }
       }
     },
@@ -4653,7 +4682,7 @@
           "projectLevel": {"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},
           "iconKey": {"type":["string","null"]},
           "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
-          "myRole": {"type":"string","enum":["admin","editor","viewer"]},
+          "myRole": {"type":"string","enum":["editor","viewer"]},
           "isOrgAdmin": {"type":"boolean"},
           "organizationStatus": {"type":"string","enum":["active","archived"]},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
@@ -4876,6 +4905,19 @@
           "avatarKey": {"type":"string","maxLength":255}
         },
         "required": ["displayName"]
+      },
+      "CreateProjectInviteSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {"default":"targeted","type":"string","enum":["targeted","link"]},
+          "identifier": {"type":"string"},
+          "email": {"type":"string"},
+          "phone": {"$ref":"#/components/schemas/normalizedCnPhone"},
+          "role": {"default":"viewer","$ref":"#/components/schemas/ProjectCollaboratorRoleSchema"},
+          "maxUses": {"anyOf":[{"type":"integer","minimum":1,"maximum":1000},{"type":"null"}]},
+          "expiresInHours": {"type":"integer","minimum":1,"maximum":720},
+          "requireApproval": {"default":false,"type":"boolean"}
+        }
       },
       "CreateProjectSchema": {
         "type": "object",
@@ -5907,6 +5949,7 @@
         },
         "required": ["id","projectId","lineageId","displayName","sex","surname","givenName","romanizedSurname","romanizedName","romanizedSuffix","birthYear","deathYear","isLiving","birthInfo","deathInfo","generationWord","relationTitle","siblingOrder","biography","notes","avatarKey","version","createdAt","updatedAt"]
       },
+      "ProjectCollaboratorRoleSchema": {"type":"string","enum":["editor","viewer"]},
       "ProjectIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"}},
@@ -6308,6 +6351,11 @@
         },
         "required": ["version"]
       },
+      "UpdateProjectMemberRoleSchema": {
+        "type": "object",
+        "properties": {"role":{"$ref":"#/components/schemas/ProjectCollaboratorRoleSchema"}},
+        "required": ["role"]
+      },
       "UpdateProjectSchema": {
         "type": "object",
         "properties": {
@@ -6335,6 +6383,14 @@
           "note": {"anyOf":[{"type":"string","maxLength":1000},{"type":"null"}]}
         },
         "additionalProperties": false
+      },
+      "VisibleProjectsPayloadSchema": {
+        "type": "object",
+        "properties": {
+          "ownProjects": {"type":"array","items":{"$ref":"#/components/schemas/ProjectSchema"}},
+          "collaboratedProjects": {"type":"array","items":{"$ref":"#/components/schemas/CollaboratedProjectSchema"}}
+        },
+        "required": ["ownProjects","collaboratedProjects"]
       },
       "WechatCallbackQuerySchema": {
         "type": "object",

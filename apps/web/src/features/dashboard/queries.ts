@@ -22,6 +22,7 @@ import {
   fetchProjectJoinRequests,
   fetchProjectMembers,
   fetchProjects,
+  fetchVisibleProjects,
 } from './api';
 import {
   createOrganizationProjectController,
@@ -146,6 +147,16 @@ export function useMyPendingInvitesQuery(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: dashboardKeys.myPendingInvites(),
     queryFn: () => fetchMyPendingInvites(),
+    enabled: options.enabled ?? true,
+  });
+}
+
+export function useVisibleProjectsQuery(
+  options: { enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: dashboardKeys.visibleProjects(),
+    queryFn: () => fetchVisibleProjects(),
     enabled: options.enabled ?? true,
   });
 }

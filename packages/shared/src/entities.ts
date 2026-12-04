@@ -25,6 +25,7 @@ import {
   PERSON_EVENT_TYPES,
   PERSON_NAME_KINDS,
   PERSON_SEXES,
+  PROJECT_COLLABORATOR_ROLES,
   PROJECT_STATUSES,
   VISIBILITY_LEVELS,
 } from "./enums.ts";
@@ -308,10 +309,18 @@ export type ProjectRecord = z.infer<typeof ProjectSchema>;
 
 export const CollaboratedProjectSchema = ProjectSchema.extend({
   organizationName: z.string(),
-  myRole: z.enum(MEMBER_ROLES),
+  myRole: z.enum(PROJECT_COLLABORATOR_ROLES),
 });
 export type CollaboratedProjectRecord = z.infer<
   typeof CollaboratedProjectSchema
+>;
+
+export const VisibleProjectsPayloadSchema = z.object({
+  ownProjects: z.array(ProjectSchema),
+  collaboratedProjects: z.array(CollaboratedProjectSchema),
+});
+export type VisibleProjectsPayload = z.infer<
+  typeof VisibleProjectsPayloadSchema
 >;
 
 export const FolderSchema = z.object({

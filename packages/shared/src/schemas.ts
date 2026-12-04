@@ -29,6 +29,7 @@ import {
   PERSON_EVENT_TYPES,
   PERSON_NAME_KINDS,
   PERSON_SEXES,
+  PROJECT_COLLABORATOR_ROLES,
   PROJECT_STATUSES,
   VISIBILITY_LEVELS,
 } from "./enums.ts";
@@ -231,6 +232,7 @@ export const MediaPathParamsSchema = z.object({
 export type MediaPathParams = z.infer<typeof MediaPathParamsSchema>;
 
 export const RoleSchema = z.enum(MEMBER_ROLES);
+export const ProjectCollaboratorRoleSchema = z.enum(PROJECT_COLLABORATOR_ROLES);
 export const InviteStatusSchema = z.enum(INVITE_STATUSES);
 
 export const UpdateAccountSchema = z.object({
@@ -290,6 +292,39 @@ export const UpdateMemberRoleSchema = z.object({
   role: RoleSchema,
 });
 export type UpdateMemberRoleInput = z.infer<typeof UpdateMemberRoleSchema>;
+
+export const UpdateProjectMemberRoleSchema = z.object({
+  role: ProjectCollaboratorRoleSchema,
+});
+export type UpdateProjectMemberRoleInput = z.infer<
+  typeof UpdateProjectMemberRoleSchema
+>;
+
+export const CreateProjectInviteSchema = z
+  .object({
+    kind: z.enum(INVITE_KINDS).default("targeted"),
+    identifier: z.string().trim().optional(),
+    email: normalizedEmail.optional(),
+    phone: normalizedCnPhone.optional(),
+    role: ProjectCollaboratorRoleSchema.default("viewer"),
+    maxUses: z.coerce.number().int().min(1).max(1000).nullable().optional(),
+    expiresInHours: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(24 * 30)
+      .optional(),
+    requireApproval: z.boolean().default(false),
+  })
+  .refine(
+    (value) =>
+      value.kind === "link" ||
+      Boolean(value.identifier || value.email || value.phone),
+    { message: "请输入有效的手机号或邮箱，或选择链接/二维码邀请" },
+  );
+export type CreateProjectInviteInput = z.infer<
+  typeof CreateProjectInviteSchema
+>;
 
 export const TransferOwnerSchema = z.object({
   newOwnerUserId: z.uuid(),

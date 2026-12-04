@@ -1,9 +1,9 @@
 import {
+  authMember,
+  authOrganization,
   authUser,
   invite,
-  organization,
   organizationJoinRequest,
-  organizationMember,
   project,
   projectMember,
 } from "@yunpu/db";
@@ -19,73 +19,51 @@ import type {
   OrganizationStatus,
   OrganizationSummary,
   OrgCollaboratorSummary,
+  ProjectCollaboratorRole,
 } from "@yunpu/shared";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import {
   parseTimestampUuidCursor,
   sliceCursorPage,
 } from "../../lib/pagination";
-import { nullableIsoTimestamp, isoTimestamp as timestamp } from "../../lib/sql";
+import { isoTimestamp as timestamp } from "../../lib/sql";
 
 export type { OrganizationDetail, OrganizationListItem, OrganizationSummary };
 
-const summaryColumns = {
-  id: organization.id,
-  name: organization.name,
-  role: organizationMember.role,
-  isOwner: sql<boolean>`${organization.ownerUserId} = ${organizationMember.userId}`,
-};
+function mapAuthRoleToMemberRole(role: string): MemberRole {
+  if (role === "owner" || role === "admin") return "admin";
+  if (role === "editor") return "editor";
+  return "viewer";
+}
 
 export async function findDefaultOrganization(
   db: TxDatabase,
   userId: string,
 ): Promise<OrganizationSummary | null> {
   const rows = await db
-    .select(summaryColumns)
-    .from(organizationMember)
-    .innerJoin(
-      organization,
-      eq(organization.id, organizationMember.organizationId),
-    )
-    .where(
-      and(
-        eq(organizationMember.userId, userId),
-        eq(organization.status, "active"),
-      ),
-    )
-    .orderBy(
-      sql`${organizationMember.lastUsedAt} DESC NULLS LAST`,
-      asc(organizationMember.createdAt),
-      asc(organization.id),
-    )
-    .limit(1);
-
-  if (rows[0]) {
-    return { ...rows[0], isCollaboratorOnly: false };
-  }
-
-  const collabRows = await db
     .select({
-      id: organization.id,
-      name: organization.name,
+      id: authOrganization.id,
+      name: authOrganization.name,
+      role: authMember.role,
     })
-    .from(projectMember)
-    .innerJoin(organization, eq(organization.id, projectMember.organizationId))
-    .where(
-      and(eq(projectMember.userId, userId), eq(organization.status, "active")),
+    .from(authMember)
+    .innerJoin(
+      authOrganization,
+      eq(authOrganization.id, authMember.organizationId),
     )
-    .orderBy(asc(projectMember.createdAt), asc(organization.id))
+    .where(eq(authMember.userId, userId))
+    .orderBy(asc(authMember.createdAt), asc(authOrganization.id))
     .limit(1);
 
-  const collab = collabRows[0];
-  if (!collab) return null;
+  const row = rows[0];
+  if (!row) return null;
   return {
-    id: collab.id,
-    name: collab.name,
-    role: "viewer",
-    isOwner: false,
-    isCollaboratorOnly: true,
+    id: row.id,
+    name: row.name,
+    role: mapAuthRoleToMemberRole(row.role),
+    isOwner: row.role === "owner",
+    isCollaboratorOnly: false,
   };
 }
 
@@ -93,62 +71,29 @@ export async function listOrganizations(
   db: TxDatabase,
   userId: string,
 ): Promise<OrganizationListItem[]> {
-  const memberOrgs = await db
+  const rows = await db
     .select({
-      ...summaryColumns,
-      lastUsedAt: nullableIsoTimestamp(organizationMember.lastUsedAt),
+      id: authOrganization.id,
+      name: authOrganization.name,
+      role: authMember.role,
+      createdAt: timestamp(authMember.createdAt),
     })
-    .from(organizationMember)
+    .from(authMember)
     .innerJoin(
-      organization,
-      eq(organization.id, organizationMember.organizationId),
+      authOrganization,
+      eq(authOrganization.id, authMember.organizationId),
     )
-    .where(
-      and(
-        eq(organizationMember.userId, userId),
-        eq(organization.status, "active"),
-      ),
-    )
-    .orderBy(
-      sql`${organizationMember.lastUsedAt} DESC NULLS LAST`,
-      asc(organizationMember.createdAt),
-      asc(organization.id),
-    );
+    .where(eq(authMember.userId, userId))
+    .orderBy(asc(authMember.createdAt), asc(authOrganization.id));
 
-  const memberOrgIds = new Set(memberOrgs.map((org) => org.id));
-
-  const collabRows = await db
-    .select({
-      id: organization.id,
-      name: organization.name,
-      createdAt: projectMember.createdAt,
-    })
-    .from(projectMember)
-    .innerJoin(organization, eq(organization.id, projectMember.organizationId))
-    .where(
-      and(eq(projectMember.userId, userId), eq(organization.status, "active")),
-    )
-    .orderBy(asc(projectMember.createdAt), asc(organization.id));
-
-  const collabOrgs: OrganizationListItem[] = [];
-  const seenCollab = new Set<string>();
-  for (const row of collabRows) {
-    if (memberOrgIds.has(row.id) || seenCollab.has(row.id)) continue;
-    seenCollab.add(row.id);
-    collabOrgs.push({
-      id: row.id,
-      name: row.name,
-      role: "viewer",
-      isOwner: false,
-      isCollaboratorOnly: true,
-      lastUsedAt: null,
-    });
-  }
-
-  return [
-    ...memberOrgs.map((org) => ({ ...org, isCollaboratorOnly: false })),
-    ...collabOrgs,
-  ];
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    role: mapAuthRoleToMemberRole(row.role),
+    isOwner: row.role === "owner",
+    isCollaboratorOnly: false,
+    lastUsedAt: row.createdAt,
+  }));
 }
 
 export async function getOrganizationSummary(
@@ -157,47 +102,32 @@ export async function getOrganizationSummary(
   userId: string,
 ): Promise<OrganizationSummary | null> {
   const rows = await db
-    .select(summaryColumns)
-    .from(organizationMember)
-    .innerJoin(
-      organization,
-      eq(organization.id, organizationMember.organizationId),
-    )
-    .where(
-      and(
-        eq(organization.id, organizationId),
-        eq(organizationMember.userId, userId),
-      ),
-    )
-    .limit(1);
-
-  if (rows[0]) {
-    return { ...rows[0], isCollaboratorOnly: false };
-  }
-
-  const collabRows = await db
     .select({
-      id: organization.id,
-      name: organization.name,
+      id: authOrganization.id,
+      name: authOrganization.name,
+      role: authMember.role,
     })
-    .from(projectMember)
-    .innerJoin(organization, eq(organization.id, projectMember.organizationId))
+    .from(authMember)
+    .innerJoin(
+      authOrganization,
+      eq(authOrganization.id, authMember.organizationId),
+    )
     .where(
       and(
-        eq(organization.id, organizationId),
-        eq(projectMember.userId, userId),
+        eq(authOrganization.id, organizationId),
+        eq(authMember.userId, userId),
       ),
     )
     .limit(1);
 
-  const collab = collabRows[0];
-  if (!collab) return null;
+  const row = rows[0];
+  if (!row) return null;
   return {
-    id: collab.id,
-    name: collab.name,
-    role: "viewer",
-    isOwner: false,
-    isCollaboratorOnly: true,
+    id: row.id,
+    name: row.name,
+    role: mapAuthRoleToMemberRole(row.role),
+    isOwner: row.role === "owner",
+    isCollaboratorOnly: false,
   };
 }
 
@@ -209,40 +139,47 @@ export async function getOrganizationDetail(
 ): Promise<OrganizationDetail | null> {
   const rows = await db
     .select({
-      id: organization.id,
-      name: organization.name,
-      status: organization.status,
-      ownerUserId: organization.ownerUserId,
-      myRole: organizationMember.role,
-      isOwner: sql<boolean>`${organization.ownerUserId} = ${organizationMember.userId}`,
+      id: authOrganization.id,
+      name: authOrganization.name,
+      myRole: authMember.role,
       memberCount: sql<number>`(
-        SELECT count(*) FROM public.organization_member m
-        WHERE m.organization_id = ${organization.id}
+        SELECT count(*) FROM auth.member m
+        WHERE m.organization_id = ${authOrganization.id}
       )`,
       pendingInviteCount: sql<number>`(
         SELECT count(*) FROM public.invite i
-        WHERE i.organization_id = ${organization.id} AND i.status = 'pending'
+        WHERE i.organization_id = ${authOrganization.id} AND i.status = 'pending'
       )`,
       projectCount: sql<number>`(
         SELECT count(*) FROM public.project p
-        WHERE p.organization_id = ${organization.id}
+        WHERE p.organization_id = ${authOrganization.id} AND p.deleted_at IS NULL
+      )`,
+      ownerUserId: sql<string>`COALESCE(
+        (SELECT m2.user_id FROM auth.member m2 WHERE m2.organization_id = ${authOrganization.id} AND m2.role = 'owner' LIMIT 1),
+        ${authMember.userId}
       )`,
     })
-    .from(organization)
+    .from(authOrganization)
     .innerJoin(
-      organizationMember,
+      authMember,
       and(
-        eq(organizationMember.organizationId, organization.id),
-        eq(organizationMember.userId, userId),
+        eq(authMember.organizationId, authOrganization.id),
+        eq(authMember.userId, userId),
       ),
     )
-    .where(eq(organization.id, organizationId))
+    .where(eq(authOrganization.id, organizationId))
     .limit(1);
 
   const row = rows[0];
   if (!row) return null;
   return {
-    ...row,
+    id: row.id,
+    name: row.name,
+    status: "active",
+    ownerUserId: row.ownerUserId,
+    myRole: mapAuthRoleToMemberRole(row.myRole),
+    isOwner: row.myRole === "owner",
+    isCollaboratorOnly: false,
     memberCount: Number(row.memberCount),
     pendingInviteCount: Number(row.pendingInviteCount),
     projectCount: Number(row.projectCount),
@@ -250,16 +187,12 @@ export async function getOrganizationDetail(
 }
 
 export async function createOrganizationWithFunction(
-  db: TxDatabase,
-  name: string,
+  _db: TxDatabase,
+  _name: string,
 ): Promise<string> {
-  const result = await db.execute<{ id: string }>(
-    sql`SELECT app.create_organization(${name}) AS id`,
+  throw new Error(
+    "ADR-0076: organizations are created exclusively via Better Auth organization plugin",
   );
-  const rows = (result as unknown as { rows: { id: string }[] }).rows;
-  const id = rows[0]?.id;
-  if (!id) throw new Error("app.create_organization returned no id");
-  return id;
 }
 
 export async function acceptInviteWithFunction(
@@ -280,33 +213,17 @@ export async function activateOrganization(
   organizationId: string,
   userId: string,
 ): Promise<boolean> {
-  const updated = await db
-    .update(organizationMember)
-    .set({ lastUsedAt: sql`clock_timestamp()` })
+  const rows = await db
+    .select({ id: authMember.id })
+    .from(authMember)
     .where(
       and(
-        eq(organizationMember.organizationId, organizationId),
-        eq(organizationMember.userId, userId),
-        sql`EXISTS (SELECT 1 FROM ${organization} o WHERE o.id = ${organizationId} AND o.status = 'active')`,
-      ),
-    )
-    .returning({ organizationId: organizationMember.organizationId });
-
-  if (updated.length > 0) return true;
-
-  const collabRows = await db
-    .select({ projectId: projectMember.projectId })
-    .from(projectMember)
-    .innerJoin(organization, eq(organization.id, projectMember.organizationId))
-    .where(
-      and(
-        eq(projectMember.organizationId, organizationId),
-        eq(projectMember.userId, userId),
-        eq(organization.status, "active"),
+        eq(authMember.organizationId, organizationId),
+        eq(authMember.userId, userId),
       ),
     )
     .limit(1);
-  return collabRows.length > 0;
+  return rows.length > 0;
 }
 
 // ---- 控制台：成员 / 邀请 / 所有权 ----
@@ -318,55 +235,51 @@ function sanitizeEmail(email: string | null | undefined): string {
   return email.toLowerCase().endsWith(".yunpu.local") ? "" : email;
 }
 
-const memberColumns = {
-  userId: organizationMember.userId,
-  name: authUser.name,
-  email: authUser.email,
-  phoneNumber: authUser.phoneNumber,
-  role: organizationMember.role,
-  isOwner: sql<boolean>`${organization.ownerUserId} = ${organizationMember.userId}`,
-  joinedAt: timestamp(organizationMember.createdAt),
-};
-
 export async function listMembers(
   db: TxDatabase,
   organizationId: string,
   options: { cursor?: string; limit: number },
 ): Promise<{ items: MemberListItem[]; nextCursor: string | null }> {
-  const conditions = [eq(organizationMember.organizationId, organizationId)];
+  const conditions = [eq(authMember.organizationId, organizationId)];
   if (options.cursor) {
     const { timestamp: joinedAt, id: userId } = parseTimestampUuidCursor(
       options.cursor,
     );
     conditions.push(
-      sql`(${organizationMember.createdAt}, ${organizationMember.userId}) < (${joinedAt}::timestamptz, ${userId}::uuid)`,
+      sql`(${authMember.createdAt}, ${authMember.userId}) < (${joinedAt}::timestamptz, ${userId}::uuid)`,
     );
   }
-
   const rows = await db
-    .select(memberColumns)
-    .from(organizationMember)
-    .innerJoin(authUser, eq(authUser.id, organizationMember.userId))
-    .innerJoin(
-      organization,
-      eq(organization.id, organizationMember.organizationId),
-    )
+    .select({
+      userId: authMember.userId,
+      name: authUser.name,
+      email: authUser.email,
+      phoneNumber: authUser.phoneNumber,
+      role: authMember.role,
+      joinedAt: timestamp(authMember.createdAt),
+    })
+    .from(authMember)
+    .innerJoin(authUser, eq(authUser.id, authMember.userId))
     .where(and(...conditions))
-    .orderBy(
-      desc(organizationMember.createdAt),
-      desc(organizationMember.userId),
-    )
+    .orderBy(desc(authMember.createdAt), desc(authMember.userId))
     .limit(options.limit + 1);
-
-  const sanitized = rows.map((row) => ({
-    ...row,
-    email: sanitizeEmail(row.email),
-  }));
-  return sliceCursorPage(
-    sanitized,
+  const page = sliceCursorPage(
+    rows,
     options.limit,
     (last) => `${last.joinedAt}|${last.userId}`,
   );
+  return {
+    ...page,
+    items: page.items.map((row) => ({
+      userId: row.userId,
+      name: row.name,
+      email: sanitizeEmail(row.email),
+      phoneNumber: row.phoneNumber,
+      role: mapAuthRoleToMemberRole(row.role),
+      isOwner: row.role === "owner",
+      joinedAt: row.joinedAt,
+    })),
+  };
 }
 
 export async function getMemberRecord(
@@ -375,59 +288,59 @@ export async function getMemberRecord(
   userId: string,
 ): Promise<MemberListItem | null> {
   const rows = await db
-    .select(memberColumns)
-    .from(organizationMember)
-    .innerJoin(authUser, eq(authUser.id, organizationMember.userId))
-    .innerJoin(
-      organization,
-      eq(organization.id, organizationMember.organizationId),
-    )
+    .select({
+      userId: authMember.userId,
+      name: authUser.name,
+      email: authUser.email,
+      phoneNumber: authUser.phoneNumber,
+      role: authMember.role,
+      joinedAt: timestamp(authMember.createdAt),
+    })
+    .from(authMember)
+    .innerJoin(authUser, eq(authUser.id, authMember.userId))
     .where(
       and(
-        eq(organizationMember.organizationId, organizationId),
-        eq(organizationMember.userId, userId),
+        eq(authMember.organizationId, organizationId),
+        eq(authMember.userId, userId),
       ),
     )
     .limit(1);
   const row = rows[0];
-  return row ? { ...row, email: sanitizeEmail(row.email) } : null;
+  if (!row) return null;
+  return {
+    userId: row.userId,
+    name: row.name,
+    email: sanitizeEmail(row.email),
+    phoneNumber: row.phoneNumber,
+    role: mapAuthRoleToMemberRole(row.role),
+    isOwner: row.role === "owner",
+    joinedAt: row.joinedAt,
+  };
 }
 
 export async function updateMemberRoleRecord(
-  db: TxDatabase,
-  organizationId: string,
-  userId: string,
-  role: MemberRole,
+  _db: TxDatabase,
+  _organizationId: string,
+  _userId: string,
+  _role: MemberRole,
 ): Promise<boolean> {
-  const rows = await db
-    .update(organizationMember)
-    .set({ role, updatedAt: sql`clock_timestamp()` })
-    .where(
-      and(
-        eq(organizationMember.organizationId, organizationId),
-        eq(organizationMember.userId, userId),
-      ),
-    )
-    .returning({ userId: organizationMember.userId });
-  return rows.length > 0;
+  return false;
 }
 
-/** owner 行由 `fk_organization_owner` RESTRICT 兜底（23001 → 409）。 */
-export async function removeMemberRecord(
-  db: TxDatabase,
-  organizationId: string,
-  userId: string,
+export async function deleteMemberRecord(
+  _db: TxDatabase,
+  _organizationId: string,
+  _userId: string,
 ): Promise<boolean> {
-  const rows = await db
-    .delete(organizationMember)
-    .where(
-      and(
-        eq(organizationMember.organizationId, organizationId),
-        eq(organizationMember.userId, userId),
-      ),
-    )
-    .returning({ userId: organizationMember.userId });
-  return rows.length > 0;
+  return false;
+}
+
+export async function removeMemberRecord(
+  _db: TxDatabase,
+  _organizationId: string,
+  _userId: string,
+): Promise<boolean> {
+  return false;
 }
 
 export async function organizationOwnerId(
@@ -435,41 +348,36 @@ export async function organizationOwnerId(
   organizationId: string,
 ): Promise<string | null> {
   const rows = await db
-    .select({ ownerUserId: organization.ownerUserId })
-    .from(organization)
-    .where(eq(organization.id, organizationId))
+    .select({ userId: authMember.userId })
+    .from(authMember)
+    .where(
+      and(
+        eq(authMember.organizationId, organizationId),
+        eq(authMember.role, "owner"),
+      ),
+    )
     .limit(1);
-  return rows[0]?.ownerUserId ?? null;
+  return rows[0]?.userId ?? null;
 }
 
-/** 组织状态（RLS 内）：不可见组织返回 null。 */
 export async function organizationStatus(
   db: TxDatabase,
   organizationId: string,
 ): Promise<OrganizationStatus | null> {
   const rows = await db
-    .select({ status: organization.status })
-    .from(organization)
-    .where(eq(organization.id, organizationId))
+    .select({ id: authOrganization.id, metadata: authOrganization.metadata })
+    .from(authOrganization)
+    .where(eq(authOrganization.id, organizationId))
     .limit(1);
-  return rows[0]?.status ?? null;
+  if (!rows[0]) return null;
+  return rows[0].metadata?.includes('"archived"') ? "archived" : "active";
 }
 
-/** 组织改名 / 归档（RLS WITH CHECK 兜底；调用方负责权限与状态前置）。 */
 export async function updateOrganizationRecord(
-  db: TxDatabase,
-  organizationId: string,
-  patch: { name?: string; status?: string },
-): Promise<void> {
-  const set: Record<string, unknown> = { updatedAt: sql`clock_timestamp()` };
-  if (patch.name !== undefined) set.name = patch.name;
-  if (patch.status !== undefined) set.status = patch.status;
-  await db
-    .update(organization)
-    .set(set)
-    .where(eq(organization.id, organizationId))
-    .returning({ id: organization.id });
-}
+  _db: TxDatabase,
+  _organizationId: string,
+  _patch: { name?: string; status?: string },
+): Promise<void> {}
 
 export type InviteListItem = InviteRecord;
 
@@ -496,10 +404,7 @@ export async function listInvites(
   organizationId: string,
   options: { cursor?: string; limit: number },
 ): Promise<{ items: InviteListItem[]; nextCursor: string | null }> {
-  const conditions = [
-    eq(invite.organizationId, organizationId),
-    isNull(invite.projectId),
-  ];
+  const conditions = [eq(invite.organizationId, organizationId)];
   if (options.cursor) {
     const { timestamp: createdAt, id } = parseTimestampUuidCursor(
       options.cursor,
@@ -542,10 +447,11 @@ export async function insertInviteRecord(
   db: TxDatabase,
   organizationId: string,
   values: {
+    projectId: string;
     kind: InviteKind;
     email: string | null;
     phone: string | null;
-    role: MemberRole;
+    role: ProjectCollaboratorRole;
     tokenHash: Buffer;
     maxUses: number | null;
     requireApproval: boolean;
@@ -558,6 +464,7 @@ export async function insertInviteRecord(
     .insert(invite)
     .values({
       organizationId,
+      projectId: values.projectId,
       kind: values.kind,
       email: values.email,
       phone: values.phone,
@@ -590,7 +497,7 @@ export async function findPendingTargetedInvite(
     .where(
       and(
         eq(invite.organizationId, organizationId),
-        isNull(invite.projectId),
+
         eq(invite.kind, "targeted"),
         eq(invite.status, "pending"),
         targetCond,
@@ -796,7 +703,7 @@ export async function listJoinRequests(
     .where(
       and(
         eq(organizationJoinRequest.organizationId, organizationId),
-        isNull(organizationJoinRequest.projectId),
+
         eq(organizationJoinRequest.status, "pending"),
       ),
     )
@@ -845,9 +752,9 @@ export async function listOrgCollaborators(
   organizationId: string,
 ): Promise<OrgCollaboratorSummary[]> {
   const orgMembers = await db
-    .select({ userId: organizationMember.userId })
-    .from(organizationMember)
-    .where(eq(organizationMember.organizationId, organizationId));
+    .select({ userId: authMember.userId })
+    .from(authMember)
+    .where(eq(authMember.organizationId, organizationId));
   const orgMemberIds = new Set(orgMembers.map((m) => m.userId));
 
   const rows = await db

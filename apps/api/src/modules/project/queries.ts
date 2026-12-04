@@ -1,6 +1,6 @@
-import { organization, project } from "@yunpu/db";
+import { authOrganization, project } from "@yunpu/db";
 import type { ProjectRecord, ProjectStatus } from "@yunpu/shared";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import {
   parseTimestampUuidCursor,
@@ -10,7 +10,7 @@ import { isoTimestamp as timestamp } from "../../lib/sql";
 
 export type { ProjectRecord };
 
-const projectColumns = {
+export const projectColumns = {
   id: project.id,
   organizationId: project.organizationId,
   name: project.name,
@@ -34,7 +34,10 @@ export async function listProjects(
   organizationId: string,
   options: { cursor?: string; limit: number },
 ): Promise<{ items: ProjectRecord[]; nextCursor: string | null }> {
-  const conditions = [eq(project.organizationId, organizationId)];
+  const conditions = [
+    eq(project.organizationId, organizationId),
+    isNull(project.deletedAt),
+  ];
   if (options.cursor) {
     const { timestamp: updatedAt, id } = parseTimestampUuidCursor(
       options.cursor,
@@ -64,7 +67,7 @@ export async function getProject(
   const rows = await db
     .select(projectColumns)
     .from(project)
-    .where(eq(project.id, projectId))
+    .where(and(eq(project.id, projectId), isNull(project.deletedAt)))
     .limit(1);
   return rows[0] ?? null;
 }
@@ -146,6 +149,7 @@ export async function casUpdateProject(
         eq(project.id, projectId),
         eq(project.organizationId, organizationId),
         eq(project.version, expectedVersion),
+        isNull(project.deletedAt),
       ),
     )
     .returning(projectColumns);
@@ -157,24 +161,37 @@ export async function isOrganizationArchived(
   organizationId: string,
 ): Promise<boolean> {
   const rows = await db
-    .select({ status: organization.status })
-    .from(organization)
-    .where(eq(organization.id, organizationId))
+    .select({ metadata: authOrganization.metadata })
+    .from(authOrganization)
+    .where(eq(authOrganization.id, organizationId))
     .limit(1);
-  return rows[0]?.status === "archived";
+  const meta = rows[0]?.metadata;
+  if (!meta) return false;
+  try {
+    const parsed = JSON.parse(meta) as { status?: string };
+    return parsed.status === "archived";
+  } catch {
+    return false;
+  }
 }
 
+/** 软删除家族（ADR-0076）：置 `deleted_at = now()`，不物理删除家谱数据。 */
 export async function deleteProject(
   db: TxDatabase,
   projectId: string,
   organizationId: string,
 ): Promise<boolean> {
   const rows = await db
-    .delete(project)
+    .update(project)
+    .set({
+      deletedAt: sql`now()`,
+      updatedAt: sql`clock_timestamp()`,
+    })
     .where(
       and(
         eq(project.id, projectId),
         eq(project.organizationId, organizationId),
+        isNull(project.deletedAt),
       ),
     )
     .returning({ id: project.id });

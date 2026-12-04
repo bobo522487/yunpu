@@ -51,6 +51,7 @@ export const dashboardKeys = {
   projectJoinRequests: (projectId: string) =>
     [...dashboardKeys.all, 'project-join-requests', projectId] as const,
   myPendingInvites: () => [...dashboardKeys.all, 'my-pending-invites'] as const,
+  visibleProjects: () => [...dashboardKeys.all, 'visible-projects'] as const,
   collaboratedProjects: () =>
     [...dashboardKeys.all, 'collaborated-projects'] as const,
   account: () => [...dashboardKeys.all, 'account'] as const,

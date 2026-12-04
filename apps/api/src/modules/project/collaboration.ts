@@ -1,29 +1,32 @@
 import {
+  authMember,
+  authOrganization,
   authUser,
   invite,
-  organization,
   organizationJoinRequest,
-  organizationMember,
   project,
   projectMember,
 } from "@yunpu/db";
 import type {
   CollaboratedProjectRecord,
-  CreateInviteInput,
   CreateInviteResult,
+  CreateProjectInviteInput,
   InviteRecord,
   JoinRequestRecord,
   MemberRole,
+  ProjectCollaboratorRole,
   ProjectMemberRecord,
   ResendInviteResult,
+  VisibleProjectsPayload,
 } from "@yunpu/shared";
-import { and, desc, eq, sql } from "drizzle-orm";
-import { requireProjectMember } from "../../access";
-import { resolveEffectiveProjectRole } from "../../access-helpers";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { requireProjectAction } from "../../access";
+import { isManagerOrgRole } from "../../access-helpers";
 import {
   type TxDatabase,
   withTenantTransaction,
 } from "../../db/with-tenant-transaction";
+import { recordAuditLog } from "../../lib/audit";
 import { AppError, notFound } from "../../lib/errors";
 import {
   parseTimestampUuidCursor,
@@ -41,6 +44,7 @@ import {
   revokeInviteViaFunction,
   rotateInviteViaFunction,
 } from "../organization/service";
+import { projectColumns } from "./queries";
 
 const DEFAULT_INVITE_TTL_HOURS = 7 * 24;
 
@@ -120,11 +124,14 @@ async function getProjectAndOrgName(
   const rows = await db
     .select({
       projectName: project.name,
-      organizationName: organization.name,
+      organizationName: authOrganization.name,
     })
     .from(project)
-    .innerJoin(organization, eq(organization.id, project.organizationId))
-    .where(eq(project.id, projectId))
+    .innerJoin(
+      authOrganization,
+      eq(authOrganization.id, project.organizationId),
+    )
+    .where(and(eq(project.id, projectId), isNull(project.deletedAt)))
     .limit(1);
   return rows[0] ?? null;
 }
@@ -141,7 +148,7 @@ export async function listProjectMembers(
   isOrgAdmin: boolean;
 }> {
   return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    const access = await requireProjectMember(db, projectId, userId, null);
+    const access = await requireProjectAction(db, projectId, userId, "read");
 
     const projectRows = await db
       .select({
@@ -159,30 +166,27 @@ export async function listProjectMembers(
 
     const orgRows = await db
       .select({
-        userId: organizationMember.userId,
+        userId: authMember.userId,
         name: authUser.name,
         email: authUser.email,
         phoneNumber: authUser.phoneNumber,
-        role: organizationMember.role,
-        isOrgOwner: sql<boolean>`${organization.ownerUserId} = ${organizationMember.userId}`,
-        joinedAt: timestamp(organizationMember.createdAt),
+        role: authMember.role,
+        joinedAt: timestamp(authMember.createdAt),
       })
-      .from(organizationMember)
-      .innerJoin(authUser, eq(authUser.id, organizationMember.userId))
-      .innerJoin(
-        organization,
-        eq(organization.id, organizationMember.organizationId),
-      )
-      .where(eq(organizationMember.organizationId, access.organizationId))
-      .orderBy(desc(organizationMember.createdAt));
+      .from(authMember)
+      .innerJoin(authUser, eq(authUser.id, authMember.userId))
+      .where(eq(authMember.organizationId, access.organizationId))
+      .orderBy(desc(authMember.createdAt));
 
-    const projectMap = new Map(projectRows.map((r) => [r.userId, r]));
+    const managerIds = new Set(
+      orgRows.filter((r) => isManagerOrgRole(r.role)).map((r) => r.userId),
+    );
     const items: ProjectMemberRecord[] = [];
     const seen = new Set<string>();
 
-    // 单家族协作者优先展示在顶部（若同时是组织成员则合并到组织核心成员行）
+    // 家族协作者（editor / viewer）
     for (const row of projectRows) {
-      if (orgRows.some((org) => org.userId === row.userId)) continue;
+      if (managerIds.has(row.userId)) continue;
       seen.add(row.userId);
       items.push({
         userId: row.userId,
@@ -196,21 +200,18 @@ export async function listProjectMembers(
       });
     }
 
+    // 家族所有者 / 管理者（来自 Better Auth auth.member）
     for (const row of orgRows) {
-      if (seen.has(row.userId)) continue;
+      if (!isManagerOrgRole(row.role) || seen.has(row.userId)) continue;
       seen.add(row.userId);
-      const explicitProjectRow = projectMap.get(row.userId);
-      const effectiveRole =
-        resolveEffectiveProjectRole(row.role, explicitProjectRow?.role) ??
-        row.role;
       items.push({
         userId: row.userId,
         name: row.name,
         email: sanitizeEmail(row.email),
         phoneNumber: row.phoneNumber,
-        role: effectiveRole,
+        role: "admin",
         source: "organization",
-        isOrgOwner: Boolean(row.isOrgOwner),
+        isOrgOwner: row.role === "owner",
         joinedAt: row.joinedAt,
       });
     }
@@ -218,7 +219,7 @@ export async function listProjectMembers(
     return {
       items,
       myRole: access.role,
-      isOrgAdmin: access.orgRole === "admin",
+      isOrgAdmin: access.isOrgManager,
     };
   });
 }
@@ -227,10 +228,15 @@ export async function updateProjectMemberRole(
   userId: string,
   projectId: string,
   targetUserId: string,
-  role: MemberRole,
+  role: ProjectCollaboratorRole,
 ): Promise<ProjectMemberRecord> {
   return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "admin");
+    const access = await requireProjectAction(
+      db,
+      projectId,
+      userId,
+      "manage_members",
+    );
     const result = await db.execute<{ updated: boolean }>(
       sql`SELECT app.update_project_member_role(${projectId}::uuid, ${targetUserId}::uuid, ${role}) AS updated`,
     );
@@ -238,6 +244,15 @@ export async function updateProjectMemberRole(
       (result as unknown as { rows: { updated: boolean }[] }).rows[0]?.updated,
     );
     if (!updated) throw notFound();
+    await recordAuditLog(db, {
+      organizationId: access.organizationId,
+      projectId,
+      actorUserId: userId,
+      action: "member.role_change",
+      entityType: "user",
+      entityId: targetUserId,
+      payload: { role },
+    });
     const record = await getProjectMemberRecord(db, projectId, targetUserId);
     if (!record) throw notFound();
     return record;
@@ -250,7 +265,12 @@ export async function removeProjectMember(
   targetUserId: string,
 ): Promise<void> {
   await withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "admin");
+    const access = await requireProjectAction(
+      db,
+      projectId,
+      userId,
+      "manage_members",
+    );
     const result = await db.execute<{ removed: boolean }>(
       sql`SELECT app.remove_project_member(${projectId}::uuid, ${targetUserId}::uuid) AS removed`,
     );
@@ -258,6 +278,14 @@ export async function removeProjectMember(
       (result as unknown as { rows: { removed: boolean }[] }).rows[0]?.removed,
     );
     if (!removed) throw notFound();
+    await recordAuditLog(db, {
+      organizationId: access.organizationId,
+      projectId,
+      actorUserId: userId,
+      action: "member.revoke",
+      entityType: "user",
+      entityId: targetUserId,
+    });
   });
 }
 
@@ -267,7 +295,7 @@ export async function listProjectInvites(
   options: { cursor?: string; limit?: number },
 ): Promise<{ items: InviteRecord[]; nextCursor: string | null }> {
   return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "admin");
+    await requireProjectAction(db, projectId, userId, "manage_members");
     const limit = options.limit ?? 50;
     const conditions = [eq(invite.projectId, projectId)];
     if (options.cursor) {
@@ -297,15 +325,20 @@ export async function listProjectInvites(
 export async function createProjectInvite(
   userId: string,
   projectId: string,
-  values: CreateInviteInput,
+  values: CreateProjectInviteInput,
   origin: string,
 ): Promise<CreateInviteResult> {
   return withTenantTransaction({ userId }, async (db) => {
-    const access = await requireProjectMember(db, projectId, userId, "admin");
+    const access = await requireProjectAction(
+      db,
+      projectId,
+      userId,
+      "manage_members",
+    );
     const names = await getProjectAndOrgName(db, projectId);
     if (!names) throw notFound();
 
-    const role: MemberRole = values.role ?? "viewer";
+    const role: ProjectCollaboratorRole = values.role ?? "viewer";
     const ttlHours = values.expiresInHours ?? DEFAULT_INVITE_TTL_HOURS;
     const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000);
 
@@ -353,6 +386,17 @@ export async function createProjectInvite(
       const added = Boolean(
         (addRes as unknown as { rows: { added: boolean }[] }).rows[0]?.added,
       );
+      if (added) {
+        await recordAuditLog(db, {
+          organizationId: access.organizationId,
+          projectId,
+          actorUserId: userId,
+          action: "member.grant",
+          entityType: "user",
+          entityId: existingUser.id,
+          payload: { role },
+        });
+      }
       const projectMemberRow = await getProjectMemberRecord(
         db,
         projectId,
@@ -450,7 +494,7 @@ export async function resendProjectInvite(
   origin: string,
 ): Promise<ResendInviteResult> {
   return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "admin");
+    await requireProjectAction(db, projectId, userId, "manage_members");
     const names = await getProjectAndOrgName(db, projectId);
     if (!names) throw notFound();
 
@@ -503,7 +547,7 @@ export async function revokeProjectInvite(
   inviteId: string,
 ): Promise<void> {
   await withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "admin");
+    await requireProjectAction(db, projectId, userId, "manage_members");
     const existing = await getProjectInviteRecord(db, projectId, inviteId);
     if (!existing || existing.status !== "pending") throw notFound();
     await revokeInviteViaFunction(db, inviteId, "");
@@ -515,7 +559,7 @@ export async function listProjectJoinRequests(
   projectId: string,
 ): Promise<JoinRequestRecord[]> {
   return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "admin");
+    await requireProjectAction(db, projectId, userId, "manage_members");
     const rows = await db
       .select({
         id: organizationJoinRequest.id,
@@ -560,7 +604,12 @@ export async function reviewProjectJoinRequest(
   approve: boolean,
 ): Promise<{ reviewed: true; approved: boolean }> {
   return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "admin");
+    const access = await requireProjectAction(
+      db,
+      projectId,
+      userId,
+      "manage_members",
+    );
     const existing = await db
       .select({ id: organizationJoinRequest.id })
       .from(organizationJoinRequest)
@@ -576,6 +625,16 @@ export async function reviewProjectJoinRequest(
     await db.execute(
       sql`SELECT app.review_join_request(${requestId}::uuid, ${approve})`,
     );
+    if (approve) {
+      await recordAuditLog(db, {
+        organizationId: access.organizationId,
+        projectId,
+        actorUserId: userId,
+        action: "member.grant",
+        entityType: "join_request",
+        entityId: requestId,
+      });
+    }
     return { reviewed: true, approved: approve };
   });
 }
@@ -584,52 +643,92 @@ export async function reviewProjectJoinRequest(
  * 列出当前用户跨组织被授权的全部「单家族协作」项目（ADR-0075）。
  * 排除用户本身已是组织核心成员的组织，避免与用户自己组织下的家族重复。
  */
+async function queryCollaboratedProjectsInTx(
+  db: TxDatabase,
+  userId: string,
+  managedOrgIds: Set<string>,
+): Promise<CollaboratedProjectRecord[]> {
+  const rows = await db
+    .select({
+      ...projectColumns,
+      organizationName: authOrganization.name,
+      myRole: projectMember.role,
+    })
+    .from(projectMember)
+    .innerJoin(project, eq(project.id, projectMember.projectId))
+    .innerJoin(
+      authOrganization,
+      eq(authOrganization.id, project.organizationId),
+    )
+    .where(and(eq(projectMember.userId, userId), isNull(project.deletedAt)))
+    .orderBy(desc(project.updatedAt), desc(project.id));
+
+  return rows
+    .filter((row) => !managedOrgIds.has(row.organizationId))
+    .map((row) => ({
+      ...row,
+      organizationStatus: "active" as const,
+      isOrgAdmin: false,
+    }));
+}
+
+/**
+ * 显式可见家族集合入口 `visibleProjects(u)`（ADR-0076）：
+ * 返回用户本人个人组织下未软删家族 + 外部被授权协作家族，与 `can(u, 'read', p)` 严格等价。
+ */
+export async function listVisibleProjects(
+  userId: string,
+): Promise<VisibleProjectsPayload> {
+  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
+    const myMemberships = await db
+      .select({
+        organizationId: authMember.organizationId,
+        role: authMember.role,
+      })
+      .from(authMember)
+      .where(eq(authMember.userId, userId));
+
+    const managedOrgIds = new Set(
+      myMemberships
+        .filter((m) => isManagerOrgRole(m.role))
+        .map((m) => m.organizationId),
+    );
+
+    const ownProjects =
+      managedOrgIds.size > 0
+        ? await db
+            .select(projectColumns)
+            .from(project)
+            .where(
+              and(
+                inArray(project.organizationId, Array.from(managedOrgIds)),
+                isNull(project.deletedAt),
+              ),
+            )
+            .orderBy(desc(project.updatedAt), desc(project.id))
+        : [];
+
+    const collaboratedProjects = await queryCollaboratedProjectsInTx(
+      db,
+      userId,
+      managedOrgIds,
+    );
+
+    return {
+      ownProjects: ownProjects.map((item) => ({
+        ...item,
+        myRole: "admin" as const,
+        isOrgAdmin: true,
+        organizationStatus: "active" as const,
+      })),
+      collaboratedProjects,
+    };
+  });
+}
+
 export async function listMyCollaboratedProjects(
   userId: string,
 ): Promise<CollaboratedProjectRecord[]> {
-  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    const memberOrgs = await db
-      .select({ organizationId: organizationMember.organizationId })
-      .from(organizationMember)
-      .where(eq(organizationMember.userId, userId));
-    const memberOrgIds = new Set(memberOrgs.map((m) => m.organizationId));
-
-    const rows = await db
-      .select({
-        id: project.id,
-        organizationId: project.organizationId,
-        organizationName: organization.name,
-        organizationStatus: organization.status,
-        name: project.name,
-        status: project.status,
-        surname: project.surname,
-        ancestor: project.ancestor,
-        hallName: project.hallName,
-        originText: project.originText,
-        description: project.description,
-        projectLevel: project.projectLevel,
-        iconKey: project.iconKey,
-        version: project.version,
-        myRole: projectMember.role,
-        createdAt: timestamp(project.createdAt),
-        updatedAt: timestamp(project.updatedAt),
-      })
-      .from(projectMember)
-      .innerJoin(project, eq(project.id, projectMember.projectId))
-      .innerJoin(organization, eq(organization.id, project.organizationId))
-      .where(
-        and(
-          eq(projectMember.userId, userId),
-          eq(organization.status, "active"),
-        ),
-      )
-      .orderBy(desc(project.updatedAt), desc(project.id));
-
-    return rows
-      .filter((row) => !memberOrgIds.has(row.organizationId))
-      .map((row) => ({
-        ...row,
-        isOrgAdmin: false,
-      }));
-  });
+  const { collaboratedProjects } = await listVisibleProjects(userId);
+  return collaboratedProjects;
 }

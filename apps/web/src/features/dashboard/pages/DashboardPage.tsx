@@ -12,14 +12,11 @@ import { booksKeys } from '../../books/queries';
 import { errorMessage } from '../../../lib/api';
 import { fetchLineageDirectory } from '../../lineage/api';
 import { lineageKeys } from '../../lineage/queries';
-import { type ProjectRecord } from '../api';
+import { type ProjectCollaboratorRole, type ProjectRecord } from '../api';
 import {
-  useCollaboratedProjectsQuery,
-  useCurrentOrganization,
   useCurrentOrganizationId,
   useOrganizationProjectActions,
-  useOrganizationQuery,
-  useProjectsInfiniteQuery,
+  useVisibleProjectsQuery,
 } from '../queries';
 import { toCreateProjectPayload } from '../projectPayload';
 import PageSkeleton from '../components/PageSkeleton';
@@ -34,18 +31,15 @@ import { ZibeiSettingsModal } from '../components/ZibeiSettingsModal';
 
 const EMPTY_ZIBEI_BY_PROJECT: Record<string, string[]> = {};
 
-const ROLE_LABELS = {
-  admin: '家族管理员',
+const ROLE_LABELS: Record<ProjectCollaboratorRole, string> = {
   editor: '编辑者',
   viewer: '查看者',
-} as const;
+};
 
 const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const user = useCurrentUserProfile();
   const activeWorkspaceId = useCurrentOrganizationId();
-  const currentOrg = useCurrentOrganization();
-  const isCollaboratorOnly = Boolean(currentOrg?.isCollaboratorOnly);
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId);
   const zibeiByProject = useWorkspaceStore(
     (s) => s.zibeiByProject ?? EMPTY_ZIBEI_BY_PROJECT,
@@ -65,30 +59,20 @@ const DashboardPage: React.FC = () => {
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
-  const orgQuery = useOrganizationQuery(activeWorkspaceId, {
-    enabled: Boolean(activeWorkspaceId) && !isCollaboratorOnly,
-  });
-  const projectsQuery = useProjectsInfiniteQuery(activeWorkspaceId, {
-    limit: 50,
-    sort: 'recent',
-  });
+  const visibleProjectsQuery = useVisibleProjectsQuery();
 
-  const projects = useMemo(
-    () => projectsQuery.data?.pages.flatMap((page) => page.items) ?? [],
-    [projectsQuery.data],
+  const ownProjects = useMemo(
+    () => visibleProjectsQuery.data?.ownProjects ?? [],
+    [visibleProjectsQuery.data],
+  );
+  const collaboratedProjects = useMemo(
+    () => visibleProjectsQuery.data?.collaboratedProjects ?? [],
+    [visibleProjectsQuery.data],
   );
 
-  const collaboratedProjectsQuery = useCollaboratedProjectsQuery();
-  const externalCollaborations = useMemo(() => {
-    const currentIds = new Set(projects.map((p) => p.id));
-    return (collaboratedProjectsQuery.data ?? []).filter(
-      (p) => !currentIds.has(p.id),
-    );
-  }, [projects, collaboratedProjectsQuery.data]);
-
   const allVisibleProjects = useMemo(
-    () => [...projects, ...externalCollaborations],
-    [projects, externalCollaborations],
+    () => [...ownProjects, ...collaboratedProjects],
+    [ownProjects, collaboratedProjects],
   );
 
   const directoryQueries = useQueries({
@@ -131,25 +115,21 @@ const DashboardPage: React.FC = () => {
     .join('|');
   const bookCounts = booksQueries.map((q) => q.data?.length ?? 0);
 
-
   useEffect(() => {
     if (!actionNotice) return;
     const timer = setTimeout(() => setActionNotice(null), 6000);
     return () => clearTimeout(timer);
   }, [actionNotice]);
 
-  const detail = orgQuery.data ?? null;
-  const myRole = detail?.myRole;
-  const canCreate =
-    !isCollaboratorOnly && (myRole === 'admin' || myRole === 'editor');
-  const canDelete = !isCollaboratorOnly && myRole === 'admin';
-
   const currentProjectId = useMemo(() => {
-    if (activeProjectId && projects.some((p) => p.id === activeProjectId)) {
+    if (
+      activeProjectId &&
+      allVisibleProjects.some((p) => p.id === activeProjectId)
+    ) {
       return activeProjectId;
     }
-    return projects[0]?.id ?? '';
-  }, [activeProjectId, projects]);
+    return ownProjects[0]?.id ?? collaboratedProjects[0]?.id ?? '';
+  }, [activeProjectId, allVisibleProjects, ownProjects, collaboratedProjects]);
 
   const metricsByProject = useMemo(() => {
     const map: Record<string, FamilyCardMetrics> = {};
@@ -176,7 +156,7 @@ const DashboardPage: React.FC = () => {
 
   const handleOpen = (
     project: ProjectRecord,
-    subPath: '' | '/lineage' | '/articles' | '/books' = ''
+    subPath: '' | '/lineage' | '/articles' | '/books' = '',
   ) => {
     primeProjectCache(project);
     const routeMap = {
@@ -191,7 +171,6 @@ const DashboardPage: React.FC = () => {
     });
   };
 
-  // 家族建档弹窗提交：由服务端按 ancestor 原子初始化始迁祖世系节点。
   const handleEditorSubmit = async (values: AssetEditorSubmitValues) => {
     if (!formDialog) return;
     setFormError(null);
@@ -235,13 +214,7 @@ const DashboardPage: React.FC = () => {
     }
   };
 
-  const isLoading =
-    Boolean(activeWorkspaceId) &&
-    ((!isCollaboratorOnly && orgQuery.isPending) || projectsQuery.isPending);
-  const queryError =
-    (!isCollaboratorOnly ? orgQuery.error : null) ?? projectsQuery.error;
-
-  if (isLoading) {
+  if (visibleProjectsQuery.isPending) {
     return (
       <div className="flex-1 h-full overflow-y-auto bg-background">
         <div className="max-w-6xl mx-auto px-4 md:px-6 py-7">
@@ -251,15 +224,14 @@ const DashboardPage: React.FC = () => {
     );
   }
 
-  if (queryError) {
+  if (visibleProjectsQuery.error) {
     return (
       <div className="flex-1 h-full overflow-y-auto bg-background">
         <div className="max-w-6xl mx-auto px-4 md:px-6 py-7">
           <PageError
-            message={errorMessage(queryError)}
+            message={errorMessage(visibleProjectsQuery.error)}
             onRetry={() => {
-              void orgQuery.refetch();
-              void projectsQuery.refetch();
+              void visibleProjectsQuery.refetch();
             }}
           />
         </div>
@@ -269,18 +241,15 @@ const DashboardPage: React.FC = () => {
 
   return (
     <div className="flex-1 h-full overflow-y-auto bg-background">
-      <div className="max-w-6xl mx-auto px-4 md:px-6 py-7 space-y-5">
+      <div className="max-w-6xl mx-auto px-4 md:px-6 py-7 space-y-6">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <h1 className="yp-h1 text-foreground">
-              家族
-            </h1>
+            <h1 className="yp-h1 text-foreground">我创建的家族</h1>
             <p className="text-[14px] text-muted-foreground mt-1 tabular-nums">
-              {detail?.name ?? currentOrg?.name ?? '当前组织'}
-              {isCollaboratorOnly ? ' · 单家族协作' : ''} · 共 {projects.length} 个家族
+              共 {ownProjects.length} 个家族
             </p>
           </div>
-          {canCreate && (
+          {Boolean(activeWorkspaceId) && (
             <Button size="sm" onClick={() => setFormDialog({ mode: 'create' })}>
               <FolderPlus size={15} className="mr-1.5" />
               新建家族
@@ -322,10 +291,10 @@ const DashboardPage: React.FC = () => {
           </div>
         )}
 
-        {projects.length === 0 ? (
+        {ownProjects.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center">
-            <p className="text-sm text-muted-foreground">尚无家族</p>
-            {canCreate && (
+            <p className="text-sm text-muted-foreground">尚未创建家族</p>
+            {Boolean(activeWorkspaceId) && (
               <Button
                 variant="outline"
                 size="sm"
@@ -339,7 +308,7 @@ const DashboardPage: React.FC = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-            {projects.map((project) => (
+            {ownProjects.map((project) => (
               <FamilyCard
                 key={project.id}
                 project={project}
@@ -354,7 +323,7 @@ const DashboardPage: React.FC = () => {
                 }
                 maintainerName={user?.name || '家族编委会'}
                 zibeiWords={zibeiByProject[project.id] ?? []}
-                canDelete={canDelete}
+                canDelete
                 onOpen={handleOpen}
                 onDelete={(proj) => setDeleteTarget(proj)}
                 onManageZibei={(proj) => setZibeiTarget(proj)}
@@ -363,37 +332,22 @@ const DashboardPage: React.FC = () => {
           </div>
         )}
 
-        {projectsQuery.hasNextPage && (
-          <div className="flex justify-center">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={projectsQuery.isFetchingNextPage}
-              onClick={() => void projectsQuery.fetchNextPage()}
-            >
-              {projectsQuery.isFetchingNextPage ? '加载中…' : '加载更多'}
-            </Button>
-          </div>
-        )}
-
-        {externalCollaborations.length > 0 && (
-          <section className="pt-4 space-y-3" aria-label="我协作的家族">
-            <div className="flex items-baseline justify-between gap-4">
-              <div>
-                <h2 className="text-[16px] font-semibold text-foreground">
-                  我协作的家族
-                </h2>
-                <p className="text-[13px] text-muted-foreground mt-0.5 tabular-nums">
-                  来自其他组织的单家族协作 · 共 {externalCollaborations.length} 个家族
-                </p>
-              </div>
+        {collaboratedProjects.length > 0 && (
+          <section className="pt-2 space-y-3" aria-label="我协作的家族">
+            <div>
+              <h2 className="text-[16px] font-semibold text-foreground">
+                我协作的家族
+              </h2>
+              <p className="text-[13px] text-muted-foreground mt-0.5 tabular-nums">
+                受邀参与编修或查看的家族 · 共 {collaboratedProjects.length} 个家族
+              </p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-              {externalCollaborations.map((project) => (
+              {collaboratedProjects.map((project) => (
                 <FamilyCard
                   key={project.id}
                   project={project}
-                  isCurrent={project.id === activeProjectId}
+                  isCurrent={project.id === currentProjectId}
                   metrics={
                     metricsByProject[project.id] ?? {
                       lineageCount: 0,
@@ -460,7 +414,9 @@ const DashboardPage: React.FC = () => {
         onSave={(words) => {
           if (zibeiTarget) {
             setProjectZibei(zibeiTarget.id, words);
-            setActionNotice(`已更新「${zibeiTarget.name}」字辈序列（共 ${words.length} 世）`);
+            setActionNotice(
+              `已更新「${zibeiTarget.name}」字辈序列（共 ${words.length} 世）`,
+            );
           }
         }}
       />
@@ -468,7 +424,7 @@ const DashboardPage: React.FC = () => {
       <ConfirmDialog
         open={deleteTarget !== null}
         title="删除家族"
-        description={`删除「${deleteTarget?.name ?? ''}」后，家族列表中将不再出现该记录，且不可撤销。`}
+        description={`删除「${deleteTarget?.name ?? ''}」后，家族列表中将不再出现该记录。`}
         confirmLabel="删除"
         onConfirm={() => void handleDelete()}
         onCancel={() => setDeleteTarget(null)}

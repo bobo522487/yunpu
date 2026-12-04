@@ -5,30 +5,24 @@ import {
   resolveEffectiveProjectRole,
 } from "../src/access-helpers";
 
-describe("ADR-0075 dual-layer project role resolution", () => {
-  it("returns null when neither org nor project role exists", () => {
+describe("ADR-0076 single-org + project collaborator role resolution", () => {
+  it("returns null when neither org manager nor project collaborator role exists", () => {
     expect(resolveEffectiveProjectRole(null, null)).toBeNull();
     expect(resolveEffectiveProjectRole(undefined, undefined)).toBeNull();
+    expect(resolveEffectiveProjectRole("member", null)).toBeNull();
   });
 
-  it("uses projectRole when user is a single-family collaborator only", () => {
+  it("uses projectRole (editor | viewer only) for family collaborators", () => {
     expect(resolveEffectiveProjectRole(null, "viewer")).toBe("viewer");
     expect(resolveEffectiveProjectRole(null, "editor")).toBe("editor");
-    expect(resolveEffectiveProjectRole(null, "admin")).toBe("admin");
+    expect(resolveEffectiveProjectRole(null, "admin")).toBeNull();
   });
 
-  it("uses orgRole when user is an org member without explicit project_member row", () => {
-    expect(resolveEffectiveProjectRole("viewer", null)).toBe("viewer");
-    expect(resolveEffectiveProjectRole("editor", null)).toBe("editor");
+  it("derives admin role from owning org owner / admin (MANAGER_ROLES)", () => {
+    expect(resolveEffectiveProjectRole("owner", null)).toBe("admin");
     expect(resolveEffectiveProjectRole("admin", null)).toBe("admin");
-  });
-
-  it("takes max(orgRole, projectRole) when user has both roles", () => {
-    expect(resolveEffectiveProjectRole("viewer", "editor")).toBe("editor");
-    expect(resolveEffectiveProjectRole("viewer", "admin")).toBe("admin");
-    expect(resolveEffectiveProjectRole("editor", "viewer")).toBe("editor");
+    expect(resolveEffectiveProjectRole("owner", "viewer")).toBe("admin");
     expect(resolveEffectiveProjectRole("admin", "editor")).toBe("admin");
-    expect(resolveEffectiveProjectRole("editor", "admin")).toBe("admin");
   });
 
   it("enforces minimum role thresholds correctly", () => {
@@ -40,8 +34,10 @@ describe("ADR-0075 dual-layer project role resolution", () => {
     expect(hasMinimumRole(null, null)).toBe(false);
   });
 
-  it("restricts family deletion strictly to org admin/owner (ADR-0075 Q5)", () => {
+  it("restricts family deletion strictly to org owner/admin (ADR-0076)", () => {
+    expect(canDeleteProjectByOrgRole("owner")).toBe(true);
     expect(canDeleteProjectByOrgRole("admin")).toBe(true);
+    expect(canDeleteProjectByOrgRole("member")).toBe(false);
     expect(canDeleteProjectByOrgRole("editor")).toBe(false);
     expect(canDeleteProjectByOrgRole("viewer")).toBe(false);
     expect(canDeleteProjectByOrgRole(null)).toBe(false);

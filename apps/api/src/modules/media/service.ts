@@ -1,4 +1,4 @@
-import { organization } from "@yunpu/db";
+import { authOrganization } from "@yunpu/db";
 import type {
   CreateMediaLinkInput,
   FolderDto,
@@ -63,11 +63,11 @@ export async function assertProjectMediaAccess(
     );
     if (mode === "write") {
       const rows = await db
-        .select({ status: organization.status })
-        .from(organization)
-        .where(eq(organization.id, organizationId))
+        .select({ metadata: authOrganization.metadata })
+        .from(authOrganization)
+        .where(eq(authOrganization.id, organizationId))
         .limit(1);
-      if (rows[0]?.status === "archived") {
+      if (rows[0]?.metadata?.includes('"archived"')) {
         throw new AppError("CONFLICT", "组织已归档，无法写入", 409, {
           sqlstate: "GX012",
         });

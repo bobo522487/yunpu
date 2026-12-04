@@ -3,6 +3,7 @@ import type {
   AccountRecord,
   CollaboratedProjectRecord,
   CreateInviteInput,
+  CreateProjectInviteInput,
   CreateInviteResult,
   CreateProjectInput,
   InviteDelivery,
@@ -21,8 +22,10 @@ import type {
   OrganizationSummary,
   OrganizationsPayload,
   Page,
+  ProjectCollaboratorRole,
   ProjectMemberRecord,
   ProjectRecord,
+  VisibleProjectsPayload,
   ProjectStatus,
   UpdateProjectInput,
 } from '@yunpu/shared';
@@ -32,6 +35,8 @@ import { apiRequest } from '../../lib/api';
 
 export type {
   AcceptInvitePayload,
+  ProjectCollaboratorRole,
+  VisibleProjectsPayload,
   AccountRecord,
   CollaboratedProjectRecord,
   CreateInviteInput,
@@ -311,7 +316,7 @@ export const fetchProjectMembers = (projectId: string) =>
 export const updateProjectMemberRoleRequest = (
   projectId: string,
   userId: string,
-  role: MemberRole,
+  role: ProjectCollaboratorRole,
 ) =>
   apiRequest<{ member: ProjectMemberRecord }>(
     `/api/v1/projects/${projectId}/members/${userId}`,
@@ -334,7 +339,7 @@ export const fetchProjectInvites = (
 
 export const createProjectInviteRequest = (
   projectId: string,
-  payload: CreateInviteInput,
+  payload: CreateProjectInviteInput,
 ) =>
   apiRequest<CreateInviteResult>(`/api/v1/projects/${projectId}/invites`, {
     method: 'POST',
@@ -381,6 +386,9 @@ export const rejectProjectJoinRequest = (
     `/api/v1/projects/${projectId}/join-requests/${requestId}/reject`,
     { method: 'POST' },
   );
+
+export const fetchVisibleProjects = () =>
+  apiRequest<VisibleProjectsPayload>('/api/v1/projects');
 
 export const fetchMyCollaboratedProjects = () =>
   apiRequest<{ items: CollaboratedProjectRecord[] }>(

@@ -17,6 +17,7 @@ import {
   COUPLE_EVENT_TYPES,
   DATA_ORIGINS,
   FOLDER_KINDS,
+  INVITE_KINDS,
   INVITE_STATUSES,
   LINEAGE_PARENT_RELATION_KINDS,
   MEDIA_LINK_ROLES,
@@ -187,6 +188,17 @@ export const InviteParamsSchema = z.object({
 });
 export type InviteParams = z.infer<typeof InviteParamsSchema>;
 
+export const MyInviteParamsSchema = z.object({
+  inviteId: z.uuid(),
+});
+export type MyInviteParams = z.infer<typeof MyInviteParamsSchema>;
+
+export const JoinRequestParamsSchema = z.object({
+  organizationId: z.uuid(),
+  requestId: z.uuid(),
+});
+export type JoinRequestParams = z.infer<typeof JoinRequestParamsSchema>;
+
 export const MediaPathParamsSchema = z.object({
   path: z.string(),
 });
@@ -225,10 +237,27 @@ export const BindAccountWechatSchema = z.object({
 export type BindAccountWechatInput = z.infer<typeof BindAccountWechatSchema>;
 export type ChangePasswordInput = z.infer<typeof ChangePasswordSchema>;
 
-export const CreateInviteSchema = z.object({
-  email: normalizedEmail,
-  role: RoleSchema.optional().meta({ default: "viewer" }),
-});
+export const CreateInviteSchema = z
+  .object({
+    kind: z.enum(INVITE_KINDS).optional(),
+    /** 统一精准输入：支持中国大陆 11 位手机号或邮箱（兼容仅传 email）。 */
+    identifier: signInIdentifier.optional(),
+    email: normalizedEmail.optional(),
+    phone: normalizedCnPhone.optional(),
+    role: RoleSchema.optional().meta({ default: "viewer" }),
+    /** 链接邀请有效期（小时，默认 168 = 7 天，最大 720 = 30 天）。 */
+    expiresInHours: z.coerce.number().int().min(1).max(720).optional(),
+    /** 链接邀请最大使用次数；null 表示不限次数，缺省为 1。 */
+    maxUses: z.coerce.number().int().min(1).max(1000).nullable().optional(),
+    /** 链接邀请是否需要管理员审批后入组（默认 false）。 */
+    requireApproval: z.boolean().optional(),
+  })
+  .refine(
+    (value) =>
+      value.kind === "link" ||
+      Boolean(value.identifier || value.email || value.phone),
+    { message: "请输入有效的手机号或邮箱，或选择链接/二维码邀请" },
+  );
 export type CreateInviteInput = z.infer<typeof CreateInviteSchema>;
 
 export const UpdateMemberRoleSchema = z.object({

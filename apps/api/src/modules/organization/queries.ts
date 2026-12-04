@@ -1,8 +1,17 @@
-import { authUser, invite, organization, organizationMember } from "@yunpu/db";
+import {
+  authUser,
+  invite,
+  organization,
+  organizationJoinRequest,
+  organizationMember,
+} from "@yunpu/db";
 import type {
+  InviteKind,
   InviteRecord,
+  JoinRequestRecord,
   MemberRecord,
   MemberRole,
+  MyPendingInvite,
   OrganizationDetail,
   OrganizationListItem,
   OrganizationStatus,
@@ -200,10 +209,16 @@ export async function activateOrganization(
 
 export type MemberListItem = MemberRecord;
 
+function sanitizeEmail(email: string | null | undefined): string {
+  if (!email) return "";
+  return email.toLowerCase().endsWith(".yunpu.local") ? "" : email;
+}
+
 const memberColumns = {
   userId: organizationMember.userId,
   name: authUser.name,
   email: authUser.email,
+  phoneNumber: authUser.phoneNumber,
   role: organizationMember.role,
   isOwner: sql<boolean>`${organization.ownerUserId} = ${organizationMember.userId}`,
   joinedAt: timestamp(organizationMember.createdAt),
@@ -239,8 +254,12 @@ export async function listMembers(
     )
     .limit(options.limit + 1);
 
+  const sanitized = rows.map((row) => ({
+    ...row,
+    email: sanitizeEmail(row.email),
+  }));
   return sliceCursorPage(
-    rows,
+    sanitized,
     options.limit,
     (last) => `${last.joinedAt}|${last.userId}`,
   );
@@ -266,7 +285,8 @@ export async function getMemberRecord(
       ),
     )
     .limit(1);
-  return rows[0] ?? null;
+  const row = rows[0];
+  return row ? { ...row, email: sanitizeEmail(row.email) } : null;
 }
 
 export async function updateMemberRoleRecord(
@@ -351,9 +371,17 @@ export type InviteListItem = InviteRecord;
 
 const inviteColumns = {
   id: invite.id,
+  kind: invite.kind,
   email: invite.email,
+  phone: invite.phone,
   role: invite.role,
   status: invite.status,
+  maxUses: invite.maxUses,
+  usedCount: invite.usedCount,
+  requireApproval: invite.requireApproval,
+  lastSentAt: sql<
+    string | null
+  >`CASE WHEN ${invite.lastSentAt} IS NULL THEN NULL ELSE to_char(${invite.lastSentAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') END`,
   expiresAt: timestamp(invite.expiresAt),
   createdAt: timestamp(invite.createdAt),
 };
@@ -406,9 +434,14 @@ export async function insertInviteRecord(
   db: TxDatabase,
   organizationId: string,
   values: {
-    email: string;
+    kind: InviteKind;
+    email: string | null;
+    phone: string | null;
     role: MemberRole;
     tokenHash: Buffer;
+    maxUses: number | null;
+    requireApproval: boolean;
+    lastSentAt: Date | null;
     expiresAt: Date;
     invitedBy: string;
   },
@@ -417,14 +450,252 @@ export async function insertInviteRecord(
     .insert(invite)
     .values({
       organizationId,
+      kind: values.kind,
       email: values.email,
+      phone: values.phone,
       role: values.role,
       tokenHash: values.tokenHash,
+      maxUses: values.maxUses,
+      requireApproval: values.requireApproval,
+      lastSentAt: values.lastSentAt,
       expiresAt: values.expiresAt,
       invitedBy: values.invitedBy,
     })
     .returning(inviteColumns);
   return rows[0];
+}
+
+export async function findPendingTargetedInvite(
+  db: TxDatabase,
+  organizationId: string,
+  target: { email: string | null; phone: string | null },
+): Promise<InviteListItem | null> {
+  const targetCond = target.phone
+    ? eq(invite.phone, target.phone)
+    : target.email
+      ? eq(invite.email, target.email)
+      : null;
+  if (!targetCond) return null;
+  const rows = await db
+    .select(inviteColumns)
+    .from(invite)
+    .where(
+      and(
+        eq(invite.organizationId, organizationId),
+        eq(invite.kind, "targeted"),
+        eq(invite.status, "pending"),
+        targetCond,
+      ),
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function rotateInviteViaFunction(
+  db: TxDatabase,
+  inviteId: string,
+  role: MemberRole,
+  tokenHash: Buffer,
+  expiresAt: Date,
+): Promise<void> {
+  await db.execute(
+    sql`SELECT app.rotate_invite(${inviteId}::uuid, ${role}, ${tokenHash}, ${expiresAt.toISOString()}::timestamptz)`,
+  );
+}
+
+export async function lookupUserByIdentifier(
+  db: TxDatabase,
+  target: { email: string | null; phone: string | null },
+): Promise<{
+  id: string;
+  name: string;
+  email: string;
+  phoneNumber: string | null;
+} | null> {
+  const result = await db.execute<{
+    id: string;
+    name: string;
+    email: string;
+    phone_number: string | null;
+  }>(
+    sql`SELECT id, name, email, phone_number FROM app.lookup_user_by_identifier(${target.email}, ${target.phone})`,
+  );
+  const rows = (
+    result as unknown as {
+      rows: {
+        id: string;
+        name: string;
+        email: string;
+        phone_number: string | null;
+      }[];
+    }
+  ).rows;
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    email: sanitizeEmail(row.email),
+    phoneNumber: row.phone_number,
+  };
+}
+
+export async function directAddMemberViaFunction(
+  db: TxDatabase,
+  organizationId: string,
+  targetUserId: string,
+  role: MemberRole,
+): Promise<boolean> {
+  const result = await db.execute<{ added: boolean }>(
+    sql`SELECT app.direct_add_member(${organizationId}::uuid, ${targetUserId}::uuid, ${role}) AS added`,
+  );
+  const rows = (result as unknown as { rows: { added: boolean }[] }).rows;
+  return Boolean(rows[0]?.added);
+}
+
+export async function inspectInviteTargetViaFunction(
+  db: TxDatabase,
+  token: string,
+): Promise<{
+  kind: InviteKind;
+  email: string | null;
+  phone: string | null;
+  organizationName: string;
+} | null> {
+  const result = await db.execute<{
+    kind: InviteKind;
+    email: string | null;
+    phone: string | null;
+    organization_name: string;
+  }>(
+    sql`SELECT kind, email, phone, organization_name FROM app.inspect_invite_target(${token})`,
+  );
+  const rows = (
+    result as unknown as {
+      rows: {
+        kind: InviteKind;
+        email: string | null;
+        phone: string | null;
+        organization_name: string;
+      }[];
+    }
+  ).rows;
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    kind: row.kind,
+    email: row.email,
+    phone: row.phone,
+    organizationName: row.organization_name,
+  };
+}
+
+export async function listMyPendingInvitesViaFunction(
+  db: TxDatabase,
+): Promise<MyPendingInvite[]> {
+  const result = await db.execute<{
+    id: string;
+    organization_id: string;
+    organization_name: string;
+    email: string | null;
+    phone: string | null;
+    role: MemberRole;
+    expires_at: string | Date;
+    created_at: string | Date;
+  }>(
+    sql`SELECT id, organization_id, organization_name, email, phone, role,
+               to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS expires_at,
+               to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+          FROM app.list_my_pending_invites()`,
+  );
+  const rows = (
+    result as unknown as {
+      rows: {
+        id: string;
+        organization_id: string;
+        organization_name: string;
+        email: string | null;
+        phone: string | null;
+        role: MemberRole;
+        expires_at: string;
+        created_at: string;
+      }[];
+    }
+  ).rows;
+  return rows.map((row) => ({
+    id: row.id,
+    organizationId: row.organization_id,
+    organizationName: row.organization_name,
+    email: row.email,
+    phone: row.phone,
+    role: row.role,
+    expiresAt: row.expires_at,
+    createdAt: row.created_at,
+  }));
+}
+
+export async function acceptInviteByIdViaFunction(
+  db: TxDatabase,
+  inviteId: string,
+): Promise<string> {
+  const result = await db.execute<{ org_id: string }>(
+    sql`SELECT app.accept_invite_by_id(${inviteId}::uuid) AS org_id`,
+  );
+  const rows = (result as unknown as { rows: { org_id: string }[] }).rows;
+  const id = rows[0]?.org_id;
+  if (!id) throw new Error("app.accept_invite_by_id returned no organization");
+  return id;
+}
+
+export async function listJoinRequests(
+  db: TxDatabase,
+  organizationId: string,
+): Promise<JoinRequestRecord[]> {
+  const rows = await db
+    .select({
+      id: organizationJoinRequest.id,
+      organizationId: organizationJoinRequest.organizationId,
+      inviteId: organizationJoinRequest.inviteId,
+      userId: organizationJoinRequest.userId,
+      userName: authUser.name,
+      userEmail: authUser.email,
+      userPhone: authUser.phoneNumber,
+      role: organizationJoinRequest.role,
+      status: organizationJoinRequest.status,
+      note: organizationJoinRequest.note,
+      reviewedAt: sql<
+        string | null
+      >`CASE WHEN ${organizationJoinRequest.reviewedAt} IS NULL THEN NULL ELSE to_char(${organizationJoinRequest.reviewedAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') END`,
+      createdAt: timestamp(organizationJoinRequest.createdAt),
+    })
+    .from(organizationJoinRequest)
+    .innerJoin(authUser, eq(authUser.id, organizationJoinRequest.userId))
+    .where(
+      and(
+        eq(organizationJoinRequest.organizationId, organizationId),
+        eq(organizationJoinRequest.status, "pending"),
+      ),
+    )
+    .orderBy(desc(organizationJoinRequest.createdAt));
+
+  return rows.map((row) => ({
+    ...row,
+    userEmail: sanitizeEmail(row.userEmail),
+  }));
+}
+
+export async function reviewJoinRequestViaFunction(
+  db: TxDatabase,
+  requestId: string,
+  approve: boolean,
+): Promise<string> {
+  const result = await db.execute<{ org_id: string }>(
+    sql`SELECT app.review_join_request(${requestId}::uuid, ${approve}) AS org_id`,
+  );
+  const rows = (result as unknown as { rows: { org_id: string }[] }).rows;
+  const id = rows[0]?.org_id;
+  if (!id) throw new Error("app.review_join_request returned no organization");
+  return id;
 }
 
 export async function revokeInviteViaFunction(

@@ -11,7 +11,12 @@ import { seedDemoFamilyProjectInTx } from "./demo-seed";
 export type InviteOutcome = {
   organization: OrganizationSummary;
   accepted: boolean;
-  reason?: "email_mismatch" | "expired" | "revoked" | "already_used";
+  reason?:
+    | "email_mismatch"
+    | "expired"
+    | "revoked"
+    | "already_used"
+    | "pending_approval";
 };
 
 function defaultOrganizationName(email: string): string {
@@ -40,8 +45,12 @@ export async function provisionWithInvite(
   token: string,
 ): Promise<InviteOutcome> {
   try {
-    const organization = await acceptInvite(userId, token);
-    return { organization, accepted: true };
+    const result = await acceptInvite(userId, token);
+    if (result.status === "pending_approval" || !result.organization) {
+      const organization = await provisionDefaultOrganization(userId, email);
+      return { organization, accepted: false, reason: "pending_approval" };
+    }
+    return { organization: result.organization, accepted: true };
   } catch (error) {
     const sqlstate =
       error instanceof AppError

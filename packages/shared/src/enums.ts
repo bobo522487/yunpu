@@ -7,6 +7,19 @@ export type OrganizationStatus = (typeof ORGANIZATION_STATUSES)[number];
 export const INVITE_STATUSES = ["pending", "accepted", "revoked"] as const;
 export type InviteStatus = (typeof INVITE_STATUSES)[number];
 
+export const INVITE_KINDS = ["targeted", "link"] as const;
+export type InviteKind = (typeof INVITE_KINDS)[number];
+
+export const JOIN_REQUEST_STATUSES = [
+  "pending",
+  "approved",
+  "rejected",
+] as const;
+export type JoinRequestStatus = (typeof JOIN_REQUEST_STATUSES)[number];
+
+export const INVITE_DELIVERY_CHANNELS = ["sms", "email", "link"] as const;
+export type InviteDeliveryChannel = (typeof INVITE_DELIVERY_CHANNELS)[number];
+
 export const PROJECT_STATUSES = [
   "planning",
   "in_progress",

@@ -1,10 +1,18 @@
 import type {
+  AcceptInvitePayload,
   AccountRecord,
+  CreateInviteInput,
+  CreateInviteResult,
   CreateProjectInput,
+  InviteDelivery,
+  InviteKind,
   InviteRecord,
   InviteStatus,
+  JoinRequestRecord,
   MemberRecord,
   MemberRole,
+  MyPendingInvite,
+  ResendInviteResult,
   OrganizationDetail,
   OrganizationListItem,
   OrganizationStatus,
@@ -20,11 +28,19 @@ import { apiRequest } from '../../lib/api';
 // 载荷形状权威：packages/shared/src/entities.ts & packages/shared/src/schemas.ts
 
 export type {
+  AcceptInvitePayload,
   AccountRecord,
+  CreateInviteInput,
+  CreateInviteResult,
+  InviteDelivery,
+  InviteKind,
   InviteRecord,
   InviteStatus,
+  JoinRequestRecord,
   MemberRecord,
   MemberRole,
+  MyPendingInvite,
+  ResendInviteResult,
   OrganizationListItem,
   OrganizationsPayload,
   OrganizationStatus,
@@ -122,17 +138,50 @@ export const fetchInvites = (
 
 export const createInviteRequest = (
   organizationId: string,
-  payload: { email: string; role: MemberRole },
+  payload: CreateInviteInput,
 ) =>
-  apiRequest<{ invite: InviteRecord; inviteUrl: string }>(
+  apiRequest<CreateInviteResult>(
     `/api/v1/organizations/${organizationId}/invites`,
     { method: 'POST', body: payload },
+  );
+
+export const resendInviteRequest = (organizationId: string, inviteId: string) =>
+  apiRequest<ResendInviteResult>(
+    `/api/v1/organizations/${organizationId}/invites/${inviteId}/resend`,
+    { method: 'POST' },
   );
 
 export const revokeInviteRequest = (organizationId: string, inviteId: string) =>
   apiRequest<{ revoked: boolean }>(
     `/api/v1/organizations/${organizationId}/invites/${inviteId}`,
     { method: 'DELETE' },
+  );
+
+export const fetchMyPendingInvites = () =>
+  apiRequest<{ items: MyPendingInvite[] }>('/api/v1/invites/mine');
+
+export const acceptMyInviteByIdRequest = (inviteId: string) =>
+  apiRequest<AcceptInvitePayload>(`/api/v1/invites/${inviteId}/accept`, {
+    method: 'POST',
+  });
+
+// ---- 加入申请审批 ----
+
+export const fetchJoinRequests = (organizationId: string) =>
+  apiRequest<{ items: JoinRequestRecord[] }>(
+    `/api/v1/organizations/${organizationId}/join-requests`,
+  );
+
+export const approveJoinRequest = (organizationId: string, requestId: string) =>
+  apiRequest<{ reviewed: true; approved: boolean }>(
+    `/api/v1/organizations/${organizationId}/join-requests/${requestId}/approve`,
+    { method: 'POST' },
+  );
+
+export const rejectJoinRequest = (organizationId: string, requestId: string) =>
+  apiRequest<{ reviewed: true; approved: boolean }>(
+    `/api/v1/organizations/${organizationId}/join-requests/${requestId}/reject`,
+    { method: 'POST' },
   );
 
 // ---- 所有权 ----

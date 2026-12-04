@@ -19,7 +19,12 @@ import { toPublicEmail } from "./session-issuer";
 
 export type InviteResult = {
   accepted: boolean;
-  reason?: "email_mismatch" | "expired" | "revoked" | "already_used";
+  reason?:
+    | "email_mismatch"
+    | "expired"
+    | "revoked"
+    | "already_used"
+    | "pending_approval";
 };
 
 export type AuthView = {

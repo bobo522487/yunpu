@@ -15,6 +15,7 @@ import {
 } from '../../place-input';
 import { useProjectId } from '../../../hooks/useProjectId';
 import {
+  useCurrentOrganization,
   useCurrentOrganizationId,
   useOrganizationProjectActions,
   useOrganizationQuery,
@@ -29,6 +30,7 @@ import {
   type FamilyFieldErrors,
   type FamilyProfileFormValues,
 } from '../components/FamilyProfileFields';
+import { ProjectCollaboratorsSection } from '../components/ProjectCollaboratorsSection';
 
 const MAX_ICON_BYTES = 5 * 1024 * 1024;
 const SUPPORTED_ICON_TYPES = new Set([
@@ -54,21 +56,30 @@ const ProjectSettingsPage: React.FC = () => {
   const activeOrganizationId = useCurrentOrganizationId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const { updateProject, deleteProject } = useOrganizationProjectActions();
-  const organizationQuery = useOrganizationQuery(activeOrganizationId);
+  const currentOrg = useCurrentOrganization();
+  const isCollaboratorOnly = Boolean(currentOrg?.isCollaboratorOnly);
+  const organizationQuery = useOrganizationQuery(activeOrganizationId, {
+    enabled: Boolean(activeOrganizationId) && !isCollaboratorOnly,
+  });
 
   const projectQuery = useProjectQuery(activeProjectId, { retry: false });
   const activeProject = projectQuery.data;
   const expectedVersion = activeProject?.version;
 
+  const effectiveRole = activeProject?.myRole ?? organizationQuery.data?.myRole;
+  const effectiveOrgStatus =
+    activeProject?.organizationStatus ?? organizationQuery.data?.status;
+  const isOrgAdmin = activeProject?.isOrgAdmin;
   const access = useMemo(
     () =>
       resolveProjectSettingsAccess(
-        organizationQuery.data?.myRole,
-        organizationQuery.data?.status,
+        effectiveRole,
+        effectiveOrgStatus,
+        isOrgAdmin !== undefined ? { isOrgAdmin } : undefined,
       ),
-    [organizationQuery.data?.myRole, organizationQuery.data?.status],
+    [effectiveRole, effectiveOrgStatus, isOrgAdmin],
   );
-  const { canEdit, canDelete, readonlyReason } = access;
+  const { canEdit, canDelete, canManageMembers, readonlyReason } = access;
 
   const baseValues = useMemo<SettingsDraft>(
     () => ({
@@ -393,6 +404,13 @@ const ProjectSettingsPage: React.FC = () => {
             )}
           </form>
         </section>
+
+        {/* 家族协作成员（ADR-0075） */}
+        <ProjectCollaboratorsSection
+          projectId={activeProjectId}
+          projectName={activeProject.name}
+          canManageMembers={canManageMembers}
+        />
 
         {/* 危险区：仅组织管理员可见 */}
         {canDelete && (

@@ -8,6 +8,7 @@ type Case = {
   orgStatus: OrganizationStatus | undefined;
   canEdit: boolean;
   canDelete: boolean;
+  canManageMembers: boolean;
   readonlyReason: string | null;
 };
 
@@ -18,6 +19,7 @@ const MATRIX: Case[] = [
     orgStatus: 'active',
     canEdit: true,
     canDelete: true,
+    canManageMembers: true,
     readonlyReason: null,
   },
   {
@@ -25,6 +27,7 @@ const MATRIX: Case[] = [
     orgStatus: 'active',
     canEdit: true,
     canDelete: false,
+    canManageMembers: false,
     readonlyReason: null,
   },
   {
@@ -32,6 +35,7 @@ const MATRIX: Case[] = [
     orgStatus: 'active',
     canEdit: false,
     canDelete: false,
+    canManageMembers: false,
     readonlyReason: '当前角色仅有查看权限，无法编辑家族档案，请联系组织管理员',
   },
   {
@@ -39,6 +43,7 @@ const MATRIX: Case[] = [
     orgStatus: 'active',
     canEdit: false,
     canDelete: false,
+    canManageMembers: false,
     readonlyReason: '当前角色仅有查看权限，无法编辑家族档案，请联系组织管理员',
   },
   {
@@ -46,6 +51,7 @@ const MATRIX: Case[] = [
     orgStatus: 'archived',
     canEdit: false,
     canDelete: false,
+    canManageMembers: false,
     readonlyReason: '组织已归档，家族档案仅支持查看',
   },
   {
@@ -53,6 +59,7 @@ const MATRIX: Case[] = [
     orgStatus: 'archived',
     canEdit: false,
     canDelete: false,
+    canManageMembers: false,
     readonlyReason: '组织已归档，家族档案仅支持查看',
   },
   {
@@ -60,6 +67,7 @@ const MATRIX: Case[] = [
     orgStatus: 'archived',
     canEdit: false,
     canDelete: false,
+    canManageMembers: false,
     readonlyReason: '组织已归档，家族档案仅支持查看',
   },
   {
@@ -67,6 +75,7 @@ const MATRIX: Case[] = [
     orgStatus: 'archived',
     canEdit: false,
     canDelete: false,
+    canManageMembers: false,
     readonlyReason: '组织已归档，家族档案仅支持查看',
   },
   {
@@ -74,6 +83,7 @@ const MATRIX: Case[] = [
     orgStatus: undefined,
     canEdit: false,
     canDelete: false,
+    canManageMembers: false,
     readonlyReason: '组织信息尚未就绪，家族档案暂不可编辑',
   },
   {
@@ -81,6 +91,7 @@ const MATRIX: Case[] = [
     orgStatus: undefined,
     canEdit: false,
     canDelete: false,
+    canManageMembers: false,
     readonlyReason: '组织信息尚未就绪，家族档案暂不可编辑',
   },
   {
@@ -88,6 +99,7 @@ const MATRIX: Case[] = [
     orgStatus: undefined,
     canEdit: false,
     canDelete: false,
+    canManageMembers: false,
     readonlyReason: '组织信息尚未就绪，家族档案暂不可编辑',
   },
   {
@@ -95,6 +107,7 @@ const MATRIX: Case[] = [
     orgStatus: undefined,
     canEdit: false,
     canDelete: false,
+    canManageMembers: false,
     readonlyReason: '组织信息尚未就绪，家族档案暂不可编辑',
   },
 ];
@@ -107,9 +120,22 @@ describe('resolveProjectSettingsAccess', () => {
         {
           canEdit: item.canEdit,
           canDelete: item.canDelete,
+          canManageMembers: item.canManageMembers,
           readonlyReason: item.readonlyReason,
         },
       );
     });
   }
+
+  test('ADR-0075 Q5：单家族管理员可编辑与管理协作者，但不可删除家族', () => {
+    assert.deepEqual(
+      resolveProjectSettingsAccess('admin', 'active', { isOrgAdmin: false }),
+      {
+        canEdit: true,
+        canDelete: false,
+        canManageMembers: true,
+        readonlyReason: null,
+      },
+    );
+  });
 });

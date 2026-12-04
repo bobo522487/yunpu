@@ -1,9 +1,16 @@
-import { requireMember, requireProjectMember } from "../../access";
+import { organization } from "@yunpu/db";
+import { eq } from "drizzle-orm";
+import {
+  requireMember,
+  requireOrgOrCollaboratorAccess,
+  requireProjectMember,
+} from "../../access";
+import { canDeleteProjectByOrgRole } from "../../access-helpers";
 import {
   type TxDatabase,
   withTenantTransaction,
 } from "../../db/with-tenant-transaction";
-import { notFound, versionConflict } from "../../lib/errors";
+import { forbidden, notFound, versionConflict } from "../../lib/errors";
 import { createLineageInTx } from "../lineage/service";
 import {
   type CreateProjectValues,
@@ -51,7 +58,8 @@ export async function listProjectsForOrg(
   options: { cursor?: string; limit?: number },
 ): Promise<{ items: ProjectRecord[]; nextCursor: string | null }> {
   return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireMember(db, organizationId, userId, null);
+    // 组织成员与单家族协作者均可访问；RLS 已将单家族协作者过滤为仅返回已授权家族（ADR-0075 Q2）。
+    await requireOrgOrCollaboratorAccess(db, organizationId, userId);
     return listProjects(db, organizationId, {
       cursor: options.cursor,
       limit: options.limit ?? 50,
@@ -65,6 +73,7 @@ export async function createProject(
   values: CreateProjectValues,
 ): Promise<ProjectRecord> {
   return withTenantTransaction({ userId }, async (db) => {
+    // 仅组织核心成员（editor/admin）可新建家族，单家族协作者无权创建新家族（ADR-0075 Q5）。
     await requireMember(db, organizationId, userId, "editor");
     return createProjectInTx(db, organizationId, values);
   });
@@ -76,9 +85,19 @@ export async function getProjectById(
 ): Promise<ProjectRecord> {
   return withTenantTransaction({ userId, readOnly: true }, async (db) => {
     const existing = await getProject(db, projectId);
-    // RLS 已把非本组织的行过滤掉；成员即可读（C3：project.read 全角色）。
     if (!existing) throw notFound();
-    return existing;
+    const access = await requireProjectMember(db, projectId, userId, null);
+    const orgRows = await db
+      .select({ status: organization.status })
+      .from(organization)
+      .where(eq(organization.id, access.organizationId))
+      .limit(1);
+    return {
+      ...existing,
+      myRole: access.role,
+      isOrgAdmin: canDeleteProjectByOrgRole(access.orgRole),
+      organizationStatus: orgRows[0]?.status,
+    };
   });
 }
 
@@ -89,23 +108,22 @@ export async function updateProject(
   values: UpdateProjectValues,
 ): Promise<ProjectRecord> {
   return withTenantTransaction({ userId }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      "editor",
-    );
+    const access = await requireProjectMember(db, projectId, userId, "editor");
     const updated = await casUpdateProject(
       db,
       projectId,
-      organizationId,
+      access.organizationId,
       expectedVersion,
       values,
     );
     if (!updated) {
       throw versionConflict("项目已被他人修改，请刷新后重试");
     }
-    return updated;
+    return {
+      ...updated,
+      myRole: access.role,
+      isOrgAdmin: canDeleteProjectByOrgRole(access.orgRole),
+    };
   });
 }
 
@@ -114,13 +132,12 @@ export async function removeProject(
   projectId: string,
 ): Promise<void> {
   await withTenantTransaction({ userId }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      "admin",
-    );
-    const deleted = await deleteProject(db, projectId, organizationId);
+    const access = await requireProjectMember(db, projectId, userId, "admin");
+    // ADR-0075 Q5：单家族管理员不可删除家族，仅组织管理员/所有者可删除。
+    if (!canDeleteProjectByOrgRole(access.orgRole)) {
+      throw forbidden("仅组织管理员可删除家族");
+    }
+    const deleted = await deleteProject(db, projectId, access.organizationId);
     if (!deleted) throw notFound();
   });
 }

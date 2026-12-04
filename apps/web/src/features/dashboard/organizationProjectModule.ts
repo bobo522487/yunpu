@@ -42,6 +42,14 @@ export const dashboardKeys = {
     [...dashboardKeys.all, 'invites', orgId, params ?? {}] as const,
   joinRequests: (orgId: string) =>
     [...dashboardKeys.all, 'join-requests', orgId] as const,
+  orgCollaborators: (orgId: string) =>
+    [...dashboardKeys.all, 'org-collaborators', orgId] as const,
+  projectMembers: (projectId: string) =>
+    [...dashboardKeys.all, 'project-members', projectId] as const,
+  projectInvites: (projectId: string, params?: { limit?: number }) =>
+    [...dashboardKeys.all, 'project-invites', projectId, params ?? {}] as const,
+  projectJoinRequests: (projectId: string) =>
+    [...dashboardKeys.all, 'project-join-requests', projectId] as const,
   myPendingInvites: () => [...dashboardKeys.all, 'my-pending-invites'] as const,
   account: () => [...dashboardKeys.all, 'account'] as const,
 };

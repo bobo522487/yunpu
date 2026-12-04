@@ -13,9 +13,13 @@ import {
   fetchJoinRequests,
   fetchMembers,
   fetchMyPendingInvites,
+  fetchOrgCollaborators,
   fetchOrganization,
   fetchOrganizations,
   fetchProject,
+  fetchProjectInvites,
+  fetchProjectJoinRequests,
+  fetchProjectMembers,
   fetchProjects,
 } from './api';
 import {
@@ -41,11 +45,14 @@ export function useOrganizationsQuery(options?: { enabled?: boolean }) {
   });
 }
 
-export function useOrganizationQuery(organizationId: string) {
+export function useOrganizationQuery(
+  organizationId: string,
+  options?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: dashboardKeys.organization(organizationId),
     queryFn: async () => (await fetchOrganization(organizationId)).organization,
-    enabled: Boolean(organizationId),
+    enabled: Boolean(organizationId) && (options?.enabled ?? true),
   });
 }
 
@@ -162,43 +169,115 @@ export function useCurrentOrganizationId(): string {
   );
 }
 
+export function useOrgCollaboratorsQuery(
+  organizationId: string,
+  options: { enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: dashboardKeys.orgCollaborators(organizationId),
+    queryFn: () => fetchOrgCollaborators(organizationId),
+    enabled: Boolean(organizationId) && (options.enabled ?? true),
+  });
+}
+
+export function useProjectMembersQuery(
+  projectId: string,
+  options: { enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: dashboardKeys.projectMembers(projectId),
+    queryFn: () => fetchProjectMembers(projectId),
+    enabled: Boolean(projectId) && (options.enabled ?? true),
+  });
+}
+
+export function useProjectInvitesQuery(
+  projectId: string,
+  params: { limit?: number; enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: dashboardKeys.projectInvites(projectId, { limit: params.limit }),
+    queryFn: () => fetchProjectInvites(projectId, { limit: params.limit }),
+    enabled: Boolean(projectId) && (params.enabled ?? true),
+  });
+}
+
+export function useProjectJoinRequestsQuery(
+  projectId: string,
+  options: { enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: dashboardKeys.projectJoinRequests(projectId),
+    queryFn: () => fetchProjectJoinRequests(projectId),
+    enabled: Boolean(projectId) && (options.enabled ?? true),
+  });
+}
+
 export function useCurrentOrganization(): OrganizationSummary | null {
   const organizationId = useCurrentOrganizationId();
   const defaultOrganization = useAuthStore((s) => s.defaultOrganization);
-  const orgQuery = useOrganizationQuery(organizationId);
   const orgsQuery = useOrganizationsQuery({
-    enabled:
-      Boolean(organizationId) &&
-      defaultOrganization?.id !== organizationId &&
-      !orgQuery.data,
+    enabled: Boolean(organizationId),
+  });
+
+  const listedOrg = orgsQuery.data?.organizations.find(
+    (org) => org.id === organizationId,
+  );
+  const isCollaboratorOnly = Boolean(
+    listedOrg?.isCollaboratorOnly ??
+      (defaultOrganization?.id === organizationId &&
+        defaultOrganization?.isCollaboratorOnly),
+  );
+
+  const orgQuery = useOrganizationQuery(organizationId, {
+    enabled: Boolean(organizationId) && !isCollaboratorOnly,
   });
 
   return useMemo(() => {
     if (!organizationId) return defaultOrganization;
+    if (isCollaboratorOnly) {
+      if (listedOrg) {
+        return {
+          id: listedOrg.id,
+          name: listedOrg.name,
+          role: listedOrg.role,
+          isOwner: listedOrg.isOwner,
+          isCollaboratorOnly: true,
+        };
+      }
+      if (defaultOrganization?.id === organizationId) {
+        return defaultOrganization;
+      }
+    }
     if (orgQuery.data) {
       return {
         id: orgQuery.data.id,
         name: orgQuery.data.name,
         role: orgQuery.data.myRole,
         isOwner: orgQuery.data.isOwner,
+        isCollaboratorOnly: false,
       };
     }
-    const listed = orgsQuery.data?.organizations.find(
-      (org) => org.id === organizationId,
-    );
-    if (listed) {
+    if (listedOrg) {
       return {
-        id: listed.id,
-        name: listed.name,
-        role: listed.role,
-        isOwner: listed.isOwner,
+        id: listedOrg.id,
+        name: listedOrg.name,
+        role: listedOrg.role,
+        isOwner: listedOrg.isOwner,
+        isCollaboratorOnly: listedOrg.isCollaboratorOnly,
       };
     }
     if (defaultOrganization?.id === organizationId) {
       return defaultOrganization;
     }
     return null;
-  }, [organizationId, defaultOrganization, orgQuery.data, orgsQuery.data]);
+  }, [
+    organizationId,
+    defaultOrganization,
+    isCollaboratorOnly,
+    listedOrg,
+    orgQuery.data,
+  ]);
 }
 
 export function useOrganizationProjectActions(): OrganizationProjectController {

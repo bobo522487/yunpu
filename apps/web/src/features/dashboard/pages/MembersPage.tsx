@@ -31,12 +31,14 @@ import {
   removeMemberRequest,
   resendInviteRequest,
   revokeInviteRequest,
+  revokeOrgCollaboratorRequest,
   transferOwnerRequest,
   updateMemberRoleRequest,
   type InviteDelivery,
   type InviteKind,
   type InviteRecord,
   type MemberRecord,
+  type OrgCollaboratorSummary,
 } from '../api';
 import {
   dashboardKeys,
@@ -45,6 +47,7 @@ import {
   useJoinRequestsQuery,
   useMembersInfiniteQuery,
   useMyPendingInvitesQuery,
+  useOrgCollaboratorsQuery,
   useOrganizationProjectActions,
   useOrganizationQuery,
 } from '../queries';
@@ -336,6 +339,7 @@ const MembersPage: React.FC = () => {
     null,
   );
   const [revokeTarget, setRevokeTarget] = useState<InviteRecord | null>(null);
+  const [revokeCollabTarget, setRevokeCollabTarget] = useState<OrgCollaboratorSummary | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const activeWorkspaceId = useCurrentOrganizationId();
@@ -357,6 +361,10 @@ const MembersPage: React.FC = () => {
   const joinRequestsQuery = useJoinRequestsQuery(activeWorkspaceId, {
     enabled: isAdmin,
   });
+  const orgCollaboratorsQuery = useOrgCollaboratorsQuery(activeWorkspaceId, {
+    enabled: isAdmin,
+  });
+  const orgCollaborators = orgCollaboratorsQuery.data?.items ?? [];
 
   const memberItems = useMemo(
     () => membersQuery.data?.pages.flatMap((page) => page.items) ?? [],
@@ -388,6 +396,9 @@ const MembersPage: React.FC = () => {
         queryKey: dashboardKeys.joinRequests(activeWorkspaceId),
       }),
       queryClient.invalidateQueries({
+        queryKey: dashboardKeys.orgCollaborators(activeWorkspaceId),
+      }),
+      queryClient.invalidateQueries({
         queryKey: dashboardKeys.organization(activeWorkspaceId),
       }),
     ]);
@@ -417,6 +428,32 @@ const MembersPage: React.FC = () => {
       await invalidateOrgCollaboration();
     });
     setTransferTarget(null);
+  };
+
+  const handleRevokeCollaborator = async () => {
+    if (!revokeCollabTarget || !activeWorkspaceId) return;
+    setActionError(null);
+    setBusyId(revokeCollabTarget.userId);
+    try {
+      const res = await revokeOrgCollaboratorRequest(
+        activeWorkspaceId,
+        revokeCollabTarget.userId,
+      );
+      const label =
+        revokeCollabTarget.name ||
+        revokeCollabTarget.phoneNumber ||
+        revokeCollabTarget.email ||
+        '该协作者';
+      setActionNotice(
+        `已清退「${label}」在本组织内的全部家族协作权限（共 ${res.revokedCount} 个家族）`,
+      );
+      setRevokeCollabTarget(null);
+      await invalidateOrgCollaboration();
+    } catch (err) {
+      setActionError(errorMessage(err));
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const handleRevoke = async () => {
@@ -514,8 +551,15 @@ const MembersPage: React.FC = () => {
                 >
                   <div>
                     <span className="font-medium text-foreground">
-                      {inv.organizationName}
+                      {inv.projectName
+                        ? `${inv.organizationName} · ${inv.projectName}`
+                        : inv.organizationName}
                     </span>
+                    {inv.projectName && (
+                      <span className="ml-1.5 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">
+                        单家族协作
+                      </span>
+                    )}
                     <span className="text-muted-foreground ml-2">
                       邀请角色：{ROLE_LABELS[inv.role]}
                     </span>
@@ -860,6 +904,83 @@ const MembersPage: React.FC = () => {
             )}
           </section>
         )}
+
+        {/* 单家族协作者审计视图（ADR-0075 Q2：仅组织管理员可见） */}
+        {isAdmin && (
+          <section className="space-y-3">
+            <div>
+              <h2 className="yp-h3 text-foreground">
+                单家族协作者（{orgCollaborators.length}）
+              </h2>
+              <p className="text-[12px] text-muted-foreground mt-0.5">
+                以下用户仅拥有单个或多个指定家族的协作权限，并非组织核心成员，无法查看组织内其他家族。
+              </p>
+            </div>
+            {orgCollaborators.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border bg-card px-5 py-6 text-center text-[13px] text-muted-foreground">
+                暂无单家族协作者。可在具体家族的「家族设置」中单独邀请编辑者。
+              </div>
+            ) : (
+              <div className="rounded-xl border border-border bg-card overflow-hidden shadow-[var(--shadow-card)]">
+                <table className="w-full text-[14px]">
+                  <thead>
+                    <tr className="border-b border-border bg-[var(--surface-subtle)] text-left text-[12px] text-muted-foreground">
+                      <th className="px-4 py-2.5 font-medium">协作者</th>
+                      <th className="px-4 py-2.5 font-medium">已授权家族</th>
+                      <th className="px-4 py-2.5 font-medium text-right">
+                        操作
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {orgCollaborators.map((collab) => (
+                      <tr
+                        key={collab.userId}
+                        className="border-b border-border last:border-0 hover:bg-[var(--surface-hover)]/55 transition-colors"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="font-medium text-foreground">
+                            {collab.name || '未命名用户'}
+                          </div>
+                          <div className="text-[12px] text-muted-foreground">
+                            {[collab.phoneNumber, collab.email]
+                              .filter(Boolean)
+                              .join(' · ') || '微信账号'}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap gap-1.5">
+                            {collab.projects.map((p) => (
+                              <span
+                                key={p.projectId}
+                                className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-[12px] text-foreground"
+                              >
+                                <span>{p.projectName}</span>
+                                <span className="text-muted-foreground">
+                                  · {ROLE_LABELS[p.role]}
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            disabled={busyId === collab.userId}
+                            className="text-[13px] text-destructive hover:underline cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                            onClick={() => setRevokeCollabTarget(collab)}
+                          >
+                            清退全部家族权限
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
       </div>
 
       {inviteFormOpen && (
@@ -911,6 +1032,19 @@ const MembersPage: React.FC = () => {
         confirmLabel="撤销"
         onConfirm={() => void handleRevoke()}
         onCancel={() => setRevokeTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={revokeCollabTarget !== null}
+        title="清退单家族协作者"
+        description={`清退「${(revokeCollabTarget?.name || revokeCollabTarget?.phoneNumber || revokeCollabTarget?.email) ?? ''}」后，对方将立即失去本组织下全部 ${revokeCollabTarget?.projects.length ?? 0} 个已授权家族的访问权限。`}
+        confirmLabel="确认清退"
+        danger
+        pending={
+          revokeCollabTarget !== null && busyId === revokeCollabTarget.userId
+        }
+        onConfirm={() => void handleRevokeCollaborator()}
+        onCancel={() => setRevokeCollabTarget(null)}
       />
     </div>
   );

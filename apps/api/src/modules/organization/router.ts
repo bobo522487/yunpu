@@ -15,10 +15,12 @@ import {
   listMembersForOrg,
   listMyOrganizations,
   listMyPendingInvites,
+  listOrgCollaboratorsForOrg,
   removeMemberFromOrg,
   resendInviteForOrg,
   reviewJoinRequestForOrg,
   revokeInviteForOrg,
+  revokeOrgCollaboratorForOrg,
   transferOwnerForOrg,
   updateMemberRoleForOrg,
   updateOrganizationForUser,
@@ -145,7 +147,7 @@ route(
   },
 );
 
-function trustedInviteOrigin(headerOrigin: string | undefined): string {
+export function trustedInviteOrigin(headerOrigin: string | undefined): string {
   const env = config();
   const fallback = new URL(env.BETTER_AUTH_URL).origin;
   if (!headerOrigin) return fallback;
@@ -242,6 +244,33 @@ route(
       params.organizationId,
       params.requestId,
       false,
+    );
+    return c.json({ ok: true, data: result });
+  },
+);
+
+// ---- 控制台：单家族协作者审计与一键清退（ADR-0075 Q2） ----
+
+route(
+  "get",
+  "/organizations/:organizationId/collaborators",
+  async (c, { user, params }) => {
+    const items = await listOrgCollaboratorsForOrg(
+      user.id,
+      params.organizationId,
+    );
+    return c.json({ ok: true, data: { items } });
+  },
+);
+
+route(
+  "delete",
+  "/organizations/:organizationId/collaborators/:userId",
+  async (c, { user, params }) => {
+    const result = await revokeOrgCollaboratorForOrg(
+      user.id,
+      params.organizationId,
+      params.userId,
     );
     return c.json({ ok: true, data: result });
   },

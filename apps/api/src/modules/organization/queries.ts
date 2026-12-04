@@ -4,6 +4,8 @@ import {
   organization,
   organizationJoinRequest,
   organizationMember,
+  project,
+  projectMember,
 } from "@yunpu/db";
 import type {
   InviteKind,
@@ -16,8 +18,9 @@ import type {
   OrganizationListItem,
   OrganizationStatus,
   OrganizationSummary,
+  OrgCollaboratorSummary,
 } from "@yunpu/shared";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import {
   parseTimestampUuidCursor,
@@ -58,14 +61,39 @@ export async function findDefaultOrganization(
     )
     .limit(1);
 
-  return rows[0] ?? null;
+  if (rows[0]) {
+    return { ...rows[0], isCollaboratorOnly: false };
+  }
+
+  const collabRows = await db
+    .select({
+      id: organization.id,
+      name: organization.name,
+    })
+    .from(projectMember)
+    .innerJoin(organization, eq(organization.id, projectMember.organizationId))
+    .where(
+      and(eq(projectMember.userId, userId), eq(organization.status, "active")),
+    )
+    .orderBy(asc(projectMember.createdAt), asc(organization.id))
+    .limit(1);
+
+  const collab = collabRows[0];
+  if (!collab) return null;
+  return {
+    id: collab.id,
+    name: collab.name,
+    role: "viewer",
+    isOwner: false,
+    isCollaboratorOnly: true,
+  };
 }
 
 export async function listOrganizations(
   db: TxDatabase,
   userId: string,
 ): Promise<OrganizationListItem[]> {
-  return db
+  const memberOrgs = await db
     .select({
       ...summaryColumns,
       lastUsedAt: nullableIsoTimestamp(organizationMember.lastUsedAt),
@@ -86,6 +114,41 @@ export async function listOrganizations(
       asc(organizationMember.createdAt),
       asc(organization.id),
     );
+
+  const memberOrgIds = new Set(memberOrgs.map((org) => org.id));
+
+  const collabRows = await db
+    .select({
+      id: organization.id,
+      name: organization.name,
+      createdAt: projectMember.createdAt,
+    })
+    .from(projectMember)
+    .innerJoin(organization, eq(organization.id, projectMember.organizationId))
+    .where(
+      and(eq(projectMember.userId, userId), eq(organization.status, "active")),
+    )
+    .orderBy(asc(projectMember.createdAt), asc(organization.id));
+
+  const collabOrgs: OrganizationListItem[] = [];
+  const seenCollab = new Set<string>();
+  for (const row of collabRows) {
+    if (memberOrgIds.has(row.id) || seenCollab.has(row.id)) continue;
+    seenCollab.add(row.id);
+    collabOrgs.push({
+      id: row.id,
+      name: row.name,
+      role: "viewer",
+      isOwner: false,
+      isCollaboratorOnly: true,
+      lastUsedAt: null,
+    });
+  }
+
+  return [
+    ...memberOrgs.map((org) => ({ ...org, isCollaboratorOnly: false })),
+    ...collabOrgs,
+  ];
 }
 
 export async function getOrganizationSummary(
@@ -108,7 +171,34 @@ export async function getOrganizationSummary(
     )
     .limit(1);
 
-  return rows[0] ?? null;
+  if (rows[0]) {
+    return { ...rows[0], isCollaboratorOnly: false };
+  }
+
+  const collabRows = await db
+    .select({
+      id: organization.id,
+      name: organization.name,
+    })
+    .from(projectMember)
+    .innerJoin(organization, eq(organization.id, projectMember.organizationId))
+    .where(
+      and(
+        eq(organization.id, organizationId),
+        eq(projectMember.userId, userId),
+      ),
+    )
+    .limit(1);
+
+  const collab = collabRows[0];
+  if (!collab) return null;
+  return {
+    id: collab.id,
+    name: collab.name,
+    role: "viewer",
+    isOwner: false,
+    isCollaboratorOnly: true,
+  };
 }
 
 /** 组织详情：非成员返回 null（路由映射为 404「不存在或无权」，不泄漏存在性）。 */
@@ -202,7 +292,21 @@ export async function activateOrganization(
     )
     .returning({ organizationId: organizationMember.organizationId });
 
-  return updated.length > 0;
+  if (updated.length > 0) return true;
+
+  const collabRows = await db
+    .select({ projectId: projectMember.projectId })
+    .from(projectMember)
+    .innerJoin(organization, eq(organization.id, projectMember.organizationId))
+    .where(
+      and(
+        eq(projectMember.organizationId, organizationId),
+        eq(projectMember.userId, userId),
+        eq(organization.status, "active"),
+      ),
+    )
+    .limit(1);
+  return collabRows.length > 0;
 }
 
 // ---- 控制台：成员 / 邀请 / 所有权 ----
@@ -371,6 +475,7 @@ export type InviteListItem = InviteRecord;
 
 const inviteColumns = {
   id: invite.id,
+  projectId: invite.projectId,
   kind: invite.kind,
   email: invite.email,
   phone: invite.phone,
@@ -391,7 +496,10 @@ export async function listInvites(
   organizationId: string,
   options: { cursor?: string; limit: number },
 ): Promise<{ items: InviteListItem[]; nextCursor: string | null }> {
-  const conditions = [eq(invite.organizationId, organizationId)];
+  const conditions = [
+    eq(invite.organizationId, organizationId),
+    isNull(invite.projectId),
+  ];
   if (options.cursor) {
     const { timestamp: createdAt, id } = parseTimestampUuidCursor(
       options.cursor,
@@ -482,6 +590,7 @@ export async function findPendingTargetedInvite(
     .where(
       and(
         eq(invite.organizationId, organizationId),
+        isNull(invite.projectId),
         eq(invite.kind, "targeted"),
         eq(invite.status, "pending"),
         targetCond,
@@ -561,14 +670,18 @@ export async function inspectInviteTargetViaFunction(
   email: string | null;
   phone: string | null;
   organizationName: string;
+  projectId: string | null;
+  projectName: string | null;
 } | null> {
   const result = await db.execute<{
     kind: InviteKind;
     email: string | null;
     phone: string | null;
     organization_name: string;
+    project_id: string | null;
+    project_name: string | null;
   }>(
-    sql`SELECT kind, email, phone, organization_name FROM app.inspect_invite_target(${token})`,
+    sql`SELECT kind, email, phone, organization_name, project_id, project_name FROM app.inspect_invite_target(${token})`,
   );
   const rows = (
     result as unknown as {
@@ -577,6 +690,8 @@ export async function inspectInviteTargetViaFunction(
         email: string | null;
         phone: string | null;
         organization_name: string;
+        project_id: string | null;
+        project_name: string | null;
       }[];
     }
   ).rows;
@@ -587,6 +702,8 @@ export async function inspectInviteTargetViaFunction(
     email: row.email,
     phone: row.phone,
     organizationName: row.organization_name,
+    projectId: row.project_id,
+    projectName: row.project_name,
   };
 }
 
@@ -597,13 +714,15 @@ export async function listMyPendingInvitesViaFunction(
     id: string;
     organization_id: string;
     organization_name: string;
+    project_id: string | null;
+    project_name: string | null;
     email: string | null;
     phone: string | null;
     role: MemberRole;
     expires_at: string | Date;
     created_at: string | Date;
   }>(
-    sql`SELECT id, organization_id, organization_name, email, phone, role,
+    sql`SELECT id, organization_id, organization_name, project_id, project_name, email, phone, role,
                to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS expires_at,
                to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
           FROM app.list_my_pending_invites()`,
@@ -614,6 +733,8 @@ export async function listMyPendingInvitesViaFunction(
         id: string;
         organization_id: string;
         organization_name: string;
+        project_id: string | null;
+        project_name: string | null;
         email: string | null;
         phone: string | null;
         role: MemberRole;
@@ -626,6 +747,8 @@ export async function listMyPendingInvitesViaFunction(
     id: row.id,
     organizationId: row.organization_id,
     organizationName: row.organization_name,
+    projectId: row.project_id,
+    projectName: row.project_name,
     email: row.email,
     phone: row.phone,
     role: row.role,
@@ -673,6 +796,7 @@ export async function listJoinRequests(
     .where(
       and(
         eq(organizationJoinRequest.organizationId, organizationId),
+        isNull(organizationJoinRequest.projectId),
         eq(organizationJoinRequest.status, "pending"),
       ),
     )
@@ -714,4 +838,68 @@ export async function transferOwnershipViaFunction(
   await db.execute(
     sql`SELECT app.transfer_organization_ownership(${organizationId}, ${newOwnerUserId})`,
   );
+}
+
+export async function listOrgCollaborators(
+  db: TxDatabase,
+  organizationId: string,
+): Promise<OrgCollaboratorSummary[]> {
+  const orgMembers = await db
+    .select({ userId: organizationMember.userId })
+    .from(organizationMember)
+    .where(eq(organizationMember.organizationId, organizationId));
+  const orgMemberIds = new Set(orgMembers.map((m) => m.userId));
+
+  const rows = await db
+    .select({
+      userId: projectMember.userId,
+      name: authUser.name,
+      email: authUser.email,
+      phoneNumber: authUser.phoneNumber,
+      projectId: projectMember.projectId,
+      projectName: project.name,
+      role: projectMember.role,
+      joinedAt: timestamp(projectMember.createdAt),
+    })
+    .from(projectMember)
+    .innerJoin(authUser, eq(authUser.id, projectMember.userId))
+    .innerJoin(project, eq(project.id, projectMember.projectId))
+    .where(eq(projectMember.organizationId, organizationId))
+    .orderBy(desc(projectMember.createdAt), asc(project.name));
+
+  const grouped = new Map<string, OrgCollaboratorSummary>();
+  for (const row of rows) {
+    if (orgMemberIds.has(row.userId)) continue;
+    let entry = grouped.get(row.userId);
+    if (!entry) {
+      entry = {
+        userId: row.userId,
+        name: row.name,
+        email: sanitizeEmail(row.email),
+        phoneNumber: row.phoneNumber,
+        projects: [],
+      };
+      grouped.set(row.userId, entry);
+    }
+    entry.projects.push({
+      projectId: row.projectId,
+      projectName: row.projectName,
+      role: row.role,
+      joinedAt: row.joinedAt,
+    });
+  }
+  return Array.from(grouped.values());
+}
+
+export async function revokeOrgCollaboratorViaFunction(
+  db: TxDatabase,
+  organizationId: string,
+  targetUserId: string,
+): Promise<number> {
+  const result = await db.execute<{ removed_count: number }>(
+    sql`SELECT app.revoke_collaborator_in_org(${organizationId}::uuid, ${targetUserId}::uuid) AS removed_count`,
+  );
+  const rows = (result as unknown as { rows: { removed_count: number }[] })
+    .rows;
+  return Number(rows[0]?.removed_count ?? 0);
 }

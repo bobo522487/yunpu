@@ -37,6 +37,7 @@ import {
   type InviteKind,
   type InviteRecord,
   type MemberRole,
+  type ProjectCollaboratorRole,
   type ProjectMemberRecord,
 } from '../../dashboard/api';
 import {
@@ -49,7 +50,7 @@ import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import InviteLinkDialog from '../../dashboard/components/InviteLinkDialog';
 
 const ROLE_LABELS: Record<MemberRole, string> = {
-  admin: '管理员',
+  admin: '所有者',
   editor: '编辑者',
   viewer: '查看者',
 };
@@ -77,7 +78,7 @@ function ProjectInviteFormDialog(props: {
     props;
   const [tab, setTab] = useState<'targeted' | 'link'>('targeted');
   const [identifier, setIdentifier] = useState('');
-  const [role, setRole] = useState<MemberRole>('editor');
+  const [role, setRole] = useState<ProjectCollaboratorRole>('editor');
   const [expiresInHours, setExpiresInHours] = useState<string>('168');
   const [maxUsesOption, setMaxUsesOption] = useState<string>('1');
   const [requireApproval, setRequireApproval] = useState(false);
@@ -113,6 +114,7 @@ function ProjectInviteFormDialog(props: {
         kind: 'targeted',
         identifier: identifier.trim(),
         role,
+        requireApproval: false,
       });
 
       if (result.outcome === 'added_member' && result.projectMember) {
@@ -299,7 +301,7 @@ function ProjectInviteFormDialog(props: {
           <FormSelect
             id="project-invite-role"
             value={role}
-            onValueChange={(value) => setRole(value as MemberRole)}
+            onValueChange={(value) => setRole(value as ProjectCollaboratorRole)}
             disabled={saving}
             options={[
               { value: 'editor', label: '编辑者（推荐 · 可编辑谱系与文章）' },
@@ -394,7 +396,7 @@ export const ProjectCollaboratorsSection: React.FC<{
     ]);
   };
 
-  const handleRoleChange = async (userId: string, role: MemberRole) => {
+  const handleRoleChange = async (userId: string, role: ProjectCollaboratorRole) => {
     setBusyUserId(userId);
     try {
       await updateProjectMemberRoleRequest(projectId, userId, role);
@@ -618,7 +620,7 @@ export const ProjectCollaboratorsSection: React.FC<{
                             onValueChange={(value) =>
                               void handleRoleChange(
                                 member.userId,
-                                value as MemberRole,
+                                value as ProjectCollaboratorRole,
                               )
                             }
                             options={[

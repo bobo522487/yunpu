@@ -9,7 +9,7 @@ import type {
   VisibilityLevel,
 } from "@yunpu/shared";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
-import { conflict, notFound } from "../../lib/errors";
+import { conflict, forbidden, notFound } from "../../lib/errors";
 import { isoTimestamp as timestamp } from "../../lib/sql";
 import type { ProjectTx } from "./person-views";
 import {
@@ -17,7 +17,8 @@ import {
   decryptSensitiveValue,
   defaultVisibilityForAttributeKind,
   encryptSensitiveValue,
-  filterVisibleItems,
+  filterAddressesForRole,
+  filterAttributesForRole,
   isSensitiveAttributeKind,
   maskSensitiveValue,
 } from "./pii";
@@ -86,7 +87,7 @@ export async function listPersonAttributes(
     .orderBy(asc(personAttribute.sortOrder), asc(personAttribute.createdAt));
 
   const mapped = rows.map(mapAttributeRow);
-  return tx.role ? filterVisibleItems(mapped, tx.role) : mapped;
+  return tx.role ? filterAttributesForRole(mapped, tx.role) : mapped;
 }
 
 export async function createPersonAttributeMutation(
@@ -266,6 +267,9 @@ export async function revealPersonAttributeMutation(
   attributeId: string,
   keys: PiiKeyMaterial = derivePiiKeys(),
 ): Promise<{ id: string; kind: PersonAttributeDto["kind"]; value: string }> {
+  if (tx.role === "viewer") {
+    throw forbidden("查看者无权查看敏感字段明文");
+  }
   const rows = await tx.db
     .select(personAttributeColumns)
     .from(personAttribute)
@@ -310,7 +314,7 @@ export async function listPersonAddresses(
     )
     .orderBy(asc(personAddress.sortOrder), asc(personAddress.createdAt));
 
-  return tx.role ? filterVisibleItems(rows, tx.role) : rows;
+  return tx.role ? filterAddressesForRole(rows, tx.role) : rows;
 }
 
 export async function createPersonAddressMutation(

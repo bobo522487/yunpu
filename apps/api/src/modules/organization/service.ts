@@ -21,6 +21,7 @@ import {
   extractDatabaseError,
   notFound,
 } from "../../lib/errors";
+import { ensurePersonalOrganization } from "../auth/better-auth";
 import { getEmailProvider } from "./email-provider";
 import {
   checkResendCooldown,
@@ -31,16 +32,12 @@ import {
   acceptInviteByIdViaFunction,
   acceptInviteWithFunction,
   activateOrganization,
-  createOrganizationWithFunction,
-  directAddMemberViaFunction,
   findDefaultOrganization,
-  findPendingTargetedInvite,
   getInviteRecord,
   getMemberRecord,
   getOrganizationDetail,
   getOrganizationSummary,
   type InviteListItem,
-  insertInviteRecord,
   inspectInviteTargetViaFunction,
   listInvites,
   listJoinRequests,
@@ -124,23 +121,18 @@ export async function dispatchTargetedInviteNotification(params: {
 }
 
 export async function createOrganizationInTx(
-  db: TxDatabase,
+  _db: TxDatabase,
   userId: string,
   name: string,
 ): Promise<OrganizationSummary> {
-  const organizationId = await createOrganizationWithFunction(db, name);
-  const summary = await getOrganizationSummary(db, organizationId, userId);
-  if (!summary) throw notFound();
-  return summary;
+  return ensurePersonalOrganization({ id: userId, name });
 }
 
 export async function createOrganization(
   userId: string,
   name: string,
 ): Promise<OrganizationSummary> {
-  return withTenantTransaction({ userId }, (db) =>
-    createOrganizationInTx(db, userId, name),
-  );
+  return ensurePersonalOrganization({ id: userId, name });
 }
 
 export async function listMyOrganizations(
@@ -172,9 +164,13 @@ export async function getOrganization(
 export async function resolveDefaultOrganization(
   userId: string,
 ): Promise<OrganizationSummary | null> {
-  return withTenantTransaction({ userId, readOnly: true }, (db) =>
-    findDefaultOrganization(db, userId),
+  const existing = await withTenantTransaction(
+    { userId, readOnly: true },
+    (db) => findDefaultOrganization(db, userId),
   );
+  if (existing) return existing;
+  // ADR-0076 懒修复：登录或恢复会话时若缺个人组织则幂等补建
+  return ensurePersonalOrganization({ id: userId });
 }
 
 export async function activateOrganizationForUser(
@@ -343,123 +339,15 @@ export async function listInvitesForOrg(
  * - 定向手机号/邮箱：精准查找已注册用户 → 命中则直接加入组织（或提示已是成员）；未命中则创建/刷新定向邀请。
  */
 export async function createInviteForOrg(
-  userId: string,
-  organizationId: string,
-  values: CreateInviteInput,
-  origin: string,
+  _userId: string,
+  _organizationId: string,
+  _values: CreateInviteInput,
+  _origin: string,
 ): Promise<CreateInviteResult> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireMember(db, organizationId, userId, "admin");
-    const org = await getOrganizationSummary(db, organizationId, userId);
-    if (!org) throw notFound();
-
-    const role: MemberRole = values.role ?? "viewer";
-    const ttlHours = values.expiresInHours ?? DEFAULT_INVITE_TTL_HOURS;
-    const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000);
-
-    // 轨道 B：链接 / 二维码邀请
-    if (values.kind === "link") {
-      const { token, tokenHash } = mintInviteToken();
-      const maxUses = values.maxUses === undefined ? 1 : values.maxUses;
-      const requireApproval = Boolean(values.requireApproval);
-      const invite = await insertInviteRecord(db, organizationId, {
-        kind: "link",
-        email: null,
-        phone: null,
-        role,
-        tokenHash,
-        maxUses,
-        requireApproval,
-        lastSentAt: null,
-        expiresAt,
-        invitedBy: userId,
-      });
-      return {
-        outcome: "invited",
-        invite,
-        inviteUrl: `${origin}/#/invite/${token}`,
-        delivery: { channel: "link", sent: false },
-      };
-    }
-
-    // 轨道 A：精准输入手机号或邮箱
-    const target = parseInviteTarget(values);
-    if (!target.email && !target.phone) {
-      throw new AppError("VALIDATION", "请输入有效的手机号或邮箱");
-    }
-
-    // 场景二：精确查找已注册用户
-    const existingUser = await lookupUserByIdentifier(db, target);
-    if (existingUser) {
-      const added = await directAddMemberViaFunction(
-        db,
-        organizationId,
-        existingUser.id,
-        role,
-      );
-      const member = await getMemberRecord(db, organizationId, existingUser.id);
-      if (!member) throw notFound();
-      return {
-        outcome: added ? "added_member" : "already_member",
-        member,
-      };
-    }
-
-    // 场景一：未注册，创建或刷新定向邀请
-    const { token, tokenHash } = mintInviteToken();
-    const inviteUrl = `${origin}/#/invite/${token}`;
-    const existingPending = await findPendingTargetedInvite(
-      db,
-      organizationId,
-      target,
-    );
-
-    let invite: InviteListItem;
-    if (existingPending) {
-      await rotateInviteViaFunction(
-        db,
-        existingPending.id,
-        role,
-        tokenHash,
-        expiresAt,
-      );
-      const refreshed = await getInviteRecord(
-        db,
-        organizationId,
-        existingPending.id,
-      );
-      if (!refreshed) throw notFound();
-      invite = refreshed;
-    } else {
-      invite = await insertInviteRecord(db, organizationId, {
-        kind: "targeted",
-        email: target.email,
-        phone: target.phone,
-        role,
-        tokenHash,
-        maxUses: 1,
-        requireApproval: false,
-        lastSentAt: new Date(),
-        expiresAt,
-        invitedBy: userId,
-      });
-    }
-
-    const delivery = await dispatchTargetedInviteNotification({
-      email: target.email,
-      phone: target.phone,
-      organizationName: org.name,
-      role,
-      inviteUrl,
-    });
-
-    return {
-      outcome: "invited",
-      invite,
-      inviteUrl,
-      delivery,
-    };
-  });
+  throw new AppError(
+    "FORBIDDEN",
+    "已收口为家族级协作邀请，请在具体家族的「家族设置 → 协作成员」中邀请",
+  );
 }
 
 export async function resendInviteForOrg(

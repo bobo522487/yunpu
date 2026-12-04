@@ -14,6 +14,7 @@ import {
   listProjectInvites,
   listProjectJoinRequests,
   listProjectMembers,
+  listVisibleProjects,
   removeProjectMember,
   resendProjectInvite,
   reviewProjectJoinRequest,
@@ -54,6 +55,11 @@ route(
     return c.json({ ok: true, data: { project } }, 201);
   },
 );
+
+route("get", "/projects", async (c, { user }) => {
+  const data = await listVisibleProjects(user.id);
+  return c.json({ ok: true, data });
+});
 
 route("get", "/projects/collaborations", async (c, { user }) => {
   const items = await listMyCollaboratedProjects(user.id);

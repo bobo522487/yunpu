@@ -10,12 +10,14 @@ import {
   computeCanvasSignature,
   FS_SPOUSE_STEP_X,
   H_CARD_H,
+  H_COLLAPSE_OFFSET_X,
   H_COLLAPSE_SIZE,
   H_TRUNK_OFFSET_X,
   H_GEN_STEP_X,
   H_ORIGIN_X,
   H_ROW_STEP_Y,
   H_SPOUSE_INDENT_X,
+  H_SPOUSE_ROW_STEP_Y,
   patchCanvasNodes,
 } from './canvasLayoutEngine';
 
@@ -309,14 +311,14 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
       graphIndex,
     });
     const expById = new Map(expanded.nodes.map((n) => [n.id, n]));
-    const rootNode = expById.get('p-root')!;
     const elderNode = expById.get('p-elder')!;
     expect(expById.has('hcollapse-p-root')).toBe(false);
     const elderCollapse = expById.get('hcollapse-p-elder')!;
     expect(elderCollapse.type).toBe('horizontalCollapse');
     expect(elderCollapse.style?.pointerEvents).toBe('all');
+    // 折叠图标中心统一距各自卡片左缘固定 24px（与丈夫、妻子完全等距）
     expect(elderCollapse.position.x + H_COLLAPSE_SIZE / 2).toBe(
-      rootNode.position.x + H_TRUNK_OFFSET_X
+      elderNode.position.x + H_COLLAPSE_OFFSET_X
     );
     expect(elderCollapse.position.y + H_COLLAPSE_SIZE / 2).toBe(
       elderNode.position.y + H_CARD_H / 2
@@ -338,6 +340,46 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(colById.has('p-great')).toBe(false);
     expect(colButton.position).toEqual(elderCollapse.position);
     expect(colYounger.position.y - colElder.position.y).toBe(H_ROW_STEP_Y);
+  });
+
+  it('横向视图：夫妻紧凑对齐（48px 水平缩进 + 4px 竖向间距）、丈夫与妻子折叠图标等距、世代步距紧凑', () => {
+    const root = makePerson({ id: 'p-root', name: '始祖', generation: 1 });
+    const husband = makePerson({ id: 'p-h', name: '次子', generation: 2 });
+    const wife = makePerson({ id: 'p-w', name: '李氏', gender: 'female', generation: 2 });
+    const child = makePerson({ id: 'p-c', name: '孙儿', generation: 3 });
+    const persons = [root, husband, wife, child];
+    const graphIndex = buildLineageGraphIndex({
+      persons: persons.map((p) => ({ id: p.id })),
+      relations: [
+        rel('r-rh', root.id, husband.id, 'biological_parent'),
+        rel('r-hw', husband.id, wife.id, 'spouse'),
+        rel('r-hc', husband.id, child.id, 'biological_parent'),
+        rel('r-wc', wife.id, child.id, 'biological_parent'),
+      ],
+    });
+
+    const { nodes } = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      collapsedNodeIds: new Set(),
+    });
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const hNode = byId.get(husband.id)!;
+    const wNode = byId.get(wife.id)!;
+    const hCollapse = byId.get(`hcollapse-${husband.id}`)!;
+    const wCollapse = byId.get(`hcollapse-${wife.id}`)!;
+
+    // 世代步距收紧为 180px，上方「X世」列宽同步缩小
+    expect(H_GEN_STEP_X).toBe(180);
+    // 妻子紧贴丈夫右下方：水平缩进 48px、竖向行距 48px（4px 净距）
+    expect(wNode.position.x - hNode.position.x).toBe(H_SPOUSE_INDENT_X);
+    expect(H_SPOUSE_INDENT_X).toBe(48);
+    expect(wNode.position.y - hNode.position.y).toBe(H_SPOUSE_ROW_STEP_Y);
+    // 折叠图标距离丈夫与妻子卡片左缘完全等距
+    const distHusband = hNode.position.x - (hCollapse.position.x + H_COLLAPSE_SIZE / 2);
+    const distWife = wNode.position.x - (wCollapse.position.x + H_COLLAPSE_SIZE / 2);
+    expect(distHusband).toBe(Math.abs(H_COLLAPSE_OFFSET_X));
+    expect(distWife).toBe(distHusband);
   });
 
   it('computeCanvasSignature 与 patchCanvasNodes 同步覆盖竖向与横向视图', () => {

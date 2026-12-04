@@ -72,10 +72,17 @@ function writeStoredViewDirection(direction: LineageViewDirection): void {
   }
 }
 
+export interface CanvasFocusRequest {
+  personId: string;
+  nonce: number;
+}
+
 interface GenealogyCanvasProps {
+  chartKey?: string;
   persons: PersonRecord[];
   graphIndex: LineageGraphIndex;
   selectedPersonId?: string | null;
+  focusRequest?: CanvasFocusRequest | null;
   clanSurname?: string;
   onSelectPerson?: (id: string | null) => void;
   onAddChild?: (fatherId: string, gender?: 'male' | 'female') => void;
@@ -92,9 +99,11 @@ interface CardTreeCanvasViewProps extends GenealogyCanvasProps {
 }
 
 const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
+  chartKey = '',
   persons,
   graphIndex,
   selectedPersonId,
+  focusRequest,
   clanSurname = '',
   viewDirection,
   onChangeViewDirection,
@@ -321,7 +330,53 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     [reactFlow, viewDirection]
   );
 
+  const focusPersonInViewport = useCallback(
+    (personId: string, duration = 350): boolean => {
+      const currentNodes = reactFlow.getNodes();
+      const targetNode = currentNodes.find(
+        (n) =>
+          (n.type === 'person' || n.type === 'horizontalPerson') &&
+          n.id === personId,
+      );
+      if (!targetNode) return false;
+
+      const containerWidth = containerRef.current?.clientWidth || 1000;
+      const containerHeight = containerRef.current?.clientHeight || 700;
+      const currentZoom = reactFlow.getViewport().zoom || 1;
+      const cardWidth =
+        targetNode.measured?.width ??
+        (targetNode.type === 'horizontalPerson' ? 260 : 132);
+      const cardHeight =
+        targetNode.measured?.height ??
+        (targetNode.type === 'horizontalPerson' ? 44 : 196);
+
+      reactFlow.setViewport(
+        {
+          x:
+            containerWidth / 2 -
+            (targetNode.position.x + cardWidth / 2) * currentZoom,
+          y:
+            containerHeight / 2 -
+            (targetNode.position.y + cardHeight / 2) * currentZoom,
+          zoom: currentZoom,
+        },
+        { duration },
+      );
+      return true;
+    },
+    [reactFlow],
+  );
+
+  // Only reset viewport to first ancestor on initial chart load or viewDirection switch,
+  // never when adding/editing persons inside the same chart (ADR-0072).
+  const initializedViewportKeyRef = useRef<string | null>(null);
+  const hasPersons = persons.length > 0;
   useEffect(() => {
+    if (!hasPersons) return;
+    const nextKey = `${chartKey}::${viewDirection}`;
+    if (initializedViewportKeyRef.current === nextKey) return;
+    initializedViewportKeyRef.current = nextKey;
+
     let rafId = 0;
     const timer = setTimeout(() => {
       rafId = requestAnimationFrame(() => {
@@ -332,7 +387,30 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       clearTimeout(timer);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [persons.length, viewDirection, resetViewportToFirstAncestor]);
+  }, [chartKey, hasPersons, viewDirection, resetViewportToFirstAncestor]);
+
+  // Smoothly focus newly added person in viewport once its layout node is present
+  const lastHandledFocusNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!focusRequest) return;
+    if (lastHandledFocusNonceRef.current === focusRequest.nonce) return;
+    const hasTargetNode = nodes.some(
+      (n) =>
+        (n.type === 'person' || n.type === 'horizontalPerson') &&
+        n.id === focusRequest.personId,
+    );
+    if (!hasTargetNode) return;
+
+    let rafId = 0;
+    rafId = requestAnimationFrame(() => {
+      if (focusPersonInViewport(focusRequest.personId, 350)) {
+        lastHandledFocusNonceRef.current = focusRequest.nonce;
+      }
+    });
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [focusRequest, nodes, focusPersonInViewport]);
 
   const handleResetView = useCallback(() => {
     resetViewportToFirstAncestor(350);

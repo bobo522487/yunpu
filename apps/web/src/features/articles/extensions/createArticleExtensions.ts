@@ -4,16 +4,19 @@ import TextAlign from '@tiptap/extension-text-align';
 import TextStyle from '@tiptap/extension-text-style';
 import FontFamily from '@tiptap/extension-font-family';
 import { Color } from '@tiptap/extension-color';
-import Table from '@tiptap/extension-table';
-import TableRow from '@tiptap/extension-table-row';
-import TableHeader from '@tiptap/extension-table-header';
-import TableCell from '@tiptap/extension-table-cell';
 import Placeholder from '@tiptap/extension-placeholder';
 import { ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import type { AnyExtension } from '@tiptap/core';
 import type { ComponentType } from 'react';
 import { PaginationPlus } from 'tiptap-pagination-plus';
+import {
+  TableCellPlus,
+  TableHeaderPlus,
+  TablePlus,
+  TableRowPlus,
+} from 'tiptap-table-plus';
 import { ArticleDocument } from './ArticleDocument';
+import { ArticleImagePlus } from './ArticleImagePlus';
 import { FontSize } from './FontSize';
 import { TextIndent } from './TextIndent';
 import { LineHeight } from './LineHeight';
@@ -46,6 +49,7 @@ export const PAGINATED_SHEET_SPEC = {
 export function createArticleExtensions(options?: {
   mentionView?: ComponentType<ReactNodeViewProps>;
   getPeople?: () => MentionCandidate[];
+  getProjectId?: () => string;
   withFigureView?: boolean;
   withPagination?: boolean;
 }): AnyExtension[] {
@@ -66,6 +70,7 @@ export function createArticleExtensions(options?: {
     : FigureImage;
 
   const getPeople = options?.getPeople ?? (() => [] as MentionCandidate[]);
+  const getProjectId = options?.getProjectId ?? (() => '');
 
   const extensions: AnyExtension[] = [
     ArticleDocument,
@@ -81,14 +86,21 @@ export function createArticleExtensions(options?: {
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
     TextIndent,
     LineHeight,
+    ArticleImagePlus.configure({
+      getProjectId,
+      allowBase64: false,
+    }),
+    // Kept registered for backward compatibility with legacy saved articles
     figureImage,
     PageBreak,
     personMention,
     InlineAnnotation,
-    Table.configure({ resizable: true }),
-    TableRow,
-    TableHeader,
-    TableCell,
+    TablePlus.configure({
+      resizable: true,
+    }),
+    TableRowPlus,
+    TableHeaderPlus,
+    TableCellPlus,
     Placeholder.configure({
       placeholder: '在此撰写谱文正文，支持标题、列表、引用与表格排版……',
     }),

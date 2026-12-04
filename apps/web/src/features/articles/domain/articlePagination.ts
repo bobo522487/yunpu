@@ -179,7 +179,7 @@ function estimateBlockWeight(node: JSONContent): {
   imageCount: number;
   line: string;
 } {
-  if (node.type === 'figureImage') {
+  if (node.type === 'figureImage' || node.type === 'imagePlus') {
     const caption =
       typeof node.attrs?.caption === 'string' && node.attrs.caption.trim()
         ? `[插图] ${node.attrs.caption.trim()}`
@@ -351,7 +351,7 @@ export function extractArticleAssetIds(doc: JSONContent | undefined): string[] {
   const seen = new Set<string>();
   const walk = (node: JSONContent | undefined) => {
     if (!node) return;
-    if (node.type === 'figureImage') {
+    if (node.type === 'figureImage' || node.type === 'imagePlus') {
       const id =
         typeof node.attrs?.assetId === 'string' ? node.attrs.assetId.trim() : '';
       if (id) seen.add(id);

@@ -33,7 +33,7 @@ import type { MentionCandidate } from '../domain/personMention';
 import { useProjectId } from '../../../hooks/useProjectId';
 import { useArticleStore } from '../../../store/useArticleStore';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
-import { uploadArticleAssetRequest } from '../api';
+import { articleAssetUrl, uploadArticleAssetRequest } from '../api';
 import { useArticleActions } from '../queries';
 import { extractArticleMetrics, readingTimeLabel } from '../domain/articleContentCodec';
 import {
@@ -88,15 +88,25 @@ const ImeSafeInput: React.FC<
 function rewriteArticleAssetIds(
   node: JSONContent,
   keyMap: Map<string, string>,
+  projectId: string,
 ): JSONContent {
-  const nextAttrs =
-    node.attrs &&
-    typeof node.attrs.assetId === 'string' &&
-    keyMap.has(node.attrs.assetId)
-      ? { ...node.attrs, assetId: keyMap.get(node.attrs.assetId) }
-      : node.attrs;
+  const mappedKey =
+    node.attrs && typeof node.attrs.assetId === 'string'
+      ? keyMap.get(node.attrs.assetId)
+      : undefined;
+  const nextAttrs = mappedKey
+    ? {
+        ...node.attrs,
+        assetId: mappedKey,
+        ...(node.type === 'imagePlus' && projectId
+          ? { src: articleAssetUrl(projectId, mappedKey) }
+          : {}),
+      }
+    : node.attrs;
   const nextContent = Array.isArray(node.content)
-    ? node.content.map((child) => rewriteArticleAssetIds(child, keyMap))
+    ? node.content.map((child) =>
+        rewriteArticleAssetIds(child, keyMap, projectId),
+      )
     : node.content;
   return {
     ...node,
@@ -170,6 +180,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   saveStateRef.current = saveState;
 
   const activeProjectId = useProjectId();
+  const activeProjectIdRef = useRef(activeProjectId ?? '');
+  activeProjectIdRef.current = activeProjectId ?? '';
   const activeScopeKey = `${activeProjectId || ''}::${article.id}`;
   const activeScopeKeyRef = useRef(activeScopeKey);
   const activeArticleIdRef = useRef(article.id);
@@ -200,6 +212,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       createArticleExtensions({
         withFigureView: true,
         withPagination: true,
+        getProjectId: () => activeProjectIdRef.current,
         getPeople: () => mentionPeopleRef.current,
         mentionView: createPersonMentionView(() =>
           mentionPeopleRef.current.map((p) => ({
@@ -433,10 +446,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
             return [img.assetId, uploaded.key] as const;
           }),
         );
-        resolvedJson = rewriteArticleAssetIds(
-          contentJson,
-          new Map(uploadedPairs),
-        );
+        resolvedJson = rewriteArticleAssetIds(contentJson, new Map(uploadedPairs), activeProjectId ?? '');
       }
       flushArticleEditRef.current();
       isSyncingContentRef.current = true;
@@ -613,16 +623,19 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           file,
           file.type || 'image/png',
         );
+        const cleanName = file.name.replace(/\.[^.]+$/, '');
         editor
           .chain()
           .focus()
           .insertContent({
-            type: 'figureImage',
+            type: 'imagePlus',
             attrs: {
               assetId: uploaded.key,
-              caption: file.name.replace(/\.[^.]+$/, ''),
-              widthPct: 80,
-              align: 'center',
+              src: articleAssetUrl(activeProjectId, uploaded.key),
+              alt: cleanName,
+              caption: cleanName,
+              width: '80%',
+              alignment: 'center',
             },
           })
           .run();

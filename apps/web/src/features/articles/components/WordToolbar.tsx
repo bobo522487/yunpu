@@ -687,6 +687,12 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
               <span>-行</span>
             </ToolbarButton>
             <ToolbarButton
+              title="复制当前行 (Table Plus)"
+              onClick={() => editor?.chain().focus().duplicateRow().run()}
+            >
+              <span>复制行</span>
+            </ToolbarButton>
+            <ToolbarButton
               title="右侧插入列"
               onClick={() => editor?.chain().focus().addColumnAfter().run()}
             >
@@ -698,6 +704,12 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
               onClick={() => editor?.chain().focus().deleteColumn().run()}
             >
               <span>-列</span>
+            </ToolbarButton>
+            <ToolbarButton
+              title="复制当前列 (Table Plus)"
+              onClick={() => editor?.chain().focus().duplicateColumn().run()}
+            >
+              <span>复制列</span>
             </ToolbarButton>
             <ToolbarButton
               title="删除整个表格"

@@ -1,13 +1,16 @@
 import type {
   CreateBookEditionInput,
   CreateBookInput,
+  FolderDto,
   UpdateBookInput,
 } from '@yunpu/shared';
 import { apiRequest } from '../../lib/api';
 import type { BookEdition, BookRecord } from './types';
 
 export const fetchBooks = (projectId: string) =>
-  apiRequest<{ books: BookRecord[] }>(`/api/v1/projects/${projectId}/books`);
+  apiRequest<{ books: BookRecord[]; folders?: FolderDto[] }>(
+    `/api/v1/projects/${projectId}/books`,
+  );
 
 export const createBookRequest = (projectId: string, payload: CreateBookInput) =>
   apiRequest<{ book: BookRecord }>(`/api/v1/projects/${projectId}/books`, {

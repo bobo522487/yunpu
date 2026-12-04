@@ -18,7 +18,7 @@ export type { FolderRecord };
 export {
   folderExists as folderExistsInTx,
   insertFolder as insertFolderInTx,
-  listFolders as listFoldersInTx,
+  listFoldersByKind as listFoldersInTx,
 } from "./queries";
 
 export async function listFoldersForProject(

@@ -10,7 +10,11 @@ import {
   withTenantTransaction,
 } from "../../db/with-tenant-transaction";
 import { AppError, notFound } from "../../lib/errors";
-import { folderExistsInTx } from "../folder/service";
+import {
+  type FolderRecord,
+  folderExistsInTx,
+  listFoldersInTx,
+} from "../folder/service";
 import {
   type BookEditionRecord,
   type BookRecord,
@@ -45,10 +49,14 @@ function bookVersionConflict(current: BookRecord): AppError {
 export async function listBooksForProject(
   userId: string,
   projectId: string,
-): Promise<BookRecord[]> {
+): Promise<{ books: BookRecord[]; folders: FolderRecord[] }> {
   return withTenantTransaction({ userId, readOnly: true }, async (db) => {
     await requireProjectMember(db, projectId, userId, null);
-    return listBooks(db, projectId);
+    const [books, folders] = await Promise.all([
+      listBooks(db, projectId),
+      listFoldersInTx(db, projectId, "book"),
+    ]);
+    return { books, folders };
   });
 }
 

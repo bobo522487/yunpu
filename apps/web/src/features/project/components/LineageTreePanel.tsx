@@ -175,6 +175,7 @@ export const LineageTreePanel: React.FC = () => {
     try {
       const { folder } = await createFolderRequest(activeProjectId, {
         name: nextDefaultFolderName(folders),
+        kind: 'lineage',
         seq: folders.length,
       });
       await invalidateLineageDirectory(queryClient, activeProjectId);

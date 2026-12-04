@@ -1,4 +1,5 @@
 import type {
+  MediaAssetDto,
   CreateArticleInput,
   CreateArticleRevisionInput,
   RestoreArticleRevisionInput,
@@ -23,6 +24,12 @@ export interface ArticlesDirectoryPayload {
 export interface ArticleAssetUploadPayload {
   key: string;
   url: string;
+  asset?: MediaAssetDto;
+}
+
+export interface ArticleMediaLibraryPayload {
+  folders: FolderDto[];
+  assets: MediaAssetDto[];
 }
 
 export function articleAssetUrl(projectId: string, assetId: string): string {
@@ -139,13 +146,43 @@ export const restoreArticleRevisionRequest = (
     { method: 'POST', body: payload },
   );
 
+export const fetchArticleMediaLibrary = (projectId: string) =>
+  apiRequest<ArticleMediaLibraryPayload>(
+    `/api/v1/projects/${projectId}/article-assets`,
+  );
+
 export const uploadArticleAssetRequest = (
   projectId: string,
   blob: Blob,
   contentType = blob.type || 'image/png',
-) =>
-  apiUpload<ArticleAssetUploadPayload>(
-    `/api/v1/projects/${projectId}/article-assets`,
+  options?: { folderId?: string | null; title?: string },
+) => {
+  const params = new URLSearchParams();
+  if (options?.folderId) params.set('folderId', options.folderId);
+  if (options?.title) params.set('title', options.title);
+  const qs = params.toString();
+  return apiUpload<ArticleAssetUploadPayload>(
+    `/api/v1/projects/${projectId}/article-assets${qs ? `?${qs}` : ''}`,
     blob,
     contentType,
+  );
+};
+
+export const updateArticleMediaAssetRequest = (
+  projectId: string,
+  assetId: string,
+  patch: { folderId?: string | null; title?: string | null },
+) =>
+  apiRequest<{ asset: MediaAssetDto }>(
+    `/api/v1/projects/${projectId}/article-assets/${assetId}`,
+    { method: 'PATCH', body: patch },
+  );
+
+export const deleteArticleMediaAssetRequest = (
+  projectId: string,
+  assetId: string,
+) =>
+  apiRequest<{ id: string }>(
+    `/api/v1/projects/${projectId}/article-assets/${assetId}`,
+    { method: 'DELETE' },
   );

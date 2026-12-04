@@ -1,7 +1,13 @@
 import { Hono } from "hono";
 import { createContractBinder } from "../../lib/contract";
 import type { ApiEnv } from "../../types";
-import { downloadProjectMedia, uploadProjectMedia } from "../media/service";
+import {
+  deleteArticleMediaAsset,
+  downloadProjectMedia,
+  listArticleMediaLibrary,
+  updateArticleMediaAsset,
+  uploadProjectMedia,
+} from "../media/service";
 import {
   createArticleForProject,
   createArticleRevisionForProject,
@@ -138,14 +144,27 @@ route(
 );
 
 route(
+  "get",
+  "/projects/:projectId/article-assets",
+  async (c, { user, params }) => {
+    const data = await listArticleMediaLibrary(user.id, params.projectId);
+    return c.json({ ok: true, data });
+  },
+);
+
+route(
   "post",
   "/projects/:projectId/article-assets",
   async (c, { user, params }) => {
+    const folderIdParam = c.req.query("folderId");
+    const titleParam = c.req.query("title");
     const result = await uploadProjectMedia({
       userId: user.id,
       projectId: params.projectId,
       namespace: "article-assets",
       request: c.req.raw,
+      folderId: folderIdParam?.trim() ? folderIdParam.trim() : null,
+      title: titleParam?.trim() ? titleParam.trim().slice(0, 120) : null,
     });
     if (!result.ok) {
       return c.json(
@@ -154,9 +173,46 @@ route(
       );
     }
     return c.json(
-      { ok: true, data: { key: result.key, url: result.url } },
+      {
+        ok: true,
+        data: { key: result.key, url: result.url, asset: result.asset },
+      },
       201,
     );
+  },
+);
+
+route(
+  "patch",
+  "/projects/:projectId/article-assets/:assetId",
+  async (c, { user, params }) => {
+    const body = (await c.req.json()) as {
+      folderId?: string | null;
+      title?: string | null;
+    };
+    const asset = await updateArticleMediaAsset(
+      user.id,
+      params.projectId,
+      params.assetId,
+      {
+        ...(body.folderId !== undefined ? { folderId: body.folderId } : {}),
+        ...(body.title !== undefined ? { title: body.title } : {}),
+      },
+    );
+    return c.json({ ok: true, data: { asset } });
+  },
+);
+
+route(
+  "delete",
+  "/projects/:projectId/article-assets/:assetId",
+  async (c, { user, params }) => {
+    const id = await deleteArticleMediaAsset(
+      user.id,
+      params.projectId,
+      params.assetId,
+    );
+    return c.json({ ok: true, data: { id } });
   },
 );
 

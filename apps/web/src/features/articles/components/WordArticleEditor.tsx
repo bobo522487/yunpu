@@ -11,7 +11,12 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import '../styles/puwen-prose.css';
 import { ArticleUtilityRail } from './ArticleUtilityRail';
 import { ArticleStatusBar } from './ArticleStatusBar';
+import type { MediaAssetDto } from '@yunpu/shared';
 import { ArticleBubbleMenu } from './ArticleBubbleMenu';
+import {
+  ArticleImageLibraryModal,
+  extractAssetFileName,
+} from './ArticleImageLibraryModal';
 import {
   ArticleContextMenu,
   type ArticleContextMenuState,
@@ -33,7 +38,7 @@ import type { MentionCandidate } from '../domain/personMention';
 import { useProjectId } from '../../../hooks/useProjectId';
 import { useArticleStore } from '../../../store/useArticleStore';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
-import { articleAssetUrl, uploadArticleAssetRequest } from '../api';
+import { articleAssetUrl } from '../api';
 import { useArticleActions } from '../queries';
 import { extractArticleMetrics, persistableContentJson } from '../domain/articleContentCodec';
 import { printPaginatedStageVector } from '../domain/articlePdfExport';
@@ -118,6 +123,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const stageRef = useRef<HTMLDivElement>(null);
   const [wordIoError, setWordIoError] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ArticleContextMenuState | null>(null);
+  const [imageLibraryOpen, setImageLibraryOpen] = useState(false);
   const [pendingTemplateApply, setPendingTemplateApply] = useState<{
     name: string;
     html: string;
@@ -546,37 +552,27 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     [editor, isPreview],
   );
 
-  const handleInsertImage = useCallback(
-    async (file: File) => {
-      if (!activeProjectId || !editor || isPreview) return;
-      setWordIoError(null);
-      try {
-        const uploaded = await uploadArticleAssetRequest(
-          activeProjectId,
-          file,
-          file.type || 'image/png',
-        );
-        const cleanName = file.name.replace(/\.[^.]+$/, '');
-        editor
-          .chain()
-          .focus()
-          .insertContent({
-            type: 'imagePlus',
-            attrs: {
-              assetId: uploaded.key,
-              src: articleAssetUrl(activeProjectId, uploaded.key),
-              alt: cleanName,
-              caption: cleanName,
-              width: '80%',
-              alignment: 'center',
-            },
-          })
-          .run();
-      } catch (err) {
-        setWordIoError(
-          err instanceof Error ? `图片上传失败：${err.message}` : '图片上传失败',
-        );
+  const handleInsertLibraryAssets = useCallback(
+    (selectedAssets: MediaAssetDto[]) => {
+      if (!activeProjectId || !editor || isPreview || selectedAssets.length === 0) {
+        return;
       }
+      const nodes = selectedAssets.map((asset) => {
+        const fileName = extractAssetFileName(asset.objectKey);
+        const label = asset.title || fileName;
+        return {
+          type: 'imagePlus',
+          attrs: {
+            assetId: fileName,
+            src: articleAssetUrl(activeProjectId, fileName),
+            alt: label,
+            caption: label,
+            width: '80%',
+            alignment: 'center',
+          },
+        };
+      });
+      editor.chain().focus().insertContent(nodes).run();
     },
     [activeProjectId, editor, isPreview],
   );
@@ -608,7 +604,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         writingMode={writingMode}
         onChangeWritingMode={handleChangeWritingMode}
         onConvertScript={handleConvertScript}
-        onInsertImage={handleInsertImage}
+        onOpenImageLibrary={() => setImageLibraryOpen(true)}
       />
 
       {/* Unified True-WYSIWYG Paginated Canvas (Edit === Preview === Print PDF) */}
@@ -697,6 +693,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         isPreview={isPreview}
         position={contextMenu}
         onClose={() => setContextMenu(null)}
+      />
+
+      <ArticleImageLibraryModal
+        open={imageLibraryOpen}
+        projectId={activeProjectId ?? ''}
+        onClose={() => setImageLibraryOpen(false)}
+        onInsertAssets={handleInsertLibraryAssets}
       />
 
       <ConfirmDialog

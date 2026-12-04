@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { mediaAsset, mediaLink, person } from "@yunpu/db";
+import { folder, mediaAsset, mediaLink, person } from "@yunpu/db";
 import type {
   CreateMediaLinkInput,
+  FolderDto,
   MediaAssetDto,
   MediaImageMimeType,
   MediaLinkDto,
@@ -10,7 +11,7 @@ import type {
   MemberRole,
   VisibilityLevel,
 } from "@yunpu/shared";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { notFound } from "../../lib/errors";
 import { isoTimestamp as timestamp } from "../../lib/sql";
@@ -27,6 +28,7 @@ const mediaAssetColumns = {
   id: mediaAsset.id,
   projectId: mediaAsset.projectId,
   namespace: mediaAsset.namespace,
+  folderId: mediaAsset.folderId,
   objectKey: mediaAsset.objectKey,
   mimeType: mediaAsset.mimeType,
   sizeBytes: mediaAsset.sizeBytes,
@@ -73,6 +75,7 @@ export async function upsertImageMediaAssetInTx(
     sha256: string;
     width?: number | null;
     height?: number | null;
+    folderId?: string | null;
     title?: string | null;
     caption?: string | null;
     visibility?: VisibilityLevel;
@@ -90,6 +93,25 @@ export async function upsertImageMediaAssetInTx(
     .limit(1);
 
   if (existing[0]) {
+    if (
+      input.folderId !== undefined &&
+      existing[0].namespace === input.namespace &&
+      existing[0].folderId !== input.folderId
+    ) {
+      const updated = await tx.db
+        .update(mediaAsset)
+        .set({ folderId: input.folderId, updatedAt: sql`now()` })
+        .where(
+          and(
+            eq(mediaAsset.projectId, tx.projectId),
+            eq(mediaAsset.id, existing[0].id),
+          ),
+        )
+        .returning(mediaAssetColumns);
+      if (updated[0]) {
+        return { asset: updated[0], deduplicated: true };
+      }
+    }
     return { asset: existing[0], deduplicated: true };
   }
 
@@ -99,6 +121,7 @@ export async function upsertImageMediaAssetInTx(
       organizationId: tx.organizationId,
       projectId: tx.projectId,
       namespace: input.namespace,
+      folderId: input.folderId ?? null,
       objectKey: input.objectKey,
       mimeType: input.mimeType,
       sizeBytes: input.sizeBytes,
@@ -249,4 +272,84 @@ export async function deleteMediaLinkInTx(
         ),
       );
   }
+}
+
+const mediaFolderColumns = {
+  id: folder.id,
+  projectId: folder.projectId,
+  kind: folder.kind,
+  name: folder.name,
+  seq: folder.seq,
+  createdAt: timestamp(folder.createdAt),
+  updatedAt: timestamp(folder.updatedAt),
+};
+
+export async function listProjectMediaLibraryInTx(
+  tx: MediaTx,
+  namespace: MediaNamespaceKind,
+): Promise<{ folders: FolderDto[]; assets: MediaAssetDto[] }> {
+  const [folders, assets] = await Promise.all([
+    tx.db
+      .select(mediaFolderColumns)
+      .from(folder)
+      .where(and(eq(folder.projectId, tx.projectId), eq(folder.kind, "media")))
+      .orderBy(asc(folder.seq), asc(folder.createdAt)),
+    tx.db
+      .select(mediaAssetColumns)
+      .from(mediaAsset)
+      .where(
+        and(
+          eq(mediaAsset.projectId, tx.projectId),
+          eq(mediaAsset.namespace, namespace),
+        ),
+      )
+      .orderBy(desc(mediaAsset.createdAt)),
+  ]);
+
+  return { folders, assets };
+}
+
+export async function updateProjectMediaAssetInTx(
+  tx: MediaTx,
+  assetId: string,
+  patch: { folderId?: string | null; title?: string | null },
+): Promise<MediaAssetDto> {
+  const set: Record<string, unknown> = { updatedAt: sql`now()` };
+  if (patch.folderId !== undefined) set.folderId = patch.folderId;
+  if (patch.title !== undefined) set.title = patch.title;
+
+  const rows = await tx.db
+    .update(mediaAsset)
+    .set(set)
+    .where(
+      and(eq(mediaAsset.projectId, tx.projectId), eq(mediaAsset.id, assetId)),
+    )
+    .returning(mediaAssetColumns);
+
+  if (!rows[0]) {
+    throw notFound();
+  }
+  return rows[0];
+}
+
+export async function deleteProjectMediaAssetInTx(
+  tx: MediaTx,
+  assetId: string,
+  namespace: MediaNamespaceKind,
+): Promise<string> {
+  const rows = await tx.db
+    .delete(mediaAsset)
+    .where(
+      and(
+        eq(mediaAsset.projectId, tx.projectId),
+        eq(mediaAsset.id, assetId),
+        eq(mediaAsset.namespace, namespace),
+      ),
+    )
+    .returning({ id: mediaAsset.id });
+
+  if (!rows[0]) {
+    throw notFound();
+  }
+  return rows[0].id;
 }

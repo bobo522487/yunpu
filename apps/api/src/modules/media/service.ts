@@ -1,6 +1,7 @@
 import { organization } from "@yunpu/db";
 import type {
   CreateMediaLinkInput,
+  FolderDto,
   MediaAssetDto,
   MediaLinkDto,
 } from "@yunpu/shared";
@@ -13,7 +14,10 @@ import { getObject, putObject } from "../../storage";
 import {
   createMediaLinkInTx,
   deleteMediaLinkInTx,
+  deleteProjectMediaAssetInTx,
   listMediaLinksForTargetInTx,
+  listProjectMediaLibraryInTx,
+  updateProjectMediaAssetInTx,
   upsertImageMediaAssetInTx,
 } from "./assets";
 import {
@@ -78,6 +82,8 @@ export async function uploadProjectMedia(params: {
   projectId: string;
   namespace: MediaNamespace;
   request: Request;
+  folderId?: string | null;
+  title?: string | null;
   storage?: MediaStorageAdapter;
 }): Promise<ProjectMediaUploadResult> {
   await assertProjectMediaAccess(params.userId, params.projectId, "write");
@@ -89,10 +95,6 @@ export async function uploadProjectMedia(params: {
   });
   if (!uploaded.ok) return uploaded;
 
-  if (params.namespace !== "projects") {
-    return uploaded;
-  }
-
   const { asset } = await withProjectMember(
     params.userId,
     params.projectId,
@@ -101,7 +103,9 @@ export async function uploadProjectMedia(params: {
       upsertImageMediaAssetInTx(
         { db, organizationId: orgId, projectId: params.projectId, role },
         {
-          namespace: "projects",
+          namespace: params.namespace,
+          folderId: params.folderId ?? null,
+          title: params.title ?? null,
           objectKey: uploaded.objectKey,
           mimeType: uploaded.mimeType,
           sizeBytes: uploaded.sizeBytes,
@@ -114,9 +118,62 @@ export async function uploadProjectMedia(params: {
   return {
     ...uploaded,
     key: canonicalKey,
-    url: buildMediaPublicUrl("projects", params.projectId, canonicalKey),
+    url: buildMediaPublicUrl(params.namespace, params.projectId, canonicalKey),
     asset,
   };
+}
+
+export async function listArticleMediaLibrary(
+  userId: string,
+  projectId: string,
+): Promise<{ folders: FolderDto[]; assets: MediaAssetDto[] }> {
+  return withProjectMember(
+    userId,
+    projectId,
+    { role: null, readOnly: true, needsOrganizationId: true },
+    (db, orgId, role) =>
+      listProjectMediaLibraryInTx(
+        { db, organizationId: orgId, projectId, role },
+        "article-assets",
+      ),
+  );
+}
+
+export async function updateArticleMediaAsset(
+  userId: string,
+  projectId: string,
+  assetId: string,
+  patch: { folderId?: string | null; title?: string | null },
+): Promise<MediaAssetDto> {
+  return withProjectMember(
+    userId,
+    projectId,
+    { role: "editor", needsOrganizationId: true },
+    (db, orgId, role) =>
+      updateProjectMediaAssetInTx(
+        { db, organizationId: orgId, projectId, role },
+        assetId,
+        patch,
+      ),
+  );
+}
+
+export async function deleteArticleMediaAsset(
+  userId: string,
+  projectId: string,
+  assetId: string,
+): Promise<string> {
+  return withProjectMember(
+    userId,
+    projectId,
+    { role: "editor", needsOrganizationId: true },
+    (db, orgId, role) =>
+      deleteProjectMediaAssetInTx(
+        { db, organizationId: orgId, projectId, role },
+        assetId,
+        "article-assets",
+      ),
+  );
 }
 
 export async function downloadProjectMedia(params: {

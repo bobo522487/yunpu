@@ -3,12 +3,9 @@ import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { Plus } from 'lucide-react';
 import { type PersonFlowNode } from '../types';
 import { CollapseToggleButton } from './CollapseToggleButton';
-import { resolvePersonCardName, toFullNamePinyin } from '../../utils/nameUtils';
+import { resolvePersonCardName } from '../../utils/nameUtils';
 import { getPersonDateDisplay } from '../../../date-input';
-import {
-  formatPersonGregorianLifespan,
-  resolveRomanizedDisplayName,
-} from '../../utils/personDisplay';
+import { formatPersonGregorianLifespan } from '../../utils/personDisplay';
 import {
   getGenderAvatarToneClass,
   getGenderTopStripeClass,
@@ -87,17 +84,13 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
     const isSpouseNode = isAttachedSpouse;
     const isDeceased = person.status === 'deceased';
 
-    const { effectiveSurname, displayName } = resolvePersonCardName(
+    const { displayName } = resolvePersonCardName(
       person,
       isSpouseNode,
       clanSurname
     );
 
     const avatarToneClass = getGenderAvatarToneClass(person.gender);
-
-    const pinyinName =
-      resolveRomanizedDisplayName(person) ||
-      toFullNamePinyin(displayName, effectiveSurname);
 
     const rawBirthText = getPersonDateDisplay(person, 'birth').trim();
     const rawDeathText = getPersonDateDisplay(person, 'death').trim();
@@ -109,7 +102,6 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
 
     const tooltipLines = [
       displayName,
-      pinyinName,
       rawBirthText ? `生：${rawBirthText}` : '',
       rawDeathText ? `卒：${rawDeathText}` : isDeceased ? '歿' : '存',
     ].filter(Boolean);
@@ -293,7 +285,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
         </div>
 
         {/* 主体内容区：统一为圆形头像 + 横排姓名 */}
-        <div className="flex-1 w-full min-h-0 flex flex-col items-center justify-start overflow-hidden px-[10px] pt-[22px] pb-[4px] pointer-events-none">
+        <div className="flex-1 w-full min-h-0 flex flex-col items-center justify-start overflow-hidden px-[10px] pt-[26px] pb-[4px] pointer-events-none">
           <div
             aria-hidden="true"
             className={`w-[64px] h-[64px] rounded-full overflow-hidden border flex items-center justify-center shrink-0 select-none ${
@@ -320,17 +312,8 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
           </div>
         </div>
 
-        {/* 底部统一对齐区：姓名拼音（有值时渲染） + 公历生殁年份 */}
-        <div className="w-full shrink-0 px-[10px] pb-[16px] flex flex-col items-center gap-[2px] pointer-events-none">
-          {pinyinName && (
-            <div
-              lang="zh-Latn"
-              className="w-full text-[11.5px] leading-[1.3] text-muted-foreground text-center truncate"
-            >
-              {pinyinName}
-            </div>
-          )}
-
+        {/* 底部统一对齐区：公历生殁年份（ADR-0071：竖排卡片不展示拼音行） */}
+        <div className="w-full shrink-0 px-[10px] pb-[18px] flex flex-col items-center pointer-events-none">
           <div className="w-full text-[12px] leading-[1.3] text-muted-foreground tabular-nums text-center truncate">
             {gregorianLifespan}
           </div>

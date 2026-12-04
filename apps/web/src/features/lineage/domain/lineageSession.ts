@@ -1019,7 +1019,6 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
       );
       const anchorParents = getParents(graphIndex, anchor.id);
       const relations: CreateRelativeRelationInput[] = [];
-      let companion: CreateRelativeInput['companion'];
       let events: CreateRelativeInput['events'];
       const defaultRel = payload.gender === 'female' ? '生女' : '生子';
 
@@ -1039,23 +1038,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
           toRoleLabel: isAnchorMother ? motherRel : fatherRel,
         });
         const motherId = payload.motherId ?? context.motherInfo?.motherId;
-        if (!isAnchorMother && payload.shouldAutoCreateMother && !motherId) {
-          const motherName = nonEmptyOrUndefined(payload.motherName) ?? '不详';
-          companion = {
-            person: {
-              lineageId: options.lineage.id,
-              displayName: motherName,
-              givenName: motherName,
-              sex: 'female',
-              isLiving: anchor.status === 'living',
-            },
-            spouseRelation: { fromRoleLabel: '夫', toRoleLabel: '妻子' },
-            childRelation: {
-              kind: chineseRelationToApiKind(motherRel),
-              toRoleLabel: motherRel,
-            },
-          };
-        } else if (!isAnchorMother && motherId) {
+        if (!isAnchorMother && motherId) {
           relations.push({
             otherPersonId: motherId,
             direction: 'other_to_new',
@@ -1130,7 +1113,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
         }
       }
 
-      if (relations.length === 0 && !companion) {
+      if (relations.length === 0) {
         const created = await transport.createPerson(options.projectId, person);
         return { selectId: created.person.id };
       }
@@ -1139,7 +1122,6 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
         anchorPersonId: anchor.id,
         person,
         relations,
-        ...(companion ? { companion } : {}),
         ...(events ? { events } : {}),
       });
       return { selectId: created.person.id };

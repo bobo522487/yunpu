@@ -7,6 +7,18 @@ import {
   downloadProjectMedia,
   uploadProjectMedia,
 } from "../media/service";
+import { trustedInviteOrigin } from "../organization/router";
+import {
+  createProjectInvite,
+  listProjectInvites,
+  listProjectJoinRequests,
+  listProjectMembers,
+  removeProjectMember,
+  resendProjectInvite,
+  reviewProjectJoinRequest,
+  revokeProjectInvite,
+  updateProjectMemberRole,
+} from "./collaboration";
 import {
   createProject,
   getProjectById,
@@ -116,6 +128,121 @@ route(
   async (c, { user, params }) => {
     await deleteMediaLinkForProject(user.id, params.projectId, params.linkId);
     return c.json({ ok: true });
+  },
+);
+
+// ---- 家族级协作成员与双轨邀请（ADR-0075） ----
+
+route("get", "/projects/:projectId/members", async (c, { user, params }) => {
+  const result = await listProjectMembers(user.id, params.projectId);
+  return c.json({ ok: true, data: result });
+});
+
+route(
+  "patch",
+  "/projects/:projectId/members/:userId",
+  async (c, { user, params, body }) => {
+    const member = await updateProjectMemberRole(
+      user.id,
+      params.projectId,
+      params.userId,
+      body.role,
+    );
+    return c.json({ ok: true, data: { member } });
+  },
+);
+
+route(
+  "delete",
+  "/projects/:projectId/members/:userId",
+  async (c, { user, params }) => {
+    await removeProjectMember(user.id, params.projectId, params.userId);
+    return c.json({ ok: true, data: { removed: true } });
+  },
+);
+
+route(
+  "get",
+  "/projects/:projectId/invites",
+  async (c, { user, params, query }) => {
+    const page = await listProjectInvites(user.id, params.projectId, query);
+    return c.json({ ok: true, data: page });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/invites",
+  async (c, { user, params, body }) => {
+    const origin = trustedInviteOrigin(c.req.header("origin"));
+    const result = await createProjectInvite(
+      user.id,
+      params.projectId,
+      body,
+      origin,
+    );
+    return c.json({ ok: true, data: result }, 201);
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/invites/:inviteId/resend",
+  async (c, { user, params }) => {
+    const origin = trustedInviteOrigin(c.req.header("origin"));
+    const result = await resendProjectInvite(
+      user.id,
+      params.projectId,
+      params.inviteId,
+      origin,
+    );
+    return c.json({ ok: true, data: result });
+  },
+);
+
+route(
+  "delete",
+  "/projects/:projectId/invites/:inviteId",
+  async (c, { user, params }) => {
+    await revokeProjectInvite(user.id, params.projectId, params.inviteId);
+    return c.json({ ok: true, data: { revoked: true } });
+  },
+);
+
+route(
+  "get",
+  "/projects/:projectId/join-requests",
+  async (c, { user, params }) => {
+    const items = await listProjectJoinRequests(user.id, params.projectId);
+    return c.json({ ok: true, data: { items } });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/join-requests/:requestId/approve",
+  async (c, { user, params }) => {
+    const result = await reviewProjectJoinRequest(
+      user.id,
+      params.projectId,
+      params.requestId,
+      true,
+    );
+    return c.json({ ok: true, data: result });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/join-requests/:requestId/reject",
+  async (c, { user, params }) => {
+    const result = await reviewProjectJoinRequest(
+      user.id,
+      params.projectId,
+      params.requestId,
+      false,
+    );
+    return c.json({ ok: true, data: result });
   },
 );
 

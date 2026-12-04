@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useLayout } from '@/context/layout-provider'
 import { useAuthStore } from '@/features/auth/useAuthStore'
+import { useCurrentOrganization } from '@/features/dashboard/queries'
 import { useWorkspaceStore } from '@/store/useWorkspaceStore'
 import {
   Sidebar,
@@ -21,6 +22,8 @@ export function AppSidebar() {
   const { isMobile } = useSidebar()
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId)
   const user = useAuthStore((s) => s.user)
+  const currentOrg = useCurrentOrganization()
+  const isCollaboratorOnly = Boolean(currentOrg?.isCollaboratorOnly)
 
   const navGroups = useMemo<NavGroupData[]>(() => {
     const fillProjectId = (value: string) =>
@@ -36,9 +39,15 @@ export function AppSidebar() {
 
     return sidebarData.navGroups.map((group) => ({
       ...group,
-      items: group.items.map(fillItem),
+      items: group.items
+        .filter((item) => {
+          if (!isCollaboratorOnly) return true
+          const url = 'url' in item ? item.url : undefined
+          return url !== '/members' && url !== '/settings'
+        })
+        .map(fillItem),
     }))
-  }, [activeProjectId])
+  }, [activeProjectId, isCollaboratorOnly])
 
   const sidebarUser = {
     name: user?.name || '云谱用户',

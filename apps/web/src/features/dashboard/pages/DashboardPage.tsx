@@ -14,6 +14,7 @@ import { fetchLineageDirectory } from '../../lineage/api';
 import { lineageKeys } from '../../lineage/queries';
 import { type ProjectRecord } from '../api';
 import {
+  useCurrentOrganization,
   useCurrentOrganizationId,
   useOrganizationProjectActions,
   useOrganizationQuery,
@@ -36,6 +37,8 @@ const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const user = useCurrentUserProfile();
   const activeWorkspaceId = useCurrentOrganizationId();
+  const currentOrg = useCurrentOrganization();
+  const isCollaboratorOnly = Boolean(currentOrg?.isCollaboratorOnly);
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId);
   const zibeiByProject = useWorkspaceStore(
     (s) => s.zibeiByProject ?? EMPTY_ZIBEI_BY_PROJECT,
@@ -55,7 +58,9 @@ const DashboardPage: React.FC = () => {
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
-  const orgQuery = useOrganizationQuery(activeWorkspaceId);
+  const orgQuery = useOrganizationQuery(activeWorkspaceId, {
+    enabled: Boolean(activeWorkspaceId) && !isCollaboratorOnly,
+  });
   const projectsQuery = useProjectsInfiniteQuery(activeWorkspaceId, {
     limit: 50,
     sort: 'recent',
@@ -115,8 +120,9 @@ const DashboardPage: React.FC = () => {
 
   const detail = orgQuery.data ?? null;
   const myRole = detail?.myRole;
-  const canCreate = myRole === 'admin' || myRole === 'editor';
-  const canDelete = myRole === 'admin';
+  const canCreate =
+    !isCollaboratorOnly && (myRole === 'admin' || myRole === 'editor');
+  const canDelete = !isCollaboratorOnly && myRole === 'admin';
 
   const currentProjectId = useMemo(() => {
     if (activeProjectId && projects.some((p) => p.id === activeProjectId)) {
@@ -211,8 +217,9 @@ const DashboardPage: React.FC = () => {
 
   const isLoading =
     Boolean(activeWorkspaceId) &&
-    (orgQuery.isPending || projectsQuery.isPending);
-  const queryError = orgQuery.error ?? projectsQuery.error;
+    ((!isCollaboratorOnly && orgQuery.isPending) || projectsQuery.isPending);
+  const queryError =
+    (!isCollaboratorOnly ? orgQuery.error : null) ?? projectsQuery.error;
 
   if (isLoading) {
     return (
@@ -249,7 +256,8 @@ const DashboardPage: React.FC = () => {
               家族
             </h1>
             <p className="text-[14px] text-muted-foreground mt-1 tabular-nums">
-              {detail?.name ?? '当前组织'} · 共 {projects.length} 个家族
+              {detail?.name ?? currentOrg?.name ?? '当前组织'}
+              {isCollaboratorOnly ? ' · 单家族协作' : ''} · 共 {projects.length} 个家族
             </p>
           </div>
           {canCreate && (

@@ -12,6 +12,7 @@ import type {
   MemberRecord,
   MemberRole,
   MyPendingInvite,
+  OrgCollaboratorSummary,
   ResendInviteResult,
   OrganizationDetail,
   OrganizationListItem,
@@ -19,6 +20,7 @@ import type {
   OrganizationSummary,
   OrganizationsPayload,
   Page,
+  ProjectMemberRecord,
   ProjectRecord,
   ProjectStatus,
   UpdateProjectInput,
@@ -40,12 +42,14 @@ export type {
   MemberRecord,
   MemberRole,
   MyPendingInvite,
+  OrgCollaboratorSummary,
   ResendInviteResult,
   OrganizationListItem,
   OrganizationsPayload,
   OrganizationStatus,
   OrganizationSummary,
   Page,
+  ProjectMemberRecord,
   ProjectRecord,
   ProjectStatus,
 };
@@ -276,3 +280,102 @@ export const unbindAccountWechatRequest = () =>
   apiRequest<AccountRecord>('/api/v1/account/wechat', {
     method: 'DELETE',
   });
+
+// ---- 单家族协作者审计（组织视角） ----
+
+export const fetchOrgCollaborators = (organizationId: string) =>
+  apiRequest<{ items: OrgCollaboratorSummary[] }>(
+    `/api/v1/organizations/${organizationId}/collaborators`,
+  );
+
+export const revokeOrgCollaboratorRequest = (
+  organizationId: string,
+  userId: string,
+) =>
+  apiRequest<{ revokedCount: number }>(
+    `/api/v1/organizations/${organizationId}/collaborators/${userId}`,
+    { method: 'DELETE' },
+  );
+
+// ---- 家族级协作成员与邀请（ADR-0075） ----
+
+export const fetchProjectMembers = (projectId: string) =>
+  apiRequest<{
+    items: ProjectMemberRecord[];
+    myRole: MemberRole;
+    isOrgAdmin: boolean;
+  }>(`/api/v1/projects/${projectId}/members`);
+
+export const updateProjectMemberRoleRequest = (
+  projectId: string,
+  userId: string,
+  role: MemberRole,
+) =>
+  apiRequest<{ member: ProjectMemberRecord }>(
+    `/api/v1/projects/${projectId}/members/${userId}`,
+    { method: 'PATCH', body: { role } },
+  );
+
+export const removeProjectMemberRequest = (projectId: string, userId: string) =>
+  apiRequest<{ removed: boolean }>(
+    `/api/v1/projects/${projectId}/members/${userId}`,
+    { method: 'DELETE' },
+  );
+
+export const fetchProjectInvites = (
+  projectId: string,
+  page: { cursor?: string; limit?: number } = {},
+) =>
+  apiRequest<Page<InviteRecord>>(
+    `/api/v1/projects/${projectId}/invites${query(page)}`,
+  );
+
+export const createProjectInviteRequest = (
+  projectId: string,
+  payload: CreateInviteInput,
+) =>
+  apiRequest<CreateInviteResult>(`/api/v1/projects/${projectId}/invites`, {
+    method: 'POST',
+    body: payload,
+  });
+
+export const resendProjectInviteRequest = (
+  projectId: string,
+  inviteId: string,
+) =>
+  apiRequest<ResendInviteResult>(
+    `/api/v1/projects/${projectId}/invites/${inviteId}/resend`,
+    { method: 'POST' },
+  );
+
+export const revokeProjectInviteRequest = (
+  projectId: string,
+  inviteId: string,
+) =>
+  apiRequest<{ revoked: boolean }>(
+    `/api/v1/projects/${projectId}/invites/${inviteId}`,
+    { method: 'DELETE' },
+  );
+
+export const fetchProjectJoinRequests = (projectId: string) =>
+  apiRequest<{ items: JoinRequestRecord[] }>(
+    `/api/v1/projects/${projectId}/join-requests`,
+  );
+
+export const approveProjectJoinRequest = (
+  projectId: string,
+  requestId: string,
+) =>
+  apiRequest<{ reviewed: true; approved: boolean }>(
+    `/api/v1/projects/${projectId}/join-requests/${requestId}/approve`,
+    { method: 'POST' },
+  );
+
+export const rejectProjectJoinRequest = (
+  projectId: string,
+  requestId: string,
+) =>
+  apiRequest<{ reviewed: true; approved: boolean }>(
+    `/api/v1/projects/${projectId}/join-requests/${requestId}/reject`,
+    { method: 'POST' },
+  );

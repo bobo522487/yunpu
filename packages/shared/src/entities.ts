@@ -88,6 +88,7 @@ export const OrganizationSummarySchema = z.object({
   name: z.string(),
   role: z.enum(MEMBER_ROLES),
   isOwner: z.boolean(),
+  isCollaboratorOnly: z.boolean().optional(),
 });
 export type OrganizationSummary = z.infer<typeof OrganizationSummarySchema>;
 
@@ -125,8 +126,42 @@ export const MemberSchema = z.object({
 });
 export type MemberRecord = z.infer<typeof MemberSchema>;
 
+export const ProjectMemberSchema = z.object({
+  userId: id,
+  name: z.string(),
+  email: z.string(),
+  phoneNumber: z.string().nullable().optional(),
+  role: z.enum(MEMBER_ROLES),
+  source: z.enum(["project", "organization"]),
+  isOrgOwner: z.boolean().optional(),
+  joinedAt: timestamp,
+});
+export type ProjectMemberRecord = z.infer<typeof ProjectMemberSchema>;
+
+export const OrgCollaboratorProjectSchema = z.object({
+  projectId: id,
+  projectName: z.string(),
+  role: z.enum(MEMBER_ROLES),
+  joinedAt: timestamp,
+});
+export type OrgCollaboratorProject = z.infer<
+  typeof OrgCollaboratorProjectSchema
+>;
+
+export const OrgCollaboratorSummarySchema = z.object({
+  userId: id,
+  name: z.string(),
+  email: z.string(),
+  phoneNumber: z.string().nullable().optional(),
+  projects: z.array(OrgCollaboratorProjectSchema),
+});
+export type OrgCollaboratorSummary = z.infer<
+  typeof OrgCollaboratorSummarySchema
+>;
+
 export const InviteSchema = z.object({
   id,
+  projectId: id.nullable().optional(),
   kind: z.enum(INVITE_KINDS),
   email: z.string().nullable(),
   phone: z.string().nullable(),
@@ -150,6 +185,7 @@ export type InviteDelivery = z.infer<typeof InviteDeliverySchema>;
 export const CreateInviteResultSchema = z.object({
   outcome: z.enum(["added_member", "already_member", "invited"]),
   member: MemberSchema.optional(),
+  projectMember: ProjectMemberSchema.optional(),
   invite: InviteSchema.optional(),
   inviteUrl: z.string().optional(),
   delivery: InviteDeliverySchema.optional(),
@@ -167,6 +203,8 @@ export const MyPendingInviteSchema = z.object({
   id,
   organizationId: id,
   organizationName: z.string(),
+  projectId: id.nullable().optional(),
+  projectName: z.string().nullable().optional(),
   email: z.string().nullable(),
   phone: z.string().nullable(),
   role: z.enum(MEMBER_ROLES),
@@ -178,6 +216,8 @@ export type MyPendingInvite = z.infer<typeof MyPendingInviteSchema>;
 export const JoinRequestSchema = z.object({
   id,
   organizationId: id,
+  projectId: id.nullable().optional(),
+  projectName: z.string().nullable().optional(),
   inviteId: id,
   userId: id,
   userName: z.string(),
@@ -195,6 +235,8 @@ export const AcceptInvitePayloadSchema = z.object({
   status: z.enum(["accepted", "already_member", "pending_approval"]),
   organization: OrganizationSummarySchema.nullable(),
   organizationName: z.string().optional(),
+  projectId: id.nullable().optional(),
+  projectName: z.string().nullable().optional(),
   defaultOrganizationChanged: z.boolean(),
 });
 export type AcceptInvitePayload = z.infer<typeof AcceptInvitePayloadSchema>;
@@ -256,6 +298,9 @@ export const ProjectSchema = z.object({
   projectLevel: z.number().int(),
   iconKey: nullableText,
   version: z.number().int().positive(),
+  myRole: z.enum(MEMBER_ROLES).optional(),
+  isOrgAdmin: z.boolean().optional(),
+  organizationStatus: z.enum(ORGANIZATION_STATUSES).optional(),
   createdAt: timestamp,
   updatedAt: timestamp,
 });

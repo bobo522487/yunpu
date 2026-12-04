@@ -199,6 +199,32 @@ export const JoinRequestParamsSchema = z.object({
 });
 export type JoinRequestParams = z.infer<typeof JoinRequestParamsSchema>;
 
+export const OrgCollaboratorParamsSchema = z.object({
+  organizationId: z.uuid(),
+  userId: z.uuid(),
+});
+export type OrgCollaboratorParams = z.infer<typeof OrgCollaboratorParamsSchema>;
+
+export const ProjectMemberParamsSchema = z.object({
+  projectId: z.uuid(),
+  userId: z.uuid(),
+});
+export type ProjectMemberParams = z.infer<typeof ProjectMemberParamsSchema>;
+
+export const ProjectInviteParamsSchema = z.object({
+  projectId: z.uuid(),
+  inviteId: z.uuid(),
+});
+export type ProjectInviteParams = z.infer<typeof ProjectInviteParamsSchema>;
+
+export const ProjectJoinRequestParamsSchema = z.object({
+  projectId: z.uuid(),
+  requestId: z.uuid(),
+});
+export type ProjectJoinRequestParams = z.infer<
+  typeof ProjectJoinRequestParamsSchema
+>;
+
 export const MediaPathParamsSchema = z.object({
   path: z.string(),
 });

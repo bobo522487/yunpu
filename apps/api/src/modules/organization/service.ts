@@ -7,6 +7,7 @@ import type {
   JoinRequestRecord,
   MemberRole,
   MyPendingInvite,
+  OrgCollaboratorSummary,
   ResendInviteResult,
 } from "@yunpu/shared";
 import { memberRole, requireMember } from "../../access";
@@ -46,6 +47,7 @@ import {
   listMembers,
   listMyPendingInvitesViaFunction,
   listOrganizations,
+  listOrgCollaborators,
   lookupUserByIdentifier,
   type MemberListItem,
   type OrganizationDetail,
@@ -56,6 +58,7 @@ import {
   removeMemberRecord,
   reviewJoinRequestViaFunction,
   revokeInviteViaFunction,
+  revokeOrgCollaboratorViaFunction,
   rotateInviteViaFunction,
   transferOwnershipViaFunction,
   updateMemberRoleRecord,
@@ -70,17 +73,24 @@ const ROLE_LABELS: Record<MemberRole, string> = {
   viewer: "查看者",
 };
 
-export { checkResendCooldown, maskInviteTarget, parseInviteTarget };
+export {
+  checkResendCooldown,
+  lookupUserByIdentifier,
+  maskInviteTarget,
+  parseInviteTarget,
+  revokeInviteViaFunction,
+  rotateInviteViaFunction,
+};
 export type { OrganizationSummary } from "./queries";
 
-function mintInviteToken(): { token: string; tokenHash: Buffer } {
+export function mintInviteToken(): { token: string; tokenHash: Buffer } {
   // DM-INV-01：≥32 字节 CSPRNG，库存 sha256，明文只在本响应返回一次。
   const token = randomBytes(32).toString("base64url");
   const tokenHash = createHash("sha256").update(token, "utf8").digest();
   return { token, tokenHash };
 }
 
-async function dispatchTargetedInviteNotification(params: {
+export async function dispatchTargetedInviteNotification(params: {
   email: string | null;
   phone: string | null;
   organizationName: string;
@@ -185,6 +195,7 @@ export async function acceptInvite(
   token: string,
 ): Promise<AcceptInvitePayload> {
   return withTenantTransaction({ userId }, async (db) => {
+    const preInspected = await inspectInviteTargetViaFunction(db, token);
     try {
       const organizationId = await acceptInviteWithFunction(db, token);
       const summary = await getOrganizationSummary(db, organizationId, userId);
@@ -192,16 +203,21 @@ export async function acceptInvite(
       return {
         status: "accepted",
         organization: summary,
+        projectId: preInspected?.projectId ?? null,
+        projectName: preInspected?.projectName ?? null,
         defaultOrganizationChanged: true,
       };
     } catch (error) {
       const dbErr = extractDatabaseError(error);
       if (dbErr?.code === "GX016") {
-        const inspected = await inspectInviteTargetViaFunction(db, token);
+        const inspected =
+          preInspected ?? (await inspectInviteTargetViaFunction(db, token));
         return {
           status: "pending_approval",
           organization: null,
           organizationName: inspected?.organizationName,
+          projectId: inspected?.projectId ?? null,
+          projectName: inspected?.projectName ?? null,
           defaultOrganizationChanged: false,
         };
       }
@@ -587,5 +603,31 @@ export async function leaveOrganizationForUser(
     }
     const removed = await removeMemberRecord(db, organizationId, userId);
     if (!removed) throw notFound();
+  });
+}
+
+export async function listOrgCollaboratorsForOrg(
+  userId: string,
+  organizationId: string,
+): Promise<OrgCollaboratorSummary[]> {
+  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
+    await requireMember(db, organizationId, userId, "admin");
+    return listOrgCollaborators(db, organizationId);
+  });
+}
+
+export async function revokeOrgCollaboratorForOrg(
+  userId: string,
+  organizationId: string,
+  targetUserId: string,
+): Promise<{ revokedCount: number }> {
+  return withTenantTransaction({ userId }, async (db) => {
+    await requireMember(db, organizationId, userId, "admin");
+    const revokedCount = await revokeOrgCollaboratorViaFunction(
+      db,
+      organizationId,
+      targetUserId,
+    );
+    return { revokedCount };
   });
 }

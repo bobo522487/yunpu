@@ -316,7 +316,7 @@ REVOKE ALL ON FUNCTION app.is_org_manager(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.is_org_manager(uuid) TO genealogy_app;
 GRANT EXECUTE ON FUNCTION app.is_org_manager(uuid) TO rls_definer;
 
-CREATE OR REPLACE FUNCTION app.member_role(p_org_id uuid)
+CREATE OR REPLACE FUNCTION app.member_role(p_org uuid)
 RETURNS text
 LANGUAGE sql
 STABLE
@@ -330,7 +330,7 @@ AS $$
     ELSE NULL
   END
     FROM auth.member m
-   WHERE m.organization_id = p_org_id
+   WHERE m.organization_id = p_org
      AND m.user_id = app.current_user_id()
    LIMIT 1
 $$;
@@ -683,6 +683,9 @@ $$;
 ALTER FUNCTION app.inspect_invite_target(text) OWNER TO rls_definer;
 REVOKE ALL ON FUNCTION app.inspect_invite_target(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.inspect_invite_target(text) TO genealogy_app;
+
+-- 返回列由 email/phone 改为 inviter_name，PostgreSQL 不允许 CREATE OR REPLACE 改返回类型
+DROP FUNCTION IF EXISTS app.list_my_pending_invites();
 
 CREATE OR REPLACE FUNCTION app.list_my_pending_invites()
 RETURNS TABLE(

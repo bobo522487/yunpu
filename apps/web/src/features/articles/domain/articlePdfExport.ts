@@ -6,13 +6,6 @@ export interface PaginatedPdfSpec {
   pageGap: number;
 }
 
-export interface PageSliceRect {
-  pageNumber: number;
-  sourceY: number;
-  sourceHeight: number;
-  sourceWidth: number;
-}
-
 const A4_WIDTH_MM = 210;
 const A4_HEIGHT_MM = 297;
 // 297mm at 96dpi = 1122.52px; 1122.52 / 1020 ≈ 1.1005 (fits 210mm = 793.7px cleanly since 720 * 1.1005 = 792.36px)
@@ -25,165 +18,6 @@ export function sanitizePdfFileName(title: string): string {
     .trim();
   const base = cleaned || '未命名谱文';
   return base.toLowerCase().endsWith('.pdf') ? base : `${base}.pdf`;
-}
-
-export function computePaginatedTotalHeight(
-  pageCount: number,
-  spec: PaginatedPdfSpec = PAGINATED_SHEET_SPEC,
-): number {
-  const safeCount = Math.max(1, Math.floor(pageCount));
-  return safeCount * spec.pageHeight + (safeCount - 1) * spec.pageGap;
-}
-
-export function computePageSliceRects(
-  pageCount: number,
-  spec: PaginatedPdfSpec = PAGINATED_SHEET_SPEC,
-  pixelRatio = 1,
-): PageSliceRect[] {
-  const safeCount = Math.max(1, Math.floor(pageCount));
-  const stride = spec.pageHeight + spec.pageGap;
-  const rects: PageSliceRect[] = [];
-  for (let idx = 0; idx < safeCount; idx += 1) {
-    rects.push({
-      pageNumber: idx + 1,
-      sourceY: Math.round(idx * stride * pixelRatio),
-      sourceHeight: Math.round(spec.pageHeight * pixelRatio),
-      sourceWidth: Math.round(spec.pageWidth * pixelRatio),
-    });
-  }
-  return rects;
-}
-
-async function waitForStageAssets(stageEl: HTMLElement): Promise<void> {
-  if (typeof document !== 'undefined' && 'fonts' in document) {
-    try {
-      await document.fonts.ready;
-    } catch {
-      // ignore font loading errors
-    }
-  }
-
-  const images = Array.from(stageEl.querySelectorAll('img'));
-  await Promise.all(
-    images.map(
-      (img) =>
-        new Promise<void>((resolve) => {
-          if (img.complete) {
-            resolve();
-            return;
-          }
-          const done = () => {
-            img.removeEventListener('load', done);
-            img.removeEventListener('error', done);
-            resolve();
-          };
-          img.addEventListener('load', done);
-          img.addEventListener('error', done);
-        }),
-    ),
-  );
-}
-
-/**
- * Exports the live paginated article stage (BanxinPageOverlay + tiptap-pagination-plus)
- * directly to a downloadable A4 PDF file (210mm x 297mm full-bleed, ADR-0065).
- */
-export async function exportPaginatedStageToPdf(params: {
-  stageEl: HTMLElement;
-  pageCount: number;
-  title: string;
-  spec?: PaginatedPdfSpec;
-  pixelRatio?: number;
-}): Promise<void> {
-  const {
-    stageEl,
-    pageCount,
-    title,
-    spec = PAGINATED_SHEET_SPEC,
-    pixelRatio = 2,
-  } = params;
-
-  const safeCount = Math.max(1, Math.floor(pageCount));
-  const totalHeight = computePaginatedTotalHeight(safeCount, spec);
-  const slices = computePageSliceRects(safeCount, spec, pixelRatio);
-
-  const [{ toCanvas }, { jsPDF }] = await Promise.all([
-    import('html-to-image'),
-    import('jspdf'),
-  ]);
-
-  stageEl.classList.add('puwen-pdf-capturing');
-  try {
-    await waitForStageAssets(stageEl);
-
-    const masterCanvas = await toCanvas(stageEl, {
-      width: spec.pageWidth,
-      height: totalHeight,
-      pixelRatio,
-      backgroundColor: '#ffffff',
-      cacheBust: true,
-      style: {
-        zoom: '1',
-        margin: '0',
-      },
-      filter: (node) => {
-        if (node instanceof HTMLElement) {
-          if (node.dataset.noPrint === 'true') return false;
-          if (node.classList.contains('column-resize-handle')) return false;
-        }
-        return true;
-      },
-    });
-
-    const pdf = new jsPDF({
-      orientation: 'portrait',
-      unit: 'mm',
-      format: 'a4',
-      compress: true,
-    });
-
-    const pageCanvas = document.createElement('canvas');
-    const pageCtx = pageCanvas.getContext('2d');
-    if (!pageCtx) {
-      throw new Error('Canvas 2D context unavailable');
-    }
-
-    for (let i = 0; i < slices.length; i += 1) {
-      const slice = slices[i];
-      pageCanvas.width = slice.sourceWidth;
-      pageCanvas.height = slice.sourceHeight;
-      pageCtx.fillStyle = '#ffffff';
-      pageCtx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
-
-      const availableHeight = Math.max(
-        0,
-        Math.min(slice.sourceHeight, masterCanvas.height - slice.sourceY),
-      );
-      if (availableHeight > 0) {
-        pageCtx.drawImage(
-          masterCanvas,
-          0,
-          slice.sourceY,
-          Math.min(slice.sourceWidth, masterCanvas.width),
-          availableHeight,
-          0,
-          0,
-          Math.min(slice.sourceWidth, masterCanvas.width),
-          availableHeight,
-        );
-      }
-
-      if (i > 0) {
-        pdf.addPage('a4', 'portrait');
-      }
-      const imgData = pageCanvas.toDataURL('image/jpeg', 0.95);
-      pdf.addImage(imgData, 'JPEG', 0, 0, A4_WIDTH_MM, A4_HEIGHT_MM, undefined, 'FAST');
-    }
-
-    pdf.save(sanitizePdfFileName(title));
-  } finally {
-    stageEl.classList.remove('puwen-pdf-capturing');
-  }
 }
 
 export function buildVectorPrintDocumentHtml(params: {
@@ -275,7 +109,7 @@ ${sheetsHtml}
 /**
  * Prints the live paginated article stage via an isolated hidden iframe with
  * per-page A4 viewport slicing so browser Print / Save-as-PDF outputs clean
- * selectable vector text matching Edit & Preview 1:1 (ADR-0065).
+ * selectable vector text matching Edit & Preview 1:1 (ADR-0065 / ADR-0066).
  */
 export function printPaginatedStageVector(params: {
   stageEl: HTMLElement;

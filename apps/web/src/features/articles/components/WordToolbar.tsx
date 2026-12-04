@@ -8,18 +8,12 @@ import {
   AlignRight,
   Bold,
   Columns3,
-  Download,
-  FileDown,
-  History,
-  Loader2,
   ImagePlus,
-  Upload,
   Italic,
   List,
   ListOrdered,
   Minus,
   Palette,
-  Printer,
   Quote,
   Redo2,
   RemoveFormatting,
@@ -34,64 +28,11 @@ import {
 interface WordToolbarProps {
   editor: Editor | null;
   isPreview: boolean;
-  onExportWord: () => void;
-  onImportWord: (file: File) => void;
-  onExportPdf?: () => void;
-  isExportingPdf?: boolean;
-  onPrint: () => void;
   writingMode?: 'horizontal' | 'vertical';
   onChangeWritingMode?: (next: 'horizontal' | 'vertical') => void;
-  proofBanxinSummary?: string;
   onConvertScript?: (target: 'traditional' | 'simplified') => void;
-  onOpenHistory?: () => void;
   onInsertImage?: (file: File) => void;
 }
-
-const DOCX_ACCEPT =
-  '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-
-const WordDocxActions: React.FC<{
-  onExportWord: () => void;
-  onImportWord: (file: File) => void;
-  exportLabel?: string;
-  className?: string;
-}> = ({ onExportWord, onImportWord, exportLabel = '导出 Word', className }) => {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  return (
-  <div className={`flex items-center gap-2 ${className ?? ''}`}>
-    <input
-      ref={fileInputRef}
-      type="file"
-      accept={DOCX_ACCEPT}
-      className="hidden"
-      onChange={(e) => {
-        const file = e.target.files?.[0];
-        if (file) onImportWord(file);
-        e.target.value = '';
-      }}
-    />
-    <button
-      type="button"
-      title="导入 Word 文档 (.docx)"
-      onClick={() => fileInputRef.current?.click()}
-      className="h-7 px-2.5 rounded-md border border-border bg-background hover:bg-muted text-[12px] font-medium text-foreground flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-    >
-      <Upload size={13} />
-      <span>导入 Word</span>
-    </button>
-    <button
-      type="button"
-      onClick={onExportWord}
-      title="导出 Word 文档 (.docx)"
-      className="h-7 px-2.5 rounded-md border border-border bg-background hover:bg-muted text-[12px] font-medium text-foreground flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-    >
-      <Download size={13} />
-      <span>{exportLabel}</span>
-    </button>
-  </div>
-);
-};
 
 const FONT_FAMILIES = [
   { label: '宋体（默认）', value: "'Noto Serif SC', 'Songti SC', 'SimSun', serif" },
@@ -166,16 +107,9 @@ const Divider: React.FC = () => (
 export const WordToolbar: React.FC<WordToolbarProps> = ({
   editor,
   isPreview,
-  onExportWord,
-  onImportWord,
-  onExportPdf,
-  isExportingPdf = false,
-  onPrint,
   writingMode = 'horizontal',
   onChangeWritingMode,
-  proofBanxinSummary,
   onConvertScript,
-  onOpenHistory,
   onInsertImage,
 }) => {
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -209,49 +143,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
   }, []);
 
   if (isPreview) {
-    return (
-      <div
-        data-no-print="true"
-        className="h-11 px-4 border-b border-border bg-background flex items-center justify-between gap-3 shrink-0"
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-[12px] text-muted-foreground truncate">
-            {proofBanxinSummary || 'PDF 印刷同源预览'}
-          </span>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <WordDocxActions
-            onExportWord={onExportWord}
-            onImportWord={onImportWord}
-          />
-          <button
-            type="button"
-            onClick={onPrint}
-            title="打印或另存为矢量 PDF"
-            className="h-7 px-2.5 rounded-md border border-border bg-background hover:bg-muted text-foreground text-[12px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Printer size={13} />
-            <span>打印</span>
-          </button>
-          {onExportPdf && (
-            <button
-              type="button"
-              onClick={onExportPdf}
-              disabled={isExportingPdf}
-              title="直接导出高清 A4 PDF 文件"
-              className="h-7 px-3 rounded-md bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-60 text-[12px] font-medium flex items-center gap-1.5 transition-opacity cursor-pointer disabled:cursor-wait whitespace-nowrap"
-            >
-              {isExportingPdf ? (
-                <Loader2 size={13} className="animate-spin" />
-              ) : (
-                <FileDown size={13} />
-              )}
-              <span>{isExportingPdf ? '导出中...' : '导出 PDF'}</span>
-            </button>
-          )}
-        </div>
-      </div>
-    );
+    return null;
   }
 
   const currentHeadingValue = editor?.isActive('heading', { level: 1 })
@@ -744,51 +636,6 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
         )}
       </div>
 
-      {/* Right Action Zone */}
-      <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-        {onOpenHistory && (
-          <button
-            type="button"
-            onClick={onOpenHistory}
-            title="历史版本"
-            aria-label="历史版本"
-            className="h-7 w-7 rounded-md border border-border bg-background hover:bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <History size={13} />
-          </button>
-        )}
-        <WordDocxActions
-          onExportWord={onExportWord}
-          onImportWord={onImportWord}
-          exportLabel="导出"
-          className="gap-1.5"
-        />
-        <button
-          type="button"
-          onClick={onPrint}
-          title="打印或另存为矢量 PDF"
-          className="h-7 px-2 rounded-md border border-border bg-background hover:bg-muted text-foreground text-[12px] font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-        >
-          <Printer size={13} />
-          <span>打印</span>
-        </button>
-        {onExportPdf && (
-          <button
-            type="button"
-            onClick={onExportPdf}
-            disabled={isExportingPdf}
-            title="直接导出高清 A4 PDF 文件"
-            className="h-7 px-2.5 rounded-md bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-60 text-[12px] font-medium flex items-center gap-1.5 transition-opacity cursor-pointer disabled:cursor-wait whitespace-nowrap"
-          >
-            {isExportingPdf ? (
-              <Loader2 size={13} className="animate-spin" />
-            ) : (
-              <FileDown size={13} />
-            )}
-            <span>{isExportingPdf ? '导出中...' : '导出 PDF'}</span>
-          </button>
-        )}
-      </div>
     </div>
   );
 };

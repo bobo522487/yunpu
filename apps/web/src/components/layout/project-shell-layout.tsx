@@ -18,7 +18,7 @@ import {
   BUSINESS_SIDEBAR_MIN_WIDTH,
   usePreferencesStore,
 } from '@/store/usePreferencesStore'
-import { BarChart3, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { BarChart3, PanelLeftClose, PanelLeftOpen, Printer } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useResizable } from '@/hooks/useResizable'
 import {
@@ -73,6 +73,7 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
   const showStats = section === '' || section === 'lineage'
   const articleViewMode = useArticleStore((s) => s.viewMode)
   const setArticleViewMode = useArticleStore((s) => s.setViewMode)
+  const articlePrintHandler = useArticleStore((s) => s.printHandler)
   const bookViewMode = useBookStore((s) => s.viewMode)
   const setBookViewMode = useBookStore((s) => s.setViewMode)
 
@@ -249,6 +250,17 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
     >
       <BarChart3 size={14} />
       <span className='hidden lg:inline'>统计</span>
+    </button>
+  ) : section === 'articles' && articlePrintHandler ? (
+    <button
+      type='button'
+      title='打印或另存为矢量 PDF'
+      aria-label='打印'
+      onClick={() => articlePrintHandler()}
+      className='h-7 px-2.5 rounded-md bg-primary text-primary-foreground hover:opacity-90 text-[12px] font-medium flex items-center gap-1.5 transition-opacity cursor-pointer whitespace-nowrap'
+    >
+      <Printer size={13} />
+      <span>打印</span>
     </button>
   ) : null
 

@@ -15,6 +15,7 @@ export interface VitalNameSubmitInput {
   romName: string;
   romSuffix?: string;
   existingSuffix?: string;
+  sex?: PersonGender;
 }
 
 export function buildVitalNameMutation(
@@ -44,6 +45,7 @@ export function buildVitalNameMutation(
     mutation: {
       person: {
         surname: cleanSurname || null,
+        ...(input.sex !== undefined ? { sex: input.sex } : {}),
       },
       names: primary
         ? {

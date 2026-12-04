@@ -7,6 +7,7 @@ import {
 } from './lineageGraphIndex';
 import {
   derivePersonFamilyModel,
+  formatPersonLifespan,
   lifecycleEventsFromRelation,
 } from './personFamilyModel';
 import type { PersonDto } from '../api';
@@ -287,7 +288,45 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     expect(wifeModel.parentUnits).toHaveLength(1);
     expect(wifeModel.parentUnits[0]?.topItem.personId).toBe('p-wf');
     expect(wifeModel.coupleUnits).toHaveLength(1);
-    expect(wifeModel.coupleUnits[0]?.bottomItem?.personId).toBe('p-h');
+    // 选中妻子时男方置于顶层 L0，妻子置于 L1（焦点高亮），与横向谱系图层级一致
+    expect(wifeModel.coupleUnits[0]?.topItem.personId).toBe('p-h');
+    expect(wifeModel.coupleUnits[0]?.bottomItem?.personId).toBe('p-w');
+    expect(wifeModel.coupleUnits[0]?.bottomItem?.isFocus).toBe(true);
+  });
+
+  it('infers male co-parent at L0 when selecting a wife who shares children without an explicit spouse edge', () => {
+    const husband = makePerson({ id: 'p-h', surname: '苏', displayName: '苏轼', sex: 'male' });
+    const wife = makePerson({ id: 'p-w', surname: '王', displayName: '王弗', sex: 'female' });
+    const child = makePerson({ id: 'p-c', surname: '苏', displayName: '苏迈', sex: 'male' });
+    const all = [husband, wife, child];
+    const graphIndex = makeIndex(all, [
+      makeRelation('rel-f-c', husband.id, child.id, 'biological_parent', true, '父', '子'),
+      makeRelation('rel-m-c', wife.id, child.id, 'biological_parent', false, '母', '子'),
+    ]);
+
+    const wifeModel = derivePersonFamilyModel(wife, all, '苏', graphIndex);
+    expect(wifeModel.coupleUnits).toHaveLength(1);
+    expect(wifeModel.coupleUnits[0]?.topItem.personId).toBe('p-h');
+    expect(wifeModel.coupleUnits[0]?.bottomItem?.personId).toBe('p-w');
+    expect(wifeModel.coupleUnits[0]?.bottomItem?.isFocus).toBe(true);
+    expect(wifeModel.coupleUnits[0]?.children.map((c) => c.personId)).toEqual(['p-c']);
+  });
+
+  it('appends age to formatPersonLifespan from birthYear/deathYear and clamps living age at 120', () => {
+    const deceased = makePerson({
+      id: 'p-age-deceased',
+      isLiving: false,
+      birthYear: 1920,
+      deathYear: 1995,
+    });
+    expect(formatPersonLifespan(deceased)).toBe('1920 – 1995 | 75');
+
+    const ancientLiving = makePerson({
+      id: 'p-age-ancient-living',
+      isLiving: true,
+      birthYear: 1850,
+    });
+    expect(formatPersonLifespan(ancientLiving)).toBe('1850 – 存');
   });
 
   it('resolves marriage and divorce lifecycle events strictly by relationId without description string guessing', () => {

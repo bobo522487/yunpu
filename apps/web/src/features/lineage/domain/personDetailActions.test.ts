@@ -237,3 +237,23 @@ test('buildVitalGenderMutation 生成规范性别聚合写入', () => {
     person: { sex: 'unknown' },
   });
 });
+
+test('buildVitalNameMutation 支持在姓名快捷弹窗中同步提交 sex（#118）', () => {
+  const withSex = buildVitalNameMutation(
+    { names: [] },
+    {
+      surname: '林',
+      name: '徽因',
+      romSurname: 'Lin',
+      romName: 'Huiyin',
+      sex: 'female',
+    },
+  );
+  assert.equal(withSex.ok, true);
+  if (withSex.ok) {
+    assert.deepEqual(withSex.mutation.person, {
+      surname: '林',
+      sex: 'female',
+    });
+  }
+});

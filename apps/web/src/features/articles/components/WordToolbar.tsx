@@ -2,22 +2,23 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FormSelect } from '@/components/ui/form-select';
 import type { Editor } from '@tiptap/react';
 import {
+  FONT_FAMILIES,
+  FONT_SIZES,
+  TEXT_COLORS,
+} from '../domain/articleFormatting';
+import {
   AlignCenter,
   AlignJustify,
   AlignLeft,
   AlignRight,
   Bold,
   Columns3,
-  Download,
-  Eye,
-  Upload,
+  ImagePlus,
   Italic,
   List,
   ListOrdered,
   Minus,
   Palette,
-  Pencil,
-  Printer,
   Quote,
   Redo2,
   RemoveFormatting,
@@ -32,88 +33,11 @@ import {
 interface WordToolbarProps {
   editor: Editor | null;
   isPreview: boolean;
-  onTogglePreview: () => void;
-  onExportWord: () => void;
-  onImportWord: (file: File) => void;
-  onPrint: () => void;
+  writingMode?: 'horizontal' | 'vertical';
+  onChangeWritingMode?: (next: 'horizontal' | 'vertical') => void;
+  onConvertScript?: (target: 'traditional' | 'simplified') => void;
+  onInsertImage?: (file: File) => void;
 }
-
-const DOCX_ACCEPT =
-  '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-
-const WordDocxActions: React.FC<{
-  onExportWord: () => void;
-  onImportWord: (file: File) => void;
-  exportLabel?: string;
-  className?: string;
-}> = ({ onExportWord, onImportWord, exportLabel = '导出 Word', className }) => {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  return (
-  <div className={`flex items-center gap-2 ${className ?? ''}`}>
-    <input
-      ref={fileInputRef}
-      type="file"
-      accept={DOCX_ACCEPT}
-      className="hidden"
-      onChange={(e) => {
-        const file = e.target.files?.[0];
-        if (file) onImportWord(file);
-        e.target.value = '';
-      }}
-    />
-    <button
-      type="button"
-      title="导入 Word 文档 (.docx)"
-      onClick={() => fileInputRef.current?.click()}
-      className="h-7 px-2.5 rounded-md border border-border bg-background hover:bg-muted text-[12px] font-medium text-foreground flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-    >
-      <Upload size={13} />
-      <span>导入 Word</span>
-    </button>
-    <button
-      type="button"
-      onClick={onExportWord}
-      title="导出 Word 文档 (.docx)"
-      className="h-7 px-2.5 rounded-md border border-border bg-background hover:bg-muted text-[12px] font-medium text-foreground flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-    >
-      <Download size={13} />
-      <span>{exportLabel}</span>
-    </button>
-  </div>
-);
-};
-
-const FONT_FAMILIES = [
-  { label: '宋体（默认）', value: "'Noto Serif SC', 'Songti SC', 'SimSun', serif" },
-  { label: '楷体', value: "'Kaiti SC', 'KaiTi', 'STKaiti', 'Noto Serif SC', serif" },
-  { label: '仿宋', value: "'FangSong', 'STFangsong', 'Noto Serif SC', serif" },
-  { label: '黑体', value: "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" },
-  { label: '等宽体', value: "'JetBrains Mono', monospace" },
-];
-
-const FONT_SIZES = [
-  { label: '12px (小五)', value: '12px' },
-  { label: '14px (五号)', value: '14px' },
-  { label: '15px (小四)', value: '15px' },
-  { label: '16px (四号)', value: '16px' },
-  { label: '18px (小三)', value: '18px' },
-  { label: '20px (三号)', value: '20px' },
-  { label: '24px (二号)', value: '24px' },
-  { label: '28px (一号)', value: '28px' },
-  { label: '32px (小初)', value: '32px' },
-];
-
-const TEXT_COLORS = [
-  { label: '默认墨色', value: '' },
-  { label: '深黑', value: '#111827' },
-  { label: '石青灰', value: '#4B5563' },
-  { label: '朱砂红', value: '#991B1B' },
-  { label: '赭石棕', value: '#92400E' },
-  { label: '松烟绿', value: '#065F46' },
-  { label: '靛蓝', value: '#1E40AF' },
-  { label: '紫檀', value: '#6B21A8' },
-];
 
 interface ToolbarButtonProps {
   active?: boolean;
@@ -157,11 +81,12 @@ const Divider: React.FC = () => (
 export const WordToolbar: React.FC<WordToolbarProps> = ({
   editor,
   isPreview,
-  onTogglePreview,
-  onExportWord,
-  onImportWord,
-  onPrint,
+  writingMode = 'horizontal',
+  onChangeWritingMode,
+  onConvertScript,
+  onInsertImage,
 }) => {
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const [showColorMenu, setShowColorMenu] = useState(false);
   const [showTablePicker, setShowTablePicker] = useState(false);
   const [hoverGrid, setHoverGrid] = useState<{ rows: number; cols: number }>({
@@ -192,39 +117,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
   }, []);
 
   if (isPreview) {
-    return (
-      <div
-        data-no-print="true"
-        className="h-11 px-4 border-b border-border bg-background flex items-center justify-between gap-3 shrink-0"
-      >
-        <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          <Eye size={14} className="text-primary" />
-          <span>成文预览模式</span>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <WordDocxActions
-            onExportWord={onExportWord}
-            onImportWord={onImportWord}
-          />
-          <button
-            type="button"
-            onClick={onPrint}
-            className="h-7 px-2.5 rounded-md border border-border bg-background hover:bg-muted text-[12px] font-medium text-foreground flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Printer size={13} />
-            <span>打印 / PDF</span>
-          </button>
-          <button
-            type="button"
-            onClick={onTogglePreview}
-            className="h-7 px-3 rounded-md bg-primary text-primary-foreground hover:opacity-90 text-[12px] font-medium flex items-center gap-1.5 transition-opacity cursor-pointer whitespace-nowrap"
-          >
-            <Pencil size={13} />
-            <span>返回编辑</span>
-          </button>
-        </div>
-      </div>
-    );
+    return null;
   }
 
   const currentHeadingValue = editor?.isActive('heading', { level: 1 })
@@ -548,6 +441,66 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
           <Minus size={14} />
         </ToolbarButton>
 
+        {onConvertScript && (
+          <>
+            <Divider />
+            <ToolbarButton
+              title="转为繁体中文（有选区转选区，否则转全文）"
+              onClick={() => onConvertScript('traditional')}
+            >
+              <span className="text-[12px] font-semibold px-0.5">繁</span>
+            </ToolbarButton>
+            <ToolbarButton
+              title="转为简体中文（有选区转选区，否则转全文）"
+              onClick={() => onConvertScript('simplified')}
+            >
+              <span className="text-[12px] font-semibold px-0.5">简</span>
+            </ToolbarButton>
+          </>
+        )}
+
+        {onChangeWritingMode && (
+          <>
+            <Divider />
+            <ToolbarButton
+              title="横排编辑（同步至 PDF 预览）"
+              active={writingMode === 'horizontal'}
+              onClick={() => onChangeWritingMode('horizontal')}
+            >
+              <span className="text-[12px] font-medium px-0.5">横排</span>
+            </ToolbarButton>
+            <ToolbarButton
+              title="古籍竖排编辑（同步至 PDF 预览）"
+              active={writingMode === 'vertical'}
+              onClick={() => onChangeWritingMode('vertical')}
+            >
+              <span className="text-[12px] font-medium px-0.5">竖排</span>
+            </ToolbarButton>
+          </>
+        )}
+
+        {onInsertImage && (
+          <>
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) onInsertImage(file);
+                e.target.value = '';
+              }}
+            />
+            <ToolbarButton
+              title="插入图片"
+              onClick={() => imageInputRef.current?.click()}
+            >
+              <ImagePlus size={14} />
+            </ToolbarButton>
+          </>
+        )}
+
         {/* Table Grid Picker */}
         <div ref={tablePickerRef} className="relative">
           <ToolbarButton
@@ -623,6 +576,12 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
               <span>-行</span>
             </ToolbarButton>
             <ToolbarButton
+              title="复制当前行 (Table Plus)"
+              onClick={() => editor?.chain().focus().duplicateRow().run()}
+            >
+              <span>复制行</span>
+            </ToolbarButton>
+            <ToolbarButton
               title="右侧插入列"
               onClick={() => editor?.chain().focus().addColumnAfter().run()}
             >
@@ -636,6 +595,12 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
               <span>-列</span>
             </ToolbarButton>
             <ToolbarButton
+              title="复制当前列 (Table Plus)"
+              onClick={() => editor?.chain().focus().duplicateColumn().run()}
+            >
+              <span>复制列</span>
+            </ToolbarButton>
+            <ToolbarButton
               title="删除整个表格"
               onClick={() => editor?.chain().focus().deleteTable().run()}
             >
@@ -645,33 +610,6 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
         )}
       </div>
 
-      {/* Right Action Zone */}
-      <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-        <button
-          type="button"
-          onClick={onTogglePreview}
-          title="成文预览"
-          className="h-7 px-2.5 rounded-md border border-border bg-background hover:bg-muted text-[12px] font-medium text-foreground flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-        >
-          <Eye size={13} />
-          <span>预览</span>
-        </button>
-        <WordDocxActions
-          onExportWord={onExportWord}
-          onImportWord={onImportWord}
-          exportLabel="导出"
-          className="gap-1.5"
-        />
-        <button
-          type="button"
-          onClick={onPrint}
-          title="打印或另存为 PDF"
-          className="h-7 px-2.5 rounded-md bg-primary text-primary-foreground hover:opacity-90 text-[12px] font-medium flex items-center gap-1.5 transition-opacity cursor-pointer whitespace-nowrap"
-        >
-          <Printer size={13} />
-          <span>打印</span>
-        </button>
-      </div>
     </div>
   );
 };

@@ -1,4 +1,12 @@
-import { formatPageNumberLabel, toChineseNumeral } from './bookFormat';
+import {
+  getTraditionalBanxinCss,
+  renderTraditionalBanxinRailHtml,
+} from '../articles/domain/articleProofHtml';
+import {
+  formatBanxinText,
+  formatPageNumberLabel,
+  toChineseNumeral,
+} from './bookFormat';
 import type { BookEdition, BookRecord } from './types';
 
 export function generateProofHtmlDocument(
@@ -6,38 +14,59 @@ export function generateProofHtmlDocument(
   edition: BookEdition,
   mode: 'proof' | 'print'
 ): string {
+  const layout = edition.layoutSnapshot;
   const fontCss =
-    edition.layoutSnapshot.fontFamily === 'kai'
+    layout.fontFamily === 'kai'
       ? '"Kaiti SC", "STKaiti", "KaiTi", serif'
-      : edition.layoutSnapshot.fontFamily === 'fangsong'
+      : layout.fontFamily === 'fangsong'
         ? '"FangSong", "STFangsong", serif'
-        : edition.layoutSnapshot.fontFamily === 'hei'
+        : layout.fontFamily === 'hei'
           ? '"PingFang SC", "Microsoft YaHei", sans-serif'
           : '"Noto Serif SC", "Songti SC", "SimSun", serif';
 
+  const isThread = layout.bindingStyle === 'thread';
+  const frameBorderCss =
+    layout.borderStyle === 'double'
+      ? '3px double #111827'
+      : layout.borderStyle === 'single'
+        ? '1px solid #111827'
+        : 'none';
+
   const pagesHtml = edition.pages
     .map((p) => {
+      const resolvedBookTitle = p.headerTitle || book.headerName || book.bookName;
+      const resolvedVolume = book.volumeNo || '卷一';
+      const resolvedHall = p.hallName || book.hallName || '';
+      const banxinText = formatBanxinText({
+        bookName: resolvedBookTitle,
+        volumeNo: resolvedVolume,
+        pageNo: p.pageNo,
+        hallName: resolvedHall,
+        showHeaderName: layout.showHeaderName,
+        showHallName: layout.showHallName,
+        pageNumberStyle: layout.pageNumberStyle,
+      });
+
       let body = '';
       if (p.type === 'cover') {
-        body = `<div style="text-align:center; padding:80px 32px; border:2px double #2b2118; height:100%; box-sizing:border-box;">
-          <div style="font-size:14px; letter-spacing:4px; color:#6b5c4d; margin-bottom:24px;">${p.hallName} · ${book.volumeNo || '卷一'}</div>
-          <h1 style="font-size:34px; letter-spacing:6px; margin:24px 0;">${book.bookName}</h1>
-          <div style="margin-top:48px; font-size:14px; color:#4b3f35;">${book.editor || '家族编委会'} 编修 · ${book.compilationDate || ''}</div>
+        body = `<div class="cover-box">
+          <div class="cover-hall">${resolvedHall || '家族正谱'} · ${resolvedVolume}</div>
+          <h1 class="cover-title">${book.bookName}</h1>
+          <div class="cover-meta">${book.editor || '家族编委会'} 编修${book.compilationDate ? ` · ${book.compilationDate}` : ''}</div>
         </div>`;
       } else if (p.type === 'toc') {
         const rows = (p.tocEntries || [])
           .map(
             (t) =>
               `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px dashed #d6cfc4; padding-left:${t.level === 2 ? '20px' : '0'};">
-                <span>${t.title}</span><span>${formatPageNumberLabel(t.pageNo, edition.layoutSnapshot.pageNumberStyle)}</span>
+                <span>${t.title}</span><span>${formatPageNumberLabel(t.pageNo, layout.pageNumberStyle)}</span>
               </div>`
           )
           .join('');
-        body = `<h2 style="font-size:20px; border-bottom:1px solid #2b2118; padding-bottom:8px; margin-bottom:16px;">谱书总目</h2>${rows || '<p>暂无目录条目</p>'}`;
+        body = `<h2 style="font-size:20px; border-bottom:1px solid #111827; padding-bottom:8px; margin-bottom:16px;">谱书总目</h2>${rows || '<p>暂无目录条目</p>'}`;
       } else if (p.type === 'article') {
-        body = `<h2 style="font-size:19px; margin-bottom:6px;">${p.title || ''}</h2>
-          <div style="font-size:12px; color:#6b5c4d; margin-bottom:16px;">${p.author || ''}</div>
-          <div style="line-height:1.9; font-size:14px;">${p.contentHtml || ''}</div>`;
+        body = `<h2 style="font-size:19px; margin-bottom:14px;">${p.title || ''}</h2>
+          <div class="article-proof-body">${p.contentHtml || ''}</div>`;
       } else if (p.type === 'lineage_index') {
         const rows = (p.indexRows || [])
           .map(
@@ -47,7 +76,7 @@ export function generateProofHtmlDocument(
           .join('');
         body = `<h2 style="font-size:18px; margin-bottom:12px;">${p.title || '族丁检索表'}</h2>
           <table style="width:100%; border-collapse:collapse; font-size:13px;">
-            <thead><tr style="border-bottom:1.5px solid #2b2118;"><th style="text-align:left;padding:6px;">世次</th><th style="text-align:left;padding:6px;">谱名</th><th style="text-align:left;padding:6px;">父讳</th><th style="text-align:right;padding:6px;">页码</th></tr></thead>
+            <thead><tr style="border-bottom:1.5px solid #111827;"><th style="text-align:left;padding:6px;">世次</th><th style="text-align:left;padding:6px;">谱名</th><th style="text-align:left;padding:6px;">父讳</th><th style="text-align:right;padding:6px;">页码</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>`;
       } else if (p.type === 'lineage_tree') {
@@ -73,14 +102,35 @@ export function generateProofHtmlDocument(
         body = `<h2 style="font-size:18px; margin-bottom:12px;">${p.title || '谱系表'}</h2>${items}`;
       }
 
-      return `<section class="book-page">
-        <div class="page-head">
-          <span>${edition.layoutSnapshot.showHeaderName ? p.headerTitle : ''}</span>
-          <span>${p.eyebrowTitle}</span>
-          <span>${edition.layoutSnapshot.showHallName ? p.hallName : ''}</span>
+      if (isThread && p.type !== 'cover') {
+        const railHtml = renderTraditionalBanxinRailHtml({
+          bookName: layout.showHeaderName ? resolvedBookTitle : '',
+          volumeNo: layout.showHeaderName ? resolvedVolume : '',
+          articleLabel: p.title || p.eyebrowTitle || '',
+          pageNo: p.pageNo,
+          hallName: layout.showHallName ? resolvedHall : '',
+          pageNumberStyle: layout.pageNumberStyle,
+        });
+        return `<section class="banxin-page-shell" data-banxin="${banxinText}">
+          <div class="banxin-outer-frame">
+            ${railHtml}
+            <div class="banxin-content-pane is-horizontal">
+              ${body}
+            </div>
+          </div>
+        </section>`;
+      }
+
+      return `<section class="book-page" data-banxin="${banxinText}">
+        <div class="modern-frame">
+          <div class="page-head">
+            <span>${layout.showHeaderName ? `${resolvedBookTitle} ${resolvedVolume}` : ''}</span>
+            <span>${p.eyebrowTitle}</span>
+            <span>${layout.showHallName ? resolvedHall : ''}</span>
+          </div>
+          <div class="page-body">${body}</div>
+          <div class="page-foot">${formatPageNumberLabel(p.pageNo, layout.pageNumberStyle)}</div>
         </div>
-        <div class="page-body">${body}</div>
-        <div class="page-foot">${formatPageNumberLabel(p.pageNo, edition.layoutSnapshot.pageNumberStyle)}</div>
       </section>`;
     })
     .join('\n');
@@ -90,11 +140,12 @@ export function generateProofHtmlDocument(
       ? `
     @page {
       size: A4;
-      margin: 18mm 16mm 20mm;
+      margin: 12mm;
       @bottom-center { content: counter(page) " / " counter(pages); }
     }
     @media print {
       .page-foot { display: none; }
+      .banxin-page-shell { margin: 0 auto; box-shadow: none; width: 100%; height: 272mm; }
     }`
       : '';
 
@@ -104,11 +155,17 @@ export function generateProofHtmlDocument(
   <meta charset="UTF-8" />
   <title>${book.bookName} - ${mode === 'print' ? '高清印刷版' : '校对稿'}</title>
   <style>
-    body { margin: 0; padding: 24px; background: #f3f1ec; font-family: ${fontCss}; color: #1f1a14; }
-    .book-page { width: 720px; min-height: 980px; margin: 0 auto 24px; background: #fffdf8; border: 1px solid #cfc8ba; padding: 36px 42px; box-sizing: border-box; display: flex; flex-direction: column; page-break-after: always; }
-    .page-head { display: flex; justify-content: space-between; font-size: 12px; color: #6b5c4d; border-bottom: 1px solid #2b2118; padding-bottom: 8px; margin-bottom: 20px; }
+    body { margin: 0; padding: 24px; background: #e9e6df; font-family: ${fontCss}; color: #111827; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    ${getTraditionalBanxinCss()}
+    .book-page { width: 680px; min-height: 980px; margin: 0 auto 24px; background: #ffffff; border: 1px solid #d1d5db; padding: 28px 32px; box-sizing: border-box; display: flex; flex-direction: column; page-break-after: always; box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08); }
+    .modern-frame { flex: 1; display: flex; flex-direction: column; border: ${frameBorderCss}; padding: ${layout.borderStyle === 'none' ? '0' : '22px 26px'}; box-sizing: border-box; }
+    .cover-box { text-align: center; padding: 90px 32px; border: 3px double #111827; height: 100%; min-height: 760px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; }
+    .cover-hall { font-size: 14px; letter-spacing: 5px; color: #4b5563; }
+    .cover-title { font-size: 38px; letter-spacing: 10px; margin: 24px 0; font-weight: 700; }
+    .cover-meta { font-size: 14px; color: #374151; letter-spacing: 2px; }
+    .page-head { display: flex; justify-content: space-between; font-size: 12px; color: #4b5563; border-bottom: 1px solid #111827; padding-bottom: 8px; margin-bottom: 20px; }
     .page-body { flex: 1; }
-    .page-foot { text-align: center; font-size: 12px; color: #6b5c4d; border-top: 1px solid #e5e0d5; padding-top: 8px; margin-top: 20px; }
+    .page-foot { text-align: center; font-size: 11px; color: #6b7280; padding-top: 10px; margin-top: 10px; letter-spacing: 1.5px; }
     @media print { body { background: #fff; padding: 0; } .book-page { border: none; margin: 0; box-shadow: none; } }${printPageCss}
   </style>
 </head>

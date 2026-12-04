@@ -1,21 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Camera, ChevronDown, MoreHorizontal, Trash2, X } from 'lucide-react';
+import { Camera, ChevronDown, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { cn } from '../../../lib/utils';
 import type { PersonDto } from '../api';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import type { PersonAggregateMutation } from '../domain/lineageSession';
-import { formatPersonLifespan } from '../domain/personFamilyModel';
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
 import type { UsePersonDetailResult } from '../hooks/usePersonDetail';
+import { getGenderBarClass } from '../utils/lineageTheme';
 import {
-  formatVitalGenderText,
+  formatPersonGregorianLifespan,
   getPersonAvatarUrl,
   getPersonGender,
 } from '../utils/personDisplay';
@@ -67,9 +61,9 @@ interface PersonDetailPanelProps {
 }
 
 /**
- * 人物详情抽屉（ADR-0043）：
+ * 人物详情抽屉（ADR-0043 / ADR-0055）：
  * 单页 5 个可折叠段落（传记 → 关系 → 事实 → 属性 → 照片），
- * 字号对齐 domain.css 全站排版阶梯，删除操作收入右上角「更多」菜单与二次确认弹窗。
+ * 字号对齐 domain.css 全站排版阶梯，头部带性别色条、排行标签与生卒|年龄展示。
  */
 export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   projectId,
@@ -160,8 +154,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   const gender = getPersonGender(person);
   const avatarUrl = getPersonAvatarUrl(projectId, person);
-  const genderLabel = formatVitalGenderText(gender);
-  const lifespanText = formatPersonLifespan(person);
+  const lifespanText = formatPersonGregorianLifespan(person);
+  const genderStripeClass = getGenderBarClass(gender);
 
   const commitBio = async () => {
     if (savingBio) return;
@@ -203,109 +197,86 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
       aria-label="人物详情抽屉"
       className="h-full max-w-[calc(100%-48px)] bg-card text-foreground border-l border-border flex flex-col overflow-hidden shrink-0 relative z-20"
     >
-      {/* 1. 头部：肖像 + 姓名/性别/生卒 + 右上角「更多」与关闭 */}
-      <div className="shrink-0 bg-[var(--surface-subtle)] border-b border-border px-6 py-4 relative">
-        <div className="absolute top-3.5 right-3.5 flex items-center gap-1">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label="更多操作"
-                className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <MoreHorizontal size={17} aria-hidden="true" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="z-[90]">
-              <DropdownMenuItem
-                disabled={header.isRoot}
-                onSelect={() => setDeleteDialogOpen(true)}
-                className="text-destructive focus:text-destructive focus:bg-destructive/10 cursor-pointer"
-              >
-                <Trash2 size={14} aria-hidden="true" />
-                <span>{header.isRoot ? '始祖不可删除' : '删除此人'}</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          {onClose && (
+      {/* 1. 头部：顶部性别色条 + 肖像 + 姓名/标签 + 生卒|年龄 + 右上角删除与关闭 */}
+      <div className="shrink-0 bg-[var(--surface-subtle)] border-b border-border relative">
+        <div
+          aria-hidden="true"
+          className={cn('h-[3px] w-full', genderStripeClass)}
+        />
+        <div className="px-6 py-4 relative">
+          <div className="absolute top-3.5 right-3.5 flex items-center gap-1">
             <button
               type="button"
-              aria-label="关闭人物抽屉"
-              onClick={onClose}
-              className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              disabled={header.isRoot}
+              aria-label={header.isRoot ? '始祖不可删除' : '删除此人'}
+              title={header.isRoot ? '始祖不可删除' : '删除此人'}
+              onClick={() => setDeleteDialogOpen(true)}
+              className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <X size={17} strokeWidth={2} aria-hidden="true" />
+              <Trash2 size={16} aria-hidden="true" />
             </button>
-          )}
-        </div>
 
-        <div className="flex items-center gap-3.5 pr-16">
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            onClick={() => portrait.setOpen(true)}
-            aria-label="管理肖像"
-            className="group relative rounded-full shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <PersonAvatarPortrait
-              avatarUrl={avatarUrl}
-              displayName={header.displayName}
-              gender={gender}
-              sizeClass="w-14 h-14"
-              textClass="text-[20px]"
-            />
-            <span
-              className={cn(
-                'absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-card border border-border text-muted-foreground group-hover:text-primary flex items-center justify-center transition-opacity',
-                avatarUrl ? 'opacity-0 group-hover:opacity-100' : 'opacity-100',
-              )}
+            {onClose && (
+              <button
+                type="button"
+                aria-label="关闭人物抽屉"
+                onClick={onClose}
+                className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X size={17} strokeWidth={2} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3.5 pr-16">
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => portrait.setOpen(true)}
+              aria-label="管理肖像"
+              className="group relative rounded-full shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <Camera size={11} aria-hidden="true" />
-            </span>
-          </button>
+              <PersonAvatarPortrait
+                avatarUrl={avatarUrl}
+                displayName={header.displayName}
+                gender={gender}
+                sizeClass="w-14 h-14"
+                textClass="text-[20px]"
+              />
+              <span
+                className={cn(
+                  'absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-card border border-border text-muted-foreground group-hover:text-primary flex items-center justify-center transition-opacity',
+                  avatarUrl
+                    ? 'opacity-0 group-hover:opacity-100'
+                    : 'opacity-100',
+                )}
+              >
+                <Camera size={11} aria-hidden="true" />
+              </span>
+            </button>
 
-          <div className="min-w-0 flex-1">
-            <div className="flex items-baseline gap-2 min-w-0">
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => vitals.openEdit('name')}
-                className="yp-h2 truncate text-left rounded px-1 -mx-1 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-              >
-                {header.displayName}
-              </button>
-              {header.romanizedDisplay && (
-                <span className="text-[13px] text-muted-foreground truncate">
-                  {header.romanizedDisplay}
-                </span>
-              )}
-            </div>
+            <div className="min-w-0 flex-1">
+              {/* 第一行：姓名 + 标签（始祖/排行/配） */}
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => vitals.openEdit('name')}
+                  className="yp-h2 truncate text-left rounded px-1 -mx-1 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {header.displayName}
+                </button>
+                {header.rankBadge && (
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-[11px] font-medium text-muted-foreground leading-none shrink-0">
+                    {header.rankBadge}
+                  </span>
+                )}
+              </div>
 
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] text-muted-foreground">
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => vitals.openEdit('gender')}
-                className="rounded px-1 -mx-1 hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer"
-              >
-                {genderLabel}
-              </button>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={vitals.openDeathEvent}
-                className="rounded px-1 -mx-1 hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer tabular-nums"
-              >
+              {/* 第二行：生卒 | 年龄（与画布卡片一致） */}
+              <div className="mt-1 text-[13px] text-muted-foreground tabular-nums leading-none">
                 {lifespanText}
-              </button>
-              {header.relationshipSubtitle && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="truncate">{header.relationshipSubtitle}</span>
-                </>
-              )}
+              </div>
             </div>
           </div>
         </div>

@@ -34,6 +34,30 @@ import {
 
 const normalizedEmail = z.string().trim().toLowerCase().pipe(z.email());
 
+const CN_PHONE_RE = /^1[3-9]\d{9}$/;
+
+export const normalizedCnPhone = z
+  .string()
+  .trim()
+  .overwrite((value) => value.replace(/[\s-]/g, "").replace(/^\+?86/, ""))
+  .refine((value) => CN_PHONE_RE.test(value), {
+    message: "请输入有效的 11 位中国大陆手机号",
+  });
+
+const signInIdentifier = z
+  .string()
+  .trim()
+  .min(1, "请输入邮箱或手机号")
+  .overwrite((value) => {
+    const cleaned = value.replace(/[\s-]/g, "").replace(/^\+?86/, "");
+    if (CN_PHONE_RE.test(cleaned)) return cleaned;
+    return value.toLowerCase();
+  })
+  .refine(
+    (value) => CN_PHONE_RE.test(value) || z.email().safeParse(value).success,
+    { message: "请输入有效的邮箱或 11 位手机号" },
+  );
+
 // FR-002：空密码、纯空白密码与少于 8 个字符的密码都必须拒绝，且提示里要说明最低要求。
 // 密码本身不做 trim —— 首尾空格是合法字符，只拒绝「整体无实义」的输入。
 const password = z
@@ -52,10 +76,79 @@ export const SignUpSchema = z.object({
 export type SignUpInput = z.infer<typeof SignUpSchema>;
 
 export const SignInSchema = z.object({
-  email: normalizedEmail,
+  email: signInIdentifier,
   password: z.string().min(1, "请输入密码").max(128),
 });
 export type SignInInput = z.infer<typeof SignInSchema>;
+
+export const SmsPurposeSchema = z.enum([
+  "login",
+  "reset_password",
+  "bind_phone",
+]);
+export type SmsPurpose = z.infer<typeof SmsPurposeSchema>;
+
+export const SendSmsCodeSchema = z.object({
+  phone: normalizedCnPhone,
+  purpose: SmsPurposeSchema.default("login"),
+});
+export type SendSmsCodeInput = z.infer<typeof SendSmsCodeSchema>;
+
+export const SmsSignInSchema = z.object({
+  phone: normalizedCnPhone,
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "请输入 6 位数字验证码"),
+  inviteToken: z.string().trim().min(1).optional(),
+});
+export type SmsSignInInput = z.infer<typeof SmsSignInSchema>;
+
+export const ResetPasswordBySmsSchema = z.object({
+  phone: normalizedCnPhone,
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "请输入 6 位数字验证码"),
+  newPassword: password,
+});
+export type ResetPasswordBySmsInput = z.infer<typeof ResetPasswordBySmsSchema>;
+
+export const CreateWechatQrSchema = z.object({
+  inviteToken: z.string().trim().min(1).optional(),
+  purpose: z.enum(["login", "bind"]).default("login"),
+});
+export type CreateWechatQrInput = z.infer<typeof CreateWechatQrSchema>;
+
+export const WechatQrTicketParamsSchema = z.object({
+  ticket: z.string().trim().min(8).max(128),
+});
+export type WechatQrTicketParams = z.infer<typeof WechatQrTicketParamsSchema>;
+
+export const WechatDevActionSchema = z.object({
+  ticket: z.string().trim().min(8).max(128),
+  action: z.enum(["scan", "confirm"]),
+  nickname: z.string().trim().min(1).max(40).optional(),
+});
+export type WechatDevActionInput = z.infer<typeof WechatDevActionSchema>;
+
+export const WechatCallbackQuerySchema = z.object({
+  code: z.string().trim().min(1),
+  state: z.string().trim().min(8).max(128),
+});
+export type WechatCallbackQuery = z.infer<typeof WechatCallbackQuerySchema>;
+
+export const WechatMpScanSchema = z.object({
+  ticket: z.string().trim().min(8).max(32),
+});
+export type WechatMpScanInput = z.infer<typeof WechatMpScanSchema>;
+
+export const WechatMpConfirmSchema = z.object({
+  ticket: z.string().trim().min(8).max(32),
+  jsCode: z.string().trim().min(1).max(256),
+  nickname: z.string().trim().min(1).max(40).optional(),
+});
+export type WechatMpConfirmInput = z.infer<typeof WechatMpConfirmSchema>;
 
 export const CreateOrganizationSchema = z.object({
   name: z.string().trim().min(1, "组织名不能为空").max(120),
@@ -108,9 +201,28 @@ export const UpdateAccountSchema = z.object({
 export type UpdateAccountInput = z.infer<typeof UpdateAccountSchema>;
 
 export const ChangePasswordSchema = z.object({
-  currentPassword: z.string().min(1, "请输入当前密码").max(128),
+  currentPassword: z.string().min(1, "请输入当前密码").max(128).optional(),
   newPassword: password,
 });
+
+export const BindAccountPhoneSchema = z.object({
+  phone: normalizedCnPhone,
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "请输入 6 位数字验证码"),
+});
+export type BindAccountPhoneInput = z.infer<typeof BindAccountPhoneSchema>;
+
+export const UpdateAccountEmailSchema = z.object({
+  email: normalizedEmail,
+});
+export type UpdateAccountEmailInput = z.infer<typeof UpdateAccountEmailSchema>;
+
+export const BindAccountWechatSchema = z.object({
+  ticket: z.string().trim().min(8).max(128),
+});
+export type BindAccountWechatInput = z.infer<typeof BindAccountWechatSchema>;
 export type ChangePasswordInput = z.infer<typeof ChangePasswordSchema>;
 
 export const CreateInviteSchema = z.object({

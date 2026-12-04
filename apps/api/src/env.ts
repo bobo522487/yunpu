@@ -23,6 +23,21 @@ const envFields = [
   "S3_SECRET_ACCESS_KEY",
   "YUNPU_CAPABILITY_TOKEN",
   "CORS_ORIGINS",
+  "SMS_PROVIDER",
+  "SMS_ALIYUN_ACCESS_KEY_ID",
+  "SMS_ALIYUN_ACCESS_KEY_SECRET",
+  "SMS_ALIYUN_SIGN_NAME",
+  "SMS_ALIYUN_TEMPLATE_CODE",
+  "SMS_ALIYUN_TEMPLATE_CODE_KEY",
+  "SMS_ALIYUN_TEMPLATE_MIN_KEY",
+  "WECHAT_PROVIDER",
+  "WECHAT_APP_ID",
+  "WECHAT_APP_SECRET",
+  "WECHAT_REDIRECT_URI",
+  "WECHAT_MP_APP_ID",
+  "WECHAT_MP_APP_SECRET",
+  "WECHAT_MP_ENV_VERSION",
+  "WECHAT_MP_PAGE",
 ] as const;
 
 function databaseTarget(
@@ -121,6 +136,24 @@ const envSchema = z.object({
             .filter((item) => item.length > 0)
         : [],
     ),
+  SMS_PROVIDER: z.enum(["console", "aliyun", "tencent"]).default("console"),
+  SMS_ALIYUN_ACCESS_KEY_ID: z.string().trim().min(1).optional(),
+  SMS_ALIYUN_ACCESS_KEY_SECRET: z.string().trim().min(1).optional(),
+  SMS_ALIYUN_SIGN_NAME: z.string().trim().min(1).optional(),
+  SMS_ALIYUN_TEMPLATE_CODE: z.string().trim().min(1).optional(),
+  // 赠送模板里的变量名，默认 code（验证码）与 min（有效期分钟）
+  SMS_ALIYUN_TEMPLATE_CODE_KEY: z.string().trim().min(1).default("code"),
+  SMS_ALIYUN_TEMPLATE_MIN_KEY: z.string().trim().min(1).default("min"),
+  WECHAT_PROVIDER: z.enum(["dev", "miniprogram", "open_platform"]).optional(),
+  WECHAT_APP_ID: z.string().trim().min(1).optional(),
+  WECHAT_APP_SECRET: z.string().trim().min(1).optional(),
+  WECHAT_REDIRECT_URI: z.url().optional(),
+  WECHAT_MP_APP_ID: z.string().trim().min(1).optional(),
+  WECHAT_MP_APP_SECRET: z.string().trim().min(1).optional(),
+  WECHAT_MP_ENV_VERSION: z
+    .enum(["develop", "trial", "release"])
+    .default("release"),
+  WECHAT_MP_PAGE: z.string().trim().min(1).default("pages/auth/confirm"),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
@@ -136,11 +169,40 @@ function failingFieldNames(error: z.ZodError): string[] {
   return envFields.filter((field) => found.has(field));
 }
 
+/**
+ * 阿里云短信认证通道需要的四项凭证。缺失时直接启动失败，
+ * 避免服务跑起来后才在用户点「获取验证码」时才发现没配置。
+ */
+function missingAliyunSmsFields(env: AppEnv): string[] {
+  if (env.SMS_PROVIDER !== "aliyun") return [];
+  const required = [
+    "SMS_ALIYUN_ACCESS_KEY_ID",
+    "SMS_ALIYUN_ACCESS_KEY_SECRET",
+    "SMS_ALIYUN_SIGN_NAME",
+    "SMS_ALIYUN_TEMPLATE_CODE",
+  ] as const;
+  return required.filter((field) => !env[field]);
+}
+
 export function parseEnv(): AppEnv {
   const parsed = envSchema.safeParse(process.env);
   if (!parsed.success) {
     console.error(failingFieldNames(parsed.error).join("\n"));
     process.exit(1);
+  }
+  const missingSmsFields = missingAliyunSmsFields(parsed.data);
+  if (missingSmsFields.length > 0) {
+    console.error(missingSmsFields.join("\n"));
+    process.exit(1);
+  }
+  if (parsed.data.WECHAT_PROVIDER === "miniprogram") {
+    const missingMp = (
+      ["WECHAT_MP_APP_ID", "WECHAT_MP_APP_SECRET"] as const
+    ).filter((field) => !parsed.data[field]);
+    if (missingMp.length > 0) {
+      console.error(missingMp.join("\n"));
+      process.exit(1);
+    }
   }
   return parsed.data;
 }

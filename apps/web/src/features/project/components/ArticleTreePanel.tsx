@@ -44,6 +44,7 @@ export const ArticleTreePanel: React.FC = () => {
     (s) => s.collapsedFoldersByProject[activeProjectId] ?? EMPTY_COLLAPSED,
   );
   const selectNode = useArticleStore((s) => s.selectNode);
+  const setFolderCollapsed = useArticleStore((s) => s.setFolderCollapsed);
   const setCollapsedFolders = useArticleStore((s) => s.setCollapsedFolders);
 
   const {
@@ -72,6 +73,9 @@ export const ArticleTreePanel: React.FC = () => {
     (findFirstArticleId(treeItems) || String(treeItems[0]?.id || ''));
 
   const handleSelect = (item: FlattenedItem) => {
+    if (item.type === 'folder' && activeNodeId === String(item.id)) {
+      setFolderCollapsed(activeProjectId, String(item.id), !item.collapsed);
+    }
     selectNode(activeProjectId, String(item.id));
   };
 

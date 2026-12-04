@@ -4,6 +4,7 @@ import {
   useImperativeHandle,
   useState,
 } from 'react';
+import { isImeComposingKeyEvent } from '../domain/imeGuard';
 
 export interface SlashCommandMenuProps {
   items: Array<{ id: string; title: string }>;
@@ -28,7 +29,7 @@ export const SlashCommandMenu = forwardRef<
     ref,
     () => ({
       onKeyDown(event: KeyboardEvent) {
-        if (items.length === 0) {
+        if (isImeComposingKeyEvent(event) || items.length === 0) {
           return false;
         }
 

@@ -1,4 +1,6 @@
+import { authUser } from "@yunpu/db";
 import type { SignInInput, SignUpInput } from "@yunpu/shared";
+import { eq } from "drizzle-orm";
 import { AppError, tryMapDatabaseError } from "../../lib/errors";
 import { logEvent } from "../../lib/logger";
 import type { SessionUser } from "../../types";
@@ -6,13 +8,14 @@ import {
   type OrganizationSummary,
   resolveDefaultOrganization,
 } from "../organization/service";
-import { auth } from "./better-auth";
+import { auth, authDb } from "./better-auth";
 import { mapSignInError, mapSignUpError } from "./errors";
 import {
   deleteAuthUser,
   provisionDefaultOrganization,
   provisionWithInvite,
 } from "./provisioning";
+import { toPublicEmail } from "./session-issuer";
 
 export type InviteResult = {
   accepted: boolean;
@@ -34,11 +37,17 @@ type BetterAuthUser = {
   name: string;
 };
 
-function toSessionUser(user: BetterAuthUser): SessionUser {
+const CN_PHONE_RE = /^1[3-9]\d{9}$/;
+
+function toSessionUser(
+  user: BetterAuthUser,
+  phoneNumber?: string | null,
+): SessionUser {
   return {
     id: user.id,
-    email: String(user.email ?? ""),
+    email: toPublicEmail(user.email),
     name: String(user.name ?? ""),
+    phoneNumber: phoneNumber ?? null,
   };
 }
 
@@ -136,10 +145,26 @@ export async function signIn(
   input: SignInInput,
   requestId?: string,
 ): Promise<AuthResponse> {
+  let loginEmail = input.email;
+  let resolvedPhone: string | null = null;
+
+  if (CN_PHONE_RE.test(input.email)) {
+    const [matched] = await authDb
+      .select({ email: authUser.email, phoneNumber: authUser.phoneNumber })
+      .from(authUser)
+      .where(eq(authUser.phoneNumber, input.email))
+      .limit(1);
+    if (!matched) {
+      throw new AppError("UNAUTHORIZED", "账号或密码错误");
+    }
+    loginEmail = matched.email;
+    resolvedPhone = matched.phoneNumber;
+  }
+
   let result: { headers: Headers; response: { user: BetterAuthUser } };
   try {
     result = (await auth.api.signInEmail({
-      body: { email: input.email, password: input.password },
+      body: { email: loginEmail, password: input.password },
       returnHeaders: true,
     })) as unknown as { headers: Headers; response: { user: BetterAuthUser } };
   } catch (error) {
@@ -155,7 +180,16 @@ export async function signIn(
   }
 
   const user = result.response?.user;
-  if (!user) throw new AppError("UNAUTHORIZED", "邮箱或密码错误");
+  if (!user) throw new AppError("UNAUTHORIZED", "账号或密码错误");
+
+  if (!resolvedPhone) {
+    const [row] = await authDb
+      .select({ phoneNumber: authUser.phoneNumber })
+      .from(authUser)
+      .where(eq(authUser.id, user.id))
+      .limit(1);
+    resolvedPhone = row?.phoneNumber ?? null;
+  }
 
   const defaultOrganization = await resolveDefaultOrganization(user.id);
   logEvent({
@@ -167,7 +201,7 @@ export async function signIn(
   });
 
   return {
-    user: toSessionUser(user),
+    user: toSessionUser(user, resolvedPhone),
     defaultOrganization,
     onboarding: defaultOrganization === null,
     headers: result.headers,

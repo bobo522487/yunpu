@@ -10,6 +10,19 @@ import {
 } from "../../middleware/login-rate-limit";
 import type { ApiEnv } from "../../types";
 import { getSessionView, register, signIn, signOut } from "./service";
+import {
+  resetPasswordWithSms,
+  sendSmsCode,
+  signInWithSms,
+} from "./sms-service";
+import {
+  applyWechatDevAction,
+  confirmMiniProgramQr,
+  createWechatQrSession,
+  handleWechatOAuthCallback,
+  markMiniProgramQrScanned,
+  pollWechatQrStatus,
+} from "./wechat-service";
 
 export const authRouter = new Hono<ApiEnv>();
 const route = createContractBinder(
@@ -88,4 +101,79 @@ route.public("get", "/session", async (c) => {
       onboarding: view.onboarding,
     },
   });
+});
+
+route.public("post", "/sms/send", async (c, { body }) => {
+  const data = await sendSmsCode(body, {
+    ipAddress: sourceAddress(c),
+    requestId: c.get("requestId"),
+  });
+  return c.json({ ok: true, data });
+});
+
+route.public("post", "/sms/sign-in", async (c, { body }) => {
+  const result = await signInWithSms(body, {
+    ipAddress: sourceAddress(c),
+    userAgent: c.req.header("user-agent") ?? null,
+    requestId: c.get("requestId"),
+  });
+  appendSetCookie(c, result.headers);
+  return c.json({
+    ok: true,
+    data: {
+      user: result.user,
+      defaultOrganization: result.defaultOrganization,
+      onboarding: result.onboarding,
+      invite: result.invite,
+    },
+  });
+});
+
+route.public("post", "/sms/reset-password", async (c, { body }) => {
+  await resetPasswordWithSms(body, { requestId: c.get("requestId") });
+  return c.json({ ok: true, data: { reset: true as const } });
+});
+
+route.public("post", "/wechat/qr", async (c, { body }) => {
+  const data = await createWechatQrSession(body, c.get("requestId"));
+  return c.json({ ok: true, data });
+});
+
+route.public("get", "/wechat/qr/:ticket", async (c, { params }) => {
+  const { status, headers } = await pollWechatQrStatus(params.ticket, {
+    ipAddress: sourceAddress(c),
+    userAgent: c.req.header("user-agent") ?? null,
+    requestId: c.get("requestId"),
+  });
+  if (headers) {
+    appendSetCookie(c, headers);
+  }
+  return c.json({ ok: true, data: status });
+});
+
+route.public("post", "/wechat/dev-action", async (c, { body }) => {
+  const data = await applyWechatDevAction(body, c.get("requestId"));
+  return c.json({ ok: true, data });
+});
+
+route.public("get", "/wechat/callback", async (c, { query }) => {
+  const outcome = await handleWechatOAuthCallback(
+    query.code,
+    query.state,
+    c.get("requestId"),
+  );
+  const safeMsg = outcome.message.replace(/[<>&"']/g, "");
+  return c.html(
+    `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><title>云谱微信授权</title></head><body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f8fafc;color:#0f172a;"><div style="text-align:center;padding:32px;"><p style="font-size:16px;font-weight:600;">${safeMsg}</p></div></body></html>`,
+  );
+});
+
+route.public("post", "/wechat/miniprogram/scan", async (c, { body }) => {
+  const data = await markMiniProgramQrScanned(body.ticket, c.get("requestId"));
+  return c.json({ ok: true, data });
+});
+
+route.public("post", "/wechat/miniprogram/confirm", async (c, { body }) => {
+  const data = await confirmMiniProgramQr(body, c.get("requestId"));
+  return c.json({ ok: true, data });
 });

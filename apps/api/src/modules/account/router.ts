@@ -1,7 +1,15 @@
 import { Hono } from "hono";
 import { createContractBinder } from "../../lib/contract";
 import type { ApiEnv } from "../../types";
-import { changePassword, updateAccount } from "./service";
+import {
+  bindAccountPhone,
+  bindAccountWechat,
+  changePassword,
+  getAccountRecord,
+  unbindAccountWechat,
+  updateAccount,
+  updateAccountEmail,
+} from "./service";
 
 export const accountRouter = new Hono<ApiEnv>();
 const route = createContractBinder(
@@ -10,10 +18,8 @@ const route = createContractBinder(
 );
 
 route("get", "/account", async (c, { user }) => {
-  return c.json({
-    ok: true,
-    data: { id: user.id, email: user.email, name: user.name },
-  });
+  const account = await getAccountRecord(user.id);
+  return c.json({ ok: true, data: account });
 });
 
 route("patch", "/account", async (c, { user, body }) => {
@@ -28,7 +34,27 @@ route("post", "/account/password", async (c, { user, body }) => {
     body.currentPassword,
     body.newPassword,
   );
-  return c.json({ ok: true, data: { changed: true } });
+  return c.json({ ok: true, data: { changed: true as const } });
+});
+
+route("post", "/account/phone", async (c, { user, body }) => {
+  const account = await bindAccountPhone(user.id, body.phone, body.code);
+  return c.json({ ok: true, data: account });
+});
+
+route("patch", "/account/email", async (c, { user, body }) => {
+  const account = await updateAccountEmail(user.id, body.email);
+  return c.json({ ok: true, data: account });
+});
+
+route("post", "/account/wechat/bind", async (c, { user, body }) => {
+  const account = await bindAccountWechat(user.id, body.ticket);
+  return c.json({ ok: true, data: account });
+});
+
+route("delete", "/account/wechat", async (c, { user }) => {
+  const account = await unbindAccountWechat(user.id);
+  return c.json({ ok: true, data: account });
 });
 
 export default accountRouter;

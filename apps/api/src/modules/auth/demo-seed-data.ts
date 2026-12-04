@@ -11,8 +11,8 @@ import type {
 } from "@yunpu/shared";
 
 export const DEMO_PROJECT_NAME = "眉山苏氏族谱（范例）";
-export const DEMO_LINEAGE_FOLDER_NAME = "总世系与支系";
-export const DEMO_LINEAGE_NAME = "眉山苏氏总世系";
+export const DEMO_LINEAGE_FOLDER_NAME = "总谱系与支系";
+export const DEMO_LINEAGE_NAME = "眉山苏氏总谱系";
 export const DEMO_PROGENITOR_NAME = "苏序";
 
 type StructuredPlace = {

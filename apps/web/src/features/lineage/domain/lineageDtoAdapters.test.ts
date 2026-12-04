@@ -176,7 +176,7 @@ test('subgraphToLineageGraphPayload computes relative generations and merge is i
   assert.equal(graph.persons[1]?.displayName, 'p-child');
 });
 
-test('formatPersonGregorianLifespan formats birthYear/deathYear summary directly from PersonDto', () => {
+test('formatPersonGregorianLifespan formats birthYear/deathYear summary with age directly from PersonDto', () => {
   const p = personDto('p-lifespan', {
     displayName: '张无忌',
     surname: '张',
@@ -186,7 +186,7 @@ test('formatPersonGregorianLifespan formats birthYear/deathYear summary directly
   });
   assert.equal(p.birthYear, 1920);
   assert.equal(p.deathYear, 1995);
-  assert.equal(formatPersonGregorianLifespan(p), '1920 - 1995');
+  assert.equal(formatPersonGregorianLifespan(p), '1920 - 1995 | 75');
 });
 
 test('patchPersonAvatarInGraph updates avatarKey/avatarAssetId immutably without incrementing version', () => {

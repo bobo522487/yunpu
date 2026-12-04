@@ -1,0 +1,367 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Maximize,
+  Minimize,
+  Minus,
+  Plus,
+} from 'lucide-react';
+import {
+  clampZoomPercent,
+  MAX_ZOOM_PERCENT,
+  MIN_ZOOM_PERCENT,
+  ZOOM_STEP_PERCENT,
+  type ZoomFitMode,
+} from '../domain/articleZoom';
+
+export interface ArticleStatusBarProps {
+  currentPage: number;
+  pageCount: number;
+  wordCount: number;
+  zoomPercent: number;
+  fitMode: ZoomFitMode;
+  isFullscreen: boolean;
+  errorMessage?: string | null;
+  onChangeZoomPercent: (nextPercent: number) => void;
+  onSelectFitMode: (mode: Exclude<ZoomFitMode, 'custom'>) => void;
+  onToggleFullscreen: () => void;
+}
+
+const PRESET_PERCENTAGES = [200, 100, 75] as const;
+
+const FIT_MODE_OPTIONS: ReadonlyArray<{
+  mode: Exclude<ZoomFitMode, 'custom'>;
+  label: string;
+}> = [
+  { mode: 'page-width', label: '页宽(P)' },
+  { mode: 'text-width', label: '文字宽度(T)' },
+  { mode: 'whole-page', label: '整页(W)' },
+];
+
+const BestFitIcon: React.FC = () => (
+  <svg
+    width="14"
+    height="14"
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.4"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M2.5 5.5V3.5a1 1 0 0 1 1-1h2" />
+    <path d="M10.5 2.5h2a1 1 0 0 1 1 1v2" />
+    <path d="M13.5 10.5v2a1 1 0 0 1-1 1h-2" />
+    <path d="M5.5 13.5h-2a1 1 0 0 1-1-1v-2" />
+    <rect x="5.5" y="5.5" width="5" height="5" rx="0.6" />
+  </svg>
+);
+
+export const ArticleStatusBar: React.FC<ArticleStatusBarProps> = ({
+  currentPage,
+  pageCount,
+  wordCount,
+  zoomPercent,
+  fitMode,
+  isFullscreen,
+  errorMessage,
+  onChangeZoomPercent,
+  onSelectFitMode,
+  onToggleFullscreen,
+}) => {
+  const [popoverOpen, setPopoverOpen] = useState(false);
+  const [percentDraft, setPercentDraft] = useState(String(zoomPercent));
+  const popoverWrapperRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setPercentDraft(String(zoomPercent));
+  }, [zoomPercent]);
+
+  useEffect(() => {
+    if (!popoverOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        popoverWrapperRef.current &&
+        !popoverWrapperRef.current.contains(e.target as Node)
+      ) {
+        setPopoverOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPopoverOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [popoverOpen]);
+
+  const commitDraft = () => {
+    const parsed = Number.parseInt(percentDraft.replace(/[^\d]/g, ''), 10);
+    if (Number.isFinite(parsed)) {
+      const clamped = clampZoomPercent(parsed);
+      onChangeZoomPercent(clamped);
+      setPercentDraft(String(clamped));
+    } else {
+      setPercentDraft(String(zoomPercent));
+    }
+  };
+
+  const sliderFillPercent =
+    ((zoomPercent - MIN_ZOOM_PERCENT) / (MAX_ZOOM_PERCENT - MIN_ZOOM_PERCENT)) *
+    100;
+
+  return (
+    <div
+      data-no-print="true"
+      className="h-8 px-4 border-t border-border bg-background flex items-center justify-between gap-4 text-[12px] text-muted-foreground shrink-0 select-none"
+    >
+      {/* Left: Page Counter & Word Count */}
+      <div className="flex items-center gap-4 min-w-0 tabular-nums">
+        <span className="whitespace-nowrap">
+          页面: {currentPage}/{Math.max(1, pageCount)}
+        </span>
+        <span className="whitespace-nowrap">
+          字数: {wordCount.toLocaleString()}
+        </span>
+        {errorMessage && (
+          <span className="text-destructive truncate">{errorMessage}</span>
+        )}
+      </div>
+
+      {/* Right: Best Fit | Zoom Popover | Zoom Slider | Fullscreen */}
+      <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
+        {/* 1. Best Fit (Whole Page) */}
+        <button
+          type="button"
+          onClick={() => onSelectFitMode('whole-page')}
+          title="最佳比例（整页）"
+          aria-label="最佳比例"
+          aria-pressed={fitMode === 'whole-page'}
+          className={`w-7 h-6 rounded flex items-center justify-center transition-colors cursor-pointer ${
+            fitMode === 'whole-page'
+              ? 'bg-primary/10 text-primary'
+              : 'text-foreground/80 hover:bg-muted hover:text-foreground'
+          }`}
+        >
+          <BestFitIcon />
+        </button>
+
+        {/* 2. Zoom Percentage Popover Trigger + Upward Menu */}
+        <div ref={popoverWrapperRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setPopoverOpen((open) => !open)}
+            title="显示比例"
+            aria-label="显示比例"
+            aria-expanded={popoverOpen}
+            aria-haspopup="dialog"
+            className={`h-6 px-2 rounded flex items-center gap-1 text-[12px] font-medium font-mono transition-colors cursor-pointer ${
+              popoverOpen
+                ? 'bg-muted text-foreground'
+                : 'text-foreground/85 hover:bg-muted hover:text-foreground'
+            }`}
+          >
+            <span>{zoomPercent}%</span>
+            <ChevronUp
+              size={12}
+              className={`transition-transform duration-150 ${
+                popoverOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {popoverOpen && (
+            <div
+              role="dialog"
+              aria-label="显示比例设置"
+              className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[176px] rounded-xl border border-border bg-card text-foreground shadow-lg p-3.5 z-50"
+            >
+              <div className="text-[13px] font-semibold text-foreground mb-2.5">
+                显示比例
+              </div>
+
+              <div role="radiogroup" aria-label="显示比例预设" className="space-y-2">
+                {PRESET_PERCENTAGES.map((pct) => {
+                  const checked = fitMode === 'custom' && zoomPercent === pct;
+                  return (
+                    <button
+                      key={pct}
+                      type="button"
+                      role="radio"
+                      aria-checked={checked}
+                      onClick={() => onChangeZoomPercent(pct)}
+                      className="w-full flex items-center gap-2.5 text-left text-[13px] text-foreground hover:text-primary transition-colors cursor-pointer py-0.5"
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                          checked
+                            ? 'border-primary'
+                            : 'border-muted-foreground/50'
+                        }`}
+                      >
+                        {checked && (
+                          <span className="w-2 h-2 rounded-full bg-primary" />
+                        )}
+                      </span>
+                      <span className="font-mono">{pct}%</span>
+                    </button>
+                  );
+                })}
+
+                {FIT_MODE_OPTIONS.map(({ mode, label }) => {
+                  const checked = fitMode === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="radio"
+                      aria-checked={checked}
+                      onClick={() => onSelectFitMode(mode)}
+                      className="w-full flex items-center gap-2.5 text-left text-[13px] text-foreground hover:text-primary transition-colors cursor-pointer py-0.5"
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                          checked
+                            ? 'border-primary'
+                            : 'border-muted-foreground/50'
+                        }`}
+                      >
+                        {checked && (
+                          <span className="w-2 h-2 rounded-full bg-primary" />
+                        )}
+                      </span>
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Percentage Stepper Input */}
+              <div className="mt-3 pt-2.5 border-t border-border/60">
+                <label
+                  htmlFor="articleZoomPercentInput"
+                  className="block text-[13px] font-semibold text-foreground mb-1.5"
+                >
+                  百分比(E):
+                </label>
+                <div className="h-8 rounded-md border border-border bg-background focus-within:border-primary focus-within:ring-1 focus-within:ring-primary/25 flex items-center pl-2.5 pr-1">
+                  <input
+                    id="articleZoomPercentInput"
+                    type="text"
+                    inputMode="numeric"
+                    value={percentDraft}
+                    onChange={(e) => setPercentDraft(e.target.value)}
+                    onBlur={commitDraft}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        commitDraft();
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        onChangeZoomPercent(clampZoomPercent(zoomPercent + 5));
+                      } else if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        onChangeZoomPercent(clampZoomPercent(zoomPercent - 5));
+                      }
+                    }}
+                    className="w-full min-w-0 bg-transparent text-[13px] font-mono text-foreground focus:outline-none"
+                  />
+                  <span className="text-[12px] text-muted-foreground mr-1.5 shrink-0">
+                    %
+                  </span>
+                  <div className="flex flex-col shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeZoomPercent(clampZoomPercent(zoomPercent + 5))
+                      }
+                      aria-label="增加显示比例"
+                      className="h-3.5 w-4 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      <ChevronUp size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeZoomPercent(clampZoomPercent(zoomPercent - 5))
+                      }
+                      aria-label="减小显示比例"
+                      className="h-3.5 w-4 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      <ChevronDown size={11} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 3. Zoom Out / Continuous Slider / Zoom In */}
+        <button
+          type="button"
+          onClick={() =>
+            onChangeZoomPercent(clampZoomPercent(zoomPercent - ZOOM_STEP_PERCENT))
+          }
+          disabled={zoomPercent <= MIN_ZOOM_PERCENT}
+          title="缩小"
+          aria-label="缩小"
+          className="w-6 h-6 rounded flex items-center justify-center text-foreground/80 hover:bg-muted hover:text-foreground disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+        >
+          <Minus size={13} />
+        </button>
+
+        <input
+          type="range"
+          min={MIN_ZOOM_PERCENT}
+          max={MAX_ZOOM_PERCENT}
+          step={1}
+          value={zoomPercent}
+          onChange={(e) => onChangeZoomPercent(Number(e.target.value))}
+          aria-label="放大缩小滑杆"
+          title={`显示比例 ${zoomPercent}%`}
+          style={{
+            background: `linear-gradient(to right, var(--primary) 0%, var(--primary) ${sliderFillPercent}%, var(--border) ${sliderFillPercent}%, var(--border) 100%)`,
+          }}
+          className="puwen-zoom-slider w-28 h-[3px] rounded-full appearance-none cursor-pointer"
+        />
+
+        <button
+          type="button"
+          onClick={() =>
+            onChangeZoomPercent(clampZoomPercent(zoomPercent + ZOOM_STEP_PERCENT))
+          }
+          disabled={zoomPercent >= MAX_ZOOM_PERCENT}
+          title="放大"
+          aria-label="放大"
+          className="w-6 h-6 rounded flex items-center justify-center text-foreground/80 hover:bg-muted hover:text-foreground disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+        >
+          <Plus size={13} />
+        </button>
+
+        {/* 4. Fullscreen Toggle */}
+        <button
+          type="button"
+          onClick={onToggleFullscreen}
+          title={isFullscreen ? '退出全屏' : '全屏显示'}
+          aria-label={isFullscreen ? '退出全屏' : '全屏显示'}
+          aria-pressed={isFullscreen}
+          className={`w-7 h-6 rounded flex items-center justify-center transition-colors cursor-pointer ${
+            isFullscreen
+              ? 'bg-primary/10 text-primary'
+              : 'text-foreground/80 hover:bg-muted hover:text-foreground'
+          }`}
+        >
+          {isFullscreen ? <Minimize size={13} /> : <Maximize size={13} />}
+        </button>
+      </div>
+    </div>
+  );
+};

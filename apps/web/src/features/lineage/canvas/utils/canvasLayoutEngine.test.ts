@@ -253,6 +253,7 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
         rel('r-s2', p1.id, w2.id, 'spouse', 1),
         rel('r-s1', p1.id, w1.id, 'spouse', 0),
         rel('r-c1', p1.id, p2.id, 'biological_parent', 0),
+        { ...rel('r-c1-m', w1.id, p2.id, 'biological_parent', 1), isPrimary: false },
       ],
     });
 
@@ -272,17 +273,29 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(spouseAction.position.x).toBe(H_ORIGIN_X + H_SPOUSE_INDENT_X);
     expect(expanded.edges.find((e) => e.target === spouseAction.id)?.source).toBe('p-1');
 
-    // 折叠父亲：连带收缩隐藏其下所有配偶行与后代
-    const collapsed = buildCanvasGraph(persons, {
+    // 始祖节点不渲染左侧折叠按钮，且始终保持展开；折叠配偶节点可独立收缩其名下子女
+    expect(expById.has('hcollapse-p-1')).toBe(false);
+    const rootCollapsedAttempt = buildCanvasGraph(persons, {
       viewDirection: 'horizontal',
       graphIndex,
       selectedPersonId: p1.id,
       collapsedNodeIds: new Set([p1.id]),
     });
-    const colById = new Map(collapsed.nodes.map((n) => [n.id, n]));
-    expect(colById.has('p-w1')).toBe(false);
-    expect(colById.has('p-w2')).toBe(false);
-    expect(colById.has('p-2')).toBe(false);
+    const rootAttemptById = new Map(rootCollapsedAttempt.nodes.map((n) => [n.id, n]));
+    expect(rootAttemptById.has('p-w1')).toBe(true);
+    expect(rootAttemptById.has('p-w2')).toBe(true);
+    expect(rootAttemptById.has('p-2')).toBe(true);
+
+    const spouseCollapsed = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      selectedPersonId: p1.id,
+      collapsedNodeIds: new Set([w1.id]),
+    });
+    const spouseColById = new Map(spouseCollapsed.nodes.map((n) => [n.id, n]));
+    expect(spouseColById.has('p-w1')).toBe(true);
+    expect(spouseColById.has('p-w2')).toBe(true);
+    expect(spouseColById.has('p-2')).toBe(false);
 
     // 孤立依附配偶（锚点不在当前窗口内）不会被丢弃
     const orphanIndex = buildLineageGraphIndex({
@@ -328,6 +341,7 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     const expById = new Map(expanded.nodes.map((n) => [n.id, n]));
     const rootNode = expById.get('p-root')!;
     const elderNode = expById.get('p-elder')!;
+    expect(expById.has('hcollapse-p-root')).toBe(false);
     const elderCollapse = expById.get('hcollapse-p-elder')!;
     expect(elderCollapse.type).toBe('horizontalCollapse');
     expect(elderCollapse.style?.pointerEvents).toBe('all');
@@ -690,5 +704,43 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     );
     expect(cleared.nodes).toBe(horizontal.nodes);
     expect(cleared.edges).toBe(horizontal.edges);
+  });
+
+  it('竖向视图选中高亮后，人物节点（含折叠按钮）zIndex 严格高于高亮连线', () => {
+    const father = makePerson({ id: 'p-f', surname: '苏', displayName: '苏轼', sex: 'male' });
+    const wife = makePerson({ id: 'p-w', surname: '王', displayName: '王弗', sex: 'female' });
+    const child = makePerson({ id: 'p-c', surname: '苏', displayName: '苏迈', sex: 'male' });
+    const graphIndex = buildLineageGraphIndex({
+      persons: [{ id: father.id }, { id: wife.id }, { id: child.id }],
+      projections: [
+        { personId: father.id, primaryPath: '0', generation: 0 },
+        { personId: child.id, primaryPath: '0.0', generation: 1 },
+      ],
+      relations: [
+        rel('r-sp', father.id, wife.id, 'spouse'),
+        rel('r-f', father.id, child.id, 'biological_parent'),
+        rel('r-m', wife.id, child.id, 'biological_parent'),
+      ],
+    });
+    const base = buildCanvasGraph([father, wife, child], {
+      viewDirection: 'vertical',
+      selectedPersonId: father.id,
+      graphIndex,
+    });
+    const { nodes, edges } = applyLineageHighlight(
+      base.nodes,
+      base.edges,
+      father.id,
+      graphIndex
+    );
+    const personNodes = nodes.filter((n) => n.type === 'person');
+    const highlightedEdges = edges.filter((e) => e.data?.isLineageHighlighted);
+    expect(personNodes.length).toBe(3);
+    expect(highlightedEdges.length).toBeGreaterThan(0);
+    for (const node of personNodes) {
+      for (const edge of highlightedEdges) {
+        expect(node.zIndex ?? 0).toBeGreaterThan(edge.zIndex ?? 0);
+      }
+    }
   });
 });

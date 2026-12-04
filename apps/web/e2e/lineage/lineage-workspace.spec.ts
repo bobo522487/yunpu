@@ -28,8 +28,8 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
 
     // Enter demo lineage workspace directly
     await page.goto(`/projects/${demoProjectId}/lineage`);
-    await expect(page.getByText('总世系与支系')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('眉山苏氏总世系')).toBeVisible();
+    await expect(page.getByText('总谱系与支系')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('眉山苏氏总谱系')).toBeVisible();
     await expect(
       page.locator('[role="group"][aria-label*="苏序"]'),
     ).toBeVisible({ timeout: 15_000 });
@@ -42,10 +42,10 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
     );
     await page.getByRole('button', { name: '新建分组', exact: true }).click();
     expect((await createFolderRes).status()).toBe(201);
-    await expect(page.getByText('新建世系分组').first()).toBeVisible();
+    await expect(page.getByText('新建谱系分组').first()).toBeVisible();
 
     // 3. Create a second lineage with a progenitor person
-    await page.getByRole('button', { name: '新建世系', exact: true }).click();
+    await page.getByRole('button', { name: '新建谱系', exact: true }).click();
     await page.locator('#addLineageName').fill('德安分房世系');
     await page.locator('#addLineageSurname').fill('陈');
     await page.locator('#addLineageProgenitor').fill('陈分祖');
@@ -64,13 +64,13 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
 
     // Reload and confirm both folder & second lineage remain persisted
     await page.reload();
-    await expect(page.getByText('新建世系分组').first()).toBeVisible({
+    await expect(page.getByText('新建谱系分组').first()).toBeVisible({
       timeout: 15_000,
     });
     await expect(page.getByText('德安分房世系').first()).toBeVisible();
 
     // 4. Delete pre-seeded folder and confirm contained lineage remains unbound at root
-    const folderRow = page.locator('li', { hasText: '总世系与支系' }).first();
+    const folderRow = page.locator('li', { hasText: '总谱系与支系' }).first();
     await folderRow.hover();
     await folderRow.locator('button[title="更多操作"]').click();
     const deleteFolderRes = page.waitForResponse(
@@ -81,11 +81,13 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
     await page.getByRole('button', { name: '删除', exact: true }).click();
     expect((await deleteFolderRes).status()).toBe(200);
 
-    await expect(page.getByText('总世系与支系')).toHaveCount(0);
-    await expect(page.getByText('眉山苏氏总世系').first()).toBeVisible();
+    await expect(page.getByText('总谱系与支系')).toHaveCount(0);
+    await expect(page.getByText('眉山苏氏总谱系').first()).toBeVisible();
 
-    // 5. Switch back to 眉山苏氏总世系, select 苏序, add child + alias + event
-    await page.getByText('眉山苏氏总世系').first().click();
+    // 5. Switch back to 眉山苏氏总谱系, switch to vertical view, select 苏序, add child + alias + event
+    await page.getByText('眉山苏氏总谱系').first().click();
+    await page.getByTestId('lineage-view-menu-button').click();
+    await page.getByRole('menuitemradio', { name: '竖向谱系图' }).click();
     const suXuNode = page.locator('[role="group"][aria-label*="苏序"]');
     await expect(suXuNode).toBeVisible({ timeout: 15_000 });
     await suXuNode.click();
@@ -148,7 +150,7 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
 
     // 6. Reload and verify all genealogy mutations persist in PostgreSQL
     await page.reload();
-    await page.getByText('眉山苏氏总世系').first().click();
+    await page.getByText('眉山苏氏总谱系').first().click();
     await expect(
       page.locator('[role="group"][aria-label*="苏季常"]'),
     ).toBeVisible({ timeout: 15_000 });

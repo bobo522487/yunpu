@@ -7,52 +7,56 @@ import React, {
   useState,
 } from 'react';
 import { EditorContent, useEditor, type JSONContent } from '@tiptap/react';
-import { Check, Minus, Plus } from 'lucide-react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import '../styles/puwen-prose.css';
-import { ArticleInspectorPanel } from './ArticleInspectorPanel';
+import { ArticleUtilityRail } from './ArticleUtilityRail';
+import { ArticleStatusBar } from './ArticleStatusBar';
+import { ArticleBubbleMenu } from './ArticleBubbleMenu';
+import {
+  ArticleContextMenu,
+  type ArticleContextMenuState,
+} from './ArticleContextMenu';
+import type { ArticleWritingMode } from '../extensions/ArticleDocument';
+import {
+  convertEditorChineseScript,
+  type ChineseScriptTarget,
+} from '../domain/chineseScript';
 import { WordToolbar } from './WordToolbar';
 import type { ArticleDocument } from '../types';
-import { createArticleExtensions } from '../extensions/createArticleExtensions';
+import {
+  createArticleExtensions,
+  PAGINATED_SHEET_SPEC,
+} from '../extensions/createArticleExtensions';
+import { BanxinPageOverlay } from './BanxinPageOverlay';
 import { createPersonMentionView } from './PersonMentionView';
 import type { MentionCandidate } from '../domain/personMention';
 import { useProjectId } from '../../../hooks/useProjectId';
+import { useArticleStore } from '../../../store/useArticleStore';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
-import { uploadArticleAssetRequest } from '../api';
+import { articleAssetUrl, uploadArticleAssetRequest } from '../api';
 import { useArticleActions } from '../queries';
+import { extractArticleMetrics, persistableContentJson } from '../domain/articleContentCodec';
+import { printPaginatedStageVector } from '../domain/articlePdfExport';
 import {
-  nextArticleTheme,
-  type ArticleTheme,
-} from '../domain/articleTheme';
+  computeVerticalPageCount,
+  computeVerticalStageWidth,
+} from '../domain/articleVerticalLayout';
 import {
-  extractArticleMetrics,
-  readingTimeLabel,
-} from '../domain/articleContentCodec';
-
-function rewriteArticleAssetIds(
-  node: JSONContent,
-  keyMap: Map<string, string>,
-): JSONContent {
-  const nextAttrs =
-    node.attrs &&
-    typeof node.attrs.assetId === 'string' &&
-    keyMap.has(node.attrs.assetId)
-      ? { ...node.attrs, assetId: keyMap.get(node.attrs.assetId) }
-      : node.attrs;
-  const nextContent = Array.isArray(node.content)
-    ? node.content.map((child) => rewriteArticleAssetIds(child, keyMap))
-    : node.content;
-  return {
-    ...node,
-    ...(nextAttrs !== undefined ? { attrs: nextAttrs } : {}),
-    ...(nextContent !== undefined ? { content: nextContent } : {}),
-  };
-}
+  clampZoomPercent,
+  computeCurrentPageFromScroll,
+  computeFitZoomPercent,
+  type ZoomFitMode,
+} from '../domain/articleZoom';
+import {
+  isEditorComposing,
+  shouldSyncExternalArticleContent,
+} from '../domain/imeGuard';
 
 interface WordArticleEditorProps {
   article: ArticleDocument;
   familyName?: string;
   hallName?: string;
-  onUpdateArticle: (
+  onUpdateArticle?: (
     updates: Partial<
       Pick<
         ArticleDocument,
@@ -61,8 +65,6 @@ interface WordArticleEditorProps {
     >
   ) => void;
 }
-
-const ZOOM_LEVELS = [0.75, 0.9, 1, 1.15, 1.25];
 
 function flattenMentionCandidates(
   projectId: string | undefined,
@@ -93,23 +95,49 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   article,
   familyName,
   hallName,
-  onUpdateArticle,
 }) => {
-  const [zoom, setZoom] = useState<number>(1);
-  const [isPreview, setIsPreview] = useState(false);
-  const [theme, setTheme] = useState<ArticleTheme>('modern');
+  const [zoomPercent, setZoomPercent] = useState<number>(100);
+  const [fitMode, setFitMode] = useState<ZoomFitMode>('custom');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [fallbackFullscreen, setFallbackFullscreen] = useState<boolean>(false);
+  const zoom = zoomPercent / 100;
+
+  const viewMode = useArticleStore((s) => s.viewMode);
+  const setPrintHandler = useArticleStore((s) => s.setPrintHandler);
+  const isPreview = viewMode === 'preview';
+  const [writingMode, setWritingMode] = useState<ArticleWritingMode>(() =>
+    article.contentJson?.attrs?.writingMode === 'vertical'
+      ? 'vertical'
+      : 'horizontal',
+  );
+  const writingModeRef = useRef<ArticleWritingMode>(writingMode);
+  writingModeRef.current = writingMode;
+  const [paginatedPageCount, setPaginatedPageCount] = useState(1);
   const [selectionTick, setSelectionTick] = useState(0);
-  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
-  const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
+
+  const editorRootRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const [wordIoError, setWordIoError] = useState<string | null>(null);
-  const saveStateRef = useRef(saveState);
-  saveStateRef.current = saveState;
+  const [contextMenu, setContextMenu] = useState<ArticleContextMenuState | null>(null);
+  const [pendingTemplateApply, setPendingTemplateApply] = useState<{
+    name: string;
+    html: string;
+  } | null>(null);
+  const hasPendingSaveRef = useRef(false);
 
   const activeProjectId = useProjectId();
+  const activeProjectIdRef = useRef(activeProjectId ?? '');
+  activeProjectIdRef.current = activeProjectId ?? '';
   const activeScopeKey = `${activeProjectId || ''}::${article.id}`;
   const activeScopeKeyRef = useRef(activeScopeKey);
   const activeArticleIdRef = useRef(article.id);
   const isSyncingContentRef = useRef(false);
+  const isEditorComposingRef = useRef(false);
+  const pendingUpdateAfterCompositionRef = useRef(false);
+  const editorInstanceRef = useRef<ReturnType<typeof useEditor>>(null);
+  const latestDocJsonRef = useRef<JSONContent | undefined>(article.contentJson);
 
   const { personsByChart, graphIndexByChart } = useProjectLineageSnapshot(
     activeProjectId ?? '',
@@ -135,6 +163,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     () =>
       createArticleExtensions({
         withFigureView: true,
+        withPagination: writingMode === 'horizontal',
+        getProjectId: () => activeProjectIdRef.current,
         getPeople: () => mentionPeopleRef.current,
         mentionView: createPersonMentionView(() =>
           mentionPeopleRef.current.map((p) => ({
@@ -143,42 +173,78 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           })),
         ),
       }),
-    [],
+    [writingMode],
   );
 
   const editor = useEditor(
     {
-    extensions,
-    content: article.contentJson ?? { type: 'doc', content: [{ type: 'paragraph' }] },
-    editable: !isPreview,
-    editorProps: {
-      attributes: {
-        class: 'article-word-prose min-h-[720px]',
-        'data-theme': theme,
+      extensions,
+      content: latestDocJsonRef.current ?? article.contentJson ?? {
+        type: 'doc',
+        content: [{ type: 'paragraph' }],
       },
-    },
-    onUpdate: ({ editor: ed }) => {
-      if (isSyncingContentRef.current) return;
-      setSaveState('saving');
-      noteArticleEditRef.current(
-        activeArticleIdRef.current,
-        () => ed.getJSON(),
-        () => setSaveState('saved'),
-      );
-    },
-    onSelectionUpdate: () => {
-      setSelectionTick((t) => t + 1);
-    },
-    onTransaction: () => {
-      setSelectionTick((t) => t + 1);
-    },
+      editable: !isPreview,
+      editorProps: {
+        attributes: {
+          class: 'article-word-prose min-h-[820px]',
+        },
+        handleDOMEvents: {
+          compositionstart: () => {
+            isEditorComposingRef.current = true;
+            return false;
+          },
+          compositionend: () => {
+            isEditorComposingRef.current = false;
+            requestAnimationFrame(() => {
+              const ed = editorInstanceRef.current;
+              if (!ed || ed.isDestroyed) return;
+              if (pendingUpdateAfterCompositionRef.current) {
+                pendingUpdateAfterCompositionRef.current = false;
+                if (!isSyncingContentRef.current) {
+                  hasPendingSaveRef.current = true;
+                  noteArticleEditRef.current(
+                    activeArticleIdRef.current,
+                    () => ed.getJSON(),
+                    () => {
+                      hasPendingSaveRef.current = false;
+                    },
+                  );
+                }
+              }
+              setSelectionTick((tick) => tick + 1);
+            });
+            return false;
+          },
+        },
+      },
+      onUpdate: ({ editor: ed }) => {
+        if (isSyncingContentRef.current) return;
+        // 中文等 IME 输入法组合态期间暂缓触发自动保存与 React 状态更新，待 compositionend 统一落盘
+        if (isEditorComposing(ed, isEditorComposingRef.current)) {
+          pendingUpdateAfterCompositionRef.current = true;
+          return;
+        }
+        hasPendingSaveRef.current = true;
+        noteArticleEditRef.current(
+          activeArticleIdRef.current,
+          () => ed.getJSON(),
+          () => {
+            hasPendingSaveRef.current = false;
+          },
+        );
+      },
+      onSelectionUpdate: ({ editor: ed }) => {
+        if (isEditorComposing(ed, isEditorComposingRef.current)) return;
+        setSelectionTick((tick) => tick + 1);
+      },
+      onTransaction: ({ editor: ed }) => {
+        if (isEditorComposing(ed, isEditorComposingRef.current)) return;
+        setSelectionTick((tick) => tick + 1);
+      },
     },
     [extensions],
   );
-
-  const flushPendingSave = useCallback(() => {
-    flushArticleEditRef.current();
-  }, []);
+  editorInstanceRef.current = editor;
 
   // Switch document content cleanly when user switches article OR project
   useLayoutEffect(() => {
@@ -192,9 +258,11 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         type: 'doc',
         content: [{ type: 'paragraph' }],
       };
+      latestDocJsonRef.current = content;
       editor.commands.setContent(content, false);
       isSyncingContentRef.current = false;
-      setSaveState('saved');
+      hasPendingSaveRef.current = false;
+      setCurrentPage(1);
     }
   }, [activeScopeKey, article.id, article.contentJson, editor]);
 
@@ -203,15 +271,23 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     if (!editor) return;
     if (activeScopeKeyRef.current !== activeScopeKey) return;
     if (!article.contentJson) return;
-    if (hasPendingArticleEdit(article.id)) return;
 
-    const editorJson = editor.getJSON();
-    if (JSON.stringify(editorJson) === JSON.stringify(article.contentJson)) return;
+    const editorJson = persistableContentJson(editor.getJSON());
+    if (
+      !shouldSyncExternalArticleContent({
+        hasPendingEdit: hasPendingArticleEdit(article.id),
+        isComposing: isEditorComposing(editor, isEditorComposingRef.current),
+        editorJson,
+        externalJson: article.contentJson,
+      })
+    ) {
+      return;
+    }
 
     isSyncingContentRef.current = true;
     editor.commands.setContent(article.contentJson, false);
     isSyncingContentRef.current = false;
-    setSaveState('saved');
+    hasPendingSaveRef.current = false;
   }, [activeScopeKey, article.contentJson, article.id, editor, hasPendingArticleEdit]);
 
   // Keep editable flag synced with preview mode
@@ -222,11 +298,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 
   useEffect(() => {
     if (!editor) return;
-    editor.view.dom.setAttribute('data-theme', theme);
-  }, [editor, theme]);
-
-  useEffect(() => {
-    if (!editor) return;
+    if (isEditorComposing(editor, isEditorComposingRef.current)) return;
     const tr = editor.state.tr.setMeta('personMentionRefresh', Date.now());
     tr.setMeta('addToHistory', false);
     editor.view.dispatch(tr);
@@ -234,7 +306,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 
   useEffect(() => {
     const onBeforeUnload = () => {
-      if (saveStateRef.current === 'saving') {
+      if (hasPendingSaveRef.current) {
         flushArticleEditRef.current();
       }
     };
@@ -248,386 +320,408 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     };
   }, []);
 
-  const liveMetrics = (() => {
-    void selectionTick;
-    if (editor) {
-      return extractArticleMetrics(editor.getJSON());
-    }
-    if (article.contentJson) {
-      return extractArticleMetrics(article.contentJson);
-    }
-    return {
-      wordCount: article.wordCount,
-      paragraphCount: 1,
-      readingMinutes: 0,
-      headings: [] as ReturnType<typeof extractArticleMetrics>['headings'],
-      linkedPersonIds: [],
-      linkedChartIds: [],
-    };
-  })();
+  const resolvedBookName = familyName
+    ? familyName.endsWith('谱')
+      ? familyName
+      : `${familyName}族谱`
+    : '家族族谱';
+  const resolvedHallName = hallName || '家族堂号';
 
-  const paragraphCount = liveMetrics.paragraphCount;
-  const readingLabel = readingTimeLabel(
-    editor ? liveMetrics.wordCount : article.wordCount
-  );
-
-  const handleExportWord = async () => {
-    try {
-      flushArticleEditRef.current();
-      const contentJson =
-        editor?.getJSON() ??
-        article.contentJson ?? {
-          type: 'doc',
-          content: [{ type: 'paragraph' }],
-        };
-      const [{ Packer }, { sanitizeArticleFileName, tiptapJsonToDocx }] =
-        await Promise.all([import('docx'), import('../domain/docxCodec')]);
-      const doc = tiptapJsonToDocx(
-        {
-          title: article.title,
-          subtitle: article.subtitle,
-          author: article.author,
-          contentJson,
-        },
-        {
-          hallName,
-          mentionContext: activeProjectId
-            ? { projectId: activeProjectId, personsByChart }
-            : undefined,
-        },
-      );
-      const blob = await Packer.toBlob(doc);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = sanitizeArticleFileName(article.title);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      setWordIoError(null);
-    } catch {
-      setWordIoError('导出 Word 失败，请重试');
-    }
-  };
-
-  const handleImportWord = async (file: File) => {
-    try {
-      const arrayBuffer = await file.arrayBuffer();
-      const { importDocxArrayBuffer } = await import('../domain/docxCodec');
-      const { contentJson, images } = await importDocxArrayBuffer(arrayBuffer);
-      let resolvedJson = contentJson;
-      if (images.length > 0 && activeProjectId) {
-        const uploadedPairs = await Promise.all(
-          images.map(async (img) => {
-            const blob = new Blob([new Uint8Array(img.bytes)], {
-              type: img.contentType || 'image/png',
-            });
-            const uploaded = await uploadArticleAssetRequest(
-              activeProjectId,
-              blob,
-              img.contentType || 'image/png',
-            );
-            return [img.assetId, uploaded.key] as const;
-          }),
-        );
-        resolvedJson = rewriteArticleAssetIds(
-          contentJson,
-          new Map(uploadedPairs),
-        );
-      }
-      flushArticleEditRef.current();
-      isSyncingContentRef.current = true;
-      onUpdateArticle({ contentJson: resolvedJson });
-      editor?.commands.setContent(resolvedJson, false);
-      isSyncingContentRef.current = false;
-      setSaveState('saved');
-      setWordIoError(null);
-    } catch {
-      setWordIoError('导入 Word 失败，请检查文件后重试');
-    }
-  };
-
-  const handlePrint = () => {
-    window.print();
-  };
-
-  const handleTogglePreview = () => {
-    if (!isPreview) {
-      flushArticleEditRef.current();
-    }
-    setIsPreview((v) => !v);
-  };
-
-  const stepZoom = (dir: -1 | 1) => {
-    const idx = ZOOM_LEVELS.findIndex((z) => z === zoom);
-    if (idx < 0) {
-      setZoom(1);
+  const handlePrint = useCallback(() => {
+    flushArticleEditRef.current();
+    if (stageRef.current) {
+      printPaginatedStageVector({
+        stageEl: stageRef.current,
+        pageCount: paginatedPageCount,
+        title: article.title,
+        writingMode,
+      });
       return;
     }
-    const nextIdx = Math.min(
-      ZOOM_LEVELS.length - 1,
-      Math.max(0, idx + dir)
-    );
-    setZoom(ZOOM_LEVELS[nextIdx]);
-  };
+    window.print();
+  }, [article.title, paginatedPageCount, writingMode]);
 
-  const headerRunningTitle =
-    hallName || familyName || '云谱数字修谱';
+  // Register print action in AppHeader (same row as 编辑 / 预览)
+  useEffect(() => {
+    setPrintHandler(handlePrint);
+    return () => setPrintHandler(null);
+  }, [handlePrint, setPrintHandler]);
+
+  useEffect(() => {
+    if (isPreview) {
+      flushArticleEditRef.current();
+    }
+  }, [isPreview]);
+
+  useEffect(() => {
+    const nextMode: ArticleWritingMode =
+      article.contentJson?.attrs?.writingMode === 'vertical'
+        ? 'vertical'
+        : 'horizontal';
+    setWritingMode(nextMode);
+  }, [article.id]);
+
+  useEffect(() => {
+    if (!editor) return;
+    editor.view.dom.classList.toggle('is-vertical', writingMode === 'vertical');
+  }, [editor, writingMode]);
+
+  // Sync live page count (horizontal: tiptap-pagination-plus; vertical: scrollWidth / 582px)
+  useEffect(() => {
+    if (!editor) return;
+    const root = editor.view.dom;
+    const syncCount = () => {
+      if (writingMode === 'vertical') {
+        const innerWidth = Math.max(
+          0,
+          root.scrollWidth -
+            PAGINATED_SHEET_SPEC.marginLeft -
+            PAGINATED_SHEET_SPEC.marginRight,
+        );
+        const count = computeVerticalPageCount(innerWidth);
+        setPaginatedPageCount(count);
+        setCurrentPage((prev) => Math.min(prev, count));
+        return;
+      }
+      const count = Math.max(1, root.querySelectorAll('.rm-page-break').length);
+      setPaginatedPageCount(count);
+      setCurrentPage((prev) => Math.min(prev, count));
+    };
+    syncCount();
+    const mutationObserver = new MutationObserver(syncCount);
+    mutationObserver.observe(root, { childList: true, subtree: true, characterData: true });
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncCount) : null;
+    resizeObserver?.observe(root);
+    return () => {
+      mutationObserver.disconnect();
+      resizeObserver?.disconnect();
+    };
+  }, [editor, article.id, writingMode]);
+
+  // In vertical mode, scroll to the rightmost edge on entry so Page 1 (top-right) is immediately visible
+  useEffect(() => {
+    if (writingMode !== 'vertical') return;
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    requestAnimationFrame(() => {
+      el.scrollLeft = el.scrollWidth;
+    });
+  }, [writingMode, article.id]);
+
+  // Keep fitMode synced when viewport resizes
+  const recomputeFitZoom = useCallback(
+    (mode: Exclude<ZoomFitMode, 'custom'>) => {
+      const el = scrollContainerRef.current;
+      if (!el) return;
+      const next = computeFitZoomPercent(mode, {
+        width: el.clientWidth,
+        height: el.clientHeight,
+      });
+      setZoomPercent(next);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (fitMode === 'custom') return;
+    const el = scrollContainerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      recomputeFitZoom(fitMode);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fitMode, recomputeFitZoom]);
+
+  // Sync browser native fullscreen state
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      const active = document.fullscreenElement === editorRootRef.current;
+      setIsFullscreen(active);
+      if (active) setFallbackFullscreen(false);
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+    };
+  }, []);
+
+  // ESC exits fallback fullscreen
+  useEffect(() => {
+    if (!fallbackFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFallbackFullscreen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [fallbackFullscreen]);
+
+  const handleToggleFullscreen = useCallback(async () => {
+    const root = editorRootRef.current;
+    if (!root) return;
+
+    if (document.fullscreenElement === root) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        setIsFullscreen(false);
+      }
+      return;
+    }
+
+    if (fallbackFullscreen) {
+      setFallbackFullscreen(false);
+      return;
+    }
+
+    if (typeof root.requestFullscreen === 'function') {
+      try {
+        await root.requestFullscreen();
+        return;
+      } catch {
+        // Fall through to viewport fixed-inset fullscreen
+      }
+    }
+    setFallbackFullscreen(true);
+  }, [fallbackFullscreen]);
+
+  const handleChangeZoomPercent = useCallback((nextPercent: number) => {
+    setFitMode('custom');
+    setZoomPercent(clampZoomPercent(nextPercent));
+  }, []);
+
+  const handleSelectFitMode = useCallback(
+    (mode: Exclude<ZoomFitMode, 'custom'>) => {
+      setFitMode(mode);
+      recomputeFitZoom(mode);
+    },
+    [recomputeFitZoom],
+  );
+
+  const handleCanvasScroll = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    setCurrentPage(
+      computeCurrentPageFromScroll(el.scrollTop, zoomPercent, paginatedPageCount),
+    );
+  }, [zoomPercent, paginatedPageCount]);
+
+  const liveWordCount = useMemo(() => {
+    void selectionTick;
+    if (editor) {
+      return extractArticleMetrics(editor.getJSON()).wordCount;
+    }
+    return article.wordCount;
+  }, [editor, article.wordCount, selectionTick]);
+
+  const handleChangeWritingMode = useCallback(
+    (nextMode: ArticleWritingMode) => {
+      if (nextMode === writingModeRef.current) return;
+      if (editor && !editor.isDestroyed) {
+        editor.commands.setWritingMode(nextMode);
+        latestDocJsonRef.current = editor.getJSON();
+      }
+      setWritingMode(nextMode);
+      writingModeRef.current = nextMode;
+    },
+    [editor],
+  );
+
+  const handleConvertScript = useCallback(
+    (target: ChineseScriptTarget) => {
+      if (!editor || isPreview) return;
+      convertEditorChineseScript(editor, target);
+    },
+    [editor, isPreview],
+  );
+
+  const handleApplyTemplateHtml = useCallback(
+    (templateName: string, html: string) => {
+      if (!editor || isPreview) return;
+      const plainText = editor.getText().trim();
+      if (plainText.length > 0) {
+        setPendingTemplateApply({ name: templateName, html });
+        return;
+      }
+      editor.commands.setContent(html, true);
+      setWordIoError(null);
+    },
+    [editor, isPreview],
+  );
+
+  const handleInsertImage = useCallback(
+    async (file: File) => {
+      if (!activeProjectId || !editor || isPreview) return;
+      setWordIoError(null);
+      try {
+        const uploaded = await uploadArticleAssetRequest(
+          activeProjectId,
+          file,
+          file.type || 'image/png',
+        );
+        const cleanName = file.name.replace(/\.[^.]+$/, '');
+        editor
+          .chain()
+          .focus()
+          .insertContent({
+            type: 'imagePlus',
+            attrs: {
+              assetId: uploaded.key,
+              src: articleAssetUrl(activeProjectId, uploaded.key),
+              alt: cleanName,
+              caption: cleanName,
+              width: '80%',
+              alignment: 'center',
+            },
+          })
+          .run();
+      } catch (err) {
+        setWordIoError(
+          err instanceof Error ? `图片上传失败：${err.message}` : '图片上传失败',
+        );
+      }
+    },
+    [activeProjectId, editor, isPreview],
+  );
+
+  const seedContext = useMemo(
+    () => ({
+      familyName,
+      hallName,
+    }),
+    [familyName, hallName],
+  );
+
+  const effectiveFullscreen = isFullscreen || fallbackFullscreen;
 
   return (
     <div
-      className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-background"
+      ref={editorRootRef}
+      className={
+        fallbackFullscreen
+          ? 'fixed inset-0 z-50 flex flex-col overflow-hidden bg-background'
+          : 'flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-background'
+      }
       data-testid="word-article-editor"
     >
-      {/* Top Word Formatting Toolbar */}
+      {/* Top Word Formatting Toolbar (Edit mode only) */}
       <WordToolbar
         editor={editor}
         isPreview={isPreview}
-        onTogglePreview={handleTogglePreview}
-        onExportWord={handleExportWord}
-        onImportWord={handleImportWord}
-        onPrint={handlePrint}
+        writingMode={writingMode}
+        onChangeWritingMode={handleChangeWritingMode}
+        onConvertScript={handleConvertScript}
+        onInsertImage={handleInsertImage}
       />
 
-      {isPreview && (
-        <div
-          data-no-print="true"
-          className="h-9 px-4 border-b border-border bg-background flex items-center gap-2 shrink-0"
-        >
-          <span className="text-[12px] text-muted-foreground">版面主题</span>
-          <button
-            type="button"
-            aria-pressed={theme === 'modern'}
-            onClick={() => {
-              if (theme !== 'modern') {
-                setTheme(nextArticleTheme(theme));
-              }
-            }}
-            className={`h-7 px-2.5 rounded-md border text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-              theme === 'modern'
-                ? 'border-primary bg-primary/12 text-primary'
-                : 'border-border bg-background hover:bg-muted text-foreground'
-            }`}
-          >
-            现代
-          </button>
-          <button
-            type="button"
-            aria-pressed={theme === 'classic'}
-            onClick={() => {
-              if (theme !== 'classic') {
-                setTheme(nextArticleTheme(theme));
-              }
-            }}
-            className={`h-7 px-2.5 rounded-md border text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-              theme === 'classic'
-                ? 'border-primary bg-primary/12 text-primary'
-                : 'border-border bg-background hover:bg-muted text-foreground'
-            }`}
-          >
-            仿古
-          </button>
-        </div>
-      )}
-
-      {/* Centered Paper Desk Canvas + outline inspector */}
+      {/* Unified True-WYSIWYG Paginated Canvas (Edit === Preview === Print PDF) */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        <div className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col items-center">
         <div
-          style={{
-            width: `${Math.round(794 * zoom)}px`,
-            maxWidth: '100%',
-          }}
-          className="transition-[width] duration-150 shrink-0"
+          ref={scrollContainerRef}
+          onScroll={handleCanvasScroll}
+          className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col items-center"
         >
-          <article
-            data-article-paper="true"
-            data-theme={theme}
-            style={{
-              zoom: zoom,
-            }}
-            className="w-[794px] max-w-full min-h-[1060px] mx-auto bg-card border border-border rounded-sm shadow-[0_4px_24px_-6px_rgba(0,0,0,0.08)] dark:shadow-[0_8px_32px_-8px_rgba(0,0,0,0.45)] flex flex-col"
-          >
-            {/* Paper Running Header */}
-            <div className="px-10 sm:px-16 pt-8 pb-3 flex items-center justify-between gap-4 border-b border-border/60 text-[12px] text-muted-foreground select-none">
-              <span className="truncate">{headerRunningTitle}</span>
-              <span className="truncate">{article.subtitle || '谱文正稿'}</span>
-            </div>
-
-            {/* Paper Body Margin Container */}
-            <div className="flex-1 px-10 sm:px-16 pt-9 pb-14 flex flex-col">
-              {/* Editable Document Title & Byline */}
-              <div className="text-center space-y-2.5 pb-6 mb-6 border-b border-border">
-                {isPreview ? (
-                  <h1
-                    className="text-[26px] sm:text-[28px] font-bold text-foreground tracking-tight text-balance"
-                    style={{
-                      fontFamily:
-                        "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
-                    }}
-                  >
-                    {article.title || '未命名谱文'}
-                  </h1>
-                ) : (
-                  <input
-                    type="text"
-                    value={article.title}
-                    onChange={(e) =>
-                      onUpdateArticle({ title: e.target.value })
+          {/* Paginated Book Sheet Stage: horizontal PaginationPlus OR vertical-rl ancient scroll */}
+          {(() => {
+            const stageWidth =
+              writingMode === 'vertical'
+                ? computeVerticalStageWidth(paginatedPageCount)
+                : PAGINATED_SHEET_SPEC.pageWidth;
+            return (
+              <div
+                style={{
+                  width: `${Math.round(stageWidth * zoom)}px`,
+                  maxWidth: writingMode === 'vertical' ? 'none' : '100%',
+                }}
+                className="transition-[width] duration-150 shrink-0"
+              >
+                <div
+                  ref={stageRef}
+                  data-article-paper="true"
+                  data-writing-mode={writingMode}
+                  style={{
+                    ...(zoom !== 1 ? { zoom } : {}),
+                    width: `${stageWidth}px`,
+                  }}
+                  className={`puwen-paginated-stage relative mx-auto ${
+                    isPreview ? 'cursor-default' : 'cursor-text'
+                  }`}
+                  onClick={() => {
+                    if (contextMenu) setContextMenu(null);
+                    if (!isPreview && editor && !editor.isFocused) {
+                      editor.commands.focus();
                     }
-                    placeholder="无标题谱文"
-                    aria-label="谱文标题"
-                    style={{
-                      fontFamily:
-                        "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
-                    }}
-                    className="w-full text-center text-[26px] sm:text-[28px] font-bold text-foreground bg-transparent border-0 focus:outline-none placeholder:text-muted-foreground/45 tracking-tight"
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setContextMenu({ x: e.clientX, y: e.clientY });
+                  }}
+                >
+                  <BanxinPageOverlay
+                    pageCount={paginatedPageCount}
+                    bookName={resolvedBookName}
+                    volumeNo="卷一"
+                    articleTitle={article.title || '未命名谱文'}
+                    hallName={resolvedHallName}
+                    writingMode={writingMode}
                   />
-                )}
-
-                <div className="flex flex-wrap items-center justify-center gap-2 text-[13px] text-muted-foreground">
-                  {isPreview ? (
-                    <>
-                      {article.subtitle && <span>{article.subtitle}</span>}
-                      {article.subtitle && article.author && (
-                        <span aria-hidden="true">·</span>
-                      )}
-                      {article.author && <span>{article.author}</span>}
-                    </>
-                  ) : (
-                    <>
-                      <input
-                        type="text"
-                        value={article.subtitle || ''}
-                        onChange={(e) =>
-                          onUpdateArticle({ subtitle: e.target.value })
-                        }
-                        placeholder="副标题"
-                        aria-label="副标题"
-                        className="w-44 sm:w-52 text-right bg-transparent border-0 border-b border-transparent focus:border-border focus:outline-none text-[13px] text-muted-foreground placeholder:text-muted-foreground/45"
-                      />
-                      <span aria-hidden="true">·</span>
-                      <input
-                        type="text"
-                        value={article.author || ''}
-                        onChange={(e) =>
-                          onUpdateArticle({ author: e.target.value })
-                        }
-                        placeholder="作者"
-                        aria-label="撰稿落款"
-                        className="w-36 sm:w-44 text-left bg-transparent border-0 border-b border-transparent focus:border-border focus:outline-none text-[13px] text-muted-foreground placeholder:text-muted-foreground/45"
-                      />
-                    </>
-                  )}
+                  <ArticleBubbleMenu editor={editor} isPreview={isPreview} />
+                  <EditorContent editor={editor} />
                 </div>
               </div>
-
-              {/* TipTap Rich Text Canvas */}
-              <div
-                className="flex-1 cursor-text"
-                onClick={() => {
-                  if (!isPreview && editor && !editor.isFocused) {
-                    editor.commands.focus();
-                  }
-                }}
-              >
-                <EditorContent editor={editor} />
-              </div>
-            </div>
-
-            {/* Paper Running Footer */}
-            <div className="px-10 sm:px-16 py-4 border-t border-border/50 flex items-center justify-between text-[12px] text-muted-foreground font-mono tabular-nums select-none">
-              <span>{article.title || '谱文'}</span>
-              <span>
-                {article.wordCount} 字 · {paragraphCount} 段 ·{' '}
-                {readingTimeLabel(article.wordCount)}
-              </span>
-            </div>
-          </article>
+            );
+          })()}
         </div>
-        </div>
-        <ArticleInspectorPanel
-          projectId={activeProjectId ?? ''}
-          article={article}
-          headings={liveMetrics.headings}
-          wordCount={liveMetrics.wordCount}
-          paragraphCount={liveMetrics.paragraphCount}
-          readingLabel={readingLabel}
-          citations={article.citations}
-          collapsed={inspectorCollapsed}
-          onToggle={() => setInspectorCollapsed((v) => !v)}
-          onUpdateArticle={onUpdateArticle}
-          onFlushPendingSave={flushPendingSave}
+        <ArticleUtilityRail
+          isPreview={isPreview}
+          seedContext={seedContext}
+          onApplyTemplateHtml={handleApplyTemplateHtml}
+          getCurrentHtml={() => editor?.getHTML() ?? ''}
+          currentArticleTitle={article.title}
         />
       </div>
 
-      {/* Bottom Word Status Bar */}
-      <div
-        data-no-print="true"
-        className="h-8 px-4 border-t border-border bg-background flex items-center justify-between gap-4 text-[12px] text-muted-foreground shrink-0 select-none"
-      >
-        <div className="flex items-center gap-3 min-w-0 tabular-nums">
-          <span className="whitespace-nowrap">
-            字数：{article.wordCount.toLocaleString()} 字
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="whitespace-nowrap hidden sm:inline">
-            段落：{paragraphCount} 段
-          </span>
-          <span aria-hidden="true" className="hidden sm:inline">
-            ·
-          </span>
-          <span className="whitespace-nowrap hidden md:inline">
-            {readingTimeLabel(article.wordCount)}
-          </span>
-          <span aria-hidden="true" className="hidden md:inline">
-            ·
-          </span>
-          {wordIoError ? (
-            <span className="text-destructive whitespace-nowrap">{wordIoError}</span>
-          ) : (
-            <span className="inline-flex items-center gap-1 text-foreground/75 whitespace-nowrap">
-              <Check size={12} className="text-emerald-600 dark:text-emerald-400" />
-              {saveState === 'saving'
-                ? '保存中...'
-                : `已自动保存 (${article.updatedAt})`}
-            </span>
-          )}
-        </div>
+      {/* Word / WPS-Style Bottom Status & Zoom Bar */}
+      <ArticleStatusBar
+        currentPage={currentPage}
+        pageCount={paginatedPageCount}
+        wordCount={liveWordCount}
+        zoomPercent={zoomPercent}
+        fitMode={fitMode}
+        isFullscreen={effectiveFullscreen}
+        errorMessage={wordIoError}
+        onChangeZoomPercent={handleChangeZoomPercent}
+        onSelectFitMode={handleSelectFitMode}
+        onToggleFullscreen={() => void handleToggleFullscreen()}
+      />
 
-        {/* Zoom Controls */}
-        <div className="flex items-center gap-1 shrink-0 tabular-nums">
-          <button
-            type="button"
-            onClick={() => stepZoom(-1)}
-            disabled={zoom <= ZOOM_LEVELS[0]}
-            title="缩小视图"
-            aria-label="缩小视图"
-            className="w-6 h-6 rounded flex items-center justify-center hover:bg-muted disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-          >
-            <Minus size={12} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setZoom(1)}
-            title="重置为 100%"
-            className="px-1.5 h-6 rounded hover:bg-muted text-[12px] font-medium font-mono text-foreground cursor-pointer"
-          >
-            {Math.round(zoom * 100)}%
-          </button>
-          <button
-            type="button"
-            onClick={() => stepZoom(1)}
-            disabled={zoom >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1]}
-            title="放大视图"
-            aria-label="放大视图"
-            className="w-6 h-6 rounded flex items-center justify-center hover:bg-muted disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-          >
-            <Plus size={12} />
-          </button>
-        </div>
-      </div>
+      <ArticleContextMenu
+        editor={editor}
+        isPreview={isPreview}
+        position={contextMenu}
+        onClose={() => setContextMenu(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingTemplateApply)}
+        onOpenChange={(open) => {
+          if (!open) setPendingTemplateApply(null);
+        }}
+        title="套用谱文模板"
+        desc={`当前谱文已有内容，确定套用「${pendingTemplateApply?.name ?? ''}」模板并替换现有正文吗？`}
+        cancelBtnText="取消"
+        confirmText="确定套用"
+        handleConfirm={() => {
+          if (pendingTemplateApply && editor && !isPreview) {
+            editor.commands.setContent(pendingTemplateApply.html, true);
+            setWordIoError(null);
+          }
+          setPendingTemplateApply(null);
+        }}
+      />
     </div>
   );
 };

@@ -70,8 +70,11 @@ export function createPageSchema<T extends z.ZodType>(item: T, key = "items") {
 
 export const AccountSchema = z.object({
   id,
-  email: z.email(),
+  email: z.string(),
   name: z.string(),
+  phoneNumber: z.string().nullable().optional(),
+  wechatBound: z.boolean().optional(),
+  hasPassword: z.boolean().optional(),
 });
 export type AccountRecord = z.infer<typeof AccountSchema>;
 
@@ -140,6 +143,33 @@ export const SessionDataSchema = z.object({
   onboarding: z.boolean(),
 });
 export type SessionDataPayload = z.infer<typeof SessionDataSchema>;
+
+export const SmsSendResultSchema = z.object({
+  sent: z.literal(true),
+  cooldownSeconds: z.number().int().positive(),
+  expiresInSeconds: z.number().int().positive(),
+  devCode: z.string().optional(),
+});
+export type SmsSendResult = z.infer<typeof SmsSendResultSchema>;
+
+export const WechatQrModeSchema = z.enum(["live", "miniprogram", "dev"]);
+export type WechatQrMode = z.infer<typeof WechatQrModeSchema>;
+
+export const WechatQrInitSchema = z.object({
+  ticket: z.string(),
+  mode: WechatQrModeSchema,
+  qrUrl: z.string(),
+  qrImageDataUrl: z.string().optional(),
+  expiresInSeconds: z.number().int().positive(),
+});
+export type WechatQrInit = z.infer<typeof WechatQrInitSchema>;
+
+export const WechatQrStatusSchema = z.object({
+  status: z.enum(["pending", "scanned", "confirmed", "expired"]),
+  mode: WechatQrModeSchema,
+  auth: AuthDataSchema.optional(),
+});
+export type WechatQrStatus = z.infer<typeof WechatQrStatusSchema>;
 
 // ---- Project & Folder ----
 

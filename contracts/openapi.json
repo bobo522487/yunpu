@@ -185,6 +185,310 @@
         "x-source": "apps/api/src/modules/auth/router.ts"
       }
     },
+    "/api/v1/auth/sms/send": {
+      "post": {
+        "operationId": "post_api_v1_auth_sms_send",
+        "summary": "发送短信验证码",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "发送短信验证码",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/SmsSendResultSchema"}},
+                  "required": ["ok","data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/SendSmsCodeSchema"}}}
+        }
+      }
+    },
+    "/api/v1/auth/sms/sign-in": {
+      "post": {
+        "operationId": "post_api_v1_auth_sms_sign_in",
+        "summary": "短信验证码登录（未注册自动建号）",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "短信验证码登录（未注册自动建号）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/AuthDataSchema"}},
+                  "required": ["ok","data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/SmsSignInSchema"}}}
+        }
+      }
+    },
+    "/api/v1/auth/sms/reset-password": {
+      "post": {
+        "operationId": "post_api_v1_auth_sms_reset_password",
+        "summary": "短信验证码重置密码",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "短信验证码重置密码",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"reset":{"type":"boolean","const":true}},
+                      "required": ["reset"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["ok","data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ResetPasswordBySmsSchema"}}}
+        }
+      }
+    },
+    "/api/v1/auth/wechat/qr": {
+      "post": {
+        "operationId": "post_api_v1_auth_wechat_qr",
+        "summary": "创建微信扫码登录票据",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "创建微信扫码登录票据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/WechatQrInitSchema"}},
+                  "required": ["ok","data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CreateWechatQrSchema"}}}
+        }
+      }
+    },
+    "/api/v1/auth/wechat/qr/{ticket}": {
+      "get": {
+        "operationId": "get_api_v1_auth_wechat_qr_ticket",
+        "summary": "轮询微信扫码登录状态",
+        "parameters": [
+          {
+            "name": "ticket",
+            "in": "path",
+            "required": true,
+            "schema": {"type":"string","minLength":8,"maxLength":128}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "轮询微信扫码登录状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/WechatQrStatusSchema"}},
+                  "required": ["ok","data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts"
+      }
+    },
+    "/api/v1/auth/wechat/dev-action": {
+      "post": {
+        "operationId": "post_api_v1_auth_wechat_dev_action",
+        "summary": "本地开发态模拟微信扫码/确认",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "本地开发态模拟微信扫码/确认",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/WechatQrStatusSchema"}},
+                  "required": ["ok","data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/WechatDevActionSchema"}}}
+        }
+      }
+    },
+    "/api/v1/auth/wechat/callback": {
+      "get": {
+        "operationId": "get_api_v1_auth_wechat_callback",
+        "summary": "微信开放平台扫码回调",
+        "parameters": [
+          {"name":"code","in":"query","required":true,"schema":{"type":"string","minLength":1}},
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {"type":"string","minLength":8,"maxLength":128}
+          }
+        ],
+        "responses": {
+          "200": {"description":"微信开放平台扫码回调","content":{"text/html":{"schema":{"type":"string"}}}},
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts"
+      }
+    },
+    "/api/v1/auth/wechat/miniprogram/scan": {
+      "post": {
+        "operationId": "post_api_v1_auth_wechat_miniprogram_scan",
+        "summary": "微信小程序上报已扫码",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "微信小程序上报已扫码",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "status": {"type":"string","enum":["scanned","expired"]},
+                        "purpose": {"type":"string","enum":["login","bind"]}
+                      },
+                      "required": ["status"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["ok","data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/WechatMpScanSchema"}}}
+        }
+      }
+    },
+    "/api/v1/auth/wechat/miniprogram/confirm": {
+      "post": {
+        "operationId": "post_api_v1_auth_wechat_miniprogram_confirm",
+        "summary": "微信小程序确认授权登录或绑定",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "微信小程序确认授权登录或绑定",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "status": {"type":"string","enum":["confirmed","expired"]},
+                        "purpose": {"type":"string","enum":["login","bind"]}
+                      },
+                      "required": ["status"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["ok","data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/WechatMpConfirmSchema"}}}
+        }
+      }
+    },
     "/api/v1/account": {
       "get": {
         "operationId": "get_api_v1_account",
@@ -244,11 +548,11 @@
     "/api/v1/account/password": {
       "post": {
         "operationId": "post_api_v1_account_password",
-        "summary": "修改密码",
+        "summary": "设置或修改密码",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "修改密码",
+            "description": "设置或修改密码",
             "content": {
               "application/json": {
                 "schema": {
@@ -278,6 +582,126 @@
           "required": true,
           "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ChangePasswordSchema"}}}
         }
+      }
+    },
+    "/api/v1/account/phone": {
+      "post": {
+        "operationId": "post_api_v1_account_phone",
+        "summary": "绑定或更换手机号",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "绑定或更换手机号",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/AccountSchema"}},
+                  "required": ["ok","data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/account/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/BindAccountPhoneSchema"}}}
+        }
+      }
+    },
+    "/api/v1/account/email": {
+      "patch": {
+        "operationId": "patch_api_v1_account_email",
+        "summary": "绑定或修改邮箱",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "绑定或修改邮箱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/AccountSchema"}},
+                  "required": ["ok","data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/account/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/UpdateAccountEmailSchema"}}}
+        }
+      }
+    },
+    "/api/v1/account/wechat/bind": {
+      "post": {
+        "operationId": "post_api_v1_account_wechat_bind",
+        "summary": "绑定微信账号",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "绑定微信账号",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/AccountSchema"}},
+                  "required": ["ok","data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/account/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/BindAccountWechatSchema"}}}
+        }
+      }
+    },
+    "/api/v1/account/wechat": {
+      "delete": {
+        "operationId": "delete_api_v1_account_wechat",
+        "summary": "解绑微信账号",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "解绑微信账号",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/AccountSchema"}},
+                  "required": ["ok","data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/account/router.ts"
       }
     },
     "/api/v1/organizations": {
@@ -3058,8 +3482,11 @@
         "type": "object",
         "properties": {
           "id": {"$ref":"#/components/schemas/Uuid"},
-          "email": {"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},
-          "name": {"type":"string"}
+          "email": {"type":"string"},
+          "name": {"type":"string"},
+          "phoneNumber": {"type":["string","null"]},
+          "wechatBound": {"type":"boolean"},
+          "hasPassword": {"type":"boolean"}
         },
         "required": ["id","email","name"],
         "additionalProperties": false
@@ -3161,6 +3588,21 @@
           "onboarding": {"type":"boolean"}
         },
         "required": ["user","defaultOrganization"],
+        "additionalProperties": false
+      },
+      "BindAccountPhoneSchema": {
+        "type": "object",
+        "properties": {
+          "phone": {"$ref":"#/components/schemas/normalizedCnPhone"},
+          "code": {"type":"string","pattern":"^\\d{6}$"}
+        },
+        "required": ["phone","code"],
+        "additionalProperties": false
+      },
+      "BindAccountWechatSchema": {
+        "type": "object",
+        "properties": {"ticket":{"type":"string","minLength":8,"maxLength":128}},
+        "required": ["ticket"],
         "additionalProperties": false
       },
       "BookEditionIdParamsSchema": {
@@ -3372,7 +3814,7 @@
           "currentPassword": {"type":"string","minLength":1,"maxLength":128},
           "newPassword": {"type":"string","minLength":8,"maxLength":128}
         },
-        "required": ["currentPassword","newPassword"],
+        "required": ["newPassword"],
         "additionalProperties": false
       },
       "CompiledPageSchema": {
@@ -3682,6 +4124,15 @@
           }
         },
         "required": ["anchorPersonId","person","relations"],
+        "additionalProperties": false
+      },
+      "CreateWechatQrSchema": {
+        "type": "object",
+        "properties": {
+          "inviteToken": {"type":"string","minLength":1},
+          "purpose": {"default":"login","type":"string","enum":["login","bind"]}
+        },
+        "required": ["purpose"],
         "additionalProperties": false
       },
       "CropRectSchema": {
@@ -4497,6 +4948,16 @@
         "required": ["bookIds"],
         "additionalProperties": false
       },
+      "ResetPasswordBySmsSchema": {
+        "type": "object",
+        "properties": {
+          "phone": {"$ref":"#/components/schemas/normalizedCnPhone"},
+          "code": {"type":"string","pattern":"^\\d{6}$"},
+          "newPassword": {"type":"string","minLength":8,"maxLength":128}
+        },
+        "required": ["phone","code","newPassword"],
+        "additionalProperties": false
+      },
       "RestoreArticleRevisionSchema": {
         "type": "object",
         "properties": {
@@ -4507,6 +4968,15 @@
         "additionalProperties": false
       },
       "RoleSchema": {"type":"string","enum":["admin","editor","viewer"]},
+      "SendSmsCodeSchema": {
+        "type": "object",
+        "properties": {
+          "phone": {"$ref":"#/components/schemas/normalizedCnPhone"},
+          "purpose": {"default":"login","$ref":"#/components/schemas/SmsPurposeSchema"}
+        },
+        "required": ["phone","purpose"],
+        "additionalProperties": false
+      },
       "SessionDataSchema": {
         "type": "object",
         "properties": {
@@ -4530,10 +5000,7 @@
       },
       "SignInSchema": {
         "type": "object",
-        "properties": {
-          "email": {"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},
-          "password": {"type":"string","minLength":1,"maxLength":128}
-        },
+        "properties": {"email":{"type":"string","minLength":1},"password":{"type":"string","minLength":1,"maxLength":128}},
         "required": ["email","password"],
         "additionalProperties": false
       },
@@ -4545,6 +5012,28 @@
           "inviteToken": {"type":"string","minLength":1}
         },
         "required": ["email","password"],
+        "additionalProperties": false
+      },
+      "SmsPurposeSchema": {"type":"string","enum":["login","reset_password","bind_phone"]},
+      "SmsSendResultSchema": {
+        "type": "object",
+        "properties": {
+          "sent": {"type":"boolean","const":true},
+          "cooldownSeconds": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+          "expiresInSeconds": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+          "devCode": {"type":"string"}
+        },
+        "required": ["sent","cooldownSeconds","expiresInSeconds"],
+        "additionalProperties": false
+      },
+      "SmsSignInSchema": {
+        "type": "object",
+        "properties": {
+          "phone": {"$ref":"#/components/schemas/normalizedCnPhone"},
+          "code": {"type":"string","pattern":"^\\d{6}$"},
+          "inviteToken": {"type":"string","minLength":1}
+        },
+        "required": ["phone","code"],
         "additionalProperties": false
       },
       "SubgraphPayloadSchema": {
@@ -4575,6 +5064,14 @@
         "type": "object",
         "properties": {"newOwnerUserId":{"$ref":"#/components/schemas/Uuid"}},
         "required": ["newOwnerUserId"],
+        "additionalProperties": false
+      },
+      "UpdateAccountEmailSchema": {
+        "type": "object",
+        "properties": {
+          "email": {"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"}
+        },
+        "required": ["email"],
         "additionalProperties": false
       },
       "UpdateAccountSchema": {
@@ -4791,6 +5288,68 @@
         },
         "additionalProperties": false
       },
+      "WechatCallbackQuerySchema": {
+        "type": "object",
+        "properties": {"code":{"type":"string","minLength":1},"state":{"type":"string","minLength":8,"maxLength":128}},
+        "required": ["code","state"],
+        "additionalProperties": false
+      },
+      "WechatDevActionSchema": {
+        "type": "object",
+        "properties": {
+          "ticket": {"type":"string","minLength":8,"maxLength":128},
+          "action": {"type":"string","enum":["scan","confirm"]},
+          "nickname": {"type":"string","minLength":1,"maxLength":40}
+        },
+        "required": ["ticket","action"],
+        "additionalProperties": false
+      },
+      "WechatMpConfirmSchema": {
+        "type": "object",
+        "properties": {
+          "ticket": {"type":"string","minLength":8,"maxLength":32},
+          "jsCode": {"type":"string","minLength":1,"maxLength":256},
+          "nickname": {"type":"string","minLength":1,"maxLength":40}
+        },
+        "required": ["ticket","jsCode"],
+        "additionalProperties": false
+      },
+      "WechatMpScanSchema": {
+        "type": "object",
+        "properties": {"ticket":{"type":"string","minLength":8,"maxLength":32}},
+        "required": ["ticket"],
+        "additionalProperties": false
+      },
+      "WechatQrInitSchema": {
+        "type": "object",
+        "properties": {
+          "ticket": {"type":"string"},
+          "mode": {"$ref":"#/components/schemas/WechatQrModeSchema"},
+          "qrUrl": {"type":"string"},
+          "qrImageDataUrl": {"type":"string"},
+          "expiresInSeconds": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991}
+        },
+        "required": ["ticket","mode","qrUrl","expiresInSeconds"],
+        "additionalProperties": false
+      },
+      "WechatQrModeSchema": {"type":"string","enum":["live","miniprogram","dev"]},
+      "WechatQrStatusSchema": {
+        "type": "object",
+        "properties": {
+          "status": {"type":"string","enum":["pending","scanned","confirmed","expired"]},
+          "mode": {"$ref":"#/components/schemas/WechatQrModeSchema"},
+          "auth": {"$ref":"#/components/schemas/AuthDataSchema"}
+        },
+        "required": ["status","mode"],
+        "additionalProperties": false
+      },
+      "WechatQrTicketParamsSchema": {
+        "type": "object",
+        "properties": {"ticket":{"type":"string","minLength":8,"maxLength":128}},
+        "required": ["ticket"],
+        "additionalProperties": false
+      },
+      "normalizedCnPhone": {"type":"string"},
       "okOnlySchema": {
         "type": "object",
         "properties": {"ok":{"type":"boolean","const":true}},

@@ -1,0 +1,21 @@
+{
+  "description": "云谱 · 微信扫码登录与宗亲助手小程序",
+  "packOptions": {
+    "ignore": [],
+    "include": []
+  },
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "compileHotReLoad": true
+  },
+  "compileType": "miniprogram",
+  "libVersion": "3.6.0",
+  "appid": "wx6e775e5a09ac0465",
+  "projectname": "yunpu-miniprogram",
+  "condition": {},
+  "cloudfunctionRoot": "cloudfunctions/"
+}

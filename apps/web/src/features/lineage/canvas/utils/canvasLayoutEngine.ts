@@ -38,7 +38,7 @@ export const H_CARD_W = 260;
 export const H_CARD_H = 44;
 export const H_SPOUSE_GAP_X = 16;
 export const H_GEN_STEP_X = 296;
-export const H_SPOUSE_INDENT_X = Math.round(H_GEN_STEP_X / 2); // 148px，严格位于父母与子女两道世系标尺正中
+export const H_SPOUSE_INDENT_X = Math.round(H_GEN_STEP_X / 2); // 148px，严格位于父母与子女两道世代标尺正中
 const H_ROW_GAP_Y = 10;
 export const H_ROW_STEP_Y = H_CARD_H + H_ROW_GAP_Y; // 54px
 export const H_TRUNK_OFFSET_X = 24;
@@ -543,7 +543,7 @@ function buildVerticalGraph(
       initialWidth: FS_CARD_W,
       initialHeight: FS_CARD_H,
       position: pos,
-      zIndex: person.id === openMenuPersonId ? 1000 : undefined,
+      zIndex: person.id === openMenuPersonId ? 1000 : 15,
       data: {
         person,
         projectId,
@@ -735,10 +735,11 @@ function buildHorizontalGraph(
     const hasChildren = children.length > 0;
     const hasSpouses = attachedSpouses.length > 0;
     const hasExpandable = hasChildren || hasSpouses;
-    const isCollapsed = hasExpandable && collapsedNodeIds.has(person.id);
     const descendantCount = hasChildren ? countDescendants(person.id) : 0;
     const hasParents = getParents(graphIndex, person.id).length > 0;
     const isFirstAncestor = effectiveGen === 1 && !hasParents;
+    const canCollapse = hasExpandable && !isFirstAncestor;
+    const isCollapsed = canCollapse && collapsedNodeIds.has(person.id);
 
     const rankBadge = isFirstAncestor
       ? person.relationTitle?.trim() || '始祖'
@@ -780,7 +781,7 @@ function buildHorizontalGraph(
       });
     }
 
-    if (hasExpandable) {
+    if (canCollapse) {
       const collapseCenterX =
         parentX !== null
           ? parentX + H_TRUNK_OFFSET_X
@@ -1050,7 +1051,7 @@ export function patchCanvasNodes(
 
       const nextSelected = node.id === selectedPersonId;
       const nextMenuOpen = node.id === openMenuPersonId;
-      const nextZIndex = nextMenuOpen ? 1000 : undefined;
+      const nextZIndex = nextMenuOpen ? 1000 : 15;
       const anchorId = resolveAttachedSpouseAnchorId(graphIndex, nextPerson.id);
       const nextIsAttachedSpouse = Boolean(anchorId && personById.has(anchorId));
       const nextGeneration = getPersonGeneration(nextPerson.id, graphIndex);
@@ -1302,7 +1303,7 @@ export function applyLineageHighlight(
     }
     return {
       ...edge,
-      zIndex: isLineageHighlighted ? 10 : edge.zIndex,
+      zIndex: isLineageHighlighted ? 5 : edge.zIndex,
       data: {
         ...edge.data,
         isLineageHighlighted,

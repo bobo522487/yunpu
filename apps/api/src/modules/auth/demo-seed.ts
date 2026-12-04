@@ -47,7 +47,7 @@ export async function seedDemoFamilyProjectInTx(
       hallName: "三苏堂",
       originText: "四川眉州眉山县纱縠行",
       description:
-        "取材北宋眉山苏氏真实五世世系（欧苏体修谱鼻祖），内置40位史料可考人物、多配偶与不同生母子女、过继立嗣、女性血脉与幼殇、结构化日期地点、4篇原典谱文与1套苏式体示范谱书目录，可直接编辑体验，也可随时删除。",
+        "取材北宋眉山苏氏真实五世谱系（欧苏体修谱鼻祖），内置40位史料可考人物、多配偶与不同生母子女、过继立嗣、女性血脉与幼殇、结构化日期地点、4篇原典谱文与1套苏式体示范谱书目录，可直接编辑体验，也可随时删除。",
       projectLevel: 1,
     },
     { skipStarterLineage: true },
@@ -175,7 +175,7 @@ export async function seedDemoFamilyProjectInTx(
     );
   }
 
-  // 1 套苏式体示范谱书目录（卷首谱序 → 正文碑传 → 五世世系图）
+  // 1 套苏式体示范谱书目录（卷首谱序 → 正文碑传 → 五世谱系图）
   const progenitor = personMap.get("suXu");
   if (progenitor && createdArticles.length >= 4) {
     await createBookInTx(

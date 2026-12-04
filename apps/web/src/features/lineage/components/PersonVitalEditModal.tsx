@@ -146,6 +146,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
         romSurname,
         romName,
         existingSuffix: getPrimaryName(person)?.romanizedSuffix ?? undefined,
+        sex: gender,
       });
       if (!result.ok) {
         setNameError(result.error);
@@ -298,7 +299,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
             </div>
           )}
 
-          {field === 'gender' && (
+          {(field === 'name' || field === 'gender') && (
             <div>
               <div className={labelClass}>性别</div>
               <div

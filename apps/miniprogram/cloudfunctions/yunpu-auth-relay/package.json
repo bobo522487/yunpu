@@ -1,0 +1,6 @@
+{
+  "name": "yunpu-auth-relay",
+  "version": "1.0.0",
+  "description": "云谱微信小程序扫码登录云函数中继（免配置 request 合法域名）",
+  "main": "index.js"
+}

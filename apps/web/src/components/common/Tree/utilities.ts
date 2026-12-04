@@ -194,3 +194,103 @@ function countChildren(items: TreeItem[]): number {
     return acc + 1;
   }, 0);
 }
+/**
+ * Returns true when the dragged item's vertical center lies within the middle
+ * zone of a folder row (default 20%–80%, i.e. middle 60%), indicating an
+ * intentional "drop into folder" rather than top/bottom edge reordering.
+ */
+export function shouldDropIntoFolder(params: {
+  pointerY: number;
+  overRectTop: number;
+  overRectHeight: number;
+  edgeRatio?: number;
+}): boolean {
+  const { pointerY, overRectTop, overRectHeight, edgeRatio = 0.2 } = params;
+  if (!Number.isFinite(pointerY) || !Number.isFinite(overRectHeight) || overRectHeight <= 0) {
+    return false;
+  }
+  const topBound = overRectTop + overRectHeight * edgeRatio;
+  const bottomBound = overRectTop + overRectHeight * (1 - edgeRatio);
+  return pointerY >= topBound && pointerY <= bottomBound;
+}
+
+/**
+ * Checks whether `candidateDescendantId` lives inside `ancestorId`'s subtree.
+ */
+export function isDescendant(
+  items: TreeItem[],
+  ancestorId: UniqueIdentifier,
+  candidateDescendantId: UniqueIdentifier,
+): boolean {
+  const ancestor = findItemDeep(items, ancestorId);
+  if (!ancestor || !ancestor.children.length) return false;
+  return Boolean(findItemDeep(ancestor.children, candidateDescendantId));
+}
+
+function cloneTree(items: TreeItem[]): TreeItem[] {
+  return items.map((item) => ({
+    ...item,
+    children: item.children ? cloneTree(item.children) : [],
+  }));
+}
+
+function detachItem(
+  items: TreeItem[],
+  targetId: UniqueIdentifier,
+): { nextItems: TreeItem[]; detached: TreeItem | null } {
+  let detached: TreeItem | null = null;
+  const nextItems: TreeItem[] = [];
+
+  for (const item of items) {
+    if (item.id === targetId) {
+      detached = item;
+      continue;
+    }
+    if (item.children.length > 0) {
+      const childResult = detachItem(item.children, targetId);
+      if (childResult.detached) {
+        detached = childResult.detached;
+      }
+      nextItems.push({ ...item, children: childResult.nextItems });
+    } else {
+      nextItems.push(item);
+    }
+  }
+
+  return { nextItems, detached };
+}
+
+/**
+ * Moves `activeId` directly into `folderId`'s children (preserving existing
+ * children even when `folderId` was collapsed) and auto-expands `folderId`.
+ */
+export function moveItemIntoFolder(
+  items: TreeItem[],
+  activeId: UniqueIdentifier,
+  folderId: UniqueIdentifier,
+): TreeItem[] {
+  if (activeId === folderId || isDescendant(items, activeId, folderId)) {
+    return items;
+  }
+
+  const cloned = cloneTree(items);
+  const { nextItems, detached } = detachItem(cloned, activeId);
+  if (!detached) return items;
+
+  const insertIntoTarget = (nodes: TreeItem[]): TreeItem[] =>
+    nodes.map((node) => {
+      if (node.id === folderId) {
+        return {
+          ...node,
+          collapsed: false,
+          children: [...node.children, detached],
+        };
+      }
+      if (node.children.length > 0) {
+        return { ...node, children: insertIntoTarget(node.children) };
+      }
+      return node;
+    });
+
+  return insertIntoTarget(nextItems);
+}

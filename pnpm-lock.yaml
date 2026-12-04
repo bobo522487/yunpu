@@ -297,10 +297,10 @@ importers:
         specifier: ^2.11.5
         version: 2.27.3(@tiptap/core@2.27.3(@tiptap/pm@2.27.3))(@tiptap/extension-text-style@2.27.3(@tiptap/core@2.27.3(@tiptap/pm@2.27.3)))
       '@tiptap/extension-image':
-        specifier: 2.11.5
+        specifier: ^2.11.5
         version: 2.11.5(@tiptap/core@2.27.3(@tiptap/pm@2.27.3))
       '@tiptap/extension-mention':
-        specifier: 2.11.5
+        specifier: ^2.11.5
         version: 2.11.5(@tiptap/core@2.27.3(@tiptap/pm@2.27.3))(@tiptap/pm@2.27.3)(@tiptap/suggestion@2.11.5(@tiptap/core@2.27.3(@tiptap/pm@2.27.3))(@tiptap/pm@2.27.3))
       '@tiptap/extension-placeholder':
         specifier: ^2.11.5
@@ -368,6 +368,9 @@ importers:
       mammoth:
         specifier: ^1.13.0
         version: 1.13.0
+      opencc-js:
+        specifier: ^1.4.2
+        version: 1.4.2
       pinyin-pro:
         specifier: ^3.29.5
         version: 3.29.5
@@ -392,6 +395,15 @@ importers:
       tailwindcss:
         specifier: ^4.2.2
         version: 4.3.5
+      tiptap-image-plus:
+        specifier: ^2.0.1
+        version: 2.0.1(@tiptap/extension-image@2.11.5(@tiptap/core@2.27.3(@tiptap/pm@2.27.3)))(@tiptap/pm@2.27.3)
+      tiptap-pagination-plus:
+        specifier: ^2.1.0
+        version: 2.1.0(@tiptap/core@2.27.3(@tiptap/pm@2.27.3))(@tiptap/pm@2.27.3)
+      tiptap-table-plus:
+        specifier: ^2.1.0
+        version: 2.1.0(@tiptap/extension-table-cell@2.27.3(@tiptap/core@2.27.3(@tiptap/pm@2.27.3)))(@tiptap/extension-table-header@2.27.3(@tiptap/core@2.27.3(@tiptap/pm@2.27.3)))(@tiptap/extension-table-row@2.27.3(@tiptap/core@2.27.3(@tiptap/pm@2.27.3)))(@tiptap/extension-table@2.27.3(@tiptap/core@2.27.3(@tiptap/pm@2.27.3))(@tiptap/pm@2.27.3))(@tiptap/pm@2.27.3)
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0
@@ -4373,6 +4385,9 @@ packages:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
 
+  opencc-js@1.4.2:
+    resolution: {integrity: sha512-EdcspgdROiCCZDM+jZR6Pa670xW+EW2QhctPBQ8gRjg6lrx4IHEl+2s+kt5izk/TkxVRgdWuFgaGkaEdIUfdaw==}
+
   option@0.2.4:
     resolution: {integrity: sha512-pkEqbDyl8ou5cpq+VsnQbe/WlEy5qS7xPzMS1U55OCG9KPvwFD46zDbxQIj3egJSFc3D+XhYOPUzz49zQAVy7A==}
 
@@ -4885,6 +4900,27 @@ packages:
 
   tippy.js@6.3.7:
     resolution: {integrity: sha512-E1d3oP2emgJ9dRQZdf3Kkn0qJgI6ZLpyS5z6ZkY1DF3kaQaBsGZsndEpHwx+eC+tYM41HaSNvNtLx8tU57FzTQ==}
+
+  tiptap-image-plus@2.0.1:
+    resolution: {integrity: sha512-ee0Ue3e9qbqgbfyyv0fA6N8AB03j6Zs4m8GbS9ZtBo2v9yN/OWpBzSn+c0ZudNccDmwIM2HBY6DCcXGZ4+Ve4w==}
+    peerDependencies:
+      '@tiptap/extension-image': ^2.0.0
+      '@tiptap/pm': ^2.0.0
+
+  tiptap-pagination-plus@2.1.0:
+    resolution: {integrity: sha512-Fk+RYSGG1iHTFZmpJEBLQuaTuOxVRIKvSCZRJGQqzeVt6Rwe19zhiWl1bkbZIxoYDKt0W3VkYZsGof24/pI9Dg==}
+    peerDependencies:
+      '@tiptap/core': ^2.0.0
+      '@tiptap/pm': ^2.0.0
+
+  tiptap-table-plus@2.1.0:
+    resolution: {integrity: sha512-OuxKfKjXBc1lmoRd9eg5V1twSF8wYZH9frHvb0b6zFKhQ93P0Ezyk/I9qLIx7MuQBQDdudaAmhC7CAGSR/S6ug==}
+    peerDependencies:
+      '@tiptap/extension-table': ^2.0.0
+      '@tiptap/extension-table-cell': ^2.0.0
+      '@tiptap/extension-table-header': ^2.0.0
+      '@tiptap/extension-table-row': ^2.0.0
+      '@tiptap/pm': ^2.0.0
 
   totalist@3.0.1:
     resolution: {integrity: sha512-sf4i37nQ2LBx4m3wB74y+ubopq6W/dIzXg0FDGjsYnZHVa1Da8FH853wlL2gtUhg+xJXjfk3kUZS3BRoQeoQBQ==}
@@ -9017,6 +9053,8 @@ snapshots:
 
   obug@3.0.0: {}
 
+  opencc-js@1.4.2: {}
+
   option@0.2.4: {}
 
   optionator@0.9.4:
@@ -9539,6 +9577,24 @@ snapshots:
   tippy.js@6.3.7:
     dependencies:
       '@popperjs/core': 2.11.8
+
+  tiptap-image-plus@2.0.1(@tiptap/extension-image@2.11.5(@tiptap/core@2.27.3(@tiptap/pm@2.27.3)))(@tiptap/pm@2.27.3):
+    dependencies:
+      '@tiptap/extension-image': 2.11.5(@tiptap/core@2.27.3(@tiptap/pm@2.27.3))
+      '@tiptap/pm': 2.27.3
+
+  tiptap-pagination-plus@2.1.0(@tiptap/core@2.27.3(@tiptap/pm@2.27.3))(@tiptap/pm@2.27.3):
+    dependencies:
+      '@tiptap/core': 2.27.3(@tiptap/pm@2.27.3)
+      '@tiptap/pm': 2.27.3
+
+  tiptap-table-plus@2.1.0(@tiptap/extension-table-cell@2.27.3(@tiptap/core@2.27.3(@tiptap/pm@2.27.3)))(@tiptap/extension-table-header@2.27.3(@tiptap/core@2.27.3(@tiptap/pm@2.27.3)))(@tiptap/extension-table-row@2.27.3(@tiptap/core@2.27.3(@tiptap/pm@2.27.3)))(@tiptap/extension-table@2.27.3(@tiptap/core@2.27.3(@tiptap/pm@2.27.3))(@tiptap/pm@2.27.3))(@tiptap/pm@2.27.3):
+    dependencies:
+      '@tiptap/extension-table': 2.27.3(@tiptap/core@2.27.3(@tiptap/pm@2.27.3))(@tiptap/pm@2.27.3)
+      '@tiptap/extension-table-cell': 2.27.3(@tiptap/core@2.27.3(@tiptap/pm@2.27.3))
+      '@tiptap/extension-table-header': 2.27.3(@tiptap/core@2.27.3(@tiptap/pm@2.27.3))
+      '@tiptap/extension-table-row': 2.27.3(@tiptap/core@2.27.3(@tiptap/pm@2.27.3))
+      '@tiptap/pm': 2.27.3
 
   totalist@3.0.1: {}
 

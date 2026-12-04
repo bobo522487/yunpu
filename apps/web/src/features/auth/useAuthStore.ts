@@ -4,6 +4,7 @@ import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import {
   fetchSession,
   signInRequest,
+  signInWithSmsRequest,
   signOutRequest,
   signUpRequest,
   type AuthUser,
@@ -25,6 +26,12 @@ interface AuthState {
   bootstrap: () => Promise<void>;
   refreshSession: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<SignInPayload>;
+  signInWithSms: (
+    phone: string,
+    code: string,
+    inviteToken?: string,
+  ) => Promise<SignInPayload>;
+  completeExternalAuth: (payload: SignInPayload) => void;
   signUp: (
     email: string,
     password: string,
@@ -35,6 +42,7 @@ interface AuthState {
   markUnauthorized: () => void;
   setDefaultOrganization: (org: OrganizationSummary | null) => void;
   setUserName: (name: string) => void;
+  patchUser: (partial: Partial<AuthUser>) => void;
   clearError: () => void;
 }
 
@@ -102,6 +110,34 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }
   },
 
+  signInWithSms: async (phone, code, inviteToken) => {
+    set({ error: null });
+    try {
+      const payload = await signInWithSmsRequest(phone, code, inviteToken);
+      set({
+        status: 'authenticated',
+        user: payload.user,
+        defaultOrganization: payload.defaultOrganization,
+        onboarding: payload.onboarding,
+        error: null,
+      });
+      return payload;
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      throw error;
+    }
+  },
+
+  completeExternalAuth: (payload) => {
+    set({
+      status: 'authenticated',
+      user: payload.user,
+      defaultOrganization: payload.defaultOrganization,
+      onboarding: payload.onboarding,
+      error: null,
+    });
+  },
+
   signUp: async (email, password, inviteToken) => {
     set({ error: null });
     try {
@@ -156,6 +192,11 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   setUserName: (name) =>
     set((state) => ({
       user: state.user ? { ...state.user, name } : null,
+    })),
+
+  patchUser: (partial) =>
+    set((state) => ({
+      user: state.user ? { ...state.user, ...partial } : null,
     })),
 
   clearError: () => set({ error: null }),

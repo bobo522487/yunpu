@@ -32,6 +32,7 @@ const BLOCK_TYPES = new Set([
   'listItem',
   'blockquote',
   'figureImage',
+  'imagePlus',
   'table',
 ]);
 
@@ -109,8 +110,8 @@ export function extractArticleMetrics(
     ) {
       wordCount += countChars(String(node.attrs?.fallbackName ?? ''));
     }
-    if (node.type === 'figureImage') {
-      wordCount += countChars(String(node.attrs?.caption ?? ''));
+    if (node.type === 'figureImage' || node.type === 'imagePlus') {
+      wordCount += countChars(String(node.attrs?.caption ?? node.attrs?.alt ?? ''));
     }
     if (node.type === 'inlineAnnotation') {
       wordCount += countChars(String(node.attrs?.noteText ?? ''));
@@ -135,9 +136,13 @@ function clonePersistableNode(node: JSONContent): JSONContent {
     ...node,
     attrs: node.attrs ? { ...node.attrs } : undefined,
   };
-  if (next.type === 'figureImage' && next.attrs) {
+  if ((next.type === 'figureImage' || next.type === 'imagePlus') && next.attrs) {
     const src = String(next.attrs.src ?? '');
-    if (!src.startsWith('http://') && !src.startsWith('https://')) {
+    const isDurableUrl =
+      src.startsWith('http://') ||
+      src.startsWith('https://') ||
+      (next.type === 'imagePlus' && src.startsWith('/api/v1/'));
+    if (!isDurableUrl) {
       next.attrs.src = null;
     }
   }

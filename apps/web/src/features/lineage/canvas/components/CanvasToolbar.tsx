@@ -29,6 +29,7 @@ export interface CanvasToolbarProps {
   viewDirection?: LineageViewDirection;
   onZoomIn: () => void;
   onZoomOut: () => void;
+  onZoomReset?: () => void;
   onResetView: () => void;
   onPrint: () => void;
   onChangeViewDirection?: (direction: LineageViewDirection) => void;
@@ -44,9 +45,10 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   zoom,
   minZoom = 0.2,
   maxZoom = 2.8,
-  viewDirection = 'vertical',
+  viewDirection = 'horizontal',
   onZoomIn,
   onZoomOut,
+  onZoomReset,
   onResetView,
   onPrint,
   onChangeViewDirection,
@@ -89,6 +91,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
 
   const canZoomIn = zoom < maxZoom - 0.001;
   const canZoomOut = zoom > minZoom + 0.001;
+  const zoomPercent = Math.round(zoom * 100);
 
   return (
     <div
@@ -97,7 +100,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       aria-label="谱系画布工具栏"
       className="flex items-center gap-2 select-none"
     >
-      {/* 1. 缩放组合卡（+ / -），外层 h-10 与其余 3 单元严格等高 40px */}
+      {/* 1. 缩放组合卡（- | 100% | +），外层 h-10 与其余 3 单元严格等高 40px */}
       <div
         role="group"
         aria-label="缩放控制"
@@ -108,33 +111,47 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       >
         <button
           type="button"
-          onClick={onZoomIn}
-          disabled={!canZoomIn}
-          title="放大"
-          aria-label="放大"
-          className={cn(ICON_BUTTON_BASE, 'h-full w-10 rounded-l-lg')}
-        >
-          <Plus size={16} strokeWidth={2} aria-hidden="true" />
-        </button>
-        <span aria-hidden="true" className="h-5 w-px bg-border/80 shrink-0" />
-        <button
-          type="button"
           onClick={onZoomOut}
           disabled={!canZoomOut}
           title="缩小"
           aria-label="缩小"
-          className={cn(ICON_BUTTON_BASE, 'h-full w-10 rounded-r-lg')}
+          className={cn(ICON_BUTTON_BASE, 'h-full w-9 rounded-l-lg')}
         >
-          <Minus size={16} strokeWidth={2} aria-hidden="true" />
+          <Minus size={15} strokeWidth={2} aria-hidden="true" />
+        </button>
+        <span aria-hidden="true" className="h-5 w-px bg-border/80 shrink-0" />
+        <button
+          type="button"
+          data-testid="zoom-percentage-button"
+          onClick={onZoomReset}
+          title="恢复 100% 缩放"
+          aria-label={`当前缩放 ${zoomPercent}%，点击恢复 100%`}
+          className={cn(
+            ICON_BUTTON_BASE,
+            'h-full min-w-[54px] px-2 text-[12px] font-medium tabular-nums text-foreground/90'
+          )}
+        >
+          {zoomPercent}%
+        </button>
+        <span aria-hidden="true" className="h-5 w-px bg-border/80 shrink-0" />
+        <button
+          type="button"
+          onClick={onZoomIn}
+          disabled={!canZoomIn}
+          title="放大"
+          aria-label="放大"
+          className={cn(ICON_BUTTON_BASE, 'h-full w-9 rounded-r-lg')}
+        >
+          <Plus size={15} strokeWidth={2} aria-hidden="true" />
         </button>
       </div>
 
-      {/* 2. 重置视图（居中自适应全图，不改变折叠状态） */}
+      {/* 2. 重置视图（恢复 100% 并将第一世锚定至初始阅读位置） */}
       <button
         type="button"
         data-testid="reset-lineage-view-button"
         onClick={onResetView}
-        title="重置视图"
+        title="重置视图（100% 并定位第一世）"
         aria-label="重置视图"
         className={cn(SURFACE_CLASS, ICON_BUTTON_BASE, 'h-10 w-10')}
       >

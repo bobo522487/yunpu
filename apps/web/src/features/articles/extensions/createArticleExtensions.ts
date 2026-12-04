@@ -12,8 +12,8 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import type { AnyExtension } from '@tiptap/core';
 import type { ComponentType } from 'react';
+import { PaginationPlus } from 'tiptap-pagination-plus';
 import { ArticleDocument } from './ArticleDocument';
-import { BlockPagination } from './BlockPagination';
 import { FontSize } from './FontSize';
 import { TextIndent } from './TextIndent';
 import { LineHeight } from './LineHeight';
@@ -24,15 +24,30 @@ import { PersonMention } from './PersonMention';
 import { InlineAnnotation } from './InlineAnnotation';
 import { SlashCommand, PersonMentionSuggestion } from './SlashCommand';
 import { PersonMentionLiveRefresh } from './PersonMentionLiveRefresh';
-import type { MeasuredPagePlan } from '../domain/articlePagination';
 import type { MentionCandidate } from '../domain/personMention';
+
+/**
+ * Shared physical dimensions for tiptap-pagination-plus and the matching
+ * traditional Chinese Banxin (版心) overlay frames (ADR-0063).
+ */
+export const PAGINATED_SHEET_SPEC = {
+  pageWidth: 720,
+  pageHeight: 1020,
+  pageGap: 28,
+  /** 52px left Banxin rail + 44px inner prose margin */
+  marginLeft: 96,
+  marginRight: 42,
+  marginTop: 28,
+  marginBottom: 28,
+  contentMarginTop: 12,
+  contentMarginBottom: 12,
+} as const;
 
 export function createArticleExtensions(options?: {
   mentionView?: ComponentType<ReactNodeViewProps>;
   getPeople?: () => MentionCandidate[];
   withFigureView?: boolean;
-  onPaginationChange?: (plan: MeasuredPagePlan) => void;
-  getWritingMode?: () => 'horizontal' | 'vertical';
+  withPagination?: boolean;
 }): AnyExtension[] {
   const personMention = options?.mentionView
     ? PersonMention.extend({
@@ -81,11 +96,26 @@ export function createArticleExtensions(options?: {
     PersonMentionSuggestion.configure({ getPeople }),
   ];
 
-  if (options?.onPaginationChange) {
+  if (options?.withPagination) {
     extensions.push(
-      BlockPagination.configure({
-        onPlanChange: options.onPaginationChange,
-        getWritingMode: options.getWritingMode,
+      PaginationPlus.configure({
+        enabled: true,
+        pageWidth: PAGINATED_SHEET_SPEC.pageWidth,
+        pageHeight: PAGINATED_SHEET_SPEC.pageHeight,
+        pageGap: PAGINATED_SHEET_SPEC.pageGap,
+        pageGapBorderSize: 1,
+        pageGapBorderColor: 'var(--border)',
+        pageBreakBackground: 'var(--surface-subtle)',
+        marginLeft: PAGINATED_SHEET_SPEC.marginLeft,
+        marginRight: PAGINATED_SHEET_SPEC.marginRight,
+        marginTop: PAGINATED_SHEET_SPEC.marginTop,
+        marginBottom: PAGINATED_SHEET_SPEC.marginBottom,
+        contentMarginTop: PAGINATED_SHEET_SPEC.contentMarginTop,
+        contentMarginBottom: PAGINATED_SHEET_SPEC.contentMarginBottom,
+        headerLeft: '',
+        headerRight: '',
+        footerLeft: '',
+        footerRight: '',
       }),
     );
   }

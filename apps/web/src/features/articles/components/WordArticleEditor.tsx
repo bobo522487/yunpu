@@ -41,6 +41,7 @@ import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { articleAssetUrl } from '../api';
 import { useArticleActions } from '../queries';
 import { extractArticleMetrics, persistableContentJson } from '../domain/articleContentCodec';
+import { ensureArticleWebfontsLoaded } from '../domain/articleFormatting';
 import {
   computeVerticalStackedPageCount,
   computeVerticalStageHeight,
@@ -312,6 +313,10 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, []);
+
+  useEffect(() => {
+    ensureArticleWebfontsLoaded();
   }, []);
 
   useEffect(() => {

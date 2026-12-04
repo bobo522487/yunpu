@@ -212,12 +212,12 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
           aria-label="字体"
           title="字体"
           size="xs"
-          value={currentFontFamily}
+          value={currentFontFamily === FONT_FAMILIES[0].value ? '' : currentFontFamily}
           onValueChange={handleFontFamilyChange}
-          className="ml-1 w-[112px] bg-background font-medium"
+          className="ml-1 w-[134px] bg-background font-medium"
           options={[
-            { value: '', label: '宋体（默认）' },
-            ...FONT_FAMILIES,
+            { value: '', label: FONT_FAMILIES[0].label },
+            ...FONT_FAMILIES.slice(1),
           ]}
         />
 

@@ -239,11 +239,11 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
                 <ChevronDown size={11} className="opacity-65 shrink-0" />
               </button>
               {openMenu === 'font' && (
-                <div className="absolute top-full left-0 mt-1 w-36 rounded-lg border border-border bg-card shadow-lg py-1 z-50">
+                <div className="absolute top-full left-0 mt-1 w-44 max-h-64 overflow-y-auto rounded-lg border border-border bg-card shadow-lg py-1 z-50">
                   {FONT_FAMILIES.map((f) => {
                     const active =
                       currentFontFamily === f.value ||
-                      (!currentFontFamily && f.shortLabel === '宋体');
+                      (!currentFontFamily && f.value === FONT_FAMILIES[0].value);
                     return (
                       <button
                         key={f.shortLabel}
@@ -254,13 +254,13 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
                           setOpenMenu(null);
                         }}
                         style={{ fontFamily: f.value }}
-                        className={`w-full px-2.5 py-1.5 text-left text-[12px] flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                        className={`w-full px-2.5 py-1.5 text-left text-[12.5px] flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                           active
                             ? 'bg-primary/10 text-primary font-medium'
                             : 'text-foreground hover:bg-muted'
                         }`}
                       >
-                        <span className="truncate">{f.shortLabel}</span>
+                        <span className="truncate">{f.label}</span>
                         {active && <Check size={12} className="shrink-0" />}
                       </button>
                     );

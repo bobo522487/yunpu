@@ -291,6 +291,44 @@
   box-shadow: none !important;
 }
 
+
+/* Word/WPS-style bottom zoom slider thumb */
+.puwen-zoom-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 9999px;
+  background: var(--muted-foreground);
+  border: 2.5px solid var(--card);
+  box-shadow: 0 0 0 1px var(--border-strong), 0 1px 2px rgba(0, 0, 0, 0.14);
+  cursor: pointer;
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.puwen-zoom-slider:hover::-webkit-slider-thumb,
+.puwen-zoom-slider:focus-visible::-webkit-slider-thumb {
+  background: var(--primary);
+  transform: scale(1.08);
+}
+
+.puwen-zoom-slider::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 9999px;
+  background: var(--muted-foreground);
+  border: 2.5px solid var(--card);
+  box-shadow: 0 0 0 1px var(--border-strong), 0 1px 2px rgba(0, 0, 0, 0.14);
+  cursor: pointer;
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.puwen-zoom-slider:hover::-moz-range-thumb,
+.puwen-zoom-slider:focus-visible::-moz-range-thumb {
+  background: var(--primary);
+  transform: scale(1.08);
+}
+
 @media print {
   @page {
     size: A4 portrait;

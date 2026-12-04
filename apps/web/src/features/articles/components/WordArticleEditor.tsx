@@ -7,10 +7,10 @@ import React, {
   useState,
 } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
-import { Minus, Plus } from 'lucide-react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import '../styles/puwen-prose.css';
 import { ArticleUtilityRail } from './ArticleUtilityRail';
+import { ArticleStatusBar } from './ArticleStatusBar';
 import type { ArticleWritingMode } from '../extensions/ArticleDocument';
 import {
   convertEditorChineseScript,
@@ -30,7 +30,14 @@ import { useArticleStore } from '../../../store/useArticleStore';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { articleAssetUrl, uploadArticleAssetRequest } from '../api';
 import { useArticleActions } from '../queries';
+import { extractArticleMetrics } from '../domain/articleContentCodec';
 import { printPaginatedStageVector } from '../domain/articlePdfExport';
+import {
+  clampZoomPercent,
+  computeCurrentPageFromScroll,
+  computeFitZoomPercent,
+  type ZoomFitMode,
+} from '../domain/articleZoom';
 import {
   isEditorComposing,
   shouldSyncExternalArticleContent,
@@ -49,10 +56,6 @@ interface WordArticleEditorProps {
     >
   ) => void;
 }
-
-const MIN_ZOOM_PERCENT = 50;
-const MAX_ZOOM_PERCENT = 150;
-const ZOOM_STEP_PERCENT = 10;
 
 function flattenMentionCandidates(
   projectId: string | undefined,
@@ -82,7 +85,12 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   hallName,
 }) => {
   const [zoomPercent, setZoomPercent] = useState<number>(100);
+  const [fitMode, setFitMode] = useState<ZoomFitMode>('custom');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [fallbackFullscreen, setFallbackFullscreen] = useState<boolean>(false);
   const zoom = zoomPercent / 100;
+
   const viewMode = useArticleStore((s) => s.viewMode);
   const setPrintHandler = useArticleStore((s) => s.setPrintHandler);
   const isPreview = viewMode === 'preview';
@@ -94,7 +102,10 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const writingModeRef = useRef<ArticleWritingMode>(writingMode);
   writingModeRef.current = writingMode;
   const [paginatedPageCount, setPaginatedPageCount] = useState(1);
-  const [, setSelectionTick] = useState(0);
+  const [selectionTick, setSelectionTick] = useState(0);
+
+  const editorRootRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [wordIoError, setWordIoError] = useState<string | null>(null);
   const [pendingTemplateApply, setPendingTemplateApply] = useState<{
@@ -233,6 +244,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       editor.commands.setContent(content, false);
       isSyncingContentRef.current = false;
       hasPendingSaveRef.current = false;
+      setCurrentPage(1);
     }
   }, [activeScopeKey, article.id, article.contentJson, editor]);
 
@@ -340,14 +352,123 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     if (!editor) return;
     const root = editor.view.dom;
     const syncCount = () => {
-      const count = root.querySelectorAll('.rm-page-break').length;
-      setPaginatedPageCount(Math.max(1, count));
+      const count = Math.max(1, root.querySelectorAll('.rm-page-break').length);
+      setPaginatedPageCount(count);
+      setCurrentPage((prev) => Math.min(prev, count));
     };
     syncCount();
     const observer = new MutationObserver(syncCount);
     observer.observe(root, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [editor, article.id]);
+
+  // Keep fitMode synced when viewport resizes
+  const recomputeFitZoom = useCallback(
+    (mode: Exclude<ZoomFitMode, 'custom'>) => {
+      const el = scrollContainerRef.current;
+      if (!el) return;
+      const next = computeFitZoomPercent(mode, {
+        width: el.clientWidth,
+        height: el.clientHeight,
+      });
+      setZoomPercent(next);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (fitMode === 'custom') return;
+    const el = scrollContainerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      recomputeFitZoom(fitMode);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fitMode, recomputeFitZoom]);
+
+  // Sync browser native fullscreen state
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      const active = document.fullscreenElement === editorRootRef.current;
+      setIsFullscreen(active);
+      if (active) setFallbackFullscreen(false);
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+    };
+  }, []);
+
+  // ESC exits fallback fullscreen
+  useEffect(() => {
+    if (!fallbackFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFallbackFullscreen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [fallbackFullscreen]);
+
+  const handleToggleFullscreen = useCallback(async () => {
+    const root = editorRootRef.current;
+    if (!root) return;
+
+    if (document.fullscreenElement === root) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        setIsFullscreen(false);
+      }
+      return;
+    }
+
+    if (fallbackFullscreen) {
+      setFallbackFullscreen(false);
+      return;
+    }
+
+    if (typeof root.requestFullscreen === 'function') {
+      try {
+        await root.requestFullscreen();
+        return;
+      } catch {
+        // Fall through to viewport fixed-inset fullscreen
+      }
+    }
+    setFallbackFullscreen(true);
+  }, [fallbackFullscreen]);
+
+  const handleChangeZoomPercent = useCallback((nextPercent: number) => {
+    setFitMode('custom');
+    setZoomPercent(clampZoomPercent(nextPercent));
+  }, []);
+
+  const handleSelectFitMode = useCallback(
+    (mode: Exclude<ZoomFitMode, 'custom'>) => {
+      setFitMode(mode);
+      recomputeFitZoom(mode);
+    },
+    [recomputeFitZoom],
+  );
+
+  const handleCanvasScroll = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    setCurrentPage(
+      computeCurrentPageFromScroll(el.scrollTop, zoomPercent, paginatedPageCount),
+    );
+  }, [zoomPercent, paginatedPageCount]);
+
+  const liveWordCount = useMemo(() => {
+    void selectionTick;
+    if (editor) {
+      return extractArticleMetrics(editor.getJSON()).wordCount;
+    }
+    return article.wordCount;
+  }, [editor, article.wordCount, selectionTick]);
 
   const handleChangeWritingMode = useCallback(
     (nextMode: ArticleWritingMode) => {
@@ -359,12 +480,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     },
     [editor],
   );
-
-  const adjustZoom = (delta: number) => {
-    setZoomPercent((prev) =>
-      Math.min(MAX_ZOOM_PERCENT, Math.max(MIN_ZOOM_PERCENT, prev + delta)),
-    );
-  };
 
   const handleConvertScript = useCallback(
     (target: ChineseScriptTarget) => {
@@ -431,9 +546,16 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     [familyName, hallName],
   );
 
+  const effectiveFullscreen = isFullscreen || fallbackFullscreen;
+
   return (
     <div
-      className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-background"
+      ref={editorRootRef}
+      className={
+        fallbackFullscreen
+          ? 'fixed inset-0 z-50 flex flex-col overflow-hidden bg-background'
+          : 'flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-background'
+      }
       data-testid="word-article-editor"
     >
       {/* Top Word Formatting Toolbar (Edit mode only) */}
@@ -448,7 +570,11 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 
       {/* Unified True-WYSIWYG Paginated Canvas (Edit === Preview === Print PDF) */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        <div className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col items-center">
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleCanvasScroll}
+          className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col items-center"
+        >
           {/* Paginated Book Sheet Stage: tiptap-pagination-plus + 1:1 BanxinPageOverlay */}
           <div
             style={{
@@ -493,60 +619,19 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         />
       </div>
 
-      {/* Minimalist Word-Style Bottom Zoom Bar */}
-      <div
-        data-no-print="true"
-        className="h-8 px-4 border-t border-border bg-background flex items-center justify-between gap-4 text-[12px] text-muted-foreground shrink-0 select-none"
-      >
-        <div className="min-w-0 truncate">
-          {wordIoError && (
-            <span className="text-destructive whitespace-nowrap">{wordIoError}</span>
-          )}
-        </div>
-
-        {/* Word-style Zoom Slider & Percentage */}
-        <div className="flex items-center gap-2 shrink-0 tabular-nums">
-          <button
-            type="button"
-            onClick={() => adjustZoom(-ZOOM_STEP_PERCENT)}
-            disabled={zoomPercent <= MIN_ZOOM_PERCENT}
-            title="缩小显示比例"
-            aria-label="缩小显示比例"
-            className="w-6 h-6 rounded flex items-center justify-center hover:bg-muted disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-          >
-            <Minus size={12} />
-          </button>
-          <input
-            type="range"
-            min={MIN_ZOOM_PERCENT}
-            max={MAX_ZOOM_PERCENT}
-            step={5}
-            value={zoomPercent}
-            onChange={(e) => setZoomPercent(Number(e.target.value))}
-            aria-label="显示比例滑杆"
-            title={`显示比例 ${zoomPercent}%`}
-            className="w-28 h-1 accent-primary cursor-pointer"
-          />
-          <button
-            type="button"
-            onClick={() => adjustZoom(ZOOM_STEP_PERCENT)}
-            disabled={zoomPercent >= MAX_ZOOM_PERCENT}
-            title="放大显示比例"
-            aria-label="放大显示比例"
-            className="w-6 h-6 rounded flex items-center justify-center hover:bg-muted disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-          >
-            <Plus size={12} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setZoomPercent(100)}
-            title="点击重置为 100%"
-            className="w-11 h-6 rounded hover:bg-muted text-[12px] font-medium font-mono text-foreground text-center cursor-pointer"
-          >
-            {zoomPercent}%
-          </button>
-        </div>
-      </div>
+      {/* Word / WPS-Style Bottom Status & Zoom Bar */}
+      <ArticleStatusBar
+        currentPage={currentPage}
+        pageCount={paginatedPageCount}
+        wordCount={liveWordCount}
+        zoomPercent={zoomPercent}
+        fitMode={fitMode}
+        isFullscreen={effectiveFullscreen}
+        errorMessage={wordIoError}
+        onChangeZoomPercent={handleChangeZoomPercent}
+        onSelectFitMode={handleSelectFitMode}
+        onToggleFullscreen={() => void handleToggleFullscreen()}
+      />
 
       <ConfirmDialog
         open={Boolean(pendingTemplateApply)}

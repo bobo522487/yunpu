@@ -76,21 +76,47 @@ import {
  * (`start.parts.year`). Returns `null` for `phrase`, `regnal`/`sexagenary` without
  * a numeric year, or non-integer values.
  */
+function parseIsoYearFromNormalized(iso: unknown): number | null {
+  if (typeof iso !== "string") return null;
+  const match = /^(-?\d+)-/.exec(iso.trim());
+  if (!match) return null;
+  const yr = Number.parseInt(match[1], 10);
+  return Number.isInteger(yr) ? yr : null;
+}
+
 export function extractYearFromDate(
   date: GenealogyDateInput | null | undefined,
 ): number | null {
   if (!date || typeof date !== "object") return null;
   if (date.kind === "date") {
+    const normalized = (date as { normalized?: { start?: unknown } | null })
+      .normalized;
+    const normYear = parseIsoYearFromNormalized(normalized?.start);
+    if (normYear !== null) return normYear;
     const parts = date.parts as { year?: unknown };
     return typeof parts.year === "number" && Number.isInteger(parts.year)
       ? parts.year
       : null;
   }
   if (date.kind === "range") {
+    const normalized = (date as { normalized?: { start?: unknown } | null })
+      .normalized;
+    const normYear = parseIsoYearFromNormalized(normalized?.start);
+    if (normYear !== null) return normYear;
     const parts = date.start.parts as { year?: unknown };
     return typeof parts.year === "number" && Number.isInteger(parts.year)
       ? parts.year
       : null;
+  }
+  if (date.kind === "phrase") {
+    const text = (date as { originalText?: unknown }).originalText;
+    if (typeof text === "string") {
+      const match = /(?<!\d)(-?\d{4})(?!\d)/.exec(text);
+      if (match) {
+        const yr = Number.parseInt(match[1], 10);
+        if (Number.isInteger(yr)) return yr;
+      }
+    }
   }
   return null;
 }

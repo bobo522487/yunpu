@@ -199,12 +199,18 @@ export function mapEventRow(row: PersonEventView): PersonEventView {
 export async function hydratePersonsDetails(
   tx: Pick<ProjectTx, "db" | "projectId" | "role">,
   persons: PersonView[],
-  options: { includeNames?: boolean; includeEvents?: boolean } = {},
+  options: {
+    includeNames?: boolean;
+    includeEvents?: boolean;
+    /** When true (and includeEvents is false), still loads birth/death rows to project birthInfo/deathInfo for accurate card lifespans. */
+    includeVitalEvents?: boolean;
+  } = {},
 ): Promise<PersonView[]> {
   if (persons.length === 0) return [];
   const includeNames = options.includeNames ?? true;
   const includeEvents = options.includeEvents ?? true;
-  if (!includeNames && !includeEvents) return persons;
+  const includeVitalEvents = options.includeVitalEvents ?? includeEvents;
+  if (!includeNames && !includeEvents && !includeVitalEvents) return persons;
 
   const { db, projectId } = tx;
   const personIds = persons.map((item) => item.id);
@@ -221,15 +227,21 @@ export async function hydratePersonsDetails(
           )
           .orderBy(asc(personName.createdAt), asc(personName.id))
       : Promise.resolve([]),
-    includeEvents
+    includeEvents || includeVitalEvents
       ? db
           .select(personEventColumns)
           .from(personEvent)
           .where(
-            and(
-              eq(personEvent.projectId, projectId),
-              inArray(personEvent.personId, personIds),
-            ),
+            includeEvents
+              ? and(
+                  eq(personEvent.projectId, projectId),
+                  inArray(personEvent.personId, personIds),
+                )
+              : and(
+                  eq(personEvent.projectId, projectId),
+                  inArray(personEvent.personId, personIds),
+                  inArray(personEvent.type, ["birth", "death"]),
+                ),
           )
           .orderBy(asc(personEvent.sortOrder), asc(personEvent.createdAt))
       : Promise.resolve([]),

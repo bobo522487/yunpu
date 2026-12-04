@@ -94,6 +94,36 @@ describe("extractYearFromDate (unified year-sync rule)", () => {
     expect(extractYearFromDate(null)).toBeNull();
     expect(extractYearFromDate(undefined)).toBeNull();
   });
+
+  test("prefers normalized.start Gregorian year for regnal and lunisolar year-boundary dates, and parses 4-digit phrase years", () => {
+    const regnalNormalized = {
+      schemaVersion: 1,
+      kind: "date",
+      calendar: "regnal",
+      qualifier: "exact",
+      precision: "year",
+      parts: { eraName: "光绪", yearInEra: 24 },
+      normalized: { start: "1898-01-01", end: "1898-12-31" },
+    } as unknown as GenealogyDateInput;
+    const lunarCrossYear = {
+      schemaVersion: 1,
+      kind: "date",
+      calendar: "chinese_lunisolar",
+      qualifier: "exact",
+      precision: "day",
+      parts: { year: 1990, month: 12, day: 15 },
+      normalized: { start: "1991-01-30", end: "1991-01-30" },
+    } as unknown as GenealogyDateInput;
+    const phraseWithYear: GenealogyDateInput = {
+      schemaVersion: 1,
+      kind: "phrase",
+      originalText: "约1890年前后",
+    };
+
+    expect(extractYearFromDate(regnalNormalized)).toBe(1898);
+    expect(extractYearFromDate(lunarCrossYear)).toBe(1991);
+    expect(extractYearFromDate(phraseWithYear)).toBe(1890);
+  });
 });
 
 describe("resolveUpdateLifeYears", () => {

@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import {
   clampContextMenuPosition,
+  FONT_FAMILIES,
+  getFontFamilyShortLabel,
+  getFontSizeShortLabel,
   shouldShowSelectionBubbleMenu,
+  stepFontSize,
 } from './articleFormatting';
 
 describe('articleFormatting helpers', () => {
@@ -55,6 +59,18 @@ describe('articleFormatting helpers', () => {
         selectedText: '图片',
       }),
     ).toBe(false);
+  });
+
+  test('font/size label lookup and stepFontSize clamp within preset bounds', () => {
+    expect(getFontFamilyShortLabel(FONT_FAMILIES[1].value)).toBe('楷体');
+    expect(getFontFamilyShortLabel('')).toBe('宋体');
+    expect(getFontSizeShortLabel('32px')).toBe('小初');
+    expect(getFontSizeShortLabel('16px')).toBe('四号');
+
+    expect(stepFontSize('16px', 1)).toBe('18px');
+    expect(stepFontSize('16px', -1)).toBe('15px');
+    expect(stepFontSize('32px', 1)).toBe('32px');
+    expect(stepFontSize('12px', -1)).toBe('12px');
   });
 
   test('clampContextMenuPosition keeps menu inside viewport edges', () => {

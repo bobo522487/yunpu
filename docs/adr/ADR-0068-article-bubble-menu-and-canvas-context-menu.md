@@ -13,12 +13,13 @@
 遵循最小复杂度与单一真源原则（零新增第三方依赖）：
 
 1. **抽离排版配置单一真源（`articleFormatting.ts`）**
-   - 将 `FONT_FAMILIES`、`FONT_SIZES`、`TEXT_COLORS`、`LINE_HEIGHT_OPTIONS` 抽离至独立领域模块，由顶部 `WordToolbar` 与选中浮动工具栏共用，杜绝重复定义。
+   - 将 `FONT_FAMILIES`、`FONT_SIZES`（含中文字号短标签如 `四号`、`小初` 与 `stepFontSize` 步进逻辑）、`TEXT_COLORS`、`LINE_HEIGHT_OPTIONS` 抽离至独立领域模块，由顶部 `WordToolbar` 与选中浮动工具栏共用，杜绝重复定义。
 
 2. **Word / WPS 经典双行选中浮动工具栏（`ArticleBubbleMenu.tsx`）**
    - 直接复用 `@tiptap/react` 原生 `BubbleMenu`，仅在非预览态、非中文 IME 组合态、选中非空文本且非图片节点时出现。
-   - 第一行提供字体、字号、行距、文字颜色与清除格式；第二行提供粗体、斜体、下划线、删除线及左/中/右/两端对齐。
-   - 所有按钮统一采用 `onMouseDown={(e) => e.preventDefault()}` 防止抢占焦点导致选区丢失，配色严格遵循系统主题色令牌（`primary` / `card` / `border`）。
+   - 第一行：`复制`、`粘贴 ▾`（粘贴 / 粘贴为纯文本）、联合分段框 `[ 字体 ▾ | 字号 ▾ ]`、`A⁺`（增大字号）、`A⁻`（减小字号）。
+   - 第二行：`剪切`、`清除格式`、分隔线、`B`、`I`、`U`、`文字颜色 ▾`、`行距 ▾`、`对齐 ▾`（不含高亮背景色扩展，保持零新增依赖）。
+   - **防失焦下拉机制**：原生 `<select>` 会抢占 ProseMirror 焦点并触发 `BubbleMenu` 的 `blurHandler` 导致浮层瞬间隐藏，因此全部下拉均改为自定义轻量浮层，且所有触发按钮与选项统一 `onMouseDown={(e) => e.preventDefault()}`，全程保持编辑器焦点与选区；配色严格遵循系统主题色令牌（`primary` / `card` / `border`）。
 
 3. **画布上下文感知右键菜单（`ArticleContextMenu.tsx`）**
    - 拦截纸张画布 `onContextMenu`，通过 Portal 渲染并按视口边界自动防溢出夹紧。
@@ -27,5 +28,5 @@
 
 ## 后果
 
-- **正面**：零新增依赖包，写作排版流与 Word / WPS 高度一致；表格与文本共用同一套上下文菜单机制，无额外状态维护负担。
+- **正面**：零新增依赖包，写作排版流与 Word / WPS 高度一致；所有浮动下拉不失焦、不丢选区；表格与文本共用同一套上下文菜单机制，无额外状态维护负担。
 - **权衡**：浏览器安全沙箱下，部分非 HTTPS 或未授权环境无法通过右键菜单静默读取系统剪贴板，需回退至快捷键粘贴。

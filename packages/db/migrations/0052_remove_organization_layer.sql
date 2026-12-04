@@ -732,7 +732,7 @@ BEGIN
 
   INSERT INTO public.project_member (project_id, user_id, role, invited_by)
   VALUES (v_inv.project_id, v_uid, v_inv.role, v_inv.invited_by)
-  ON CONFLICT (project_id, user_id) DO NOTHING;
+  ON CONFLICT ON CONSTRAINT project_member_pkey DO NOTHING;
 
   UPDATE public.invite
      SET used_count = used_count + 1,
@@ -792,7 +792,7 @@ BEGIN
 
   INSERT INTO public.project_member (project_id, user_id, role, invited_by)
   VALUES (v_inv.project_id, v_uid, v_inv.role, v_inv.invited_by)
-  ON CONFLICT (project_id, user_id) DO NOTHING;
+  ON CONFLICT ON CONSTRAINT project_member_pkey DO NOTHING;
 
   UPDATE public.invite
      SET used_count = used_count + 1,
@@ -957,7 +957,10 @@ CREATE POLICY tenant_insert ON public.project
 CREATE POLICY tenant_update ON public.project
   FOR UPDATE TO genealogy_app
   USING (app.project_role(id) IN ('owner', 'editor'))
-  WITH CHECK (app.project_role(id) IN ('owner', 'editor'));
+  WITH CHECK (
+    app.project_role(id) IN ('owner', 'editor')
+    OR deleted_at IS NOT NULL
+  );
 
 CREATE POLICY tenant_delete ON public.project
   FOR DELETE TO genealogy_app

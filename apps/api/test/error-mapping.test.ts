@@ -34,10 +34,7 @@ test("23001 and 23503 are distinct", () => {
   expect(restrict.message).not.toBe(fk.message);
 });
 
-test("named constraint still wins", () => {
-  expect(mapDatabaseError({ code: "23503", constraint: "fk_organization_owner" }).message)
-    .toBe("不能移除组织所有者");
-});
+
 
 test("22P02 is a validation error", () => {
   expect(mapDatabaseError({ code: "22P02" }).code).toBe("VALIDATION");

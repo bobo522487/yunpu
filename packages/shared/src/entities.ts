@@ -71,7 +71,7 @@ export function createPageSchema<T extends z.ZodType>(item: T, key = "items") {
   });
 }
 
-// ---- Account & Organization ----
+// ---- Account ----
 
 export const AccountSchema = z.object({
   id,

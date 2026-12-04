@@ -30,15 +30,7 @@ vi.mock('../../../hooks/useProjectId', () => ({
 }));
 
 vi.mock('../../dashboard/queries', () => ({
-  useCurrentOrganizationId: () => 'org1',
-  useOrganizationQuery: () => ({
-    data: { myRole: mocks.role, status: mocks.orgStatus },
-  }),
   useProjectQuery: () => mocks.projectQuery,
-  useOrganizationProjectActions: () => ({
-    updateProject: mocks.updateProject,
-    deleteProject: mocks.deleteProject,
-  }),
 }));
 
 vi.mock('sonner', () => ({

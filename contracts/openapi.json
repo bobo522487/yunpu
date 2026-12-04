@@ -1772,6 +1772,234 @@
         "x-source": "apps/api/src/modules/project/router.ts"
       }
     },
+    "/api/v1/projects/{projectId}/person-binding": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_person_binding",
+        "summary": "查询当前用户在家族内绑定的人物及手机号自动匹配候选",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "查询当前用户在家族内绑定的人物及手机号自动匹配候选",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/MyPersonBindingPayloadSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/person-binding/router.ts"
+      },
+      "put": {
+        "operationId": "put_api_v1_projects_projectId_person_binding",
+        "summary": "自助直绑或改绑本人谱系人物（owner/admin/editor）",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "自助直绑或改绑本人谱系人物（owner/admin/editor）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"boundPerson":{"$ref":"#/components/schemas/BoundPersonSummarySchema"}},
+                      "required": ["boundPerson"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/person-binding/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/BindSelfPersonSchema"}}}
+        }
+      },
+      "delete": {
+        "operationId": "delete_api_v1_projects_projectId_person_binding",
+        "summary": "解绑本人谱系人物",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "解绑本人谱系人物",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"type":"object","properties":{"unbound":{"type":"boolean","const":true}},"required":["unbound"]}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/person-binding/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/person-binding/sms/send": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_person_binding_sms_send",
+        "summary": "向谱系人物预留手机号发送绑定核验短信验证码",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "向谱系人物预留手机号发送绑定核验短信验证码",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/SmsSendResultSchema"}},
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/person-binding/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/SendPersonBindingSmsSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/person-binding/sms/verify": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_person_binding_sms_verify",
+        "summary": "校验预留手机号短信验证码并绑定本人谱系人物",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "校验预留手机号短信验证码并绑定本人谱系人物",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"boundPerson":{"$ref":"#/components/schemas/BoundPersonSummarySchema"}},
+                      "required": ["boundPerson"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/person-binding/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/VerifyPersonBindingSmsSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/members/{userId}/person-binding": {
+      "put": {
+        "operationId": "put_api_v1_projects_projectId_members_userId_person_binding",
+        "summary": "管理员为家族成员指定或改绑谱系人物",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"userId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "管理员为家族成员指定或改绑谱系人物",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"boundPerson":{"$ref":"#/components/schemas/BoundPersonSummarySchema"}},
+                      "required": ["boundPerson"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/person-binding/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/AdminBindMemberPersonSchema"}}}
+        }
+      },
+      "delete": {
+        "operationId": "delete_api_v1_projects_projectId_members_userId_person_binding",
+        "summary": "管理员解绑家族成员的谱系人物",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"userId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "管理员解绑家族成员的谱系人物",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"type":"object","properties":{"unbound":{"type":"boolean","const":true}},"required":["unbound"]}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/person-binding/router.ts"
+      }
+    },
     "/api/v1/projects/{projectId}/invites": {
       "get": {
         "operationId": "get_api_v1_projects_projectId_invites",
@@ -4407,6 +4635,11 @@
         },
         "required": ["id","email","name"]
       },
+      "AdminBindMemberPersonSchema": {
+        "type": "object",
+        "properties": {"personId":{"$ref":"#/components/schemas/Uuid"}},
+        "required": ["personId"]
+      },
       "ArticleCitationSchema": {
         "type": "object",
         "properties": {
@@ -4512,6 +4745,11 @@
         "properties": {"ticket":{"type":"string","minLength":8,"maxLength":128}},
         "required": ["ticket"]
       },
+      "BindSelfPersonSchema": {
+        "type": "object",
+        "properties": {"personId":{"$ref":"#/components/schemas/Uuid"}},
+        "required": ["personId"]
+      },
       "BookEditionIdParamsSchema": {
         "type": "object",
         "properties": {
@@ -4591,6 +4829,16 @@
           "appendix": {"$ref":"#/components/schemas/CatalogSectionStateSchema"}
         },
         "required": ["preface","body","lineage","appendix"]
+      },
+      "BoundPersonSummarySchema": {
+        "type": "object",
+        "properties": {
+          "personId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "displayName": {"type":"string"},
+          "verificationMethod": {"type":"string","enum":["direct","sms_phone"]}
+        },
+        "required": ["personId","lineageId","displayName"]
       },
       "CatalogArticleNodeSchema": {
         "type": "object",
@@ -4685,6 +4933,8 @@
           "myRole": {"type":"string","enum":["editor","viewer"]},
           "isOrgAdmin": {"type":"boolean"},
           "organizationStatus": {"type":"string","enum":["active","archived"]},
+          "myBoundPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
+          "suggestedBindPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "organizationName": {"type":"string"}
@@ -5589,6 +5839,14 @@
         },
         "required": ["id","organizationId","organizationName","email","phone","role","expiresAt","createdAt"]
       },
+      "MyPersonBindingPayloadSchema": {
+        "type": "object",
+        "properties": {
+          "boundPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
+          "suggestedBindPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]}
+        },
+        "required": ["boundPerson","suggestedBindPerson"]
+      },
       "OrgCollaboratorParamsSchema": {
         "type": "object",
         "properties": {
@@ -5988,6 +6246,7 @@
           "role": {"type":"string","enum":["admin","editor","viewer"]},
           "source": {"type":"string","enum":["project","organization"]},
           "isOrgOwner": {"type":"boolean"},
+          "boundPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
           "joinedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
         "required": ["userId","name","email","role","source","joinedAt"]
@@ -6010,6 +6269,8 @@
           "myRole": {"type":"string","enum":["admin","editor","viewer"]},
           "isOrgAdmin": {"type":"boolean"},
           "organizationStatus": {"type":"string","enum":["active","archived"]},
+          "myBoundPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
+          "suggestedBindPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
@@ -6079,6 +6340,14 @@
         "required": ["version"]
       },
       "RoleSchema": {"type":"string","enum":["admin","editor","viewer"]},
+      "SendPersonBindingSmsSchema": {
+        "type": "object",
+        "properties": {
+          "personId": {"$ref":"#/components/schemas/Uuid"},
+          "phone": {"$ref":"#/components/schemas/normalizedCnPhone"}
+        },
+        "required": ["personId"]
+      },
       "SendSmsCodeSchema": {
         "type": "object",
         "properties": {
@@ -6110,7 +6379,7 @@
         },
         "required": ["email","password"]
       },
-      "SmsPurposeSchema": {"type":"string","enum":["login","reset_password","bind_phone"]},
+      "SmsPurposeSchema": {"type":"string","enum":["login","reset_password","bind_phone","bind_person"]},
       "SmsSendResultSchema": {
         "type": "object",
         "properties": {
@@ -6383,6 +6652,15 @@
           "note": {"anyOf":[{"type":"string","maxLength":1000},{"type":"null"}]}
         },
         "additionalProperties": false
+      },
+      "VerifyPersonBindingSmsSchema": {
+        "type": "object",
+        "properties": {
+          "personId": {"$ref":"#/components/schemas/Uuid"},
+          "phone": {"$ref":"#/components/schemas/normalizedCnPhone"},
+          "code": {"type":"string","pattern":"^\\d{6}$"}
+        },
+        "required": ["personId","code"]
       },
       "VisibleProjectsPayloadSchema": {
         "type": "object",

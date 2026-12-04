@@ -11,6 +11,7 @@ import type {
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { conflict, forbidden, notFound } from "../../lib/errors";
 import { isoTimestamp as timestamp } from "../../lib/sql";
+import { isUserBoundToPerson } from "../person-binding/service";
 import type { ProjectTx } from "./person-views";
 import {
   computeAttributeBlindIndex,
@@ -87,7 +88,12 @@ export async function listPersonAttributes(
     .orderBy(asc(personAttribute.sortOrder), asc(personAttribute.createdAt));
 
   const mapped = rows.map(mapAttributeRow);
-  return tx.role ? filterAttributesForRole(mapped, tx.role) : mapped;
+  if (!tx.role) return mapped;
+  const isSelfBound =
+    tx.role === "viewer" && tx.userId
+      ? await isUserBoundToPerson(tx.db, tx.projectId, tx.userId, personId)
+      : false;
+  return filterAttributesForRole(mapped, tx.role, { isSelfBound });
 }
 
 export async function createPersonAttributeMutation(
@@ -314,7 +320,12 @@ export async function listPersonAddresses(
     )
     .orderBy(asc(personAddress.sortOrder), asc(personAddress.createdAt));
 
-  return tx.role ? filterAddressesForRole(rows, tx.role) : rows;
+  if (!tx.role) return rows;
+  const isSelfBound =
+    tx.role === "viewer" && tx.userId
+      ? await isUserBoundToPerson(tx.db, tx.projectId, tx.userId, personId)
+      : false;
+  return filterAddressesForRole(rows, tx.role, { isSelfBound });
 }
 
 export async function createPersonAddressMutation(

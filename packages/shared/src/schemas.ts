@@ -87,6 +87,7 @@ export const SmsPurposeSchema = z.enum([
   "login",
   "reset_password",
   "bind_phone",
+  "bind_person",
 ]);
 export type SmsPurpose = z.infer<typeof SmsPurposeSchema>;
 
@@ -1359,3 +1360,37 @@ export const ImportGedcomSchema = z.object({
     .max(10 * 1024 * 1024, "GEDCOM 文件不能超过 10MB"),
 });
 export type ImportGedcomInput = z.infer<typeof ImportGedcomSchema>;
+
+// ---- Person Binding (ADR-0077) ----
+
+export const BindSelfPersonSchema = z.object({
+  personId: z.uuid(),
+});
+export type BindSelfPersonInput = z.infer<typeof BindSelfPersonSchema>;
+
+export const AdminBindMemberPersonSchema = z.object({
+  personId: z.uuid(),
+});
+export type AdminBindMemberPersonInput = z.infer<
+  typeof AdminBindMemberPersonSchema
+>;
+
+export const SendPersonBindingSmsSchema = z.object({
+  personId: z.uuid(),
+  phone: normalizedCnPhone.optional(),
+});
+export type SendPersonBindingSmsInput = z.infer<
+  typeof SendPersonBindingSmsSchema
+>;
+
+export const VerifyPersonBindingSmsSchema = z.object({
+  personId: z.uuid(),
+  phone: normalizedCnPhone.optional(),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "请输入 6 位数字验证码"),
+});
+export type VerifyPersonBindingSmsInput = z.infer<
+  typeof VerifyPersonBindingSmsSchema
+>;

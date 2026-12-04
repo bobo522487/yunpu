@@ -152,11 +152,21 @@ export function isViewerSensitiveAttributeKind(
   return EDITORS_ONLY_DEFAULT_KINDS.has(kind);
 }
 
-/** 按角色过滤人物扩展属性：owner/editor 全量可见；viewer 剔除全部高敏属性与 editors_only 项。 */
+/**
+ * 按角色过滤人物扩展属性（ADR-0076 / ADR-0077）：
+ * - owner/editor 全量可见；
+ * - viewer 仅当 isSelfBound=true（已核验绑定的本人节点）时全量可见，否则剔除全部高敏属性与 editors_only 项。
+ */
 export function filterAttributesForRole<
   T extends { kind: PersonAttributeKind; visibility?: VisibilityLevel | null },
->(items: readonly T[], role: MemberRole): T[] {
-  if (role === "admin" || role === "editor") return [...items];
+>(
+  items: readonly T[],
+  role: MemberRole,
+  options?: { isSelfBound?: boolean },
+): T[] {
+  if (role === "admin" || role === "editor" || options?.isSelfBound) {
+    return [...items];
+  }
   return items.filter(
     (item) =>
       !isViewerSensitiveAttributeKind(item.kind) &&
@@ -164,10 +174,19 @@ export function filterAttributesForRole<
   );
 }
 
-/** 按角色过滤人物住址（ADR-0076：address 属于 SENSITIVE_FIELDS，viewer 一律剔除）。 */
+/**
+ * 按角色过滤人物住址（ADR-0076 / ADR-0077）：
+ * - owner/editor 或 viewer 本人已绑定节点全量可见；其余 viewer 一律剔除。
+ */
 export function filterAddressesForRole<
   T extends { visibility?: VisibilityLevel | null },
->(items: readonly T[], role: MemberRole): T[] {
-  if (role === "admin" || role === "editor") return [...items];
+>(
+  items: readonly T[],
+  role: MemberRole,
+  options?: { isSelfBound?: boolean },
+): T[] {
+  if (role === "admin" || role === "editor" || options?.isSelfBound) {
+    return [...items];
+  }
   return [];
 }

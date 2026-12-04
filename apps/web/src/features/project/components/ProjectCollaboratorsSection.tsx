@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/modal';
 import { errorMessage } from '../../../lib/api';
 import { useAuthStore } from '../../auth/useAuthStore';
+import { AdminBindPersonModal } from '../../person-binding/AdminBindPersonModal';
 import {
   approveProjectJoinRequest,
   createProjectInviteRequest,
@@ -370,6 +371,8 @@ export const ProjectCollaboratorsSection: React.FC<{
   const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] =
     useState<ProjectMemberRecord | null>(null);
+  const [bindTarget, setBindTarget] =
+    useState<ProjectMemberRecord | null>(null);
 
   const members = membersQuery.data?.items ?? [];
   const joinRequests = joinRequestsQuery.data?.items ?? [];
@@ -550,6 +553,7 @@ export const ProjectCollaboratorsSection: React.FC<{
               <th className="px-4 py-2.5 font-medium">成员</th>
               <th className="px-4 py-2.5 font-medium">来源</th>
               <th className="px-4 py-2.5 font-medium">本家族角色</th>
+              <th className="px-4 py-2.5 font-medium">绑定人物</th>
               {canManageMembers && (
                 <th className="px-4 py-2.5 text-right font-medium">操作</th>
               )}
@@ -559,7 +563,7 @@ export const ProjectCollaboratorsSection: React.FC<{
             {membersQuery.isPending ? (
               <tr>
                 <td
-                  colSpan={canManageMembers ? 4 : 3}
+                  colSpan={canManageMembers ? 5 : 4}
                   className="px-4 py-6 text-center text-xs text-muted-foreground"
                 >
                   正在加载成员列表...
@@ -568,7 +572,7 @@ export const ProjectCollaboratorsSection: React.FC<{
             ) : members.length === 0 ? (
               <tr>
                 <td
-                  colSpan={canManageMembers ? 4 : 3}
+                  colSpan={canManageMembers ? 5 : 4}
                   className="px-4 py-6 text-center text-xs text-muted-foreground"
                 >
                   暂无协作成员
@@ -635,6 +639,28 @@ export const ProjectCollaboratorsSection: React.FC<{
                           {ROLE_LABELS[member.role]}
                         </span>
                       )}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <div className="flex items-center gap-2">
+                        {member.boundPerson ? (
+                          <span className="inline-flex items-center rounded bg-emerald-600/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                            {member.boundPerson.displayName}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">
+                            未绑定
+                          </span>
+                        )}
+                        {canManageMembers && (
+                          <button
+                            type="button"
+                            onClick={() => setBindTarget(member)}
+                            className="text-[11px] text-primary hover:underline underline-offset-2 cursor-pointer"
+                          >
+                            {member.boundPerson ? '改绑' : '绑定'}
+                          </button>
+                        )}
+                      </div>
                     </td>
                     {canManageMembers && (
                       <td className="px-4 py-2.5 text-right">
@@ -759,6 +785,25 @@ export const ProjectCollaboratorsSection: React.FC<{
         pending={removeTarget !== null && busyUserId === removeTarget.userId}
         onCancel={() => setRemoveTarget(null)}
         onConfirm={() => void handleRemove()}
+      />
+
+      <AdminBindPersonModal
+        projectId={projectId}
+        member={bindTarget}
+        boundPersonIdsByOther={
+          new Set(
+            members
+              .filter(
+                (m) => m.userId !== bindTarget?.userId && m.boundPerson?.personId,
+              )
+              .map((m) => m.boundPerson!.personId),
+          )
+        }
+        onClose={() => setBindTarget(null)}
+        onChanged={() => {
+          toast.success('已更新成员的谱系人物绑定');
+          void invalidateAll();
+        }}
       />
     </section>
   );

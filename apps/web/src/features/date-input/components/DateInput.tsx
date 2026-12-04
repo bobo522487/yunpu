@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Calendar, Check, X } from 'lucide-react';
+import { isImeComposingEvent } from '../../../lib/ime';
 import { cn } from '../../../lib/utils';
 import { MAX_ORIGINAL_TEXT_LENGTH } from '../date-core';
 import { formatGenealogyDate } from '../date-format';
@@ -86,6 +87,7 @@ export const DateInput: React.FC<DateInputProps> = ({
   );
 
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const isImeComposingRef = useRef(false);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const suppressNextFocusOpenRef = useRef(false);
   const optionRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -441,8 +443,15 @@ export const DateInput: React.FC<DateInputProps> = ({
             }
             if (parseError) setParseError(null);
           }}
+          onCompositionStart={() => {
+            isImeComposingRef.current = true;
+          }}
+          onCompositionEnd={() => {
+            isImeComposingRef.current = false;
+          }}
           onKeyDown={(e) => {
             if (!canEdit) return;
+            if (isImeComposingEvent(e, isImeComposingRef.current)) return;
             if (e.key === 'ArrowDown') {
               if (e.altKey) {
                 e.preventDefault();

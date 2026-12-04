@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight, MapPin, X } from 'lucide-react';
+import { isImeComposingEvent } from '../../../lib/ime';
 import { cn } from '../../../lib/utils';
 import type { PersonRecord } from '../../lineage/types';
 import {
@@ -719,7 +720,7 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
             setActiveIndex(0);
           }}
           onKeyDown={(e) => {
-            if (!canEdit || isComposingRef.current) return;
+            if (!canEdit || isImeComposingEvent(e, isComposingRef.current)) return;
             if (e.key === 'ArrowDown') {
               e.preventDefault();
               if (!isOpen) {

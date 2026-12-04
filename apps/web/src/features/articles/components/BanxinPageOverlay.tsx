@@ -165,10 +165,13 @@ export const BanxinPageOverlay: React.FC<BanxinPageOverlayProps> = ({
                       key={boundaryIndex}
                       data-no-print="true"
                       style={{ right: `${rightOffset}px` }}
-                      className="absolute inset-y-0 border-l border-dashed border-border/80 flex flex-col items-center pt-1.5"
+                      className="absolute inset-y-0 w-[3px] border-x border-dashed border-primary/35 bg-primary/[0.04] flex flex-col items-center justify-between py-2"
                     >
-                      <span className="px-1.5 py-0.5 rounded bg-card/90 border border-border text-[10px] text-muted-foreground whitespace-nowrap -translate-x-1/2">
+                      <span className="px-1.5 py-0.5 rounded bg-card/95 border border-border text-[10px] font-medium text-muted-foreground whitespace-nowrap shadow-2xs">
                         第 {boundaryIndex + 1} 页 ← 第 {boundaryIndex} 页
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-card/95 border border-border text-[10px] font-mono text-muted-foreground whitespace-nowrap">
+                        {formatBanxinPageNumber(boundaryIndex + 1)} / {formatBanxinPageNumber(boundaryIndex)}
                       </span>
                     </div>
                   );

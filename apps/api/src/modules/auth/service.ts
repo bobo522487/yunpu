@@ -4,15 +4,11 @@ import { eq } from "drizzle-orm";
 import { AppError, tryMapDatabaseError } from "../../lib/errors";
 import { logEvent } from "../../lib/logger";
 import type { SessionUser } from "../../types";
-import {
-  type OrganizationSummary,
-  resolveDefaultOrganization,
-} from "../organization/service";
 import { auth, authDb } from "./better-auth";
 import { mapSignInError, mapSignUpError } from "./errors";
 import {
   deleteAuthUser,
-  provisionDefaultOrganization,
+  provisionNewUser,
   provisionWithInvite,
 } from "./provisioning";
 import { toPublicEmail } from "./session-issuer";
@@ -29,8 +25,6 @@ export type InviteResult = {
 
 export type AuthView = {
   user: SessionUser;
-  defaultOrganization: OrganizationSummary | null;
-  onboarding: boolean;
   invite?: InviteResult;
 };
 
@@ -79,43 +73,30 @@ export async function register(
 
   try {
     if (input.inviteToken) {
-      const outcome = await provisionWithInvite(
-        user.id,
-        input.email,
-        input.inviteToken,
-      );
+      const outcome = await provisionWithInvite(user.id, input.inviteToken);
       logEvent({
         event: "auth.registered",
         request_id: requestId,
         user_id: user.id,
-        organization_id: outcome.organization.id,
         result: "ok",
         reason: outcome.accepted ? "invite_accepted" : outcome.reason,
       });
       return {
         user: toSessionUser(user),
-        defaultOrganization: outcome.organization,
-        onboarding: false,
         invite: { accepted: outcome.accepted, reason: outcome.reason },
         headers: created.headers,
       };
     }
 
-    const organization = await provisionDefaultOrganization(
-      user.id,
-      input.email,
-    );
+    await provisionNewUser(user.id);
     logEvent({
       event: "auth.registered",
       request_id: requestId,
       user_id: user.id,
-      organization_id: organization.id,
       result: "ok",
     });
     return {
       user: toSessionUser(user),
-      defaultOrganization: organization,
-      onboarding: false,
       invite: { accepted: false },
       headers: created.headers,
     };
@@ -195,20 +176,15 @@ export async function signIn(
       .limit(1);
     resolvedPhone = row?.phoneNumber ?? null;
   }
-
-  const defaultOrganization = await resolveDefaultOrganization(user.id);
   logEvent({
     event: "auth.signed_in",
     request_id: requestId,
     user_id: user.id,
-    organization_id: defaultOrganization?.id,
     result: "ok",
   });
 
   return {
     user: toSessionUser(user, resolvedPhone),
-    defaultOrganization,
-    onboarding: defaultOrganization === null,
     headers: result.headers,
   };
 }
@@ -247,11 +223,7 @@ export async function getSessionView(
   user: SessionUser | null,
 ): Promise<AuthView | null> {
   if (!user) return null;
-
-  const defaultOrganization = await resolveDefaultOrganization(user.id);
   return {
     user,
-    defaultOrganization,
-    onboarding: defaultOrganization === null,
   };
 }

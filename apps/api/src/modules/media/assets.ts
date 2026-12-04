@@ -20,7 +20,6 @@ import { filterVisibleItems } from "../person/pii";
 
 export interface MediaTx {
   db: TxDatabase;
-  organizationId: string;
   projectId: string;
   role?: MemberRole;
 }
@@ -128,7 +127,6 @@ export async function upsertImageMediaAssetInTx(
   const rows = await tx.db
     .insert(mediaAsset)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       namespace: input.namespace,
       folderId: input.folderId ?? null,
@@ -186,7 +184,6 @@ export async function createMediaLinkInTx(
   const rows = await tx.db
     .insert(mediaLink)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       assetId: input.assetId,
       targetType: input.targetType,

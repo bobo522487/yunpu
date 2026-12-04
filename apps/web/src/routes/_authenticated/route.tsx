@@ -4,7 +4,7 @@ import { useAuthStore } from '@/features/auth/useAuthStore'
 
 export const Route = createFileRoute('/_authenticated')({
   beforeLoad: ({ location }) => {
-    const { status, onboarding } = useAuthStore.getState()
+    const { status } = useAuthStore.getState()
 
     if (status === 'anonymous') {
       throw redirect({
@@ -12,20 +12,6 @@ export const Route = createFileRoute('/_authenticated')({
         search: { redirect: location.href },
         replace: true,
       })
-    }
-
-    // 个人设置不需要组织上下文，onboarding 期间也允许直接访问
-    const isAccountPath =
-      location.pathname === '/account' ||
-      location.pathname.startsWith('/account/')
-
-    if (
-      status === 'authenticated' &&
-      onboarding &&
-      location.pathname !== '/onboarding' &&
-      !isAccountPath
-    ) {
-      throw redirect({ to: '/onboarding', replace: true })
     }
   },
   component: AuthGate,

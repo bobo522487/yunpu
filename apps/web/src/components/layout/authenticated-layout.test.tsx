@@ -95,7 +95,6 @@ describe('页头入口归位', () => {
     mocks.pathname = '/projects'
     await page.viewport(1280, 800)
     useWorkspaceStore.setState({
-      activeOrganizationId: '',
       activeProjectId: '',
     })
   })
@@ -127,7 +126,6 @@ describe('组织侧栏分隔线', () => {
     mocks.pathname = '/projects'
     await page.viewport(1280, 800)
     useWorkspaceStore.setState({
-      activeOrganizationId: '',
       activeProjectId: '',
     })
   })

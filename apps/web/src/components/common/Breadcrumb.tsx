@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { createProject } from '../../features/dashboard/api'
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useMatchRoute, useNavigate, useParams } from '@tanstack/react-router'
 import {
@@ -6,20 +8,19 @@ import {
   ChevronsUpDown,
   Compass,
   Copy,
+  FolderKanban,
   GitFork,
   Layers,
   Plus,
   ScrollText,
   Search,
   Settings,
-  UserRound,
-  Users,
+  User,
 } from 'lucide-react'
 import type { AssetEditorSubmitValues } from '../../features/dashboard/components/AssetEditorModal'
 import { toCreateProjectPayload } from '../../features/dashboard/projectPayload'
 import {
-  useCurrentOrganizationId,
-  useOrganizationProjectActions,
+  invalidateVisibleProjects,
   useProjectQuery,
   useVisibleProjectsQuery,
 } from '../../features/dashboard/queries'
@@ -41,13 +42,6 @@ interface ViewBadgeConfig {
   parentLabel?: string
 }
 
-// 个人设置子页面包屑映射
-const accountPageLabels = [
-  { to: '/account/profile', label: '个人资料' },
-  { to: '/account/security', label: '账号安全' },
-  { to: '/account/preferences', label: '外观与偏好' },
-] as const
-
 const Separator: React.FC = () => (
   <span className='mx-1 shrink-0 text-[15px] font-light text-muted-foreground/45 select-none'>
     /
@@ -61,12 +55,10 @@ const Breadcrumb: React.FC = () => {
   const isWorkspaceShell = !params.projectId
   const activeProjectId = useProjectId()
 
-  const activeOrgId = useCurrentOrganizationId()
+  const queryClient = useQueryClient()
   const projectQuery = useProjectQuery(activeProjectId, {
     enabled: !isWorkspaceShell && Boolean(activeProjectId),
   })
-  const { createProject, duplicateProject, primeProjectCache } =
-    useOrganizationProjectActions()
 
   const [isProjMenuOpen, setIsProjMenuOpen] = useState(false)
   const [projSearch, setProjSearch] = useState('')
@@ -101,10 +93,7 @@ const Breadcrumb: React.FC = () => {
   }, [])
 
   const switcherQuery = useVisibleProjectsQuery({ enabled: isProjMenuOpen })
-  const workspaceProjects = [
-    ...(switcherQuery.data?.ownProjects ?? []),
-    ...(switcherQuery.data?.collaboratedProjects ?? []),
-  ]
+  const workspaceProjects = switcherQuery.data?.items ?? []
   const activeProject = isWorkspaceShell ? undefined : projectQuery.data
 
   const filteredProjects = workspaceProjects.filter((p) =>
@@ -113,20 +102,10 @@ const Breadcrumb: React.FC = () => {
 
   let viewBadge: ViewBadgeConfig | null = null
   if (isWorkspaceShell) {
-    if (matchRoute({ to: '/members' })) {
-      viewBadge = { label: '成员', icon: Users }
-    } else if (matchRoute({ to: '/settings' })) {
-      viewBadge = { label: '组织设置', icon: Settings, mutedIcon: true }
+    if (matchRoute({ to: '/account', fuzzy: true })) {
+      viewBadge = { label: '账号设置', icon: User }
     } else {
-      const accountPage = accountPageLabels.find(({ to }) => matchRoute({ to }))
-      if (accountPage) {
-        viewBadge = {
-          label: accountPage.label,
-          icon: UserRound,
-          mutedIcon: true,
-          parentLabel: '个人设置',
-        }
-      }
+      viewBadge = { label: '家族', icon: FolderKanban }
     }
   } else if (activeProjectId) {
     if (
@@ -168,12 +147,11 @@ const Breadcrumb: React.FC = () => {
   }
 
   const handleCreateProject = async (values: AssetEditorSubmitValues) => {
-    if (!activeOrgId) return
-    setCreateError(null)
+        setCreateError(null)
     setCreatingProject(true)
     try {
       const payload = toCreateProjectPayload(values)
-      const created = await createProject(activeOrgId, payload)
+      const created = await createProject(payload)
       setIsCreateProjectOpen(false)
       void navigate({
         to: '/projects/$projectId',
@@ -304,9 +282,8 @@ const Breadcrumb: React.FC = () => {
                       type='button'
                       onClick={() => {
                         setIsProjMenuOpen(false)
-                        primeProjectCache(proj)
                         void navigate({
-                          to: '/projects/$projectId',
+                          to: '/projects/$projectId/lineage',
                           params: { projectId: proj.id },
                         })
                       }}
@@ -344,8 +321,8 @@ const Breadcrumb: React.FC = () => {
                       type='button'
                       onClick={() => {
                         setIsProjMenuOpen(false)
-                        void duplicateProject(activeProject.id)
-                          .then((copy) => {
+                        void createProject({ name: `${activeProject.name}（副本）`, surname: activeProject.surname ?? undefined, hallName: activeProject.hallName ?? undefined, originText: activeProject.originText ?? undefined }).then((copy) => { void invalidateVisibleProjects(queryClient); return copy })
+                          .then((copy: { id: string }) => {
                             void navigate({
                               to: '/projects/$projectId',
                               params: { projectId: copy.id },

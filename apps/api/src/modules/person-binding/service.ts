@@ -1,5 +1,4 @@
 import {
-  authMember,
   authUser,
   person,
   personAttribute,
@@ -15,7 +14,6 @@ import type {
 } from "@yunpu/shared";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { requireProjectAction } from "../../access";
-import { isManagerOrgRole } from "../../access-helpers";
 import {
   type TxDatabase,
   withTenantTransaction,
@@ -377,7 +375,6 @@ export async function bindSelfPersonDirect(
       .insert(projectPersonBinding)
       .values({
         projectId,
-        organizationId: access.organizationId,
         userId,
         personId,
         verificationMethod: "direct",
@@ -394,7 +391,6 @@ export async function bindSelfPersonDirect(
       });
 
     await recordAuditLog(db, {
-      organizationId: access.organizationId,
       projectId,
       actorUserId: userId,
       action: "person.bind",
@@ -417,7 +413,7 @@ export async function unbindSelfPerson(
   projectId: string,
 ): Promise<void> {
   await withTenantTransaction({ userId }, async (db) => {
-    const access = await requireProjectAction(db, projectId, userId, "read");
+    await requireProjectAction(db, projectId, userId, "read");
     const deleted = await db
       .delete(projectPersonBinding)
       .where(
@@ -430,7 +426,6 @@ export async function unbindSelfPerson(
 
     if (deleted.length > 0) {
       await recordAuditLog(db, {
-        organizationId: access.organizationId,
         projectId,
         actorUserId: userId,
         action: "person.unbind",
@@ -449,42 +444,20 @@ export async function adminBindMemberPerson(
   personId: string,
 ): Promise<BoundPersonSummary> {
   return withTenantTransaction({ userId: actorUserId }, async (db) => {
-    const access = await requireProjectAction(
-      db,
-      projectId,
-      actorUserId,
-      "manage_members",
-    );
+    await requireProjectAction(db, projectId, actorUserId, "manage_members");
 
-    // 校验目标用户确为该家族有效成员（组织管理者 或 家族协作者）
-    const [orgMemberRow] = await db
-      .select({ role: authMember.role })
-      .from(authMember)
+    const [pmRow] = await db
+      .select({ userId: projectMember.userId })
+      .from(projectMember)
       .where(
         and(
-          eq(authMember.organizationId, access.organizationId),
-          eq(authMember.userId, targetUserId),
+          eq(projectMember.projectId, projectId),
+          eq(projectMember.userId, targetUserId),
         ),
       )
       .limit(1);
-
-    const isOrgMgr = Boolean(
-      orgMemberRow && isManagerOrgRole(orgMemberRow.role),
-    );
-    if (!isOrgMgr) {
-      const [pmRow] = await db
-        .select({ userId: projectMember.userId })
-        .from(projectMember)
-        .where(
-          and(
-            eq(projectMember.projectId, projectId),
-            eq(projectMember.userId, targetUserId),
-          ),
-        )
-        .limit(1);
-      if (!pmRow) {
-        throw notFound();
-      }
+    if (!pmRow) {
+      throw notFound();
     }
 
     const target = await loadTargetPersonForBind(db, projectId, personId);
@@ -494,7 +467,6 @@ export async function adminBindMemberPerson(
       .insert(projectPersonBinding)
       .values({
         projectId,
-        organizationId: access.organizationId,
         userId: targetUserId,
         personId,
         verificationMethod: "direct",
@@ -511,7 +483,6 @@ export async function adminBindMemberPerson(
       });
 
     await recordAuditLog(db, {
-      organizationId: access.organizationId,
       projectId,
       actorUserId,
       action: "person.bind",
@@ -535,12 +506,7 @@ export async function adminUnbindMemberPerson(
   targetUserId: string,
 ): Promise<void> {
   await withTenantTransaction({ userId: actorUserId }, async (db) => {
-    const access = await requireProjectAction(
-      db,
-      projectId,
-      actorUserId,
-      "manage_members",
-    );
+    await requireProjectAction(db, projectId, actorUserId, "manage_members");
 
     const deleted = await db
       .delete(projectPersonBinding)
@@ -554,7 +520,6 @@ export async function adminUnbindMemberPerson(
 
     if (deleted.length > 0) {
       await recordAuditLog(db, {
-        organizationId: access.organizationId,
         projectId,
         actorUserId,
         action: "person.unbind",
@@ -610,7 +575,7 @@ export async function verifyPersonBindingSms(
   await verifyAndConsumeSmsCode(normalizedPhone, "bind_person", input.code);
 
   return withTenantTransaction({ userId }, async (db) => {
-    const access = await requireProjectAction(db, projectId, userId, "read");
+    await requireProjectAction(db, projectId, userId, "read");
     const target = await loadTargetPersonForBind(db, projectId, input.personId);
     await assertPersonUnboundForUser(db, projectId, input.personId, userId);
 
@@ -631,7 +596,6 @@ export async function verifyPersonBindingSms(
       .insert(projectPersonBinding)
       .values({
         projectId,
-        organizationId: access.organizationId,
         userId,
         personId: input.personId,
         verificationMethod: "sms_phone",
@@ -648,7 +612,6 @@ export async function verifyPersonBindingSms(
       });
 
     await recordAuditLog(db, {
-      organizationId: access.organizationId,
       projectId,
       actorUserId: userId,
       action: "person.bind",

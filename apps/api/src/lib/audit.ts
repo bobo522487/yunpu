@@ -5,7 +5,6 @@ import type { TxDatabase } from "../db/with-tenant-transaction";
 import { logEvent } from "./logger";
 
 export interface RecordAuditLogInput {
-  organizationId: string;
   projectId?: string | null;
   actorUserId: string;
   action: AuditAction;
@@ -15,7 +14,7 @@ export interface RecordAuditLogInput {
 }
 
 /**
- * 写审计与业务写入同事务（ADR-0076）：
+ * 写审计与业务写入同事务（ADR-0076 / ADR-0078）：
  * 使用 SAVEPOINT 包裹，审计写入失败时仅回滚保存点并记错误日志，绝不回滚家谱主业务。
  */
 export async function recordAuditLog(
@@ -25,7 +24,6 @@ export async function recordAuditLog(
   try {
     await db.execute(sql`SAVEPOINT audit_log_sp`);
     await db.insert(auditLog).values({
-      organizationId: input.organizationId,
       projectId: input.projectId ?? null,
       actorUserId: input.actorUserId,
       action: input.action,
@@ -43,7 +41,6 @@ export async function recordAuditLog(
     logEvent({
       event: "audit_log.write_failed",
       action: input.action,
-      organization_id: input.organizationId,
       project_id: input.projectId ?? undefined,
       user_id: input.actorUserId,
       result: "failed",

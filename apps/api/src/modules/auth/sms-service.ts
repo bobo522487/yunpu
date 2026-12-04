@@ -21,14 +21,10 @@ import {
   assertLoginAllowed,
   createLoginRateLimiter,
 } from "../../middleware/login-rate-limit";
-import {
-  type OrganizationSummary,
-  resolveDefaultOrganization,
-} from "../organization/service";
 import { authDb } from "./better-auth";
 import {
   deleteAuthUser,
-  provisionDefaultOrganization,
+  provisionNewUser,
   provisionWithInvite,
 } from "./provisioning";
 import type { AuthResponse, InviteResult } from "./service";
@@ -282,15 +278,12 @@ export async function signInWithSms(
         .set({ phoneNumberVerified: true, updatedAt: new Date() })
         .where(eq(authUser.id, existing.id));
     }
-
-    const defaultOrganization = await resolveDefaultOrganization(existing.id);
     const headers = await issueSessionHeaders(existing.id, meta);
 
     logEvent({
       event: "auth.sms.signed_in",
       request_id: meta?.requestId,
       user_id: existing.id,
-      organization_id: defaultOrganization?.id,
       result: "ok",
     });
 
@@ -301,8 +294,6 @@ export async function signInWithSms(
         name: existing.name,
         phoneNumber: existing.phoneNumber,
       },
-      defaultOrganization,
-      onboarding: defaultOrganization === null,
       headers,
     };
   }
@@ -331,21 +322,12 @@ export async function signInWithSms(
   }
 
   try {
-    let defaultOrganization: OrganizationSummary;
     let invite: InviteResult;
     if (input.inviteToken) {
-      const outcome = await provisionWithInvite(
-        userId,
-        displayName,
-        input.inviteToken,
-      );
-      defaultOrganization = outcome.organization;
+      const outcome = await provisionWithInvite(userId, input.inviteToken);
       invite = { accepted: outcome.accepted, reason: outcome.reason };
     } else {
-      defaultOrganization = await provisionDefaultOrganization(
-        userId,
-        displayName,
-      );
+      await provisionNewUser(userId);
       invite = { accepted: false };
     }
 
@@ -354,7 +336,6 @@ export async function signInWithSms(
       event: "auth.sms.registered",
       request_id: meta?.requestId,
       user_id: userId,
-      organization_id: defaultOrganization.id,
       result: "ok",
     });
 
@@ -365,8 +346,6 @@ export async function signInWithSms(
         name: displayName,
         phoneNumber: input.phone,
       },
-      defaultOrganization,
-      onboarding: false,
       invite,
       headers,
     };

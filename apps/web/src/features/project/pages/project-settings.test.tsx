@@ -47,7 +47,6 @@ vi.mock('sonner', () => ({
 
 const project = {
   id: 'p1',
-  organizationId: 'org1',
   name: '清河张氏',
   status: 'planning',
   surname: '张',

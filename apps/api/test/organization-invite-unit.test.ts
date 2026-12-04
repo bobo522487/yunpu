@@ -4,7 +4,7 @@ import {
   checkResendCooldown,
   maskInviteTarget,
   parseInviteTarget,
-} from "../src/modules/organization/invite-helpers";
+} from "../src/modules/project/invite-helpers";
 
 describe("CreateInviteSchema (ADR-0074 dual-track)", () => {
   test("accepts unified CN phone identifier", () => {

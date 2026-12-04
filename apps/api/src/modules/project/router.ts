@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { config } from "../../config";
 import { createContractBinder } from "../../lib/contract";
 import type { ApiEnv } from "../../types";
 import {
@@ -7,10 +8,11 @@ import {
   downloadProjectMedia,
   uploadProjectMedia,
 } from "../media/service";
-import { trustedInviteOrigin } from "../organization/router";
 import {
+  acceptInvite,
+  acceptMyInviteById,
   createProjectInvite,
-  listMyCollaboratedProjects,
+  listMyPendingInvites,
   listProjectInvites,
   listProjectJoinRequests,
   listProjectMembers,
@@ -24,10 +26,18 @@ import {
 import {
   createProject,
   getProjectById,
-  listProjectsForOrg,
   removeProject,
   updateProject,
 } from "./service";
+
+export function trustedInviteOrigin(requestOrigin: string | undefined): string {
+  const env = config();
+  const allowed = new Set(env.CORS_ORIGINS);
+  if (requestOrigin && allowed.has(requestOrigin)) {
+    return requestOrigin;
+  }
+  return env.CORS_ORIGINS[0] ?? env.BETTER_AUTH_URL;
+}
 
 export const projectRouter = new Hono<ApiEnv>();
 const route = createContractBinder(
@@ -35,35 +45,14 @@ const route = createContractBinder(
   "apps/api/src/modules/project/router.ts",
 );
 
-route(
-  "get",
-  "/organizations/:organizationId/projects",
-  async (c, { user, params, query }) => {
-    const page = await listProjectsForOrg(user.id, params.organizationId, {
-      cursor: query.cursor,
-      limit: query.limit,
-    });
-    return c.json({ ok: true, data: page });
-  },
-);
-
-route(
-  "post",
-  "/organizations/:organizationId/projects",
-  async (c, { user, params, body }) => {
-    const project = await createProject(user.id, params.organizationId, body);
-    return c.json({ ok: true, data: { project } }, 201);
-  },
-);
-
 route("get", "/projects", async (c, { user }) => {
   const data = await listVisibleProjects(user.id);
   return c.json({ ok: true, data });
 });
 
-route("get", "/projects/collaborations", async (c, { user }) => {
-  const items = await listMyCollaboratedProjects(user.id);
-  return c.json({ ok: true, data: { items } });
+route("post", "/projects", async (c, { user, body }) => {
+  const project = await createProject(user.id, body);
+  return c.json({ ok: true, data: { project } }, 201);
 });
 
 route("get", "/projects/:projectId", async (c, { user, params }) => {
@@ -143,7 +132,7 @@ route(
   },
 );
 
-// ---- 家族级协作成员与双轨邀请（ADR-0075） ----
+// ---- 家族成员与邀请（ADR-0078：单表三角色 + 纯家族级邀请） ----
 
 route("get", "/projects/:projectId/members", async (c, { user, params }) => {
   const result = await listProjectMembers(user.id, params.projectId);
@@ -177,7 +166,9 @@ route(
   "get",
   "/projects/:projectId/invites",
   async (c, { user, params, query }) => {
-    const page = await listProjectInvites(user.id, params.projectId, query);
+    const page = await listProjectInvites(user.id, params.projectId, {
+      limit: query.limit ?? 50,
+    });
     return c.json({ ok: true, data: page });
   },
 );
@@ -225,8 +216,8 @@ route(
   "get",
   "/projects/:projectId/join-requests",
   async (c, { user, params }) => {
-    const items = await listProjectJoinRequests(user.id, params.projectId);
-    return c.json({ ok: true, data: { items } });
+    const data = await listProjectJoinRequests(user.id, params.projectId);
+    return c.json({ ok: true, data });
   },
 );
 
@@ -234,13 +225,13 @@ route(
   "post",
   "/projects/:projectId/join-requests/:requestId/approve",
   async (c, { user, params }) => {
-    const result = await reviewProjectJoinRequest(
+    await reviewProjectJoinRequest(
       user.id,
       params.projectId,
       params.requestId,
       true,
     );
-    return c.json({ ok: true, data: result });
+    return c.json({ ok: true, data: { approved: true as const } });
   },
 );
 
@@ -248,14 +239,31 @@ route(
   "post",
   "/projects/:projectId/join-requests/:requestId/reject",
   async (c, { user, params }) => {
-    const result = await reviewProjectJoinRequest(
+    await reviewProjectJoinRequest(
       user.id,
       params.projectId,
       params.requestId,
       false,
     );
-    return c.json({ ok: true, data: result });
+    return c.json({ ok: true, data: { rejected: true as const } });
   },
 );
+
+// ---- 受邀人接受邀请 / 我的待处理邀请 ----
+
+route("post", "/invites/accept", async (c, { user, body }) => {
+  const result = await acceptInvite(user.id, body.token);
+  return c.json({ ok: true, data: result });
+});
+
+route("get", "/invites/mine", async (c, { user }) => {
+  const data = await listMyPendingInvites(user.id);
+  return c.json({ ok: true, data });
+});
+
+route("post", "/invites/:inviteId/accept", async (c, { user, params }) => {
+  const result = await acceptMyInviteById(user.id, params.inviteId);
+  return c.json({ ok: true, data: result });
+});
 
 export default projectRouter;

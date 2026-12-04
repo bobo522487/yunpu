@@ -124,10 +124,9 @@ describe('个人设置 /account/*', () => {
     mocks.pending = false
     mocks.error = null
 
-    useWorkspaceStore.setState({ activeOrganizationId: '', activeProjectId: '' })
+    useWorkspaceStore.setState({ activeProjectId: '' })
     useAuthStore.setState({
       status: 'authenticated',
-      onboarding: false,
       user: { id: 'u1', email: 'zhangsan@example.com', name: '张三' },
       setUserName: mocks.setUserName,
     })

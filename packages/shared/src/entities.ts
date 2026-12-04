@@ -19,14 +19,12 @@ import {
   MEDIA_LINK_TARGET_TYPES,
   MEDIA_NAMESPACES,
   MEMBER_ROLES,
-  ORGANIZATION_STATUSES,
   PERSON_ADDRESS_KINDS,
   PERSON_ATTRIBUTE_KINDS,
   PERSON_BINDING_VERIFICATION_METHODS,
   PERSON_EVENT_TYPES,
   PERSON_NAME_KINDS,
   PERSON_SEXES,
-  PROJECT_COLLABORATOR_ROLES,
   PROJECT_STATUSES,
   VISIBILITY_LEVELS,
 } from "./enums.ts";
@@ -85,49 +83,6 @@ export const AccountSchema = z.object({
 });
 export type AccountRecord = z.infer<typeof AccountSchema>;
 
-export const OrganizationSummarySchema = z.object({
-  id,
-  name: z.string(),
-  role: z.enum(MEMBER_ROLES),
-  isOwner: z.boolean(),
-  isCollaboratorOnly: z.boolean().optional(),
-});
-export type OrganizationSummary = z.infer<typeof OrganizationSummarySchema>;
-
-export const OrganizationListItemSchema = OrganizationSummarySchema.extend({
-  lastUsedAt: timestamp.nullable(),
-});
-export type OrganizationListItem = z.infer<typeof OrganizationListItemSchema>;
-
-export const OrganizationsPayloadSchema = z.object({
-  organizations: z.array(OrganizationListItemSchema),
-  defaultOrganizationId: id.nullable(),
-});
-export type OrganizationsPayload = z.infer<typeof OrganizationsPayloadSchema>;
-
-export const OrganizationDetailSchema = OrganizationSummarySchema.omit({
-  role: true,
-}).extend({
-  status: z.enum(ORGANIZATION_STATUSES),
-  ownerUserId: id,
-  myRole: z.enum(MEMBER_ROLES),
-  memberCount: z.number().int().nonnegative(),
-  pendingInviteCount: z.number().int().nonnegative(),
-  projectCount: z.number().int().nonnegative(),
-});
-export type OrganizationDetail = z.infer<typeof OrganizationDetailSchema>;
-
-export const MemberSchema = z.object({
-  userId: id,
-  name: z.string(),
-  email: z.string(),
-  phoneNumber: z.string().nullable().optional(),
-  role: z.enum(MEMBER_ROLES),
-  isOwner: z.boolean(),
-  joinedAt: timestamp,
-});
-export type MemberRecord = z.infer<typeof MemberSchema>;
-
 export const BoundPersonSummarySchema = z.object({
   personId: id,
   lineageId: id,
@@ -150,37 +105,14 @@ export const ProjectMemberSchema = z.object({
   email: z.string(),
   phoneNumber: z.string().nullable().optional(),
   role: z.enum(MEMBER_ROLES),
-  source: z.enum(["project", "organization"]),
-  isOrgOwner: z.boolean().optional(),
   boundPerson: BoundPersonSummarySchema.nullable().optional(),
   joinedAt: timestamp,
 });
 export type ProjectMemberRecord = z.infer<typeof ProjectMemberSchema>;
 
-export const OrgCollaboratorProjectSchema = z.object({
-  projectId: id,
-  projectName: z.string(),
-  role: z.enum(MEMBER_ROLES),
-  joinedAt: timestamp,
-});
-export type OrgCollaboratorProject = z.infer<
-  typeof OrgCollaboratorProjectSchema
->;
-
-export const OrgCollaboratorSummarySchema = z.object({
-  userId: id,
-  name: z.string(),
-  email: z.string(),
-  phoneNumber: z.string().nullable().optional(),
-  projects: z.array(OrgCollaboratorProjectSchema),
-});
-export type OrgCollaboratorSummary = z.infer<
-  typeof OrgCollaboratorSummarySchema
->;
-
 export const InviteSchema = z.object({
   id,
-  projectId: id.nullable().optional(),
+  projectId: id,
   kind: z.enum(INVITE_KINDS),
   email: z.string().nullable(),
   phone: z.string().nullable(),
@@ -203,7 +135,6 @@ export type InviteDelivery = z.infer<typeof InviteDeliverySchema>;
 
 export const CreateInviteResultSchema = z.object({
   outcome: z.enum(["added_member", "already_member", "invited"]),
-  member: MemberSchema.optional(),
   projectMember: ProjectMemberSchema.optional(),
   invite: InviteSchema.optional(),
   inviteUrl: z.string().optional(),
@@ -220,10 +151,8 @@ export type ResendInviteResult = z.infer<typeof ResendInviteResultSchema>;
 
 export const MyPendingInviteSchema = z.object({
   id,
-  organizationId: id,
-  organizationName: z.string(),
-  projectId: id.nullable().optional(),
-  projectName: z.string().nullable().optional(),
+  projectId: id,
+  projectName: z.string(),
   email: z.string().nullable(),
   phone: z.string().nullable(),
   role: z.enum(MEMBER_ROLES),
@@ -234,8 +163,7 @@ export type MyPendingInvite = z.infer<typeof MyPendingInviteSchema>;
 
 export const JoinRequestSchema = z.object({
   id,
-  organizationId: id,
-  projectId: id.nullable().optional(),
+  projectId: id,
   projectName: z.string().nullable().optional(),
   inviteId: id,
   userId: id,
@@ -252,26 +180,20 @@ export type JoinRequestRecord = z.infer<typeof JoinRequestSchema>;
 
 export const AcceptInvitePayloadSchema = z.object({
   status: z.enum(["accepted", "already_member", "pending_approval"]),
-  organization: OrganizationSummarySchema.nullable(),
-  organizationName: z.string().optional(),
-  projectId: id.nullable().optional(),
+  projectId: id,
   projectName: z.string().nullable().optional(),
-  defaultOrganizationChanged: z.boolean(),
+  role: z.enum(MEMBER_ROLES).optional(),
 });
 export type AcceptInvitePayload = z.infer<typeof AcceptInvitePayloadSchema>;
 
 export const AuthDataSchema = z.object({
   user: AccountSchema,
-  defaultOrganization: OrganizationSummarySchema.nullable(),
   invite: z.unknown().optional(),
-  onboarding: z.boolean().optional(),
 });
 export type AuthDataPayload = z.infer<typeof AuthDataSchema>;
 
 export const SessionDataSchema = z.object({
   user: AccountSchema.nullable(),
-  defaultOrganization: OrganizationSummarySchema.nullable(),
-  onboarding: z.boolean(),
 });
 export type SessionDataPayload = z.infer<typeof SessionDataSchema>;
 
@@ -306,7 +228,6 @@ export type WechatQrStatus = z.infer<typeof WechatQrStatusSchema>;
 
 export const ProjectSchema = z.object({
   id,
-  organizationId: id,
   name: z.string(),
   status: z.enum(PROJECT_STATUSES),
   surname: nullableText,
@@ -317,9 +238,7 @@ export const ProjectSchema = z.object({
   projectLevel: z.number().int(),
   iconKey: nullableText,
   version: z.number().int().positive(),
-  myRole: z.enum(MEMBER_ROLES).optional(),
-  isOrgAdmin: z.boolean().optional(),
-  organizationStatus: z.enum(ORGANIZATION_STATUSES).optional(),
+  myRole: z.enum(MEMBER_ROLES),
   myBoundPerson: BoundPersonSummarySchema.nullable().optional(),
   suggestedBindPerson: BoundPersonSummarySchema.nullable().optional(),
   createdAt: timestamp,
@@ -327,17 +246,8 @@ export const ProjectSchema = z.object({
 });
 export type ProjectRecord = z.infer<typeof ProjectSchema>;
 
-export const CollaboratedProjectSchema = ProjectSchema.extend({
-  organizationName: z.string(),
-  myRole: z.enum(PROJECT_COLLABORATOR_ROLES),
-});
-export type CollaboratedProjectRecord = z.infer<
-  typeof CollaboratedProjectSchema
->;
-
 export const VisibleProjectsPayloadSchema = z.object({
-  ownProjects: z.array(ProjectSchema),
-  collaboratedProjects: z.array(CollaboratedProjectSchema),
+  items: z.array(ProjectSchema),
 });
 export type VisibleProjectsPayload = z.infer<
   typeof VisibleProjectsPayloadSchema

@@ -669,255 +669,14 @@
         "x-source": "apps/api/src/modules/account/router.ts"
       }
     },
-    "/api/v1/organizations": {
-      "get": {
-        "operationId": "get_api_v1_organizations",
-        "summary": "列出可见组织",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "列出可见组织",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {"$ref":"#/components/schemas/OrganizationsPayloadSchema"}
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts"
-      },
-      "post": {
-        "operationId": "post_api_v1_organizations",
-        "summary": "创建组织",
-        "parameters": [],
-        "responses": {
-          "201": {
-            "description": "创建组织",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"organization":{"$ref":"#/components/schemas/OrganizationSummarySchema"}},
-                      "required": ["organization"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CreateOrganizationSchema"}}}
-        }
-      }
-    },
-    "/api/v1/organizations/{organizationId}": {
-      "get": {
-        "operationId": "get_api_v1_organizations_organizationId",
-        "summary": "读取组织详情",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "读取组织详情",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"organization":{"$ref":"#/components/schemas/OrganizationDetailSchema"}},
-                      "required": ["organization"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts"
-      },
-      "patch": {
-        "operationId": "patch_api_v1_organizations_organizationId",
-        "summary": "更新组织",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "更新组织",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"organization":{"$ref":"#/components/schemas/OrganizationDetailSchema"}},
-                      "required": ["organization"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/UpdateOrganizationSchema"}}}
-        }
-      }
-    },
-    "/api/v1/organizations/{organizationId}/leave": {
-      "post": {
-        "operationId": "post_api_v1_organizations_organizationId_leave",
-        "summary": "离开组织",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "离开组织",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {"type":"object","properties":{"left":{"type":"boolean","const":true}},"required":["left"]}
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts"
-      }
-    },
-    "/api/v1/organizations/{organizationId}/owner": {
-      "put": {
-        "operationId": "put_api_v1_organizations_organizationId_owner",
-        "summary": "转让组织所有权",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "转让组织所有权",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"ownerUserId":{"$ref":"#/components/schemas/Uuid"}},
-                      "required": ["ownerUserId"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/TransferOwnerSchema"}}}
-        }
-      }
-    },
-    "/api/v1/organizations/{organizationId}/activate": {
-      "post": {
-        "operationId": "post_api_v1_organizations_organizationId_activate",
-        "summary": "激活组织",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "激活组织",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"organization":{"$ref":"#/components/schemas/OrganizationSummarySchema"}},
-                      "required": ["organization"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts"
-      }
-    },
     "/api/v1/invites/accept": {
       "post": {
         "operationId": "post_api_v1_invites_accept",
-        "summary": "接受邀请（支持定向邀请与链接/审批邀请）",
+        "summary": "接受家族邀请令牌",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "接受邀请（支持定向邀请与链接/审批邀请）",
+            "description": "接受家族邀请令牌",
             "content": {
               "application/json": {
                 "schema": {
@@ -936,7 +695,7 @@
             "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
           }
         },
-        "x-source": "apps/api/src/modules/organization/router.ts",
+        "x-source": "apps/api/src/modules/project/router.ts",
         "requestBody": {
           "required": true,
           "content": {"application/json":{"schema":{"$ref":"#/components/schemas/AcceptInviteSchema"}}}
@@ -946,11 +705,11 @@
     "/api/v1/invites/mine": {
       "get": {
         "operationId": "get_api_v1_invites_mine",
-        "summary": "获取当前账号名下的待处理定向邀请",
+        "summary": "列出当前账号待接受的家族定向邀请",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "获取当前账号名下的待处理定向邀请",
+            "description": "列出当前账号待接受的家族定向邀请",
             "content": {
               "application/json": {
                 "schema": {
@@ -973,17 +732,17 @@
             "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
           }
         },
-        "x-source": "apps/api/src/modules/organization/router.ts"
+        "x-source": "apps/api/src/modules/project/router.ts"
       }
     },
     "/api/v1/invites/{inviteId}/accept": {
       "post": {
         "operationId": "post_api_v1_invites_inviteId_accept",
-        "summary": "从站内待处理列表一键接受定向邀请",
+        "summary": "按邀请 ID 接受家族定向邀请",
         "parameters": [{"name":"inviteId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
         "responses": {
           "200": {
-            "description": "从站内待处理列表一键接受定向邀请",
+            "description": "按邀请 ID 接受家族定向邀请",
             "content": {
               "application/json": {
                 "schema": {
@@ -1002,461 +761,24 @@
             "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
           }
         },
-        "x-source": "apps/api/src/modules/organization/router.ts"
+        "x-source": "apps/api/src/modules/project/router.ts"
       }
     },
-    "/api/v1/organizations/{organizationId}/members": {
+    "/api/v1/projects": {
       "get": {
-        "operationId": "get_api_v1_organizations_organizationId_members",
-        "summary": "分页列出成员",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"cursor","in":"query","required":false,"schema":{"type":"string","minLength":1}},
-          {"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":200}}
-        ],
+        "operationId": "get_api_v1_projects",
+        "summary": "列出当前用户全部可见家族（ADR-0078 单表查询）",
+        "parameters": [],
         "responses": {
           "200": {
-            "description": "分页列出成员",
+            "description": "列出当前用户全部可见家族（ADR-0078 单表查询）",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
                     "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "items": {"type":"array","items":{"$ref":"#/components/schemas/MemberSchema"}},
-                        "nextCursor": {"type":["string","null"]}
-                      },
-                      "required": ["items","nextCursor"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts"
-      }
-    },
-    "/api/v1/organizations/{organizationId}/members/{userId}": {
-      "patch": {
-        "operationId": "patch_api_v1_organizations_organizationId_members_userId",
-        "summary": "更新成员角色",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"userId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "更新成员角色",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"member":{"$ref":"#/components/schemas/MemberSchema"}},
-                      "required": ["member"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/UpdateMemberRoleSchema"}}}
-        }
-      },
-      "delete": {
-        "operationId": "delete_api_v1_organizations_organizationId_members_userId",
-        "summary": "移除成员",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"userId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "移除成员",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {"type":"object","properties":{"removed":{"type":"boolean","const":true}},"required":["removed"]}
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts"
-      }
-    },
-    "/api/v1/organizations/{organizationId}/invites": {
-      "get": {
-        "operationId": "get_api_v1_organizations_organizationId_invites",
-        "summary": "分页列出邀请",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"cursor","in":"query","required":false,"schema":{"type":"string","minLength":1}},
-          {"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":200}}
-        ],
-        "responses": {
-          "200": {
-            "description": "分页列出邀请",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "items": {"type":"array","items":{"$ref":"#/components/schemas/InviteSchema"}},
-                        "nextCursor": {"type":["string","null"]}
-                      },
-                      "required": ["items","nextCursor"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts"
-      },
-      "post": {
-        "operationId": "post_api_v1_organizations_organizationId_invites",
-        "summary": "统一添加已注册成员或创建定向/链接邀请",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "201": {
-            "description": "统一添加已注册成员或创建定向/链接邀请",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {"$ref":"#/components/schemas/CreateInviteResultSchema"}
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CreateInviteSchema"}}}
-        }
-      }
-    },
-    "/api/v1/organizations/{organizationId}/invites/{inviteId}/resend": {
-      "post": {
-        "operationId": "post_api_v1_organizations_organizationId_invites_inviteId_resend",
-        "summary": "重发定向邀请（60秒冷却，轮换token并刷新有效期）",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"inviteId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "重发定向邀请（60秒冷却，轮换token并刷新有效期）",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {"$ref":"#/components/schemas/ResendInviteResultSchema"}
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts"
-      }
-    },
-    "/api/v1/organizations/{organizationId}/invites/{inviteId}": {
-      "delete": {
-        "operationId": "delete_api_v1_organizations_organizationId_invites_inviteId",
-        "summary": "撤销邀请",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"inviteId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "撤销邀请",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {"type":"object","properties":{"revoked":{"type":"boolean","const":true}},"required":["revoked"]}
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts"
-      }
-    },
-    "/api/v1/organizations/{organizationId}/join-requests": {
-      "get": {
-        "operationId": "get_api_v1_organizations_organizationId_join_requests",
-        "summary": "列出组织待审批加入申请",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "列出组织待审批加入申请",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"items":{"type":"array","items":{"$ref":"#/components/schemas/JoinRequestSchema"}}},
-                      "required": ["items"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts"
-      }
-    },
-    "/api/v1/organizations/{organizationId}/join-requests/{requestId}/approve": {
-      "post": {
-        "operationId": "post_api_v1_organizations_organizationId_join_requests_requestId_approve",
-        "summary": "通过组织加入申请",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"requestId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "通过组织加入申请",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"reviewed":{"type":"boolean","const":true},"approved":{"type":"boolean"}},
-                      "required": ["reviewed","approved"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts"
-      }
-    },
-    "/api/v1/organizations/{organizationId}/join-requests/{requestId}/reject": {
-      "post": {
-        "operationId": "post_api_v1_organizations_organizationId_join_requests_requestId_reject",
-        "summary": "拒绝组织加入申请",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"requestId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "拒绝组织加入申请",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"reviewed":{"type":"boolean","const":true},"approved":{"type":"boolean"}},
-                      "required": ["reviewed","approved"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts"
-      }
-    },
-    "/api/v1/organizations/{organizationId}/collaborators": {
-      "get": {
-        "operationId": "get_api_v1_organizations_organizationId_collaborators",
-        "summary": "查看组织内全部单家族协作者审计列表",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "查看组织内全部单家族协作者审计列表",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"items":{"type":"array","items":{"$ref":"#/components/schemas/OrgCollaboratorSummarySchema"}}},
-                      "required": ["items"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts"
-      }
-    },
-    "/api/v1/organizations/{organizationId}/collaborators/{userId}": {
-      "delete": {
-        "operationId": "delete_api_v1_organizations_organizationId_collaborators_userId",
-        "summary": "一键清退单家族协作者在组织内所有家族权限",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"userId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "一键清退单家族协作者在组织内所有家族权限",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"revokedCount":{"type":"integer","minimum":0,"maximum":9007199254740991}},
-                      "required": ["revokedCount"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/organization/router.ts"
-      }
-    },
-    "/api/v1/organizations/{organizationId}/projects": {
-      "get": {
-        "operationId": "get_api_v1_organizations_organizationId_projects",
-        "summary": "分页列出项目",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"cursor","in":"query","required":false,"schema":{"type":"string","minLength":1}},
-          {"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":200}},
-          {"name":"sort","in":"query","required":false,"schema":{"type":"string","const":"recent"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "分页列出项目",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "items": {"type":"array","items":{"$ref":"#/components/schemas/ProjectSchema"}},
-                        "nextCursor": {"type":["string","null"]}
-                      },
-                      "required": ["items","nextCursor"]
-                    }
+                    "data": {"$ref":"#/components/schemas/VisibleProjectsPayloadSchema"}
                   },
                   "required": ["ok","data"]
                 }
@@ -1471,14 +793,12 @@
         "x-source": "apps/api/src/modules/project/router.ts"
       },
       "post": {
-        "operationId": "post_api_v1_organizations_organizationId_projects",
-        "summary": "创建项目",
-        "parameters": [
-          {"name":"organizationId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
+        "operationId": "post_api_v1_projects",
+        "summary": "创建家族并将当前用户设为所有者（owner）",
+        "parameters": [],
         "responses": {
           "201": {
-            "description": "创建项目",
+            "description": "创建家族并将当前用户设为所有者（owner）",
             "content": {
               "application/json": {
                 "schema": {
@@ -1506,68 +826,6 @@
           "required": true,
           "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CreateProjectSchema"}}}
         }
-      }
-    },
-    "/api/v1/projects": {
-      "get": {
-        "operationId": "get_api_v1_projects",
-        "summary": "列出当前用户全部可见家族（本人创建的家族 + 协作中的家族）",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "列出当前用户全部可见家族（本人创建的家族 + 协作中的家族）",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {"$ref":"#/components/schemas/VisibleProjectsPayloadSchema"}
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/project/router.ts"
-      }
-    },
-    "/api/v1/projects/collaborations": {
-      "get": {
-        "operationId": "get_api_v1_projects_collaborations",
-        "summary": "列出当前用户跨组织被授权的单家族协作项目",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "列出当前用户跨组织被授权的单家族协作项目",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"items":{"type":"array","items":{"$ref":"#/components/schemas/CollaboratedProjectSchema"}}},
-                      "required": ["items"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/project/router.ts"
       }
     },
     "/api/v1/projects/{projectId}": {
@@ -1683,10 +941,9 @@
                       "type": "object",
                       "properties": {
                         "items": {"type":"array","items":{"$ref":"#/components/schemas/ProjectMemberSchema"}},
-                        "myRole": {"$ref":"#/components/schemas/RoleSchema"},
-                        "isOrgAdmin": {"type":"boolean"}
+                        "myRole": {"$ref":"#/components/schemas/RoleSchema"}
                       },
-                      "required": ["items","myRole","isOrgAdmin"]
+                      "required": ["items","myRole"]
                     }
                   },
                   "required": ["ok","data"]
@@ -4614,13 +3871,11 @@
         "type": "object",
         "properties": {
           "status": {"type":"string","enum":["accepted","already_member","pending_approval"]},
-          "organization": {"anyOf":[{"$ref":"#/components/schemas/OrganizationSummarySchema"},{"type":"null"}]},
-          "organizationName": {"type":"string"},
-          "projectId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "projectId": {"$ref":"#/components/schemas/Uuid"},
           "projectName": {"type":["string","null"]},
-          "defaultOrganizationChanged": {"type":"boolean"}
+          "role": {"type":"string","enum":["owner","editor","viewer"]}
         },
-        "required": ["status","organization","defaultOrganizationChanged"]
+        "required": ["status","projectId"]
       },
       "AcceptInviteSchema": {"type":"object","properties":{"token":{"type":"string","minLength":1}},"required":["token"]},
       "AccountSchema": {
@@ -4724,13 +3979,8 @@
       },
       "AuthDataSchema": {
         "type": "object",
-        "properties": {
-          "user": {"$ref":"#/components/schemas/AccountSchema"},
-          "defaultOrganization": {"anyOf":[{"$ref":"#/components/schemas/OrganizationSummarySchema"},{"type":"null"}]},
-          "invite": {},
-          "onboarding": {"type":"boolean"}
-        },
-        "required": ["user","defaultOrganization"]
+        "properties": {"user":{"$ref":"#/components/schemas/AccountSchema"},"invite":{}},
+        "required": ["user"]
       },
       "BindAccountPhoneSchema": {
         "type": "object",
@@ -4915,32 +4165,6 @@
         },
         "required": ["newPassword"]
       },
-      "CollaboratedProjectSchema": {
-        "type": "object",
-        "properties": {
-          "id": {"$ref":"#/components/schemas/Uuid"},
-          "organizationId": {"$ref":"#/components/schemas/Uuid"},
-          "name": {"type":"string"},
-          "status": {"type":"string","enum":["planning","in_progress","completed"]},
-          "surname": {"type":["string","null"]},
-          "ancestor": {"type":["string","null"]},
-          "hallName": {"type":["string","null"]},
-          "originText": {"type":["string","null"]},
-          "description": {"type":["string","null"]},
-          "projectLevel": {"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},
-          "iconKey": {"type":["string","null"]},
-          "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
-          "myRole": {"type":"string","enum":["editor","viewer"]},
-          "isOrgAdmin": {"type":"boolean"},
-          "organizationStatus": {"type":"string","enum":["active","archived"]},
-          "myBoundPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
-          "suggestedBindPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
-          "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
-          "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"},
-          "organizationName": {"type":"string"}
-        },
-        "required": ["id","organizationId","name","status","surname","ancestor","hallName","originText","description","projectLevel","iconKey","version","myRole","createdAt","updatedAt","organizationName"]
-      },
       "CompiledPageSchema": {
         "type": "object",
         "properties": {
@@ -5015,7 +4239,6 @@
         "type": "object",
         "properties": {
           "outcome": {"type":"string","enum":["added_member","already_member","invited"]},
-          "member": {"$ref":"#/components/schemas/MemberSchema"},
           "projectMember": {"$ref":"#/components/schemas/ProjectMemberSchema"},
           "invite": {"$ref":"#/components/schemas/InviteSchema"},
           "inviteUrl": {"type":"string"},
@@ -5060,11 +4283,6 @@
           "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
         "required": ["assetId","targetType","targetId"]
-      },
-      "CreateOrganizationSchema": {
-        "type": "object",
-        "properties": {"name":{"type":"string","minLength":1,"maxLength":120}},
-        "required": ["name"]
       },
       "CreatePersonAddressSchema": {
         "type": "object",
@@ -5622,23 +4840,15 @@
         "properties": {"channel":{"type":"string","enum":["sms","email","link"]},"sent":{"type":"boolean"}},
         "required": ["channel","sent"]
       },
-      "InviteParamsSchema": {
-        "type": "object",
-        "properties": {
-          "organizationId": {"$ref":"#/components/schemas/Uuid"},
-          "inviteId": {"$ref":"#/components/schemas/Uuid"}
-        },
-        "required": ["organizationId","inviteId"]
-      },
       "InviteSchema": {
         "type": "object",
         "properties": {
           "id": {"$ref":"#/components/schemas/Uuid"},
-          "projectId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "projectId": {"$ref":"#/components/schemas/Uuid"},
           "kind": {"type":"string","enum":["targeted","link"]},
           "email": {"type":["string","null"]},
           "phone": {"type":["string","null"]},
-          "role": {"type":"string","enum":["admin","editor","viewer"]},
+          "role": {"type":"string","enum":["owner","editor","viewer"]},
           "status": {"type":"string","enum":["pending","accepted","revoked"]},
           "maxUses": {"anyOf":[{"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},{"type":"null"}]},
           "usedCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
@@ -5647,36 +4857,27 @@
           "expiresAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","kind","email","phone","role","status","maxUses","usedCount","requireApproval","lastSentAt","expiresAt","createdAt"]
+        "required": ["id","projectId","kind","email","phone","role","status","maxUses","usedCount","requireApproval","lastSentAt","expiresAt","createdAt"]
       },
       "InviteStatusSchema": {"type":"string","enum":["pending","accepted","revoked"]},
-      "JoinRequestParamsSchema": {
-        "type": "object",
-        "properties": {
-          "organizationId": {"$ref":"#/components/schemas/Uuid"},
-          "requestId": {"$ref":"#/components/schemas/Uuid"}
-        },
-        "required": ["organizationId","requestId"]
-      },
       "JoinRequestSchema": {
         "type": "object",
         "properties": {
           "id": {"$ref":"#/components/schemas/Uuid"},
-          "organizationId": {"$ref":"#/components/schemas/Uuid"},
-          "projectId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "projectId": {"$ref":"#/components/schemas/Uuid"},
           "projectName": {"type":["string","null"]},
           "inviteId": {"$ref":"#/components/schemas/Uuid"},
           "userId": {"$ref":"#/components/schemas/Uuid"},
           "userName": {"type":"string"},
           "userEmail": {"type":"string"},
           "userPhone": {"type":["string","null"]},
-          "role": {"type":"string","enum":["admin","editor","viewer"]},
+          "role": {"type":"string","enum":["owner","editor","viewer"]},
           "status": {"type":"string","enum":["pending","approved","rejected"]},
           "note": {"type":["string","null"]},
           "reviewedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","organizationId","inviteId","userId","userName","userEmail","userPhone","role","status","note","reviewedAt","createdAt"]
+        "required": ["id","projectId","inviteId","userId","userName","userEmail","userPhone","role","status","note","reviewedAt","createdAt"]
       },
       "LineageDirectoryPayloadSchema": {
         "type": "object",
@@ -5797,27 +4998,6 @@
         "required": ["id","projectId","assetId","targetType","targetId","role","cropRect","sortOrder","createdAt","updatedAt"]
       },
       "MediaPathParamsSchema": {"type":"object","properties":{"path":{"type":"string"}},"required":["path"]},
-      "MemberParamsSchema": {
-        "type": "object",
-        "properties": {
-          "organizationId": {"$ref":"#/components/schemas/Uuid"},
-          "userId": {"$ref":"#/components/schemas/Uuid"}
-        },
-        "required": ["organizationId","userId"]
-      },
-      "MemberSchema": {
-        "type": "object",
-        "properties": {
-          "userId": {"$ref":"#/components/schemas/Uuid"},
-          "name": {"type":"string"},
-          "email": {"type":"string"},
-          "phoneNumber": {"type":["string","null"]},
-          "role": {"type":"string","enum":["admin","editor","viewer"]},
-          "isOwner": {"type":"boolean"},
-          "joinedAt": {"$ref":"#/components/schemas/IsoDateTime"}
-        },
-        "required": ["userId","name","email","role","isOwner","joinedAt"]
-      },
       "MyInviteParamsSchema": {
         "type": "object",
         "properties": {"inviteId":{"$ref":"#/components/schemas/Uuid"}},
@@ -5827,17 +5007,15 @@
         "type": "object",
         "properties": {
           "id": {"$ref":"#/components/schemas/Uuid"},
-          "organizationId": {"$ref":"#/components/schemas/Uuid"},
-          "organizationName": {"type":"string"},
-          "projectId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
-          "projectName": {"type":["string","null"]},
+          "projectId": {"$ref":"#/components/schemas/Uuid"},
+          "projectName": {"type":"string"},
           "email": {"type":["string","null"]},
           "phone": {"type":["string","null"]},
-          "role": {"type":"string","enum":["admin","editor","viewer"]},
+          "role": {"type":"string","enum":["owner","editor","viewer"]},
           "expiresAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","organizationId","organizationName","email","phone","role","expiresAt","createdAt"]
+        "required": ["id","projectId","projectName","email","phone","role","expiresAt","createdAt"]
       },
       "MyPersonBindingPayloadSchema": {
         "type": "object",
@@ -5846,87 +5024,6 @@
           "suggestedBindPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]}
         },
         "required": ["boundPerson","suggestedBindPerson"]
-      },
-      "OrgCollaboratorParamsSchema": {
-        "type": "object",
-        "properties": {
-          "organizationId": {"$ref":"#/components/schemas/Uuid"},
-          "userId": {"$ref":"#/components/schemas/Uuid"}
-        },
-        "required": ["organizationId","userId"]
-      },
-      "OrgCollaboratorProjectSchema": {
-        "type": "object",
-        "properties": {
-          "projectId": {"$ref":"#/components/schemas/Uuid"},
-          "projectName": {"type":"string"},
-          "role": {"type":"string","enum":["admin","editor","viewer"]},
-          "joinedAt": {"$ref":"#/components/schemas/IsoDateTime"}
-        },
-        "required": ["projectId","projectName","role","joinedAt"]
-      },
-      "OrgCollaboratorSummarySchema": {
-        "type": "object",
-        "properties": {
-          "userId": {"$ref":"#/components/schemas/Uuid"},
-          "name": {"type":"string"},
-          "email": {"type":"string"},
-          "phoneNumber": {"type":["string","null"]},
-          "projects": {"type":"array","items":{"$ref":"#/components/schemas/OrgCollaboratorProjectSchema"}}
-        },
-        "required": ["userId","name","email","projects"]
-      },
-      "OrganizationDetailSchema": {
-        "type": "object",
-        "properties": {
-          "id": {"$ref":"#/components/schemas/Uuid"},
-          "name": {"type":"string"},
-          "isOwner": {"type":"boolean"},
-          "isCollaboratorOnly": {"type":"boolean"},
-          "status": {"type":"string","enum":["active","archived"]},
-          "ownerUserId": {"$ref":"#/components/schemas/Uuid"},
-          "myRole": {"type":"string","enum":["admin","editor","viewer"]},
-          "memberCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
-          "pendingInviteCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
-          "projectCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
-        },
-        "required": ["id","name","isOwner","status","ownerUserId","myRole","memberCount","pendingInviteCount","projectCount"]
-      },
-      "OrganizationIdParamsSchema": {
-        "type": "object",
-        "properties": {"organizationId":{"$ref":"#/components/schemas/Uuid"}},
-        "required": ["organizationId"]
-      },
-      "OrganizationListItemSchema": {
-        "type": "object",
-        "properties": {
-          "id": {"$ref":"#/components/schemas/Uuid"},
-          "name": {"type":"string"},
-          "role": {"type":"string","enum":["admin","editor","viewer"]},
-          "isOwner": {"type":"boolean"},
-          "isCollaboratorOnly": {"type":"boolean"},
-          "lastUsedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]}
-        },
-        "required": ["id","name","role","isOwner","lastUsedAt"]
-      },
-      "OrganizationSummarySchema": {
-        "type": "object",
-        "properties": {
-          "id": {"$ref":"#/components/schemas/Uuid"},
-          "name": {"type":"string"},
-          "role": {"type":"string","enum":["admin","editor","viewer"]},
-          "isOwner": {"type":"boolean"},
-          "isCollaboratorOnly": {"type":"boolean"}
-        },
-        "required": ["id","name","role","isOwner"]
-      },
-      "OrganizationsPayloadSchema": {
-        "type": "object",
-        "properties": {
-          "organizations": {"type":"array","items":{"$ref":"#/components/schemas/OrganizationListItemSchema"}},
-          "defaultOrganizationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]}
-        },
-        "required": ["organizations","defaultOrganizationId"]
       },
       "PageQuerySchema": {
         "type": "object",
@@ -6207,7 +5304,7 @@
         },
         "required": ["id","projectId","lineageId","displayName","sex","surname","givenName","romanizedSurname","romanizedName","romanizedSuffix","birthYear","deathYear","isLiving","birthInfo","deathInfo","generationWord","relationTitle","siblingOrder","biography","notes","avatarKey","version","createdAt","updatedAt"]
       },
-      "ProjectCollaboratorRoleSchema": {"type":"string","enum":["editor","viewer"]},
+      "ProjectCollaboratorRoleSchema": {"type":"string","enum":["owner","editor","viewer"]},
       "ProjectIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"}},
@@ -6243,19 +5340,16 @@
           "name": {"type":"string"},
           "email": {"type":"string"},
           "phoneNumber": {"type":["string","null"]},
-          "role": {"type":"string","enum":["admin","editor","viewer"]},
-          "source": {"type":"string","enum":["project","organization"]},
-          "isOrgOwner": {"type":"boolean"},
+          "role": {"type":"string","enum":["owner","editor","viewer"]},
           "boundPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
           "joinedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["userId","name","email","role","source","joinedAt"]
+        "required": ["userId","name","email","role","joinedAt"]
       },
       "ProjectSchema": {
         "type": "object",
         "properties": {
           "id": {"$ref":"#/components/schemas/Uuid"},
-          "organizationId": {"$ref":"#/components/schemas/Uuid"},
           "name": {"type":"string"},
           "status": {"type":"string","enum":["planning","in_progress","completed"]},
           "surname": {"type":["string","null"]},
@@ -6266,15 +5360,13 @@
           "projectLevel": {"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},
           "iconKey": {"type":["string","null"]},
           "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
-          "myRole": {"type":"string","enum":["admin","editor","viewer"]},
-          "isOrgAdmin": {"type":"boolean"},
-          "organizationStatus": {"type":"string","enum":["active","archived"]},
+          "myRole": {"type":"string","enum":["owner","editor","viewer"]},
           "myBoundPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
           "suggestedBindPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","organizationId","name","status","surname","ancestor","hallName","originText","description","projectLevel","iconKey","version","createdAt","updatedAt"]
+        "required": ["id","name","status","surname","ancestor","hallName","originText","description","projectLevel","iconKey","version","myRole","createdAt","updatedAt"]
       },
       "ProjectionSchema": {
         "type": "object",
@@ -6339,7 +5431,7 @@
         },
         "required": ["version"]
       },
-      "RoleSchema": {"type":"string","enum":["admin","editor","viewer"]},
+      "RoleSchema": {"type":"string","enum":["owner","editor","viewer"]},
       "SendPersonBindingSmsSchema": {
         "type": "object",
         "properties": {
@@ -6358,12 +5450,8 @@
       },
       "SessionDataSchema": {
         "type": "object",
-        "properties": {
-          "user": {"anyOf":[{"$ref":"#/components/schemas/AccountSchema"},{"type":"null"}]},
-          "defaultOrganization": {"anyOf":[{"$ref":"#/components/schemas/OrganizationSummarySchema"},{"type":"null"}]},
-          "onboarding": {"type":"boolean"}
-        },
-        "required": ["user","defaultOrganization","onboarding"]
+        "properties": {"user":{"anyOf":[{"$ref":"#/components/schemas/AccountSchema"},{"type":"null"}]}},
+        "required": ["user"]
       },
       "SignInSchema": {
         "type": "object",
@@ -6496,13 +5584,6 @@
         "type": "object",
         "properties": {"role":{"$ref":"#/components/schemas/RoleSchema"}},
         "required": ["role"]
-      },
-      "UpdateOrganizationSchema": {
-        "type": "object",
-        "properties": {
-          "name": {"type":"string","minLength":1,"maxLength":120},
-          "status": {"type":"string","enum":["active","archived"]}
-        }
       },
       "UpdatePersonAddressSchema": {
         "type": "object",
@@ -6664,11 +5745,8 @@
       },
       "VisibleProjectsPayloadSchema": {
         "type": "object",
-        "properties": {
-          "ownProjects": {"type":"array","items":{"$ref":"#/components/schemas/ProjectSchema"}},
-          "collaboratedProjects": {"type":"array","items":{"$ref":"#/components/schemas/CollaboratedProjectSchema"}}
-        },
-        "required": ["ownProjects","collaboratedProjects"]
+        "properties": {"items":{"type":"array","items":{"$ref":"#/components/schemas/ProjectSchema"}}},
+        "required": ["items"]
       },
       "WechatCallbackQuerySchema": {
         "type": "object",
@@ -6727,9 +5805,6 @@
       "normalizedCnPhone": {"type":"string"},
       "okOnlySchema": {"type":"object","properties":{"ok":{"type":"boolean","const":true}},"required":["ok"]},
       "Account": {"$ref":"#/components/schemas/AccountSchema"},
-      "OrganizationSummary": {"$ref":"#/components/schemas/OrganizationSummarySchema"},
-      "OrganizationDetail": {"$ref":"#/components/schemas/OrganizationDetailSchema"},
-      "Member": {"$ref":"#/components/schemas/MemberSchema"},
       "Invite": {"$ref":"#/components/schemas/InviteSchema"},
       "Project": {"$ref":"#/components/schemas/ProjectSchema"},
       "Folder": {"$ref":"#/components/schemas/FolderSchema"},
@@ -6744,7 +5819,6 @@
       "Relation": {"$ref":"#/components/schemas/RelationSchema"},
       "Projection": {"$ref":"#/components/schemas/ProjectionSchema"},
       "ErrorResponse": {"$ref":"#/components/schemas/ErrorResponseSchema"},
-      "OrgParams": {"$ref":"#/components/schemas/OrganizationIdParamsSchema"},
       "ProjectParams": {"$ref":"#/components/schemas/ProjectIdParamsSchema"},
       "FolderParams": {"$ref":"#/components/schemas/FolderIdParamsSchema"},
       "LineageParams": {"$ref":"#/components/schemas/LineageIdParamsSchema"},
@@ -6756,9 +5830,7 @@
       "PersonParams": {"$ref":"#/components/schemas/PersonIdParamsSchema"},
       "PersonNameParams": {"$ref":"#/components/schemas/PersonNameIdParamsSchema"},
       "PersonEventParams": {"$ref":"#/components/schemas/PersonEventIdParamsSchema"},
-      "RelationParams": {"$ref":"#/components/schemas/RelationIdParamsSchema"},
-      "MemberParams": {"$ref":"#/components/schemas/MemberParamsSchema"},
-      "InviteParams": {"$ref":"#/components/schemas/InviteParamsSchema"}
+      "RelationParams": {"$ref":"#/components/schemas/RelationIdParamsSchema"}
     }
   }
 }

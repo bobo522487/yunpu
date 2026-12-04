@@ -13,14 +13,10 @@ import { config } from "../../config";
 import { AppError, tryMapDatabaseError } from "../../lib/errors";
 import { uuidv7 } from "../../lib/ids";
 import { logEvent } from "../../lib/logger";
-import {
-  type OrganizationSummary,
-  resolveDefaultOrganization,
-} from "../organization/service";
 import { authDb } from "./better-auth";
 import {
   deleteAuthUser,
-  provisionDefaultOrganization,
+  provisionNewUser,
   provisionWithInvite,
 } from "./provisioning";
 import type { AuthResponse, InviteResult } from "./service";
@@ -597,8 +593,6 @@ export async function pollWechatQrStatus(
       mode: payload.mode,
       auth: {
         user: authResult.user,
-        defaultOrganization: authResult.defaultOrganization,
-        onboarding: authResult.onboarding,
         invite: authResult.invite,
       },
     },
@@ -639,15 +633,11 @@ async function findOrCreateWechatUser(
       .where(eq(authUser.id, linked.userId))
       .limit(1);
     if (existingUser) {
-      const defaultOrganization = await resolveDefaultOrganization(
-        existingUser.id,
-      );
       const headers = await issueSessionHeaders(existingUser.id, meta);
       logEvent({
         event: "auth.wechat.signed_in",
         request_id: meta?.requestId,
         user_id: existingUser.id,
-        organization_id: defaultOrganization?.id,
         result: "ok",
       });
       return {
@@ -657,8 +647,6 @@ async function findOrCreateWechatUser(
           name: existingUser.name,
           phoneNumber: existingUser.phoneNumber,
         },
-        defaultOrganization,
-        onboarding: defaultOrganization === null,
         headers,
       };
     }
@@ -695,21 +683,12 @@ async function findOrCreateWechatUser(
   }
 
   try {
-    let defaultOrganization: OrganizationSummary;
     let invite: InviteResult;
     if (profile.inviteToken) {
-      const outcome = await provisionWithInvite(
-        userId,
-        profile.nickname,
-        profile.inviteToken,
-      );
-      defaultOrganization = outcome.organization;
+      const outcome = await provisionWithInvite(userId, profile.inviteToken);
       invite = { accepted: outcome.accepted, reason: outcome.reason };
     } else {
-      defaultOrganization = await provisionDefaultOrganization(
-        userId,
-        profile.nickname,
-      );
+      await provisionNewUser(userId);
       invite = { accepted: false };
     }
 
@@ -718,7 +697,6 @@ async function findOrCreateWechatUser(
       event: "auth.wechat.registered",
       request_id: meta?.requestId,
       user_id: userId,
-      organization_id: defaultOrganization.id,
       result: "ok",
     });
 
@@ -729,8 +707,6 @@ async function findOrCreateWechatUser(
         name: profile.nickname,
         phoneNumber: null,
       },
-      defaultOrganization,
-      onboarding: false,
       invite,
       headers,
     };

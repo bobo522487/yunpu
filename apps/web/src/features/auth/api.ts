@@ -1,7 +1,6 @@
 import type {
   AcceptInvitePayload,
   AccountRecord,
-  OrganizationSummary,
   SessionDataPayload,
   SmsPurpose,
   SmsSendResult,
@@ -12,7 +11,6 @@ import { apiRequest } from '../../lib/api';
 
 export type AuthUser = AccountRecord;
 export type {
-  OrganizationSummary,
   SmsPurpose,
   SmsSendResult,
   WechatQrInit,
@@ -28,14 +26,11 @@ export type InviteResult = {
 
 export type SignUpPayload = {
   user: AuthUser;
-  defaultOrganization: OrganizationSummary;
   invite?: InviteResult;
 };
 
 export type SignInPayload = {
   user: AuthUser;
-  defaultOrganization: OrganizationSummary | null;
-  onboarding: boolean;
   invite?: InviteResult;
 };
 
@@ -112,12 +107,6 @@ export const triggerWechatDevActionRequest = (
 export const signOutRequest = () =>
   apiRequest<{ signedOut: boolean }>('/api/v1/auth/sign-out', {
     method: 'POST',
-  });
-
-export const createOrganizationRequest = (name: string) =>
-  apiRequest<{ organization: OrganizationSummary }>('/api/v1/organizations', {
-    method: 'POST',
-    body: { name },
   });
 
 export const acceptInviteRequest = (token: string) =>

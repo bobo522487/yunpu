@@ -63,14 +63,12 @@ export async function folderExists(
 
 export async function insertFolder(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   values: { name: string; kind: FolderKind; seq?: number },
 ): Promise<FolderRecord> {
   const rows = await db
     .insert(folder)
     .values({
-      organizationId,
       projectId,
       kind: values.kind,
       name: values.name,

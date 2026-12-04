@@ -122,14 +122,12 @@ export async function getBook(
 
 export async function insertBook(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   values: CreateBookInput,
 ): Promise<BookRecord> {
   const rows = await db
     .insert(book)
     .values({
-      organizationId,
       projectId,
       folderId: values.folderId ?? null,
       seq: values.seq ?? 0,
@@ -225,7 +223,6 @@ export async function listBookEditions(
 
 export async function insertBookEdition(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   bookId: string,
   values: CreateBookEditionInput & { printStatus?: BookEditionPrintStatus },
@@ -233,7 +230,6 @@ export async function insertBookEdition(
   const rows = await db
     .insert(bookEdition)
     .values({
-      organizationId,
       projectId,
       bookId,
       pageCount: values.pageCount,

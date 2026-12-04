@@ -57,8 +57,11 @@ export function articleJsonToDocxBlocks(json: JSONContent): DocxBlock[] {
       blocks.push({ kind: 'blockquote', text: inlineText(node) });
       return;
     }
-    if (node.type === 'figureImage') {
-      blocks.push({ kind: 'figure', text: String(node.attrs?.caption ?? '') });
+    if (node.type === 'figureImage' || node.type === 'imagePlus') {
+      blocks.push({
+        kind: 'figure',
+        text: String(node.attrs?.caption ?? node.attrs?.alt ?? ''),
+      });
       return;
     }
     if (node.type === 'table') {
@@ -161,14 +164,16 @@ function rewriteAssetImages(json: JSONContent): JSONContent {
   const next: JSONContent = { ...json, attrs: json.attrs ? { ...json.attrs } : undefined };
   const src = String(next.attrs?.src ?? '');
   if (src.startsWith('asset://')) {
-    next.type = 'figureImage';
+    const caption = String(next.attrs?.caption ?? next.attrs?.alt ?? '');
+    next.type = 'imagePlus';
     next.attrs = {
       ...next.attrs,
       assetId: src.slice('asset://'.length),
       src: null,
-      caption: String(next.attrs?.caption ?? ''),
-      widthPct: next.attrs?.widthPct ?? 80,
-      align: next.attrs?.align ?? 'center',
+      alt: caption,
+      caption,
+      width: next.attrs?.width || '80%',
+      alignment: next.attrs?.alignment || 'center',
     };
   }
   if (json.content) next.content = json.content.map((child) => rewriteAssetImages(child));

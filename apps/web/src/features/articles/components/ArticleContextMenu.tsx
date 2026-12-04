@@ -1,7 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
-import { toast } from 'sonner';
 import {
   CheckSquare,
   Clipboard,
@@ -14,6 +13,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import { clampContextMenuPosition } from '../domain/articleFormatting';
+import {
+  copySelectionFromEditor,
+  cutSelectionFromEditor,
+  pasteIntoEditor,
+} from '../domain/articleClipboard';
 
 export interface ArticleContextMenuState {
   x: number;
@@ -92,8 +96,7 @@ export const ArticleContextMenu: React.FC<ArticleContextMenuProps> = ({
 
   if (!position || !editor) return null;
 
-  const { from, to, empty } = editor.state.selection;
-  const selectedText = empty ? '' : editor.state.doc.textBetween(from, to, '\n');
+  const { empty } = editor.state.selection;
   const isInTable = !isPreview && editor.isActive('table');
 
   const estimatedHeight = isPreview ? 84 : isInTable ? 410 : 220;
@@ -106,55 +109,21 @@ export const ArticleContextMenu: React.FC<ArticleContextMenuProps> = ({
     viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 800,
   });
 
-  const writeClipboard = async (text: string) => {
-    if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      document.execCommand('copy');
-    }
-  };
-
   const handleCopy = async () => {
-    await writeClipboard(selectedText);
+    await copySelectionFromEditor(editor);
     onClose();
   };
 
   const handleCut = async () => {
     if (empty || isPreview) return;
-    await writeClipboard(selectedText);
-    editor.chain().focus().deleteSelection().run();
+    await cutSelectionFromEditor(editor);
     onClose();
   };
 
   const handlePaste = async (plainOnly: boolean) => {
     if (isPreview) return;
     onClose();
-    try {
-      const text = await navigator.clipboard.readText();
-      if (!text) return;
-      if (plainOnly) {
-        const lines = text.split(/\r?\n/);
-        if (lines.length === 1) {
-          editor.chain().focus().insertContent(lines[0]).run();
-        } else {
-          editor
-            .chain()
-            .focus()
-            .insertContent(
-              lines.map((line) => ({
-                type: 'paragraph',
-                content: line ? [{ type: 'text', text: line }] : [],
-              })),
-            )
-            .run();
-        }
-      } else {
-        editor.chain().focus().insertContent(text).run();
-      }
-    } catch {
-      toast.info('浏览器未授权剪贴板读取，请直接使用 Ctrl/Cmd + V 粘贴');
-    }
+    await pasteIntoEditor(editor, plainOnly);
   };
 
   return createPortal(

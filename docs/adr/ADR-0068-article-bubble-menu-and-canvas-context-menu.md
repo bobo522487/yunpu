@@ -24,7 +24,7 @@
 3. **画布上下文感知右键菜单（`ArticleContextMenu.tsx`）**
    - 拦截纸张画布 `onContextMenu`，通过 Portal 渲染并按视口边界自动防溢出夹紧。
    - 通用项包含剪切、复制、粘贴、粘贴为纯文本、全选与清除格式（预览态自动精简为复制与全选）；当右键位于表格单元格内时自动追加 `tiptap-table-plus` 行/列插入、复制与删除快捷操作。
-   - 粘贴优先调用 `navigator.clipboard.readText()`，若浏览器拒绝剪贴板读取权限则通过 `toast` 轻量提示使用 `Ctrl/Cmd + V`。
+   - 共享 `articleClipboard.ts` 统一封装复制/剪切/粘贴：在用户首次点击「复制」或「剪切」时，若 `clipboard-read` 权限处于 `prompt` 状态，主动发起一次 `readText()` 唤起浏览器原生「允许 / 屏蔽」授权弹窗；同时维护编辑器内置富文本/纯文本剪贴板兜底，在非 HTTPS 或屏蔽权限时仍可站内无损粘贴，并按场景精准提示重新授权或使用 `Ctrl/Cmd + V`。
 
 ## 后果
 

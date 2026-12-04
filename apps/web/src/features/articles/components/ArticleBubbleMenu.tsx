@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { BubbleMenu, type Editor } from '@tiptap/react';
-import { toast } from 'sonner';
 import {
   AlignCenter,
   AlignJustify,
@@ -16,6 +15,11 @@ import {
   Scissors,
   Underline,
 } from 'lucide-react';
+import {
+  copySelectionFromEditor,
+  cutSelectionFromEditor,
+  pasteIntoEditor,
+} from '../domain/articleClipboard';
 import {
   FONT_FAMILIES,
   FONT_SIZES,
@@ -119,60 +123,19 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
     setOpenMenu((prev) => (prev === menu ? null : menu));
   };
 
-  const getSelectedText = () => {
-    const { from, to, empty } = editor.state.selection;
-    return empty ? '' : editor.state.doc.textBetween(from, to, '\n');
-  };
-
-  const writeClipboard = async (text: string) => {
-    if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      document.execCommand('copy');
-    }
-  };
-
   const handleCopy = async () => {
-    await writeClipboard(getSelectedText());
+    await copySelectionFromEditor(editor);
     setOpenMenu(null);
   };
 
   const handleCut = async () => {
-    const text = getSelectedText();
-    if (!text) return;
-    await writeClipboard(text);
-    editor.chain().focus().deleteSelection().run();
+    await cutSelectionFromEditor(editor);
     setOpenMenu(null);
   };
 
   const handlePaste = async (plainOnly: boolean) => {
     setOpenMenu(null);
-    try {
-      const text = await navigator.clipboard.readText();
-      if (!text) return;
-      if (plainOnly) {
-        const lines = text.split(/\r?\n/);
-        if (lines.length === 1) {
-          editor.chain().focus().insertContent(lines[0]).run();
-        } else {
-          editor
-            .chain()
-            .focus()
-            .insertContent(
-              lines.map((line) => ({
-                type: 'paragraph',
-                content: line ? [{ type: 'text', text: line }] : [],
-              })),
-            )
-            .run();
-        }
-      } else {
-        editor.chain().focus().insertContent(text).run();
-      }
-    } catch {
-      toast.info('浏览器未授权剪贴板读取，请直接使用 Ctrl/Cmd + V 粘贴');
-    }
+    await pasteIntoEditor(editor, plainOnly);
   };
 
   const applyFontSize = (size: string) => {

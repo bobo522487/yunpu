@@ -3,13 +3,10 @@ import {
   ArrowRight,
   BookOpen,
   GitFork,
-  Pencil,
   ScrollText,
-  Settings,
 } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
 import { FamilyIcon } from '@/components/common/FamilyIcon';
-import { Button } from '@/components/ui/button';
 import type { AssetEditorSubmitValues } from '../../dashboard/components/AssetEditorModal';
 import { useProjectId } from '../../../hooks/useProjectId';
 
@@ -155,27 +152,7 @@ const ProjectHomePage: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsEditOpen(true)}
-                className="h-8 gap-1.5 text-[13px] font-medium whitespace-nowrap shrink-0"
-              >
-                <Pencil size={13} /> 编辑云谱信息
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  void navigate({
-                    to: '/projects/$projectId/settings',
-                    params: { projectId: activeProjectId },
-                  })
-                }
-                className="h-8 gap-1.5 text-[13px] font-medium whitespace-nowrap shrink-0"
-              >
-                <Settings size={14} /> 家族设置
-              </Button>
+
             </div>
           </div>
 

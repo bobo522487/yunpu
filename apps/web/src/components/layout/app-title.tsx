@@ -1,11 +1,10 @@
 import { Link } from '@tanstack/react-router'
-import { ChevronsUpDown, Command, Home, Settings } from 'lucide-react'
+import { ChevronsUpDown, Command, Home } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
@@ -56,25 +55,6 @@ export function AppTitle() {
                 个人空间
               </Link>
             </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            {organization ? (
-              <DropdownMenuItem asChild>
-                <Link to='/settings'>
-                  <Settings />
-                  组织设置
-                </Link>
-              </DropdownMenuItem>
-            ) : (
-              <div title='请先创建或加入组织后再访问组织设置'>
-                <DropdownMenuItem
-                  disabled
-                  title='请先创建或加入组织后再访问组织设置'
-                >
-                  <Settings />
-                  组织设置
-                </DropdownMenuItem>
-              </div>
-            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>

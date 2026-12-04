@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Archive, LogOut, Save, Users, X } from 'lucide-react';
+import { Archive, LogOut, Save, X } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -169,14 +169,7 @@ const WorkspaceSettingsPage: React.FC = () => {
               {isArchived ? ' · 已归档' : ''} · 共 {orgDetail.memberCount} 名成员
             </p>
           </div>
-          <Button
-            size='sm'
-            variant='outline'
-            onClick={() => navigate({ to: '/members' })}
-          >
-            <Users size={15} className='mr-1.5' />
-            成员管理
-          </Button>
+
         </div>
 
         {/* 统一错误条：与成员页的 actionError 同构，文案字号按 ADR-0031 保持 12px。 */}

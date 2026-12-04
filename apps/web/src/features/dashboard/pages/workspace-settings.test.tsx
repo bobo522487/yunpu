@@ -77,12 +77,12 @@ describe('WorkspaceSettingsPage 组织设置与退出组织闭环', () => {
     });
   });
 
-  it('页头提供与成员页一致的成员管理入口', async () => {
+  it('页头不重复展示成员管理按钮（仅保留侧边栏唯一入口）', async () => {
     const screen = await render(<WorkspaceSettingsPage />);
 
-    await expect
-      .element(screen.getByRole('button', { name: /成员管理/ }))
-      .toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /成员管理/ }).query(),
+    ).toBeNull();
   });
 
   it('Owner 看不到退出按钮，只看到所有权转移说明与 /members 入口', async () => {

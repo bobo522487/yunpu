@@ -241,6 +241,11 @@ export const ProjectSchema = z.object({
   myRole: z.enum(MEMBER_ROLES),
   myBoundPerson: BoundPersonSummarySchema.nullable().optional(),
   suggestedBindPerson: BoundPersonSummarySchema.nullable().optional(),
+  personCount: z.number().int().nonnegative().optional(),
+  lineageCount: z.number().int().nonnegative().optional(),
+  articleCount: z.number().int().nonnegative().optional(),
+  bookCount: z.number().int().nonnegative().optional(),
+  ownerName: nullableText.optional(),
   createdAt: timestamp,
   updatedAt: timestamp,
 });

@@ -1,7 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
+  article,
   authUser,
+  book,
   invite,
+  lineage,
+  person,
   project,
   projectJoinRequest,
   projectMember,
@@ -19,7 +23,7 @@ import type {
   ResendInviteResult,
   VisibleProjectsPayload,
 } from "@yunpu/shared";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { requireProjectAction } from "../../access";
 import {
   type TxDatabase,
@@ -117,11 +121,85 @@ export async function listVisibleProjects(
       .orderBy(desc(project.updatedAt), desc(project.id));
 
     const projectIds = rows.map((r) => r.id);
-    const bindingMap = await getMyPersonBindingMapForProjects(
-      db,
-      userId,
-      projectIds,
+    if (projectIds.length === 0) {
+      return { items: [] };
+    }
+
+    const [
+      bindingMap,
+      personCounts,
+      lineageCounts,
+      articleCounts,
+      bookCounts,
+      ownerRows,
+    ] = await Promise.all([
+      getMyPersonBindingMapForProjects(db, userId, projectIds),
+      db
+        .select({
+          projectId: person.projectId,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(person)
+        .where(inArray(person.projectId, projectIds))
+        .groupBy(person.projectId),
+      db
+        .select({
+          projectId: lineage.projectId,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(lineage)
+        .where(inArray(lineage.projectId, projectIds))
+        .groupBy(lineage.projectId),
+      db
+        .select({
+          projectId: article.projectId,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(article)
+        .where(inArray(article.projectId, projectIds))
+        .groupBy(article.projectId),
+      db
+        .select({
+          projectId: book.projectId,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(book)
+        .where(inArray(book.projectId, projectIds))
+        .groupBy(book.projectId),
+      db
+        .select({
+          projectId: projectMember.projectId,
+          name: authUser.name,
+        })
+        .from(projectMember)
+        .innerJoin(authUser, eq(authUser.id, projectMember.userId))
+        .where(
+          and(
+            inArray(projectMember.projectId, projectIds),
+            eq(projectMember.role, "owner"),
+          ),
+        )
+        .orderBy(asc(projectMember.createdAt)),
+    ]);
+
+    const personCountMap = new Map(
+      personCounts.map((r) => [r.projectId, Number(r.count)]),
     );
+    const lineageCountMap = new Map(
+      lineageCounts.map((r) => [r.projectId, Number(r.count)]),
+    );
+    const articleCountMap = new Map(
+      articleCounts.map((r) => [r.projectId, Number(r.count)]),
+    );
+    const bookCountMap = new Map(
+      bookCounts.map((r) => [r.projectId, Number(r.count)]),
+    );
+    const ownerNameMap = new Map<string, string>();
+    for (const ownerRow of ownerRows) {
+      if (!ownerNameMap.has(ownerRow.projectId)) {
+        ownerNameMap.set(ownerRow.projectId, ownerRow.name);
+      }
+    }
 
     return {
       items: rows.map((item) => {
@@ -130,6 +208,11 @@ export async function listVisibleProjects(
           ...item,
           myBoundPerson: binding?.boundPerson ?? null,
           suggestedBindPerson: binding?.suggestedBindPerson ?? null,
+          personCount: personCountMap.get(item.id) ?? 0,
+          lineageCount: lineageCountMap.get(item.id) ?? 0,
+          articleCount: articleCountMap.get(item.id) ?? 0,
+          bookCount: bookCountMap.get(item.id) ?? 0,
+          ownerName: ownerNameMap.get(item.id) ?? null,
         };
       }),
     };

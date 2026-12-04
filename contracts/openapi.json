@@ -5363,6 +5363,11 @@
           "myRole": {"type":"string","enum":["owner","editor","viewer"]},
           "myBoundPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
           "suggestedBindPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
+          "personCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "lineageCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "articleCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "bookCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "ownerName": {"type":["string","null"]},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },

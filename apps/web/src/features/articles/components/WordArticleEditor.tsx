@@ -11,6 +11,11 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import '../styles/puwen-prose.css';
 import { ArticleUtilityRail } from './ArticleUtilityRail';
 import { ArticleStatusBar } from './ArticleStatusBar';
+import { ArticleBubbleMenu } from './ArticleBubbleMenu';
+import {
+  ArticleContextMenu,
+  type ArticleContextMenuState,
+} from './ArticleContextMenu';
 import type { ArticleWritingMode } from '../extensions/ArticleDocument';
 import {
   convertEditorChineseScript,
@@ -112,6 +117,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [wordIoError, setWordIoError] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<ArticleContextMenuState | null>(null);
   const [pendingTemplateApply, setPendingTemplateApply] = useState<{
     name: string;
     html: string;
@@ -638,9 +644,14 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                     isPreview ? 'cursor-default' : 'cursor-text'
                   }`}
                   onClick={() => {
+                    if (contextMenu) setContextMenu(null);
                     if (!isPreview && editor && !editor.isFocused) {
                       editor.commands.focus();
                     }
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setContextMenu({ x: e.clientX, y: e.clientY });
                   }}
                 >
                   <BanxinPageOverlay
@@ -651,6 +662,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                     hallName={resolvedHallName}
                     writingMode={writingMode}
                   />
+                  <ArticleBubbleMenu editor={editor} isPreview={isPreview} />
                   <EditorContent editor={editor} />
                 </div>
               </div>
@@ -678,6 +690,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         onChangeZoomPercent={handleChangeZoomPercent}
         onSelectFitMode={handleSelectFitMode}
         onToggleFullscreen={() => void handleToggleFullscreen()}
+      />
+
+      <ArticleContextMenu
+        editor={editor}
+        isPreview={isPreview}
+        position={contextMenu}
+        onClose={() => setContextMenu(null)}
       />
 
       <ConfirmDialog

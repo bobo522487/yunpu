@@ -35,6 +35,9 @@ import {
   getChildCount,
   removeItem,
   setProperty,
+  isDescendant,
+  moveItemIntoFolder,
+  shouldDropIntoFolder,
 } from './utilities';
 import { type FlattenedItem, type SensorContext, type TreeItem as TreeItemType } from './types';
 import { SortableTreeItem } from './components/SortableTreeItem';
@@ -143,6 +146,7 @@ export function Tree({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
   const [offsetLeft, setOffsetLeft] = useState(0);
+  const [dropIntoFolderId, setDropIntoFolderId] = useState<string | null>(null);
   const prefersReducedMotion = usePrefersReducedMotion();
 
   const flattenedItems = useMemo(() => {
@@ -188,16 +192,54 @@ export function Tree({
     document.body.style.cursor = 'grabbing';
   };
 
-  const handleDragMove = ({ delta }: DragMoveEvent) => {
-    setOffsetLeft(delta.x);
+  const computeDropIntoFolder = (
+    active: DragMoveEvent['active'],
+    over: DragMoveEvent['over'],
+  ): string | null => {
+    if (!over || over.id === active.id) return null;
+    const dragged = flattenedItems.find((item) => item.id === active.id);
+    const target = flattenedItems.find((item) => item.id === over.id);
+    if (!dragged || !target) return null;
+
+    const targetAcceptsChildren = canHaveChildren
+      ? canHaveChildren(target)
+      : target.type === 'folder';
+    if (!targetAcceptsChildren) return null;
+    if (isDescendant(initialItems, active.id, over.id)) return null;
+    if (validateParent && !validateParent(dragged, over.id)) return null;
+
+    const translated = active.rect.current.translated;
+    if (!translated || !over.rect) return null;
+    const pointerY = translated.top + translated.height / 2;
+    const isMiddle = shouldDropIntoFolder({
+      pointerY,
+      overRectTop: over.rect.top,
+      overRectHeight: over.rect.height,
+    });
+    return isMiddle ? String(over.id) : null;
   };
 
-  const handleDragOver = ({ over }: DragOverEvent) => {
+  const handleDragMove = ({ active, over, delta }: DragMoveEvent) => {
+    setOffsetLeft(delta.x);
+    setDropIntoFolderId(computeDropIntoFolder(active, over));
+  };
+
+  const handleDragOver = ({ active, over }: DragOverEvent) => {
     setOverId(over ? (over.id as string) : null);
+    setDropIntoFolderId(computeDropIntoFolder(active, over));
   };
 
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    const targetFolderId = dropIntoFolderId;
     resetState();
+
+    if (targetFolderId && active.id !== targetFolderId) {
+      const newItems = moveItemIntoFolder(initialItems, active.id, targetFolderId);
+      if (newItems !== initialItems) {
+        onItemsChange(newItems);
+      }
+      return;
+    }
 
     if (projected && over) {
       const { depth, parentId } = projected;
@@ -225,6 +267,7 @@ export function Tree({
     setOverId(null);
     setActiveId(null);
     setOffsetLeft(0);
+    setDropIntoFolderId(null);
     document.body.style.cursor = '';
   };
 
@@ -371,7 +414,13 @@ export function Tree({
                 level={item.depth + 1}
                 indentationWidth={indentationWidth}
                 indicator={indicator}
-                collapsed={Boolean(item.collapsed && item.children.length)}
+                collapsed={Boolean(item.collapsed)}
+                canCollapse={Boolean(
+                  collapsible &&
+                    (canHaveChildren ? canHaveChildren(item) : item.children.length > 0),
+                )}
+                isDropTarget={item.id === dropIntoFolderId}
+                suppressGhostLine={Boolean(dropIntoFolderId)}
                 onCollapse={handleCollapse}
                 onEdit={showEdit ? onEdit : undefined}
                 editLabel={editLabel}

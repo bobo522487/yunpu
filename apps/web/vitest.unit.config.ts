@@ -13,6 +13,7 @@ export default defineConfig({
     environment: 'node',
     include: [
       'src/components/ui/*.test.ts',
+      'src/components/common/**/*.test.ts',
       'src/features/**/*.test.ts',
       'src/store/*.test.ts',
       'src/lib/*.test.ts',

@@ -2,7 +2,7 @@
 import React, { forwardRef, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '../../../../lib/utils';
-import { ChevronRight, ChevronDown, Pencil, SquarePen, Trash2, File, Folder, Plus, MoreVertical, Copy } from 'lucide-react';
+import { Pencil, SquarePen, Trash2, File, Folder, FolderOpen, Plus, MoreVertical, Copy } from 'lucide-react';
 import { type FlattenedItem } from '../types';
 
 export interface TreeExtraMenuItem {
@@ -38,6 +38,9 @@ export interface TreeItemProps extends Omit<React.HTMLAttributes<HTMLLIElement>,
   activeId?: string | null;
   onClick?: (item: FlattenedItem) => void;
   hideCollapseButton?: boolean;
+  canCollapse?: boolean;
+  isDropTarget?: boolean;
+  suppressGhostLine?: boolean;
 }
 
 export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
@@ -69,6 +72,9 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
       activeId,
       onClick,
       hideCollapseButton,
+      canCollapse,
+      isDropTarget,
+      suppressGhostLine,
       ...props
     },
     ref
@@ -159,6 +165,22 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
         };
 
     if (ghost) {
+      if (suppressGhostLine) {
+        return (
+          <li
+            ref={ref}
+            {...treeA11y}
+            className="list-none my-0.5 opacity-30"
+            style={{
+              ...style,
+              paddingLeft: depth * indentationWidth,
+            }}
+            {...props}
+          >
+            <div className="h-8 rounded-md border border-dashed border-border bg-muted/40" />
+          </li>
+        );
+      }
       return (
         <li
           ref={ref}
@@ -195,9 +217,14 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
         {...props}
       >
         <div 
+            data-drop-target={isDropTarget ? 'true' : undefined}
             className={cn(
-                "group relative flex items-center h-8 px-2 rounded-md transition-colors border border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background",
-                isSelected && !isClone ? "bg-[var(--surface-active)] text-accent-foreground border-primary/20 font-semibold" : "hover:bg-[var(--surface-hover)] text-foreground/85 font-medium hover:text-foreground",
+                "group relative flex items-center h-8 px-2 rounded-md transition-all border border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+                isDropTarget
+                  ? "bg-primary/12 border-primary/50 shadow-sm ring-1 ring-primary/25 text-primary font-semibold"
+                  : isSelected && !isClone
+                    ? "bg-[var(--surface-active)] text-accent-foreground border-primary/20 font-semibold"
+                    : "hover:bg-[var(--surface-hover)] text-foreground/85 font-medium hover:text-foreground",
                 isClone && "bg-card border-border shadow-xl opacity-90"
             )}
             onClick={() => {
@@ -205,27 +232,30 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
             }}
             {...(!disableInteraction ? handleProps : {})}
         >
-            {/* Collapse/Expand Arrow - Only if not hidden */}
-            {!hideCollapseButton && (
-                <div 
-                    className={cn(
-                        "flex items-center justify-center w-5 h-5 mr-1 rounded-sm transition-colors cursor-pointer hover:bg-muted-foreground/10",
-                        (!childCount && !item.children?.length) && "invisible"
-                    )}
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        onCollapse?.(item.id as string);
-                    }}
-                    onPointerDown={(e) => e.stopPropagation()} // Prevent drag when clicking collapse
-                >
-                    {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-                </div>
+            {/* Folder/Node Icon (folder icon acts directly as expand/collapse toggle, ADR-0069) */}
+            {!hideCollapseButton && canCollapse && onCollapse ? (
+              <button
+                type="button"
+                aria-label={collapsed ? '展开目录' : '收起目录'}
+                title={collapsed ? '展开目录' : '收起目录'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onCollapse(item.id as string);
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+                className="flex items-center justify-center w-6 h-6 mr-1.5 -ml-0.5 rounded hover:bg-primary/10 text-muted-foreground hover:text-primary transition-colors cursor-pointer shrink-0"
+              >
+                {renderIcon
+                  ? renderIcon(item)
+                  : collapsed
+                    ? <Folder size={15} />
+                    : <FolderOpen size={15} />}
+              </button>
+            ) : (
+              <div className="flex items-center justify-center w-5 h-5 mr-2 text-muted-foreground shrink-0">
+                {renderIcon ? renderIcon(item) : (childCount ? <Folder size={15} /> : <File size={14} />)}
+              </div>
             )}
-
-            {/* Icon */}
-            <div className={cn("text-muted-foreground shrink-0", hideCollapseButton ? "mr-2 ml-1" : "mr-2")}>
-                {renderIcon ? renderIcon(item) : (childCount ? <Folder size={16} /> : <File size={16} />)}
-            </div>
 
             {/* Label / Edit Mode */}
             <div className="flex-1 truncate text-[13px] select-none" onDoubleClick={() => !disableInteraction && onRename && setIsEditing(true)}>
@@ -247,8 +277,15 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
                 )}
             </div>
 
+            {/* Drop-into-folder indicator badge */}
+            {isDropTarget && (
+              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-primary text-primary-foreground text-[10px] font-medium leading-none shrink-0">
+                移入
+              </span>
+            )}
+
             {/* Actions (Hover) */}
-            {!isClone && !disableInteraction && (
+            {!isClone && !disableInteraction && !isDropTarget && (
                 <div className={cn(
                     "flex items-center gap-1 transition-opacity",
                     showMenu ? "opacity-100" : "opacity-0 group-hover:opacity-100"

@@ -392,6 +392,7 @@ export const MediaAssetSchema = z.object({
   id,
   projectId: id,
   namespace: z.enum(MEDIA_NAMESPACES),
+  folderId: id.nullable().optional(),
   objectKey: z.string(),
   mimeType: z.enum(MEDIA_IMAGE_MIME_TYPES),
   sizeBytes: z.number().int().nonnegative(),

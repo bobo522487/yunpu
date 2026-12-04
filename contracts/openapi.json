@@ -1581,7 +1581,7 @@
             "name": "kind",
             "in": "query",
             "required": false,
-            "schema": {"type":"string","enum":["lineage","article","book"]}
+            "schema": {"type":"string","enum":["lineage","article","book","media"]}
           }
         ],
         "responses": {
@@ -2929,6 +2929,42 @@
       }
     },
     "/api/v1/projects/{projectId}/article-assets": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_article_assets",
+        "summary": "列出谱文图片库与图片分组",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "列出谱文图片库与图片分组",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "folders": {"type":"array","items":{"$ref":"#/components/schemas/FolderSchema"}},
+                        "assets": {"type":"array","items":{"$ref":"#/components/schemas/MediaAssetSchema"}}
+                      },
+                      "required": ["folders","assets"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["ok","data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/article/router.ts"
+      },
       "post": {
         "operationId": "post_api_v1_projects_projectId_article_assets",
         "summary": "上传谱文图片资产",
@@ -2944,8 +2980,101 @@
                     "ok": {"type":"boolean","const":true},
                     "data": {
                       "type": "object",
-                      "properties": {"key":{"type":"string"},"url":{"type":"string"}},
+                      "properties": {
+                        "key": {"type":"string"},
+                        "url": {"type":"string"},
+                        "asset": {"$ref":"#/components/schemas/MediaAssetSchema"}
+                      },
                       "required": ["key","url"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["ok","data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/article/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/article-assets/{assetId}": {
+      "patch": {
+        "operationId": "patch_api_v1_projects_projectId_article_assets_assetId",
+        "summary": "更新谱文图片分组或标题",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"assetId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "更新谱文图片分组或标题",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"asset":{"$ref":"#/components/schemas/MediaAssetSchema"}},
+                      "required": ["asset"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["ok","data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/article/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "folderId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+                  "title": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]}
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_api_v1_projects_projectId_article_assets_assetId",
+        "summary": "删除谱文图片资产记录",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"assetId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "删除谱文图片资产记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"id":{"$ref":"#/components/schemas/Uuid"}},
+                      "required": ["id"],
                       "additionalProperties": false
                     }
                   },
@@ -3886,7 +4015,7 @@
         "type": "object",
         "properties": {
           "name": {"type":"string","minLength":1,"maxLength":120},
-          "kind": {"type":"string","enum":["lineage","article","book"]},
+          "kind": {"type":"string","enum":["lineage","article","book","media"]},
           "seq": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
         "required": ["name"],
@@ -4203,7 +4332,7 @@
         "properties": {
           "id": {"$ref":"#/components/schemas/Uuid"},
           "projectId": {"$ref":"#/components/schemas/Uuid"},
-          "kind": {"type":"string","enum":["lineage","article","book"]},
+          "kind": {"type":"string","enum":["lineage","article","book","media"]},
           "name": {"type":"string"},
           "seq": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
@@ -4452,7 +4581,7 @@
       },
       "ListFoldersQuerySchema": {
         "type": "object",
-        "properties": {"kind":{"type":"string","enum":["lineage","article","book"]}},
+        "properties": {"kind":{"type":"string","enum":["lineage","article","book","media"]}},
         "additionalProperties": false
       },
       "ListPersonsQuerySchema": {
@@ -4490,6 +4619,7 @@
           "id": {"$ref":"#/components/schemas/Uuid"},
           "projectId": {"$ref":"#/components/schemas/Uuid"},
           "namespace": {"type":"string","enum":["projects","article-assets"]},
+          "folderId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "objectKey": {"type":"string"},
           "mimeType": {"type":"string","enum":["image/png","image/jpeg","image/webp","image/gif"]},
           "sizeBytes": {"type":"integer","minimum":0,"maximum":9007199254740991},

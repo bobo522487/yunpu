@@ -1146,6 +1146,22 @@ export const CONTRACT_OPERATIONS = [
     errors: ErrorResponseSchema,
   },
   {
+    method: "get",
+    route: "/projects/:projectId/article-assets",
+    path: "/api/v1/projects/{projectId}/article-assets",
+    source: article,
+    summary: "列出谱文图片库与图片分组",
+    params: ProjectIdParamsSchema,
+    successStatus: 200,
+    success: okDataSchema(
+      z.object({
+        folders: z.array(FolderSchema),
+        assets: z.array(MediaAssetSchema),
+      }),
+    ),
+    errors: ErrorResponseSchema,
+  },
+  {
     method: "post",
     route: "/projects/:projectId/article-assets",
     path: "/api/v1/projects/{projectId}/article-assets",
@@ -1153,7 +1169,45 @@ export const CONTRACT_OPERATIONS = [
     summary: "上传谱文图片资产",
     params: ProjectIdParamsSchema,
     successStatus: 201,
-    success: okDataSchema(z.object({ key: z.string(), url: z.string() })),
+    success: okDataSchema(
+      z.object({
+        key: z.string(),
+        url: z.string(),
+        asset: MediaAssetSchema.optional(),
+      }),
+    ),
+    errors: ErrorResponseSchema,
+  },
+  {
+    method: "patch",
+    route: "/projects/:projectId/article-assets/:assetId",
+    path: "/api/v1/projects/{projectId}/article-assets/{assetId}",
+    source: article,
+    summary: "更新谱文图片分组或标题",
+    params: z.object({
+      projectId: z.string().uuid(),
+      assetId: z.string().uuid(),
+    }),
+    body: z.object({
+      folderId: z.string().uuid().nullable().optional(),
+      title: z.string().max(120).nullable().optional(),
+    }),
+    successStatus: 200,
+    success: okDataSchema(z.object({ asset: MediaAssetSchema })),
+    errors: ErrorResponseSchema,
+  },
+  {
+    method: "delete",
+    route: "/projects/:projectId/article-assets/:assetId",
+    path: "/api/v1/projects/{projectId}/article-assets/{assetId}",
+    source: article,
+    summary: "删除谱文图片资产记录",
+    params: z.object({
+      projectId: z.string().uuid(),
+      assetId: z.string().uuid(),
+    }),
+    successStatus: 200,
+    success: okDataSchema(z.object({ id: z.string().uuid() })),
     errors: ErrorResponseSchema,
   },
   {

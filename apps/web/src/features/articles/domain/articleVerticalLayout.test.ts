@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  computeCurrentVerticalPageFromScroll,
   computeVerticalPageCount,
   computeVerticalPrintSliceRightOffset,
   computeVerticalStageWidth,
@@ -24,6 +25,39 @@ describe('articleVerticalLayout', () => {
     expect(computeVerticalPrintSliceRightOffset(0)).toBe(0);
     expect(computeVerticalPrintSliceRightOffset(1)).toBe(582);
     expect(computeVerticalPrintSliceRightOffset(2)).toBe(1164);
+  });
+
+  test('computes active vertical page from right-to-left horizontal scroll position', () => {
+    // 3 pages -> stageWidth = 1884, clientWidth = 720 -> maxScroll = 1164
+    expect(
+      computeCurrentVerticalPageFromScroll({
+        scrollLeft: 1164,
+        scrollWidth: 1884,
+        clientWidth: 720,
+        zoomPercent: 100,
+        pageCount: 3,
+      }),
+    ).toBe(1);
+
+    expect(
+      computeCurrentVerticalPageFromScroll({
+        scrollLeft: 582,
+        scrollWidth: 1884,
+        clientWidth: 720,
+        zoomPercent: 100,
+        pageCount: 3,
+      }),
+    ).toBe(2);
+
+    expect(
+      computeCurrentVerticalPageFromScroll({
+        scrollLeft: 0,
+        scrollWidth: 1884,
+        clientWidth: 720,
+        zoomPercent: 100,
+        pageCount: 3,
+      }),
+    ).toBe(3);
   });
 
   test('disables PaginationPlus when withPagination is false (vertical mode)', () => {

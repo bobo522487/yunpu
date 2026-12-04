@@ -36,7 +36,7 @@ interface WordToolbarProps {
   writingMode?: 'horizontal' | 'vertical';
   onChangeWritingMode?: (next: 'horizontal' | 'vertical') => void;
   onConvertScript?: (target: 'traditional' | 'simplified') => void;
-  onInsertImage?: (file: File) => void;
+  onOpenImageLibrary?: () => void;
 }
 
 interface ToolbarButtonProps {
@@ -84,9 +84,8 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
   writingMode = 'horizontal',
   onChangeWritingMode,
   onConvertScript,
-  onInsertImage,
+  onOpenImageLibrary,
 }) => {
-  const imageInputRef = useRef<HTMLInputElement>(null);
   const [showColorMenu, setShowColorMenu] = useState(false);
   const [showTablePicker, setShowTablePicker] = useState(false);
   const [hoverGrid, setHoverGrid] = useState<{ rows: number; cols: number }>({
@@ -479,26 +478,13 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
           </>
         )}
 
-        {onInsertImage && (
-          <>
-            <input
-              ref={imageInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) onInsertImage(file);
-                e.target.value = '';
-              }}
-            />
-            <ToolbarButton
-              title="插入图片"
-              onClick={() => imageInputRef.current?.click()}
-            >
-              <ImagePlus size={14} />
-            </ToolbarButton>
-          </>
+        {onOpenImageLibrary && (
+          <ToolbarButton
+            title="打开谱文图片库（支持分组管理与拖拽上传）"
+            onClick={onOpenImageLibrary}
+          >
+            <ImagePlus size={14} />
+          </ToolbarButton>
         )}
 
         {/* Table Grid Picker */}

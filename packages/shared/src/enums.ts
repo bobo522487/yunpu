@@ -153,7 +153,7 @@ export const MEDIA_LINK_ROLES = [
 ] as const;
 export type MediaLinkRole = (typeof MEDIA_LINK_ROLES)[number];
 
-export const FOLDER_KINDS = ["lineage", "article", "book"] as const;
+export const FOLDER_KINDS = ["lineage", "article", "book", "media"] as const;
 export type FolderKind = (typeof FOLDER_KINDS)[number];
 
 export const ARTICLE_DOC_TYPES = [

@@ -11,7 +11,12 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import '../styles/puwen-prose.css';
 import { ArticleUtilityRail } from './ArticleUtilityRail';
 import { ArticleStatusBar } from './ArticleStatusBar';
+import type { MediaAssetDto } from '@yunpu/shared';
 import { ArticleBubbleMenu } from './ArticleBubbleMenu';
+import {
+  ArticleImageLibraryModal,
+  extractAssetFileName,
+} from './ArticleImageLibraryModal';
 import {
   ArticleContextMenu,
   type ArticleContextMenuState,
@@ -33,13 +38,15 @@ import type { MentionCandidate } from '../domain/personMention';
 import { useProjectId } from '../../../hooks/useProjectId';
 import { useArticleStore } from '../../../store/useArticleStore';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
-import { articleAssetUrl, uploadArticleAssetRequest } from '../api';
+import { articleAssetUrl } from '../api';
 import { useArticleActions } from '../queries';
 import { extractArticleMetrics, persistableContentJson } from '../domain/articleContentCodec';
 import { printPaginatedStageVector } from '../domain/articlePdfExport';
 import {
+  computeCurrentVerticalPageFromScroll,
   computeVerticalPageCount,
   computeVerticalStageWidth,
+  measureVerticalContentSpan,
 } from '../domain/articleVerticalLayout';
 import {
   clampZoomPercent,
@@ -102,6 +109,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [fallbackFullscreen, setFallbackFullscreen] = useState<boolean>(false);
   const zoom = zoomPercent / 100;
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
 
   const viewMode = useArticleStore((s) => s.viewMode);
   const setPrintHandler = useArticleStore((s) => s.setPrintHandler);
@@ -121,6 +130,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const stageRef = useRef<HTMLDivElement>(null);
   const [wordIoError, setWordIoError] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ArticleContextMenuState | null>(null);
+  const [imageLibraryOpen, setImageLibraryOpen] = useState(false);
   const [pendingTemplateApply, setPendingTemplateApply] = useState<{
     name: string;
     html: string;
@@ -361,7 +371,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     setWritingMode(nextMode);
   }, [article.id]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!editor) return;
     editor.view.dom.classList.toggle('is-vertical', writingMode === 'vertical');
   }, [editor, writingMode]);
@@ -372,13 +382,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     const root = editor.view.dom;
     const syncCount = () => {
       if (writingMode === 'vertical') {
-        const innerWidth = Math.max(
-          0,
-          root.scrollWidth -
-            PAGINATED_SHEET_SPEC.marginLeft -
-            PAGINATED_SHEET_SPEC.marginRight,
-        );
-        const count = computeVerticalPageCount(innerWidth);
+        const contentSpan = measureVerticalContentSpan(root, zoomRef.current);
+        const count = computeVerticalPageCount(contentSpan);
         setPaginatedPageCount(count);
         setCurrentPage((prev) => Math.min(prev, count));
         return;
@@ -504,10 +509,22 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const handleCanvasScroll = useCallback(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
+    if (writingMode === 'vertical') {
+      setCurrentPage(
+        computeCurrentVerticalPageFromScroll({
+          scrollLeft: el.scrollLeft,
+          scrollWidth: el.scrollWidth,
+          clientWidth: el.clientWidth,
+          zoomPercent,
+          pageCount: paginatedPageCount,
+        }),
+      );
+      return;
+    }
     setCurrentPage(
       computeCurrentPageFromScroll(el.scrollTop, zoomPercent, paginatedPageCount),
     );
-  }, [zoomPercent, paginatedPageCount]);
+  }, [writingMode, zoomPercent, paginatedPageCount]);
 
   const liveWordCount = useMemo(() => {
     void selectionTick;
@@ -552,37 +569,27 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     [editor, isPreview],
   );
 
-  const handleInsertImage = useCallback(
-    async (file: File) => {
-      if (!activeProjectId || !editor || isPreview) return;
-      setWordIoError(null);
-      try {
-        const uploaded = await uploadArticleAssetRequest(
-          activeProjectId,
-          file,
-          file.type || 'image/png',
-        );
-        const cleanName = file.name.replace(/\.[^.]+$/, '');
-        editor
-          .chain()
-          .focus()
-          .insertContent({
-            type: 'imagePlus',
-            attrs: {
-              assetId: uploaded.key,
-              src: articleAssetUrl(activeProjectId, uploaded.key),
-              alt: cleanName,
-              caption: cleanName,
-              width: '80%',
-              alignment: 'center',
-            },
-          })
-          .run();
-      } catch (err) {
-        setWordIoError(
-          err instanceof Error ? `图片上传失败：${err.message}` : '图片上传失败',
-        );
+  const handleInsertLibraryAssets = useCallback(
+    (selectedAssets: MediaAssetDto[]) => {
+      if (!activeProjectId || !editor || isPreview || selectedAssets.length === 0) {
+        return;
       }
+      const nodes = selectedAssets.map((asset) => {
+        const fileName = extractAssetFileName(asset.objectKey);
+        const label = asset.title || fileName;
+        return {
+          type: 'imagePlus',
+          attrs: {
+            assetId: fileName,
+            src: articleAssetUrl(activeProjectId, fileName),
+            alt: label,
+            caption: label,
+            width: '80%',
+            alignment: 'center',
+          },
+        };
+      });
+      editor.chain().focus().insertContent(nodes).run();
     },
     [activeProjectId, editor, isPreview],
   );
@@ -614,7 +621,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         writingMode={writingMode}
         onChangeWritingMode={handleChangeWritingMode}
         onConvertScript={handleConvertScript}
-        onInsertImage={handleInsertImage}
+        onOpenImageLibrary={() => setImageLibraryOpen(true)}
       />
 
       {/* Unified True-WYSIWYG Paginated Canvas (Edit === Preview === Print PDF) */}
@@ -622,7 +629,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         <div
           ref={scrollContainerRef}
           onScroll={handleCanvasScroll}
-          className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col items-center"
+          className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col"
         >
           {/* Paginated Book Sheet Stage: horizontal PaginationPlus OR vertical-rl ancient scroll */}
           {(() => {
@@ -636,7 +643,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                   width: `${Math.round(stageWidth * zoom)}px`,
                   maxWidth: writingMode === 'vertical' ? 'none' : '100%',
                 }}
-                className="transition-[width] duration-150 shrink-0"
+                className="mx-auto transition-[width] duration-150 shrink-0"
               >
                 <div
                   ref={stageRef}
@@ -703,6 +710,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         isPreview={isPreview}
         position={contextMenu}
         onClose={() => setContextMenu(null)}
+      />
+
+      <ArticleImageLibraryModal
+        open={imageLibraryOpen}
+        projectId={activeProjectId ?? ''}
+        onClose={() => setImageLibraryOpen(false)}
+        onInsertAssets={handleInsertLibraryAssets}
       />
 
       <ConfirmDialog

@@ -88,7 +88,7 @@ export const folder = pgTable(
     }).onDelete("cascade"),
     check(
       "ck_folder_kind",
-      sql`${table.kind} IN ('lineage', 'article', 'book')`,
+      sql`${table.kind} IN ('lineage', 'article', 'book', 'media')`,
     ),
     check("ck_folder_name_not_blank", sql`btrim(${table.name}) <> ''`),
     check("ck_folder_seq_non_negative", sql`${table.seq} >= 0`),
@@ -158,6 +158,10 @@ export const mediaAsset = pgTable(
     namespace: text("namespace", { enum: MEDIA_NAMESPACES })
       .notNull()
       .default("projects"),
+    folderId: uuid("folder_id"),
+    folderKind: text("folder_kind", { enum: FOLDER_KINDS })
+      .notNull()
+      .default("media"),
     objectKey: text("object_key").notNull(),
     mimeType: text("mime_type", { enum: MEDIA_IMAGE_MIME_TYPES }).notNull(),
     sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
@@ -200,9 +204,20 @@ export const mediaAsset = pgTable(
       "ck_media_asset_visibility",
       sql`${table.visibility} IN ('public', 'clan', 'editors_only')`,
     ),
+    foreignKey({
+      columns: [table.projectId, table.folderKind, table.folderId],
+      foreignColumns: [folder.projectId, folder.kind, folder.id],
+      name: "fk_media_asset_folder",
+    }).onDelete("set null"),
+    check("ck_media_asset_folder_kind", sql`${table.folderKind} = 'media'`),
     index("idx_media_asset_org_project").on(
       table.organizationId,
       table.projectId,
+    ),
+    index("idx_media_asset_project_namespace_folder").on(
+      table.projectId,
+      table.namespace,
+      table.folderId,
     ),
   ],
 );

@@ -15,8 +15,8 @@ import {
   redact,
 } from "../src/modules/person/pii";
 
-describe("ADR-0076 five-action permission model", () => {
-  test("org owner and admin have all 5 actions on active projects", () => {
+describe("ADR-0076 four-action permission model", () => {
+  test("org owner and admin have all 4 actions on active projects", () => {
     for (const orgRole of ["owner", "admin"] as const) {
       for (const action of PROJECT_ACTIONS) {
         expect(
@@ -33,7 +33,7 @@ describe("ADR-0076 five-action permission model", () => {
     }
   });
 
-  test("external editor with own personal org cannot escalate to manage_members, publish, or delete_project", () => {
+  test("external editor with own personal org cannot escalate to manage_members or delete_project", () => {
     // 回归用例：用户有自己组织的 owner 身份，但对他人家族按 project.organization_id 查询 orgMemberRole 必为 null
     const facts = {
       deletedAt: null,
@@ -43,7 +43,6 @@ describe("ADR-0076 five-action permission model", () => {
     expect(evaluateProjectAction(facts, "read")).toBe(true);
     expect(evaluateProjectAction(facts, "write")).toBe(true);
     expect(evaluateProjectAction(facts, "manage_members")).toBe(false);
-    expect(evaluateProjectAction(facts, "publish")).toBe(false);
     expect(evaluateProjectAction(facts, "delete_project")).toBe(false);
   });
 
@@ -57,7 +56,6 @@ describe("ADR-0076 five-action permission model", () => {
     for (const action of [
       "write",
       "manage_members",
-      "publish",
       "delete_project",
     ] as ProjectAction[]) {
       expect(evaluateProjectAction(facts, action)).toBe(false);

@@ -8,9 +8,15 @@ type AppHeaderProps = {
   leading?: ReactNode
   center?: ReactNode
   actions?: ReactNode
+  showGlobalControls?: boolean
 }
 
-export function AppHeader({ leading, center, actions }: AppHeaderProps) {
+export function AppHeader({
+  leading,
+  center,
+  actions,
+  showGlobalControls = true,
+}: AppHeaderProps) {
   return (
     <header
       data-slot='main-content-header'
@@ -27,9 +33,13 @@ export function AppHeader({ leading, center, actions }: AppHeaderProps) {
       )}
       <div className='relative z-10 flex shrink-0 items-center justify-end gap-2'>
         {actions}
-        <Search className='hidden sm:flex' />
-        <ThemeSwitch />
-        <ProfileDropdown />
+        {showGlobalControls && (
+          <>
+            <Search className='hidden sm:flex' />
+            <ThemeSwitch />
+            <ProfileDropdown />
+          </>
+        )}
       </div>
     </header>
   )

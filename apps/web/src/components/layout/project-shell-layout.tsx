@@ -331,7 +331,7 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
       )}
 
       <div className='flex min-w-0 flex-1 flex-col overflow-hidden'>
-        <AppHeader leading={headerLeading} center={headerCenter} actions={headerActions} />
+        <AppHeader leading={headerLeading} center={headerCenter} actions={headerActions} showGlobalControls={false} />
         <main
           id='content'
           className='@container/content flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'

@@ -54,12 +54,6 @@ export const project = pgTable(
     description: text("description"),
     projectLevel: smallint("project_level").notNull().default(1),
     iconKey: text("icon_key"),
-    publicSlug: text("public_slug"),
-    publishFields: jsonb("publish_fields")
-      .$type<Record<string, string[]>>()
-      .notNull()
-      .default({}),
-    publishLiving: boolean("publish_living").notNull().default(false),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     version: integer("version").notNull().default(1),
     createdAt,
@@ -67,9 +61,6 @@ export const project = pgTable(
   },
   (table) => [
     uniqueIndex("uq_project_org_id").on(table.organizationId, table.id),
-    uniqueIndex("project_public_slug_uniq")
-      .on(table.publicSlug)
-      .where(sql`${table.publicSlug} IS NOT NULL`),
     index("project_org_active_idx")
       .on(table.organizationId)
       .where(sql`${table.deletedAt} IS NULL`),

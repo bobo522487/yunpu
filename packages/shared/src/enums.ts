@@ -10,17 +10,16 @@ export type ProjectCollaboratorRole =
 export const ORG_MANAGER_ROLES = ["owner", "admin"] as const;
 export type OrgManagerRole = (typeof ORG_MANAGER_ROLES)[number];
 
-/** 显式五动作权限模型（ADR-0076）。 */
+/** 显式四动作权限模型（ADR-0076）。 */
 export const PROJECT_ACTIONS = [
   "read",
   "write",
   "manage_members",
-  "publish",
   "delete_project",
 ] as const;
 export type ProjectAction = (typeof PROJECT_ACTIONS)[number];
 
-/** 敏感字段常量（ADR-0076）：viewer 读路径与公开页一律剔除。 */
+/** 敏感字段常量（ADR-0076）：viewer 读路径一律剔除。 */
 export const SENSITIVE_FIELDS = [
   "id_card",
   "phone",
@@ -31,8 +30,6 @@ export type SensitiveField = (typeof SENSITIVE_FIELDS)[number];
 
 /** 审计留痕固定动作枚举（ADR-0076）。 */
 export const AUDIT_ACTIONS = [
-  "publish.on",
-  "publish.off",
   "member.grant",
   "member.revoke",
   "member.role_change",

@@ -61,9 +61,9 @@ export interface ProjectPermissionFacts {
 }
 
 /**
- * 显式五动作单条判定纯函数（ADR-0076）：
+ * 显式四动作单条判定纯函数（ADR-0076）：
  * - 已软删族谱一律拒绝；
- * - 族谱所属组织的 owner / admin 拥有全部五项动作；
+ * - 族谱所属组织的 owner / admin 拥有全部四项动作；
  * - 其余仅按 project_member 的 editor / viewer 查静态映射，默认拒绝。
  */
 export function evaluateProjectAction(
@@ -99,7 +99,7 @@ export function hasMinimumRole(
   return ROLE_RANK[normalized] >= ROLE_RANK[min];
 }
 
-/** 仅家族所属组织 owner / admin 可删除家族、管理协作者或开关公开发布（ADR-0076）。 */
+/** 仅家族所属组织 owner / admin 可删除家族或管理协作者（ADR-0076）。 */
 export function canDeleteProjectByOrgRole(
   orgRole: string | null | undefined,
 ): boolean {

@@ -41,6 +41,12 @@ import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { articleAssetUrl } from '../api';
 import { useArticleActions } from '../queries';
 import { extractArticleMetrics, persistableContentJson } from '../domain/articleContentCodec';
+import {
+  computeVerticalStackedPageCount,
+  computeVerticalStageHeight,
+  VERTICAL_PAGE_STRIDE,
+  VERTICAL_PAGE_TOP_INSET,
+} from '../domain/articleVerticalLayout';
 import { printPaginatedStageVector } from '../domain/articlePdfExport';
 import {
   clampZoomPercent,
@@ -355,21 +361,67 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   }, [article.id]);
 
   useLayoutEffect(() => {
-    if (!editor) return;
-    editor.view.dom.classList.toggle('is-vertical', writingMode === 'vertical');
+    if (!editor || editor.isDestroyed) return;
+    const isVert = writingMode === 'vertical';
+    editor.view.dom.classList.toggle('is-vertical', isVert);
+    // In vertical mode, CSS Multi-column along the vertical-rl inline axis handles
+    // native top-to-bottom A4 pagination; disable PaginationPlus float spacers so
+    // they do not conflict with vertical-rl columns (ADR-0067 rev3).
+    const cmds = editor.commands as unknown as {
+      enablePagination?: () => boolean;
+      disablePagination?: () => boolean;
+    };
+    if (isVert) {
+      cmds.disablePagination?.();
+    } else {
+      cmds.enablePagination?.();
+    }
   }, [editor, writingMode]);
 
-  // Sync live top-to-bottom page count directly from tiptap-pagination-plus (both horizontal & vertical)
+  // Sync live top-to-bottom page count (PaginationPlus in horizontal, multi-column scrollHeight in vertical)
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || editor.isDestroyed) return;
     const root = editor.view.dom;
-    const syncCount = () => {
+
+    if (writingMode === 'vertical') {
+      let rafId = 0;
+      const syncVertical = () => {
+        cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          if (editor.isDestroyed) return;
+          const count = computeVerticalStackedPageCount(root.scrollHeight);
+          setPaginatedPageCount(count);
+          setCurrentPage((prev) => Math.min(prev, count));
+        });
+      };
+      syncVertical();
+      const mutationObserver = new MutationObserver(syncVertical);
+      mutationObserver.observe(root, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+      const resizeObserver =
+        typeof ResizeObserver !== 'undefined'
+          ? new ResizeObserver(syncVertical)
+          : null;
+      resizeObserver?.observe(root);
+      editor.on('update', syncVertical);
+      return () => {
+        cancelAnimationFrame(rafId);
+        mutationObserver.disconnect();
+        resizeObserver?.disconnect();
+        editor.off('update', syncVertical);
+      };
+    }
+
+    const syncHorizontal = () => {
       const count = Math.max(1, root.querySelectorAll('.rm-page-break').length);
       setPaginatedPageCount(count);
       setCurrentPage((prev) => Math.min(prev, count));
     };
-    syncCount();
-    const observer = new MutationObserver(syncCount);
+    syncHorizontal();
+    const observer = new MutationObserver(syncHorizontal);
     observer.observe(root, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [editor, article.id, writingMode]);
@@ -593,6 +645,9 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
               style={{
                 ...(zoom !== 1 ? { zoom } : {}),
                 width: `${PAGINATED_SHEET_SPEC.pageWidth}px`,
+                ...(writingMode === 'vertical'
+                  ? { minHeight: `${computeVerticalStageHeight(paginatedPageCount)}px` }
+                  : {}),
               }}
               className={`puwen-paginated-stage relative mx-auto ${
                 isPreview ? 'cursor-default' : 'cursor-text'
@@ -608,6 +663,28 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                 setContextMenu({ x: e.clientX, y: e.clientY });
               }}
             >
+              {writingMode === 'vertical' && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 z-0 select-none"
+                  style={{ width: `${PAGINATED_SHEET_SPEC.pageWidth}px` }}
+                >
+                  {Array.from({ length: paginatedPageCount }, (_, idx) => (
+                    <div
+                      key={idx + 1}
+                      data-vertical-sheet={idx + 1}
+                      style={{
+                        position: 'absolute',
+                        top: `${idx * VERTICAL_PAGE_STRIDE}px`,
+                        left: 0,
+                        width: `${PAGINATED_SHEET_SPEC.pageWidth}px`,
+                        height: `${PAGINATED_SHEET_SPEC.pageHeight}px`,
+                      }}
+                      className="bg-white dark:bg-card border border-[var(--border)] box-border"
+                    />
+                  ))}
+                </div>
+              )}
               <BanxinPageOverlay
                 pageCount={paginatedPageCount}
                 bookName={resolvedBookName}
@@ -616,7 +693,20 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                 hallName={resolvedHallName}
               />
               <ArticleBubbleMenu editor={editor} isPreview={isPreview} />
-              <EditorContent editor={editor} />
+              <div
+                className="relative z-10"
+                style={
+                  writingMode === 'vertical'
+                    ? {
+                        paddingTop: `${VERTICAL_PAGE_TOP_INSET}px`,
+                        paddingLeft: `${PAGINATED_SHEET_SPEC.marginLeft}px`,
+                        paddingRight: `${PAGINATED_SHEET_SPEC.marginRight}px`,
+                      }
+                    : undefined
+                }
+              >
+                <EditorContent editor={editor} />
+              </div>
             </div>
           </div>
         </div>

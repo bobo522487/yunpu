@@ -30,7 +30,7 @@ import { useArticleStore } from '../../../store/useArticleStore';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { articleAssetUrl, uploadArticleAssetRequest } from '../api';
 import { useArticleActions } from '../queries';
-import { extractArticleMetrics } from '../domain/articleContentCodec';
+import { extractArticleMetrics, persistableContentJson } from '../domain/articleContentCodec';
 import { printPaginatedStageVector } from '../domain/articlePdfExport';
 import {
   clampZoomPercent,
@@ -254,7 +254,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     if (activeScopeKeyRef.current !== activeScopeKey) return;
     if (!article.contentJson) return;
 
-    const editorJson = editor.getJSON();
+    const editorJson = persistableContentJson(editor.getJSON());
     if (
       !shouldSyncExternalArticleContent({
         hasPendingEdit: hasPendingArticleEdit(article.id),

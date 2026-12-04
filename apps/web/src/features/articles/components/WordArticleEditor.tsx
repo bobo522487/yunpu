@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { EditorContent, useEditor, type JSONContent } from '@tiptap/react';
+import { EditorContent, useEditor } from '@tiptap/react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import '../styles/puwen-prose.css';
 import { ArticleUtilityRail } from './ArticleUtilityRail';
@@ -42,12 +42,6 @@ import { articleAssetUrl } from '../api';
 import { useArticleActions } from '../queries';
 import { extractArticleMetrics, persistableContentJson } from '../domain/articleContentCodec';
 import { printPaginatedStageVector } from '../domain/articlePdfExport';
-import {
-  computeCurrentVerticalPageFromScroll,
-  computeVerticalPageCount,
-  computeVerticalStageWidth,
-  measureVerticalContentSpan,
-} from '../domain/articleVerticalLayout';
 import {
   clampZoomPercent,
   computeCurrentPageFromScroll,
@@ -106,8 +100,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [fallbackFullscreen, setFallbackFullscreen] = useState<boolean>(false);
   const zoom = zoomPercent / 100;
-  const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
 
   const viewMode = useArticleStore((s) => s.viewMode);
   const setPrintHandler = useArticleStore((s) => s.setPrintHandler);
@@ -144,7 +136,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const isEditorComposingRef = useRef(false);
   const pendingUpdateAfterCompositionRef = useRef(false);
   const editorInstanceRef = useRef<ReturnType<typeof useEditor>>(null);
-  const latestDocJsonRef = useRef<JSONContent | undefined>(article.contentJson);
 
   const { personsByChart } = useProjectLineageSnapshot(activeProjectId ?? '');
   const {
@@ -167,7 +158,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     () =>
       createArticleExtensions({
         withFigureView: true,
-        withPagination: writingMode === 'horizontal',
+        withPagination: true,
         getProjectId: () => activeProjectIdRef.current,
         getPeople: () => mentionPeopleRef.current,
         mentionView: createPersonMentionView(() =>
@@ -177,13 +168,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           })),
         ),
       }),
-    [writingMode],
+    [],
   );
 
   const editor = useEditor(
     {
       extensions,
-      content: latestDocJsonRef.current ?? article.contentJson ?? {
+      content: article.contentJson ?? {
         type: 'doc',
         content: [{ type: 'paragraph' }],
       },
@@ -262,7 +253,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         type: 'doc',
         content: [{ type: 'paragraph' }],
       };
-      latestDocJsonRef.current = content;
       editor.commands.setContent(content, false);
       isSyncingContentRef.current = false;
       hasPendingSaveRef.current = false;
@@ -338,12 +328,11 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         stageEl: stageRef.current,
         pageCount: paginatedPageCount,
         title: article.title,
-        writingMode,
       });
       return;
     }
     window.print();
-  }, [article.title, paginatedPageCount, writingMode]);
+  }, [article.title, paginatedPageCount]);
 
   // Register print action in AppHeader (same row as 编辑 / 预览)
   useEffect(() => {
@@ -370,43 +359,20 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     editor.view.dom.classList.toggle('is-vertical', writingMode === 'vertical');
   }, [editor, writingMode]);
 
-  // Sync live page count (horizontal: tiptap-pagination-plus; vertical: scrollWidth / 582px)
+  // Sync live top-to-bottom page count directly from tiptap-pagination-plus (both horizontal & vertical)
   useEffect(() => {
     if (!editor) return;
     const root = editor.view.dom;
     const syncCount = () => {
-      if (writingMode === 'vertical') {
-        const contentSpan = measureVerticalContentSpan(root, zoomRef.current);
-        const count = computeVerticalPageCount(contentSpan);
-        setPaginatedPageCount(count);
-        setCurrentPage((prev) => Math.min(prev, count));
-        return;
-      }
       const count = Math.max(1, root.querySelectorAll('.rm-page-break').length);
       setPaginatedPageCount(count);
       setCurrentPage((prev) => Math.min(prev, count));
     };
     syncCount();
-    const mutationObserver = new MutationObserver(syncCount);
-    mutationObserver.observe(root, { childList: true, subtree: true, characterData: true });
-    const resizeObserver =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncCount) : null;
-    resizeObserver?.observe(root);
-    return () => {
-      mutationObserver.disconnect();
-      resizeObserver?.disconnect();
-    };
+    const observer = new MutationObserver(syncCount);
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
   }, [editor, article.id, writingMode]);
-
-  // In vertical mode, scroll to the rightmost edge on entry so Page 1 (top-right) is immediately visible
-  useEffect(() => {
-    if (writingMode !== 'vertical') return;
-    const el = scrollContainerRef.current;
-    if (!el) return;
-    requestAnimationFrame(() => {
-      el.scrollLeft = el.scrollWidth;
-    });
-  }, [writingMode, article.id]);
 
   // Keep fitMode synced when viewport resizes
   const recomputeFitZoom = useCallback(
@@ -503,22 +469,10 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const handleCanvasScroll = useCallback(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
-    if (writingMode === 'vertical') {
-      setCurrentPage(
-        computeCurrentVerticalPageFromScroll({
-          scrollLeft: el.scrollLeft,
-          scrollWidth: el.scrollWidth,
-          clientWidth: el.clientWidth,
-          zoomPercent,
-          pageCount: paginatedPageCount,
-        }),
-      );
-      return;
-    }
     setCurrentPage(
       computeCurrentPageFromScroll(el.scrollTop, zoomPercent, paginatedPageCount),
     );
-  }, [writingMode, zoomPercent, paginatedPageCount]);
+  }, [zoomPercent, paginatedPageCount]);
 
   const liveWordCount = useMemo(() => {
     void selectionTick;
@@ -531,12 +485,11 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const handleChangeWritingMode = useCallback(
     (nextMode: ArticleWritingMode) => {
       if (nextMode === writingModeRef.current) return;
-      if (editor && !editor.isDestroyed) {
-        editor.commands.setWritingMode(nextMode);
-        latestDocJsonRef.current = editor.getJSON();
-      }
       setWritingMode(nextMode);
       writingModeRef.current = nextMode;
+      if (editor && !editor.isDestroyed) {
+        editor.commands.setWritingMode(nextMode);
+      }
     },
     [editor],
   );
@@ -625,56 +578,47 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           onScroll={handleCanvasScroll}
           className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col"
         >
-          {/* Paginated Book Sheet Stage: horizontal PaginationPlus OR vertical-rl ancient scroll */}
-          {(() => {
-            const stageWidth =
-              writingMode === 'vertical'
-                ? computeVerticalStageWidth(paginatedPageCount)
-                : PAGINATED_SHEET_SPEC.pageWidth;
-            return (
-              <div
-                style={{
-                  width: `${Math.round(stageWidth * zoom)}px`,
-                  maxWidth: writingMode === 'vertical' ? 'none' : '100%',
-                }}
-                className="mx-auto transition-[width] duration-150 shrink-0"
-              >
-                <div
-                  ref={stageRef}
-                  data-article-paper="true"
-                  data-writing-mode={writingMode}
-                  style={{
-                    ...(zoom !== 1 ? { zoom } : {}),
-                    width: `${stageWidth}px`,
-                  }}
-                  className={`puwen-paginated-stage relative mx-auto ${
-                    isPreview ? 'cursor-default' : 'cursor-text'
-                  }`}
-                  onClick={() => {
-                    if (contextMenu) setContextMenu(null);
-                    if (!isPreview && editor && !editor.isFocused) {
-                      editor.commands.focus();
-                    }
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    setContextMenu({ x: e.clientX, y: e.clientY });
-                  }}
-                >
-                  <BanxinPageOverlay
-                    pageCount={paginatedPageCount}
-                    bookName={resolvedBookName}
-                    volumeNo="卷一"
-                    articleTitle={article.title || '未命名谱文'}
-                    hallName={resolvedHallName}
-                    writingMode={writingMode}
-                  />
-                  <ArticleBubbleMenu editor={editor} isPreview={isPreview} />
-                  <EditorContent editor={editor} />
-                </div>
-              </div>
-            );
-          })()}
+          {/* Unified Top-to-Bottom Paginated Book Sheets (720x1020px per page, both horizontal & vertical) */}
+          <div
+            style={{
+              width: `${Math.round(PAGINATED_SHEET_SPEC.pageWidth * zoom)}px`,
+              maxWidth: '100%',
+            }}
+            className="mx-auto transition-[width] duration-150 shrink-0"
+          >
+            <div
+              ref={stageRef}
+              data-article-paper="true"
+              data-writing-mode={writingMode}
+              style={{
+                ...(zoom !== 1 ? { zoom } : {}),
+                width: `${PAGINATED_SHEET_SPEC.pageWidth}px`,
+              }}
+              className={`puwen-paginated-stage relative mx-auto ${
+                isPreview ? 'cursor-default' : 'cursor-text'
+              }`}
+              onClick={() => {
+                if (contextMenu) setContextMenu(null);
+                if (!isPreview && editor && !editor.isFocused) {
+                  editor.commands.focus();
+                }
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setContextMenu({ x: e.clientX, y: e.clientY });
+              }}
+            >
+              <BanxinPageOverlay
+                pageCount={paginatedPageCount}
+                bookName={resolvedBookName}
+                volumeNo="卷一"
+                articleTitle={article.title || '未命名谱文'}
+                hallName={resolvedHallName}
+              />
+              <ArticleBubbleMenu editor={editor} isPreview={isPreview} />
+              <EditorContent editor={editor} />
+            </div>
+          </div>
         </div>
         <ArticleUtilityRail
           isPreview={isPreview}

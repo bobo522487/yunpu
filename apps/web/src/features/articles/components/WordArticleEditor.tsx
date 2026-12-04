@@ -43,8 +43,10 @@ import { useArticleActions } from '../queries';
 import { extractArticleMetrics, persistableContentJson } from '../domain/articleContentCodec';
 import { printPaginatedStageVector } from '../domain/articlePdfExport';
 import {
+  computeCurrentVerticalPageFromScroll,
   computeVerticalPageCount,
   computeVerticalStageWidth,
+  measureVerticalContentSpan,
 } from '../domain/articleVerticalLayout';
 import {
   clampZoomPercent,
@@ -104,6 +106,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [fallbackFullscreen, setFallbackFullscreen] = useState<boolean>(false);
   const zoom = zoomPercent / 100;
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
 
   const viewMode = useArticleStore((s) => s.viewMode);
   const setPrintHandler = useArticleStore((s) => s.setPrintHandler);
@@ -361,7 +365,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     setWritingMode(nextMode);
   }, [article.id]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!editor) return;
     editor.view.dom.classList.toggle('is-vertical', writingMode === 'vertical');
   }, [editor, writingMode]);
@@ -372,13 +376,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     const root = editor.view.dom;
     const syncCount = () => {
       if (writingMode === 'vertical') {
-        const innerWidth = Math.max(
-          0,
-          root.scrollWidth -
-            PAGINATED_SHEET_SPEC.marginLeft -
-            PAGINATED_SHEET_SPEC.marginRight,
-        );
-        const count = computeVerticalPageCount(innerWidth);
+        const contentSpan = measureVerticalContentSpan(root, zoomRef.current);
+        const count = computeVerticalPageCount(contentSpan);
         setPaginatedPageCount(count);
         setCurrentPage((prev) => Math.min(prev, count));
         return;
@@ -504,10 +503,22 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const handleCanvasScroll = useCallback(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
+    if (writingMode === 'vertical') {
+      setCurrentPage(
+        computeCurrentVerticalPageFromScroll({
+          scrollLeft: el.scrollLeft,
+          scrollWidth: el.scrollWidth,
+          clientWidth: el.clientWidth,
+          zoomPercent,
+          pageCount: paginatedPageCount,
+        }),
+      );
+      return;
+    }
     setCurrentPage(
       computeCurrentPageFromScroll(el.scrollTop, zoomPercent, paginatedPageCount),
     );
-  }, [zoomPercent, paginatedPageCount]);
+  }, [writingMode, zoomPercent, paginatedPageCount]);
 
   const liveWordCount = useMemo(() => {
     void selectionTick;
@@ -612,7 +623,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         <div
           ref={scrollContainerRef}
           onScroll={handleCanvasScroll}
-          className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col items-center"
+          className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col"
         >
           {/* Paginated Book Sheet Stage: horizontal PaginationPlus OR vertical-rl ancient scroll */}
           {(() => {
@@ -626,7 +637,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                   width: `${Math.round(stageWidth * zoom)}px`,
                   maxWidth: writingMode === 'vertical' ? 'none' : '100%',
                 }}
-                className="transition-[width] duration-150 shrink-0"
+                className="mx-auto transition-[width] duration-150 shrink-0"
               >
                 <div
                   ref={stageRef}

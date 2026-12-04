@@ -37,53 +37,13 @@ import { articleAssetUrl, uploadArticleAssetRequest } from '../api';
 import { useArticleActions } from '../queries';
 import { extractArticleMetrics, readingTimeLabel } from '../domain/articleContentCodec';
 import {
+  exportPaginatedStageToPdf,
+  printPaginatedStageVector,
+} from '../domain/articlePdfExport';
+import {
   isEditorComposing,
   shouldSyncExternalArticleContent,
 } from '../domain/imeGuard';
-
-/**
- * 中文等 IME 输入法安全的受控单行输入框：
- * 组合态（compositionstart → compositionend）期间仅更新本地草稿，
- * 避免同步写缓存导致光标复位、拼音截断或频繁发保存请求。
- */
-const ImeSafeInput: React.FC<
-  Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & {
-    value: string;
-    onCommit: (nextValue: string) => void;
-  }
-> = ({ value, onCommit, ...rest }) => {
-  const [draft, setDraft] = useState(value);
-  const composingRef = useRef(false);
-
-  useEffect(() => {
-    if (!composingRef.current) {
-      setDraft(value);
-    }
-  }, [value]);
-
-  return (
-    <input
-      {...rest}
-      value={draft}
-      onCompositionStart={() => {
-        composingRef.current = true;
-      }}
-      onCompositionEnd={(e) => {
-        composingRef.current = false;
-        const next = e.currentTarget.value;
-        setDraft(next);
-        onCommit(next);
-      }}
-      onChange={(e) => {
-        const next = e.target.value;
-        setDraft(next);
-        if (!composingRef.current) {
-          onCommit(next);
-        }
-      }}
-    />
-  );
-};
 
 function rewriteArticleAssetIds(
   node: JSONContent,
@@ -174,6 +134,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const [activePage, setActivePage] = useState(1);
   const [revisionModalOpen, setRevisionModalOpen] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
   const [wordIoError, setWordIoError] = useState<string | null>(null);
   const saveStateRef = useRef(saveState);
@@ -467,8 +429,34 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     : '家族族谱';
   const resolvedHallName = hallName || '家族堂号';
 
+  const handleExportPdf = async () => {
+    if (isExportingPdf || !stageRef.current) return;
+    setIsExportingPdf(true);
+    setWordIoError(null);
+    try {
+      flushArticleEditRef.current();
+      await exportPaginatedStageToPdf({
+        stageEl: stageRef.current,
+        pageCount: paginatedPageCount,
+        title: article.title,
+      });
+    } catch {
+      setWordIoError('导出 PDF 失败，请重试');
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
   const handlePrint = () => {
     flushArticleEditRef.current();
+    if (stageRef.current) {
+      printPaginatedStageVector({
+        stageEl: stageRef.current,
+        pageCount: paginatedPageCount,
+        title: article.title,
+      });
+      return;
+    }
     window.print();
   };
 
@@ -660,6 +648,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         isPreview={isPreview}
         onExportWord={handleExportWord}
         onImportWord={handleImportWord}
+        onExportPdf={handleExportPdf}
+        isExportingPdf={isExportingPdf}
         onPrint={handlePrint}
         writingMode={writingMode}
         onChangeWritingMode={handleChangeWritingMode}
@@ -675,31 +665,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           ref={scrollContainerRef}
           className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col items-center"
         >
-          {/* Compact Editable Title Strip (hidden in Preview/Print so Banxin & prose own the page) */}
-          {!isPreview && (
-            <div
-              data-no-print="true"
-              style={{
-                width: `${Math.round(PAGINATED_SHEET_SPEC.pageWidth * zoom)}px`,
-                maxWidth: '100%',
-              }}
-              className="mb-3 flex items-center gap-2 shrink-0"
-            >
-              <ImeSafeInput
-                type="text"
-                value={article.title}
-                onCommit={(nextTitle) => onUpdateArticle({ title: nextTitle })}
-                placeholder="输入谱文标题（自动同步至左侧版心）"
-                aria-label="谱文标题"
-                style={{
-                  fontFamily:
-                    "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
-                }}
-                className="w-full px-3 py-1.5 text-[18px] font-bold text-foreground bg-card/80 border border-border rounded-md focus:outline-none focus:border-primary placeholder:text-muted-foreground/50"
-              />
-            </div>
-          )}
-
           {/* Paginated Book Sheet Stage: tiptap-pagination-plus + 1:1 BanxinPageOverlay */}
           <div
             style={{
@@ -709,6 +674,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
             className="transition-[width] duration-150 shrink-0"
           >
             <div
+              ref={stageRef}
               data-article-paper="true"
               style={{
                 ...(zoom !== 1 ? { zoom } : {}),

@@ -247,6 +247,50 @@
   line-height: 1.95;
 }
 
+
+/* Clean print / PDF capture state (forced light paper + crisp ink, ADR-0065) */
+.puwen-pdf-capturing {
+  zoom: 1 !important;
+  background: #ffffff !important;
+  color: #111827 !important;
+}
+
+.puwen-pdf-capturing .article-word-prose {
+  background: #ffffff !important;
+  color: #111827 !important;
+}
+
+.puwen-pdf-capturing [data-banxin-page],
+.puwen-pdf-capturing [data-banxin-page] > div,
+.puwen-pdf-capturing [data-banxin-page] .bg-white,
+.puwen-pdf-capturing [data-banxin-page] .dark\:bg-card {
+  border-color: #111827 !important;
+}
+
+.puwen-pdf-capturing [data-banxin-page] .bg-\[\#111827\] {
+  background-color: #111827 !important;
+}
+
+.puwen-pdf-capturing [data-banxin-page] .bg-white {
+  background-color: #ffffff !important;
+}
+
+.puwen-pdf-capturing [data-banxin-page] span {
+  color: #111827 !important;
+}
+
+.puwen-pdf-capturing .puwen-page-break,
+.puwen-pdf-capturing .column-resize-handle,
+.puwen-pdf-capturing .selectedCell:after {
+  display: none !important;
+}
+
+.puwen-pdf-capturing .rm-pagination-gap {
+  background: #ffffff !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
 @media print {
   @page {
     size: A4 portrait;

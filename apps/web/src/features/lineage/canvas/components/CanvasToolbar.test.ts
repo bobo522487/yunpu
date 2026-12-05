@@ -99,4 +99,37 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037)', () => {
     expect(horizontalHtml).toContain('横向谱系图');
     expect(horizontalHtml).toContain('100%');
   });
+
+  it('传入 onLocateMe 时在重置视图右侧渲染统一 40px 纯图标按钮，未传入时不渲染', () => {
+    const withoutLocate = renderToStaticMarkup(
+      React.createElement(CanvasToolbar, {
+        zoom: 1,
+        onZoomIn: () => {},
+        onZoomOut: () => {},
+        onResetView: () => {},
+        onPrint: () => {},
+      })
+    );
+    expect(withoutLocate).not.toContain('data-testid="locate-me-button"');
+
+    const withLocate = renderToStaticMarkup(
+      React.createElement(CanvasToolbar, {
+        zoom: 1,
+        onZoomIn: () => {},
+        onZoomOut: () => {},
+        onResetView: () => {},
+        onLocateMe: () => {},
+        onPrint: () => {},
+      })
+    );
+    expect(withLocate).toContain('data-testid="locate-me-button"');
+    expect(withLocate).toContain('aria-label="定位到我"');
+    expect(withLocate).not.toContain('>定位到我<');
+
+    const resetIdx = withLocate.indexOf('data-testid="reset-lineage-view-button"');
+    const locateIdx = withLocate.indexOf('data-testid="locate-me-button"');
+    const printIdx = withLocate.indexOf('data-testid="print-lineage-button"');
+    expect(resetIdx).toBeLessThan(locateIdx);
+    expect(locateIdx).toBeLessThan(printIdx);
+  });
 });

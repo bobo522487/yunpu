@@ -3,6 +3,7 @@ import {
   Check,
   ChevronDown,
   Home,
+  LocateFixed,
   Minus,
   Network,
   Plus,
@@ -31,6 +32,7 @@ export interface CanvasToolbarProps {
   onZoomOut: () => void;
   onZoomReset?: () => void;
   onResetView: () => void;
+  onLocateMe?: () => void;
   onPrint: () => void;
   onChangeViewDirection?: (direction: LineageViewDirection) => void;
 }
@@ -50,6 +52,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   onZoomOut,
   onZoomReset,
   onResetView,
+  onLocateMe,
   onPrint,
   onChangeViewDirection,
 }) => {
@@ -158,7 +161,21 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         <Home size={16} strokeWidth={2} aria-hidden="true" />
       </button>
 
-      {/* 3. 打印 */}
+      {/* 3. 定位到我（仅当前用户已绑定谱系人物时展示，与其余图标按钮严格等高统一） */}
+      {onLocateMe && (
+        <button
+          type="button"
+          data-testid="locate-me-button"
+          onClick={onLocateMe}
+          title="定位到我"
+          aria-label="定位到我"
+          className={cn(SURFACE_CLASS, ICON_BUTTON_BASE, 'h-10 w-10')}
+        >
+          <LocateFixed size={16} strokeWidth={2} aria-hidden="true" />
+        </button>
+      )}
+
+      {/* 4. 打印 */}
       <button
         type="button"
         data-testid="print-lineage-button"

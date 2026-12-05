@@ -1,25 +1,21 @@
-import { createOrganization, signUp, uniqueEmail } from "../../auth/fixtures";
+import { createProject, signUp, uniqueEmail } from "../../auth/fixtures";
 import { call, type Envelope } from "../../fixtures/http";
 
 export { call, type Envelope };
 
 export async function seedOwnerProject(prefix: string): Promise<{
   cookie: string;
-  organizationId: string;
   projectId: string;
 }> {
   const owner = await signUp(uniqueEmail(prefix));
-  const created = await createOrganization(owner.cookie, `${prefix}-org`);
-  const organizationId = (created.data?.organization as { id: string }).id;
-  const project = await call(
-    `/api/v1/organizations/${organizationId}/projects`,
-    owner.cookie,
-    { method: "POST", body: JSON.stringify({ name: `${prefix}-谱` }) },
-  );
+  const created = await createProject(owner.cookie, `${prefix}-谱`);
+  const project = created.data?.project as { id: string } | undefined;
+  if (!project) {
+    throw new Error("createProject did not return a project");
+  }
   return {
     cookie: owner.cookie,
-    organizationId,
-    projectId: (project.data?.project as { id: string }).id,
+    projectId: project.id,
   };
 }
 

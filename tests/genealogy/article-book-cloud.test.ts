@@ -1,14 +1,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { config } from "../../apps/api/src/config";
 import { initStorage } from "../../apps/api/src/storage";
-import {
-  createOrganization,
-  request,
-  setOrganizationStatus,
-  signUp,
-  uniqueEmail,
-  withAdminDb,
-} from "../auth/fixtures";
+import { request, signUp, uniqueEmail, withAdminDb } from "../auth/fixtures";
 import { addMember } from "../fixtures/members";
 import { call, seedOwnerProject } from "./fixtures/helpers";
 
@@ -294,14 +287,11 @@ describe("article, book, folder kind & asset cloud persistence", () => {
     expect(del.status).toBe(200);
   });
 
-  test("article image asset upload/read, magic bytes, RBAC, and archived org lock", async () => {
-    const {
-      cookie: ownerCookie,
-      organizationId,
-      projectId,
-    } = await seedOwnerProject("art-asset");
+  test("article image asset upload/read, magic bytes, and RBAC", async () => {
+    const { cookie: ownerCookie, projectId } =
+      await seedOwnerProject("art-asset");
     const viewer = await addMember(
-      organizationId,
+      projectId,
       uniqueEmail("art-asset-viewer"),
       "viewer",
     );
@@ -371,21 +361,6 @@ describe("article, book, folder kind & asset cloud persistence", () => {
       },
     );
     expect(badMagic.status).toBe(400);
-
-    // Archived org blocks upload with 409
-    await setOrganizationStatus(organizationId, "archived");
-    const archivedUpload = await request(
-      `/api/v1/projects/${projectId}/article-assets`,
-      {
-        method: "POST",
-        headers: {
-          cookie: ownerCookie,
-          "content-type": "image/png",
-        },
-        body: pngBytes,
-      },
-    );
-    expect(archivedUpload.status).toBe(409);
   });
 
   test("article person & lineage refs sync from contentJson, support reverse lookup, and cascade on delete (OPT-06)", async () => {
@@ -689,21 +664,16 @@ describe("article, book, folder kind & asset cloud persistence", () => {
     expect(reorderedIds).toEqual([bookB.id, bookA.id]);
   });
 
-  test("cross-organization isolation, viewer RBAC, and DB-level FORCE ROW LEVEL SECURITY", async () => {
-    const {
-      cookie: ownerCookie,
-      organizationId,
-      projectId,
-    } = await seedOwnerProject("rls-docs");
+  test("cross-family isolation, viewer RBAC, and DB-level FORCE ROW LEVEL SECURITY", async () => {
+    const { cookie: ownerCookie, projectId } =
+      await seedOwnerProject("rls-docs");
     const viewer = await addMember(
-      organizationId,
+      projectId,
       uniqueEmail("rls-docs-viewer"),
       "viewer",
     );
     const outsider = await signUp(uniqueEmail("rls-docs-outsider"));
     const outsiderId = (outsider.json.data?.user as { id: string }).id;
-    const outsiderOrg = await createOrganization(outsider.cookie, "外族组织");
-    expect(outsiderOrg.ok).toBe(true);
 
     const artRes = await call(
       `/api/v1/projects/${projectId}/articles`,

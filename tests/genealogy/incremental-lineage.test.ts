@@ -6,35 +6,34 @@ const DEPTH = 80;
 
 describe("incremental lineage projection", () => {
   test("an 80-generation chain has a complete projection", async () => {
-    const { organizationId, projectId } =
-      await seedOwnerProject("lineage-depth");
+    const { projectId } = await seedOwnerProject("lineage-depth");
 
     await withAdminDb(async (client) => {
       const lineageRow = await client.query<{ id: string }>(
-        `INSERT INTO lineage (organization_id, project_id, name)
-         VALUES ($1::uuid, $2::uuid, '主世系')
+        `INSERT INTO lineage (project_id, name)
+         VALUES ($1::uuid, '主世系')
          RETURNING id`,
-        [organizationId, projectId],
+        [projectId],
       );
       const lineageId = lineageRow.rows[0].id;
 
       const inserted = await client.query<{ id: string }>(
-        `INSERT INTO person (organization_id, project_id, lineage_id, sex, is_living, version)
-         SELECT $1::uuid, $2::uuid, $3::uuid, 'unknown', true, 1
-           FROM generate_series(1, $4)
+        `INSERT INTO person (project_id, lineage_id, sex, is_living, version)
+         SELECT $1::uuid, $2::uuid, 'unknown', true, 1
+           FROM generate_series(1, $3)
          RETURNING id`,
-        [organizationId, projectId, lineageId, DEPTH + 1],
+        [projectId, lineageId, DEPTH + 1],
       );
       const ids = inserted.rows.map((row) => row.id);
       expect(ids).toHaveLength(DEPTH + 1);
 
       await client.query(
         `INSERT INTO person_relation (
-           organization_id, project_id, from_person_id, to_person_id, kind
+           project_id, from_person_id, to_person_id, kind
          )
-         SELECT $1::uuid, $2::uuid, e.f, e.t, 'biological_parent'
-           FROM unnest($3::uuid[], $4::uuid[]) AS e(f, t)`,
-        [organizationId, projectId, ids.slice(0, DEPTH), ids.slice(1)],
+         SELECT $1::uuid, e.f, e.t, 'biological_parent'
+           FROM unnest($2::uuid[], $3::uuid[]) AS e(f, t)`,
+        [projectId, ids.slice(0, DEPTH), ids.slice(1)],
       );
 
       const leaf = await client.query<{
@@ -55,24 +54,23 @@ describe("incremental lineage projection", () => {
 
   perf("single-edge reflow at 10k nodes", () => {
     test("reflowing a changed leaf edge completes in under 10ms", async () => {
-      const { organizationId, projectId } =
-        await seedOwnerProject("lineage-perf");
+      const { projectId } = await seedOwnerProject("lineage-perf");
 
       const { elapsedMs, subtreeSize } = await withAdminDb(async (client) => {
         const lineageRow = await client.query<{ id: string }>(
-          `INSERT INTO lineage (organization_id, project_id, name)
-           VALUES ($1::uuid, $2::uuid, '主世系')
+          `INSERT INTO lineage (project_id, name)
+           VALUES ($1::uuid, '主世系')
            RETURNING id`,
-          [organizationId, projectId],
+          [projectId],
         );
         const lineageId = lineageRow.rows[0].id;
 
         const inserted = await client.query<{ id: string }>(
-          `INSERT INTO person (organization_id, project_id, lineage_id, sex, is_living, version)
-           SELECT $1::uuid, $2::uuid, $3::uuid, 'unknown', true, 1
+          `INSERT INTO person (project_id, lineage_id, sex, is_living, version)
+           SELECT $1::uuid, $2::uuid, 'unknown', true, 1
              FROM generate_series(1, 10000)
            RETURNING id`,
-          [organizationId, projectId, lineageId],
+          [projectId, lineageId],
         );
         const ids = inserted.rows.map((row) => row.id);
 
@@ -85,11 +83,11 @@ describe("incremental lineage projection", () => {
         await client.query("SET session_replication_role = replica");
         await client.query(
           `INSERT INTO person_relation (
-             organization_id, project_id, from_person_id, to_person_id, kind
+             project_id, from_person_id, to_person_id, kind
            )
-           SELECT $1::uuid, $2::uuid, e.f, e.t, 'biological_parent'
-             FROM unnest($3::uuid[], $4::uuid[]) AS e(f, t)`,
-          [organizationId, projectId, fromIds, toIds],
+           SELECT $1::uuid, e.f, e.t, 'biological_parent'
+             FROM unnest($2::uuid[], $3::uuid[]) AS e(f, t)`,
+          [projectId, fromIds, toIds],
         );
         await client.query("SET session_replication_role = origin");
         await client.query("SELECT app.rebuild_project_lineage($1::uuid)", [
@@ -102,9 +100,9 @@ describe("incremental lineage projection", () => {
         await client.query("SET session_replication_role = replica");
         await client.query(
           `INSERT INTO person_relation (
-             organization_id, project_id, from_person_id, to_person_id, kind
-           ) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'biological_parent')`,
-          [organizationId, projectId, ids[0], leafId],
+             project_id, from_person_id, to_person_id, kind
+           ) VALUES ($1::uuid, $2::uuid, $3::uuid, 'biological_parent')`,
+          [projectId, ids[0], leafId],
         );
         await client.query("SET session_replication_role = origin");
 

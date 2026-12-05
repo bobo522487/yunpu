@@ -80,19 +80,23 @@ describe("FR-009 文案统一为谱系", () => {
       "apps/api/src/modules/auth/demo-seed.ts",
       "utf8",
     );
+    const demoSeedData = await readFile(
+      "apps/api/src/modules/auth/demo-seed-data.ts",
+      "utf8",
+    );
     const bookQueries = await readFile(
       "apps/api/src/modules/book/queries.ts",
       "utf8",
     );
 
-    expect(projectService).toContain("主谱系");
     expect(personQueries).toContain("主谱系");
-    expect(demoSeed).toContain('name: "总谱系与支系"');
-    expect(demoSeed).toContain('name: "义门陈氏总谱系"');
+    expect(demoSeedData).toContain('DEMO_LINEAGE_FOLDER_NAME = "总谱系与支系"');
+    expect(demoSeedData).toContain('DEMO_LINEAGE_NAME = "眉山苏氏总谱系"');
     expect(bookQueries).toContain('label: "谱系"');
     expect(oldTermLines(projectService)).toEqual([]);
     expect(oldTermLines(personQueries)).toEqual([]);
     expect(oldTermLines(demoSeed)).toEqual([]);
+    expect(oldTermLines(demoSeedData)).toEqual([]);
     expect(oldTermLines(bookQueries)).toEqual([]);
   });
 

@@ -2,16 +2,13 @@ import { describe, expect, test } from "vitest";
 import { withAdminDb } from "../auth/fixtures";
 import { createPerson, seedOwnerProject } from "./fixtures/helpers";
 
-async function createTestLineage(
-  organizationId: string,
-  projectId: string,
-): Promise<string> {
+async function createTestLineage(projectId: string): Promise<string> {
   return withAdminDb(async (client) => {
     const rows = await client.query<{ id: string }>(
-      `INSERT INTO lineage (organization_id, project_id, name)
-       VALUES ($1::uuid, $2::uuid, '主世系')
+      `INSERT INTO lineage (project_id, name)
+       VALUES ($1::uuid, '主世系')
        RETURNING id`,
-      [organizationId, projectId],
+      [projectId],
     );
     return rows.rows[0].id;
   });
@@ -19,16 +16,15 @@ async function createTestLineage(
 
 describe("person life years", () => {
   test("death year on a living person is a check violation", async () => {
-    const { organizationId, projectId, cookie } =
-      await seedOwnerProject("life-years");
-    const lineageId = await createTestLineage(organizationId, projectId);
+    const { projectId, cookie } = await seedOwnerProject("life-years");
+    const lineageId = await createTestLineage(projectId);
 
     await expect(
       withAdminDb((client) =>
         client.query(
-          `INSERT INTO person (organization_id, project_id, lineage_id, sex, birth_year, death_year, is_living)
-           VALUES ($1, $2, $3, 'unknown', 1900, 1950, true)`,
-          [organizationId, projectId, lineageId],
+          `INSERT INTO person (project_id, lineage_id, sex, birth_year, death_year, is_living)
+           VALUES ($1, $2, 'unknown', 1900, 1950, true)`,
+          [projectId, lineageId],
         ),
       ),
     ).rejects.toMatchObject({
@@ -48,14 +44,13 @@ describe("person life years", () => {
   });
 
   test("death year before birth year is rejected and the stored row stays", async () => {
-    const { organizationId, projectId, cookie } =
-      await seedOwnerProject("life-years-order");
-    const lineageId = await createTestLineage(organizationId, projectId);
+    const { projectId, cookie } = await seedOwnerProject("life-years-order");
+    const lineageId = await createTestLineage(projectId);
     await withAdminDb((client) =>
       client.query(
-        `INSERT INTO person (organization_id, project_id, lineage_id, sex, birth_year, is_living)
-         VALUES ($1, $2, $3, 'unknown', 1920, true)`,
-        [organizationId, projectId, lineageId],
+        `INSERT INTO person (project_id, lineage_id, sex, birth_year, is_living)
+         VALUES ($1, $2, 'unknown', 1920, true)`,
+        [projectId, lineageId],
       ),
     );
 
@@ -64,8 +59,8 @@ describe("person life years", () => {
         client.query(
           `UPDATE person
               SET death_year = 1900, is_living = true
-            WHERE organization_id = $1 AND project_id = $2`,
-          [organizationId, projectId],
+            WHERE project_id = $1`,
+          [projectId],
         ),
       ),
     ).rejects.toMatchObject({
@@ -81,8 +76,8 @@ describe("person life years", () => {
       }>(
         `SELECT birth_year, death_year, is_living
            FROM person
-          WHERE organization_id = $1 AND project_id = $2`,
-        [organizationId, projectId],
+          WHERE project_id = $1`,
+        [projectId],
       ),
     );
     expect(stored.rows).toEqual([
@@ -101,24 +96,23 @@ describe("person life years", () => {
   });
 
   test("birth year alone, or a death with an unknown year, is allowed", async () => {
-    const { organizationId, projectId } =
-      await seedOwnerProject("life-years-allow");
-    const lineageId = await createTestLineage(organizationId, projectId);
+    const { projectId } = await seedOwnerProject("life-years-allow");
+    const lineageId = await createTestLineage(projectId);
 
     const birthOnly = await withAdminDb((client) =>
       client.query(
-        `INSERT INTO person (organization_id, project_id, lineage_id, sex, birth_year, is_living)
-         VALUES ($1, $2, $3, 'unknown', 1930, true)
+        `INSERT INTO person (project_id, lineage_id, sex, birth_year, is_living)
+         VALUES ($1, $2, 'unknown', 1930, true)
          RETURNING id`,
-        [organizationId, projectId, lineageId],
+        [projectId, lineageId],
       ),
     );
     const unknownDeath = await withAdminDb((client) =>
       client.query(
-        `INSERT INTO person (organization_id, project_id, lineage_id, sex, is_living)
-         VALUES ($1, $2, $3, 'unknown', false)
+        `INSERT INTO person (project_id, lineage_id, sex, is_living)
+         VALUES ($1, $2, 'unknown', false)
          RETURNING id`,
-        [organizationId, projectId, lineageId],
+        [projectId, lineageId],
       ),
     );
     expect(birthOnly.rows).toHaveLength(1);

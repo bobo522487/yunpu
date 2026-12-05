@@ -331,8 +331,8 @@ export const BookWorkspace: React.FC = () => {
             }
             className="w-[92px] bg-background font-medium"
             options={[
-              { value: 'euler', label: '欧式世系' },
-              { value: 'su', label: '苏式世系' },
+              { value: 'euler', label: '欧式谱系' },
+              { value: 'su', label: '苏式谱系' },
               { value: 'modern_double', label: '现代双栏' },
             ]}
           />

@@ -10,10 +10,8 @@ const runPerf = process.env.YUNPU_PERF === "1";
 
 describe.skipIf(!runPerf)("subgraph performance (~5k)", () => {
   test("default viewport P95 under 200ms on seeded tree", async () => {
-    const { cookie, organizationId, projectId } =
-      await seedOwnerProject("sub-perf");
+    const { cookie, projectId } = await seedOwnerProject("sub-perf");
     const tree = await seedLargeTree({
-      organizationId,
       projectId,
       personCount: 5000,
     });
@@ -47,7 +45,6 @@ describe.skipIf(!runPerf)("subgraph performance (~5k)", () => {
   test("10k list and subgraph stay under 2s and ignore a doubled other project", async () => {
     const first = await seedOwnerProject("sub-10k");
     const tree = await seedLargeTree({
-      organizationId: first.organizationId,
       projectId: first.projectId,
       personCount: 10_000,
     });
@@ -89,7 +86,6 @@ describe.skipIf(!runPerf)("subgraph performance (~5k)", () => {
     expect(before.subgraph).toBeLessThan(2_000);
 
     await seedLargeTree({
-      organizationId: second.organizationId,
       projectId: second.projectId,
       personCount: 20_000,
     });

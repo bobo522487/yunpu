@@ -29,6 +29,7 @@ import {
   PERSON_NAME_KINDS,
   PERSON_SEXES,
   PROJECT_COLLABORATOR_ROLES,
+  PROJECT_INVITE_ROLES,
   PROJECT_STATUSES,
   VISIBILITY_LEVELS,
 } from "./enums.ts";
@@ -189,6 +190,7 @@ export type MediaPathParams = z.infer<typeof MediaPathParamsSchema>;
 
 export const RoleSchema = z.enum(MEMBER_ROLES);
 export const ProjectCollaboratorRoleSchema = z.enum(PROJECT_COLLABORATOR_ROLES);
+export const ProjectInviteRoleSchema = z.enum(PROJECT_INVITE_ROLES);
 export const InviteStatusSchema = z.enum(INVITE_STATUSES);
 
 export const UpdateAccountSchema = z.object({
@@ -262,7 +264,7 @@ export const CreateProjectInviteSchema = z
     identifier: z.string().trim().optional(),
     email: normalizedEmail.optional(),
     phone: normalizedCnPhone.optional(),
-    role: ProjectCollaboratorRoleSchema.default("viewer"),
+    role: ProjectInviteRoleSchema.default("viewer"),
     maxUses: z.coerce.number().int().min(1).max(1000).nullable().optional(),
     expiresInHours: z.coerce
       .number()

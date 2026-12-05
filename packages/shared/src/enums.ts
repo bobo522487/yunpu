@@ -11,6 +11,10 @@ export const PROJECT_COLLABORATOR_ROLES = [
 export type ProjectCollaboratorRole =
   (typeof PROJECT_COLLABORATOR_ROLES)[number];
 
+/** 邀请只能授予 editor / viewer；owner 必须通过成员管理升任（ADR-0078）。 */
+export const PROJECT_INVITE_ROLES = ["editor", "viewer"] as const;
+export type ProjectInviteRole = (typeof PROJECT_INVITE_ROLES)[number];
+
 /** 显式四动作权限模型（ADR-0076）。 */
 export const PROJECT_ACTIONS = [
   "read",

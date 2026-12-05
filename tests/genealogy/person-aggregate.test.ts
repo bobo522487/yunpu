@@ -583,8 +583,7 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
   });
 
   test("PUT /persons/:personId/aggregate 与 PATCH /persons/:personId 修改生卒日期地点与葬地不触发组织归档误报", async () => {
-    const { cookie, organizationId, projectId } =
-      await seedOwnerProject("agg-vital-edit");
+    const { cookie, projectId } = await seedOwnerProject("agg-vital-edit");
 
     // 创建带始祖的谱系，复现前端编辑始祖生卒信息的完整链路
     const lineageRes = await call(
@@ -702,27 +701,17 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
       "绍兴会稽山",
     );
 
-    // 验证写入 person_event 的 organization_id 确实为真实组织 ID 而非 projectId
-    const eventOrgIds = await withAdminDb(async (client) => {
-      const res = await client.query<{
-        type: string;
-        organization_id: string;
-      }>(
-        `SELECT type, organization_id FROM person_event
+    // 验证 writes person_event rows for the three vital events.
+    const eventTypes = await withAdminDb(async (client) => {
+      const res = await client.query<{ type: string }>(
+        `SELECT type FROM person_event
          WHERE project_id = $1 AND person_id = $2
          ORDER BY type`,
         [projectId, progenitor.id],
       );
-      return res.rows;
+      return res.rows.map((row) => row.type);
     });
-    expect(eventOrgIds.map((r) => r.type)).toEqual([
-      "birth",
-      "burial",
-      "death",
-    ]);
-    for (const row of eventOrgIds) {
-      expect(row.organization_id).toBe(organizationId);
-    }
+    expect(eventTypes).toEqual(["birth", "burial", "death"]);
 
     // 通过 PATCH /persons/:personId 再次修改出生地，验证直接更新路径同样正常
     const patchRes = await call(

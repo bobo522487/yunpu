@@ -1,10 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { expect, test } from "vitest";
 import { withAdminDb } from "../auth/fixtures";
 
 // PR #163 / ADR-0075: app.visible_project_array() and app.project_role() are
 // SECURITY DEFINER functions owned by rls_definer. They read public.project;
-// without a SELECT grant to rls_definer, genealogy_app's project INSERT with
-// RETURNING hits the SELECT policy and fails with SQLSTATE 42501.
+// without a SELECT grant to rls_definer, genealogy_app's helper calls fail
+// with SQLSTATE 42501.
 test("rls_definer can read project for SECURITY DEFINER helpers", async () => {
   await withAdminDb(async (client) => {
     const grant = await client.query<{ ok: boolean }>(
@@ -33,10 +34,11 @@ test("rls_definer can read project for SECURITY DEFINER helpers", async () => {
   });
 });
 
-// PR #163 / ADR-0075: INSERT .. RETURNING must satisfy the SELECT policy on
-// the new row. A STABLE visible_project_array() cannot see a row created in
-// the same statement, so organization admins need the org-level branch too.
-test("organization admin can INSERT project with RETURNING", async () => {
+// ADR-0078: insertProject deliberately does not use INSERT .. RETURNING: the
+// owner project_member row does not exist yet, so tenant_select would reject
+// the new row. A plain INSERT must succeed, and the row becomes visible once
+// the owner membership is written.
+test("owner can INSERT project then SELECT it after writing project_member", async () => {
   await withAdminDb(async (client) => {
     await client.query("BEGIN");
     try {
@@ -44,23 +46,35 @@ test("organization admin can INSERT project with RETURNING", async () => {
       const user = await client.query<{ id: string }>(
         'SELECT id FROM auth."user" LIMIT 1',
       );
+      const userId = user.rows[0]?.id;
       await client.query("SELECT set_config('app.user_id', $1, true)", [
-        user.rows[0]?.id,
+        userId,
       ]);
-      const org = await client.query<{ id: string }>(
-        "SELECT app.create_organization('probe-insert-returning') AS id",
+
+      const projectId = randomUUID();
+      await client.query(
+        `INSERT INTO public.project (id, name, status)
+         VALUES ($1, 'probe', 'in_progress')`,
+        [projectId],
       );
-      await expect(
-        client.query(
-          `INSERT INTO public.project
-             (organization_id, name, status, surname, ancestor, hall_name,
-              origin_text, description, project_level, icon_key, version)
-           VALUES ($1, 'probe', 'in_progress', '苏', '苏序', '三苏堂',
-                   '四川眉州', 'probe desc', 1, 'book', 1)
-           RETURNING id`,
-          [org.rows[0]?.id],
-        ),
-      ).resolves.toBeDefined();
+
+      const hidden = await client.query(
+        "SELECT id FROM public.project WHERE id = $1",
+        [projectId],
+      );
+      expect(hidden.rowCount).toBe(0);
+
+      await client.query(
+        `INSERT INTO public.project_member (project_id, user_id, role)
+         VALUES ($1, $2, 'owner')`,
+        [projectId, userId],
+      );
+
+      const visible = await client.query(
+        "SELECT id FROM public.project WHERE id = $1",
+        [projectId],
+      );
+      expect(visible.rowCount).toBe(1);
     } finally {
       await client.query("ROLLBACK");
     }

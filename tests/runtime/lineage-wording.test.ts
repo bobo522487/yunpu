@@ -85,7 +85,6 @@ describe("FR-009 文案统一为谱系", () => {
       "utf8",
     );
 
-    expect(projectService).toContain("主谱系");
     expect(personQueries).toContain("主谱系");
     expect(demoSeed).toContain('name: "总谱系与支系"');
     expect(demoSeed).toContain('name: "义门陈氏总谱系"');

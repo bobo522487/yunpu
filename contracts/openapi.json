@@ -4381,7 +4381,7 @@
           "identifier": {"type":"string"},
           "email": {"type":"string"},
           "phone": {"$ref":"#/components/schemas/normalizedCnPhone"},
-          "role": {"default":"viewer","$ref":"#/components/schemas/ProjectCollaboratorRoleSchema"},
+          "role": {"default":"viewer","$ref":"#/components/schemas/ProjectInviteRoleSchema"},
           "maxUses": {"anyOf":[{"type":"integer","minimum":1,"maximum":1000},{"type":"null"}]},
           "expiresInHours": {"type":"integer","minimum":1,"maximum":720},
           "requireApproval": {"default":false,"type":"boolean"}
@@ -5315,6 +5315,7 @@
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"inviteId":{"$ref":"#/components/schemas/Uuid"}},
         "required": ["projectId","inviteId"]
       },
+      "ProjectInviteRoleSchema": {"type":"string","enum":["editor","viewer"]},
       "ProjectJoinRequestParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"requestId":{"$ref":"#/components/schemas/Uuid"}},

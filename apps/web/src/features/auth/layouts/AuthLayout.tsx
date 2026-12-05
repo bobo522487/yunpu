@@ -146,7 +146,7 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({
               修谱有据，脉络长存
             </h2>
             <p className="text-[14px] leading-relaxed text-muted-foreground">
-              以结构化世系图谱、人物纪事与典籍编排，陪伴宗亲共同整理、考证与传承每一代家族记忆。
+              以结构化谱系图谱、人物纪事与典籍编排，陪伴宗亲共同整理、考证与传承每一代家族记忆。
             </p>
           </div>
         </div>

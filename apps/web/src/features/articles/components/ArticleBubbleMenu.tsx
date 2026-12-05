@@ -154,6 +154,8 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
         placement: 'top',
         maxWidth: 'none',
         interactive: true,
+        appendTo: () => document.body,
+        zIndex: 60,
         onHide: () => setOpenMenu(null),
       }}
       shouldShow={({ editor: ed, state }) => {

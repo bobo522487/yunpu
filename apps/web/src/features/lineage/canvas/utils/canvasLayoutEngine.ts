@@ -82,7 +82,22 @@ export interface CanvasBuildOptions {
 export interface CanvasGraphResult {
   nodes: GenealogyFlowNode[];
   edges: GenealogyFlowEdge[];
+  minGeneration: number;
   maxGeneration: number;
+}
+
+function resolveMinGeneration(
+  persons: readonly PersonDto[],
+  graphIndex: LineageGraphIndex
+): number {
+  const baseGen = Math.max(1, Math.trunc(graphIndex.startGeneration || 1));
+  if (persons.length === 0) return baseGen;
+  let min = Number.POSITIVE_INFINITY;
+  for (const person of persons) {
+    const gen = Math.max(1, getPersonGeneration(person.id, graphIndex));
+    if (gen < min) min = gen;
+  }
+  return Number.isFinite(min) ? min : baseGen;
 }
 
 export interface CanvasPatchOptions {
@@ -358,6 +373,12 @@ function buildVerticalGraph(
     }
   });
 
+  const minGeneration = resolveMinGeneration(visiblePersons, graphIndex);
+  const maxGeneration = visiblePersons.reduce(
+    (max, p) => Math.max(max, getPersonGeneration(p.id, graphIndex)),
+    minGeneration
+  );
+
   const visibleRoots = topology.roots.filter((r) => allVisibleIds.has(r.id));
   const roots =
     visibleRoots.length > 0
@@ -365,7 +386,7 @@ function buildVerticalGraph(
       : visiblePersons.filter((p) => {
           const anchor = resolveAttachedSpouseAnchorId(graphIndex, p.id);
           return (
-            getPersonGeneration(p.id, graphIndex) === 1 &&
+            getPersonGeneration(p.id, graphIndex) === minGeneration &&
             !(anchor && allVisibleIds.has(anchor))
           );
         });
@@ -404,7 +425,7 @@ function buildVerticalGraph(
     }
     placed.add(person.id);
 
-    const y = (getPersonGeneration(person.id, graphIndex) - 1) * FS_GEN_STEP_Y;
+    const y = (getPersonGeneration(person.id, graphIndex) - minGeneration) * FS_GEN_STEP_Y;
     const attachedSpouses = visibleSpousesByPartner.get(person.id) ?? [];
     const spouseCount = attachedSpouses.length;
     const coupleWidth = FS_CARD_W + spouseCount * FS_SPOUSE_STEP_X;
@@ -486,7 +507,7 @@ function buildVerticalGraph(
   // 兜底放置未连通的孤立可见节点
   visiblePersons.forEach((person) => {
     if (!positions.has(person.id)) {
-      const y = (getPersonGeneration(person.id, graphIndex) - 1) * FS_GEN_STEP_Y;
+      const y = (getPersonGeneration(person.id, graphIndex) - minGeneration) * FS_GEN_STEP_Y;
       positions.set(person.id, { x: currentLeafX, y });
       currentLeafX += FS_SIBLING_STEP_X;
     }
@@ -495,7 +516,7 @@ function buildVerticalGraph(
   const nodes: GenealogyFlowNode[] = [];
   const edges: GenealogyFlowEdge[] = [];
   const primaryRootId =
-    roots.find((r) => getPersonGeneration(r.id, graphIndex) === 1)?.id ??
+    roots.find((r) => getPersonGeneration(r.id, graphIndex) === minGeneration)?.id ??
     roots[0]?.id ??
     null;
 
@@ -533,7 +554,7 @@ function buildVerticalGraph(
 
     const isFirstAncestor =
       person.id === primaryRootId &&
-      generation === 1 &&
+      generation === minGeneration &&
       !hasAnyParents &&
       !anchor;
 
@@ -636,7 +657,7 @@ function buildVerticalGraph(
     });
   });
 
-  return { nodes, edges, maxGeneration: 1 };
+  return { nodes, edges, minGeneration, maxGeneration };
 }
 
 function appendHorizontalActionNode(
@@ -701,7 +722,8 @@ function buildHorizontalGraph(
   const nodes: GenealogyFlowNode[] = [];
   const edges: GenealogyFlowEdge[] = [];
   const visited = new Set<string>();
-  let maxGeneration = 1;
+  const minGeneration = resolveMinGeneration(persons, graphIndex);
+  let maxGeneration = minGeneration;
   let cursorY = H_ORIGIN_Y;
 
   const traverse = (
@@ -715,11 +737,11 @@ function buildHorizontalGraph(
 
     const effectiveGen = Math.max(
       getPersonGeneration(person.id, graphIndex) || depth,
-      1
+      minGeneration
     );
     if (effectiveGen > maxGeneration) maxGeneration = effectiveGen;
 
-    const x = H_ORIGIN_X + (effectiveGen - 1) * H_GEN_STEP_X;
+    const x = H_ORIGIN_X + (effectiveGen - minGeneration) * H_GEN_STEP_X;
     const y = cursorY;
     cursorY += H_ROW_STEP_Y;
 
@@ -737,7 +759,7 @@ function buildHorizontalGraph(
     const hasExpandable = hasChildren || hasSpouses;
     const descendantCount = hasChildren ? countDescendants(person.id) : 0;
     const hasParents = getParents(graphIndex, person.id).length > 0;
-    const isFirstAncestor = effectiveGen === 1 && !hasParents;
+    const isFirstAncestor = effectiveGen === minGeneration && !hasParents;
     const canCollapse = hasExpandable && !isFirstAncestor;
     const isCollapsed = canCollapse && collapsedNodeIds.has(person.id);
 
@@ -900,7 +922,7 @@ function buildHorizontalGraph(
         if (selectedPersonId === sp.id && !spIsCollapsed) {
           const childGen = effectiveGen + 1;
           if (childGen > maxGeneration) maxGeneration = childGen;
-          const childActionX = H_ORIGIN_X + (childGen - 1) * H_GEN_STEP_X;
+          const childActionX = H_ORIGIN_X + (childGen - minGeneration) * H_GEN_STEP_X;
           const childActionY = cursorY;
           cursorY += H_ACTION_ROW_STEP_Y;
           appendHorizontalActionNode(nodes, edges, {
@@ -950,7 +972,7 @@ function buildHorizontalGraph(
     if (isSelfSelected && !isCollapsed) {
       const childGen = effectiveGen + 1;
       if (childGen > maxGeneration) maxGeneration = childGen;
-      const childActionX = H_ORIGIN_X + (childGen - 1) * H_GEN_STEP_X;
+      const childActionX = H_ORIGIN_X + (childGen - minGeneration) * H_GEN_STEP_X;
       const childActionY = cursorY;
       cursorY += H_ACTION_ROW_STEP_Y;
       appendHorizontalActionNode(nodes, edges, {
@@ -992,7 +1014,7 @@ function buildHorizontalGraph(
     traverse(root, getPersonGeneration(root.id, graphIndex), null, null);
   }
 
-  return { nodes, edges, maxGeneration };
+  return { nodes, edges, minGeneration, maxGeneration };
 }
 
 /**
@@ -1003,7 +1025,8 @@ export function buildCanvasGraph(
   options: CanvasBuildOptions
 ): CanvasGraphResult {
   if (!persons || persons.length === 0) {
-    return { nodes: [], edges: [], maxGeneration: 1 };
+    const baseGen = Math.max(1, Math.trunc(options.graphIndex.startGeneration || 1));
+    return { nodes: [], edges: [], minGeneration: baseGen, maxGeneration: baseGen };
   }
   const topology = buildCanvasTreeTopology(persons, options.graphIndex);
   return options.viewDirection === 'horizontal'

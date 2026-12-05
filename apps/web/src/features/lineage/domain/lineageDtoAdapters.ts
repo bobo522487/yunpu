@@ -27,6 +27,7 @@ function lineageToTreeItem(item: LineageDto): TreeItem {
       ...(item.surname ? { surname: item.surname } : {}),
       ...(item.hallName ? { hallName: item.hallName } : {}),
       ...(item.progenitor ? { progenitor: item.progenitor } : {}),
+      startGeneration: item.startGeneration ?? 1,
       ...(item.region ? { region: item.region } : {}),
       folderId: item.folderId,
       seq: item.seq,

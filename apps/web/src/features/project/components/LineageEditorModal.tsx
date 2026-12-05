@@ -30,6 +30,7 @@ type FieldErrors = {
   name?: string;
   surname?: string;
   progenitor?: string;
+  startGeneration?: string;
 };
 
 export const LineageEditorModal: React.FC<LineageEditorModalProps> = ({
@@ -45,6 +46,7 @@ export const LineageEditorModal: React.FC<LineageEditorModalProps> = ({
   const [surname, setSurname] = useState('');
   const [hallName, setHallName] = useState('');
   const [progenitor, setProgenitor] = useState('');
+  const [startGenerationText, setStartGenerationText] = useState('1');
   const [regionPlace, setRegionPlace] = useState<GenealogyPlace | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
 
@@ -55,6 +57,8 @@ export const LineageEditorModal: React.FC<LineageEditorModalProps> = ({
     setSurname(initialValue?.surname ?? '');
     setHallName(initialValue?.hallName ?? '');
     setProgenitor(initialValue?.progenitor ?? '');
+    const initialGen = initialValue?.startGeneration ?? 1;
+    setStartGenerationText(String(initialGen >= 1 ? Math.trunc(initialGen) : 1));
     setRegionPlace(parsePlaceText(initialValue?.region));
   }, [open, initialValue]);
 
@@ -67,6 +71,18 @@ export const LineageEditorModal: React.FC<LineageEditorModalProps> = ({
     if (!surname.trim()) nextErrors.surname = '请输入姓氏';
     if (!progenitor.trim()) nextErrors.progenitor = '请输入始祖姓名';
 
+    const trimmedGen = startGenerationText.trim();
+    const parsedGen = Number(trimmedGen);
+    if (
+      !trimmedGen ||
+      !/^\d+$/.test(trimmedGen) ||
+      !Number.isSafeInteger(parsedGen) ||
+      parsedGen < 1 ||
+      parsedGen > 999
+    ) {
+      nextErrors.startGeneration = '请输入 1-999 的正整数';
+    }
+
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       return;
@@ -77,6 +93,7 @@ export const LineageEditorModal: React.FC<LineageEditorModalProps> = ({
       surname: surname.trim(),
       hallName: hallName.trim() || undefined,
       progenitor: progenitor.trim(),
+      startGeneration: parsedGen,
       region: regionPlace ?? null,
     });
   };
@@ -194,38 +211,85 @@ export const LineageEditorModal: React.FC<LineageEditorModalProps> = ({
             </div>
           </div>
 
-          {/* 始祖 */}
-          <div className="space-y-1.5">
-            <Label
-              htmlFor="addLineageProgenitor"
-              className="flex items-center gap-1"
-            >
-              <span>始祖</span>
-              <span className="text-destructive">*</span>
-            </Label>
-            <Input
-              id="addLineageProgenitor"
-              required
-              type="text"
-              autoComplete="off"
-              value={progenitor}
-              onChange={(e) => {
-                setProgenitor(e.target.value);
-                if (errors.progenitor) {
-                  setErrors((prev) => ({ ...prev, progenitor: undefined }));
+          {/* 始祖 (8) + 世代 (4) */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
+            <div className="sm:col-span-8 space-y-1.5">
+              <Label
+                htmlFor="addLineageProgenitor"
+                className="flex items-center gap-1"
+              >
+                <span>始祖</span>
+                <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                id="addLineageProgenitor"
+                required
+                type="text"
+                autoComplete="off"
+                value={progenitor}
+                onChange={(e) => {
+                  setProgenitor(e.target.value);
+                  if (errors.progenitor) {
+                    setErrors((prev) => ({ ...prev, progenitor: undefined }));
+                  }
+                }}
+                className={
+                  errors.progenitor
+                    ? 'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20'
+                    : ''
                 }
-              }}
-              className={
-                errors.progenitor
-                  ? 'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20'
-                  : ''
-              }
-            />
-            {errors.progenitor && (
-              <p className="text-[12px] text-destructive">
-                {errors.progenitor}
-              </p>
-            )}
+              />
+              {errors.progenitor && (
+                <p className="text-[12px] text-destructive">
+                  {errors.progenitor}
+                </p>
+              )}
+            </div>
+
+            <div className="sm:col-span-4 space-y-1.5">
+              <Label
+                htmlFor="addLineageStartGeneration"
+                className="flex items-center gap-1"
+              >
+                <span>世代</span>
+                <span className="text-destructive">*</span>
+              </Label>
+              <div className="relative">
+                <Input
+                  id="addLineageStartGeneration"
+                  required
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={999}
+                  step={1}
+                  placeholder="1"
+                  value={startGenerationText}
+                  onChange={(e) => {
+                    setStartGenerationText(e.target.value);
+                    if (errors.startGeneration) {
+                      setErrors((prev) => ({
+                        ...prev,
+                        startGeneration: undefined,
+                      }));
+                    }
+                  }}
+                  className={
+                    errors.startGeneration
+                      ? 'pr-8 tabular-nums border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20'
+                      : 'pr-8 tabular-nums'
+                  }
+                />
+                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground">
+                  世
+                </span>
+              </div>
+              {errors.startGeneration && (
+                <p className="text-[12px] text-destructive">
+                  {errors.startGeneration}
+                </p>
+              )}
+            </div>
           </div>
 
           {/* 所在地区 */}

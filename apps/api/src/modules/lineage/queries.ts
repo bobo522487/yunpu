@@ -18,6 +18,7 @@ const lineageColumns = {
   surname: lineage.surname,
   hallName: lineage.hallName,
   progenitor: lineage.progenitor,
+  startGeneration: lineage.startGeneration,
   region: lineage.region,
   seq: lineage.seq,
   version: lineage.version,
@@ -63,6 +64,7 @@ export async function insertLineage(
       surname: values.surname ?? null,
       hallName: values.hallName ?? null,
       progenitor: values.progenitor ?? null,
+      startGeneration: values.startGeneration ?? 1,
       region: values.region ?? null,
       seq: values.seq ?? 0,
     })
@@ -86,6 +88,9 @@ export async function casUpdateLineage(
   if (values.surname !== undefined) set.surname = values.surname;
   if (values.hallName !== undefined) set.hallName = values.hallName;
   if (values.progenitor !== undefined) set.progenitor = values.progenitor;
+  if (values.startGeneration !== undefined) {
+    set.startGeneration = values.startGeneration;
+  }
   if (values.region !== undefined) set.region = values.region;
   if (values.seq !== undefined) set.seq = values.seq;
 

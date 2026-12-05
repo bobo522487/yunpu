@@ -32,6 +32,7 @@ export interface LineageChartMeta {
   surname?: string;
   hallName?: string;
   progenitor?: string;
+  startGeneration?: number;
   region?: GenealogyPlace | null;
 }
 

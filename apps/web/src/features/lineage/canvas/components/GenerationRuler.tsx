@@ -4,6 +4,7 @@ import { cn } from '../../../../lib/utils';
 import { H_GEN_STEP_X, H_ORIGIN_X } from '../utils/canvasLayoutEngine';
 
 export interface GenerationRulerProps {
+  minGeneration?: number;
   maxGeneration: number;
   activeGeneration?: number | null;
   generationCounts?: ReadonlyMap<number, number>;
@@ -14,12 +15,14 @@ export interface GenerationRulerProps {
  * 随画布横向平移与缩放实时对齐下方各代卡片左缘，展示各世人数统计并高亮选中世代。
  */
 export const GenerationRuler: React.FC<GenerationRulerProps> = ({
+  minGeneration = 1,
   maxGeneration,
   activeGeneration = null,
   generationCounts,
 }) => {
   const { x, zoom } = useViewport();
-  const count = Math.max(maxGeneration, 1);
+  const startGen = Math.max(1, minGeneration);
+  const count = Math.max(maxGeneration - startGen + 1, 1);
 
   return (
     <div
@@ -29,7 +32,7 @@ export const GenerationRuler: React.FC<GenerationRulerProps> = ({
       className="absolute top-0 left-0 right-0 h-10 z-20 bg-card/92 backdrop-blur-md border-b border-border overflow-hidden pointer-events-none select-none print:hidden"
     >
       {Array.from({ length: count }, (_, idx) => {
-        const gen = idx + 1;
+        const gen = startGen + idx;
         const left = x + (H_ORIGIN_X + idx * H_GEN_STEP_X) * zoom;
         // 严格等于单代步距，避免低缩放（MIN_ZOOM = 0.2）时相邻列重叠
         const width = H_GEN_STEP_X * zoom;

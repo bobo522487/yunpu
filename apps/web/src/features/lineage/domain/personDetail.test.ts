@@ -48,6 +48,7 @@ const LINEAGE: LineageDto = {
   surname: '陈',
   hallName: null,
   progenitor: '陈旺',
+  startGeneration: 1,
   region: null,
   seq: 0,
   version: 1,

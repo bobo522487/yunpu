@@ -126,7 +126,10 @@ export function buildBiographyPreviewData(
         ? `${parentLabel}${displayRank}`
         : `${parentLabel}之${displayRank}`,
     );
-  } else if (draftGeneration === 1 && !isSpouseDraft) {
+  } else if (
+    draftGeneration <= Math.max(1, graphIndex.startGeneration || 1) &&
+    !isSpouseDraft
+  ) {
     kinshipParts.push('开基始祖');
   }
 

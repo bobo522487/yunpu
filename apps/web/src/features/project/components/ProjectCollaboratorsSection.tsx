@@ -2,12 +2,10 @@ import React, { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Check,
-  Crown,
   Link2,
   Mail,
   QrCode,
   RefreshCw,
-  Shield,
   Trash2,
   UserPlus,
   X,
@@ -36,7 +34,6 @@ import {
   updateProjectMemberRoleRequest,
   type InviteDelivery,
   type InviteKind,
-  type InviteRecord,
   type MemberRole,
   type ProjectMemberRecord,
 } from '../../dashboard/api';
@@ -53,12 +50,6 @@ const ROLE_LABELS: Record<MemberRole, string> = {
   owner: '所有者',
   editor: '编辑者',
   viewer: '查看者',
-};
-
-const INVITE_STATUS_LABELS: Record<InviteRecord['status'], string> = {
-  pending: '待处理',
-  accepted: '已接受',
-  revoked: '已撤销',
 };
 
 type CreatedInviteModalState = {
@@ -475,57 +466,54 @@ export const ProjectCollaboratorsSection: React.FC<{
   };
 
   return (
-    <section className="rounded-xl border border-border bg-card p-6 space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-[16px] font-semibold text-foreground">
-            家族协作成员
-          </h2>
-          <p className="text-[12px] text-muted-foreground mt-1">
-            家族成员者仅能访问「{projectName}」，看不到组织内其他家族；家族成员自动继承本家族权限。
-          </p>
-        </div>
+    <section className="space-y-6">
+      {/* 顶部工具行：简洁说明 + 邀请按钮 */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          管理「{projectName}」的访问角色与谱系人物绑定。
+        </p>
         {canManageMembers && (
           <Button
             type="button"
             size="sm"
             onClick={() => setShowInviteForm(true)}
           >
-            <UserPlus size={14} className="mr-1.5" />
-            添加 / 邀请家族协作者
+            <UserPlus className="mr-1.5 h-3.5 w-3.5" />
+            邀请成员
           </Button>
         )}
       </div>
 
-      {/* 待审批家族加入申请 */}
+      {/* 待审批申请（仅存在时展示） */}
       {canManageMembers && joinRequests.length > 0 && (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 space-y-3">
-          <div className="text-xs font-semibold text-foreground">
-            待审批的家族加入申请（{joinRequests.length}）
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 text-xs font-medium text-foreground">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+            <span>待审批申请 · {joinRequests.length}</span>
           </div>
-          <div className="space-y-2">
+          <div className="divide-y divide-border border-y border-border">
             {joinRequests.map((req) => (
               <div
                 key={req.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 text-xs"
+                className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
               >
-                <div>
+                <div className="min-w-0">
                   <span className="font-medium text-foreground">
                     {req.userName || req.userPhone || req.userEmail}
                   </span>
                   <span className="ml-2 text-muted-foreground">
-                    申请角色：{ROLE_LABELS[req.role]}
+                    申请 {ROLE_LABELS[req.role]}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Button
                     type="button"
                     size="sm"
-                    variant="outline"
+                    variant="ghost"
                     disabled={busyRequestId === req.id}
                     onClick={() => void handleReviewRequest(req.id, false)}
                   >
-                    <X size={13} className="mr-1" />
+                    <X className="mr-1 h-3.5 w-3.5" />
                     拒绝
                   </Button>
                   <Button
@@ -534,8 +522,8 @@ export const ProjectCollaboratorsSection: React.FC<{
                     disabled={busyRequestId === req.id}
                     onClick={() => void handleReviewRequest(req.id, true)}
                   >
-                    <Check size={13} className="mr-1" />
-                    同意加入
+                    <Check className="mr-1 h-3.5 w-3.5" />
+                    同意
                   </Button>
                 </div>
               </div>
@@ -544,192 +532,166 @@ export const ProjectCollaboratorsSection: React.FC<{
         </div>
       )}
 
-      {/* 成员列表 */}
-      <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-left text-[13px]">
-          <thead className="bg-muted/40 text-xs text-muted-foreground">
-            <tr>
-              <th className="px-4 py-2.5 font-medium">成员</th>
-              <th className="px-4 py-2.5 font-medium">来源</th>
-              <th className="px-4 py-2.5 font-medium">本家族角色</th>
-              <th className="px-4 py-2.5 font-medium">绑定人物</th>
-              {canManageMembers && (
-                <th className="px-4 py-2.5 text-right font-medium">操作</th>
-              )}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {membersQuery.isPending ? (
-              <tr>
-                <td
-                  colSpan={canManageMembers ? 5 : 4}
-                  className="px-4 py-6 text-center text-xs text-muted-foreground"
-                >
-                  正在加载成员列表...
-                </td>
-              </tr>
-            ) : members.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={canManageMembers ? 5 : 4}
-                  className="px-4 py-6 text-center text-xs text-muted-foreground"
-                >
-                  暂无协作成员
-                </td>
-              </tr>
-            ) : (
-              members.map((member) => {
-                const isSelf = currentUser?.id === member.userId;
-                const isProjectOnly = true;
-                return (
-                  <tr key={member.userId} className="hover:bg-muted/20">
-                    <td className="px-4 py-2.5">
-                      <div className="flex items-center gap-1.5 font-medium text-foreground">
-                        <span>{member.name || '未命名用户'}</span>
-                        {member.role === 'owner' && (
-                          <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
-                            <Crown size={10} />
-                            所有者
-                          </span>
-                        )}
-                        {isSelf && (
-                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                            我
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground">
-                        {member.phoneNumber || member.email || '微信账号'}
-                      </div>
-                    </td>
-                    <td className="px-4 py-2.5">
-                      {isProjectOnly ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                          家族成员
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-                          <Shield size={10} />
-                          家族成员
+      {/* 极简成员行列表（无表头、无死列、无横向滚动） */}
+      <div className="divide-y divide-border border-y border-border">
+        {membersQuery.isPending ? (
+          <div className="py-10 text-center text-xs text-muted-foreground">
+            正在加载成员列表...
+          </div>
+        ) : members.length === 0 ? (
+          <div className="py-10 text-center text-xs text-muted-foreground">
+            暂无协作成员
+          </div>
+        ) : (
+          members.map((member) => {
+            const isSelf = currentUser?.id === member.userId;
+            const displayName = member.name || '未命名用户';
+            const initial = displayName.trim().slice(0, 1).toUpperCase();
+            const contact = member.phoneNumber || member.email || '微信账号';
+
+            return (
+              <div
+                key={member.userId}
+                className="flex flex-wrap items-center justify-between gap-3 py-3.5 sm:flex-nowrap"
+              >
+                {/* 左侧：首字头像 + 姓名 + 联系方式 */}
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground/80">
+                    {initial}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-medium text-foreground">
+                        {displayName}
+                      </span>
+                      {isSelf && (
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                          我
                         </span>
                       )}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      {canManageMembers && isProjectOnly && !isSelf ? (
-                        <div className="w-32">
-                          <FormSelect
-                            value={member.role}
-                            disabled={busyUserId === member.userId}
-                            onValueChange={(value) =>
-                              void handleRoleChange(
-                                member.userId,
-                                value as MemberRole,
-                              )
-                            }
-                            options={[
-                              { value: 'owner', label: '所有者' },
-                              { value: 'editor', label: '编辑者' },
-                              { value: 'viewer', label: '查看者' },
-                            ]}
-                          />
-                        </div>
-                      ) : (
-                        <span className="text-foreground">
-                          {ROLE_LABELS[member.role]}
-                        </span>
+                    </div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {contact}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 右侧：人物绑定 + 角色控制 + 移除 */}
+                <div className="flex shrink-0 items-center gap-3">
+                  {member.boundPerson ? (
+                    canManageMembers ? (
+                      <button
+                        type="button"
+                        onClick={() => setBindTarget(member)}
+                        title="点击改绑或解绑谱系人物"
+                        className="cursor-pointer rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:text-emerald-400"
+                      >
+                        {member.boundPerson.displayName}
+                      </button>
+                    ) : (
+                      <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                        {member.boundPerson.displayName}
+                      </span>
+                    )
+                  ) : canManageMembers ? (
+                    <button
+                      type="button"
+                      onClick={() => setBindTarget(member)}
+                      className="cursor-pointer text-xs text-muted-foreground underline-offset-2 transition-colors hover:text-primary hover:underline"
+                    >
+                      绑定人物
+                    </button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground/60">
+                      未绑定
+                    </span>
+                  )}
+
+                  {canManageMembers && !isSelf ? (
+                    <div className="w-28">
+                      <FormSelect
+                        value={member.role}
+                        disabled={busyUserId === member.userId}
+                        onValueChange={(value) =>
+                          void handleRoleChange(
+                            member.userId,
+                            value as MemberRole,
+                          )
+                        }
+                        options={[
+                          { value: 'owner', label: '所有者' },
+                          { value: 'editor', label: '编辑者' },
+                          { value: 'viewer', label: '查看者' },
+                        ]}
+                      />
+                    </div>
+                  ) : (
+                    <span className="min-w-[3.5rem] text-right text-xs text-muted-foreground">
+                      {ROLE_LABELS[member.role]}
+                    </span>
+                  )}
+
+                  {canManageMembers && (
+                    <div className="flex w-8 justify-end">
+                      {!isSelf && (
+                        <button
+                          type="button"
+                          title={`移除「${displayName}」`}
+                          aria-label={`移除「${displayName}」`}
+                          disabled={busyUserId === member.userId}
+                          onClick={() => setRemoveTarget(member)}
+                          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       )}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <div className="flex items-center gap-2">
-                        {member.boundPerson ? (
-                          <span className="inline-flex items-center rounded bg-emerald-600/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                            {member.boundPerson.displayName}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">
-                            未绑定
-                          </span>
-                        )}
-                        {canManageMembers && (
-                          <button
-                            type="button"
-                            onClick={() => setBindTarget(member)}
-                            className="text-[11px] text-primary hover:underline underline-offset-2 cursor-pointer"
-                          >
-                            {member.boundPerson ? '改绑' : '绑定'}
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                    {canManageMembers && (
-                      <td className="px-4 py-2.5 text-right">
-                        {isProjectOnly && !isSelf ? (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="text-destructive hover:text-destructive"
-                            disabled={busyUserId === member.userId}
-                            onClick={() => setRemoveTarget(member)}
-                          >
-                            <Trash2 size={13} className="mr-1" />
-                            移除
-                          </Button>
-                        ) : (
-                          <span className="text-[11px] text-muted-foreground">
-                            {isProjectOnly ? '当前账号' : '家族所有者'}
-                          </span>
-                        )}
-                      </td>
-                    )}
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
 
-      {/* 待处理的家族邀请 */}
+      {/* 待处理邀请（仅存在时展示） */}
       {canManageMembers && pendingInvites.length > 0 && (
-        <div className="space-y-2">
+        <div className="space-y-2 pt-2">
           <div className="text-xs font-medium text-muted-foreground">
-            待处理的家族邀请（{pendingInvites.length}）
+            待处理邀请 · {pendingInvites.length}
           </div>
-          <div className="divide-y divide-border rounded-lg border border-border">
+          <div className="divide-y divide-border border-y border-border">
             {pendingInvites.map((inv) => (
               <div
                 key={inv.id}
-                className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
               >
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 items-center gap-2">
                   {inv.kind === 'link' ? (
-                    <Link2 size={13} className="text-muted-foreground" />
+                    <Link2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                   ) : (
-                    <Mail size={13} className="text-muted-foreground" />
+                    <Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                   )}
-                  <span className="font-medium text-foreground">
+                  <span className="truncate font-medium text-foreground">
                     {inv.kind === 'link'
-                      ? `微信 / 链接邀请（已用 ${inv.usedCount}${inv.maxUses ? `/${inv.maxUses}` : ' / 不限'}）`
+                      ? `链接邀请（已用 ${inv.usedCount}${inv.maxUses ? `/${inv.maxUses}` : ' / 不限'}）`
                       : inv.phone || inv.email}
                   </span>
-                  <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
-                    {ROLE_LABELS[inv.role]}
-                  </span>
                   <span className="text-muted-foreground">
-                    {INVITE_STATUS_LABELS[inv.status]}
+                    · {ROLE_LABELS[inv.role]}
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1">
                   {inv.kind === 'targeted' && (
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
                       disabled={busyInviteId === inv.id}
                       onClick={() => void handleResendInvite(inv.id)}
+                      className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
                     >
-                      <RefreshCw size={12} className="mr-1" />
+                      <RefreshCw className="mr-1 h-3 w-3" />
                       重发
                     </Button>
                   )}
@@ -737,9 +699,9 @@ export const ProjectCollaboratorsSection: React.FC<{
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="text-destructive hover:text-destructive"
                     disabled={busyInviteId === inv.id}
                     onClick={() => void handleRevokeInvite(inv.id)}
+                    className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
                   >
                     撤销
                   </Button>

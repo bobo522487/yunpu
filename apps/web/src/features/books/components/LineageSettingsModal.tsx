@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import type { CatalogLineageNode, LineageSubTableConfig } from '../../types';
+import type { CatalogLineageNode, LineageSubTableConfig } from '../types';
 
 interface LineageSettingsModalProps {
   open: boolean;

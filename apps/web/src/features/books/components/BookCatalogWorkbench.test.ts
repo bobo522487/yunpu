@@ -5,8 +5,9 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BOOK_LAYOUT, createEmptySections } from '../bookDefaults';
-import type { BookRecord } from '../types';
+import type { BookRecord, CompiledPage } from '../types';
 import { BookCatalogWorkbench } from './BookCatalogWorkbench';
+import { CompiledPageRenderer } from './CompiledPageRenderer';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -84,13 +85,11 @@ describe('BookCatalogWorkbench', () => {
     expect(html).toContain('谱系目录');
     expect(html).toContain('附录');
 
-    // Article card fields + audit badge
     expect(html).toContain('谱文标题：');
     expect(html).toContain('引用谱文：');
     expect(html).toContain('祖先像赞、遗像、图片');
     expect(html).toContain('已删');
 
-    // Lineage card fields + 3 real checkboxes + 更多设置
     expect(html).toContain('谱系标题：');
     expect(html).toContain('支目标题：');
     expect(html).toContain('起始族人：');
@@ -102,7 +101,6 @@ describe('BookCatalogWorkbench', () => {
     expect(html).toContain('谱系表');
     expect(html).toContain('更多设置');
 
-    // Strict GLOSSARY.md terminology check
     expect(html).not.toContain('世系');
     expect(html).not.toContain('族员');
   });
@@ -113,12 +111,73 @@ describe('BookCatalogWorkbench', () => {
       'BookCatalogWorkbench.tsx',
       'BookAssetPickerPanel.tsx',
       'BookPreviewModal.tsx',
+      'BookReaderModal.tsx',
+      'CompiledPageRenderer.tsx',
       'BookWorkspace.tsx',
     ];
     for (const file of files) {
       const content = readFileSync(resolve(__dirname, file), 'utf-8');
       expect(content, `${file} should not contain 世系`).not.toContain('世系');
       expect(content, `${file} should not contain 族员`).not.toContain('族员');
+    }
+  });
+});
+
+describe('CompiledPageRenderer', () => {
+  it('renders cover, toc, article, and lineage pages in both thread and hardcover bindings', () => {
+    const book = makeTestBook();
+    const pages: CompiledPage[] = [
+      { pageNo: 1, type: 'cover', sectionCode: 'cover', headerTitle: '清河张氏', eyebrowTitle: '封面', hallName: '百忍堂' },
+      {
+        pageNo: 2,
+        type: 'toc', sectionCode: 'toc',
+        headerTitle: '清河张氏',
+        eyebrowTitle: '总目',
+        hallName: '百忍堂',
+        tocEntries: [{ title: '谱序', sectionLabel: '卷首', pageNo: 3, level: 1 }],
+      },
+      {
+        pageNo: 3,
+        type: 'article', sectionCode: 'preface',
+        headerTitle: '清河张氏',
+        eyebrowTitle: '卷首',
+        hallName: '百忍堂',
+        title: '谱序',
+        contentHtml: '<p>清河张氏源流考</p>',
+      },
+      {
+        pageNo: 4,
+        type: 'lineage_table', sectionCode: 'lineage',
+        headerTitle: '清河张氏',
+        eyebrowTitle: '谱系表',
+        hallName: '百忍堂',
+        title: '谱系表',
+        lineageEntries: [
+          {
+            id: 'p1',
+            name: '张挥',
+            generation: 1,
+            summaryText: '始祖挥公',
+            childrenNames: [],
+          },
+        ],
+      },
+    ];
+
+    for (const bindingStyle of ['thread', 'hardcover'] as const) {
+      for (const page of pages) {
+        const html = renderToStaticMarkup(
+          React.createElement(CompiledPageRenderer, {
+            page,
+            book,
+            layout: { ...DEFAULT_BOOK_LAYOUT, bindingStyle },
+            resolvedHall: '百忍堂',
+            onJumpToPage: vi.fn(),
+          }),
+        );
+        expect(html.length).toBeGreaterThan(50);
+        expect(html).not.toContain('世系');
+      }
     }
   });
 });

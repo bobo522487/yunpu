@@ -29,7 +29,7 @@ import type {
   CatalogSectionCode,
   DescendantScope,
 } from '../types';
-import { LineageSettingsModal } from './catalog-modals';
+import { LineageSettingsModal } from './LineageSettingsModal';
 
 export const SECTION_META: Record<
   CatalogSectionCode,

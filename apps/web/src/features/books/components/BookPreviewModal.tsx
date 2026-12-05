@@ -11,13 +11,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FormSelect } from '@/components/ui/form-select';
-import { generateProofHtmlDocument } from '../bookCompiler';
-import {
-  formatBanxinPageNumber,
-  formatBanxinText,
-  formatPageNumberLabel,
-  toChineseNumeral,
-} from '../bookFormat';
+import { formatBanxinText } from '../bookFormat';
+import { generateProofHtmlDocument } from '../bookProofHtml';
 import type { BookTemplatePreset } from '../domain/bookTemplates';
 import type {
   BookEdition,
@@ -26,6 +21,10 @@ import type {
   CompiledPage,
 } from '../types';
 import { BookRightPanel } from './BookRightPanel';
+import {
+  CompiledPageRenderer,
+  getBookFontStack,
+} from './CompiledPageRenderer';
 
 export interface BookPreviewModalProps {
   open: boolean;
@@ -94,7 +93,6 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
   if (!open) return null;
 
   const layout = book.layoutConfig;
-  const isThread = layout.bindingStyle === 'thread';
   const resolvedBookTitle = book.headerName || book.bookName;
   const resolvedVolume = book.volumeNo || '卷一';
 
@@ -108,19 +106,10 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
     pageNumberStyle: layout.pageNumberStyle,
   });
 
-  const currentPageCode =
-    layout.pageNumberStyle === 'arabic'
-      ? String(currentPage?.pageNo ?? 1).padStart(3, '0')
-      : formatBanxinPageNumber(currentPage?.pageNo ?? 1);
-
-  const fontCss =
-    layout.fontFamily === 'kai'
-      ? "'Kaiti SC', 'STKaiti', 'KaiTi', serif"
-      : layout.fontFamily === 'fangsong'
-        ? "'FangSong', 'STFangsong', serif"
-        : layout.fontFamily === 'hei'
-          ? "'PingFang SC', 'Microsoft YaHei', sans-serif"
-          : "'Noto Serif SC', 'Songti SC', 'SimSun', serif";
+  const handleJumpToPage = (pageNo: number) => {
+    const idx = pages.findIndex((p) => p.pageNo === pageNo);
+    if (idx >= 0) setActivePageIndex(idx);
+  };
 
   return createPortal(
     <div
@@ -145,7 +134,6 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
 
           <div className="h-4 w-px bg-border mx-0.5 hidden sm:block" />
 
-          {/* Preview Mode Toggle */}
           <div className="inline-flex items-center rounded-md border border-border bg-background p-0.5 shrink-0">
             <button
               type="button"
@@ -175,7 +163,6 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
 
           <div className="h-4 w-px bg-border mx-0.5 hidden md:block" />
 
-          {/* Layout Controls */}
           <FormSelect
             size="sm"
             value={layout.bindingStyle}
@@ -316,7 +303,7 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
                   <div
                     style={{
                       width: `${Math.round((560 * zoomPct) / 100)}px`,
-                      fontFamily: fontCss,
+                      fontFamily: getBookFontStack(layout.fontFamily),
                     }}
                     className="shrink-0 transition-[width] duration-150"
                   >
@@ -324,153 +311,13 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
                       style={zoomPct !== 100 ? { zoom: zoomPct / 100 } : undefined}
                       className="w-[560px] min-h-[790px] bg-[#fffdf8] dark:bg-card text-[#1f1a14] dark:text-foreground border border-[#cfc8ba] dark:border-border shadow-[0_8px_30px_-8px_rgba(0,0,0,0.12)] p-7 flex flex-col box-border"
                     >
-                      {currentPage.type === 'cover' ? (
-                        <div className="flex-1 border-[3px] border-double border-[#2b2118] dark:border-foreground/60 p-10 flex flex-col items-center justify-between text-center">
-                          <div className="text-[13px] tracking-[0.35em] text-[#6b5c4d] dark:text-muted-foreground">
-                            {resolvedHall || '家族正谱'} · {resolvedVolume}
-                          </div>
-                          <h1
-                            className="text-[34px] font-bold tracking-[0.28em] py-10"
-                            style={{
-                              writingMode: isThread ? 'vertical-rl' : 'horizontal-tb',
-                            }}
-                          >
-                            {book.bookName}
-                          </h1>
-                          <div className="text-[13px] tracking-[0.15em] text-[#4b3f35] dark:text-muted-foreground">
-                            {book.editor || '家族编委会'} 编修
-                            {book.compilationDate ? ` · ${book.compilationDate}` : ''}
-                          </div>
-                        </div>
-                      ) : isThread ? (
-                        <div
-                          className={`flex-1 flex ${
-                            layout.borderStyle === 'double'
-                              ? 'border-y-[4px] border-r-[4px] border-l border-double border-[#111827] dark:border-foreground/70'
-                              : layout.borderStyle === 'single'
-                                ? 'border border-[#111827] dark:border-foreground/70'
-                                : ''
-                          }`}
-                        >
-                          <aside
-                            aria-label="古籍版心"
-                            title={currentBanxinText}
-                            className="w-11 border-r border-[#111827] dark:border-foreground/60 flex flex-col items-stretch justify-between bg-white dark:bg-card shrink-0"
-                          >
-                            <div className="bg-[#111827] dark:bg-foreground px-1 py-3 min-h-[155px] flex items-center justify-center">
-                              <div
-                                className="w-full h-full min-h-[115px] bg-white dark:bg-card flex items-center justify-center py-2.5"
-                                style={{
-                                  clipPath:
-                                    'polygon(50% 0%, 100% 10%, 100% 90%, 50% 100%, 0% 90%, 0% 10%)',
-                                }}
-                              >
-                                <span
-                                  className="text-[15px] font-bold tracking-[0.2em] text-[#111827] dark:text-foreground leading-none"
-                                  style={{
-                                    writingMode: 'vertical-rl',
-                                    textOrientation: 'upright',
-                                  }}
-                                >
-                                  {layout.showHeaderName ? resolvedBookTitle : ''}
-                                </span>
-                              </div>
-                            </div>
-                            <div className="flex-1 flex flex-col items-center justify-between py-3.5 px-1">
-                              <div className="flex flex-col items-center gap-2.5">
-                                <span
-                                  className="text-[14px] font-bold tracking-[0.18em] text-[#111827] dark:text-foreground"
-                                  style={{
-                                    writingMode: 'vertical-rl',
-                                    textOrientation: 'upright',
-                                  }}
-                                >
-                                  {layout.showHeaderName ? resolvedVolume : ''}
-                                </span>
-                                {(currentPage.title || currentPage.eyebrowTitle) && (
-                                  <span
-                                    className="text-[12px] font-medium tracking-[0.18em] text-[#111827] dark:text-foreground max-h-[150px] overflow-hidden"
-                                    style={{
-                                      writingMode: 'vertical-rl',
-                                      textOrientation: 'upright',
-                                      fontFamily:
-                                        "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
-                                    }}
-                                  >
-                                    {currentPage.title || currentPage.eyebrowTitle}
-                                  </span>
-                                )}
-                              </div>
-                              <span
-                                className="text-[11px] tracking-[0.15em] text-[#111827] dark:text-foreground"
-                                style={{
-                                  writingMode: 'vertical-rl',
-                                  textOrientation: 'upright',
-                                }}
-                              >
-                                {currentPageCode}
-                              </span>
-                            </div>
-                            <div className="bg-[#111827] dark:bg-foreground px-1 py-3 min-h-[125px] flex items-center justify-center">
-                              <div
-                                className="w-full h-full min-h-[92px] bg-white dark:bg-card flex items-center justify-center py-2"
-                                style={{
-                                  clipPath:
-                                    'polygon(50% 0%, 100% 10%, 100% 90%, 50% 100%, 0% 90%, 0% 10%)',
-                                }}
-                              >
-                                <span
-                                  className="text-[15px] font-bold tracking-[0.2em] text-[#111827] dark:text-foreground leading-none"
-                                  style={{
-                                    writingMode: 'vertical-rl',
-                                    textOrientation: 'upright',
-                                  }}
-                                >
-                                  {layout.showHallName ? resolvedHall : ''}
-                                </span>
-                              </div>
-                            </div>
-                          </aside>
-                          <div className="flex-1 p-6 min-w-0">
-                            <BookLivePageBody
-                              page={currentPage}
-                              pageNumberStyle={layout.pageNumberStyle}
-                            />
-                          </div>
-                        </div>
-                      ) : (
-                        <div
-                          className={`flex-1 flex flex-col p-6 ${
-                            layout.borderStyle === 'double'
-                              ? 'border-[3px] border-double border-[#2b2118] dark:border-foreground/60'
-                              : layout.borderStyle === 'single'
-                                ? 'border border-[#2b2118] dark:border-foreground/60'
-                                : ''
-                          }`}
-                        >
-                          <div className="flex items-center justify-between text-[11px] text-[#6b5c4d] dark:text-muted-foreground border-b border-current/30 pb-2 mb-4">
-                            <span>
-                              {layout.showHeaderName
-                                ? `${resolvedBookTitle} ${resolvedVolume}`
-                                : ''}
-                            </span>
-                            <span>{currentPage.eyebrowTitle}</span>
-                            <span>{layout.showHallName ? resolvedHall : ''}</span>
-                          </div>
-                          <div className="flex-1">
-                            <BookLivePageBody
-                              page={currentPage}
-                              pageNumberStyle={layout.pageNumberStyle}
-                            />
-                          </div>
-                          <div className="text-center text-[11px] text-[#6b5c4d] dark:text-muted-foreground pt-3 mt-3 border-t border-current/15">
-                            {formatPageNumberLabel(
-                              currentPage.pageNo,
-                              layout.pageNumberStyle,
-                            )}
-                          </div>
-                        </div>
-                      )}
+                      <CompiledPageRenderer
+                        page={currentPage}
+                        book={book}
+                        layout={layout}
+                        resolvedHall={resolvedHall}
+                        onJumpToPage={handleJumpToPage}
+                      />
                     </article>
                   </div>
                 )}
@@ -548,138 +395,4 @@ export const BookPreviewModal: React.FC<BookPreviewModalProps> = ({
     </div>,
     document.body,
   );
-};
-
-const BookLivePageBody: React.FC<{
-  page: CompiledPage;
-  pageNumberStyle: 'chinese' | 'arabic';
-}> = ({ page, pageNumberStyle }) => {
-  if (page.type === 'toc') {
-    const entries = page.tocEntries || [];
-    return (
-      <div>
-        <h2 className="text-[18px] font-bold border-b border-current/40 pb-2 mb-4">
-          谱书总目
-        </h2>
-        {entries.length === 0 ? (
-          <p className="text-[13px] opacity-60">
-            在目录编排中添加谱文或谱系后，此处自动生成页码总目。
-          </p>
-        ) : (
-          <div className="space-y-1.5 text-[13px]">
-            {entries.map((t, i) => (
-              <div
-                key={i}
-                style={{ paddingLeft: t.level === 2 ? '18px' : '0' }}
-                className="flex items-center justify-between py-1 border-b border-dashed border-current/20"
-              >
-                <span className="truncate">{t.title}</span>
-                <span className="tabular-nums shrink-0 ml-3">
-                  {formatPageNumberLabel(t.pageNo, pageNumberStyle)}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  if (page.type === 'article') {
-    return (
-      <div>
-        <h2 className="text-[18px] font-bold mb-3">{page.title || ''}</h2>
-        <div
-          className="text-[13px] leading-[1.9] space-y-2 [&_p]:indent-6"
-          dangerouslySetInnerHTML={{ __html: page.contentHtml || '' }}
-        />
-      </div>
-    );
-  }
-
-  if (page.type === 'lineage_index') {
-    const rows = page.indexRows || [];
-    return (
-      <div>
-        <h2 className="text-[17px] font-bold mb-3">
-          {page.title || '族丁检索表'}
-        </h2>
-        <table className="w-full border-collapse text-[12px]">
-          <thead>
-            <tr className="border-b border-current/50">
-              <th className="text-left py-1.5">世次</th>
-              <th className="text-left py-1.5">谱名</th>
-              <th className="text-left py-1.5">父讳</th>
-              <th className="text-right py-1.5">页码</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={i} className="border-b border-current/15">
-                <td className="py-1">第{toChineseNumeral(r.generation)}世</td>
-                <td className="py-1 font-semibold">{r.name}</td>
-                <td className="py-1">{r.fatherName}</td>
-                <td className="py-1 text-right tabular-nums">P.{r.pageRef}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
-  }
-
-  if (page.type === 'lineage_tree') {
-    const items = page.treePersons || [];
-    const minGen = items.reduce(
-      (min, tp) => Math.min(min, tp.generation),
-      items[0]?.generation || 1,
-    );
-    return (
-      <div>
-        <h2 className="text-[17px] font-bold mb-3">{page.title || '吊线图'}</h2>
-        <div className="space-y-1 text-[12px]">
-          {items.map((tp, i) => (
-            <div
-              key={i}
-              style={{
-                marginLeft: `${Math.max(0, (tp.generation - minGen) * 14)}px`,
-              }}
-            >
-              <span className="text-[#8c2d25] dark:text-primary">
-                [{toChineseNumeral(tp.generation)}世]
-              </span>{' '}
-              <strong>{tp.name}</strong> {tp.rank ? `(${tp.rank})` : ''}
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (page.type === 'lineage_table') {
-    const items = page.lineageEntries || [];
-    return (
-      <div>
-        <h2 className="text-[17px] font-bold mb-3">{page.title || '谱系表'}</h2>
-        <div className="space-y-2.5">
-          {items.map((e) => (
-            <div
-              key={e.id}
-              className="pb-2 border-b border-dashed border-current/20"
-            >
-              <div className="font-bold text-[13px]">
-                [第{toChineseNumeral(e.generation)}世] {e.name}{' '}
-                {e.fatherName ? `（${e.fatherName}之子）` : ''}
-              </div>
-              <div className="text-[12px] opacity-80 mt-0.5 leading-relaxed">
-                {e.summaryText}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  return null;
 };

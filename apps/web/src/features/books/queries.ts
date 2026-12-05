@@ -29,11 +29,8 @@ import {
   reorderBooksRequest,
   updateBookRequest,
 } from './api';
-import {
-  compileBookEdition,
-  formatTimestampNow,
-  sanitizeVolumeNo,
-} from './bookCompiler';
+import { compileBookEdition } from './bookCompiler';
+import { formatTimestampNow, sanitizeVolumeNo } from './bookFormat';
 import { createEmptySections, DEFAULT_BOOK_LAYOUT } from './bookDefaults';
 import type {
   BookEdition,

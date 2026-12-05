@@ -34,16 +34,6 @@ import type {
 } from './types';
 import { formatTimestampNow } from './bookFormat';
 
-export {
-  BINDING_LABELS,
-  formatPageNumberLabel,
-  formatTimestampNow,
-  LINEAGE_STYLE_LABELS,
-  PAPER_SIZE_LABELS,
-  sanitizeVolumeNo,
-  toChineseNumeral,
-} from './bookFormat';
-export { generateProofHtmlDocument } from './bookProofHtml';
 
 export function resolveChartPersons(
   projectId: string,

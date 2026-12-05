@@ -82,13 +82,13 @@
 ### 2. 垂直切片与行为驱动实施
 
 - `/to-tickets` 将 Spec 拆分为可独立验证的垂直切片子 Issue（非按层横切），在 GitHub 上使用原生阻塞依赖（DAG）声明顺序，每个切片控制在单个干净上下文窗口内；仅全仓机械重构可例外采用 expand–contract 序列。
-- 实施前先读现行代码、[docs/glossary.md](glossary.md)、相关 [docs/adr/](adr/) 与 [docs/pitfalls.md](pitfalls.md)，优先复用既有模块与深模块边界，结合 `/tdd` 测行为不测实现。
+- 实施前先读现行代码、[GLOSSARY.md](../GLOSSARY.md)、相关 [docs/adr/](adr/) 与 [docs/pitfalls.md](pitfalls.md)，优先复用既有模块与深模块边界，结合 `/tdd` 测行为不测实现。
 
 ### 3. 双轴只读验收、2 轮熔断与复利沉淀
 
 - 开发完成不等于交付完成：须运行 `/code-review` 执行双轴只读审查（Standards 轴对照规范与异味基线，Spec 轴对照 GitHub Spec Issue 输出 `需求 ID | 实现位置 | 测试用例 | 验收结果` 追踪矩阵）。审查严禁边审边改，每条 Blocker/Major 须附 `文件:行号` 与触发路径。
 - **2 轮熔断（Attack the Premise）**：同一问题返修满 2 轮仍未通过，禁止第 3 轮盲修——必须先列出并证伪前两轮共同依赖的底层假设，或交人工拍板。
-- **规范同步与错题晋升**：验收 PASS 后同步更新受影响的 [docs/glossary.md](glossary.md)、[docs/architecture.md](architecture.md) 或 [docs/adr/](adr/)；项目踩坑一律记入 [docs/pitfalls.md](pitfalls.md)（带日期或 `@commit`，过时标 `superseded`，严控 ≤ 30 条）。同类失误命中 `>= 2` 次必须固化为物理门禁（优先级：`唯一入口 > 静态类型 > 物理边界/Lint 门禁（biome.json / apps/web/eslint.config.js / tests/runtime/，后续接入则含 dependency-cruiser）> 测试`），固化后删掉文字描述。
+- **规范同步与错题晋升**：验收 PASS 后同步更新受影响的 [GLOSSARY.md](../GLOSSARY.md)、[docs/architecture.md](architecture.md) 或 [docs/adr/](adr/)；项目踩坑一律记入 [docs/pitfalls.md](pitfalls.md)（带日期或 `@commit`，过时标 `superseded`，严控 ≤ 30 条）。同类失误命中 `>= 2` 次必须固化为物理门禁（优先级：`唯一入口 > 静态类型 > 物理边界/Lint 门禁（biome.json / apps/web/eslint.config.js / tests/runtime/，后续接入则含 dependency-cruiser）> 测试`），固化后删掉文字描述。
 
 ---
 

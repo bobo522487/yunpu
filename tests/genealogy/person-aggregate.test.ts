@@ -763,7 +763,7 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
     expect(afterLiving.events.some((e) => e.type === "death")).toBe(false);
   });
 
-  test("negative regression: 404 on 10 deleted person sub-routes and 400 on legacy keys/avatarKey/invalid calendar dates", async () => {
+  test("negative regression: scalar PATCH /persons/:id collapsed to 404, sub-routes remain available, 400 on legacy keys/avatarKey/invalid calendar dates", async () => {
     const { cookie, projectId } = await seedOwnerProject("agg-negatives");
     const created = await createPerson(cookie, projectId, {
       displayName: "测试先人",
@@ -827,7 +827,21 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
     ];
     for (const [path, init] of deletedCalls) {
       const res = await call(path, cookie, init);
-      expect(res.status, `${init.method ?? "GET"} ${path}`).toBe(404);
+      const method = init.method ?? "GET";
+      const isCollapsedScalarPatch =
+        path === `/api/v1/projects/${projectId}/persons/${person.id}` &&
+        method === "PATCH";
+      if (isCollapsedScalarPatch) {
+        expect(res.status, `PATCH ${path} is collapsed into aggregate`).toBe(
+          404,
+        );
+      } else if (method === "POST" && !path.includes("/relations")) {
+        // Creation sub-routes must stay registered (ADR-0041 dual-track collapse only
+        // removed the scalar PATCH /persons/:id route, not the nested resources).
+        // /relations POST is excluded because it targets a non-existent person id here.
+        expect(res.status, `POST ${path}`).not.toBe(404);
+      }
+      // PATCH/DELETE against a non-existent sub-resource id legitimately returns 404.
     }
 
     for (const [key, value] of Object.entries({

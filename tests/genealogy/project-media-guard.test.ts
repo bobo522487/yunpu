@@ -359,9 +359,7 @@ describe("project media magic-byte guard, nosniff headers & reconciliation GC", 
   });
 
   test("POST and DELETE /media-links syncs person avatar without incrementing person.version (ADR-0041 §4)", async () => {
-    const { cookie, organizationId, projectId } =
-      await seedOwnerProject("media-avatar-sync");
-    cleanupTracker.trackOrganization(organizationId);
+    const { cookie, projectId } = await seedOwnerProject("media-avatar-sync");
 
     const sample = VALID_IMAGE_SAMPLES[0];
     const upload = await request(`/api/v1/projects/${projectId}/media`, {

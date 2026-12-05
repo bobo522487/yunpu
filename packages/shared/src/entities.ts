@@ -578,3 +578,47 @@ export const ImportGedcomPayloadSchema = z.object({
   warnings: z.array(z.string()),
 });
 export type ImportGedcomPayload = z.infer<typeof ImportGedcomPayloadSchema>;
+
+export const PersonPagePayloadSchema = z.object({
+  persons: z.array(PersonSchema),
+  nextCursor: z.string().nullable(),
+});
+export type PersonPagePayload = z.infer<typeof PersonPagePayloadSchema>;
+
+export const PersonAggregatePayloadSchema = z.object({
+  person: PersonSchema,
+  relations: z.array(RelationSchema),
+  projection: ProjectionSchema.nullable(),
+});
+export type PersonAggregatePayload = z.infer<
+  typeof PersonAggregatePayloadSchema
+>;
+
+export const CreateRelativePayloadSchema = z.object({
+  person: PersonSchema,
+  companionPerson: PersonSchema.nullable(),
+  relations: z.array(RelationSchema),
+  anchorEvents: z.array(PersonEventSchema),
+});
+export type CreateRelativePayload = z.infer<typeof CreateRelativePayloadSchema>;
+
+export const MediaUploadPayloadSchema = z.object({
+  key: z.string(),
+  url: z.string(),
+  asset: MediaAssetSchema.optional(),
+});
+export type MediaUploadPayload = z.infer<typeof MediaUploadPayloadSchema>;
+
+export const MediaLinkItemSchema = z.object({
+  link: MediaLinkSchema,
+  asset: MediaAssetSchema,
+});
+export type MediaLinkItem = z.infer<typeof MediaLinkItemSchema>;
+
+export const ArticleMediaLibraryPayloadSchema = z.object({
+  folders: z.array(FolderSchema),
+  assets: z.array(MediaAssetSchema),
+});
+export type ArticleMediaLibraryPayload = z.infer<
+  typeof ArticleMediaLibraryPayloadSchema
+>;

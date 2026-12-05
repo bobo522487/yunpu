@@ -6,21 +6,28 @@ import type {
   CreatePersonAttributeInput,
   CreatePersonInput,
   CreateRelativeInput,
+  CreateRelativePayload,
   DerivedPersonAvatar,
   FolderDto,
   FolderKind,
   ImportGedcomInput,
   ImportGedcomPayload,
+  LineageDirectoryPayload,
   LineageDto,
+  LineageGraphPayload,
   MediaAssetDto,
   MediaLinkDto,
+  MediaLinkItem,
+  MediaUploadPayload,
   PersonAddressDto,
+  PersonAggregatePayload,
   PersonAttributeDto,
   PersonDto,
   PersonEventDto,
   PersonNameDto,
+  PersonPagePayload,
   ProjectionDto,
-  RelationDto,
+  SubgraphPayload,
   UpdateFolderInput,
   UpdateLineageInput,
   UpdatePersonAddressInput,
@@ -30,82 +37,41 @@ import type {
 import { ApiError, apiRequest, apiUpload } from '../../lib/api';
 
 export type DerivedPersonAvatarDto = DerivedPersonAvatar;
+export type ProjectMediaUploadPayload = MediaUploadPayload;
+export type PersonMediaLinkItem = MediaLinkItem;
 
 export type {
   CreateMediaLinkInput,
   CreatePersonAddressInput,
   CreatePersonAttributeInput,
+  CreateRelativePayload,
   FolderDto,
   FolderKind,
   ImportGedcomInput,
   ImportGedcomPayload,
+  LineageDirectoryPayload,
   LineageDto,
+  LineageGraphPayload,
   MediaAssetDto,
   MediaLinkDto,
   PersonAddressDto,
+  PersonAggregatePayload,
   PersonAttributeDto,
   PersonDto,
   PersonEventDto,
   PersonNameDto,
+  PersonPagePayload,
   ProjectionDto,
+  SubgraphPayload,
   UpdatePersonAddressInput,
   UpdatePersonAttributeInput,
 };
-
-export interface LineageDirectoryPayload {
-  folders: FolderDto[];
-  lineages: LineageDto[];
-}
-
-export interface LineageGraphPayload {
-  lineage: LineageDto;
-  persons: PersonDto[];
-  relations: RelationDto[];
-  projections: ProjectionDto[];
-}
-
-export interface PersonPagePayload {
-  persons: PersonDto[];
-  nextCursor: string | null;
-}
-
-export interface SubgraphPayload {
-  rootPersonId: string;
-  persons: PersonDto[];
-  relations: RelationDto[];
-  hasMoreAncestors: boolean;
-  hasMoreDescendants: boolean;
-}
 
 export interface SubgraphQueryOptions {
   rootPersonId: string;
   upDepth?: number;
   downDepth?: number;
   limit?: number;
-}
-
-export interface PersonAggregatePayload {
-  person: PersonDto;
-  relations: RelationDto[];
-  projection: ProjectionDto | null;
-}
-
-export interface CreateRelativePayload {
-  person: PersonDto;
-  companionPerson: PersonDto | null;
-  relations: RelationDto[];
-  anchorEvents: PersonEventDto[];
-}
-
-export interface ProjectMediaUploadPayload {
-  key: string;
-  url: string;
-  asset?: MediaAssetDto;
-}
-
-export interface PersonMediaLinkItem {
-  link: MediaLinkDto;
-  asset: MediaAssetDto;
 }
 
 export function projectMediaUrl(projectId: string, avatarKey: string): string {

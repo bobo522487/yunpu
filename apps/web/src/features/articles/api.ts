@@ -1,13 +1,18 @@
 import type {
-  MediaAssetDto,
+  ArticleMediaLibraryPayload,
   CreateArticleInput,
   CreateArticleRevisionInput,
+  FolderDto,
+  MediaAssetDto,
+  MediaUploadPayload,
   RestoreArticleRevisionInput,
   UpdateArticleInput,
 } from '@yunpu/shared';
 import { ApiError, apiRequest, apiUpload } from '../../lib/api';
-import type { FolderDto } from '../lineage/api';
 import type { ArticleDocument, ArticleRevision } from './types';
+
+export type ArticleAssetUploadPayload = MediaUploadPayload;
+export type { ArticleMediaLibraryPayload };
 
 export interface ArticleWriteRequest {
   projectId?: string;
@@ -19,17 +24,6 @@ export interface ArticleWriteRequest {
 export interface ArticlesDirectoryPayload {
   folders: FolderDto[];
   articles: ArticleDocument[];
-}
-
-export interface ArticleAssetUploadPayload {
-  key: string;
-  url: string;
-  asset?: MediaAssetDto;
-}
-
-export interface ArticleMediaLibraryPayload {
-  folders: FolderDto[];
-  assets: MediaAssetDto[];
 }
 
 export function articleAssetUrl(projectId: string, assetId: string): string {

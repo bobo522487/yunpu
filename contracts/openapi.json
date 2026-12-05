@@ -2182,15 +2182,7 @@
                   "type": "object",
                   "properties": {
                     "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "person": {"$ref":"#/components/schemas/PersonSchema"},
-                        "relations": {"type":"array","items":{"$ref":"#/components/schemas/RelationSchema"}},
-                        "projection": {"anyOf":[{"$ref":"#/components/schemas/ProjectionSchema"},{"type":"null"}]}
-                      },
-                      "required": ["person","relations","projection"]
-                    }
+                    "data": {"$ref":"#/components/schemas/PersonAggregatePayloadSchema"}
                   },
                   "required": ["ok","data"]
                 }
@@ -2223,16 +2215,7 @@
                   "type": "object",
                   "properties": {
                     "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "person": {"$ref":"#/components/schemas/PersonSchema"},
-                        "companionPerson": {"anyOf":[{"$ref":"#/components/schemas/PersonSchema"},{"type":"null"}]},
-                        "relations": {"type":"array","items":{"$ref":"#/components/schemas/RelationSchema"}},
-                        "anchorEvents": {"type":"array","items":{"$ref":"#/components/schemas/PersonEventSchema"}}
-                      },
-                      "required": ["person","companionPerson","relations","anchorEvents"]
-                    }
+                    "data": {"$ref":"#/components/schemas/CreateRelativePayloadSchema"}
                   },
                   "required": ["ok","data"]
                 }
@@ -2858,19 +2841,7 @@
                     "ok": {"type":"boolean","const":true},
                     "data": {
                       "type": "object",
-                      "properties": {
-                        "items": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "link": {"$ref":"#/components/schemas/MediaLinkSchema"},
-                              "asset": {"$ref":"#/components/schemas/MediaAssetSchema"}
-                            },
-                            "required": ["link","asset"]
-                          }
-                        }
-                      },
+                      "properties": {"items":{"type":"array","items":{"$ref":"#/components/schemas/MediaLinkItemSchema"}}},
                       "required": ["items"]
                     }
                   },
@@ -3227,14 +3198,7 @@
                   "type": "object",
                   "properties": {
                     "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "folders": {"type":"array","items":{"$ref":"#/components/schemas/FolderSchema"}},
-                        "assets": {"type":"array","items":{"$ref":"#/components/schemas/MediaAssetSchema"}}
-                      },
-                      "required": ["folders","assets"]
-                    }
+                    "data": {"$ref":"#/components/schemas/ArticleMediaLibraryPayloadSchema"}
                   },
                   "required": ["ok","data"]
                 }
@@ -3261,15 +3225,7 @@
                   "type": "object",
                   "properties": {
                     "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "key": {"type":"string"},
-                        "url": {"type":"string"},
-                        "asset": {"$ref":"#/components/schemas/MediaAssetSchema"}
-                      },
-                      "required": ["key","url"]
-                    }
+                    "data": {"$ref":"#/components/schemas/MediaUploadPayloadSchema"}
                   },
                   "required": ["ok","data"]
                 }
@@ -3893,6 +3849,14 @@
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"articleId":{"$ref":"#/components/schemas/Uuid"}},
         "required": ["projectId","articleId"]
       },
+      "ArticleMediaLibraryPayloadSchema": {
+        "type": "object",
+        "properties": {
+          "folders": {"type":"array","items":{"$ref":"#/components/schemas/FolderSchema"}},
+          "assets": {"type":"array","items":{"$ref":"#/components/schemas/MediaAssetSchema"}}
+        },
+        "required": ["folders","assets"]
+      },
       "ArticleRevisionIdParamsSchema": {
         "type": "object",
         "properties": {
@@ -4451,6 +4415,16 @@
         },
         "required": ["type"]
       },
+      "CreateRelativePayloadSchema": {
+        "type": "object",
+        "properties": {
+          "person": {"$ref":"#/components/schemas/PersonSchema"},
+          "companionPerson": {"anyOf":[{"$ref":"#/components/schemas/PersonSchema"},{"type":"null"}]},
+          "relations": {"type":"array","items":{"$ref":"#/components/schemas/RelationSchema"}},
+          "anchorEvents": {"type":"array","items":{"$ref":"#/components/schemas/PersonEventSchema"}}
+        },
+        "required": ["person","companionPerson","relations","anchorEvents"]
+      },
       "CreateRelativeRelationSchema": {
         "type": "object",
         "properties": {
@@ -4881,6 +4855,14 @@
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"linkId":{"$ref":"#/components/schemas/Uuid"}},
         "required": ["projectId","linkId"]
       },
+      "MediaLinkItemSchema": {
+        "type": "object",
+        "properties": {
+          "link": {"$ref":"#/components/schemas/MediaLinkSchema"},
+          "asset": {"$ref":"#/components/schemas/MediaAssetSchema"}
+        },
+        "required": ["link","asset"]
+      },
       "MediaLinkSchema": {
         "type": "object",
         "properties": {
@@ -4898,6 +4880,15 @@
         "required": ["id","projectId","assetId","targetType","targetId","role","cropRect","sortOrder","createdAt","updatedAt"]
       },
       "MediaPathParamsSchema": {"type":"object","properties":{"path":{"type":"string"}},"required":["path"]},
+      "MediaUploadPayloadSchema": {
+        "type": "object",
+        "properties": {
+          "key": {"type":"string"},
+          "url": {"type":"string"},
+          "asset": {"$ref":"#/components/schemas/MediaAssetSchema"}
+        },
+        "required": ["key","url"]
+      },
       "MyInviteParamsSchema": {
         "type": "object",
         "properties": {"inviteId":{"$ref":"#/components/schemas/Uuid"}},
@@ -5006,6 +4997,15 @@
           "isPrimary": {"type":"boolean"}
         },
         "required": ["id"]
+      },
+      "PersonAggregatePayloadSchema": {
+        "type": "object",
+        "properties": {
+          "person": {"$ref":"#/components/schemas/PersonSchema"},
+          "relations": {"type":"array","items":{"$ref":"#/components/schemas/RelationSchema"}},
+          "projection": {"anyOf":[{"$ref":"#/components/schemas/ProjectionSchema"},{"type":"null"}]}
+        },
+        "required": ["person","relations","projection"]
       },
       "PersonAggregateRelationUpdateSchema": {
         "type": "object",
@@ -5129,6 +5129,14 @@
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
         "required": ["id","projectId","personId","kind","value","surname","romanizedSurname","romanizedName","romanizedSuffix","label","isPrimary","createdAt","updatedAt"]
+      },
+      "PersonPagePayloadSchema": {
+        "type": "object",
+        "properties": {
+          "persons": {"type":"array","items":{"$ref":"#/components/schemas/PersonSchema"}},
+          "nextCursor": {"type":["string","null"]}
+        },
+        "required": ["persons","nextCursor"]
       },
       "PersonScalarPatchSchema": {
         "type": "object",

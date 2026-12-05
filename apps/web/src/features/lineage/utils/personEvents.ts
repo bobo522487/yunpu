@@ -7,7 +7,11 @@ import type {
 import { formatGenealogyDate, type GenealogyDate } from '../../date-input';
 import { formatGenealogyPlace, type GenealogyPlace } from '../../place-input';
 import type { PersonDto } from '../api';
-import { extractGregorianYear, extractYearDisplay } from './dateRange';
+import {
+  extractGregorianYear,
+  extractYearDisplay,
+  getComparableDateRange,
+} from './dateRange';
 import {
   getPersonVitalEvent,
   nonEmptyOrNull,
@@ -255,7 +259,7 @@ const PERSONAL_REPEATABLE_TYPES = new Set<PersonEventType>([
   'other',
 ]);
 
-const PERSONAL_TYPE_RANK: Record<PersonEventType, number> = {
+export const PERSONAL_TYPE_RANK: Record<PersonEventType, number> = {
   birth: 0,
   baptism: 3,
   adoption: 5,
@@ -477,4 +481,53 @@ export function buildEventDeleteMutation(
   }
 
   return null;
+}
+
+export interface SortableUnifiedFact {
+  id: string;
+  eventType?: PersonEventType;
+  undatedRank: 0 | 1;
+  sortDateKey: number;
+  typeRank: number;
+  order?: number;
+}
+
+/**
+ * Extracts an exact YYYYMMDD comparable integer key from a GenealogyDate for
+ * intra-year chronological sorting (falling back to year * 10000 when only year
+ * is known).
+ */
+export function getFactComparableDateKey(
+  structuredDate?: GenealogyDate | null,
+): number | null {
+  const range = getComparableDateRange(structuredDate);
+  if (range) return range.start;
+  const year = extractGregorianYear(structuredDate);
+  return year !== null ? year * 10000 : null;
+}
+
+function getFactLifecycleBand(fact: Pick<SortableUnifiedFact, 'id' | 'eventType'>): number {
+  if (fact.id === 'fact-birth' || fact.eventType === 'birth') return 0;
+  if (fact.id === 'fact-death' || fact.eventType === 'death') return 2;
+  if (fact.eventType === 'burial' || fact.eventType === 'cremation') return 3;
+  return 1;
+}
+
+/**
+ * Sorts unified person facts in strict lifecycle + chronological order (ADR-0072):
+ * 1. Birth always first (band 0)
+ * 2. Pre-death life & family events (band 1): dated YYYYMMDD asc -> undated -> typeRank -> order
+ * 3. Death (band 2)
+ * 4. Post-mortem events (burial / cremation, band 3): dated YYYYMMDD asc -> undated -> typeRank -> order
+ */
+export function sortUnifiedFacts<T extends SortableUnifiedFact>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => {
+    const bandA = getFactLifecycleBand(a);
+    const bandB = getFactLifecycleBand(b);
+    if (bandA !== bandB) return bandA - bandB;
+    if (a.undatedRank !== b.undatedRank) return a.undatedRank - b.undatedRank;
+    if (a.sortDateKey !== b.sortDateKey) return a.sortDateKey - b.sortDateKey;
+    if (a.typeRank !== b.typeRank) return a.typeRank - b.typeRank;
+    return (a.order ?? 0) - (b.order ?? 0);
+  });
 }

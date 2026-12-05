@@ -82,16 +82,4 @@ describe('LoginPage 登录后跳转', () => {
     expect(mocks.navigate).not.toHaveBeenCalledWith({ to: '/projects', replace: true })
   })
 
-  it('新用户 onboarding 优先于显式 redirect 与默认落点', async () => {
-    mocks.authState.status = 'authenticated'
-    mocks.authState.onboarding = true
-    mocks.search = { redirect: '/members' }
-
-    await render(<LoginPage />)
-
-    await vi.waitFor(() =>
-      expect(mocks.navigate).toHaveBeenCalledWith({ to: '/onboarding', replace: true })
-    )
-    expect(mocks.navigate).not.toHaveBeenCalledWith({ href: '/members', replace: true })
-  })
 })

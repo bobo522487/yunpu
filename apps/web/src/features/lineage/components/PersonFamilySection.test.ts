@@ -352,8 +352,10 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
     expect(html.match(/data-testid="focusPersonHighlight"/g)).toHaveLength(1);
     expect(html).toContain('王弗');
     expect(html).toContain('王闰之');
-    expect(html).toContain('苏迈');
-    expect(html).toContain('苏迨');
+    expect(html).toContain('>迈<');
+    expect(html).toContain('>迨<');
+    expect(html).not.toContain('苏迈');
+    expect(html).not.toContain('苏迨');
     expect(html).not.toContain('data-testid="drawer-collapse-p-su"');
     expect(html).toContain('data-testid="drawer-collapse-p-w1"');
     expect(html).toContain('data-testid="drawer-collapse-p-w2"');

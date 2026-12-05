@@ -13,6 +13,7 @@ import {
   getPersonGender,
 } from '../../utils/personDisplay';
 import { type HorizontalPersonFlowNode } from '../types';
+import { useSelfBoundPersonId } from '../SelfBoundPersonContext';
 
 export const HorizontalPersonNode: React.FC<
   NodeProps<HorizontalPersonFlowNode>
@@ -58,14 +59,17 @@ export const HorizontalPersonNode: React.FC<
 
   const avatarSrc = getPersonAvatarUrl(projectId, person);
   const hasAvatar = Boolean(avatarSrc && failedAvatarUrl !== avatarSrc);
+  const selfBoundPersonId = useSelfBoundPersonId();
+  const isSelfBound = selfBoundPersonId === person.id;
   const isActive = Boolean(selected || data.isSelected);
-  const effectiveBadge = rankBadge || (isAttachedSpouse ? '配' : undefined);
+  const effectiveBadge = isSelfBound ? '我' : rankBadge || (isAttachedSpouse ? '配' : undefined);
 
   return (
     <div
       role="group"
       tabIndex={0}
       data-testid={`horizontal-person-${person.id}`}
+      data-self-bound={isSelfBound ? 'true' : undefined}
       data-highlighted={isLineageHighlighted ? 'true' : undefined}
       data-dimmed={isDimmed ? 'true' : undefined}
       aria-label={`${displayName}，${genderSrText}`}
@@ -85,7 +89,9 @@ export const HorizontalPersonNode: React.FC<
         'group relative w-[260px] h-[44px] rounded-[var(--radius-md)] bg-card text-card-foreground flex items-stretch select-none outline-none cursor-pointer transition-[box-shadow,opacity] duration-[var(--motion-fast)] focus-visible:ring-[1.5px] focus-visible:ring-primary focus-visible:shadow-[var(--shadow-field-focus),var(--shadow-card-hover)]',
         isActive
           ? 'ring-[1.5px] ring-primary shadow-[var(--shadow-field-focus),var(--shadow-card-hover)]'
-          : isLineageHighlighted
+          : isSelfBound
+            ? 'ring-2 ring-emerald-500/80 shadow-[var(--shadow-card-hover)]'
+            : isLineageHighlighted
             ? 'ring-1 ring-primary/50 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
             : 'ring-1 ring-border/75 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]',
         isDimmed && 'opacity-45 hover:opacity-90'

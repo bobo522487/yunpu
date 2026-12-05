@@ -22,8 +22,11 @@ const route = createContractBinder(
 );
 
 route("get", "/projects/:projectId/books", async (c, { user, params }) => {
-  const books = await listBooksForProject(user.id, params.projectId);
-  return c.json({ ok: true, data: { books } });
+  const { books, folders } = await listBooksForProject(
+    user.id,
+    params.projectId,
+  );
+  return c.json({ ok: true, data: { books, folders } });
 });
 
 route(

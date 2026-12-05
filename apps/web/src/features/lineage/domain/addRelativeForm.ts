@@ -66,13 +66,16 @@ export type ChildRelationCategory =
 
 export const UNKNOWN_MOTHER_KEY = '__unknown_mother__';
 
+export const UNSPECIFIED_MOTHER_LABEL = '暂不指定（仅关联父亲）';
+
 export interface MotherOption {
   key: string;
   id?: string;
   name: string;
   avatarUrl?: string;
   lifespan?: string;
-  isAutoCreateUnknown?: boolean;
+  /** True when the child links directly to the father without attaching or creating a mother node */
+  isUnspecified?: boolean;
 }
 
 export function buildMotherOptionsForFather(
@@ -92,26 +95,13 @@ export function buildMotherOptionsForFather(
     lifespan: formatPersonLifespan(sp),
   }));
 
-  const knownOptions = rawOptions.filter((opt) => opt.name !== '不详');
-  const existingUnknown = rawOptions.find((opt) => opt.name === '不详');
-
-  if (existingUnknown) {
-    return [
-      ...knownOptions,
-      {
-        ...existingUnknown,
-        isAutoCreateUnknown: false,
-      },
-    ];
-  }
-
   return [
-    ...knownOptions,
+    ...rawOptions,
     {
       key: UNKNOWN_MOTHER_KEY,
       id: undefined,
-      name: '不详',
-      isAutoCreateUnknown: true,
+      name: UNSPECIFIED_MOTHER_LABEL,
+      isUnspecified: true,
     },
   ];
 }
@@ -397,23 +387,23 @@ export function buildAddRelativeSubmitPayload(params: {
         motherName:
           params.context.motherInfo?.motherName?.trim() ||
           params.activeMotherDisplayName ||
-          '不详',
+          undefined,
         shouldAutoCreateMother: false,
       };
     } else {
-      const chosenMother = params.selectedMotherOption || {
-        key: UNKNOWN_MOTHER_KEY,
-        id: undefined,
-        name: '不详',
-        isAutoCreateUnknown: true,
-      };
+      const chosenMother = params.selectedMotherOption;
+      const hasLinkedMother = Boolean(chosenMother?.id);
       childRelationPayload = {
-        relationType: primaryRelationType,
+        relationType: hasLinkedMother
+          ? primaryRelationType
+          : resolvedFatherRelationType,
         fatherRelationType: resolvedFatherRelationType,
-        motherRelationType: resolvedMotherRelationType,
-        motherId: chosenMother.id,
-        motherName: chosenMother.name,
-        shouldAutoCreateMother: Boolean(chosenMother.isAutoCreateUnknown),
+        motherRelationType: hasLinkedMother
+          ? resolvedMotherRelationType
+          : undefined,
+        motherId: hasLinkedMother ? chosenMother?.id : undefined,
+        motherName: hasLinkedMother ? chosenMother?.name : undefined,
+        shouldAutoCreateMother: false,
       };
     }
   }

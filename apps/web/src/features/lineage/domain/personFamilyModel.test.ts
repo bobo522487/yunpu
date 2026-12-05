@@ -361,4 +361,27 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     const events = lifecycleEventsFromRelation(graphIndex, rel.id);
     expect(events.marriage?.subType).toBe('冥婚');
   });
+
+  it('omits clan surname for same-clan members in family relationships while keeping different-surname and spouse surnames (ADR-0072)', () => {
+    const father = makePerson({ id: 'p-f', surname: '陈', displayName: '伯温', sex: 'male' });
+    const wife = makePerson({ id: 'p-w', surname: '林', displayName: '芳', sex: 'female' });
+    const sameClanChild = makePerson({ id: 'p-c1', surname: '陈', displayName: '文昭', sex: 'male' });
+    const diffSurnameChild = makePerson({ id: 'p-c2', surname: '王', displayName: '王明', sex: 'male' });
+    const all = [father, wife, sameClanChild, diffSurnameChild];
+    const graphIndex = makeIndex(all, [
+      makeRelation('rel-sp', father.id, wife.id, 'spouse', false, '夫', '妻'),
+      makeRelation('rel-fc1', father.id, sameClanChild.id, 'biological_parent', true, '父', '子'),
+      makeRelation('rel-mc1', wife.id, sameClanChild.id, 'biological_parent', false, '母', '子'),
+      makeRelation('rel-fc2', father.id, diffSurnameChild.id, 'biological_parent', true, '父', '子'),
+      makeRelation('rel-mc2', wife.id, diffSurnameChild.id, 'biological_parent', false, '母', '子'),
+    ]);
+
+    const model = derivePersonFamilyModel(father, all, '陈', graphIndex);
+    expect(model.coupleUnits[0]?.topItem.displayName).toBe('伯温');
+    expect(model.coupleUnits[0]?.bottomItem?.displayName).toBe('林芳');
+    expect(model.coupleUnits[0]?.children.map((c) => c.displayName)).toEqual([
+      '文昭',
+      '王明',
+    ]);
+  });
 });

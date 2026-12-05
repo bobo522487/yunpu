@@ -2,7 +2,6 @@ export type LogFields = {
   event: string;
   request_id?: string;
   user_id?: string;
-  organization_id?: string;
   result?: string;
   reason?: string;
   [key: string]: unknown;

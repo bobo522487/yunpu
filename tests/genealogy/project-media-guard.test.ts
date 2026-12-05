@@ -6,9 +6,11 @@ import {
   getObject,
   initStorage,
   listObjects,
+  putObject,
 } from "../../apps/api/src/storage";
 import { queryAllReferencedMediaKeys } from "../../scripts/gc-media";
 import {
+  createProject,
   createTenantCleanupTracker,
   request,
   signUp,
@@ -75,19 +77,10 @@ describe("project media magic-byte guard, nosniff headers & reconciliation GC", 
     const owner = await signUp(email);
     expect(owner.response.status).toBe(201);
 
-    const orgRes = await call("/api/v1/organizations", owner.cookie, {
-      method: "POST",
-      body: JSON.stringify({ name: "media-spoof-org" }),
-    });
-    const organizationId = cleanupTracker.trackOrganization(
-      (orgRes.data?.organization as { id: string }).id,
+    const projectRes = await createProject(owner.cookie, "media-spoof-proj");
+    const projectId = cleanupTracker.trackProject(
+      (projectRes.data?.project as { id: string }).id,
     );
-    const projectRes = await call(
-      `/api/v1/organizations/${organizationId}/projects`,
-      owner.cookie,
-      { method: "POST", body: JSON.stringify({ name: "media-spoof-proj" }) },
-    );
-    const projectId = (projectRes.data?.project as { id: string }).id;
 
     // 1. Spoofed Content-Type: image/png with HTML/SVG body
     for (const payload of [
@@ -132,9 +125,8 @@ describe("project media magic-byte guard, nosniff headers & reconciliation GC", 
   });
 
   test("accepts valid PNG/JPEG/WEBP/GIF uploads and serves downloads with nosniff and sandbox headers", async () => {
-    const { cookie, organizationId, projectId } =
-      await seedOwnerProject("media-valid");
-    cleanupTracker.trackOrganization(organizationId);
+    const { cookie, projectId } = await seedOwnerProject("media-valid");
+    cleanupTracker.trackProject(projectId);
 
     for (const sample of VALID_IMAGE_SAMPLES) {
       const upload = await request(`/api/v1/projects/${projectId}/media`, {
@@ -174,9 +166,8 @@ describe("project media magic-byte guard, nosniff headers & reconciliation GC", 
   });
 
   test("reconciliation GC only deletes unreferenced S3 objects past grace period against real PostgreSQL and S3", async () => {
-    const { cookie, organizationId, projectId } =
-      await seedOwnerProject("media-gc");
-    cleanupTracker.trackOrganization(organizationId);
+    const { cookie, projectId } = await seedOwnerProject("media-gc");
+    cleanupTracker.trackProject(projectId);
 
     const uploadImage = async (
       sample: (typeof VALID_IMAGE_SAMPLES)[number],
@@ -197,11 +188,20 @@ describe("project media magic-byte guard, nosniff headers & reconciliation GC", 
       return { key: json.data.key, assetId: json.data.asset.id };
     };
 
-    // Upload referenced portrait, referenced project icon, and an unreferenced orphan at T0
+    // Upload referenced portrait and project icon through the API; write the
+    // unreferenced orphan objects straight to storage so no media_asset row
+    // protects them (an API upload is always recorded in media_asset).
     const { key: referencedKey, assetId: referencedAssetId } =
       await uploadImage(VALID_IMAGE_SAMPLES[0]);
     const { key: projectIconKey } = await uploadImage(VALID_IMAGE_SAMPLES[3]);
-    const { key: orphanOldKey } = await uploadImage(VALID_IMAGE_SAMPLES[1]);
+    const prefix = `projects/${projectId}/`;
+    const orphanOldKey = `orphan-old-${Date.now()}.png`;
+    await putObject(
+      `${prefix}${orphanOldKey}`,
+      VALID_IMAGE_SAMPLES[1].bytes,
+      VALID_IMAGE_SAMPLES[1].contentType,
+    );
+    uploadedKeysToCleanup.push(`${prefix}${orphanOldKey}`);
 
     // Attach referencedKey to a person in PostgreSQL via /media-links (ADR-0041 §4; no person.version increment)
     const personRes = await createPerson(cookie, projectId, {
@@ -260,9 +260,14 @@ describe("project media magic-byte guard, nosniff headers & reconciliation GC", 
 
     // Wait > 1.2s so S3 LastModified (1s granularity) separates old vs fresh uploads
     await new Promise((resolve) => setTimeout(resolve, 1200));
-    const { key: orphanFreshKey } = await uploadImage(VALID_IMAGE_SAMPLES[2]);
+    const orphanFreshKey = `orphan-fresh-${Date.now()}.png`;
+    await putObject(
+      `${prefix}${orphanFreshKey}`,
+      VALID_IMAGE_SAMPLES[2].bytes,
+      VALID_IMAGE_SAMPLES[2].contentType,
+    );
+    uploadedKeysToCleanup.push(`${prefix}${orphanFreshKey}`);
 
-    const prefix = `projects/${projectId}/`;
     const listed = await listObjects(prefix);
     const byKey = new Map(listed.map((item) => [item.key, item]));
     const oldMtime = byKey.get(`${prefix}${orphanOldKey}`)?.lastModified;

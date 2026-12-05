@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { EditorContent, useEditor, type JSONContent } from '@tiptap/react';
+import { EditorContent, useEditor } from '@tiptap/react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import '../styles/puwen-prose.css';
 import { ArticleUtilityRail } from './ArticleUtilityRail';
@@ -41,13 +41,14 @@ import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { articleAssetUrl } from '../api';
 import { useArticleActions } from '../queries';
 import { extractArticleMetrics, persistableContentJson } from '../domain/articleContentCodec';
-import { printPaginatedStageVector } from '../domain/articlePdfExport';
+import { ensureArticleWebfontsLoaded } from '../domain/articleFormatting';
 import {
-  computeCurrentVerticalPageFromScroll,
-  computeVerticalPageCount,
-  computeVerticalStageWidth,
-  measureVerticalContentSpan,
+  computeVerticalStackedPageCount,
+  computeVerticalStageHeight,
+  VERTICAL_PAGE_STRIDE,
+  VERTICAL_PAGE_TOP_INSET,
 } from '../domain/articleVerticalLayout';
+import { printPaginatedStageVector } from '../domain/articlePdfExport';
 import {
   clampZoomPercent,
   computeCurrentPageFromScroll,
@@ -109,8 +110,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [fallbackFullscreen, setFallbackFullscreen] = useState<boolean>(false);
   const zoom = zoomPercent / 100;
-  const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
 
   const viewMode = useArticleStore((s) => s.viewMode);
   const setPrintHandler = useArticleStore((s) => s.setPrintHandler);
@@ -147,7 +146,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const isEditorComposingRef = useRef(false);
   const pendingUpdateAfterCompositionRef = useRef(false);
   const editorInstanceRef = useRef<ReturnType<typeof useEditor>>(null);
-  const latestDocJsonRef = useRef<JSONContent | undefined>(article.contentJson);
 
   const { personsByChart, graphIndexByChart } = useProjectLineageSnapshot(
     activeProjectId ?? '',
@@ -173,7 +171,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     () =>
       createArticleExtensions({
         withFigureView: true,
-        withPagination: writingMode === 'horizontal',
+        withPagination: true,
         getProjectId: () => activeProjectIdRef.current,
         getPeople: () => mentionPeopleRef.current,
         mentionView: createPersonMentionView(() =>
@@ -183,13 +181,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           })),
         ),
       }),
-    [writingMode],
+    [],
   );
 
   const editor = useEditor(
     {
       extensions,
-      content: latestDocJsonRef.current ?? article.contentJson ?? {
+      content: article.contentJson ?? {
         type: 'doc',
         content: [{ type: 'paragraph' }],
       },
@@ -268,7 +266,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         type: 'doc',
         content: [{ type: 'paragraph' }],
       };
-      latestDocJsonRef.current = content;
       editor.commands.setContent(content, false);
       isSyncingContentRef.current = false;
       hasPendingSaveRef.current = false;
@@ -325,6 +322,10 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   }, []);
 
   useEffect(() => {
+    ensureArticleWebfontsLoaded();
+  }, []);
+
+  useEffect(() => {
     return () => {
       flushArticleEditRef.current();
     };
@@ -344,12 +345,11 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         stageEl: stageRef.current,
         pageCount: paginatedPageCount,
         title: article.title,
-        writingMode,
       });
       return;
     }
     window.print();
-  }, [article.title, paginatedPageCount, writingMode]);
+  }, [article.title, paginatedPageCount]);
 
   // Register print action in AppHeader (same row as 编辑 / 预览)
   useEffect(() => {
@@ -372,47 +372,70 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   }, [article.id]);
 
   useLayoutEffect(() => {
-    if (!editor) return;
-    editor.view.dom.classList.toggle('is-vertical', writingMode === 'vertical');
+    if (!editor || editor.isDestroyed) return;
+    const isVert = writingMode === 'vertical';
+    editor.view.dom.classList.toggle('is-vertical', isVert);
+    // In vertical mode, CSS Multi-column along the vertical-rl inline axis handles
+    // native top-to-bottom A4 pagination; disable PaginationPlus float spacers so
+    // they do not conflict with vertical-rl columns (ADR-0067 rev3).
+    const cmds = editor.commands as unknown as {
+      enablePagination?: () => boolean;
+      disablePagination?: () => boolean;
+    };
+    if (isVert) {
+      cmds.disablePagination?.();
+    } else {
+      cmds.enablePagination?.();
+    }
   }, [editor, writingMode]);
 
-  // Sync live page count (horizontal: tiptap-pagination-plus; vertical: scrollWidth / 582px)
+  // Sync live top-to-bottom page count (PaginationPlus in horizontal, multi-column scrollHeight in vertical)
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || editor.isDestroyed) return;
     const root = editor.view.dom;
-    const syncCount = () => {
-      if (writingMode === 'vertical') {
-        const contentSpan = measureVerticalContentSpan(root, zoomRef.current);
-        const count = computeVerticalPageCount(contentSpan);
-        setPaginatedPageCount(count);
-        setCurrentPage((prev) => Math.min(prev, count));
-        return;
-      }
+
+    if (writingMode === 'vertical') {
+      let rafId = 0;
+      const syncVertical = () => {
+        cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          if (editor.isDestroyed) return;
+          const count = computeVerticalStackedPageCount(root.scrollHeight);
+          setPaginatedPageCount(count);
+          setCurrentPage((prev) => Math.min(prev, count));
+        });
+      };
+      syncVertical();
+      const mutationObserver = new MutationObserver(syncVertical);
+      mutationObserver.observe(root, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+      const resizeObserver =
+        typeof ResizeObserver !== 'undefined'
+          ? new ResizeObserver(syncVertical)
+          : null;
+      resizeObserver?.observe(root);
+      editor.on('update', syncVertical);
+      return () => {
+        cancelAnimationFrame(rafId);
+        mutationObserver.disconnect();
+        resizeObserver?.disconnect();
+        editor.off('update', syncVertical);
+      };
+    }
+
+    const syncHorizontal = () => {
       const count = Math.max(1, root.querySelectorAll('.rm-page-break').length);
       setPaginatedPageCount(count);
       setCurrentPage((prev) => Math.min(prev, count));
     };
-    syncCount();
-    const mutationObserver = new MutationObserver(syncCount);
-    mutationObserver.observe(root, { childList: true, subtree: true, characterData: true });
-    const resizeObserver =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncCount) : null;
-    resizeObserver?.observe(root);
-    return () => {
-      mutationObserver.disconnect();
-      resizeObserver?.disconnect();
-    };
+    syncHorizontal();
+    const observer = new MutationObserver(syncHorizontal);
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
   }, [editor, article.id, writingMode]);
-
-  // In vertical mode, scroll to the rightmost edge on entry so Page 1 (top-right) is immediately visible
-  useEffect(() => {
-    if (writingMode !== 'vertical') return;
-    const el = scrollContainerRef.current;
-    if (!el) return;
-    requestAnimationFrame(() => {
-      el.scrollLeft = el.scrollWidth;
-    });
-  }, [writingMode, article.id]);
 
   // Keep fitMode synced when viewport resizes
   const recomputeFitZoom = useCallback(
@@ -509,22 +532,10 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const handleCanvasScroll = useCallback(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
-    if (writingMode === 'vertical') {
-      setCurrentPage(
-        computeCurrentVerticalPageFromScroll({
-          scrollLeft: el.scrollLeft,
-          scrollWidth: el.scrollWidth,
-          clientWidth: el.clientWidth,
-          zoomPercent,
-          pageCount: paginatedPageCount,
-        }),
-      );
-      return;
-    }
     setCurrentPage(
       computeCurrentPageFromScroll(el.scrollTop, zoomPercent, paginatedPageCount),
     );
-  }, [writingMode, zoomPercent, paginatedPageCount]);
+  }, [zoomPercent, paginatedPageCount]);
 
   const liveWordCount = useMemo(() => {
     void selectionTick;
@@ -537,12 +548,11 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const handleChangeWritingMode = useCallback(
     (nextMode: ArticleWritingMode) => {
       if (nextMode === writingModeRef.current) return;
-      if (editor && !editor.isDestroyed) {
-        editor.commands.setWritingMode(nextMode);
-        latestDocJsonRef.current = editor.getJSON();
-      }
       setWritingMode(nextMode);
       writingModeRef.current = nextMode;
+      if (editor && !editor.isDestroyed) {
+        editor.commands.setWritingMode(nextMode);
+      }
     },
     [editor],
   );
@@ -622,6 +632,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         onChangeWritingMode={handleChangeWritingMode}
         onConvertScript={handleConvertScript}
         onOpenImageLibrary={() => setImageLibraryOpen(true)}
+        onPrint={handlePrint}
       />
 
       {/* Unified True-WYSIWYG Paginated Canvas (Edit === Preview === Print PDF) */}
@@ -631,56 +642,85 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           onScroll={handleCanvasScroll}
           className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--surface-subtle)] py-7 px-4 sm:px-8 flex flex-col"
         >
-          {/* Paginated Book Sheet Stage: horizontal PaginationPlus OR vertical-rl ancient scroll */}
-          {(() => {
-            const stageWidth =
-              writingMode === 'vertical'
-                ? computeVerticalStageWidth(paginatedPageCount)
-                : PAGINATED_SHEET_SPEC.pageWidth;
-            return (
-              <div
-                style={{
-                  width: `${Math.round(stageWidth * zoom)}px`,
-                  maxWidth: writingMode === 'vertical' ? 'none' : '100%',
-                }}
-                className="mx-auto transition-[width] duration-150 shrink-0"
-              >
+          {/* Unified Top-to-Bottom Paginated Book Sheets (720x1020px per page, both horizontal & vertical) */}
+          <div
+            style={{
+              width: `${Math.round(PAGINATED_SHEET_SPEC.pageWidth * zoom)}px`,
+              maxWidth: '100%',
+            }}
+            className="mx-auto transition-[width] duration-150 shrink-0"
+          >
+            <div
+              ref={stageRef}
+              data-article-paper="true"
+              data-writing-mode={writingMode}
+              style={{
+                ...(zoom !== 1 ? { zoom } : {}),
+                width: `${PAGINATED_SHEET_SPEC.pageWidth}px`,
+                ...(writingMode === 'vertical'
+                  ? { minHeight: `${computeVerticalStageHeight(paginatedPageCount)}px` }
+                  : {}),
+              }}
+              className={`puwen-paginated-stage relative mx-auto ${
+                isPreview ? 'cursor-default' : 'cursor-text'
+              }`}
+              onClick={() => {
+                if (contextMenu) setContextMenu(null);
+                if (!isPreview && editor && !editor.isFocused) {
+                  editor.commands.focus();
+                }
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setContextMenu({ x: e.clientX, y: e.clientY });
+              }}
+            >
+              {writingMode === 'vertical' && (
                 <div
-                  ref={stageRef}
-                  data-article-paper="true"
-                  data-writing-mode={writingMode}
-                  style={{
-                    ...(zoom !== 1 ? { zoom } : {}),
-                    width: `${stageWidth}px`,
-                  }}
-                  className={`puwen-paginated-stage relative mx-auto ${
-                    isPreview ? 'cursor-default' : 'cursor-text'
-                  }`}
-                  onClick={() => {
-                    if (contextMenu) setContextMenu(null);
-                    if (!isPreview && editor && !editor.isFocused) {
-                      editor.commands.focus();
-                    }
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    setContextMenu({ x: e.clientX, y: e.clientY });
-                  }}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 z-0 select-none"
+                  style={{ width: `${PAGINATED_SHEET_SPEC.pageWidth}px` }}
                 >
-                  <BanxinPageOverlay
-                    pageCount={paginatedPageCount}
-                    bookName={resolvedBookName}
-                    volumeNo="卷一"
-                    articleTitle={article.title || '未命名谱文'}
-                    hallName={resolvedHallName}
-                    writingMode={writingMode}
-                  />
-                  <ArticleBubbleMenu editor={editor} isPreview={isPreview} />
-                  <EditorContent editor={editor} />
+                  {Array.from({ length: paginatedPageCount }, (_, idx) => (
+                    <div
+                      key={idx + 1}
+                      data-vertical-sheet={idx + 1}
+                      style={{
+                        position: 'absolute',
+                        top: `${idx * VERTICAL_PAGE_STRIDE}px`,
+                        left: 0,
+                        width: `${PAGINATED_SHEET_SPEC.pageWidth}px`,
+                        height: `${PAGINATED_SHEET_SPEC.pageHeight}px`,
+                      }}
+                      className="bg-white dark:bg-card border border-[var(--border)] box-border"
+                    />
+                  ))}
                 </div>
+              )}
+              <BanxinPageOverlay
+                pageCount={paginatedPageCount}
+                bookName={resolvedBookName}
+                volumeNo="卷一"
+                articleTitle={article.title || '未命名谱文'}
+                hallName={resolvedHallName}
+              />
+              <ArticleBubbleMenu editor={editor} isPreview={isPreview} />
+              <div
+                className="relative z-10"
+                style={
+                  writingMode === 'vertical'
+                    ? {
+                        paddingTop: `${VERTICAL_PAGE_TOP_INSET}px`,
+                        paddingLeft: `${PAGINATED_SHEET_SPEC.marginLeft}px`,
+                        paddingRight: `${PAGINATED_SHEET_SPEC.marginRight}px`,
+                      }
+                    : undefined
+                }
+              >
+                <EditorContent editor={editor} />
               </div>
-            );
-          })()}
+            </div>
+          </div>
         </div>
         <ArticleUtilityRail
           isPreview={isPreview}

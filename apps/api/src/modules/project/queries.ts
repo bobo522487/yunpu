@@ -1,18 +1,14 @@
-import { organization, project } from "@yunpu/db";
+import { randomUUID } from "node:crypto";
+import { project } from "@yunpu/db";
 import type { ProjectRecord, ProjectStatus } from "@yunpu/shared";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
-import {
-  parseTimestampUuidCursor,
-  sliceCursorPage,
-} from "../../lib/pagination";
 import { isoTimestamp as timestamp } from "../../lib/sql";
 
-export type { ProjectRecord };
+export type { ProjectRecord, ProjectStatus };
 
-const projectColumns = {
+export const projectColumns = {
   id: project.id,
-  organizationId: project.organizationId,
   name: project.name,
   status: project.status,
   surname: project.surname,
@@ -27,44 +23,19 @@ const projectColumns = {
   updatedAt: timestamp(project.updatedAt),
 };
 
-export type { ProjectStatus };
-
-export async function listProjects(
-  db: TxDatabase,
-  organizationId: string,
-  options: { cursor?: string; limit: number },
-): Promise<{ items: ProjectRecord[]; nextCursor: string | null }> {
-  const conditions = [eq(project.organizationId, organizationId)];
-  if (options.cursor) {
-    const { timestamp: updatedAt, id } = parseTimestampUuidCursor(
-      options.cursor,
-    );
-    conditions.push(
-      sql`(${project.updatedAt}, ${project.id}) < (${updatedAt}::timestamptz, ${id}::uuid)`,
-    );
-  }
-
-  const rows = await db
-    .select(projectColumns)
-    .from(project)
-    .where(and(...conditions))
-    .orderBy(desc(project.updatedAt), desc(project.id))
-    .limit(options.limit + 1);
-  return sliceCursorPage(
-    rows,
-    options.limit,
-    (last) => `${last.updatedAt}|${last.id}`,
-  );
-}
+export type ProjectRow = Omit<
+  ProjectRecord,
+  "myRole" | "myBoundPerson" | "suggestedBindPerson"
+>;
 
 export async function getProject(
   db: TxDatabase,
   projectId: string,
-): Promise<ProjectRecord | null> {
+): Promise<ProjectRow | null> {
   const rows = await db
     .select(projectColumns)
     .from(project)
-    .where(eq(project.id, projectId))
+    .where(and(eq(project.id, projectId), isNull(project.deletedAt)))
     .limit(1);
   return rows[0] ?? null;
 }
@@ -81,27 +52,30 @@ export type CreateProjectValues = {
   iconKey?: string;
 };
 
+/**
+ * 先在应用层生成 id 再插入，避免 INSERT ... RETURNING 触发 project 的 SELECT RLS：
+ * 新家族的 owner project_member 行要在插入之后才写入， RETURNING 此时会被
+ * tenant_select(app.project_role(id) IS NOT NULL) 拒绝（42501）。
+ * 调用方需在插入 project_member 后用 getProject 读取整行。
+ */
 export async function insertProject(
   db: TxDatabase,
-  organizationId: string,
   values: CreateProjectValues,
-): Promise<ProjectRecord> {
-  const rows = await db
-    .insert(project)
-    .values({
-      organizationId,
-      name: values.name,
-      status: values.status ?? "planning",
-      surname: values.surname ?? null,
-      ancestor: values.ancestor ?? null,
-      hallName: values.hallName ?? null,
-      originText: values.originText ?? null,
-      description: values.description ?? null,
-      projectLevel: values.projectLevel ?? 1,
-      iconKey: values.iconKey ?? null,
-    })
-    .returning(projectColumns);
-  return rows[0];
+): Promise<string> {
+  const id = randomUUID();
+  await db.insert(project).values({
+    id,
+    name: values.name,
+    status: values.status ?? "planning",
+    surname: values.surname ?? null,
+    ancestor: values.ancestor ?? null,
+    hallName: values.hallName ?? null,
+    originText: values.originText ?? null,
+    description: values.description ?? null,
+    projectLevel: values.projectLevel ?? 1,
+    iconKey: values.iconKey ?? null,
+  });
+  return id;
 }
 
 export type UpdateProjectValues = Omit<
@@ -120,10 +94,9 @@ export type UpdateProjectValues = Omit<
 export async function casUpdateProject(
   db: TxDatabase,
   projectId: string,
-  organizationId: string,
   expectedVersion: number,
   values: UpdateProjectValues,
-): Promise<ProjectRecord | null> {
+): Promise<ProjectRow | null> {
   const set: Record<string, unknown> = {
     version: sql`${project.version} + 1`,
     updatedAt: sql`clock_timestamp()`,
@@ -144,39 +117,24 @@ export async function casUpdateProject(
     .where(
       and(
         eq(project.id, projectId),
-        eq(project.organizationId, organizationId),
         eq(project.version, expectedVersion),
+        isNull(project.deletedAt),
       ),
     )
     .returning(projectColumns);
   return rows[0] ?? null;
 }
 
-export async function isOrganizationArchived(
-  db: TxDatabase,
-  organizationId: string,
-): Promise<boolean> {
-  const rows = await db
-    .select({ status: organization.status })
-    .from(organization)
-    .where(eq(organization.id, organizationId))
-    .limit(1);
-  return rows[0]?.status === "archived";
-}
-
+/** 软删除家族（ADR-0076 / ADR-0078）：置 `deleted_at = now()`，不物理删除家谱数据。 */
 export async function deleteProject(
   db: TxDatabase,
   projectId: string,
-  organizationId: string,
 ): Promise<boolean> {
-  const rows = await db
-    .delete(project)
-    .where(
-      and(
-        eq(project.id, projectId),
-        eq(project.organizationId, organizationId),
-      ),
-    )
-    .returning({ id: project.id });
-  return rows.length > 0;
+  // A direct UPDATE cannot satisfy RLS: tenant_select deliberately hides rows
+  // once deleted_at is set. The SECURITY DEFINER helper performs the soft delete.
+  const executed = await db.execute(sql`
+    SELECT app.soft_delete_project(${projectId}::uuid) AS deleted
+  `);
+  const rows = (executed as unknown as { rows: { deleted: boolean }[] }).rows;
+  return rows[0]?.deleted === true;
 }

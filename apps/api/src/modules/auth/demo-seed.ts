@@ -30,30 +30,24 @@ export {
   DEMO_PROJECT_NAME,
 } from "./demo-seed-data";
 
-/** Seed an editable, deletable demo family project (眉山苏氏族谱) for a brand-new user's default organization. */
+/** Seed an editable, deletable demo family project (眉山苏氏族谱) for a brand-new user. */
 export async function seedDemoFamilyProjectInTx(
   db: TxDatabase,
-  organizationId: string,
-  actorUserId?: string,
+  actorUserId: string,
 ): Promise<{ projectId: string; lineageId: string; personCount: number }> {
-  const project = await createProjectInTx(
-    db,
-    organizationId,
-    {
-      name: DEMO_PROJECT_NAME,
-      status: "in_progress",
-      surname: "苏",
-      ancestor: DEMO_PROGENITOR_NAME,
-      hallName: "三苏堂",
-      originText: "四川眉州眉山县纱縠行",
-      description:
-        "取材北宋眉山苏氏真实五世谱系（欧苏体修谱鼻祖），内置40位史料可考人物、多配偶与不同生母子女、过继立嗣、女性血脉与幼殇、结构化日期地点、4篇原典谱文与1套苏式体示范谱书目录，可直接编辑体验，也可随时删除。",
-      projectLevel: 1,
-    },
-    { skipStarterLineage: true },
-  );
+  const project = await createProjectInTx(db, actorUserId, {
+    name: DEMO_PROJECT_NAME,
+    status: "in_progress",
+    surname: "苏",
+    ancestor: DEMO_PROGENITOR_NAME,
+    hallName: "三苏堂",
+    originText: "四川眉州眉山县纱縠行",
+    description:
+      "取材北宋眉山苏氏真实五世世系（欧苏体修谱鼻祖），内置40位史料可考人物、多配偶与不同生母子女、过继立嗣、女性血脉与幼殇、结构化日期地点、4篇原典谱文与1套苏式体示范谱书目录，可直接编辑体验，也可随时删除。",
+    projectLevel: 1,
+  });
 
-  const lineageFolder = await insertFolderInTx(db, organizationId, project.id, {
+  const lineageFolder = await insertFolderInTx(db, project.id, {
     name: DEMO_LINEAGE_FOLDER_NAME,
     kind: "lineage",
     seq: 0,
@@ -61,7 +55,6 @@ export async function seedDemoFamilyProjectInTx(
 
   const { lineage } = await createLineageInTx(
     db,
-    organizationId,
     project.id,
     {
       folderId: lineageFolder.id,
@@ -78,7 +71,7 @@ export async function seedDemoFamilyProjectInTx(
   const personMap = new Map<string, { id: string; displayName: string }>();
 
   for (const spec of DEMO_PERSONS) {
-    const created = await createPersonInTx(db, organizationId, project.id, {
+    const created = await createPersonInTx(db, project.id, {
       ...spec.input,
       lineageId: lineage.id,
     });
@@ -89,7 +82,7 @@ export async function seedDemoFamilyProjectInTx(
 
     if (spec.names) {
       for (const alias of spec.names) {
-        await createPersonNameInTx(db, organizationId, project.id, created.id, {
+        await createPersonNameInTx(db, project.id, created.id, {
           kind: alias.kind,
           value: alias.value,
           label: alias.label,
@@ -108,20 +101,15 @@ export async function seedDemoFamilyProjectInTx(
         `Demo seed relation references unknown key: ${rel.from} -> ${rel.to}`,
       );
     }
-    const createdRel = await createRelationInTx(
-      db,
-      organizationId,
-      project.id,
-      {
-        fromPersonId: from.id,
-        toPersonId: to.id,
-        kind: rel.kind,
-        isPrimary: rel.isPrimary,
-        fromRoleLabel: rel.fromRoleLabel,
-        toRoleLabel: rel.toRoleLabel,
-        sortOrder: rel.sortOrder,
-      },
-    );
+    const createdRel = await createRelationInTx(db, project.id, {
+      fromPersonId: from.id,
+      toPersonId: to.id,
+      kind: rel.kind,
+      isPrimary: rel.isPrimary,
+      fromRoleLabel: rel.fromRoleLabel,
+      toRoleLabel: rel.toRoleLabel,
+      sortOrder: rel.sortOrder,
+    });
     if (rel.kind === "spouse" || rel.kind === "partner") {
       spouseRelationMap.set(`${rel.from}::${rel.to}`, createdRel.id);
       spouseRelationMap.set(`${rel.to}::${rel.from}`, createdRel.id);
@@ -144,14 +132,14 @@ export async function seedDemoFamilyProjectInTx(
         `Demo seed event references unknown spouse relation: ${ev.person}::${spouseKey}`,
       );
     }
-    await createPersonEventInTx(db, organizationId, project.id, person.id, {
+    await createPersonEventInTx(db, project.id, person.id, {
       ...rest,
       ...(relationId ? { relationId } : {}),
     });
   }
 
   // 谱文文件夹与 4 篇真实原典/体例示范文档（带 @人物 关联引用）
-  const articleFolder = await insertFolderInTx(db, organizationId, project.id, {
+  const articleFolder = await insertFolderInTx(db, project.id, {
     name: "谱序与列传",
     kind: "article",
     seq: 0,
@@ -165,22 +153,15 @@ export async function seedDemoFamilyProjectInTx(
   const createdArticles = [];
   for (const articleInput of articleInputs) {
     createdArticles.push(
-      await createArticleInTx(
-        db,
-        organizationId,
-        project.id,
-        articleUserId,
-        articleInput,
-      ),
+      await createArticleInTx(db, project.id, articleUserId, articleInput),
     );
   }
 
-  // 1 套苏式体示范谱书目录（卷首谱序 → 正文碑传 → 五世谱系图）
+  // 1 套苏式体示范谱书目录（卷首谱序 → 正文碑传 → 五世世系图）
   const progenitor = personMap.get("suXu");
   if (progenitor && createdArticles.length >= 4) {
     await createBookInTx(
       db,
-      organizationId,
       project.id,
       buildDemoBookInput({
         lineageId: lineage.id,

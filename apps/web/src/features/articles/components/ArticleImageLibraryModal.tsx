@@ -17,6 +17,7 @@ import {
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { isImeComposingEvent } from '@/lib/ime';
 import {
   ModalBody,
   ModalFooter,
@@ -68,6 +69,7 @@ export const ArticleImageLibraryModal: React.FC<ArticleImageLibraryModalProps> =
 }) => {
   const titleId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const isImeComposingRef = useRef(false);
   const dragDepthRef = useRef(0);
 
   const [loading, setLoading] = useState(false);
@@ -403,8 +405,18 @@ export const ArticleImageLibraryModal: React.FC<ArticleImageLibraryModalProps> =
                         autoFocus
                         value={renameDraft}
                         onChange={(e) => setRenameDraft(e.target.value)}
-                        onBlur={() => void handleCommitRename(folder.id)}
+                        onCompositionStart={() => {
+                          isImeComposingRef.current = true;
+                        }}
+                        onCompositionEnd={() => {
+                          isImeComposingRef.current = false;
+                        }}
+                        onBlur={() => {
+                          if (isImeComposingRef.current) return;
+                          void handleCommitRename(folder.id);
+                        }}
                         onKeyDown={(e) => {
+                          if (isImeComposingEvent(e, isImeComposingRef.current)) return;
                           if (e.key === 'Enter') {
                             e.preventDefault();
                             void handleCommitRename(folder.id);
@@ -468,8 +480,18 @@ export const ArticleImageLibraryModal: React.FC<ArticleImageLibraryModalProps> =
                     placeholder="输入分组名称后回车"
                     value={newFolderName}
                     onChange={(e) => setNewFolderName(e.target.value)}
-                    onBlur={() => void handleCreateFolder()}
+                    onCompositionStart={() => {
+                      isImeComposingRef.current = true;
+                    }}
+                    onCompositionEnd={() => {
+                      isImeComposingRef.current = false;
+                    }}
+                    onBlur={() => {
+                      if (isImeComposingRef.current) return;
+                      void handleCreateFolder();
+                    }}
                     onKeyDown={(e) => {
+                      if (isImeComposingEvent(e, isImeComposingRef.current)) return;
                       if (e.key === 'Enter') {
                         e.preventDefault();
                         void handleCreateFolder();

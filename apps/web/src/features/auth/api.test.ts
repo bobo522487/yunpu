@@ -4,7 +4,6 @@ import { Window } from 'happy-dom';
 import { ApiError, resetApiTransportForTests } from '../../lib/api.ts';
 import {
   acceptInviteRequest,
-  createOrganizationRequest,
   fetchSession,
   signInRequest,
   signOutRequest,
@@ -38,8 +37,6 @@ test('fetchSession requests GET /api/v1/auth/session with credentials and unwrap
         ok: true,
         data: {
           user: { id: 'u1', email: 'a@example.com', name: 'Alice' },
-          defaultOrganization: { id: 'o1', name: 'Org 1', role: 'admin', isOwner: true },
-          onboarding: false,
         },
       }),
       { status: 200, headers: { 'content-type': 'application/json' } },
@@ -51,7 +48,6 @@ test('fetchSession requests GET /api/v1/auth/session with credentials and unwrap
   assert.equal(capturedInit?.method, 'GET');
   assert.equal(capturedInit?.credentials, 'include');
   assert.equal(session.user?.email, 'a@example.com');
-  assert.equal(session.onboarding, false);
 });
 
 test('signInRequest and signUpRequest send JSON payloads and omit empty inviteToken', async () => {
@@ -70,8 +66,6 @@ test('signInRequest and signUpRequest send JSON payloads and omit empty inviteTo
         ok: true,
         data: {
           user: { id: 'u1', email: 'u@example.com', name: 'u' },
-          defaultOrganization: { id: 'o1', name: 'Workspace', role: 'admin', isOwner: true },
-          onboarding: false,
         },
       }),
       { status: 200, headers: { 'content-type': 'application/json' } },
@@ -99,7 +93,7 @@ test('signInRequest and signUpRequest send JSON payloads and omit empty inviteTo
   });
 });
 
-test('signOutRequest, createOrganizationRequest, and acceptInviteRequest hit expected endpoints', async () => {
+test('signOutRequest and acceptInviteRequest hit expected endpoints', async () => {
   const urls: string[] = [];
 
   globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -111,12 +105,10 @@ test('signOutRequest, createOrganizationRequest, and acceptInviteRequest hit exp
   }) as typeof fetch;
 
   await signOutRequest();
-  await createOrganizationRequest('陈氏宗亲会');
   await acceptInviteRequest('tok-123');
 
   assert.deepEqual(urls, [
     '/api/v1/auth/sign-out',
-    '/api/v1/organizations',
     '/api/v1/invites/accept',
   ]);
 });
@@ -153,7 +145,7 @@ test('401 on non-sign-in endpoints dispatches yunpu:unauthorized, while sign-in 
       )) as typeof fetch;
 
     await assert.rejects(
-      () => createOrganizationRequest('测试组织'),
+      () => acceptInviteRequest('tok-401'),
       (error: unknown) => error instanceof ApiError && error.status === 401,
     );
     assert.equal(unauthorizedEvents, 1);
@@ -201,8 +193,6 @@ test('stale pre-login 401 arriving after signInRequest succeeds does not dispatc
             ok: true,
             data: {
               user: { id: 'u1', email: 'u@example.com', name: 'u' },
-              defaultOrganization: null,
-              onboarding: true,
             },
           }),
           { status: 200, headers: { 'content-type': 'application/json' } },
@@ -215,7 +205,7 @@ test('stale pre-login 401 arriving after signInRequest succeeds does not dispatc
       );
     }) as typeof fetch;
 
-    const stalePromise = createOrganizationRequest('Old Request');
+    const stalePromise = acceptInviteRequest('tok-stale');
     await signInRequest('u@example.com', 'secret123');
     releaseStaleRequest();
 

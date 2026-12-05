@@ -13,14 +13,10 @@ import { config } from "../../config";
 import { AppError, tryMapDatabaseError } from "../../lib/errors";
 import { uuidv7 } from "../../lib/ids";
 import { logEvent } from "../../lib/logger";
-import {
-  type OrganizationSummary,
-  resolveDefaultOrganization,
-} from "../organization/service";
 import { authDb } from "./better-auth";
 import {
   deleteAuthUser,
-  provisionDefaultOrganization,
+  provisionNewUser,
   provisionWithInvite,
 } from "./provisioning";
 import type { AuthResponse, InviteResult } from "./service";
@@ -47,6 +43,17 @@ type AccessTokenCache = {
   token: string;
   expiresAtMs: number;
 };
+
+/**
+ * 微信 errcode → 用户可见文案。85412（personal entity not verified）是可操作的
+ * 账号配置问题，不能和临时故障一样笼统提示"稍后重试"。
+ */
+function miniProgramQrErrorMessage(errcode?: number): string {
+  if (errcode === 85412) {
+    return "微信小程序个人主体尚未完成微信认证，请在公众平台或服务商处完成认证后再试";
+  }
+  return "生成微信小程序码失败，请稍后重试";
+}
 
 let mpAccessTokenCache: AccessTokenCache | null = null;
 
@@ -172,7 +179,7 @@ async function fetchMiniProgramQrDataUrl(
       result: "failed",
       reason: `${errBody?.errcode ?? res.status}:${errBody?.errmsg ?? "unknown"}`,
     });
-    throw new AppError("INTERNAL", "生成微信小程序码失败，请稍后重试");
+    throw new AppError("INTERNAL", miniProgramQrErrorMessage(errBody?.errcode));
   }
 
   const buffer = Buffer.from(await res.arrayBuffer());
@@ -586,8 +593,6 @@ export async function pollWechatQrStatus(
       mode: payload.mode,
       auth: {
         user: authResult.user,
-        defaultOrganization: authResult.defaultOrganization,
-        onboarding: authResult.onboarding,
         invite: authResult.invite,
       },
     },
@@ -628,15 +633,11 @@ async function findOrCreateWechatUser(
       .where(eq(authUser.id, linked.userId))
       .limit(1);
     if (existingUser) {
-      const defaultOrganization = await resolveDefaultOrganization(
-        existingUser.id,
-      );
       const headers = await issueSessionHeaders(existingUser.id, meta);
       logEvent({
         event: "auth.wechat.signed_in",
         request_id: meta?.requestId,
         user_id: existingUser.id,
-        organization_id: defaultOrganization?.id,
         result: "ok",
       });
       return {
@@ -646,8 +647,6 @@ async function findOrCreateWechatUser(
           name: existingUser.name,
           phoneNumber: existingUser.phoneNumber,
         },
-        defaultOrganization,
-        onboarding: defaultOrganization === null,
         headers,
       };
     }
@@ -684,21 +683,12 @@ async function findOrCreateWechatUser(
   }
 
   try {
-    let defaultOrganization: OrganizationSummary;
     let invite: InviteResult;
     if (profile.inviteToken) {
-      const outcome = await provisionWithInvite(
-        userId,
-        profile.nickname,
-        profile.inviteToken,
-      );
-      defaultOrganization = outcome.organization;
+      const outcome = await provisionWithInvite(userId, profile.inviteToken);
       invite = { accepted: outcome.accepted, reason: outcome.reason };
     } else {
-      defaultOrganization = await provisionDefaultOrganization(
-        userId,
-        profile.nickname,
-      );
+      await provisionNewUser(userId);
       invite = { accepted: false };
     }
 
@@ -707,7 +697,6 @@ async function findOrCreateWechatUser(
       event: "auth.wechat.registered",
       request_id: meta?.requestId,
       user_id: userId,
-      organization_id: defaultOrganization.id,
       result: "ok",
     });
 
@@ -718,8 +707,6 @@ async function findOrCreateWechatUser(
         name: profile.nickname,
         phoneNumber: null,
       },
-      defaultOrganization,
-      onboarding: false,
       invite,
       headers,
     };

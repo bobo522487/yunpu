@@ -40,23 +40,13 @@ async function bootstrapApp() {
 void bootstrapApp()
 
 let previousStatus = useAuthStore.getState().status
-let previousOnboarding = useAuthStore.getState().onboarding
-let previousOrganizationId =
-  useAuthStore.getState().defaultOrganization?.id ?? null
 
 useAuthStore.subscribe((state) => {
-  const organizationId = state.defaultOrganization?.id ?? null
   if (previousStatus !== 'anonymous' && state.status === 'anonymous') {
     queryClient.clear()
   }
-  if (
-    state.status !== previousStatus ||
-    state.onboarding !== previousOnboarding ||
-    organizationId !== previousOrganizationId
-  ) {
+  if (state.status !== previousStatus) {
     previousStatus = state.status
-    previousOnboarding = state.onboarding
-    previousOrganizationId = organizationId
     void router.invalidate()
   }
 })

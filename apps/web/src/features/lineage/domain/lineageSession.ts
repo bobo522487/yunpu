@@ -833,7 +833,6 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
       );
       const anchorParents = getParents(graphIndex, anchor.id);
       const relations: CreateRelativeRelationInput[] = [];
-      let companion: CreateRelativeInput['companion'];
       const defaultRel = payload.gender === 'female' ? '生女' : '生子';
 
       if (context.relation === 'child') {
@@ -854,22 +853,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
           sortOrder: childSortOrder,
         });
         const motherId = payload.motherId ?? context.motherInfo?.motherId;
-        if (!isAnchorMother && payload.shouldAutoCreateMother && !motherId) {
-          const motherName = nonEmptyOrUndefined(payload.motherName) ?? '不详';
-          companion = {
-            person: {
-              lineageId: options.lineage.id,
-              displayName: motherName,
-              sex: 'female',
-              isLiving: anchor.isLiving,
-            },
-            spouseRelation: { fromRoleLabel: '夫', toRoleLabel: '妻子' },
-            childRelation: {
-              kind: chineseRelationToApiKind(motherRel),
-              toRoleLabel: motherRel,
-            },
-          };
-        } else if (!isAnchorMother && motherId) {
+        if (!isAnchorMother && motherId) {
           relations.push({
             otherPersonId: motherId,
             direction: 'other_to_new',
@@ -946,7 +930,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
         }
       }
 
-      if (relations.length === 0 && !companion) {
+      if (relations.length === 0) {
         const created = await transport.createPerson(options.projectId, person);
         const primaryId = created.person.names?.find((n) => n.isPrimary)?.id;
         if ((primaryName && primaryId) || vitalEvents.length > 0) {
@@ -987,7 +971,6 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
         person,
         ...(primaryName ? { names: [primaryName] } : {}),
         relations,
-        ...(companion ? { companion } : {}),
         ...(vitalEvents.length > 0 ? { events: vitalEvents } : {}),
       });
       if (addOpts?.selectCreated) {

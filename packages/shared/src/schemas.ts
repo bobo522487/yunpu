@@ -17,17 +17,19 @@ import {
   COUPLE_EVENT_TYPES,
   DATA_ORIGINS,
   FOLDER_KINDS,
+  INVITE_KINDS,
   INVITE_STATUSES,
   LINEAGE_PARENT_RELATION_KINDS,
   MEDIA_LINK_ROLES,
   MEDIA_LINK_TARGET_TYPES,
   MEMBER_ROLES,
-  ORGANIZATION_STATUSES,
   PERSON_ADDRESS_KINDS,
   PERSON_ATTRIBUTE_KINDS,
   PERSON_EVENT_TYPES,
   PERSON_NAME_KINDS,
   PERSON_SEXES,
+  PROJECT_COLLABORATOR_ROLES,
+  PROJECT_INVITE_ROLES,
   PROJECT_STATUSES,
   VISIBILITY_LEVELS,
 } from "./enums.ts";
@@ -85,6 +87,7 @@ export const SmsPurposeSchema = z.enum([
   "login",
   "reset_password",
   "bind_phone",
+  "bind_person",
 ]);
 export type SmsPurpose = z.infer<typeof SmsPurposeSchema>;
 
@@ -150,42 +153,35 @@ export const WechatMpConfirmSchema = z.object({
 });
 export type WechatMpConfirmInput = z.infer<typeof WechatMpConfirmSchema>;
 
-export const CreateOrganizationSchema = z.object({
-  name: z.string().trim().min(1, "组织名不能为空").max(120),
-});
-export type CreateOrganizationInput = z.infer<typeof CreateOrganizationSchema>;
-
-export const UpdateOrganizationSchema = z
-  .object({
-    name: z.string().trim().min(1).max(120).optional(),
-    status: z.enum(ORGANIZATION_STATUSES).optional(),
-  })
-  .refine((value) => value.name !== undefined || value.status !== undefined, {
-    message: "至少提供一个要修改的字段",
-  });
-export type UpdateOrganizationInput = z.infer<typeof UpdateOrganizationSchema>;
-
 export const AcceptInviteSchema = z.object({
   token: z.string().trim().min(1, "邀请 token 不能为空"),
 });
 export type AcceptInviteInput = z.infer<typeof AcceptInviteSchema>;
 
-export const OrganizationIdParamsSchema = z.object({
-  organizationId: z.uuid(),
-});
-export type OrganizationIdParams = z.infer<typeof OrganizationIdParamsSchema>;
-
-export const MemberParamsSchema = z.object({
-  organizationId: z.uuid(),
-  userId: z.uuid(),
-});
-export type MemberParams = z.infer<typeof MemberParamsSchema>;
-
-export const InviteParamsSchema = z.object({
-  organizationId: z.uuid(),
+export const MyInviteParamsSchema = z.object({
   inviteId: z.uuid(),
 });
-export type InviteParams = z.infer<typeof InviteParamsSchema>;
+export type MyInviteParams = z.infer<typeof MyInviteParamsSchema>;
+
+export const ProjectMemberParamsSchema = z.object({
+  projectId: z.uuid(),
+  userId: z.uuid(),
+});
+export type ProjectMemberParams = z.infer<typeof ProjectMemberParamsSchema>;
+
+export const ProjectInviteParamsSchema = z.object({
+  projectId: z.uuid(),
+  inviteId: z.uuid(),
+});
+export type ProjectInviteParams = z.infer<typeof ProjectInviteParamsSchema>;
+
+export const ProjectJoinRequestParamsSchema = z.object({
+  projectId: z.uuid(),
+  requestId: z.uuid(),
+});
+export type ProjectJoinRequestParams = z.infer<
+  typeof ProjectJoinRequestParamsSchema
+>;
 
 export const MediaPathParamsSchema = z.object({
   path: z.string(),
@@ -193,6 +189,8 @@ export const MediaPathParamsSchema = z.object({
 export type MediaPathParams = z.infer<typeof MediaPathParamsSchema>;
 
 export const RoleSchema = z.enum(MEMBER_ROLES);
+export const ProjectCollaboratorRoleSchema = z.enum(PROJECT_COLLABORATOR_ROLES);
+export const ProjectInviteRoleSchema = z.enum(PROJECT_INVITE_ROLES);
 export const InviteStatusSchema = z.enum(INVITE_STATUSES);
 
 export const UpdateAccountSchema = z.object({
@@ -225,16 +223,66 @@ export const BindAccountWechatSchema = z.object({
 export type BindAccountWechatInput = z.infer<typeof BindAccountWechatSchema>;
 export type ChangePasswordInput = z.infer<typeof ChangePasswordSchema>;
 
-export const CreateInviteSchema = z.object({
-  email: normalizedEmail,
-  role: RoleSchema.optional().meta({ default: "viewer" }),
-});
+export const CreateInviteSchema = z
+  .object({
+    kind: z.enum(INVITE_KINDS).optional(),
+    /** 统一精准输入：支持中国大陆 11 位手机号或邮箱（兼容仅传 email）。 */
+    identifier: signInIdentifier.optional(),
+    email: normalizedEmail.optional(),
+    phone: normalizedCnPhone.optional(),
+    role: RoleSchema.optional().meta({ default: "viewer" }),
+    /** 链接邀请有效期（小时，默认 168 = 7 天，最大 720 = 30 天）。 */
+    expiresInHours: z.coerce.number().int().min(1).max(720).optional(),
+    /** 链接邀请最大使用次数；null 表示不限次数，缺省为 1。 */
+    maxUses: z.coerce.number().int().min(1).max(1000).nullable().optional(),
+    /** 链接邀请是否需要管理员审批后入组（默认 false）。 */
+    requireApproval: z.boolean().optional(),
+  })
+  .refine(
+    (value) =>
+      value.kind === "link" ||
+      Boolean(value.identifier || value.email || value.phone),
+    { message: "请输入有效的手机号或邮箱，或选择链接/二维码邀请" },
+  );
 export type CreateInviteInput = z.infer<typeof CreateInviteSchema>;
 
 export const UpdateMemberRoleSchema = z.object({
   role: RoleSchema,
 });
 export type UpdateMemberRoleInput = z.infer<typeof UpdateMemberRoleSchema>;
+
+export const UpdateProjectMemberRoleSchema = z.object({
+  role: ProjectCollaboratorRoleSchema,
+});
+export type UpdateProjectMemberRoleInput = z.infer<
+  typeof UpdateProjectMemberRoleSchema
+>;
+
+export const CreateProjectInviteSchema = z
+  .object({
+    kind: z.enum(INVITE_KINDS).default("targeted"),
+    identifier: z.string().trim().optional(),
+    email: normalizedEmail.optional(),
+    phone: normalizedCnPhone.optional(),
+    role: ProjectInviteRoleSchema.default("viewer"),
+    maxUses: z.coerce.number().int().min(1).max(1000).nullable().optional(),
+    expiresInHours: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(24 * 30)
+      .optional(),
+    requireApproval: z.boolean().default(false),
+  })
+  .refine(
+    (value) =>
+      value.kind === "link" ||
+      Boolean(value.identifier || value.email || value.phone),
+    { message: "请输入有效的手机号或邮箱，或选择链接/二维码邀请" },
+  );
+export type CreateProjectInviteInput = z.infer<
+  typeof CreateProjectInviteSchema
+>;
 
 export const TransferOwnerSchema = z.object({
   newOwnerUserId: z.uuid(),
@@ -492,7 +540,7 @@ export type GenealogyDate = GenealogyDateInput;
 
 export const CreateFolderSchema = z.object({
   name: z.string().trim().min(1, "分组名不能为空").max(120),
-  kind: z.enum(FOLDER_KINDS).optional(),
+  kind: z.enum(FOLDER_KINDS),
   seq: z.coerce.number().int().min(0).optional(),
 });
 export type CreateFolderInput = z.infer<typeof CreateFolderSchema>;
@@ -1005,6 +1053,23 @@ export const PersonIdParamsSchema = z.object({
   personId: z.uuid(),
 });
 
+export const PersonNameIdParamsSchema = z.object({
+  projectId: z.uuid(),
+  personId: z.uuid(),
+  nameId: z.uuid(),
+});
+
+export const PersonEventIdParamsSchema = z.object({
+  projectId: z.uuid(),
+  personId: z.uuid(),
+  eventId: z.uuid(),
+});
+
+export const RelationIdParamsSchema = z.object({
+  projectId: z.uuid(),
+  relationId: z.uuid(),
+});
+
 export const PersonAttributeIdParamsSchema = z.object({
   projectId: z.uuid(),
   personId: z.uuid(),
@@ -1311,3 +1376,37 @@ export const ImportGedcomSchema = z.object({
     .max(10 * 1024 * 1024, "GEDCOM 文件不能超过 10MB"),
 });
 export type ImportGedcomInput = z.infer<typeof ImportGedcomSchema>;
+
+// ---- Person Binding (ADR-0077) ----
+
+export const BindSelfPersonSchema = z.object({
+  personId: z.uuid(),
+});
+export type BindSelfPersonInput = z.infer<typeof BindSelfPersonSchema>;
+
+export const AdminBindMemberPersonSchema = z.object({
+  personId: z.uuid(),
+});
+export type AdminBindMemberPersonInput = z.infer<
+  typeof AdminBindMemberPersonSchema
+>;
+
+export const SendPersonBindingSmsSchema = z.object({
+  personId: z.uuid(),
+  phone: normalizedCnPhone.optional(),
+});
+export type SendPersonBindingSmsInput = z.infer<
+  typeof SendPersonBindingSmsSchema
+>;
+
+export const VerifyPersonBindingSmsSchema = z.object({
+  personId: z.uuid(),
+  phone: normalizedCnPhone.optional(),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "请输入 6 位数字验证码"),
+});
+export type VerifyPersonBindingSmsInput = z.infer<
+  typeof VerifyPersonBindingSmsSchema
+>;

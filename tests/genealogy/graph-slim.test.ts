@@ -5,8 +5,7 @@ import { call, seedOwnerProject } from "./fixtures/helpers";
 
 describe("graph slimming, missing primary name leftJoin, and 1k windowed subgraph", () => {
   test("1,000 persons: missing primary names stay visible, /graph strips events (>=50% smaller), detail endpoint hydrates events, and /subgraph windows", async () => {
-    const { cookie, organizationId, projectId } =
-      await seedOwnerProject("graph-slim-1k");
+    const { cookie, projectId } = await seedOwnerProject("graph-slim-1k");
 
     const lineageRes = await call(
       `/api/v1/projects/${projectId}/lineages`,
@@ -27,14 +26,14 @@ describe("graph slimming, missing primary name leftJoin, and 1k windowed subgrap
       try {
         const inserted = await client.query<{ id: string }>(
           `INSERT INTO person (
-               organization_id, project_id, lineage_id, sex, surname, is_living, version
+               project_id, lineage_id, sex, surname, is_living, version
              )
-             SELECT $1::uuid, $2::uuid, $3::uuid, 'male',
+             SELECT $1::uuid, $2::uuid, 'male',
                     CASE WHEN gs.i = 2 THEN NULL ELSE '张' END,
                     true, 1
-               FROM generate_series(1, $4) AS gs(i)
+               FROM generate_series(1, $3) AS gs(i)
              RETURNING id`,
-          [organizationId, projectId, lineageId, personCount],
+          [projectId, lineageId, personCount],
         );
         const ids = inserted.rows.map((r) => r.id);
         // gs.i = 1 -> ids[0] (root, has primary name)
@@ -51,11 +50,11 @@ describe("graph slimming, missing primary name leftJoin, and 1k windowed subgrap
 
         await client.query(
           `INSERT INTO person_name (
-               organization_id, project_id, person_id, kind, value, surname, is_primary
+               project_id, person_id, kind, value, surname, is_primary
              )
-             SELECT $1::uuid, $2::uuid, p.id, 'formal', p.val, '张', true
-               FROM unnest($3::uuid[], $4::text[]) AS p(id, val)`,
-          [organizationId, projectId, namedIds, namedLabels],
+             SELECT $1::uuid, p.id, 'formal', p.val, '张', true
+               FROM unnest($2::uuid[], $3::text[]) AS p(id, val)`,
+          [projectId, namedIds, namedLabels],
         );
 
         // Binary tree parent edges
@@ -67,18 +66,18 @@ describe("graph slimming, missing primary name leftJoin, and 1k windowed subgrap
         }
         await client.query(
           `INSERT INTO person_relation (
-               organization_id, project_id, from_person_id, to_person_id, kind
+               project_id, from_person_id, to_person_id, kind
              )
-             SELECT $1::uuid, $2::uuid, f, t, 'biological_parent'
-               FROM unnest($3::uuid[], $4::uuid[]) AS e(f, t)`,
-          [organizationId, projectId, fromIds, toIds],
+             SELECT $1::uuid, f, t, 'biological_parent'
+               FROM unnest($2::uuid[], $3::uuid[]) AS e(f, t)`,
+          [projectId, fromIds, toIds],
         );
 
         // Build lineage_projection
         await client.query(
           `WITH RECURSIVE rebuilt AS (
-               SELECT $3::uuid AS person_id,
-                      replace($3::text, '-', '')::ltree AS primary_path,
+               SELECT $2::uuid AS person_id,
+                      replace($2::text, '-', '')::ltree AS primary_path,
                       0 AS generation
                UNION ALL
                SELECT r.to_person_id,
@@ -86,34 +85,34 @@ describe("graph slimming, missing primary name leftJoin, and 1k windowed subgrap
                       p.generation + 1
                  FROM person_relation r
                  JOIN rebuilt p ON p.person_id = r.from_person_id
-                WHERE r.project_id = $2::uuid
+                WHERE r.project_id = $1::uuid
                   AND r.kind = 'biological_parent'
              )
              INSERT INTO lineage_projection
-               (organization_id, project_id, person_id, primary_path, generation, updated_at)
-             SELECT $1::uuid, $2::uuid, person_id, primary_path, generation, clock_timestamp()
+               (project_id, person_id, primary_path, generation, updated_at)
+             SELECT $1::uuid, person_id, primary_path, generation, clock_timestamp()
                FROM rebuilt
              ON CONFLICT (project_id, person_id) DO UPDATE
                SET primary_path = EXCLUDED.primary_path,
                    generation = EXCLUDED.generation,
                    updated_at = clock_timestamp()`,
-          [organizationId, projectId, ids[0]],
+          [projectId, ids[0]],
         );
 
         // Seed 5 person_event rows per person (5,000 events total)
         await client.query(
           `INSERT INTO person_event (
-               organization_id, project_id, person_id, type,
+               project_id, person_id, type,
                structured_date, structured_place, description, sort_order
              )
-             SELECT $1::uuid, $2::uuid, p.id, 'career',
+             SELECT $1::uuid, p.id, 'career',
                     '{"schemaVersion":1,"kind":"date","calendar":"gregorian","qualifier":"exact","precision":"year","parts":{"year":1920}}'::jsonb,
                     '{"schemaVersion":1,"kind":"structured","country":"中国","province":"江西省","city":"九江市","originalText":"江西九江义门陈氏宗祠"}'::jsonb,
                     '第' || s.n::text || '条生平履历记录：勤勉治学，修葺谱牒，垂范后世。',
                     s.n - 1
-               FROM unnest($3::uuid[]) AS p(id)
-               CROSS JOIN generate_series(1, $4) AS s(n)`,
-          [organizationId, projectId, ids, eventsPerPerson],
+               FROM unnest($2::uuid[]) AS p(id)
+               CROSS JOIN generate_series(1, $3) AS s(n)`,
+          [projectId, ids, eventsPerPerson],
         );
 
         // Query serialized event payloads for accurate baseline comparison

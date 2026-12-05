@@ -45,6 +45,6 @@ describe("tenant connection boundary", () => {
     expect(probe).toContain('"SELECT version()"');
     expect(probe).not.toContain("new Client");
     expect(probe).not.toContain("client.end");
-    expect(probe).not.toMatch(/person|organization_member|project/);
+    expect(probe).not.toMatch(/person|project_member|project/);
   });
 });

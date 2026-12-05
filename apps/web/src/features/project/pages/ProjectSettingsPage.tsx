@@ -1,23 +1,23 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { RotateCcw, Trash2, Upload } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { FamilyIcon } from '@/components/common/FamilyIcon';
 import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import PageError from '../../dashboard/components/PageError';
 import PageSkeleton from '../../dashboard/components/PageSkeleton';
-import { classifyOrganizationMutationError } from '../../dashboard/organizationMutationError';
+import { classifyFamilyMutationError } from '../../dashboard/familyMutationError';
 import {
   formatGenealogyPlace,
   parsePlaceText,
 } from '../../place-input';
 import { useProjectId } from '../../../hooks/useProjectId';
+import { deleteProject, updateProject } from '../../dashboard/api';
 import {
-  useCurrentOrganizationId,
-  useOrganizationProjectActions,
-  useOrganizationQuery,
+  invalidateVisibleProjects,
+  useProjectMembersQuery,
   useProjectQuery,
 } from '../../dashboard/queries';
 import { uploadProjectMediaRequest } from '../../lineage/api';
@@ -29,6 +29,7 @@ import {
   type FamilyFieldErrors,
   type FamilyProfileFormValues,
 } from '../components/FamilyProfileFields';
+import { ProjectCollaboratorsSection } from '../components/ProjectCollaboratorsSection';
 
 const MAX_ICON_BYTES = 5 * 1024 * 1024;
 const SUPPORTED_ICON_TYPES = new Set([
@@ -37,6 +38,8 @@ const SUPPORTED_ICON_TYPES = new Set([
   'image/webp',
   'image/gif',
 ]);
+
+type SettingsTab = 'general' | 'members';
 
 type SettingsDraft = FamilyProfileFormValues & {
   iconKey: string | null;
@@ -50,25 +53,23 @@ type SaveError = {
 
 const ProjectSettingsPage: React.FC = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const activeProjectId = useProjectId();
-  const activeOrganizationId = useCurrentOrganizationId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const { updateProject, deleteProject } = useOrganizationProjectActions();
-  const organizationQuery = useOrganizationQuery(activeOrganizationId);
 
-  const projectQuery = useProjectQuery(activeProjectId, { retry: false });
+  const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+
+  const projectQuery = useProjectQuery(activeProjectId);
+  const membersQuery = useProjectMembersQuery(activeProjectId);
   const activeProject = projectQuery.data;
   const expectedVersion = activeProject?.version;
+  const memberCount = membersQuery.data?.items?.length;
 
   const access = useMemo(
-    () =>
-      resolveProjectSettingsAccess(
-        organizationQuery.data?.myRole,
-        organizationQuery.data?.status,
-      ),
-    [organizationQuery.data?.myRole, organizationQuery.data?.status],
+    () => resolveProjectSettingsAccess(activeProject?.myRole),
+    [activeProject?.myRole],
   );
-  const { canEdit, canDelete, readonlyReason } = access;
+  const { canEdit, canDelete, canManageMembers, readonlyReason } = access;
 
   const baseValues = useMemo<SettingsDraft>(
     () => ({
@@ -109,6 +110,13 @@ const ProjectSettingsPage: React.FC = () => {
       return { projectId: activeProjectId, values: { ...current, ...patch } };
     });
     if (saveError) setSaveError(null);
+  };
+
+  const handleResetDraft = () => {
+    setDraft(null);
+    setErrors({});
+    setSaveError(null);
+    setIconError(null);
   };
 
   const handleIconFileChange = async (
@@ -173,14 +181,14 @@ const ProjectSettingsPage: React.FC = () => {
         originText: formattedRegion || null,
         description: trimmedDesc || null,
         iconKey: values.iconKey,
-        version: expectedVersion,
+        version: expectedVersion ?? 1,
       });
 
       setDraft(null);
       toast.success('已保存更改');
     } catch (err) {
       // ADR-0031：只有 VERSION_CONFLICT 才提供「刷新最新数据」；其它错误展示原始指引。
-      const classified = classifyOrganizationMutationError(
+      const classified = classifyFamilyMutationError(
         err instanceof ApiError ? err.code : undefined,
         '项目已被他人修改，请刷新后重试',
       );
@@ -209,6 +217,7 @@ const ProjectSettingsPage: React.FC = () => {
     setDeleteError(null);
     try {
       await deleteProject(activeProjectId);
+      await invalidateVisibleProjects(queryClient);
       setConfirmDelete(false);
       toast.success('已删除家族项目');
       await navigate({ to: '/projects' });
@@ -223,7 +232,7 @@ const ProjectSettingsPage: React.FC = () => {
   if (projectQuery.isPending) {
     return (
       <div className="flex-1 h-full overflow-y-auto bg-background">
-        <div className="max-w-2xl mx-auto px-4 md:px-8 py-6">
+        <div className="mx-auto max-w-3xl px-6 py-8 md:px-10">
           <PageSkeleton variant="form" />
         </div>
       </div>
@@ -233,7 +242,7 @@ const ProjectSettingsPage: React.FC = () => {
   if (projectQuery.error || !activeProject) {
     return (
       <div className="flex-1 h-full overflow-y-auto bg-background">
-        <div className="max-w-2xl mx-auto px-4 md:px-8 py-6">
+        <div className="mx-auto max-w-3xl px-6 py-8 md:px-10">
           <PageError onRetry={() => void projectQuery.refetch()} />
         </div>
       </div>
@@ -242,196 +251,261 @@ const ProjectSettingsPage: React.FC = () => {
 
   return (
     <div className="flex-1 h-full overflow-y-auto bg-background">
-      <div className="max-w-2xl mx-auto px-4 md:px-8 py-6 space-y-6">
-        <div>
-          <h1 className="yp-h1 text-foreground">家族设置</h1>
-          <p className="text-[13px] text-muted-foreground mt-0.5">
-            管理「{activeProject.name}」的谱牒基础档案信息。
+      <div className="mx-auto max-w-3xl px-6 py-8 md:px-10">
+        {/* 页头：极简标题与当前家族名 */}
+        <header className="mb-6">
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            家族设置
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {activeProject.name}
           </p>
-        </div>
+        </header>
 
-        {!canEdit && readonlyReason && (
-          <p
-            role="status"
-            className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-[13px] text-muted-foreground"
+        {/* 顶部极简下划线 Tab 导航 */}
+        <nav
+          role="tablist"
+          aria-label="家族设置分区"
+          className="mb-8 flex items-center gap-6 border-b border-border"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'general'}
+            onClick={() => setActiveTab('general')}
+            className={`relative cursor-pointer pb-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              activeTab === 'general'
+                ? 'text-foreground'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
           >
-            {readonlyReason}
-          </p>
-        )}
+            基本信息
+            {activeTab === 'general' && (
+              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-primary" />
+            )}
+          </button>
 
-        {/* 基本信息：与新建家族弹窗字段保持一致 */}
-        <section className="space-y-4 border-t border-border pt-6">
-          <h2 className="yp-h3 text-foreground">基本信息</h2>
-          <form
-            onSubmit={(e) => void handleSave(e)}
-            noValidate
-            className="space-y-5"
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'members'}
+            onClick={() => setActiveTab('members')}
+            className={`relative inline-flex cursor-pointer items-center gap-1.5 pb-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              activeTab === 'members'
+                ? 'text-foreground'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
           >
-            {/* fieldset 统一禁用原生控件（含地区输入），避免只读态仍有可编辑字段 */}
-            <fieldset disabled={!canEdit} className="space-y-5">
-              <div className="space-y-3 pb-4 border-b border-border/70">
-                <div className="flex items-center justify-between gap-2">
-                  <Label className="block">家族图标</Label>
-                  <span className="text-[11px] text-muted-foreground">
-                    展示于导航条顶部、家族卡片与面包屑
-                  </span>
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                  <FamilyIcon
-                    project={{
-                      id: activeProjectId,
-                      name: values.familyName || activeProject.name,
-                      surname: values.familySurname,
-                      iconKey: values.iconKey,
-                    }}
-                    size="xl"
-                  />
-
-                  {canEdit && (
-                    <div className="flex-1 min-w-0 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          ref={fileInputRef}
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp,image/gif"
-                          onChange={(e) => void handleIconFileChange(e)}
-                          disabled={saving || uploadingIcon}
-                          className="hidden"
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={saving || uploadingIcon}
-                          onClick={() => fileInputRef.current?.click()}
-                          className="h-8 gap-1.5 text-[12px] focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <Upload size={13} />
-                          {uploadingIcon
-                            ? '上传中...'
-                            : values.iconKey
-                              ? '更换图片'
-                              : '上传图片'}
-                        </Button>
-
-                        {values.iconKey && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            disabled={saving || uploadingIcon}
-                            onClick={() => {
-                              setIconError(null);
-                              handleFieldsChange({ iconKey: null });
-                            }}
-                            className="h-8 gap-1.5 text-[12px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            <RotateCcw size={13} />
-                            恢复默认姓氏图标
-                          </Button>
-                        )}
-                      </div>
-                      <p className="text-[11.5px] text-muted-foreground leading-snug">
-                        默认根据家族姓氏生成并自动适配当前配色预设；也可上传自定义图片（PNG/JPEG/WEBP/GIF，不超过
-                        5MB）。
-                      </p>
-                    </div>
-                  )}
-
-                  {iconError && (
-                    <p role="alert" className="text-[12px] text-destructive">
-                      {iconError}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <FamilyProfileFields
-                values={values}
-                errors={errors}
-                onChange={handleFieldsChange}
-                onClearError={(field) =>
-                  setErrors((prev) => ({ ...prev, [field]: undefined }))
-                }
-                disabled={!canEdit || saving}
-                idPrefix="settings-family"
-              />
-            </fieldset>
-
-            {saveError && (
-              <div
-                role="alert"
-                className="text-[12px] text-destructive bg-destructive/5 border border-destructive/30 rounded-md px-3 py-2 flex flex-wrap items-center gap-2"
-              >
-                <span>{saveError.message}</span>
-                {saveError.canRefresh && (
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    onClick={handleRefreshLatest}
-                    className="h-auto p-0 text-[12px] text-destructive underline focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    刷新最新数据
-                  </Button>
-                )}
-              </div>
+            <span>协作成员</span>
+            {typeof memberCount === 'number' && (
+              <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-normal tabular-nums text-muted-foreground">
+                {memberCount}
+              </span>
             )}
-
-            {canEdit && (
-              <div className="flex items-center gap-3 pt-1">
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={saving || uploadingIcon || !isDirty}
-                  className="whitespace-nowrap shrink-0 focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {saving ? '保存中...' : '保存更改'}
-                </Button>
-              </div>
+            {activeTab === 'members' && (
+              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-primary" />
             )}
-          </form>
-        </section>
+          </button>
+        </nav>
 
-        {/* 危险区：仅组织管理员可见 */}
-        {canDelete && (
-          <section className="rounded-lg border border-destructive/30 bg-destructive/5 p-5 space-y-4">
-            <h2 className="yp-h3 text-foreground">危险操作</h2>
-
-            {deleteError && (
+        {/* Tab 1：基本信息 */}
+        {activeTab === 'general' && (
+          <div role="tabpanel" className="space-y-10">
+            {!canEdit && readonlyReason && (
               <p
-                role="alert"
-                className="text-[12px] text-destructive bg-destructive/5 border border-destructive/30 rounded-md px-3 py-2"
+                role="status"
+                className="border-l-2 border-border pl-3 text-xs text-muted-foreground"
               >
-                {deleteError}
+                {readonlyReason}
               </p>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div className="text-[13px] font-medium text-destructive">
-                  删除当前家族
+            <form
+              onSubmit={(e) => void handleSave(e)}
+              noValidate
+              className="space-y-6"
+            >
+              <fieldset disabled={!canEdit} className="space-y-6">
+                {/* 家族图标行：紧凑单行 */}
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-6">
+                  <div className="flex items-center gap-4 min-w-0">
+                    <FamilyIcon
+                      project={{
+                        id: activeProjectId,
+                        name: values.familyName || activeProject.name,
+                        surname: values.familySurname,
+                        iconKey: values.iconKey,
+                      }}
+                      size="lg"
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium text-foreground">
+                        家族图标
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        支持 PNG / JPEG / WEBP，不超过 5MB
+                      </p>
+                      {iconError && (
+                        <p role="alert" className="mt-1 text-xs text-destructive">
+                          {iconError}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {canEdit && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        onChange={(e) => void handleIconFileChange(e)}
+                        disabled={saving || uploadingIcon}
+                        className="hidden"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={saving || uploadingIcon}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="h-8 gap-1.5 text-xs"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        {uploadingIcon
+                          ? '上传中...'
+                          : values.iconKey
+                            ? '更换图标'
+                            : '上传图标'}
+                      </Button>
+
+                      {values.iconKey && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={saving || uploadingIcon}
+                          onClick={() => {
+                            setIconError(null);
+                            handleFieldsChange({ iconKey: null });
+                          }}
+                          className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          恢复默认
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <div className="text-[12px] text-muted-foreground mt-0.5">
-                  永久移除该家族项目及其下全部谱系、谱文与谱书且不可撤销。
+
+                {/* 家族档案字段（紧凑双列网格） */}
+                <FamilyProfileFields
+                  values={values}
+                  errors={errors}
+                  onChange={handleFieldsChange}
+                  onClearError={(field) =>
+                    setErrors((prev) => ({ ...prev, [field]: undefined }))
+                  }
+                  disabled={!canEdit || saving}
+                  idPrefix="settings-family"
+                />
+              </fieldset>
+
+              {saveError && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+                >
+                  <span>{saveError.message}</span>
+                  {saveError.canRefresh && (
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      onClick={handleRefreshLatest}
+                      className="h-auto p-0 text-xs text-destructive underline"
+                    >
+                      刷新最新数据
+                    </Button>
+                  )}
                 </div>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={deleting}
-                onClick={() => {
-                  setDeleteError(null);
-                  setConfirmDelete(true);
-                }}
-                className="gap-1.5 text-destructive hover:text-destructive border-destructive/30 hover:bg-destructive/10 whitespace-nowrap shrink-0 focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Trash2 size={13} /> 删除家族
-              </Button>
-            </div>
-          </section>
+              )}
+
+              {canEdit && (
+                <div className="flex items-center justify-end gap-2.5 border-t border-border/60 pt-5">
+                  {isDirty && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={saving || uploadingIcon}
+                      onClick={handleResetDraft}
+                    >
+                      还原
+                    </Button>
+                  )}
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={saving || uploadingIcon || !isDirty}
+                  >
+                    {saving ? '保存中...' : '保存更改'}
+                  </Button>
+                </div>
+              )}
+            </form>
+
+            {/* 危险操作：极简低饱和底部分割行（仅所有者可见） */}
+            {canDelete && (
+              <section className="border-t border-border pt-6">
+                {deleteError && (
+                  <p
+                    role="alert"
+                    className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+                  >
+                    {deleteError}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-sm font-medium text-foreground">
+                      删除当前家族
+                    </h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      永久移除「{activeProject.name}」及全部谱系、谱文与谱书，此操作不可撤销。
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={deleting}
+                    onClick={() => {
+                      setDeleteError(null);
+                      setConfirmDelete(true);
+                    }}
+                    className="gap-1.5 border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive shrink-0"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    删除家族
+                  </Button>
+                </div>
+              </section>
+            )}
+          </div>
+        )}
+
+        {/* Tab 2：协作成员 */}
+        {activeTab === 'members' && (
+          <div role="tabpanel">
+            <ProjectCollaboratorsSection
+              projectId={activeProjectId}
+              projectName={activeProject.name}
+              canManageMembers={canManageMembers}
+            />
+          </div>
         )}
 
         <ConfirmDialog

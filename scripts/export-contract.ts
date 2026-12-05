@@ -20,8 +20,8 @@ const mounts: { file: string; prefix: string }[] = [
   { file: "apps/api/src/app.ts", prefix: "" },
   { file: "apps/api/src/modules/auth/router.ts", prefix: "/api/v1/auth" },
   { file: "apps/api/src/modules/account/router.ts", prefix: "/api/v1" },
-  { file: "apps/api/src/modules/organization/router.ts", prefix: "/api/v1" },
   { file: "apps/api/src/modules/project/router.ts", prefix: "/api/v1" },
+  { file: "apps/api/src/modules/person-binding/router.ts", prefix: "/api/v1" },
   { file: "apps/api/src/modules/folder/router.ts", prefix: "/api/v1" },
   { file: "apps/api/src/modules/lineage/router.ts", prefix: "/api/v1" },
   { file: "apps/api/src/modules/person/router.ts", prefix: "/api/v1" },
@@ -143,6 +143,8 @@ const isoDateTimeSignature = JSON.stringify(isoDateTimeJsonSchema);
 
 const exportedRegistry = z.toJSONSchema(registry, {
   uri: (id) => `#/components/schemas/${id}`,
+  io: "input",
+  unrepresentable: "any",
 });
 
 const schemas: Record<string, unknown> = {};
@@ -207,7 +209,11 @@ function toOpenApiSchema(schema: z.ZodType): unknown {
   if (directId) {
     return { $ref: `#/components/schemas/${directId}` };
   }
-  const encoded = z.toJSONSchema(schema, { metadata: registry }) as Record<
+  const encoded = z.toJSONSchema(schema, {
+    metadata: registry,
+    io: "input",
+    unrepresentable: "any",
+  }) as Record<
     string,
     unknown
   >;
@@ -232,7 +238,10 @@ function toOpenApiSchema(schema: z.ZodType): unknown {
 
 function parametersFor(schema: z.ZodType | undefined, where: "path" | "query") {
   if (!schema) return [];
-  const encoded = z.toJSONSchema(schema) as Record<string, unknown>;
+  const encoded = z.toJSONSchema(schema, {
+    io: "input",
+    unrepresentable: "any",
+  }) as Record<string, unknown>;
   const properties = (encoded.properties ?? {}) as Record<
     string,
     Record<string, unknown>

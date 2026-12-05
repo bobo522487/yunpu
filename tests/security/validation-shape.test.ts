@@ -1,26 +1,19 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { createOrganization, signUp, uniqueEmail } from "../auth/fixtures";
+import { createProject, signUp, uniqueEmail } from "../auth/fixtures";
 import { call } from "../fixtures/http";
 
 describe("validation error envelope", () => {
   test("person and project routes share the same fieldErrors shape", async () => {
     const owner = await signUp(uniqueEmail("validation-shape"));
-    const created = await createOrganization(owner.cookie, "校验组织");
-    const organizationId = (created.data?.organization as { id: string }).id;
-    const project = await call(
-      `/api/v1/organizations/${organizationId}/projects`,
-      owner.cookie,
-      { method: "POST", body: JSON.stringify({ name: "校验项目" }) },
-    );
+    const project = await createProject(owner.cookie, "校验项目");
     const projectId = (project.data?.project as { id: string }).id;
 
-    const invalidProject = await call(
-      `/api/v1/organizations/${organizationId}/projects`,
-      owner.cookie,
-      { method: "POST", body: JSON.stringify({ name: "" }) },
-    );
+    const invalidProject = await call("/api/v1/projects", owner.cookie, {
+      method: "POST",
+      body: JSON.stringify({ name: "" }),
+    });
     const invalidPerson = await call(
       `/api/v1/projects/${projectId}/persons`,
       owner.cookie,
@@ -74,10 +67,12 @@ describe("generated OpenAPI contract", () => {
     for (const operation of operations) {
       expect(operation.parameters).toBeDefined();
       for (const response of Object.values(operation.responses)) {
-        const mediaTypes = Object.values(response.content ?? {});
-        expect(mediaTypes.length).toBeGreaterThan(0);
-        for (const media of mediaTypes) {
-          expect(media.schema).toBeDefined();
+        const schemas = Object.values(response.content ?? {}).map(
+          (content) => content.schema,
+        );
+        expect(schemas.length).toBeGreaterThan(0);
+        for (const schema of schemas) {
+          expect(schema).toBeDefined();
         }
       }
     }

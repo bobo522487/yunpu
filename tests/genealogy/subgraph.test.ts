@@ -1,10 +1,5 @@
 import { describe, expect, test } from "vitest";
-import {
-  createOrganization,
-  signUp,
-  uniqueEmail,
-  withAdminDb,
-} from "../auth/fixtures";
+import { signUp, uniqueEmail, withAdminDb } from "../auth/fixtures";
 import {
   call,
   createPerson,
@@ -88,7 +83,6 @@ describe("controlled subgraph", () => {
     const personId = (person.data?.person as { id: string }).id;
 
     const stranger = await signUp(uniqueEmail("sub-tenant-b"));
-    await createOrganization(stranger.cookie, "租户B");
 
     const result = await call(
       `/api/v1/projects/${owner.projectId}/subgraph?rootPersonId=${personId}`,
@@ -98,8 +92,7 @@ describe("controlled subgraph", () => {
   });
 
   test("a ritual_heir ancestor keeps its connecting edge", async () => {
-    const { cookie, projectId, organizationId } =
-      await seedOwnerProject("sub-ritual");
+    const { cookie, projectId } = await seedOwnerProject("sub-ritual");
     const ancestor = await createPerson(cookie, projectId, {
       displayName: "嗣父母",
     });
@@ -114,9 +107,9 @@ describe("controlled subgraph", () => {
     await withAdminDb(async (client) => {
       await client.query(
         `INSERT INTO person_relation (
-           organization_id, project_id, from_person_id, to_person_id, kind
-         ) VALUES ($1, $2, $3, $4, 'ritual_heir')`,
-        [organizationId, projectId, ancestorId, heirId],
+           project_id, from_person_id, to_person_id, kind
+         ) VALUES ($1, $2, $3, 'ritual_heir')`,
+        [projectId, ancestorId, heirId],
       );
     });
 

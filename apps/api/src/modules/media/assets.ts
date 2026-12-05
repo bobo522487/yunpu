@@ -23,11 +23,11 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { notFound } from "../../lib/errors";
 import { isoTimestamp as timestamp } from "../../lib/sql";
+import { folderExistsInTx } from "../folder/service";
 import { filterVisibleItems } from "../person/pii";
 
 export interface MediaTx {
   db: TxDatabase;
-  organizationId: string;
   projectId: string;
   role?: MemberRole;
 }
@@ -89,6 +89,15 @@ export async function upsertImageMediaAssetInTx(
     visibility?: VisibilityLevel;
   },
 ): Promise<{ asset: MediaAssetDto; deduplicated: boolean }> {
+  if (input.folderId) {
+    const exists = await folderExistsInTx(
+      tx.db,
+      tx.projectId,
+      input.folderId,
+      "media",
+    );
+    if (!exists) throw notFound();
+  }
   const existing = await tx.db
     .select(mediaAssetColumns)
     .from(mediaAsset)
@@ -126,7 +135,6 @@ export async function upsertImageMediaAssetInTx(
   const rows = await tx.db
     .insert(mediaAsset)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       namespace: input.namespace,
       folderId: input.folderId ?? null,
@@ -228,7 +236,6 @@ export async function createMediaLinkInTx(
   const rows = await tx.db
     .insert(mediaLink)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       assetId: input.assetId,
       targetType: input.targetType,
@@ -384,6 +391,15 @@ export async function updateProjectMediaAssetInTx(
   assetId: string,
   patch: { folderId?: string | null; title?: string | null },
 ): Promise<MediaAssetDto> {
+  if (patch.folderId) {
+    const exists = await folderExistsInTx(
+      tx.db,
+      tx.projectId,
+      patch.folderId,
+      "media",
+    );
+    if (!exists) throw notFound();
+  }
   const set: Record<string, unknown> = { updatedAt: sql`now()` };
   if (patch.folderId !== undefined) set.folderId = patch.folderId;
   if (patch.title !== undefined) set.title = patch.title;

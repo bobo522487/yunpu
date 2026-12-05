@@ -51,14 +51,12 @@ export async function getLineage(
 
 export async function insertLineage(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   values: CreateLineageInput,
 ): Promise<LineageRecord> {
   const rows = await db
     .insert(lineage)
     .values({
-      organizationId,
       projectId,
       folderId: values.folderId ?? null,
       name: values.name,

@@ -16,6 +16,10 @@ const authDatabase = createDb(env.AUTH_DATABASE_URL);
 export const authDb = authDatabase.db;
 export const authPool = authDatabase.pool;
 
+/**
+ * Better Auth 配置（ADR-0078）：
+ * 仅负责用户认证与会话；ADR-0078 已移除中间组织层。
+ */
 export const auth = betterAuth({
   appName: "yunpu",
   baseURL: env.BETTER_AUTH_URL,

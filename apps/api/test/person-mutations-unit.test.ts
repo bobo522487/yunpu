@@ -108,6 +108,36 @@ describe("extractYearFromDate (unified year-sync rule)", () => {
     expect(extractYearFromDate(null)).toBeNull();
     expect(extractYearFromDate(undefined)).toBeNull();
   });
+
+  test("prefers normalized.start Gregorian year for regnal and lunisolar year-boundary dates, and parses 4-digit phrase years", () => {
+    const regnalNormalized = {
+      schemaVersion: 1,
+      kind: "date",
+      calendar: "regnal",
+      qualifier: "exact",
+      precision: "year",
+      parts: { eraName: "光绪", yearInEra: 24 },
+      normalized: { start: "1898-01-01", end: "1898-12-31" },
+    } as unknown as GenealogyDateInput;
+    const lunarCrossYear = {
+      schemaVersion: 1,
+      kind: "date",
+      calendar: "chinese_lunisolar",
+      qualifier: "exact",
+      precision: "day",
+      parts: { year: 1990, month: 12, day: 15 },
+      normalized: { start: "1991-01-30", end: "1991-01-30" },
+    } as unknown as GenealogyDateInput;
+    const phraseWithYear: GenealogyDateInput = {
+      schemaVersion: 1,
+      kind: "phrase",
+      originalText: "约1890年前后",
+    };
+
+    expect(extractYearFromDate(regnalNormalized)).toBe(1898);
+    expect(extractYearFromDate(lunarCrossYear)).toBe(1991);
+    expect(extractYearFromDate(phraseWithYear)).toBe(1890);
+  });
 });
 
 describe("shared schema & OpenAPI seam contracts (Candidate 01)", () => {
@@ -193,7 +223,7 @@ describe("shared schema & OpenAPI seam contracts (Candidate 01)", () => {
     ).toBe(false);
   });
 
-  test("OPENAPI_OPERATIONS exposes PUT /aggregate & /media-links avatar sync and omits 10 deleted person sub-routes", () => {
+  test("OPENAPI_OPERATIONS exposes PUT /aggregate, media-links sync, and main's restored person sub-routes", () => {
     const ops = OPENAPI_OPERATIONS.map((o) => `${o.method.toUpperCase()} ${o.path}`);
     expect(ops).toContain(
       "PUT /api/v1/projects/{projectId}/persons/{personId}/aggregate",
@@ -203,8 +233,7 @@ describe("shared schema & OpenAPI seam contracts (Candidate 01)", () => {
       "DELETE /api/v1/projects/{projectId}/media-links/{linkId}",
     );
 
-    const deleted = [
-      "PATCH /api/v1/projects/{projectId}/persons/{personId}",
+    const restored = [
       "POST /api/v1/projects/{projectId}/persons/{personId}/names",
       "PATCH /api/v1/projects/{projectId}/persons/{personId}/names/{nameId}",
       "DELETE /api/v1/projects/{projectId}/persons/{personId}/names/{nameId}",
@@ -215,9 +244,13 @@ describe("shared schema & OpenAPI seam contracts (Candidate 01)", () => {
       "PATCH /api/v1/projects/{projectId}/relations/{relationId}",
       "DELETE /api/v1/projects/{projectId}/relations/{relationId}",
     ];
-    for (const signature of deleted) {
-      expect(ops).not.toContain(signature);
+    for (const signature of restored) {
+      expect(ops).toContain(signature);
     }
+
+    expect(ops).not.toContain(
+      "PATCH /api/v1/projects/{projectId}/persons/{personId}",
+    );
   });
 });
 
@@ -367,7 +400,6 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
     });
     const tx: ProjectTx = {
       db: mock.db,
-      organizationId: "org-1",
       projectId: "proj-1",
     };
 
@@ -392,7 +424,6 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
     });
     const tx: ProjectTx = {
       db: mock.db,
-      organizationId: "org-1",
       projectId: "proj-1",
     };
 
@@ -413,7 +444,6 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
     });
     const tx: ProjectTx = {
       db: mock.db,
-      organizationId: "org-1",
       projectId: "proj-1",
     };
 
@@ -428,7 +458,6 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
     });
     const tx: ProjectTx = {
       db: mock.db,
-      organizationId: "org-1",
       projectId: "proj-1",
     };
 
@@ -474,7 +503,7 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
       insertReturn: [nameRow],
     });
     const created = await createPersonNameMutation(
-      { db: createMock.db, organizationId: "org-1", projectId: "proj-1" },
+      { db: createMock.db, projectId: "proj-1" },
       "p-1",
       {
         kind: "former",
@@ -495,7 +524,7 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
       updateReturn: [{ ...nameRow, romanizedSuffix: "xiansheng" }],
     });
     const updated = await updatePersonNameMutation(
-      { db: updateMock.db, organizationId: "org-1", projectId: "proj-1" },
+      { db: updateMock.db, projectId: "proj-1" },
       "p-1",
       "n-1",
       { romanizedSuffix: "xiansheng" },
@@ -512,7 +541,6 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
     });
     const txFail: ProjectTx = {
       db: mockFail.db,
-      organizationId: "org-1",
       projectId: "proj-1",
     };
 
@@ -553,7 +581,7 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
       ],
     });
     const res = await updatePersonAggregateMutation(
-      { db: mockOk.db, organizationId: "org-1", projectId: "proj-1" },
+      { db: mockOk.db, projectId: "proj-1" },
       "p-1",
       {
         version: 1,
@@ -591,8 +619,7 @@ describe("createMediaLinkInTx & deleteMediaLinkInTx target check & avatar decoup
       });
       const tx: MediaTx = {
         db: mock.db,
-        organizationId: "org-1",
-        projectId: "proj-1",
+          projectId: "proj-1",
       };
 
       await expect(
@@ -615,7 +642,6 @@ describe("createMediaLinkInTx & deleteMediaLinkInTx target check & avatar decoup
     });
     const tx: MediaTx = {
       db: mock.db,
-      organizationId: "org-1",
       projectId: "proj-1",
     };
 
@@ -636,7 +662,7 @@ describe("createMediaLinkInTx & deleteMediaLinkInTx target check & avatar decoup
       updateReturn: [{ avatarKey: "portrait.png", avatarAssetId: "asset-1" }],
     });
     const created = await createMediaLinkInTx(
-      { db: createMock.db, organizationId: "org-1", projectId: "proj-1" },
+      { db: createMock.db, projectId: "proj-1" },
       {
         assetId: assetRow.id,
         targetType: "person",
@@ -657,7 +683,7 @@ describe("createMediaLinkInTx & deleteMediaLinkInTx target check & avatar decoup
       updateReturn: [{ avatarKey: null, avatarAssetId: null }],
     });
     const deleted = await deleteMediaLinkInTx(
-      { db: deleteOkMock.db, organizationId: "org-1", projectId: "proj-1" },
+      { db: deleteOkMock.db, projectId: "proj-1" },
       "link-1",
     );
     expect(deleted.avatar).toEqual({ avatarKey: null, avatarAssetId: null });
@@ -673,8 +699,7 @@ describe("createMediaLinkInTx & deleteMediaLinkInTx target check & avatar decoup
       deleteMediaLinkInTx(
         {
           db: deleteMissingPersonMock.db,
-          organizationId: "org-1",
-          projectId: "proj-1",
+              projectId: "proj-1",
         },
         "link-1",
       ),

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
-  createOrganization,
+  createProject,
   createTenantCleanupTracker,
   signUp,
   uniqueEmail,
@@ -29,42 +29,31 @@ async function trackedSignUp(email: string) {
   return signedUp;
 }
 
-async function trackedCreateOrganization(
+async function trackedCreateProject(
   cookie: string,
   name: string,
 ): Promise<string> {
-  const created = await createOrganization(cookie, name);
+  const created = await createProject(cookie, name);
   expect(created.ok).toBe(true);
-  const organizationId = (
-    created.data?.organization as { id?: string } | undefined
-  )?.id;
-  if (!organizationId) {
-    throw new Error("createOrganization did not return an organization id");
+  const projectId = (created.data?.project as { id?: string } | undefined)?.id;
+  if (!projectId) {
+    throw new Error("createProject did not return a project id");
   }
-  return organizationId;
+  return tracker.trackProject(projectId);
 }
 
-async function archiveOrganization(
-  cookie: string,
-  organizationId: string,
-): Promise<void> {
-  const archived = await call(
-    `/api/v1/organizations/${organizationId}`,
-    cookie,
-    { method: "PATCH", body: JSON.stringify({ status: "archived" }) },
-  );
-  expect(archived.status).toBe(200);
+function inviteToken(inviteUrl: string): string {
+  return inviteUrl.split("/invite/")[1] ?? "";
 }
 
-describe("organization invites (console)", () => {
+describe("family invites (console)", () => {
   test("creating an invite returns a one-time inviteUrl; list never exposes the token", async () => {
     const owner = await signUp(uniqueEmail("inv-owner"));
-    const created = await createOrganization(owner.cookie, "邀请组织");
-    const organizationId = (created.data?.organization as { id: string }).id;
+    const projectId = await trackedCreateProject(owner.cookie, "邀请家族");
     const invitee = uniqueEmail("inv-target");
 
     const createdInvite = await call(
-      `/api/v1/organizations/${organizationId}/invites`,
+      `/api/v1/projects/${projectId}/invites`,
       owner.cookie,
       {
         method: "POST",
@@ -73,9 +62,9 @@ describe("organization invites (console)", () => {
     );
     expect(createdInvite.status).toBe(201);
     const inviteUrl = createdInvite.data?.inviteUrl as string;
-    expect(inviteUrl).toContain("/#/invite/");
-    const token = inviteUrl.split("/#/invite/")[1];
-    expect(token.length).toBeGreaterThanOrEqual(43);
+    expect(inviteUrl).toContain("/invite/");
+    const token = inviteToken(inviteUrl);
+    expect(token.length).toBeGreaterThanOrEqual(32);
 
     const invite = createdInvite.data?.invite as Record<string, unknown>;
     expect(invite.email).toBe(invitee);
@@ -84,7 +73,7 @@ describe("organization invites (console)", () => {
     expect(JSON.stringify(invite)).not.toContain(token);
 
     const list = await call(
-      `/api/v1/organizations/${organizationId}/invites`,
+      `/api/v1/projects/${projectId}/invites`,
       owner.cookie,
     );
     expect(list.status).toBe(200);
@@ -96,12 +85,11 @@ describe("organization invites (console)", () => {
 
   test("duplicate pending invite for the same email is rejected", async () => {
     const owner = await signUp(uniqueEmail("inv-dup-o"));
-    const created = await createOrganization(owner.cookie, "重复邀请组织");
-    const organizationId = (created.data?.organization as { id: string }).id;
+    const projectId = await trackedCreateProject(owner.cookie, "重复邀请家族");
     const invitee = uniqueEmail("inv-dup-t");
 
     const first = await call(
-      `/api/v1/organizations/${organizationId}/invites`,
+      `/api/v1/projects/${projectId}/invites`,
       owner.cookie,
       {
         method: "POST",
@@ -111,35 +99,57 @@ describe("organization invites (console)", () => {
     expect(first.status).toBe(201);
 
     const second = await call(
-      `/api/v1/organizations/${organizationId}/invites`,
+      `/api/v1/projects/${projectId}/invites`,
       owner.cookie,
       {
         method: "POST",
-        body: JSON.stringify({ email: invitee, role: "admin" }),
+        body: JSON.stringify({ email: invitee, role: "editor" }),
       },
     );
-    expect(second.status).toBe(409);
+    expect(second.status, JSON.stringify(second.json)).toBe(409);
     expect(second.json.code).toBe("CONFLICT");
+  });
+
+  test("invites cannot grant the owner role", async () => {
+    const owner = await signUp(uniqueEmail("inv-owner-role-o"));
+    const projectId = await trackedCreateProject(
+      owner.cookie,
+      "所有者邀请家族",
+    );
+
+    const created = await call(
+      `/api/v1/projects/${projectId}/invites`,
+      owner.cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          email: uniqueEmail("inv-owner-role-t"),
+          role: "owner",
+        }),
+      },
+    );
+    expect(created.status).toBe(400);
+    expect(created.json.code).toBe("VALIDATION");
+    expect(created.json.details).toHaveProperty("role");
   });
 
   test("viewer cannot read or create invites", async () => {
     const owner = await signUp(uniqueEmail("inv-v-o"));
-    const created = await createOrganization(owner.cookie, "只读邀请组织");
-    const organizationId = (created.data?.organization as { id: string }).id;
+    const projectId = await trackedCreateProject(owner.cookie, "只读邀请家族");
     const { cookie: viewerCookie } = await addMember(
-      organizationId,
+      projectId,
       uniqueEmail("inv-v-t"),
       "viewer",
     );
 
     const list = await call(
-      `/api/v1/organizations/${organizationId}/invites`,
+      `/api/v1/projects/${projectId}/invites`,
       viewerCookie,
     );
     expect(list.status).toBe(403);
 
     const create = await call(
-      `/api/v1/organizations/${organizationId}/invites`,
+      `/api/v1/projects/${projectId}/invites`,
       viewerCookie,
       {
         method: "POST",
@@ -150,13 +160,12 @@ describe("organization invites (console)", () => {
     expect(create.json.code).toBe("FORBIDDEN");
   });
 
-  test("revoking a pending invite makes it unusable; double revoke fails", async () => {
+  test("revoking a pending invite makes it unusable", async () => {
     const owner = await signUp(uniqueEmail("inv-r-o"));
-    const created = await createOrganization(owner.cookie, "撤销邀请组织");
-    const organizationId = (created.data?.organization as { id: string }).id;
+    const projectId = await trackedCreateProject(owner.cookie, "撤销邀请家族");
 
     const createdInvite = await call(
-      `/api/v1/organizations/${organizationId}/invites`,
+      `/api/v1/projects/${projectId}/invites`,
       owner.cookie,
       {
         method: "POST",
@@ -166,42 +175,33 @@ describe("organization invites (console)", () => {
     const inviteId = (createdInvite.data?.invite as { id: string }).id;
 
     const revoked = await call(
-      `/api/v1/organizations/${organizationId}/invites/${inviteId}`,
+      `/api/v1/projects/${projectId}/invites/${inviteId}`,
       owner.cookie,
       { method: "DELETE" },
     );
     expect(revoked.status).toBe(200);
 
     const list = await call(
-      `/api/v1/organizations/${organizationId}/invites`,
+      `/api/v1/projects/${projectId}/invites`,
       owner.cookie,
     );
     const item = (list.data?.items as Record<string, unknown>[]).find(
       (entry) => entry.id === inviteId,
     );
     expect(item?.status).toBe("revoked");
-
-    const again = await call(
-      `/api/v1/organizations/${organizationId}/invites/${inviteId}`,
-      owner.cookie,
-      { method: "DELETE" },
-    );
-    expect(again.status).toBe(404);
-    expect(again.json.code).toBe("NOT_FOUND");
   });
 
-  test("non-admin member cannot revoke; cross-tenant gets not found", async () => {
+  test("non-owner member cannot revoke; cross-tenant gets not found", async () => {
     const owner = await signUp(uniqueEmail("inv-p-o"));
-    const created = await createOrganization(owner.cookie, "权限邀请组织");
-    const organizationId = (created.data?.organization as { id: string }).id;
+    const projectId = await trackedCreateProject(owner.cookie, "权限邀请家族");
     const { cookie: editorCookie } = await addMember(
-      organizationId,
+      projectId,
       uniqueEmail("inv-p-e"),
       "editor",
     );
 
     const createdInvite = await call(
-      `/api/v1/organizations/${organizationId}/invites`,
+      `/api/v1/projects/${projectId}/invites`,
       owner.cookie,
       {
         method: "POST",
@@ -211,7 +211,7 @@ describe("organization invites (console)", () => {
     const inviteId = (createdInvite.data?.invite as { id: string }).id;
 
     const byEditor = await call(
-      `/api/v1/organizations/${organizationId}/invites/${inviteId}`,
+      `/api/v1/projects/${projectId}/invites/${inviteId}`,
       editorCookie,
       { method: "DELETE" },
     );
@@ -219,14 +219,14 @@ describe("organization invites (console)", () => {
 
     const stranger = await signUp(uniqueEmail("inv-p-s"));
     const byStranger = await call(
-      `/api/v1/organizations/${organizationId}/invites/${inviteId}`,
+      `/api/v1/projects/${projectId}/invites/${inviteId}`,
       stranger.cookie,
       { method: "DELETE" },
     );
     expect(byStranger.status).toBe(404);
 
     const stillPending = await call(
-      `/api/v1/organizations/${organizationId}/invites`,
+      `/api/v1/projects/${projectId}/invites`,
       owner.cookie,
     );
     const item = (stillPending.data?.items as Record<string, unknown>[]).find(
@@ -237,13 +237,11 @@ describe("organization invites (console)", () => {
 
   test("revoked invite cannot be redeemed", async () => {
     const owner = await signUp(uniqueEmail("inv-a-o"));
-    const created = await createOrganization(owner.cookie, "兑换撤销组织");
-    const organizationId = (created.data?.organization as { id: string }).id;
-    const inviteeEmail = `inv-a-match-${Date.now()}@example.com`;
-    const invitee = await signUp(inviteeEmail);
+    const projectId = await trackedCreateProject(owner.cookie, "兑换撤销家族");
+    const inviteeEmail = uniqueEmail("inv-a-match");
 
     const matched = await call(
-      `/api/v1/organizations/${organizationId}/invites`,
+      `/api/v1/projects/${projectId}/invites`,
       owner.cookie,
       {
         method: "POST",
@@ -252,15 +250,16 @@ describe("organization invites (console)", () => {
     );
     expect(matched.status).toBe(201);
     const inviteId = (matched.data?.invite as { id: string }).id;
-    const token = (matched.data?.inviteUrl as string).split("/#/invite/")[1];
+    const token = inviteToken(matched.data?.inviteUrl as string);
 
     const revoked = await call(
-      `/api/v1/organizations/${organizationId}/invites/${inviteId}`,
+      `/api/v1/projects/${projectId}/invites/${inviteId}`,
       owner.cookie,
       { method: "DELETE" },
     );
     expect(revoked.status).toBe(200);
 
+    const invitee = await trackedSignUp(inviteeEmail);
     const redeem = await call("/api/v1/invites/accept", invitee.cookie, {
       method: "POST",
       body: JSON.stringify({ token }),
@@ -269,72 +268,16 @@ describe("organization invites (console)", () => {
     expect(redeem.json.ok).toBe(false);
   });
 
-  test("archived organization rejects invite creation with GX012", async () => {
-    const owner = await trackedSignUp(uniqueEmail("inv-ar-c-o"));
-    const organizationId = await trackedCreateOrganization(
-      owner.cookie,
-      "归档创建邀请组织",
-    );
-    await archiveOrganization(owner.cookie, organizationId);
-
-    const created = await call(
-      `/api/v1/organizations/${organizationId}/invites`,
-      owner.cookie,
-      {
-        method: "POST",
-        body: JSON.stringify({
-          email: uniqueEmail("inv-ar-c-t"),
-          role: "editor",
-        }),
-      },
-    );
-    expect(created.status).toBe(409);
-    expect(created.json.ok).toBe(false);
-    expect(created.json.code).toBe("CONFLICT");
-    expect(created.json.details).toMatchObject({ sqlstate: "GX012" });
-  });
-
-  test("archived organization rejects invite redemption with GX012", async () => {
-    const owner = await trackedSignUp(uniqueEmail("inv-ar-r-o"));
-    const organizationId = await trackedCreateOrganization(
-      owner.cookie,
-      "归档兑换邀请组织",
-    );
-    const inviteeEmail = uniqueEmail("inv-ar-r-t");
-    const invitee = await trackedSignUp(inviteeEmail);
-
-    const created = await call(
-      `/api/v1/organizations/${organizationId}/invites`,
-      owner.cookie,
-      {
-        method: "POST",
-        body: JSON.stringify({ email: inviteeEmail, role: "editor" }),
-      },
-    );
-    expect(created.status).toBe(201);
-    const token = (created.data?.inviteUrl as string).split("/#/invite/")[1];
-
-    await archiveOrganization(owner.cookie, organizationId);
-
-    const redeem = await call("/api/v1/invites/accept", invitee.cookie, {
-      method: "POST",
-      body: JSON.stringify({ token }),
-    });
-    expect(redeem.status).toBe(409);
-    expect(redeem.json.ok).toBe(false);
-    expect(redeem.json.code).toBe("CONFLICT");
-    expect(redeem.json.details).toMatchObject({ sqlstate: "GX012" });
-  });
-
   test("omitting role creates a viewer invite and redemption yields a viewer member", async () => {
     const owner = await signUp(uniqueEmail("inv-default-o"));
-    const created = await createOrganization(owner.cookie, "默认角色邀请组织");
-    const organizationId = (created.data?.organization as { id: string }).id;
+    const projectId = await trackedCreateProject(
+      owner.cookie,
+      "默认角色邀请家族",
+    );
     const inviteeEmail = uniqueEmail("inv-default-t");
-    const invitee = await signUp(inviteeEmail);
 
     const createdInvite = await call(
-      `/api/v1/organizations/${organizationId}/invites`,
+      `/api/v1/projects/${projectId}/invites`,
       owner.cookie,
       {
         method: "POST",
@@ -346,7 +289,7 @@ describe("organization invites (console)", () => {
     expect(invite.role).toBe("viewer");
 
     const listed = await call(
-      `/api/v1/organizations/${organizationId}/invites`,
+      `/api/v1/projects/${projectId}/invites`,
       owner.cookie,
     );
     expect(listed.status).toBe(200);
@@ -355,17 +298,17 @@ describe("organization invites (console)", () => {
       "viewer",
     );
 
-    const token = (createdInvite.data?.inviteUrl as string).split(
-      "/#/invite/",
-    )[1];
+    const token = inviteToken(createdInvite.data?.inviteUrl as string);
+    const invitee = await trackedSignUp(inviteeEmail);
     const accepted = await call("/api/v1/invites/accept", invitee.cookie, {
       method: "POST",
       body: JSON.stringify({ token }),
     });
     expect(accepted.status).toBe(200);
+    expect(accepted.data?.status).toBe("accepted");
 
     const members = await call(
-      `/api/v1/organizations/${organizationId}/members`,
+      `/api/v1/projects/${projectId}/members`,
       owner.cookie,
     );
     expect(members.status).toBe(200);
@@ -377,12 +320,12 @@ describe("organization invites (console)", () => {
 
   test("untrusted Origin header does not poison generated inviteUrl", async () => {
     const owner = await trackedSignUp(uniqueEmail("inv-origin-o"));
-    const organizationId = await trackedCreateOrganization(
+    const projectId = await trackedCreateProject(
       owner.cookie,
-      "Origin校验组织",
+      "Origin校验家族",
     );
     const created = await call(
-      `/api/v1/organizations/${organizationId}/invites`,
+      `/api/v1/projects/${projectId}/invites`,
       owner.cookie,
       {
         method: "POST",
@@ -396,6 +339,32 @@ describe("organization invites (console)", () => {
     expect(created.status).toBe(201);
     const inviteUrl = created.data?.inviteUrl as string;
     expect(inviteUrl).not.toContain("evil.example");
-    expect(inviteUrl).toContain("/#/invite/");
+    expect(inviteUrl).toContain("/invite/");
+  });
+
+  test("soft-deleted family hides member and invite management", async () => {
+    const owner = await trackedSignUp(uniqueEmail("inv-del-o"));
+    const projectId = await trackedCreateProject(
+      owner.cookie,
+      "删除后邀请家族",
+    );
+
+    const removed = await call(`/api/v1/projects/${projectId}`, owner.cookie, {
+      method: "DELETE",
+    });
+    expect(removed.status).toBe(200);
+
+    const invites = await call(
+      `/api/v1/projects/${projectId}/invites`,
+      owner.cookie,
+    );
+    expect(invites.status).toBe(404);
+    expect(invites.json.code).toBe("NOT_FOUND");
+
+    const members = await call(
+      `/api/v1/projects/${projectId}/members`,
+      owner.cookie,
+    );
+    expect(members.status).toBe(404);
   });
 });

@@ -164,7 +164,6 @@ describe('ProjectShellLayout business sidebar toggle', () => {
     })
 
     useWorkspaceStore.setState({
-      activeOrganizationId: 'org-1',
       activeProjectId: 'p1',
     })
 
@@ -173,7 +172,6 @@ describe('ProjectShellLayout business sidebar toggle', () => {
     })
     testQueryClient.setQueryData(dashboardKeys.project('p1'), {
       id: 'p1',
-      organizationId: 'org-1',
       name: '陈氏宗谱',
       status: 'in_progress',
       surname: '陈',

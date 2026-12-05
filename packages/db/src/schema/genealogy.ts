@@ -10,6 +10,7 @@ import {
   MEDIA_NAMESPACES,
   PERSON_ADDRESS_KINDS,
   PERSON_ATTRIBUTE_KINDS,
+  PERSON_BINDING_VERIFICATION_METHODS,
   PERSON_EVENT_TYPES,
   PERSON_NAME_KINDS,
   PERSON_SEXES,
@@ -36,6 +37,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { authUser } from "./auth";
 import { project } from "./tenant";
 
 const createdAt = timestamp("created_at", { withTimezone: true })
@@ -62,7 +64,6 @@ export const folder = pgTable(
   {
     projectId: uuid("project_id").notNull(),
     id: uuid("id").notNull().default(sql`uuidv7()`),
-    organizationId: uuid("organization_id").notNull(),
     kind: text("kind", { enum: FOLDER_KINDS }).notNull().default("lineage"),
     name: text("name").notNull(),
     seq: integer("seq").notNull().default(0),
@@ -82,8 +83,8 @@ export const folder = pgTable(
       table.name,
     ),
     foreignKey({
-      columns: [table.organizationId, table.projectId],
-      foreignColumns: [project.organizationId, project.id],
+      columns: [table.projectId],
+      foreignColumns: [project.id],
       name: "fk_folder_project",
     }).onDelete("cascade"),
     check(
@@ -92,7 +93,6 @@ export const folder = pgTable(
     ),
     check("ck_folder_name_not_blank", sql`btrim(${table.name}) <> ''`),
     check("ck_folder_seq_non_negative", sql`${table.seq} >= 0`),
-    index("idx_folder_org_project").on(table.organizationId, table.projectId),
     index("idx_folder_project_kind").on(table.projectId, table.kind),
   ],
 );
@@ -102,7 +102,6 @@ export const lineage = pgTable(
   {
     projectId: uuid("project_id").notNull(),
     id: uuid("id").notNull().default(sql`uuidv7()`),
-    organizationId: uuid("organization_id").notNull(),
     folderKind: text("folder_kind", { enum: FOLDER_KINDS })
       .notNull()
       .generatedAlwaysAs(sql`'lineage'`),
@@ -120,8 +119,8 @@ export const lineage = pgTable(
   (table) => [
     primaryKey({ columns: [table.projectId, table.id], name: "pk_lineage" }),
     foreignKey({
-      columns: [table.organizationId, table.projectId],
-      foreignColumns: [project.organizationId, project.id],
+      columns: [table.projectId],
+      foreignColumns: [project.id],
       name: "fk_lineage_project",
     }).onDelete("cascade"),
     foreignKey({
@@ -144,7 +143,6 @@ export const lineage = pgTable(
     ),
     check("ck_lineage_seq_non_negative", sql`${table.seq} >= 0`),
     check("ck_lineage_version_positive", sql`${table.version} > 0`),
-    index("idx_lineage_org_project").on(table.organizationId, table.projectId),
     index("idx_lineage_project_folder").on(table.projectId, table.folderId),
   ],
 );
@@ -154,7 +152,6 @@ export const mediaAsset = pgTable(
   {
     projectId: uuid("project_id").notNull(),
     id: uuid("id").notNull().default(sql`uuidv7()`),
-    organizationId: uuid("organization_id").notNull(),
     namespace: text("namespace", { enum: MEDIA_NAMESPACES })
       .notNull()
       .default("projects"),
@@ -184,8 +181,8 @@ export const mediaAsset = pgTable(
       name: "pk_media_asset",
     }),
     foreignKey({
-      columns: [table.organizationId, table.projectId],
-      foreignColumns: [project.organizationId, project.id],
+      columns: [table.projectId],
+      foreignColumns: [project.id],
       name: "fk_media_asset_project",
     }).onDelete("cascade"),
     uniqueIndex("uq_media_asset_project_sha256")
@@ -210,10 +207,6 @@ export const mediaAsset = pgTable(
       name: "fk_media_asset_folder",
     }).onDelete("set null"),
     check("ck_media_asset_folder_kind", sql`${table.folderKind} = 'media'`),
-    index("idx_media_asset_org_project").on(
-      table.organizationId,
-      table.projectId,
-    ),
     index("idx_media_asset_project_namespace_folder").on(
       table.projectId,
       table.namespace,
@@ -226,7 +219,6 @@ export const person = pgTable(
   "person",
   {
     id: uuid("id").notNull().default(sql`uuidv7()`),
-    organizationId: uuid("organization_id").notNull(),
     projectId: uuid("project_id").notNull(),
     lineageId: uuid("lineage_id").notNull(),
     sex: text("sex", { enum: PERSON_SEXES }).notNull().default("unknown"),
@@ -253,10 +245,9 @@ export const person = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.projectId, table.id], name: "pk_person" }),
-    uniqueIndex("uq_person_org_id").on(table.organizationId, table.id),
     foreignKey({
-      columns: [table.organizationId, table.projectId],
-      foreignColumns: [project.organizationId, project.id],
+      columns: [table.projectId],
+      foreignColumns: [project.id],
       name: "fk_person_project",
     }).onDelete("cascade"),
     foreignKey({
@@ -295,7 +286,6 @@ export const person = pgTable(
       "ck_person_life_years",
       sql`(${table.deathYear} IS NULL OR ${table.isLiving} = false) AND (${table.birthYear} IS NULL OR ${table.deathYear} IS NULL OR ${table.deathYear} >= ${table.birthYear})`,
     ),
-    index("idx_person_org_project").on(table.organizationId, table.projectId),
     index("idx_person_project_lineage").on(table.projectId, table.lineageId),
     index("idx_person_project_surname")
       .on(table.projectId, table.surname)
@@ -307,7 +297,6 @@ export const personName = pgTable(
   "person_name",
   {
     id: uuid("id").notNull().default(sql`uuidv7()`),
-    organizationId: uuid("organization_id").notNull(),
     projectId: uuid("project_id").notNull(),
     personId: uuid("person_id").notNull(),
     kind: text("kind", { enum: PERSON_NAME_KINDS }).notNull(),
@@ -328,8 +317,8 @@ export const personName = pgTable(
       name: "pk_person_name",
     }),
     foreignKey({
-      columns: [table.organizationId, table.projectId],
-      foreignColumns: [project.organizationId, project.id],
+      columns: [table.projectId],
+      foreignColumns: [project.id],
       name: "fk_person_name_project",
     }).onDelete("cascade"),
     foreignKey({
@@ -352,10 +341,6 @@ export const personName = pgTable(
     ),
     check("ck_person_name_value_not_blank", sql`btrim(${table.value}) <> ''`),
     check("ck_person_name_sort_order", sql`${table.sortOrder} >= 0`),
-    index("idx_person_name_org_project").on(
-      table.organizationId,
-      table.projectId,
-    ),
   ],
 );
 
@@ -364,7 +349,6 @@ export const personAttribute = pgTable(
   {
     projectId: uuid("project_id").notNull(),
     id: uuid("id").notNull().default(sql`uuidv7()`),
-    organizationId: uuid("organization_id").notNull(),
     personId: uuid("person_id").notNull(),
     kind: text("kind", { enum: PERSON_ATTRIBUTE_KINDS }).notNull(),
     label: text("label"),
@@ -389,8 +373,8 @@ export const personAttribute = pgTable(
       name: "pk_person_attribute",
     }),
     foreignKey({
-      columns: [table.organizationId, table.projectId],
-      foreignColumns: [project.organizationId, project.id],
+      columns: [table.projectId],
+      foreignColumns: [project.id],
       name: "fk_person_attribute_project",
     }).onDelete("cascade"),
     foreignKey({
@@ -422,10 +406,6 @@ export const personAttribute = pgTable(
       sql`${table.origin} IN ('asserted', 'imported', 'inferred')`,
     ),
     check("ck_person_attribute_sort_order", sql`${table.sortOrder} >= 0`),
-    index("idx_person_attribute_org_project").on(
-      table.organizationId,
-      table.projectId,
-    ),
     index("idx_person_attribute_project_person").on(
       table.projectId,
       table.personId,
@@ -438,7 +418,6 @@ export const personAddress = pgTable(
   {
     projectId: uuid("project_id").notNull(),
     id: uuid("id").notNull().default(sql`uuidv7()`),
-    organizationId: uuid("organization_id").notNull(),
     personId: uuid("person_id").notNull(),
     kind: text("kind", { enum: PERSON_ADDRESS_KINDS }).notNull(),
     place: jsonb("place").$type<GenealogyPlaceInput>(),
@@ -460,8 +439,8 @@ export const personAddress = pgTable(
       name: "pk_person_address",
     }),
     foreignKey({
-      columns: [table.organizationId, table.projectId],
-      foreignColumns: [project.organizationId, project.id],
+      columns: [table.projectId],
+      foreignColumns: [project.id],
       name: "fk_person_address_project",
     }).onDelete("cascade"),
     foreignKey({
@@ -481,10 +460,6 @@ export const personAddress = pgTable(
       sql`${table.visibility} IN ('public', 'clan', 'editors_only')`,
     ),
     check("ck_person_address_sort_order", sql`${table.sortOrder} >= 0`),
-    index("idx_person_address_org_project").on(
-      table.organizationId,
-      table.projectId,
-    ),
     index("idx_person_address_project_person").on(
       table.projectId,
       table.personId,
@@ -496,7 +471,6 @@ export const personRelation = pgTable(
   "person_relation",
   {
     id: uuid("id").notNull().default(sql`uuidv7()`),
-    organizationId: uuid("organization_id").notNull(),
     projectId: uuid("project_id").notNull(),
     fromPersonId: uuid("from_person_id").notNull(),
     toPersonId: uuid("to_person_id").notNull(),
@@ -515,8 +489,8 @@ export const personRelation = pgTable(
       name: "pk_person_relation",
     }),
     foreignKey({
-      columns: [table.organizationId, table.projectId],
-      foreignColumns: [project.organizationId, project.id],
+      columns: [table.projectId],
+      foreignColumns: [project.id],
       name: "fk_person_relation_project",
     }).onDelete("cascade"),
     foreignKey({
@@ -569,10 +543,6 @@ export const personRelation = pgTable(
     uniqueIndex("uq_person_relation_primary_parent")
       .on(table.projectId, table.toPersonId)
       .where(sql`is_primary`),
-    index("idx_person_relation_org_project").on(
-      table.organizationId,
-      table.projectId,
-    ),
     index("idx_person_relation_from").on(
       table.projectId,
       table.fromPersonId,
@@ -589,7 +559,6 @@ export const personRelation = pgTable(
 export const lineageProjection = pgTable(
   "lineage_projection",
   {
-    organizationId: uuid("organization_id").notNull(),
     projectId: uuid("project_id").notNull(),
     personId: uuid("person_id").notNull(),
     primaryPath: ltree("primary_path").notNull(),
@@ -604,8 +573,8 @@ export const lineageProjection = pgTable(
       name: "pk_lineage_projection",
     }),
     foreignKey({
-      columns: [table.organizationId, table.projectId],
-      foreignColumns: [project.organizationId, project.id],
+      columns: [table.projectId],
+      foreignColumns: [project.id],
       name: "fk_lineage_projection_project",
     }).onDelete("cascade"),
     foreignKey({
@@ -614,10 +583,6 @@ export const lineageProjection = pgTable(
       name: "fk_lineage_projection_person",
     }).onDelete("cascade"),
     // text_pattern_ops index idx_lineage_projection_path_text on (project_id, primary_path::text) is created in SQL migration 0018.
-    index("idx_lineage_projection_org_project").on(
-      table.organizationId,
-      table.projectId,
-    ),
   ],
 );
 
@@ -626,7 +591,6 @@ export const personEvent = pgTable(
   {
     projectId: uuid("project_id").notNull(),
     id: uuid("id").notNull().default(sql`uuidv7()`),
-    organizationId: uuid("organization_id").notNull(),
     personId: uuid("person_id"),
     relationId: uuid("relation_id"),
     type: text("type", { enum: PERSON_EVENT_TYPES }).notNull(),
@@ -653,8 +617,8 @@ export const personEvent = pgTable(
       name: "pk_person_event",
     }),
     foreignKey({
-      columns: [table.organizationId, table.projectId],
-      foreignColumns: [project.organizationId, project.id],
+      columns: [table.projectId],
+      foreignColumns: [project.id],
       name: "fk_person_event_project",
     }).onDelete("cascade"),
     foreignKey({
@@ -717,7 +681,6 @@ export const mediaLink = pgTable(
   {
     projectId: uuid("project_id").notNull(),
     id: uuid("id").notNull().default(sql`uuidv7()`),
-    organizationId: uuid("organization_id").notNull(),
     assetId: uuid("asset_id").notNull(),
     targetType: text("target_type", {
       enum: MEDIA_LINK_TARGET_TYPES,
@@ -735,8 +698,8 @@ export const mediaLink = pgTable(
       name: "pk_media_link",
     }),
     foreignKey({
-      columns: [table.organizationId, table.projectId],
-      foreignColumns: [project.organizationId, project.id],
+      columns: [table.projectId],
+      foreignColumns: [project.id],
       name: "fk_media_link_project",
     }).onDelete("cascade"),
     foreignKey({
@@ -756,14 +719,61 @@ export const mediaLink = pgTable(
       sql`${table.role} IN ('avatar', 'gallery', 'document', 'tombstone')`,
     ),
     check("ck_media_link_sort_order", sql`${table.sortOrder} >= 0`),
-    index("idx_media_link_org_project").on(
-      table.organizationId,
-      table.projectId,
-    ),
     index("idx_media_link_target").on(
       table.projectId,
       table.targetType,
       table.targetId,
     ),
+  ],
+);
+
+/**
+ * 账号绑定谱系人物表（ADR-0077）：
+ * 独立于 project_member，覆盖 owner / admin / editor / viewer 全角色，
+ * 同一家族内严格 1 对 1（PK(project_id, user_id) + UNIQUE(project_id, person_id)）。
+ */
+export const projectPersonBinding = pgTable(
+  "project_person_binding",
+  {
+    projectId: uuid("project_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    personId: uuid("person_id").notNull(),
+    verificationMethod: text("verification_method", {
+      enum: PERSON_BINDING_VERIFICATION_METHODS,
+    })
+      .notNull()
+      .default("direct"),
+    boundBy: uuid("bound_by").references(() => authUser.id, {
+      onDelete: "set null",
+    }),
+    createdAt,
+    updatedAt,
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.projectId, table.userId],
+      name: "pk_project_person_binding",
+    }),
+    uniqueIndex("uq_project_person_binding_person").on(
+      table.projectId,
+      table.personId,
+    ),
+    foreignKey({
+      columns: [table.projectId],
+      foreignColumns: [project.id],
+      name: "fk_project_person_binding_project",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.projectId, table.personId],
+      foreignColumns: [person.projectId, person.id],
+      name: "fk_project_person_binding_person",
+    }).onDelete("cascade"),
+    check(
+      "ck_project_person_binding_verification_method",
+      sql`${table.verificationMethod} IN ('direct', 'sms_phone')`,
+    ),
+    index("idx_project_person_binding_user").on(table.userId),
   ],
 );

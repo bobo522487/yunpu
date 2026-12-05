@@ -99,8 +99,19 @@ test('resolvePersonFullName 本宗与配偶姓氏规则', () => {
   assert.equal(resolvePersonDisplayName(p2, '陈', graphIndex), '王氏');
 });
 
-test('buildMotherOptionsForFather 已有不详配偶时复用，否则追加自动创建项', () => {
-  const father = person({ id: 'f1', surname: '陈', displayName: '陈太祖' });
+test('buildMotherOptionsForFather 保留已有配偶并在末尾提供暂不指定项（不再自动创建不详母亲）', () => {
+  const father = person({ id: 'f1', surname: '陈', displayName: '太祖' });
+  const noSpouse = buildMotherOptionsForFather(
+    father,
+    [father],
+    '陈',
+    makeIndex([father]),
+  );
+  assert.equal(noSpouse.length, 1);
+  assert.equal(noSpouse[0]?.key, UNKNOWN_MOTHER_KEY);
+  assert.equal(noSpouse[0]?.id, undefined);
+  assert.equal(noSpouse[0]?.isUnspecified, true);
+
   const knownSpouse = person({
     id: 's1',
     displayName: '李氏',
@@ -108,39 +119,46 @@ test('buildMotherOptionsForFather 已有不详配偶时复用，否则追加自�
   });
   const withKnownIndex = makeIndex(
     [father, knownSpouse],
-    [spouseRelation('f1', 's1')]
+    [spouseRelation('f1', 's1')],
   );
   const withKnown = buildMotherOptionsForFather(
     father,
     [father, knownSpouse],
     '陈',
-    withKnownIndex
+    withKnownIndex,
   );
   assert.equal(withKnown.length, 2);
   assert.equal(withKnown[0]?.id, 's1');
   assert.equal(withKnown[1]?.key, UNKNOWN_MOTHER_KEY);
-  assert.equal(withKnown[1]?.isAutoCreateUnknown, true);
+  assert.equal(withKnown[1]?.id, undefined);
+  assert.equal(withKnown[1]?.isUnspecified, true);
 
-  const unknownSpouse = person({
-    id: 's2',
-    displayName: '不详',
-    sex: 'female',
+  // Submitting with unspecified mother links only to father and never sets shouldAutoCreateMother
+  const submitted = buildAddRelativeSubmitPayload({
+    context: { relation: 'child', targetPerson: father },
+    surname: '陈',
+    givenName: '元英',
+    surnamePinyin: 'Chen',
+    givenNamePinyin: 'Yuanying',
+    gender: 'male',
+    status: 'living',
+    fatherRelationCategory: 'biological',
+    motherRelationCategory: 'biological',
+    selectedMotherOption: withKnown[1],
+    birthDate: null,
+    birthPlace: null,
+    deathDate: null,
+    deathPlace: null,
+    marriageDate: null,
+    marriagePlace: null,
   });
-  const withUnknownIndex = makeIndex(
-    [father, knownSpouse, unknownSpouse],
-    [
-      spouseRelation('f1', 's1'),
-      { ...spouseRelation('f1', 's2'), id: 'r-sp-f1-s2', sortOrder: 1 },
-    ]
-  );
-  const withUnknown = buildMotherOptionsForFather(
-    father,
-    [father, knownSpouse, unknownSpouse],
-    '陈',
-    withUnknownIndex
-  );
-  assert.equal(withUnknown.at(-1)?.id, 's2');
-  assert.equal(withUnknown.at(-1)?.isAutoCreateUnknown, false);
+  assert.equal(submitted.ok, true);
+  if (submitted.ok) {
+    assert.equal(submitted.payload.motherId, undefined);
+    assert.equal(submitted.payload.shouldAutoCreateMother, false);
+    assert.equal(submitted.payload.fatherRelationType, '生子');
+    assert.equal(submitted.payload.motherRelationType, undefined);
+  }
 });
 
 test('initAddRelativeDraft 与 buildAddRelativeSubmitPayload 封装添加亲属规则', () => {

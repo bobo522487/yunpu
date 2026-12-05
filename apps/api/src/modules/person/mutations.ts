@@ -73,21 +73,47 @@ import {
  * (`start.parts.year`). Returns `null` for `phrase`, `regnal`/`sexagenary` without
  * a numeric year, or non-integer values.
  */
+function parseIsoYearFromNormalized(iso: unknown): number | null {
+  if (typeof iso !== "string") return null;
+  const match = /^(-?\d+)-/.exec(iso.trim());
+  if (!match) return null;
+  const yr = Number.parseInt(match[1], 10);
+  return Number.isInteger(yr) ? yr : null;
+}
+
 export function extractYearFromDate(
   date: GenealogyDateInput | null | undefined,
 ): number | null {
   if (!date || typeof date !== "object") return null;
   if (date.kind === "date") {
+    const normalized = (date as { normalized?: { start?: unknown } | null })
+      .normalized;
+    const normYear = parseIsoYearFromNormalized(normalized?.start);
+    if (normYear !== null) return normYear;
     const parts = date.parts as { year?: unknown };
     return typeof parts.year === "number" && Number.isInteger(parts.year)
       ? parts.year
       : null;
   }
   if (date.kind === "range") {
+    const normalized = (date as { normalized?: { start?: unknown } | null })
+      .normalized;
+    const normYear = parseIsoYearFromNormalized(normalized?.start);
+    if (normYear !== null) return normYear;
     const parts = date.start.parts as { year?: unknown };
     return typeof parts.year === "number" && Number.isInteger(parts.year)
       ? parts.year
       : null;
+  }
+  if (date.kind === "phrase") {
+    const text = (date as { originalText?: unknown }).originalText;
+    if (typeof text === "string") {
+      const match = /(?<!\d)(-?\d{4})(?!\d)/.exec(text);
+      if (match) {
+        const yr = Number.parseInt(match[1], 10);
+        if (Number.isInteger(yr)) return yr;
+      }
+    }
   }
   return null;
 }
@@ -157,7 +183,6 @@ async function resolveOrCreateDefaultLineageId(tx: ProjectTx): Promise<string> {
   const inserted = await tx.db
     .insert(lineage)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       name: "主谱系",
     })
@@ -279,16 +304,15 @@ export async function createPersonMutation(
   const primaryRomSuffix = primaryName?.romanizedSuffix ?? null;
   const primaryLabel = primaryName?.label ?? null;
 
-  const { db, organizationId, projectId } = tx;
+  const { db, projectId } = tx;
   const executed = await db.execute<PersonView>(sql`
     WITH inserted_person AS (
       INSERT INTO person (
-        organization_id, project_id, lineage_id, sex, surname,
+        project_id, lineage_id, sex, surname,
         birth_year, death_year, is_living,
         generation_word, relation_title, biography, notes
       )
       VALUES (
-        ${organizationId}::uuid,
         ${projectId}::uuid,
         ${lineageId}::uuid,
         ${sex},
@@ -309,11 +333,10 @@ export async function createPersonMutation(
     ),
     inserted_name AS (
       INSERT INTO person_name (
-        organization_id, project_id, person_id, kind, value,
+        project_id, person_id, kind, value,
         surname, romanized_surname, romanized_name, romanized_suffix, label, is_primary
       )
       SELECT
-        ${organizationId}::uuid,
         ${projectId}::uuid,
         ip.id,
         ${primaryKind},
@@ -479,7 +502,6 @@ export async function createPersonNameMutation(
   const rows = await tx.db
     .insert(personName)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       personId,
       kind: input.kind,
@@ -609,7 +631,6 @@ export async function createRelationMutation(
   const rows = await tx.db
     .insert(personRelation)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       fromPersonId,
       toPersonId,
@@ -754,7 +775,6 @@ export async function createPersonEventMutation(
     const rows = await tx.db
       .insert(personEvent)
       .values({
-        organizationId: tx.organizationId,
         projectId: tx.projectId,
         personId: null,
         relationId: input.relationId,
@@ -781,7 +801,6 @@ export async function createPersonEventMutation(
   const rows = await tx.db
     .insert(personEvent)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       personId,
       relationId: null,
@@ -1177,11 +1196,7 @@ export async function replaceLineageGraphMutation(
     .select({ id: person.id })
     .from(person)
     .where(
-      and(
-        eq(person.organizationId, tx.organizationId),
-        eq(person.projectId, tx.projectId),
-        eq(person.lineageId, lineageId),
-      ),
+      and(eq(person.projectId, tx.projectId), eq(person.lineageId, lineageId)),
     );
   const existingIds = existingRows.map((row) => row.id);
 
@@ -1191,7 +1206,6 @@ export async function replaceLineageGraphMutation(
       .from(personRelation)
       .where(
         and(
-          eq(personRelation.organizationId, tx.organizationId),
           eq(personRelation.projectId, tx.projectId),
           or(
             inArray(personRelation.fromPersonId, existingIds),
@@ -1205,7 +1219,6 @@ export async function replaceLineageGraphMutation(
       .delete(lineageProjection)
       .where(
         and(
-          eq(lineageProjection.organizationId, tx.organizationId),
           eq(lineageProjection.projectId, tx.projectId),
           inArray(lineageProjection.personId, existingIds),
         ),
@@ -1215,7 +1228,6 @@ export async function replaceLineageGraphMutation(
       .delete(personEvent)
       .where(
         and(
-          eq(personEvent.organizationId, tx.organizationId),
           eq(personEvent.projectId, tx.projectId),
           existingRelIds.length > 0
             ? or(
@@ -1230,7 +1242,6 @@ export async function replaceLineageGraphMutation(
       .delete(personRelation)
       .where(
         and(
-          eq(personRelation.organizationId, tx.organizationId),
           eq(personRelation.projectId, tx.projectId),
           or(
             inArray(personRelation.fromPersonId, existingIds),
@@ -1243,7 +1254,6 @@ export async function replaceLineageGraphMutation(
       .delete(personName)
       .where(
         and(
-          eq(personName.organizationId, tx.organizationId),
           eq(personName.projectId, tx.projectId),
           inArray(personName.personId, existingIds),
         ),
@@ -1253,7 +1263,6 @@ export async function replaceLineageGraphMutation(
       .delete(person)
       .where(
         and(
-          eq(person.organizationId, tx.organizationId),
           eq(person.projectId, tx.projectId),
           eq(person.lineageId, lineageId),
         ),

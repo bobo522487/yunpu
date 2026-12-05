@@ -58,6 +58,16 @@ interface PersonDetailPanelProps {
   onClearMutationError?: () => void;
   width: number;
   onClose?: () => void;
+  onUploadPortrait?: (
+    blob: Blob,
+    contentType: string,
+  ) => Promise<{ key: string; url: string }>;
+  kinshipTitle?: string | null;
+  isSelfBound?: boolean;
+  canDirectBind?: boolean;
+  bindingBusy?: boolean;
+  onBindSelf?: (person: PersonDto) => void;
+  onUnbindSelf?: () => void;
 }
 
 /**
@@ -79,6 +89,12 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   onClearMutationError,
   width,
   onClose,
+  kinshipTitle,
+  isSelfBound = false,
+  canDirectBind = false,
+  bindingBusy = false,
+  onBindSelf,
+  onUnbindSelf,
 }) => {
   const {
     effectiveGraphIndex,
@@ -271,11 +287,45 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                     {header.rankBadge}
                   </span>
                 )}
+                {isSelfBound ? (
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-600/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold leading-none shrink-0">
+                    我
+                  </span>
+                ) : kinshipTitle ? (
+                  <span
+                    className="inline-flex items-center px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[11px] font-medium leading-none shrink-0"
+                    title={`相对于我的亲属称谓：${kinshipTitle}`}
+                  >
+                    {kinshipTitle}
+                  </span>
+                ) : null}
               </div>
 
-              {/* 第二行：生卒 | 年龄（与画布卡片一致） */}
-              <div className="mt-1 text-[13px] text-muted-foreground tabular-nums leading-none">
-                {lifespanText}
+              {/* 第二行：生卒 | 年龄 + 本人绑定操作（ADR-0077） */}
+              <div className="mt-1 flex items-center gap-2 flex-wrap">
+                <span className="text-[13px] text-muted-foreground tabular-nums leading-none">
+                  {lifespanText}
+                </span>
+                {isSelfBound && onUnbindSelf ? (
+                  <button
+                    type="button"
+                    disabled={bindingBusy}
+                    onClick={onUnbindSelf}
+                    className="text-[11px] text-muted-foreground hover:text-destructive underline underline-offset-2 cursor-pointer disabled:opacity-50"
+                  >
+                    解除本人绑定
+                  </button>
+                ) : !isSelfBound && onBindSelf && person.isLiving ? (
+                  <button
+                    type="button"
+                    disabled={bindingBusy}
+                    onClick={() => onBindSelf(person)}
+                    title={canDirectBind ? '直接将此人物绑定为我' : '通过预留手机号短信验证码绑定为我'}
+                    className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 hover:underline underline-offset-2 cursor-pointer disabled:opacity-50"
+                  >
+                    绑定为我
+                  </button>
+                ) : null}
               </div>
             </div>
           </div>

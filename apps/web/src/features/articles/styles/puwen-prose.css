@@ -240,31 +240,59 @@
     inset 0 -6px 10px -8px rgba(0, 0, 0, 0.08);
 }
 
-/* Vertical ancient writing mode (ADR-0067: decoupled from horizontal PaginationPlus) */
+/* Vertical ancient writing mode (ADR-0067 rev3):
+   First-principles CSS Multi-column along the vertical-rl inline axis.
+   In vertical-rl, inline = vertical (top->bottom) and block = horizontal (right->left).
+   Fixing block-size = 582px (one A4 content width) and column-width = 940px (one A4 content height)
+   with column-gap = 108px (40px bottom + 28px pageGap + 40px top) makes the browser's native layout
+   engine fill every A4 page right-to-left seamlessly across paragraphs, then flow overflow directly
+   onto the next A4 sheet below at exact stride 1048px (940 + 108 === 1020 + 28). */
 .article-word-prose.is-vertical {
   writing-mode: vertical-rl;
   text-orientation: upright;
-  line-height: 2;
-  height: 1020px;
-  min-height: 1020px;
-  max-height: 1020px;
-  min-width: 720px;
-  width: 100%;
-  padding: 36px 42px 36px 96px;
-  box-sizing: border-box;
-  overflow-y: hidden;
-  border: 1px solid var(--border);
+  line-height: 1.95;
+  width: 582px !important;
+  min-width: 582px !important;
+  max-width: 582px !important;
+  height: 940px !important;
+  min-height: 940px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  column-width: 940px;
+  column-count: 1;
+  column-gap: 108px;
+  column-fill: auto;
+  overflow: visible;
+}
+
+/* Override tiptap-pagination-plus empty-line width:100% hack which would consume an entire
+   582px horizontal block-axis width for a single blank paragraph in vertical-rl mode */
+.article-word-prose.is-vertical *:has(> br.ProseMirror-trailingBreak:only-child),
+.article-word-prose.is-vertical .rm-br-decoration {
+  display: block !important;
+  width: auto !important;
 }
 
 .article-word-prose.is-vertical p {
-  margin: 0 0 0 0.75em;
+  margin: 0 0 0 0.85em;
   text-indent: 2em;
 }
 
-.article-word-prose.is-vertical h1,
-.article-word-prose.is-vertical h2,
+.article-word-prose.is-vertical h1 {
+  margin: 0 0.85em 0 0.55em;
+  text-indent: 0;
+}
+
+.article-word-prose.is-vertical h2 {
+  margin: 0 0.8em 0 0.45em;
+  text-indent: 0;
+}
+
 .article-word-prose.is-vertical h3 {
-  margin: 0 0.55em 0 0.85em;
+  margin: 0 0.75em 0 0.4em;
   text-indent: 0;
 }
 
@@ -279,15 +307,40 @@
   margin: 0 0.25em;
 }
 
+.article-word-prose.is-vertical li p,
+.article-word-prose.is-vertical blockquote p {
+  margin: 0 0.15em;
+  text-indent: 0;
+}
+
 .article-word-prose.is-vertical blockquote {
   margin: 0 1em;
-  padding: 1em 0.65em;
+  padding: 0.9em 0.75em;
 }
 
 .article-word-prose.is-vertical hr {
   border-top: none;
   border-left: 1px solid var(--border-strong);
   margin: 0 1.2em;
+  width: 0;
+  height: 100%;
+}
+
+.article-word-prose.is-vertical .puwen-page-break {
+  break-after: column;
+  -webkit-column-break-after: always;
+  width: 20px;
+  height: 100%;
+  margin: 0 0.75em;
+}
+
+.article-word-prose.is-vertical .puwen-page-break::before {
+  inset-inline: auto;
+  inset-block: 0;
+  top: auto;
+  left: 50%;
+  border-top: none;
+  border-left: 1px dashed var(--border-strong);
 }
 
 .article-word-prose.is-vertical p.is-editor-empty:first-child::before {
@@ -296,7 +349,6 @@
   width: 0;
   height: auto;
 }
-
 
 /* Clean print / PDF capture state (forced light paper + crisp ink, ADR-0065) */
 .puwen-pdf-capturing {
@@ -308,6 +360,15 @@
 .puwen-pdf-capturing .article-word-prose {
   background: #ffffff !important;
   color: #111827 !important;
+}
+
+.puwen-pdf-capturing .article-word-prose.is-vertical {
+  background: transparent !important;
+}
+
+.puwen-pdf-capturing [data-vertical-sheet] {
+  background: #ffffff !important;
+  border-color: transparent !important;
 }
 
 .puwen-pdf-capturing [data-banxin-page],

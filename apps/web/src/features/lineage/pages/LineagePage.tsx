@@ -7,9 +7,9 @@ import {
   GitFork,
   Plus,
   RefreshCw,
-  Settings,
 } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { findItemDeep } from '../../../components/common/Tree/utilities';
 import { useActiveProject } from '../../../hooks/useActiveProject';
@@ -36,7 +36,7 @@ import {
 } from '../domain/lineageSession';
 import { useLineageSession } from '../hooks/useLineageSession';
 import { usePersonDetail } from '../hooks/usePersonDetail';
-import { GenealogyCanvas } from '../canvas/GenealogyCanvas';
+import { GenealogyCanvas, type CanvasFocusRequest } from '../canvas/GenealogyCanvas';
 import { PersonDetailPanel } from '../components/PersonDetailPanel';
 import { AddRelativeModal } from '../components/AddRelativeModal';
 import {
@@ -48,6 +48,16 @@ import {
   buildAddSpouseContext,
 } from '../domain/addRelativeForm';
 import { LineageEditorModal } from '../../project/components/LineageEditorModal';
+import { useAuthStore } from '../../auth/useAuthStore';
+import { computeKinshipTitle, type KinshipPersonInfo } from '../domain/kinship';
+import {
+  BindPersonSmsModal,
+  type BindPersonSmsTarget,
+} from '../../person-binding/BindPersonSmsModal';
+import {
+  useMyPersonBinding,
+  usePersonBindingMutations,
+} from '../../person-binding/useMyPersonBinding';
 
 const EMPTY_COLLAPSED: Record<string, boolean> = {};
 
@@ -186,8 +196,109 @@ const LineagePage: React.FC = () => {
       ? personDetail.person
       : selectedPerson;
 
+  const authUser = useAuthStore((s) => s.user);
+  const bindingQuery = useMyPersonBinding(activeProjectId);
+  const { bindSelfDirectMutation, unbindSelfMutation } =
+    usePersonBindingMutations(activeProjectId);
+  const [smsBindTarget, setSmsBindTarget] =
+    useState<BindPersonSmsTarget | null>(null);
+  const [dismissedSuggestionKey, setDismissedSuggestionKey] = useState<
+    string | null
+  >(null);
+
+  const myBoundPerson =
+    bindingQuery.data?.boundPerson ?? activeProject?.myBoundPerson ?? null;
+  const suggestedBindPerson =
+    bindingQuery.data?.suggestedBindPerson ??
+    activeProject?.suggestedBindPerson ??
+    null;
+  const canDirectBind =
+    activeProject?.myRole === 'owner' || activeProject?.myRole === 'editor';
+
+  const kinshipPersonsById = useMemo(() => {
+    const map = new Map<string, KinshipPersonInfo>();
+    for (const item of chartPersons) {
+      map.set(item.id, {
+        id: item.id,
+        sex: item.sex === 'male' ? 'male' : item.sex === 'female' ? 'female' : 'unknown',
+        birthYear: item.birthYear ?? null,
+        siblingOrder: null,
+      });
+    }
+    return map;
+  }, [chartPersons]);
+
+  const selectedKinship = useMemo(() => {
+    if (!myBoundPerson || !selectedPerson || !session.graphIndex) return null;
+    return computeKinshipTitle({
+      graphIndex: session.graphIndex,
+      personsById: kinshipPersonsById,
+      selfPersonId: myBoundPerson.personId,
+      targetPersonId: selectedPerson.id,
+    });
+  }, [myBoundPerson, selectedPerson, session.graphIndex, kinshipPersonsById]);
+
+  const handleLocateMe = () => {
+    if (!myBoundPerson || !activeProjectId) return;
+    if (myBoundPerson.lineageId !== chartId) {
+      selectNode(activeProjectId, myBoundPerson.lineageId);
+    }
+    selectPersonStore(
+      activeProjectId,
+      myBoundPerson.lineageId,
+      myBoundPerson.personId,
+    );
+    setCanvasHighlightPersonId(myBoundPerson.personId);
+    setCanvasFocusRequest((prev) => ({
+      personId: myBoundPerson.personId,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+  };
+
+  const handleBindSelf = async (targetPerson: {
+    id: string;
+    displayName: string;
+  }) => {
+    if (!activeProjectId) return;
+    if (canDirectBind) {
+      try {
+        await bindSelfDirectMutation.mutateAsync(targetPerson.id);
+        toast.success(`已将「${targetPerson.displayName}」绑定为我`);
+      } catch (err) {
+        toast.error(errorMessage(err));
+      }
+      return;
+    }
+    setSmsBindTarget({
+      personId: targetPerson.id,
+      displayName: targetPerson.displayName,
+      usesAccountPhone:
+        suggestedBindPerson?.personId === targetPerson.id &&
+        Boolean(authUser?.phoneNumber),
+    });
+  };
+
+  const handleUnbindSelf = async () => {
+    if (!activeProjectId) return;
+    try {
+      await unbindSelfMutation.mutateAsync();
+      toast.success('已解除本人绑定');
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
+
   const [addRelativeContext, setAddRelativeContext] =
     useState<AddRelativeContext | null>(null);
+  const [canvasFocusRequest, setCanvasFocusRequest] =
+    useState<CanvasFocusRequest | null>(null);
+  const [canvasHighlightPersonId, setCanvasHighlightPersonId] =
+    useState<string | null>(null);
+
+  useEffect(() => {
+    setCanvasFocusRequest(null);
+    setCanvasHighlightPersonId(null);
+  }, [chartId]);
 
   useEffect(() => {
     setAddRelativeContext(null);
@@ -195,6 +306,7 @@ const LineagePage: React.FC = () => {
 
   const handleSelectPerson = (personId: string | null) => {
     if (!chartId) return;
+    setCanvasHighlightPersonId(null);
     selectPersonStore(activeProjectId, chartId, personId);
   };
 
@@ -273,13 +385,15 @@ const LineagePage: React.FC = () => {
     payload: AddRelativeSubmitPayload,
   ) => {
     if (!chartId) return;
-    const keepSelection = Boolean(selectedPersonId);
-    const created = await session.addRelative(context, payload, {
-      selectCreated: keepSelection,
-    });
+    const wasInspectorOpen = Boolean(selectedPersonId);
+    const created = await session.addRelative(context, payload);
     if (!created) return;
-    if (keepSelection) {
+    setCanvasFocusRequest({ personId: created.selectId, nonce: Date.now() });
+    if (wasInspectorOpen) {
+      setCanvasHighlightPersonId(null);
       selectPersonStore(activeProjectId, chartId, created.selectId);
+    } else {
+      setCanvasHighlightPersonId(created.selectId);
     }
     setAddRelativeContext(null);
   };
@@ -345,7 +459,21 @@ const LineagePage: React.FC = () => {
           </div>
         </div>
 
-        <LineageEditorModal
+        {activeProjectId && (
+        <BindPersonSmsModal
+          projectId={activeProjectId}
+          target={smsBindTarget}
+          accountPhone={authUser?.phoneNumber ?? null}
+          onClose={() => setSmsBindTarget(null)}
+          onBound={(boundId) => {
+            toast.success('已验证手机号并绑定为我');
+            setCanvasHighlightPersonId(boundId);
+            setCanvasFocusRequest((prev) => ({ personId: boundId, nonce: (prev?.nonce ?? 0) + 1 }));
+          }}
+        />
+      )}
+
+      <LineageEditorModal
           open={isCreateLineageOpen}
           mode="create"
           saving={createSaving}
@@ -450,6 +578,49 @@ const LineagePage: React.FC = () => {
                 </div>
               </div>
             )}
+            {!myBoundPerson &&
+              suggestedBindPerson &&
+              dismissedSuggestionKey !==
+                `${activeProjectId}:${suggestedBindPerson.personId}` && (
+                <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-2 bg-emerald-500/10 border-b border-emerald-500/20 text-[13px]">
+                  <span className="text-foreground">
+                    检测到谱系中的「
+                    <strong className="font-semibold">
+                      {suggestedBindPerson.displayName}
+                    </strong>
+                    」预留了您的手机号，绑定后可高亮「我」并自动计算亲属称谓。
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-7 px-2.5 text-xs"
+                      onClick={() =>
+                        setSmsBindTarget({
+                          personId: suggestedBindPerson.personId,
+                          displayName: suggestedBindPerson.displayName,
+                          usesAccountPhone: true,
+                        })
+                      }
+                    >
+                      验证绑定为我
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-xs text-muted-foreground"
+                      onClick={() =>
+                        setDismissedSuggestionKey(
+                          `${activeProjectId}:${suggestedBindPerson.personId}`,
+                        )
+                      }
+                    >
+                      暂不
+                    </Button>
+                  </div>
+                </div>
+              )}
             {session.isPending && !session.graphData ? (
               <div className="flex-1 flex items-center justify-center text-[13px] text-muted-foreground">
                 正在加载谱系图谱数据...
@@ -458,10 +629,16 @@ const LineagePage: React.FC = () => {
               <div className="flex-1 min-h-0 w-full h-full relative overflow-hidden bg-background">
                 <GenealogyCanvas
                   projectId={activeProjectId}
+                  chartKey={chartId ?? ''}
                   persons={chartPersons}
                   graphIndex={session.graphIndex}
-                  selectedPersonId={selectedPerson?.id ?? null}
+                  selectedPersonId={
+                    selectedPerson?.id ?? canvasHighlightPersonId ?? null
+                  }
+                  focusRequest={canvasFocusRequest}
                   clanSurname={effectiveSurname}
+                  selfBoundPersonId={myBoundPerson?.personId ?? null}
+                  onLocateMe={myBoundPerson ? handleLocateMe : undefined}
                   onSelectPerson={handleSelectPerson}
                   onAddChild={handleOpenAddChild}
                   onAddSibling={handleOpenAddSibling}
@@ -501,6 +678,18 @@ const LineagePage: React.FC = () => {
                 onClearMutationError={session.clearError}
                 width={inspectorWidth}
                 onClose={() => handleSelectPerson(null)}
+                kinshipTitle={selectedKinship?.title ?? null}
+                isSelfBound={
+                  Boolean(myBoundPerson) &&
+                  myBoundPerson?.personId === selectedPerson.id
+                }
+                canDirectBind={canDirectBind}
+                bindingBusy={
+                  bindSelfDirectMutation.isPending ||
+                  unbindSelfMutation.isPending
+                }
+                onBindSelf={(personItem) => void handleBindSelf(personItem)}
+                onUnbindSelf={() => void handleUnbindSelf()}
               />
             </>
           )}
@@ -555,19 +744,6 @@ const LineagePage: React.FC = () => {
               className="h-8 gap-1.5 text-[13px] whitespace-nowrap"
             >
               <ArrowLeft size={14} /> 返回工作台概览
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() =>
-                void navigate({
-                  to: '/projects/$projectId/settings',
-                  params: { projectId: activeProjectId },
-                })
-              }
-              className="h-8 gap-1.5 text-[13px] whitespace-nowrap"
-            >
-              <Settings size={14} /> 家族设置
             </Button>
           </div>
         </div>

@@ -39,13 +39,15 @@
   - 在 `development` / `test` 环境未配置微信密钥时，自动启用 Dev Sandbox 模拟扫码通道（`POST /api/v1/auth/wechat/dev-action`，生产或已配真实微信时禁用），保障端到端流程可验证。
 
 
-### 4.1 补充决策（2026-12-03）：个人微信小程序免费扫码通道
+### 4.1 补充决策（2026-12-03）：个人微信小程序低成本扫码通道
 
-- 面向无企业主体的个人运营阶段，微信开放平台网站应用（300 元/年且需企业资质）不可用；新增 `WECHAT_PROVIDER=miniprogram` 免费通道：
+- 面向无企业主体的个人运营阶段，微信开放平台网站应用（300 元/年且需企业资质）不可用；新增 `WECHAT_PROVIDER=miniprogram` 通道（免网站应用资质费，但真实小程序码仍需主体认证，见下方约束）：
   - 票据 `ticket` 统一缩短为 24 位十六进制，原生满足 `wxa/getwxacodeunlimit` 的 `scene <= 32` 字符硬限制；
   - 后端缓存 `access_token` 并调用 `getUnlimitedQRCode` 直接返回 PNG `qrImageDataUrl` 给网页端渲染；
   - 小程序确认页通过 `POST /api/v1/auth/wechat/miniprogram/scan` 与 `confirm` 回传 `wx.login()` 的 `js_code`，后端调用 `sns/jscode2session` 换取身份；
   - 未绑定开放平台无 `unionid` 时，使用 `mp:<openid>` 前缀落库于 `auth.account (provider_id = 'wechat')`，与未来开放平台 `openid` / `unionid` 严格隔离。
+   - **认证约束（2026-12-03 实测补充）**：`wxa/getwxacodeunlimit` 要求账号主体已认证；个人主体未认证时，`trial` / `develop` / `release` 三种 `env_version` 一律返回 `85412 personal entity not verified`，无法生成真实小程序码。因此「免开放平台 300 元/年」不等于「零成本可用」：上线前必须完成微信认证（个人主体走服务商代认证接口，或更换为企业/个体工商户主体后自助认证；入口与费用以平台当前页面为准）。未认证的本地/联调环境只能用 `WECHAT_PROVIDER=dev` 模拟扫码。
+   - 后端把 `85412` 单独映射为可操作的用户提示（个人主体未完成微信认证），其他 wxacode errcode 仍回退通用文案；原始 `errcode:errmsg` 保留在 `auth.wechat.mp_qr_failed` 日志的 `reason` 中。
 
 ### 5. 原生 Better Auth 会话签发
 

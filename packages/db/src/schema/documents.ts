@@ -41,7 +41,6 @@ export const article = pgTable(
   {
     projectId: uuid("project_id").notNull(),
     id: uuid("id").notNull().default(sql`uuidv7()`),
-    organizationId: uuid("organization_id").notNull(),
     folderKind: text("folder_kind", { enum: FOLDER_KINDS })
       .notNull()
       .generatedAlwaysAs(sql`'article'`),
@@ -76,8 +75,8 @@ export const article = pgTable(
   (table) => [
     primaryKey({ columns: [table.projectId, table.id], name: "pk_article" }),
     foreignKey({
-      columns: [table.organizationId, table.projectId],
-      foreignColumns: [project.organizationId, project.id],
+      columns: [table.projectId],
+      foreignColumns: [project.id],
       name: "fk_article_project",
     }).onDelete("cascade"),
     foreignKey({
@@ -109,7 +108,6 @@ export const article = pgTable(
       "ck_article_citations_array",
       sql`jsonb_typeof(${table.citations}) = 'array'`,
     ),
-    index("idx_article_org_project").on(table.organizationId, table.projectId),
     index("idx_article_project_folder").on(table.projectId, table.folderId),
   ],
 );
@@ -119,7 +117,6 @@ export const articleRevision = pgTable(
   {
     projectId: uuid("project_id").notNull(),
     id: uuid("id").notNull().default(sql`uuidv7()`),
-    organizationId: uuid("organization_id").notNull(),
     articleId: uuid("article_id").notNull(),
     version: integer("version").notNull(),
     title: text("title").notNull(),
@@ -137,8 +134,8 @@ export const articleRevision = pgTable(
       name: "pk_article_revision",
     }),
     foreignKey({
-      columns: [table.organizationId, table.projectId],
-      foreignColumns: [project.organizationId, project.id],
+      columns: [table.projectId],
+      foreignColumns: [project.id],
       name: "fk_article_revision_project",
     }).onDelete("cascade"),
     foreignKey({
@@ -163,10 +160,6 @@ export const articleRevision = pgTable(
       "ck_article_revision_content_json_object",
       sql`jsonb_typeof(${table.contentJson}) = 'object'`,
     ),
-    index("idx_article_revision_org_project").on(
-      table.organizationId,
-      table.projectId,
-    ),
     index("idx_article_revision_article").on(
       table.projectId,
       table.articleId,
@@ -180,7 +173,6 @@ export const book = pgTable(
   {
     projectId: uuid("project_id").notNull(),
     id: uuid("id").notNull().default(sql`uuidv7()`),
-    organizationId: uuid("organization_id").notNull(),
     folderKind: text("folder_kind", { enum: FOLDER_KINDS })
       .notNull()
       .generatedAlwaysAs(sql`'book'`),
@@ -203,8 +195,8 @@ export const book = pgTable(
   (table) => [
     primaryKey({ columns: [table.projectId, table.id], name: "pk_book" }),
     foreignKey({
-      columns: [table.organizationId, table.projectId],
-      foreignColumns: [project.organizationId, project.id],
+      columns: [table.projectId],
+      foreignColumns: [project.id],
       name: "fk_book_project",
     }).onDelete("cascade"),
     foreignKey({
@@ -224,7 +216,6 @@ export const book = pgTable(
       "ck_book_layout_config_object",
       sql`jsonb_typeof(${table.layoutConfig}) = 'object'`,
     ),
-    index("idx_book_org_project").on(table.organizationId, table.projectId),
     index("idx_book_project_folder").on(table.projectId, table.folderId),
   ],
 );
@@ -234,7 +225,6 @@ export const bookEdition = pgTable(
   {
     projectId: uuid("project_id").notNull(),
     id: uuid("id").notNull().default(sql`uuidv7()`),
-    organizationId: uuid("organization_id").notNull(),
     bookId: uuid("book_id").notNull(),
     bindingStyle: text("binding_style", {
       enum: BOOK_BINDING_STYLES,
@@ -267,8 +257,8 @@ export const bookEdition = pgTable(
       name: "pk_book_edition",
     }),
     foreignKey({
-      columns: [table.organizationId, table.projectId],
-      foreignColumns: [project.organizationId, project.id],
+      columns: [table.projectId],
+      foreignColumns: [project.id],
       name: "fk_book_edition_project",
     }).onDelete("cascade"),
     foreignKey({
@@ -312,10 +302,6 @@ export const bookEdition = pgTable(
       "ck_book_edition_pages_array",
       sql`jsonb_typeof(${table.pages}) = 'array'`,
     ),
-    index("idx_book_edition_org_project").on(
-      table.organizationId,
-      table.projectId,
-    ),
     index("idx_book_edition_book").on(
       table.projectId,
       table.bookId,
@@ -330,7 +316,6 @@ export const articlePersonRef = pgTable(
     projectId: uuid("project_id").notNull(),
     articleId: uuid("article_id").notNull(),
     personId: uuid("person_id").notNull(),
-    organizationId: uuid("organization_id").notNull(),
     createdAt,
   },
   (table) => [
@@ -339,8 +324,8 @@ export const articlePersonRef = pgTable(
       name: "pk_article_person_ref",
     }),
     foreignKey({
-      columns: [table.organizationId, table.projectId],
-      foreignColumns: [project.organizationId, project.id],
+      columns: [table.projectId],
+      foreignColumns: [project.id],
       name: "fk_article_person_ref_project",
     }).onDelete("cascade"),
     foreignKey({
@@ -353,10 +338,6 @@ export const articlePersonRef = pgTable(
       foreignColumns: [person.projectId, person.id],
       name: "fk_article_person_ref_person",
     }).onDelete("cascade"),
-    index("idx_article_person_ref_org_project").on(
-      table.organizationId,
-      table.projectId,
-    ),
     index("idx_article_person_ref_person").on(table.projectId, table.personId),
   ],
 );
@@ -367,7 +348,6 @@ export const articleLineageRef = pgTable(
     projectId: uuid("project_id").notNull(),
     articleId: uuid("article_id").notNull(),
     lineageId: uuid("lineage_id").notNull(),
-    organizationId: uuid("organization_id").notNull(),
     createdAt,
   },
   (table) => [
@@ -376,8 +356,8 @@ export const articleLineageRef = pgTable(
       name: "pk_article_lineage_ref",
     }),
     foreignKey({
-      columns: [table.organizationId, table.projectId],
-      foreignColumns: [project.organizationId, project.id],
+      columns: [table.projectId],
+      foreignColumns: [project.id],
       name: "fk_article_lineage_ref_project",
     }).onDelete("cascade"),
     foreignKey({
@@ -390,10 +370,6 @@ export const articleLineageRef = pgTable(
       foreignColumns: [lineage.projectId, lineage.id],
       name: "fk_article_lineage_ref_lineage",
     }).onDelete("cascade"),
-    index("idx_article_lineage_ref_org_project").on(
-      table.organizationId,
-      table.projectId,
-    ),
     index("idx_article_lineage_ref_lineage").on(
       table.projectId,
       table.lineageId,

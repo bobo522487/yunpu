@@ -6,20 +6,28 @@ import type {
   CoupleLifecycleEventSummary,
   PersonFamilyModel,
 } from '../domain/personFamilyModel';
+import type { PersonEventType } from '../types';
 import { extractGregorianYear } from '../utils/dateRange';
 import {
   getPersonDateDisplay,
   getPersonPlaceDisplay,
   getPersonVitalEvent,
 } from '../utils/personDisplay';
-import type { PersonalEventItem } from '../utils/personEvents';
+import {
+  getFactComparableDateKey,
+  PERSONAL_TYPE_RANK,
+  sortUnifiedFacts,
+  type PersonalEventItem,
+} from '../utils/personEvents';
 
 interface UnifiedFactRow {
   id: string;
+  eventType?: PersonEventType;
   yearText: string;
-  sortYear: number;
+  sortDateKey: number;
   undatedRank: 0 | 1;
   typeRank: number;
+  order?: number;
   title: string;
   subLabel?: string;
   dateText?: string;
@@ -87,12 +95,14 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
     const birthSummary = birthEv?.description?.trim() || undefined;
     const birthYearText = birthYear !== null ? String(birthYear) : '—';
     if (birthDateText || birthPlaceText || birthSummary) {
+      const birthDateKey = getFactComparableDateKey(birthEv?.structuredDate);
       rows.push({
         id: 'fact-birth',
+        eventType: 'birth',
         yearText: birthYearText,
-        sortYear: birthYear ?? 0,
-        undatedRank: birthYear !== null ? 0 : 1,
-        typeRank: 0,
+        sortDateKey: birthDateKey ?? 0,
+        undatedRank: birthDateKey !== null ? 0 : 1,
+        typeRank: PERSONAL_TYPE_RANK.birth,
         title: '出生',
         dateText: dedupeYearOnlyDate(birthYearText, birthDateText),
         placeText: birthPlaceText || undefined,
@@ -102,10 +112,11 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
     } else {
       rows.push({
         id: 'fact-birth',
+        eventType: 'birth',
         yearText: '—',
-        sortYear: -99999,
+        sortDateKey: -99999999,
         undatedRank: 0,
-        typeRank: 0,
+        typeRank: PERSONAL_TYPE_RANK.birth,
         title: '出生',
         detailText: '未填写',
         onClick: onEditBirth,
@@ -135,12 +146,14 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
             evYear - birthYear <= 130
               ? `${evYear - birthYear}岁`
               : undefined;
+          const evDateKey = getFactComparableDateKey(ev.structuredDate);
           rows.push({
             id: `fact-couple-${ev.id}`,
+            eventType: ev.type,
             yearText: evYearText,
-            sortYear: evYear ?? 90200,
-            undatedRank: evYear !== null ? 0 : 1,
-            typeRank: ev.type === 'marriage' ? 30 : 35,
+            sortDateKey: evDateKey ?? 902000000,
+            undatedRank: evDateKey !== null ? 0 : 1,
+            typeRank: PERSONAL_TYPE_RANK[ev.type] ?? 30,
             title: ev.label,
             subLabel: spouseName || undefined,
             dateText: dedupeYearOnlyDate(evYearText, ev.dateText || undefined),
@@ -157,12 +170,15 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
     for (const ev of personalEvents) {
       const evYear = extractGregorianYear(ev.structuredDate);
       const evYearText = evYear !== null ? String(evYear) : '—';
+      const evDateKey = getFactComparableDateKey(ev.structuredDate);
       rows.push({
         id: ev.id,
+        eventType: ev.eventType,
         yearText: evYearText,
-        sortYear: evYear ?? 90400 + ev.sortOrder,
-        undatedRank: evYear !== null ? 0 : 1,
-        typeRank: 40,
+        sortDateKey: evDateKey ?? 904000000 + ev.sortOrder,
+        undatedRank: evDateKey !== null ? 0 : 1,
+        typeRank: PERSONAL_TYPE_RANK[ev.eventType] ?? 50,
+        order: ev.sortOrder,
         title: ev.title,
         subLabel: ev.eventType === 'other' ? undefined : (ev.subType ?? undefined),
         dateText: dedupeYearOnlyDate(evYearText, ev.dateText),
@@ -191,12 +207,14 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
         deathYear - birthYear <= 130
           ? `${deathYear - birthYear}岁`
           : undefined;
+      const deathDateKey = getFactComparableDateKey(deathEv?.structuredDate);
       rows.push({
         id: 'fact-death',
+        eventType: 'death',
         yearText: deathYearText,
-        sortYear: deathYear ?? 99999,
-        undatedRank: deathYear !== null ? 0 : 1,
-        typeRank: 90,
+        sortDateKey: deathDateKey ?? 999999999,
+        undatedRank: deathDateKey !== null ? 0 : 1,
+        typeRank: PERSONAL_TYPE_RANK.death,
         title: '去世',
         dateText: dedupeYearOnlyDate(deathYearText, deathDateText),
         placeText: deathPlaceText || undefined,
@@ -208,17 +226,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
       });
     }
 
-    rows.sort((a, b) => {
-      if (a.id === 'fact-birth' && b.id !== 'fact-birth') return -1;
-      if (b.id === 'fact-birth' && a.id !== 'fact-birth') return 1;
-      if (a.id === 'fact-death' && b.id !== 'fact-death') return 1;
-      if (b.id === 'fact-death' && a.id !== 'fact-death') return -1;
-      if (a.undatedRank !== b.undatedRank) return a.undatedRank - b.undatedRank;
-      if (a.sortYear !== b.sortYear) return a.sortYear - b.sortYear;
-      return a.typeRank - b.typeRank;
-    });
-
-    return rows;
+    return sortUnifiedFacts(rows);
   }, [
     person,
     personalEvents,

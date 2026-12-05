@@ -1,10 +1,85 @@
 export const FONT_FAMILIES = [
-  { label: '宋体（默认）', shortLabel: '宋体', value: "'Noto Serif SC', 'Songti SC', 'SimSun', serif" },
-  { label: '楷体', shortLabel: '楷体', value: "'Kaiti SC', 'KaiTi', 'STKaiti', 'Noto Serif SC', serif" },
-  { label: '仿宋', shortLabel: '仿宋', value: "'FangSong', 'STFangsong', 'Noto Serif SC', serif" },
-  { label: '黑体', shortLabel: '黑体', value: "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" },
-  { label: '等宽体', shortLabel: '等宽体', value: "'JetBrains Mono', monospace" },
+  {
+    label: '思源宋体（默认）',
+    shortLabel: '思源宋体',
+    value: "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
+  },
+  {
+    label: '汇文明朝体',
+    shortLabel: '汇文明朝',
+    value: "'Huiwen-mincho', 'Noto Serif SC', 'Songti SC', serif",
+  },
+  {
+    label: '京华老宋体',
+    shortLabel: '京华老宋',
+    value: "'KingHwa_OldSong', 'Noto Serif SC', 'Songti SC', serif",
+  },
+  {
+    label: '朱雀仿宋',
+    shortLabel: '朱雀仿宋',
+    value: "'Zhuque Fangsong', 'FangSong', 'STFangsong', 'Noto Serif SC', serif",
+  },
+  {
+    label: '霞鹜文楷',
+    shortLabel: '霞鹜文楷',
+    value: "'LXGW WenKai GB', 'Kaiti SC', 'KaiTi', 'STKaiti', 'Noto Serif SC', serif",
+  },
+  {
+    label: '马善政毛笔楷书',
+    shortLabel: '马善政楷',
+    value: "'Ma Shan Zheng', 'Kaiti SC', 'KaiTi', 'Noto Serif SC', serif",
+  },
+  {
+    label: '钟齐志莽行书',
+    shortLabel: '志莽行书',
+    value: "'Zhi Mang Xing', 'Kaiti SC', 'KaiTi', 'Noto Serif SC', serif",
+  },
+  {
+    label: '思源黑体',
+    shortLabel: '思源黑体',
+    value: "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif",
+  },
 ] as const;
+
+/**
+ * Unicode-range chunked WOFF2 webfont stylesheets (SIL OFL / free commercial use)
+ * loaded lazily when the article editor mounts so non-article pages pay zero overhead,
+ * and automatically copied into the vector print iframe via `document.head` links.
+ */
+export const ARTICLE_WEBFONT_STYLESHEETS: ReadonlyArray<{
+  id: string;
+  href: string;
+}> = [
+  {
+    id: 'puwen-font-lxgw-wenkai-gb',
+    href: 'https://cdn.jsdelivr.net/npm/lxgw-wenkai-gb-web@latest/lxgwwenkaigb-regular/result.css',
+  },
+  {
+    id: 'puwen-font-zhuque-fangsong',
+    href: 'https://cdn.jsdelivr.net/npm/@free-fonts/zhuque-fangsong@1.0.0/zhuque-fangsong.min.css',
+  },
+  {
+    id: 'puwen-font-huiwen-mincho',
+    href: 'https://cdn.jsdelivr.net/npm/@chinese-fonts/hwmct/dist/%E6%B1%87%E6%96%87%E6%98%8E%E6%9C%9D%E4%BD%93/result.css',
+  },
+  {
+    id: 'puwen-font-kinghwa-oldsong',
+    href: 'https://cdn.jsdelivr.net/npm/@chinese-fonts/jhlst/dist/%E4%BA%AC%E8%8F%AF%E8%80%81%E5%AE%8B%E4%BD%93v2_002/result.css',
+  },
+];
+
+export function ensureArticleWebfontsLoaded(): void {
+  if (typeof document === 'undefined' || !document.head) return;
+  for (const sheet of ARTICLE_WEBFONT_STYLESHEETS) {
+    if (document.getElementById(sheet.id)) continue;
+    const link = document.createElement('link');
+    link.id = sheet.id;
+    link.rel = 'stylesheet';
+    link.href = sheet.href;
+    link.crossOrigin = 'anonymous';
+    document.head.appendChild(link);
+  }
+}
 
 export const FONT_SIZES = [
   { label: '12px (小五)', shortLabel: '小五', value: '12px' },
@@ -40,8 +115,20 @@ export const LINE_HEIGHT_OPTIONS: ReadonlyArray<{
 ];
 
 export function getFontFamilyShortLabel(fontFamily: string): string {
-  const matched = FONT_FAMILIES.find((f) => f.value === fontFamily);
-  return matched ? matched.shortLabel : '宋体';
+  const clean = fontFamily.trim();
+  if (!clean) return FONT_FAMILIES[0].shortLabel;
+  const matched = FONT_FAMILIES.find((f) => f.value === clean);
+  if (matched) return matched.shortLabel;
+  // Backward compatibility for legacy saved articles using OS font stacks
+  if (/LXGW|Kaiti|KaiTi/i.test(clean)) return '霞鹜文楷';
+  if (/Zhuque|FangSong/i.test(clean)) return '朱雀仿宋';
+  if (/Huiwen/i.test(clean)) return '汇文明朝';
+  if (/KingHwa/i.test(clean)) return '京华老宋';
+  if (/Ma Shan Zheng/i.test(clean)) return '马善政楷';
+  if (/Zhi Mang Xing/i.test(clean)) return '志莽行书';
+  if (/Noto Sans|PingFang|Microsoft YaHei/i.test(clean)) return '思源黑体';
+  if (/JetBrains Mono|monospace/i.test(clean)) return '等宽体';
+  return FONT_FAMILIES[0].shortLabel;
 }
 
 export function getFontSizeShortLabel(fontSize: string): string {

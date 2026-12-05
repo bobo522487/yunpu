@@ -18,8 +18,7 @@ async function personId(
 
 describe("parent cardinality", () => {
   test("a third parent of the same kind is GX011 and ritual heir is not capped", async () => {
-    const { cookie, organizationId, projectId } =
-      await seedOwnerProject("parent-limit");
+    const { cookie, projectId } = await seedOwnerProject("parent-limit");
     const child = await personId(cookie, projectId, "子");
     const parents = [
       await personId(cookie, projectId, "父一"),
@@ -49,9 +48,9 @@ describe("parent cardinality", () => {
       withAdminDb((client) =>
         client.query(
           `INSERT INTO person_relation (
-             organization_id, project_id, from_person_id, to_person_id, kind
-           ) VALUES ($1, $2, $3, $4, 'biological_parent')`,
-          [organizationId, projectId, parents[2], child],
+             project_id, from_person_id, to_person_id, kind
+           ) VALUES ($1, $2, $3, 'biological_parent')`,
+          [projectId, parents[2], child],
         ),
       ),
     ).rejects.toMatchObject({ code: "GX011" });
@@ -65,9 +64,9 @@ describe("parent cardinality", () => {
       for (const heir of heirs) {
         await client.query(
           `INSERT INTO person_relation (
-             organization_id, project_id, from_person_id, to_person_id, kind
-           ) VALUES ($1, $2, $3, $4, 'ritual_heir')`,
-          [organizationId, projectId, heir, child],
+             project_id, from_person_id, to_person_id, kind
+           ) VALUES ($1, $2, $3, 'ritual_heir')`,
+          [projectId, heir, child],
         );
       }
       const count = await client.query<{ count: string }>(

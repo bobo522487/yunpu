@@ -4,6 +4,7 @@ import { formatGenealogyPlace, type GenealogyPlace } from '../../place-input';
 import type { PersonDto } from '../api';
 import type { PersonGender } from '../types';
 import { extractGregorianYear, extractYearLabel } from '../utils/dateRange';
+import { resolvePersonCardName } from '../utils/nameUtils';
 import {
   calculateAgeDisplay,
   getPersonAvatarUrl,
@@ -135,18 +136,8 @@ function formatFullDisplayName(
   clanSurname: string,
   isSpouseNode: boolean,
 ): string {
-  const effectiveSurname = isSpouseNode
-    ? p.surname?.trim() || ''
-    : p.surname?.trim() || clanSurname;
-  const rawName = p.displayName.trim();
-  const baseName =
-    [
-      effectiveSurname && !rawName.startsWith(effectiveSurname)
-        ? effectiveSurname
-        : '',
-      rawName,
-    ].join('') || (isSpouseNode ? '配偶' : '');
-  return baseName || '未命名';
+  const { displayName } = resolvePersonCardName(p, isSpouseNode, clanSurname);
+  return displayName || '未命名';
 }
 
 function toMemberDisplayItem(

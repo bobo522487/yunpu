@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
-  createOrganization,
+  createProject,
   insertInvite,
   PASSWORD,
   request,
@@ -94,14 +94,13 @@ describe("secret redaction", () => {
     const ownerEmail = uniqueEmail("redact-owner");
     const owner = await signUp(ownerEmail);
     const ownerId = (owner.json.data?.user as { id: string }).id;
-    const organization = await createOrganization(owner.cookie, "脱敏组织");
-    const organizationId = (organization.data?.organization as { id: string })
-      .id;
+    const family = await createProject(owner.cookie, "脱敏家族");
+    const projectId = (family.data?.project as { id: string }).id;
 
     const invitee = uniqueEmail("redact-invitee");
     const token = crypto.randomUUID();
     await insertInvite({
-      organizationId,
+      projectId,
       email: invitee,
       token,
       invitedBy: ownerId,

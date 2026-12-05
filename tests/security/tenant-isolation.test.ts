@@ -1,7 +1,7 @@
 import { Client } from "pg";
 import { describe, expect, test } from "vitest";
 import {
-  createOrganization,
+  createProject,
   signUp,
   uniqueEmail,
   withAdminDb,
@@ -13,23 +13,17 @@ import {
 } from "../genealogy/fixtures/helpers";
 
 describe("US2 tenant isolation (security)", () => {
-  test("org A cannot see org B person or project resources (404)", async () => {
+  test("family A cannot see family B person or project resources (404)", async () => {
     const ownerA = await seedOwnerProject("sec-a");
     const person = await createPerson(ownerA.cookie, ownerA.projectId, {
-      displayName: "甲组织人物",
+      displayName: "甲家族人物",
     });
     expect(person.status).toBe(201);
     const personId = (person.data?.person as { id: string }).id;
 
     const userB = await signUp(uniqueEmail("sec-b"));
-    const orgB = await createOrganization(userB.cookie, "sec-b-org");
-    const organizationIdB = (orgB.data?.organization as { id: string }).id;
-    const projectB = await call(
-      `/api/v1/organizations/${organizationIdB}/projects`,
-      userB.cookie,
-      { method: "POST", body: JSON.stringify({ name: "sec-b-谱" }) },
-    );
-    expect(projectB.status).toBe(201);
+    const projectB = await createProject(userB.cookie, "sec-b-谱");
+    expect(projectB.ok).toBe(true);
     const projectBId = (projectB.data?.project as { id: string }).id;
 
     // Cross-tenant person read/write → NOT_FOUND (undiscoverable)
@@ -83,7 +77,7 @@ describe("US2 tenant isolation (security)", () => {
 
     // Own project still works; no leaked binding to org A
     const own = await createPerson(userB.cookie, projectBId, {
-      displayName: "乙组织人物",
+      displayName: "乙家族人物",
     });
     expect(own.status).toBe(201);
 
@@ -94,7 +88,7 @@ describe("US2 tenant isolation (security)", () => {
     expect(again.status).toBe(404);
   });
 
-  test("connection reuse after tenant tx does not leak org binding", async () => {
+  test("connection reuse after tenant tx does not leak family binding", async () => {
     const owner = await seedOwnerProject("leak-a");
     const person = await createPerson(owner.cookie, owner.projectId, {
       displayName: "泄漏探针",
@@ -108,10 +102,8 @@ describe("US2 tenant isolation (security)", () => {
     try {
       await client.query("BEGIN");
       await client.query("SET LOCAL ROLE genealogy_app");
-      const orgs = await client.query("SELECT id FROM organization");
       const projects = await client.query("SELECT id FROM project");
       const people = await client.query("SELECT id FROM person");
-      expect(orgs.rowCount).toBe(0);
       expect(projects.rowCount).toBe(0);
       expect(people.rowCount).toBe(0);
       await client.query("COMMIT");

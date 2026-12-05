@@ -370,6 +370,45 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(colYounger.position.y - colElder.position.y).toBe(H_ROW_STEP_Y);
   });
 
+  it('横向视图：妻子水平缩进 48px 紧贴丈夫、世代步距 180px，竖向行距与折叠按钮保持原有规则', () => {
+    const root = makePerson({ id: 'p-root', displayName: '始祖' });
+    const husband = makePerson({ id: 'p-h', displayName: '次子' });
+    const wife = makePerson({ id: 'p-w', displayName: '李氏', sex: 'female' });
+    const child = makePerson({ id: 'p-c', displayName: '孙儿' });
+    const persons = [root, husband, wife, child];
+    const graphIndex = buildLineageGraphIndex({
+      persons: persons.map((p) => ({ id: p.id })),
+      projections: [
+        { personId: root.id, primaryPath: '0', generation: 0 },
+        { personId: husband.id, primaryPath: '0.0', generation: 1 },
+        { personId: wife.id, primaryPath: '0.1', generation: 1 },
+        { personId: child.id, primaryPath: '0.0.0', generation: 2 },
+      ],
+      relations: [
+        rel('r-rh', root.id, husband.id, 'biological_parent'),
+        rel('r-hw', husband.id, wife.id, 'spouse'),
+        rel('r-hc', husband.id, child.id, 'biological_parent'),
+        rel('r-wc', wife.id, child.id, 'biological_parent'),
+      ],
+    });
+
+    const { nodes } = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      collapsedNodeIds: new Set(),
+    });
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const hNode = byId.get(husband.id)!;
+    const wNode = byId.get(wife.id)!;
+    const cNode = byId.get(child.id)!;
+
+    expect(H_GEN_STEP_X).toBe(180);
+    expect(H_SPOUSE_INDENT_X).toBe(48);
+    expect(wNode.position.x - hNode.position.x).toBe(48);
+    expect(cNode.position.x - hNode.position.x).toBe(180);
+    expect(wNode.position.y - hNode.position.y).toBe(H_ROW_STEP_Y);
+  });
+
   it('computeCanvasSignature 与 patchCanvasNodes 同步覆盖竖向与横向视图', () => {
     const p1 = makePerson({ id: 'p-1', displayName: '张三丰' });
     const p2 = makePerson({ id: 'p-2', displayName: '张远桥' });

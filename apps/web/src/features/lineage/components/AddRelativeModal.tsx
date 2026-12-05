@@ -249,16 +249,21 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
     );
   }, [context, motherOptions, selectedMotherKey]);
 
+  const hasSpouseOptions = useMemo(
+    () => motherOptions.some((opt) => Boolean(opt.id)),
+    [motherOptions],
+  );
+
   const activeMotherDisplayName = useMemo(() => {
     if (!context || context.relation !== 'child') return '';
     if (isMotherLocked) {
       return (
         context.motherInfo?.motherName?.trim() ||
         selectedMotherOption?.name ||
-        '不详'
+        ''
       );
     }
-    return selectedMotherOption?.name || '不详';
+    return selectedMotherOption?.name || '';
   }, [context, isMotherLocked, selectedMotherOption]);
 
   if (!context) return null;
@@ -713,10 +718,12 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                   </div>
                 </div>
 
-                {/* 右栏：母亲卡片 + 与母亲的关系 */}
+                {/* 右栏：母亲卡片 + 与母亲的关系（未添加配偶或暂不指定时直接挂父亲，不自动创建不详母亲） */}
                 {(() => {
-                  const isUnknownSelected =
-                    activeMotherDisplayName === '不详';
+                  const isUnspecifiedSelected =
+                    !isMotherLocked &&
+                    (!selectedMotherOption?.id ||
+                      Boolean(selectedMotherOption?.isUnspecified));
                   const lockedMotherRecord =
                     isMotherLocked && context.motherInfo?.motherId
                       ? allPersons.find(
@@ -735,7 +742,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                   return (
                     <div className="min-w-0 flex flex-col gap-3">
                       <div>
-                        {isMotherLocked ? (
+                        {isMotherLocked || !hasSpouseOptions ? (
                           <span id={motherFieldId} className={labelClass}>
                             母亲
                           </span>
@@ -747,12 +754,14 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
 
                         <div
                           aria-labelledby={
-                            isMotherLocked ? motherFieldId : undefined
+                            isMotherLocked || !hasSpouseOptions
+                              ? motherFieldId
+                              : undefined
                           }
                           className={cn(
                             'flex items-center gap-3 rounded-lg border px-3.5 py-2.5 min-h-[70px]',
                             getGenderCardSurfaceClass(
-                              isUnknownSelected ? 'unknown' : 'female'
+                              isUnspecifiedSelected ? 'unknown' : 'female'
                             )
                           )}
                         >
@@ -760,7 +769,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                             aria-hidden="true"
                             className={cn(
                               'w-10 h-10 rounded-full overflow-hidden border flex items-center justify-center shrink-0 text-[13px] font-semibold',
-                              isUnknownSelected
+                              isUnspecifiedSelected
                                 ? 'border-border bg-card text-muted-foreground'
                                 : getGenderAvatarToneClass('female')
                             )}
@@ -772,7 +781,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                                 referrerPolicy="no-referrer"
                                 className="w-full h-full object-cover"
                               />
-                            ) : isUnknownSelected ? (
+                            ) : isUnspecifiedSelected ? (
                               <User size={16} strokeWidth={2} />
                             ) : (
                               <span>
@@ -793,6 +802,15 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                                   </div>
                                 )}
                               </>
+                            ) : !hasSpouseOptions ? (
+                              <>
+                                <div className="text-[14px] font-semibold text-foreground truncate">
+                                  暂未添加配偶
+                                </div>
+                                <div className="text-[12px] text-muted-foreground mt-0.5">
+                                  将直接关联至父亲节点
+                                </div>
+                              </>
                             ) : (
                               <>
                                 <FormSelect
@@ -806,7 +824,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                                   onValueChange={setSelectedMotherKey}
                                   className={cn(
                                     '-mx-1.5 px-1.5 border-transparent bg-transparent shadow-none text-[14px] font-semibold text-foreground',
-                                    isUnknownSelected
+                                    isUnspecifiedSelected
                                       ? 'hover:bg-[var(--surface-hover)/0.65]'
                                       : 'hover:bg-lineage-female/[0.09] dark:hover:bg-lineage-female/[0.15]'
                                   )}
@@ -826,22 +844,30 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                         </div>
                       </div>
 
-                      <div className="mt-auto">
-                        <label
-                          htmlFor={motherRelationFieldId}
-                          className={labelClass}
-                        >
-                          与母亲的关系
-                        </label>
-                        <FormSelect
-                          id={motherRelationFieldId}
-                          value={motherRelationCategory}
-                          onValueChange={(val) =>
-                            setMotherRelationCategory(val as ChildRelationCategory)
-                          }
-                          options={childRelationOptions}
-                        />
-                      </div>
+                      {!isUnspecifiedSelected ? (
+                        <div className="mt-auto">
+                          <label
+                            htmlFor={motherRelationFieldId}
+                            className={labelClass}
+                          >
+                            与母亲的关系
+                          </label>
+                          <FormSelect
+                            id={motherRelationFieldId}
+                            value={motherRelationCategory}
+                            onValueChange={(val) =>
+                              setMotherRelationCategory(
+                                val as ChildRelationCategory
+                              )
+                            }
+                            options={childRelationOptions}
+                          />
+                        </div>
+                      ) : (
+                        <div className="mt-auto rounded-md border border-dashed border-border/80 bg-[var(--surface-subtle)] px-3 py-2 text-[12px] text-muted-foreground">
+                          仅关联父亲节点，不会自动创建母亲节点
+                        </div>
+                      )}
                     </div>
                   );
                 })()}

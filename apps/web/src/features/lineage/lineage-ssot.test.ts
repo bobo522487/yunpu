@@ -164,7 +164,6 @@ function assertNoShadowKeys(person: PersonDto) {
   if (person.events) {
     const forbiddenEventKeys = [
       'customTypeLabel',
-      'organization',
       'position',
       'educationLevel',
       'deathCause',

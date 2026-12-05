@@ -9,15 +9,17 @@ import type {
   VisibilityLevel,
 } from "@yunpu/shared";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
-import { conflict, notFound } from "../../lib/errors";
+import { conflict, forbidden, notFound } from "../../lib/errors";
 import { isoTimestamp as timestamp } from "../../lib/sql";
+import { isUserBoundToPerson } from "../person-binding/service";
 import type { ProjectTx } from "./person-views";
 import {
   computeAttributeBlindIndex,
   decryptSensitiveValue,
   defaultVisibilityForAttributeKind,
   encryptSensitiveValue,
-  filterVisibleItems,
+  filterAddressesForRole,
+  filterAttributesForRole,
   isSensitiveAttributeKind,
   maskSensitiveValue,
 } from "./pii";
@@ -86,7 +88,12 @@ export async function listPersonAttributes(
     .orderBy(asc(personAttribute.sortOrder), asc(personAttribute.createdAt));
 
   const mapped = rows.map(mapAttributeRow);
-  return tx.role ? filterVisibleItems(mapped, tx.role) : mapped;
+  if (!tx.role) return mapped;
+  const isSelfBound =
+    tx.role === "viewer" && tx.userId
+      ? await isUserBoundToPerson(tx.db, tx.projectId, tx.userId, personId)
+      : false;
+  return filterAttributesForRole(mapped, tx.role, { isSelfBound });
 }
 
 export async function createPersonAttributeMutation(
@@ -139,7 +146,6 @@ export async function createPersonAttributeMutation(
   const rows = await tx.db
     .insert(personAttribute)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       personId,
       kind: input.kind,
@@ -266,6 +272,9 @@ export async function revealPersonAttributeMutation(
   attributeId: string,
   keys: PiiKeyMaterial = derivePiiKeys(),
 ): Promise<{ id: string; kind: PersonAttributeDto["kind"]; value: string }> {
+  if (tx.role === "viewer") {
+    throw forbidden("查看者无权查看敏感字段明文");
+  }
   const rows = await tx.db
     .select(personAttributeColumns)
     .from(personAttribute)
@@ -310,7 +319,12 @@ export async function listPersonAddresses(
     )
     .orderBy(asc(personAddress.sortOrder), asc(personAddress.createdAt));
 
-  return tx.role ? filterVisibleItems(rows, tx.role) : rows;
+  if (!tx.role) return rows;
+  const isSelfBound =
+    tx.role === "viewer" && tx.userId
+      ? await isUserBoundToPerson(tx.db, tx.projectId, tx.userId, personId)
+      : false;
+  return filterAddressesForRole(rows, tx.role, { isSelfBound });
 }
 
 export async function createPersonAddressMutation(
@@ -339,7 +353,6 @@ export async function createPersonAddressMutation(
   const rows = await tx.db
     .insert(personAddress)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       personId,
       kind: input.kind,

@@ -418,3 +418,35 @@ describe('sortUnifiedFacts (ADR-0072)', () => {
     );
   });
 });
+
+describe('sortUnifiedFacts (ADR-0072)', () => {
+  test('places burial and cremation strictly after death regardless of dated/undated combinations', () => {
+    const sorted = sortUnifiedFacts([
+      { id: 'pe-burial', eventType: 'burial', undatedRank: 0, sortDateKey: 19800402, typeRank: PERSONAL_TYPE_RANK.burial },
+      { id: 'fact-death', eventType: 'death', undatedRank: 0, sortDateKey: 19800315, typeRank: PERSONAL_TYPE_RANK.death },
+      { id: 'pe-cremation', eventType: 'cremation', undatedRank: 0, sortDateKey: 19800320, typeRank: PERSONAL_TYPE_RANK.cremation },
+      { id: 'pe-career', eventType: 'career', undatedRank: 0, sortDateKey: 19550901, typeRank: PERSONAL_TYPE_RANK.career },
+      { id: 'fact-birth', eventType: 'birth', undatedRank: 0, sortDateKey: 19200101, typeRank: PERSONAL_TYPE_RANK.birth },
+    ]);
+
+    assert.deepEqual(
+      sorted.map((r) => r.id),
+      ['fact-birth', 'pe-career', 'fact-death', 'pe-cremation', 'pe-burial'],
+    );
+  });
+
+  test('keeps undated death before dated burial and orders same-year pre-death events by exact month/day', () => {
+    const sorted = sortUnifiedFacts([
+      { id: 'pe-burial', eventType: 'burial', undatedRank: 0, sortDateKey: 19800402, typeRank: PERSONAL_TYPE_RANK.burial },
+      { id: 'fact-death', eventType: 'death', undatedRank: 1, sortDateKey: 999999999, typeRank: PERSONAL_TYPE_RANK.death },
+      { id: 'pe-late', eventType: 'residence', undatedRank: 0, sortDateKey: 19601105, typeRank: PERSONAL_TYPE_RANK.residence },
+      { id: 'pe-early', eventType: 'career', undatedRank: 0, sortDateKey: 19600210, typeRank: PERSONAL_TYPE_RANK.career },
+      { id: 'fact-birth', eventType: 'birth', undatedRank: 1, sortDateKey: -99999999, typeRank: PERSONAL_TYPE_RANK.birth },
+    ]);
+
+    assert.deepEqual(
+      sorted.map((r) => r.id),
+      ['fact-birth', 'pe-early', 'pe-late', 'fact-death', 'pe-burial'],
+    );
+  });
+});

@@ -42,9 +42,12 @@ import type { LineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
 import { getPersonGeneration } from '../../lineage/utils/personDisplay';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
 import {
+  ACTIVE_CATALOG_SECTION_CODES,
+  getSectionItems,
   isPlaceholderArticleNode,
   SYSTEM_NODE_META,
-} from '../domain/bookCatalogPresets';
+  type BookCatalogCommand,
+} from '../domain/bookCatalog';
 import type {
   BookRecord,
   CatalogArticleNode,
@@ -80,7 +83,7 @@ export const SECTION_META: Record<
   },
 };
 
-const SECTION_ORDER: CatalogSectionCode[] = ['preface', 'body', 'appendix'];
+const SECTION_ORDER = ACTIVE_CATALOG_SECTION_CODES;
 
 export interface BookCatalogWorkbenchProps {
   projectId: string;
@@ -91,55 +94,12 @@ export interface BookCatalogWorkbenchProps {
   pageRanges?: Record<string, { start: number; end: number }>;
   generationWords?: string[];
   graphIndexByChart: Record<string, LineageGraphIndex>;
-  onToggleSectionCollapsed: (section: CatalogSectionCode) => void;
-  onToggleChapterCollapsed?: (
-    section: CatalogSectionCode,
-    chapterId: string,
-  ) => void;
-  onAddChapter?: (section: CatalogSectionCode, title: string) => void;
-  onRenameChapter?: (chapterId: string, title: string) => void;
-  onUpdateChapterMeta?: (
-    chapterId: string,
-    updates: { inToc?: boolean; pageBreakBefore?: boolean },
-  ) => void;
+  onCommand: (command: BookCatalogCommand) => void;
   onEditBookMeta?: () => void;
   onToggleTitlePage?: (enabled: boolean) => void;
-  onUpdateSystemNode?: (
-    nodeId: string,
-    updates: Partial<
-      Pick<CatalogSystemNode, 'displayTitle' | 'inToc' | 'pageBreakBefore'>
-    >,
-  ) => void;
-  onUpdateArticleRef: (
-    nodeId: string,
-    updates: {
-      displayTitle?: string;
-      sourceArticleId?: string;
-      sourceTitle?: string;
-      inToc?: boolean;
-      pageBreakBefore?: boolean;
-    },
-  ) => void;
   onRequestReplaceArticle: (node: CatalogArticleNode) => void;
-  onUpdateLineageRef: (
-    nodeId: string,
-    updates: Partial<Omit<CatalogLineageNode, 'id' | 'nodeType'>>,
-  ) => void;
   onRequestPickLineageStart: (node: CatalogLineageNode) => void;
   onRequestPickLineageEnd: (node: CatalogLineageNode) => void;
-  onMoveNode: (
-    section: CatalogSectionCode,
-    parentChapterId: string | undefined,
-    nodeId: string,
-    direction: 'up' | 'down',
-  ) => void;
-  onReorderNode?: (
-    sourceNodeId: string,
-    targetSectionCode: CatalogSectionCode,
-    targetChapterId: string | undefined,
-    targetIndex: number,
-  ) => void;
-  onRemoveNode: (nodeId: string) => void;
 }
 
 interface InlineEditableTextProps {
@@ -284,23 +244,75 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
   pageRanges = {},
   generationWords = [],
   graphIndexByChart,
-  onToggleSectionCollapsed,
-  onToggleChapterCollapsed,
-  onAddChapter,
-  onRenameChapter,
-  onUpdateChapterMeta,
+  onCommand,
   onEditBookMeta,
   onToggleTitlePage,
-  onUpdateSystemNode,
-  onUpdateArticleRef,
   onRequestReplaceArticle,
-  onUpdateLineageRef,
   onRequestPickLineageStart,
   onRequestPickLineageEnd,
-  onMoveNode,
-  onReorderNode,
-  onRemoveNode,
 }) => {
+  const onToggleSectionCollapsed = (sectionCode: CatalogSectionCode) =>
+    onCommand({ type: 'toggle_section_collapsed', sectionCode });
+  const onToggleChapterCollapsed = (
+    sectionCode: CatalogSectionCode,
+    chapterId: string,
+  ) => onCommand({ type: 'toggle_chapter_collapsed', sectionCode, chapterId });
+  const onAddChapter = (sectionCode: CatalogSectionCode, title: string) =>
+    onCommand({ type: 'add_chapter', sectionCode, title });
+  const onRenameChapter = (chapterId: string, title: string) =>
+    onCommand({ type: 'rename_chapter', chapterId, title });
+  const onUpdateChapterMeta = (
+    chapterId: string,
+    updates: { inToc?: boolean; pageBreakBefore?: boolean },
+  ) => onCommand({ type: 'update_chapter_meta', chapterId, ...updates });
+  const onUpdateSystemNode = (
+    nodeId: string,
+    updates: Partial<
+      Pick<CatalogSystemNode, 'displayTitle' | 'inToc' | 'pageBreakBefore'>
+    >,
+  ) => onCommand({ type: 'update_system_node', nodeId, updates });
+  const onUpdateArticleRef = (
+    nodeId: string,
+    updates: {
+      displayTitle?: string;
+      sourceArticleId?: string;
+      sourceTitle?: string;
+      inToc?: boolean;
+      pageBreakBefore?: boolean;
+    },
+  ) => onCommand({ type: 'update_article_ref', nodeId, updates });
+  const onUpdateLineageRef = (
+    nodeId: string,
+    updates: Partial<Omit<CatalogLineageNode, 'id' | 'nodeType'>>,
+  ) => onCommand({ type: 'update_lineage_ref', nodeId, updates });
+  const onMoveNode = (
+    sectionCode: CatalogSectionCode,
+    parentChapterId: string | undefined,
+    nodeId: string,
+    direction: 'up' | 'down',
+  ) =>
+    onCommand({
+      type: 'move_node',
+      sectionCode,
+      parentChapterId,
+      nodeId,
+      direction,
+    });
+  const onReorderNode = (
+    sourceNodeId: string,
+    targetSectionCode: CatalogSectionCode,
+    targetChapterId: string | undefined,
+    targetIndex: number,
+  ) =>
+    onCommand({
+      type: 'reorder_node',
+      sourceNodeId,
+      targetSectionCode,
+      targetChapterId,
+      targetIndex,
+    });
+  const onRemoveNode = (nodeId: string) =>
+    onCommand({ type: 'remove_node', nodeId });
   const [settingsNode, setSettingsNode] = useState<CatalogLineageNode | null>(
     null,
   );
@@ -356,7 +368,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
 
     // 1. Dropped onto an empty/container droppable (section or chapter)
     if (overData.kind === 'section') {
-      const targetSec = book.sections[overData.sectionCode];
+      const targetSec = { items: getSectionItems(book.sections, overData.sectionCode) };
       onReorderNode(
         String(active.id),
         overData.sectionCode,
@@ -367,7 +379,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
     }
     if (overData.kind === 'chapter') {
       if (activeData.nodeType === 'chapter') return;
-      const targetSec = book.sections[overData.sectionCode];
+      const targetSec = { items: getSectionItems(book.sections, overData.sectionCode) };
       const targetCh = targetSec.items.find(
         (n) => n.id === overData.chapterId && n.nodeType === 'chapter',
       ) as CatalogChapterNode | undefined;
@@ -385,7 +397,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
       // Chapters always live at top level of a section
       const targetIndex =
         overData.parentChapterId
-          ? book.sections[overData.sectionCode].items.findIndex(
+          ? getSectionItems(book.sections, overData.sectionCode).findIndex(
               (n) => n.id === overData.parentChapterId,
             )
           : (overData.index ?? 0);
@@ -400,7 +412,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
 
     // Leaf node dropped onto a chapter header -> append inside that chapter
     if (overData.nodeType === 'chapter') {
-      const targetCh = book.sections[overData.sectionCode].items.find(
+      const targetCh = getSectionItems(book.sections, overData.sectionCode).find(
         (n) => n.id === String(over.id) && n.nodeType === 'chapter',
       ) as CatalogChapterNode | undefined;
       onReorderNode(
@@ -491,7 +503,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                 : 'border-border/80 bg-[var(--surface-subtle)]/70 hover:bg-[var(--surface-hover)]/65 hover:border-border'
             }`}
           >
-            {onReorderNode && (
+            {(
               <button
                 type="button"
                 aria-label="拖拽排序"
@@ -645,7 +657,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
       >
         {(handleProps) => (
           <div className="group rounded-lg border border-emerald-500/30 bg-emerald-500/[0.04] hover:border-emerald-500/50 px-3 py-2.5 flex items-start gap-2.5 transition-colors">
-            {onReorderNode && (
+            {(
               <button
                 type="button"
                 aria-label="拖拽排序"
@@ -754,7 +766,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
         {(handleProps) => (
           <div className="group rounded-lg border border-border/80 bg-[var(--surface-subtle)]/70 hover:bg-[var(--surface-hover)]/50 hover:border-border px-3 py-3 transition-colors">
             <div className="flex items-start gap-2.5">
-              {onReorderNode && (
+              {(
                 <button
                   type="button"
                   aria-label="拖拽排序"
@@ -1036,7 +1048,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
             <div className="rounded-lg border border-border/85 bg-card/80 overflow-hidden">
               <div className="px-3 py-2 bg-[var(--surface-subtle)]/75 border-b border-border/50 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                  {onReorderNode && (
+                  {(
                     <button
                       type="button"
                       aria-label="拖拽章节"
@@ -1264,10 +1276,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
 
         {SECTION_ORDER.map((code) => {
           const section = book.sections[code];
-          const sectionItems =
-            code === 'body'
-              ? [...section.items, ...(book.sections.lineage?.items ?? [])]
-              : section.items;
+          const sectionItems = getSectionItems(book.sections, code);
           const meta = SECTION_META[code];
           const isActive =
             activeSection === code ||
@@ -1304,7 +1313,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  {onAddChapter && (
+                  {(
                     <button
                       type="button"
                       onClick={(e) => {

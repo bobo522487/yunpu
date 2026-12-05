@@ -23,6 +23,10 @@ import {
 import { generateProofHtmlDocument } from '../bookProofHtml';
 import { auditBookArticles } from '../domain/bookArticleAudit';
 import {
+  findArticleNodeById,
+  type BookCatalogCommand,
+} from '../domain/bookCatalog';
+import {
   createCustomBookTemplate,
   loadCustomBookTemplates,
   saveCustomBookTemplates,
@@ -70,22 +74,9 @@ export const BookWorkspace: React.FC = () => {
   const {
     touchBookSaved,
     updateLayoutConfig,
-    toggleSectionCollapsed,
-    toggleChapterCollapsed,
-    addChapter,
-    renameChapter,
     updateBookMeta,
-    updateChapterMeta,
-    updateSystemNode,
-    addArticleRefs,
-    addArticleFolderAsChapter,
+    dispatchCatalogCommand,
     toggleTitlePage,
-    updateArticleRef,
-    addLineageRef,
-    updateLineageRef,
-    moveCatalogNodeOrder,
-    reorderCatalogNode,
-    removeCatalogNode,
     generateEdition,
     createBook,
   } = useBookActions(activeProjectId);
@@ -241,21 +232,21 @@ export const BookWorkspace: React.FC = () => {
     }
   };
 
-  const findArticleNode = (nodeId: string): CatalogArticleNode | null => {
-    if (!activeBook) return null;
-    const codes: CatalogSectionCode[] = ['preface', 'body', 'lineage', 'appendix'];
-    for (const code of codes) {
-      for (const item of activeBook.sections[code].items) {
-        if (item.id === nodeId && item.nodeType === 'article') return item;
-        if (item.nodeType === 'chapter') {
-          const hit = item.children.find(
-            (c) => c.id === nodeId && c.nodeType === 'article',
-          );
-          if (hit && hit.nodeType === 'article') return hit;
-        }
-      }
+  const handleCatalogCommand = (command: BookCatalogCommand) => {
+    if (!activeBook) return;
+    const res = dispatchCatalogCommand(activeBook.id, command);
+    if (res.blockedReason) {
+      toast.error(res.blockedReason);
+      return;
     }
-    return null;
+    if (command.type === 'add_chapter') {
+      toast.success('已新建编章，点击标题即可修改名称');
+    } else if (
+      command.type === 'remove_node' &&
+      selectionMode?.nodeId === command.nodeId
+    ) {
+      setSelectionMode(null);
+    }
   };
 
   const handlePickLineageMember: React.ComponentProps<
@@ -265,11 +256,15 @@ export const BookWorkspace: React.FC = () => {
     const memberName = person.displayName || '未命名族人';
 
     if (selectionMode?.kind === 'replace_lineage_start') {
-      void updateLineageRef(activeBook.id, selectionMode.nodeId, {
-        chartId,
-        chartName,
-        startMemberId: person.id,
-        startMemberName: memberName,
+      handleCatalogCommand({
+        type: 'update_lineage_ref',
+        nodeId: selectionMode.nodeId,
+        updates: {
+          chartId,
+          chartName,
+          startMemberId: person.id,
+          startMemberName: memberName,
+        },
       });
       setSelectionMode(null);
       toast.success(`已将起始族人更新为 [${generation}世] ${memberName}`);
@@ -277,9 +272,13 @@ export const BookWorkspace: React.FC = () => {
     }
 
     if (selectionMode?.kind === 'replace_lineage_end') {
-      void updateLineageRef(activeBook.id, selectionMode.nodeId, {
-        endMemberId: person.id,
-        endMemberName: memberName,
+      handleCatalogCommand({
+        type: 'update_lineage_ref',
+        nodeId: selectionMode.nodeId,
+        updates: {
+          endMemberId: person.id,
+          endMemberName: memberName,
+        },
       });
       setSelectionMode(null);
       toast.success(`已将结束族人更新为 [${generation}世] ${memberName}`);
@@ -287,17 +286,21 @@ export const BookWorkspace: React.FC = () => {
     }
 
     const targetSection: CatalogSectionCode = activeSection;
-    void addLineageRef(activeBook.id, targetSection, undefined, {
-      chartId,
-      chartName,
-      startMemberId: person.id,
-      startMemberName: memberName,
-      descendantScope: 'all',
-      totalTitle: `${memberName}支系`,
-      eyebrowTitle: `${chartName} · ${memberName}支`,
-      indexConfig: { enabled: true, inToc: true, tocTitle: '族丁检索表' },
-      diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
-      shixiConfig: { enabled: true, inToc: true, tocTitle: '谱系表' },
+    handleCatalogCommand({
+      type: 'add_lineage_ref',
+      sectionCode: targetSection,
+      payload: {
+        chartId,
+        chartName,
+        startMemberId: person.id,
+        startMemberName: memberName,
+        descendantScope: 'all',
+        totalTitle: `${memberName}支系`,
+        eyebrowTitle: `${chartName} · ${memberName}支`,
+        indexConfig: { enabled: true, inToc: true, tocTitle: '族丁检索表' },
+        diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
+        shixiConfig: { enabled: true, inToc: true, tocTitle: '谱系表' },
+      },
     });
     toast.success(`已将「${memberName}」加入${SECTION_META[targetSection].title}`);
   };
@@ -308,11 +311,18 @@ export const BookWorkspace: React.FC = () => {
     if (!activeBook) return;
 
     if (selectionMode?.kind === 'replace_article') {
-      const targetNode = findArticleNode(selectionMode.nodeId);
-      void updateArticleRef(activeBook.id, selectionMode.nodeId, {
-        displayTitle: targetNode?.displayTitle || sourceTitle,
-        sourceArticleId,
-        sourceTitle,
+      const targetNode = findArticleNodeById(
+        activeBook.sections,
+        selectionMode.nodeId,
+      );
+      handleCatalogCommand({
+        type: 'update_article_ref',
+        nodeId: selectionMode.nodeId,
+        updates: {
+          displayTitle: targetNode?.displayTitle || sourceTitle,
+          sourceArticleId,
+          sourceTitle,
+        },
       });
       setSelectionMode(null);
       toast.success(`已替换引用谱文为「${sourceTitle}」`);
@@ -320,22 +330,12 @@ export const BookWorkspace: React.FC = () => {
     }
 
     const targetSection: CatalogSectionCode = activeSection;
-    void addArticleRefs(activeBook.id, targetSection, undefined, [
-      { sourceArticleId, sourceTitle },
-    ]);
+    handleCatalogCommand({
+      type: 'add_articles',
+      sectionCode: targetSection,
+      articles: [{ sourceArticleId, sourceTitle }],
+    });
     toast.success(`已将「${sourceTitle}」加入${SECTION_META[targetSection].title}`);
-  };
-
-  const handleRemoveNode = (nodeId: string) => {
-    if (!activeBook) return;
-    const res = removeCatalogNode(activeBook.id, nodeId);
-    if (res.blocked && res.reason) {
-      toast.error(res.reason);
-      return;
-    }
-    if (selectionMode?.nodeId === nodeId) {
-      setSelectionMode(null);
-    }
   };
 
   const handleRequestReplaceArticle = (node: CatalogArticleNode) => {
@@ -352,12 +352,12 @@ export const BookWorkspace: React.FC = () => {
   > = ({ folderName, articles }) => {
     if (!activeBook) return;
     const targetSection: CatalogSectionCode = activeSection;
-    void addArticleFolderAsChapter(
-      activeBook.id,
-      targetSection,
+    handleCatalogCommand({
+      type: 'add_article_folder',
+      sectionCode: targetSection,
       folderName,
       articles,
-    );
+    });
     toast.success(
       `已将文件夹「${folderName}」作为编章加入${SECTION_META[targetSection].title}（共 ${articles.length} 篇）`,
     );
@@ -530,58 +530,14 @@ export const BookWorkspace: React.FC = () => {
             pageRanges={pageRanges}
             generationWords={activeProject?.generationWords ?? []}
             graphIndexByChart={graphIndexByChart}
-            onToggleSectionCollapsed={(section) =>
-              void toggleSectionCollapsed(activeBook.id, section)
-            }
-            onToggleChapterCollapsed={(section, chapterId) =>
-              void toggleChapterCollapsed(activeBook.id, section, chapterId)
-            }
-            onAddChapter={(section, title) => {
-              void addChapter(activeBook.id, section, title).then(() =>
-                toast.success('已新建编章，点击标题即可修改名称'),
-              );
-            }}
-            onRenameChapter={(chapterId, title) =>
-              void renameChapter(activeBook.id, chapterId, title)
-            }
+            onCommand={handleCatalogCommand}
             onEditBookMeta={() => setIsEditMetaModalOpen(true)}
             onToggleTitlePage={(enabled) =>
               void toggleTitlePage(activeBook.id, enabled)
             }
-            onUpdateChapterMeta={(chapterId, updates) =>
-              void updateChapterMeta(activeBook.id, chapterId, updates)
-            }
-            onUpdateSystemNode={(nodeId, updates) =>
-              void updateSystemNode(activeBook.id, nodeId, updates)
-            }
-            onUpdateArticleRef={(nodeId, updates) =>
-              void updateArticleRef(activeBook.id, nodeId, updates)
-            }
             onRequestReplaceArticle={handleRequestReplaceArticle}
-            onReorderNode={(sourceNodeId, targetSectionCode, targetChapterId, targetIndex) =>
-              void reorderCatalogNode(
-                activeBook.id,
-                sourceNodeId,
-                targetSectionCode,
-                targetChapterId,
-                targetIndex,
-              )
-            }
-            onUpdateLineageRef={(nodeId, updates) =>
-              void updateLineageRef(activeBook.id, nodeId, updates)
-            }
             onRequestPickLineageStart={handleRequestPickLineageStart}
             onRequestPickLineageEnd={handleRequestPickLineageEnd}
-            onMoveNode={(section, parentChapterId, nodeId, direction) =>
-              void moveCatalogNodeOrder(
-                activeBook.id,
-                section,
-                parentChapterId,
-                nodeId,
-                direction,
-              )
-            }
-            onRemoveNode={handleRemoveNode}
           />
         </main>
 

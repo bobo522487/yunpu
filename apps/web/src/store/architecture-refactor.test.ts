@@ -145,7 +145,7 @@ test('useLineageStore, useArticleStore, and useBookStore hold only pure UI state
   });
   useBookStore.setState({
     selectedBookIdByProject: {},
-    activeStepByBook: {},
+    collapsedFoldersByProject: {},
   });
 
   useLineageStore.getState().selectNode(projectId, 'chart-1');
@@ -172,10 +172,10 @@ test('useLineageStore, useArticleStore, and useBookStore hold only pure UI state
   assert.equal('articlesByKey' in artState, false);
 
   useBookStore.getState().selectBook(projectId, 'book-1');
-  useBookStore.getState().setActiveStep('book-1', 'layout');
+  useBookStore.getState().setFolderCollapsed(projectId, 'book-folder-1', true);
   const bookState = useBookStore.getState();
   assert.equal(bookState.selectedBookIdByProject[projectId], 'book-1');
-  assert.equal(bookState.activeStepByBook['book-1'], 'layout');
+  assert.equal(bookState.collapsedFoldersByProject[projectId]?.['book-folder-1'], true);
   assert.equal('booksByProject' in bookState, false);
 });
 

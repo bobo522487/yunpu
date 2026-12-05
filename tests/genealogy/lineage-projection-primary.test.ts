@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { withAdminDb } from "../auth/fixtures";
 import {
-  call,
   createPerson,
   createRelation,
   seedOwnerProject,
+  updatePersonAggregate,
 } from "./fixtures/helpers";
 
 async function readProjection(
@@ -119,7 +119,7 @@ describe("person_relation isPrimary & deterministic lineage_projection (P1-T2)",
       kind: "biological_parent",
       isPrimary: true,
     });
-    expect(bioRel.status).toBe(201);
+    expect(bioRel.status).toBe(200);
     expect((bioRel.data?.relation as { isPrimary: boolean }).isPrimary).toBe(
       true,
     );
@@ -129,22 +129,20 @@ describe("person_relation isPrimary & deterministic lineage_projection (P1-T2)",
       toPersonId: childId,
       kind: "ritual_heir",
     });
-    expect(heirRel.status).toBe(201);
+    expect(heirRel.status).toBe(200);
     const heirRelId = (heirRel.data?.relation as { id: string }).id;
+    const childVersion = (heirRel.data?.person as { version: number }).version;
 
     // 将主脉边切换至嗣父（ritual_heir），世代应由 1 切换为 2
-    const switched = await call(
-      `/api/v1/projects/${projectId}/relations/${heirRelId}`,
-      cookie,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ isPrimary: true }),
-      },
-    );
+    const switched = await updatePersonAggregate(cookie, projectId, childId, {
+      version: childVersion,
+      relations: { update: [{ id: heirRelId, isPrimary: true }] },
+    });
     expect(switched.status).toBe(200);
-    expect((switched.data?.relation as { isPrimary: boolean }).isPrimary).toBe(
-      true,
-    );
+    const switchedHeir = (
+      switched.data?.relations as Array<{ id: string; isPrimary: boolean }>
+    ).find((r) => r.id === heirRelId);
+    expect(switchedHeir?.isPrimary).toBe(true);
 
     const proj = await readProjection(projectId, childId);
     expect(proj).toBeDefined();
@@ -170,6 +168,6 @@ describe("person_relation isPrimary & deterministic lineage_projection (P1-T2)",
     expect(bad.json.ok).toBe(false);
     expect(typeof bad.json.code).toBe("string");
     expect(typeof bad.json.message).toBe("string");
-    expect(bad.json.details).toHaveProperty("isPrimary");
+    expect(bad.json.details).toHaveProperty("relations");
   });
 });

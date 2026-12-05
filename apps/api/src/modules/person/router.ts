@@ -24,7 +24,6 @@ import {
   updatePersonAggregateForProject,
   updatePersonAttributeForProject,
   updatePersonEventForProject,
-  updatePersonForProject,
   updatePersonNameForProject,
   updateRelationForProject,
 } from "./service";
@@ -69,20 +68,6 @@ route(
       user.id,
       params.projectId,
       params.personId,
-    );
-    return c.json({ ok: true, data: { person } });
-  },
-);
-
-route(
-  "patch",
-  "/projects/:projectId/persons/:personId",
-  async (c, { user, params, body }) => {
-    const person = await updatePersonForProject(
-      user.id,
-      params.projectId,
-      params.personId,
-      body,
     );
     return c.json({ ok: true, data: { person } });
   },

@@ -10,15 +10,30 @@ import type {
   CalendarBasis,
   CalendarDatePoint,
   GregorianParts,
-  LunarMonthInfo,
   LunarParts,
-  LunarYearInfo,
   NormalizedDate,
   RegnalParts,
   SexagenaryBasis,
   TimeBranch,
-} from './date.types';
+} from '@yunpu/shared';
 import { findEraById, findEraByName, type EraDefinition } from './era-data';
+
+export interface LunarMonthInfo {
+  month: number; // 1..12
+  isLeapMonth: boolean;
+  monthWithLeap: number; // positive normal, negative leap
+  days: 29 | 30;
+  label: string;
+}
+
+export interface LunarYearInfo {
+  year: number;
+  ganzhiLunarYear: string;
+  ganzhiLichunYear: string;
+  leapMonth: number; // 0 if none
+  months: LunarMonthInfo[];
+  supported: boolean;
+}
 
 export const TYME_ENGINE_NAME = 'tyme4ts';
 export const TYME_ENGINE_VERSION = '1.5.6';

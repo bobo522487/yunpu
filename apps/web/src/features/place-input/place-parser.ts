@@ -1,6 +1,4 @@
-import type { PersonRecord } from '../lineage/types';
 import {
-  formatGenealogyPlace,
   getAllPlaceCountries,
   isPlaceholderCityName,
   matchRegionFromText,
@@ -8,8 +6,6 @@ import {
   stripAdminSuffix,
 } from './place-core';
 import type { GenealogyPlace } from './place.types';
-
-export type PersonPlaceField = 'birth' | 'death' | 'burial';
 
 function matchAdminSegment(candidateName: string, inputSeg: string): boolean {
   const normCand = normalizePlaceSearchText(candidateName);
@@ -26,7 +22,7 @@ function matchAdminSegment(candidateName: string, inputSeg: string): boolean {
  * or archival text '庐陵郡太和县南溪里') into a canonical GenealogyPlace with standard codes.
  */
 export function parsePlaceText(
-  raw: string | GenealogyPlace | null | undefined
+  raw: string | GenealogyPlace | null | undefined,
 ): GenealogyPlace | null {
   if (!raw) return null;
   if (typeof raw === 'object') {
@@ -87,10 +83,10 @@ export function parsePlaceText(
 
         const nextSeg = segments[idx];
         const selectableCities = prov.cities.filter(
-          (c) => !c.isInternalHolder && !isPlaceholderCityName(c.name)
+          (c) => !c.isInternalHolder && !isPlaceholderCityName(c.name),
         );
         const cityMatch = selectableCities.find((c) =>
-          matchAdminSegment(c.name, nextSeg)
+          matchAdminSegment(c.name, nextSeg),
         );
 
         if (cityMatch) {
@@ -110,7 +106,7 @@ export function parsePlaceText(
           }
           if (idx === segments.length - 1) {
             const distMatch = cityMatch.districts.find((d) =>
-              matchAdminSegment(d.name, segments[idx])
+              matchAdminSegment(d.name, segments[idx]),
             );
             if (distMatch) {
               return {
@@ -133,7 +129,7 @@ export function parsePlaceText(
             .filter((c) => c.isInternalHolder || isPlaceholderCityName(c.name))
             .flatMap((c) => c.districts);
           const distMatch = placeholderDistricts.find((d) =>
-            matchAdminSegment(d.name, nextSeg)
+            matchAdminSegment(d.name, nextSeg),
           );
           if (distMatch) {
             return {
@@ -158,59 +154,4 @@ export function parsePlaceText(
     kind: 'phrase',
     originalText: trimmed,
   };
-}
-
-export function readGenealogyPlace(
-  person: Pick<PersonRecord, 'birth' | 'death'> | null | undefined,
-  field: PersonPlaceField
-): GenealogyPlace | null {
-  if (!person) return null;
-
-  return field === 'birth'
-    ? (person.birth?.structuredPlace ?? null)
-    : field === 'burial'
-      ? (person.death?.structuredBurialPlace ?? null)
-      : (person.death?.structuredPlace ?? null);
-}
-
-export function writeGenealogyPlace(
-  person: PersonRecord,
-  field: PersonPlaceField,
-  nextPlace: GenealogyPlace | null
-): PersonRecord {
-  if (field === 'birth') {
-    return {
-      ...person,
-      birth: {
-        ...(person.birth || {}),
-        structuredPlace: nextPlace ?? undefined,
-      },
-    };
-  }
-
-  if (field === 'burial') {
-    return {
-      ...person,
-      death: {
-        ...(person.death || {}),
-        structuredBurialPlace: nextPlace ?? undefined,
-      },
-    };
-  }
-
-  return {
-    ...person,
-    death: {
-      ...(person.death || {}),
-      structuredPlace: nextPlace ?? undefined,
-    },
-  };
-}
-
-export function getPersonPlaceDisplay(
-  person: Pick<PersonRecord, 'birth' | 'death'> | null | undefined,
-  field: PersonPlaceField
-): string {
-  const structured = readGenealogyPlace(person, field);
-  return structured ? formatGenealogyPlace(structured) : '';
 }

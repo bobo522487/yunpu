@@ -23,10 +23,8 @@ import {
   useLineageStore,
 } from '../../../store/useLineageStore';
 import { directoryToTreeItems } from '../domain/lineageDtoAdapters';
-import {
-  createLineageRequest,
-  uploadProjectMediaRequest,
-} from '../api';
+import { createLineageRequest } from '../api';
+import { getPersonGivenName } from '../utils/personDisplay';
 import {
   invalidateLineageDirectory,
   useLineageDirectoryQuery,
@@ -37,6 +35,7 @@ import {
   MAX_SUBGRAPH_UP_DEPTH,
 } from '../domain/lineageSession';
 import { useLineageSession } from '../hooks/useLineageSession';
+import { usePersonDetail } from '../hooks/usePersonDetail';
 import { GenealogyCanvas, type CanvasFocusRequest } from '../canvas/GenealogyCanvas';
 import { PersonDetailPanel } from '../components/PersonDetailPanel';
 import { AddRelativeModal } from '../components/AddRelativeModal';
@@ -144,11 +143,15 @@ const LineagePage: React.FC = () => {
     [selectedLineageNode, projectSurname],
   );
 
+  const personDetail = usePersonDetail();
+  const { selectPerson: selectPersonDetail } = personDetail;
+
   const session = useLineageSession({
     projectId: activeProjectId,
     lineage: activeLineage,
     clanSurname: effectiveSurname,
     selectedPersonId,
+    personDetail: personDetail.session,
   });
 
   const chartPersons = useMemo(
@@ -163,6 +166,35 @@ const LineagePage: React.FC = () => {
         : null,
     [chartPersons, selectedPersonId],
   );
+
+  useEffect(() => {
+    if (!activeProjectId || !chartId || isFolderSelected || !selectedPersonId) {
+      selectPersonDetail(null, null, null);
+      return;
+    }
+    if (selectedPerson) {
+      selectPersonDetail(activeProjectId, selectedPerson.id, selectedPerson);
+      return;
+    }
+    if (!session.isPending) {
+      selectPersonDetail(null, null, null);
+    }
+  }, [
+    activeProjectId,
+    chartId,
+    isFolderSelected,
+    selectedPersonId,
+    selectedPerson,
+    session.isPending,
+    selectPersonDetail,
+  ]);
+
+  const panelPerson =
+    selectedPerson &&
+    personDetail.person &&
+    personDetail.person.id === selectedPerson.id
+      ? personDetail.person
+      : selectedPerson;
 
   const authUser = useAuthStore((s) => s.user);
   const bindingQuery = useMyPersonBinding(activeProjectId);
@@ -188,9 +220,9 @@ const LineagePage: React.FC = () => {
     for (const item of chartPersons) {
       map.set(item.id, {
         id: item.id,
-        sex: item.gender === 'male' ? 'male' : item.gender === 'female' ? 'female' : 'unknown',
+        sex: item.sex === 'male' ? 'male' : item.sex === 'female' ? 'female' : 'unknown',
         birthYear: item.birthYear ?? null,
-        siblingOrder: item.siblingOrder ?? null,
+        siblingOrder: null,
       });
     }
     return map;
@@ -223,12 +255,15 @@ const LineagePage: React.FC = () => {
     }));
   };
 
-  const handleBindSelf = async (targetPerson: { id: string; name: string }) => {
+  const handleBindSelf = async (targetPerson: {
+    id: string;
+    displayName: string;
+  }) => {
     if (!activeProjectId) return;
     if (canDirectBind) {
       try {
         await bindSelfDirectMutation.mutateAsync(targetPerson.id);
-        toast.success(`已将「${targetPerson.name}」绑定为我`);
+        toast.success(`已将「${targetPerson.displayName}」绑定为我`);
       } catch (err) {
         toast.error(errorMessage(err));
       }
@@ -236,7 +271,7 @@ const LineagePage: React.FC = () => {
     }
     setSmsBindTarget({
       personId: targetPerson.id,
-      displayName: targetPerson.name,
+      displayName: targetPerson.displayName,
       usesAccountPhone:
         suggestedBindPerson?.personId === targetPerson.id &&
         Boolean(authUser?.phoneNumber),
@@ -506,7 +541,7 @@ const LineagePage: React.FC = () => {
                         className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-accent cursor-pointer"
                       >
                         以「{selectedPerson.surname ?? ''}
-                        {selectedPerson.name}」为中心展开
+                        {getPersonGivenName(selectedPerson)}」为中心展开
                       </button>
                     )}
                   {session.subgraphMeta?.hasMoreAncestors &&
@@ -593,6 +628,7 @@ const LineagePage: React.FC = () => {
             ) : (
               <div className="flex-1 min-h-0 w-full h-full relative overflow-hidden bg-background">
                 <GenealogyCanvas
+                  projectId={activeProjectId}
                   chartKey={chartId ?? ''}
                   persons={chartPersons}
                   graphIndex={session.graphIndex}
@@ -628,20 +664,18 @@ const LineagePage: React.FC = () => {
 
               <PersonDetailPanel
                 projectId={activeProjectId}
-                person={selectedPerson}
+                person={panelPerson}
+                personDetail={personDetail}
                 allPersons={chartPersons}
                 graphIndex={session.graphIndex}
                 clanSurname={effectiveSurname}
                 onSelectPerson={handleSelectPerson}
-                onUpdatePerson={(id, updates) =>
-                  session.updatePerson(id, updates)
+                onUpdatePersonAggregate={(id, mutation) =>
+                  session.updatePersonAggregate(id, mutation)
                 }
                 onDeletePerson={(id) => void handleDeletePerson(id)}
                 mutationError={session.mutationError}
                 onClearMutationError={session.clearError}
-                onUploadPortrait={(blob, contentType) =>
-                  uploadProjectMediaRequest(activeProjectId, blob, contentType)
-                }
                 width={inspectorWidth}
                 onClose={() => handleSelectPerson(null)}
                 kinshipTitle={selectedKinship?.title ?? null}
@@ -662,6 +696,7 @@ const LineagePage: React.FC = () => {
         </div>
 
         <AddRelativeModal
+          projectId={activeProjectId}
           context={addRelativeContext}
           allPersons={chartPersons}
           clanSurname={effectiveSurname}

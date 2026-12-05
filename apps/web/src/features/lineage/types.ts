@@ -1,11 +1,4 @@
-import type {
-  PersonBirthInfoInput as SharedPersonBirthInfo,
-  PersonDeathInfoInput as SharedPersonDeathInfo,
-  PersonEventType,
-  VisibilityLevel,
-} from '@yunpu/shared';
-import type { GenealogyDate } from '../date-input/date.types';
-import type { GenealogyPlace } from '../place-input/place.types';
+import type { PersonEventType, VisibilityLevel } from '@yunpu/shared';
 
 export type RelationKind =
   | '生子'
@@ -28,18 +21,6 @@ export type RelationKind =
   | '继女'
   | '养女'
   | string;
-
-export type PersonBirthInfo = Omit<SharedPersonBirthInfo, 'structuredDate'> & {
-  structuredDate?: GenealogyDate | null;
-};
-
-export type PersonDeathInfo = Omit<
-  SharedPersonDeathInfo,
-  'structuredDate' | 'structuredBurialDate'
-> & {
-  structuredDate?: GenealogyDate | null;
-  structuredBurialDate?: GenealogyDate | null;
-};
 
 export interface PersonRomanizedName {
   surname?: string;
@@ -64,81 +45,11 @@ export interface PersonAliasRecord {
   romanizedName?: PersonRomanizedName;
 }
 
-export interface PersonSequenceMeta {
-  mainLabel?: string;
-  mainNumber?: number;
-  subLabel?: string;
-  subNumber?: number;
-  originalPage?: number;
-}
-
 export type { PersonEventType, VisibilityLevel };
 
-export interface PersonLifeEvent {
-  id: string;
-  type: PersonEventType;
-  subType?: string | null;
-  structuredDate?: GenealogyDate | null;
-  structuredPlace?: GenealogyPlace | null;
-  description?: string;
-  metadata?: Record<string, unknown> | null;
-  visibility?: VisibilityLevel;
-  relationId?: string | null;
-  sortOrder?: number;
-}
+export type PersonGender = 'male' | 'female' | 'unknown';
 
-/**
- * Canonical Single-Source-of-Truth PersonRecord.
- * - Lineage structure (parents, children, spouses) lives in `LineageGraphIndex`.
- * - Derived labels (rank, spouse sequence label, parent names, full display name,
- *   formatted dates/places, computed age, primary title) are computed on read.
- */
-export interface PersonRecord {
-  id: string;
-  branchId: string;
-  version?: number;
-
-  // 1. Core Identity & Names
-  avatarKey?: string | null;
-  avatarUrl?: string;
-  avatarOriginalUrl?: string;
-  avatarPhotos?: string[];
-  surname?: string;
-  name: string;
-  nameSuffix?: string;
-  romanizedName?: PersonRomanizedName;
-  legalName?: string;
-  aliases?: string[];
-  aliasItems?: PersonAliasRecord[];
-  childhoodName?: string;
-  gender: 'male' | 'female' | 'unknown';
-  status: 'living' | 'deceased';
-
-  // 2. Lineage Graph & Kinship
-  generation: number;
-  generationWord?: string;
-  hangOrder?: string;
-  siblingOrder?: number;
-  relationTitle?: string;
-  relationPrefix?: string;
-  relationNotes?: string;
-  lineageRemarks?: string;
-  branchLabel?: string;
-  headingLine?: string;
-
-  // 3. Cohesive Lifecycle Data
-  birthYear?: number | null;
-  deathYear?: number | null;
-  birth?: PersonBirthInfo;
-  death?: PersonDeathInfo;
-  events?: PersonLifeEvent[];
-  sequenceMeta?: PersonSequenceMeta;
-
-  // 4. Biography & Archival Notes
-  biography?: string;
-  biographyOrder?: number;
-  notes?: string;
-}
+export type PersonStatus = 'living' | 'deceased';
 
 export type LineageViewMode = 'tree' | 'biography' | 'grid' | 'table';
 

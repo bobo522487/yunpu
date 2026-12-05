@@ -114,12 +114,12 @@ route(
   "post",
   "/projects/:projectId/media-links",
   async (c, { user, params, body }) => {
-    const link = await createMediaLinkForProject(
+    const result = await createMediaLinkForProject(
       user.id,
       params.projectId,
       body,
     );
-    return c.json({ ok: true, data: { link } }, 201);
+    return c.json({ ok: true, data: result }, 201);
   },
 );
 
@@ -127,8 +127,12 @@ route(
   "delete",
   "/projects/:projectId/media-links/:linkId",
   async (c, { user, params }) => {
-    await deleteMediaLinkForProject(user.id, params.projectId, params.linkId);
-    return c.json({ ok: true });
+    const result = await deleteMediaLinkForProject(
+      user.id,
+      params.projectId,
+      params.linkId,
+    );
+    return c.json({ ok: true, data: result });
   },
 );
 

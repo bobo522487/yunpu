@@ -1,5 +1,5 @@
 import { generateHTML, generateJSON, type JSONContent } from '@tiptap/core';
-import type { PersonRecord } from '../../lineage/types';
+import type { PersonDto } from '../../lineage/api';
 import { createArticleExtensions } from '../extensions/createArticleExtensions';
 import { resolvePersonMentionLabel } from './personMention';
 
@@ -19,7 +19,7 @@ export interface ArticleMetrics {
 
 export interface PersonMentionOutputContext {
   projectId: string;
-  personsByChart: Record<string, PersonRecord[]>;
+  personsByChart: Record<string, PersonDto[]>;
 }
 
 export interface ExtractPlainTextOptions {
@@ -162,7 +162,7 @@ function lineagePeopleForChart(
   const persons = ctx.personsByChart[key] ?? [];
   return persons.map((person) => ({
     id: person.id,
-    name: person.name || '未命名',
+    name: person.displayName || '未命名',
   }));
 }
 

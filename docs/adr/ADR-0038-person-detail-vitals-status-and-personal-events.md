@@ -1,5 +1,6 @@
 ---
 status: accepted
+amended_by: ADR-0043
 ---
 
 # ADR-0038: 人物详情抽屉基本资料「状态（存/殁）」对齐与「个人事件」区块收口

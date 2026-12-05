@@ -37,13 +37,16 @@ export function composeDisplayName(
  * - 主脉人物：与宗族同姓（或未单独填姓）时省略姓氏仅展示名；本人姓氏与宗族姓氏不同时保留其自身姓氏。
  */
 export function resolvePersonCardName(
-  person: { name: string; surname?: string | null },
+  person: { displayName?: string; name?: string; surname?: string | null },
   isAttachedSpouse: boolean,
   clanSurname: string = ''
 ): { effectiveSurname: string; displayName: string } {
   const ownSurname = person.surname?.trim() || '';
   const cleanClanSurname = clanSurname.trim();
-  const cleanName = person.name?.trim() || '';
+  const rawDisplay = (person.name ?? person.displayName ?? '').trim();
+  const cleanName =
+    person.name?.trim() ||
+    formatGivenName(rawDisplay, ownSurname || cleanClanSurname);
   const effectiveSurname = isAttachedSpouse
     ? ownSurname
     : ownSurname || cleanClanSurname;

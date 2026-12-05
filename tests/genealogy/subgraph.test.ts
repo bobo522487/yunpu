@@ -25,7 +25,7 @@ describe("controlled subgraph", () => {
         toPersonId: ids[i + 1],
         kind: "biological_parent",
       });
-      expect(edge.status).toBe(201);
+      expect(edge.status).toBe(200);
     }
 
     const root = ids[3];

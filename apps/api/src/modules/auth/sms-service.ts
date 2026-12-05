@@ -249,9 +249,13 @@ export async function verifyAndConsumeSmsCode(
   }
 
   // 验证成功，立即原子消费防止重放
-  await authDb
+  const deleted = await authDb
     .delete(authVerification)
-    .where(eq(authVerification.id, record.id));
+    .where(eq(authVerification.id, record.id))
+    .returning({ id: authVerification.id });
+  if (deleted.length === 0) {
+    throw new AppError("VALIDATION", "验证码已过期或不存在，请重新获取");
+  }
   smsVerifyPhoneLimiter.clear(verifyKey);
 }
 

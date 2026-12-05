@@ -13,13 +13,17 @@ import {
   buildLineageGraphIndex,
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
-import type { PersonRecord } from '../types';
+import type { PersonDto } from '../api';
+import type { PersonGender, PersonStatus } from '../types';
 import {
   getGenderAvatarToneClass,
   getGenderCardSurfaceClass,
 } from '../utils/lineageTheme';
 import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
-import { resolvePersonDisplayName } from '../utils/personDisplay';
+import {
+  getPersonAvatarUrl,
+  resolvePersonDisplayName,
+} from '../utils/personDisplay';
 import {
   DateInput,
   type GenealogyDate,
@@ -54,8 +58,9 @@ const EMPTY_GRAPH_INDEX = buildLineageGraphIndex({
 });
 
 interface AddRelativeModalProps {
+  projectId?: string;
   context: AddRelativeContext | null;
-  allPersons: PersonRecord[];
+  allPersons: PersonDto[];
   clanSurname?: string;
   graphIndex?: LineageGraphIndex;
   onClose: () => void;
@@ -117,6 +122,7 @@ const BlueThemeRadio: React.FC<BlueThemeRadioProps> = ({
 );
 
 export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
+  projectId,
   context,
   allPersons,
   clanSurname = '',
@@ -150,8 +156,8 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
   const [givenName, setGivenName] = useState('');
   const [surnamePinyin, setSurnamePinyin] = useState('');
   const [givenNamePinyin, setGivenNamePinyin] = useState('');
-  const [gender, setGender] = useState<'male' | 'female' | 'unknown'>('male');
-  const [status, setStatus] = useState<'living' | 'deceased'>('living');
+  const [gender, setGender] = useState<PersonGender>('male');
+  const [status, setStatus] = useState<PersonStatus>('living');
   const [fatherRelationCategory, setFatherRelationCategory] =
     useState<ChildRelationCategory>('biological');
   const [motherRelationCategory, setMotherRelationCategory] =
@@ -174,9 +180,10 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
       context.targetPerson,
       allPersons,
       clanSurname,
-      effectiveGraphIndex
+      effectiveGraphIndex,
+      projectId,
     );
-  }, [context, allPersons, clanSurname, effectiveGraphIndex]);
+  }, [context, allPersons, clanSurname, effectiveGraphIndex, projectId]);
 
   const isMotherLocked =
     context?.relation === 'child' && context.initiatedFrom === 'mother';
@@ -194,6 +201,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
       allPersonsRef.current,
       clanSurname,
       effectiveGraphIndex,
+      projectId,
     );
 
     isSurnameComposingRef.current = false;
@@ -227,7 +235,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
 
     return () => window.clearTimeout(timer);
     // Reset only when modal context opens/switches, not on unrelated allPersons updates
-  }, [context, clanSurname, effectiveGraphIndex]);
+  }, [context, clanSurname, effectiveGraphIndex, projectId]);
 
   const fatherDisplayName = useMemo(() => {
     if (!context) return '';
@@ -664,16 +672,22 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                           getGenderAvatarToneClass('male')
                         )}
                       >
-                        {context.targetPerson.avatarUrl ? (
-                          <img
-                            src={context.targetPerson.avatarUrl}
-                            alt=""
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <span>{fatherDisplayName.slice(0, 1)}</span>
-                        )}
+                        {(() => {
+                          const targetAvatarUrl = getPersonAvatarUrl(
+                            projectId,
+                            context.targetPerson,
+                          );
+                          return targetAvatarUrl ? (
+                            <img
+                              src={targetAvatarUrl}
+                              alt=""
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <span>{fatherDisplayName.slice(0, 1)}</span>
+                          );
+                        })()}
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="text-[14px] font-semibold text-foreground truncate">
@@ -717,7 +731,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                         )
                       : undefined;
                   const motherAvatarUrl = isMotherLocked
-                    ? lockedMotherRecord?.avatarUrl
+                    ? getPersonAvatarUrl(projectId, lockedMotherRecord)
                     : selectedMotherOption?.avatarUrl;
                   const motherLifespan = isMotherLocked
                     ? lockedMotherRecord

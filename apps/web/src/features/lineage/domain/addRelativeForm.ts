@@ -1,14 +1,17 @@
 import { formatGenealogyDate, type GenealogyDate } from '../../date-input';
 import { formatGenealogyPlace, type GenealogyPlace } from '../../place-input';
+import type { PersonDto } from '../api';
 import type {
-  PersonRecord,
+  PersonGender,
   PersonRomanizedName,
+  PersonStatus,
   RelationKind,
 } from '../types';
-import { extractYearLabel } from '../utils/dateRange';
 import { toSurnamePinyin } from '../utils/nameUtils';
 import {
-  calculateAgeDisplay,
+  getPersonAvatarUrl,
+  getPersonGender,
+  getPersonGivenName,
   resolvePersonDisplayName,
 } from '../utils/personDisplay';
 import {
@@ -19,13 +22,16 @@ import {
   resolveAttachedSpouseAnchorId,
 } from './lineageGraphIndex';
 import { resolveOrderedSpouses } from './lineageTopology';
+import { formatPersonLifespan } from './personFamilyModel';
+
+export { formatPersonLifespan };
 
 export type AddRelativeRelation = 'child' | 'spouse' | 'sibling' | 'parent';
 
 export interface AddRelativeContext {
   relation: AddRelativeRelation;
-  targetPerson: PersonRecord;
-  defaultGender?: 'male' | 'female' | 'unknown';
+  targetPerson: PersonDto;
+  defaultGender?: PersonGender;
   motherInfo?: { motherId?: string; motherName?: string };
   initiatedFrom?: 'father' | 'mother';
 }
@@ -34,8 +40,8 @@ export interface AddRelativeSubmitPayload {
   surname?: string;
   name: string;
   romanizedName?: PersonRomanizedName;
-  gender: 'male' | 'female' | 'unknown';
-  status: 'living' | 'deceased';
+  gender: PersonGender;
+  status: PersonStatus;
   relationType?: RelationKind;
   fatherRelationType?: RelationKind;
   motherRelationType?: RelationKind;
@@ -72,41 +78,12 @@ export interface MotherOption {
   isUnspecified?: boolean;
 }
 
-function formatLifespanYear(structuredDate?: GenealogyDate | null): string {
-  const label = extractYearLabel(structuredDate).trim();
-  if (!label) return '';
-  return /^-?\d+$/.test(label) ? `${label}年` : label;
-}
-
-export function formatPersonLifespan(p: PersonRecord): string {
-  const birth =
-    formatLifespanYear(p.birth?.structuredDate) ||
-    (typeof p.birthYear === 'number' ? `${p.birthYear}年` : '');
-  const death =
-    p.status === 'living'
-      ? '存'
-      : formatLifespanYear(p.death?.structuredDate) ||
-        (typeof p.deathYear === 'number' ? `${p.deathYear}年` : '') ||
-        '歿';
-
-  let base: string;
-  if (birth) {
-    base = `${birth}–${death}`;
-  } else if (death !== '存' && death !== '歿') {
-    base = `–${death}`;
-  } else {
-    base = death;
-  }
-
-  const age = calculateAgeDisplay(p);
-  return age !== null ? `${base} | ${age}` : base;
-}
-
 export function buildMotherOptionsForFather(
-  father: PersonRecord,
-  allPersons: PersonRecord[],
+  father: PersonDto,
+  allPersons: PersonDto[],
   clanSurname: string,
   graphIndex: LineageGraphIndex,
+  projectId?: string,
 ): MotherOption[] {
   const personById = new Map(allPersons.map((p) => [p.id, p]));
   const nodeSpouses = resolveOrderedSpouses(personById, graphIndex, father.id);
@@ -114,7 +91,7 @@ export function buildMotherOptionsForFather(
     key: sp.id,
     id: sp.id,
     name: resolvePersonDisplayName(sp, clanSurname, graphIndex),
-    avatarUrl: sp.avatarUrl,
+    avatarUrl: getPersonAvatarUrl(projectId, sp),
     lifespan: formatPersonLifespan(sp),
   }));
 
@@ -131,7 +108,7 @@ export function buildMotherOptionsForFather(
 
 export function resolveChildRelationValue(
   category: ChildRelationCategory,
-  gender: 'male' | 'female' | 'unknown',
+  gender: PersonGender,
 ): RelationKind {
   switch (category) {
     case 'adoptive_heir':
@@ -147,7 +124,7 @@ export function resolveChildRelationValue(
 }
 
 export function getChildRelationSelectOptions(
-  gender: 'male' | 'female' | 'unknown',
+  gender: PersonGender,
 ): Array<{ value: ChildRelationCategory; label: string }> {
   if (gender === 'female') {
     return [
@@ -176,8 +153,8 @@ export function getChildRelationSelectOptions(
 // ---- Deep AddRelative Workflow (Context Builders, Draft Init & Payload Builder) ----
 
 export function buildAddChildContext(params: {
-  rawParent: PersonRecord;
-  allPersons: PersonRecord[];
+  rawParent: PersonDto;
+  allPersons: PersonDto[];
   graphIndex: LineageGraphIndex;
   gender?: 'male' | 'female';
   motherInfo?: { motherId?: string; motherName?: string };
@@ -193,7 +170,7 @@ export function buildAddChildContext(params: {
   const resolvedMotherName =
     motherInfo?.motherName ||
     (isSpouseNode
-      ? [rawParent.surname?.trim() || '', rawParent.name?.trim() || '']
+      ? [rawParent.surname?.trim() || '', getPersonGivenName(rawParent)]
           .filter(Boolean)
           .join('') || undefined
       : undefined);
@@ -211,8 +188,8 @@ export function buildAddChildContext(params: {
 }
 
 export function buildAddSiblingContext(params: {
-  rawTarget: PersonRecord;
-  allPersons: PersonRecord[];
+  rawTarget: PersonDto;
+  allPersons: PersonDto[];
   graphIndex: LineageGraphIndex;
   gender?: 'male' | 'female';
 }): AddRelativeContext {
@@ -229,8 +206,8 @@ export function buildAddSiblingContext(params: {
 }
 
 export function buildAddSpouseContext(params: {
-  rawTarget: PersonRecord;
-  allPersons: PersonRecord[];
+  rawTarget: PersonDto;
+  allPersons: PersonDto[];
   graphIndex: LineageGraphIndex;
 }): AddRelativeContext {
   const { rawTarget, allPersons, graphIndex } = params;
@@ -240,19 +217,19 @@ export function buildAddSpouseContext(params: {
   return {
     relation: 'spouse',
     targetPerson: partner,
-    defaultGender: partner.gender === 'male' ? 'female' : 'male',
+    defaultGender: partner.sex === 'male' ? 'female' : 'male',
   };
 }
 
 export function buildAddParentContext(params: {
-  target: PersonRecord;
-  allPersons: PersonRecord[];
+  target: PersonDto;
+  allPersons: PersonDto[];
   graphIndex: LineageGraphIndex;
 }): AddRelativeContext {
   const { target, allPersons, graphIndex } = params;
   const existingFatherId =
     getParents(graphIndex, target.id).find(
-      (pe) => allPersons.find((p) => p.id === pe.parentId)?.gender !== 'female',
+      (pe) => allPersons.find((p) => p.id === pe.parentId)?.sex !== 'female',
     )?.parentId ?? null;
   const existingFather = existingFatherId
     ? allPersons.find((p) => p.id === existingFatherId)
@@ -271,25 +248,27 @@ export function buildAddParentContext(params: {
 }
 
 export interface AddRelativeDraftInitialState {
-  gender: 'male' | 'female' | 'unknown';
+  gender: PersonGender;
   surname: string;
   surnamePinyin: string;
-  status: 'living' | 'deceased';
+  status: PersonStatus;
   selectedMotherKey: string;
 }
 
 export function initAddRelativeDraft(
   context: AddRelativeContext,
-  allPersons: PersonRecord[],
+  allPersons: PersonDto[],
   clanSurname: string,
   graphIndex: LineageGraphIndex,
+  projectId?: string,
 ): AddRelativeDraftInitialState {
   const { relation, targetPerson, defaultGender, motherInfo, initiatedFrom } =
     context;
-  const gender: 'male' | 'female' | 'unknown' =
+  const targetGender = getPersonGender(targetPerson);
+  const gender: PersonGender =
     defaultGender ||
     (relation === 'spouse'
-      ? targetPerson.gender === 'male'
+      ? targetGender === 'male'
         ? 'female'
         : 'male'
       : 'male');
@@ -305,11 +284,13 @@ export function initAddRelativeDraft(
             : targetPerson.surname?.trim() || clanSurname.trim() || ''
         : targetPerson.surname?.trim() || clanSurname.trim() || '';
 
-  const status: 'living' | 'deceased' =
+  const status: PersonStatus =
     relation === 'parent'
       ? 'deceased'
       : relation === 'spouse'
-        ? targetPerson.status || 'living'
+        ? targetPerson.isLiving
+          ? 'living'
+          : 'deceased'
         : 'living';
 
   let selectedMotherKey = '';
@@ -319,6 +300,7 @@ export function initAddRelativeDraft(
       allPersons,
       clanSurname,
       graphIndex,
+      projectId,
     );
     const matched = motherInfo
       ? options.find(
@@ -351,8 +333,8 @@ export function buildAddRelativeSubmitPayload(params: {
   givenName: string;
   surnamePinyin: string;
   givenNamePinyin: string;
-  gender: 'male' | 'female' | 'unknown';
-  status: 'living' | 'deceased';
+  gender: PersonGender;
+  status: PersonStatus;
   fatherRelationCategory: ChildRelationCategory;
   motherRelationCategory: ChildRelationCategory;
   selectedMotherOption?: MotherOption;

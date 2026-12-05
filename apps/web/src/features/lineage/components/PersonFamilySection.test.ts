@@ -9,18 +9,29 @@ import {
   type IndexRelation,
 } from '../domain/lineageGraphIndex';
 import { derivePersonFamilyModel } from '../domain/personFamilyModel';
-import type { PersonRecord } from '../types';
+import type { PersonDto } from '../api';
 import { PersonFamilySection } from './PersonFamilySection';
 
 function makePerson(
-  overrides: Partial<PersonRecord> & { id: string }
-): PersonRecord {
+  overrides: Partial<PersonDto> & { id: string }
+): PersonDto {
   return {
-    branchId: 'branch-1',
-    name: '测试',
-    gender: 'male',
-    status: 'living',
-    generation: 1,
+    projectId: 'proj-1',
+    lineageId: 'branch-1',
+    displayName: overrides.displayName ?? '测试',
+    sex: 'male',
+    surname: null,
+    birthYear: null,
+    deathYear: null,
+    isLiving: true,
+    generationWord: null,
+    relationTitle: null,
+    biography: null,
+    notes: null,
+    avatarKey: null,
+    version: 1,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
     ...overrides,
   };
 }
@@ -29,7 +40,8 @@ function relation(
   id: string,
   fromPersonId: string,
   toPersonId: string,
-  kind: 'spouse' | 'biological_parent'
+  kind: 'spouse' | 'biological_parent',
+  sortOrder = 0
 ): IndexRelation {
   return {
     id,
@@ -39,12 +51,12 @@ function relation(
     isPrimary: true,
     fromRoleLabel: null,
     toRoleLabel: null,
-    sortOrder: 0,
+    sortOrder,
   };
 }
 
 function buildIndex(
-  persons: PersonRecord[],
+  persons: PersonDto[],
   relations: IndexRelation[],
   events: IndexPersonEvent[] = []
 ) {
@@ -60,31 +72,42 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
     const father = makePerson({
       id: 'p-f',
       surname: '陈',
-      name: '兴恕',
-      birth: {
-        structuredDate: {
-          schemaVersion: 1,
-          kind: 'date',
-          calendar: 'gregorian',
-          qualifier: 'exact',
-          precision: 'year',
-          parts: { year: 1943 },
+      displayName: '陈兴恕',
+      birthYear: 1943,
+      events: [
+        {
+          id: 'ev-b-f',
+          projectId: 'proj-1',
+          personId: 'p-f',
+          relationId: null,
+          type: 'birth',
+          structuredDate: {
+            schemaVersion: 1,
+            kind: 'date',
+            calendar: 'gregorian',
+            qualifier: 'exact',
+            precision: 'year',
+            parts: { year: 1943 },
+          },
+          structuredPlace: null,
+          description: null,
+          metadata: null,
+          sortOrder: 0,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
         },
-      },
+      ],
     });
     const mother = makePerson({
       id: 'p-w',
       surname: '张',
-      name: '宗仙',
-      gender: 'female',
-      siblingOrder: 1,
+      displayName: '张宗仙',
+      sex: 'female',
     });
     const child = makePerson({
       id: 'p-c',
       surname: '陈',
-      name: '洪',
-      generation: 2,
-      siblingOrder: 1,
+      displayName: '陈洪',
     });
     const graphIndex = buildIndex(
       [father, mother, child],
@@ -180,19 +203,17 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
   });
 
   it('keeps single-column layout even in wide drawer so horizontal-tree cards have ample width', () => {
-    const grandpa = makePerson({ id: 'p-g', surname: '陈', name: '祖' });
+    const grandpa = makePerson({ id: 'p-g', surname: '陈', displayName: '陈祖' });
     const father = makePerson({
       id: 'p-f',
       surname: '陈',
-      name: '兴恕',
-      generation: 2,
+      displayName: '陈兴恕',
     });
     const wife = makePerson({
       id: 'p-w',
       surname: '张',
-      name: '宗仙',
-      gender: 'female',
-      generation: 2,
+      displayName: '张宗仙',
+      sex: 'female',
     });
     const graphIndex = buildIndex(
       [grandpa, father, wife],
@@ -227,7 +248,7 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
   });
 
   it('renders nothing for an isolated person with no family relations', () => {
-    const solo = makePerson({ id: 'p-solo', surname: '陈', name: '独' });
+    const solo = makePerson({ id: 'p-solo', surname: '陈', displayName: '陈独' });
     const graphIndex = buildIndex([solo], []);
     const model = derivePersonFamilyModel(solo, [solo], '陈', graphIndex);
     const html = renderToStaticMarkup(
@@ -246,8 +267,8 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
   });
 
   it('omits marriage/divorce events from compact family cards even when couple events exist (ADR-0043)', () => {
-    const husband = makePerson({ id: 'p-h2', surname: '陈', name: '明远' });
-    const wife = makePerson({ id: 'p-w2', surname: '林', name: '氏', gender: 'female' });
+    const husband = makePerson({ id: 'p-h2', surname: '陈', displayName: '陈明远' });
+    const wife = makePerson({ id: 'p-w2', surname: '林', displayName: '林氏', sex: 'female' });
     const graphIndex = buildIndex(
       [husband, wife],
       [relation('rel-remarry', husband.id, wife.id, 'spouse')],
@@ -282,13 +303,13 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
   });
 
   it('shows overflow toggle only when a family unit has more than 4 children', () => {
-    const father = makePerson({ id: 'p-f5', surname: '陈', name: '多子' });
+    const father = makePerson({ id: 'p-f5', surname: '陈', displayName: '陈多子' });
     const children = [1, 2, 3, 4, 5, 6].map((n) =>
-      makePerson({ id: `p-c${n}`, surname: '陈', name: `子${n}`, generation: 2, siblingOrder: n }),
+      makePerson({ id: `p-c${n}`, surname: '陈', displayName: `陈子${n}` }),
     );
     const graphIndex = buildIndex(
       [father, ...children],
-      children.map((c, i) => relation(`rel-p-${i}`, father.id, c.id, 'biological_parent')),
+      children.map((c, i) => relation(`rel-p-${i}`, father.id, c.id, 'biological_parent', i)),
     );
     const model = derivePersonFamilyModel(father, [father, ...children], '陈', graphIndex);
     const html = renderToStaticMarkup(
@@ -300,20 +321,20 @@ describe('PersonFamilySection read-only unified rendering (T4)', () => {
   });
 
   it('merges multiple spouses under a single primary root tree without repeating the root person', () => {
-    const father = makePerson({ id: 'p-su', surname: '苏', name: '轼', generation: 1 });
-    const wife1 = makePerson({ id: 'p-w1', surname: '王', name: '弗', gender: 'female', generation: 1 });
-    const wife2 = makePerson({ id: 'p-w2', surname: '王', name: '闰之', gender: 'female', generation: 1 });
-    const child1 = makePerson({ id: 'p-c1', surname: '苏', name: '迈', generation: 2, siblingOrder: 1 });
-    const child2 = makePerson({ id: 'p-c2', surname: '苏', name: '迨', generation: 2, siblingOrder: 2 });
+    const father = makePerson({ id: 'p-su', surname: '苏', displayName: '苏轼' });
+    const wife1 = makePerson({ id: 'p-w1', surname: '王', displayName: '王弗', sex: 'female' });
+    const wife2 = makePerson({ id: 'p-w2', surname: '王', displayName: '王闰之', sex: 'female' });
+    const child1 = makePerson({ id: 'p-c1', surname: '苏', displayName: '苏迈' });
+    const child2 = makePerson({ id: 'p-c2', surname: '苏', displayName: '苏迨' });
     const graphIndex = buildIndex(
       [father, wife1, wife2, child1, child2],
       [
-        relation('rel-s1', father.id, wife1.id, 'spouse'),
-        relation('rel-s2', father.id, wife2.id, 'spouse'),
-        relation('rel-f1', father.id, child1.id, 'biological_parent'),
-        relation('rel-w1', wife1.id, child1.id, 'biological_parent'),
-        relation('rel-f2', father.id, child2.id, 'biological_parent'),
-        relation('rel-w2', wife2.id, child2.id, 'biological_parent'),
+        relation('rel-s1', father.id, wife1.id, 'spouse', 0),
+        relation('rel-s2', father.id, wife2.id, 'spouse', 1),
+        relation('rel-f1', father.id, child1.id, 'biological_parent', 0),
+        relation('rel-w1', wife1.id, child1.id, 'biological_parent', 0),
+        relation('rel-f2', father.id, child2.id, 'biological_parent', 1),
+        relation('rel-w2', wife2.id, child2.id, 'biological_parent', 1),
       ]
     );
     const model = derivePersonFamilyModel(

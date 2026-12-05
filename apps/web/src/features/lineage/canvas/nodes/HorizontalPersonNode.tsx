@@ -1,13 +1,17 @@
 import React, { memo, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { cn } from '../../../../lib/utils';
-import { getPersonDateDisplay } from '../../../date-input';
 import {
   getGenderAvatarToneClass,
   getGenderBarClass,
 } from '../../utils/lineageTheme';
 import { resolvePersonCardName } from '../../utils/nameUtils';
-import { formatPersonGregorianLifespan } from '../../utils/personDisplay';
+import {
+  formatPersonGregorianLifespan,
+  getPersonAvatarUrl,
+  getPersonDateDisplay,
+  getPersonGender,
+} from '../../utils/personDisplay';
 import { type HorizontalPersonFlowNode } from '../types';
 import { useSelfBoundPersonId } from '../SelfBoundPersonContext';
 
@@ -16,6 +20,7 @@ export const HorizontalPersonNode: React.FC<
 > = memo(({ data, selected }) => {
   const {
     person,
+    projectId,
     isAttachedSpouse = false,
     clanSurname = '',
     isFirstAncestor = false,
@@ -27,9 +32,10 @@ export const HorizontalPersonNode: React.FC<
 
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
-  const isFemale = person.gender === 'female';
-  const isUnknownGender = person.gender === 'unknown';
-  const isDeceased = person.status === 'deceased';
+  const gender = getPersonGender(person);
+  const isFemale = gender === 'female';
+  const isUnknownGender = gender === 'unknown';
+  const isDeceased = !person.isLiving;
 
   const { displayName } = resolvePersonCardName(
     person,
@@ -37,8 +43,8 @@ export const HorizontalPersonNode: React.FC<
     clanSurname
   );
 
-  const genderBarClass = getGenderBarClass(person.gender);
-  const avatarToneClass = getGenderAvatarToneClass(person.gender);
+  const genderBarClass = getGenderBarClass(gender);
+  const avatarToneClass = getGenderAvatarToneClass(gender);
   const genderSrText = isFemale ? '女' : isUnknownGender ? '性别不详' : '男';
 
   const gregorianLifespan =
@@ -51,7 +57,7 @@ export const HorizontalPersonNode: React.FC<
     rawDeathText ? `卒：${rawDeathText}` : isDeceased ? '歿' : '存',
   ].filter(Boolean);
 
-  const avatarSrc = person.avatarUrl?.trim();
+  const avatarSrc = getPersonAvatarUrl(projectId, person);
   const hasAvatar = Boolean(avatarSrc && failedAvatarUrl !== avatarSrc);
   const selfBoundPersonId = useSelfBoundPersonId();
   const isSelfBound = selfBoundPersonId === person.id;

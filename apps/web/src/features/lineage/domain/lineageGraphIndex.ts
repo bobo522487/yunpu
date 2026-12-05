@@ -20,7 +20,10 @@ export type IndexPersonEvent = Pick<
   'id' | 'personId' | 'relationId' | 'type'
 > &
   Partial<
-    Pick<PersonEventDto, 'structuredDate' | 'structuredPlace' | 'description' | 'sortOrder'>
+    Pick<
+      PersonEventDto,
+      'subType' | 'structuredDate' | 'structuredPlace' | 'description' | 'sortOrder'
+    >
   >
 
 export type IndexRelation = Pick<

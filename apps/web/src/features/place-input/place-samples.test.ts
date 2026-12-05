@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import type { PersonRecord } from '../lineage/types';
+import type { PersonDto } from '../lineage/api';
 import {
   extractClanPlaceStats,
   finalizeGenealogyPlace,
@@ -14,8 +14,6 @@ import {
   isLosslessPlaceCarry,
   matchRegionFromText,
   parsePlaceText,
-  readGenealogyPlace,
-  writeGenealogyPlace,
 } from './index';
 
 function runPlaceTests() {
@@ -83,41 +81,144 @@ function runPlaceTests() {
   // 5. Clan frequent places extraction & prioritization
   const taihePlace = matchRegionFromText('江西省吉安市泰和县')!;
   const guanshanhuPlace = matchRegionFromText('贵州省贵阳市观山湖区')!;
-  const mockPersons: PersonRecord[] = [
+  const ts = '2026-01-01T00:00:00Z';
+  const mockPersons: PersonDto[] = [
     {
       id: 'p1',
-      name: '始祖',
-      generation: 1,
-      branchId: 'b1',
-      gender: 'male',
-      status: 'deceased',
-      birth: { structuredPlace: taihePlace },
-      death: {
-        structuredBurialPlace: {
-          schemaVersion: 1,
-          kind: 'phrase',
-          originalText: '泰和县狮子山金钗穴，坐北朝南',
+      projectId: 'proj-1',
+      lineageId: 'b1',
+      displayName: '始祖',
+      sex: 'male',
+      surname: '陈',
+      birthYear: null,
+      deathYear: null,
+      isLiving: false,
+      generationWord: null,
+      relationTitle: null,
+      biography: null,
+      notes: null,
+      avatarKey: null,
+      version: 1,
+      createdAt: ts,
+      updatedAt: ts,
+      events: [
+        {
+          id: 'ev-p1-birth',
+          projectId: 'proj-1',
+          personId: 'p1',
+          relationId: null,
+          type: 'birth',
+          structuredDate: null,
+          structuredPlace: taihePlace,
+          description: null,
+          metadata: null,
+          sortOrder: 0,
+          createdAt: ts,
+          updatedAt: ts,
         },
-      },
+        {
+          id: 'ev-p1-burial',
+          projectId: 'proj-1',
+          personId: 'p1',
+          relationId: null,
+          type: 'burial',
+          structuredDate: null,
+          structuredPlace: {
+            schemaVersion: 1,
+            kind: 'phrase',
+            originalText: '泰和县狮子山金钗穴，坐北朝南',
+          },
+          description: null,
+          metadata: null,
+          sortOrder: 1,
+          createdAt: ts,
+          updatedAt: ts,
+        },
+      ],
     },
     {
       id: 'p2',
-      name: '二世',
-      generation: 2,
-      branchId: 'b1',
-      gender: 'male',
-      status: 'deceased',
-      birth: { structuredPlace: taihePlace },
-      death: { structuredBurialPlace: guanshanhuPlace },
+      projectId: 'proj-1',
+      lineageId: 'b1',
+      displayName: '二世',
+      sex: 'male',
+      surname: '陈',
+      birthYear: null,
+      deathYear: null,
+      isLiving: false,
+      generationWord: null,
+      relationTitle: null,
+      biography: null,
+      notes: null,
+      avatarKey: null,
+      version: 1,
+      createdAt: ts,
+      updatedAt: ts,
+      events: [
+        {
+          id: 'ev-p2-birth',
+          projectId: 'proj-1',
+          personId: 'p2',
+          relationId: null,
+          type: 'birth',
+          structuredDate: null,
+          structuredPlace: taihePlace,
+          description: null,
+          metadata: null,
+          sortOrder: 0,
+          createdAt: ts,
+          updatedAt: ts,
+        },
+        {
+          id: 'ev-p2-burial',
+          projectId: 'proj-1',
+          personId: 'p2',
+          relationId: null,
+          type: 'burial',
+          structuredDate: null,
+          structuredPlace: guanshanhuPlace,
+          description: null,
+          metadata: null,
+          sortOrder: 1,
+          createdAt: ts,
+          updatedAt: ts,
+        },
+      ],
     },
     {
       id: 'p3',
-      name: '三世',
-      generation: 3,
-      branchId: 'b1',
-      gender: 'male',
-      status: 'living',
-      birth: { structuredPlace: taihePlace },
+      projectId: 'proj-1',
+      lineageId: 'b1',
+      displayName: '三世',
+      sex: 'male',
+      surname: '陈',
+      birthYear: null,
+      deathYear: null,
+      isLiving: true,
+      generationWord: null,
+      relationTitle: null,
+      biography: null,
+      notes: null,
+      avatarKey: null,
+      version: 1,
+      createdAt: ts,
+      updatedAt: ts,
+      events: [
+        {
+          id: 'ev-p3-birth',
+          projectId: 'proj-1',
+          personId: 'p3',
+          relationId: null,
+          type: 'birth',
+          structuredDate: null,
+          structuredPlace: taihePlace,
+          description: null,
+          metadata: null,
+          sortOrder: 0,
+          createdAt: ts,
+          updatedAt: ts,
+        },
+      ],
     },
   ];
   const clanStats = extractClanPlaceStats(mockPersons);
@@ -129,7 +230,7 @@ function runPlaceTests() {
   assert.equal(sClan[0].primaryLabel, '江西省吉安市泰和县');
   assert.ok(sClan[0].metaLabel.includes('已用3次'));
 
-  // 6. Lossless blur guard & canonical SSOT adapter round-trip
+  // 6. Lossless blur guard
   assert.equal(isLosslessPlaceCarry('观山湖', s1[0]), true);
   const arbitrarySuggestions = generatePlaceSuggestions('老家后山，坐北朝南');
   assert.equal(arbitrarySuggestions[arbitrarySuggestions.length - 1].kind, 'phrase');
@@ -139,45 +240,11 @@ function runPlaceTests() {
       false
     );
   }
-
-  const readBirth = readGenealogyPlace(mockPersons[0], 'birth');
-  assert.ok(readBirth);
-  assert.equal(readBirth.kind, 'structured');
-  assert.equal(readBirth.district, '泰和县');
-  assert.equal(readBirth.districtCode, '360826');
-
-  const readBurial = readGenealogyPlace(mockPersons[0], 'burial');
-  assert.ok(readBurial);
-  assert.equal(readBurial.kind, 'phrase');
-  assert.equal(readBurial.originalText, '泰和县狮子山金钗穴，坐北朝南');
-
-  const updatedBurial = writeGenealogyPlace(
-    mockPersons[0],
-    'burial',
-    finalizedStructured
-  );
   assert.equal(
-    formatGenealogyPlace(updatedBurial.death?.structuredBurialPlace),
+    formatGenealogyPlace(finalizedStructured),
     '贵州省贵阳市观山湖区'
   );
-  assert.equal(
-    updatedBurial.death?.structuredBurialPlace?.originalText,
-    '桐梓县狮子山金钗穴'
-  );
-
-  const updatedDeath = writeGenealogyPlace(
-    updatedBurial,
-    'death',
-    finalizedStructured
-  );
-  assert.equal(
-    formatGenealogyPlace(updatedDeath.death?.structuredPlace),
-    '贵州省贵阳市观山湖区'
-  );
-  assert.equal(
-    updatedDeath.death?.structuredPlace?.originalText,
-    '桐梓县狮子山金钗穴'
-  );
+  assert.equal(finalizedStructured.originalText, '桐梓县狮子山金钗穴');
 
   // 7. parsePlaceText handles legacy slash-delimited paths and non-standard phrases
   const legacySlash = parsePlaceText('江西省/九江市/德安县');

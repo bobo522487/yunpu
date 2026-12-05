@@ -17,7 +17,7 @@ import {
   parseQuickDateInput,
   type DateSuggestionItem,
 } from '../date-parser';
-import type { CalendarType, GenealogyDate } from '../date.types';
+import type { CalendarType, GenealogyDate } from '@yunpu/shared';
 import { DatePickerPopover } from './DatePickerPopover';
 
 export interface DateInputProps {

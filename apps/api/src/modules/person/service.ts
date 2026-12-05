@@ -14,7 +14,6 @@ import type {
   UpdatePersonAggregateInput,
   UpdatePersonAttributeInput,
   UpdatePersonEventInput,
-  UpdatePersonInput,
   UpdatePersonNameInput,
   UpdateRelationInput,
 } from "@yunpu/shared";
@@ -32,7 +31,6 @@ import {
   updatePersonAttributeMutation,
 } from "./attributes-addresses";
 import {
-  casUpdatePersonCore,
   createPersonEventMutation,
   createPersonMutation,
   createPersonNameMutation,
@@ -198,18 +196,6 @@ export function listPersonsForProject(
         cursor: options.cursor,
         limit: options.limit ?? 50,
       }),
-  );
-}
-
-export function updatePersonForProject(
-  userId: string,
-  projectId: string,
-  personId: string,
-  input: UpdatePersonInput,
-): Promise<PersonView> {
-  const { version, ...values } = input;
-  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
-    casUpdatePersonCore(tx, personId, version, values),
   );
 }
 

@@ -3,15 +3,20 @@ import { afterEach, beforeEach, test } from 'vitest';
 import { resetApiTransportForTests } from '../../lib/api.ts';
 import {
   mergePersonDetailIntoGraph,
-  personDtosToRecords,
   subgraphToLineageGraphPayload,
 } from './domain/lineageDtoAdapters.ts';
 import { buildLineageGraphIndex } from './domain/lineageGraphIndex.ts';
+import { getPersonAliasItems } from './utils/personAliases.ts';
+import {
+  getPersonGeneration,
+  getPersonGivenName,
+} from './utils/personDisplay.ts';
 import type { LineageDto, PersonDto, SubgraphPayload } from './api.ts';
 import {
-  loadWindowedLineageCanvas,
+  httpLineageTransport,
+  loadWindowedLineageGraph,
   selectWindowAnchorPersonId,
-} from './queries.ts';
+} from './domain/lineageSession.ts';
 
 const originalFetch = globalThis.fetch;
 
@@ -42,18 +47,11 @@ function makePersonDto(
     displayName,
     sex: 'male',
     surname: '陈',
-    givenName: displayName,
-    romanizedSurname: null,
-    romanizedName: null,
-    romanizedSuffix: null,
     birthYear: null,
     deathYear: null,
     isLiving: true,
-    birthInfo: null,
-    deathInfo: null,
     generationWord: null,
     relationTitle: null,
-    siblingOrder: null,
     biography: null,
     notes: null,
     avatarKey: null,
@@ -73,7 +71,7 @@ afterEach(() => {
   resetApiTransportForTests();
 });
 
-test('loadWindowedLineageCanvas uses /graph when lineage size is within threshold', async () => {
+test('loadWindowedLineageGraph uses /graph when lineage size is within threshold', async () => {
   const requestedUrls: string[] = [];
   const p1 = makePersonDto('p-1', '陈旺', { relationTitle: '始祖' });
 
@@ -100,7 +98,7 @@ test('loadWindowedLineageCanvas uses /graph when lineage size is within threshol
     );
   }) as typeof fetch;
 
-  const result = await loadWindowedLineageCanvas({
+  const result = await loadWindowedLineageGraph(httpLineageTransport, {
     projectId: 'proj-1',
     lineage: LINEAGE,
     threshold: 5,
@@ -113,7 +111,7 @@ test('loadWindowedLineageCanvas uses /graph when lineage size is within threshol
   assert.equal(requestedUrls.some((u) => u.includes('/subgraph')), false);
 });
 
-test('loadWindowedLineageCanvas switches to /subgraph centered on anchor when exceeding threshold', async () => {
+test('loadWindowedLineageGraph switches to /subgraph centered on anchor when exceeding threshold', async () => {
   const requestedUrls: string[] = [];
   const p1 = makePersonDto('p-1', '陈旺');
   const p2 = makePersonDto('p-2', '陈始', { relationTitle: '始祖' });
@@ -162,7 +160,7 @@ test('loadWindowedLineageCanvas switches to /subgraph centered on anchor when ex
     throw new Error(`Unexpected request: ${url}`);
   }) as typeof fetch;
 
-  const result = await loadWindowedLineageCanvas({
+  const result = await loadWindowedLineageGraph(httpLineageTransport, {
     projectId: 'proj-1',
     lineage: LINEAGE,
     threshold: 2,
@@ -177,14 +175,9 @@ test('loadWindowedLineageCanvas switches to /subgraph centered on anchor when ex
     true,
   );
 
-  const records = personDtosToRecords(
-    'proj-1',
-    result.graph.persons,
-    result.graph.projections,
-    buildLineageGraphIndex(result.graph),
-  );
-  assert.equal(records.find((r) => r.id === 'p-2')?.generation, 1);
-  assert.equal(records.find((r) => r.id === 'p-3')?.generation, 2);
+  const graphIndex = buildLineageGraphIndex(result.graph);
+  assert.equal(getPersonGeneration('p-2', graphIndex), 1);
+  assert.equal(getPersonGeneration('p-3', graphIndex), 2);
 });
 
 test('selectWindowAnchorPersonId prioritizes explicit anchor, then valid selection, then progenitor', () => {
@@ -202,8 +195,8 @@ test('selectWindowAnchorPersonId prioritizes explicit anchor, then valid selecti
 });
 
 test('mergePersonDetailIntoGraph hydrates events and names for selected person without mutating others', () => {
-  const light = makePersonDto('p-1', '张', { givenName: null });
-  const blank = makePersonDto('p-2', '', { surname: null, givenName: null });
+  const light = makePersonDto('p-1', '张');
+  const blank = makePersonDto('p-2', '', { surname: null });
   const graph = subgraphToLineageGraphPayload(LINEAGE, {
     rootPersonId: 'p-1',
     persons: [light, blank],
@@ -213,7 +206,6 @@ test('mergePersonDetailIntoGraph hydrates events and names for selected person w
   });
 
   const detail = makePersonDto('p-1', '张', {
-    givenName: null,
     names: [
       {
         id: 'n-alias',
@@ -250,16 +242,10 @@ test('mergePersonDetailIntoGraph hydrates events and names for selected person w
   });
 
   const merged = mergePersonDetailIntoGraph(graph, detail);
-  const records = personDtosToRecords(
-    'proj-1',
-    merged.persons,
-    merged.projections,
-    buildLineageGraphIndex(merged),
-  );
-  const p1 = records.find((r) => r.id === 'p-1');
-  const p2 = records.find((r) => r.id === 'p-2');
+  const p1 = merged.persons.find((r) => r.id === 'p-1');
+  const p2 = merged.persons.find((r) => r.id === 'p-2');
 
   assert.equal(p1?.events?.[0]?.description, '任县令');
-  assert.equal(p1?.aliasItems?.[0]?.name, '子敬');
-  assert.equal(p2?.name, '');
+  assert.equal(getPersonAliasItems(p1)[0]?.name, '子敬');
+  assert.equal(getPersonGivenName(p2), '');
 });

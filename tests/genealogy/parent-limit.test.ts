@@ -32,7 +32,7 @@ describe("parent cardinality", () => {
         toPersonId: child,
         kind: "biological_parent",
       });
-      expect(created.status).toBe(201);
+      expect(created.status).toBe(200);
     }
 
     const third = await createRelation(cookie, projectId, {

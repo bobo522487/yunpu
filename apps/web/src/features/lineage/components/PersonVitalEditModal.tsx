@@ -7,26 +7,21 @@ import {
   ModalHeader,
   ModalShell,
 } from '@/components/ui/modal';
-import { Textarea } from '@/components/ui/textarea';
 import { cn } from '../../../lib/utils';
-import {
-  DateInput,
-  type GenealogyDate,
-  readGenealogyDate,
-} from '../../date-input';
-import {
-  type GenealogyPlace,
-  PlaceInput,
-  readGenealogyPlace,
-} from '../../place-input';
+import type { PersonDto } from '../api';
 import { isAttachedSpouseNode, type LineageGraphIndex } from '../domain/lineageGraphIndex';
-import { type PersonRecord } from '../types';
+import type { PersonGender } from '../types';
 import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
+import {
+  getPersonGender,
+  getPersonGivenName,
+  getPrimaryName,
+} from '../utils/personDisplay';
 
 import {
-  buildVitalBirthUpdate,
-  buildVitalDeathUpdate,
-  buildVitalNameUpdate,
+  buildVitalGenderMutation,
+  buildVitalNameMutation,
+  type PersonAggregateMutation,
   type VitalQuickEditField,
 } from '../domain/personVitalMutations';
 
@@ -34,12 +29,12 @@ export type { VitalQuickEditField };
 
 interface PersonVitalEditModalProps {
   field: VitalQuickEditField;
-  person: PersonRecord | null;
-  allPersons?: PersonRecord[];
+  person: PersonDto | null;
   clanSurname?: string;
   graphIndex?: LineageGraphIndex;
+  errorMessage?: string | null;
   onClose: () => void;
-  onSave: (updates: Partial<PersonRecord>) => void;
+  onSave: (mutation: PersonAggregateMutation) => Promise<boolean> | boolean | void;
 }
 
 interface VitalRadioOptionProps {
@@ -89,16 +84,14 @@ const VitalRadioOption: React.FC<VitalRadioOptionProps> = ({
 const MODAL_TITLES: Record<Exclude<VitalQuickEditField, null>, string> = {
   name: '编辑姓名',
   gender: '编辑性别',
-  birth: '编辑出生信息',
-  death: '编辑状态与死亡信息',
 };
 
 export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
   field,
   person,
-  allPersons = [],
   clanSurname = '',
   graphIndex,
+  errorMessage = null,
   onClose,
   onSave,
 }) => {
@@ -107,9 +100,6 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
   const givenNameInputId = useId();
   const surnamePinyinInputId = useId();
   const givenNamePinyinInputId = useId();
-  const dateInputId = useId();
-  const placeInputId = useId();
-  const summaryInputId = useId();
 
   const isSurnameComposingRef = useRef(false);
   const isGivenNameComposingRef = useRef(false);
@@ -118,18 +108,9 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
   const [name, setName] = useState('');
   const [romSurname, setRomSurname] = useState('');
   const [romName, setRomName] = useState('');
-  const [gender, setGender] = useState<'male' | 'female' | 'unknown'>('male');
+  const [gender, setGender] = useState<PersonGender>('male');
   const [nameError, setNameError] = useState<string | null>(null);
-
-  // 出生与状态/死亡字段（ADR-0038：选「殁」仅展示死亡日期与死亡地点）
-  const [status, setStatus] = useState<'living' | 'deceased'>('living');
-  const [structuredDate, setStructuredDate] = useState<GenealogyDate | null>(
-    null
-  );
-  const [structuredPlace, setStructuredPlace] = useState<GenealogyPlace | null>(
-    null
-  );
-  const [summary, setSummary] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const isOpen = Boolean(field && person);
 
@@ -137,88 +118,72 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
     if (!field || !person) return;
     isSurnameComposingRef.current = false;
     isGivenNameComposingRef.current = false;
+    const primary = getPrimaryName(person);
+
     setSurname(
       graphIndex && isAttachedSpouseNode(graphIndex, person.id)
         ? person.surname || ''
         : person.surname || clanSurname || ''
     );
-    setName(person.name || '');
-    setRomSurname(person.romanizedName?.surname || '');
-    setRomName(person.romanizedName?.name || '');
-    setGender(person.gender || 'unknown');
+    setName(getPersonGivenName(person));
+    setRomSurname(primary?.romanizedSurname || '');
+    setRomName(primary?.romanizedName || '');
+    setGender(getPersonGender(person));
     setNameError(null);
-
-    if (field === 'birth') {
-      setStructuredDate(readGenealogyDate(person, 'birth'));
-      setStructuredPlace(readGenealogyPlace(person, 'birth'));
-      setSummary(person.birth?.summary || '');
-    } else if (field === 'death') {
-      setStatus(person.status);
-      setStructuredDate(readGenealogyDate(person, 'death'));
-      setStructuredPlace(readGenealogyPlace(person, 'death'));
-    }
+    setSaving(false);
   }, [field, person, clanSurname, graphIndex]);
 
   if (!isOpen || !person || !field) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
+
     if (field === 'name') {
-      const result = buildVitalNameUpdate({
+      const result = buildVitalNameMutation(person, {
         surname,
         name,
         romSurname,
         romName,
-        existingSuffix: person.romanizedName?.suffix,
+        existingSuffix: getPrimaryName(person)?.romanizedSuffix ?? undefined,
+        sex: gender,
       });
       if (!result.ok) {
         setNameError(result.error);
         return;
       }
-      onSave({ ...result.updates, gender });
-      onClose();
+      setSaving(true);
+      try {
+        const ok = await onSave(result.mutation);
+        if (ok !== false) onClose();
+      } catch {
+        // Error state is handled by caller
+      } finally {
+        setSaving(false);
+      }
       return;
     }
 
     if (field === 'gender') {
-      onSave({ gender });
-      onClose();
-      return;
-    }
-
-    if (field === 'birth') {
-      onSave(
-        buildVitalBirthUpdate({
-          structuredDate,
-          structuredPlace,
-          summary,
-        }),
-      );
-      onClose();
-      return;
-    }
-
-    if (field === 'death') {
-      onSave(
-        buildVitalDeathUpdate({
-          status,
-          structuredDate,
-          structuredPlace,
-          prevDeath: person.death,
-        }),
-      );
-      onClose();
+      setSaving(true);
+      try {
+        const ok = await onSave(buildVitalGenderMutation(gender));
+        if (ok !== false) onClose();
+      } catch {
+        // Error state is handled by caller
+      } finally {
+        setSaving(false);
+      }
     }
   };
 
   const labelClass = 'block text-[13px] font-medium text-foreground/90 mb-1.5';
-  const modalSize = field === 'birth' || field === 'death' ? 'xl' : 'lg';
 
   return (
     <ModalShell
       open={isOpen}
       onClose={onClose}
-      size={modalSize}
+      size="lg"
       zIndexClass="z-[96]"
       ariaLabelledBy={titleId}
     >
@@ -229,7 +194,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
       />
 
       <form
-        onSubmit={handleSubmit}
+        onSubmit={(e) => void handleSubmit(e)}
         className="flex-1 flex flex-col min-h-0 overflow-hidden"
         noValidate
       >
@@ -367,116 +332,23 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
             </div>
           )}
 
-          {field === 'birth' && (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-                <div className="sm:col-span-5">
-                  <label htmlFor={dateInputId} className={labelClass}>
-                    出生日期
-                  </label>
-                  <DateInput
-                    id={dateInputId}
-                    label="出生日期"
-                    value={structuredDate}
-                    onChange={setStructuredDate}
-                    enableTime
-                    enableOriginal
-                  />
-                </div>
-                <div className="sm:col-span-7">
-                  <label htmlFor={placeInputId} className={labelClass}>
-                    出生地点
-                  </label>
-                  <PlaceInput
-                    id={placeInputId}
-                    label="出生地点"
-                    value={structuredPlace}
-                    onChange={setStructuredPlace}
-                    clanPersons={allPersons}
-                  />
-                </div>
-              </div>
-              <div>
-                <label htmlFor={summaryInputId} className={labelClass}>
-                  备注说明
-                </label>
-                <Textarea
-                  id={summaryInputId}
-                  rows={3}
-                  value={summary}
-                  onChange={(e) => setSummary(e.target.value)}
-                  className="min-h-[84px] leading-relaxed"
-                />
-              </div>
-            </>
-          )}
-
-          {field === 'death' && (
-            <>
-              <div>
-                <div className={labelClass}>状态</div>
-                <div
-                  role="radiogroup"
-                  aria-label="状态"
-                  className="flex flex-wrap items-center gap-7 pt-0.5"
-                >
-                  <VitalRadioOption
-                    name="vital-edit-status"
-                    value="living"
-                    checked={status === 'living'}
-                    label="存"
-                    onChange={() => setStatus('living')}
-                  />
-                  <VitalRadioOption
-                    name="vital-edit-status"
-                    value="deceased"
-                    checked={status === 'deceased'}
-                    label="殁"
-                    onChange={() => setStatus('deceased')}
-                  />
-                </div>
-              </div>
-
-              {status === 'deceased' && (
-                <div className="pt-1 border-t border-border">
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 pt-3">
-                    <div className="sm:col-span-5">
-                      <label htmlFor={dateInputId} className={labelClass}>
-                        死亡日期
-                      </label>
-                      <DateInput
-                        id={dateInputId}
-                        label="死亡日期"
-                        value={structuredDate}
-                        onChange={setStructuredDate}
-                        enableTime
-                        enableOriginal
-                      />
-                    </div>
-                    <div className="sm:col-span-7">
-                      <label htmlFor={placeInputId} className={labelClass}>
-                        死亡地点
-                      </label>
-                      <PlaceInput
-                        id={placeInputId}
-                        label="死亡地点"
-                        value={structuredPlace}
-                        onChange={setStructuredPlace}
-                        clanPersons={allPersons}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-            </>
+          {errorMessage && (
+            <div
+              role="alert"
+              className="rounded-md bg-destructive/10 border border-destructive/25 px-3 py-2 text-[12px] text-destructive"
+            >
+              {errorMessage}
+            </div>
           )}
         </ModalBody>
 
         <ModalFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
             取消
           </Button>
-          <Button type="submit">保存</Button>
+          <Button type="submit" disabled={saving}>
+            保存
+          </Button>
         </ModalFooter>
       </form>
     </ModalShell>

@@ -1,14 +1,18 @@
 import React, { useMemo } from 'react';
 import { ChevronDown, Plus } from 'lucide-react';
 import { cn } from '../../../lib/utils';
-import { getPersonDateDisplay } from '../../date-input';
-import { getPersonPlaceDisplay } from '../../place-input';
+import type { PersonDto } from '../api';
 import type {
   CoupleLifecycleEventSummary,
   PersonFamilyModel,
 } from '../domain/personFamilyModel';
-import type { PersonEventType, PersonRecord } from '../types';
+import type { PersonEventType } from '../types';
 import { extractGregorianYear } from '../utils/dateRange';
+import {
+  getPersonDateDisplay,
+  getPersonPlaceDisplay,
+  getPersonVitalEvent,
+} from '../utils/personDisplay';
 import {
   getFactComparableDateKey,
   PERSONAL_TYPE_RANK,
@@ -34,7 +38,7 @@ interface UnifiedFactRow {
 }
 
 interface PersonFactsSectionProps {
-  person: PersonRecord;
+  person: PersonDto;
   personalEvents: PersonalEventItem[];
   familyModel: PersonFamilyModel | null;
   collapsed: boolean;
@@ -79,14 +83,19 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
 }) => {
   const facts = useMemo<UnifiedFactRow[]>(() => {
     const rows: UnifiedFactRow[] = [];
-    const birthYear = extractGregorianYear(person.birth?.structuredDate);
+    const birthEv = getPersonVitalEvent(person, 'birth');
+    const deathEv = getPersonVitalEvent(person, 'death');
+    const birthYear =
+      extractGregorianYear(birthEv?.structuredDate) ??
+      (typeof person.birthYear === 'number' ? person.birthYear : null);
 
     // 1. 出生事实
     const birthDateText = getPersonDateDisplay(person, 'birth').trim();
     const birthPlaceText = getPersonPlaceDisplay(person, 'birth').trim();
+    const birthSummary = birthEv?.description?.trim() || undefined;
     const birthYearText = birthYear !== null ? String(birthYear) : '—';
-    if (birthDateText || birthPlaceText || person.birth?.summary) {
-      const birthDateKey = getFactComparableDateKey(person.birth?.structuredDate);
+    if (birthDateText || birthPlaceText || birthSummary) {
+      const birthDateKey = getFactComparableDateKey(birthEv?.structuredDate);
       rows.push({
         id: 'fact-birth',
         eventType: 'birth',
@@ -97,7 +106,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
         title: '出生',
         dateText: dedupeYearOnlyDate(birthYearText, birthDateText),
         placeText: birthPlaceText || undefined,
-        detailText: person.birth?.summary?.trim() || undefined,
+        detailText: birthSummary,
         onClick: onEditBirth,
       });
     } else {
@@ -183,10 +192,13 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
     }
 
     // 4. 去世事实（仅已故时呈现）
-    if (person.status === 'deceased') {
+    if (!person.isLiving) {
       const deathDateText = getPersonDateDisplay(person, 'death').trim();
       const deathPlaceText = getPersonPlaceDisplay(person, 'death').trim();
-      const deathYear = extractGregorianYear(person.death?.structuredDate);
+      const deathSummary = deathEv?.description?.trim() || undefined;
+      const deathYear =
+        extractGregorianYear(deathEv?.structuredDate) ??
+        (typeof person.deathYear === 'number' ? person.deathYear : null);
       const deathYearText = deathYear !== null ? String(deathYear) : '—';
       const age =
         birthYear !== null &&
@@ -195,7 +207,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
         deathYear - birthYear <= 130
           ? `${deathYear - birthYear}岁`
           : undefined;
-      const deathDateKey = getFactComparableDateKey(person.death?.structuredDate);
+      const deathDateKey = getFactComparableDateKey(deathEv?.structuredDate);
       rows.push({
         id: 'fact-death',
         eventType: 'death',
@@ -207,7 +219,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
         dateText: dedupeYearOnlyDate(deathYearText, deathDateText),
         placeText: deathPlaceText || undefined,
         detailText:
-          person.death?.summary?.trim() ||
+          deathSummary ||
           (!deathDateText && !deathPlaceText ? '未填写' : undefined),
         ageLabel: age,
         onClick: onEditDeath,

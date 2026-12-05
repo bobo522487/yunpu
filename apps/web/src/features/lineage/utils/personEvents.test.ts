@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'vitest';
-import type { GenealogyDate } from '../../date-input/date.types.ts';
-import type { PersonRecord } from '../types.ts';
+import type { GenealogyDate } from '@yunpu/shared';
+import type { PersonDto, PersonEventDto } from '../api.ts';
+import { normalizeEventType } from './personDisplay.ts';
 import {
+  buildEventDeleteMutation,
+  buildEventSaveMutation,
   buildEventTypeGroups,
   PERSONAL_TYPE_RANK,
   sortUnifiedFacts,
@@ -11,12 +14,9 @@ import {
   EVENT_TYPE_LABELS,
   type EventEditContext,
   PERSONAL_EVENT_TYPE_OPTIONS,
-  removePersonEvent,
   resolveEventDisplayTitle,
   type UnifiedEventSubmitPayload,
-  upsertPersonEvent,
 } from './personEvents.ts';
-import { hydratePersonDraft, normalizePersonForSave } from './personNormalization.ts';
 
 function gregorianYear(year: number): GenealogyDate {
   return {
@@ -39,18 +39,46 @@ function phraseDate(text: string): GenealogyDate {
 
 function makePerson(
   id: string,
-  name: string,
-  overrides: Partial<PersonRecord> = {}
-): PersonRecord {
+  displayName: string,
+  overrides: Partial<PersonDto> = {},
+): PersonDto {
   return {
     id,
-    branchId: 'branch-1',
-    name,
+    projectId: 'proj-1',
+    lineageId: 'branch-1',
+    displayName,
+    sex: 'male',
     surname: '陈',
-    gender: 'male',
-    status: 'living',
-    generation: 1,
+    birthYear: null,
+    deathYear: null,
+    isLiving: true,
+    generationWord: null,
+    relationTitle: null,
+    biography: null,
+    notes: null,
+    avatarKey: null,
+    version: 1,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
     ...overrides,
+  };
+}
+
+function makeEventDto(
+  partial: Partial<PersonEventDto> & Pick<PersonEventDto, 'id' | 'type'>,
+): PersonEventDto {
+  return {
+    projectId: 'proj-1',
+    personId: 'p-1',
+    relationId: null,
+    structuredDate: null,
+    structuredPlace: null,
+    description: null,
+    metadata: null,
+    sortOrder: 0,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    ...partial,
   };
 }
 
@@ -144,23 +172,23 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
   });
 
   test('保留个人事件（含埋葬、洗礼、学位、兵役及自定义标题），过滤生卒与婚离并按有年升序排序', () => {
-    const person = makePerson('p-pe', '文昭', {
-      status: 'deceased',
-      birth: { structuredDate: gregorianYear(1950) },
-      death: { structuredDate: gregorianYear(2020) },
+    const person = makePerson('p-pe', '陈文昭', {
+      isLiving: false,
+      birthYear: 1950,
+      deathYear: 2020,
       events: [
-        { id: 'e-couple-m', type: 'marriage', relationId: 'rel-1', structuredDate: gregorianYear(1975), description: '结婚' },
-        { id: 'e-couple-d', type: 'divorce', relationId: 'rel-1', structuredDate: gregorianYear(1985), description: '离婚' },
-        { id: 'e-birth', type: 'birth', structuredDate: gregorianYear(1950), description: '出生' },
-        { id: 'e-death', type: 'death', structuredDate: gregorianYear(2020), description: '去世' },
-        { id: 'e-burial', type: 'burial', structuredDate: gregorianYear(2020), description: '安葬于南山' },
-        { id: 'e-baptism', type: 'baptism', structuredDate: gregorianYear(1951), description: '受洗' },
-        { id: 'e-degree', type: 'degree', structuredDate: gregorianYear(1972), description: '工学学士' },
-        { id: 'e-military', type: 'military_service', structuredDate: gregorianYear(1973), description: '入伍服役' },
-        { id: 'e-custom', type: 'other', subType: '修谱', description: '主修三修族谱', sortOrder: 5 },
-        { id: 'e-undated-1', type: 'residence', structuredDate: phraseDate('中年'), description: '迁居贵阳', sortOrder: 2 },
-        { id: 'e-career', type: 'career', structuredDate: gregorianYear(1978), description: '任工程师', sortOrder: 1 },
-        { id: 'e-edu', type: 'education', structuredDate: gregorianYear(1968), description: '毕业于贵州大学', sortOrder: 0 },
+        makeEventDto({ id: 'e-couple-m', type: 'marriage', relationId: 'rel-1', structuredDate: gregorianYear(1975), description: '结婚' }),
+        makeEventDto({ id: 'e-couple-d', type: 'divorce', relationId: 'rel-1', structuredDate: gregorianYear(1985), description: '离婚' }),
+        makeEventDto({ id: 'e-birth', type: 'birth', structuredDate: gregorianYear(1950), description: '出生' }),
+        makeEventDto({ id: 'e-death', type: 'death', structuredDate: gregorianYear(2020), description: '去世' }),
+        makeEventDto({ id: 'e-burial', type: 'burial', structuredDate: gregorianYear(2020), description: '安葬于南山' }),
+        makeEventDto({ id: 'e-baptism', type: 'baptism', structuredDate: gregorianYear(1951), description: '受洗' }),
+        makeEventDto({ id: 'e-degree', type: 'degree', structuredDate: gregorianYear(1972), description: '工学学士' }),
+        makeEventDto({ id: 'e-military', type: 'military_service', structuredDate: gregorianYear(1973), description: '入伍服役' }),
+        makeEventDto({ id: 'e-custom', type: 'other', subType: '修谱', description: '主修三修族谱', sortOrder: 5 }),
+        makeEventDto({ id: 'e-undated-1', type: 'residence', structuredDate: phraseDate('中年'), description: '迁居贵阳', sortOrder: 2 }),
+        makeEventDto({ id: 'e-career', type: 'career', structuredDate: gregorianYear(1978), description: '任工程师', sortOrder: 1 }),
+        makeEventDto({ id: 'e-edu', type: 'education', structuredDate: gregorianYear(1968), description: '毕业于贵州大学', sortOrder: 0 }),
       ],
     });
 
@@ -187,15 +215,16 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
   });
 
   test('同年事件按类型序（求学→职业→迁居→其他）排序，越界年龄不展示', () => {
-    const person = makePerson('p-same-year', '子明', {
-      birth: { structuredDate: gregorianYear(1980) },
+    const person = makePerson('p-same-year', '陈子明', {
+      birthYear: 1980,
       events: [
-        { id: 'e-other', type: 'other', structuredDate: gregorianYear(2005), description: '其他记事' },
-        { id: 'e-res', type: 'residence', structuredDate: gregorianYear(2005), description: '迁居' },
-        { id: 'e-career', type: 'career', structuredDate: gregorianYear(2005), description: '入职' },
-        { id: 'e-edu', type: 'education', structuredDate: gregorianYear(2005), description: '毕业' },
-        { id: 'e-before-birth', type: 'other', structuredDate: gregorianYear(1970), description: '早于出生年' },
-        { id: 'e-over-130', type: 'other', structuredDate: gregorianYear(2120), description: '超过130岁' },
+        makeEventDto({ id: 'e-birth', type: 'birth', structuredDate: gregorianYear(1980) }),
+        makeEventDto({ id: 'e-other', type: 'other', structuredDate: gregorianYear(2005), description: '其他记事' }),
+        makeEventDto({ id: 'e-res', type: 'residence', structuredDate: gregorianYear(2005), description: '迁居' }),
+        makeEventDto({ id: 'e-career', type: 'career', structuredDate: gregorianYear(2005), description: '入职' }),
+        makeEventDto({ id: 'e-edu', type: 'education', structuredDate: gregorianYear(2005), description: '毕业' }),
+        makeEventDto({ id: 'e-before-birth', type: 'other', structuredDate: gregorianYear(1970), description: '早于出生年' }),
+        makeEventDto({ id: 'e-over-130', type: 'other', structuredDate: gregorianYear(2120), description: '超过130岁' }),
       ],
     });
 
@@ -213,13 +242,37 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
     );
   });
 
-  test('单份夫妻事件、个人事件与自定义 subType 在规范化/水合中完整保留', () => {
-    const target = makePerson('p-1', '陈夫');
+  test('buildEventSaveMutation / buildEventDeleteMutation 保持显式意图且不覆盖未编辑字段', () => {
+    assert.equal(normalizeEventType('honor'), 'career');
+
+    const target = makePerson('p-1', '陈夫', {
+      isLiving: false,
+      deathYear: 2020,
+      events: [
+        makeEventDto({
+          id: 'ev-existing',
+          type: 'other',
+          subType: '受封',
+          sortDate: '1980-01-01',
+          metadata: { agency: '族谱' },
+          visibility: 'clan',
+          origin: 'imported',
+          extras: { rawCode: 'EVEN' },
+          description: '旧记述',
+        }),
+        makeEventDto({
+          id: 'ev-death',
+          type: 'death',
+          structuredDate: gregorianYear(2020),
+        }),
+      ],
+    });
+
     const makePayload = (
       relationId: string | undefined,
       description: string,
       type: UnifiedEventSubmitPayload['type'],
-      subType?: string | null
+      subType?: string | null,
     ): UnifiedEventSubmitPayload => ({
       type,
       subType: subType ?? null,
@@ -230,65 +283,139 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
     });
     const makeCtx = (
       ctx: Omit<EventEditContext, 'initialEvent'>,
-      initialEvent: UnifiedEventSubmitPayload
+      initialEvent: UnifiedEventSubmitPayload,
     ): EventEditContext => ({ ...ctx, initialEvent });
 
     const createPayload = makePayload('rel-1', '初婚', 'marriage');
-    const created = upsertPersonEvent(
+    const created = buildEventSaveMutation(
       target,
-      [target],
       createPayload,
       makeCtx(
         { mode: 'create', sourceKind: 'couple_event', scope: 'couple', targetPersonId: target.id },
-        createPayload
-      )
-    ).events?.[0];
-    assert.equal(created?.relationId, 'rel-1');
-
-    const withEvent = { ...target, events: [created!] };
-    const editPayload = makePayload('rel-1', '补记成婚地点', 'marriage');
-    const edited = upsertPersonEvent(
-      withEvent,
-      [withEvent],
-      editPayload,
-      makeCtx(
-        { mode: 'edit', sourceKind: 'couple_event', scope: 'couple', sourceId: created!.id, targetPersonId: target.id },
-        editPayload
-      )
-    ).events?.[0];
-    assert.equal(edited?.id, created?.id);
-    assert.equal(edited?.description, '补记成婚地点');
-
-    const removed = removePersonEvent(
-      { ...target, events: [edited!] },
-      [target],
-      makeCtx(
-        { mode: 'edit', sourceKind: 'couple_event', scope: 'couple', sourceId: edited!.id, targetPersonId: target.id, canDelete: true },
-        editPayload
-      )
+        createPayload,
+      ),
     );
-    assert.deepEqual(removed?.events, []);
+    assert.equal(created.events?.create?.[0]?.relationId, 'rel-1');
+    assert.equal(created.events?.create?.[0]?.type, 'marriage');
 
-    // 仅填写自定义类型名称（无日期/地点/备注）时也必须保留且不被过滤
-    const customPayload = makePayload(undefined, '', 'other', '受封');
-    const customSaved = upsertPersonEvent(
+    const untouchedUpdate = buildEventSaveMutation(
       target,
-      [target],
+      makePayload(undefined, '新记述', 'other', '受封'),
+      makeCtx(
+        {
+          mode: 'edit',
+          sourceKind: 'custom_event',
+          scope: 'personal',
+          sourceId: 'ev-existing',
+          targetPersonId: target.id,
+        },
+        makePayload(undefined, '旧记述', 'other', '受封'),
+      ),
+    );
+    const updatePatch = untouchedUpdate.events?.update?.[0];
+    assert.ok(updatePatch);
+    assert.equal(updatePatch.id, 'ev-existing');
+    assert.equal(updatePatch.description, '新记述');
+    assert.equal('subType' in updatePatch, false);
+    assert.equal('sortDate' in updatePatch, false);
+    assert.equal('metadata' in updatePatch, false);
+    assert.equal('visibility' in updatePatch, false);
+    assert.equal('origin' in updatePatch, false);
+    assert.equal('extras' in updatePatch, false);
+
+    const subTypeEdited = buildEventSaveMutation(
+      target,
+      makePayload(undefined, '新记述', 'other', '迁祠'),
+      makeCtx(
+        {
+          mode: 'edit',
+          sourceKind: 'custom_event',
+          scope: 'personal',
+          sourceId: 'ev-existing',
+          targetPersonId: target.id,
+        },
+        makePayload(undefined, '旧记述', 'other', '受封'),
+      ),
+    );
+    assert.equal(subTypeEdited.events?.update?.[0]?.subType, '迁祠');
+
+    const coupleRemoved = buildEventDeleteMutation(
+      target,
+      makeCtx(
+        {
+          mode: 'edit',
+          sourceKind: 'couple_event',
+          scope: 'couple',
+          sourceId: 'ev-m-1',
+          targetPersonId: target.id,
+          canDelete: true,
+        },
+        makePayload('rel-1', '初婚', 'marriage'),
+      ),
+    );
+    assert.deepEqual(coupleRemoved, { events: { deleteIds: ['ev-m-1'] } });
+
+    const deathRemoved = buildEventDeleteMutation(
+      target,
+      makeCtx(
+        {
+          mode: 'edit',
+          sourceKind: 'custom_event',
+          scope: 'personal',
+          sourceId: 'ev-death',
+          targetPersonId: target.id,
+          canDelete: true,
+        },
+        makePayload(undefined, '', 'death'),
+      ),
+    );
+    assert.deepEqual(deathRemoved, {
+      person: { isLiving: true, deathYear: null },
+      events: { deleteIds: ['ev-death'] },
+    });
+
+    const customPayload = makePayload(undefined, '', 'other', '受封');
+    const customCreated = buildEventSaveMutation(
+      target,
       customPayload,
       makeCtx(
         { mode: 'create', sourceKind: 'custom_event', scope: 'personal', targetPersonId: target.id },
-        customPayload
-      )
+        customPayload,
+      ),
     );
-    const normalized = normalizePersonForSave(
-      { ...target, events: customSaved.events },
-      [target]
-    );
-    assert.equal(normalized.events?.length, 1);
-    assert.equal(normalized.events?.[0]?.subType, '受封');
+    assert.equal(customCreated.events?.create?.[0]?.subType, '受封');
+  });
+});
 
-    const hydrated = hydratePersonDraft(normalized);
-    assert.equal(hydrated.events?.[0]?.subType, '受封');
+describe('sortUnifiedFacts (ADR-0072)', () => {
+  test('places burial and cremation strictly after death regardless of dated/undated combinations', () => {
+    const sorted = sortUnifiedFacts([
+      { id: 'pe-burial', eventType: 'burial', undatedRank: 0, sortDateKey: 19800402, typeRank: PERSONAL_TYPE_RANK.burial },
+      { id: 'fact-death', eventType: 'death', undatedRank: 0, sortDateKey: 19800315, typeRank: PERSONAL_TYPE_RANK.death },
+      { id: 'pe-cremation', eventType: 'cremation', undatedRank: 0, sortDateKey: 19800320, typeRank: PERSONAL_TYPE_RANK.cremation },
+      { id: 'pe-career', eventType: 'career', undatedRank: 0, sortDateKey: 19550901, typeRank: PERSONAL_TYPE_RANK.career },
+      { id: 'fact-birth', eventType: 'birth', undatedRank: 0, sortDateKey: 19200101, typeRank: PERSONAL_TYPE_RANK.birth },
+    ]);
+
+    assert.deepEqual(
+      sorted.map((r) => r.id),
+      ['fact-birth', 'pe-career', 'fact-death', 'pe-cremation', 'pe-burial'],
+    );
+  });
+
+  test('keeps undated death before dated burial and orders same-year pre-death events by exact month/day', () => {
+    const sorted = sortUnifiedFacts([
+      { id: 'pe-burial', eventType: 'burial', undatedRank: 0, sortDateKey: 19800402, typeRank: PERSONAL_TYPE_RANK.burial },
+      { id: 'fact-death', eventType: 'death', undatedRank: 1, sortDateKey: 999999999, typeRank: PERSONAL_TYPE_RANK.death },
+      { id: 'pe-late', eventType: 'residence', undatedRank: 0, sortDateKey: 19601105, typeRank: PERSONAL_TYPE_RANK.residence },
+      { id: 'pe-early', eventType: 'career', undatedRank: 0, sortDateKey: 19600210, typeRank: PERSONAL_TYPE_RANK.career },
+      { id: 'fact-birth', eventType: 'birth', undatedRank: 1, sortDateKey: -99999999, typeRank: PERSONAL_TYPE_RANK.birth },
+    ]);
+
+    assert.deepEqual(
+      sorted.map((r) => r.id),
+      ['fact-birth', 'pe-early', 'pe-late', 'fact-death', 'pe-burial'],
+    );
   });
 });
 

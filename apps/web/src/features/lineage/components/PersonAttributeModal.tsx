@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Eye, EyeOff, Trash2 } from 'lucide-react';
 import type { PersonAddressKind, PersonAttributeKind } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
 import { FormSelect } from '@/components/ui/form-select';
@@ -21,6 +21,7 @@ import type {
   UpdatePersonAddressInput,
   UpdatePersonAttributeInput,
 } from '../api';
+import type { RevealedAttributeEntry } from '../domain/personDetail';
 import type { PersonAliasRecord } from '../types';
 import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
 import {
@@ -42,21 +43,29 @@ export type AttributeModalContext =
 
 interface PersonAttributeModalProps {
   context: AttributeModalContext | null;
+  actionError?: string | null;
+  revealedEntry?: RevealedAttributeEntry;
+  revealing?: boolean;
+  nowMs?: number;
+  onToggleReveal?: (attributeId: string) => Promise<boolean>;
   onClose: () => void;
-  onSaveAlias: (ctx: AliasEditContext, nextAlias: PersonAliasRecord) => void;
-  onDeleteAlias: (ctx: AliasEditContext) => void;
+  onSaveAlias: (
+    ctx: AliasEditContext,
+    nextAlias: PersonAliasRecord,
+  ) => Promise<boolean> | boolean | void;
+  onDeleteAlias: (ctx: AliasEditContext) => Promise<boolean> | boolean | void;
   onCreateAddress?: (payload: CreatePersonAddressInput) => Promise<unknown>;
   onUpdateAddress?: (
     addressId: string,
     payload: UpdatePersonAddressInput,
   ) => Promise<unknown>;
-  onDeleteAddress?: (addressId: string) => Promise<unknown>;
+  onDeleteAddress?: (addressId: string) => Promise<boolean>;
   onCreateAttribute?: (payload: CreatePersonAttributeInput) => Promise<unknown>;
   onUpdateAttribute?: (
     attributeId: string,
     payload: UpdatePersonAttributeInput,
   ) => Promise<unknown>;
-  onDeleteAttribute?: (attributeId: string) => Promise<unknown>;
+  onDeleteAttribute?: (attributeId: string) => Promise<boolean>;
 }
 
 /**
@@ -66,6 +75,11 @@ interface PersonAttributeModalProps {
  */
 export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
   context,
+  actionError = null,
+  revealedEntry,
+  revealing = false,
+  nowMs = 0,
+  onToggleReveal,
   onClose,
   onSaveAlias,
   onDeleteAlias,
@@ -178,8 +192,8 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
       setAddressStreet(addr.streetLine ?? '');
       setAddressPostal(addr.postalCode ?? '');
       setAddressIsPrimary(addr.isPrimary);
-      setAddressValidFrom((addr.validFrom as GenealogyDate | null) ?? null);
-      setAddressValidTo((addr.validTo as GenealogyDate | null) ?? null);
+      setAddressValidFrom(addr.validFrom ?? null);
+      setAddressValidTo(addr.validTo ?? null);
       setAddressPeriodOpen(Boolean(addr.validFrom || addr.validTo));
     } else if (context.mode === 'edit_attribute') {
       const attr = context.attribute;
@@ -306,34 +320,37 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
             : {}),
         };
 
-        onSaveAlias(aliasCtx, nextAlias);
-        onClose();
+        const ok = await onSaveAlias(aliasCtx, nextAlias);
+        if (ok !== false) {
+          onClose();
+        }
         return;
       }
 
       if (isAddress) {
-        if (context.mode === 'edit_address') {
-          await onUpdateAddress?.(context.address.id, {
-            kind: addressKind,
-            place: addressPlace,
-            streetLine: addressStreet.trim() || null,
-            postalCode: addressPostal.trim() || null,
-            isPrimary: addressIsPrimary,
-            validFrom: addressValidFrom as UpdatePersonAddressInput['validFrom'],
-            validTo: addressValidTo as UpdatePersonAddressInput['validTo'],
-          });
-        } else {
-          await onCreateAddress?.({
-            kind: addressKind,
-            place: addressPlace,
-            streetLine: addressStreet.trim() || undefined,
-            postalCode: addressPostal.trim() || undefined,
-            isPrimary: addressIsPrimary,
-            validFrom: addressValidFrom as CreatePersonAddressInput['validFrom'],
-            validTo: addressValidTo as CreatePersonAddressInput['validTo'],
-          });
+        const res =
+          context.mode === 'edit_address'
+            ? await onUpdateAddress?.(context.address.id, {
+                kind: addressKind,
+                place: addressPlace,
+                streetLine: addressStreet.trim() || null,
+                postalCode: addressPostal.trim() || null,
+                isPrimary: addressIsPrimary,
+                validFrom: addressValidFrom,
+                validTo: addressValidTo,
+              })
+            : await onCreateAddress?.({
+                kind: addressKind,
+                place: addressPlace,
+                streetLine: addressStreet.trim() || undefined,
+                postalCode: addressPostal.trim() || undefined,
+                isPrimary: addressIsPrimary,
+                validFrom: addressValidFrom,
+                validTo: addressValidTo,
+              });
+        if (res !== null && res !== false) {
+          onClose();
         }
-        onClose();
         return;
       }
 
@@ -350,17 +367,26 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
             payload.value = trimmedAttrValue;
           }
           if (Object.keys(payload).length > 0) {
-            await onUpdateAttribute?.(editAttr.id, payload);
+            const updated = await onUpdateAttribute?.(editAttr.id, payload);
+            if (updated !== null && updated !== false) {
+              onClose();
+            }
+            return;
           }
-        } else {
-          await onCreateAttribute?.({
-            kind: plainKind,
-            label: trimmedAttrLabel || undefined,
-            value: trimmedAttrValue,
-          });
+          onClose();
+          return;
         }
-        onClose();
+        const created = await onCreateAttribute?.({
+          kind: plainKind,
+          label: trimmedAttrLabel || undefined,
+          value: trimmedAttrValue,
+        });
+        if (created !== null && created !== false) {
+          onClose();
+        }
       }
+    } catch {
+      // Error state is handled by caller
     } finally {
       setSaving(false);
     }
@@ -370,18 +396,24 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
     if (isCreate) return;
     setSaving(true);
     try {
+      let ok: boolean | undefined = true;
       if (context.mode === 'edit_alias') {
-        onDeleteAlias({
+        const res = await onDeleteAlias({
           mode: 'edit',
           index: context.index,
           initialAlias: context.alias,
         });
+        ok = res !== false;
       } else if (context.mode === 'edit_address') {
-        await onDeleteAddress?.(context.address.id);
+        ok = (await onDeleteAddress?.(context.address.id)) !== false;
       } else if (context.mode === 'edit_attribute') {
-        await onDeleteAttribute?.(context.attribute.id);
+        ok = (await onDeleteAttribute?.(context.attribute.id)) !== false;
       }
-      onClose();
+      if (ok) {
+        onClose();
+      }
+    } catch {
+      // Error state is handled by caller
     } finally {
       setSaving(false);
     }
@@ -691,10 +723,39 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
                     </span>
                   )}
                 </label>
-                {isEncryptedEdit && editAttr?.valuePlain && (
-                  <span className="text-[12px] font-mono text-muted-foreground tabular-nums">
-                    当前：{editAttr.valuePlain}
-                  </span>
+                {isEncryptedEdit && editAttr && (
+                  <div className="flex items-center gap-2 text-[12px] font-mono text-muted-foreground tabular-nums">
+                    <span>
+                      当前：
+                      {revealedEntry ? revealedEntry.value : (editAttr.valuePlain ?? '')}
+                    </span>
+                    {revealedEntry && (
+                      <span className="text-[11px] text-primary">
+                        ({Math.max(1, Math.ceil((revealedEntry.expiresAt - nowMs) / 1000))}s)
+                      </span>
+                    )}
+                    {onToggleReveal && (
+                      <button
+                        type="button"
+                        disabled={revealing}
+                        onClick={() => void onToggleReveal(editAttr.id)}
+                        aria-label={revealedEntry ? '隐藏明文' : '查看明文'}
+                        className="inline-flex items-center gap-1 font-sans text-primary hover:underline cursor-pointer disabled:opacity-50"
+                      >
+                        {revealedEntry ? (
+                          <>
+                            <EyeOff size={12} aria-hidden="true" />
+                            <span>隐藏</span>
+                          </>
+                        ) : (
+                          <>
+                            <Eye size={12} aria-hidden="true" />
+                            <span>{revealing ? '解密中…' : '查看明文'}</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
               <input
@@ -712,6 +773,14 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
                   留空将保留原加密内容，填写新值后会重新加密覆盖。
                 </p>
               )}
+            </div>
+          )}
+          {actionError && (
+            <div
+              role="alert"
+              className="rounded-md bg-destructive/10 border border-destructive/25 px-3 py-2 text-[12px] text-destructive"
+            >
+              {actionError}
             </div>
           )}
         </ModalBody>

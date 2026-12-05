@@ -1,5 +1,6 @@
 import type {
   CreateMediaLinkInput,
+  DerivedPersonAvatar,
   FolderDto,
   MediaAssetDto,
   MediaLinkDto,
@@ -165,7 +166,7 @@ export function createMediaLinkForProject(
   userId: string,
   projectId: string,
   input: CreateMediaLinkInput,
-): Promise<MediaLinkDto> {
+): Promise<{ link: MediaLinkDto; avatar?: DerivedPersonAvatar }> {
   return withProjectMember(userId, projectId, { role: "editor" }, (db, role) =>
     createMediaLinkInTx({ db, projectId, role }, input),
   );
@@ -175,7 +176,7 @@ export function deleteMediaLinkForProject(
   userId: string,
   projectId: string,
   linkId: string,
-): Promise<void> {
+): Promise<{ avatar?: DerivedPersonAvatar }> {
   return withProjectMember(userId, projectId, { role: "editor" }, (db, role) =>
     deleteMediaLinkInTx({ db, projectId, role }, linkId),
   );

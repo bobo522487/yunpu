@@ -1,5 +1,6 @@
 ---
-status: proposed
+status: accepted
+amended_by: ADR-0043
 ---
 
 # ADR-0033: 人物详情抽屉「家庭成员」纯只读展现边界与 `divorce` 事件扩展

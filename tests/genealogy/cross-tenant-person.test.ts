@@ -5,6 +5,7 @@ import {
   createPerson,
   createRelation,
   seedOwnerProject,
+  updatePersonAggregate,
 } from "./fixtures/helpers";
 
 describe("cross-tenant person isolation", () => {
@@ -30,16 +31,19 @@ describe("cross-tenant person isolation", () => {
     const strangerProjectId = (strangerProject.data?.project as { id: string })
       .id;
 
-    for (const init of [
-      {},
-      {
-        method: "PATCH",
-        body: JSON.stringify({ displayName: "偷改", version: 1 }),
-      },
-      { method: "DELETE" },
-    ]) {
+    for (const [suffix, init] of [
+      ["", {}],
+      [
+        "/aggregate",
+        {
+          method: "PUT",
+          body: JSON.stringify({ version: 1, person: { biography: "偷改" } }),
+        },
+      ],
+      ["", { method: "DELETE" }],
+    ] as Array<[string, RequestInit]>) {
       const result = await call(
-        `/api/v1/projects/${owner.projectId}/persons/${personId}`,
+        `/api/v1/projects/${owner.projectId}/persons/${personId}${suffix}`,
         stranger.cookie,
         init,
       );
@@ -58,10 +62,14 @@ describe("cross-tenant person isolation", () => {
     );
     expect(writeRelation.status).toBe(404);
 
-    const deleteRelation = await call(
-      `/api/v1/projects/${owner.projectId}/relations/${relationId}`,
+    const deleteRelation = await updatePersonAggregate(
       stranger.cookie,
-      { method: "DELETE" },
+      owner.projectId,
+      otherId,
+      {
+        version: 1,
+        relations: { deleteIds: [relationId] },
+      },
     );
     expect(deleteRelation.status).toBe(404);
 

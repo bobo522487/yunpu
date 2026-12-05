@@ -15,7 +15,11 @@ import {
   type LineageGraphIndex,
 } from '../lineage/domain/lineageGraphIndex';
 import { createLineageReadModel } from '../lineage/domain/lineageReadModel';
-import type { PersonRecord } from '../lineage/types';
+import type { PersonDto } from '../lineage/api';
+import {
+  getPersonGeneration,
+  getPersonGivenName,
+} from '../lineage/utils/personDisplay';
 import type {
   BookEdition,
   BookLayoutConfig,
@@ -45,9 +49,9 @@ export function resolveChartPersons(
   projectId: string,
   chartId: string,
   lineageTree: TreeItem[],
-  personsByChart: Record<string, PersonRecord[]>,
+  personsByChart: Record<string, PersonDto[]>,
   _projectSurname?: string
-): { chartName: string; persons: PersonRecord[] } {
+): { chartName: string; persons: PersonDto[] } {
   const node = findTreeNode(lineageTree, chartId);
   const chartName = node?.data?.name || '谱系图谱';
   const key = `${projectId}::${chartId}`;
@@ -58,19 +62,22 @@ export function resolveChartPersons(
 }
 
 export function sliceLineagePersons(
-  allPersons: PersonRecord[],
+  allPersons: PersonDto[],
   node: CatalogLineageNode,
   graphIndex?: LineageGraphIndex
-): PersonRecord[] {
+): PersonDto[] {
   if (!allPersons.length) return [];
 
   const startPerson =
     allPersons.find((p) => p.id === node.startMemberId) || allPersons[0];
   if (!startPerson) return [];
 
-  const startGen = startPerson.generation || 1;
+  const getGen = (id: string) =>
+    graphIndex ? getPersonGeneration(id, graphIndex) : 1;
+
+  const startGen = getGen(startPerson.id);
   const personById = new Map(allPersons.map((p) => [p.id, p]));
-  const childrenByParent = new Map<string, PersonRecord[]>();
+  const childrenByParent = new Map<string, PersonDto[]>();
   if (graphIndex) {
     for (const person of allPersons) {
       for (const edge of getChildren(graphIndex, person.id)) {
@@ -83,16 +90,16 @@ export function sliceLineagePersons(
     }
   }
 
-  const result: PersonRecord[] = [];
+  const result: PersonDto[] = [];
   const visited = new Set<string>();
 
-  const traverse = (person: PersonRecord) => {
+  const traverse = (person: PersonDto) => {
     if (visited.has(person.id)) return;
 
     if (
       node.descendantScope === 'generations' &&
       node.maxGenerations &&
-      person.generation - startGen + 1 > node.maxGenerations
+      getGen(person.id) - startGen + 1 > node.maxGenerations
     ) {
       return;
     }
@@ -185,7 +192,7 @@ export interface CompileBookParams {
   book: BookRecord;
   articlesByKey: Record<string, ArticleDocument>;
   lineageTree: TreeItem[];
-  personsByChart: Record<string, PersonRecord[]>;
+  personsByChart: Record<string, PersonDto[]>;
   graphIndexByChart: Record<string, LineageGraphIndex>;
   projectSurname?: string;
 }
@@ -357,11 +364,11 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     sliced.forEach((p) => uniqueMemberIds.add(p.id));
 
     const personById = new Map(chartPersons.map((p) => [p.id, p]));
-    const resolveParentId = (p: PersonRecord): string | null =>
+    const resolveParentId = (p: PersonDto): string | null =>
       chartGraphIndex.personById.has(p.id)
         ? getPrimaryParentId(chartGraphIndex, p.id)
         : null;
-    const isAttachedSpouse = (p: PersonRecord): boolean =>
+    const isAttachedSpouse = (p: PersonDto): boolean =>
       Boolean(resolveAttachedSpouseAnchorId(chartGraphIndex, p.id));
 
     const childrenMap = new Map<string, string[]>();
@@ -369,7 +376,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       const parentId = resolveParentId(p);
       if (parentId && !isAttachedSpouse(p)) {
         const arr = childrenMap.get(parentId) || [];
-        arr.push(p.name);
+        arr.push(getPersonGivenName(p));
         childrenMap.set(parentId, arr);
       }
     }
@@ -377,7 +384,12 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     const eyebrow = leaf.eyebrowTitle || '谱系';
     const totalTitle = leaf.totalTitle || book.bookName;
 
-    const readModel = createLineageReadModel(chartPersons, chartGraphIndex, projectSurname);
+    const readModel = createLineageReadModel(
+      chartPersons,
+      chartGraphIndex,
+      projectSurname,
+      projectId,
+    );
 
     // 1. 世系表 (allocate page numbers first or collect entries)
     const entries: CompiledLineageEntry[] = sliced.map((p) => {
@@ -391,16 +403,18 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         rankOverride: rank,
         childrenNamesOverride: kids,
       });
-      totalWords += p.name.length + summary.length;
+      const given = getPersonGivenName(p);
+      totalWords += given.length + summary.length;
       return {
         id: p.id,
-        name: p.name,
-        surname: p.surname,
+        name: given,
+        surname: p.surname ?? undefined,
         aliasesText,
-        generation: p.generation,
+        generation: getPersonGeneration(p.id, chartGraphIndex),
         rank: rank || undefined,
-        fatherName: father?.name,
-        spousesText: spouses.map((s) => s.name).join('、') || undefined,
+        fatherName: father ? getPersonGivenName(father) : undefined,
+        spousesText:
+          spouses.map((s) => getPersonGivenName(s)).join('、') || undefined,
         summaryText: summary,
         childrenNames: kids,
       };
@@ -434,12 +448,13 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         const sliceRows = sliced
           .slice(i * rowsPerPage, (i + 1) * rowsPerPage)
           .map((p, idx) => ({
-            name: p.name,
-            generation: p.generation,
+            name: getPersonGivenName(p),
+            generation: getPersonGeneration(p.id, chartGraphIndex),
             fatherName:
               (() => {
                 const pid = resolveParentId(p);
-                return pid ? personById.get(pid)?.name : undefined;
+                const parent = pid ? personById.get(pid) : undefined;
+                return parent ? getPersonGivenName(parent) : undefined;
               })() || '—',
             pageRef:
               firstShixiPageNo + Math.floor((i * rowsPerPage + idx) / 6),
@@ -481,8 +496,8 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         title: `${totalTitle} · ${leaf.diaoxianConfig.tocTitle || '吊线图'}`,
         treePersons: sliced.slice(0, 32).map((p) => ({
           id: p.id,
-          name: p.name,
-          generation: p.generation,
+          name: getPersonGivenName(p),
+          generation: getPersonGeneration(p.id, chartGraphIndex),
           fatherId: resolveParentId(p),
           rank: readModel.getRankLabel(p.id) || undefined,
         })),

@@ -28,7 +28,7 @@ import type {
   LunarParts,
   RegnalParts,
   TimeBranch,
-} from '../date.types';
+} from '@yunpu/shared';
 import { DYNASTIES, findEraById, findEraByName, REIGN_ERAS } from '../era-data';
 
 type PickerMode = 'gregorian' | 'chinese_lunisolar' | 'regnal';

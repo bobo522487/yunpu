@@ -1,59 +1,61 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createEntityId } from '../../../lib/id';
+import type { PersonDto } from '../api';
 import {
   buildLineageGraphIndex,
   getPrimaryParent,
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
 import { createLineageReadModel } from '../domain/lineageReadModel';
+import type { PersonAggregateMutation } from '../domain/lineageSession';
 import type { CoupleLifecycleEventSummary } from '../domain/personFamilyModel';
 import type { VitalQuickEditField } from '../domain/personVitalMutations';
-import type { PersonAliasRecord, PersonRecord } from '../types';
+import type { PersonAliasRecord } from '../types';
 import {
   type AliasEditContext,
-  applyAliasDelete,
-  applyAliasSave,
+  buildAliasDeleteMutation,
+  buildAliasSaveMutation,
 } from '../utils/personAliases';
-import { resolvePersonDisplayName } from '../utils/personDisplay';
 import {
+  getPersonGeneration,
+  getPersonVitalEvent,
+  normalizeEventType,
+  resolvePersonDisplayName,
+} from '../utils/personDisplay';
+import {
+  buildEventDeleteMutation,
+  buildEventSaveMutation,
   type EventEditContext,
   type PersonalEventItem,
-  removePersonEvent,
   type UnifiedEventSubmitPayload,
-  upsertPersonEvent,
 } from '../utils/personEvents';
-import { normalizeEventType, normalizePersonForSave } from '../utils/personNormalization';
 
 const EMPTY_GRAPH_INDEX = buildLineageGraphIndex({ persons: [], relations: [] });
 
 interface UsePersonDetailControllerParams {
-  person: PersonRecord | null;
-  allPersons: PersonRecord[];
+  projectId?: string;
+  person: PersonDto | null;
+  allPersons: PersonDto[];
   graphIndex?: LineageGraphIndex;
   clanSurname: string;
-  onUpdatePerson: (id: string, updates: Partial<PersonRecord>) => void;
+  onUpdatePersonAggregate: (
+    id: string,
+    mutation: PersonAggregateMutation,
+  ) => Promise<boolean> | void;
 }
 
 export function usePersonDetailController({
+  projectId,
   person,
   allPersons,
   graphIndex,
   clanSurname,
-  onUpdatePerson,
+  onUpdatePersonAggregate,
 }: UsePersonDetailControllerParams) {
   const [portraitModalOpen, setPortraitModalOpen] = useState(false);
   const [eventEditContext, setEventEditContext] =
     useState<EventEditContext | null>(null);
   const [vitalQuickEditField, setVitalQuickEditField] =
     useState<VitalQuickEditField>(null);
-  const [aliasEditContext, setAliasEditContext] =
-    useState<AliasEditContext | null>(null);
-
-  const [vitalsExpanded, setVitalsExpanded] = useState(true);
-  const [personalEventsExpanded, setPersonalEventsExpanded] = useState(true);
-  const [otherInfoExpanded, setOtherInfoExpanded] = useState(true);
-  const [familyExpanded, setFamilyExpanded] = useState(true);
-  const [confirmDeleteSelf, setConfirmDeleteSelf] = useState(false);
 
   const prevPersonIdRef = useRef<string | null>(null);
   const personId = person?.id ?? null;
@@ -65,8 +67,6 @@ export function usePersonDetailController({
       setPortraitModalOpen(false);
       setEventEditContext(null);
       setVitalQuickEditField(null);
-      setAliasEditContext(null);
-      setConfirmDeleteSelf(false);
       return;
     }
 
@@ -75,14 +75,18 @@ export function usePersonDetailController({
       setPortraitModalOpen(false);
       setEventEditContext(null);
       setVitalQuickEditField(null);
-      setAliasEditContext(null);
-      setConfirmDeleteSelf(false);
     }
   }, [personId]);
 
   const readModel = useMemo(
-    () => createLineageReadModel(allPersons, effectiveGraphIndex, clanSurname),
-    [allPersons, effectiveGraphIndex, clanSurname],
+    () =>
+      createLineageReadModel(
+        allPersons,
+        effectiveGraphIndex,
+        clanSurname,
+        projectId,
+      ),
+    [allPersons, effectiveGraphIndex, clanSurname, projectId],
   );
 
   const display = useMemo(
@@ -93,7 +97,6 @@ export function usePersonDetailController({
   const displayName = display?.displayName ?? '';
   const romanizedDisplay = display?.romanizedDisplay ?? '';
   const relationshipSubtitle = display?.relationshipSubtitle ?? '';
-  const headerBirthLine = display?.headerBirthLine ?? '';
   const rankBadge = personId
     ? readModel.getRankLabel(personId) ||
       (readModel.isAttachedSpouse(personId) ? '配' : '')
@@ -112,10 +115,11 @@ export function usePersonDetailController({
 
   const isRoot = useMemo(() => {
     if (!person) return false;
+    const generation = getPersonGeneration(person.id, effectiveGraphIndex);
     return graphIndex
-      ? person.generation === 1 && !getPrimaryParent(graphIndex, person.id)
-      : person.generation === 1;
-  }, [person, graphIndex]);
+      ? generation === 1 && !getPrimaryParent(graphIndex, person.id)
+      : generation === 1;
+  }, [person, graphIndex, effectiveGraphIndex]);
 
   const eventTargetDisplayName = useMemo(() => {
     if (!person) return '';
@@ -130,40 +134,44 @@ export function usePersonDetailController({
 
   const openVitalBirthEventModal = () => {
     if (!person) return;
+    const birthEv = getPersonVitalEvent(person, 'birth');
     const hasBirth = Boolean(
-      person.birth?.structuredDate ||
-        person.birth?.structuredPlace ||
-        person.birth?.summary,
+      birthEv?.structuredDate ||
+        birthEv?.structuredPlace ||
+        birthEv?.description,
     );
     setEventEditContext({
       mode: hasBirth ? 'edit' : 'create',
       scope: 'personal',
       sourceKind: 'custom_event',
+      sourceId: birthEv?.id,
       targetPersonId: person.id,
       canDelete: hasBirth,
       initialEvent: {
         type: 'birth',
-        structuredDate: person.birth?.structuredDate ?? null,
-        structuredPlace: person.birth?.structuredPlace ?? null,
-        description: person.birth?.summary ?? '',
+        structuredDate: birthEv?.structuredDate ?? null,
+        structuredPlace: birthEv?.structuredPlace ?? null,
+        description: birthEv?.description ?? '',
       },
     });
   };
 
   const openVitalDeathEventModal = () => {
     if (!person) return;
-    const isDeceased = person.status === 'deceased';
+    const deathEv = getPersonVitalEvent(person, 'death');
+    const isDeceased = !person.isLiving;
     setEventEditContext({
-      mode: isDeceased ? 'edit' : 'create',
+      mode: isDeceased || Boolean(deathEv) ? 'edit' : 'create',
       scope: 'personal',
       sourceKind: 'custom_event',
+      sourceId: deathEv?.id,
       targetPersonId: person.id,
       canDelete: isDeceased,
       initialEvent: {
         type: 'death',
-        structuredDate: person.death?.structuredDate ?? null,
-        structuredPlace: person.death?.structuredPlace ?? null,
-        description: person.death?.summary ?? '',
+        structuredDate: deathEv?.structuredDate ?? null,
+        structuredPlace: deathEv?.structuredPlace ?? null,
+        description: deathEv?.description ?? '',
       },
     });
   };
@@ -181,28 +189,6 @@ export function usePersonDetailController({
         structuredDate: null,
         structuredPlace: null,
         description: '',
-      },
-    });
-  };
-
-  const openCreateCoupleEventModal = (
-    relationId: string,
-    spouseDisplayName: string,
-  ) => {
-    if (!person) return;
-    setEventEditContext({
-      mode: 'create',
-      scope: 'couple',
-      sourceKind: 'couple_event',
-      targetPersonId: person.id,
-      spouseDisplayName,
-      canDelete: false,
-      initialEvent: {
-        type: 'marriage',
-        structuredDate: null,
-        structuredPlace: null,
-        description: '',
-        relationId,
       },
     });
   };
@@ -233,6 +219,7 @@ export function usePersonDetailController({
       canDelete: true,
       initialEvent: {
         type: ev.type,
+        subType: ev.subType ?? null,
         structuredDate: ev.structuredDate,
         structuredPlace: ev.structuredPlace,
         description: ev.description,
@@ -262,129 +249,53 @@ export function usePersonDetailController({
     });
   };
 
-  const handleUnifiedEventSubmit = (
+  const handleUnifiedEventSubmit = async (
     ctx: EventEditContext,
     payload: UnifiedEventSubmitPayload,
   ) => {
     if (!person) return;
     const target =
       allPersons.find((p) => p.id === ctx.targetPersonId) || person;
-
-    if (payload.type === 'birth') {
-      const summary = payload.description.trim() || undefined;
-      const nextBirth =
-        payload.structuredDate || payload.structuredPlace || summary
-          ? {
-              structuredDate: payload.structuredDate ?? undefined,
-              structuredPlace: payload.structuredPlace ?? undefined,
-              summary,
-            }
-          : undefined;
-      const normalized = normalizePersonForSave(
-        { ...target, birth: nextBirth },
-        allPersons,
-      );
-      onUpdatePerson(target.id, { ...normalized, birth: nextBirth });
+    const mutation = buildEventSaveMutation(target, payload, ctx);
+    const ok = await onUpdatePersonAggregate(target.id, mutation);
+    if (ok !== false) {
       setEventEditContext(null);
-      return;
     }
-
-    if (payload.type === 'death') {
-      const summary = payload.description.trim() || undefined;
-      const nextDeath =
-        payload.structuredDate || payload.structuredPlace || summary
-          ? {
-              ...target.death,
-              structuredDate: payload.structuredDate ?? undefined,
-              structuredPlace: payload.structuredPlace ?? undefined,
-              summary,
-            }
-          : target.death;
-      const normalized = normalizePersonForSave(
-        { ...target, status: 'deceased', death: nextDeath },
-        allPersons,
-      );
-      onUpdatePerson(target.id, {
-        ...normalized,
-        status: 'deceased',
-        death: nextDeath,
-      });
-      setEventEditContext(null);
-      return;
-    }
-
-    const updates = upsertPersonEvent(target, allPersons, payload, ctx);
-    onUpdatePerson(target.id, updates);
-    setEventEditContext(null);
   };
 
-  const handleUnifiedEventDelete = (ctx: EventEditContext) => {
+  const handleUnifiedEventDelete = async (ctx: EventEditContext) => {
     if (!person) return;
     const target =
       allPersons.find((p) => p.id === ctx.targetPersonId) || person;
-
-    if (ctx.initialEvent.type === 'birth') {
-      const normalized = normalizePersonForSave(
-        { ...target, birth: undefined },
-        allPersons,
-      );
-      onUpdatePerson(target.id, { ...normalized, birth: undefined });
+    const mutation = buildEventDeleteMutation(target, ctx);
+    if (!mutation) {
       setEventEditContext(null);
       return;
     }
-
-    if (ctx.initialEvent.type === 'death') {
-      const normalized = normalizePersonForSave(
-        { ...target, status: 'living', death: undefined },
-        allPersons,
-      );
-      onUpdatePerson(target.id, {
-        ...normalized,
-        status: 'living',
-        death: undefined,
-      });
+    const ok = await onUpdatePersonAggregate(target.id, mutation);
+    if (ok !== false) {
       setEventEditContext(null);
-      return;
     }
-
-    const updates = removePersonEvent(target, allPersons, ctx);
-    if (updates) {
-      onUpdatePerson(target.id, updates);
-    }
-    setEventEditContext(null);
   };
 
-  const openCreateAliasModal = () => {
-    setAliasEditContext({
-      mode: 'create',
-      initialAlias: {
-        id: createEntityId('alias'),
-        type: '',
-        surname: '',
-        name: '',
-      },
-    });
-  };
-
-  const openEditAliasModal = (item: PersonAliasRecord, index: number) => {
-    setAliasEditContext({
-      mode: 'edit',
-      index,
-      initialAlias: item,
-    });
-  };
-
-  const handleAliasSave = (
+  const handleAliasSave = async (
     ctx: AliasEditContext,
     nextAlias: PersonAliasRecord,
-  ) => {
-    if (!person) return;
-    onUpdatePerson(person.id, applyAliasSave(person, ctx, nextAlias));
+  ): Promise<boolean> => {
+    if (!person) return false;
+    const result = await onUpdatePersonAggregate(
+      person.id,
+      buildAliasSaveMutation(ctx, nextAlias),
+    );
+    return result !== false;
   };
 
-  const handleAliasDelete = (ctx: AliasEditContext) => {
-    if (!person) return;
-    onUpdatePerson(person.id, applyAliasDelete(person, ctx));
+  const handleAliasDelete = async (ctx: AliasEditContext): Promise<boolean> => {
+    if (!person) return false;
+    const mutation = buildAliasDeleteMutation(ctx);
+    if (!mutation) return true;
+    const result = await onUpdatePersonAggregate(person.id, mutation);
+    return result !== false;
   };
 
   return {
@@ -393,13 +304,10 @@ export function usePersonDetailController({
       displayName,
       romanizedDisplay,
       relationshipSubtitle,
-      headerBirthLine,
       rankBadge,
       isRoot,
     },
     vitals: {
-      expanded: vitalsExpanded,
-      toggle: () => setVitalsExpanded((prev) => !prev),
       quickEditField: vitalQuickEditField,
       openEdit: setVitalQuickEditField,
       closeEdit: () => setVitalQuickEditField(null),
@@ -408,42 +316,26 @@ export function usePersonDetailController({
     },
     events: {
       items: personalEvents,
-      expanded: personalEventsExpanded,
-      toggle: () => setPersonalEventsExpanded((prev) => !prev),
       editContext: eventEditContext,
       targetDisplayName: eventTargetDisplayName,
       closeEdit: () => setEventEditContext(null),
       openCreate: openCreateEventModal,
       openEditPersonal: openEditPersonalEventModal,
-      openCreateCouple: openCreateCoupleEventModal,
       openEditCouple: openEditCoupleEventModal,
       submit: handleUnifiedEventSubmit,
       remove: handleUnifiedEventDelete,
     },
     aliases: {
       items: aliasItems,
-      expanded: otherInfoExpanded,
-      toggle: () => setOtherInfoExpanded((prev) => !prev),
-      editContext: aliasEditContext,
-      closeEdit: () => setAliasEditContext(null),
-      openCreate: openCreateAliasModal,
-      openEdit: openEditAliasModal,
       save: handleAliasSave,
       remove: handleAliasDelete,
     },
     family: {
       model: familyModel,
-      expanded: familyExpanded,
-      toggle: () => setFamilyExpanded((prev) => !prev),
     },
     portrait: {
       open: portraitModalOpen,
       setOpen: setPortraitModalOpen,
-    },
-    deleteBar: {
-      confirming: confirmDeleteSelf,
-      startConfirm: () => setConfirmDeleteSelf(true),
-      cancelConfirm: () => setConfirmDeleteSelf(false),
     },
   };
 }

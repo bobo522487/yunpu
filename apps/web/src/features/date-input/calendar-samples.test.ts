@@ -18,11 +18,13 @@ import {
 } from './date-core';
 import { formatGenealogyDate } from './date-format';
 import {
+  CalendarDatePointSchema,
+  GenealogyDateSchema,
+} from '@yunpu/shared';
+import {
   generateDateSuggestions,
   parseQuickDateInput,
 } from './date-parser';
-import { readGenealogyDate, writeGenealogyDate } from './legacy-adapter';
-import type { PersonRecord } from '../lineage/types';
 
 function runAllTests() {
   // 1. 2014 Spring Festival & Leap 9th month
@@ -153,31 +155,15 @@ function runAllTests() {
   assert.equal(formatGenealogyDate(ziLunar), '二〇一四甲午年正月初一日子时');
   assert.equal(ziLunar.kind === 'date' && ziLunar.originalText, '二〇一四年甲午正月初一日子时');
 
-  // 10. Canonical structuredDate Single Source of Truth & round-trip preservation
-  const basePerson: PersonRecord = {
-    id: 'p-1',
-    branchId: 'default',
-    name: '元英',
-    gender: 'male',
-    status: 'deceased',
-    generation: 1,
-    birth: {
-      structuredDate: {
-        schemaVersion: 1,
-        kind: 'phrase',
-        originalText: '明洪武十八年乙丑三月初六日亥时',
-      },
-    },
-  };
-  const hydratedBirth = readGenealogyDate(basePerson, 'birth');
-  assert.equal(hydratedBirth?.kind, 'phrase');
-  assert.equal(hydratedBirth?.originalText, '明洪武十八年乙丑三月初六日亥时');
-
-  const updated = writeGenealogyDate(basePerson, 'birth', ziLunar);
-  assert.equal(updated.birth?.structuredDate, ziLunar);
+  // 10. Canonical GenealogyDate shape
+  assert.equal(ziLunar.kind, 'date');
   assert.equal(
-    formatGenealogyDate(updated.birth?.structuredDate),
-    '二〇一四甲午年正月初一日子时'
+    formatGenealogyDate({
+      schemaVersion: 1,
+      kind: 'phrase',
+      originalText: '明洪武十八年乙丑三月初六日亥时',
+    }),
+    '明洪武十八年乙丑三月初六日亥时'
   );
 
   // 11. Precision derivation from optional month/day
@@ -429,4 +415,40 @@ function runAllTests() {
 
 test('calendar, quick-parser, combobox & conversion samples', () => {
   runAllTests();
+});
+
+test('CalendarDatePointSchema & GenealogyDateSchema enforce discriminated calendar invariants', () => {
+  const gregorianWithLeap = CalendarDatePointSchema.safeParse({
+    calendar: 'gregorian',
+    precision: 'day',
+    parts: { year: 2020, month: 4, day: 1, isLeapMonth: true },
+  });
+  assert.equal(gregorianWithLeap.success, false);
+
+  const sexagenaryMonth = CalendarDatePointSchema.safeParse({
+    calendar: 'sexagenary',
+    precision: 'month',
+    parts: { cycleYear: '甲子', cycleIndex: 0, basis: 'lichun' },
+  });
+  assert.equal(sexagenaryMonth.success, false);
+
+  const genealogyDateWithGregorianLeap = GenealogyDateSchema.safeParse({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'gregorian',
+    qualifier: 'exact',
+    precision: 'month',
+    parts: { year: 2020, month: 4, isLeapMonth: false },
+  });
+  assert.equal(genealogyDateWithGregorianLeap.success, false);
+
+  const validSexagenary = GenealogyDateSchema.safeParse({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'sexagenary',
+    qualifier: 'exact',
+    precision: 'year',
+    parts: { cycleYear: '甲子', cycleIndex: 0, basis: 'lichun' },
+  });
+  assert.equal(validSexagenary.success, true);
 });

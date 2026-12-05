@@ -171,7 +171,7 @@ describe("project media magic-byte guard, nosniff headers & reconciliation GC", 
 
     const uploadImage = async (
       sample: (typeof VALID_IMAGE_SAMPLES)[number],
-    ): Promise<string> => {
+    ): Promise<{ key: string; assetId: string }> => {
       const res = await request(`/api/v1/projects/${projectId}/media`, {
         method: "POST",
         headers: {
@@ -181,16 +181,19 @@ describe("project media magic-byte guard, nosniff headers & reconciliation GC", 
         body: sample.bytes,
       });
       expect(res.status).toBe(201);
-      const json = (await res.json()) as { data: { key: string } };
+      const json = (await res.json()) as {
+        data: { key: string; asset: { id: string } };
+      };
       uploadedKeysToCleanup.push(`projects/${projectId}/${json.data.key}`);
-      return json.data.key;
+      return { key: json.data.key, assetId: json.data.asset.id };
     };
 
     // Upload referenced portrait and project icon through the API; write the
     // unreferenced orphan objects straight to storage so no media_asset row
     // protects them (an API upload is always recorded in media_asset).
-    const referencedKey = await uploadImage(VALID_IMAGE_SAMPLES[0]);
-    const projectIconKey = await uploadImage(VALID_IMAGE_SAMPLES[3]);
+    const { key: referencedKey, assetId: referencedAssetId } =
+      await uploadImage(VALID_IMAGE_SAMPLES[0]);
+    const { key: projectIconKey } = await uploadImage(VALID_IMAGE_SAMPLES[3]);
     const prefix = `projects/${projectId}/`;
     const orphanOldKey = `orphan-old-${Date.now()}.png`;
     await putObject(
@@ -200,12 +203,37 @@ describe("project media magic-byte guard, nosniff headers & reconciliation GC", 
     );
     uploadedKeysToCleanup.push(`${prefix}${orphanOldKey}`);
 
-    // Attach referencedKey to a person in PostgreSQL
+    // Attach referencedKey to a person in PostgreSQL via /media-links (ADR-0041 §4; no person.version increment)
     const personRes = await createPerson(cookie, projectId, {
       displayName: "有像先祖",
-      avatarKey: referencedKey,
     });
     expect(personRes.status).toBe(201);
+    const personId = (personRes.data?.person as { id: string }).id;
+    const linkRes = await call(
+      `/api/v1/projects/${projectId}/media-links`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          assetId: referencedAssetId,
+          targetType: "person",
+          targetId: personId,
+          role: "avatar",
+        }),
+      },
+    );
+    expect(linkRes.status).toBe(201);
+    expect(linkRes.data?.avatar).toEqual({
+      avatarKey: referencedKey,
+      avatarAssetId: referencedAssetId,
+    });
+    const personAfterLink = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}`,
+      cookie,
+    );
+    expect((personAfterLink.data?.person as { version: number }).version).toBe(
+      1,
+    );
 
     // Attach projectIconKey to project in PostgreSQL
     const projectGetRes = await call(`/api/v1/projects/${projectId}`, cookie);
@@ -328,5 +356,119 @@ describe("project media magic-byte guard, nosniff headers & reconciliation GC", 
       expect(await getObject(`${prefix}${referencedKey}`)).toBeDefined();
       expect(await getObject(`${prefix}${projectIconKey}`)).toBeDefined();
     }
+  });
+
+  test("POST and DELETE /media-links syncs person avatar without incrementing person.version (ADR-0041 §4)", async () => {
+    const { cookie, projectId } = await seedOwnerProject("media-avatar-sync");
+
+    const sample = VALID_IMAGE_SAMPLES[0];
+    const upload = await request(`/api/v1/projects/${projectId}/media`, {
+      method: "POST",
+      headers: {
+        cookie,
+        "content-type": sample.contentType,
+      },
+      body: sample.bytes,
+    });
+    expect(upload.status).toBe(201);
+    const uploadJson = (await upload.json()) as {
+      data: { key: string; asset: { id: string } };
+    };
+    uploadedKeysToCleanup.push(`projects/${projectId}/${uploadJson.data.key}`);
+
+    const created = await createPerson(cookie, projectId, {
+      displayName: "肖像解耦先祖",
+    });
+    expect(created.status).toBe(201);
+    const personId = (created.data?.person as { id: string }).id;
+
+    const linked = await call(
+      `/api/v1/projects/${projectId}/media-links`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          assetId: uploadJson.data.asset.id,
+          targetType: "person",
+          targetId: personId,
+          role: "avatar",
+        }),
+      },
+    );
+    expect(linked.status).toBe(201);
+    expect(linked.data?.avatar).toEqual({
+      avatarKey: uploadJson.data.key,
+      avatarAssetId: uploadJson.data.asset.id,
+    });
+    const linkId = (linked.data?.link as { id: string }).id;
+
+    const afterLink = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}`,
+      cookie,
+    );
+    expect((afterLink.data?.person as { version: number }).version).toBe(1);
+    expect(
+      (afterLink.data?.person as { avatarKey: string | null }).avatarKey,
+    ).toBe(uploadJson.data.key);
+    expect(
+      (afterLink.data?.person as { avatarAssetId: string | null })
+        .avatarAssetId,
+    ).toBe(uploadJson.data.asset.id);
+
+    const unlinked = await call(
+      `/api/v1/projects/${projectId}/media-links/${linkId}`,
+      cookie,
+      { method: "DELETE" },
+    );
+    expect(unlinked.status).toBe(200);
+    expect(unlinked.data?.avatar).toEqual({
+      avatarKey: null,
+      avatarAssetId: null,
+    });
+
+    const afterUnlink = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}`,
+      cookie,
+    );
+    expect((afterUnlink.data?.person as { version: number }).version).toBe(1);
+    expect(
+      (afterUnlink.data?.person as { avatarKey: string | null }).avatarKey,
+    ).toBeNull();
+    expect(
+      (afterUnlink.data?.person as { avatarAssetId: string | null })
+        .avatarAssetId,
+    ).toBeNull();
+
+    // Negative checks: unknown extra fields fail validation (400) and non-existent targetId returns 404
+    const extraField = await call(
+      `/api/v1/projects/${projectId}/media-links`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          assetId: uploadJson.data.asset.id,
+          targetType: "person",
+          targetId: personId,
+          role: "avatar",
+          avatarKey: "forbidden-extra.png",
+        }),
+      },
+    );
+    expect(extraField.status).toBe(400);
+
+    const missingTarget = await call(
+      `/api/v1/projects/${projectId}/media-links`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          assetId: uploadJson.data.asset.id,
+          targetType: "person",
+          targetId: "01950000-0000-7000-8000-000000000999",
+          role: "avatar",
+        }),
+      },
+    );
+    expect(missingTarget.status).toBe(404);
   });
 });

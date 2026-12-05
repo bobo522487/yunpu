@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom';
 import { ChevronRight, MapPin, X } from 'lucide-react';
 import { isImeComposingEvent } from '../../../lib/ime';
 import { cn } from '../../../lib/utils';
-import type { PersonRecord } from '../../lineage/types';
+import type { PersonDto } from '../../lineage/api';
 import {
   MAX_PLACE_TEXT_LENGTH,
   extractClanPlaceStats,
@@ -33,7 +33,7 @@ export interface PlaceInputProps {
   label?: string;
   value: GenealogyPlace | null;
   onChange: (value: GenealogyPlace | null) => void;
-  clanPersons?: PersonRecord[];
+  clanPersons?: PersonDto[];
   placeholder?: string;
   error?: string;
   disabled?: boolean;

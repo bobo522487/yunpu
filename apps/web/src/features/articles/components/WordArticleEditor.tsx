@@ -76,7 +76,8 @@ interface WordArticleEditorProps {
 
 function flattenMentionCandidates(
   projectId: string | undefined,
-  personsByChart: Record<string, { id: string; name?: string; generation: number }[]>,
+  personsByChart: Record<string, Array<{ id: string; displayName: string }>>,
+  graphIndexByChart: Record<string, { projectionByPerson: ReadonlyMap<string, { generation: number }> }>,
 ): MentionCandidate[] {
   if (!projectId) return [];
   const prefix = `${projectId}::`;
@@ -84,12 +85,14 @@ function flattenMentionCandidates(
   for (const [key, persons] of Object.entries(personsByChart)) {
     if (!key.startsWith(prefix)) continue;
     const chartId = key.slice(prefix.length);
+    const projectionByPerson = graphIndexByChart[key]?.projectionByPerson;
     for (const person of persons) {
+      const gen = projectionByPerson?.get(person.id)?.generation;
       result.push({
         personId: person.id,
         chartId,
-        name: person.name || '未命名',
-        generation: person.generation,
+        name: person.displayName || '未命名',
+        generation: typeof gen === 'number' ? gen + 1 : 1,
       });
     }
   }
@@ -144,7 +147,9 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const pendingUpdateAfterCompositionRef = useRef(false);
   const editorInstanceRef = useRef<ReturnType<typeof useEditor>>(null);
 
-  const { personsByChart } = useProjectLineageSnapshot(activeProjectId ?? '');
+  const { personsByChart, graphIndexByChart } = useProjectLineageSnapshot(
+    activeProjectId ?? '',
+  );
   const {
     noteArticleEdit,
     flushArticleEdit,
@@ -159,6 +164,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   mentionPeopleRef.current = flattenMentionCandidates(
     activeProjectId,
     personsByChart,
+    graphIndexByChart,
   );
 
   const extensions = useMemo(

@@ -1,20 +1,30 @@
-import { formatGenealogyDate, getPersonDateDisplay } from '../../date-input';
-import { formatGenealogyPlace, getPersonPlaceDisplay } from '../../place-input';
-import { getParents, isAttachedSpouseNode, type LineageGraphIndex } from '../domain/lineageGraphIndex';
+import { formatGenealogyDate } from '../../date-input';
+import { formatGenealogyPlace } from '../../place-input';
+import type { PersonDto } from '../api';
+import {
+  getParents,
+  isAttachedSpouseNode,
+  type LineageGraphIndex,
+} from '../domain/lineageGraphIndex';
 import {
   createTopologyLookups,
   type ReadModelTopologyLookups,
 } from '../domain/lineageTopology';
-import type {
-  BiographyPreviewPreferences,
-  PersonEventType,
-  PersonRecord,
-} from '../types';
+import type { BiographyPreviewPreferences, PersonEventType } from '../types';
 import { extractGregorianYear } from './dateRange';
 import { formatGivenName } from './nameUtils';
 import { formatPersonAliases } from './personAliases';
+import {
+  calculateAgeDisplay,
+  getPersonDateDisplay,
+  getPersonDeathCause,
+  getPersonGeneration,
+  getPersonGivenName,
+  getPersonPlaceDisplay,
+  getPersonVitalEvent,
+  normalizeEventType,
+} from './personDisplay';
 import { resolveEventDisplayTitle } from './personEvents';
-import { normalizeEventType } from './personNormalization';
 
 const EVENT_TYPE_TEXT_MAP: Record<PersonEventType, string> = {
   birth: '出生',
@@ -57,12 +67,12 @@ export interface LiveBiographySummary {
 }
 
 export function buildBiographyPreviewData(
-  draft: PersonRecord,
-  allPersons: PersonRecord[],
+  draft: PersonDto,
+  allPersons: PersonDto[],
   prefs: BiographyPreviewPreferences,
   clanSurname: string = '',
   graphIndex: LineageGraphIndex,
-  lookups?: ReadModelTopologyLookups
+  lookups?: ReadModelTopologyLookups,
 ): LiveBiographySummary {
   const topology = lookups ?? createTopologyLookups(allPersons, graphIndex);
   const personById = new Map(allPersons.map((person) => [person.id, person]));
@@ -70,9 +80,10 @@ export function buildBiographyPreviewData(
   const effectiveSurname = isSpouseDraft
     ? draft.surname?.trim() || ''
     : draft.surname?.trim() || clanSurname;
+  const rawGiven = getPersonGivenName(draft);
   const givenName = isSpouseDraft
-    ? draft.name.trim()
-    : formatGivenName(draft.name, effectiveSurname);
+    ? draft.displayName.trim()
+    : formatGivenName(rawGiven, effectiveSurname);
   const fullNameBase =
     isSpouseDraft &&
     effectiveSurname &&
@@ -80,25 +91,24 @@ export function buildBiographyPreviewData(
     !givenName.startsWith(effectiveSurname)
       ? `${effectiveSurname}${givenName}`
       : givenName;
-  const nameWithSuffix = [fullNameBase, draft.nameSuffix?.trim() || ''].join('');
-  const displayName = [draft.relationPrefix, nameWithSuffix]
-    .filter(Boolean)
-    .join(' ');
-  const legalNameText = draft.legalName ? `（${draft.legalName}）` : '';
-  const statusBadge = draft.status === 'living' ? '存' : '歿';
+  const displayName = fullNameBase || '未命名';
+  const statusBadge = draft.isLiving ? '存' : '歿';
 
   const parentEdges = getParents(graphIndex, draft.id);
   const parentEdge =
     parentEdges.find(
       (edge) =>
         edge.roleLabel?.includes('父') ||
-        personById.get(edge.parentId)?.gender === 'male'
+        personById.get(edge.parentId)?.sex === 'male',
     ) ?? parentEdges[0];
   const parent = parentEdge ? personById.get(parentEdge.parentId) ?? null : null;
-  const parentLabel = parent ? formatGivenName(parent.name, effectiveSurname) : '';
+  const parentLabel = parent
+    ? formatGivenName(getPersonGivenName(parent), effectiveSurname)
+    : '';
 
   const kinshipParts: string[] = [];
   const resolvedRank = topology.getRankLabel(draft.id);
+  const draftGeneration = getPersonGeneration(draft.id, graphIndex);
   if (draft.relationTitle) {
     kinshipParts.push(draft.relationTitle);
   } else if (parentLabel) {
@@ -110,48 +120,40 @@ export function buildBiographyPreviewData(
     const displayRank =
       customRelation ||
       resolvedRank ||
-      (draft.gender === 'female' ? '女' : '子');
+      (draft.sex === 'female' ? '女' : '子');
     kinshipParts.push(
       displayRank.startsWith('之')
         ? `${parentLabel}${displayRank}`
-        : `${parentLabel}之${displayRank}`
+        : `${parentLabel}之${displayRank}`,
     );
-  } else if (draft.generation === 1 && !isSpouseDraft) {
+  } else if (draftGeneration === 1 && !isSpouseDraft) {
     kinshipParts.push('开基始祖');
   }
 
   const aliasText = formatPersonAliases(draft);
   if (aliasText) kinshipParts.push(`别名 ${aliasText}`);
-  if (draft.hangOrder) kinshipParts.push(draft.hangOrder);
-  if (draft.lineageRemarks) kinshipParts.push(draft.lineageRemarks);
-  if (draft.branchLabel) kinshipParts.push(`分房：${draft.branchLabel}`);
-  if (draft.headingLine) kinshipParts.push(`题行：${draft.headingLine}`);
 
-  const spouseNodes = isSpouseDraft
-    ? []
-    : topology.getSpouses(draft.id);
+  const spouseNodes = isSpouseDraft ? [] : topology.getSpouses(draft.id);
   const spouseLine =
     spouseNodes.length > 0
       ? spouseNodes
           .map((sp) => {
             const rel = topology.getRankLabel(sp.id) || '配';
-            const pre = sp.relationPrefix ? `${sp.relationPrefix} ` : '';
             const sSurname = sp.surname?.trim() || '';
+            const sRaw = sp.displayName.trim();
             const sName =
-              sSurname && sp.name && !sp.name.startsWith(sSurname)
-                ? `${sSurname}${sp.name}`
-                : sp.name || '配偶';
+              sSurname && sRaw && !sRaw.startsWith(sSurname)
+                ? `${sSurname}${sRaw}`
+                : sRaw || '配偶';
             const origin = sp.notes?.trim() ? `（${sp.notes.trim()}）` : '';
             const burialText = getPersonPlaceDisplay(sp, 'burial').trim();
             const burial = burialText ? `，${burialText}` : '';
-            const rem = sp.lineageRemarks?.trim()
-              ? `，${sp.lineageRemarks.trim()}`
-              : '';
-            return `${rel} ${pre}${sName}${origin}${burial}${rem}`;
+            return `${rel} ${sName}${origin}${burial}`;
           })
           .join('；')
       : '';
 
+  const birthEv = getPersonVitalEvent(draft, 'birth');
   const birthParts: string[] = [];
   const birthDisplay = getPersonDateDisplay(draft, 'birth');
   if (prefs.showBirth && birthDisplay) {
@@ -161,14 +163,15 @@ export function buildBiographyPreviewData(
   if (prefs.showBirthDetail) {
     if (birthPlaceText) {
       birthParts.push(
-        `${birthParts.length ? '生地 ' : '生于 '}${birthPlaceText}`
+        `${birthParts.length ? '生地 ' : '生于 '}${birthPlaceText}`,
       );
     }
-    if (draft.birth?.summary) birthParts.push(draft.birth.summary);
+    if (birthEv?.description?.trim()) birthParts.push(birthEv.description.trim());
   }
 
   const lifeParts = prefs.showLife
     ? (draft.events || [])
+        .filter((ev) => ev.type !== 'birth' && ev.type !== 'death' && ev.type !== 'burial')
         .map((ev) => {
           const dText = ev.structuredDate
             ? formatGenealogyDate(ev.structuredDate).trim()
@@ -180,15 +183,19 @@ export function buildBiographyPreviewData(
           const evType = normalizeEventType(ev.type);
           const customLabel = evType === 'other' ? ev.subType?.trim() || '' : '';
           if (!dText && !pText && !descText && !customLabel) return '';
-          const typeLabel = customLabel || EVENT_TYPE_TEXT_MAP[evType] || resolveEventDisplayTitle(evType, ev.subType);
+          const typeLabel =
+            customLabel ||
+            EVENT_TYPE_TEXT_MAP[evType] ||
+            resolveEventDisplayTitle(evType, ev.subType);
           const body = [dText, pText, descText].filter(Boolean).join(' ');
           return typeLabel && !descText ? `${typeLabel} ${body}`.trim() : body;
         })
         .filter(Boolean)
     : [];
 
+  const deathEv = getPersonVitalEvent(draft, 'death');
   const deathParts: string[] = [];
-  if (draft.status === 'deceased') {
+  if (!draft.isLiving) {
     const deathDisplay = getPersonDateDisplay(draft, 'death');
     if (prefs.showDeath && deathDisplay) {
       deathParts.push(`卒于 ${deathDisplay}`);
@@ -197,18 +204,19 @@ export function buildBiographyPreviewData(
     if (prefs.showDeathDetail && deathPlaceText) {
       deathParts.push(`卒地 ${deathPlaceText}`);
     }
-    if (prefs.showDeathDetail && draft.death?.cause?.trim()) {
-      deathParts.push(`死因 ${draft.death.cause.trim()}`);
+    const deathCause = getPersonDeathCause(draft);
+    if (prefs.showDeathDetail && deathCause) {
+      deathParts.push(`死因 ${deathCause}`);
     }
-    const birthYear = extractGregorianYear(draft.birth?.structuredDate);
-    const deathYear = extractGregorianYear(draft.death?.structuredDate);
-    const computedAge =
-      birthYear !== null && deathYear !== null && deathYear >= birthYear
-        ? deathYear - birthYear
-        : null;
-    const ageVal = draft.death?.manualAge ?? computedAge;
+    const ageVal = calculateAgeDisplay(draft);
     if (prefs.showDeath && ageVal !== null && ageVal !== undefined) {
       deathParts.push(`享寿 ${ageVal} 龄`);
+    } else {
+      const bYr = extractGregorianYear(birthEv?.structuredDate) ?? draft.birthYear ?? null;
+      const dYr = extractGregorianYear(deathEv?.structuredDate) ?? draft.deathYear ?? null;
+      if (prefs.showDeath && bYr !== null && dYr !== null && dYr >= bYr) {
+        deathParts.push(`享寿 ${dYr - bYr} 龄`);
+      }
     }
     const burialDateDisplay = getPersonDateDisplay(draft, 'burial');
     const burialPlaceText = getPersonPlaceDisplay(draft, 'burial').trim();
@@ -218,27 +226,27 @@ export function buildBiographyPreviewData(
         .join(' ');
       deathParts.push(`葬 ${burialJoin}`);
     }
-    if (prefs.showDeathDetail && draft.death?.summary) {
-      deathParts.push(draft.death.summary);
+    if (prefs.showDeathDetail && deathEv?.description?.trim()) {
+      deathParts.push(deathEv.description.trim());
     }
   }
 
   const derivedChildren = topology.getChildren(draft.id);
-  const sons = derivedChildren.filter((c) => c.gender !== 'female');
-  const daughters = derivedChildren.filter((c) => c.gender === 'female');
+  const sons = derivedChildren.filter((c) => c.sex !== 'female');
+  const daughters = derivedChildren.filter((c) => c.sex === 'female');
   const childSegments: string[] = [];
   if (sons.length > 0) {
     childSegments.push(
       `子 ${sons.length}：${sons
-        .map((s) => formatGivenName(s.name, effectiveSurname))
-        .join('、')}`
+        .map((s) => formatGivenName(getPersonGivenName(s), effectiveSurname))
+        .join('、')}`,
     );
   }
   if (daughters.length > 0) {
     childSegments.push(
       `女 ${daughters.length}：${daughters
-        .map((d) => formatGivenName(d.name, effectiveSurname))
-        .join('、')}`
+        .map((d) => formatGivenName(getPersonGivenName(d), effectiveSurname))
+        .join('、')}`,
     );
   }
 
@@ -246,8 +254,8 @@ export function buildBiographyPreviewData(
   void prefs.showPrivateInfo;
 
   return {
-    displayName: displayName || '未命名',
-    legalNameText,
+    displayName,
+    legalNameText: '',
     statusBadge,
     kinshipLine: kinshipParts.join(' · '),
     spouseLine,

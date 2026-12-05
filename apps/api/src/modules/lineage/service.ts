@@ -60,7 +60,6 @@ export async function createLineageInTx(
     progenitorPerson = await createPersonInTx(db, projectId, {
       lineageId: created.id,
       displayName: progenitorName,
-      givenName: progenitorName,
       surname: input.surname,
       sex: "male",
       isLiving: false,
@@ -162,7 +161,9 @@ export async function getLineageGraphForProject(
     const graph = await loadLineageGraphDataInTx(db, projectId, lineageId);
     return {
       lineage: found,
-      ...graph,
+      persons: graph.persons,
+      relations: graph.relations,
+      projections: graph.projections,
     };
   });
 }

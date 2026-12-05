@@ -1,19 +1,64 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'vitest';
-import type { PersonRecord } from '../types.ts';
-import { buildLineageGraphIndex } from './lineageGraphIndex.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { describe, test } from 'vitest';
+import type { PersonDto, PersonEventDto, PersonNameDto } from '../api.ts';
+import { buildLineageGraphIndex } from './lineageGraphIndex.ts';
 import { createLineageReadModel } from './lineageReadModel.ts';
 
 function makePerson(
-  partial: Partial<PersonRecord> & Pick<PersonRecord, 'id' | 'name'>,
-): PersonRecord {
+  partial: Partial<PersonDto> & Pick<PersonDto, 'id' | 'displayName'>,
+): PersonDto {
   return {
-    branchId: 'chart-1',
-    gender: 'male',
-    status: 'deceased',
-    generation: 1,
+    projectId: 'proj-1',
+    lineageId: 'chart-1',
+    sex: 'male',
+    surname: null,
+    birthYear: null,
+    deathYear: null,
+    isLiving: false,
+    generationWord: null,
+    relationTitle: null,
+    biography: null,
+    notes: null,
+    avatarKey: null,
+    version: 1,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    ...partial,
+  };
+}
+
+function makeName(
+  partial: Partial<PersonNameDto> & Pick<PersonNameDto, 'id' | 'personId' | 'kind' | 'value'>,
+): PersonNameDto {
+  return {
+    projectId: 'proj-1',
+    surname: null,
+    romanizedSurname: null,
+    romanizedName: null,
+    romanizedSuffix: null,
+    label: null,
+    isPrimary: false,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    ...partial,
+  };
+}
+
+function makeEvent(
+  partial: Partial<PersonEventDto> & Pick<PersonEventDto, 'id' | 'personId' | 'type'>,
+): PersonEventDto {
+  return {
+    projectId: 'proj-1',
+    relationId: null,
+    structuredDate: null,
+    structuredPlace: null,
+    description: null,
+    metadata: null,
+    sortOrder: 0,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
     ...partial,
   };
 }
@@ -34,56 +79,70 @@ describe('LineageReadModel — unified read interface over Person & LineageGraph
     const father = makePerson({
       id: 'p-father',
       surname: '陈',
-      name: '伯温',
-      generation: 1,
+      displayName: '陈伯温',
       biography: '耕读传家',
-      aliasItems: [{ id: 'a1', type: '字', name: '子明' }],
-      events: [{ id: 'ev-1', type: 'career', description: '任县丞' }],
+      names: [
+        makeName({ id: 'pn-father', personId: 'p-father', kind: 'formal', value: '陈伯温', surname: '陈', isPrimary: true }),
+        makeName({ id: 'a1', personId: 'p-father', kind: 'courtesy', value: '子明', label: '字' }),
+      ],
+      events: [makeEvent({ id: 'ev-1', personId: 'p-father', type: 'career', description: '任县丞' })],
     });
     const spouse1 = makePerson({
       id: 'p-spouse-1',
       surname: '林',
-      name: '淑贞',
-      gender: 'female',
-      generation: 1,
-      siblingOrder: 1,
+      displayName: '林淑贞',
+      sex: 'female',
     });
     const spouse2 = makePerson({
       id: 'p-spouse-2',
       surname: '王',
-      name: '氏',
-      gender: 'female',
-      generation: 1,
-      siblingOrder: 2,
+      displayName: '王氏',
+      sex: 'female',
     });
-    // Younger son has lower siblingOrder, older son has earlier birth year -> chronological sort puts older first
+    // Younger son has lower relation sortOrder, older son has earlier birth year -> chronological sort puts older first
     const sonYounger = makePerson({
       id: 'p-son-2',
       surname: '陈',
-      name: '仲礼',
-      generation: 2,
-      siblingOrder: 1,
-      birth: { structuredDate: makeGregorianYear(1925) },
+      displayName: '陈仲礼',
+      birthYear: 1925,
+      events: [
+        makeEvent({
+          id: 'ev-birth-2',
+          personId: 'p-son-2',
+          type: 'birth',
+          structuredDate: makeGregorianYear(1925),
+        }),
+      ],
     });
     const sonOlder = makePerson({
       id: 'p-son-1',
       surname: '陈',
-      name: '元亮',
-      generation: 2,
-      siblingOrder: 2,
-      birth: { structuredDate: makeGregorianYear(1920) },
+      displayName: '陈元亮',
+      birthYear: 1920,
+      events: [
+        makeEvent({
+          id: 'ev-birth-1',
+          personId: 'p-son-1',
+          type: 'birth',
+          structuredDate: makeGregorianYear(1920),
+        }),
+      ],
     });
     const grandson = makePerson({
       id: 'p-grandson',
       surname: '陈',
-      name: '季常',
-      generation: 3,
-      siblingOrder: 1,
+      displayName: '陈季常',
     });
 
     const persons = [father, spouse1, spouse2, sonYounger, sonOlder, grandson];
     const graphIndex = buildLineageGraphIndex({
       persons: persons.map((p) => ({ id: p.id })),
+      projections: [
+        { personId: father.id, primaryPath: '0', generation: 0 },
+        { personId: sonOlder.id, primaryPath: '0.0', generation: 1 },
+        { personId: sonYounger.id, primaryPath: '0.1', generation: 1 },
+        { personId: grandson.id, primaryPath: '0.0.0', generation: 2 },
+      ],
       relations: [
         {
           id: 'rel-sp-1',
@@ -187,23 +246,25 @@ describe('LineageReadModel — unified read interface over Person & LineageGraph
     const p1 = makePerson({
       id: 'p1',
       surname: '陈',
-      name: '伯温',
-      generation: 1,
+      displayName: '陈伯温',
       biography: '耕读传家',
     });
     const child = makePerson({
       id: 'p-child',
       surname: '陈',
-      name: '元亮',
-      generation: 2,
+      displayName: '陈元亮',
     });
     const p2 = makePerson({
       id: 'p2',
-      name: '某',
-      generation: 2,
+      displayName: '某',
     });
     const graphIndex = buildLineageGraphIndex({
       persons: [{ id: p1.id }, { id: child.id }, { id: p2.id }],
+      projections: [
+        { personId: p1.id, primaryPath: '0', generation: 0 },
+        { personId: child.id, primaryPath: '0.0', generation: 1 },
+        { personId: p2.id, primaryPath: '1', generation: 1 },
+      ],
       relations: [
         {
           id: 'rel-1',

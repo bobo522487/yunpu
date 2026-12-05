@@ -1,18 +1,11 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { CreatePersonInput } from '@yunpu/shared';
-import type {
-  DerivedPersonAvatarDto,
-  LineageDto,
-  LineageGraphPayload,
-  PersonDto,
-} from '../api';
+import type { LineageDto, LineageGraphPayload, PersonDto } from '../api';
 import type {
   AddRelativeContext,
   AddRelativeSubmitPayload,
 } from '../domain/addRelativeForm';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
-import type { PersonDetailSession } from '../domain/personDetail';
 import {
   createLineageSession,
   DEFAULT_SUBGRAPH_DOWN_DEPTH,
@@ -21,17 +14,16 @@ import {
   EMPTY_LINEAGE_GRAPH_INDEX,
   LINEAGE_WINDOW_THRESHOLD,
   type LineageSessionSnapshot,
-  type PersonAggregateMutation,
   type SubgraphMeta,
 } from '../domain/lineageSession';
 import { invalidateLineageGraph } from '../queries';
+import type { PersonRecord } from '../types';
 
 export interface UseLineageSessionParams {
   projectId: string;
   lineage: LineageDto | null;
   clanSurname: string;
   selectedPersonId: string | null;
-  personDetail?: PersonDetailSession | null;
   threshold?: number;
 }
 
@@ -39,14 +31,13 @@ export interface UseLineageSessionResult {
   mode: 'graph' | 'subgraph';
   graphData: LineageGraphPayload | undefined;
   graphIndex: LineageGraphIndex;
-  persons: PersonDto[];
+  persons: PersonRecord[];
   subgraphMeta: SubgraphMeta | null;
   windowUpDepth: number;
   windowDownDepth: number;
   windowLimit: number;
   isPending: boolean;
   isDetailFetching: boolean;
-  detailError: string | null;
   mutationError: string | null;
   isVersionConflict: boolean;
   clearError: () => void;
@@ -55,10 +46,9 @@ export interface UseLineageSessionResult {
   expandAncestors: () => void;
   expandDescendants: () => void;
   expandLimit: () => void;
-  patchPersonAvatar: (personId: string, avatar: DerivedPersonAvatarDto) => void;
-  updatePersonAggregate: (
+  updatePerson: (
     personId: string,
-    mutation: PersonAggregateMutation,
+    updates: Partial<PersonRecord>,
   ) => Promise<boolean>;
   reparentPerson: (
     childId: string,
@@ -68,14 +58,10 @@ export interface UseLineageSessionResult {
   addRelative: (
     context: AddRelativeContext,
     payload: AddRelativeSubmitPayload,
-    options?: { selectCreated?: boolean },
   ) => Promise<{ selectId: string } | null>;
-  addPersonDirectly: (initialData?: {
-    surname?: string;
-    givenName?: string;
-    sex?: CreatePersonInput['sex'];
-    isLiving?: boolean;
-  }) => Promise<PersonDto | null>;
+  addPersonDirectly: (
+    initialData: Partial<PersonRecord>,
+  ) => Promise<PersonDto | null>;
   deletePerson: (personId: string) => Promise<boolean>;
 }
 
@@ -93,7 +79,6 @@ const EMPTY_SNAPSHOT: LineageSessionSnapshot = {
   },
   isPending: false,
   isDetailFetching: false,
-  detailError: null,
   mutationError: null,
   isVersionConflict: false,
 };
@@ -109,7 +94,6 @@ export function useLineageSession({
   lineage,
   clanSurname,
   selectedPersonId,
-  personDetail = null,
   threshold = LINEAGE_WINDOW_THRESHOLD,
 }: UseLineageSessionParams): UseLineageSessionResult {
   const queryClient = useQueryClient();
@@ -126,51 +110,10 @@ export function useLineageSession({
       onMutated: async () => {
         await invalidateLineageGraph(queryClient, projectId, lineage.id);
       },
-      hydrateSelectedPerson: personDetail
-        ? (personId, summaryPerson, opts) =>
-            personDetail.hydrateFromCanvas(
-              projectId,
-              personId,
-              summaryPerson,
-              opts,
-            )
-        : undefined,
-      onPersonUpdated: personDetail
-        ? (updatedPerson, mergedGraph) => {
-            const focusedId = personDetail.getSnapshot().personId;
-            if (!focusedId) return;
-            const latestFocused =
-              focusedId === updatedPerson.id
-                ? updatedPerson
-                : mergedGraph.persons.find((p) => p.id === focusedId) ?? null;
-            if (latestFocused) {
-              personDetail.syncExternalPerson(latestFocused);
-            }
-          }
-        : undefined,
     });
-    // Recreate session only when switching project, lineage, detail module, or window threshold.
+    // Recreate session only when switching project, lineage, or window threshold.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, lineage?.id, threshold, queryClient, personDetail]);
-
-  useEffect(() => {
-    if (!personDetail) return;
-    if (!session) {
-      personDetail.setCollaborators({});
-      return;
-    }
-    personDetail.setCollaborators({
-      onPersonSynced: (person) => {
-        session.syncPersonDetail(person);
-      },
-      onAvatarChanged: (personId, avatar) => {
-        session.patchPersonAvatar(personId, avatar);
-      },
-    });
-    return () => {
-      personDetail.setCollaborators({});
-    };
-  }, [session, personDetail]);
+  }, [projectId, lineage?.id, threshold, queryClient]);
 
   useEffect(() => {
     session?.setClanSurname(clanSurname);
@@ -182,7 +125,8 @@ export function useLineageSession({
   }, [session]);
 
   useEffect(() => {
-    session?.setSelectedPersonId(selectedPersonId);
+    if (!session) return;
+    void session.hydrateSelectedPerson(selectedPersonId);
   }, [session, selectedPersonId]);
 
   const snapshot = useSyncExternalStore(
@@ -202,7 +146,6 @@ export function useLineageSession({
     windowLimit: snapshot.window.limit,
     isPending: snapshot.isPending,
     isDetailFetching: snapshot.isDetailFetching,
-    detailError: snapshot.detailError,
     mutationError: snapshot.mutationError,
     isVersionConflict: snapshot.isVersionConflict,
     clearError: () => session?.clearError(),
@@ -223,28 +166,35 @@ export function useLineageSession({
     expandLimit: () => {
       void session?.expandLimit();
     },
-    patchPersonAvatar: (personId, avatar) => {
-      session?.patchPersonAvatar(personId, avatar);
-    },
-    updatePersonAggregate: async (personId, mutation) => {
+    updatePerson: async (personId, updates) => {
       if (!session) return false;
-      return session.updatePersonAggregate(personId, mutation);
+      const ok = await session.updatePerson(personId, updates);
+      if (ok) await session.loadCanvas();
+      return ok;
     },
     reparentPerson: async (childId, nextParentId, roleLabel) => {
       if (!session) return false;
-      return session.reparentPerson(childId, nextParentId, roleLabel);
+      const ok = await session.reparentPerson(childId, nextParentId, roleLabel);
+      if (ok) await session.loadCanvas();
+      return ok;
     },
-    addRelative: async (context, payload, addOpts) => {
+    addRelative: async (context, payload) => {
       if (!session) return null;
-      return session.addRelative(context, payload, addOpts);
+      const created = await session.addRelative(context, payload);
+      if (created) await session.loadCanvas();
+      return created;
     },
     addPersonDirectly: async (initialData) => {
       if (!session) return null;
-      return session.addPersonDirectly(initialData);
+      const created = await session.addPersonDirectly(initialData);
+      if (created) await session.loadCanvas();
+      return created;
     },
     deletePerson: async (personId) => {
       if (!session) return false;
-      return session.deletePerson(personId);
+      const ok = await session.deletePerson(personId);
+      if (ok) await session.loadCanvas();
+      return ok;
     },
   };
 }

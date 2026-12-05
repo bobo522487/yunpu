@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { isImeComposingEvent } from '@/lib/ime';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ChevronRight,
@@ -46,6 +47,7 @@ export const ArticleUtilityRail: React.FC<ArticleUtilityRailProps> = ({
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const isImeComposingRef = useRef(false);
   const [pendingDelete, setPendingDelete] = useState<StoredArticleTemplate | null>(
     null,
   );
@@ -279,8 +281,18 @@ export const ArticleUtilityRail: React.FC<ArticleUtilityRailProps> = ({
                             autoFocus
                             value={renameDraft}
                             onChange={(e) => setRenameDraft(e.target.value)}
-                            onBlur={() => commitRename(tpl.id)}
+                            onCompositionStart={() => {
+                              isImeComposingRef.current = true;
+                            }}
+                            onCompositionEnd={() => {
+                              isImeComposingRef.current = false;
+                            }}
+                            onBlur={() => {
+                              if (isImeComposingRef.current) return;
+                              commitRename(tpl.id);
+                            }}
                             onKeyDown={(e) => {
+                              if (isImeComposingEvent(e, isImeComposingRef.current)) return;
                               if (e.key === 'Enter') {
                                 e.preventDefault();
                                 commitRename(tpl.id);

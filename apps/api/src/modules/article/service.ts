@@ -111,13 +111,12 @@ export async function getArticleForProject(
 /** Caller-owned tx: insert an Article and sync its AST person/lineage refs. */
 export async function createArticleInTx(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   userId: string,
   input: CreateArticleInput,
 ): Promise<ArticleRecord> {
   const refs = extractArticleRefIds(input.contentJson);
-  return insertArticle(db, organizationId, projectId, userId, input, refs);
+  return insertArticle(db, projectId, userId, input, refs);
 }
 
 export async function createArticleForProject(
@@ -126,12 +125,7 @@ export async function createArticleForProject(
   input: CreateArticleInput,
 ): Promise<ArticleRecord> {
   return withTenantTransaction({ userId }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      "editor",
-    );
+    await requireProjectMember(db, projectId, userId, "editor");
     if (input.folderId) {
       const exists = await folderExistsInTx(
         db,
@@ -142,7 +136,7 @@ export async function createArticleForProject(
       if (!exists) throw notFound();
     }
     const refs = extractArticleRefIds(input.contentJson);
-    return insertArticle(db, organizationId, projectId, userId, input, refs);
+    return insertArticle(db, projectId, userId, input, refs);
   });
 }
 
@@ -153,12 +147,7 @@ export async function updateArticleForProject(
   input: UpdateArticleInput,
 ): Promise<ArticleRecord> {
   return withTenantTransaction({ userId }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      "editor",
-    );
+    await requireProjectMember(db, projectId, userId, "editor");
     const { version, ...values } = input;
     if (values.folderId) {
       const exists = await folderExistsInTx(
@@ -176,7 +165,6 @@ export async function updateArticleForProject(
         : undefined;
     const updated = await casUpdateArticle(
       db,
-      organizationId,
       projectId,
       articleId,
       userId,
@@ -200,18 +188,12 @@ export async function duplicateArticleForProject(
   articleId: string,
 ): Promise<ArticleRecord> {
   return withTenantTransaction({ userId }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      "editor",
-    );
+    await requireProjectMember(db, projectId, userId, "editor");
     const source = await getArticle(db, projectId, articleId);
     if (!source) throw notFound();
 
     return insertArticle(
       db,
-      organizationId,
       projectId,
       userId,
       {
@@ -264,31 +246,19 @@ export async function createArticleRevisionForProject(
   input: CreateArticleRevisionInput,
 ): Promise<ArticleRevisionRecord> {
   return withTenantTransaction({ userId }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      "editor",
-    );
+    await requireProjectMember(db, projectId, userId, "editor");
     const current = await getArticle(db, projectId, articleId);
     if (!current) throw notFound();
 
-    return insertArticleRevision(
-      db,
-      organizationId,
-      projectId,
-      articleId,
-      userId,
-      {
-        version: current.version,
-        title: current.title,
-        status: current.status,
-        contentJson: current.contentJson,
-        wordCount: current.wordCount,
-        summary: input.summary?.trim() || "手动记入修订",
-        authorName: input.authorName?.trim() || "家族编委会",
-      },
-    );
+    return insertArticleRevision(db, projectId, articleId, userId, {
+      version: current.version,
+      title: current.title,
+      status: current.status,
+      contentJson: current.contentJson,
+      wordCount: current.wordCount,
+      summary: input.summary?.trim() || "手动记入修订",
+      authorName: input.authorName?.trim() || "家族编委会",
+    });
   });
 }
 
@@ -300,12 +270,7 @@ export async function restoreArticleRevisionForProject(
   input: RestoreArticleRevisionInput,
 ): Promise<{ article: ArticleRecord; revision: ArticleRevisionRecord }> {
   return withTenantTransaction({ userId }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      "editor",
-    );
+    await requireProjectMember(db, projectId, userId, "editor");
     const targetRev = await getArticleRevision(
       db,
       projectId,
@@ -316,7 +281,6 @@ export async function restoreArticleRevisionForProject(
 
     const restored = await casUpdateArticle(
       db,
-      organizationId,
       projectId,
       articleId,
       userId,
@@ -337,7 +301,6 @@ export async function restoreArticleRevisionForProject(
 
     const revision = await insertArticleRevision(
       db,
-      organizationId,
       projectId,
       articleId,
       userId,

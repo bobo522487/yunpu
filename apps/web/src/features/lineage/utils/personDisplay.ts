@@ -1,179 +1,24 @@
-import { PERSON_EVENT_TYPES, type PersonEventType } from '@yunpu/shared';
-import { formatGenealogyDate } from '../../date-input';
-import { formatGenealogyPlace } from '../../place-input';
-import {
-  type PersonDto,
-  type PersonEventDto,
-  type PersonNameDto,
-  projectMediaUrl,
-} from '../api';
+import { getPersonDateDisplay } from '../../date-input';
 import {
   getParents,
   isAttachedSpouseNode,
   resolveAttachedSpouseAnchorId,
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
+import type { PersonRecord } from '../types';
+import { extractGregorianYear } from './dateRange';
+import { formatGivenName } from './nameUtils';
 import {
   createTopologyLookups,
   type ReadModelTopologyLookups,
 } from '../domain/lineageTopology';
-import type { PersonGender, PersonStatus } from '../types';
-import { extractGregorianYear } from './dateRange';
-import { formatGivenName } from './nameUtils';
-
-export type VitalDateOrPlaceField = 'birth' | 'death' | 'burial';
-
-export function nonEmptyOrUndefined(value?: string | null): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : undefined;
-}
-
-export function nonEmptyOrNull(value?: string | null): string | null {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : null;
-}
-
-const VALID_EVENT_TYPES: ReadonlySet<PersonEventType> = new Set(
-  PERSON_EVENT_TYPES,
-);
-
-export function normalizeEventType(rawType: unknown): PersonEventType {
-  if (rawType === 'honor') return 'career';
-  if (
-    typeof rawType === 'string' &&
-    VALID_EVENT_TYPES.has(rawType as PersonEventType)
-  ) {
-    return rawType as PersonEventType;
-  }
-  return 'other';
-}
-
-export function getPrimaryName(
-  person: Pick<PersonDto, 'names'> | null | undefined,
-): PersonNameDto | undefined {
-  return person?.names?.find((n) => n.isPrimary);
-}
-
-export function getPersonGivenName(
-  person: Pick<PersonDto, 'displayName' | 'surname'> | null | undefined,
-): string {
-  if (!person) return '';
-  const display = person.displayName.trim();
-  const surname = person.surname?.trim() ?? '';
-  if (surname && display.startsWith(surname) && display.length > surname.length) {
-    return display.slice(surname.length);
-  }
-  return display;
-}
-
-export function getPersonAvatarUrl(
-  projectId: string | undefined,
-  person: Pick<PersonDto, 'avatarKey'> | null | undefined,
-): string | undefined {
-  if (!projectId || !person?.avatarKey) return undefined;
-  return projectMediaUrl(projectId, person.avatarKey);
-}
-
-export function getPersonGender(
-  person: Pick<PersonDto, 'sex'> | null | undefined,
-): PersonGender {
-  if (person?.sex === 'male') return 'male';
-  if (person?.sex === 'female') return 'female';
-  return 'unknown';
-}
-
-export function getPersonStatus(
-  person: Pick<PersonDto, 'isLiving'> | null | undefined,
-): PersonStatus {
-  return person?.isLiving ? 'living' : 'deceased';
-}
-
-export function getPersonGeneration(
-  personId: string,
-  graphIndex: LineageGraphIndex,
-): number {
-  const anchorId = resolveAttachedSpouseAnchorId(graphIndex, personId) ?? personId;
-  const gen = graphIndex.projectionByPerson.get(anchorId)?.generation;
-  return typeof gen === 'number' ? gen + 1 : 1;
-}
-
-export function getPersonSiblingSortOrder(
-  personId: string,
-  graphIndex: LineageGraphIndex,
-): number | null {
-  return graphIndex.primaryParentByChild.get(personId)?.sortOrder ?? null;
-}
-
-export function getPersonSpouseSortOrder(
-  partnerId: string,
-  spouseId: string,
-  graphIndex: LineageGraphIndex,
-): number | null {
-  return (
-    graphIndex.spousesByPerson
-      .get(partnerId)
-      ?.find((edge) => edge.spouseId === spouseId)?.sortOrder ?? null
-  );
-}
-
-export function getPersonVitalEvent(
-  person: Pick<PersonDto, 'events'> | null | undefined,
-  type: VitalDateOrPlaceField,
-): PersonEventDto | undefined {
-  return person?.events?.find((ev) => ev.type === type);
-}
-
-export function getPersonDeathCause(
-  person: Pick<PersonDto, 'events'> | null | undefined,
-): string {
-  const meta = getPersonVitalEvent(person, 'death')?.metadata;
-  if (!meta || typeof meta !== 'object') return '';
-  const cause = (meta as Record<string, unknown>).cause;
-  return typeof cause === 'string' ? cause.trim() : '';
-}
-
-export function getPersonDeathManualAge(
-  person: Pick<PersonDto, 'events'> | null | undefined,
-): number | undefined {
-  const meta = getPersonVitalEvent(person, 'death')?.metadata;
-  if (!meta || typeof meta !== 'object') return undefined;
-  const raw = (meta as Record<string, unknown>).manualAge;
-  return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0
-    ? Math.round(raw)
-    : undefined;
-}
-
-export function getPersonDateDisplay(
-  person: Pick<PersonDto, 'events'> | null | undefined,
-  field: VitalDateOrPlaceField,
-): string {
-  const ev = getPersonVitalEvent(person, field);
-  if (!ev?.structuredDate) return '';
-  return formatGenealogyDate(ev.structuredDate);
-}
-
-export function getPersonPlaceDisplay(
-  person: Pick<PersonDto, 'events'> | null | undefined,
-  field: VitalDateOrPlaceField,
-): string {
-  const ev = getPersonVitalEvent(person, field);
-  if (!ev?.structuredPlace) return '';
-  return formatGenealogyPlace(ev.structuredPlace);
-}
-
-export function getPersonPrimaryTitle(
-  person: Pick<PersonDto, 'events'> | null | undefined,
-): string {
-  const firstCareer = person?.events?.find((ev) => ev.type === 'career');
-  return firstCareer?.description?.trim() || '';
-}
 
 export interface FamilyMemberRow {
   key: string;
   personId?: string;
   displayName: string;
   avatarUrl?: string;
-  gender: PersonGender;
+  gender: 'male' | 'female' | 'unknown';
   relationshipLabel: string;
   yearsLabel: string;
 }
@@ -185,29 +30,36 @@ export interface ImmediateFamilyGroups {
 }
 
 function buildPersonLookup(
-  allPersons: readonly PersonDto[],
-): Map<string, PersonDto> {
+  allPersons: readonly PersonRecord[]
+): Map<string, PersonRecord> {
   return new Map(allPersons.map((person) => [person.id, person]));
+}
+
+function resolveSpouseAnchorId(
+  graphIndex: LineageGraphIndex,
+  personId: string
+): string | null {
+  return resolveAttachedSpouseAnchorId(graphIndex, personId);
 }
 
 function resolveParentRecords(
   personId: string,
   graphIndex: LineageGraphIndex,
-  personById: ReadonlyMap<string, PersonDto>,
-): { parents: PersonDto[]; father: PersonDto | null; mother: PersonDto | null } {
+  personById: ReadonlyMap<string, PersonRecord>
+): { parents: PersonRecord[]; father: PersonRecord | null; mother: PersonRecord | null } {
   const edges = getParents(graphIndex, personId);
   const parents = edges
     .map((edge) => personById.get(edge.parentId))
-    .filter((parent): parent is PersonDto => Boolean(parent));
+    .filter((parent): parent is PersonRecord => Boolean(parent));
   const fatherEdge = edges.find(
     (edge) =>
       edge.roleLabel?.includes('父') ||
-      personById.get(edge.parentId)?.sex === 'male',
+      personById.get(edge.parentId)?.gender === 'male'
   );
   const motherEdge = edges.find(
     (edge) =>
       edge.roleLabel?.includes('母') ||
-      personById.get(edge.parentId)?.sex === 'female',
+      personById.get(edge.parentId)?.gender === 'female'
   );
   const father = fatherEdge ? personById.get(fatherEdge.parentId) ?? null : null;
   const mother = motherEdge ? personById.get(motherEdge.parentId) ?? null : null;
@@ -215,43 +67,39 @@ function resolveParentRecords(
 }
 
 export function resolvePersonDisplayName(
-  person: Pick<PersonDto, 'id' | 'displayName' | 'surname'>,
+  person: PersonRecord,
   clanSurname: string = '',
-  graphIndex: LineageGraphIndex,
+  graphIndex: LineageGraphIndex
 ): string {
   const isSpouse = isAttachedSpouseNode(graphIndex, person.id);
-  const rawGiven = getPersonGivenName(person);
   const effectiveSurname = isSpouse
     ? person.surname?.trim() || ''
     : person.surname?.trim() || clanSurname.trim();
   const baseName = isSpouse
     ? [
-        effectiveSurname && !person.displayName.startsWith(effectiveSurname)
+        effectiveSurname && !person.name.startsWith(effectiveSurname)
           ? effectiveSurname
           : '',
-        person.displayName,
+        person.name,
       ]
         .join('')
         .trim() || '配偶'
     : (() => {
-        const given = formatGivenName(rawGiven, effectiveSurname);
+        const given = formatGivenName(person.name, effectiveSurname);
         if (effectiveSurname && given && !given.startsWith(effectiveSurname)) {
           return `${effectiveSurname}${given}`;
         }
         return given || effectiveSurname;
       })();
 
-  return baseName || '未命名';
+  return [baseName, person.nameSuffix?.trim() || ''].join('') || '未命名';
 }
 
-export function resolveRomanizedDisplayName(
-  person: Pick<PersonDto, 'names'>,
-): string {
-  const primary = getPrimaryName(person);
+export function resolveRomanizedDisplayName(person: PersonRecord): string {
   const parts = [
-    primary?.romanizedSurname?.trim(),
-    primary?.romanizedName?.trim(),
-    primary?.romanizedSuffix?.trim(),
+    person.romanizedName?.surname?.trim(),
+    person.romanizedName?.name?.trim(),
+    person.romanizedName?.suffix?.trim(),
   ].filter(Boolean);
   return parts.join(' ');
 }
@@ -262,14 +110,14 @@ function formatCanvasGregorianYear(year: number | null): string {
 }
 
 export function formatPersonGregorianLifespan(
-  person: Pick<PersonDto, 'isLiving' | 'birthYear' | 'deathYear' | 'events'>,
+  person: Pick<PersonRecord, 'status' | 'birth' | 'death' | 'birthYear' | 'deathYear'>
 ): string {
   const birthYear =
-    extractGregorianYear(getPersonVitalEvent(person, 'birth')?.structuredDate) ??
+    extractGregorianYear(person.birth?.structuredDate) ??
     (typeof person.birthYear === 'number' ? person.birthYear : null);
-  const isDeceased = !person.isLiving;
+  const isDeceased = person.status === 'deceased';
   const deathYear = isDeceased
-    ? (extractGregorianYear(getPersonVitalEvent(person, 'death')?.structuredDate) ??
+    ? (extractGregorianYear(person.death?.structuredDate) ??
       (typeof person.deathYear === 'number' ? person.deathYear : null))
     : null;
 
@@ -292,17 +140,19 @@ export function formatPersonGregorianLifespan(
 }
 
 export function calculateAgeDisplay(
-  person: Pick<PersonDto, 'isLiving' | 'birthYear' | 'deathYear' | 'events'>,
-  atYear?: number | null,
+  person: Pick<PersonRecord, 'status' | 'birth' | 'death' | 'birthYear' | 'deathYear'>,
+  atYear?: number | null
 ): number | null {
-  const manualAge = getPersonDeathManualAge(person);
-  if (atYear === undefined && !person.isLiving && typeof manualAge === 'number') {
-    return manualAge;
+  if (
+    atYear === undefined &&
+    person.status === 'deceased' &&
+    typeof person.death?.manualAge === 'number'
+  ) {
+    return person.death.manualAge;
   }
 
-  const birthEv = getPersonVitalEvent(person, 'birth');
   const birthYear =
-    extractGregorianYear(birthEv?.structuredDate) ??
+    extractGregorianYear(person.birth?.structuredDate) ??
     (typeof person.birthYear === 'number' ? person.birthYear : null);
   if (birthYear === null) return null;
 
@@ -311,9 +161,9 @@ export function calculateAgeDisplay(
     return diff >= 0 && diff <= 130 ? diff : null;
   }
 
-  if (!person.isLiving) {
+  if (person.status === 'deceased') {
     const deathYear =
-      extractGregorianYear(getPersonVitalEvent(person, 'death')?.structuredDate) ??
+      extractGregorianYear(person.death?.structuredDate) ??
       (typeof person.deathYear === 'number' ? person.deathYear : null);
     if (deathYear !== null) {
       const diff = deathYear - birthYear;
@@ -324,10 +174,14 @@ export function calculateAgeDisplay(
 
   const now = new Date();
   let age = now.getFullYear() - birthYear;
-  const structured = birthEv?.structuredDate;
+  const structured = person.birth?.structuredDate;
   if (structured?.kind === 'date' && structured.calendar === 'gregorian') {
-    const m = structured.parts.month;
-    const d = structured.parts.day;
+    const parts = structured.parts as {
+      month?: number | null;
+      day?: number | null;
+    };
+    const m = parts.month;
+    const d = parts.day;
     if (m) {
       const currentMonth = now.getMonth() + 1;
       const currentDay = now.getDate();
@@ -339,78 +193,109 @@ export function calculateAgeDisplay(
   return age >= 0 && age <= 120 ? age : null;
 }
 
-export function formatPersonYearsSummary(
-  person: Pick<PersonDto, 'isLiving' | 'birthYear' | 'deathYear' | 'events'>,
-): string {
+export function formatPersonYearsSummary(person: PersonRecord): string {
   const birthYear =
-    extractGregorianYear(getPersonVitalEvent(person, 'birth')?.structuredDate) ??
+    extractGregorianYear(person.birth?.structuredDate) ??
     (typeof person.birthYear === 'number' ? person.birthYear : null);
-  const deathYear = !person.isLiving
-    ? (extractGregorianYear(getPersonVitalEvent(person, 'death')?.structuredDate) ??
-      (typeof person.deathYear === 'number' ? person.deathYear : null))
-    : null;
+  const deathYear =
+    person.status === 'deceased'
+      ? (extractGregorianYear(person.death?.structuredDate) ??
+        (typeof person.deathYear === 'number' ? person.deathYear : null))
+      : null;
 
   if (birthYear !== null && deathYear !== null) {
     return `${birthYear} - ${deathYear}`;
   }
   if (birthYear !== null) {
-    return person.isLiving ? `出生：${birthYear}` : `${birthYear} - 歿`;
+    return person.status === 'living'
+      ? `出生：${birthYear}`
+      : `${birthYear} - 歿`;
   }
   if (deathYear !== null) {
     return `卒于：${deathYear}`;
   }
 
   const rawBirth = getPersonDateDisplay(person, 'birth').trim();
-  const rawDeath = !person.isLiving
-    ? getPersonDateDisplay(person, 'death').trim()
-    : '';
+  const rawDeath =
+    person.status === 'deceased' ? getPersonDateDisplay(person, 'death').trim() : '';
 
   if (rawBirth && rawDeath) return `${rawBirth} - ${rawDeath}`;
   if (rawBirth) return `出生：${rawBirth}`;
   if (rawDeath) return `卒于：${rawDeath}`;
-  return person.isLiving ? '健在' : '已故';
+  return person.status === 'living' ? '健在' : '已故';
+}
+
+export function formatHeaderBirthLine(person: PersonRecord): string {
+  const birthDateText = getPersonDateDisplay(person, 'birth').trim();
+  const deathDateText =
+    person.status === 'deceased'
+      ? getPersonDateDisplay(person, 'death').trim()
+      : '';
+
+  const age = calculateAgeDisplay(person);
+
+  if (birthDateText && person.status === 'living') {
+    return age !== null ? `${birthDateText}（年龄 ${age}）` : birthDateText;
+  }
+  if (birthDateText && deathDateText) {
+    return age !== null
+      ? `${birthDateText} – ${deathDateText}（享寿 ${age} 岁）`
+      : `${birthDateText} – ${deathDateText}`;
+  }
+  if (birthDateText) {
+    return age !== null
+      ? `生于 ${birthDateText}（享寿 ${age} 岁）`
+      : `生于 ${birthDateText}`;
+  }
+  if (deathDateText) {
+    return age !== null
+      ? `卒于 ${deathDateText}（享寿 ${age} 岁）`
+      : `卒于 ${deathDateText}`;
+  }
+  return '';
 }
 
 export function resolvePersonRelationshipHeader(
-  person: PersonDto,
-  allPersons: PersonDto[],
+  person: PersonRecord,
+  allPersons: PersonRecord[],
   graphIndex: LineageGraphIndex,
-  lookups?: Pick<ReadModelTopologyLookups, 'getRankLabel'>,
+  lookups?: Pick<ReadModelTopologyLookups, 'getRankLabel'>
 ): string {
-  const generation = getPersonGeneration(person.id, graphIndex);
   if (isAttachedSpouseNode(graphIndex, person.id)) {
     const role =
-      person.sex === 'male'
+      person.gender === 'male'
         ? '丈夫'
-        : person.sex === 'female'
+        : person.gender === 'female'
           ? '妻子'
           : '配偶';
-    return `第 ${generation} 世 · ${role}`;
+    return `第 ${person.generation} 世 · ${role}`;
   }
 
   const autoRank = (lookups ?? createTopologyLookups(allPersons, graphIndex)).getRankLabel(person.id);
-  const titleParts = [`第 ${generation} 世`];
+  const titleParts = [`第 ${person.generation} 世`];
   if (person.relationTitle?.trim()) {
     titleParts.push(person.relationTitle.trim());
   } else if (autoRank) {
     titleParts.push(autoRank);
   }
+  if (person.branchLabel?.trim()) {
+    titleParts.push(person.branchLabel.trim());
+  }
   return titleParts.join(' · ');
 }
 
 export function buildImmediateFamilyGroups(
-  person: PersonDto,
-  allPersons: PersonDto[],
+  person: PersonRecord,
+  allPersons: PersonRecord[],
   clanSurname: string = '',
   graphIndex: LineageGraphIndex,
-  lookups?: ReadModelTopologyLookups,
-  projectId?: string,
+  lookups?: ReadModelTopologyLookups
 ): ImmediateFamilyGroups {
   const personById = buildPersonLookup(allPersons);
   const topology = lookups ?? createTopologyLookups(allPersons, graphIndex);
   const upperGroup: FamilyMemberRow[] = [];
   const lowerGroup: FamilyMemberRow[] = [];
-  const displayName = (target: PersonDto): string =>
+  const displayName = (target: PersonRecord): string =>
     resolvePersonDisplayName(target, clanSurname, graphIndex);
 
   const spouseNode = isAttachedSpouseNode(graphIndex, person.id);
@@ -419,7 +304,7 @@ export function buildImmediateFamilyGroups(
     const { father, mother } = resolveParentRecords(
       person.id,
       graphIndex,
-      personById,
+      personById
     );
 
     if (father) {
@@ -427,8 +312,8 @@ export function buildImmediateFamilyGroups(
         key: `father-${father.id}`,
         personId: father.id,
         displayName: displayName(father),
-        avatarUrl: getPersonAvatarUrl(projectId, father),
-        gender: getPersonGender(father),
+        avatarUrl: father.avatarUrl,
+        gender: father.gender,
         relationshipLabel: '父亲',
         yearsLabel: formatPersonYearsSummary(father),
       });
@@ -440,24 +325,24 @@ export function buildImmediateFamilyGroups(
           key: `mother-${matchedMother.id}`,
           personId: matchedMother.id,
           displayName: displayName(matchedMother),
-          avatarUrl: getPersonAvatarUrl(projectId, matchedMother),
-          gender: getPersonGender(matchedMother),
+          avatarUrl: matchedMother.avatarUrl,
+          gender: matchedMother.gender,
           relationshipLabel: '母亲',
           yearsLabel: formatPersonYearsSummary(matchedMother),
         });
       }
 
-      const siblings = topology
-        .getChildren(father.id)
-        .filter((sibling) => sibling.id !== person.id);
+      const siblings = topology.getChildren(father.id).filter(
+        (sibling) => sibling.id !== person.id
+      );
       siblings.forEach((sibling) => {
         upperGroup.push({
           key: `sib-${sibling.id}`,
           personId: sibling.id,
           displayName: displayName(sibling),
-          avatarUrl: getPersonAvatarUrl(projectId, sibling),
-          gender: getPersonGender(sibling),
-          relationshipLabel: sibling.sex === 'female' ? '姐妹' : '兄弟',
+          avatarUrl: sibling.avatarUrl,
+          gender: sibling.gender,
+          relationshipLabel: sibling.gender === 'female' ? '姐妹' : '兄弟',
           yearsLabel: formatPersonYearsSummary(sibling),
         });
       });
@@ -466,8 +351,8 @@ export function buildImmediateFamilyGroups(
         key: `mother-${mother.id}`,
         personId: mother.id,
         displayName: displayName(mother),
-        avatarUrl: getPersonAvatarUrl(projectId, mother),
-        gender: getPersonGender(mother),
+        avatarUrl: mother.avatarUrl,
+        gender: mother.gender,
         relationshipLabel: '母亲',
         yearsLabel: formatPersonYearsSummary(mother),
       });
@@ -475,38 +360,40 @@ export function buildImmediateFamilyGroups(
   }
 
   if (spouseNode) {
-    const anchorId = resolveAttachedSpouseAnchorId(graphIndex, person.id);
+    const anchorId = resolveSpouseAnchorId(graphIndex, person.id);
     const primary = anchorId ? personById.get(anchorId) ?? null : null;
     if (primary) {
       lowerGroup.push({
         key: `partner-${primary.id}`,
         personId: primary.id,
         displayName: displayName(primary),
-        avatarUrl: getPersonAvatarUrl(projectId, primary),
-        gender: getPersonGender(primary),
-        relationshipLabel: primary.sex === 'male' ? '丈夫' : '妻子',
+        avatarUrl: primary.avatarUrl,
+        gender: primary.gender,
+        relationshipLabel: primary.gender === 'male' ? '丈夫' : '妻子',
         yearsLabel: formatPersonYearsSummary(primary),
       });
 
       const primarySpouses = topology.getSpouses(primary.id);
-      const children = topology.getChildren(primary.id).filter((child) => {
-        const parentIds = getParents(graphIndex, child.id).map(
-          (edge) => edge.parentId,
-        );
-        return (
-          parentIds.includes(person.id) ||
-          (parentIds.length <= 1 && primarySpouses[0]?.id === person.id)
-        );
-      });
+      const children = topology.getChildren(primary.id).filter(
+        (child) => {
+          const parentIds = getParents(graphIndex, child.id).map(
+            (edge) => edge.parentId
+          );
+          return (
+            parentIds.includes(person.id) ||
+            (parentIds.length <= 1 && primarySpouses[0]?.id === person.id)
+          );
+        }
+      );
 
       children.forEach((child) => {
         lowerGroup.push({
           key: `child-${child.id}`,
           personId: child.id,
           displayName: displayName(child),
-          avatarUrl: getPersonAvatarUrl(projectId, child),
-          gender: getPersonGender(child),
-          relationshipLabel: child.sex === 'female' ? '女儿' : '儿子',
+          avatarUrl: child.avatarUrl,
+          gender: child.gender,
+          relationshipLabel: child.gender === 'female' ? '女儿' : '儿子',
           yearsLabel: formatPersonYearsSummary(child),
         });
       });
@@ -514,17 +401,17 @@ export function buildImmediateFamilyGroups(
   } else {
     topology.getSpouses(person.id).forEach((spouse) => {
       const baseRole =
-        spouse.sex === 'male'
+        spouse.gender === 'male'
           ? '丈夫'
-          : spouse.sex === 'female'
+          : spouse.gender === 'female'
             ? '妻子'
             : '配偶';
       lowerGroup.push({
         key: `spouse-${spouse.id}`,
         personId: spouse.id,
         displayName: displayName(spouse),
-        avatarUrl: getPersonAvatarUrl(projectId, spouse),
-        gender: getPersonGender(spouse),
+        avatarUrl: spouse.avatarUrl,
+        gender: spouse.gender,
         relationshipLabel: baseRole,
         yearsLabel: formatPersonYearsSummary(spouse),
       });
@@ -535,9 +422,9 @@ export function buildImmediateFamilyGroups(
         key: `child-${child.id}`,
         personId: child.id,
         displayName: displayName(child),
-        avatarUrl: getPersonAvatarUrl(projectId, child),
-        gender: getPersonGender(child),
-        relationshipLabel: child.sex === 'female' ? '女儿' : '儿子',
+        avatarUrl: child.avatarUrl,
+        gender: child.gender,
+        relationshipLabel: child.gender === 'female' ? '女儿' : '儿子',
         yearsLabel: formatPersonYearsSummary(child),
       });
     });
@@ -551,7 +438,7 @@ export function buildImmediateFamilyGroups(
 }
 
 export function formatVitalGenderText(
-  gender: PersonDto['sex'] | PersonGender,
+  gender: PersonRecord['gender'],
 ): string {
   if (gender === 'male') return '男';
   if (gender === 'female') return '女';

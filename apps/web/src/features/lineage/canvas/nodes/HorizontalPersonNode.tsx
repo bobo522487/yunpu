@@ -1,25 +1,21 @@
 import React, { memo, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { cn } from '../../../../lib/utils';
+import { getPersonDateDisplay } from '../../../date-input';
 import {
   getGenderAvatarToneClass,
   getGenderBarClass,
 } from '../../utils/lineageTheme';
 import { resolvePersonCardName } from '../../utils/nameUtils';
-import {
-  formatPersonGregorianLifespan,
-  getPersonAvatarUrl,
-  getPersonDateDisplay,
-  getPersonGender,
-} from '../../utils/personDisplay';
+import { formatPersonGregorianLifespan } from '../../utils/personDisplay';
 import { type HorizontalPersonFlowNode } from '../types';
+import { useSelfBoundPersonId } from '../SelfBoundPersonContext';
 
 export const HorizontalPersonNode: React.FC<
   NodeProps<HorizontalPersonFlowNode>
 > = memo(({ data, selected }) => {
   const {
     person,
-    projectId,
     isAttachedSpouse = false,
     clanSurname = '',
     isFirstAncestor = false,
@@ -31,10 +27,9 @@ export const HorizontalPersonNode: React.FC<
 
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
-  const gender = getPersonGender(person);
-  const isFemale = gender === 'female';
-  const isUnknownGender = gender === 'unknown';
-  const isDeceased = !person.isLiving;
+  const isFemale = person.gender === 'female';
+  const isUnknownGender = person.gender === 'unknown';
+  const isDeceased = person.status === 'deceased';
 
   const { displayName } = resolvePersonCardName(
     person,
@@ -42,8 +37,8 @@ export const HorizontalPersonNode: React.FC<
     clanSurname
   );
 
-  const genderBarClass = getGenderBarClass(gender);
-  const avatarToneClass = getGenderAvatarToneClass(gender);
+  const genderBarClass = getGenderBarClass(person.gender);
+  const avatarToneClass = getGenderAvatarToneClass(person.gender);
   const genderSrText = isFemale ? '女' : isUnknownGender ? '性别不详' : '男';
 
   const gregorianLifespan =
@@ -56,16 +51,19 @@ export const HorizontalPersonNode: React.FC<
     rawDeathText ? `卒：${rawDeathText}` : isDeceased ? '歿' : '存',
   ].filter(Boolean);
 
-  const avatarSrc = getPersonAvatarUrl(projectId, person);
+  const avatarSrc = person.avatarUrl?.trim();
   const hasAvatar = Boolean(avatarSrc && failedAvatarUrl !== avatarSrc);
+  const selfBoundPersonId = useSelfBoundPersonId();
+  const isSelfBound = selfBoundPersonId === person.id;
   const isActive = Boolean(selected || data.isSelected);
-  const effectiveBadge = rankBadge || (isAttachedSpouse ? '配' : undefined);
+  const effectiveBadge = isSelfBound ? '我' : rankBadge || (isAttachedSpouse ? '配' : undefined);
 
   return (
     <div
       role="group"
       tabIndex={0}
       data-testid={`horizontal-person-${person.id}`}
+      data-self-bound={isSelfBound ? 'true' : undefined}
       data-highlighted={isLineageHighlighted ? 'true' : undefined}
       data-dimmed={isDimmed ? 'true' : undefined}
       aria-label={`${displayName}，${genderSrText}`}
@@ -85,7 +83,9 @@ export const HorizontalPersonNode: React.FC<
         'group relative w-[260px] h-[44px] rounded-[var(--radius-md)] bg-card text-card-foreground flex items-stretch select-none outline-none cursor-pointer transition-[box-shadow,opacity] duration-[var(--motion-fast)] focus-visible:ring-[1.5px] focus-visible:ring-primary focus-visible:shadow-[var(--shadow-field-focus),var(--shadow-card-hover)]',
         isActive
           ? 'ring-[1.5px] ring-primary shadow-[var(--shadow-field-focus),var(--shadow-card-hover)]'
-          : isLineageHighlighted
+          : isSelfBound
+            ? 'ring-2 ring-emerald-500/80 shadow-[var(--shadow-card-hover)]'
+            : isLineageHighlighted
             ? 'ring-1 ring-primary/50 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
             : 'ring-1 ring-border/75 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]',
         isDimmed && 'opacity-45 hover:opacity-90'

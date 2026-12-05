@@ -8,15 +8,15 @@ import type {
   RelationDto,
   SubgraphPayload,
 } from "@yunpu/shared";
-import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { isoTimestamp as timestamp } from "../../lib/sql";
 import { filterVisibleItems } from "./pii";
 
 export type ProjectTx = {
   db: TxDatabase;
-  organizationId: string;
   projectId: string;
+  userId?: string;
   role?: MemberRole;
 };
 
@@ -26,6 +26,15 @@ export type PersonView = PersonDto;
 export type RelationView = RelationDto;
 export type ProjectionView = ProjectionDto;
 export type SubgraphResult = SubgraphPayload;
+
+/** Correlated subquery deriving siblingOrder from the primary parent edge's sort_order. */
+export const primarySiblingOrderSql = sql<number | null>`(
+  SELECT pr.sort_order FROM person_relation pr
+   WHERE pr.project_id = ${person.projectId}
+     AND pr.to_person_id = ${person.id}
+     AND pr.is_primary
+   LIMIT 1
+)`;
 
 export const personBaseColumns = {
   id: person.id,
@@ -39,6 +48,8 @@ export const personBaseColumns = {
   isLiving: person.isLiving,
   generationWord: person.generationWord,
   relationTitle: person.relationTitle,
+  // Legacy DTO field, now derived from the primary parent edge's sort_order.
+  siblingOrder: primarySiblingOrderSql,
   biography: person.biography,
   notes: person.notes,
   avatarKey: person.avatarKey,
@@ -103,10 +114,77 @@ export const relationColumns = {
   updatedAt: timestamp(personRelation.updatedAt),
 };
 
-type PersonRawRow = Omit<PersonView, "names" | "events">;
+type PersonRawRow = Omit<
+  PersonView,
+  | "givenName"
+  | "romanizedSurname"
+  | "romanizedName"
+  | "romanizedSuffix"
+  | "birthInfo"
+  | "deathInfo"
+  | "names"
+  | "events"
+>;
 
 export function mapPersonRow(row: PersonRawRow): PersonView {
-  return { ...row };
+  return {
+    ...row,
+    birthInfo: null,
+    deathInfo: null,
+    givenName: null,
+    romanizedSurname: null,
+    romanizedName: null,
+    romanizedSuffix: null,
+  };
+}
+
+function deriveGivenName(value: string | undefined, surname?: string | null) {
+  if (!value) return null;
+  if (surname && value.startsWith(surname) && value.length > surname.length) {
+    return value.slice(surname.length);
+  }
+  return value === surname ? null : value;
+}
+
+/** SSOT read adapter: legacy DTO fields are projected from names/events. */
+function deriveLegacyFields(
+  item: PersonView,
+  names: PersonNameView[],
+  events: PersonEventView[],
+): PersonView {
+  const primary = names.find((name) => name.isPrimary);
+  const birth = events.find((event) => event.type === "birth");
+  const death = events.find((event) => event.type === "death");
+  const burial = events.find((event) => event.type === "burial");
+  return {
+    ...item,
+    displayName: primary?.value ?? item.displayName ?? item.surname ?? "",
+    givenName: deriveGivenName(
+      primary?.value,
+      primary?.surname ?? item.surname,
+    ),
+    romanizedSurname: primary?.romanizedSurname ?? null,
+    romanizedName: primary?.romanizedName ?? null,
+    romanizedSuffix: primary?.romanizedSuffix ?? null,
+    birthInfo: birth
+      ? {
+          structuredDate: birth.structuredDate ?? undefined,
+          structuredPlace: birth.structuredPlace ?? undefined,
+          summary: birth.description ?? undefined,
+        }
+      : null,
+    deathInfo: death
+      ? {
+          structuredDate: death.structuredDate ?? undefined,
+          structuredPlace: death.structuredPlace ?? undefined,
+          structuredBurialDate: burial?.structuredDate ?? undefined,
+          structuredBurialPlace: burial?.structuredPlace ?? undefined,
+          cause: death.metadata?.cause ?? undefined,
+          manualAge: death.metadata?.manualAge ?? undefined,
+          summary: death.description ?? undefined,
+        }
+      : null,
+  };
 }
 
 export function mapEventRow(row: PersonEventView): PersonEventView {
@@ -121,12 +199,18 @@ export function mapEventRow(row: PersonEventView): PersonEventView {
 export async function hydratePersonsDetails(
   tx: Pick<ProjectTx, "db" | "projectId" | "role">,
   persons: PersonView[],
-  options: { includeNames?: boolean; includeEvents?: boolean } = {},
+  options: {
+    includeNames?: boolean;
+    includeEvents?: boolean;
+    /** When true (and includeEvents is false), still loads birth/death rows to project birthInfo/deathInfo for accurate card lifespans. */
+    includeVitalEvents?: boolean;
+  } = {},
 ): Promise<PersonView[]> {
   if (persons.length === 0) return [];
   const includeNames = options.includeNames ?? true;
   const includeEvents = options.includeEvents ?? true;
-  if (!includeNames && !includeEvents) return persons;
+  const includeVitalEvents = options.includeVitalEvents ?? includeEvents;
+  if (!includeNames && !includeEvents && !includeVitalEvents) return persons;
 
   const { db, projectId } = tx;
   const personIds = persons.map((item) => item.id);
@@ -143,15 +227,21 @@ export async function hydratePersonsDetails(
           )
           .orderBy(asc(personName.createdAt), asc(personName.id))
       : Promise.resolve([]),
-    includeEvents
+    includeEvents || includeVitalEvents
       ? db
           .select(personEventColumns)
           .from(personEvent)
           .where(
-            and(
-              eq(personEvent.projectId, projectId),
-              inArray(personEvent.personId, personIds),
-            ),
+            includeEvents
+              ? and(
+                  eq(personEvent.projectId, projectId),
+                  inArray(personEvent.personId, personIds),
+                )
+              : and(
+                  eq(personEvent.projectId, projectId),
+                  inArray(personEvent.personId, personIds),
+                  inArray(personEvent.type, ["birth", "death"]),
+                ),
           )
           .orderBy(asc(personEvent.sortOrder), asc(personEvent.createdAt))
       : Promise.resolve([]),
@@ -227,10 +317,9 @@ export async function hydratePersonsDetails(
     const names = namesByPerson.get(item.id) ?? [];
     const rawEvents = eventsByPerson.get(item.id) ?? [];
     const events = tx.role ? filterVisibleItems(rawEvents, tx.role) : rawEvents;
-    const primary = names.find((name) => name.isPrimary);
+    const derived = deriveLegacyFields(item, names, events);
     return {
-      ...item,
-      displayName: primary?.value ?? item.displayName ?? item.surname ?? "",
+      ...derived,
       ...(includeNames ? { names } : {}),
       ...(includeEvents ? { events } : {}),
     };

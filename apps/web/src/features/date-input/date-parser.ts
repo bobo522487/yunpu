@@ -21,7 +21,7 @@ import type {
   GregorianParts,
   LunarParts,
   RegnalParts,
-} from '@yunpu/shared';
+} from './date.types';
 import {
   REIGN_ERAS,
   findEraByName,
@@ -522,8 +522,10 @@ function buildStructuredDate(
   const draft: GenealogyDate = {
     schemaVersion: 1,
     kind: 'date',
-    ...point,
+    calendar: point.calendar,
     qualifier,
+    precision: point.precision,
+    parts: point.parts,
     time: null,
     originalText: null,
     normalized: null,

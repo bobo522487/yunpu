@@ -1,15 +1,15 @@
-import {
-  type CalendarDatePoint,
-  formatGenealogyDate,
-  type GenealogyDate,
-} from '../../date-input';
+import { formatGenealogyDate } from '../../date-input';
 import {
   computeRegnalGregorianYear,
   normalizeDatePoint,
   resolveEraForRegnalParts,
 } from '../../date-input/calendar-adapter';
 import { toCalendarDatePoint } from '../../date-input/date-core';
-import type { PersonDto } from '../api';
+import type {
+  CalendarDatePoint,
+  GenealogyDate,
+} from '../../date-input/date.types';
+import type { PersonRecord } from '../types';
 
 export interface ComparableDateRange {
   start: number;
@@ -134,10 +134,9 @@ export function getComparableDateRange(
 }
 
 export function getBirthComparableRange(
-  person: Pick<PersonDto, 'events'>
+  person: Pick<PersonRecord, 'birth'>
 ): ComparableDateRange | null {
-  const birthEv = person.events?.find((ev) => ev.type === 'birth');
-  return getComparableDateRange(birthEv?.structuredDate);
+  return getComparableDateRange(person.birth?.structuredDate);
 }
 
 export function extractYearDisplay(

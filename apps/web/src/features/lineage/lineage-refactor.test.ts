@@ -10,49 +10,75 @@ import {
   type IndexRelation,
   type LineageGraphIndex,
 } from './domain/lineageGraphIndex.ts';
-import type { PersonDto } from './api.ts';
+import type { PersonRecord } from './types.ts';
 import { extractGregorianYear, extractYearDisplay } from './utils/dateRange.ts';
 import { createLineageReadModel } from './domain/lineageReadModel.ts';
 
-function dto(
-  id: string,
-  displayName: string,
-  surname: string,
-  sex: PersonDto['sex'] = 'male',
-): PersonDto {
-  return {
-    id,
-    projectId: 'proj-1',
-    lineageId: 'branch-1',
-    displayName,
-    sex,
-    surname,
-    birthYear: null,
-    deathYear: null,
-    isLiving: false,
-    generationWord: null,
-    relationTitle: null,
-    biography: null,
-    notes: null,
-    avatarKey: null,
-    version: 1,
-    createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-01T00:00:00Z',
-  };
-}
-
 function makeSampleFamily(): {
-  family: PersonDto[];
+  family: PersonRecord[];
   relations: IndexRelation[];
   graphIndex: LineageGraphIndex;
 } {
-  const family: PersonDto[] = [
-    dto('p-root', '刘邦', '刘', 'male'),
-    dto('p-spouse-1', '吕雉', '吕', 'female'),
-    dto('p-spouse-2', '戚氏', '戚', 'female'),
-    dto('p-child-1', '刘盈', '刘', 'male'),
-    dto('p-child-2', '刘如意', '刘', 'male'),
-    dto('p-grandchild-1', '刘恭', '刘', 'male'),
+  const family: PersonRecord[] = [
+    {
+      id: 'p-root',
+      branchId: 'branch-1',
+      name: '刘邦',
+      surname: '刘',
+      gender: 'male',
+      generation: 1,
+      status: 'deceased',
+    },
+    {
+      id: 'p-spouse-1',
+      branchId: 'branch-1',
+      name: '吕雉',
+      surname: '吕',
+      gender: 'female',
+      generation: 1,
+      status: 'deceased',
+      siblingOrder: 1,
+    },
+    {
+      id: 'p-spouse-2',
+      branchId: 'branch-1',
+      name: '戚氏',
+      surname: '戚',
+      gender: 'female',
+      generation: 1,
+      status: 'deceased',
+      siblingOrder: 2,
+    },
+    {
+      id: 'p-child-1',
+      branchId: 'branch-1',
+      name: '刘盈',
+      surname: '刘',
+      gender: 'male',
+      generation: 2,
+      status: 'deceased',
+      siblingOrder: 1,
+    },
+    {
+      id: 'p-child-2',
+      branchId: 'branch-1',
+      name: '刘如意',
+      surname: '刘',
+      gender: 'male',
+      generation: 2,
+      status: 'deceased',
+      siblingOrder: 2,
+    },
+    {
+      id: 'p-grandchild-1',
+      branchId: 'branch-1',
+      name: '刘恭',
+      surname: '刘',
+      gender: 'male',
+      generation: 3,
+      status: 'deceased',
+      siblingOrder: 1,
+    },
   ];
 
   const relations: IndexRelation[] = [
@@ -130,12 +156,6 @@ function makeSampleFamily(): {
 
   const graphIndex = buildLineageGraphIndex({
     persons: family.map(({ id }) => ({ id })),
-    projections: [
-      { personId: 'p-root', primaryPath: '0', generation: 0 },
-      { personId: 'p-child-1', primaryPath: '0.0', generation: 1 },
-      { personId: 'p-child-2', primaryPath: '0.1', generation: 1 },
-      { personId: 'p-grandchild-1', primaryPath: '0.0.0', generation: 2 },
-    ],
     relations,
   });
 
@@ -202,16 +222,10 @@ test('computeTopologySignature ignores display/selection edits while patchFlowNo
 
   // Non-structural edit: rename person + change biography
   const renamedFamily = family.map((p) =>
-    p.id === 'p-child-1' ? { ...p, displayName: '刘盈（孝惠帝）', biography: '西汉第二位皇帝' } : p
+    p.id === 'p-child-1' ? { ...p, name: '刘盈（孝惠帝）', biography: '西汉第二位皇帝' } : p
   );
   const renamedIndex = buildLineageGraphIndex({
     persons: renamedFamily.map(({ id }) => ({ id })),
-    projections: [
-      { personId: 'p-root', primaryPath: '0', generation: 0 },
-      { personId: 'p-child-1', primaryPath: '0.0', generation: 1 },
-      { personId: 'p-child-2', primaryPath: '0.1', generation: 1 },
-      { personId: 'p-grandchild-1', primaryPath: '0.0.0', generation: 2 },
-    ],
     relations,
   });
   const sigAfterRename = computeCanvasSignature(renamedFamily, { viewDirection: 'vertical', collapsedNodeIds: collapsed, clanSurname: '刘', graphIndex: renamedIndex
@@ -233,7 +247,7 @@ test('computeTopologySignature ignores display/selection edits while patchFlowNo
     x: 900 + origIdx * 50,
     y: 400 + origIdx * 25,
   });
-  assert.equal(childNode.data.person.displayName, '刘盈（孝惠帝）');
+  assert.equal(childNode.data.person.name, '刘盈（孝惠帝）');
   assert.equal(childNode.data.isSelected, true);
   assert.equal(childNode.data.isAddMenuOpen, true);
   assert.equal(childNode.zIndex, 1000);

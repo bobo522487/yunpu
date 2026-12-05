@@ -1,189 +1,215 @@
 import type {
+  AcceptInvitePayload,
   AccountRecord,
+  CreateInviteResult,
   CreateProjectInput,
+  CreateProjectInviteInput,
+  InviteDelivery,
+  InviteKind,
   InviteRecord,
   InviteStatus,
-  MemberRecord,
+  JoinRequestRecord,
   MemberRole,
-  OrganizationDetail,
-  OrganizationListItem,
-  OrganizationStatus,
-  OrganizationSummary,
-  OrganizationsPayload,
+  MyPendingInvite,
   Page,
+  ProjectMemberRecord,
   ProjectRecord,
   ProjectStatus,
+  ResendInviteResult,
   UpdateProjectInput,
+  VisibleProjectsPayload,
 } from '@yunpu/shared';
 import { apiRequest } from '../../lib/api';
 
-// 载荷形状权威：packages/shared/src/entities.ts & packages/shared/src/schemas.ts
-
 export type {
+  AcceptInvitePayload,
   AccountRecord,
+  CreateInviteResult,
+  CreateProjectInput,
+  CreateProjectInviteInput,
+  InviteDelivery,
+  InviteKind,
   InviteRecord,
   InviteStatus,
-  MemberRecord,
+  JoinRequestRecord,
   MemberRole,
-  OrganizationListItem,
-  OrganizationsPayload,
-  OrganizationStatus,
-  OrganizationSummary,
+  MyPendingInvite,
   Page,
+  ProjectMemberRecord,
   ProjectRecord,
   ProjectStatus,
+  ResendInviteResult,
+  UpdateProjectInput,
+  VisibleProjectsPayload,
 };
 
-export type OrgDetail = OrganizationDetail;
-export type CreateProjectPayload = CreateProjectInput;
-export type UpdateProjectPayload = Omit<UpdateProjectInput, 'version'>;
+// ---- Projects (ADR-0078: 纯家族顶层接口，零组织层) ----
 
-function query(params: Record<string, string | number | undefined>): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined) search.set(key, String(value));
-  }
-  const text = search.toString();
-  return text ? `?${text}` : '';
+export function fetchVisibleProjects() {
+  return apiRequest<VisibleProjectsPayload>('/api/v1/projects');
 }
 
-// ---- 组织 ----
+export function fetchProject(projectId: string) {
+  return apiRequest<{ project: ProjectRecord }>(
+    `/api/v1/projects/${encodeURIComponent(projectId)}`,
+  ).then((data) => data.project);
+}
 
-export const fetchOrganizations = () =>
-  apiRequest<OrganizationsPayload>('/api/v1/organizations');
-
-export const fetchOrganization = (organizationId: string) =>
-  apiRequest<{ organization: OrgDetail }>(
-    `/api/v1/organizations/${organizationId}`,
-  );
-
-export const createOrganizationRequest = (name: string) =>
-  apiRequest<{ organization: OrganizationSummary }>('/api/v1/organizations', {
+export function createProject(input: CreateProjectInput) {
+  return apiRequest<{ project: ProjectRecord }>('/api/v1/projects', {
     method: 'POST',
-    body: { name },
-  });
+    body: input,
+  }).then((data) => data.project);
+}
 
-export const updateOrganizationRequest = (
-  organizationId: string,
-  patch: { name?: string; status?: 'archived' },
-) =>
-  apiRequest<{ organization: OrgDetail }>(
-    `/api/v1/organizations/${organizationId}`,
-    { method: 'PATCH', body: patch },
+export function updateProject(projectId: string, input: UpdateProjectInput) {
+  return apiRequest<{ project: ProjectRecord }>(
+    `/api/v1/projects/${encodeURIComponent(projectId)}`,
+    {
+      method: 'PATCH',
+      body: input,
+    },
+  ).then((data) => data.project);
+}
+
+export function deleteProject(projectId: string) {
+  return apiRequest<{ deleted: true }>(
+    `/api/v1/projects/${encodeURIComponent(projectId)}`,
+    {
+      method: 'DELETE',
+    },
   );
+}
 
-export const activateOrganizationRequest = (organizationId: string) =>
-  apiRequest<{ organization: OrganizationSummary }>(
-    `/api/v1/organizations/${organizationId}/activate`,
-    { method: 'POST' },
-  );
+// ---- Project Members & Invites ----
 
-export const leaveOrganizationRequest = (organizationId: string) =>
-  apiRequest<{ left: boolean }>(
-    `/api/v1/organizations/${organizationId}/leave`,
-    { method: 'POST' },
-  );
+export function fetchProjectMembers(projectId: string) {
+  return apiRequest<{
+    items: ProjectMemberRecord[];
+    myRole: MemberRole;
+  }>(`/api/v1/projects/${encodeURIComponent(projectId)}/members`);
+}
 
-// ---- 成员 ----
-
-export const fetchMembers = (
-  organizationId: string,
-  page: { cursor?: string; limit?: number } = {},
-) =>
-  apiRequest<Page<MemberRecord>>(
-    `/api/v1/organizations/${organizationId}/members${query(page)}`,
-  );
-
-export const updateMemberRoleRequest = (
-  organizationId: string,
+export function updateProjectMemberRole(
+  projectId: string,
   userId: string,
   role: MemberRole,
-) =>
-  apiRequest<{ member: MemberRecord }>(
-    `/api/v1/organizations/${organizationId}/members/${userId}`,
-    { method: 'PATCH', body: { role } },
+) {
+  return apiRequest<{ member: ProjectMemberRecord }>(
+    `/api/v1/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`,
+    {
+      method: 'PATCH',
+      body: { role },
+    },
+  ).then((data) => data.member);
+}
+
+export function removeProjectMember(projectId: string, userId: string) {
+  return apiRequest<{ removed: true }>(
+    `/api/v1/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`,
+    {
+      method: 'DELETE',
+    },
   );
+}
 
-export const removeMemberRequest = (organizationId: string, userId: string) =>
-  apiRequest<{ removed: boolean }>(
-    `/api/v1/organizations/${organizationId}/members/${userId}`,
-    { method: 'DELETE' },
-  );
-
-// ---- 邀请 ----
-
-export const fetchInvites = (
-  organizationId: string,
-  page: { cursor?: string; limit?: number } = {},
-) =>
-  apiRequest<Page<InviteRecord>>(
-    `/api/v1/organizations/${organizationId}/invites${query(page)}`,
-  );
-
-export const createInviteRequest = (
-  organizationId: string,
-  payload: { email: string; role: MemberRole },
-) =>
-  apiRequest<{ invite: InviteRecord; inviteUrl: string }>(
-    `/api/v1/organizations/${organizationId}/invites`,
-    { method: 'POST', body: payload },
-  );
-
-export const revokeInviteRequest = (organizationId: string, inviteId: string) =>
-  apiRequest<{ revoked: boolean }>(
-    `/api/v1/organizations/${organizationId}/invites/${inviteId}`,
-    { method: 'DELETE' },
-  );
-
-// ---- 所有权 ----
-
-export const transferOwnerRequest = (
-  organizationId: string,
-  newOwnerUserId: string,
-) =>
-  apiRequest<{ ownerUserId: string }>(
-    `/api/v1/organizations/${organizationId}/owner`,
-    { method: 'PUT', body: { newOwnerUserId } },
-  );
-
-// ---- 项目 ----
-
-export const fetchProjects = (
-  organizationId: string,
-  page: { cursor?: string; limit?: number; sort?: 'recent' } = {},
-) =>
-  apiRequest<Page<ProjectRecord>>(
-    `/api/v1/organizations/${organizationId}/projects${query(page)}`,
-  );
-
-export const fetchProject = (projectId: string) =>
-  apiRequest<{ project: ProjectRecord }>(`/api/v1/projects/${projectId}`);
-
-export const createProjectRequest = (
-  organizationId: string,
-  payload: CreateProjectPayload,
-) =>
-  apiRequest<{ project: ProjectRecord }>(
-    `/api/v1/organizations/${organizationId}/projects`,
-    { method: 'POST', body: payload },
-  );
-
-export const updateProjectRequest = (
+export function fetchProjectInvites(
   projectId: string,
-  payload: UpdateProjectPayload & { version: number },
-) =>
-  apiRequest<{ project: ProjectRecord }>(`/api/v1/projects/${projectId}`, {
-    method: 'PATCH',
-    body: payload,
+  options?: { limit?: number },
+) {
+  const qs = options?.limit ? `?limit=${options.limit}` : '';
+  return apiRequest<Page<InviteRecord>>(
+    `/api/v1/projects/${encodeURIComponent(projectId)}/invites${qs}`,
+  );
+}
+
+export function createProjectInvite(
+  projectId: string,
+  input: CreateProjectInviteInput,
+) {
+  return apiRequest<CreateInviteResult>(
+    `/api/v1/projects/${encodeURIComponent(projectId)}/invites`,
+    {
+      method: 'POST',
+      body: input,
+    },
+  );
+}
+
+export function resendProjectInvite(projectId: string, inviteId: string) {
+  return apiRequest<ResendInviteResult>(
+    `/api/v1/projects/${encodeURIComponent(projectId)}/invites/${encodeURIComponent(inviteId)}/resend`,
+    {
+      method: 'POST',
+    },
+  );
+}
+
+export function revokeProjectInvite(projectId: string, inviteId: string) {
+  return apiRequest<{ revoked: true }>(
+    `/api/v1/projects/${encodeURIComponent(projectId)}/invites/${encodeURIComponent(inviteId)}`,
+    {
+      method: 'DELETE',
+    },
+  );
+}
+
+export function fetchProjectJoinRequests(projectId: string) {
+  return apiRequest<{ items: JoinRequestRecord[] }>(
+    `/api/v1/projects/${encodeURIComponent(projectId)}/join-requests`,
+  );
+}
+
+export function approveProjectJoinRequest(
+  projectId: string,
+  requestId: string,
+) {
+  return apiRequest<{ approved: true }>(
+    `/api/v1/projects/${encodeURIComponent(projectId)}/join-requests/${encodeURIComponent(requestId)}/approve`,
+    {
+      method: 'POST',
+    },
+  );
+}
+
+export function rejectProjectJoinRequest(projectId: string, requestId: string) {
+  return apiRequest<{ rejected: true }>(
+    `/api/v1/projects/${encodeURIComponent(projectId)}/join-requests/${encodeURIComponent(requestId)}/reject`,
+    {
+      method: 'POST',
+    },
+  );
+}
+
+export function acceptInvite(token: string) {
+  return apiRequest<AcceptInvitePayload>('/api/v1/invites/accept', {
+    method: 'POST',
+    body: { token },
   });
+}
 
-export const deleteProjectRequest = (projectId: string) =>
-  apiRequest<{ deleted: boolean }>(`/api/v1/projects/${projectId}`, {
-    method: 'DELETE',
-  });
+export function fetchMyPendingInvites() {
+  return apiRequest<{ items: MyPendingInvite[] }>('/api/v1/invites/mine');
+}
 
+export function acceptMyInviteById(inviteId: string) {
+  return apiRequest<AcceptInvitePayload>(
+    `/api/v1/invites/${encodeURIComponent(inviteId)}/accept`,
+    {
+      method: 'POST',
+    },
+  );
+}
 
-// ---- 账号 ----
+export type CreateProjectPayload = CreateProjectInput;
+
+export const createProjectInviteRequest = createProjectInvite;
+export const removeProjectMemberRequest = removeProjectMember;
+export const resendProjectInviteRequest = resendProjectInvite;
+export const revokeProjectInviteRequest = revokeProjectInvite;
+export const updateProjectMemberRoleRequest = updateProjectMemberRole;
+
+// ---- 个人账号 ----
 
 export const fetchAccount = () =>
   apiRequest<AccountRecord>('/api/v1/account');

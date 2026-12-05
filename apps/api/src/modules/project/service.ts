@@ -1,72 +1,57 @@
-import { requireMember, requireProjectMember } from "../../access";
+import { projectMember } from "@yunpu/db";
+import type { ProjectRecord } from "@yunpu/shared";
+import { requireProjectAction } from "../../access";
 import {
   type TxDatabase,
   withTenantTransaction,
 } from "../../db/with-tenant-transaction";
+import { recordAuditLog } from "../../lib/audit";
 import { notFound, versionConflict } from "../../lib/errors";
-import { createLineageInTx } from "../lineage/service";
+import { getMyPersonBindingMapForProjects } from "../person-binding/service";
 import {
   type CreateProjectValues,
   casUpdateProject,
   deleteProject,
   getProject,
   insertProject,
-  listProjects,
-  type ProjectRecord,
   type UpdateProjectValues,
 } from "./queries";
 
-export type { ProjectRecord };
-
-export async function getProjectInTx(
-  db: TxDatabase,
-  projectId: string,
-): Promise<ProjectRecord | null> {
-  return getProject(db, projectId);
-}
-
 export async function createProjectInTx(
   db: TxDatabase,
-  organizationId: string,
-  values: CreateProjectValues,
-  options?: { skipStarterLineage?: boolean },
-): Promise<ProjectRecord> {
-  const created = await insertProject(db, organizationId, values);
-  const ancestorName = values.ancestor?.trim();
-  if (!options?.skipStarterLineage && ancestorName) {
-    await createLineageInTx(db, organizationId, created.id, {
-      name: `${values.name}主谱系`,
-      surname: values.surname,
-      hallName: values.hallName,
-      progenitor: ancestorName,
-      seq: 0,
-    });
-  }
-  return created;
-}
-
-export async function listProjectsForOrg(
   userId: string,
-  organizationId: string,
-  options: { cursor?: string; limit?: number },
-): Promise<{ items: ProjectRecord[]; nextCursor: string | null }> {
-  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireMember(db, organizationId, userId, null);
-    return listProjects(db, organizationId, {
-      cursor: options.cursor,
-      limit: options.limit ?? 50,
-    });
+  values: CreateProjectValues,
+) {
+  const projectId = await insertProject(db, values);
+  await db.insert(projectMember).values({
+    projectId,
+    userId,
+    role: "owner",
   });
+  const created = await getProject(db, projectId);
+  if (!created) throw notFound();
+  return created;
 }
 
 export async function createProject(
   userId: string,
-  organizationId: string,
   values: CreateProjectValues,
 ): Promise<ProjectRecord> {
   return withTenantTransaction({ userId }, async (db) => {
-    await requireMember(db, organizationId, userId, "editor");
-    return createProjectInTx(db, organizationId, values);
+    const projectId = await insertProject(db, values);
+    await db.insert(projectMember).values({
+      projectId,
+      userId,
+      role: "owner",
+    });
+    const created = await getProject(db, projectId);
+    if (!created) throw notFound();
+    return {
+      ...created,
+      myRole: "owner",
+      myBoundPerson: null,
+      suggestedBindPerson: null,
+    };
   });
 }
 
@@ -75,10 +60,19 @@ export async function getProjectById(
   projectId: string,
 ): Promise<ProjectRecord> {
   return withTenantTransaction({ userId, readOnly: true }, async (db) => {
+    const access = await requireProjectAction(db, projectId, userId, "read");
     const existing = await getProject(db, projectId);
-    // RLS 已把非本组织的行过滤掉；成员即可读（C3：project.read 全角色）。
     if (!existing) throw notFound();
-    return existing;
+    const bindingMap = await getMyPersonBindingMapForProjects(db, userId, [
+      projectId,
+    ]);
+    const binding = bindingMap.get(projectId);
+    return {
+      ...existing,
+      myRole: access.role,
+      myBoundPerson: binding?.boundPerson ?? null,
+      suggestedBindPerson: binding?.suggestedBindPerson ?? null,
+    };
   });
 }
 
@@ -89,23 +83,28 @@ export async function updateProject(
   values: UpdateProjectValues,
 ): Promise<ProjectRecord> {
   return withTenantTransaction({ userId }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      "editor",
-    );
+    const access = await requireProjectAction(db, projectId, userId, "write");
     const updated = await casUpdateProject(
       db,
       projectId,
-      organizationId,
       expectedVersion,
       values,
     );
     if (!updated) {
-      throw versionConflict("项目已被他人修改，请刷新后重试");
+      const current = await getProject(db, projectId);
+      if (!current) throw notFound();
+      throw versionConflict();
     }
-    return updated;
+    const bindingMap = await getMyPersonBindingMapForProjects(db, userId, [
+      projectId,
+    ]);
+    const binding = bindingMap.get(projectId);
+    return {
+      ...updated,
+      myRole: access.role,
+      myBoundPerson: binding?.boundPerson ?? null,
+      suggestedBindPerson: binding?.suggestedBindPerson ?? null,
+    };
   });
 }
 
@@ -114,13 +113,18 @@ export async function removeProject(
   projectId: string,
 ): Promise<void> {
   await withTenantTransaction({ userId }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
+    await requireProjectAction(db, projectId, userId, "delete_project");
+    // Write the audit row while the project is still active: app.project_role()
+    // stops seeing the project as soon as deleted_at is set.
+    await recordAuditLog(db, {
       projectId,
-      userId,
-      "admin",
-    );
-    const deleted = await deleteProject(db, projectId, organizationId);
+      actorUserId: userId,
+      action: "project.delete",
+      entityType: "project",
+      entityId: projectId,
+      payload: { softDelete: true },
+    });
+    const deleted = await deleteProject(db, projectId);
     if (!deleted) throw notFound();
   });
 }

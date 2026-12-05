@@ -2,7 +2,7 @@ import '../extensions/articleSchema.happy-dom.ts';
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { JSONContent } from '@tiptap/core';
-import type { PersonDto } from '../../lineage/api';
+import type { PersonRecord } from '../../lineage/types';
 import {
   contentJsonToHtml,
   contentJsonToOutputHtml,
@@ -140,27 +140,13 @@ test('htmlToContentJson 与 contentJsonToHtml 往返投影保留标题与正文'
 });
 
 test('mapContentJsonPersonMentionsForOutput 与 contentJsonToOutputHtml 用最新谱系姓名替换兜底名', () => {
-  const personsByChart: Record<string, PersonDto[]> = {
+  const personsByChart: Record<string, PersonRecord[]> = {
     'proj-1::c1': [
       {
         id: 'p1',
-        projectId: 'proj-1',
-        lineageId: 'c1',
-        displayName: '陈伯温公',
-        sex: 'male',
-        surname: '陈',
-        birthYear: null,
-        deathYear: null,
-        isLiving: false,
-        generationWord: null,
-        relationTitle: null,
-        biography: null,
-        notes: null,
-        avatarKey: null,
-        version: 1,
-        createdAt: '2026-01-01T00:00:00Z',
-        updatedAt: '2026-01-01T00:00:00Z',
-      },
+        name: '陈伯温公',
+        generation: 1,
+      } as PersonRecord,
     ],
   };
   const mapped = mapContentJsonPersonMentionsForOutput(sampleDoc, {

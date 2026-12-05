@@ -24,13 +24,11 @@ export function migrateWorkspaceState(persisted: unknown, version: number): unkn
 }
 
 interface WorkspaceState {
-  /** 当前会话内选中的 Organization ID（仅内存态，不持久化，避免覆盖服务端 Default Organization）。 */
-  activeOrganizationId: string;
+  /** 当前工作台激活的「当前家族」ID（ADR-0078，持久化存储）。 */
   activeProjectId: string;
   /** 本机字辈草稿，非服务端 ProjectRecord 字段。 */
   zibeiByProject: Record<string, string[]>;
 
-  setActiveOrganizationId: (organizationId: string) => void;
   setActiveProjectId: (projectId: string) => void;
   setProjectZibei: (projectId: string, words: string[]) => void;
   resetWorkspaceSession: () => void;
@@ -39,12 +37,8 @@ interface WorkspaceState {
 export const useWorkspaceStore = create<WorkspaceState>()(
   persist(
     (set) => ({
-      activeOrganizationId: '',
       activeProjectId: '',
       zibeiByProject: {},
-
-      setActiveOrganizationId: (activeOrganizationId) =>
-        set({ activeOrganizationId }),
 
       setActiveProjectId: (activeProjectId) => set({ activeProjectId }),
 
@@ -55,20 +49,19 @@ export const useWorkspaceStore = create<WorkspaceState>()(
 
       resetWorkspaceSession: () =>
         set({
-          activeOrganizationId: '',
           activeProjectId: '',
           zibeiByProject: {},
         }),
     }),
     {
       name: 'yunpu:workspace',
-      version: 3,
+      version: 4,
       storage: createAppStorage(),
       migrate: migrateWorkspaceState,
       partialize: (state) => ({
         activeProjectId: state.activeProjectId,
         zibeiByProject: state.zibeiByProject,
       }),
-    }
-  )
+    },
+  ),
 );

@@ -1,10 +1,9 @@
 import { useRef } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import {
-  ArrowLeft,
   BookOpenText,
+  FolderKanban,
   GitBranch,
-  LayoutDashboard,
   LibraryBig,
   Settings2,
 } from 'lucide-react'
@@ -21,11 +20,12 @@ import {
 
 export const railItems = [
   {
-    key: 'overview',
-    label: '概览',
-    accessibleLabel: '概览',
-    to: '/projects/:projectId',
-    icon: LayoutDashboard,
+    key: 'projects',
+    label: '家族',
+    accessibleLabel: '家族',
+    to: '/projects',
+    icon: FolderKanban,
+    requiresProject: false,
   },
   {
     key: 'lineage',
@@ -33,6 +33,7 @@ export const railItems = [
     accessibleLabel: '谱系',
     to: '/projects/:projectId/lineage',
     icon: GitBranch,
+    requiresProject: true,
   },
   {
     key: 'articles',
@@ -40,6 +41,7 @@ export const railItems = [
     accessibleLabel: '谱文',
     to: '/projects/:projectId/articles',
     icon: BookOpenText,
+    requiresProject: true,
   },
   {
     key: 'books',
@@ -47,6 +49,7 @@ export const railItems = [
     accessibleLabel: '谱书',
     to: '/projects/:projectId/books',
     icon: LibraryBig,
+    requiresProject: true,
   },
   {
     key: 'settings',
@@ -54,23 +57,26 @@ export const railItems = [
     accessibleLabel: '家族设置',
     to: '/projects/:projectId/settings',
     icon: Settings2,
+    requiresProject: true,
   },
 ] as const
 
 type ProjectMiniRailProps = {
+  /** 当前工作台激活的「当前家族」ID；0 家族时为空字符串。 */
   projectId: string
 }
 
 export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
   const pathname = useLocation({ select: (location) => location.pathname })
-  const { data: activeProject } = useProjectQuery(projectId)
+  const { data: activeProject } = useProjectQuery(projectId || null)
   const navRef = useRef<HTMLElement>(null)
 
-  const basePath = `/projects/${projectId}`
-  const section = pathname.startsWith(`${basePath}/`)
-    ? (pathname.split('/')[3] ?? '')
-    : ''
-  const activeKey = section === '' ? 'overview' : section
+  const segments = pathname.split('/').filter(Boolean)
+  const isProjectsList = pathname === '/projects' || pathname === '/projects/'
+  const section =
+    segments[0] === 'projects' && segments[1] ? (segments[2] ?? 'lineage') : ''
+  const activeKey = isProjectsList ? 'projects' : section
+
   const indicator = useSlidingIndicator({
     containerRef: navRef,
     activeKey,
@@ -82,7 +88,36 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
   const renderNavItem = (item: (typeof railItems)[number]) => {
     const Icon = item.icon
     const active = activeKey === item.key
-    const url = item.to.replace(':projectId', projectId)
+    const disabled = item.requiresProject && !projectId
+
+    if (disabled) {
+      return (
+        <Tooltip key={item.key}>
+          <TooltipTrigger asChild>
+            <button
+              type='button'
+              disabled
+              aria-label={item.accessibleLabel}
+              data-nav-key={item.key}
+              data-testid={`nc-mini-sidebar-${item.key}`}
+              className='flex h-14 w-[58px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-lg border border-transparent font-semibold text-muted-foreground/40 cursor-not-allowed'
+            >
+              <Icon className='h-[25px] w-[25px]' strokeWidth={1.7} aria-hidden='true' />
+              <span className='text-xs leading-none tracking-[0.02em]'>
+                {item.label}
+              </span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side='right' sideOffset={8}>
+            请先创建或加入家族
+          </TooltipContent>
+        </Tooltip>
+      )
+    }
+
+    const url = item.requiresProject
+      ? item.to.replace(':projectId', projectId)
+      : item.to
 
     return (
       <Link
@@ -123,67 +158,63 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
           <TooltipTrigger asChild>
             <Link
               to='/projects'
-              aria-label='返回组织空间'
-              data-testid='nc-mini-sidebar-back'
-              className='group relative flex h-10 w-10 items-center justify-center rounded-lg border border-transparent transition-colors duration-150 hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+              aria-label={
+                activeProject?.name
+                  ? `当前家族：${activeProject.name}，点击切换`
+                  : '云谱 · 选择或创建家族'
+              }
+              data-testid='nc-mini-sidebar-current-family'
+              className='flex h-10 w-10 items-center justify-center rounded-lg border border-transparent transition-colors duration-150 hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
             >
-              <span className='flex items-center justify-center transition-all duration-150 group-hover:scale-90 group-hover:opacity-0 group-focus-visible:scale-90 group-focus-visible:opacity-0'>
-                <FamilyIcon project={activeProject} size='md' />
-              </span>
-              <ArrowLeft
-                className='absolute h-[18px] w-[18px] translate-x-1 text-accent-foreground opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100'
-                strokeWidth={2.1}
-                aria-hidden='true'
-              />
+              <FamilyIcon project={activeProject} size='md' />
             </Link>
           </TooltipTrigger>
           <TooltipContent side='right' sideOffset={8}>
-            返回组织空间{activeProject?.name ? ` · ${activeProject.name}` : ''}
+            {activeProject?.name
+              ? `当前家族：${activeProject.name}（点击切换）`
+              : '选择或创建家族'}
           </TooltipContent>
         </Tooltip>
       </div>
 
       <nav
         ref={navRef}
-        aria-label='家族项目导航'
+        aria-label='业务工作台导航'
         data-testid='nc-mini-rail-nav'
         className='no-scrollbar relative flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto px-2 py-2.5'
       >
-        <span
-          aria-hidden='true'
-          data-testid='nc-mini-rail-indicator'
-          data-animated={indicator.animated}
-          className='pointer-events-none absolute top-0 left-0 z-10 w-[2.5px] rounded-r-sm'
-          style={{
-            height: `${indicator.height}px`,
-            transform: `translateY(${indicator.y}px)`,
-            backgroundColor: 'var(--sidebar-indicator)',
-            transitionProperty: indicator.animated ? 'transform, height' : 'none',
-            transitionDuration: indicator.animated ? 'var(--motion-enter)' : '0s',
-            transitionTimingFunction: 'var(--ease-motion-out)',
-          }}
-        />
+        {indicator.height > 0 && (
+          <span
+            aria-hidden='true'
+            data-testid='nc-mini-rail-indicator'
+            data-animated={indicator.animated}
+            className='pointer-events-none absolute top-0 left-0 z-10 w-[2.5px] rounded-r-sm'
+            style={{
+              height: `${indicator.height}px`,
+              transform: `translateY(${indicator.y}px)`,
+              backgroundColor: 'var(--sidebar-indicator)',
+              transitionProperty: indicator.animated
+                ? 'transform, height'
+                : 'none',
+              transitionDuration: indicator.animated
+                ? 'var(--motion-normal)'
+                : '0s',
+              transitionTimingFunction: 'var(--ease-motion-spring)',
+            }}
+          />
+        )}
+
         <div className='flex w-full flex-col items-center gap-2'>
           {primaryItems.map(renderNavItem)}
         </div>
 
-        <div className='mt-auto flex w-full flex-col items-center gap-2 pt-2'>
-          <div className='h-px w-7 bg-border' aria-hidden='true' />
+        <div className='mt-auto flex w-full flex-col items-center gap-2 pt-3'>
           {renderNavItem(settingsItem)}
         </div>
       </nav>
 
-      {/* Bottom User Menu — consistent with Organization Sidebar footer (ADR-0062) */}
-      <div
-        data-testid='nc-mini-rail-user-footer'
-        className='flex w-full shrink-0 items-center justify-center border-t border-border py-2.5'
-      >
-        <ProfileDropdown
-          side='right'
-          align='end'
-          sideOffset={8}
-          triggerClassName='h-9 w-9 rounded-lg hover:bg-[var(--surface-hover)]'
-        />
+      <div className='flex w-full shrink-0 items-center justify-center border-t border-border py-2.5'>
+        <ProfileDropdown />
       </div>
     </aside>
   )

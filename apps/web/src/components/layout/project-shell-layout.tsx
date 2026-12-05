@@ -1,8 +1,6 @@
-import { useArticleStore } from '@/store/useArticleStore'
-import { useBookStore } from '@/store/useBookStore'
+import { useWorkspaceStore } from '@/store/useWorkspaceStore'
+import { useVisibleProjectsQuery } from '@/features/dashboard/queries'
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useState,
@@ -18,7 +16,7 @@ import {
   BUSINESS_SIDEBAR_MIN_WIDTH,
   usePreferencesStore,
 } from '@/store/usePreferencesStore'
-import { BarChart3, PanelLeftClose, PanelLeftOpen, Printer } from 'lucide-react'
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useResizable } from '@/hooks/useResizable'
 import {
@@ -32,15 +30,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { AppHeader } from './app-header'
 import { ProjectMiniRail } from './project-mini-rail'
 import { ProjectSidebar } from './project-sidebar'
-
-const LineageStatsModal = lazy(() =>
-  import('@/features/lineage/components/LineageStatsModal').then((module) => ({
-    default: module.LineageStatsModal,
-  }))
-)
 
 const BUSINESS_SIDEBAR_ID = 'project-business-sidebar'
 
@@ -66,68 +57,20 @@ function getDesktopSnapshot() {
 export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
   const pathname = useLocation({ select: (location) => location.pathname })
   const segments = pathname.split('/').filter(Boolean)
-  const projectId = segments[1] ?? ''
-  const section = segments[2] ?? ''
+  const urlProjectId = segments[0] === 'projects' && segments[1] ? segments[1] : ''
+  const storedProjectId = useWorkspaceStore((s) => s.activeProjectId)
+  const visibleProjectsQuery = useVisibleProjectsQuery({ enabled: !urlProjectId })
+  const visibleItems = visibleProjectsQuery.data?.items ?? []
+  const projectId =
+    urlProjectId ||
+    (storedProjectId &&
+    (visibleItems.length === 0 || visibleItems.some((item) => item.id === storedProjectId))
+      ? storedProjectId
+      : (visibleItems[0]?.id ?? ''))
+  const section = urlProjectId ? (segments[2] ?? '') : ''
   const hasBusinessSidebar =
-    section === 'lineage' || section === 'articles' || section === 'books'
-  const showStats = section === '' || section === 'lineage'
-  const articleViewMode = useArticleStore((s) => s.viewMode)
-  const setArticleViewMode = useArticleStore((s) => s.setViewMode)
-  const articlePrintHandler = useArticleStore((s) => s.printHandler)
-  const bookViewMode = useBookStore((s) => s.viewMode)
-  const setBookViewMode = useBookStore((s) => s.setViewMode)
-
-  const headerCenter =
-    section === 'articles' || section === 'books' ? (
-      <div
-        role='tablist'
-        aria-label='编辑与预览切换'
-        className='inline-flex items-center rounded-lg border border-border bg-[var(--surface-subtle)] p-0.5'
-      >
-        <button
-          type='button'
-          role='tab'
-          aria-selected={
-            (section === 'articles' ? articleViewMode : bookViewMode) === 'edit'
-          }
-          onClick={() =>
-            section === 'articles'
-              ? setArticleViewMode('edit')
-              : setBookViewMode('edit')
-          }
-          className={cn(
-            'h-7 px-3.5 rounded-md text-[12px] font-medium transition-all cursor-pointer',
-            (section === 'articles' ? articleViewMode : bookViewMode) === 'edit'
-              ? 'bg-background text-primary shadow-xs'
-              : 'text-muted-foreground hover:text-foreground'
-          )}
-        >
-          编辑
-        </button>
-        <button
-          type='button'
-          role='tab'
-          aria-selected={
-            (section === 'articles' ? articleViewMode : bookViewMode) ===
-            'preview'
-          }
-          onClick={() =>
-            section === 'articles'
-              ? setArticleViewMode('preview')
-              : setBookViewMode('preview')
-          }
-          className={cn(
-            'h-7 px-3.5 rounded-md text-[12px] font-medium transition-all cursor-pointer',
-            (section === 'articles' ? articleViewMode : bookViewMode) ===
-              'preview'
-              ? 'bg-background text-primary shadow-xs'
-              : 'text-muted-foreground hover:text-foreground'
-          )}
-        >
-          预览
-        </button>
-      </div>
-    ) : undefined
+    Boolean(urlProjectId) &&
+    (section === 'lineage' || section === 'articles' || section === 'books')
 
   const isDesktop = useSyncExternalStore(
     subscribeToDesktop,
@@ -145,7 +88,6 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
     (s) => s.setBusinessSidebarWidth
   )
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [statsOpen, setStatsOpen] = useState(false)
   const { width, setWidth, isResizing, startResizing } = useResizable({
     initialWidth: businessSidebarWidth,
     minWidth: BUSINESS_SIDEBAR_MIN_WIDTH,
@@ -209,60 +151,38 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
   const ToggleIcon = isSidebarOpen ? PanelLeftClose : PanelLeftOpen
   const toggleLabel = isSidebarOpen ? '收起业务侧栏' : '展开业务侧栏'
 
-  const headerLeading = hasBusinessSidebar ? (
-    <div className='flex shrink-0 items-center gap-2'>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type='button'
-            aria-label={toggleLabel}
-            aria-expanded={isSidebarOpen}
-            aria-controls={BUSINESS_SIDEBAR_ID}
-            aria-keyshortcuts='Meta+\ Control+\'
-            data-testid='nc-sidebar-toggle-btn'
-            data-state={isSidebarOpen ? 'open' : 'closed'}
-            onClick={toggleBusinessSidebar}
-            className='flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
-          >
-            <ToggleIcon size={16} strokeWidth={1.5} aria-hidden='true' />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side='bottom' align='start' sideOffset={6}>
-          <span className='inline-flex items-center gap-1.5'>
-            <span>{toggleLabel}</span>
-            <kbd className='rounded bg-primary-foreground/15 px-1 py-0.5 font-mono text-[10px] leading-none text-primary-foreground/90'>
-              {shortcutLabel}
-            </kbd>
-          </span>
-        </TooltipContent>
-      </Tooltip>
-      <span aria-hidden='true' className='h-4 w-px shrink-0 bg-border' />
-    </div>
-  ) : null
-
-  const headerActions = showStats ? (
-    <button
-      type='button'
-      title='统计'
-      aria-label='统计'
-      onClick={() => setStatsOpen(true)}
-      className='hidden h-7 items-center gap-1 rounded-md px-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-[var(--surface-hover)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:flex'
-    >
-      <BarChart3 size={14} />
-      <span className='hidden lg:inline'>统计</span>
-    </button>
-  ) : section === 'articles' && articlePrintHandler ? (
-    <button
-      type='button'
-      title='打印或另存为矢量 PDF'
-      aria-label='打印'
-      onClick={() => articlePrintHandler()}
-      className='h-7 px-2.5 rounded-md bg-primary text-primary-foreground hover:opacity-90 text-[12px] font-medium flex items-center gap-1.5 transition-opacity cursor-pointer whitespace-nowrap'
-    >
-      <Printer size={13} />
-      <span>打印</span>
-    </button>
-  ) : null
+  const renderToggleButton = (floating: boolean) => (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type='button'
+          aria-label={toggleLabel}
+          aria-expanded={isSidebarOpen}
+          aria-controls={BUSINESS_SIDEBAR_ID}
+          aria-keyshortcuts='Meta+\ Control+\'
+          data-testid='nc-sidebar-toggle-btn'
+          data-state={isSidebarOpen ? 'open' : 'closed'}
+          onClick={toggleBusinessSidebar}
+          className={cn(
+            'flex cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+            floating
+              ? 'h-8 w-8 border border-border bg-background/90 shadow-xs backdrop-blur-sm'
+              : 'h-7 w-7'
+          )}
+        >
+          <ToggleIcon size={floating ? 15 : 14} strokeWidth={1.6} aria-hidden='true' />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side={floating ? 'right' : 'bottom'} align='center' sideOffset={6}>
+        <span className='inline-flex items-center gap-1.5'>
+          <span>{toggleLabel}</span>
+          <kbd className='rounded bg-primary-foreground/15 px-1 py-0.5 font-mono text-[10px] leading-none text-primary-foreground/90'>
+            {shortcutLabel}
+          </kbd>
+        </span>
+      </TooltipContent>
+    </Tooltip>
+  )
 
   return (
     <div
@@ -304,6 +224,7 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
             id={BUSINESS_SIDEBAR_ID}
             projectId={projectId}
             width='var(--biz-sidebar-w)'
+            collapseControl={!isCollapsed ? renderToggleButton(false) : null}
           />
           <div
             role='separator'
@@ -342,8 +263,13 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
         </div>
       )}
 
-      <div className='flex min-w-0 flex-1 flex-col overflow-hidden'>
-        <AppHeader leading={headerLeading} center={headerCenter} actions={headerActions} showGlobalControls={false} />
+      <div className='relative flex min-w-0 flex-1 flex-col overflow-hidden'>
+        {/* 业务侧栏收起态或移动端：在主内容区左上角统一浮出展开按钮（零页面重复） */}
+        {hasBusinessSidebar && !isSidebarOpen && (
+          <div className='absolute top-3 left-3 z-30 print:hidden'>
+            {renderToggleButton(true)}
+          </div>
+        )}
         <main
           id='content'
           className='@container/content flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
@@ -367,16 +293,6 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
             />
           </SheetContent>
         </Sheet>
-      )}
-
-      {showStats && (
-        <Suspense fallback={null}>
-          <LineageStatsModal
-            open={statsOpen}
-            projectId={projectId}
-            onClose={() => setStatsOpen(false)}
-          />
-        </Suspense>
       )}
     </div>
   )

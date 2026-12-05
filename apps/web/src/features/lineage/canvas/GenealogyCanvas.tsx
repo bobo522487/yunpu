@@ -1,3 +1,5 @@
+import { LocateFixed } from 'lucide-react';
+import { SelfBoundPersonContext } from './SelfBoundPersonContext';
 import React, {
   useCallback,
   useEffect,
@@ -18,8 +20,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
-import type { PersonDto } from '../api';
-import { getPersonGeneration } from '../utils/personDisplay';
+import { type PersonRecord } from '../types';
 import {
   CanvasToolbar,
   type LineageViewDirection,
@@ -73,12 +74,20 @@ function writeStoredViewDirection(direction: LineageViewDirection): void {
   }
 }
 
+export interface CanvasFocusRequest {
+  personId: string;
+  nonce: number;
+}
+
 interface GenealogyCanvasProps {
-  projectId?: string;
-  persons: PersonDto[];
+  chartKey?: string;
+  persons: PersonRecord[];
   graphIndex: LineageGraphIndex;
   selectedPersonId?: string | null;
+  focusRequest?: CanvasFocusRequest | null;
   clanSurname?: string;
+  selfBoundPersonId?: string | null;
+  onLocateMe?: () => void;
   onSelectPerson?: (id: string | null) => void;
   onAddChild?: (fatherId: string, gender?: 'male' | 'female') => void;
   onAddSibling?: (refPersonId: string, gender?: 'male' | 'female') => void;
@@ -94,11 +103,13 @@ interface CardTreeCanvasViewProps extends GenealogyCanvasProps {
 }
 
 const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
-  projectId,
+  chartKey = '',
   persons,
   graphIndex,
   selectedPersonId,
+  focusRequest,
   clanSurname = '',
+  onLocateMe,
   viewDirection,
   onChangeViewDirection,
   onSelectPerson,
@@ -200,7 +211,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   const buildGraphWithLatestCallbacks = useCallback(
     () =>
       buildCanvasGraph(persons, {
-        projectId,
         viewDirection,
         selectedPersonId,
         graphIndex,
@@ -210,7 +220,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         actions: stableActions,
       }),
     [
-      projectId,
       viewDirection,
       persons,
       selectedPersonId,
@@ -250,7 +259,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
 
     setNodes((prev) =>
       patchCanvasNodes(prev, {
-        projectId,
         persons,
         graphIndex,
         selectedPersonId,
@@ -260,7 +268,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     );
   }, [
     topologySignature,
-    projectId,
     persons,
     graphIndex,
     selectedPersonId,
@@ -328,7 +335,53 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     [reactFlow, viewDirection]
   );
 
+  const focusPersonInViewport = useCallback(
+    (personId: string, duration = 350): boolean => {
+      const currentNodes = reactFlow.getNodes();
+      const targetNode = currentNodes.find(
+        (n) =>
+          (n.type === 'person' || n.type === 'horizontalPerson') &&
+          n.id === personId,
+      );
+      if (!targetNode) return false;
+
+      const containerWidth = containerRef.current?.clientWidth || 1000;
+      const containerHeight = containerRef.current?.clientHeight || 700;
+      const currentZoom = reactFlow.getViewport().zoom || 1;
+      const cardWidth =
+        targetNode.measured?.width ??
+        (targetNode.type === 'horizontalPerson' ? 260 : 132);
+      const cardHeight =
+        targetNode.measured?.height ??
+        (targetNode.type === 'horizontalPerson' ? 44 : 196);
+
+      reactFlow.setViewport(
+        {
+          x:
+            containerWidth / 2 -
+            (targetNode.position.x + cardWidth / 2) * currentZoom,
+          y:
+            containerHeight / 2 -
+            (targetNode.position.y + cardHeight / 2) * currentZoom,
+          zoom: currentZoom,
+        },
+        { duration },
+      );
+      return true;
+    },
+    [reactFlow],
+  );
+
+  // Only reset viewport to first ancestor on initial chart load or viewDirection switch,
+  // never when adding/editing persons inside the same chart (ADR-0072).
+  const initializedViewportKeyRef = useRef<string | null>(null);
+  const hasPersons = persons.length > 0;
   useEffect(() => {
+    if (!hasPersons) return;
+    const nextKey = `${chartKey}::${viewDirection}`;
+    if (initializedViewportKeyRef.current === nextKey) return;
+    initializedViewportKeyRef.current = nextKey;
+
     let rafId = 0;
     const timer = setTimeout(() => {
       rafId = requestAnimationFrame(() => {
@@ -339,7 +392,30 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       clearTimeout(timer);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [persons.length, viewDirection, resetViewportToFirstAncestor]);
+  }, [chartKey, hasPersons, viewDirection, resetViewportToFirstAncestor]);
+
+  // Smoothly focus newly added person in viewport once its layout node is present
+  const lastHandledFocusNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!focusRequest) return;
+    if (lastHandledFocusNonceRef.current === focusRequest.nonce) return;
+    const hasTargetNode = nodes.some(
+      (n) =>
+        (n.type === 'person' || n.type === 'horizontalPerson') &&
+        n.id === focusRequest.personId,
+    );
+    if (!hasTargetNode) return;
+
+    let rafId = 0;
+    rafId = requestAnimationFrame(() => {
+      if (focusPersonInViewport(focusRequest.personId, 350)) {
+        lastHandledFocusNonceRef.current = focusRequest.nonce;
+      }
+    });
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [focusRequest, nodes, focusPersonInViewport]);
 
   const handleResetView = useCallback(() => {
     resetViewportToFirstAncestor(350);
@@ -356,8 +432,8 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       }
     }
     const target = persons.find((p) => p.id === selectedPersonId);
-    return target ? getPersonGeneration(target.id, graphIndex) : null;
-  }, [nodes, persons, selectedPersonId, viewDirection, graphIndex]);
+    return target?.generation ?? null;
+  }, [nodes, persons, selectedPersonId, viewDirection]);
 
   const generationCounts = useMemo(() => {
     const counts = new Map<number, number>();
@@ -383,8 +459,22 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       const targetNode = nodes.find((n) => n.id === connection.target);
       if (!sourceNode || !targetNode) return false;
 
-      const sourceGen = (sourceNode.data as { generation?: number })?.generation;
-      const targetGen = (targetNode.data as { generation?: number })?.generation;
+      const sourceGen =
+        (
+          sourceNode.data as {
+            person?: { generation?: number };
+            generation?: number;
+          }
+        )?.person?.generation ||
+        (sourceNode.data as { generation?: number })?.generation;
+      const targetGen =
+        (
+          targetNode.data as {
+            person?: { generation?: number };
+            generation?: number;
+          }
+        )?.person?.generation ||
+        (targetNode.data as { generation?: number })?.generation;
       if (sourceGen && targetGen) {
         return sourceGen < targetGen;
       }
@@ -444,7 +534,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
 
       {/* 左下角统一谱系画布工具栏（ADR-0036 / ADR-0037） */}
       <div className="absolute bottom-3 left-3 z-30 pointer-events-none">
-        <div className="pointer-events-auto">
+        <div className="pointer-events-auto flex items-center gap-2">
           <CanvasToolbar
             zoom={zoom}
             minZoom={MIN_ZOOM}
@@ -457,6 +547,17 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
             onPrint={() => window.print()}
             onChangeViewDirection={onChangeViewDirection}
           />
+          {onLocateMe && (
+            <button
+              type="button"
+              onClick={onLocateMe}
+              title="定位到我在谱系中的位置"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-card/95 backdrop-blur border border-border shadow-sm text-[13px] font-medium text-emerald-700 dark:text-emerald-400 hover:bg-accent transition-colors cursor-pointer"
+            >
+              <LocateFixed className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>定位到我</span>
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -478,13 +579,15 @@ export const GenealogyCanvas: React.FC<GenealogyCanvasProps> = (props) => {
 
   return (
     <div className="w-full h-full relative overflow-hidden bg-lineage-canvas-bg text-foreground select-none">
-      <ReactFlowProvider>
-        <CardTreeCanvasView
-          {...props}
-          viewDirection={viewDirection}
-          onChangeViewDirection={handleChangeViewDirection}
-        />
-      </ReactFlowProvider>
+      <SelfBoundPersonContext.Provider value={props.selfBoundPersonId ?? null}>
+        <ReactFlowProvider>
+          <CardTreeCanvasView
+            {...props}
+            viewDirection={viewDirection}
+            onChangeViewDirection={handleChangeViewDirection}
+          />
+        </ReactFlowProvider>
+      </SelfBoundPersonContext.Provider>
     </div>
   );
 };

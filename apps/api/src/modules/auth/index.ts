@@ -3,7 +3,7 @@ export { mapBetterAuthError } from "./errors";
 export {
   deleteAuthUser,
   type InviteOutcome,
-  provisionDefaultOrganization,
+  provisionNewUser,
   provisionWithInvite,
 } from "./provisioning";
 export { authRouter } from "./router";

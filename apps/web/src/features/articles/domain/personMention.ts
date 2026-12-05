@@ -1,5 +1,4 @@
-import type { PersonDto } from '../../lineage/api';
-import { getPersonGivenName } from '../../lineage/utils/personDisplay';
+import type { PersonRecord } from '../../lineage/types';
 
 export interface MentionCandidate {
   personId: string;
@@ -8,10 +7,7 @@ export interface MentionCandidate {
   generation: number;
 }
 
-export function filterPersonMentions(
-  query: string,
-  people: MentionCandidate[],
-): MentionCandidate[] {
+export function filterPersonMentions(query: string, people: MentionCandidate[]): MentionCandidate[] {
   const needle = query.trim().toLowerCase();
   const matched = needle
     ? people.filter((person) => person.name.toLowerCase().includes(needle))
@@ -43,15 +39,10 @@ function escapeHtmlText(value: string): string {
     .replace(/>/g, '&gt;');
 }
 
-export function buildBiographyMentionHtml(
-  person: PersonDto,
-  chartId: string,
-  summary: string,
-  generation = 1,
-): string {
-  const name = getPersonGivenName(person) || person.displayName || '未命名';
+export function buildBiographyMentionHtml(person: PersonRecord, chartId: string, summary: string): string {
+  const name = person.name || '未命名';
   const safeName = escapeHtmlAttr(name);
   const safeSummary = escapeHtmlText(summary);
   return `<h2>生平概略</h2>
-<p><span data-type="personMention" data-person-id="${escapeHtmlAttr(person.id)}" data-chart-id="${escapeHtmlAttr(chartId)}" data-fallback-name="${safeName}" data-generation="${generation}">${escapeHtmlText(name)}</span>，${safeSummary}</p>`;
+<p><span data-type="personMention" data-person-id="${escapeHtmlAttr(person.id)}" data-chart-id="${escapeHtmlAttr(chartId)}" data-fallback-name="${safeName}" data-generation="${person.generation}">${escapeHtmlText(name)}</span>，${safeSummary}</p>`;
 }

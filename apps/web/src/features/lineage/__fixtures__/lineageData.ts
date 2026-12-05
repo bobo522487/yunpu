@@ -1,8 +1,7 @@
 import type { TreeItem } from '../../../components/common/Tree/types';
 import { collectTreeNodesByType } from '../../../lib/treeOps';
-import type { GenealogyDate } from '../../date-input';
-import type { GenealogyPlace } from '../../place-input';
-import type { PersonDto, PersonEventDto, PersonNameDto } from '../api';
+import type { GenealogyDate } from '../../date-input/date.types';
+import type { GenealogyPlace } from '../../place-input/place.types';
 import {
   buildLineageGraphIndex,
   type IndexPersonEvent,
@@ -10,6 +9,7 @@ import {
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
 import { createStarterProgenitorForChart } from '../domain/starterProgenitor';
+import { type PersonRecord } from '../types';
 
 export const ROYAL_DEMO_LINEAGE_TREE: TreeItem[] = [
   {
@@ -65,37 +65,8 @@ function phrasePlace(text: string): GenealogyPlace {
   };
 }
 
-const SEED_TS = '2026-01-01T00:00:00.000Z';
-
-interface SeedEventDraft {
-  id: string;
-  type: PersonEventDto['type'];
-  subType?: string | null;
-  structuredDate?: GenealogyDate | null;
-  structuredPlace?: GenealogyPlace | null;
-  description?: string | null;
-}
-
-interface SeedNameDraft {
-  id: string;
-  kind: PersonNameDto['kind'];
-  value: string;
-  label?: string | null;
-  isPrimary?: boolean;
-}
-
-interface SeedPersonSpec {
-  id: string;
-  displayName: string;
-  surname?: string | null;
-  sex: PersonDto['sex'];
-  isLiving: boolean;
-  generationWord?: string | null;
-  relationTitle?: string | null;
-  biography?: string | null;
-  notes?: string | null;
-  names?: SeedNameDraft[];
-  events?: SeedEventDraft[];
+interface SeedPersonSpec extends Omit<PersonRecord, 'branchId'> {
+  branchId?: string;
 }
 
 interface SeedRelationSpec {
@@ -117,99 +88,27 @@ interface SeedEventSpec {
   description?: string;
 }
 
-function buildSeedNameDto(personId: string, spec: SeedNameDraft): PersonNameDto {
-  return {
-    id: spec.id,
-    projectId: 'seed-project',
-    personId,
-    kind: spec.kind,
-    value: spec.value,
-    surname: null,
-    romanizedSurname: null,
-    romanizedName: null,
-    romanizedSuffix: null,
-    label: spec.label ?? null,
-    isPrimary: spec.isPrimary ?? false,
-    createdAt: SEED_TS,
-    updatedAt: SEED_TS,
-  };
-}
-
-function buildSeedEventDto(
-  personId: string,
-  spec: SeedEventDraft,
-  sortOrder: number,
-): PersonEventDto {
-  return {
-    id: spec.id,
-    projectId: 'seed-project',
-    personId,
-    relationId: null,
-    type: spec.type,
-    subType: spec.subType ?? null,
-    structuredDate: spec.structuredDate ?? null,
-    sortDate: null,
-    structuredPlace: spec.structuredPlace ?? null,
-    description: spec.description ?? null,
-    metadata: null,
-    visibility: 'clan',
-    origin: 'asserted',
-    extras: null,
-    sortOrder,
-    createdAt: SEED_TS,
-    updatedAt: SEED_TS,
-  };
-}
-
 function seedPersons(
-  lineageId: string,
-  prefix: string,
-  specs: readonly SeedPersonSpec[],
-): PersonDto[] {
-  return specs.map((spec) => {
-    const personId = `${prefix}${spec.id}`;
-    const names: PersonNameDto[] = [
-      buildSeedNameDto(personId, {
-        id: `${personId}-name-primary`,
-        kind: 'formal',
-        value: spec.displayName,
-        isPrimary: true,
-      }),
-      ...(spec.names ?? []).map((n) =>
-        buildSeedNameDto(personId, { ...n, id: `${prefix}${n.id}` }),
-      ),
-    ];
-    const events: PersonEventDto[] | undefined = spec.events?.map((ev, idx) =>
-      buildSeedEventDto(personId, { ...ev, id: `${prefix}${ev.id}` }, idx),
-    );
-    return {
-      id: personId,
-      projectId: 'seed-project',
-      lineageId,
-      displayName: spec.displayName,
-      sex: spec.sex,
-      surname: spec.surname ?? null,
-      birthYear: null,
-      deathYear: null,
-      isLiving: spec.isLiving,
-      generationWord: spec.generationWord ?? null,
-      relationTitle: spec.relationTitle ?? null,
-      biography: spec.biography ?? null,
-      notes: spec.notes ?? null,
-      avatarKey: null,
-      avatarAssetId: null,
-      version: 1,
-      createdAt: SEED_TS,
-      updatedAt: SEED_TS,
-      names,
-      ...(events ? { events } : {}),
-    };
-  });
+  branchId: string,
+  specs: readonly SeedPersonSpec[]
+): PersonRecord[] {
+  return specs.map((spec) => ({ ...spec, branchId }));
+}
+
+function withPrefixedIds<T extends { id: string; personId?: string }>(
+  item: T,
+  prefix: string
+): T {
+  if (!prefix) return structuredClone(item);
+  const clone = structuredClone(item);
+  clone.id = `${prefix}${item.id}`;
+  if (item.personId) clone.personId = `${prefix}${item.personId}`;
+  return clone;
 }
 
 function seedRelations(
   prefix: string,
-  specs: readonly SeedRelationSpec[],
+  specs: readonly SeedRelationSpec[]
 ): IndexRelation[] {
   return specs.map((spec) => ({
     id: `${prefix}${spec.id}`,
@@ -225,7 +124,7 @@ function seedRelations(
 
 function seedEvents(
   prefix: string,
-  specs: readonly SeedEventSpec[],
+  specs: readonly SeedEventSpec[]
 ): IndexPersonEvent[] {
   return specs.map((spec) => ({
     id: `${prefix}${spec.id}`,
@@ -239,88 +138,90 @@ function seedEvents(
 const INITIAL_PERSON_SPECS: readonly SeedPersonSpec[] = [
   {
     id: 'p-1',
-    displayName: '元英',
-    names: [
-      { id: 'p-1-n-courtesy', kind: 'courtesy', value: '伯宣', label: '字' },
-      { id: 'p-1-n-milk', kind: 'milk', value: '英哥', label: '乳名' },
-    ],
+    name: '元英',
+    aliases: ['伯宣'],
+    childhoodName: '英哥',
+    generation: 1,
     generationWord: '元',
-    sex: 'male',
-    isLiving: false,
+    gender: 'male',
+    status: 'deceased',
+    siblingOrder: 1,
+    biographyOrder: 1,
     relationTitle: '始祖',
-    events: [
-      {
-        id: 'p-1-ev-birth',
-        type: 'birth',
-        structuredDate: phraseDate('明洪武十八年乙丑三月初六日亥时'),
-      },
-      {
-        id: 'p-1-ev-death',
-        type: 'death',
-        structuredDate: phraseDate('明永乐二十一年癸卯九月十二日未时'),
-      },
-      {
-        id: 'p-1-ev-burial',
-        type: 'burial',
-        structuredPlace: phrasePlace('桐梓县狮子山金钗穴，坐北朝南兼子午三分，有碑刻华表'),
-      },
-      {
-        id: 'p-1-ev-career',
-        type: 'career',
-        description: '乡饮宾，授奉议大夫',
-      },
-    ],
+    birth: { structuredDate: phraseDate('明洪武十八年乙丑三月初六日亥时') },
+    death: {
+      structuredDate: phraseDate('明永乐二十一年癸卯九月十二日未时'),
+      structuredBurialPlace: phrasePlace('桐梓县狮子山金钗穴，坐北朝南兼子午三分，有碑刻华表'),
+    },
+    events: [{ id: 'p-1-ev-career', type: 'career', description: '乡饮宾，授奉议大夫' }],
     biography: '公学识博洽，敦厚仁恕，避乱迁居，躬耕课读，积善余庆。',
     notes: '族谱首录人物，德配二妣',
+    sequenceMeta: { originalPage: 1 },
   },
   {
     id: 'p-1-sp-1',
-    displayName: '李氏',
-    sex: 'female',
-    isLiving: false,
+    name: '李氏',
+    generation: 1,
+    gender: 'female',
+    status: 'deceased',
+    siblingOrder: 1,
     notes: '系出清河郡，封宜人',
   },
   {
     id: 'p-1-sp-2',
-    displayName: '赵氏',
-    sex: 'female',
-    isLiving: false,
+    name: '赵氏',
+    generation: 1,
+    gender: 'female',
+    status: 'deceased',
+    siblingOrder: 2,
   },
   {
     id: 'p-2',
-    displayName: '长子',
-    sex: 'male',
-    isLiving: false,
+    name: '长子',
+    generation: 2,
+    gender: 'male',
+    status: 'deceased',
+    siblingOrder: 1,
   },
   {
     id: 'p-2-sp-1',
-    displayName: '长媳',
-    sex: 'female',
-    isLiving: false,
+    name: '长媳',
+    generation: 2,
+    gender: 'female',
+    status: 'deceased',
+    siblingOrder: 1,
   },
   {
     id: 'p-3',
-    displayName: '次子',
-    sex: 'male',
-    isLiving: false,
+    name: '次子',
+    generation: 2,
+    gender: 'male',
+    status: 'deceased',
+    siblingOrder: 2,
   },
   {
     id: 'p-4',
-    displayName: '三子',
-    sex: 'male',
-    isLiving: false,
+    name: '三子',
+    generation: 2,
+    gender: 'male',
+    status: 'deceased',
+    siblingOrder: 3,
   },
   {
     id: 'p-5',
-    displayName: '长孙',
-    sex: 'male',
-    isLiving: true,
+    name: '长孙',
+    generation: 3,
+    gender: 'male',
+    status: 'living',
+    siblingOrder: 1,
   },
   {
     id: 'p-6',
-    displayName: '次孙',
-    sex: 'male',
-    isLiving: true,
+    name: '次孙',
+    generation: 3,
+    gender: 'male',
+    status: 'living',
+    siblingOrder: 2,
   },
 ];
 
@@ -344,15 +245,15 @@ const INITIAL_EVENT_SPECS: readonly SeedEventSpec[] = [
 ];
 
 const HAN_PERSON_SPECS: readonly SeedPersonSpec[] = [
-  { id: 'han-1', displayName: '刘邦', sex: 'male', isLiving: false, relationTitle: '汉高祖' },
-  { id: 'han-1-sp-1', displayName: '吕雉', sex: 'female', isLiving: false },
-  { id: 'han-2', displayName: '刘盈', sex: 'male', isLiving: false, relationTitle: '汉惠帝' },
-  { id: 'han-2-sp-1', displayName: '张氏', sex: 'female', isLiving: false },
-  { id: 'han-3', displayName: '刘恒', sex: 'male', isLiving: false, relationTitle: '汉文帝' },
-  { id: 'han-3-sp-1', displayName: '窦氏', sex: 'female', isLiving: false },
-  { id: 'han-4', displayName: '刘启', sex: 'male', isLiving: false, relationTitle: '汉景帝' },
-  { id: 'han-5', displayName: '刘彻', sex: 'male', isLiving: false, relationTitle: '汉武帝' },
-  { id: 'han-5-sp-1', displayName: '陈阿娇', sex: 'female', isLiving: false },
+  { id: 'han-1', name: '刘邦', generation: 1, gender: 'male', status: 'deceased', relationTitle: '汉高祖' },
+  { id: 'han-1-sp-1', name: '吕雉', generation: 1, gender: 'female', status: 'deceased' },
+  { id: 'han-2', name: '刘盈', generation: 2, gender: 'male', status: 'deceased', relationTitle: '汉惠帝' },
+  { id: 'han-2-sp-1', name: '张氏', generation: 2, gender: 'female', status: 'deceased' },
+  { id: 'han-3', name: '刘恒', generation: 2, gender: 'male', status: 'deceased', relationTitle: '汉文帝' },
+  { id: 'han-3-sp-1', name: '窦氏', generation: 2, gender: 'female', status: 'deceased' },
+  { id: 'han-4', name: '刘启', generation: 3, gender: 'male', status: 'deceased', relationTitle: '汉景帝' },
+  { id: 'han-5', name: '刘彻', generation: 4, gender: 'male', status: 'deceased', relationTitle: '汉武帝' },
+  { id: 'han-5-sp-1', name: '陈阿娇', generation: 4, gender: 'female', status: 'deceased' },
 ];
 
 const HAN_RELATION_SPECS: readonly SeedRelationSpec[] = [
@@ -373,14 +274,10 @@ const HAN_EVENT_SPECS: readonly SeedEventSpec[] = [
   { id: 'ev-m-han5-w1', personId: 'han-5', relationId: 'rel-han5-w1', type: 'marriage', description: '汉武帝婚' },
 ];
 
-export const INITIAL_PERSONS: PersonDto[] = seedPersons(
-  'default',
-  '',
-  INITIAL_PERSON_SPECS,
-);
+export const INITIAL_PERSONS: PersonRecord[] = seedPersons('default', INITIAL_PERSON_SPECS);
 
 export interface SeedLineageData {
-  persons: PersonDto[];
+  persons: PersonRecord[];
   relations: IndexRelation[];
   events: IndexPersonEvent[];
   graphIndex: LineageGraphIndex;
@@ -391,9 +288,11 @@ function buildSeedLineageData(
   branchId: string,
   personSpecs: readonly SeedPersonSpec[],
   relationSpecs: readonly SeedRelationSpec[],
-  eventSpecs: readonly SeedEventSpec[],
+  eventSpecs: readonly SeedEventSpec[]
 ): SeedLineageData {
-  const persons = seedPersons(branchId, prefix, personSpecs);
+  const persons = seedPersons(branchId, personSpecs).map((p) =>
+    withPrefixedIds(p, prefix)
+  );
   const relations = seedRelations(prefix, relationSpecs);
   const events = seedEvents(prefix, eventSpecs);
   const indexPersons = persons.map(({ id }) => ({ id }));
@@ -409,7 +308,7 @@ export function createSeedLineageDataForChart(
   chartId: string,
   chartName?: string,
   surname?: string,
-  progenitor?: string,
+  progenitor?: string
 ): SeedLineageData {
   if (chartId === 'lineage-royal-1') {
     return buildSeedLineageData('', chartId, HAN_PERSON_SPECS, HAN_RELATION_SPECS, HAN_EVENT_SPECS);
@@ -425,7 +324,7 @@ export function createSeedLineageDataForChart(
       chartId,
       INITIAL_PERSON_SPECS,
       INITIAL_RELATION_SPECS,
-      INITIAL_EVENT_SPECS,
+      INITIAL_EVENT_SPECS
     );
   }
 
@@ -433,7 +332,7 @@ export function createSeedLineageDataForChart(
     chartId,
     chartName,
     surname,
-    progenitor,
+    progenitor
   );
   return {
     persons,
@@ -451,19 +350,19 @@ function createSeedPersonsForChart(
   chartId: string,
   chartName?: string,
   surname?: string,
-  progenitor?: string,
-): PersonDto[] {
+  progenitor?: string
+): PersonRecord[] {
   return createSeedLineageDataForChart(chartId, chartName, surname, progenitor).persons;
 }
 
 export function createDemoLineagePayload(projectId: string): {
   tree: TreeItem[];
-  personsByChart: Record<string, PersonDto[]>;
+  personsByChart: Record<string, PersonRecord[]>;
   selectedNodeId: string;
 } {
   const tree = structuredClone(ROYAL_DEMO_LINEAGE_TREE);
   const charts = collectTreeNodesByType(tree, 'chart');
-  const personsByChart: Record<string, PersonDto[]> = {};
+  const personsByChart: Record<string, PersonRecord[]> = {};
   for (const chart of charts) {
     const chartId = String(chart.id);
     personsByChart[`${projectId}::${chartId}`] = createSeedPersonsForChart(

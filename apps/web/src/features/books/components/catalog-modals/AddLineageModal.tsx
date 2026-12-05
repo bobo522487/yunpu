@@ -87,9 +87,9 @@ const MemberSearchModal: React.FC<MemberSearchModalProps> = ({
               <span>
                 已选择：
                 <strong className="text-foreground">
-                  {picked.person.displayName}
+                  {picked.person.name}
                 </strong>{' '}
-                （第{picked.generation}世 · {picked.chartName}）
+                （第{picked.person.generation}世 · {picked.chartName}）
               </span>
             ) : (
               '请在上方树图或列表中点击选择一位族丁'
@@ -173,14 +173,13 @@ export const AddLineageModal: React.FC<AddLineageModalProps> = ({
       const root =
         resolved.persons.find(
           (p) =>
-            !chartGraphIndex ||
-            (getParents(chartGraphIndex, p.id).length === 0 &&
-              (chartGraphIndex.projectionByPerson.get(p.id)?.generation ?? 0) === 0),
+            p.generation === 1 &&
+            (!chartGraphIndex || getParents(chartGraphIndex, p.id).length === 0)
         ) || resolved.persons[0];
       setChartId(String(firstChart.id));
       setChartName(resolved.chartName);
       setStartMemberId(root?.id || '');
-      setStartMemberName(root?.displayName || '');
+      setStartMemberName(root?.name || '');
       setEyebrowTitle(`${resolved.chartName}谱系`);
     } else {
       setChartId('');
@@ -515,13 +514,13 @@ export const AddLineageModal: React.FC<AddLineageModalProps> = ({
             setChartId(picked.chartId);
             setChartName(picked.chartName);
             setStartMemberId(picked.person.id);
-            setStartMemberName(picked.person.displayName);
+            setStartMemberName(picked.person.name);
             if (!eyebrowTitle.trim()) {
               setEyebrowTitle(`${picked.chartName}谱系`);
             }
           } else {
             setEndMemberId(picked.person.id);
-            setEndMemberName(picked.person.displayName);
+            setEndMemberName(picked.person.name);
           }
           setPickerTarget(null);
         }}

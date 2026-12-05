@@ -1,16 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import {
-  formatPersonGregorianLifespan,
-  getPersonGeneration,
-  getPersonGivenName,
-} from '../utils/personDisplay';
-import type { LineageGraphPayload, PersonDto } from '../api.ts';
+import { formatPersonGregorianLifespan } from '../utils/personDisplay';
+import type { LineageGraphPayload } from '../api.ts';
 import { buildLineageGraphIndex } from './lineageGraphIndex.ts';
 import {
   directoryToTreeItems,
   mergePersonDetailIntoGraph,
-  patchPersonAvatarInGraph,
+  personDtosToRecords,
   subgraphToLineageGraphPayload,
 } from './lineageDtoAdapters.ts';
 
@@ -39,23 +35,29 @@ const lineage = {
   updatedAt: '2026-01-01T00:00:00Z',
 };
 
-function personDto(id: string, overrides: Partial<PersonDto> = {}): PersonDto {
+function personDto(id: string, overrides: Record<string, unknown> = {}) {
   return {
     id,
     projectId: 'proj-1',
     lineageId: 'lin-1',
     displayName: id,
-    sex: 'male',
+    sex: 'male' as const,
     surname: null,
+    givenName: null,
+    romanizedSurname: null,
+    romanizedName: null,
+    romanizedSuffix: null,
     birthYear: null,
     deathYear: null,
     isLiving: true,
+    birthInfo: null,
+    deathInfo: null,
     generationWord: null,
     relationTitle: null,
+    siblingOrder: null,
     biography: null,
     notes: null,
     avatarKey: null,
-    avatarAssetId: null,
     version: 1,
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
@@ -90,13 +92,13 @@ test('directoryToTreeItems constructs flat 1-level folders and root lineages sor
   assert.equal(items[1]?.children[0]?.id, 'lin-child');
 });
 
-test('selectors derive given name and spouse generation from canonical PersonDto and graph index', () => {
+test('personDtosToRecords maps display data and attaches spouse generation from the graph index', () => {
   const graph: LineageGraphPayload = {
     lineage,
     persons: [
-      personDto('p-root', { displayName: '陈旺', surname: '陈' }),
+      personDto('p-root', { displayName: '陈旺', surname: '陈', givenName: '旺' }),
       personDto('p-spouse', { displayName: '林氏', sex: 'female', surname: '林' }),
-      personDto('p-child', { displayName: '陈伯宣', surname: '陈' }),
+      personDto('p-child', { displayName: '陈伯宣', givenName: '伯宣' }),
     ],
     relations: [
       {
@@ -135,11 +137,21 @@ test('selectors derive given name and spouse generation from canonical PersonDto
   };
 
   const graphIndex = buildLineageGraphIndex(graph);
-  const child = graph.persons.find((p) => p.id === 'p-child');
+  const persons = personDtosToRecords(
+    'proj-1',
+    graph.persons,
+    graph.projections,
+    graphIndex,
+  );
+  const spouse = persons.find((p) => p.id === 'p-spouse');
+  const child = persons.find((p) => p.id === 'p-child');
 
-  assert.equal(getPersonGeneration('p-spouse', graphIndex), 1);
-  assert.equal(getPersonGeneration('p-child', graphIndex), 2);
-  assert.equal(getPersonGivenName(child), '伯宣');
+  assert.equal(spouse?.generation, 1);
+  assert.equal(child?.generation, 2);
+  assert.equal(child?.name, '伯宣');
+  assert.deepEqual(Object.keys(spouse ?? {}).filter((key) =>
+    ['fatherId', 'motherId', 'spouseOfId', 'relationType'].includes(key),
+  ), []);
 });
 
 test('subgraphToLineageGraphPayload computes relative generations and merge is immutable', () => {
@@ -176,159 +188,21 @@ test('subgraphToLineageGraphPayload computes relative generations and merge is i
   assert.equal(graph.persons[1]?.displayName, 'p-child');
 });
 
-test('formatPersonGregorianLifespan formats birthYear/deathYear summary with age directly from PersonDto', () => {
-  const p = personDto('p-lifespan', {
-    displayName: '张无忌',
-    surname: '张',
-    isLiving: false,
-    birthYear: 1920,
-    deathYear: 1995,
-  });
-  assert.equal(p.birthYear, 1920);
-  assert.equal(p.deathYear, 1995);
-  assert.equal(formatPersonGregorianLifespan(p), '1920 - 1995 | 75');
-});
-
-test('patchPersonAvatarInGraph updates avatarKey/avatarAssetId immutably without incrementing version', () => {
-  const graph: LineageGraphPayload = {
-    lineage,
-    persons: [
-      personDto('p-1', { displayName: '陈旺', version: 4 }),
-      personDto('p-2', { displayName: '陈兴', version: 2 }),
-    ],
-    relations: [],
-    projections: [],
-  };
-
-  const patched = patchPersonAvatarInGraph(graph, 'p-1', {
-    avatarKey: 'avatar-1.webp',
-    avatarAssetId: '00000000-0000-7000-8000-000000000123',
-  });
-  assert.notEqual(patched, graph);
-  assert.equal(patched.persons[0]?.avatarKey, 'avatar-1.webp');
-  assert.equal(
-    patched.persons[0]?.avatarAssetId,
-    '00000000-0000-7000-8000-000000000123',
-  );
-  assert.equal(patched.persons[0]?.version, 4);
-  assert.equal(patched.persons[1], graph.persons[1]);
-
-  const noOp = patchPersonAvatarInGraph(patched, 'p-1', {
-    avatarKey: 'avatar-1.webp',
-    avatarAssetId: '00000000-0000-7000-8000-000000000123',
-  });
-  assert.equal(noOp, patched);
-
-  const cleared = patchPersonAvatarInGraph(patched, 'p-1', {
-    avatarKey: null,
-    avatarAssetId: null,
-  });
-  assert.equal(cleared.persons[0]?.avatarKey, null);
-  assert.equal(cleared.persons[0]?.avatarAssetId, null);
-  assert.equal(cleared.persons[0]?.version, 4);
-});
-
-test('mergePersonDetailIntoGraph syncs shared couple events to hydrated spouses while preserving personal events and unhydrated spouses', () => {
-  const graph: LineageGraphPayload = {
-    lineage,
-    persons: [
-      personDto('p-husband', {
-        displayName: '陈旺',
-        events: [
-          {
-            id: 'ev-h-personal',
-            projectId: 'proj-1',
-            personId: 'p-husband',
-            relationId: null,
-            type: 'career',
-            structuredDate: null,
-            structuredPlace: null,
-            description: '入仕',
-            metadata: null,
-            sortOrder: 0,
-            createdAt: '2026-01-01T00:00:00Z',
-            updatedAt: '2026-01-01T00:00:00Z',
-          },
-          {
-            id: 'ev-marriage-old',
-            projectId: 'proj-1',
-            personId: 'p-husband',
-            relationId: 'rel-spouse',
-            type: 'marriage',
-            structuredDate: null,
-            structuredPlace: null,
-            description: '旧婚约',
-            metadata: null,
-            sortOrder: 1,
-            createdAt: '2026-01-01T00:00:00Z',
-            updatedAt: '2026-01-01T00:00:00Z',
-          },
-        ],
-      }),
-      personDto('p-wife', { displayName: '林氏', sex: 'female' }),
-      personDto('p-unhydrated-concubine', { displayName: '王氏', sex: 'female' }),
-    ],
-    relations: [
-      {
-        id: 'rel-spouse',
-        projectId: 'proj-1',
-        fromPersonId: 'p-husband',
-        toPersonId: 'p-wife',
-        kind: 'spouse',
-        fromRoleLabel: '夫',
-        toRoleLabel: '妻',
-        sortOrder: 0,
-        isPrimary: false,
-        note: null,
-        createdAt: '2026-01-01T00:00:00Z',
-        updatedAt: '2026-01-01T00:00:00Z',
-      },
-      {
-        id: 'rel-spouse-2',
-        projectId: 'proj-1',
-        fromPersonId: 'p-husband',
-        toPersonId: 'p-unhydrated-concubine',
-        kind: 'spouse',
-        fromRoleLabel: '夫',
-        toRoleLabel: '侧室',
-        sortOrder: 1,
-        isPrimary: false,
-        note: null,
-        createdAt: '2026-01-01T00:00:00Z',
-        updatedAt: '2026-01-01T00:00:00Z',
-      },
-    ],
-    projections: [],
-  };
-
-  const updatedWife = personDto('p-wife', {
-    displayName: '林氏',
-    sex: 'female',
-    events: [
-      {
-        id: 'ev-marriage-new',
-        projectId: 'proj-1',
-        personId: 'p-wife',
-        relationId: 'rel-spouse',
-        type: 'marriage',
-        structuredDate: null,
-        structuredPlace: null,
-        description: '更新婚事',
-        metadata: null,
-        sortOrder: 0,
-        createdAt: '2026-01-01T00:00:00Z',
-        updatedAt: '2026-01-01T00:00:00Z',
-      },
-    ],
-  });
-
-  const merged = mergePersonDetailIntoGraph(graph, updatedWife);
-  const syncedHusband = merged.persons.find((p) => p.id === 'p-husband');
-  const unhydrated = merged.persons.find((p) => p.id === 'p-unhydrated-concubine');
-
-  assert.deepEqual(
-    syncedHusband?.events?.map((ev) => ev.description),
-    ['入仕', '更新婚事'],
-  );
-  assert.equal(unhydrated?.events, undefined);
+test('personDtosToRecords preserves birthYear/deathYear summary for initial card lifespan display', () => {
+  const records = personDtosToRecords('proj-1', [
+    personDto('p-lifespan', {
+      displayName: '张无忌',
+      surname: '张',
+      givenName: '无忌',
+      isLiving: false,
+      birthYear: 1920,
+      deathYear: 1995,
+      birthInfo: null,
+      deathInfo: null,
+    }),
+  ]);
+  assert.equal(records[0]?.birthYear, 1920);
+  assert.equal(records[0]?.deathYear, 1995);
+  assert.equal(records[0]?.birth, undefined);
+  assert.equal(formatPersonGregorianLifespan(records[0]!), '1920 - 1995 | 75');
 });

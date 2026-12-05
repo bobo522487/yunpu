@@ -1,15 +1,7 @@
 import { createHash } from "node:crypto";
-import {
-  folder,
-  mediaAsset,
-  mediaLink,
-  person,
-  personEvent,
-  personRelation,
-} from "@yunpu/db";
+import { folder, mediaAsset, mediaLink, person } from "@yunpu/db";
 import type {
   CreateMediaLinkInput,
-  DerivedPersonAvatar,
   FolderDto,
   MediaAssetDto,
   MediaImageMimeType,
@@ -23,11 +15,11 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { notFound } from "../../lib/errors";
 import { isoTimestamp as timestamp } from "../../lib/sql";
+import { folderExistsInTx } from "../folder/service";
 import { filterVisibleItems } from "../person/pii";
 
 export interface MediaTx {
   db: TxDatabase;
-  organizationId: string;
   projectId: string;
   role?: MemberRole;
 }
@@ -89,6 +81,15 @@ export async function upsertImageMediaAssetInTx(
     visibility?: VisibilityLevel;
   },
 ): Promise<{ asset: MediaAssetDto; deduplicated: boolean }> {
+  if (input.folderId) {
+    const exists = await folderExistsInTx(
+      tx.db,
+      tx.projectId,
+      input.folderId,
+      "media",
+    );
+    if (!exists) throw notFound();
+  }
   const existing = await tx.db
     .select(mediaAssetColumns)
     .from(mediaAsset)
@@ -126,7 +127,6 @@ export async function upsertImageMediaAssetInTx(
   const rows = await tx.db
     .insert(mediaAsset)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       namespace: input.namespace,
       folderId: input.folderId ?? null,
@@ -145,48 +145,6 @@ export async function upsertImageMediaAssetInTx(
   return { asset: rows[0], deduplicated: false };
 }
 
-async function assertMediaTargetExistsInTx(
-  tx: MediaTx,
-  targetType: MediaLinkTargetType,
-  targetId: string,
-): Promise<void> {
-  let rows: Array<{ id: string }>;
-  switch (targetType) {
-    case "person":
-      rows = await tx.db
-        .select({ id: person.id })
-        .from(person)
-        .where(and(eq(person.projectId, tx.projectId), eq(person.id, targetId)))
-        .limit(1);
-      break;
-    case "person_event":
-      rows = await tx.db
-        .select({ id: personEvent.id })
-        .from(personEvent)
-        .where(
-          and(
-            eq(personEvent.projectId, tx.projectId),
-            eq(personEvent.id, targetId),
-          ),
-        )
-        .limit(1);
-      break;
-    case "person_relation":
-      rows = await tx.db
-        .select({ id: personRelation.id })
-        .from(personRelation)
-        .where(
-          and(
-            eq(personRelation.projectId, tx.projectId),
-            eq(personRelation.id, targetId),
-          ),
-        )
-        .limit(1);
-      break;
-  }
-  if (rows.length === 0) throw notFound();
-}
-
 /**
  * Attach a project-level image asset to a Person, PersonEvent, or PersonRelation.
  * When `targetType = 'person'` and `role = 'avatar'`, replaces any prior avatar link
@@ -195,7 +153,7 @@ async function assertMediaTargetExistsInTx(
 export async function createMediaLinkInTx(
   tx: MediaTx,
   input: CreateMediaLinkInput,
-): Promise<{ link: MediaLinkDto; avatar?: DerivedPersonAvatar }> {
+): Promise<MediaLinkDto> {
   const assetRows = await tx.db
     .select({ id: mediaAsset.id, objectKey: mediaAsset.objectKey })
     .from(mediaAsset)
@@ -208,8 +166,6 @@ export async function createMediaLinkInTx(
     .limit(1);
   const asset = assetRows[0];
   if (!asset) throw notFound();
-
-  await assertMediaTargetExistsInTx(tx, input.targetType, input.targetId);
 
   const role = input.role ?? "gallery";
   if (input.targetType === "person" && role === "avatar") {
@@ -228,7 +184,6 @@ export async function createMediaLinkInTx(
   const rows = await tx.db
     .insert(mediaLink)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       assetId: input.assetId,
       targetType: input.targetType,
@@ -239,10 +194,9 @@ export async function createMediaLinkInTx(
     })
     .returning(mediaLinkColumns);
 
-  let avatar: DerivedPersonAvatar | undefined;
   if (input.targetType === "person" && role === "avatar") {
     const fileName = asset.objectKey.split("/").pop() ?? asset.objectKey;
-    const updatedPersons = await tx.db
+    await tx.db
       .update(person)
       .set({
         avatarAssetId: asset.id,
@@ -251,17 +205,10 @@ export async function createMediaLinkInTx(
       })
       .where(
         and(eq(person.projectId, tx.projectId), eq(person.id, input.targetId)),
-      )
-      .returning({
-        avatarKey: person.avatarKey,
-        avatarAssetId: person.avatarAssetId,
-      });
-    const updatedPerson = updatedPersons[0];
-    if (!updatedPerson) throw notFound();
-    avatar = updatedPerson;
+      );
   }
 
-  return avatar ? { link: rows[0], avatar } : { link: rows[0] };
+  return rows[0];
 }
 
 export async function listMediaLinksForTargetInTx(
@@ -304,7 +251,7 @@ export async function listMediaLinksForTargetInTx(
 export async function deleteMediaLinkInTx(
   tx: MediaTx,
   linkId: string,
-): Promise<{ avatar?: DerivedPersonAvatar }> {
+): Promise<void> {
   const rows = await tx.db
     .delete(mediaLink)
     .where(and(eq(mediaLink.projectId, tx.projectId), eq(mediaLink.id, linkId)))
@@ -318,7 +265,7 @@ export async function deleteMediaLinkInTx(
   if (!deleted) throw notFound();
 
   if (deleted.targetType === "person" && deleted.role === "avatar") {
-    const updatedPersons = await tx.db
+    await tx.db
       .update(person)
       .set({
         avatarAssetId: null,
@@ -330,18 +277,8 @@ export async function deleteMediaLinkInTx(
           eq(person.projectId, tx.projectId),
           eq(person.id, deleted.targetId),
         ),
-      )
-      .returning({
-        avatarKey: person.avatarKey,
-        avatarAssetId: person.avatarAssetId,
-      });
-    const updatedPerson = updatedPersons[0];
-    if (!updatedPerson) throw notFound();
-    return {
-      avatar: updatedPerson,
-    };
+      );
   }
-  return {};
 }
 
 const mediaFolderColumns = {
@@ -384,6 +321,15 @@ export async function updateProjectMediaAssetInTx(
   assetId: string,
   patch: { folderId?: string | null; title?: string | null },
 ): Promise<MediaAssetDto> {
+  if (patch.folderId) {
+    const exists = await folderExistsInTx(
+      tx.db,
+      tx.projectId,
+      patch.folderId,
+      "media",
+    );
+    if (!exists) throw notFound();
+  }
   const set: Record<string, unknown> = { updatedAt: sql`now()` };
   if (patch.folderId !== undefined) set.folderId = patch.folderId;
   if (patch.title !== undefined) set.title = patch.title;

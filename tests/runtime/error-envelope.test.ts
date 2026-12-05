@@ -59,13 +59,13 @@ describe("error envelope shape", () => {
     );
     const person = created.data?.person as { id: string; version: number };
     const conflict = await call(
-      `/api/v1/projects/${projectId}/persons/${person.id}/aggregate`,
+      `/api/v1/projects/${projectId}/persons/${person.id}`,
       cookie,
       {
-        method: "PUT",
+        method: "PATCH",
         body: JSON.stringify({
+          displayName: "旧版",
           version: person.version + 10,
-          person: { biography: "旧版" },
         }),
       },
     );

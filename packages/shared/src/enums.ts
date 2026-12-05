@@ -1,11 +1,72 @@
-export const MEMBER_ROLES = ["admin", "editor", "viewer"] as const;
+/** 家族成员单表三角色（ADR-0078）：彻底移除组织层与 admin 角色。 */
+export const MEMBER_ROLES = ["owner", "editor", "viewer"] as const;
 export type MemberRole = (typeof MEMBER_ROLES)[number];
 
-export const ORGANIZATION_STATUSES = ["active", "archived"] as const;
-export type OrganizationStatus = (typeof ORGANIZATION_STATUSES)[number];
+/** 邀请协作者默认可选角色（editor / viewer）；owner 亦可通过成员管理升任。 */
+export const PROJECT_COLLABORATOR_ROLES = [
+  "owner",
+  "editor",
+  "viewer",
+] as const;
+export type ProjectCollaboratorRole =
+  (typeof PROJECT_COLLABORATOR_ROLES)[number];
+
+/** 邀请只能授予 editor / viewer；owner 必须通过成员管理升任（ADR-0078）。 */
+export const PROJECT_INVITE_ROLES = ["editor", "viewer"] as const;
+export type ProjectInviteRole = (typeof PROJECT_INVITE_ROLES)[number];
+
+/** 显式四动作权限模型（ADR-0076）。 */
+export const PROJECT_ACTIONS = [
+  "read",
+  "write",
+  "manage_members",
+  "delete_project",
+] as const;
+export type ProjectAction = (typeof PROJECT_ACTIONS)[number];
+
+/** 敏感字段常量（ADR-0076）：viewer 读路径一律剔除。 */
+export const SENSITIVE_FIELDS = [
+  "id_card",
+  "phone",
+  "address",
+  "email",
+] as const;
+export type SensitiveField = (typeof SENSITIVE_FIELDS)[number];
+
+/** 审计留痕固定动作枚举（ADR-0076 / ADR-0077）。 */
+export const AUDIT_ACTIONS = [
+  "member.grant",
+  "member.revoke",
+  "member.role_change",
+  "project.delete",
+  "person.bind",
+  "person.unbind",
+] as const;
+
+/** 账号绑定谱系人物核验方式（ADR-0077）。 */
+export const PERSON_BINDING_VERIFICATION_METHODS = [
+  "direct",
+  "sms_phone",
+] as const;
+export type PersonBindingVerificationMethod =
+  (typeof PERSON_BINDING_VERIFICATION_METHODS)[number];
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 export const INVITE_STATUSES = ["pending", "accepted", "revoked"] as const;
 export type InviteStatus = (typeof INVITE_STATUSES)[number];
+
+export const INVITE_KINDS = ["targeted", "link"] as const;
+export type InviteKind = (typeof INVITE_KINDS)[number];
+
+export const JOIN_REQUEST_STATUSES = [
+  "pending",
+  "approved",
+  "rejected",
+] as const;
+export type JoinRequestStatus = (typeof JOIN_REQUEST_STATUSES)[number];
+
+export const INVITE_DELIVERY_CHANNELS = ["sms", "email", "link"] as const;
+export type InviteDeliveryChannel = (typeof INVITE_DELIVERY_CHANNELS)[number];
 
 export const PROJECT_STATUSES = [
   "planning",
@@ -219,27 +280,3 @@ export type BookPageNumberStyle = (typeof BOOK_PAGE_NUMBER_STYLES)[number];
 export const BOOK_EDITION_PRINT_STATUSES = ["none", "finalized"] as const;
 export type BookEditionPrintStatus =
   (typeof BOOK_EDITION_PRINT_STATUSES)[number];
-
-export const TABLE_NAMES = [
-  "organization",
-  "organization_member",
-  "invite",
-  "audit_log",
-  "project",
-  "folder",
-  "lineage",
-  "person",
-  "person_name",
-  "person_attribute",
-  "person_address",
-  "person_relation",
-  "person_event",
-  "lineage_projection",
-  "media_asset",
-  "media_link",
-  "article",
-  "article_revision",
-  "book",
-  "book_edition",
-] as const;
-export type TableName = (typeof TABLE_NAMES)[number];

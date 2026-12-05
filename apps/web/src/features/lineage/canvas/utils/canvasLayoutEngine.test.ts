@@ -3,7 +3,7 @@ import {
   buildLineageGraphIndex,
   type IndexRelation,
 } from '../../domain/lineageGraphIndex';
-import type { PersonDto } from '../../api';
+import type { PersonRecord } from '../../types';
 import {
   applyLineageHighlight,
   buildCanvasGraph,
@@ -20,25 +20,15 @@ import {
 } from './canvasLayoutEngine';
 
 function makePerson(
-  overrides: Partial<PersonDto> & { id: string }
-): PersonDto {
+  overrides: Partial<PersonRecord> & { id: string }
+): PersonRecord {
   return {
-    projectId: 'proj-1',
-    lineageId: 'branch-1',
-    displayName: overrides.displayName ?? '张测试',
-    sex: 'male',
+    branchId: 'branch-1',
+    name: '测试',
     surname: '张',
-    birthYear: null,
-    deathYear: null,
-    isLiving: true,
-    generationWord: null,
-    relationTitle: null,
-    biography: null,
-    notes: null,
-    avatarKey: null,
-    version: 1,
-    createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-01T00:00:00Z',
+    gender: 'male',
+    status: 'living',
+    generation: 1,
     ...overrides,
   };
 }
@@ -74,15 +64,11 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
   });
 
   it('竖向与横向共享防环后代统计，异常亲子环不会导致栈溢出', () => {
-    const p1 = makePerson({ id: 'p-1', displayName: '张甲' });
-    const p2 = makePerson({ id: 'p-2', displayName: '张乙' });
+    const p1 = makePerson({ id: 'p-1', name: '甲', generation: 1 });
+    const p2 = makePerson({ id: 'p-2', name: '乙', generation: 2 });
     const persons = [p1, p2];
     const graphIndex = buildLineageGraphIndex({
       persons: [{ id: p1.id }, { id: p2.id }],
-      projections: [
-        { personId: p1.id, primaryPath: '0', generation: 0 },
-        { personId: p2.id, primaryPath: '0.0', generation: 1 },
-      ],
       relations: [
         rel('r-1', p1.id, p2.id, 'biological_parent', 0),
         rel('r-2', p2.id, p1.id, 'biological_parent', 0),
@@ -102,22 +88,16 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
   });
 
   it('横向视图：按世代对齐世系标尺、配偶居中缩进于父母与子女标尺之间、同代子女竖向排列', () => {
-    const p1 = makePerson({ id: 'p-1', displayName: '张三丰' });
-    const w1 = makePerson({ id: 'p-w1', displayName: '李氏', surname: '李', sex: 'female' });
-    const p2 = makePerson({ id: 'p-2', displayName: '张远桥' });
-    const p3 = makePerson({ id: 'p-3', displayName: '张翠山' });
-    const w3 = makePerson({ id: 'p-w3', displayName: '殷素素', surname: '殷', sex: 'female' });
-    const p4 = makePerson({ id: 'p-4', displayName: '张无忌' });
+    const p1 = makePerson({ id: 'p-1', name: '三丰', generation: 1 });
+    const w1 = makePerson({ id: 'p-w1', name: '氏', surname: '李', gender: 'female', generation: 1 });
+    const p2 = makePerson({ id: 'p-2', name: '远桥', generation: 2 });
+    const p3 = makePerson({ id: 'p-3', name: '翠山', generation: 2 });
+    const w3 = makePerson({ id: 'p-w3', name: '素素', surname: '殷', gender: 'female', generation: 2 });
+    const p4 = makePerson({ id: 'p-4', name: '无忌', generation: 3 });
 
     const persons = [p1, w1, p2, p3, w3, p4];
     const graphIndex = buildLineageGraphIndex({
       persons: persons.map(({ id }) => ({ id })),
-      projections: [
-        { personId: p1.id, primaryPath: '0', generation: 0 },
-        { personId: p2.id, primaryPath: '0.0', generation: 1 },
-        { personId: p3.id, primaryPath: '0.1', generation: 1 },
-        { personId: p4.id, primaryPath: '0.1.0', generation: 2 },
-      ],
       relations: [
         rel('r-s1', p1.id, w1.id, 'spouse'),
         rel('r-c1', p1.id, p2.id, 'biological_parent', 0),
@@ -149,21 +129,18 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
   });
 
   it('横向视图：激活态快捷操作节点坐标、回调、pointerEvents 与始祖/配偶边界准确', () => {
-    const root = makePerson({ id: 'p-1', displayName: '张三丰' });
+    const root = makePerson({ id: 'p-1', name: '三丰', generation: 1 });
     const w1 = makePerson({
       id: 'p-w1',
-      displayName: '李氏',
+      name: '氏',
       surname: '李',
-      sex: 'female',
+      gender: 'female',
+      generation: 1,
     });
-    const child = makePerson({ id: 'p-2', displayName: '张翠山' });
+    const child = makePerson({ id: 'p-2', name: '翠山', generation: 2 });
     const persons = [root, w1, child];
     const graphIndex = buildLineageGraphIndex({
       persons: persons.map(({ id }) => ({ id })),
-      projections: [
-        { personId: root.id, primaryPath: '0', generation: 0 },
-        { personId: child.id, primaryPath: '0.0', generation: 1 },
-      ],
       relations: [
         rel('r-s1', root.id, w1.id, 'spouse'),
         rel('r-c1', root.id, child.id, 'biological_parent', 0),
@@ -228,27 +205,27 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
   });
 
   it('横向视图：多配偶居中缩进分行、折叠隐藏后代且孤立配偶不丢失', () => {
-    const p1 = makePerson({ id: 'p-1', displayName: '张三丰' });
+    const p1 = makePerson({ id: 'p-1', name: '三丰', generation: 1 });
     const w1 = makePerson({
       id: 'p-w1',
-      displayName: '王元配',
+      name: '元配',
       surname: '王',
-      sex: 'female',
+      gender: 'female',
+      generation: 1,
+      biographyOrder: 1,
     });
     const w2 = makePerson({
       id: 'p-w2',
-      displayName: '赵继室',
+      name: '继室',
       surname: '赵',
-      sex: 'female',
+      gender: 'female',
+      generation: 1,
+      biographyOrder: 2,
     });
-    const p2 = makePerson({ id: 'p-2', displayName: '张翠山' });
+    const p2 = makePerson({ id: 'p-2', name: '翠山', generation: 2 });
     const persons = [p1, w2, w1, p2];
     const graphIndex = buildLineageGraphIndex({
       persons: persons.map(({ id }) => ({ id })),
-      projections: [
-        { personId: p1.id, primaryPath: '0', generation: 0 },
-        { personId: p2.id, primaryPath: '0.0', generation: 1 },
-      ],
       relations: [
         rel('r-s2', p1.id, w2.id, 'spouse', 1),
         rel('r-s1', p1.id, w1.id, 'spouse', 0),
@@ -310,21 +287,14 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
   });
 
   it('横向视图：折叠按钮锚定在当前人物自己一行左侧入线上，展开与折叠原地不动并递归隐藏后序后代', () => {
-    const root = makePerson({ id: 'p-root', displayName: '张始祖' });
-    const elder = makePerson({ id: 'p-elder', displayName: '张长子' });
-    const younger = makePerson({ id: 'p-younger', displayName: '张次子' });
-    const grand = makePerson({ id: 'p-grand', displayName: '张长孙' });
-    const greatGrand = makePerson({ id: 'p-great', displayName: '张曾孙' });
+    const root = makePerson({ id: 'p-root', name: '始祖', generation: 1 });
+    const elder = makePerson({ id: 'p-elder', name: '长子', generation: 2 });
+    const younger = makePerson({ id: 'p-younger', name: '次子', generation: 2 });
+    const grand = makePerson({ id: 'p-grand', name: '长孙', generation: 3 });
+    const greatGrand = makePerson({ id: 'p-great', name: '曾孙', generation: 4 });
     const persons = [root, elder, younger, grand, greatGrand];
     const graphIndex = buildLineageGraphIndex({
       persons: persons.map(({ id }) => ({ id })),
-      projections: [
-        { personId: root.id, primaryPath: '0', generation: 0 },
-        { personId: elder.id, primaryPath: '0.0', generation: 1 },
-        { personId: younger.id, primaryPath: '0.1', generation: 1 },
-        { personId: grand.id, primaryPath: '0.0.0', generation: 2 },
-        { personId: greatGrand.id, primaryPath: '0.0.0.0', generation: 3 },
-      ],
       relations: [
         rel('r-1', root.id, elder.id, 'biological_parent', 0),
         rel('r-2', root.id, younger.id, 'biological_parent', 1),
@@ -370,15 +340,44 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(colYounger.position.y - colElder.position.y).toBe(H_ROW_STEP_Y);
   });
 
+  it('横向视图：妻子水平缩进 48px 紧贴丈夫、世代步距 180px，竖向行距与折叠按钮保持原有规则', () => {
+    const root = makePerson({ id: 'p-root', name: '始祖', generation: 1 });
+    const husband = makePerson({ id: 'p-h', name: '次子', generation: 2 });
+    const wife = makePerson({ id: 'p-w', name: '李氏', gender: 'female', generation: 2 });
+    const child = makePerson({ id: 'p-c', name: '孙儿', generation: 3 });
+    const persons = [root, husband, wife, child];
+    const graphIndex = buildLineageGraphIndex({
+      persons: persons.map((p) => ({ id: p.id })),
+      relations: [
+        rel('r-rh', root.id, husband.id, 'biological_parent'),
+        rel('r-hw', husband.id, wife.id, 'spouse'),
+        rel('r-hc', husband.id, child.id, 'biological_parent'),
+        rel('r-wc', wife.id, child.id, 'biological_parent'),
+      ],
+    });
+
+    const { nodes } = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      collapsedNodeIds: new Set(),
+    });
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const hNode = byId.get(husband.id)!;
+    const wNode = byId.get(wife.id)!;
+    const cNode = byId.get(child.id)!;
+
+    expect(H_GEN_STEP_X).toBe(180);
+    expect(H_SPOUSE_INDENT_X).toBe(48);
+    expect(wNode.position.x - hNode.position.x).toBe(48);
+    expect(cNode.position.x - hNode.position.x).toBe(180);
+    expect(wNode.position.y - hNode.position.y).toBe(H_ROW_STEP_Y);
+  });
+
   it('computeCanvasSignature 与 patchCanvasNodes 同步覆盖竖向与横向视图', () => {
-    const p1 = makePerson({ id: 'p-1', displayName: '张三丰' });
-    const p2 = makePerson({ id: 'p-2', displayName: '张远桥' });
+    const p1 = makePerson({ id: 'p-1', name: '三丰', generation: 1 });
+    const p2 = makePerson({ id: 'p-2', name: '远桥', generation: 2 });
     const graphIndex = buildLineageGraphIndex({
       persons: [{ id: p1.id }, { id: p2.id }],
-      projections: [
-        { personId: p1.id, primaryPath: '0', generation: 0 },
-        { personId: p2.id, primaryPath: '0.0', generation: 1 },
-      ],
       relations: [rel('r-c1', p1.id, p2.id, 'biological_parent')],
     });
 
@@ -417,10 +416,10 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
       graphIndex,
       clanSurname: '张',
     });
-    const updatedP1: PersonDto = {
+    const updatedP1: PersonRecord = {
       ...p1,
-      displayName: '张君宝',
-      avatarKey: 'avatar-1.webp',
+      name: '君宝',
+      avatarUrl: 'https://example.com/avatar.png',
       relationTitle: '太祖',
     };
     const patched = patchCanvasNodes(initial.nodes, {
@@ -428,35 +427,38 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
       graphIndex,
       selectedPersonId: p1.id,
       clanSurname: '张',
-      projectId: 'proj-1',
     });
     const patchedP1 = patched.find((n) => n.id === 'p-1');
     expect(patchedP1?.type).toBe('horizontalPerson');
     if (patchedP1?.type === 'horizontalPerson') {
-      expect(patchedP1.data.person.displayName).toBe('张君宝');
+      expect(patchedP1.data.person.name).toBe('君宝');
       expect(patchedP1.data.isSelected).toBe(true);
       expect(patchedP1.data.rankBadge).toBe('太祖');
     }
   });
 
   it('双视图多配偶拓扑：父亲分别直连各配偶，各配偶连出各自所出子女，生母不详子女直接由父亲连出', () => {
-    const father = makePerson({ id: 'p-f', displayName: '张父亲' });
+    const father = makePerson({ id: 'p-f', name: '父亲', generation: 1 });
     const wife1 = makePerson({
       id: 'p-w1',
-      displayName: '张元配',
+      name: '元配',
       surname: '张',
-      sex: 'female',
+      gender: 'female',
+      generation: 1,
+      biographyOrder: 1,
     });
     const wife2 = makePerson({
       id: 'p-w2',
-      displayName: '李继室',
+      name: '继室',
       surname: '李',
-      sex: 'female',
+      gender: 'female',
+      generation: 1,
+      biographyOrder: 2,
     });
-    const childA = makePerson({ id: 'p-a', displayName: '张长子' });
-    const childB = makePerson({ id: 'p-b', displayName: '张次子' });
-    const childC = makePerson({ id: 'p-c', displayName: '张三子' });
-    const childUnknown = makePerson({ id: 'p-u', displayName: '张四子' });
+    const childA = makePerson({ id: 'p-a', name: '长子', generation: 2, siblingOrder: 1 });
+    const childB = makePerson({ id: 'p-b', name: '次子', generation: 2, siblingOrder: 2 });
+    const childC = makePerson({ id: 'p-c', name: '三子', generation: 2, siblingOrder: 3 });
+    const childUnknown = makePerson({ id: 'p-u', name: '四子', generation: 2, siblingOrder: 4 });
 
     const persons = [father, wife1, wife2, childA, childB, childC, childUnknown];
     const nonPrimaryRel = (id: string, from: string, to: string): IndexRelation => ({
@@ -466,13 +468,6 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
 
     const graphIndex = buildLineageGraphIndex({
       persons: persons.map(({ id }) => ({ id })),
-      projections: [
-        { personId: father.id, primaryPath: '0', generation: 0 },
-        { personId: childA.id, primaryPath: '0.0', generation: 1 },
-        { personId: childB.id, primaryPath: '0.1', generation: 1 },
-        { personId: childC.id, primaryPath: '0.2', generation: 1 },
-        { personId: childUnknown.id, primaryPath: '0.3', generation: 1 },
-      ],
       relations: [
         rel('r-sw1', father.id, wife1.id, 'spouse', 0),
         rel('r-sw2', father.id, wife2.id, 'spouse', 1),
@@ -637,25 +632,20 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
   });
 
   it('选中人物血脉高亮：高亮本人、直系上溯祖辈、配偶与直系子女，退暗无关旁支节点与连线', () => {
-    const root = makePerson({ id: 'p-root', displayName: '张始祖' });
-    const elder = makePerson({ id: 'p-elder', displayName: '张长子' });
+    const root = makePerson({ id: 'p-root', name: '始祖', generation: 1 });
+    const elder = makePerson({ id: 'p-elder', name: '长子', generation: 2 });
     const elderWife = makePerson({
       id: 'p-ew',
-      displayName: '李长媳',
+      name: '长媳',
       surname: '李',
-      sex: 'female',
+      gender: 'female',
+      generation: 2,
     });
-    const younger = makePerson({ id: 'p-younger', displayName: '张次子' });
-    const grand = makePerson({ id: 'p-grand', displayName: '张长孙' });
+    const younger = makePerson({ id: 'p-younger', name: '次子', generation: 2 });
+    const grand = makePerson({ id: 'p-grand', name: '长孙', generation: 3 });
     const persons = [root, elder, elderWife, younger, grand];
     const graphIndex = buildLineageGraphIndex({
       persons: persons.map(({ id }) => ({ id })),
-      projections: [
-        { personId: root.id, primaryPath: '0', generation: 0 },
-        { personId: elder.id, primaryPath: '0.0', generation: 1 },
-        { personId: younger.id, primaryPath: '0.1', generation: 1 },
-        { personId: grand.id, primaryPath: '0.0.0', generation: 2 },
-      ],
       relations: [
         rel('r-1', root.id, elder.id, 'biological_parent', 0),
         rel('r-2', root.id, younger.id, 'biological_parent', 1),
@@ -707,15 +697,11 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
   });
 
   it('竖向视图选中高亮后，人物节点（含折叠按钮）zIndex 严格高于高亮连线', () => {
-    const father = makePerson({ id: 'p-f', surname: '苏', displayName: '苏轼', sex: 'male' });
-    const wife = makePerson({ id: 'p-w', surname: '王', displayName: '王弗', sex: 'female' });
-    const child = makePerson({ id: 'p-c', surname: '苏', displayName: '苏迈', sex: 'male' });
+    const father = makePerson({ id: 'p-f', surname: '苏', name: '轼', generation: 1 });
+    const wife = makePerson({ id: 'p-w', surname: '王', name: '弗', gender: 'female', generation: 1 });
+    const child = makePerson({ id: 'p-c', surname: '苏', name: '迈', generation: 2 });
     const graphIndex = buildLineageGraphIndex({
       persons: [{ id: father.id }, { id: wife.id }, { id: child.id }],
-      projections: [
-        { personId: father.id, primaryPath: '0', generation: 0 },
-        { personId: child.id, primaryPath: '0.0', generation: 1 },
-      ],
       relations: [
         rel('r-sp', father.id, wife.id, 'spouse'),
         rel('r-f', father.id, child.id, 'biological_parent'),

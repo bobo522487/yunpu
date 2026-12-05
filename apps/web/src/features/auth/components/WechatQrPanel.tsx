@@ -106,8 +106,6 @@ export const WechatQrPanel: React.FC<WechatQrPanelProps> = ({
         } else if (res.status === 'confirmed' && res.auth) {
           onAuthenticated({
             user: res.auth.user,
-            defaultOrganization: res.auth.defaultOrganization,
-            onboarding: Boolean(res.auth.onboarding),
           });
         }
       } catch {
@@ -140,8 +138,6 @@ export const WechatQrPanel: React.FC<WechatQrPanelProps> = ({
         if (polled.status === 'confirmed' && polled.auth) {
           onAuthenticated({
             user: polled.auth.user,
-            defaultOrganization: polled.auth.defaultOrganization,
-            onboarding: Boolean(polled.auth.onboarding),
           });
         }
       }

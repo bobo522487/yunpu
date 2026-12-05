@@ -20,7 +20,12 @@ export {
   matchRegionFromText,
   toSimplifiedPlaceText,
 } from './place-core';
-export { parsePlaceText } from './place-parser';
+export {
+  parsePlaceText,
+  readGenealogyPlace,
+  writeGenealogyPlace,
+  getPersonPlaceDisplay,
+} from './legacy-adapter';
 export type {
   ClanPlaceStat,
   GenealogyPlace,

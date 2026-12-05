@@ -1,413 +1,419 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { useQueries } from '@tanstack/react-query';
-import { FolderPlus, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
+import { GitBranch, Plus, Ticket } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { useWorkspaceStore } from '../../../store/useWorkspaceStore';
-import { useCurrentUserProfile } from '../../../hooks/useCurrentUserProfile';
-import { fetchArticlesDirectory } from '../../articles/api';
-import { articlesKeys } from '../../articles/queries';
-import { fetchBooks } from '../../books/api';
-import { booksKeys } from '../../books/queries';
-import { errorMessage } from '../../../lib/api';
-import { fetchLineageDirectory } from '../../lineage/api';
-import { lineageKeys } from '../../lineage/queries';
-import { type ProjectRecord } from '../api';
 import {
-  useCurrentOrganizationId,
-  useOrganizationProjectActions,
-  useOrganizationQuery,
-  useProjectsInfiniteQuery,
-} from '../queries';
-import { toCreateProjectPayload } from '../projectPayload';
-import PageSkeleton from '../components/PageSkeleton';
-import PageError from '../components/PageError';
-import ConfirmDialog from '../components/ConfirmDialog';
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { errorMessage } from '@/lib/api';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import {
+  acceptInvite,
+  createProject,
+  deleteProject,
+  updateProject,
+  type ProjectRecord,
+} from '../api';
 import {
   AssetEditorModal,
   type AssetEditorSubmitValues,
 } from '../components/AssetEditorModal';
-import { FamilyCard, type FamilyCardMetrics } from '../components/FamilyCard';
+import ConfirmDialog from '../components/ConfirmDialog';
+import {
+  FamilyCard,
+  type FamilyCardSubPath,
+} from '../components/FamilyCard';
 import { ZibeiSettingsModal } from '../components/ZibeiSettingsModal';
-
-const EMPTY_ZIBEI_BY_PROJECT: Record<string, string[]> = {};
+import { toCreateProjectPayload } from '../projectPayload';
+import { invalidateVisibleProjects, useVisibleProjectsQuery } from '../queries';
 
 const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
-  const user = useCurrentUserProfile();
-  const activeWorkspaceId = useCurrentOrganizationId();
+  const queryClient = useQueryClient();
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId);
-  const zibeiByProject = useWorkspaceStore(
-    (s) => s.zibeiByProject ?? EMPTY_ZIBEI_BY_PROJECT,
-  );
+  const setActiveProjectId = useWorkspaceStore((s) => s.setActiveProjectId);
+  const zibeiByProject = useWorkspaceStore((s) => s.zibeiByProject);
   const setProjectZibei = useWorkspaceStore((s) => s.setProjectZibei);
-  const { createProject, updateProject, deleteProject, primeProjectCache } =
-    useOrganizationProjectActions();
 
-  const [formDialog, setFormDialog] = useState<{
-    mode: 'create' | 'edit';
-    project?: ProjectRecord;
-  } | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [formSaving, setFormSaving] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<ProjectRecord | null>(null);
-  const [zibeiTarget, setZibeiTarget] = useState<ProjectRecord | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
-
-  const orgQuery = useOrganizationQuery(activeWorkspaceId);
-  const projectsQuery = useProjectsInfiniteQuery(activeWorkspaceId, {
-    limit: 50,
-    sort: 'recent',
-  });
-
-  const projects = useMemo(
-    () => projectsQuery.data?.pages.flatMap((page) => page.items) ?? [],
-    [projectsQuery.data],
+  const projectsQuery = useVisibleProjectsQuery();
+  const items = useMemo(
+    () => projectsQuery.data?.items ?? [],
+    [projectsQuery.data?.items],
   );
 
-  const directoryQueries = useQueries({
-    queries: projects.map((proj) => ({
-      queryKey: lineageKeys.directory(proj.id),
-      queryFn: () => fetchLineageDirectory(proj.id),
-      enabled: Boolean(proj.id),
-    })),
-  });
-  const directorySignature = directoryQueries
-    .map((q) => `${q.dataUpdatedAt}:${q.data?.lineages.length ?? 0}`)
-    .join('|');
-  const directoryCounts = directoryQueries.map(
-    (q) => q.data?.lineages.length ?? 0,
-  );
-
-  const articleDirQueries = useQueries({
-    queries: projects.map((proj) => ({
-      queryKey: articlesKeys.directory(proj.id),
-      queryFn: () => fetchArticlesDirectory(proj.id),
-      enabled: Boolean(proj.id),
-    })),
-  });
-  const articleDirSignature = articleDirQueries
-    .map((q) => `${q.dataUpdatedAt}:${q.data?.articles.length ?? 0}`)
-    .join('|');
-  const articleCounts = articleDirQueries.map(
-    (q) => q.data?.articles.length ?? 0,
-  );
-
-  const booksQueries = useQueries({
-    queries: projects.map((proj) => ({
-      queryKey: booksKeys.list(proj.id),
-      queryFn: () => fetchBooks(proj.id).then((res) => res.books),
-      enabled: Boolean(proj.id),
-    })),
-  });
-  const booksSignature = booksQueries
-    .map((q) => `${q.dataUpdatedAt}:${q.data?.length ?? 0}`)
-    .join('|');
-  const bookCounts = booksQueries.map((q) => q.data?.length ?? 0);
-
-
-  useEffect(() => {
-    if (!actionNotice) return;
-    const timer = setTimeout(() => setActionNotice(null), 6000);
-    return () => clearTimeout(timer);
-  }, [actionNotice]);
-
-  const detail = orgQuery.data ?? null;
-  const myRole = detail?.myRole;
-  const canCreate = myRole === 'admin' || myRole === 'editor';
-  const canDelete = myRole === 'admin';
-
-  const currentProjectId = useMemo(() => {
-    if (activeProjectId && projects.some((p) => p.id === activeProjectId)) {
+  const effectiveCurrentId = useMemo(() => {
+    if (activeProjectId && items.some((p) => p.id === activeProjectId)) {
       return activeProjectId;
     }
-    return projects[0]?.id ?? '';
-  }, [activeProjectId, projects]);
+    return items[0]?.id ?? '';
+  }, [activeProjectId, items]);
 
-  const metricsByProject = useMemo(() => {
-    const map: Record<string, FamilyCardMetrics> = {};
-    projects.forEach((project, idx) => {
-      const lineageCount = directoryCounts[idx] ?? 0;
-      const articleCount = articleCounts[idx] ?? 0;
-      const bookCount = bookCounts[idx] ?? 0;
+  // 单一扁平列表：「当前家族」自动置顶，其余保持服务端 updatedAt 倒序
+  const sortedItems = useMemo(() => {
+    if (!effectiveCurrentId) return items;
+    const current = items.find((p) => p.id === effectiveCurrentId);
+    if (!current) return items;
+    return [current, ...items.filter((p) => p.id !== effectiveCurrentId)];
+  }, [items, effectiveCurrentId]);
 
-      map[project.id] = {
-        lineageCount,
-        personCount: 0,
-        articleCount,
-        bookCount,
-      };
-    });
-    return map;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    projects,
-    directorySignature,
-    articleDirSignature,
-    booksSignature,
-  ]);
+  // 新建 / 修改家族弹窗状态（复用 AssetEditorModal）
+  const [editorModal, setEditorModal] = useState<{
+    open: boolean;
+    mode: 'create' | 'edit';
+    target?: ProjectRecord;
+  }>({ open: false, mode: 'create' });
+  const [savingProject, setSavingProject] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  const handleOpen = (
+  // 删除家族确认弹窗状态
+  const [deleteTarget, setDeleteTarget] = useState<ProjectRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // 字辈设置弹窗状态
+  const [zibeiTarget, setZibeiTarget] = useState<ProjectRecord | null>(null);
+
+  // 邀请码加入弹窗状态
+  const [joinOpen, setJoinOpen] = useState(false);
+  const [inviteToken, setInviteToken] = useState('');
+  const [joining, setJoining] = useState(false);
+  const [joinErr, setJoinErr] = useState<string | null>(null);
+
+  const handleNavigate = (
     project: ProjectRecord,
-    subPath: '' | '/lineage' | '/articles' | '/books' = ''
+    subPath: FamilyCardSubPath,
   ) => {
-    primeProjectCache(project);
-    const routeMap = {
-      '': '/projects/$projectId',
-      '/lineage': '/projects/$projectId/lineage',
-      '/articles': '/projects/$projectId/articles',
-      '/books': '/projects/$projectId/books',
-    } as const;
-    void navigate({
-      to: routeMap[subPath],
-      params: { projectId: project.id },
-    });
+    setActiveProjectId(project.id);
+    if (subPath === '/lineage') {
+      void navigate({
+        to: '/projects/$projectId/lineage',
+        params: { projectId: project.id },
+      });
+    } else if (subPath === '/articles') {
+      void navigate({
+        to: '/projects/$projectId/articles',
+        params: { projectId: project.id },
+      });
+    } else if (subPath === '/books') {
+      void navigate({
+        to: '/projects/$projectId/books',
+        params: { projectId: project.id },
+      });
+    } else {
+      void navigate({
+        to: '/projects/$projectId/settings',
+        params: { projectId: project.id },
+      });
+    }
   };
 
-  // 家族建档弹窗提交：由服务端按 ancestor 原子初始化始迁祖世系节点。
-  const handleEditorSubmit = async (values: AssetEditorSubmitValues) => {
-    if (!formDialog) return;
-    setFormError(null);
-    setFormSaving(true);
+  const openCreateModal = () => {
+    setSaveError(null);
+    setEditorModal({ open: true, mode: 'create' });
+  };
+
+  const openEditModal = (project: ProjectRecord) => {
+    setSaveError(null);
+    setEditorModal({ open: true, mode: 'edit', target: project });
+  };
+
+  const handleSubmitEditor = async (values: AssetEditorSubmitValues) => {
+    setSavingProject(true);
+    setSaveError(null);
     try {
-      const payload = toCreateProjectPayload(values);
-      if (formDialog.mode === 'create') {
-        await createProject(activeWorkspaceId, payload, {
-          selectProject: false,
+      if (editorModal.mode === 'create') {
+        const created = await createProject(toCreateProjectPayload(values));
+        await invalidateVisibleProjects(queryClient);
+        setActiveProjectId(created.id);
+        setEditorModal({ open: false, mode: 'create' });
+        toast.success(`已创建家族「${created.name}」`);
+        void navigate({
+          to: '/projects/$projectId/lineage',
+          params: { projectId: created.id },
         });
-      } else if (formDialog.project) {
-        const original = formDialog.project;
-        await updateProject(original.id, {
-          ...payload,
-          surname: payload.surname ?? null,
-          ancestor: payload.ancestor ?? null,
-          hallName: payload.hallName ?? null,
-          originText: payload.originText ?? null,
-          description: payload.description ?? null,
-          projectLevel: values.projectLevel ?? original.projectLevel,
-          version: original.version,
+      } else if (editorModal.target) {
+        const target = editorModal.target;
+        await updateProject(target.id, {
+          version: target.version,
+          name: values.name.trim(),
+          status: values.status,
+          surname: values.surname?.trim() || null,
+          ancestor: values.ancestor?.trim() || null,
+          hallName: values.hallName?.trim() || null,
+          originText: values.originText?.trim() || null,
+          description: values.description.trim() || null,
+          projectLevel: values.projectLevel ?? target.projectLevel,
         });
+        await invalidateVisibleProjects(queryClient);
+        setEditorModal({ open: false, mode: 'create' });
+        toast.success(`已更新家族「${values.name.trim()}」`);
       }
-      setFormDialog(null);
     } catch (err) {
-      setFormError(errorMessage(err));
+      setSaveError(errorMessage(err));
     } finally {
-      setFormSaving(false);
+      setSavingProject(false);
     }
   };
 
-  const handleDelete = async () => {
+  const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    setActionError(null);
+    setDeleting(true);
     try {
-      await deleteProject(deleteTarget.id);
+      const removedId = deleteTarget.id;
+      const removedName = deleteTarget.name;
+      await deleteProject(removedId);
+      await invalidateVisibleProjects(queryClient);
+      if (activeProjectId === removedId) {
+        const next = items.find((p) => p.id !== removedId);
+        setActiveProjectId(next?.id ?? '');
+      }
       setDeleteTarget(null);
-    } catch (error) {
-      setActionError(errorMessage(error));
-      setDeleteTarget(null);
+      toast.success(`已删除家族「${removedName}」`);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setDeleting(false);
     }
   };
 
-  const isLoading =
-    Boolean(activeWorkspaceId) &&
-    (orgQuery.isPending || projectsQuery.isPending);
-  const queryError = orgQuery.error ?? projectsQuery.error;
+  const handleAcceptInvite = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmed = inviteToken.trim();
+    if (!trimmed) {
+      setJoinErr('请输入邀请码或粘贴邀请链接中的令牌');
+      return;
+    }
+    const token = trimmed.includes('/invite/')
+      ? (trimmed.split('/invite/').pop()?.split(/[?#]/)[0] ?? trimmed)
+      : trimmed;
 
-  if (isLoading) {
-    return (
-      <div className="flex-1 h-full overflow-y-auto bg-background">
-        <div className="max-w-6xl mx-auto px-4 md:px-6 py-7">
-          <PageSkeleton variant="rows" />
-        </div>
-      </div>
-    );
-  }
-
-  if (queryError) {
-    return (
-      <div className="flex-1 h-full overflow-y-auto bg-background">
-        <div className="max-w-6xl mx-auto px-4 md:px-6 py-7">
-          <PageError
-            message={errorMessage(queryError)}
-            onRetry={() => {
-              void orgQuery.refetch();
-              void projectsQuery.refetch();
-            }}
-          />
-        </div>
-      </div>
-    );
-  }
+    setJoining(true);
+    setJoinErr(null);
+    try {
+      const res = await acceptInvite(token);
+      await invalidateVisibleProjects(queryClient);
+      setJoinOpen(false);
+      setInviteToken('');
+      if (res.status === 'pending_approval') {
+        toast.info('已提交加入申请，请等待家族所有者审批');
+        return;
+      }
+      setActiveProjectId(res.projectId);
+      toast.success(
+        res.projectName ? `已加入家族「${res.projectName}」` : '已加入家族',
+      );
+      void navigate({
+        to: '/projects/$projectId/lineage',
+        params: { projectId: res.projectId },
+      });
+    } catch (err) {
+      setJoinErr(errorMessage(err));
+    } finally {
+      setJoining(false);
+    }
+  };
 
   return (
-    <div className="flex-1 h-full overflow-y-auto bg-background">
-      <div className="max-w-6xl mx-auto px-4 md:px-6 py-7 space-y-5">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <h1 className="yp-h1 text-foreground">
-              家族
-            </h1>
-            <p className="text-[14px] text-muted-foreground mt-1 tabular-nums">
-              {detail?.name ?? '当前组织'} · 共 {projects.length} 个家族
-            </p>
-          </div>
-          {canCreate && (
-            <Button size="sm" onClick={() => setFormDialog({ mode: 'create' })}>
-              <FolderPlus size={15} className="mr-1.5" />
-              新建家族
-            </Button>
-          )}
+    <div className="mx-auto w-full max-w-5xl px-6 py-8">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            家族
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            管理并切换你的家族上下文，进入谱系、谱文、谱书或家族设置。
+          </p>
         </div>
-
-        {actionError && (
-          <div
-            role="alert"
-            className="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-2.5 text-[13px] text-destructive"
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setJoinErr(null);
+              setJoinOpen(true);
+            }}
           >
-            <span>{actionError}</span>
-            <button
-              type="button"
-              onClick={() => setActionError(null)}
-              aria-label="关闭"
-              className="cursor-pointer"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        )}
-
-        {actionNotice && (
-          <div
-            role="status"
-            className="flex items-center justify-between rounded-lg border border-primary/30 bg-[var(--surface-active)] px-4 py-2.5 text-[13px] text-foreground"
-          >
-            <span>{actionNotice}</span>
-            <button
-              type="button"
-              onClick={() => setActionNotice(null)}
-              aria-label="关闭"
-              className="cursor-pointer text-muted-foreground hover:text-foreground"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        )}
-
-        {projects.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center">
-            <p className="text-sm text-muted-foreground">尚无家族</p>
-            {canCreate && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-4"
-                onClick={() => setFormDialog({ mode: 'create' })}
-              >
-                <FolderPlus size={14} className="mr-1.5" />
-                新建家族
-              </Button>
-            )}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-            {projects.map((project) => (
-              <FamilyCard
-                key={project.id}
-                project={project}
-                isCurrent={project.id === currentProjectId}
-                metrics={
-                  metricsByProject[project.id] ?? {
-                    lineageCount: 0,
-                    personCount: 0,
-                    articleCount: 0,
-                    bookCount: 0,
-                  }
-                }
-                maintainerName={user?.name || '家族编委会'}
-                zibeiWords={zibeiByProject[project.id] ?? []}
-                canEdit={canCreate}
-                canDelete={canDelete}
-                onOpen={handleOpen}
-                onEdit={(proj) => setFormDialog({ mode: 'edit', project: proj })}
-                onDelete={(proj) => setDeleteTarget(proj)}
-                onManageZibei={(proj) => setZibeiTarget(proj)}
-              />
-            ))}
-          </div>
-        )}
-
-        {projectsQuery.hasNextPage && (
-          <div className="flex justify-center">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={projectsQuery.isFetchingNextPage}
-              onClick={() => void projectsQuery.fetchNextPage()}
-            >
-              {projectsQuery.isFetchingNextPage ? '加载中…' : '加载更多'}
-            </Button>
-          </div>
-        )}
+            <Ticket className="mr-1.5 h-4 w-4" />
+            邀请码加入
+          </Button>
+          <Button size="sm" onClick={openCreateModal}>
+            <Plus className="mr-1.5 h-4 w-4" />
+            新建家族
+          </Button>
+        </div>
       </div>
 
-      {formDialog && (
-        <AssetEditorModal
-          open
-          mode={formDialog.mode}
-          kind="project"
-          submitting={formSaving}
-          error={formError}
-          initialValue={
-            formDialog.mode === 'edit' && formDialog.project
-              ? (() => {
-                  const p = formDialog.project;
-                  return {
-                    id: p.id,
-                    name: p.name,
-                    description: p.description ?? '',
-                    iconKey: p.iconKey ?? null,
-                    surname: p.surname ?? '',
-                    ancestor: p.ancestor ?? '',
-                    originText: p.originText ?? '',
-                    hallName: p.hallName ?? '',
-                    status: p.status,
-                    projectLevel: p.projectLevel ?? 1,
-                  };
-                })()
-              : undefined
-          }
-          onClose={() => {
-            if (formSaving) return;
-            setFormDialog(null);
-            setFormError(null);
-          }}
-          onSubmit={(values) => void handleEditorSubmit(values)}
-        />
+      {projectsQuery.isLoading ? (
+        <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
+          {[1, 2].map((idx) => (
+            <div
+              key={idx}
+              className="h-72 animate-pulse rounded-xl border border-border bg-muted/40"
+            />
+          ))}
+        </div>
+      ) : projectsQuery.isError ? (
+        <div className="mt-8 rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-sm text-destructive">
+          加载家族列表失败：{errorMessage(projectsQuery.error)}
+        </div>
+      ) : sortedItems.length === 0 ? (
+        <div className="mt-12 flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/50 px-6 py-16 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <GitBranch className="h-6 w-6" />
+          </div>
+          <h2 className="mt-4 text-base font-semibold text-foreground">
+            还没有加入任何家族
+          </h2>
+          <p className="mt-1.5 max-w-md text-sm text-muted-foreground">
+            创建一个属于你们家族的宗谱项目，或输入亲友分享的邀请码立即加入协作。
+          </p>
+          <div className="mt-6 flex items-center gap-3">
+            <Button onClick={openCreateModal}>
+              <Plus className="mr-1.5 h-4 w-4" />
+              创建我的第一个家族
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setJoinErr(null);
+                setJoinOpen(true);
+              }}
+            >
+              <Ticket className="mr-1.5 h-4 w-4" />
+              使用邀请码加入
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div
+          id="familyCardList"
+          className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2"
+        >
+          {sortedItems.map((project) => (
+            <FamilyCard
+              key={project.id}
+              project={project}
+              isCurrent={project.id === effectiveCurrentId}
+              zibeiWords={zibeiByProject[project.id] ?? []}
+              onNavigate={handleNavigate}
+              onEdit={openEditModal}
+              onDelete={(target) => setDeleteTarget(target)}
+              onManageZibei={(target) => setZibeiTarget(target)}
+            />
+          ))}
+        </div>
       )}
 
+      {/* 新建 / 修改家族弹窗 */}
+      <AssetEditorModal
+        open={editorModal.open}
+        mode={editorModal.mode}
+        kind="project"
+        initialValue={
+          editorModal.mode === 'edit' && editorModal.target
+            ? {
+                id: editorModal.target.id,
+                name: editorModal.target.name,
+                description: editorModal.target.description ?? '',
+                iconKey: editorModal.target.iconKey,
+                surname: editorModal.target.surname ?? '',
+                ancestor: editorModal.target.ancestor ?? '',
+                originText: editorModal.target.originText ?? '',
+                hallName: editorModal.target.hallName ?? '',
+                status: editorModal.target.status,
+                projectLevel: editorModal.target.projectLevel,
+              }
+            : undefined
+        }
+        submitting={savingProject}
+        error={saveError}
+        onClose={() => {
+          if (!savingProject) {
+            setEditorModal({ open: false, mode: 'create' });
+          }
+        }}
+        onSubmit={(values) => void handleSubmitEditor(values)}
+      />
+
+      {/* 删除家族确认弹窗 */}
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={`删除家族「${deleteTarget?.name ?? ''}」`}
+        description="删除后该家族下的谱系、谱文与谱书将不再可见。请输入家族名称以确认此操作。"
+        confirmLabel="确认删除"
+        danger
+        confirmTextMatch={deleteTarget?.name}
+        confirmInputLabel="请输入家族名称确认"
+        confirmInputPlaceholder={deleteTarget?.name ?? ''}
+        pending={deleting}
+        onConfirm={() => void handleConfirmDelete()}
+        onCancel={() => {
+          if (!deleting) setDeleteTarget(null);
+        }}
+      />
+
+      {/* 字辈设置弹窗 */}
       <ZibeiSettingsModal
-        open={zibeiTarget !== null}
+        open={Boolean(zibeiTarget)}
         familyName={zibeiTarget?.name ?? ''}
         surname={zibeiTarget?.surname}
         initialWords={zibeiTarget ? (zibeiByProject[zibeiTarget.id] ?? []) : []}
         onClose={() => setZibeiTarget(null)}
         onSave={(words) => {
-          if (zibeiTarget) {
-            setProjectZibei(zibeiTarget.id, words);
-            setActionNotice(`已更新「${zibeiTarget.name}」字辈序列（共 ${words.length} 世）`);
-          }
+          if (!zibeiTarget) return;
+          setProjectZibei(zibeiTarget.id, words);
+          toast.success(`已更新「${zibeiTarget.name}」字辈`);
+          setZibeiTarget(null);
         }}
       />
 
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        title="删除家族"
-        description={`删除「${deleteTarget?.name ?? ''}」后，家族列表中将不再出现该记录，且不可撤销。`}
-        confirmLabel="删除"
-        onConfirm={() => void handleDelete()}
-        onCancel={() => setDeleteTarget(null)}
-      />
+      {/* 邀请码加入弹窗 */}
+      <Dialog open={joinOpen} onOpenChange={setJoinOpen}>
+        <DialogContent className="sm:max-w-md">
+          <form onSubmit={(e) => void handleAcceptInvite(e)}>
+            <DialogHeader>
+              <DialogTitle>使用邀请码加入家族</DialogTitle>
+              <DialogDescription>
+                粘贴家族管理员发送的邀请链接或邀请令牌即可加入。
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-3 py-4">
+              <div className="grid gap-1.5">
+                <Label htmlFor="invite-token-input">邀请链接或令牌</Label>
+                <Input
+                  id="invite-token-input"
+                  value={inviteToken}
+                  onChange={(e) => setInviteToken(e.target.value)}
+                  placeholder="粘贴完整邀请链接或令牌..."
+                  autoFocus
+                />
+              </div>
+              {joinErr && <p className="text-xs text-destructive">{joinErr}</p>}
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setJoinOpen(false)}
+                disabled={joining}
+              >
+                取消
+              </Button>
+              <Button type="submit" disabled={joining}>
+                {joining ? '加入中...' : '立即加入'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

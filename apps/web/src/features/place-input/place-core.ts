@@ -1,5 +1,5 @@
 import { regionData } from 'element-china-area-data';
-import type { PersonDto } from '../lineage/api';
+import type { PersonRecord } from '../lineage/types';
 import type {
   ClanPlaceStat,
   GenealogyPlace,
@@ -850,7 +850,7 @@ export function finalizeGenealogyPlace(
 }
 
 export function extractClanPlaceStats(
-  persons: PersonDto[] = []
+  persons: PersonRecord[] = []
 ): ClanPlaceStat[] {
   const counts = new Map<
     string,
@@ -873,6 +873,9 @@ export function extractClanPlaceStats(
   };
 
   for (const p of persons) {
+    recordPlace(p.birth?.structuredPlace);
+    recordPlace(p.death?.structuredPlace);
+    recordPlace(p.death?.structuredBurialPlace);
     p.events?.forEach((ev) => recordPlace(ev.structuredPlace));
   }
 

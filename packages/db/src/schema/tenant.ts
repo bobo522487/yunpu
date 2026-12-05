@@ -1,11 +1,13 @@
 import {
+  INVITE_KINDS,
   INVITE_STATUSES,
+  JOIN_REQUEST_STATUSES,
   MEMBER_ROLES,
-  ORGANIZATION_STATUSES,
   PROJECT_STATUSES,
 } from "@yunpu/shared";
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   customType,
   index,
@@ -34,80 +36,11 @@ const updatedAt = timestamp("updated_at", { withTimezone: true })
   .notNull()
   .defaultNow();
 
-export const organization = pgTable(
-  "organization",
-  {
-    id: uuid("id").primaryKey().default(sql`uuidv7()`),
-    name: text("name").notNull(),
-    status: text("status", { enum: ORGANIZATION_STATUSES })
-      .notNull()
-      .default("active"),
-    ownerUserId: uuid("owner_user_id").notNull(),
-    createdAt,
-    updatedAt,
-  },
-  (table) => [index("idx_organization_owner").on(table.ownerUserId)],
-);
-
-export const organizationMember = pgTable(
-  "organization_member",
-  {
-    organizationId: uuid("organization_id")
-      .notNull()
-      .references(() => organization.id, { onDelete: "restrict" }),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => authUser.id, { onDelete: "restrict" }),
-    role: text("role", { enum: MEMBER_ROLES }).notNull(),
-    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
-    createdAt,
-    updatedAt,
-  },
-  (table) => [
-    primaryKey({ columns: [table.organizationId, table.userId] }),
-    index("idx_organization_member_user").on(table.userId),
-  ],
-);
-
-export const invite = pgTable(
-  "invite",
-  {
-    id: uuid("id").primaryKey().default(sql`uuidv7()`),
-    organizationId: uuid("organization_id")
-      .notNull()
-      .references(() => organization.id, { onDelete: "restrict" }),
-    email: text("email").notNull(),
-    role: text("role", { enum: MEMBER_ROLES }).notNull(),
-    tokenHash: bytea("token_hash").notNull(),
-    status: text("status", { enum: INVITE_STATUSES })
-      .notNull()
-      .default("pending"),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
-    revokedAt: timestamp("revoked_at", { withTimezone: true }),
-    invitedBy: uuid("invited_by")
-      .notNull()
-      .references(() => authUser.id, { onDelete: "restrict" }),
-    createdAt,
-    updatedAt,
-  },
-  (table) => [
-    uniqueIndex("uk_invite_token_hash").on(table.tokenHash),
-    uniqueIndex("uq_invite_pending_email")
-      .on(table.organizationId, table.email)
-      .where(sql`status = 'pending'`),
-    index("idx_invite_org_status").on(table.organizationId, table.status),
-    index("idx_invite_invited_by").on(table.invitedBy),
-  ],
-);
-
+/** 家族表（ADR-0078：唯一顶层隔离单元，无 organization 层）。 */
 export const project = pgTable(
   "project",
   {
     id: uuid("id").primaryKey().default(sql`uuidv7()`),
-    organizationId: uuid("organization_id")
-      .notNull()
-      .references(() => organization.id, { onDelete: "restrict" }),
     name: text("name").notNull(),
     status: text("status", { enum: PROJECT_STATUSES })
       .notNull()
@@ -119,13 +52,15 @@ export const project = pgTable(
     description: text("description"),
     projectLevel: smallint("project_level").notNull().default(1),
     iconKey: text("icon_key"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     version: integer("version").notNull().default(1),
     createdAt,
     updatedAt,
   },
   (table) => [
-    uniqueIndex("uq_project_org_id").on(table.organizationId, table.id),
-    index("idx_project_org_status").on(table.organizationId, table.status),
+    index("idx_project_active_updated")
+      .on(table.updatedAt, table.id)
+      .where(sql`${table.deletedAt} IS NULL`),
     check("ck_project_version_positive", sql`${table.version} > 0`),
     check(
       "ck_project_ancestor_not_blank",
@@ -138,11 +73,120 @@ export const project = pgTable(
   ],
 );
 
+/**
+ * 家族成员单表（ADR-0078）：
+ * 唯一权限真相源，统一承载三角色 owner | editor | viewer。
+ */
+export const projectMember = pgTable(
+  "project_member",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    role: text("role", { enum: MEMBER_ROLES }).notNull(),
+    invitedBy: uuid("invited_by").references(() => authUser.id, {
+      onDelete: "set null",
+    }),
+    createdAt,
+    updatedAt,
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.userId] }),
+    index("idx_project_member_user").on(table.userId),
+    check(
+      "ck_project_member_role",
+      sql`${table.role} IN ('owner', 'editor', 'viewer')`,
+    ),
+  ],
+);
+
+/** 家族级邀请凭证（ADR-0078：纯 project_id）。 */
+export const invite = pgTable(
+  "invite",
+  {
+    id: uuid("id").primaryKey().default(sql`uuidv7()`),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: INVITE_KINDS }).notNull().default("targeted"),
+    email: text("email"),
+    phone: text("phone"),
+    role: text("role", { enum: MEMBER_ROLES }).notNull(),
+    tokenHash: bytea("token_hash").notNull(),
+    status: text("status", { enum: INVITE_STATUSES })
+      .notNull()
+      .default("pending"),
+    maxUses: integer("max_uses").default(1),
+    usedCount: integer("used_count").notNull().default(0),
+    requireApproval: boolean("require_approval").notNull().default(false),
+    lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    invitedBy: uuid("invited_by")
+      .notNull()
+      .references(() => authUser.id, { onDelete: "restrict" }),
+    createdAt,
+    updatedAt,
+  },
+  (table) => [
+    uniqueIndex("uk_invite_token_hash").on(table.tokenHash),
+    uniqueIndex("uq_invite_pending_email_project")
+      .on(table.projectId, table.email)
+      .where(sql`status = 'pending' AND email IS NOT NULL`),
+    uniqueIndex("uq_invite_pending_phone_project")
+      .on(table.projectId, table.phone)
+      .where(sql`status = 'pending' AND phone IS NOT NULL`),
+    index("idx_invite_project_status").on(table.projectId, table.status),
+    index("idx_invite_invited_by").on(table.invitedBy),
+  ],
+);
+
+/** 家族链接邀请的待审批加入申请（ADR-0078：由 organization_join_request 重命名）。 */
+export const projectJoinRequest = pgTable(
+  "project_join_request",
+  {
+    id: uuid("id").primaryKey().default(sql`uuidv7()`),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    inviteId: uuid("invite_id")
+      .notNull()
+      .references(() => invite.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    role: text("role", { enum: MEMBER_ROLES }).notNull(),
+    status: text("status", { enum: JOIN_REQUEST_STATUSES })
+      .notNull()
+      .default("pending"),
+    note: text("note"),
+    reviewedBy: uuid("reviewed_by").references(() => authUser.id, {
+      onDelete: "set null",
+    }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt,
+    updatedAt,
+  },
+  (table) => [
+    uniqueIndex("uq_join_request_pending_project_user")
+      .on(table.projectId, table.userId)
+      .where(sql`status = 'pending'`),
+    index("idx_join_request_project_status").on(
+      table.projectId,
+      table.status,
+      table.createdAt,
+    ),
+  ],
+);
+
 export const auditLog = pgTable(
   "audit_log",
   {
     id: uuid("id").primaryKey().default(sql`uuidv7()`),
-    organizationId: uuid("organization_id").notNull(),
     projectId: uuid("project_id"),
     actorUserId: uuid("actor_user_id"),
     action: text("action").notNull(),
@@ -157,15 +201,7 @@ export const auditLog = pgTable(
       .defaultNow(),
   },
   (table) => [
-    index("idx_audit_log_org_created").on(
-      table.organizationId,
-      table.createdAt,
-    ),
     index("idx_audit_log_project_created").on(table.projectId, table.createdAt),
-    index("idx_audit_log_entity").on(
-      table.organizationId,
-      table.entityType,
-      table.entityId,
-    ),
+    index("idx_audit_log_entity").on(table.entityType, table.entityId),
   ],
 );

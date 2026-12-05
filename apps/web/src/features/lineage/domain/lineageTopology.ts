@@ -1,5 +1,4 @@
-import type { PersonDto } from '../api';
-import type { PersonGender } from '../types';
+import type { PersonRecord } from '../types';
 import { getBirthComparableRange } from '../utils/dateRange';
 import {
   getChildren,
@@ -13,8 +12,8 @@ import {
 
 export interface ReadModelTopologyLookups {
   getRankLabel: (personId: string) => string;
-  getSpouses: (partnerId: string) => PersonDto[];
-  getChildren: (parentId: string) => PersonDto[];
+  getSpouses: (partnerId: string) => PersonRecord[];
+  getChildren: (parentId: string) => PersonRecord[];
 }
 
 const CHINESE_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
@@ -38,32 +37,25 @@ export function toChineseOrderPrefix(orderNum: number): string {
   return toChineseNumber(orderNum);
 }
 
-export function getFallbackOrderScore(
-  person: Pick<PersonDto, 'id'>,
-  graphIndex?: LineageGraphIndex,
-): number {
-  const sortOrder = graphIndex?.primaryParentByChild.get(person.id)?.sortOrder;
-  return typeof sortOrder === 'number' ? sortOrder : 50;
+export function getFallbackOrderScore(person: PersonRecord): number {
+  if (person.siblingOrder !== undefined) return person.siblingOrder;
+  if (person.biographyOrder !== undefined) return person.biographyOrder;
+  return 50;
 }
 
 export const getSpouseSortScore = getFallbackOrderScore;
 
 export function sortChildrenChronologically(
-  children: PersonDto[],
-  graphIndex?: LineageGraphIndex,
-  edgeSortByChildId?: ReadonlyMap<string, number | null>,
-): PersonDto[] {
-  const resolveOrder = (child: PersonDto) =>
-    edgeSortByChildId?.get(child.id) ?? getFallbackOrderScore(child, graphIndex);
-
+  children: PersonRecord[],
+): PersonRecord[] {
   const baseSorted = [...children].sort(
-    (a, b) => resolveOrder(a) - resolveOrder(b),
+    (a, b) => getFallbackOrderScore(a) - getFallbackOrderScore(b),
   );
   if (baseSorted.length <= 1) return baseSorted;
 
   const datedSlots: number[] = [];
   const datedItems: Array<{
-    person: PersonDto;
+    person: PersonRecord;
     range: { start: number; end: number };
     baseIdx: number;
   }> = [];
@@ -91,7 +83,7 @@ export function sortChildrenChronologically(
     }
   }
 
-  const orderedDated: PersonDto[] = [];
+  const orderedDated: PersonRecord[] = [];
   const available: number[] = [];
   for (let i = 0; i < n; i++) {
     if (inDegree[i] === 0) available.push(i);
@@ -117,32 +109,28 @@ export function sortChildrenChronologically(
 }
 
 export function resolveOrderedChildren(
-  personById: ReadonlyMap<string, PersonDto>,
+  personById: ReadonlyMap<string, PersonRecord>,
   graphIndex: LineageGraphIndex,
   parentId: string,
-): PersonDto[] {
+): PersonRecord[] {
   const seen = new Set<string>();
-  const children: PersonDto[] = [];
-  const edgeSortByChildId = new Map<string, number | null>();
+  const children: PersonRecord[] = [];
   for (const edge of getChildren(graphIndex, parentId)) {
     if (seen.has(edge.childId)) continue;
     seen.add(edge.childId);
     const child = personById.get(edge.childId);
-    if (child) {
-      children.push(child);
-      edgeSortByChildId.set(child.id, edge.sortOrder);
-    }
+    if (child) children.push(child);
   }
-  return sortChildrenChronologically(children, graphIndex, edgeSortByChildId);
+  return sortChildrenChronologically(children);
 }
 
 export function resolveOrderedSpouses(
-  personById: ReadonlyMap<string, PersonDto>,
+  personById: ReadonlyMap<string, PersonRecord>,
   graphIndex: LineageGraphIndex,
   partnerId: string,
-): PersonDto[] {
+): PersonRecord[] {
   const seen = new Set<string>();
-  const spouses: Array<{ person: PersonDto; sortOrder: number }> = [];
+  const spouses: Array<{ person: PersonRecord; sortOrder: number }> = [];
   for (const edge of getSpouses(graphIndex, partnerId)) {
     if (seen.has(edge.spouseId)) continue;
     seen.add(edge.spouseId);
@@ -153,16 +141,18 @@ export function resolveOrderedSpouses(
   return spouses
     .sort(
       (a, b) =>
-        a.sortOrder - b.sortOrder || a.person.id.localeCompare(b.person.id),
+        getFallbackOrderScore(a.person) - getFallbackOrderScore(b.person) ||
+        a.sortOrder - b.sortOrder ||
+        a.person.id.localeCompare(b.person.id),
     )
     .map((item) => item.person);
 }
 
 export function resolveRankLabel(
-  personById: ReadonlyMap<string, PersonDto>,
+  personById: ReadonlyMap<string, PersonRecord>,
   graphIndex: LineageGraphIndex,
   personId: string,
-  getChildrenFn: (parentId: string) => PersonDto[] = (pid) =>
+  getChildrenFn: (parentId: string) => PersonRecord[] = (pid) =>
     resolveOrderedChildren(personById, graphIndex, pid),
 ): string {
   const person = personById.get(personId);
@@ -171,15 +161,13 @@ export function resolveRankLabel(
   }
   const primaryParentId = getPrimaryParentId(graphIndex, personId);
   if (!primaryParentId) {
-    const generation =
-      (graphIndex.projectionByPerson.get(personId)?.generation ?? 0) + 1;
-    return generation === 1 ? '始祖' : '首节点';
+    return person.generation === 1 ? '始祖' : '首节点';
   }
-  if (person.sex === 'unknown' || person.sex === 'other') return '';
+  if (person.gender === 'unknown') return '';
   const allChildren = getChildrenFn(primaryParentId);
-  const isFemale = person.sex === 'female';
+  const isFemale = person.gender === 'female';
   const sameGenderGroup = allChildren.filter(
-    (child) => child.sex === person.sex,
+    (child) => child.gender === person.gender,
   );
   if (sameGenderGroup.length <= 1) {
     return isFemale ? '之女' : '之男';
@@ -190,15 +178,15 @@ export function resolveRankLabel(
 }
 
 export function createTopologyLookups(
-  allPersons: PersonDto[],
+  allPersons: PersonRecord[],
   graphIndex: LineageGraphIndex,
 ): ReadModelTopologyLookups {
   const personById = new Map(allPersons.map((p) => [p.id, p]));
-  const childrenCache = new Map<string, PersonDto[]>();
-  const spousesCache = new Map<string, PersonDto[]>();
+  const childrenCache = new Map<string, PersonRecord[]>();
+  const spousesCache = new Map<string, PersonRecord[]>();
   const rankCache = new Map<string, string>();
 
-  const getOrderedChildren = (parentId: string): PersonDto[] => {
+  const getOrderedChildren = (parentId: string): PersonRecord[] => {
     const cached = childrenCache.get(parentId);
     if (cached) return cached;
     const sorted = resolveOrderedChildren(personById, graphIndex, parentId);
@@ -206,7 +194,7 @@ export function createTopologyLookups(
     return sorted;
   };
 
-  const getOrderedSpouses = (partnerId: string): PersonDto[] => {
+  const getOrderedSpouses = (partnerId: string): PersonRecord[] => {
     const cached = spousesCache.get(partnerId);
     if (cached) return cached;
     const result = resolveOrderedSpouses(personById, graphIndex, partnerId);
@@ -235,16 +223,16 @@ export function createTopologyLookups(
 }
 
 export function getExtraRelationBadge(
-  person: Pick<PersonDto, 'id' | 'sex'>,
+  person: Pick<PersonRecord, 'id' | 'gender'>,
   graphIndex: LineageGraphIndex,
-  partnerGender?: PersonGender,
+  partnerGender?: 'male' | 'female' | 'unknown',
 ): string | undefined {
   if (isAttachedSpouseNode(graphIndex, person.id)) return undefined;
   const rel = getParents(graphIndex, person.id)
     .map((edge) => edge.roleLabel?.trim())
     .find((label): label is string => Boolean(label));
   if (!rel) return undefined;
-  const defaultRel = person.sex === 'female' ? '生女' : '生子';
+  const defaultRel = person.gender === 'female' ? '生女' : '生子';
   if (rel === defaultRel) return undefined;
   void partnerGender;
   return rel;

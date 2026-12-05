@@ -1,15 +1,17 @@
 import type { ApiRelationKind } from '@yunpu/shared';
-import { formatGenealogyDate, type GenealogyDate } from '../../date-input';
-import { formatGenealogyPlace, type GenealogyPlace } from '../../place-input';
-import type { PersonDto } from '../api';
-import type { PersonGender } from '../types';
+import { formatGenealogyDate } from '../../date-input';
+import type { GenealogyDate } from '../../date-input/date.types';
+import { formatGenealogyPlace } from '../../place-input';
+import type { GenealogyPlace } from '../../place-input/place.types';
+import type { PersonRecord } from '../types';
 import { extractGregorianYear, extractYearLabel } from '../utils/dateRange';
+import { resolvePersonCardName } from '../utils/nameUtils';
+import { calculateAgeDisplay } from '../utils/personDisplay';
 import {
-  calculateAgeDisplay,
-  getPersonAvatarUrl,
-  getPersonGender,
-  getPersonVitalEvent,
-} from '../utils/personDisplay';
+  createTopologyLookups,
+  getExtraRelationBadge,
+  type ReadModelTopologyLookups,
+} from './lineageTopology';
 import {
   getChildren,
   getParents,
@@ -20,17 +22,11 @@ import {
   type ParentEdge,
   type SpouseEdge,
 } from './lineageGraphIndex';
-import {
-  createTopologyLookups,
-  getExtraRelationBadge,
-  type ReadModelTopologyLookups,
-} from './lineageTopology';
 
 export interface CoupleLifecycleEventSummary {
   id: string;
   relationId: string;
   type: 'marriage' | 'divorce';
-  subType?: string | null;
   label: '结婚' | '离婚';
   structuredDate: GenealogyDate | null;
   structuredPlace: GenealogyPlace | null;
@@ -52,7 +48,7 @@ export interface FamilyMemberDisplayItem {
   personId: string;
   displayName: string;
   avatarUrl?: string;
-  gender: PersonGender;
+  gender: 'male' | 'female' | 'unknown';
   genderLabel: string;
   lifespan: string;
   badges: string[];
@@ -97,19 +93,16 @@ function formatLifespanYear(structuredDate?: GenealogyDate | null): string {
   return extractYearLabel(structuredDate).trim();
 }
 
-export function formatPersonLifespan(
-  p: Pick<PersonDto, 'isLiving' | 'birthYear' | 'deathYear' | 'events'>,
-): string {
-  const birthEv = getPersonVitalEvent(p, 'birth');
-  const deathEv = getPersonVitalEvent(p, 'death');
+export function formatPersonLifespan(p: PersonRecord): string {
   const birth =
-    formatLifespanYear(birthEv?.structuredDate) ||
+    formatLifespanYear(p.birth?.structuredDate) ||
     (typeof p.birthYear === 'number' ? String(p.birthYear) : '');
-  const death = p.isLiving
-    ? '存'
-    : formatLifespanYear(deathEv?.structuredDate) ||
-      (typeof p.deathYear === 'number' ? String(p.deathYear) : '') ||
-      '歿';
+  const death =
+    p.status === 'living'
+      ? '存'
+      : formatLifespanYear(p.death?.structuredDate) ||
+        (typeof p.deathYear === 'number' ? String(p.deathYear) : '') ||
+        '歿';
 
   let base: string;
   if (birth) {
@@ -124,39 +117,28 @@ export function formatPersonLifespan(
   return age !== null ? `${base} | ${age}` : base;
 }
 
-function formatGenderSrLabel(gender: PersonGender): string {
+function formatGenderSrLabel(gender: 'male' | 'female' | 'unknown'): string {
   if (gender === 'male') return '男';
   if (gender === 'female') return '女';
   return '性别不详';
 }
 
-function formatFullDisplayName(
-  p: PersonDto,
+function formatFamilyMemberDisplayName(
+  p: PersonRecord,
   clanSurname: string,
-  isSpouseNode: boolean,
+  isSpouseNode: boolean
 ): string {
-  const effectiveSurname = isSpouseNode
-    ? p.surname?.trim() || ''
-    : p.surname?.trim() || clanSurname;
-  const rawName = p.displayName.trim();
-  const baseName =
-    [
-      effectiveSurname && !rawName.startsWith(effectiveSurname)
-        ? effectiveSurname
-        : '',
-      rawName,
-    ].join('') || (isSpouseNode ? '配偶' : '');
-  return baseName || '未命名';
+  const { displayName } = resolvePersonCardName(p, isSpouseNode, clanSurname);
+  return [displayName, p.nameSuffix?.trim() || ''].join('') || '未命名';
 }
 
 function toMemberDisplayItem(
-  p: PersonDto,
+  p: PersonRecord,
   clanSurname: string,
   focusPersonId: string,
   graphIndex: LineageGraphIndex,
   lookups: Pick<ReadModelTopologyLookups, 'getRankLabel'>,
-  extraBadges: string[] = [],
-  projectId?: string,
+  extraBadges: string[] = []
 ): FamilyMemberDisplayItem {
   const isSpouseNode = Boolean(resolveAttachedSpouseAnchorId(graphIndex, p.id));
   const rankLabel = isSpouseNode
@@ -169,15 +151,14 @@ function toMemberDisplayItem(
   for (const b of [rankLabel, extraRel, ...extraBadges]) {
     if (b) badgeSet.add(b);
   }
-  const gender = getPersonGender(p);
 
   return {
     key: p.id,
     personId: p.id,
-    displayName: formatFullDisplayName(p, clanSurname, isSpouseNode),
-    avatarUrl: getPersonAvatarUrl(projectId, p),
-    gender,
-    genderLabel: formatGenderSrLabel(gender),
+    displayName: formatFamilyMemberDisplayName(p, clanSurname, isSpouseNode),
+    avatarUrl: p.avatarUrl,
+    gender: p.gender,
+    genderLabel: formatGenderSrLabel(p.gender),
     lifespan: formatPersonLifespan(p),
     badges: [...badgeSet],
     isFocus: p.id === focusPersonId,
@@ -186,7 +167,7 @@ function toMemberDisplayItem(
 
 function buildRelationLifecycleSummary(
   relationId: string,
-  ev: IndexPersonEvent,
+  ev: IndexPersonEvent
 ): CoupleLifecycleEventSummary | undefined {
   if (ev.type !== 'marriage' && ev.type !== 'divorce') return undefined;
   const structuredDate = (ev.structuredDate as GenealogyDate | null) ?? null;
@@ -208,7 +189,6 @@ function buildRelationLifecycleSummary(
     id: ev.id,
     relationId: ev.relationId ?? relationId,
     type: ev.type,
-    subType: ev.subType ?? null,
     label: ev.type === 'marriage' ? '结婚' : '离婚',
     structuredDate,
     structuredPlace,
@@ -221,7 +201,7 @@ function buildRelationLifecycleSummary(
 
 export function lifecycleEventsFromRelation(
   graphIndex: LineageGraphIndex,
-  relationId: string | undefined,
+  relationId: string | undefined
 ): CoupleLifecycleEvents {
   if (!relationId) return {};
   const relEvents = graphIndex.eventsByRelation.get(relationId) ?? [];
@@ -230,7 +210,7 @@ export function lifecycleEventsFromRelation(
     .filter((e) => e.type === 'marriage' || e.type === 'divorce')
     .map((ev, idx) => {
       const year = extractGregorianYear(
-        (ev.structuredDate as GenealogyDate | null) ?? null,
+        (ev.structuredDate as GenealogyDate | null) ?? null
       );
       return { ev, year, idx };
     })
@@ -259,18 +239,17 @@ export function lifecycleEventsFromRelation(
 }
 
 function sortBySortOrder<T extends { sortOrder: number | null }>(
-  items: readonly T[],
+  items: readonly T[]
 ): T[] {
   return [...items].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
 }
 
 function deriveFromGraphIndex(
-  person: PersonDto,
-  livePersons: PersonDto[],
+  person: PersonRecord,
+  livePersons: PersonRecord[],
   clanSurname: string,
   graphIndex: LineageGraphIndex,
-  lookups?: Pick<ReadModelTopologyLookups, 'getRankLabel'>,
-  projectId?: string,
+  lookups?: Pick<ReadModelTopologyLookups, 'getRankLabel'>
 ): PersonFamilyModel {
   const resolvedLookups = lookups ?? createTopologyLookups(livePersons, graphIndex);
   const recordById = new Map(livePersons.map((p) => [p.id, p]));
@@ -279,9 +258,7 @@ function deriveFromGraphIndex(
     clanSurname,
     person.id,
     graphIndex,
-    resolvedLookups,
-    [],
-    projectId,
+    resolvedLookups
   );
 
   // 1. 配偶与子女（基于 LineageGraphIndex，无母亲/无共同配偶子女独立分组）
@@ -359,7 +336,7 @@ function deriveFromGraphIndex(
     for (const cEdge of uniqueChildEdges) {
       const childParents = getParents(graphIndex, cEdge.childId);
       const sharesSpouse = childParents.some(
-        (pe) => pe.parentId === candidate.partnerId,
+        (pe) => pe.parentId === candidate.partnerId
       );
       if (!sharesSpouse) continue;
       assignedChildIds.add(cEdge.childId);
@@ -376,21 +353,20 @@ function deriveFromGraphIndex(
           person.id,
           graphIndex,
           resolvedLookups,
-          relBadge ? [relBadge] : [],
-          projectId,
-        ),
+          relBadge ? [relBadge] : []
+        )
       );
     }
 
     const lifecycleEvents = lifecycleEventsFromRelation(
       graphIndex,
-      candidate.relationId,
+      candidate.relationId
     );
 
     // 与横向谱系图一致：选中依附配偶（妻子）时，男方主脉置于顶层 L0，选中妻子置于 L1（高亮焦点），共同子女在 L2
     const partnerIsTop =
       resolveAttachedSpouseAnchorId(graphIndex, person.id) === spRecord.id ||
-      (person.sex === 'female' && spRecord.sex === 'male');
+      (person.gender === 'female' && spRecord.gender === 'male');
 
     const topItem = partnerIsTop
       ? toMemberDisplayItem(
@@ -398,9 +374,7 @@ function deriveFromGraphIndex(
           clanSurname,
           person.id,
           graphIndex,
-          resolvedLookups,
-          [],
-          projectId,
+          resolvedLookups
         )
       : focusItem;
     const bottomItem = partnerIsTop
@@ -410,8 +384,7 @@ function deriveFromGraphIndex(
           person.id,
           graphIndex,
           resolvedLookups,
-          candidate.selfRoleLabel ? [candidate.selfRoleLabel] : [],
-          projectId,
+          candidate.selfRoleLabel ? [candidate.selfRoleLabel] : []
         )
       : toMemberDisplayItem(
           spRecord,
@@ -419,8 +392,7 @@ function deriveFromGraphIndex(
           person.id,
           graphIndex,
           resolvedLookups,
-          candidate.partnerRoleLabel ? [candidate.partnerRoleLabel] : [],
-          projectId,
+          candidate.partnerRoleLabel ? [candidate.partnerRoleLabel] : []
         );
 
     coupleUnits.push({
@@ -450,9 +422,8 @@ function deriveFromGraphIndex(
         person.id,
         graphIndex,
         resolvedLookups,
-        relBadge ? [relBadge] : [],
-        projectId,
-      ),
+        relBadge ? [relBadge] : []
+      )
     );
   }
 
@@ -472,7 +443,7 @@ function deriveFromGraphIndex(
 
   // 2. 父母与兄弟姐妹（支持过继双父多卡片、配偶原生父母自然展示）
   const parentEdges = sortBySortOrder(getParents(graphIndex, person.id)).filter(
-    (pe) => recordById.has(pe.parentId),
+    (pe) => recordById.has(pe.parentId)
   );
   // 主线父母优先排前（biological_parent / isPrimary）
   parentEdges.sort((a, b) => {
@@ -493,7 +464,7 @@ function deriveFromGraphIndex(
     // 查找另一位父母是否与 firstParent 存在配偶关系且同属相同关系类别
     const firstSpouses: readonly SpouseEdge[] = getSpouses(
       graphIndex,
-      firstParent.id,
+      firstParent.id
     );
     let pairedEdge: ParentEdge | undefined;
     let spouseRelEdge: SpouseEdge | undefined;
@@ -501,7 +472,7 @@ function deriveFromGraphIndex(
     for (const candidate of parentEdges) {
       if (consumedParentIds.has(candidate.parentId)) continue;
       const foundSpouse = firstSpouses.find(
-        (sp) => sp.spouseId === candidate.parentId,
+        (sp) => sp.spouseId === candidate.parentId
       );
       if (foundSpouse) {
         pairedEdge = candidate;
@@ -522,8 +493,8 @@ function deriveFromGraphIndex(
     let bottomEdge = pairedEdge;
     if (
       secondParent &&
-      firstParent.sex === 'female' &&
-      secondParent.sex === 'male'
+      firstParent.gender === 'female' &&
+      secondParent.gender === 'male'
     ) {
       topParent = secondParent;
       topEdge = pairedEdge!;
@@ -537,8 +508,7 @@ function deriveFromGraphIndex(
       person.id,
       graphIndex,
       resolvedLookups,
-      topEdge.roleLabel ? [topEdge.roleLabel] : [],
-      projectId,
+      topEdge.roleLabel ? [topEdge.roleLabel] : []
     );
     const bottomItem = bottomParent
       ? toMemberDisplayItem(
@@ -547,56 +517,33 @@ function deriveFromGraphIndex(
           person.id,
           graphIndex,
           resolvedLookups,
-          bottomEdge?.roleLabel ? [bottomEdge.roleLabel] : [],
-          projectId,
+          bottomEdge?.roleLabel ? [bottomEdge.roleLabel] : []
         )
       : undefined;
 
-    // 兄弟姐妹：取该父母单元下的子女集合，按边 sortOrder 排序
+    // 兄弟姐妹：取该父母单元下的子女集合
     const siblingIds = new Set<string>();
-    const siblingSortMap = new Map<string, number>();
     for (const ce of getChildren(graphIndex, topParent.id)) {
-      if (recordById.has(ce.childId)) {
-        siblingIds.add(ce.childId);
-        if (!siblingSortMap.has(ce.childId) && ce.sortOrder !== null) {
-          siblingSortMap.set(ce.childId, ce.sortOrder);
-        }
-      }
+      if (recordById.has(ce.childId)) siblingIds.add(ce.childId);
     }
     if (bottomParent) {
       for (const ce of getChildren(graphIndex, bottomParent.id)) {
-        if (recordById.has(ce.childId)) {
-          siblingIds.add(ce.childId);
-          if (!siblingSortMap.has(ce.childId) && ce.sortOrder !== null) {
-            siblingSortMap.set(ce.childId, ce.sortOrder);
-          }
-        }
+        if (recordById.has(ce.childId)) siblingIds.add(ce.childId);
       }
     }
     siblingIds.add(person.id);
 
     const siblingItems = [...siblingIds]
       .map((id) => recordById.get(id))
-      .filter((p): p is PersonDto => Boolean(p))
-      .sort(
-        (a, b) =>
-          (siblingSortMap.get(a.id) ?? 0) - (siblingSortMap.get(b.id) ?? 0),
-      )
+      .filter((p): p is PersonRecord => Boolean(p))
+      .sort((a, b) => (a.siblingOrder ?? 0) - (b.siblingOrder ?? 0))
       .map((sib) =>
-        toMemberDisplayItem(
-          sib,
-          clanSurname,
-          person.id,
-          graphIndex,
-          resolvedLookups,
-          [],
-          projectId,
-        ),
+        toMemberDisplayItem(sib, clanSurname, person.id, graphIndex, resolvedLookups)
       );
 
     const lifecycleEvents = lifecycleEventsFromRelation(
       graphIndex,
-      spouseRelEdge?.relation.id,
+      spouseRelEdge?.relation.id
     );
 
     const unitLabel =
@@ -631,24 +578,16 @@ function deriveFromGraphIndex(
 }
 
 export function derivePersonFamilyModel(
-  person: PersonDto,
-  allPersons: PersonDto[],
+  person: PersonRecord,
+  allPersons: PersonRecord[],
   clanSurname: string,
   graphIndex: LineageGraphIndex,
-  lookups?: Pick<ReadModelTopologyLookups, 'getRankLabel'>,
-  projectId?: string,
+  lookups?: Pick<ReadModelTopologyLookups, 'getRankLabel'>
 ): PersonFamilyModel {
   const exists = allPersons.some((p) => p.id === person.id);
   const livePersons = exists
     ? allPersons.map((p) => (p.id === person.id ? person : p))
     : [...allPersons, person];
 
-  return deriveFromGraphIndex(
-    person,
-    livePersons,
-    clanSurname,
-    graphIndex,
-    lookups,
-    projectId,
-  );
+  return deriveFromGraphIndex(person, livePersons, clanSurname, graphIndex, lookups);
 }

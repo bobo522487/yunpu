@@ -13,10 +13,15 @@ import type {
   UpdatePersonAddressInput,
   UpdatePersonAggregateInput,
   UpdatePersonAttributeInput,
+  UpdatePersonEventInput,
+  UpdatePersonInput,
+  UpdatePersonNameInput,
+  UpdateRelationInput,
 } from "@yunpu/shared";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
-import { notFound } from "../../lib/errors";
+import { forbidden, notFound } from "../../lib/errors";
 import { withProjectMember } from "../../lib/with-project-member";
+import { isUserBoundToPerson } from "../person-binding/service";
 import {
   createPersonAddressMutation,
   createPersonAttributeMutation,
@@ -27,15 +32,22 @@ import {
   updatePersonAttributeMutation,
 } from "./attributes-addresses";
 import {
+  casUpdatePersonCore,
   createPersonEventMutation,
   createPersonMutation,
   createPersonNameMutation,
   createRelationMutation,
   createRelativeMutation,
+  deletePersonEventMutation,
   deletePersonMutation,
+  deletePersonNameMutation,
+  deleteRelationMutation,
   type ReplaceLineageGraphInput,
   replaceLineageGraphMutation,
   updatePersonAggregateMutation,
+  updatePersonEventMutation,
+  updatePersonNameMutation,
+  updateRelationMutation,
 } from "./mutations";
 import type {
   PersonEventView,
@@ -69,11 +81,8 @@ function withProjectTx<T>(
   options: { role: Exclude<MemberRole, "viewer"> | null; readOnly?: boolean },
   fn: (tx: ProjectTx) => Promise<T>,
 ): Promise<T> {
-  return withProjectMember(
-    userId,
-    projectId,
-    { ...options, needsOrganizationId: true },
-    (db, organizationId, role) => fn({ db, organizationId, projectId, role }),
+  return withProjectMember(userId, projectId, { ...options }, (db, role) =>
+    fn({ db, projectId, userId, role }),
   );
 }
 
@@ -85,17 +94,15 @@ function withProjectTx<T>(
 /** Caller-owned tx: insert a Person using the caller's active transaction. */
 export function createPersonInTx(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   input: CreatePersonInput,
 ): Promise<PersonView> {
-  return createPersonMutation({ db, organizationId, projectId }, input);
+  return createPersonMutation({ db, projectId }, input);
 }
 
 /** Caller-owned tx: load a lineage graph using the caller's active transaction. */
 export function loadLineageGraphDataInTx(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   lineageId: string,
   options?: { includeEvents?: boolean },
@@ -105,66 +112,46 @@ export function loadLineageGraphDataInTx(
   projections: ProjectionView[];
   coupleEvents: PersonEventView[];
 }> {
-  return queryLineageGraphData(
-    { db, organizationId, projectId },
-    lineageId,
-    options,
-  );
+  return queryLineageGraphData({ db, projectId }, lineageId, options);
 }
 
 /** Caller-owned tx: replace an entire lineage graph atomically. */
 export function replaceLineageGraphInTx(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   lineageId: string,
   bundle: ReplaceLineageGraphInput,
 ): Promise<{ personCount: number; relationCount: number; eventCount: number }> {
-  return replaceLineageGraphMutation(
-    { db, organizationId, projectId },
-    lineageId,
-    bundle,
-  );
+  return replaceLineageGraphMutation({ db, projectId }, lineageId, bundle);
 }
 
 /** Caller-owned tx: create a PersonName using the caller's active transaction. */
 export function createPersonNameInTx(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   personId: string,
   input: CreatePersonNameInput,
 ): Promise<PersonNameView> {
-  return createPersonNameMutation(
-    { db, organizationId, projectId },
-    personId,
-    input,
-  );
+  return createPersonNameMutation({ db, projectId }, personId, input);
 }
 
 /** Caller-owned tx: create a Relation using the caller's active transaction. */
 export function createRelationInTx(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   input: CreateRelationInput,
 ): Promise<RelationView> {
-  return createRelationMutation({ db, organizationId, projectId }, input);
+  return createRelationMutation({ db, projectId }, input);
 }
 
 /** Caller-owned tx: create a PersonEvent using the caller's active transaction. */
 export function createPersonEventInTx(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   personId: string,
   input: CreatePersonEventInput,
 ): Promise<PersonEventView> {
-  return createPersonEventMutation(
-    { db, organizationId, projectId },
-    personId,
-    input,
-  );
+  return createPersonEventMutation({ db, projectId }, personId, input);
 }
 
 // ---- core ----
@@ -214,6 +201,18 @@ export function listPersonsForProject(
   );
 }
 
+export function updatePersonForProject(
+  userId: string,
+  projectId: string,
+  personId: string,
+  input: UpdatePersonInput,
+): Promise<PersonView> {
+  const { version, ...values } = input;
+  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
+    casUpdatePersonCore(tx, personId, version, values),
+  );
+}
+
 export function deletePersonForProject(
   userId: string,
   projectId: string,
@@ -243,6 +242,111 @@ export function getSubgraphForProject(
       if (!graph) throw notFound();
       return graph;
     },
+  );
+}
+
+// ---- detail: names ----
+
+export function createPersonNameForProject(
+  userId: string,
+  projectId: string,
+  personId: string,
+  input: CreatePersonNameInput,
+): Promise<PersonNameView> {
+  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
+    createPersonNameMutation(tx, personId, input),
+  );
+}
+
+export function updatePersonNameForProject(
+  userId: string,
+  projectId: string,
+  personId: string,
+  nameId: string,
+  input: UpdatePersonNameInput,
+): Promise<PersonNameView> {
+  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
+    updatePersonNameMutation(tx, personId, nameId, input),
+  );
+}
+
+export function deletePersonNameForProject(
+  userId: string,
+  projectId: string,
+  personId: string,
+  nameId: string,
+): Promise<void> {
+  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
+    deletePersonNameMutation(tx, personId, nameId),
+  );
+}
+
+// ---- detail: relations ----
+
+export function createRelationForProject(
+  userId: string,
+  projectId: string,
+  input: CreateRelationInput,
+): Promise<RelationView> {
+  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
+    createRelationMutation(tx, input),
+  );
+}
+
+export function updateRelationForProject(
+  userId: string,
+  projectId: string,
+  relationId: string,
+  input: UpdateRelationInput,
+): Promise<RelationView> {
+  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
+    updateRelationMutation(tx, relationId, input),
+  );
+}
+
+export function deleteRelationForProject(
+  userId: string,
+  projectId: string,
+  relationId: string,
+): Promise<void> {
+  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
+    deleteRelationMutation(tx, relationId),
+  );
+}
+
+// ---- detail: events ----
+
+export function createPersonEventForProject(
+  userId: string,
+  projectId: string,
+  personId: string,
+  input: CreatePersonEventInput,
+): Promise<PersonEventView> {
+  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
+    createPersonEventMutation(tx, personId, input),
+  );
+}
+
+export function updatePersonEventForProject(
+  userId: string,
+  projectId: string,
+  personId: string,
+  eventId: string,
+  input: UpdatePersonEventInput,
+): Promise<PersonEventView> {
+  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
+    updatePersonEventMutation(tx, personId, eventId, input),
+  );
+}
+
+export function deletePersonEventForProject(
+  userId: string,
+  projectId: string,
+  personId: string,
+  eventId: string,
+): Promise<void> {
+  return withProjectTx(userId, projectId, { role: "editor" }, (tx) =>
+    deletePersonEventMutation(tx, personId, eventId),
   );
 }
 
@@ -323,8 +427,21 @@ export function revealPersonAttributeForProject(
   return withProjectTx(
     userId,
     projectId,
-    { role: "editor", readOnly: true },
-    (tx) => revealPersonAttributeMutation(tx, personId, attributeId),
+    { role: null, readOnly: true },
+    async (tx) => {
+      if (tx.role === "viewer") {
+        const isSelfBound = await isUserBoundToPerson(
+          tx.db,
+          tx.projectId,
+          userId,
+          personId,
+        );
+        if (!isSelfBound) {
+          throw forbidden("仅允许查看自己已绑定人物的敏感证件明文");
+        }
+      }
+      return revealPersonAttributeMutation(tx, personId, attributeId);
+    },
   );
 }
 

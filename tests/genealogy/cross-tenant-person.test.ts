@@ -1,15 +1,14 @@
 import { describe, expect, test } from "vitest";
-import { createOrganization, signUp, uniqueEmail } from "../auth/fixtures";
+import { createProject, signUp, uniqueEmail } from "../auth/fixtures";
 import {
   call,
   createPerson,
   createRelation,
   seedOwnerProject,
-  updatePersonAggregate,
 } from "./fixtures/helpers";
 
 describe("cross-tenant person isolation", () => {
-  test("stranger cannot read or write another org person or relation", async () => {
+  test("stranger cannot read or write another family person or relation", async () => {
     const owner = await seedOwnerProject("tenant-a");
     const person = await createPerson(owner.cookie, owner.projectId, {
       displayName: "私有人物",
@@ -27,29 +26,20 @@ describe("cross-tenant person isolation", () => {
     const relationId = (edge.data?.relation as { id: string }).id;
 
     const stranger = await signUp(uniqueEmail("tenant-b"));
-    const strangerOrg = await createOrganization(stranger.cookie, "租户B");
-    const strangerOrgId = (strangerOrg.data?.organization as { id: string }).id;
-    const strangerProject = await call(
-      `/api/v1/organizations/${strangerOrgId}/projects`,
-      stranger.cookie,
-      { method: "POST", body: JSON.stringify({ name: "B的谱" }) },
-    );
+    const strangerProject = await createProject(stranger.cookie, "B的谱");
     const strangerProjectId = (strangerProject.data?.project as { id: string })
       .id;
 
-    for (const [suffix, init] of [
-      ["", {}],
-      [
-        "/aggregate",
-        {
-          method: "PUT",
-          body: JSON.stringify({ version: 1, person: { biography: "偷改" } }),
-        },
-      ],
-      ["", { method: "DELETE" }],
-    ] as Array<[string, RequestInit]>) {
+    for (const init of [
+      {},
+      {
+        method: "PATCH",
+        body: JSON.stringify({ displayName: "偷改", version: 1 }),
+      },
+      { method: "DELETE" },
+    ]) {
       const result = await call(
-        `/api/v1/projects/${owner.projectId}/persons/${personId}${suffix}`,
+        `/api/v1/projects/${owner.projectId}/persons/${personId}`,
         stranger.cookie,
         init,
       );
@@ -68,14 +58,10 @@ describe("cross-tenant person isolation", () => {
     );
     expect(writeRelation.status).toBe(404);
 
-    const deleteRelation = await updatePersonAggregate(
+    const deleteRelation = await call(
+      `/api/v1/projects/${owner.projectId}/relations/${relationId}`,
       stranger.cookie,
-      owner.projectId,
-      otherId,
-      {
-        version: 1,
-        relations: { deleteIds: [relationId] },
-      },
+      { method: "DELETE" },
     );
     expect(deleteRelation.status).toBe(404);
 

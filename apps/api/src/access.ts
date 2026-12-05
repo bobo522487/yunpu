@@ -1,74 +1,110 @@
-import { organizationMember, project } from "@yunpu/db";
-import { MEMBER_ROLES, type MemberRole } from "@yunpu/shared";
-import { and, eq } from "drizzle-orm";
+import { project, projectMember } from "@yunpu/db";
+import type { MemberRole, ProjectAction } from "@yunpu/shared";
+import { and, eq, isNull } from "drizzle-orm";
+import {
+  evaluateProjectAction,
+  hasMinimumRole,
+  parseMemberRole,
+  ROLE_ALLOW,
+  ROLE_RANK,
+} from "./access-helpers";
 import type { TxDatabase } from "./db/with-tenant-transaction";
 import { forbidden, notFound } from "./lib/errors";
 
-const RANK: Record<MemberRole, number> = { viewer: 1, editor: 2, admin: 3 };
+export {
+  evaluateProjectAction,
+  hasMinimumRole,
+  parseMemberRole,
+  ROLE_ALLOW,
+  ROLE_RANK,
+};
 
-export async function memberRole(
+export interface ProjectAccessContext {
+  projectId: string;
+  role: MemberRole;
+  isOwner: boolean;
+}
+
+/**
+ * 显式单条家族鉴权查询（ADR-0078）：
+ * 只查 public.project_member + public.project(deleted_at IS NULL) 一张关系表。
+ */
+export async function getProjectAccess(
   db: TxDatabase,
-  organizationId: string,
+  projectId: string,
   userId: string,
-): Promise<MemberRole | null> {
+): Promise<ProjectAccessContext | null> {
   const rows = await db
-    .select({ role: organizationMember.role })
-    .from(organizationMember)
-    .where(
+    .select({
+      projectId: project.id,
+      deletedAt: project.deletedAt,
+      role: projectMember.role,
+    })
+    .from(project)
+    .innerJoin(
+      projectMember,
       and(
-        eq(organizationMember.organizationId, organizationId),
-        eq(organizationMember.userId, userId),
+        eq(projectMember.projectId, project.id),
+        eq(projectMember.userId, userId),
       ),
     )
+    .where(and(eq(project.id, projectId), isNull(project.deletedAt)))
     .limit(1);
-  const role = rows[0]?.role;
-  if (MEMBER_ROLES.some((candidate) => candidate === role)) {
-    return role as MemberRole;
-  }
-  return null;
+
+  const row = rows[0];
+  if (!row) return null;
+  const role = parseMemberRole(row.role);
+  if (!role) return null;
+
+  return {
+    projectId: row.projectId,
+    role,
+    isOwner: role === "owner",
+  };
 }
 
-/** Non-members are not found. A member below `min` is forbidden. `min` null only checks membership. */
-export async function requireMember(
+/** ADR-0078：显式四动作单条鉴权唯一入口 can(user, action, project)。 */
+export async function can(
   db: TxDatabase,
-  organizationId: string,
   userId: string,
-  min: Exclude<MemberRole, "viewer"> | null,
-): Promise<MemberRole> {
-  const role = await memberRole(db, organizationId, userId);
-  if (role === null) throw notFound();
-  if (min !== null && RANK[role] < RANK[min]) throw forbidden();
-  return role;
+  action: ProjectAction,
+  projectId: string,
+): Promise<boolean> {
+  const access = await getProjectAccess(db, projectId, userId);
+  if (!access) return false;
+  return evaluateProjectAction({ deletedAt: null, role: access.role }, action);
 }
 
-/** Resolve a project's organization and check caller membership in a single round trip. */
+/**
+ * 鉴权并抛出精准语义错误：
+ * - 非该家族成员或家族已软删 → 404（不泄露家族存在性）
+ * - 是成员但无该动作权限 → 403
+ */
+export async function requireProjectAction(
+  db: TxDatabase,
+  projectId: string,
+  userId: string,
+  action: ProjectAction,
+): Promise<ProjectAccessContext> {
+  const access = await getProjectAccess(db, projectId, userId);
+  if (!access) throw notFound();
+  if (!evaluateProjectAction({ deletedAt: null, role: access.role }, action)) {
+    throw forbidden();
+  }
+  return access;
+}
+
 export async function requireProjectMember(
   db: TxDatabase,
   projectId: string,
   userId: string,
-  min: Exclude<MemberRole, "viewer"> | null,
-): Promise<{ organizationId: string; role: MemberRole }> {
-  const rows = await db
-    .select({
-      organizationId: project.organizationId,
-      role: organizationMember.role,
-    })
-    .from(project)
-    .leftJoin(
-      organizationMember,
-      and(
-        eq(organizationMember.organizationId, project.organizationId),
-        eq(organizationMember.userId, userId),
-      ),
-    )
-    .where(eq(project.id, projectId))
-    .limit(1);
-  const row = rows[0];
-  const role = row?.role;
-  if (!row || !MEMBER_ROLES.some((candidate) => candidate === role)) {
-    throw notFound();
-  }
-  const member = role as MemberRole;
-  if (min !== null && RANK[member] < RANK[min]) throw forbidden();
-  return { organizationId: row.organizationId, role: member };
+  minRole: Exclude<MemberRole, "viewer"> | null = null,
+): Promise<ProjectAccessContext> {
+  const action: ProjectAction =
+    minRole === "owner"
+      ? "manage_members"
+      : minRole === "editor"
+        ? "write"
+        : "read";
+  return requireProjectAction(db, projectId, userId, action);
 }

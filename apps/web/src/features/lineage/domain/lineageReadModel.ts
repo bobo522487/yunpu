@@ -1,20 +1,18 @@
-import type { PersonDto } from '../api';
-import type { BiographyPreviewPreferences, PersonAliasRecord } from '../types';
+import { getPersonDateDisplay } from '../../date-input';
+import { getPersonPlaceDisplay } from '../../place-input';
+import type { BiographyPreviewPreferences, PersonAliasRecord, PersonRecord } from '../types';
 import { formatPersonAliases, getPersonAliasItems } from '../utils/personAliases';
 import {
   buildBiographyPreviewData,
   type LiveBiographySummary,
 } from '../utils/personBiography';
 import {
-  getPersonDateDisplay,
-  getPersonGivenName,
-  getPersonPlaceDisplay,
-  getPersonPrimaryTitle,
-  getPersonSiblingSortOrder,
+  formatHeaderBirthLine,
   resolvePersonDisplayName,
   resolvePersonRelationshipHeader,
   resolveRomanizedDisplayName,
 } from '../utils/personDisplay';
+import { getPersonPrimaryTitle } from '../utils/personNormalization';
 import {
   buildPersonalEvents,
   type PersonalEventItem,
@@ -52,6 +50,7 @@ export interface PersonDisplayView {
   displayName: string;
   romanizedDisplay: string;
   relationshipSubtitle: string;
+  headerBirthLine: string;
   aliasItems: PersonAliasRecord[];
   aliasesText: string;
 }
@@ -64,12 +63,12 @@ export interface PersonSummaryOptions {
 export interface LineageReadModel {
   readonly graphIndex: LineageGraphIndex;
   readonly clanSurname: string;
-  readonly personById: ReadonlyMap<string, PersonDto>;
-  getPerson: (personId: string) => PersonDto | null;
+  readonly personById: ReadonlyMap<string, PersonRecord>;
+  getPerson: (personId: string) => PersonRecord | null;
   isAttachedSpouse: (personId: string) => boolean;
   getSpouseAnchorId: (personId: string) => string | null;
-  getChildren: (parentId: string) => PersonDto[];
-  getSpouses: (partnerId: string) => PersonDto[];
+  getChildren: (parentId: string) => PersonRecord[];
+  getSpouses: (partnerId: string) => PersonRecord[];
   getSpouseOrderIndex: (personId: string) => number;
   getDescendantExclusionSet: (personId: string) => Set<string>;
   getRankLabel: (personId: string) => string;
@@ -97,6 +96,7 @@ const EMPTY_DISPLAY: PersonDisplayView = {
   displayName: '',
   romanizedDisplay: '',
   relationshipSubtitle: '',
+  headerBirthLine: '',
   aliasItems: [],
   aliasesText: '',
 };
@@ -106,12 +106,11 @@ const EMPTY_DISPLAY: PersonDisplayView = {
  * Concentrates topology-dependent display, rank, family, timeline, biography, and summary derivations.
  */
 export function createLineageReadModel(
-  persons: PersonDto[],
+  persons: PersonRecord[],
   graphIndex: LineageGraphIndex,
   clanSurname = '',
-  projectId?: string,
 ): LineageReadModel {
-  const personById = new Map<string, PersonDto>(
+  const personById = new Map<string, PersonRecord>(
     persons.map((person) => [person.id, person]),
   );
   const topologyLookups: ReadModelTopologyLookups = createTopologyLookups(
@@ -124,7 +123,7 @@ export function createLineageReadModel(
     getRankLabel,
   } = topologyLookups;
 
-  const getPerson = (personId: string): PersonDto | null =>
+  const getPerson = (personId: string): PersonRecord | null =>
     personById.get(personId) ?? null;
 
   const isAttachedSpouse = (personId: string): boolean =>
@@ -137,14 +136,13 @@ export function createLineageReadModel(
     const person = personById.get(personId);
     if (!person) return 1;
     if (!isAttachedSpouse(personId)) {
-      const sortOrder = getPersonSiblingSortOrder(personId, graphIndex);
-      return sortOrder !== null ? sortOrder + 1 : 1;
+      return person.siblingOrder || 1;
     }
     const anchorId = getSpouseAnchorId(personId);
-    if (!anchorId) return 1;
+    if (!anchorId) return person.siblingOrder || 1;
     const spouses = deriveSpouses(anchorId);
     const idx = spouses.findIndex((spouse) => spouse.id === personId);
-    return idx >= 0 ? idx + 1 : 1;
+    return idx >= 0 ? idx + 1 : person.siblingOrder || 1;
   };
 
   const getDescendantExclusionSet = (personId: string): Set<string> => {
@@ -179,6 +177,7 @@ export function createLineageReadModel(
         graphIndex,
         topologyLookups,
       ),
+      headerBirthLine: formatHeaderBirthLine(person),
       aliasItems: getPersonAliasItems(person),
       aliasesText: formatPersonAliases(person),
     };
@@ -193,7 +192,6 @@ export function createLineageReadModel(
       clanSurname,
       graphIndex,
       topologyLookups,
-      projectId,
     );
   };
 
@@ -244,9 +242,9 @@ export function createLineageReadModel(
         .map((s) => {
           const rel = getRankLabel(s.id) || '配';
           const fullName =
-            s.surname?.trim() && !s.displayName.startsWith(s.surname.trim())
-              ? `${s.surname.trim()}${s.displayName}`
-              : s.displayName;
+            s.surname?.trim() && !s.name.startsWith(s.surname.trim())
+              ? `${s.surname.trim()}${s.name}`
+              : s.name;
           const origin = s.notes?.trim() ? `（${s.notes.trim()}）` : '';
           return `${rel}${fullName}${origin}`;
         })
@@ -263,7 +261,7 @@ export function createLineageReadModel(
     const childrenNames =
       options?.childrenNamesOverride ??
       deriveChildren(personId)
-        .map((c) => getPersonGivenName(c))
+        .map((c) => c.name)
         .filter(Boolean);
     if (childrenNames.length > 0) {
       parts.push(`子：${childrenNames.join('、')}`);

@@ -76,7 +76,7 @@ describe("person PII crypto, masking, blind index & visibility seam", () => {
     assert.equal(canViewVisibility("viewer", "clan"), true);
     assert.equal(canViewVisibility("viewer", "editors_only"), false);
     assert.equal(canViewVisibility("editor", "editors_only"), true);
-    assert.equal(canViewVisibility("admin", "editors_only"), true);
+    assert.equal(canViewVisibility("owner", "editors_only"), true);
 
     const rows = [
       { id: "1", visibility: "public" as const },

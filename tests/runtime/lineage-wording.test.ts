@@ -89,7 +89,6 @@ describe("FR-009 文案统一为谱系", () => {
       "utf8",
     );
 
-    expect(projectService).toContain("主谱系");
     expect(personQueries).toContain("主谱系");
     expect(demoSeedData).toContain('DEMO_LINEAGE_FOLDER_NAME = "总谱系与支系"');
     expect(demoSeedData).toContain('DEMO_LINEAGE_NAME = "眉山苏氏总谱系"');
@@ -97,6 +96,7 @@ describe("FR-009 文案统一为谱系", () => {
     expect(oldTermLines(projectService)).toEqual([]);
     expect(oldTermLines(personQueries)).toEqual([]);
     expect(oldTermLines(demoSeed)).toEqual([]);
+    expect(oldTermLines(demoSeedData)).toEqual([]);
     expect(oldTermLines(bookQueries)).toEqual([]);
   });
 

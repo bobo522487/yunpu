@@ -13,17 +13,13 @@ import {
   buildLineageGraphIndex,
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
-import type { PersonDto } from '../api';
-import type { PersonGender, PersonStatus } from '../types';
+import type { PersonRecord } from '../types';
 import {
   getGenderAvatarToneClass,
   getGenderCardSurfaceClass,
 } from '../utils/lineageTheme';
 import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
-import {
-  getPersonAvatarUrl,
-  resolvePersonDisplayName,
-} from '../utils/personDisplay';
+import { resolvePersonDisplayName } from '../utils/personDisplay';
 import {
   DateInput,
   type GenealogyDate,
@@ -58,9 +54,8 @@ const EMPTY_GRAPH_INDEX = buildLineageGraphIndex({
 });
 
 interface AddRelativeModalProps {
-  projectId?: string;
   context: AddRelativeContext | null;
-  allPersons: PersonDto[];
+  allPersons: PersonRecord[];
   clanSurname?: string;
   graphIndex?: LineageGraphIndex;
   onClose: () => void;
@@ -122,7 +117,6 @@ const BlueThemeRadio: React.FC<BlueThemeRadioProps> = ({
 );
 
 export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
-  projectId,
   context,
   allPersons,
   clanSurname = '',
@@ -156,8 +150,8 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
   const [givenName, setGivenName] = useState('');
   const [surnamePinyin, setSurnamePinyin] = useState('');
   const [givenNamePinyin, setGivenNamePinyin] = useState('');
-  const [gender, setGender] = useState<PersonGender>('male');
-  const [status, setStatus] = useState<PersonStatus>('living');
+  const [gender, setGender] = useState<'male' | 'female' | 'unknown'>('male');
+  const [status, setStatus] = useState<'living' | 'deceased'>('living');
   const [fatherRelationCategory, setFatherRelationCategory] =
     useState<ChildRelationCategory>('biological');
   const [motherRelationCategory, setMotherRelationCategory] =
@@ -180,10 +174,9 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
       context.targetPerson,
       allPersons,
       clanSurname,
-      effectiveGraphIndex,
-      projectId,
+      effectiveGraphIndex
     );
-  }, [context, allPersons, clanSurname, effectiveGraphIndex, projectId]);
+  }, [context, allPersons, clanSurname, effectiveGraphIndex]);
 
   const isMotherLocked =
     context?.relation === 'child' && context.initiatedFrom === 'mother';
@@ -201,7 +194,6 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
       allPersonsRef.current,
       clanSurname,
       effectiveGraphIndex,
-      projectId,
     );
 
     isSurnameComposingRef.current = false;
@@ -235,7 +227,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
 
     return () => window.clearTimeout(timer);
     // Reset only when modal context opens/switches, not on unrelated allPersons updates
-  }, [context, clanSurname, effectiveGraphIndex, projectId]);
+  }, [context, clanSurname, effectiveGraphIndex]);
 
   const fatherDisplayName = useMemo(() => {
     if (!context) return '';
@@ -249,16 +241,21 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
     );
   }, [context, motherOptions, selectedMotherKey]);
 
+  const hasSpouseOptions = useMemo(
+    () => motherOptions.some((opt) => Boolean(opt.id)),
+    [motherOptions],
+  );
+
   const activeMotherDisplayName = useMemo(() => {
     if (!context || context.relation !== 'child') return '';
     if (isMotherLocked) {
       return (
         context.motherInfo?.motherName?.trim() ||
         selectedMotherOption?.name ||
-        '不详'
+        ''
       );
     }
-    return selectedMotherOption?.name || '不详';
+    return selectedMotherOption?.name || '';
   }, [context, isMotherLocked, selectedMotherOption]);
 
   if (!context) return null;
@@ -667,22 +664,16 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                           getGenderAvatarToneClass('male')
                         )}
                       >
-                        {(() => {
-                          const targetAvatarUrl = getPersonAvatarUrl(
-                            projectId,
-                            context.targetPerson,
-                          );
-                          return targetAvatarUrl ? (
-                            <img
-                              src={targetAvatarUrl}
-                              alt=""
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <span>{fatherDisplayName.slice(0, 1)}</span>
-                          );
-                        })()}
+                        {context.targetPerson.avatarUrl ? (
+                          <img
+                            src={context.targetPerson.avatarUrl}
+                            alt=""
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span>{fatherDisplayName.slice(0, 1)}</span>
+                        )}
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="text-[14px] font-semibold text-foreground truncate">
@@ -713,10 +704,12 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                   </div>
                 </div>
 
-                {/* 右栏：母亲卡片 + 与母亲的关系 */}
+                {/* 右栏：母亲卡片 + 与母亲的关系（未添加配偶或暂不指定时直接挂父亲，不自动创建不详母亲） */}
                 {(() => {
-                  const isUnknownSelected =
-                    activeMotherDisplayName === '不详';
+                  const isUnspecifiedSelected =
+                    !isMotherLocked &&
+                    (!selectedMotherOption?.id ||
+                      Boolean(selectedMotherOption?.isUnspecified));
                   const lockedMotherRecord =
                     isMotherLocked && context.motherInfo?.motherId
                       ? allPersons.find(
@@ -724,7 +717,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                         )
                       : undefined;
                   const motherAvatarUrl = isMotherLocked
-                    ? getPersonAvatarUrl(projectId, lockedMotherRecord)
+                    ? lockedMotherRecord?.avatarUrl
                     : selectedMotherOption?.avatarUrl;
                   const motherLifespan = isMotherLocked
                     ? lockedMotherRecord
@@ -735,7 +728,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                   return (
                     <div className="min-w-0 flex flex-col gap-3">
                       <div>
-                        {isMotherLocked ? (
+                        {isMotherLocked || !hasSpouseOptions ? (
                           <span id={motherFieldId} className={labelClass}>
                             母亲
                           </span>
@@ -747,12 +740,14 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
 
                         <div
                           aria-labelledby={
-                            isMotherLocked ? motherFieldId : undefined
+                            isMotherLocked || !hasSpouseOptions
+                              ? motherFieldId
+                              : undefined
                           }
                           className={cn(
                             'flex items-center gap-3 rounded-lg border px-3.5 py-2.5 min-h-[70px]',
                             getGenderCardSurfaceClass(
-                              isUnknownSelected ? 'unknown' : 'female'
+                              isUnspecifiedSelected ? 'unknown' : 'female'
                             )
                           )}
                         >
@@ -760,7 +755,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                             aria-hidden="true"
                             className={cn(
                               'w-10 h-10 rounded-full overflow-hidden border flex items-center justify-center shrink-0 text-[13px] font-semibold',
-                              isUnknownSelected
+                              isUnspecifiedSelected
                                 ? 'border-border bg-card text-muted-foreground'
                                 : getGenderAvatarToneClass('female')
                             )}
@@ -772,7 +767,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                                 referrerPolicy="no-referrer"
                                 className="w-full h-full object-cover"
                               />
-                            ) : isUnknownSelected ? (
+                            ) : isUnspecifiedSelected ? (
                               <User size={16} strokeWidth={2} />
                             ) : (
                               <span>
@@ -793,6 +788,15 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                                   </div>
                                 )}
                               </>
+                            ) : !hasSpouseOptions ? (
+                              <>
+                                <div className="text-[14px] font-semibold text-foreground truncate">
+                                  暂未添加配偶
+                                </div>
+                                <div className="text-[12px] text-muted-foreground mt-0.5">
+                                  将直接关联至父亲节点
+                                </div>
+                              </>
                             ) : (
                               <>
                                 <FormSelect
@@ -806,7 +810,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                                   onValueChange={setSelectedMotherKey}
                                   className={cn(
                                     '-mx-1.5 px-1.5 border-transparent bg-transparent shadow-none text-[14px] font-semibold text-foreground',
-                                    isUnknownSelected
+                                    isUnspecifiedSelected
                                       ? 'hover:bg-[var(--surface-hover)/0.65]'
                                       : 'hover:bg-lineage-female/[0.09] dark:hover:bg-lineage-female/[0.15]'
                                   )}
@@ -826,22 +830,30 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                         </div>
                       </div>
 
-                      <div className="mt-auto">
-                        <label
-                          htmlFor={motherRelationFieldId}
-                          className={labelClass}
-                        >
-                          与母亲的关系
-                        </label>
-                        <FormSelect
-                          id={motherRelationFieldId}
-                          value={motherRelationCategory}
-                          onValueChange={(val) =>
-                            setMotherRelationCategory(val as ChildRelationCategory)
-                          }
-                          options={childRelationOptions}
-                        />
-                      </div>
+                      {!isUnspecifiedSelected ? (
+                        <div className="mt-auto">
+                          <label
+                            htmlFor={motherRelationFieldId}
+                            className={labelClass}
+                          >
+                            与母亲的关系
+                          </label>
+                          <FormSelect
+                            id={motherRelationFieldId}
+                            value={motherRelationCategory}
+                            onValueChange={(val) =>
+                              setMotherRelationCategory(
+                                val as ChildRelationCategory
+                              )
+                            }
+                            options={childRelationOptions}
+                          />
+                        </div>
+                      ) : (
+                        <div className="mt-auto rounded-md border border-dashed border-border/80 bg-[var(--surface-subtle)] px-3 py-2 text-[12px] text-muted-foreground">
+                          仅关联父亲节点，不会自动创建母亲节点
+                        </div>
+                      )}
                     </div>
                   );
                 })()}

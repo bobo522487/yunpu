@@ -2,15 +2,11 @@ import React, { memo, useEffect, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { Plus } from 'lucide-react';
 import { type PersonFlowNode } from '../types';
+import { useSelfBoundPersonId } from '../SelfBoundPersonContext';
 import { CollapseToggleButton } from './CollapseToggleButton';
-import { resolvePersonCardName, toFullNamePinyin } from '../../utils/nameUtils';
-import {
-  formatPersonGregorianLifespan,
-  getPersonAvatarUrl,
-  getPersonDateDisplay,
-  getPersonGender,
-  resolveRomanizedDisplayName,
-} from '../../utils/personDisplay';
+import { resolvePersonCardName } from '../../utils/nameUtils';
+import { getPersonDateDisplay } from '../../../date-input';
+import { formatPersonGregorianLifespan } from '../../utils/personDisplay';
 import {
   getGenderAvatarToneClass,
   getGenderTopStripeClass,
@@ -37,7 +33,6 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
   ({ data, selected }) => {
     const {
       person,
-      projectId,
       isAttachedSpouse = false,
       clanSurname = '',
       isFirstAncestor = false,
@@ -55,13 +50,14 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
       onToggleCollapse,
     } = data;
 
+    const selfBoundPersonId = useSelfBoundPersonId();
+    const isSelfBound = selfBoundPersonId === person.id;
     const menuContainerRef = useRef<HTMLDivElement | null>(null);
     const [imgError, setImgError] = useState(false);
-    const avatarSrc = getPersonAvatarUrl(projectId, person);
 
     useEffect(() => {
       setImgError(false);
-    }, [avatarSrc]);
+    }, [person.avatarUrl]);
 
     useEffect(() => {
       if (!isAddMenuOpen) return;
@@ -86,39 +82,34 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
       };
     }, [isAddMenuOpen, onToggleAddMenu]);
 
-    const gender = getPersonGender(person);
-    const isFemale = gender === 'female';
-    const isUnknownGender = gender === 'unknown';
+    const isFemale = person.gender === 'female';
+    const isUnknownGender = person.gender === 'unknown';
     const isSpouseNode = isAttachedSpouse;
-    const isDeceased = !person.isLiving;
+    const isDeceased = person.status === 'deceased';
 
-    const { effectiveSurname, displayName } = resolvePersonCardName(
+    const { displayName } = resolvePersonCardName(
       person,
       isSpouseNode,
       clanSurname
     );
 
-    const avatarToneClass = getGenderAvatarToneClass(gender);
-
-    const pinyinName =
-      resolveRomanizedDisplayName(person) ||
-      toFullNamePinyin(displayName, effectiveSurname);
+    const avatarToneClass = getGenderAvatarToneClass(person.gender);
 
     const rawBirthText = getPersonDateDisplay(person, 'birth').trim();
     const rawDeathText = getPersonDateDisplay(person, 'death').trim();
     const gregorianLifespan = formatPersonGregorianLifespan(person);
 
-    const topStripeClass = getGenderTopStripeClass(gender);
+    const topStripeClass = getGenderTopStripeClass(person.gender);
 
     const genderSrText = isFemale ? '女' : isUnknownGender ? '性别不详' : '男';
 
     const tooltipLines = [
       displayName,
-      pinyinName,
       rawBirthText ? `生：${rawBirthText}` : '',
       rawDeathText ? `卒：${rawDeathText}` : isDeceased ? '歿' : '存',
     ].filter(Boolean);
 
+    const avatarSrc = person.avatarUrl?.trim();
     const hasAvatar = Boolean(avatarSrc && !imgError);
 
     return (
@@ -140,12 +131,15 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
             onSelect?.(person.id);
           }
         }}
+        data-self-bound={isSelfBound ? 'true' : undefined}
         data-highlighted={isLineageHighlighted ? 'true' : undefined}
         data-dimmed={isDimmed ? 'true' : undefined}
         className={`group relative w-[132px] h-[196px] rounded-[var(--radius-md)] border-t-[4px] ${topStripeClass} bg-card text-card-foreground flex flex-col items-center select-none outline-none transition-[box-shadow,opacity] duration-150 focus-visible:ring-[1.5px] focus-visible:ring-primary focus-visible:shadow-[var(--shadow-field-focus),var(--shadow-card-hover)] ${
           selected || data.isSelected
             ? 'ring-[1.5px] ring-primary shadow-[var(--shadow-field-focus),var(--shadow-card-hover)]'
-            : isLineageHighlighted
+            : isSelfBound
+              ? 'ring-2 ring-emerald-500/80 shadow-[var(--shadow-card-hover)]'
+              : isLineageHighlighted
               ? 'ring-1 ring-primary/50 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
               : 'ring-1 ring-border/75 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
         } ${isDimmed ? 'opacity-45 hover:opacity-90' : ''}`}
@@ -174,8 +168,18 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
           className="!w-2 !h-2 !opacity-0 pointer-events-none !bottom-0"
         />
 
+        {/* Top-Left Self Bound Badge (ADR-0077) */}
+        {isSelfBound && (
+          <div
+            className="absolute top-[9px] left-[9px] px-1.5 h-[20px] rounded-full bg-emerald-600 text-white text-[11px] font-semibold flex items-center justify-center pointer-events-none z-20 shadow-sm"
+            title="已绑定为我"
+          >
+            我
+          </div>
+        )}
+
         {/* Top-Left First Ancestor Badge */}
-        {isFirstAncestor && (
+        {isFirstAncestor && !isSelfBound && (
           <div
             className="absolute top-[9px] left-[9px] w-[22.5px] h-[22.5px] rounded-full bg-lineage-progenitor-bg flex items-center justify-center pointer-events-none z-10"
             title="开基始祖"
@@ -297,7 +301,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
         </div>
 
         {/* 主体内容区：统一为圆形头像 + 横排姓名 */}
-        <div className="flex-1 w-full min-h-0 flex flex-col items-center justify-start overflow-hidden px-[10px] pt-[22px] pb-[4px] pointer-events-none">
+        <div className="flex-1 w-full min-h-0 flex flex-col items-center justify-start overflow-hidden px-[10px] pt-[26px] pb-[4px] pointer-events-none">
           <div
             aria-hidden="true"
             className={`w-[64px] h-[64px] rounded-full overflow-hidden border flex items-center justify-center shrink-0 select-none ${
@@ -324,17 +328,8 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
           </div>
         </div>
 
-        {/* 底部统一对齐区：姓名拼音（有值时渲染） + 公历生殁年份 */}
-        <div className="w-full shrink-0 px-[10px] pb-[16px] flex flex-col items-center gap-[2px] pointer-events-none">
-          {pinyinName && (
-            <div
-              lang="zh-Latn"
-              className="w-full text-[11.5px] leading-[1.3] text-muted-foreground text-center truncate"
-            >
-              {pinyinName}
-            </div>
-          )}
-
+        {/* 底部统一对齐区：公历生殁年份（ADR-0071：竖排卡片不展示拼音行） */}
+        <div className="w-full shrink-0 px-[10px] pb-[18px] flex flex-col items-center pointer-events-none">
           <div className="w-full text-[12px] leading-[1.3] text-muted-foreground tabular-nums text-center truncate">
             {gregorianLifespan}
           </div>

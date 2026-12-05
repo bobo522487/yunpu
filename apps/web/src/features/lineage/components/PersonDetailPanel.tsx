@@ -2,17 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Camera, ChevronDown, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { cn } from '../../../lib/utils';
-import type { PersonDto } from '../api';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
-import type { PersonAggregateMutation } from '../domain/lineageSession';
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
-import type { UsePersonDetailResult } from '../hooks/usePersonDetail';
+import { usePersonExtendedData } from '../hooks/usePersonExtendedData';
+import type { PersonRecord } from '../types';
 import { getGenderBarClass } from '../utils/lineageTheme';
-import {
-  formatPersonGregorianLifespan,
-  getPersonAvatarUrl,
-  getPersonGender,
-} from '../utils/personDisplay';
+import { formatPersonGregorianLifespan } from '../utils/personDisplay';
 import {
   PersonAttributeModal,
   type AttributeModalContext,
@@ -43,42 +38,57 @@ function loadCollapsedSections(): Partial<Record<SectionKey, boolean>> {
 
 interface PersonDetailPanelProps {
   projectId?: string;
-  person: PersonDto | null;
-  personDetail: UsePersonDetailResult;
-  allPersons: PersonDto[];
+  person: PersonRecord | null;
+  allPersons: PersonRecord[];
   graphIndex?: LineageGraphIndex;
   clanSurname?: string;
   onSelectPerson?: (personId: string) => void;
-  onUpdatePersonAggregate: (
+  onUpdatePerson: (
     id: string,
-    mutation: PersonAggregateMutation,
+    updates: Partial<PersonRecord>,
   ) => Promise<boolean> | void;
   onDeletePerson: (id: string) => void;
   mutationError?: string | null;
   onClearMutationError?: () => void;
   width: number;
   onClose?: () => void;
+  onUploadPortrait?: (
+    blob: Blob,
+    contentType: string,
+  ) => Promise<{ key: string; url: string }>;
+  kinshipTitle?: string | null;
+  isSelfBound?: boolean;
+  canDirectBind?: boolean;
+  bindingBusy?: boolean;
+  onBindSelf?: (person: PersonRecord) => void;
+  onUnbindSelf?: () => void;
 }
 
 /**
- * 人物详情抽屉（ADR-0043 / ADR-0055）：
+ * 人物详情抽屉（ADR-0043）：
  * 单页 5 个可折叠段落（传记 → 关系 → 事实 → 属性 → 照片），
- * 字号对齐 domain.css 全站排版阶梯，头部带性别色条、排行标签与生卒|年龄展示。
+ * 字号对齐 domain.css 全站排版阶梯，删除操作收入右上角「更多」菜单与二次确认弹窗。
  */
 export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   projectId,
   person,
-  personDetail,
   allPersons,
   graphIndex,
   clanSurname = '',
   onSelectPerson,
-  onUpdatePersonAggregate,
+  onUpdatePerson,
   onDeletePerson,
   mutationError,
   onClearMutationError,
   width,
   onClose,
+  onUploadPortrait,
+  kinshipTitle,
+  isSelfBound = false,
+  canDirectBind = false,
+  bindingBusy = false,
+  onBindSelf,
+  onUnbindSelf,
 }) => {
   const {
     effectiveGraphIndex,
@@ -89,13 +99,14 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     family,
     portrait,
   } = usePersonDetailController({
-    projectId,
     person,
     allPersons,
     graphIndex,
     clanSurname,
-    onUpdatePersonAggregate,
+    onUpdatePerson,
   });
+
+  const extended = usePersonExtendedData(projectId, person?.id ?? null);
 
   const [collapsedMap, setCollapsedMap] = useState<
     Partial<Record<SectionKey, boolean>>
@@ -152,10 +163,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   if (!person) return null;
 
-  const gender = getPersonGender(person);
-  const avatarUrl = getPersonAvatarUrl(projectId, person);
   const lifespanText = formatPersonGregorianLifespan(person);
-  const genderStripeClass = getGenderBarClass(gender);
+  const genderStripeClass = getGenderBarClass(person.gender);
 
   const commitBio = async () => {
     if (savingBio) return;
@@ -166,9 +175,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     }
     setSavingBio(true);
     try {
-      const result = await onUpdatePersonAggregate(person.id, {
-        person: { biography: trimmed || null },
-      });
+      const result = await onUpdatePerson(person.id, { biography: trimmed });
       if (result !== false) {
         setEditingBio(false);
       }
@@ -188,8 +195,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const factsCollapsed = Boolean(collapsedMap.facts);
   const attributesCollapsed = Boolean(collapsedMap.attributes);
   const galleryCollapsed = Boolean(collapsedMap.gallery);
-
-  const topErrorMessage = mutationError || personDetail.actionError;
 
   return (
     <aside
@@ -237,16 +242,16 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               className="group relative rounded-full shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <PersonAvatarPortrait
-                avatarUrl={avatarUrl}
+                avatarUrl={person.avatarUrl}
                 displayName={header.displayName}
-                gender={gender}
+                gender={person.gender}
                 sizeClass="w-14 h-14"
                 textClass="text-[20px]"
               />
               <span
                 className={cn(
                   'absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-card border border-border text-muted-foreground group-hover:text-primary flex items-center justify-center transition-opacity',
-                  avatarUrl
+                  person.avatarUrl
                     ? 'opacity-0 group-hover:opacity-100'
                     : 'opacity-100',
                 )}
@@ -271,11 +276,45 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                     {header.rankBadge}
                   </span>
                 )}
+                {isSelfBound ? (
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-600/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold leading-none shrink-0">
+                    我
+                  </span>
+                ) : kinshipTitle ? (
+                  <span
+                    className="inline-flex items-center px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[11px] font-medium leading-none shrink-0"
+                    title={`相对于我的亲属称谓：${kinshipTitle}`}
+                  >
+                    {kinshipTitle}
+                  </span>
+                ) : null}
               </div>
 
-              {/* 第二行：生卒 | 年龄（与画布卡片一致） */}
-              <div className="mt-1 text-[13px] text-muted-foreground tabular-nums leading-none">
-                {lifespanText}
+              {/* 第二行：生卒 | 年龄 + 本人绑定操作（ADR-0077） */}
+              <div className="mt-1 flex items-center gap-2 flex-wrap">
+                <span className="text-[13px] text-muted-foreground tabular-nums leading-none">
+                  {lifespanText}
+                </span>
+                {isSelfBound && onUnbindSelf ? (
+                  <button
+                    type="button"
+                    disabled={bindingBusy}
+                    onClick={onUnbindSelf}
+                    className="text-[11px] text-muted-foreground hover:text-destructive underline underline-offset-2 cursor-pointer disabled:opacity-50"
+                  >
+                    解除本人绑定
+                  </button>
+                ) : !isSelfBound && onBindSelf && person.status === 'living' ? (
+                  <button
+                    type="button"
+                    disabled={bindingBusy}
+                    onClick={() => onBindSelf(person)}
+                    title={canDirectBind ? '直接将此人物绑定为我' : '通过预留手机号短信验证码绑定为我'}
+                    className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 hover:underline underline-offset-2 cursor-pointer disabled:opacity-50"
+                  >
+                    绑定为我
+                  </button>
+                ) : null}
               </div>
             </div>
           </div>
@@ -284,35 +323,18 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
       {/* 2. 单页主内容流：传记 → 关系 → 事实 → 属性 → 照片 */}
       <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] bg-card">
-        {personDetail.detailError && (
+        {(mutationError || extended.errorMessage) && (
           <div
             role="alert"
             className="mx-6 mt-3 rounded-md bg-destructive/10 text-destructive px-3 py-2 text-[13px] flex items-center justify-between gap-2"
           >
-            <span>完整档案加载失败：{personDetail.detailError}</span>
-            <button
-              type="button"
-              disabled={personDetail.detailStatus === 'loading'}
-              onClick={() => void personDetail.retryDetail()}
-              className="shrink-0 font-medium underline hover:no-underline cursor-pointer disabled:opacity-50"
-            >
-              {personDetail.detailStatus === 'loading' ? '重试中…' : '重试'}
-            </button>
-          </div>
-        )}
-
-        {topErrorMessage && (
-          <div
-            role="alert"
-            className="mx-6 mt-3 rounded-md bg-destructive/10 text-destructive px-3 py-2 text-[13px] flex items-center justify-between gap-2"
-          >
-            <span>{topErrorMessage}</span>
+            <span>{mutationError || extended.errorMessage}</span>
             <button
               type="button"
               aria-label="关闭"
               onClick={() => {
                 if (mutationError) onClearMutationError?.();
-                if (personDetail.actionError) personDetail.clearActionError();
+                if (extended.errorMessage) extended.clearError();
               }}
               className="shrink-0 cursor-pointer"
             >
@@ -481,8 +503,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         {/* 4. 属性 */}
         <PersonAttributesSection
           aliasItems={aliases.items}
-          addresses={personDetail.addresses}
-          attributes={personDetail.attributes}
+          addresses={extended.addresses}
+          attributes={extended.attributes}
           collapsed={attributesCollapsed}
           onToggleCollapse={() => toggleSection('attributes')}
           onCreate={() =>
@@ -507,25 +529,20 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           <PersonGallerySection
             projectId={projectId}
             personName={header.displayName}
-            items={personDetail.mediaItems}
-            loading={personDetail.mediaStatus === 'loading'}
-            errorMessage={personDetail.mediaError}
-            actionError={personDetail.actionError}
-            onRetry={() => void personDetail.retryMedia()}
+            items={extended.mediaItems}
             collapsed={galleryCollapsed}
             onToggleCollapse={() => toggleSection('gallery')}
-            onUploadFile={async (file) => {
-              const entry = await personDetail.uploadGalleryImage(file);
-              if (!entry) {
-                throw new Error(
-                  personDetail.session.getSnapshot().actionError ||
-                    '上传图片失败，请重试',
-                );
+            onUploadFile={extended.uploadGalleryImage}
+            onSetAsAvatar={async (item) => {
+              const updated = await extended.setGalleryItemAsAvatar(item);
+              if (updated) {
+                onUpdatePerson(person.id, {
+                  avatarKey: updated.avatarKey,
+                  avatarUrl: updated.avatarUrl,
+                });
               }
-              return entry;
             }}
-            onSetAsAvatar={personDetail.setGalleryItemAsAvatar}
-            onDeleteLink={personDetail.deleteMediaLink}
+            onDeleteLink={extended.deleteMediaLink}
           />
         )}
       </div>
@@ -548,15 +565,11 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
       {/* 肖像照片管理弹窗 */}
       <PersonPortraitModal
         isOpen={portrait.open}
-        projectId={projectId}
         person={person}
         displayName={header.displayName}
-        mediaItems={personDetail.mediaItems}
-        actionError={personDetail.actionError}
         onClose={() => portrait.setOpen(false)}
-        onUploadAvatar={personDetail.uploadAndSetAvatar}
-        onRemoveAvatar={personDetail.removeActiveAvatar}
-        onDeleteMediaLink={personDetail.deleteMediaLink}
+        onUploadPortrait={onUploadPortrait}
+        onUpdateAvatar={(updates) => onUpdatePerson(person.id, updates)}
       />
 
       {/* 统一事实编辑弹窗（个人 + 婚姻共享事实） */}
@@ -565,7 +578,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         personDisplayName={events.targetDisplayName}
         allPersons={allPersons}
         spouseOptions={spouseOptions}
-        errorMessage={mutationError}
         onClose={events.closeEdit}
         onSubmit={events.submit}
         onDelete={events.remove}
@@ -575,37 +587,25 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
       <PersonVitalEditModal
         field={vitals.quickEditField}
         person={person}
+        allPersons={allPersons}
         clanSurname={clanSurname}
         graphIndex={effectiveGraphIndex}
-        errorMessage={mutationError}
         onClose={vitals.closeEdit}
-        onSave={(mutation) => onUpdatePersonAggregate(person.id, mutation)}
+        onSave={(updates) => onUpdatePerson(person.id, updates)}
       />
 
       {/* 统一属性弹窗（别名 / 地址 / 普通属性） */}
       <PersonAttributeModal
         context={attributeModalCtx}
-        actionError={topErrorMessage}
-        revealedEntry={
-          attributeModalCtx?.mode === 'edit_attribute'
-            ? personDetail.revealed[attributeModalCtx.attribute.id]
-            : undefined
-        }
-        revealing={
-          attributeModalCtx?.mode === 'edit_attribute' &&
-          personDetail.revealingId === attributeModalCtx.attribute.id
-        }
-        nowMs={personDetail.nowMs}
-        onToggleReveal={projectId ? personDetail.toggleRevealAttribute : undefined}
         onClose={() => setAttributeModalCtx(null)}
         onSaveAlias={aliases.save}
         onDeleteAlias={aliases.remove}
-        onCreateAddress={projectId ? personDetail.createAddress : undefined}
-        onUpdateAddress={projectId ? personDetail.updateAddress : undefined}
-        onDeleteAddress={projectId ? personDetail.deleteAddress : undefined}
-        onCreateAttribute={projectId ? personDetail.createAttribute : undefined}
-        onUpdateAttribute={projectId ? personDetail.updateAttribute : undefined}
-        onDeleteAttribute={projectId ? personDetail.deleteAttribute : undefined}
+        onCreateAddress={projectId ? extended.createAddress : undefined}
+        onUpdateAddress={projectId ? extended.updateAddress : undefined}
+        onDeleteAddress={projectId ? extended.deleteAddress : undefined}
+        onCreateAttribute={projectId ? extended.createAttribute : undefined}
+        onUpdateAttribute={projectId ? extended.updateAttribute : undefined}
+        onDeleteAttribute={projectId ? extended.deleteAttribute : undefined}
       />
     </aside>
   );

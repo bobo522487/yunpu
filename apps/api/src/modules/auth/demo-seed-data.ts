@@ -180,11 +180,26 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏序",
       surname: "苏",
+      givenName: "序",
       sex: "male",
       birthYear: 973,
       deathYear: 1047,
       isLiving: false,
       relationTitle: "始祖",
+      siblingOrder: 1,
+      birthInfo: {
+        structuredDate: gDate(973, 1, 19, {
+          originalText: "北宋开宝五年十二月十三日",
+        }),
+        structuredPlace: PLACES.meishan,
+      },
+      deathInfo: {
+        structuredDate: gDate(1047, 5, 11, {
+          originalText: "庆历七年四月十四日",
+        }),
+        structuredPlace: PLACES.meishan,
+        summary: "享年七十五岁，葬眉山老翁泉畔，累赠大理评事、太子太保。",
+      },
       biography:
         "眉山苏氏近祖，为人疏财仗义、笃好作诗。灾年开仓济邻，斥资教子苏涣中进士，奠定三苏家风根基。",
     },
@@ -199,6 +214,10 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
       deathYear: 1033,
       isLiving: false,
       relationTitle: "始祖母",
+      deathInfo: {
+        structuredDate: gDate(1033, 5, 11, { originalText: "明道二年四月" }),
+        structuredPlace: PLACES.meishan,
+      },
       biography: "始祖苏序元配，眉山望族史氏女，生澹、涣、洵三子与二女。",
     },
   },
@@ -209,9 +228,11 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏澹",
       surname: "苏",
+      givenName: "澹",
       sex: "male",
       isLiving: false,
       relationTitle: "二世长子",
+      siblingOrder: 1,
       biography: "苏序长子，早卒。",
     },
   },
@@ -220,11 +241,21 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏涣",
       surname: "苏",
+      givenName: "涣",
       sex: "male",
       birthYear: 1001,
       deathYear: 1062,
       isLiving: false,
       relationTitle: "二世次子",
+      siblingOrder: 2,
+      birthInfo: {
+        structuredDate: gDate(1001),
+        structuredPlace: PLACES.meishan,
+      },
+      deathInfo: {
+        structuredDate: gDate(1062),
+        structuredPlace: PLACES.meishan,
+      },
       biography:
         "天圣二年进士，眉山苏氏首位登科者，历官衡州、祥符知县及提点利州路刑狱，政声卓著。",
     },
@@ -246,11 +277,26 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏洵",
       surname: "苏",
+      givenName: "洵",
       sex: "male",
       birthYear: 1009,
       deathYear: 1066,
       isLiving: false,
       relationTitle: "二世三子",
+      siblingOrder: 3,
+      birthInfo: {
+        structuredDate: gDate(1009, 5, 22, {
+          originalText: "大中祥符二年四月二十五日",
+        }),
+        structuredPlace: PLACES.meishan,
+      },
+      deathInfo: {
+        structuredDate: gDate(1066, 5, 21, {
+          originalText: "治平三年四月二十五日",
+        }),
+        structuredPlace: PLACES.kaifeng,
+        summary: "卒于京师汴梁，扶柩归葬眉山，赠光禄寺丞。",
+      },
       biography:
         "唐宋八大家之一，二十七岁发愤苦读，嘉祐间携二子轼、辙入京受欧阳修激赏。亲撰《苏氏族谱引》《族谱亭记》，创立「苏式体」修谱体例。",
     },
@@ -269,6 +315,17 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
       deathYear: 1057,
       isLiving: false,
       relationTitle: "二世三媳",
+      birthInfo: {
+        structuredDate: gDate(1010),
+        structuredPlace: PLACES.meishan,
+      },
+      deathInfo: {
+        structuredDate: gDate(1057, 5, 13, {
+          originalText: "嘉祐二年四月八日",
+        }),
+        structuredPlace: PLACES.meishan,
+        summary: "卒于眉山，司马光撰墓志铭，赠成国太夫人。",
+      },
       biography:
         "眉山大理寺丞程文应之女，苏洵元配。罄嫁妆助夫治生，亲授苏轼、苏辙读《后汉书·范滂传》，以气节励子。",
     },
@@ -280,10 +337,12 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏不欺",
       surname: "苏",
+      givenName: "不欺",
       sex: "male",
       isLiving: false,
       generationWord: "不",
       relationTitle: "三世从兄",
+      siblingOrder: 1,
       biography: "苏涣长子，举进士，任太常博士，五子皆登科。",
     },
     names: [{ kind: "courtesy", value: "子正", label: "字" }],
@@ -303,10 +362,12 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏不疑",
       surname: "苏",
+      givenName: "不疑",
       sex: "male",
       isLiving: false,
       generationWord: "不",
       relationTitle: "三世从兄",
+      siblingOrder: 2,
       biography: "苏涣次子，笃学好义。",
     },
     names: [{ kind: "courtesy", value: "子明", label: "字" }],
@@ -316,10 +377,12 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏不危",
       surname: "苏",
+      givenName: "不危",
       sex: "male",
       isLiving: false,
       generationWord: "不",
       relationTitle: "三世从兄",
+      siblingOrder: 3,
       biography: "苏涣三子。",
     },
   },
@@ -328,9 +391,11 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏景先",
       surname: "苏",
+      givenName: "景先",
       sex: "male",
       isLiving: false,
       relationTitle: "三世长子",
+      siblingOrder: 1,
       notes: "幼年早夭。",
       biography: "苏洵长子，早夭。",
     },
@@ -340,11 +405,22 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏八娘",
       surname: "苏",
+      givenName: "八娘",
       sex: "female",
       birthYear: 1035,
       deathYear: 1052,
       isLiving: false,
       relationTitle: "三世女",
+      siblingOrder: 2,
+      birthInfo: {
+        structuredDate: gDate(1035),
+        structuredPlace: PLACES.meishan,
+      },
+      deathInfo: {
+        structuredDate: gDate(1052),
+        structuredPlace: PLACES.meishan,
+        summary: "年十八卒于夫家程氏。",
+      },
       biography: "苏洵之女、苏轼胞姐，适表兄程之才，聪慧能文，早逝。",
     },
   },
@@ -353,11 +429,26 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏轼",
       surname: "苏",
+      givenName: "轼",
       sex: "male",
       birthYear: 1037,
       deathYear: 1101,
       isLiving: false,
       relationTitle: "三世次子",
+      siblingOrder: 3,
+      birthInfo: {
+        structuredDate: gDate(1037, 1, 8, {
+          originalText: "宋仁宗景祐三年十二月十九日乙卯时",
+        }),
+        structuredPlace: PLACES.meishan,
+      },
+      deathInfo: {
+        structuredDate: gDate(1101, 8, 24, {
+          originalText: "建中靖国元年七月二十八日",
+        }),
+        structuredPlace: PLACES.changzhou,
+        summary: "病逝于常州顾塘桥孙氏馆，次年归葬河南汝州郏城县小峨眉山。",
+      },
       biography:
         "北宋文学巨擘，唐宋八大家之一，诗、词、文、书、画俱臻绝顶。历仕凤翔、杭州、密州、徐州、湖州、登州、颍州、扬州、定州，遭乌台诗案后迭谪黄州、惠州、儋州，豁达自适，留《赤壁赋》《东坡乐府》等传世名篇。",
     },
@@ -372,11 +463,24 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "王弗",
       surname: "王",
+      givenName: "弗",
       sex: "female",
       birthYear: 1039,
       deathYear: 1065,
       isLiving: false,
       relationTitle: "元配",
+      birthInfo: {
+        structuredDate: gDate(1039),
+        structuredPlace: PLACES.qingshen,
+      },
+      deathInfo: {
+        structuredDate: gDate(1065, 7, 3, {
+          originalText: "治平二年五月二十八日",
+        }),
+        structuredPlace: PLACES.kaifeng,
+        summary:
+          "年二十七卒于京师，归葬眉山短松冈；十年后苏轼赋《江城子》悼之。",
+      },
       biography:
         "眉州青神乡贡进士王方之女，年十六适苏轼，敏而静，尝幕后听客评人以佐苏轼，生长子苏迈。",
     },
@@ -386,11 +490,21 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "王闰之",
       surname: "王",
+      givenName: "闰之",
       sex: "female",
       birthYear: 1048,
       deathYear: 1093,
       isLiving: false,
       relationTitle: "继室",
+      birthInfo: {
+        structuredDate: gDate(1048),
+        structuredPlace: PLACES.qingshen,
+      },
+      deathInfo: {
+        structuredDate: gDate(1093, 9, 1, { originalText: "元祐八年八月一日" }),
+        structuredPlace: PLACES.kaifeng,
+        summary: "卒于京师，后与苏轼合葬郏县小峨眉山。",
+      },
       biography:
         "王弗堂妹，治平间继室适苏轼，相伴二十五载，历乌台诗案与黄州贬谪而无怨，育苏迨、苏过，并抚养长子苏迈成人。",
     },
@@ -401,11 +515,23 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "王朝云",
       surname: "王",
+      givenName: "朝云",
       sex: "female",
       birthYear: 1062,
       deathYear: 1096,
       isLiving: false,
       relationTitle: "侍妾",
+      birthInfo: {
+        structuredDate: gDate(1062),
+        structuredPlace: PLACES.hangzhou,
+      },
+      deathInfo: {
+        structuredDate: gDate(1096, 8, 13, {
+          originalText: "绍圣三年七月五日",
+        }),
+        structuredPlace: PLACES.huizhou,
+        summary: "染瘟疫卒于惠州，葬惠州西湖栖禅寺松林，苏轼建六如亭悼之。",
+      },
       biography:
         "浙江钱塘人，苏轼侍妾，敏悟知书，唯一随苏轼远谪岭南惠州之伴侣，生四子苏遁。",
     },
@@ -416,11 +542,26 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏辙",
       surname: "苏",
+      givenName: "辙",
       sex: "male",
       birthYear: 1039,
       deathYear: 1112,
       isLiving: false,
       relationTitle: "三世三子",
+      siblingOrder: 4,
+      birthInfo: {
+        structuredDate: gDate(1039, 3, 18, {
+          originalText: "宝元二年二月二十日",
+        }),
+        structuredPlace: PLACES.meishan,
+      },
+      deathInfo: {
+        structuredDate: gDate(1112, 10, 25, {
+          originalText: "政和二年十月三日",
+        }),
+        structuredPlace: PLACES.xuchang,
+        summary: "卒于颍昌，与兄苏轼同葬河南郏县小峨眉山。",
+      },
       biography:
         "唐宋八大家之一，与兄苏轼同科进士，官至尚书右丞、门下侍郎。晚年退居许昌颍滨，著《栾城集》《诗集传》。",
     },
@@ -440,6 +581,14 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
       deathYear: 1117,
       isLiving: false,
       relationTitle: "元配",
+      birthInfo: {
+        structuredDate: gDate(1039),
+        structuredPlace: PLACES.meishan,
+      },
+      deathInfo: {
+        structuredDate: gDate(1117, 3, 25, { originalText: "政和七年二月" }),
+        structuredPlace: PLACES.xuchang,
+      },
       biography: "苏辙元配，相伴六十载，育迟、适、远三子及诸女。",
     },
   },
@@ -450,10 +599,12 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏千乘",
       surname: "苏",
+      givenName: "千乘",
       sex: "male",
       isLiving: false,
       generationWord: "千",
       relationTitle: "四世从子",
+      siblingOrder: 1,
       biography: "苏不欺长子，进士及第，门风清谨。",
     },
   },
@@ -462,11 +613,22 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏迈",
       surname: "苏",
+      givenName: "迈",
       sex: "male",
       birthYear: 1059,
       deathYear: 1119,
       isLiving: false,
       relationTitle: "四世长子",
+      siblingOrder: 1,
+      birthInfo: {
+        structuredDate: gDate(1059),
+        structuredPlace: PLACES.meishan,
+      },
+      deathInfo: {
+        structuredDate: gDate(1119, 3, 15, { originalText: "宣和元年二月" }),
+        structuredPlace: PLACES.changzhou,
+        summary: "终年六十一岁。",
+      },
       biography:
         "苏轼与元配王弗所生长子。乌台诗案时日赴御史台送饭营救父亲；元丰四年登进士，任德兴县尉、嘉禾令，苏轼送其赴任同游石钟山成《石钟山记》。",
     },
@@ -484,6 +646,10 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
       deathYear: 1082,
       isLiving: false,
       relationTitle: "元配",
+      deathInfo: {
+        structuredDate: gDate(1082),
+        structuredPlace: PLACES.huangzhou,
+      },
       biography: "吕陶之女，苏迈元配，卒葬黄州。",
     },
   },
@@ -503,11 +669,23 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏迨",
       surname: "苏",
+      givenName: "迨",
       sex: "male",
       birthYear: 1070,
       deathYear: 1126,
       isLiving: false,
       relationTitle: "四世次子",
+      siblingOrder: 2,
+      birthInfo: {
+        structuredDate: gDate(1070),
+        structuredPlace: PLACES.kaifeng,
+      },
+      deathInfo: {
+        structuredDate: gDate(1126, undefined, undefined, {
+          originalText: "靖康元年",
+        }),
+        structuredPlace: PLACES.changzhou,
+      },
       biography:
         "苏轼与继室王闰之所生次子，幼名竺僧，好学工文，绍圣间登科，历官太常博士、驾部员外郎。",
     },
@@ -532,11 +710,24 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏过",
       surname: "苏",
+      givenName: "过",
       sex: "male",
       birthYear: 1072,
       deathYear: 1123,
       isLiving: false,
       relationTitle: "四世三子",
+      siblingOrder: 3,
+      birthInfo: {
+        structuredDate: gDate(1072),
+        structuredPlace: PLACES.hangzhou,
+      },
+      deathInfo: {
+        structuredDate: gDate(1123, undefined, undefined, {
+          originalText: "宣和五年",
+        }),
+        structuredPlace: PLACES.jiaxian,
+        summary: "卒年五十二，祔葬郏县三苏坟侧。",
+      },
       biography:
         "苏轼与王闰之所生三子，善诗文书画，人称「小坡」。终身侍奉苏轼最久，随父远谪惠州、儋州，著《斜川集》。",
     },
@@ -562,11 +753,26 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏遁",
       surname: "苏",
+      givenName: "遁",
       sex: "male",
       birthYear: 1083,
       deathYear: 1084,
       isLiving: false,
       relationTitle: "四世四子",
+      siblingOrder: 4,
+      birthInfo: {
+        structuredDate: gDate(1083, 11, 9, {
+          originalText: "元丰六年九月二十七日",
+        }),
+        structuredPlace: PLACES.huangzhou,
+      },
+      deathInfo: {
+        structuredDate: gDate(1084, 8, 29, {
+          originalText: "元丰七年七月二十六日",
+        }),
+        structuredPlace: PLACES.changzhou,
+        summary: "未满周岁夭折于金陵舟次，苏轼作《洗儿诗》《哭子遁》。",
+      },
       notes: "幼殇，侍妾王朝云所生。",
       biography: "苏轼与侍妾王朝云所生四子，未满周岁而殇。",
     },
@@ -576,11 +782,26 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏迟",
       surname: "苏",
+      givenName: "迟",
       sex: "male",
       birthYear: 1070,
       deathYear: 1155,
       isLiving: false,
       relationTitle: "四世长子",
+      siblingOrder: 1,
+      birthInfo: {
+        structuredDate: gDate(1070, undefined, undefined, {
+          qualifier: "about",
+        }),
+        structuredPlace: PLACES.kaifeng,
+      },
+      deathInfo: {
+        structuredDate: gDate(1155, undefined, undefined, {
+          originalText: "绍兴二十五年",
+        }),
+        structuredPlace: PLACES.jinhua,
+        summary: "葬兰溪灵洞栖真院侧，开启婺州金华苏氏一脉。",
+      },
       biography:
         "苏辙长子，南渡后知婺州（今浙江金华），奏减岁买罗帛惠民，父老立生祠祀之。",
     },
@@ -616,11 +837,21 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏适",
       surname: "苏",
+      givenName: "适",
       sex: "male",
       birthYear: 1062,
       deathYear: 1122,
       isLiving: false,
       relationTitle: "四世次子",
+      siblingOrder: 2,
+      birthInfo: {
+        structuredDate: gDate(1062),
+        structuredPlace: PLACES.meishan,
+      },
+      deathInfo: {
+        structuredDate: gDate(1122),
+        structuredPlace: PLACES.xuchang,
+      },
       biography: "苏辙次子，承胞兄苏迟长子苏籀过继立嗣。",
     },
     names: [{ kind: "courtesy", value: "仲南", label: "字" }],
@@ -630,10 +861,16 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏远",
       surname: "苏",
+      givenName: "远",
       sex: "male",
       birthYear: 1068,
       isLiving: false,
       relationTitle: "四世三子",
+      siblingOrder: 3,
+      birthInfo: {
+        structuredDate: gDate(1068),
+        structuredPlace: PLACES.kaifeng,
+      },
       biography: "苏辙三子，谨守家学。",
     },
     names: [{ kind: "courtesy", value: "叔宽", label: "字" }],
@@ -645,11 +882,17 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏箪",
       surname: "苏",
+      givenName: "箪",
       sex: "male",
       birthYear: 1077,
       isLiving: false,
       generationWord: "竹",
       relationTitle: "五世长孙",
+      siblingOrder: 1,
+      birthInfo: {
+        structuredDate: gDate(1077, 8, 12),
+        structuredPlace: PLACES.huangzhou,
+      },
       biography: "苏迈长子，苏轼长孙，名从竹字辈。",
     },
   },
@@ -658,12 +901,22 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏符",
       surname: "苏",
+      givenName: "符",
       sex: "male",
       birthYear: 1086,
       deathYear: 1156,
       isLiving: false,
       generationWord: "竹",
       relationTitle: "五世次孙",
+      siblingOrder: 2,
+      birthInfo: {
+        structuredDate: gDate(1086),
+        structuredPlace: PLACES.changzhou,
+      },
+      deathInfo: {
+        structuredDate: gDate(1156),
+        structuredPlace: PLACES.changzhou,
+      },
       biography: "苏迈次子，南宋官至礼部尚书、权尚书左丞，常州苏氏显宦。",
     },
     names: [{ kind: "courtesy", value: "仲虎", label: "字" }],
@@ -683,10 +936,12 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏籍",
       surname: "苏",
+      givenName: "籍",
       sex: "male",
       isLiving: false,
       generationWord: "竹",
       relationTitle: "五世三孙",
+      siblingOrder: 1,
       biography: "苏过三子，定居常州城内白云尖，为常州「东苏」一脉始祖。",
     },
   },
@@ -695,12 +950,28 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏籀",
       surname: "苏",
+      givenName: "籀",
       sex: "male",
       birthYear: 1091,
       deathYear: 1160,
       isLiving: false,
       generationWord: "竹",
       relationTitle: "五世嗣孙",
+      siblingOrder: 1,
+      birthInfo: {
+        structuredDate: gDate(1091, undefined, undefined, {
+          qualifier: "about",
+          originalText: "元祐年间",
+        }),
+        structuredPlace: PLACES.kaifeng,
+      },
+      deathInfo: {
+        structuredDate: gDate(1160, undefined, undefined, {
+          qualifier: "after",
+          originalText: "绍兴三十年后",
+        }),
+        structuredPlace: PLACES.jinhua,
+      },
       notes: "本生父为苏迟，过继胞叔苏适为嗣。",
       biography:
         "苏迟长子，出继胞叔苏适为嗣。幼随祖父苏辙居颍昌九载，南渡随父居婺州，历官大宗正丞、台州通判，著《栾城先生遗言》《双溪集》。",
@@ -712,11 +983,20 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏简",
       surname: "苏",
+      givenName: "简",
       sex: "male",
       deathYear: 1166,
       isLiving: false,
       generationWord: "竹",
       relationTitle: "五世次孙",
+      siblingOrder: 2,
+      deathInfo: {
+        structuredDate: gDate(1166, undefined, undefined, {
+          originalText: "乾道二年",
+        }),
+        structuredPlace: PLACES.jinhua,
+        summary: "赠少保，葬金华赤松乡。",
+      },
       biography:
         "苏迟次子，徙居婺州，历知严、广、洪诸州，官至直龙图阁，著《山堂文集》二十卷。",
     },
@@ -727,10 +1007,12 @@ export const DEMO_PERSONS: DemoPersonSeed[] = [
     input: {
       displayName: "苏策",
       surname: "苏",
+      givenName: "策",
       sex: "male",
       isLiving: false,
       generationWord: "竹",
       relationTitle: "五世三孙",
+      siblingOrder: 3,
       biography: "苏迟幼子，历知钱塘县、军器监丞，父丧去职守孝栖真寺。",
     },
     names: [{ kind: "courtesy", value: "伯行", label: "字" }],
@@ -1092,453 +1374,6 @@ export const DEMO_RELATIONS: DemoRelationSeed[] = [
 ];
 
 export const DEMO_EVENTS: DemoEventSeed[] = [
-  // ---- 生卒规范事件（由 person_event 单一真源承载）----
-  {
-    person: "suXu",
-    input: {
-      type: "birth",
-      structuredDate: gDate(973, 1, 19, {
-        originalText: "北宋开宝五年十二月十三日",
-      }),
-      structuredPlace: PLACES.meishan,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suXu",
-    input: {
-      type: "death",
-      structuredDate: gDate(1047, 5, 11, {
-        originalText: "庆历七年四月十四日",
-      }),
-      structuredPlace: PLACES.meishan,
-      description: "享年七十五岁，葬眉山老翁泉畔，累赠大理评事、太子太保。",
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "shiShi1",
-    input: {
-      type: "death",
-      structuredDate: gDate(1033, 5, 11, { originalText: "明道二年四月" }),
-      structuredPlace: PLACES.meishan,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suHuan",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1001),
-      structuredPlace: PLACES.meishan,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suHuan",
-    input: {
-      type: "death",
-      structuredDate: gDate(1062),
-      structuredPlace: PLACES.meishan,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suXun",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1009, 5, 22, {
-        originalText: "大中祥符二年四月二十五日",
-      }),
-      structuredPlace: PLACES.meishan,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suXun",
-    input: {
-      type: "death",
-      structuredDate: gDate(1066, 5, 21, {
-        originalText: "治平三年四月二十五日",
-      }),
-      structuredPlace: PLACES.kaifeng,
-      description: "卒于京师汴梁，扶柩归葬眉山，赠光禄寺丞。",
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "chengShi",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1010),
-      structuredPlace: PLACES.meishan,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "chengShi",
-    input: {
-      type: "death",
-      structuredDate: gDate(1057, 5, 13, {
-        originalText: "嘉祐二年四月八日",
-      }),
-      structuredPlace: PLACES.meishan,
-      description: "卒于眉山，司马光撰墓志铭，赠成国太夫人。",
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suBaniang",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1035),
-      structuredPlace: PLACES.meishan,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suBaniang",
-    input: {
-      type: "death",
-      structuredDate: gDate(1052),
-      structuredPlace: PLACES.meishan,
-      description: "年十八卒于夫家程氏。",
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suShi",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1037, 1, 8, {
-        originalText: "宋仁宗景祐三年十二月十九日乙卯时",
-      }),
-      structuredPlace: PLACES.meishan,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suShi",
-    input: {
-      type: "death",
-      structuredDate: gDate(1101, 8, 24, {
-        originalText: "建中靖国元年七月二十八日",
-      }),
-      structuredPlace: PLACES.changzhou,
-      description: "病逝于常州顾塘桥孙氏馆，次年归葬河南汝州郏城县小峨眉山。",
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "wangFu",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1039),
-      structuredPlace: PLACES.qingshen,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "wangFu",
-    input: {
-      type: "death",
-      structuredDate: gDate(1065, 7, 3, {
-        originalText: "治平二年五月二十八日",
-      }),
-      structuredPlace: PLACES.kaifeng,
-      description:
-        "年二十七卒于京师，归葬眉山短松冈；十年后苏轼赋《江城子》悼之。",
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "wangRunzhi",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1048),
-      structuredPlace: PLACES.qingshen,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "wangRunzhi",
-    input: {
-      type: "death",
-      structuredDate: gDate(1093, 9, 1, { originalText: "元祐八年八月一日" }),
-      structuredPlace: PLACES.kaifeng,
-      description: "卒于京师，后与苏轼合葬郏县小峨眉山。",
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "wangChaoyun",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1062),
-      structuredPlace: PLACES.hangzhou,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "wangChaoyun",
-    input: {
-      type: "death",
-      structuredDate: gDate(1096, 8, 13, {
-        originalText: "绍圣三年七月五日",
-      }),
-      structuredPlace: PLACES.huizhou,
-      description: "染瘟疫卒于惠州，葬惠州西湖栖禅寺松林，苏轼建六如亭悼之。",
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suZhe",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1039, 3, 18, {
-        originalText: "宝元二年二月二十日",
-      }),
-      structuredPlace: PLACES.meishan,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suZhe",
-    input: {
-      type: "death",
-      structuredDate: gDate(1112, 10, 25, {
-        originalText: "政和二年十月三日",
-      }),
-      structuredPlace: PLACES.xuchang,
-      description: "卒于颍昌，与兄苏轼同葬河南郏县小峨眉山。",
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "shiShi2",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1039),
-      structuredPlace: PLACES.meishan,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "shiShi2",
-    input: {
-      type: "death",
-      structuredDate: gDate(1117, 3, 25, { originalText: "政和七年二月" }),
-      structuredPlace: PLACES.xuchang,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suMai",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1059),
-      structuredPlace: PLACES.meishan,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suMai",
-    input: {
-      type: "death",
-      structuredDate: gDate(1119, 3, 15, { originalText: "宣和元年二月" }),
-      structuredPlace: PLACES.changzhou,
-      description: "终年六十一岁。",
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "lvShi",
-    input: {
-      type: "death",
-      structuredDate: gDate(1082),
-      structuredPlace: PLACES.huangzhou,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suDai",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1070),
-      structuredPlace: PLACES.kaifeng,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suDai",
-    input: {
-      type: "death",
-      structuredDate: gDate(1126, undefined, undefined, {
-        originalText: "靖康元年",
-      }),
-      structuredPlace: PLACES.changzhou,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suGuo",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1072),
-      structuredPlace: PLACES.hangzhou,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suGuo",
-    input: {
-      type: "death",
-      structuredDate: gDate(1123, undefined, undefined, {
-        originalText: "宣和五年",
-      }),
-      structuredPlace: PLACES.jiaxian,
-      description: "卒年五十二，祔葬郏县三苏坟侧。",
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suDun",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1083, 11, 9, {
-        originalText: "元丰六年九月二十七日",
-      }),
-      structuredPlace: PLACES.huangzhou,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suDun",
-    input: {
-      type: "death",
-      structuredDate: gDate(1084, 8, 29, {
-        originalText: "元丰七年七月二十六日",
-      }),
-      structuredPlace: PLACES.changzhou,
-      description: "未满周岁夭折于金陵舟次，苏轼作《洗儿诗》《哭子遁》。",
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suChi",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1070, undefined, undefined, {
-        qualifier: "about",
-      }),
-      structuredPlace: PLACES.kaifeng,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suChi",
-    input: {
-      type: "death",
-      structuredDate: gDate(1155, undefined, undefined, {
-        originalText: "绍兴二十五年",
-      }),
-      structuredPlace: PLACES.jinhua,
-      description: "葬兰溪灵洞栖真院侧，开启婺州金华苏氏一脉。",
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suShi4",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1062),
-      structuredPlace: PLACES.meishan,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suShi4",
-    input: {
-      type: "death",
-      structuredDate: gDate(1122),
-      structuredPlace: PLACES.xuchang,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suYuan",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1068),
-      structuredPlace: PLACES.kaifeng,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suDan5",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1077, 8, 12),
-      structuredPlace: PLACES.huangzhou,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suFu",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1086),
-      structuredPlace: PLACES.changzhou,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suFu",
-    input: {
-      type: "death",
-      structuredDate: gDate(1156),
-      structuredPlace: PLACES.changzhou,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suZhou",
-    input: {
-      type: "birth",
-      structuredDate: gDate(1091, undefined, undefined, {
-        qualifier: "about",
-        originalText: "元祐年间",
-      }),
-      structuredPlace: PLACES.kaifeng,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suZhou",
-    input: {
-      type: "death",
-      structuredDate: gDate(1160, undefined, undefined, {
-        qualifier: "after",
-        originalText: "绍兴三十年后",
-      }),
-      structuredPlace: PLACES.jinhua,
-      sortOrder: 0,
-    },
-  },
-  {
-    person: "suJian",
-    input: {
-      type: "death",
-      structuredDate: gDate(1166, undefined, undefined, {
-        originalText: "乾道二年",
-      }),
-      structuredPlace: PLACES.jinhua,
-      description: "赠少保，葬金华赤松乡。",
-      sortOrder: 0,
-    },
-  },
-
-  // ---- 生平与夫妻历史事件 ----
   {
     person: "suXu",
     input: {
@@ -1811,7 +1646,7 @@ export function buildDemoArticles(
     content: [
       heading(2, "一、体例说明（苏式五世图）"),
       paragraph(
-        "本范例取材北宋眉山苏氏真实五世世系，采用苏洵首创之「苏式体」编排：自第一世 ",
+        "本范例取材北宋眉山苏氏真实五世谱系，采用苏洵首创之「苏式体」编排：自第一世 ",
         m("suXu"),
         " 起，历第二世 ",
         m("suDan"),
@@ -1938,7 +1773,7 @@ export function buildDemoArticles(
       folderId,
       seq: 1,
       title: "眉山苏氏修谱凡例与字辈考",
-      subtitle: "五世世系体例、多配偶、过继立嗣与竹字辈说明",
+      subtitle: "五世谱系体例、多配偶、过继立嗣与竹字辈说明",
       author: "眉山苏氏编委会",
       docType: "rules",
       status: "approved",
@@ -2056,7 +1891,7 @@ export function buildDemoBookInput(params: {
         {
           id: "cat-lineage-main",
           nodeType: "lineage",
-          totalTitle: "眉山苏氏五世总世系",
+          totalTitle: "眉山苏氏五世总谱系",
           eyebrowTitle: "眉山苏氏族谱",
           chartId: params.lineageId,
           chartName: DEMO_LINEAGE_NAME,
@@ -2069,7 +1904,7 @@ export function buildDemoBookInput(params: {
             inToc: true,
             tocTitle: "五世吊线图",
           },
-          shixiConfig: { enabled: true, inToc: true, tocTitle: "苏式世系表" },
+          shixiConfig: { enabled: true, inToc: true, tocTitle: "苏式谱系表" },
         },
       ],
     },

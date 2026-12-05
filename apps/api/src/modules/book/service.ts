@@ -10,7 +10,11 @@ import {
   withTenantTransaction,
 } from "../../db/with-tenant-transaction";
 import { AppError, notFound } from "../../lib/errors";
-import { folderExistsInTx } from "../folder/service";
+import {
+  type FolderRecord,
+  folderExistsInTx,
+  listFoldersInTx,
+} from "../folder/service";
 import {
   type BookEditionRecord,
   type BookRecord,
@@ -45,10 +49,14 @@ function bookVersionConflict(current: BookRecord): AppError {
 export async function listBooksForProject(
   userId: string,
   projectId: string,
-): Promise<BookRecord[]> {
+): Promise<{ books: BookRecord[]; folders: FolderRecord[] }> {
   return withTenantTransaction({ userId, readOnly: true }, async (db) => {
     await requireProjectMember(db, projectId, userId, null);
-    return listBooks(db, projectId);
+    const [books, folders] = await Promise.all([
+      listBooks(db, projectId),
+      listFoldersInTx(db, projectId, "book"),
+    ]);
+    return { books, folders };
   });
 }
 
@@ -68,11 +76,10 @@ export async function getBookForProject(
 /** Caller-owned tx: insert a Book inside the caller transaction. */
 export async function createBookInTx(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   input: CreateBookInput,
 ): Promise<BookRecord> {
-  return insertBook(db, organizationId, projectId, input);
+  return insertBook(db, projectId, input);
 }
 
 export async function createBookForProject(
@@ -81,12 +88,7 @@ export async function createBookForProject(
   input: CreateBookInput,
 ): Promise<BookRecord> {
   return withTenantTransaction({ userId }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      "editor",
-    );
+    await requireProjectMember(db, projectId, userId, "editor");
     if (input.folderId) {
       const exists = await folderExistsInTx(
         db,
@@ -96,7 +98,7 @@ export async function createBookForProject(
       );
       if (!exists) throw notFound();
     }
-    return insertBook(db, organizationId, projectId, input);
+    return insertBook(db, projectId, input);
   });
 }
 
@@ -134,16 +136,11 @@ export async function duplicateBookForProject(
   bookId: string,
 ): Promise<BookRecord> {
   return withTenantTransaction({ userId }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      "editor",
-    );
+    await requireProjectMember(db, projectId, userId, "editor");
     const source = await getBook(db, projectId, bookId);
     if (!source) throw notFound();
 
-    const copy = await insertBook(db, organizationId, projectId, {
+    const copy = await insertBook(db, projectId, {
       folderId: source.folderId,
       seq: source.seq + 1,
       bookName: `${source.bookName} (副本)`,
@@ -160,7 +157,7 @@ export async function duplicateBookForProject(
     for (const edition of sourceEditions
       .slice(0, MAX_EDITIONS_PER_BOOK)
       .reverse()) {
-      await insertBookEdition(db, organizationId, projectId, copy.id, {
+      await insertBookEdition(db, projectId, copy.id, {
         pageCount: edition.pageCount,
         memberCount: edition.memberCount,
         wordCount: edition.wordCount,
@@ -220,22 +217,11 @@ export async function createBookEditionForProject(
   input: CreateBookEditionInput,
 ): Promise<BookEditionRecord> {
   return withTenantTransaction({ userId }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      "editor",
-    );
+    await requireProjectMember(db, projectId, userId, "editor");
     const found = await getBook(db, projectId, bookId);
     if (!found) throw notFound();
 
-    const edition = await insertBookEdition(
-      db,
-      organizationId,
-      projectId,
-      bookId,
-      input,
-    );
+    const edition = await insertBookEdition(db, projectId, bookId, input);
     await trimBookEditionsToLimit(db, projectId, bookId, MAX_EDITIONS_PER_BOOK);
     return edition;
   });

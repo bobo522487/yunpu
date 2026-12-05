@@ -39,7 +39,6 @@ route.public("post", "/sign-up", async (c, { body }) => {
       ok: true,
       data: {
         user: result.user,
-        defaultOrganization: result.defaultOrganization,
         invite: result.invite,
       },
     },
@@ -62,8 +61,6 @@ route.public("post", "/sign-in", async (c, { body }) => {
       ok: true,
       data: {
         user: result.user,
-        defaultOrganization: result.defaultOrganization,
-        onboarding: result.onboarding,
       },
     });
   } catch (error) {
@@ -90,15 +87,13 @@ route.public("get", "/session", async (c) => {
   if (!view) {
     return c.json({
       ok: true,
-      data: { user: null, defaultOrganization: null, onboarding: false },
+      data: { user: null },
     });
   }
   return c.json({
     ok: true,
     data: {
       user: view.user,
-      defaultOrganization: view.defaultOrganization,
-      onboarding: view.onboarding,
     },
   });
 });
@@ -122,8 +117,6 @@ route.public("post", "/sms/sign-in", async (c, { body }) => {
     ok: true,
     data: {
       user: result.user,
-      defaultOrganization: result.defaultOrganization,
-      onboarding: result.onboarding,
       invite: result.invite,
     },
   });

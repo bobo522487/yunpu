@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { withAdminDb } from "../auth/fixtures";
 import {
+  call,
   createPerson,
   createRelation,
   seedOwnerProject,
-  updatePersonAggregate,
 } from "./fixtures/helpers";
 
 describe("person relations (genealogy)", () => {
@@ -22,7 +22,7 @@ describe("person relations (genealogy)", () => {
       toPersonId: cId,
       kind: "biological_parent",
     });
-    expect(parent.status).toBe(200);
+    expect(parent.status).toBe(201);
 
     const [lo, hi] = aId < bId ? [aId, bId] : [bId, aId];
     const spouse = await createRelation(cookie, projectId, {
@@ -30,7 +30,7 @@ describe("person relations (genealogy)", () => {
       toPersonId: lo,
       kind: "spouse",
     });
-    expect(spouse.status).toBe(200);
+    expect(spouse.status).toBe(201);
     const relation = spouse.data?.relation as {
       fromPersonId: string;
       toPersonId: string;
@@ -59,7 +59,7 @@ describe("person relations (genealogy)", () => {
       toPersonId: bId,
       kind: "spouse",
     });
-    expect(first.status).toBe(200);
+    expect(first.status).toBe(201);
 
     const reverse = await createRelation(cookie, projectId, {
       fromPersonId: bId,
@@ -88,7 +88,7 @@ describe("person relations (genealogy)", () => {
         expect(result.status).toBe(409);
         expect(result.json.code).toBe("PARENT_LIMIT");
       } else {
-        expect(result.status).toBe(200);
+        expect(result.status).toBe(201);
       }
     }
 
@@ -105,7 +105,7 @@ describe("person relations (genealogy)", () => {
         expect(result.status).toBe(409);
         expect(result.json.code).toBe("PARENT_LIMIT");
       } else {
-        expect(result.status).toBe(200);
+        expect(result.status).toBe(201);
       }
     }
   });
@@ -127,7 +127,7 @@ describe("person relations (genealogy)", () => {
           kind: "biological_parent",
         })
       ).status,
-    ).toBe(200);
+    ).toBe(201);
     expect(
       (
         await createRelation(cookie, projectId, {
@@ -136,7 +136,7 @@ describe("person relations (genealogy)", () => {
           kind: "biological_parent",
         })
       ).status,
-    ).toBe(200);
+    ).toBe(201);
 
     const cycle = await createRelation(cookie, projectId, {
       fromPersonId: cId,
@@ -171,25 +171,21 @@ describe("person relations (genealogy)", () => {
     expect(result.json.code).toBe("VALIDATION");
   });
 
-  test("delete relation via aggregate succeeds", async () => {
+  test("delete relation succeeds", async () => {
     const { cookie, projectId } = await seedOwnerProject("rel-del");
     const a = await createPerson(cookie, projectId, { displayName: "甲" });
     const b = await createPerson(cookie, projectId, { displayName: "乙" });
-    const aId = (a.data?.person as { id: string }).id;
-    const bId = (b.data?.person as { id: string }).id;
     const edge = await createRelation(cookie, projectId, {
-      fromPersonId: aId,
-      toPersonId: bId,
+      fromPersonId: (a.data?.person as { id: string }).id,
+      toPersonId: (b.data?.person as { id: string }).id,
       kind: "biological_parent",
     });
-    expect(edge.status).toBe(200);
     const relationId = (edge.data?.relation as { id: string }).id;
-    const nextVersion = (edge.data?.person as { version: number }).version;
-    const removed = await updatePersonAggregate(cookie, projectId, bId, {
-      version: nextVersion,
-      relations: { deleteIds: [relationId] },
-    });
+    const removed = await call(
+      `/api/v1/projects/${projectId}/relations/${relationId}`,
+      cookie,
+      { method: "DELETE" },
+    );
     expect(removed.status).toBe(200);
-    expect((removed.data?.relations as unknown[]).length).toBe(0);
   });
 });

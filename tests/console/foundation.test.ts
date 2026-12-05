@@ -53,7 +53,7 @@ describe("console foundation (project table)", () => {
     }
   });
 
-  test("project read requires a visible organization membership", async () => {
+  test("project read requires a visible family membership", async () => {
     const client = await businessClient();
     try {
       await client.query("BEGIN");
@@ -82,7 +82,6 @@ describe("console foundation (project table)", () => {
 
     expect(columns).toEqual([
       "id",
-      "organization_id",
       "name",
       "status",
       "surname",
@@ -99,6 +98,8 @@ describe("console foundation (project table)", () => {
       "ancestor",
       // 0029 迁移以 ADD COLUMN 追加到表尾。
       "icon_key",
+      // 0053 迁移以 ADD COLUMN 追加到表尾。
+      "deleted_at",
     ]);
   });
 });

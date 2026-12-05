@@ -1,3 +1,4 @@
+import { isImeComposingEvent } from '../../../lib/ime';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
@@ -260,6 +261,7 @@ export const ArticleStatusBar: React.FC<ArticleStatusBarProps> = ({
                     onChange={(e) => setPercentDraft(e.target.value)}
                     onBlur={commitDraft}
                     onKeyDown={(e) => {
+                      if (isImeComposingEvent(e)) return;
                       if (e.key === 'Enter') {
                         e.preventDefault();
                         commitDraft();

@@ -30,23 +30,14 @@ export async function exportLineageGedcom(
   lineageId: string,
 ): Promise<{ lineageName: string; fileName: string; gedcomText: string }> {
   return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      null,
-    );
+    await requireProjectMember(db, projectId, userId, null);
 
     const lineageRecord = await getLineageInTx(db, projectId, lineageId);
     if (!lineageRecord) throw notFound();
 
-    const graph = await loadLineageGraphDataInTx(
-      db,
-      organizationId,
-      projectId,
-      lineageId,
-      { includeEvents: true },
-    );
+    const graph = await loadLineageGraphDataInTx(db, projectId, lineageId, {
+      includeEvents: true,
+    });
 
     const gedcomText = serializeGedcomV7(
       toGedcomExportBundle(lineageRecord, graph),
@@ -76,16 +67,10 @@ export async function importLineageGedcom(
   const lineageName = (input.name?.trim() || "导入谱系").slice(0, 120);
 
   return withTenantTransaction({ userId }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      "editor",
-    );
+    await requireProjectMember(db, projectId, userId, "editor");
 
     const { lineage: createdLineage } = await createLineageInTx(
       db,
-      organizationId,
       projectId,
       {
         name: lineageName,
@@ -97,7 +82,6 @@ export async function importLineageGedcom(
 
     const stats = await replaceLineageGraphInTx(
       db,
-      organizationId,
       projectId,
       createdLineage.id,
       toReplaceLineageGraphInput(parsed),
@@ -125,19 +109,13 @@ export async function replaceLineageGedcom(
   }
 
   return withTenantTransaction({ userId }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      "editor",
-    );
+    await requireProjectMember(db, projectId, userId, "editor");
 
     const existingLineage = await getLineageInTx(db, projectId, lineageId);
     if (!existingLineage) throw notFound();
 
     const stats = await replaceLineageGraphInTx(
       db,
-      organizationId,
       projectId,
       lineageId,
       toReplaceLineageGraphInput(parsed),

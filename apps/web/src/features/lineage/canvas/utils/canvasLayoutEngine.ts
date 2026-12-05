@@ -6,14 +6,13 @@ import {
   resolveAttachedSpouseAnchorId,
   type LineageGraphIndex,
 } from '../../domain/lineageGraphIndex';
-import { createLineageReadModel } from '../../domain/lineageReadModel';
-import type { PersonDto } from '../../api';
+import {
+  createLineageReadModel,
+  getSpouseSortScore,
+} from '../../domain/lineageReadModel';
+import type { PersonRecord } from '../../types';
 import { getBirthComparableRange } from '../../utils/dateRange';
 import { resolvePersonCardName } from '../../utils/nameUtils';
-import {
-  getPersonGeneration,
-  getPersonSiblingSortOrder,
-} from '../../utils/personDisplay';
 import type { LineageViewDirection } from '../components/CanvasToolbar';
 import type {
   GenealogyFlowEdge,
@@ -37,8 +36,8 @@ const FS_GEN_STEP_Y = 296;
 export const H_CARD_W = 260;
 export const H_CARD_H = 44;
 export const H_SPOUSE_GAP_X = 16;
-export const H_GEN_STEP_X = 296;
-export const H_SPOUSE_INDENT_X = Math.round(H_GEN_STEP_X / 2); // 148px，严格位于父母与子女两道世代标尺正中
+export const H_GEN_STEP_X = 180;
+export const H_SPOUSE_INDENT_X = 48; // 紧贴丈夫右下方，一眼成对
 const H_ROW_GAP_Y = 10;
 export const H_ROW_STEP_Y = H_CARD_H + H_ROW_GAP_Y; // 54px
 export const H_TRUNK_OFFSET_X = 24;
@@ -69,7 +68,6 @@ export interface CanvasSignatureOptions {
 }
 
 export interface CanvasBuildOptions {
-  projectId?: string;
   viewDirection: LineageViewDirection;
   graphIndex: LineageGraphIndex;
   collapsedNodeIds?: Set<string>;
@@ -86,8 +84,7 @@ export interface CanvasGraphResult {
 }
 
 export interface CanvasPatchOptions {
-  projectId?: string;
-  persons: PersonDto[];
+  persons: PersonRecord[];
   graphIndex: LineageGraphIndex;
   selectedPersonId?: string | null;
   openMenuPersonId?: string | null;
@@ -95,10 +92,10 @@ export interface CanvasPatchOptions {
 }
 
 interface CanvasTreeTopology {
-  personById: Map<string, PersonDto>;
-  childrenByParent: Map<string, PersonDto[]>;
-  spousesByPartner: Map<string, PersonDto[]>;
-  roots: PersonDto[];
+  personById: Map<string, PersonRecord>;
+  childrenByParent: Map<string, PersonRecord[]>;
+  spousesByPartner: Map<string, PersonRecord[]>;
+  roots: PersonRecord[];
   countDescendants: (personId: string) => number;
 }
 
@@ -107,57 +104,47 @@ interface CanvasTreeTopology {
  * 统一主脉子女排序、依附配偶排序、防环记忆化后代统计与根节点识别。
  */
 function buildCanvasTreeTopology(
-  persons: PersonDto[],
+  persons: PersonRecord[],
   graphIndex: LineageGraphIndex
 ): CanvasTreeTopology {
   const personById = new Map(persons.map((p) => [p.id, p]));
-  const childrenByParent = new Map<string, PersonDto[]>();
-  const spousesByPartner = new Map<string, PersonDto[]>();
+  const childrenByParent = new Map<string, PersonRecord[]>();
+  const spousesByPartner = new Map<string, PersonRecord[]>();
 
   for (const p of persons) {
-    const primaryKids: Array<{ kid: PersonDto; order: number }> = [];
+    const primaryKids: PersonRecord[] = [];
     for (const edge of getChildren(graphIndex, p.id)) {
       if (getPrimaryParentId(graphIndex, edge.childId) !== p.id) continue;
       const kid = personById.get(edge.childId);
-      if (kid) {
-        primaryKids.push({
-          kid,
-          order: edge.sortOrder ?? Number.MAX_SAFE_INTEGER,
-        });
-      }
+      if (kid) primaryKids.push(kid);
     }
     if (primaryKids.length > 0) {
       primaryKids.sort((a, b) => {
-        if (a.order !== b.order) return a.order - b.order;
-        return a.kid.id.localeCompare(b.kid.id);
+        const aOrder = a.siblingOrder ?? Number.MAX_SAFE_INTEGER;
+        const bOrder = b.siblingOrder ?? Number.MAX_SAFE_INTEGER;
+        if (aOrder !== bOrder) return aOrder - bOrder;
+        return a.id.localeCompare(b.id);
       });
-      childrenByParent.set(
-        p.id,
-        primaryKids.map((entry) => entry.kid)
-      );
+      childrenByParent.set(p.id, primaryKids);
     }
 
-    const attachedSpouses: Array<{ spouse: PersonDto; order: number }> = [];
+    const attachedSpouses: PersonRecord[] = [];
     for (const spEdge of getSpouses(graphIndex, p.id)) {
       if (resolveAttachedSpouseAnchorId(graphIndex, spEdge.spouseId) === p.id) {
         const sp = personById.get(spEdge.spouseId);
-        if (sp) {
-          attachedSpouses.push({
-            spouse: sp,
-            order: spEdge.sortOrder ?? 50,
-          });
-        }
+        if (sp) attachedSpouses.push(sp);
       }
     }
     if (attachedSpouses.length > 0) {
       attachedSpouses.sort((a, b) => {
-        if (a.order !== b.order) return a.order - b.order;
-        return a.spouse.id.localeCompare(b.spouse.id);
+        const diff = getSpouseSortScore(a) - getSpouseSortScore(b);
+        if (diff !== 0) return diff;
+        const orderA = a.siblingOrder ?? a.biographyOrder ?? 50;
+        const orderB = b.siblingOrder ?? b.biographyOrder ?? 50;
+        if (orderA !== orderB) return orderA - orderB;
+        return a.id.localeCompare(b.id);
       });
-      spousesByPartner.set(
-        p.id,
-        attachedSpouses.map((entry) => entry.spouse)
-      );
+      spousesByPartner.set(p.id, attachedSpouses);
     }
   }
 
@@ -196,12 +183,12 @@ function buildCanvasTreeTopology(
 }
 
 function formatCanvasMemberName(
-  member: PersonDto,
+  member: PersonRecord,
   isSpouse: boolean,
   clanSurname: string
 ): string {
   const { displayName } = resolvePersonCardName(member, isSpouse, clanSurname);
-  return displayName || member.displayName;
+  return displayName || member.name;
 }
 
 /**
@@ -209,7 +196,7 @@ function formatCanvasMemberName(
  * 横向视图下选中人物会动态增删上下文快捷操作节点，因此纳入 selectedPersonId。
  */
 export function computeCanvasSignature(
-  persons: PersonDto[],
+  persons: PersonRecord[],
   options: CanvasSignatureOptions
 ): string {
   const {
@@ -239,10 +226,11 @@ export function computeCanvasSignature(
       : '';
     return [
       p.id,
-      getPersonGeneration(p.id, graphIndex),
+      p.generation ?? 1,
       parentIdsKey,
       spouseAnchorKey,
-      getPersonSiblingSortOrder(p.id, graphIndex) ?? '',
+      p.siblingOrder ?? '',
+      p.biographyOrder ?? '',
       birthKey,
       rootHasSurname,
     ].join('|');
@@ -264,19 +252,19 @@ export function computeCanvasSignature(
  */
 function groupChildrenBySpouse(
   personId: string,
-  children: PersonDto[],
-  attachedSpouses: PersonDto[],
+  children: PersonRecord[],
+  attachedSpouses: PersonRecord[],
   graphIndex: LineageGraphIndex
 ): {
-  childrenBySpouse: Map<string, PersonDto[]>;
-  unassignedChildren: PersonDto[];
+  childrenBySpouse: Map<string, PersonRecord[]>;
+  unassignedChildren: PersonRecord[];
 } {
-  const childrenBySpouse = new Map<string, PersonDto[]>();
+  const childrenBySpouse = new Map<string, PersonRecord[]>();
   const spouseIdSet = new Set(attachedSpouses.map((s) => s.id));
   for (const sp of attachedSpouses) {
     childrenBySpouse.set(sp.id, []);
   }
-  const unassignedChildren: PersonDto[] = [];
+  const unassignedChildren: PersonRecord[] = [];
 
   for (const child of children) {
     const parents = getParents(graphIndex, child.id);
@@ -294,12 +282,11 @@ function groupChildrenBySpouse(
 }
 
 function buildVerticalGraph(
-  persons: PersonDto[],
+  persons: PersonRecord[],
   topology: CanvasTreeTopology,
   options: CanvasBuildOptions
 ): CanvasGraphResult {
   const {
-    projectId,
     collapsedNodeIds = new Set<string>(),
     selectedPersonId = null,
     openMenuPersonId = null,
@@ -311,7 +298,7 @@ function buildVerticalGraph(
   const { childrenByParent, spousesByPartner, countDescendants } = topology;
 
   const hiddenPersonIds = new Set<string>();
-  const markChildAndSubtreeHidden = (child: PersonDto, stack: Set<string>) => {
+  const markChildAndSubtreeHidden = (child: PersonRecord, stack: Set<string>) => {
     hiddenPersonIds.add(child.id);
     for (const sp of spousesByPartner.get(child.id) ?? []) {
       hiddenPersonIds.add(sp.id);
@@ -349,7 +336,7 @@ function buildVerticalGraph(
   const visiblePersons = persons.filter((p) => !hiddenPersonIds.has(p.id));
   const allVisibleIds = new Set(visiblePersons.map((p) => p.id));
 
-  const visibleSpousesByPartner = new Map<string, PersonDto[]>();
+  const visibleSpousesByPartner = new Map<string, PersonRecord[]>();
   spousesByPartner.forEach((list, partnerId) => {
     if (!allVisibleIds.has(partnerId)) return;
     const visibleSpouses = list.filter((sp) => allVisibleIds.has(sp.id));
@@ -364,13 +351,10 @@ function buildVerticalGraph(
       ? visibleRoots
       : visiblePersons.filter((p) => {
           const anchor = resolveAttachedSpouseAnchorId(graphIndex, p.id);
-          return (
-            getPersonGeneration(p.id, graphIndex) === 1 &&
-            !(anchor && allVisibleIds.has(anchor))
-          );
+          return p.generation === 1 && !(anchor && allVisibleIds.has(anchor));
         });
 
-  const getVisibleChildren = (person: PersonDto): PersonDto[] => {
+  const getVisibleChildren = (person: PersonRecord): PersonRecord[] => {
     if (collapsedNodeIds.has(person.id)) return [];
     return (childrenByParent.get(person.id) ?? []).filter((c) => {
       const anchor = resolveAttachedSpouseAnchorId(graphIndex, c.id);
@@ -397,14 +381,14 @@ function buildVerticalGraph(
     }
   };
 
-  const layoutPersonBlock = (person: PersonDto): number => {
+  const layoutPersonBlock = (person: PersonRecord): number => {
     if (placed.has(person.id)) {
       const existing = positions.get(person.id);
       return (existing?.x ?? currentLeafX) + FS_CARD_W / 2;
     }
     placed.add(person.id);
 
-    const y = (getPersonGeneration(person.id, graphIndex) - 1) * FS_GEN_STEP_Y;
+    const y = ((person.generation || 1) - 1) * FS_GEN_STEP_Y;
     const attachedSpouses = visibleSpousesByPartner.get(person.id) ?? [];
     const spouseCount = attachedSpouses.length;
     const coupleWidth = FS_CARD_W + spouseCount * FS_SPOUSE_STEP_X;
@@ -432,7 +416,7 @@ function buildVerticalGraph(
     };
 
     // 按「生母不详子女 → 各配偶所出子女」自左向右顺序排布子女子树，避免连线交叉
-    const orderedChildren: PersonDto[] = [
+    const orderedChildren: PersonRecord[] = [
       ...unassignedChildren,
       ...attachedSpouses.flatMap((sp) => childrenBySpouse.get(sp.id) ?? []),
     ];
@@ -486,7 +470,7 @@ function buildVerticalGraph(
   // 兜底放置未连通的孤立可见节点
   visiblePersons.forEach((person) => {
     if (!positions.has(person.id)) {
-      const y = (getPersonGeneration(person.id, graphIndex) - 1) * FS_GEN_STEP_Y;
+      const y = ((person.generation || 1) - 1) * FS_GEN_STEP_Y;
       positions.set(person.id, { x: currentLeafX, y });
       currentLeafX += FS_SIBLING_STEP_X;
     }
@@ -495,12 +479,9 @@ function buildVerticalGraph(
   const nodes: GenealogyFlowNode[] = [];
   const edges: GenealogyFlowEdge[] = [];
   const primaryRootId =
-    roots.find((r) => getPersonGeneration(r.id, graphIndex) === 1)?.id ??
-    roots[0]?.id ??
-    null;
+    roots.find((r) => (r.generation || 1) === 1)?.id ?? roots[0]?.id ?? null;
 
   visiblePersons.forEach((person) => {
-    const generation = getPersonGeneration(person.id, graphIndex);
     const pos = positions.get(person.id) || { x: 0, y: 0 };
     const allChildren = childrenByParent.get(person.id) ?? [];
     const allSpouses = spousesByPartner.get(person.id) ?? [];
@@ -533,7 +514,7 @@ function buildVerticalGraph(
 
     const isFirstAncestor =
       person.id === primaryRootId &&
-      generation === 1 &&
+      (person.generation || 1) === 1 &&
       !hasAnyParents &&
       !anchor;
 
@@ -546,8 +527,7 @@ function buildVerticalGraph(
       zIndex: person.id === openMenuPersonId ? 1000 : 15,
       data: {
         person,
-        projectId,
-        generation,
+        generation: person.generation,
         isAttachedSpouse,
         clanSurname,
         isSelected: person.id === selectedPersonId,
@@ -597,7 +577,7 @@ function buildVerticalGraph(
 
     // 2. 收集本家庭所有有可见子女的出线源（生母不详 → 各依附配偶），
     //    彻底移除中间 UnionNode 改为单条完整 SVG 路径直连，并为多配偶错开各自专属水平总线高度 busOffsetY，防止连线重叠
-    const childLanes: Array<{ sourceId: string; children: PersonDto[] }> = [];
+    const childLanes: Array<{ sourceId: string; children: PersonRecord[] }> = [];
     if (visibleGrouped.unassignedChildren.length > 0) {
       childLanes.push({
         sourceId: person.id,
@@ -682,12 +662,11 @@ function appendHorizontalActionNode(
 }
 
 function buildHorizontalGraph(
-  persons: PersonDto[],
+  persons: PersonRecord[],
   topology: CanvasTreeTopology,
   options: CanvasBuildOptions
 ): CanvasGraphResult {
   const {
-    projectId,
     collapsedNodeIds = new Set<string>(),
     selectedPersonId = null,
     clanSurname = '',
@@ -696,7 +675,7 @@ function buildHorizontalGraph(
   } = options;
 
   const { childrenByParent, spousesByPartner, roots, countDescendants } = topology;
-  const readModel = createLineageReadModel(persons, graphIndex, clanSurname, projectId);
+  const readModel = createLineageReadModel(persons, graphIndex, clanSurname);
 
   const nodes: GenealogyFlowNode[] = [];
   const edges: GenealogyFlowEdge[] = [];
@@ -705,7 +684,7 @@ function buildHorizontalGraph(
   let cursorY = H_ORIGIN_Y;
 
   const traverse = (
-    person: PersonDto,
+    person: PersonRecord,
     depth: number,
     parentId: string | null,
     parentX: number | null
@@ -713,10 +692,7 @@ function buildHorizontalGraph(
     if (visited.has(person.id)) return;
     visited.add(person.id);
 
-    const effectiveGen = Math.max(
-      getPersonGeneration(person.id, graphIndex) || depth,
-      1
-    );
+    const effectiveGen = Math.max(person.generation || depth, 1);
     if (effectiveGen > maxGeneration) maxGeneration = effectiveGen;
 
     const x = H_ORIGIN_X + (effectiveGen - 1) * H_GEN_STEP_X;
@@ -752,7 +728,6 @@ function buildHorizontalGraph(
       draggable: false,
       data: {
         person,
-        projectId,
         generation: effectiveGen,
         isAttachedSpouse: false,
         clanSurname,
@@ -836,7 +811,6 @@ function buildHorizontalGraph(
           draggable: false,
           data: {
             person: sp,
-            projectId,
             generation: effectiveGen,
             isAttachedSpouse: true,
             clanSurname,
@@ -989,7 +963,7 @@ function buildHorizontalGraph(
   };
 
   for (const root of roots) {
-    traverse(root, getPersonGeneration(root.id, graphIndex), null, null);
+    traverse(root, root.generation || 1, null, null);
   }
 
   return { nodes, edges, maxGeneration };
@@ -999,7 +973,7 @@ function buildHorizontalGraph(
  * 构建谱系画布图（统一竖向与横向双视图入口）。
  */
 export function buildCanvasGraph(
-  persons: PersonDto[],
+  persons: PersonRecord[],
   options: CanvasBuildOptions
 ): CanvasGraphResult {
   if (!persons || persons.length === 0) {
@@ -1020,7 +994,6 @@ export function patchCanvasNodes(
   options: CanvasPatchOptions
 ): GenealogyFlowNode[] {
   const {
-    projectId,
     persons,
     graphIndex,
     selectedPersonId = null,
@@ -1029,15 +1002,10 @@ export function patchCanvasNodes(
   } = options;
   const personById = new Map(persons.map((p) => [p.id, p]));
   let readModel: ReturnType<typeof createLineageReadModel> | null = null;
-  const getRankBadge = (person: PersonDto, isFirstAncestor: boolean) => {
+  const getRankBadge = (person: PersonRecord, isFirstAncestor: boolean) => {
     if (isFirstAncestor) return person.relationTitle?.trim() || '始祖';
     if (!readModel) {
-      readModel = createLineageReadModel(
-        persons,
-        graphIndex,
-        clanSurname,
-        projectId
-      );
+      readModel = createLineageReadModel(persons, graphIndex, clanSurname);
     }
     return readModel.getRankLabel(person.id) || undefined;
   };
@@ -1054,12 +1022,9 @@ export function patchCanvasNodes(
       const nextZIndex = nextMenuOpen ? 1000 : 15;
       const anchorId = resolveAttachedSpouseAnchorId(graphIndex, nextPerson.id);
       const nextIsAttachedSpouse = Boolean(anchorId && personById.has(anchorId));
-      const nextGeneration = getPersonGeneration(nextPerson.id, graphIndex);
 
       if (
         node.data.person === nextPerson &&
-        node.data.projectId === projectId &&
-        node.data.generation === nextGeneration &&
         node.data.clanSurname === clanSurname &&
         node.data.isSelected === nextSelected &&
         node.data.isAddMenuOpen === nextMenuOpen &&
@@ -1076,8 +1041,7 @@ export function patchCanvasNodes(
         data: {
           ...node.data,
           person: nextPerson,
-          projectId,
-          generation: nextGeneration,
+          generation: nextPerson.generation,
           isAttachedSpouse: nextIsAttachedSpouse,
           clanSurname,
           isSelected: nextSelected,
@@ -1099,7 +1063,6 @@ export function patchCanvasNodes(
 
       if (
         node.data.person === nextPerson &&
-        node.data.projectId === projectId &&
         node.data.clanSurname === clanSurname &&
         node.data.isSelected === nextSelected &&
         node.data.isAttachedSpouse === nextIsAttachedSpouse &&
@@ -1114,7 +1077,6 @@ export function patchCanvasNodes(
         data: {
           ...node.data,
           person: nextPerson,
-          projectId,
           isAttachedSpouse: nextIsAttachedSpouse,
           clanSurname,
           isSelected: nextSelected,
@@ -1132,7 +1094,7 @@ export function patchCanvasNodes(
             resolveAttachedSpouseAnchorId(graphIndex, sp.spouseId) === father.id
         )
         .map((sp) => personById.get(sp.spouseId))
-        .filter((s): s is PersonDto => Boolean(s));
+        .filter((s): s is PersonRecord => Boolean(s));
       const nextFatherName = formatCanvasMemberName(father, false, clanSurname);
       const nextSpouseName =
         spouses

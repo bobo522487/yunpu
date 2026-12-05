@@ -53,7 +53,7 @@ export function toProjectMediaObjectKey(
 
 /**
  * Normalize and collect referenced project media keys from `person.avatar_key`,
- * `project.icon_key`, and `media_link`-referenced `media_asset.object_key` (namespace = 'projects').
+ * `project.icon_key`, and `media_asset.object_key` (namespace = 'projects').
  */
 export function collectReferencedProjectMediaKeys(
   entries: ReadonlyArray<{ projectId: string; mediaKey: string }>,

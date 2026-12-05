@@ -17,17 +17,19 @@ import {
   COUPLE_EVENT_TYPES,
   DATA_ORIGINS,
   FOLDER_KINDS,
+  INVITE_KINDS,
   INVITE_STATUSES,
   LINEAGE_PARENT_RELATION_KINDS,
   MEDIA_LINK_ROLES,
   MEDIA_LINK_TARGET_TYPES,
   MEMBER_ROLES,
-  ORGANIZATION_STATUSES,
   PERSON_ADDRESS_KINDS,
   PERSON_ATTRIBUTE_KINDS,
   PERSON_EVENT_TYPES,
   PERSON_NAME_KINDS,
   PERSON_SEXES,
+  PROJECT_COLLABORATOR_ROLES,
+  PROJECT_INVITE_ROLES,
   PROJECT_STATUSES,
   VISIBILITY_LEVELS,
 } from "./enums.ts";
@@ -39,7 +41,7 @@ const CN_PHONE_RE = /^1[3-9]\d{9}$/;
 export const normalizedCnPhone = z
   .string()
   .trim()
-  .overwrite((value) => value.replace(/[\s-]/g, "").replace(/^\+?86/, ""))
+  .transform((value) => value.replace(/[\s-]/g, "").replace(/^\+?86/, ""))
   .refine((value) => CN_PHONE_RE.test(value), {
     message: "请输入有效的 11 位中国大陆手机号",
   });
@@ -48,7 +50,7 @@ const signInIdentifier = z
   .string()
   .trim()
   .min(1, "请输入邮箱或手机号")
-  .overwrite((value) => {
+  .transform((value) => {
     const cleaned = value.replace(/[\s-]/g, "").replace(/^\+?86/, "");
     if (CN_PHONE_RE.test(cleaned)) return cleaned;
     return value.toLowerCase();
@@ -85,6 +87,7 @@ export const SmsPurposeSchema = z.enum([
   "login",
   "reset_password",
   "bind_phone",
+  "bind_person",
 ]);
 export type SmsPurpose = z.infer<typeof SmsPurposeSchema>;
 
@@ -150,42 +153,35 @@ export const WechatMpConfirmSchema = z.object({
 });
 export type WechatMpConfirmInput = z.infer<typeof WechatMpConfirmSchema>;
 
-export const CreateOrganizationSchema = z.object({
-  name: z.string().trim().min(1, "组织名不能为空").max(120),
-});
-export type CreateOrganizationInput = z.infer<typeof CreateOrganizationSchema>;
-
-export const UpdateOrganizationSchema = z
-  .object({
-    name: z.string().trim().min(1).max(120).optional(),
-    status: z.enum(ORGANIZATION_STATUSES).optional(),
-  })
-  .refine((value) => value.name !== undefined || value.status !== undefined, {
-    message: "至少提供一个要修改的字段",
-  });
-export type UpdateOrganizationInput = z.infer<typeof UpdateOrganizationSchema>;
-
 export const AcceptInviteSchema = z.object({
   token: z.string().trim().min(1, "邀请 token 不能为空"),
 });
 export type AcceptInviteInput = z.infer<typeof AcceptInviteSchema>;
 
-export const OrganizationIdParamsSchema = z.object({
-  organizationId: z.uuid(),
-});
-export type OrganizationIdParams = z.infer<typeof OrganizationIdParamsSchema>;
-
-export const MemberParamsSchema = z.object({
-  organizationId: z.uuid(),
-  userId: z.uuid(),
-});
-export type MemberParams = z.infer<typeof MemberParamsSchema>;
-
-export const InviteParamsSchema = z.object({
-  organizationId: z.uuid(),
+export const MyInviteParamsSchema = z.object({
   inviteId: z.uuid(),
 });
-export type InviteParams = z.infer<typeof InviteParamsSchema>;
+export type MyInviteParams = z.infer<typeof MyInviteParamsSchema>;
+
+export const ProjectMemberParamsSchema = z.object({
+  projectId: z.uuid(),
+  userId: z.uuid(),
+});
+export type ProjectMemberParams = z.infer<typeof ProjectMemberParamsSchema>;
+
+export const ProjectInviteParamsSchema = z.object({
+  projectId: z.uuid(),
+  inviteId: z.uuid(),
+});
+export type ProjectInviteParams = z.infer<typeof ProjectInviteParamsSchema>;
+
+export const ProjectJoinRequestParamsSchema = z.object({
+  projectId: z.uuid(),
+  requestId: z.uuid(),
+});
+export type ProjectJoinRequestParams = z.infer<
+  typeof ProjectJoinRequestParamsSchema
+>;
 
 export const MediaPathParamsSchema = z.object({
   path: z.string(),
@@ -193,6 +189,8 @@ export const MediaPathParamsSchema = z.object({
 export type MediaPathParams = z.infer<typeof MediaPathParamsSchema>;
 
 export const RoleSchema = z.enum(MEMBER_ROLES);
+export const ProjectCollaboratorRoleSchema = z.enum(PROJECT_COLLABORATOR_ROLES);
+export const ProjectInviteRoleSchema = z.enum(PROJECT_INVITE_ROLES);
 export const InviteStatusSchema = z.enum(INVITE_STATUSES);
 
 export const UpdateAccountSchema = z.object({
@@ -225,16 +223,66 @@ export const BindAccountWechatSchema = z.object({
 export type BindAccountWechatInput = z.infer<typeof BindAccountWechatSchema>;
 export type ChangePasswordInput = z.infer<typeof ChangePasswordSchema>;
 
-export const CreateInviteSchema = z.object({
-  email: normalizedEmail,
-  role: RoleSchema.optional().meta({ default: "viewer" }),
-});
+export const CreateInviteSchema = z
+  .object({
+    kind: z.enum(INVITE_KINDS).optional(),
+    /** 统一精准输入：支持中国大陆 11 位手机号或邮箱（兼容仅传 email）。 */
+    identifier: signInIdentifier.optional(),
+    email: normalizedEmail.optional(),
+    phone: normalizedCnPhone.optional(),
+    role: RoleSchema.optional().meta({ default: "viewer" }),
+    /** 链接邀请有效期（小时，默认 168 = 7 天，最大 720 = 30 天）。 */
+    expiresInHours: z.coerce.number().int().min(1).max(720).optional(),
+    /** 链接邀请最大使用次数；null 表示不限次数，缺省为 1。 */
+    maxUses: z.coerce.number().int().min(1).max(1000).nullable().optional(),
+    /** 链接邀请是否需要管理员审批后入组（默认 false）。 */
+    requireApproval: z.boolean().optional(),
+  })
+  .refine(
+    (value) =>
+      value.kind === "link" ||
+      Boolean(value.identifier || value.email || value.phone),
+    { message: "请输入有效的手机号或邮箱，或选择链接/二维码邀请" },
+  );
 export type CreateInviteInput = z.infer<typeof CreateInviteSchema>;
 
 export const UpdateMemberRoleSchema = z.object({
   role: RoleSchema,
 });
 export type UpdateMemberRoleInput = z.infer<typeof UpdateMemberRoleSchema>;
+
+export const UpdateProjectMemberRoleSchema = z.object({
+  role: ProjectCollaboratorRoleSchema,
+});
+export type UpdateProjectMemberRoleInput = z.infer<
+  typeof UpdateProjectMemberRoleSchema
+>;
+
+export const CreateProjectInviteSchema = z
+  .object({
+    kind: z.enum(INVITE_KINDS).default("targeted"),
+    identifier: z.string().trim().optional(),
+    email: normalizedEmail.optional(),
+    phone: normalizedCnPhone.optional(),
+    role: ProjectInviteRoleSchema.default("viewer"),
+    maxUses: z.coerce.number().int().min(1).max(1000).nullable().optional(),
+    expiresInHours: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(24 * 30)
+      .optional(),
+    requireApproval: z.boolean().default(false),
+  })
+  .refine(
+    (value) =>
+      value.kind === "link" ||
+      Boolean(value.identifier || value.email || value.phone),
+    { message: "请输入有效的手机号或邮箱，或选择链接/二维码邀请" },
+  );
+export type CreateProjectInviteInput = z.infer<
+  typeof CreateProjectInviteSchema
+>;
 
 export const TransferOwnerSchema = z.object({
   newOwnerUserId: z.uuid(),
@@ -294,124 +342,24 @@ export const GenealogyPlaceSchema = z.object({
   originalText: z.string().trim().max(500).nullable().optional(),
 });
 export type GenealogyPlaceInput = z.infer<typeof GenealogyPlaceSchema>;
-export type GenealogyPlace = GenealogyPlaceInput;
 
-export const CalendarTypeSchema = z.enum([
-  "gregorian",
-  "chinese_lunisolar",
-  "regnal",
-  "sexagenary",
-]);
-export type CalendarType = z.infer<typeof CalendarTypeSchema>;
-
-export const DatePrecisionSchema = z.enum(["year", "month", "day"]);
-export type DatePrecision = z.infer<typeof DatePrecisionSchema>;
-
-export const DateQualifierSchema = z.enum([
-  "exact",
-  "about",
-  "before",
-  "after",
-]);
-export type DateQualifier = z.infer<typeof DateQualifierSchema>;
-
-export const TimeBranchSchema = z.enum([
-  "zi",
-  "chou",
-  "yin",
-  "mao",
-  "chen",
-  "si",
-  "wu",
-  "wei",
-  "shen",
-  "you",
-  "xu",
-  "hai",
-]);
-export type TimeBranch = z.infer<typeof TimeBranchSchema>;
-
-export const SexagenaryBasisSchema = z.enum(["lunar_new_year", "lichun"]);
-export type SexagenaryBasis = z.infer<typeof SexagenaryBasisSchema>;
-
-export const CalendarBasisSchema = z.enum([
-  "gregorian",
-  "julian",
-  "julian_gregorian_hybrid",
-  "historical_chinese",
-]);
-export type CalendarBasis = z.infer<typeof CalendarBasisSchema>;
-
-export const GregorianPartsSchema = z
-  .object({
-    year: z.number().int().min(-5000).max(9999),
-    month: z.number().int().min(1).max(12).nullable().optional(),
-    day: z.number().int().min(1).max(31).nullable().optional(),
-  })
-  .strict();
-export type GregorianParts = z.infer<typeof GregorianPartsSchema>;
-
-export const LunarPartsSchema = z
-  .object({
-    year: z.number().int().min(-5000).max(9999),
-    month: z.number().int().min(1).max(12).nullable().optional(),
-    isLeapMonth: z.boolean().optional(),
-    day: z.number().int().min(1).max(30).nullable().optional(),
-  })
-  .strict();
-export type LunarParts = z.infer<typeof LunarPartsSchema>;
-
-/** 历史年号独立定义月日结构，避免混同现代农历置闰规则。 */
-export const RegnalPartsSchema = z
-  .object({
-    dynastyId: z.string().max(64).optional(),
-    eraId: z.string().max(64).optional(),
-    eraName: z.string().min(1).max(64),
-    yearInEra: z.number().int().min(1).max(200),
-    month: z.number().int().min(1).max(12).nullable().optional(),
-    isLeapMonth: z.boolean().optional(),
-    day: z.number().int().min(1).max(31).nullable().optional(),
-  })
-  .strict();
-export type RegnalParts = z.infer<typeof RegnalPartsSchema>;
-
-export const SexagenaryPartsSchema = z
-  .object({
-    cycleYear: z.string().min(1).max(16),
-    cycleIndex: z.number().int().min(0).max(59),
-    basis: SexagenaryBasisSchema,
-  })
-  .strict();
-export type SexagenaryParts = z.infer<typeof SexagenaryPartsSchema>;
-
-export const CalendarDatePointSchema = z.discriminatedUnion("calendar", [
-  z.object({
-    calendar: z.literal("gregorian"),
-    precision: DatePrecisionSchema,
-    parts: GregorianPartsSchema,
-  }),
-  z.object({
-    calendar: z.literal("chinese_lunisolar"),
-    precision: DatePrecisionSchema,
-    parts: LunarPartsSchema,
-  }),
-  z.object({
-    calendar: z.literal("regnal"),
-    precision: DatePrecisionSchema,
-    parts: RegnalPartsSchema,
-  }),
-  z.object({
-    calendar: z.literal("sexagenary"),
-    precision: z.literal("year"),
-    parts: SexagenaryPartsSchema,
-  }),
-]);
-export type CalendarDatePoint = z.infer<typeof CalendarDatePointSchema>;
-
-export const DateTimeValueSchema = z.discriminatedUnion("type", [
+const DateTimeValueSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("traditional_hour"),
-    branch: TimeBranchSchema,
+    branch: z.enum([
+      "zi",
+      "chou",
+      "yin",
+      "mao",
+      "chen",
+      "si",
+      "wu",
+      "wei",
+      "shen",
+      "you",
+      "xu",
+      "hai",
+    ]),
     subPeriod: z.enum(["early", "late"]).optional(),
   }),
   z.object({
@@ -420,57 +368,70 @@ export const DateTimeValueSchema = z.discriminatedUnion("type", [
     minute: z.number().int().min(0).max(59),
   }),
 ]);
-export type DateTimeValue = z.infer<typeof DateTimeValueSchema>;
 
-export const NormalizedDateSchema = z.object({
+const CalendarDatePartsSchema = z.union([
+  z.object({
+    year: z.number().int().min(-5000).max(9999),
+    month: z.number().int().min(1).max(12).nullable().optional(),
+    isLeapMonth: z.boolean().optional(),
+    day: z.number().int().min(1).max(31).nullable().optional(),
+  }),
+  z.object({
+    dynastyId: z.string().max(64).optional(),
+    eraId: z.string().max(64).optional(),
+    eraName: z.string().min(1).max(64),
+    yearInEra: z.number().int().min(1).max(200),
+    month: z.number().int().min(1).max(12).nullable().optional(),
+    isLeapMonth: z.boolean().optional(),
+    day: z.number().int().min(1).max(31).nullable().optional(),
+  }),
+  z.object({
+    cycleYear: z.string().min(1).max(16),
+    cycleIndex: z.number().int().min(0).max(59),
+    basis: z.enum(["lunar_new_year", "lichun"]),
+  }),
+]);
+
+const CalendarDatePointSchema = z.object({
+  calendar: z.enum(["gregorian", "chinese_lunisolar", "regnal", "sexagenary"]),
+  precision: z.enum(["year", "month", "day"]),
+  parts: CalendarDatePartsSchema,
+});
+
+const NormalizedDateSchema = z.object({
   status: z.enum(["exact", "period", "ambiguous", "unsupported"]),
-  calendarBasis: CalendarBasisSchema.optional(),
+  calendarBasis: z
+    .enum([
+      "gregorian",
+      "julian",
+      "julian_gregorian_hybrid",
+      "historical_chinese",
+    ])
+    .optional(),
   start: z.string().max(32).nullable().optional(),
   end: z.string().max(32).nullable().optional(),
   engine: z.string().max(64).optional(),
   engineVersion: z.string().max(64).optional(),
   note: z.string().max(500).optional(),
 });
-export type NormalizedDate = z.infer<typeof NormalizedDateSchema>;
 
-const singleDateTailShape = {
-  schemaVersion: z.literal(1),
-  kind: z.literal("date"),
-  qualifier: DateQualifierSchema,
-  time: DateTimeValueSchema.nullable().optional(),
-  originalText: z.string().max(500).nullable().optional(),
-  normalized: NormalizedDateSchema.nullable().optional(),
-};
-
-const GenealogySingleDateSchema = z.discriminatedUnion("calendar", [
+export const GenealogyDateSchema = z.discriminatedUnion("kind", [
   z.object({
-    ...singleDateTailShape,
-    calendar: z.literal("gregorian"),
-    precision: DatePrecisionSchema,
-    parts: GregorianPartsSchema,
+    schemaVersion: z.literal(1),
+    kind: z.literal("date"),
+    calendar: z.enum([
+      "gregorian",
+      "chinese_lunisolar",
+      "regnal",
+      "sexagenary",
+    ]),
+    qualifier: z.enum(["exact", "about", "before", "after"]),
+    precision: z.enum(["year", "month", "day"]),
+    parts: CalendarDatePartsSchema,
+    time: DateTimeValueSchema.nullable().optional(),
+    originalText: z.string().max(500).nullable().optional(),
+    normalized: NormalizedDateSchema.nullable().optional(),
   }),
-  z.object({
-    ...singleDateTailShape,
-    calendar: z.literal("chinese_lunisolar"),
-    precision: DatePrecisionSchema,
-    parts: LunarPartsSchema,
-  }),
-  z.object({
-    ...singleDateTailShape,
-    calendar: z.literal("regnal"),
-    precision: DatePrecisionSchema,
-    parts: RegnalPartsSchema,
-  }),
-  z.object({
-    ...singleDateTailShape,
-    calendar: z.literal("sexagenary"),
-    precision: z.literal("year"),
-    parts: SexagenaryPartsSchema,
-  }),
-]);
-
-export const GenealogyDateSchema = z.union([
-  GenealogySingleDateSchema,
   z.object({
     schemaVersion: z.literal(1),
     kind: z.literal("range"),
@@ -483,16 +444,36 @@ export const GenealogyDateSchema = z.union([
     schemaVersion: z.literal(1),
     kind: z.literal("phrase"),
     originalText: z.string().trim().min(1).max(500),
-    calendarHint: CalendarTypeSchema.nullable().optional(),
+    calendarHint: z
+      .enum(["gregorian", "chinese_lunisolar", "regnal", "sexagenary"])
+      .nullable()
+      .optional(),
     time: DateTimeValueSchema.nullable().optional(),
   }),
 ]);
 export type GenealogyDateInput = z.infer<typeof GenealogyDateSchema>;
-export type GenealogyDate = GenealogyDateInput;
+
+export const PersonBirthInfoSchema = z.object({
+  structuredDate: GenealogyDateSchema.nullable().optional(),
+  structuredPlace: GenealogyPlaceSchema.nullable().optional(),
+  summary: z.string().trim().max(500).optional(),
+});
+export type PersonBirthInfoInput = z.infer<typeof PersonBirthInfoSchema>;
+
+export const PersonDeathInfoSchema = z.object({
+  structuredDate: GenealogyDateSchema.nullable().optional(),
+  structuredPlace: GenealogyPlaceSchema.nullable().optional(),
+  structuredBurialDate: GenealogyDateSchema.nullable().optional(),
+  structuredBurialPlace: GenealogyPlaceSchema.nullable().optional(),
+  cause: z.string().trim().max(500).optional(),
+  summary: z.string().trim().max(500).optional(),
+  manualAge: z.coerce.number().int().min(0).max(200).optional(),
+});
+export type PersonDeathInfoInput = z.infer<typeof PersonDeathInfoSchema>;
 
 export const CreateFolderSchema = z.object({
   name: z.string().trim().min(1, "分组名不能为空").max(120),
-  kind: z.enum(FOLDER_KINDS).optional(),
+  kind: z.enum(FOLDER_KINDS),
   seq: z.coerce.number().int().min(0).optional(),
 });
 export type CreateFolderInput = z.infer<typeof CreateFolderSchema>;
@@ -539,48 +520,62 @@ export const UpdateLineageSchema = z
   });
 export type UpdateLineageInput = z.infer<typeof UpdateLineageSchema>;
 
-export const CreatePersonSchema = z
-  .object({
-    lineageId: z.uuid().optional(),
-    displayName: z.string().trim().min(1, "显示名不能为空").max(120),
-    sex: z.enum(PERSON_SEXES).optional(),
-    surname: optionalNonBlank(50),
-    birthYear: z.coerce.number().int().min(-5000).max(9999).optional(),
-    deathYear: z.coerce.number().int().min(-5000).max(9999).optional(),
-    isLiving: z.boolean().optional(),
-    generationWord: optionalNonBlank(20),
-    relationTitle: optionalNonBlank(50),
-    biography: z.string().trim().max(20000).optional(),
-    notes: z.string().trim().max(10000).optional(),
-  })
-  .strict();
+export const CreatePersonSchema = z.object({
+  lineageId: z.uuid().optional(),
+  displayName: z.string().trim().min(1, "显示名不能为空").max(120),
+  sex: z.enum(PERSON_SEXES).optional(),
+  surname: optionalNonBlank(50),
+  givenName: optionalNonBlank(120),
+  romanizedSurname: optionalNonBlank(120),
+  romanizedName: optionalNonBlank(120),
+  romanizedSuffix: optionalNonBlank(120),
+  birthYear: z.coerce.number().int().min(-5000).max(9999).optional(),
+  deathYear: z.coerce.number().int().min(-5000).max(9999).optional(),
+  isLiving: z.boolean().optional(),
+  birthInfo: PersonBirthInfoSchema.optional(),
+  deathInfo: PersonDeathInfoSchema.optional(),
+  generationWord: optionalNonBlank(20),
+  relationTitle: optionalNonBlank(50),
+  siblingOrder: z.coerce.number().int().min(0).optional(),
+  biography: z.string().trim().max(20000).optional(),
+  notes: z.string().trim().max(10000).optional(),
+  avatarKey: optionalNonBlank(255),
+});
 export type CreatePersonInput = z.infer<typeof CreatePersonSchema>;
 
-export const PersonScalarPatchSchema = z
+const personScalarUpdateShape = {
+  displayName: z.string().trim().min(1, "显示名不能为空").max(120).optional(),
+  sex: z.enum(PERSON_SEXES).optional(),
+  surname: optionalNonBlank(50).nullable().optional(),
+  givenName: optionalNonBlank(120).nullable().optional(),
+  romanizedSurname: optionalNonBlank(120).nullable().optional(),
+  romanizedName: optionalNonBlank(120).nullable().optional(),
+  romanizedSuffix: optionalNonBlank(120).nullable().optional(),
+  birthYear: z.coerce.number().int().min(-5000).max(9999).nullable().optional(),
+  deathYear: z.coerce.number().int().min(-5000).max(9999).nullable().optional(),
+  isLiving: z.boolean().optional(),
+  birthInfo: PersonBirthInfoSchema.nullable().optional(),
+  deathInfo: PersonDeathInfoSchema.nullable().optional(),
+  generationWord: optionalNonBlank(20).nullable().optional(),
+  relationTitle: optionalNonBlank(50).nullable().optional(),
+  siblingOrder: z.coerce.number().int().min(0).nullable().optional(),
+  biography: z.string().trim().max(20000).nullable().optional(),
+  notes: z.string().trim().max(10000).nullable().optional(),
+  avatarKey: optionalNonBlank(255).nullable().optional(),
+};
+
+export const UpdatePersonSchema = z
   .object({
-    sex: z.enum(PERSON_SEXES).optional(),
-    surname: optionalNonBlank(50).nullable().optional(),
-    birthYear: z.coerce
-      .number()
-      .int()
-      .min(-5000)
-      .max(9999)
-      .nullable()
-      .optional(),
-    deathYear: z.coerce
-      .number()
-      .int()
-      .min(-5000)
-      .max(9999)
-      .nullable()
-      .optional(),
-    isLiving: z.boolean().optional(),
-    generationWord: optionalNonBlank(20).nullable().optional(),
-    relationTitle: optionalNonBlank(50).nullable().optional(),
-    biography: z.string().trim().max(20000).nullable().optional(),
-    notes: z.string().trim().max(10000).nullable().optional(),
+    ...personScalarUpdateShape,
+    version: z.coerce.number().int().positive(),
   })
-  .strict()
+  .refine((value) => Object.keys(value).some((key) => key !== "version"), {
+    message: "至少提供一个要修改的字段",
+  });
+export type UpdatePersonInput = z.infer<typeof UpdatePersonSchema>;
+
+export const PersonScalarPatchSchema = z
+  .object(personScalarUpdateShape)
   .refine((value) => Object.keys(value).length > 0, {
     message: "至少提供一个要修改的字段",
   });
@@ -789,16 +784,14 @@ export type UpdatePersonAddressInput = z.infer<
   typeof UpdatePersonAddressSchema
 >;
 
-export const CreateMediaLinkSchema = z
-  .object({
-    assetId: z.uuid(),
-    targetType: z.enum(MEDIA_LINK_TARGET_TYPES),
-    targetId: z.uuid(),
-    role: z.enum(MEDIA_LINK_ROLES).optional(),
-    cropRect: CropRectSchema.nullable().optional(),
-    sortOrder: z.coerce.number().int().min(0).optional(),
-  })
-  .strict();
+export const CreateMediaLinkSchema = z.object({
+  assetId: z.uuid(),
+  targetType: z.enum(MEDIA_LINK_TARGET_TYPES),
+  targetId: z.uuid(),
+  role: z.enum(MEDIA_LINK_ROLES).optional(),
+  cropRect: CropRectSchema.nullable().optional(),
+  sortOrder: z.coerce.number().int().min(0).optional(),
+});
 export type CreateMediaLinkInput = z.infer<typeof CreateMediaLinkSchema>;
 
 const createPersonEventShape = {
@@ -896,7 +889,6 @@ export const UpdatePersonAggregateSchema = z
         update: z.array(PersonAggregateNameUpdateSchema).optional(),
         deleteIds: z.array(z.uuid()).optional(),
       })
-      .strict()
       .optional(),
     relations: z
       .object({
@@ -904,7 +896,6 @@ export const UpdatePersonAggregateSchema = z
         update: z.array(PersonAggregateRelationUpdateSchema).optional(),
         deleteIds: z.array(z.uuid()).optional(),
       })
-      .strict()
       .optional(),
     events: z
       .object({
@@ -912,10 +903,8 @@ export const UpdatePersonAggregateSchema = z
         update: z.array(PersonAggregateEventUpdateSchema).optional(),
         deleteIds: z.array(z.uuid()).optional(),
       })
-      .strict()
       .optional(),
   })
-  .strict()
   .refine(
     (value) =>
       value.person !== undefined ||
@@ -1005,6 +994,18 @@ export const PersonIdParamsSchema = z.object({
   personId: z.uuid(),
 });
 
+export const PersonNameIdParamsSchema = z.object({
+  projectId: z.uuid(),
+  personId: z.uuid(),
+  nameId: z.uuid(),
+});
+
+export const PersonEventIdParamsSchema = z.object({
+  projectId: z.uuid(),
+  personId: z.uuid(),
+  eventId: z.uuid(),
+});
+
 export const PersonAttributeIdParamsSchema = z.object({
   projectId: z.uuid(),
   personId: z.uuid(),
@@ -1020,6 +1021,11 @@ export const PersonAddressIdParamsSchema = z.object({
 export const MediaLinkIdParamsSchema = z.object({
   projectId: z.uuid(),
   linkId: z.uuid(),
+});
+
+export const RelationIdParamsSchema = z.object({
+  projectId: z.uuid(),
+  relationId: z.uuid(),
 });
 
 export const PageQuerySchema = z.object({
@@ -1311,3 +1317,37 @@ export const ImportGedcomSchema = z.object({
     .max(10 * 1024 * 1024, "GEDCOM 文件不能超过 10MB"),
 });
 export type ImportGedcomInput = z.infer<typeof ImportGedcomSchema>;
+
+// ---- Person Binding (ADR-0077) ----
+
+export const BindSelfPersonSchema = z.object({
+  personId: z.uuid(),
+});
+export type BindSelfPersonInput = z.infer<typeof BindSelfPersonSchema>;
+
+export const AdminBindMemberPersonSchema = z.object({
+  personId: z.uuid(),
+});
+export type AdminBindMemberPersonInput = z.infer<
+  typeof AdminBindMemberPersonSchema
+>;
+
+export const SendPersonBindingSmsSchema = z.object({
+  personId: z.uuid(),
+  phone: normalizedCnPhone.optional(),
+});
+export type SendPersonBindingSmsInput = z.infer<
+  typeof SendPersonBindingSmsSchema
+>;
+
+export const VerifyPersonBindingSmsSchema = z.object({
+  personId: z.uuid(),
+  phone: normalizedCnPhone.optional(),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "请输入 6 位数字验证码"),
+});
+export type VerifyPersonBindingSmsInput = z.infer<
+  typeof VerifyPersonBindingSmsSchema
+>;

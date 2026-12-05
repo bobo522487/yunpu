@@ -1,7 +1,6 @@
 import {
   lineage,
   lineageProjection,
-  mediaLink,
   person,
   personEvent,
   personName,
@@ -17,9 +16,12 @@ import type {
   CreateRelativeEventInput,
   CreateRelativeInput,
   GenealogyDateInput,
+  PersonBirthInfoInput,
+  PersonDeathInfoInput,
   PersonSex,
   UpdatePersonAggregateInput,
   UpdatePersonEventInput,
+  UpdatePersonInput,
   UpdatePersonNameInput,
   UpdateRelationInput,
 } from "@yunpu/shared";
@@ -54,6 +56,7 @@ import {
   getPerson,
   getPersonAnchorInfo,
   getPersonEventById,
+  getPersonLivingState,
   getPersonName,
   getProjectionForPerson,
   getRelation,
@@ -67,29 +70,90 @@ import {
 
 /**
  * Single authoritative year-extraction rule shared by `POST /persons`,
- * `PUT /persons/:id/aggregate`, and vital-event year sync.
+ * `PATCH /persons/:id`, `PUT /persons/:id/aggregate`, and `/events` vital-year sync.
  *
  * Extracts an integer year from `kind: "date"` (`parts.year`) or `kind: "range"`
  * (`start.parts.year`). Returns `null` for `phrase`, `regnal`/`sexagenary` without
  * a numeric year, or non-integer values.
  */
+function parseIsoYearFromNormalized(iso: unknown): number | null {
+  if (typeof iso !== "string") return null;
+  const match = /^(-?\d+)-/.exec(iso.trim());
+  if (!match) return null;
+  const yr = Number.parseInt(match[1], 10);
+  return Number.isInteger(yr) ? yr : null;
+}
+
 export function extractYearFromDate(
   date: GenealogyDateInput | null | undefined,
 ): number | null {
   if (!date || typeof date !== "object") return null;
   if (date.kind === "date") {
+    const normalized = (date as { normalized?: { start?: unknown } | null })
+      .normalized;
+    const normYear = parseIsoYearFromNormalized(normalized?.start);
+    if (normYear !== null) return normYear;
     const parts = date.parts as { year?: unknown };
     return typeof parts.year === "number" && Number.isInteger(parts.year)
       ? parts.year
       : null;
   }
   if (date.kind === "range") {
+    const normalized = (date as { normalized?: { start?: unknown } | null })
+      .normalized;
+    const normYear = parseIsoYearFromNormalized(normalized?.start);
+    if (normYear !== null) return normYear;
     const parts = date.start.parts as { year?: unknown };
     return typeof parts.year === "number" && Number.isInteger(parts.year)
       ? parts.year
       : null;
   }
+  if (date.kind === "phrase") {
+    const text = (date as { originalText?: unknown }).originalText;
+    if (typeof text === "string") {
+      const match = /(?<!\d)(-?\d{4})(?!\d)/.exec(text);
+      if (match) {
+        const yr = Number.parseInt(match[1], 10);
+        if (Number.isInteger(yr)) return yr;
+      }
+    }
+  }
   return null;
+}
+
+export function assertLivingDeathConsistency(
+  isLiving: boolean,
+  deathInfo: PersonDeathInfoInput | null | undefined,
+): void {
+  if (isLiving && deathInfo) {
+    throw validationError({
+      deathInfo: ["在世人物不能填写死亡或葬地信息"],
+    });
+  }
+}
+
+export function resolveUpdateLifeYears(values: {
+  birthYear?: number | null;
+  deathYear?: number | null;
+  birthInfo?: UpdatePersonInput["birthInfo"];
+  deathInfo?: UpdatePersonInput["deathInfo"];
+}): {
+  birthYear: number | null | undefined;
+  deathYear: number | null | undefined;
+} {
+  const birthYear =
+    values.birthYear !== undefined
+      ? values.birthYear
+      : values.birthInfo !== undefined
+        ? extractYearFromDate(values.birthInfo?.structuredDate)
+        : undefined;
+  const deathYear =
+    values.deathYear !== undefined
+      ? values.deathYear
+      : values.deathInfo !== undefined
+        ? extractYearFromDate(values.deathInfo?.structuredDate)
+        : undefined;
+  return { birthYear, deathYear };
 }
 
 export function isSymmetricRelationKind(kind: ApiRelationKind): boolean {
@@ -157,7 +221,6 @@ async function resolveOrCreateDefaultLineageId(tx: ProjectTx): Promise<string> {
   const inserted = await tx.db
     .insert(lineage)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       name: "主谱系",
     })
@@ -247,7 +310,6 @@ async function syncPersonVitalYearForType(
 export async function createPersonMutation(
   tx: ProjectTx,
   input: CreatePersonInput,
-  options?: { primaryName?: CreatePersonNameInput },
 ): Promise<PersonView> {
   let lineageId = input.lineageId;
   if (lineageId) {
@@ -258,37 +320,37 @@ export async function createPersonMutation(
     lineageId = await resolveOrCreateDefaultLineageId(tx);
   }
 
-  const birthYear = input.birthYear ?? null;
-  const deathYear = input.deathYear ?? null;
+  const birthYear =
+    input.birthYear ?? extractYearFromDate(input.birthInfo?.structuredDate);
+  const deathYear =
+    input.deathYear ?? extractYearFromDate(input.deathInfo?.structuredDate);
   const isLiving = input.isLiving ?? true;
+
+  assertLivingDeathConsistency(isLiving, input.deathInfo);
 
   const sex = input.sex ?? "unknown";
   const surname = input.surname ?? null;
+  const birthInfoJson = input.birthInfo
+    ? JSON.stringify(input.birthInfo)
+    : null;
+  const deathInfoJson = input.deathInfo
+    ? JSON.stringify(input.deathInfo)
+    : null;
   const generationWord = input.generationWord ?? null;
   const relationTitle = input.relationTitle ?? null;
   const biography = input.biography ?? null;
   const notes = input.notes ?? null;
+  const avatarKey = input.avatarKey ?? null;
 
-  const primaryName = options?.primaryName;
-  const primaryKind = primaryName?.kind ?? "formal";
-  const primaryValue = primaryName?.value ?? input.displayName;
-  const primarySurname =
-    primaryName?.surname !== undefined ? primaryName.surname : surname;
-  const primaryRomSurname = primaryName?.romanizedSurname ?? null;
-  const primaryRomName = primaryName?.romanizedName ?? null;
-  const primaryRomSuffix = primaryName?.romanizedSuffix ?? null;
-  const primaryLabel = primaryName?.label ?? null;
-
-  const { db, organizationId, projectId } = tx;
+  const { db, projectId } = tx;
   const executed = await db.execute<PersonView>(sql`
     WITH inserted_person AS (
       INSERT INTO person (
-        organization_id, project_id, lineage_id, sex, surname,
+        project_id, lineage_id, sex, surname,
         birth_year, death_year, is_living,
-        generation_word, relation_title, biography, notes
+        generation_word, relation_title, biography, notes, avatar_key
       )
       VALUES (
-        ${organizationId}::uuid,
         ${projectId}::uuid,
         ${lineageId}::uuid,
         ${sex},
@@ -299,35 +361,78 @@ export async function createPersonMutation(
         ${generationWord},
         ${relationTitle},
         ${biography},
-        ${notes}
+        ${notes},
+        ${avatarKey}
       )
       RETURNING
         id, project_id, lineage_id, sex, surname, display_name,
         birth_year, death_year, is_living,
-        generation_word, relation_title, biography, notes,
-        avatar_key, avatar_asset_id, version, created_at, updated_at
+        generation_word, relation_title, biography, notes, avatar_key,
+        version, created_at, updated_at
     ),
     inserted_name AS (
       INSERT INTO person_name (
-        organization_id, project_id, person_id, kind, value,
-        surname, romanized_surname, romanized_name, romanized_suffix, label, is_primary
+        project_id, person_id, kind, value,
+        surname, romanized_surname, romanized_name, romanized_suffix, is_primary
       )
       SELECT
-        ${organizationId}::uuid,
         ${projectId}::uuid,
         ip.id,
-        ${primaryKind},
-        ${primaryValue},
-        ${primarySurname},
-        ${primaryRomSurname},
-        ${primaryRomName},
-        ${primaryRomSuffix},
-        ${primaryLabel},
+        'formal',
+        ${input.displayName},
+        ${surname},
+        ${input.romanizedSurname ?? null},
+        ${input.romanizedName ?? null},
+        ${input.romanizedSuffix ?? null},
         true
       FROM inserted_person ip
       RETURNING id, project_id, person_id, kind, value,
                 surname, romanized_surname, romanized_name, romanized_suffix,
                 label, is_primary, created_at, updated_at
+    ),
+    inserted_birth AS (
+      INSERT INTO person_event (
+        project_id, person_id, type,
+        structured_date, structured_place, description, sort_order
+      )
+      SELECT ${projectId}::uuid, ip.id, 'birth',
+             (${birthInfoJson}::jsonb -> 'structuredDate'),
+             (${birthInfoJson}::jsonb -> 'structuredPlace'),
+             (${birthInfoJson}::jsonb ->> 'summary'), 0
+      FROM inserted_person ip
+      WHERE ${birthInfoJson}::jsonb IS NOT NULL
+      RETURNING 1
+    ),
+    inserted_death AS (
+      INSERT INTO person_event (
+        project_id, person_id, type,
+        structured_date, structured_place, description, metadata, sort_order
+      )
+      SELECT ${projectId}::uuid, ip.id, 'death',
+             (${deathInfoJson}::jsonb -> 'structuredDate'),
+             (${deathInfoJson}::jsonb -> 'structuredPlace'),
+             (${deathInfoJson}::jsonb ->> 'summary'),
+             jsonb_strip_nulls(jsonb_build_object(
+               'cause', ${deathInfoJson}::jsonb ->> 'cause',
+               'manualAge', (${deathInfoJson}::jsonb ->> 'manualAge')::int
+             )), 0
+      FROM inserted_person ip
+      WHERE ${deathInfoJson}::jsonb IS NOT NULL
+      RETURNING 1
+    ),
+    inserted_burial AS (
+      INSERT INTO person_event (
+        project_id, person_id, type,
+        structured_date, structured_place, sort_order
+      )
+      SELECT ${projectId}::uuid, ip.id, 'burial',
+             (${deathInfoJson}::jsonb -> 'structuredBurialDate'),
+             (${deathInfoJson}::jsonb -> 'structuredBurialPlace'), 0
+      FROM inserted_person ip
+      WHERE ${deathInfoJson}::jsonb IS NOT NULL
+        AND (${deathInfoJson}::jsonb ? 'structuredBurialDate'
+             OR ${deathInfoJson}::jsonb ? 'structuredBurialPlace')
+      RETURNING 1
     )
     SELECT
       ip.id,
@@ -336,15 +441,27 @@ export async function createPersonMutation(
       inm.value AS "displayName",
       ip.sex,
       ip.surname,
+      CASE
+        WHEN inm.surname IS NOT NULL AND inm.value LIKE inm.surname || '%'
+             AND length(inm.value) > length(inm.surname)
+          THEN substring(inm.value from length(inm.surname) + 1)
+        WHEN inm.value = inm.surname THEN NULL
+        ELSE inm.value
+      END AS "givenName",
+      inm.romanized_surname AS "romanizedSurname",
+      inm.romanized_name AS "romanizedName",
+      inm.romanized_suffix AS "romanizedSuffix",
       ip.birth_year AS "birthYear",
       ip.death_year AS "deathYear",
       ip.is_living AS "isLiving",
+      ${birthInfoJson}::jsonb AS "birthInfo",
+      ${deathInfoJson}::jsonb AS "deathInfo",
       ip.generation_word AS "generationWord",
       ip.relation_title AS "relationTitle",
+      ${input.siblingOrder ?? null}::int AS "siblingOrder",
       ip.biography,
       ip.notes,
       ip.avatar_key AS "avatarKey",
-      ip.avatar_asset_id AS "avatarAssetId",
       ip.version,
       to_char(ip.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt",
       to_char(ip.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "updatedAt"
@@ -359,20 +476,72 @@ export async function createPersonMutation(
 }
 
 export type UpdatePersonValues = {
+  displayName?: string;
   sex?: PersonSex;
   surname?: string | null;
+  givenName?: string | null;
+  romanizedSurname?: string | null;
+  romanizedName?: string | null;
+  romanizedSuffix?: string | null;
   birthYear?: number | null;
   deathYear?: number | null;
   isLiving?: boolean;
+  birthInfo?: PersonBirthInfoInput | null;
+  deathInfo?: PersonDeathInfoInput | null;
   generationWord?: string | null;
   relationTitle?: string | null;
+  siblingOrder?: number | null;
   biography?: string | null;
   notes?: string | null;
+  avatarKey?: string | null;
 };
 
 /**
- * 唯一的人物聚合 CAS 标量更新核心（由 `PUT /persons/:id/aggregate` 调用）。
- * 当后续还需在同一事务内更新名号/事件/关系时传入 `{ hydrate: false }`，避免重复查询。
+ * Translate a legacy scalar vital input into its SSOT person_event row while
+ * preserving the row's id. A delete+insert would mint a new id and break any
+ * follow-up `events.update` in the same aggregate request (which addresses the
+ * event by its original id).
+ */
+async function upsertVitalEvent(
+  tx: ProjectTx,
+  personId: string,
+  type: "birth" | "death" | "burial",
+  values: Partial<typeof personEvent.$inferInsert>,
+): Promise<void> {
+  const { db, projectId } = tx;
+  const existing = await db
+    .select({ id: personEvent.id })
+    .from(personEvent)
+    .where(
+      and(
+        eq(personEvent.projectId, projectId),
+        eq(personEvent.personId, personId),
+        eq(personEvent.type, type),
+      ),
+    )
+    .limit(1);
+  const row = existing[0];
+  if (row) {
+    await db
+      .update(personEvent)
+      .set({ ...values, updatedAt: sql`clock_timestamp()` })
+      .where(
+        and(eq(personEvent.projectId, projectId), eq(personEvent.id, row.id)),
+      );
+    return;
+  }
+  await db.insert(personEvent).values({
+    projectId,
+    personId,
+    type,
+    ...values,
+  });
+}
+
+/**
+ * Shared CAS person update core used by both `PATCH /persons/:id` and
+ * `PUT /persons/:id/aggregate`. Pass `{ hydrate: false }` when the caller
+ * performs follow-up child mutations and hydrates once at the end.
  */
 export async function casUpdatePersonCore(
   tx: ProjectTx,
@@ -381,22 +550,20 @@ export async function casUpdatePersonCore(
   values: UpdatePersonValues,
   options: { hydrate?: boolean } = {},
 ): Promise<PersonView> {
+  const existingState = await getPersonLivingState(tx, personId);
+  if (!existingState) throw notFound();
+
+  assertLivingDeathConsistency(
+    values.isLiving ?? existingState.isLiving,
+    values.deathInfo === undefined ? existingState.deathInfo : values.deathInfo,
+  );
+
+  const { birthYear, deathYear } = resolveUpdateLifeYears(values);
   const effectiveValues: UpdatePersonValues = {
     ...values,
-    // 在世人物切回存态时先清空 deathYear，避免 ck_person_life_years 先于后续 events.deleteIds 触发
-    ...(values.isLiving === true && values.deathYear === undefined
-      ? { deathYear: null }
-      : {}),
+    birthYear,
+    deathYear,
   };
-  if (
-    effectiveValues.isLiving === true &&
-    effectiveValues.deathYear !== null &&
-    effectiveValues.deathYear !== undefined
-  ) {
-    throw validationError({
-      deathYear: ["在世人物不能设置卒年"],
-    });
-  }
 
   const set: Record<string, unknown> = {
     version: sql`${person.version} + 1`,
@@ -412,6 +579,7 @@ export async function casUpdatePersonCore(
     "relationTitle",
     "biography",
     "notes",
+    "avatarKey",
   ] as const) {
     if (effectiveValues[key] !== undefined) set[key] = effectiveValues[key];
   }
@@ -436,6 +604,155 @@ export async function casUpdatePersonCore(
     throw versionConflict();
   }
 
+  // Legacy scalar inputs are translated into SSOT rows in the same transaction.
+  const requiresNameWrite =
+    values.displayName !== undefined ||
+    values.surname !== undefined ||
+    values.givenName !== undefined ||
+    values.romanizedSurname !== undefined ||
+    values.romanizedName !== undefined ||
+    values.romanizedSuffix !== undefined;
+  if (requiresNameWrite) {
+    const primaryRows = await db
+      .select({
+        id: personName.id,
+        value: personName.value,
+        surname: personName.surname,
+      })
+      .from(personName)
+      .where(
+        and(
+          eq(personName.projectId, projectId),
+          eq(personName.personId, personId),
+          eq(personName.isPrimary, true),
+        ),
+      )
+      .limit(1);
+    const primary = primaryRows[0];
+    const nextSurname =
+      values.surname !== undefined
+        ? values.surname
+        : (primary?.surname ?? null);
+    const nextValue =
+      values.displayName !== undefined
+        ? values.displayName
+        : values.givenName !== undefined
+          ? `${nextSurname ?? ""}${values.givenName ?? ""}`
+          : primary?.value;
+    const primarySet: Record<string, unknown> = {
+      updatedAt: sql`clock_timestamp()`,
+    };
+    if (nextValue) primarySet.value = nextValue;
+    if (values.surname !== undefined) primarySet.surname = values.surname;
+    if (values.romanizedSurname !== undefined)
+      primarySet.romanizedSurname = values.romanizedSurname;
+    if (values.romanizedName !== undefined)
+      primarySet.romanizedName = values.romanizedName;
+    if (values.romanizedSuffix !== undefined)
+      primarySet.romanizedSuffix = values.romanizedSuffix;
+    if (primary) {
+      await db
+        .update(personName)
+        .set(primarySet)
+        .where(
+          and(
+            eq(personName.projectId, projectId),
+            eq(personName.id, primary.id),
+          ),
+        );
+    } else {
+      await db.insert(personName).values({
+        projectId,
+        personId,
+        kind: "formal",
+        value: nextValue || "未详",
+        surname: nextSurname,
+        romanizedSurname: values.romanizedSurname ?? null,
+        romanizedName: values.romanizedName ?? null,
+        romanizedSuffix: values.romanizedSuffix ?? null,
+        isPrimary: true,
+      });
+    }
+  }
+
+  if (values.birthInfo !== undefined) {
+    const birth = values.birthInfo;
+    if (!birth) {
+      await db
+        .delete(personEvent)
+        .where(
+          and(
+            eq(personEvent.projectId, projectId),
+            eq(personEvent.personId, personId),
+            eq(personEvent.type, "birth"),
+          ),
+        );
+    } else {
+      await upsertVitalEvent(tx, personId, "birth", {
+        structuredDate: birth.structuredDate ?? null,
+        structuredPlace: birth.structuredPlace ?? null,
+        description: birth.summary ?? null,
+        sortOrder: 0,
+      });
+    }
+  }
+
+  if (values.deathInfo !== undefined) {
+    const death = values.deathInfo;
+    if (!death) {
+      await db
+        .delete(personEvent)
+        .where(
+          and(
+            eq(personEvent.projectId, projectId),
+            eq(personEvent.personId, personId),
+            inArray(personEvent.type, ["death", "burial"]),
+          ),
+        );
+    } else {
+      await upsertVitalEvent(tx, personId, "death", {
+        structuredDate: death.structuredDate ?? null,
+        structuredPlace: death.structuredPlace ?? null,
+        description: death.summary ?? null,
+        metadata: {
+          cause: death.cause,
+          manualAge: death.manualAge,
+        },
+        sortOrder: 0,
+      });
+      if (death.structuredBurialDate || death.structuredBurialPlace) {
+        await upsertVitalEvent(tx, personId, "burial", {
+          structuredDate: death.structuredBurialDate ?? null,
+          structuredPlace: death.structuredBurialPlace ?? null,
+          sortOrder: 0,
+        });
+      } else {
+        await db
+          .delete(personEvent)
+          .where(
+            and(
+              eq(personEvent.projectId, projectId),
+              eq(personEvent.personId, personId),
+              eq(personEvent.type, "burial"),
+            ),
+          );
+      }
+    }
+  }
+
+  if (values.siblingOrder !== undefined) {
+    await db
+      .update(personRelation)
+      .set({ sortOrder: values.siblingOrder })
+      .where(
+        and(
+          eq(personRelation.projectId, projectId),
+          eq(personRelation.toPersonId, personId),
+          eq(personRelation.isPrimary, true),
+        ),
+      );
+  }
+
   const base = mapPersonRow(updated);
   if (options.hydrate === false) return base;
   const hydrated = await hydratePersonsDetails(tx, [base]);
@@ -451,16 +768,6 @@ export async function deletePersonMutation(
     .where(and(eq(person.projectId, tx.projectId), eq(person.id, personId)))
     .returning({ id: person.id });
   if (rows.length === 0) throw notFound();
-  // Polymorphic media_link has no FK on target_id; clean up person links explicitly.
-  await tx.db
-    .delete(mediaLink)
-    .where(
-      and(
-        eq(mediaLink.projectId, tx.projectId),
-        eq(mediaLink.targetType, "person"),
-        eq(mediaLink.targetId, personId),
-      ),
-    );
 }
 
 // ---- PersonName mutations ----
@@ -479,7 +786,6 @@ export async function createPersonNameMutation(
   const rows = await tx.db
     .insert(personName)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       personId,
       kind: input.kind,
@@ -487,7 +793,6 @@ export async function createPersonNameMutation(
       surname: input.surname ?? null,
       romanizedSurname: input.romanizedSurname ?? null,
       romanizedName: input.romanizedName ?? null,
-      romanizedSuffix: input.romanizedSuffix ?? null,
       label: input.label ?? null,
       isPrimary: input.isPrimary ?? false,
     })
@@ -521,8 +826,6 @@ export async function updatePersonNameMutation(
     set.romanizedSurname = input.romanizedSurname;
   if (input.romanizedName !== undefined)
     set.romanizedName = input.romanizedName;
-  if (input.romanizedSuffix !== undefined)
-    set.romanizedSuffix = input.romanizedSuffix;
   if (input.label !== undefined) set.label = input.label;
   if (input.isPrimary !== undefined) set.isPrimary = input.isPrimary;
 
@@ -609,7 +912,6 @@ export async function createRelationMutation(
   const rows = await tx.db
     .insert(personRelation)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       fromPersonId,
       toPersonId,
@@ -754,7 +1056,6 @@ export async function createPersonEventMutation(
     const rows = await tx.db
       .insert(personEvent)
       .values({
-        organizationId: tx.organizationId,
         projectId: tx.projectId,
         personId: null,
         relationId: input.relationId,
@@ -781,7 +1082,6 @@ export async function createPersonEventMutation(
   const rows = await tx.db
     .insert(personEvent)
     .values({
-      organizationId: tx.organizationId,
       projectId: tx.projectId,
       personId,
       relationId: null,
@@ -924,15 +1224,6 @@ export async function updatePersonAggregateMutation(
   relations: RelationView[];
   projection: ProjectionView | null;
 }> {
-  const mutatesDeathEvent =
-    (input.events?.create ?? []).some((ev) => ev.type === "death") ||
-    (input.events?.update ?? []).some((ev) => ev.type === "death");
-  if (input.person?.isLiving === true && mutatesDeathEvent) {
-    throw validationError({
-      isLiving: ["在世人物不能同时记录死亡事件"],
-    });
-  }
-
   const updatedBase = await casUpdatePersonCore(
     tx,
     personId,
@@ -962,26 +1253,6 @@ export async function updatePersonAggregateMutation(
     }
     for (const item of input.events.create ?? []) {
       await createPersonEventMutation(tx, personId, item);
-    }
-  }
-
-  // 在事件删改之后再核验最终在世状态与死亡事件一致性，确保 isLiving=true + deleteIds(death) 可单次原子完成
-  if (input.person?.isLiving === true) {
-    const remainingDeaths = await tx.db
-      .select({ id: personEvent.id })
-      .from(personEvent)
-      .where(
-        and(
-          eq(personEvent.projectId, tx.projectId),
-          eq(personEvent.personId, personId),
-          eq(personEvent.type, "death"),
-        ),
-      )
-      .limit(1);
-    if (remainingDeaths.length > 0) {
-      throw validationError({
-        isLiving: ["在世人物不能保留死亡事件，请同时删除死亡事件"],
-      });
     }
   }
 
@@ -1034,18 +1305,12 @@ export async function createRelativeMutation(
   const anchor = await getPersonAnchorInfo(tx, input.anchorPersonId);
   if (!anchor) throw notFound();
 
-  const primaryNameInput = (input.names ?? []).find((item) => item.isPrimary);
-  const createdPerson = await createPersonMutation(
-    tx,
-    {
-      ...input.person,
-      lineageId: input.person.lineageId ?? anchor.lineageId,
-    },
-    primaryNameInput ? { primaryName: primaryNameInput } : undefined,
-  );
+  const createdPerson = await createPersonMutation(tx, {
+    ...input.person,
+    lineageId: input.person.lineageId ?? anchor.lineageId,
+  });
 
   for (const item of input.names ?? []) {
-    if (item === primaryNameInput) continue;
     await createPersonNameMutation(tx, createdPerson.id, item);
   }
 
@@ -1177,11 +1442,7 @@ export async function replaceLineageGraphMutation(
     .select({ id: person.id })
     .from(person)
     .where(
-      and(
-        eq(person.organizationId, tx.organizationId),
-        eq(person.projectId, tx.projectId),
-        eq(person.lineageId, lineageId),
-      ),
+      and(eq(person.projectId, tx.projectId), eq(person.lineageId, lineageId)),
     );
   const existingIds = existingRows.map((row) => row.id);
 
@@ -1191,7 +1452,6 @@ export async function replaceLineageGraphMutation(
       .from(personRelation)
       .where(
         and(
-          eq(personRelation.organizationId, tx.organizationId),
           eq(personRelation.projectId, tx.projectId),
           or(
             inArray(personRelation.fromPersonId, existingIds),
@@ -1205,7 +1465,6 @@ export async function replaceLineageGraphMutation(
       .delete(lineageProjection)
       .where(
         and(
-          eq(lineageProjection.organizationId, tx.organizationId),
           eq(lineageProjection.projectId, tx.projectId),
           inArray(lineageProjection.personId, existingIds),
         ),
@@ -1215,7 +1474,6 @@ export async function replaceLineageGraphMutation(
       .delete(personEvent)
       .where(
         and(
-          eq(personEvent.organizationId, tx.organizationId),
           eq(personEvent.projectId, tx.projectId),
           existingRelIds.length > 0
             ? or(
@@ -1230,7 +1488,6 @@ export async function replaceLineageGraphMutation(
       .delete(personRelation)
       .where(
         and(
-          eq(personRelation.organizationId, tx.organizationId),
           eq(personRelation.projectId, tx.projectId),
           or(
             inArray(personRelation.fromPersonId, existingIds),
@@ -1243,7 +1500,6 @@ export async function replaceLineageGraphMutation(
       .delete(personName)
       .where(
         and(
-          eq(personName.organizationId, tx.organizationId),
           eq(personName.projectId, tx.projectId),
           inArray(personName.personId, existingIds),
         ),
@@ -1253,7 +1509,6 @@ export async function replaceLineageGraphMutation(
       .delete(person)
       .where(
         and(
-          eq(person.organizationId, tx.organizationId),
           eq(person.projectId, tx.projectId),
           eq(person.lineageId, lineageId),
         ),

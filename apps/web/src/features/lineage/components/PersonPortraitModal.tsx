@@ -16,31 +16,26 @@ import { Button } from '@/components/ui/button';
 import { ModalBody, ModalFooter, ModalShell } from '@/components/ui/modal';
 import { errorMessage } from '../../../lib/api';
 import { cn } from '../../../lib/utils';
-import {
-  projectMediaUrl,
-  type DerivedPersonAvatarDto,
-  type PersonDto,
-  type PersonMediaLinkItem,
-} from '../api';
+import { type PersonRecord } from '../types';
 import { getGenderAvatarToneClass } from '../utils/lineageTheme';
-import { getPersonAvatarUrl, getPersonGender } from '../utils/personDisplay';
+
+export interface PersonPortraitUpdate {
+  avatarKey?: string | null;
+  avatarUrl?: string;
+  avatarOriginalUrl?: string;
+  avatarPhotos?: string[];
+}
 
 interface PersonPortraitModalProps {
   isOpen: boolean;
-  projectId?: string;
-  person: PersonDto;
+  person: PersonRecord;
   displayName: string;
-  mediaItems: PersonMediaLinkItem[];
-  actionError?: string | null;
   onClose: () => void;
-  onUploadAvatar?: (
+  onUpdateAvatar: (updates: PersonPortraitUpdate) => void;
+  onUploadPortrait?: (
     blob: Blob,
     contentType: string,
-  ) => Promise<DerivedPersonAvatarDto | null>;
-  onRemoveAvatar?: () => Promise<DerivedPersonAvatarDto | null>;
-  onDeleteMediaLink?: (
-    linkId: string,
-  ) => Promise<{ ok: boolean; avatar: DerivedPersonAvatarDto | null }>;
+  ) => Promise<{ key: string; url: string }>;
 }
 
 const STAGE_SIZE = 280;
@@ -85,15 +80,11 @@ function compressSourceImage(img: HTMLImageElement): string {
 
 export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
   isOpen,
-  projectId,
   person,
   displayName,
-  mediaItems,
-  actionError = null,
   onClose,
-  onUploadAvatar,
-  onRemoveAvatar,
-  onDeleteMediaLink,
+  onUpdateAvatar,
+  onUploadPortrait,
 }) => {
   const titleId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -120,23 +111,16 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
   const [cropError, setCropError] = useState<string | null>(null);
   const [overviewImgError, setOverviewImgError] = useState(false);
 
-  const activeAvatarUrl = getPersonAvatarUrl(projectId, person);
-
-  const galleryEntries = useMemo(() => {
-    if (!projectId) return [];
-    const seenUrls = new Set<string>();
-    const list: Array<{ item: PersonMediaLinkItem; url: string }> = [];
-    for (const item of mediaItems) {
-      const fileName =
-        item.asset.objectKey.split('/').pop() ?? item.asset.objectKey;
-      const url = projectMediaUrl(projectId, fileName);
-      if (seenUrls.has(url)) continue;
-      seenUrls.add(url);
-      list.push({ item, url });
-      if (list.length >= MAX_GALLERY_ITEMS) break;
-    }
-    return list;
-  }, [projectId, mediaItems]);
+  const galleryPhotos = useMemo(() => {
+    const items = [
+      ...(person.avatarPhotos || []),
+      person.avatarOriginalUrl || '',
+      person.avatarUrl || '',
+    ]
+      .map((u) => u.trim())
+      .filter(Boolean);
+    return Array.from(new Set(items)).slice(0, MAX_GALLERY_ITEMS);
+  }, [person.avatarPhotos, person.avatarOriginalUrl, person.avatarUrl]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -154,7 +138,7 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
 
   useEffect(() => {
     setOverviewImgError(false);
-  }, [activeAvatarUrl]);
+  }, [person.avatarUrl]);
 
   // Escape in crop view steps back to overview instead of closing the modal
   useEffect(() => {
@@ -353,19 +337,36 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
         EXPORT_SIZE,
       );
 
-      if (!onUploadAvatar) {
-        throw new Error('当前环境未配置肖像上传服务');
-      }
-      const blob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob(
-          (b) => (b ? resolve(b) : reject(new Error('图片编码失败'))),
-          'image/jpeg',
-          0.9,
-        );
-      });
-      const avatar = await onUploadAvatar(blob, 'image/jpeg');
-      if (!avatar) {
-        return;
+      if (onUploadPortrait) {
+        const blob = await new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob(
+            (b) => (b ? resolve(b) : reject(new Error('图片编码失败'))),
+            'image/jpeg',
+            0.9,
+          );
+        });
+        const uploaded = await onUploadPortrait(blob, 'image/jpeg');
+        const nextGallery = Array.from(
+          new Set([uploaded.url, ...galleryPhotos]),
+        ).slice(0, MAX_GALLERY_ITEMS);
+        onUpdateAvatar({
+          avatarKey: uploaded.key,
+          avatarUrl: uploaded.url,
+          avatarOriginalUrl: uploaded.url,
+          avatarPhotos: nextGallery,
+        });
+      } else {
+        const croppedDataUrl = canvas.toDataURL('image/jpeg', 0.9);
+        const nextOriginal = sourceUrl || croppedDataUrl;
+        const nextGallery = Array.from(
+          new Set([nextOriginal, ...galleryPhotos]),
+        ).slice(0, MAX_GALLERY_ITEMS);
+
+        onUpdateAvatar({
+          avatarUrl: croppedDataUrl,
+          avatarOriginalUrl: nextOriginal,
+          avatarPhotos: nextGallery,
+        });
       }
       setView('overview');
       setCropError(null);
@@ -380,36 +381,40 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
     }
   };
 
-  const handleRemoveActiveAvatar = async () => {
-    if (!onRemoveAvatar) return;
-    setIsSavingPortrait(true);
-    setCropError(null);
-    try {
-      await onRemoveAvatar();
-    } catch (err) {
-      setCropError(errorMessage(err));
-    } finally {
-      setIsSavingPortrait(false);
-    }
+  const handleRemoveActiveAvatar = () => {
+    onUpdateAvatar({
+      avatarKey: null,
+      avatarUrl: undefined,
+      avatarOriginalUrl: undefined,
+      avatarPhotos: galleryPhotos.filter(
+        (u) => u !== person.avatarUrl && u !== person.avatarOriginalUrl,
+      ),
+    });
   };
 
-  const handleDeleteGalleryPhoto = async (linkId: string) => {
-    if (!onDeleteMediaLink) return;
-    setCropError(null);
-    try {
-      await onDeleteMediaLink(linkId);
-    } catch (err) {
-      setCropError(errorMessage(err));
-    }
+  const handleDeleteGalleryPhoto = (photoUrl: string) => {
+    const nextPhotos = galleryPhotos.filter((u) => u !== photoUrl);
+    const removingActive =
+      photoUrl === person.avatarUrl || photoUrl === person.avatarOriginalUrl;
+
+    onUpdateAvatar({
+      ...(removingActive ? { avatarKey: null } : {}),
+      avatarUrl: removingActive ? undefined : person.avatarUrl,
+      avatarOriginalUrl: removingActive
+        ? undefined
+        : person.avatarOriginalUrl,
+      avatarPhotos: nextPhotos,
+    });
   };
 
-  const avatarToneClass = getGenderAvatarToneClass(getPersonGender(person));
+  const avatarToneClass = getGenderAvatarToneClass(person.gender);
 
   const effectiveScale = computeCoverScale(naturalSize) * zoom;
   const dispW = naturalSize ? naturalSize.width * effectiveScale : 0;
   const dispH = naturalSize ? naturalSize.height * effectiveScale : 0;
   const clampedOffset = clampOffset(offset.x, offset.y, zoom, naturalSize);
-  const hasActiveAvatar = Boolean(activeAvatarUrl && !overviewImgError);
+  const currentActiveSource = person.avatarOriginalUrl || person.avatarUrl;
+  const hasActiveAvatar = Boolean(person.avatarUrl && !overviewImgError);
 
   return (
     <ModalShell
@@ -500,7 +505,7 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
             >
               {hasActiveAvatar ? (
                 <img
-                  src={activeAvatarUrl}
+                  src={person.avatarUrl}
                   alt={`${displayName}当前肖像`}
                   referrerPolicy="no-referrer"
                   onError={() => setOverviewImgError(true)}
@@ -514,15 +519,14 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
             </div>
 
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              {activeAvatarUrl ? (
+              {person.avatarUrl ? (
                 <>
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
                     data-testid="portrait-remove-button"
-                    disabled={isSavingPortrait}
-                    onClick={() => void handleRemoveActiveAvatar()}
+                    onClick={handleRemoveActiveAvatar}
                     className="gap-1.5 text-destructive hover:text-destructive hover:bg-destructive/10"
                   >
                     <Trash2 size={14} aria-hidden="true" />
@@ -534,7 +538,11 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
                     variant="ghost"
                     size="sm"
                     data-testid="portrait-edit-button"
-                    onClick={() => openCropperWithSource(activeAvatarUrl)}
+                    onClick={() =>
+                      openCropperWithSource(
+                        currentActiveSource || person.avatarUrl!
+                      )
+                    }
                     className="gap-1.5 text-primary hover:text-primary hover:bg-[var(--surface-active)]"
                   >
                     <Pencil size={14} aria-hidden="true" />
@@ -589,14 +597,13 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
               </button>
 
               {/* Existing Uploaded / Associated Photos */}
-              {galleryEntries.map(({ item, url }, idx) => {
+              {galleryPhotos.map((photoUrl, idx) => {
                 const isCurrent =
-                  item.link.role === 'avatar' ||
-                  (Boolean(person.avatarAssetId) &&
-                    item.asset.id === person.avatarAssetId);
+                  photoUrl === person.avatarOriginalUrl ||
+                  photoUrl === person.avatarUrl;
                 return (
                   <div
-                    key={item.link.id}
+                    key={`${photoUrl.slice(0, 48)}-${idx}`}
                     className={cn(
                       'group relative min-h-[124px] rounded-lg overflow-hidden border bg-[var(--surface-subtle)]',
                       isCurrent
@@ -606,12 +613,12 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
                   >
                     <button
                       type="button"
-                      onClick={() => openCropperWithSource(url)}
+                      onClick={() => openCropperWithSource(photoUrl)}
                       aria-label={`选择并裁剪第 ${idx + 1} 张相片`}
                       className="w-full h-[124px] block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     >
                       <img
-                        src={url}
+                        src={photoUrl}
                         alt=""
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-150"
@@ -624,7 +631,7 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
                       title="从相片库移除"
                       onClick={(e) => {
                         e.stopPropagation();
-                        void handleDeleteGalleryPhoto(item.link.id);
+                        handleDeleteGalleryPhoto(photoUrl);
                       }}
                       className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 hover:bg-destructive flex items-center justify-center transition-opacity cursor-pointer"
                     >
@@ -634,15 +641,6 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
                 );
               })}
             </div>
-
-            {(actionError || cropError) && (
-              <div
-                role="alert"
-                className="rounded-md bg-destructive/10 border border-destructive/25 px-3 py-2 text-[12px] text-destructive"
-              >
-                {actionError || cropError}
-              </div>
-            )}
           </div>
         </ModalBody>
       ) : (
@@ -763,12 +761,12 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
                 </button>
               </div>
 
-              {(actionError || cropError) && (
+              {cropError && (
                 <div
                   role="alert"
                   className="rounded-md bg-destructive/10 border border-destructive/25 px-3 py-2 text-[12px] text-destructive"
                 >
-                  {actionError || cropError}
+                  {cropError}
                 </div>
               )}
             </div>

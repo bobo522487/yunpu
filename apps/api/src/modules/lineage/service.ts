@@ -39,23 +39,28 @@ export async function getLineageInTx(
 /** Create a lineage (and optional starter progenitor person) within an existing tenant transaction. */
 export async function createLineageInTx(
   db: TxDatabase,
-  organizationId: string,
   projectId: string,
   input: CreateLineageInput,
   options?: { skipStarterProgenitor?: boolean },
 ): Promise<{ lineage: LineageRecord; progenitorPerson: PersonView | null }> {
   if (input.folderId) {
-    const exists = await folderExistsInTx(db, projectId, input.folderId);
+    const exists = await folderExistsInTx(
+      db,
+      projectId,
+      input.folderId,
+      "lineage",
+    );
     if (!exists) throw notFound();
   }
 
-  const created = await insertLineage(db, organizationId, projectId, input);
+  const created = await insertLineage(db, projectId, input);
   let progenitorPerson: PersonView | null = null;
   const progenitorName = input.progenitor?.trim();
   if (!options?.skipStarterProgenitor && progenitorName) {
-    progenitorPerson = await createPersonInTx(db, organizationId, projectId, {
+    progenitorPerson = await createPersonInTx(db, projectId, {
       lineageId: created.id,
       displayName: progenitorName,
+      givenName: progenitorName,
       surname: input.surname,
       sex: "male",
       isLiving: false,
@@ -86,13 +91,8 @@ export async function createLineageForProject(
   input: CreateLineageInput,
 ): Promise<{ lineage: LineageRecord; progenitorPerson: PersonView | null }> {
   return withTenantTransaction({ userId }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      "editor",
-    );
-    return createLineageInTx(db, organizationId, projectId, input);
+    await requireProjectMember(db, projectId, userId, "editor");
+    return createLineageInTx(db, projectId, input);
   });
 }
 
@@ -106,7 +106,12 @@ export async function updateLineageForProject(
     await requireProjectMember(db, projectId, userId, "editor");
     const { version, ...values } = input;
     if (values.folderId) {
-      const exists = await folderExistsInTx(db, projectId, values.folderId);
+      const exists = await folderExistsInTx(
+        db,
+        projectId,
+        values.folderId,
+        "lineage",
+      );
       if (!exists) throw notFound();
     }
 
@@ -150,26 +155,14 @@ export async function getLineageGraphForProject(
   projections: ProjectionView[];
 }> {
   return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    const { organizationId } = await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      null,
-    );
+    await requireProjectMember(db, projectId, userId, null);
     const found = await getLineage(db, projectId, lineageId);
     if (!found) throw notFound();
 
-    const graph = await loadLineageGraphDataInTx(
-      db,
-      organizationId,
-      projectId,
-      lineageId,
-    );
+    const graph = await loadLineageGraphDataInTx(db, projectId, lineageId);
     return {
       lineage: found,
-      persons: graph.persons,
-      relations: graph.relations,
-      projections: graph.projections,
+      ...graph,
     };
   });
 }

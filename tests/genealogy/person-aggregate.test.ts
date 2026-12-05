@@ -6,7 +6,6 @@ import {
   createPerson,
   createRelation,
   seedOwnerProject,
-  updatePersonAggregate,
 } from "./fixtures/helpers";
 
 function assertMatchesContract(
@@ -43,6 +42,7 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
     const child = await createPerson(cookie, projectId, {
       displayName: "张子",
       surname: "张",
+      givenName: "子",
       sex: "male",
     });
 
@@ -51,82 +51,90 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
     const motherId = (mother.data?.person as { id: string }).id;
     const childId = (child.data?.person as { id: string }).id;
 
-    // Seed two biological parents (fatherA has sex=unknown) + aliases + event via aggregate
+    // Seed two biological parents (fatherA has sex=unknown) + 1 alias + 1 event
     const edgeA = await createRelation(cookie, projectId, {
       fromPersonId: fatherAId,
       toPersonId: childId,
       kind: "biological_parent",
     });
-    expect(edgeA.status).toBe(200);
     const edgeM = await createRelation(cookie, projectId, {
       fromPersonId: motherId,
       toPersonId: childId,
       kind: "biological_parent",
     });
-    expect(edgeM.status).toBe(200);
     const edgeAId = (edgeA.data?.relation as { id: string }).id;
     const edgeMId = (edgeM.data?.relation as { id: string }).id;
 
-    const seeded = await updatePersonAggregate(cookie, projectId, childId, {
-      version: (edgeM.data?.person as { version: number }).version,
-      names: {
-        create: [
-          { kind: "courtesy", value: "旧字", label: "字" },
-          { kind: "milk", value: "阿宝", label: "乳名" },
-        ],
+    const n1 = await call(
+      `/api/v1/projects/${projectId}/persons/${childId}/names`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({ kind: "courtesy", value: "旧字", label: "字" }),
       },
-      events: {
-        create: [
-          {
-            type: "education",
-            description: "入私塾",
-            sortOrder: 0,
-          },
-        ],
+    );
+    const n2 = await call(
+      `/api/v1/projects/${projectId}/persons/${childId}/names`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({ kind: "milk", value: "阿宝", label: "乳名" }),
       },
-    });
-    expect(seeded.status).toBe(200);
-    const seededPerson = seeded.data?.person as {
-      version: number;
-      names: Array<{ id: string; value: string; isPrimary: boolean }>;
-      events: Array<{ id: string }>;
-    };
-    const primaryNameId = seededPerson.names.find((n) => n.isPrimary)?.id ?? "";
-    const n1Id = seededPerson.names.find((n) => n.value === "旧字")?.id ?? "";
-    const n2Id = seededPerson.names.find((n) => n.value === "阿宝")?.id ?? "";
-    const e1Id = seededPerson.events[0]?.id ?? "";
+    );
+    const e1 = await call(
+      `/api/v1/projects/${projectId}/persons/${childId}/events`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          type: "education",
+          description: "入私塾",
+          sortOrder: 0,
+        }),
+      },
+    );
+
+    const n1Id = (n1.data?.name as { id: string }).id;
+    const n2Id = (n2.data?.name as { id: string }).id;
+    const e1Id = (e1.data?.event as { id: string }).id;
 
     // Replace fatherA -> fatherB explicitly by edge ID (even though fatherA & fatherB are sex=unknown and child already had 2 biological parents)
-    const agg = await updatePersonAggregate(cookie, projectId, childId, {
-      version: seededPerson.version,
-      person: {
-        notes: "聚合修订",
-      },
-      names: {
-        deleteIds: [n2Id],
-        update: [
-          { id: primaryNameId, value: "张仲子" },
-          { id: n1Id, value: "新字" },
-        ],
-        create: [{ kind: "art", value: "松筠", label: "号" }],
-      },
-      events: {
-        update: [{ id: e1Id, description: "入郡学", sortOrder: 0 }],
-        create: [{ type: "career", description: "任县丞", sortOrder: 1 }],
-      },
-      relations: {
-        deleteIds: [edgeAId],
-        update: [{ id: edgeMId, toRoleLabel: "生子" }],
-        create: [
-          {
-            fromPersonId: fatherBId,
-            toPersonId: childId,
-            kind: "biological_parent",
-            toRoleLabel: "生子",
+    const agg = await call(
+      `/api/v1/projects/${projectId}/persons/${childId}/aggregate`,
+      cookie,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          version: 1,
+          person: {
+            displayName: "张仲子",
+            givenName: "仲子",
+            notes: "聚合修订",
           },
-        ],
+          names: {
+            deleteIds: [n2Id],
+            update: [{ id: n1Id, value: "新字" }],
+            create: [{ kind: "art", value: "松筠", label: "号" }],
+          },
+          events: {
+            update: [{ id: e1Id, description: "入郡学", sortOrder: 0 }],
+            create: [{ type: "career", description: "任县丞", sortOrder: 1 }],
+          },
+          relations: {
+            deleteIds: [edgeAId],
+            update: [{ id: edgeMId, toRoleLabel: "生子" }],
+            create: [
+              {
+                fromPersonId: fatherBId,
+                toPersonId: childId,
+                kind: "biological_parent",
+                toRoleLabel: "生子",
+              },
+            ],
+          },
+        }),
       },
-    });
+    );
 
     expect(agg.status).toBe(200);
     assertMatchesContract(
@@ -139,6 +147,7 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
       person: {
         version: number;
         displayName: string;
+        givenName: string;
         notes: string;
         names: { kind: string; value: string; isPrimary: boolean }[];
         events: { type: string; description: string }[];
@@ -147,8 +156,9 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
       projection: { primaryPath: string; generation: number } | null;
     };
 
-    expect(data.person.version).toBe(seededPerson.version + 1);
+    expect(data.person.version).toBe(2);
     expect(data.person.displayName).toBe("张仲子");
+    expect(data.person.givenName).toBe("仲子");
     expect(data.person.notes).toBe("聚合修订");
     expect(
       data.person.names
@@ -167,10 +177,17 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
     expect(data.projection?.generation).toBe(1);
 
     // Stale CAS version fails cleanly with 409 VERSION_CONFLICT
-    const stale = await updatePersonAggregate(cookie, projectId, childId, {
-      version: seededPerson.version,
-      person: { notes: "不应写入" },
-    });
+    const stale = await call(
+      `/api/v1/projects/${projectId}/persons/${childId}/aggregate`,
+      cookie,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          version: 1,
+          person: { notes: "不应写入" },
+        }),
+      },
+    );
     expect(stale.status).toBe(409);
     expect(stale.json.code).toBe("VERSION_CONFLICT");
   });
@@ -179,12 +196,15 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
     const { cookie, projectId } = await seedOwnerProject("agg-cycle-rb");
     const grand = await createPerson(cookie, projectId, {
       displayName: "祖",
+      givenName: "祖",
     });
     const parent = await createPerson(cookie, projectId, {
       displayName: "父",
+      givenName: "父",
     });
     const child = await createPerson(cookie, projectId, {
       displayName: "子",
+      givenName: "子",
       notes: "原始备注",
     });
     const grandId = (grand.data?.person as { id: string }).id;
@@ -199,7 +219,7 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
           kind: "biological_parent",
         })
       ).status,
-    ).toBe(200);
+    ).toBe(201);
     expect(
       (
         await createRelation(cookie, projectId, {
@@ -208,30 +228,39 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
           kind: "biological_parent",
         })
       ).status,
-    ).toBe(200);
+    ).toBe(201);
 
     // Simultaneously mutate grand's scalar fields + add alias + add event + add cyclic parent edge (child -> grand)
-    const failed = await updatePersonAggregate(cookie, projectId, grandId, {
-      version: 1,
-      person: {
-        notes: "不应持久化",
-      },
-      names: {
-        create: [{ kind: "courtesy", value: "不应存在" }],
-      },
-      events: {
-        create: [{ type: "other", description: "不应存在事件" }],
-      },
-      relations: {
-        create: [
-          {
-            fromPersonId: childId,
-            toPersonId: grandId,
-            kind: "biological_parent",
+    const failed = await call(
+      `/api/v1/projects/${projectId}/persons/${grandId}/aggregate`,
+      cookie,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          version: 1,
+          person: {
+            displayName: "祖（被非法修改）",
+            givenName: "非法",
+            notes: "不应持久化",
           },
-        ],
+          names: {
+            create: [{ kind: "courtesy", value: "不应存在" }],
+          },
+          events: {
+            create: [{ type: "other", description: "不应存在事件" }],
+          },
+          relations: {
+            create: [
+              {
+                fromPersonId: childId,
+                toPersonId: grandId,
+                kind: "biological_parent",
+              },
+            ],
+          },
+        }),
       },
-    });
+    );
 
     expect(failed.status).toBe(409);
     expect(failed.json.code).toBe("CYCLE_DETECTED");
@@ -289,6 +318,7 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
     const p3 = await createPerson(cookie, projectId, { displayName: "父3" });
     const child = await createPerson(cookie, projectId, {
       displayName: "子",
+      givenName: "子",
     });
 
     const p1Id = (p1.data?.person as { id: string }).id;
@@ -296,33 +326,37 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
     const p3Id = (p3.data?.person as { id: string }).id;
     const childId = (child.data?.person as { id: string }).id;
 
-    const r1 = await createRelation(cookie, projectId, {
+    await createRelation(cookie, projectId, {
       fromPersonId: p1Id,
       toPersonId: childId,
       kind: "biological_parent",
     });
-    expect(r1.status).toBe(200);
-    const r2 = await createRelation(cookie, projectId, {
+    await createRelation(cookie, projectId, {
       fromPersonId: p2Id,
       toPersonId: childId,
       kind: "biological_parent",
     });
-    expect(r2.status).toBe(200);
-    const expectedVersion = (r2.data?.person as { version: number }).version;
 
-    const failed = await updatePersonAggregate(cookie, projectId, childId, {
-      version: expectedVersion,
-      person: { notes: "不应改" },
-      relations: {
-        create: [
-          {
-            fromPersonId: p3Id,
-            toPersonId: childId,
-            kind: "biological_parent",
+    const failed = await call(
+      `/api/v1/projects/${projectId}/persons/${childId}/aggregate`,
+      cookie,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          version: 1,
+          person: { displayName: "子（不应改）", givenName: "不应改" },
+          relations: {
+            create: [
+              {
+                fromPersonId: p3Id,
+                toPersonId: childId,
+                kind: "biological_parent",
+              },
+            ],
           },
-        ],
+        }),
       },
-    });
+    );
 
     expect(failed.status).toBe(409);
     expect(failed.json.code).toBe("PARENT_LIMIT");
@@ -334,25 +368,26 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
     const loaded = fetched.data?.person as {
       version: number;
       displayName: string;
-      notes: string | null;
+      givenName: string;
     };
-    expect(loaded.version).toBe(expectedVersion);
+    expect(loaded.version).toBe(1);
     expect(loaded.displayName).toBe("子");
-    expect(loaded.notes).toBeNull();
+    expect(loaded.givenName).toBe("子");
   });
 
-  test("POST /projects/:projectId/relatives atomically creates child+companion, spouse+events, parent reflow, and rolls back on failure", async () => {
+  test("POST /projects/:projectId/relatives atomically creates child+companion, spouse+dual-events, parent reflow, and rolls back on failure", async () => {
     const { cookie, projectId } = await seedOwnerProject("relatives-tx");
     const rootRes = await createPerson(cookie, projectId, {
       displayName: "陈旺",
       surname: "陈",
+      givenName: "旺",
       sex: "male",
     });
     const rootId = (rootRes.data?.person as { id: string }).id;
     const rootLineageId = (rootRes.data?.person as { lineageId: string })
       .lineageId;
 
-    // 1. Create child + primary romanizedSuffix + secondary alias + event + auto-created companion mother atomically
+    // 1. Create child + secondary alias + event + auto-created companion mother atomically
     const childRes = await call(
       `/api/v1/projects/${projectId}/relatives`,
       cookie,
@@ -364,20 +399,10 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
             lineageId: rootLineageId,
             displayName: "陈伯宣",
             surname: "陈",
+            givenName: "伯宣",
             sex: "male",
           },
-          names: [
-            {
-              kind: "formal",
-              value: "陈伯宣",
-              surname: "陈",
-              romanizedSurname: "Chen",
-              romanizedName: "Boxuan",
-              romanizedSuffix: "gong",
-              isPrimary: true,
-            },
-            { kind: "courtesy", value: "子宣", label: "字" },
-          ],
+          names: [{ kind: "courtesy", value: "子宣", label: "字" }],
           events: [{ type: "career", description: "著家训", sortOrder: 0 }],
           relations: [
             {
@@ -390,6 +415,7 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
             person: {
               lineageId: rootLineageId,
               displayName: "不详",
+              givenName: "不详",
               sex: "female",
               isLiving: true,
             },
@@ -408,11 +434,7 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
     const childData = childRes.data as {
       person: {
         id: string;
-        names: {
-          value: string;
-          romanizedSuffix?: string | null;
-          isPrimary: boolean;
-        }[];
+        names: { value: string }[];
         events: { description: string }[];
       };
       companionPerson: { id: string; displayName: string } | null;
@@ -424,14 +446,11 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
       "陈伯宣",
       "子宣",
     ]);
-    expect(
-      childData.person.names.find((n) => n.isPrimary)?.romanizedSuffix,
-    ).toBe("gong");
     expect(childData.person.events.map((e) => e.description)).toEqual([
       "著家训",
     ]);
 
-    // 2. Create spouse + couple marriage event atomically
+    // 2. Create spouse + dual marriage events atomically
     const spouseRes = await call(
       `/api/v1/projects/${projectId}/relatives`,
       cookie,
@@ -442,9 +461,11 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
           person: {
             displayName: "李氏",
             surname: "李",
+            givenName: "氏",
             sex: "female",
           },
           events: [{ type: "marriage", description: "与陈伯宣结缡" }],
+          anchorEvents: [{ type: "marriage", description: "与李氏结缡" }],
           relations: [
             {
               direction: "other_to_new",
@@ -471,7 +492,7 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
         method: "POST",
         body: JSON.stringify({
           anchorPersonId: rootId,
-          person: { displayName: "陈始", surname: "陈" },
+          person: { displayName: "陈始", surname: "陈", givenName: "始" },
           relations: [{ direction: "new_to_other", kind: "biological_parent" }],
         }),
       },
@@ -561,11 +582,10 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
     expect(afterCounts).toEqual(beforeCounts);
   });
 
-  test("PUT /persons/:personId/aggregate 修改生卒与葬地事件并同步派生的 birthYear/deathYear", async () => {
-    const { cookie, organizationId, projectId } =
-      await seedOwnerProject("agg-vital-edit");
+  test("PUT /persons/:personId/aggregate 与 PATCH /persons/:personId 修改生卒日期地点与葬地不触发组织归档误报", async () => {
+    const { cookie, projectId } = await seedOwnerProject("agg-vital-edit");
 
-    // 创建带始祖的谱系
+    // 创建带始祖的谱系，复现前端编辑始祖生卒信息的完整链路
     const lineageRes = await call(
       `/api/v1/projects/${projectId}/lineages`,
       cookie,
@@ -625,33 +645,31 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
       originalText: "绍兴会稽山",
     };
 
-    const aggRes = await updatePersonAggregate(
+    // 通过聚合接口修改生卒日期、地点与葬地（对应前端人物详情保存）
+    const aggRes = await call(
+      `/api/v1/projects/${projectId}/persons/${progenitor.id}/aggregate`,
       cookie,
-      projectId,
-      progenitor.id,
       {
-        version: progenitor.version,
-        person: { isLiving: false },
-        events: {
-          create: [
-            {
-              type: "birth",
+        method: "PUT",
+        body: JSON.stringify({
+          version: progenitor.version,
+          person: {
+            isLiving: false,
+            birthYear: 1890,
+            deathYear: 1962,
+            birthInfo: {
               structuredDate: birthDate,
               structuredPlace: birthPlace,
             },
-            {
-              type: "death",
+            deathInfo: {
               structuredDate: deathDate,
               structuredPlace: deathPlace,
-              metadata: { cause: "寿终" },
+              structuredBurialDate: burialDate,
+              structuredBurialPlace: burialPlace,
+              cause: "寿终",
             },
-            {
-              type: "burial",
-              structuredDate: burialDate,
-              structuredPlace: burialPlace,
-            },
-          ],
-        },
+          },
+        }),
       },
     );
     expect(aggRes.status).toBe(200);
@@ -663,266 +681,138 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
 
     const updated = aggRes.data?.person as {
       version: number;
-      birthYear: number | null;
-      deathYear: number | null;
-      isLiving: boolean;
-      events: Array<{
-        id: string;
-        type: string;
-        structuredDate: { parts?: { year?: number } } | null;
-        structuredPlace: { originalText?: string } | null;
-      }>;
+      birthInfo: {
+        structuredDate?: { parts?: { year?: number } };
+        structuredPlace?: { originalText?: string };
+      } | null;
+      deathInfo: {
+        structuredDate?: { parts?: { year?: number } };
+        structuredPlace?: { originalText?: string };
+        structuredBurialPlace?: { originalText?: string };
+      } | null;
     };
-    expect(updated.isLiving).toBe(false);
-    expect(updated.birthYear).toBe(1890);
-    expect(updated.deathYear).toBe(1962);
-    const birthEvent = updated.events.find((e) => e.type === "birth");
-    const deathEvent = updated.events.find((e) => e.type === "death");
-    const burialEvent = updated.events.find((e) => e.type === "burial");
-    expect(birthEvent?.structuredPlace?.originalText).toBe("浙江省绍兴府");
-    expect(deathEvent?.structuredPlace?.originalText).toBe("上海市");
-    expect(burialEvent?.structuredPlace?.originalText).toBe("绍兴会稽山");
+    expect(updated.birthInfo?.structuredDate?.parts?.year).toBe(1890);
+    expect(updated.birthInfo?.structuredPlace?.originalText).toBe(
+      "浙江省绍兴府",
+    );
+    expect(updated.deathInfo?.structuredDate?.parts?.year).toBe(1962);
+    expect(updated.deathInfo?.structuredPlace?.originalText).toBe("上海市");
+    expect(updated.deathInfo?.structuredBurialPlace?.originalText).toBe(
+      "绍兴会稽山",
+    );
 
-    // 验证写入 person_event 的 organization_id 确实为真实组织 ID 而非 projectId
-    const eventOrgIds = await withAdminDb(async (client) => {
-      const res = await client.query<{
-        type: string;
-        organization_id: string;
-      }>(
-        `SELECT type, organization_id FROM person_event
+    // 验证 writes person_event rows for the three vital events.
+    const eventTypes = await withAdminDb(async (client) => {
+      const res = await client.query<{ type: string }>(
+        `SELECT type FROM person_event
          WHERE project_id = $1 AND person_id = $2
          ORDER BY type`,
         [projectId, progenitor.id],
       );
-      return res.rows;
+      return res.rows.map((row) => row.type);
     });
-    expect(eventOrgIds.map((r) => r.type)).toEqual([
-      "birth",
-      "burial",
-      "death",
-    ]);
-    for (const row of eventOrgIds) {
-      expect(row.organization_id).toBe(organizationId);
-    }
+    expect(eventTypes).toEqual(["birth", "burial", "death"]);
 
-    // 通过 PUT /aggregate 原地更新出生事件出生地及 isLiving=true + 删死亡事件原子校验
-    const patchRes = await updatePersonAggregate(
+    // 通过 PATCH /persons/:personId 再次修改出生地，验证直接更新路径同样正常
+    const patchRes = await call(
+      `/api/v1/projects/${projectId}/persons/${progenitor.id}`,
       cookie,
-      projectId,
-      progenitor.id,
       {
-        version: updated.version,
-        events: {
-          update: [
-            {
-              id: birthEvent?.id ?? "",
-              structuredPlace: {
-                schemaVersion: 1,
-                kind: "phrase",
-                originalText: "浙江省杭州府",
-              },
+        method: "PATCH",
+        body: JSON.stringify({
+          version: updated.version,
+          birthInfo: {
+            structuredDate: birthDate,
+            structuredPlace: {
+              schemaVersion: 1,
+              kind: "phrase",
+              originalText: "浙江省杭州府",
             },
-          ],
-        },
+          },
+        }),
       },
     );
     expect(patchRes.status).toBe(200);
     const patched = patchRes.data?.person as {
-      version: number;
-      events: Array<{
-        id: string;
-        type: string;
-        structuredPlace: { originalText?: string } | null;
-      }>;
+      birthInfo: { structuredPlace?: { originalText?: string } } | null;
     };
-    expect(
-      patched.events.find((e) => e.type === "birth")?.structuredPlace
-        ?.originalText,
-    ).toBe("浙江省杭州府");
-
-    // 未删除 death 事件时直接切回 isLiving=true 必须返回 400
-    const missingDelete = await updatePersonAggregate(
-      cookie,
-      projectId,
-      progenitor.id,
-      {
-        version: patched.version,
-        person: { isLiving: true },
-      },
+    expect(patched.birthInfo?.structuredPlace?.originalText).toBe(
+      "浙江省杭州府",
     );
-    expect(missingDelete.status).toBe(400);
-
-    // 同一请求切回 isLiving=true 并 deleteIds:[deathEvent.id] 原子成功且清空 deathYear
-    const clearedLiving = await updatePersonAggregate(
-      cookie,
-      projectId,
-      progenitor.id,
-      {
-        version: patched.version,
-        person: { isLiving: true },
-        events: { deleteIds: [deathEvent?.id ?? ""] },
-      },
-    );
-    expect(clearedLiving.status).toBe(200);
-    const afterLiving = clearedLiving.data?.person as {
-      isLiving: boolean;
-      deathYear: number | null;
-      events: Array<{ type: string }>;
-    };
-    expect(afterLiving.isLiving).toBe(true);
-    expect(afterLiving.deathYear).toBeNull();
-    expect(afterLiving.events.some((e) => e.type === "death")).toBe(false);
   });
 
-  test("negative regression: 404 on 10 deleted person sub-routes and 400 on legacy keys/avatarKey/invalid calendar dates", async () => {
-    const { cookie, projectId } = await seedOwnerProject("agg-negatives");
+  test("PUT aggregate with both birthInfo and events.update for the same birth event keeps the event id", async () => {
+    // Regression: the unified event modal sends person.birthInfo (scalar SSOT)
+    // and events.update for the same birth event in one aggregate request.
+    // The old delete+insert path minted a new event id, so the follow-up
+    // events.update resolved the old id to nothing and returned NOT_FOUND
+    // ("不存在或无权").
+    const { cookie, projectId } = await seedOwnerProject("agg-birth-id");
     const created = await createPerson(cookie, projectId, {
-      displayName: "测试先人",
-      surname: "陈",
+      displayName: "苏澹",
+      sex: "male",
+      birthInfo: {
+        structuredDate: {
+          schemaVersion: 1,
+          kind: "date",
+          calendar: "gregorian",
+          qualifier: "exact",
+          precision: "year",
+          parts: { year: 1898 },
+        },
+      },
     });
-    expect(created.status).toBe(201);
-    const person = created.data?.person as { id: string; version: number };
-    const fakeUuid = "00000000-0000-7000-8000-000000000099";
+    const personId = (created.data?.person as { id: string }).id;
 
-    const deletedCalls: Array<[string, RequestInit]> = [
-      [
-        `/api/v1/projects/${projectId}/persons/${person.id}`,
-        { method: "PATCH", body: JSON.stringify({ notes: "x" }) },
-      ],
-      [
-        `/api/v1/projects/${projectId}/persons/${person.id}/names`,
-        {
-          method: "POST",
-          body: JSON.stringify({ kind: "former", value: "旧名" }),
-        },
-      ],
-      [
-        `/api/v1/projects/${projectId}/persons/${person.id}/names/${fakeUuid}`,
-        { method: "PATCH", body: JSON.stringify({ value: "改" }) },
-      ],
-      [
-        `/api/v1/projects/${projectId}/persons/${person.id}/names/${fakeUuid}`,
-        { method: "DELETE" },
-      ],
-      [
-        `/api/v1/projects/${projectId}/persons/${person.id}/events`,
-        { method: "POST", body: JSON.stringify({ type: "other" }) },
-      ],
-      [
-        `/api/v1/projects/${projectId}/persons/${person.id}/events/${fakeUuid}`,
-        { method: "PATCH", body: JSON.stringify({ description: "改" }) },
-      ],
-      [
-        `/api/v1/projects/${projectId}/persons/${person.id}/events/${fakeUuid}`,
-        { method: "DELETE" },
-      ],
-      [
-        `/api/v1/projects/${projectId}/relations`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            fromPersonId: person.id,
-            toPersonId: fakeUuid,
-            kind: "spouse",
-          }),
-        },
-      ],
-      [
-        `/api/v1/projects/${projectId}/relations/${fakeUuid}`,
-        { method: "PATCH", body: JSON.stringify({ note: "x" }) },
-      ],
-      [
-        `/api/v1/projects/${projectId}/relations/${fakeUuid}`,
-        { method: "DELETE" },
-      ],
-    ];
-    for (const [path, init] of deletedCalls) {
-      const res = await call(path, cookie, init);
-      expect(res.status, `${init.method ?? "GET"} ${path}`).toBe(404);
-    }
-
-    for (const [key, value] of Object.entries({
-      givenName: "某",
-      birthInfo: {},
-      deathInfo: {},
-      romanizedSurname: "Chen",
-      romanizedName: "Mou",
-      romanizedSuffix: "gong",
-      siblingOrder: 1,
-      avatarKey: "x.png",
-    })) {
-      const postRes = await createPerson(cookie, projectId, {
-        displayName: "禁止旧字段",
-        [key]: value,
-      });
-      expect(postRes.status, `POST /persons rejects ${key}`).toBe(400);
-
-      const aggRes = await updatePersonAggregate(cookie, projectId, person.id, {
-        version: person.version,
-        person: { [key]: value },
-      });
-      expect(aggRes.status, `PUT /aggregate rejects person.${key}`).toBe(400);
-    }
-
-    const patchDisplayName = await updatePersonAggregate(
+    const detail = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}`,
       cookie,
-      projectId,
-      person.id,
-      {
-        version: person.version,
-        person: { displayName: "禁止从标量修改显示名" },
-      },
     );
-    expect(patchDisplayName.status).toBe(400);
+    const before = detail.data?.person as {
+      version: number;
+      events: Array<{ id: string; type: string }>;
+    };
+    const birthEventId = before.events.find((e) => e.type === "birth")?.id;
+    expect(birthEventId).toBeTruthy();
 
-    const invalidGregorianLeap = await updatePersonAggregate(
+    const nextDate = {
+      schemaVersion: 1,
+      kind: "date",
+      calendar: "gregorian",
+      qualifier: "exact",
+      precision: "year",
+      parts: { year: 1900 },
+    };
+    const res = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}/aggregate`,
       cookie,
-      projectId,
-      person.id,
       {
-        version: person.version,
-        events: {
-          create: [
-            {
-              type: "birth",
-              structuredDate: {
-                schemaVersion: 1,
-                kind: "date",
-                calendar: "gregorian",
-                qualifier: "exact",
-                precision: "day",
-                parts: { year: 2020, month: 4, day: 1, isLeapMonth: true },
+        method: "PUT",
+        body: JSON.stringify({
+          version: before.version,
+          person: { birthInfo: { structuredDate: nextDate } },
+          events: {
+            update: [
+              {
+                id: birthEventId,
+                type: "birth",
+                structuredDate: nextDate,
+                structuredPlace: null,
+                description: null,
+                sortOrder: 0,
               },
-            },
-          ],
-        },
+            ],
+          },
+        }),
       },
     );
-    expect(invalidGregorianLeap.status).toBe(400);
-
-    const invalidSexagenary = await updatePersonAggregate(
-      cookie,
-      projectId,
-      person.id,
-      {
-        version: person.version,
-        events: {
-          create: [
-            {
-              type: "birth",
-              structuredDate: {
-                schemaVersion: 1,
-                kind: "date",
-                calendar: "sexagenary",
-                qualifier: "exact",
-                precision: "month",
-                parts: { cycleYear: "甲子", cycleIndex: 0, basis: "lichun" },
-              },
-            },
-          ],
-        },
-      },
-    );
-    expect(invalidSexagenary.status).toBe(400);
+    expect(res.status).toBe(200);
+    expect(res.json.ok).toBe(true);
+    const after = res.data?.person as {
+      birthYear: number | null;
+      events: Array<{ id: string; type: string }>;
+    };
+    expect(after.birthYear).toBe(1900);
+    expect(after.events.find((e) => e.type === "birth")?.id).toBe(birthEventId);
   });
 });

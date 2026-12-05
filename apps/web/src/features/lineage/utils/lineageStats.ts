@@ -5,7 +5,7 @@ import {
   resolveAttachedSpouseAnchorId,
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
-import type { PersonDto } from '../api';
+import { type PersonRecord } from '../types';
 
 export interface ChartEntry {
   chartId: string;
@@ -59,7 +59,7 @@ export function flattenChartsInTree(items: TreeItem[]): ChartEntry[] {
 }
 
 export function computeLineageStats(
-  persons: PersonDto[],
+  persons: PersonRecord[],
   chartCount = 1,
   graphIndex: LineageGraphIndex
 ): LineageStatsSummary {
@@ -95,12 +95,12 @@ export function computeLineageStats(
   let sonInLawDeceased = 0;
 
   for (const person of persons) {
-    const isLiving = person.isLiving;
+    const isLiving = person.status === 'living';
 
     if (isLiving) livingCount += 1;
     else deceasedCount += 1;
 
-    if (person.sex === 'female') {
+    if (person.gender === 'female') {
       allFemaleCount += 1;
       if (isLiving) allFemaleLiving += 1;
       else allFemaleDeceased += 1;
@@ -114,8 +114,8 @@ export function computeLineageStats(
     if (attachedPartnerId) {
       const partner = personById.get(attachedPartnerId);
       const isSonInLaw =
-        partner?.sex === 'female' ||
-        (partner?.sex !== 'male' && person.sex === 'male');
+        partner?.gender === 'female' ||
+        (partner?.gender !== 'male' && person.gender === 'male');
 
       if (isSonInLaw) {
         sonInLawCount += 1;
@@ -131,7 +131,7 @@ export function computeLineageStats(
 
     const hasSpouse = getSpouses(graphIndex, person.id).length > 0;
 
-    if (person.sex === 'female') {
+    if (person.gender === 'female') {
       femaleCount += 1;
       if (isLiving) {
         femaleLiving += 1;

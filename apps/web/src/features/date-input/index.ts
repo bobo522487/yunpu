@@ -10,7 +10,11 @@ export {
 } from './date-core';
 export { parseQuickDateInput, generateDateSuggestions } from './date-parser';
 export type { DateSuggestionItem } from './date-parser';
-export type { LunarMonthInfo, LunarYearInfo } from './calendar-adapter';
+export {
+  readGenealogyDate,
+  writeGenealogyDate,
+  getPersonDateDisplay,
+} from './legacy-adapter';
 export type {
   CalendarBasis,
   CalendarDatePoint,
@@ -20,10 +24,12 @@ export type {
   DateTimeValue,
   GenealogyDate,
   GregorianParts,
+  LunarMonthInfo,
   LunarParts,
+  LunarYearInfo,
   NormalizedDate,
   RegnalParts,
   SexagenaryBasis,
   SexagenaryParts,
   TimeBranch,
-} from '@yunpu/shared';
+} from './date.types';

@@ -8,8 +8,9 @@ import React, {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight, MapPin, X } from 'lucide-react';
+import { isImeComposingEvent } from '../../../lib/ime';
 import { cn } from '../../../lib/utils';
-import type { PersonDto } from '../../lineage/api';
+import type { PersonRecord } from '../../lineage/types';
 import {
   MAX_PLACE_TEXT_LENGTH,
   extractClanPlaceStats,
@@ -32,7 +33,7 @@ export interface PlaceInputProps {
   label?: string;
   value: GenealogyPlace | null;
   onChange: (value: GenealogyPlace | null) => void;
-  clanPersons?: PersonDto[];
+  clanPersons?: PersonRecord[];
   placeholder?: string;
   error?: string;
   disabled?: boolean;
@@ -719,7 +720,7 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
             setActiveIndex(0);
           }}
           onKeyDown={(e) => {
-            if (!canEdit || isComposingRef.current) return;
+            if (!canEdit || isImeComposingEvent(e, isComposingRef.current)) return;
             if (e.key === 'ArrowDown') {
               e.preventDefault();
               if (!isOpen) {

@@ -11,8 +11,7 @@ import { FormSelect } from '@/components/ui/form-select';
 import { Textarea } from '@/components/ui/textarea';
 import { DateInput, type GenealogyDate } from '../../date-input';
 import { PlaceInput, type GenealogyPlace } from '../../place-input';
-import type { PersonDto } from '../api';
-import { type PersonEventType } from '../types';
+import { type PersonEventType, type PersonRecord } from '../types';
 import {
   buildEventTypeGroups,
   type EventEditContext,
@@ -37,15 +36,14 @@ export interface SpouseOption {
 interface PersonEventModalProps {
   context: EventEditContext | null;
   personDisplayName: string;
-  allPersons: PersonDto[];
+  allPersons: PersonRecord[];
   spouseOptions?: SpouseOption[];
-  errorMessage?: string | null;
   onClose: () => void;
   onSubmit: (
     context: EventEditContext,
     payload: UnifiedEventSubmitPayload,
-  ) => Promise<void> | void;
-  onDelete?: (context: EventEditContext) => Promise<void> | void;
+  ) => void;
+  onDelete?: (context: EventEditContext) => void;
 }
 
 /**
@@ -55,7 +53,6 @@ interface PersonEventModalProps {
 export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   context,
   spouseOptions = [],
-  errorMessage = null,
   onClose,
   onSubmit,
   onDelete,
@@ -79,7 +76,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     useState<GenealogyPlace | null>(null);
   const [description, setDescription] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!context) return;
@@ -91,7 +87,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     setStructuredPlace(init.structuredPlace ?? null);
     setDescription(init.description || '');
     setConfirmDelete(false);
-    setSaving(false);
     if (context.mode === 'create' && !init.type) {
       requestAnimationFrame(() => {
         document.getElementById(typeSelectId)?.focus();
@@ -142,7 +137,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     ? (relationId || context.initialEvent.relationId) ?? ''
     : '';
   const canSubmit =
-    !saving &&
     Boolean(eventType) &&
     (!isCoupleEvent || Boolean(resolvedRelationId)) &&
     (!isOtherType || subType.trim().length > 0);
@@ -157,37 +151,18 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit || !eventType) return;
 
-    setSaving(true);
-    try {
-      await onSubmit(context, {
-        type: eventType,
-        subType: subType.trim() || null,
-        structuredDate,
-        structuredPlace,
-        description,
-        ...(resolvedRelationId ? { relationId: resolvedRelationId } : {}),
-      });
-    } catch {
-      // Error state is handled by caller
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!onDelete || saving) return;
-    setSaving(true);
-    try {
-      await onDelete(context);
-    } catch {
-      // Error state is handled by caller
-    } finally {
-      setSaving(false);
-    }
+    onSubmit(context, {
+      type: eventType,
+      subType: subType.trim() || null,
+      structuredDate,
+      structuredPlace,
+      description,
+      ...(resolvedRelationId ? { relationId: resolvedRelationId } : {}),
+    });
   };
 
   const labelClass = 'block text-[13px] font-medium text-muted-foreground mb-1.5';
@@ -204,10 +179,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     >
       <ModalHeader titleId={titleId} title={modalTitle} onClose={onClose} />
 
-      <form
-        onSubmit={(e) => void handleSubmit(e)}
-        className="flex flex-col flex-1 min-h-0"
-      >
+      <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
         <ModalBody className="space-y-4">
           {!isLockedVital && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -312,15 +284,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
               onChange={(e) => setDescription(e.target.value)}
             />
           </div>
-
-          {errorMessage && (
-            <div
-              role="alert"
-              className="rounded-md bg-destructive/10 border border-destructive/25 px-3 py-2 text-[12px] text-destructive"
-            >
-              {errorMessage}
-            </div>
-          )}
         </ModalBody>
 
         <ModalFooter className="justify-between">
@@ -332,8 +295,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                     type="button"
                     variant="destructive"
                     size="sm"
-                    disabled={saving}
-                    onClick={() => void handleDelete()}
+                    onClick={() => onDelete(context)}
                   >
                     确认删除
                   </Button>
@@ -341,7 +303,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    disabled={saving}
                     onClick={() => setConfirmDelete(false)}
                   >
                     取消

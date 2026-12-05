@@ -1,21 +1,11 @@
-import type {
-  GenealogyDateInput,
-  PersonEventType,
-  UpdatePersonAggregateInput,
-  VisibilityLevel,
-} from '@yunpu/shared';
-import { formatGenealogyDate, type GenealogyDate } from '../../date-input';
-import { formatGenealogyPlace, type GenealogyPlace } from '../../place-input';
-import type { PersonDto } from '../api';
-import { extractGregorianYear, extractYearDisplay } from './dateRange';
-import {
-  getPersonVitalEvent,
-  nonEmptyOrNull,
-  nonEmptyOrUndefined,
-  normalizeEventType,
-} from './personDisplay';
-
-export type PersonAggregateMutation = Omit<UpdatePersonAggregateInput, 'version'>;
+import { createEntityId } from '../../../lib/id';
+import { formatGenealogyDate } from '../../date-input';
+import type { GenealogyDate } from '../../date-input/date.types';
+import { formatGenealogyPlace } from '../../place-input';
+import type { GenealogyPlace } from '../../place-input/place.types';
+import type { PersonEventType, PersonLifeEvent, PersonRecord, VisibilityLevel } from '../types';
+import { extractGregorianYear, extractYearDisplay, getComparableDateRange } from './dateRange';
+import { normalizeEventType, normalizePersonForSave } from './personNormalization';
 
 export interface EventTypeOption {
   value: PersonEventType;
@@ -255,7 +245,7 @@ const PERSONAL_REPEATABLE_TYPES = new Set<PersonEventType>([
   'other',
 ]);
 
-const PERSONAL_TYPE_RANK: Record<PersonEventType, number> = {
+export const PERSONAL_TYPE_RANK: Record<PersonEventType, number> = {
   birth: 0,
   baptism: 3,
   adoption: 5,
@@ -282,7 +272,7 @@ const PERSONAL_TYPE_RANK: Record<PersonEventType, number> = {
 
 function computeAgeLabel(
   birthYear: number | null,
-  eventYear: number | null,
+  eventYear: number | null
 ): string | undefined {
   if (birthYear === null || eventYear === null) return undefined;
   const age = eventYear - birthYear;
@@ -295,12 +285,9 @@ function computeAgeLabel(
  * 过滤生卒与夫妻事件，保留全部个人生平事件（含埋葬、洗礼、学位、兵役及自定义类型），
  * 按「有公历年升序（同年按类型序与 sortOrder）→ 无公历年置后（按 sortOrder 与创建序）」确定性排序。
  */
-export function buildPersonalEvents(person: PersonDto): PersonalEventItem[] {
+export function buildPersonalEvents(person: PersonRecord): PersonalEventItem[] {
   const customEvents = person.events || [];
-  const birthEv = getPersonVitalEvent(person, 'birth');
-  const birthYear =
-    extractGregorianYear(birthEv?.structuredDate) ??
-    (typeof person.birthYear === 'number' ? person.birthYear : null);
+  const birthYear = extractGregorianYear(person.birth?.structuredDate);
 
   const entries: Array<{
     item: PersonalEventItem;
@@ -371,110 +358,134 @@ export function buildPersonalEvents(person: PersonDto): PersonalEventItem[] {
 }
 
 /**
- * 构建显式意图的事件保存聚合作业：
- * 仅提交弹窗编辑过的字段，绝不覆盖未修改的 `subType`、`sortDate`、`metadata`、`visibility`、`origin` 或 `extras`。
+ * 新增或编辑个人事件 / 夫妻婚离事件（单份权威记录；夫妻事件携带 relationId）。
  */
-export function buildEventSaveMutation(
-  targetPerson: PersonDto,
+export function upsertPersonEvent(
+  targetPerson: PersonRecord,
+  allPersons: PersonRecord[],
   payload: UnifiedEventSubmitPayload,
-  context: EventEditContext,
-): PersonAggregateMutation {
+  context: EventEditContext
+): Partial<PersonRecord> {
+  const desc = payload.description.trim();
   const normalizedType = normalizeEventType(payload.type);
-  const descNull = nonEmptyOrNull(payload.description);
-  const descOpt = nonEmptyOrUndefined(payload.description);
-  const structuredDate = (payload.structuredDate ?? null) as GenealogyDateInput | null;
-  const structuredPlace = payload.structuredPlace ?? null;
-  const relationId = nonEmptyOrUndefined(
-    payload.relationId ?? context.initialEvent.relationId,
-  );
-  const markDeceased = normalizedType === 'death' && targetPerson.isLiving;
+  const existingEvents: PersonLifeEvent[] = [...(targetPerson.events || [])];
+  const eventId =
+    context.mode === 'edit' && context.sourceId
+      ? context.sourceId
+      : createEntityId('ev');
+  const resolvedRelationId =
+    payload.relationId ?? context.initialEvent.relationId ?? undefined;
 
-  const existingByVital =
-    normalizedType === 'birth' || normalizedType === 'death'
-      ? getPersonVitalEvent(targetPerson, normalizedType)
-      : undefined;
-  const targetEventId =
-    context.mode === 'edit'
-      ? (context.sourceId ?? existingByVital?.id)
-      : existingByVital?.id;
-  const existing = targetEventId
-    ? targetPerson.events?.find((ev) => ev.id === targetEventId)
-    : undefined;
+  const nextLifeEvent: PersonLifeEvent = {
+    id: eventId,
+    type: normalizedType,
+    ...(payload.subType?.trim() ? { subType: payload.subType.trim() } : {}),
+    structuredDate: payload.structuredDate ?? undefined,
+    structuredPlace: payload.structuredPlace ?? undefined,
+    description: desc || undefined,
+    ...(payload.metadata && Object.keys(payload.metadata).length > 0
+      ? { metadata: payload.metadata }
+      : {}),
+    ...(payload.visibility ? { visibility: payload.visibility } : {}),
+    ...(resolvedRelationId ? { relationId: resolvedRelationId } : {}),
+  };
 
-  if (targetEventId) {
-    const subTypeChanged =
-      payload.subType !== undefined &&
-      nonEmptyOrNull(payload.subType) !== (existing?.subType ?? null);
-    const updateItem = {
-      id: targetEventId,
-      type: normalizedType,
-      ...(subTypeChanged ? { subType: nonEmptyOrNull(payload.subType) } : {}),
-      structuredDate,
-      structuredPlace,
-      description: descNull,
-      ...(payload.metadata !== undefined ? { metadata: payload.metadata } : {}),
-      ...(payload.visibility !== undefined ? { visibility: payload.visibility } : {}),
-      ...(relationId ? { relationId } : {}),
-    };
-    return {
-      ...(markDeceased ? { person: { isLiving: false } } : {}),
-      events: { update: [updateItem] },
-    };
-  }
+  const idx = existingEvents.findIndex((e) => e.id === eventId);
+  const nextEvents =
+    idx >= 0
+      ? existingEvents.map((e, i) => (i === idx ? nextLifeEvent : e))
+      : [...existingEvents, nextLifeEvent];
 
-  return {
-    ...(markDeceased ? { person: { isLiving: false } } : {}),
-    events: {
-      create: [
-        {
-          type: normalizedType,
-          ...(nonEmptyOrUndefined(payload.subType)
-            ? { subType: payload.subType!.trim() }
-            : {}),
-          structuredDate,
-          structuredPlace,
-          ...(descOpt ? { description: descOpt } : {}),
-          ...(payload.metadata ? { metadata: payload.metadata } : {}),
-          ...(payload.visibility ? { visibility: payload.visibility } : {}),
-          ...(relationId ? { relationId } : {}),
-          sortOrder: targetPerson.events?.length ?? 0,
-        },
-      ],
+  const normalized = normalizePersonForSave(
+    {
+      ...targetPerson,
+      events: nextEvents,
     },
+    allPersons
+  );
+  return {
+    ...normalized,
+    events: nextEvents,
   };
 }
 
 /**
- * 构建显式意图的事件删除聚合作业；删除死亡事件时原子切回在世状态并清空 deathYear。
+ * 删除个人事件或夫妻婚离事件。
  */
-export function buildEventDeleteMutation(
-  targetPerson: PersonDto,
-  context: EventEditContext,
-): PersonAggregateMutation | null {
-  if (context.initialEvent.type === 'birth') {
-    const birthId =
-      context.sourceId ?? getPersonVitalEvent(targetPerson, 'birth')?.id;
-    return birthId ? { events: { deleteIds: [birthId] } } : null;
-  }
-
-  if (context.initialEvent.type === 'death') {
-    const deathId =
-      context.sourceId ?? getPersonVitalEvent(targetPerson, 'death')?.id;
-    return {
-      person: { isLiving: true, deathYear: null },
-      ...(deathId ? { events: { deleteIds: [deathId] } } : {}),
-    };
-  }
-
+export function removePersonEvent(
+  targetPerson: PersonRecord,
+  allPersons: PersonRecord[],
+  context: EventEditContext
+): Partial<PersonRecord> | null {
   if (
     (context.sourceKind === 'custom_event' ||
       context.sourceKind === 'couple_event') &&
     context.sourceId
   ) {
+    const nextEvents = (targetPerson.events || []).filter(
+      (e) => e.id !== context.sourceId
+    );
+    const normalized = normalizePersonForSave(
+      {
+        ...targetPerson,
+        events: nextEvents,
+      },
+      allPersons
+    );
     return {
-      events: { deleteIds: [context.sourceId] },
+      ...normalized,
+      events: nextEvents,
     };
   }
 
   return null;
+}
+
+export interface SortableUnifiedFact {
+  id: string;
+  eventType?: PersonEventType;
+  undatedRank: 0 | 1;
+  sortDateKey: number;
+  typeRank: number;
+  order?: number;
+}
+
+/**
+ * Extracts an exact YYYYMMDD comparable integer key from a GenealogyDate for
+ * intra-year chronological sorting (falling back to year * 10000 when only year
+ * is known).
+ */
+export function getFactComparableDateKey(
+  structuredDate?: GenealogyDate | null,
+): number | null {
+  const range = getComparableDateRange(structuredDate);
+  if (range) return range.start;
+  const year = extractGregorianYear(structuredDate);
+  return year !== null ? year * 10000 : null;
+}
+
+function getFactLifecycleBand(fact: Pick<SortableUnifiedFact, 'id' | 'eventType'>): number {
+  if (fact.id === 'fact-birth' || fact.eventType === 'birth') return 0;
+  if (fact.id === 'fact-death' || fact.eventType === 'death') return 2;
+  if (fact.eventType === 'burial' || fact.eventType === 'cremation') return 3;
+  return 1;
+}
+
+/**
+ * Sorts unified person facts in strict lifecycle + chronological order (ADR-0072):
+ * 1. Birth always first (band 0)
+ * 2. Pre-death life & family events (band 1): dated YYYYMMDD asc -> undated -> typeRank -> order
+ * 3. Death (band 2)
+ * 4. Post-mortem events (burial / cremation, band 3): dated YYYYMMDD asc -> undated -> typeRank -> order
+ */
+export function sortUnifiedFacts<T extends SortableUnifiedFact>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => {
+    const bandA = getFactLifecycleBand(a);
+    const bandB = getFactLifecycleBand(b);
+    if (bandA !== bandB) return bandA - bandB;
+    if (a.undatedRank !== b.undatedRank) return a.undatedRank - b.undatedRank;
+    if (a.sortDateKey !== b.sortDateKey) return a.sortDateKey - b.sortDateKey;
+    if (a.typeRank !== b.typeRank) return a.typeRank - b.typeRank;
+    return (a.order ?? 0) - (b.order ?? 0);
+  });
 }

@@ -1,86 +1,79 @@
-import type { UpdatePersonAggregateInput } from '@yunpu/shared';
-import type { PersonDto } from '../api';
-import type { PersonGender } from '../types';
-import { composeDisplayName } from '../utils/nameUtils';
-import { getPrimaryName } from '../utils/personDisplay';
+import type { GenealogyDate } from '../../date-input';
+import type { GenealogyPlace } from '../../place-input';
+import type { PersonRecord } from '../types';
 
-export type VitalQuickEditField = 'name' | 'gender' | null;
-
-export type PersonAggregateMutation = Omit<UpdatePersonAggregateInput, 'version'>;
+export type VitalQuickEditField = 'name' | 'gender' | 'birth' | 'death' | null;
 
 export interface VitalNameSubmitInput {
   surname: string;
   name: string;
   romSurname: string;
   romName: string;
-  romSuffix?: string;
   existingSuffix?: string;
-  sex?: PersonGender;
 }
 
-export function buildVitalNameMutation(
-  person: Pick<PersonDto, 'names'>,
+export function buildVitalNameUpdate(
   input: VitalNameSubmitInput,
-):
-  | { ok: true; mutation: PersonAggregateMutation }
-  | { ok: false; error: string } {
+): { ok: true; updates: Partial<PersonRecord> } | { ok: false; error: string } {
   const cleanName = input.name.trim();
   const cleanSurname = input.surname.trim();
   if (!cleanName && !cleanSurname) {
     return { ok: false, error: '请填写姓氏或名字' };
   }
-
-  const resolvedGiven = cleanName || cleanSurname;
-  const displayName = composeDisplayName(
-    cleanSurname || undefined,
-    resolvedGiven,
-  );
-  const rSur = input.romSurname.trim() || null;
-  const rNam = input.romName.trim() || null;
-  const rSuffix = (input.romSuffix ?? input.existingSuffix)?.trim() || null;
-  const primary = getPrimaryName(person);
-
+  const rSur = input.romSurname.trim();
+  const rNam = input.romName.trim();
+  const rSuffix = input.existingSuffix?.trim();
   return {
     ok: true,
-    mutation: {
-      person: {
-        surname: cleanSurname || null,
-        ...(input.sex !== undefined ? { sex: input.sex } : {}),
-      },
-      names: primary
-        ? {
-            update: [
-              {
-                id: primary.id,
-                value: displayName,
-                surname: cleanSurname || null,
-                romanizedSurname: rSur,
-                romanizedName: rNam,
-                romanizedSuffix: rSuffix,
-              },
-            ],
-          }
-        : {
-            create: [
-              {
-                kind: 'formal',
-                value: displayName,
-                ...(cleanSurname ? { surname: cleanSurname } : {}),
-                ...(rSur ? { romanizedSurname: rSur } : {}),
-                ...(rNam ? { romanizedName: rNam } : {}),
-                ...(rSuffix ? { romanizedSuffix: rSuffix } : {}),
-                isPrimary: true,
-              },
-            ],
-          },
+    updates: {
+      surname: cleanSurname || undefined,
+      name: cleanName || cleanSurname,
+      romanizedName:
+        rSur || rNam || rSuffix
+          ? {
+              ...(rSur ? { surname: rSur } : {}),
+              ...(rNam ? { name: rNam } : {}),
+              ...(rSuffix ? { suffix: rSuffix } : {}),
+            }
+          : undefined,
     },
   };
 }
 
-export function buildVitalGenderMutation(
-  sex: PersonGender,
-): PersonAggregateMutation {
-  return {
-    person: { sex },
+export function buildVitalBirthUpdate(input: {
+  structuredDate: GenealogyDate | null;
+  structuredPlace: GenealogyPlace | null;
+  summary: string;
+}): Partial<PersonRecord> {
+  const cleanSummary = input.summary.trim();
+  const nextBirth =
+    input.structuredDate || input.structuredPlace || cleanSummary
+      ? {
+          ...(input.structuredDate
+            ? { structuredDate: input.structuredDate }
+            : {}),
+          ...(input.structuredPlace
+            ? { structuredPlace: input.structuredPlace }
+            : {}),
+          ...(cleanSummary ? { summary: cleanSummary } : {}),
+        }
+      : {};
+  return { birth: nextBirth };
+}
+
+export function buildVitalDeathUpdate(input: {
+  status: 'living' | 'deceased';
+  structuredDate: GenealogyDate | null;
+  structuredPlace: GenealogyPlace | null;
+  prevDeath?: PersonRecord['death'];
+}): Partial<PersonRecord> {
+  if (input.status === 'living') {
+    return { status: 'living', death: undefined };
+  }
+  const nextDeath: NonNullable<PersonRecord['death']> = {
+    ...(input.prevDeath ?? {}),
+    structuredDate: input.structuredDate ?? undefined,
+    structuredPlace: input.structuredPlace ?? undefined,
   };
+  return { status: 'deceased', death: nextDeath };
 }

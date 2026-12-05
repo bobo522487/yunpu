@@ -245,7 +245,10 @@ describe("folder, lineage, ancestor & project media (genealogy)", () => {
     const folderReject = await call(
       `/api/v1/projects/${projectId}/folders`,
       viewer.cookie,
-      { method: "POST", body: JSON.stringify({ name: "越权分组", kind: "lineage" }) },
+      {
+        method: "POST",
+        body: JSON.stringify({ name: "越权分组", kind: "lineage" }),
+      },
     );
     expect(folderReject.status).toBe(403);
     expect(folderReject.json.code).toBe("FORBIDDEN");

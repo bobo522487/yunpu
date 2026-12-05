@@ -187,8 +187,8 @@ describe("project media magic-byte guard, nosniff headers & reconciliation GC", 
     };
 
     // Upload referenced portrait and project icon through the API; write the
-// unreferenced orphan objects straight to storage so no media_asset row
-// protects them (an API upload is always recorded in media_asset).
+    // unreferenced orphan objects straight to storage so no media_asset row
+    // protects them (an API upload is always recorded in media_asset).
     const referencedKey = await uploadImage(VALID_IMAGE_SAMPLES[0]);
     const projectIconKey = await uploadImage(VALID_IMAGE_SAMPLES[3]);
     const prefix = `projects/${projectId}/`;

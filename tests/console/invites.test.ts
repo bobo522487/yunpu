@@ -112,7 +112,10 @@ describe("family invites (console)", () => {
 
   test("invites cannot grant the owner role", async () => {
     const owner = await signUp(uniqueEmail("inv-owner-role-o"));
-    const projectId = await trackedCreateProject(owner.cookie, "所有者邀请家族");
+    const projectId = await trackedCreateProject(
+      owner.cookie,
+      "所有者邀请家族",
+    );
 
     const created = await call(
       `/api/v1/projects/${projectId}/invites`,

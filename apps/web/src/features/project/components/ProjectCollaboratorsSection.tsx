@@ -35,6 +35,7 @@ import {
   type InviteDelivery,
   type InviteKind,
   type MemberRole,
+  type ProjectInviteRole,
   type ProjectMemberRecord,
 } from '../../dashboard/api';
 import {
@@ -69,7 +70,7 @@ function ProjectInviteFormDialog(props: {
     props;
   const [tab, setTab] = useState<'targeted' | 'link'>('targeted');
   const [identifier, setIdentifier] = useState('');
-  const [role, setRole] = useState<MemberRole>('editor');
+  const [role, setRole] = useState<ProjectInviteRole>('editor');
   const [expiresInHours, setExpiresInHours] = useState<string>('168');
   const [maxUsesOption, setMaxUsesOption] = useState<string>('1');
   const [requireApproval, setRequireApproval] = useState(false);
@@ -292,12 +293,11 @@ function ProjectInviteFormDialog(props: {
           <FormSelect
             id="project-invite-role"
             value={role}
-            onValueChange={(value) => setRole(value as MemberRole)}
+            onValueChange={(value) => setRole(value as ProjectInviteRole)}
             disabled={saving}
             options={[
               { value: 'editor', label: '编辑者（推荐 · 可编辑谱系与文章）' },
               { value: 'viewer', label: '查看者（仅浏览）' },
-              { value: 'admin', label: '家族管理员（可管理本家族协作者，不可删除家族）' },
             ]}
           />
         </div>

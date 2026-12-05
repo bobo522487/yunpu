@@ -1309,6 +1309,7 @@ export const BookSectionsSchema = z.object({
 export type BookSectionsInput = z.infer<typeof BookSectionsSchema>;
 
 export const BookPublishingMetaSchema = z.object({
+  showTitlePage: z.boolean().optional(),
   junwang: z.string().max(120).optional(),
   editionRound: z.string().max(60).optional(),
   editorialBoard: z.string().max(1200).optional(),

@@ -67,6 +67,33 @@ const SECTION_CODES: CatalogSectionCode[] = [
   'appendix',
 ];
 
+export function normalizeLegacyBookSections(
+  sections: BookRecord['sections'],
+): BookRecord['sections'] {
+  const legacyLineageItems = sections.lineage?.items ?? [];
+  if (legacyLineageItems.length === 0) return sections;
+  return {
+    ...sections,
+    body: {
+      ...sections.body,
+      items: [...sections.body.items, ...legacyLineageItems],
+    },
+    lineage: {
+      ...sections.lineage,
+      items: [],
+    },
+  };
+}
+
+function normalizeBookRecord(book: BookRecord): BookRecord {
+  const normalizedSections = normalizeLegacyBookSections(book.sections);
+  if (normalizedSections === book.sections) return book;
+  return {
+    ...book,
+    sections: normalizedSections,
+  };
+}
+
 const bookWriteChains = new Map<string, Promise<unknown>>();
 
 function enqueueBookMutation<T>(
@@ -87,7 +114,7 @@ export function useBooksQuery(projectId: string) {
     queryKey: booksKeys.list(projectId),
     queryFn: async () => {
       const data = await fetchBooks(projectId);
-      return data.books;
+      return data.books.map(normalizeBookRecord);
     },
     enabled: Boolean(projectId),
   });
@@ -98,7 +125,10 @@ export function useBooksDirectoryQuery(projectId: string) {
     queryKey: booksKeys.directory(projectId),
     queryFn: async () => {
       const data = await fetchBooks(projectId);
-      return { books: data.books, folders: data.folders ?? [] };
+      return {
+        books: data.books.map(normalizeBookRecord),
+        folders: data.folders ?? [],
+      };
     },
     enabled: Boolean(projectId),
   });
@@ -657,6 +687,55 @@ export function useBookActions(projectId: string) {
     [patchBook],
   );
 
+  const addArticleFolderAsChapter = useCallback(
+    (
+      bookId: string,
+      sectionCode: CatalogSectionCode,
+      folderName: string,
+      articles: Array<{ sourceArticleId: string; sourceTitle: string }>,
+    ) => {
+      const chapter: CatalogChapterNode = {
+        id: createEntityId('cat-ch'),
+        nodeType: 'chapter',
+        title: folderName.trim() || '新建编章',
+        collapsed: false,
+        inToc: true,
+        children: articles.map((a) => ({
+          id: createEntityId('cat-art'),
+          nodeType: 'article',
+          sourceArticleId: a.sourceArticleId,
+          sourceTitle: a.sourceTitle,
+          displayTitle: a.sourceTitle,
+        })),
+      };
+      return patchBook(bookId, (b) => ({
+        sections: {
+          ...b.sections,
+          [sectionCode]: {
+            ...b.sections[sectionCode],
+            collapsed: false,
+            items: [...b.sections[sectionCode].items, chapter],
+          },
+        },
+      }));
+    },
+    [patchBook],
+  );
+
+  const toggleTitlePage = useCallback(
+    (bookId: string, enabled: boolean) =>
+      patchBook(bookId, (b) => ({
+        layoutConfig: {
+          ...b.layoutConfig,
+          publishingMeta: {
+            ...(b.layoutConfig.publishingMeta ?? {}),
+            showTitlePage: enabled,
+          },
+        },
+      })),
+    [patchBook],
+  );
+
   const updateArticleRef = useCallback(
     (
       bookId: string,
@@ -986,6 +1065,8 @@ export function useBookActions(projectId: string) {
     updateSystemNode,
     applyCatalogPreset,
     addArticleRefs,
+    addArticleFolderAsChapter,
+    toggleTitlePage,
     updateArticleRef,
     addLineageRef,
     updateLineageRef,

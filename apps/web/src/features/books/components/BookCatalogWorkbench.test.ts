@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BOOK_LAYOUT, createEmptySections } from '../bookDefaults';
 import type { BookRecord, CompiledPage } from '../types';
+import { BookAssetPickerPanel } from './BookAssetPickerPanel';
 import { BookCatalogWorkbench } from './BookCatalogWorkbench';
 import { CompiledPageRenderer } from './CompiledPageRenderer';
 
@@ -80,10 +81,14 @@ describe('BookCatalogWorkbench', () => {
       }),
     );
 
-    expect(html).toContain('卷首');
-    expect(html).toContain('正文目录');
-    expect(html).toContain('谱系目录');
-    expect(html).toContain('附录');
+    expect(html).toContain('封面与扉页');
+    expect(html).toContain('扉页与编委版权信息');
+    expect(html).toContain('卷首 · 源流与规制');
+    expect(html).toContain('正文 · 谱系图录');
+    expect(html).toContain('卷末 · 人物、文献与纪实');
+    expect(html).not.toContain('谱系目录');
+    expect(html).not.toContain('套用目录骨架');
+    expect(html).not.toContain('插入活数据块');
 
     expect(html).toContain('谱文标题：');
     expect(html).toContain('引用谱文：');
@@ -103,6 +108,48 @@ describe('BookCatalogWorkbench', () => {
 
     expect(html).not.toContain('世系');
     expect(html).not.toContain('族员');
+  });
+
+  it('renders article folders and articles in BookAssetPickerPanel', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(BookAssetPickerPanel, {
+        projectId: 'proj-1',
+        book: makeTestBook(),
+        activeSection: 'preface',
+        activeSectionLabel: '卷首 · 源流与规制',
+        activeTab: 'article',
+        onTabChange: vi.fn(),
+        selectionMode: null,
+        onCancelSelectionMode: vi.fn(),
+        lineageTree: [],
+        personsByChart: {},
+        graphIndexByChart: {},
+        articleTree: [
+          {
+            id: 'folder-1',
+            type: 'folder',
+            data: { name: '第一章 谱序与凡例' },
+            children: [
+              {
+                id: 'src-art-1',
+                type: 'article',
+                data: { name: '本次重修谱序' },
+                children: [],
+              },
+            ],
+          },
+        ],
+        articlesByKey: {},
+        onPickLineageMember: vi.fn(),
+        onPickArticle: vi.fn(),
+        onPickArticleFolder: vi.fn(),
+      }),
+    );
+
+    expect(html).toContain('第一章 谱序与凡例');
+    expect(html).toContain('整夹');
+    expect(html).toContain('本次重修谱序');
+    expect(html).toContain('1 篇');
   });
 
   it('enforces GLOSSARY.md terminology across refactored books workbench components', () => {

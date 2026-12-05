@@ -23,6 +23,10 @@ import {
   type LineageGraphIndex,
 } from '../../lineage/domain/lineageGraphIndex';
 import { getPersonGeneration } from '../../lineage/utils/personDisplay';
+import {
+  applyArticleFolderCollapsed,
+  mergeCollapsedFoldersFromTree,
+} from '../domain/articlePickerCollapse';
 import type { BookRecord, CatalogSectionCode } from '../types';
 
 export type AssetPickerTab = 'lineage' | 'article';
@@ -137,39 +141,6 @@ function filterArticleTree(
     }
   }
   return out;
-}
-
-function applyArticleFolderCollapsed(
-  items: TreeItem[],
-  collapsedMap: Record<string, boolean>,
-  forceExpand: boolean,
-): TreeItem[] {
-  return items.map((item) => {
-    if (item.type !== 'folder') return item;
-    const id = String(item.id);
-    return {
-      ...item,
-      collapsed: forceExpand ? false : Boolean(collapsedMap[id]),
-      children: item.children
-        ? applyArticleFolderCollapsed(item.children, collapsedMap, forceExpand)
-        : [],
-    };
-  });
-}
-
-function extractCollapsedFolders(
-  items: TreeItem[],
-  acc: Record<string, boolean> = {},
-): Record<string, boolean> {
-  for (const item of items) {
-    if (item.type === 'folder') {
-      acc[String(item.id)] = Boolean(item.collapsed);
-      if (item.children?.length) {
-        extractCollapsedFolders(item.children, acc);
-      }
-    }
-  }
-  return acc;
 }
 
 interface MemberTreeRowProps {
@@ -707,11 +678,10 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
               <Tree
                 items={effectiveArticleTree}
                 onItemsChange={(next) => {
-                  const nextCollapsed = extractCollapsedFolders(next);
-                  setCollapsedArticleFolders((prev) => ({
-                    ...prev,
-                    ...nextCollapsed,
-                  }));
+                  const isSearching = articleKeyword.trim().length > 0;
+                  setCollapsedArticleFolders((prev) =>
+                    mergeCollapsedFoldersFromTree(next, prev, { isSearching }),
+                  );
                 }}
                 onSelect={(item) => {
                   if (item.type === 'folder') {

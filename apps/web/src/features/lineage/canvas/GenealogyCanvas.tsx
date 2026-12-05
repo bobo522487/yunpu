@@ -1,4 +1,3 @@
-import { LocateFixed } from 'lucide-react';
 import { SelfBoundPersonContext } from './SelfBoundPersonContext';
 import React, {
   useCallback,
@@ -542,20 +541,10 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
             onZoomOut={() => reactFlow.zoomOut({ duration: 150 })}
             onZoomReset={() => reactFlow.zoomTo(1, { duration: 150 })}
             onResetView={handleResetView}
+            onLocateMe={onLocateMe}
             onPrint={() => window.print()}
             onChangeViewDirection={onChangeViewDirection}
           />
-          {onLocateMe && (
-            <button
-              type="button"
-              onClick={onLocateMe}
-              title="定位到我在谱系中的位置"
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-card/95 backdrop-blur border border-border shadow-sm text-[13px] font-medium text-emerald-700 dark:text-emerald-400 hover:bg-accent transition-colors cursor-pointer"
-            >
-              <LocateFixed className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>定位到我</span>
-            </button>
-          )}
         </div>
       </div>
     </div>

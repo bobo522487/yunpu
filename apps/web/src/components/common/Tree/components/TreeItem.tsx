@@ -35,6 +35,7 @@ export interface TreeItemProps extends Omit<React.HTMLAttributes<HTMLLIElement>,
   onDuplicate?: (id: string) => void;
   renderIcon?: (item: FlattenedItem) => React.ReactNode;
   renderActions?: (item: FlattenedItem) => React.ReactNode;
+  alwaysShowActions?: boolean;
   extraMenuItems?: TreeExtraMenuItem[];
   activeId?: string | null;
   onClick?: (item: FlattenedItem) => void;
@@ -67,6 +68,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
       onDuplicate,
       renderIcon,
       renderActions,
+      alwaysShowActions,
       extraMenuItems,
       style,
       item,
@@ -322,7 +324,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
             {!isClone && !disableInteraction && !isDropTarget && (
                 <div className={cn(
                     "flex items-center gap-1 transition-opacity",
-                    showMenu ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                    alwaysShowActions || showMenu ? "opacity-100" : "opacity-0 group-hover:opacity-100"
                 )}>
                     {renderActions ? renderActions(item) : (
                         <>

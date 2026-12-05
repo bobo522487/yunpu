@@ -35,7 +35,8 @@ describe("request path", () => {
       "utf8",
     );
     expect(router).toContain("createContractBinder");
-    expect(router).toContain("createPersonForProject");
+    expect(router).toContain("withProjectAction");
+    expect(router).toContain("createPersonMutation");
   });
 
   test("api, db, and shared stay separate packages", async () => {

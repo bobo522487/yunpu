@@ -24,6 +24,7 @@ interface PersonGallerySectionProps {
   onUploadFile: (file: File) => Promise<unknown>;
   onSetAsAvatar: (item: PersonMediaLinkItem) => Promise<unknown>;
   onDeleteLink: (linkId: string) => Promise<{ ok: boolean } | boolean | unknown>;
+  readOnly?: boolean;
 }
 
 export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
@@ -39,6 +40,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
   onUploadFile,
   onSetAsAvatar,
   onDeleteLink,
+  readOnly = false,
 }) => {
   const lightboxTitleId = useId();
   const dragDepthRef = useRef(0);
@@ -105,20 +107,20 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
   return (
     <section
       data-testid="section-card-gallery"
-      onDragEnter={(e) => {
+      onDragEnter={readOnly ? undefined : (e) => {
         e.preventDefault();
         dragDepthRef.current += 1;
         setDragging(true);
       }}
-      onDragOver={(e) => {
+      onDragOver={readOnly ? undefined : (e) => {
         e.preventDefault();
       }}
-      onDragLeave={(e) => {
+      onDragLeave={readOnly ? undefined : (e) => {
         e.preventDefault();
         dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
         if (dragDepthRef.current === 0) setDragging(false);
       }}
-      onDrop={(e) => {
+      onDrop={readOnly ? undefined : (e) => {
         e.preventDefault();
         dragDepthRef.current = 0;
         setDragging(false);
@@ -152,7 +154,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
           )}
         </button>
 
-        {!collapsed && (
+        {!collapsed && !readOnly && (
           <button
             type="button"
             onClick={() => openUploadModal()}
@@ -202,7 +204,9 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
                   <div className="aspect-square rounded-md bg-[var(--surface-subtle)] animate-pulse" />
                   <div className="aspect-square rounded-md bg-[var(--surface-subtle)] animate-pulse" />
                 </div>
-              ) : errorMessage ? null : (
+              ) : errorMessage ? null : readOnly ? (
+                <div className="text-[14px] text-placeholder py-0.5">暂无照片</div>
+              ) : (
                 <button
                   type="button"
                   onClick={() => openUploadModal()}
@@ -280,18 +284,20 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
                 </div>
               )}
             </ModalBody>
-            <ModalFooter className="justify-between">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={acting}
-                onClick={() => void handleRemove()}
-                className="text-destructive hover:text-destructive hover:bg-destructive/10"
-              >
-                <Trash2 size={14} aria-hidden="true" />
-                <span>移除</span>
-              </Button>
+            <ModalFooter className={readOnly ? 'justify-end' : 'justify-between'}>
+              {!readOnly && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={acting}
+                  onClick={() => void handleRemove()}
+                  className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                  <span>移除</span>
+                </Button>
+              )}
               <div className="flex items-center gap-2">
                 <Button
                   type="button"
@@ -300,16 +306,18 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
                 >
                   关闭
                 </Button>
-                <Button
-                  type="button"
-                  disabled={acting || activeItem.link.role === 'avatar'}
-                  onClick={() => void handleSetAvatar()}
-                >
-                  <UserCheck size={14} aria-hidden="true" />
-                  <span>
-                    {activeItem.link.role === 'avatar' ? '当前肖像' : '设为肖像'}
-                  </span>
-                </Button>
+                {!readOnly && (
+                  <Button
+                    type="button"
+                    disabled={acting || activeItem.link.role === 'avatar'}
+                    onClick={() => void handleSetAvatar()}
+                  >
+                    <UserCheck size={14} aria-hidden="true" />
+                    <span>
+                      {activeItem.link.role === 'avatar' ? '当前肖像' : '设为肖像'}
+                    </span>
+                  </Button>
+                )}
               </div>
             </ModalFooter>
           </>

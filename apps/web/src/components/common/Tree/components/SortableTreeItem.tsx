@@ -8,6 +8,7 @@ import { type FlattenedItem } from '../types';
 interface SortableTreeItemProps extends Omit<TreeItemProps, 'item'> {
   id: string;
   item: FlattenedItem;
+  draggable?: boolean;
 }
 
 const animateLayoutChanges: AnimateLayoutChanges = ({
@@ -18,6 +19,7 @@ const animateLayoutChanges: AnimateLayoutChanges = ({
 export const SortableTreeItem = ({
   id,
   depth,
+  draggable = true,
   ...props
 }: SortableTreeItemProps) => {
   const {
@@ -30,6 +32,7 @@ export const SortableTreeItem = ({
     transition,
   } = useSortable({
     id,
+    disabled: !draggable,
     animateLayoutChanges,
     data: {
       title: props.item.data?.name || String(props.item.id),
@@ -49,10 +52,10 @@ export const SortableTreeItem = ({
       ghost={isDragging}
       disableSelection={iOS}
       disableInteraction={isSorting}
-      handleProps={{
+      handleProps={draggable ? {
         ...attributes,
         ...listeners,
-      }}
+      } : undefined}
       {...props}
     />
   );

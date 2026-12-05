@@ -33,7 +33,7 @@ export interface CanvasToolbarProps {
   onZoomReset?: () => void;
   onResetView: () => void;
   onLocateMe?: () => void;
-  onPrint: () => void;
+  onPrint?: () => void;
   onChangeViewDirection?: (direction: LineageViewDirection) => void;
 }
 
@@ -176,16 +176,18 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       )}
 
       {/* 4. 打印 */}
-      <button
-        type="button"
-        data-testid="print-lineage-button"
-        onClick={onPrint}
-        title="打印"
-        aria-label="打印"
-        className={cn(SURFACE_CLASS, ICON_BUTTON_BASE, 'h-10 w-10')}
-      >
-        <Printer size={16} strokeWidth={2} aria-hidden="true" />
-      </button>
+      {onPrint && (
+        <button
+          type="button"
+          data-testid="print-lineage-button"
+          onClick={onPrint}
+          title="打印"
+          aria-label="打印"
+          className={cn(SURFACE_CLASS, ICON_BUTTON_BASE, 'h-10 w-10')}
+        >
+          <Printer size={16} strokeWidth={2} aria-hidden="true" />
+        </button>
+      )}
 
       {/* 4. 谱系视图切换菜单（竖向谱系图 / 横向谱系图） */}
       <div ref={menuContainerRef} className="relative">

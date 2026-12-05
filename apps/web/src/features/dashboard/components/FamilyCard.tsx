@@ -105,6 +105,7 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
               isCurrent ? 'mt-4' : ''
             }`}
           >
+{canEdit && (
             <button
               type="button"
               onClick={() => onNavigate(project, '/settings')}
@@ -114,6 +115,7 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
             >
               <Settings className="h-[17px] w-[17px]" />
             </button>
+            )}
 
             {canEdit && (
               <button

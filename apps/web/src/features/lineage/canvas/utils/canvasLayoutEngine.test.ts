@@ -831,4 +831,50 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect((vChild?.position.y ?? 0) > 0).toBe(true);
     expect(vRoot?.type === 'person' && vRoot.data.isFirstAncestor).toBe(true);
   });
+
+  it('readOnly: true 时横向视图选中人物不生成任何添加亲属操作节点，竖向视图不透传写操作回调', () => {
+    const root = makePerson({ id: 'p1', displayName: '张始祖', sex: 'male' });
+    const child = makePerson({ id: 'p2', displayName: '张长子', sex: 'male' });
+    const persons = [root, child];
+    const relations: IndexRelation[] = [
+      rel('r1', 'p1', 'p2', 'biological_parent'),
+    ];
+    const graphIndex = buildLineageGraphIndex({ persons, relations });
+
+    const hResult = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      selectedPersonId: 'p2',
+      readOnly: true,
+      actions: {
+        onAddChild: () => {},
+        onAddSpouse: () => {},
+        onAddSibling: () => {},
+        onDeletePerson: () => {},
+      },
+    });
+    expect(hResult.nodes.filter((n) => n.type === 'horizontalAction')).toHaveLength(0);
+
+    const vResult = buildCanvasGraph(persons, {
+      viewDirection: 'vertical',
+      graphIndex,
+      readOnly: true,
+      actions: {
+        onAddChild: () => {},
+        onAddSpouse: () => {},
+        onAddSibling: () => {},
+        onAddParent: () => {},
+        onDeletePerson: () => {},
+      },
+    });
+    const personNodes = vResult.nodes.filter((n) => n.type === 'person');
+    expect(personNodes.length).toBeGreaterThan(0);
+    for (const node of personNodes) {
+      expect(node.data.onAddChild).toBeUndefined();
+      expect(node.data.onAddSpouse).toBeUndefined();
+      expect(node.data.onAddSibling).toBeUndefined();
+      expect(node.data.onDelete).toBeUndefined();
+      expect(node.data.canAddParent).toBe(false);
+    }
+  });
 });

@@ -35,6 +35,7 @@ const ArticlesPage: React.FC = () => {
     projectId: activeProjectId,
     project: activeProject,
     articleSeedContext: seedContext,
+    canWrite,
   } = useActiveProject();
 
   const [isCreateArticleOpen, setIsCreateArticleOpen] = useState(false);
@@ -107,8 +108,11 @@ const ArticlesPage: React.FC = () => {
           article={activeArticleDoc}
           familyName={activeProject?.name}
           hallName={activeProject?.hallName ?? undefined}
-          onUpdateArticle={(updates) =>
-            updateArticleContent(activeArticleDoc.id, updates)
+          readOnly={!canWrite}
+          onUpdateArticle={
+            canWrite
+              ? (updates) => updateArticleContent(activeArticleDoc.id, updates)
+              : undefined
           }
         />
         {articleConflict ? (
@@ -173,6 +177,7 @@ const ArticlesPage: React.FC = () => {
                   ({selectedArticleNode.children?.length || 0} 篇)
                 </span>
               </div>
+{canWrite && (
               <Button
                 size="sm"
                 variant="outline"
@@ -181,6 +186,7 @@ const ArticlesPage: React.FC = () => {
               >
                 <Plus size={14} /> 新建谱文
               </Button>
+              )}
             </div>
 
             {selectedArticleNode.children?.length ? (
@@ -241,16 +247,20 @@ const ArticlesPage: React.FC = () => {
             ) : (
               <div className="rounded-xl border border-dashed border-border bg-card/50 py-12 px-6 text-center space-y-3">
                 <p className="text-[13px] text-muted-foreground">
-                  该卷目下暂无谱文，点击右上角「新建谱文」或从左侧目录拖拽篇章移入。
+                  {canWrite
+                    ? '该卷目下暂无谱文，点击右上角「新建谱文」或从左侧目录拖拽篇章移入。'
+                    : '该卷目下暂无谱文。'}
                 </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setIsCreateArticleOpen(true)}
-                  className="h-8 gap-1.5 text-[13px]"
-                >
-                  <Plus size={14} /> 新建谱文
-                </Button>
+                {canWrite && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setIsCreateArticleOpen(true)}
+                    className="h-8 gap-1.5 text-[13px]"
+                  >
+                    <Plus size={14} /> 新建谱文
+                  </Button>
+                )}
               </div>
             )}
           </div>
@@ -260,32 +270,38 @@ const ArticlesPage: React.FC = () => {
               <ScrollText size={20} />
             </div>
             <div className="space-y-1">
-              <h2 className="yp-h2 text-foreground">开始编修家族谱文</h2>
+              <h2 className="yp-h2 text-foreground">
+                {canWrite ? '开始编修家族谱文' : '暂无家族谱文'}
+              </h2>
               <p className="text-[13px] text-muted-foreground max-w-md mx-auto leading-relaxed">
-                可在左侧谱文目录中新建卷目与谱文篇章，使用右侧简易 Word 编辑器撰写谱序、凡例、家训与传记。
+                {canWrite
+                  ? '可在左侧谱文目录中新建卷目与谱文篇章，使用右侧简易 Word 编辑器撰写谱序、凡例、家训与传记。'
+                  : '当前家族尚未编修谱文，可联系家族编辑者或所有者添加。'}
               </p>
             </div>
-            <div className="flex items-center justify-center gap-2.5">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  void addArticleFolder().catch((err) =>
-                    toast.error(`新建卷目失败：${err instanceof Error ? err.message : '未知错误'}`),
-                  );
-                }}
-                className="h-8 gap-1.5 text-[13px]"
-              >
-                <FolderPlus size={14} /> 新建卷目
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => setIsCreateArticleOpen(true)}
-                className="h-8 gap-1.5 text-[13px]"
-              >
-                <Plus size={14} /> 新建谱文
-              </Button>
-            </div>
+            {canWrite && (
+              <div className="flex items-center justify-center gap-2.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    void addArticleFolder().catch((err) =>
+                      toast.error(`新建卷目失败：${err instanceof Error ? err.message : '未知错误'}`),
+                    );
+                  }}
+                  className="h-8 gap-1.5 text-[13px]"
+                >
+                  <FolderPlus size={14} /> 新建卷目
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => setIsCreateArticleOpen(true)}
+                  className="h-8 gap-1.5 text-[13px]"
+                >
+                  <Plus size={14} /> 新建谱文
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -299,6 +315,7 @@ const ArticlesPage: React.FC = () => {
         />
       ) : null}
 
+{canWrite && (
       <ArticleMetaModal
         open={isCreateArticleOpen}
         mode="create"
@@ -334,6 +351,7 @@ const ArticlesPage: React.FC = () => {
           setIsCreateArticleOpen(false);
         }}
       />
+      )}
     </div>
   );
 };

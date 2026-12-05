@@ -66,6 +66,7 @@ export const LineageTreePanel: React.FC = () => {
     projectId: activeProjectId,
     project: activeProject,
     surname: projectSurname,
+    canWrite,
   } = useActiveProject();
 
   const selectedNodeIdByProject = useLineageStore(
@@ -343,6 +344,7 @@ export const LineageTreePanel: React.FC = () => {
     if (collapseChanged) {
       setCollapsedFolders(activeProjectId, nextCollapsed);
     }
+    if (!canWrite) return;
 
     const { folderSeqUpdates, leafMoveUpdates } = diffTreeDirectoryMoves(
       nextItems,
@@ -393,6 +395,7 @@ export const LineageTreePanel: React.FC = () => {
           <span className="text-[12px] font-semibold text-muted-foreground">
             谱系目录
           </span>
+{canWrite && (
           <div className="flex items-center gap-0.5">
             <button
               type="button"
@@ -425,6 +428,7 @@ export const LineageTreePanel: React.FC = () => {
               <Plus size={14} />
             </button>
           </div>
+          )}
         </div>
 
         {actionError && (
@@ -454,6 +458,7 @@ export const LineageTreePanel: React.FC = () => {
           ) : treeItems.length === 0 ? (
             <div className="px-2.5 py-6 text-center space-y-2.5">
               <p className="text-[12px] text-muted-foreground">暂无谱系图</p>
+{canWrite && (<>
               <button
                 type="button"
                 onClick={() => openCreateModal()}
@@ -471,6 +476,7 @@ export const LineageTreePanel: React.FC = () => {
               >
                 导入 GEDCOM
               </button>
+              </>)}
             </div>
           ) : (
             <Tree
@@ -487,13 +493,14 @@ export const LineageTreePanel: React.FC = () => {
                 }
                 handleSelect(item);
               }}
-              onEdit={openEditModal}
-              canEdit={(item) => item.type === 'chart'}
-              onRename={(id, name) => void handleRenameNode(id, name)}
-              onRemove={(id) => void handleRemoveNode(id)}
-              onAdd={(id) => openCreateModal(id)}
+              draggable={canWrite}
+              onEdit={canWrite ? openEditModal : undefined}
+              canEdit={canWrite ? (item) => item.type === 'chart' : undefined}
+              onRename={canWrite ? (id, name) => void handleRenameNode(id, name) : undefined}
+              onRemove={canWrite ? (id) => void handleRemoveNode(id) : undefined}
+              onAdd={canWrite ? (id) => openCreateModal(id) : undefined}
               renderIcon={renderIcon}
-              getExtraMenuItems={(item) => {
+              getExtraMenuItems={canWrite ? (item) => {
                 if (item.type !== 'chart') return [];
                 const lineageId = String(item.id);
                 const lineageName = lineageById.get(lineageId)?.name ?? String(item.data?.name ?? '谱系');
@@ -518,9 +525,9 @@ export const LineageTreePanel: React.FC = () => {
                     },
                   },
                 ];
-              }}
+              } : undefined}
               collapsible
-              removable
+              removable={canWrite}
               indicator
               canHaveChildren={(item) => item.type === 'folder'}
               validateParent={(item, parentId) => {

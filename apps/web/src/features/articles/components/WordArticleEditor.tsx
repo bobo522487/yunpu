@@ -64,6 +64,7 @@ interface WordArticleEditorProps {
   article: ArticleDocument;
   familyName?: string;
   hallName?: string;
+  readOnly?: boolean;
   onUpdateArticle?: (
     updates: Partial<
       Pick<
@@ -103,6 +104,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   article,
   familyName,
   hallName,
+  readOnly = false,
 }) => {
   const [zoomPercent, setZoomPercent] = useState<number>(100);
   const [fitMode, setFitMode] = useState<ZoomFitMode>('custom');
@@ -113,7 +115,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 
   const viewMode = useArticleStore((s) => s.viewMode);
   const setPrintHandler = useArticleStore((s) => s.setPrintHandler);
-  const isPreview = viewMode === 'preview';
+  const isPreview = readOnly || viewMode === 'preview';
   const [writingMode, setWritingMode] = useState<ArticleWritingMode>(() =>
     article.contentJson?.attrs?.writingMode === 'vertical'
       ? 'vertical'
@@ -226,7 +228,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         },
       },
       onUpdate: ({ editor: ed }) => {
-        if (isSyncingContentRef.current) return;
+        if (isSyncingContentRef.current || readOnly) return;
         // 中文等 IME 输入法组合态期间暂缓触发自动保存与 React 状态更新，待 compositionend 统一落盘
         if (isEditorComposing(ed, isEditorComposingRef.current)) {
           pendingUpdateAfterCompositionRef.current = true;
@@ -353,9 +355,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 
   // Register print action in AppHeader (same row as 编辑 / 预览)
   useEffect(() => {
+    if (readOnly) {
+      setPrintHandler(null);
+      return () => setPrintHandler(null);
+    }
     setPrintHandler(handlePrint);
     return () => setPrintHandler(null);
-  }, [handlePrint, setPrintHandler]);
+  }, [handlePrint, setPrintHandler, readOnly]);
 
   useEffect(() => {
     if (isPreview) {
@@ -624,7 +630,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       }
       data-testid="word-article-editor"
     >
-      {/* Top Word Formatting Toolbar (Edit mode only) */}
+{/* Top Word Formatting Toolbar (Edit mode only) */}
+      {!readOnly && (
       <WordToolbar
         editor={editor}
         isPreview={isPreview}
@@ -634,6 +641,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         onOpenImageLibrary={() => setImageLibraryOpen(true)}
         onPrint={handlePrint}
       />
+      )}
 
       {/* Unified True-WYSIWYG Paginated Canvas (Edit === Preview === Print PDF) */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
@@ -670,7 +678,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                   editor.commands.focus();
                 }
               }}
-              onContextMenu={(e) => {
+              onContextMenu={readOnly ? undefined : (e) => {
                 e.preventDefault();
                 setContextMenu({ x: e.clientX, y: e.clientY });
               }}
@@ -704,7 +712,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                 articleTitle={article.title || '未命名谱文'}
                 hallName={resolvedHallName}
               />
-              <ArticleBubbleMenu editor={editor} isPreview={isPreview} />
+              {!readOnly && <ArticleBubbleMenu editor={editor} isPreview={isPreview} />}
               <div
                 className="relative z-10"
                 style={
@@ -722,6 +730,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
             </div>
           </div>
         </div>
+{!readOnly && (
         <ArticleUtilityRail
           isPreview={isPreview}
           seedContext={seedContext}
@@ -729,6 +738,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           getCurrentHtml={() => editor?.getHTML() ?? ''}
           currentArticleTitle={article.title}
         />
+        )}
       </div>
 
       {/* Word / WPS-Style Bottom Status & Zoom Bar */}
@@ -745,6 +755,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         onToggleFullscreen={() => void handleToggleFullscreen()}
       />
 
+{!readOnly && (<>
       <ArticleContextMenu
         editor={editor}
         isPreview={isPreview}
@@ -758,6 +769,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         onClose={() => setImageLibraryOpen(false)}
         onInsertAssets={handleInsertLibraryAssets}
       />
+      </>)}
 
       <ConfirmDialog
         open={Boolean(pendingTemplateApply)}

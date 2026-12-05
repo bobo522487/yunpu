@@ -94,6 +94,7 @@ interface GenealogyCanvasProps {
   onAddParent?: (personId: string) => void;
   onDeletePerson?: (id: string) => void;
   onUpdatePersonFather?: (childId: string, fatherId: string | null) => void;
+  readOnly?: boolean;
 }
 
 interface CardTreeCanvasViewProps extends GenealogyCanvasProps {
@@ -119,6 +120,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   onAddParent,
   onDeletePerson,
   onUpdatePersonFather,
+  readOnly = false,
 }) => {
   const reactFlow = useReactFlow();
   const { zoom } = useViewport();
@@ -197,6 +199,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         selectedPersonId,
         clanSurname,
         graphIndex,
+        readOnly,
       }),
     [
       viewDirection,
@@ -205,6 +208,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       collapsedNodeIds,
       clanSurname,
       graphIndex,
+      readOnly,
     ]
   );
 
@@ -219,6 +223,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         clanSurname,
         collapsedNodeIds,
         actions: stableActions,
+        readOnly,
       }),
     [
       projectId,
@@ -230,6 +235,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       collapsedNodeIds,
       graphIndex,
       stableActions,
+      readOnly,
     ]
   );
 
@@ -513,7 +519,8 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         edges={displayEdges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
+        nodesConnectable={!readOnly}
+        onConnect={readOnly ? undefined : onConnect}
         isValidConnection={isValidConnection}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
@@ -540,7 +547,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
             onZoomReset={() => reactFlow.zoomTo(1, { duration: 150 })}
             onResetView={handleResetView}
             onLocateMe={onLocateMe}
-            onPrint={() => window.print()}
+            onPrint={readOnly ? undefined : () => window.print()}
             onChangeViewDirection={onChangeViewDirection}
           />
         </div>

@@ -1,11 +1,12 @@
 import React from 'react';
-import { ChevronDown, Plus } from 'lucide-react';
+import { ChevronDown, Eye, EyeOff, Plus } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { formatGenealogyPlace } from '../../place-input';
 import type {
   PersonAddressDto,
   PersonAttributeDto,
 } from '../api';
+import type { RevealedAttributeEntry } from '../domain/personDetail';
 import type { PersonAliasRecord } from '../types';
 import {
   formatAliasItemDisplayName,
@@ -26,12 +27,19 @@ interface PersonAttributesSectionProps {
   onEditAlias: (item: PersonAliasRecord, index: number) => void;
   onEditAddress: (address: PersonAddressDto) => void;
   onEditAttribute: (attribute: PersonAttributeDto) => void;
+  readOnly?: boolean;
+  isSelfBound?: boolean;
+  revealed?: Record<string, RevealedAttributeEntry>;
+  revealingId?: string | null;
+  nowMs?: number;
+  onToggleReveal?: (attributeId: string) => Promise<boolean>;
 }
 
 /**
  * 人物「属性」段落（ADR-0053 / ADR-0054）：
  * 与「事实」保持完全一致的纯只读列表 + 单一弹窗录入范式，
- * 行末无多余悬浮图标按钮，点击任意条目直接打开弹窗编辑。
+ * 行末无多余悬浮图标按钮，点击任意条目直接打开弹窗编辑；
+ * 只读查看者（viewer）不可编辑，仅已绑定的本人节点支持原地查看敏感字段明文（ADR-0077）。
  */
 export const PersonAttributesSection: React.FC<
   PersonAttributesSectionProps
@@ -45,6 +53,12 @@ export const PersonAttributesSection: React.FC<
   onEditAlias,
   onEditAddress,
   onEditAttribute,
+  readOnly = false,
+  isSelfBound = false,
+  revealed,
+  revealingId = null,
+  nowMs = 0,
+  onToggleReveal,
 }) => {
   const totalCount = aliasItems.length + addresses.length + attributes.length;
 
@@ -76,7 +90,7 @@ export const PersonAttributesSection: React.FC<
           )}
         </button>
 
-        {!collapsed && (
+        {!collapsed && !readOnly && (
           <button
             type="button"
             aria-label="新增属性"
@@ -103,15 +117,8 @@ export const PersonAttributesSection: React.FC<
                 {aliasItems.map((item, idx) => {
                   const aliasName = formatAliasItemDisplayName(item);
                   const aliasPinyin = formatAliasItemRomanized(item);
-                  return (
-                    <button
-                      key={item.id || `alias-${idx}`}
-                      type="button"
-                      data-testid="other-info-alias-item"
-                      aria-haspopup="dialog"
-                      onClick={() => onEditAlias(item, idx)}
-                      className="w-full flex items-baseline gap-3 text-left rounded-md px-2.5 py-1.5 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
+                  const inner = (
+                    <>
                       <span className="w-22 shrink-0 text-[13px] text-muted-foreground truncate">
                         {item.type || '别名'}
                       </span>
@@ -123,6 +130,29 @@ export const PersonAttributesSection: React.FC<
                           </span>
                         )}
                       </span>
+                    </>
+                  );
+                  if (readOnly) {
+                    return (
+                      <div
+                        key={item.id || `alias-${idx}`}
+                        data-testid="other-info-alias-item"
+                        className="w-full flex items-baseline gap-3 text-left rounded-md px-2.5 py-1.5"
+                      >
+                        {inner}
+                      </div>
+                    );
+                  }
+                  return (
+                    <button
+                      key={item.id || `alias-${idx}`}
+                      type="button"
+                      data-testid="other-info-alias-item"
+                      aria-haspopup="dialog"
+                      onClick={() => onEditAlias(item, idx)}
+                      className="w-full flex items-baseline gap-3 text-left rounded-md px-2.5 py-1.5 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {inner}
                     </button>
                   );
                 })}
@@ -134,14 +164,8 @@ export const PersonAttributesSection: React.FC<
                   const summary = [placeText, addr.streetLine?.trim()]
                     .filter(Boolean)
                     .join(' ');
-                  return (
-                    <button
-                      key={addr.id}
-                      type="button"
-                      aria-haspopup="dialog"
-                      onClick={() => onEditAddress(addr)}
-                      className="w-full flex items-baseline gap-3 text-left rounded-md px-2.5 py-1.5 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
+                  const inner = (
+                    <>
                       <span className="w-22 shrink-0 text-[13px] text-muted-foreground truncate">
                         {ADDRESS_KIND_LABELS[addr.kind]}
                       </span>
@@ -153,6 +177,27 @@ export const PersonAttributesSection: React.FC<
                           </span>
                         )}
                       </span>
+                    </>
+                  );
+                  if (readOnly) {
+                    return (
+                      <div
+                        key={addr.id}
+                        className="w-full flex items-baseline gap-3 text-left rounded-md px-2.5 py-1.5"
+                      >
+                        {inner}
+                      </div>
+                    );
+                  }
+                  return (
+                    <button
+                      key={addr.id}
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={() => onEditAddress(addr)}
+                      className="w-full flex items-baseline gap-3 text-left rounded-md px-2.5 py-1.5 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {inner}
                     </button>
                   );
                 })}
@@ -162,7 +207,58 @@ export const PersonAttributesSection: React.FC<
                     attr.kind,
                     attr.label,
                   );
-                  const displayValue = attr.valuePlain ?? '';
+                  const revealedEntry = revealed?.[attr.id];
+                  const displayValue = revealedEntry
+                    ? revealedEntry.value
+                    : (attr.valuePlain ?? '');
+
+                  if (readOnly) {
+                    const canRevealSelf = Boolean(
+                      isSelfBound && attr.isEncrypted && onToggleReveal,
+                    );
+                    const isRevealing = revealingId === attr.id;
+                    return (
+                      <div
+                        key={attr.id}
+                        className="w-full flex items-baseline gap-3 text-left rounded-md px-2.5 py-1.5"
+                      >
+                        <span className="w-22 shrink-0 text-[13px] text-muted-foreground truncate">
+                          {label}
+                        </span>
+                        <span className="min-w-0 flex-1 text-[14px] text-foreground break-all tabular-nums flex items-center justify-between gap-2">
+                          <span>
+                            {displayValue}
+                            {revealedEntry && nowMs > 0 && (
+                              <span className="ml-1.5 text-[11px] text-primary">
+                                ({Math.max(1, Math.ceil((revealedEntry.expiresAt - nowMs) / 1000))}s)
+                              </span>
+                            )}
+                          </span>
+                          {canRevealSelf && (
+                            <button
+                              type="button"
+                              disabled={isRevealing}
+                              onClick={() => void onToggleReveal?.(attr.id)}
+                              aria-label={revealedEntry ? '隐藏明文' : '查看明文'}
+                              className="inline-flex items-center gap-1 shrink-0 text-[12px] text-primary hover:underline cursor-pointer disabled:opacity-50"
+                            >
+                              {revealedEntry ? (
+                                <>
+                                  <EyeOff size={12} aria-hidden="true" />
+                                  <span>隐藏</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Eye size={12} aria-hidden="true" />
+                                  <span>{isRevealing ? '解密中…' : '查看明文'}</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </span>
+                      </div>
+                    );
+                  }
 
                   return (
                     <button

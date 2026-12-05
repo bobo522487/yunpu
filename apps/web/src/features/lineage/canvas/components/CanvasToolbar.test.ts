@@ -132,4 +132,17 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037)', () => {
     expect(resetIdx).toBeLessThan(locateIdx);
     expect(locateIdx).toBeLessThan(printIdx);
   });
+
+  it('只读态未传入 onPrint 时隐藏打印按钮', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(CanvasToolbar, {
+        zoom: 1,
+        onZoomIn: () => {},
+        onZoomOut: () => {},
+        onResetView: () => {},
+      }),
+    );
+    expect(html).not.toContain('aria-label="打印"');
+    expect(html).not.toContain('data-testid="print-lineage-button"');
+  });
 });

@@ -51,6 +51,7 @@ interface PersonFactsSectionProps {
     spouseDisplayName: string,
   ) => void;
   onCreateFact: () => void;
+  readOnly?: boolean;
 }
 
 /** 左侧年份栏已显示公历年且日期文本仅为「XXXX年」时去重，避免视觉重复。 */
@@ -80,6 +81,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
   onEditPersonalEvent,
   onEditCoupleEvent,
   onCreateFact,
+  readOnly = false,
 }) => {
   const facts = useMemo<UnifiedFactRow[]>(() => {
     const rows: UnifiedFactRow[] = [];
@@ -265,7 +267,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
           )}
         </button>
 
-        {!collapsed && (
+        {!collapsed && !readOnly && (
           <button
             type="button"
             aria-label="新增事实"
@@ -306,6 +308,44 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
                     )}
                   </div>
 
+                  {readOnly ? (
+                    <div className="flex-1 min-w-0 text-left rounded-md px-2.5 py-1.5 mb-1">
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <span className="text-[14px] font-medium text-foreground">
+                          {fact.title}
+                        </span>
+                        {fact.subLabel && (
+                          <span className="text-[13px] text-muted-foreground">
+                            {fact.subLabel}
+                          </span>
+                        )}
+                        {fact.ageLabel && (
+                          <span className="text-[12px] text-muted-foreground tabular-nums">
+                            {fact.ageLabel}
+                          </span>
+                        )}
+                      </div>
+
+                      {(fact.dateText || fact.placeText) && (
+                        <div className="flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground tabular-nums mt-0.5">
+                          {fact.dateText && <span>{fact.dateText}</span>}
+                          {fact.placeText && <span>{fact.placeText}</span>}
+                        </div>
+                      )}
+
+                      {fact.detailText && (
+                        <div
+                          className={
+                            isPlaceholder
+                              ? 'text-[13px] text-placeholder mt-0.5'
+                              : 'text-[14px] text-foreground/90 leading-relaxed break-words mt-0.5'
+                          }
+                        >
+                          {fact.detailText}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
                   <button
                     type="button"
                     aria-haspopup="dialog"
@@ -347,6 +387,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
                       </div>
                     )}
                   </button>
+                  )}
                 </li>
               );
             })}

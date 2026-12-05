@@ -69,6 +69,7 @@ interface PersonDetailPanelProps {
   bindingBusy?: boolean;
   onBindSelf?: (person: PersonDto) => void;
   onUnbindSelf?: () => void;
+  readOnly?: boolean;
 }
 
 /**
@@ -97,6 +98,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   bindingBusy = false,
   onBindSelf,
   onUnbindSelf,
+  readOnly = false,
 }) => {
   const {
     effectiveGraphIndex,
@@ -223,6 +225,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         />
         <div className="px-6 py-4 relative">
           <div className="absolute top-3.5 right-3.5 flex items-center gap-1">
+{!readOnly && (
             <button
               type="button"
               disabled={header.isRoot}
@@ -233,6 +236,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             >
               <Trash2 size={16} aria-hidden="true" />
             </button>
+            )}
 
             {onClose && (
               <button
@@ -247,6 +251,17 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           </div>
 
           <div className="flex items-center gap-3.5 pr-16">
+            {readOnly ? (
+              <div className="relative rounded-full shrink-0">
+                <PersonAvatarPortrait
+                  avatarUrl={avatarUrl}
+                  displayName={header.displayName}
+                  gender={gender}
+                  sizeClass="w-14 h-14"
+                  textClass="text-[20px]"
+                />
+              </div>
+            ) : (
             <button
               type="button"
               aria-haspopup="dialog"
@@ -272,10 +287,16 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 <Camera size={11} aria-hidden="true" />
               </span>
             </button>
+            )}
 
             <div className="min-w-0 flex-1">
               {/* 第一行：姓名 + 标签（始祖/排行/配） */}
               <div className="flex items-center gap-2 min-w-0">
+                {readOnly ? (
+                  <span className="yp-h2 truncate text-left px-1 -mx-1">
+                    {header.displayName}
+                  </span>
+                ) : (
                 <button
                   type="button"
                   aria-haspopup="dialog"
@@ -284,6 +305,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 >
                   {header.displayName}
                 </button>
+                )}
                 {header.rankBadge && (
                   <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-[11px] font-medium text-muted-foreground leading-none shrink-0">
                     {header.rankBadge}
@@ -396,7 +418,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               <span>传记</span>
             </button>
 
-            {!bioCollapsed && !editingBio && (
+            {!bioCollapsed && !editingBio && !readOnly && (
               <button
                 type="button"
                 aria-label="编辑传记"
@@ -414,7 +436,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           >
             <div className="yp-accordion-inner">
               <div className="mt-2">
-                {editingBio ? (
+                {!readOnly && editingBio ? (
                   <div className="space-y-2">
                     <textarea
                       autoFocus
@@ -452,6 +474,18 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                         {savingBio ? '保存中…' : '保存'}
                       </button>
                     </div>
+                  </div>
+                ) : readOnly ? (
+                  <div className="w-full text-left rounded-md px-2.5 py-2">
+                    {person.biography?.trim() ? (
+                      <p className="text-[14px] text-foreground leading-6 whitespace-pre-wrap">
+                        {person.biography.trim()}
+                      </p>
+                    ) : (
+                      <span className="text-[14px] text-placeholder">
+                        暂无传记
+                      </span>
+                    )}
                   </div>
                 ) : (
                   <button
@@ -518,6 +552,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
         {/* 3. 事实 */}
         <PersonFactsSection
+          readOnly={readOnly}
           person={person}
           personalEvents={events.items}
           familyModel={family.model}
@@ -532,6 +567,12 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
         {/* 4. 属性 */}
         <PersonAttributesSection
+          readOnly={readOnly}
+          isSelfBound={isSelfBound}
+          revealed={personDetail.revealed}
+          revealingId={personDetail.revealingId}
+          nowMs={personDetail.nowMs}
+          onToggleReveal={projectId ? personDetail.toggleRevealAttribute : undefined}
           aliasItems={aliases.items}
           addresses={personDetail.addresses}
           attributes={personDetail.attributes}
@@ -557,6 +598,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         {/* 5. 照片 */}
         {projectId && (
           <PersonGallerySection
+            readOnly={readOnly}
             projectId={projectId}
             personName={header.displayName}
             items={personDetail.mediaItems}
@@ -582,6 +624,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         )}
       </div>
 
+      {!readOnly && (
+        <>
       {/* 删除确认弹窗 */}
       <ConfirmDialog
         open={deleteDialogOpen}
@@ -659,6 +703,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         onUpdateAttribute={projectId ? personDetail.updateAttribute : undefined}
         onDeleteAttribute={projectId ? personDetail.deleteAttribute : undefined}
       />
+        </>
+      )}
     </aside>
   );
 };

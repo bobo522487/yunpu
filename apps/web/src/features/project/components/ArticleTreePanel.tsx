@@ -34,7 +34,7 @@ const EMPTY_COLLAPSED: Record<string, boolean> = {};
 
 export const ArticleTreePanel: React.FC = () => {
   const queryClient = useQueryClient();
-  const { projectId: activeProjectId, project: activeProject } =
+  const { projectId: activeProjectId, project: activeProject, canWrite } =
     useActiveProject();
 
   const selectedNodeIdByProject = useArticleStore(
@@ -135,6 +135,7 @@ export const ArticleTreePanel: React.FC = () => {
     if (collapseChanged) {
       setCollapsedFolders(activeProjectId, nextCollapsed);
     }
+    if (!canWrite) return;
 
     const { folderSeqUpdates, leafMoveUpdates } = diffTreeDirectoryMoves(
       nextItems,
@@ -193,6 +194,7 @@ export const ArticleTreePanel: React.FC = () => {
           <span className="text-[12px] font-semibold text-muted-foreground">
             谱文目录
           </span>
+{canWrite && (
           <div className="flex items-center gap-0.5">
             <button
               type="button"
@@ -216,6 +218,7 @@ export const ArticleTreePanel: React.FC = () => {
               <Plus size={14} />
             </button>
           </div>
+          )}
         </div>
 
         {actionError && (
@@ -234,38 +237,39 @@ export const ArticleTreePanel: React.FC = () => {
               }}
               activeId={activeNodeId}
               onSelect={handleSelect}
-              onEdit={openEditModal}
+              draggable={canWrite}
+              onEdit={canWrite ? openEditModal : undefined}
               editLabel="编辑属性"
-              canEdit={(item) => item.type === 'article'}
-              onRename={(id, name) => {
+              canEdit={canWrite ? (item) => item.type === 'article' : undefined}
+              onRename={canWrite ? (id, name) => {
                 setActionError(null);
                 void renameNode(id, name).catch((err) =>
                   setActionError(errorMessage(err)),
                 );
-              }}
-              onRemove={(id) => {
+              } : undefined}
+              onRemove={canWrite ? (id) => {
                 setActionError(null);
                 void removeNode(id).catch((err) =>
                   setActionError(errorMessage(err)),
                 );
-              }}
-              onAdd={(id) => openCreateModal(id)}
-              onDuplicate={(id) => {
+              } : undefined}
+              onAdd={canWrite ? (id) => openCreateModal(id) : undefined}
+              onDuplicate={canWrite ? (id) => {
                 setActionError(null);
                 void duplicateNode(id).catch((err) =>
                   setActionError(errorMessage(err)),
                 );
-              }}
+              } : undefined}
               renderIcon={renderIcon}
               collapsible
-              removable
+              removable={canWrite}
               indicator
               canHaveChildren={(item) => item.type === 'folder'}
             />
           ) : (
             <div className="px-3 py-8 text-center space-y-2">
               <p className="text-[12px] text-muted-foreground">{folderLabel}</p>
-              {!isLoading && (
+              {!isLoading && canWrite && (
                 <button
                   type="button"
                   onClick={() => openCreateModal()}
@@ -279,6 +283,7 @@ export const ArticleTreePanel: React.FC = () => {
         </div>
       </div>
 
+{canWrite && (
       <ArticleMetaModal
         open={modalState.open}
         mode={modalState.mode}
@@ -288,6 +293,7 @@ export const ArticleTreePanel: React.FC = () => {
           void handleModalSubmit(values);
         }}
       />
+      )}
     </>
   );
 };

@@ -68,6 +68,7 @@ const LineagePage: React.FC = () => {
     projectId: activeProjectId,
     project: activeProject,
     surname: projectSurname,
+    canWrite,
   } = useActiveProject();
 
   const selectedNodeIdByProject = useLineageStore(
@@ -642,14 +643,18 @@ const LineagePage: React.FC = () => {
                   clanSurname={effectiveSurname}
                   selfBoundPersonId={myBoundPerson?.personId ?? null}
                   onLocateMe={myBoundPerson ? handleLocateMe : undefined}
+                  readOnly={!canWrite}
                   onSelectPerson={handleSelectPerson}
-                  onAddChild={handleOpenAddChild}
-                  onAddSibling={handleOpenAddSibling}
-                  onAddSpouse={handleOpenAddSpouse}
-                  onAddParent={handleOpenAddParent}
-                  onDeletePerson={(pid) => void handleDeletePerson(pid)}
-                  onUpdatePersonFather={(childId, fatherId) =>
-                    void session.reparentPerson(childId, fatherId)
+                  onAddChild={canWrite ? handleOpenAddChild : undefined}
+                  onAddSibling={canWrite ? handleOpenAddSibling : undefined}
+                  onAddSpouse={canWrite ? handleOpenAddSpouse : undefined}
+                  onAddParent={canWrite ? handleOpenAddParent : undefined}
+                  onDeletePerson={canWrite ? (pid) => void handleDeletePerson(pid) : undefined}
+                  onUpdatePersonFather={
+                    canWrite
+                      ? (childId, fatherId) =>
+                          void session.reparentPerson(childId, fatherId)
+                      : undefined
                   }
                 />
               </div>
@@ -666,6 +671,7 @@ const LineagePage: React.FC = () => {
               </div>
 
               <PersonDetailPanel
+                readOnly={!canWrite}
                 projectId={activeProjectId}
                 person={panelPerson}
                 personDetail={personDetail}
@@ -699,6 +705,7 @@ const LineagePage: React.FC = () => {
           )}
         </div>
 
+{canWrite && (
         <AddRelativeModal
           projectId={activeProjectId}
           context={addRelativeContext}
@@ -708,6 +715,7 @@ const LineagePage: React.FC = () => {
           onClose={() => setAddRelativeContext(null)}
           onSubmit={(ctx, payload) => void handleConfirmAddRelative(ctx, payload)}
         />
+        )}
       </div>
     );
   }
@@ -761,6 +769,7 @@ const LineagePage: React.FC = () => {
                 ({selectedLineageNode.children?.length || 0} 份谱系图)
               </span>
             </div>
+{canWrite && (
             <Button
               size="sm"
               variant="outline"
@@ -772,6 +781,7 @@ const LineagePage: React.FC = () => {
             >
               <Plus size={14} /> 新增谱系图
             </Button>
+            )}
           </div>
 
           {selectedLineageNode.children?.length ? (

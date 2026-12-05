@@ -84,6 +84,7 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
 
   const primaryItems = railItems.slice(0, 4)
   const settingsItem = railItems[4]
+  const showSettingsItem = activeProject?.myRole !== 'viewer'
 
   const renderNavItem = (item: (typeof railItems)[number]) => {
     const Icon = item.icon
@@ -208,9 +209,11 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
           {primaryItems.map(renderNavItem)}
         </div>
 
-        <div className='mt-auto flex w-full flex-col items-center gap-2 pt-3'>
-          {renderNavItem(settingsItem)}
-        </div>
+        {showSettingsItem && (
+          <div className='mt-auto flex w-full flex-col items-center gap-2 pt-3'>
+            {renderNavItem(settingsItem)}
+          </div>
+        )}
       </nav>
 
       <div className='flex w-full shrink-0 items-center justify-center border-t border-border py-2.5'>

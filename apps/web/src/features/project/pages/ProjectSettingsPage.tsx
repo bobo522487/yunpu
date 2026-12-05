@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { RotateCcw, Trash2, Upload } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
@@ -69,7 +69,35 @@ const ProjectSettingsPage: React.FC = () => {
     () => resolveProjectSettingsAccess(activeProject?.myRole),
     [activeProject?.myRole],
   );
-  const { canEdit, canDelete, canManageMembers, readonlyReason } = access;
+  const {
+    canAccessSettings,
+    canEdit,
+    canDelete,
+    canManageMembers,
+    readonlyReason,
+  } = access;
+  const redirectedRef = useRef(false);
+
+  useEffect(() => {
+    if (projectQuery.isPending || !activeProject || canAccessSettings) {
+      redirectedRef.current = false;
+      return;
+    }
+    if (redirectedRef.current) return;
+    redirectedRef.current = true;
+    toast.info('当前角色仅有查看权限，无法访问家族设置');
+    void navigate({
+      to: '/projects/$projectId/lineage',
+      params: { projectId: activeProjectId },
+      replace: true,
+    });
+  }, [
+    projectQuery.isPending,
+    activeProject,
+    canAccessSettings,
+    navigate,
+    activeProjectId,
+  ]);
 
   const baseValues = useMemo<SettingsDraft>(
     () => ({
@@ -247,6 +275,10 @@ const ProjectSettingsPage: React.FC = () => {
         </div>
       </div>
     );
+  }
+
+  if (!canAccessSettings) {
+    return null;
   }
 
   return (

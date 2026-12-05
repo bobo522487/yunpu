@@ -66,6 +66,7 @@ export interface CanvasSignatureOptions {
   selectedPersonId?: string | null;
   clanSurname?: string;
   graphIndex: LineageGraphIndex;
+  readOnly?: boolean;
 }
 
 export interface CanvasBuildOptions {
@@ -77,6 +78,7 @@ export interface CanvasBuildOptions {
   openMenuPersonId?: string | null;
   clanSurname?: string;
   actions?: CanvasActions;
+  readOnly?: boolean;
 }
 
 export interface CanvasGraphResult {
@@ -344,6 +346,7 @@ export function computeCanvasSignature(
     selectedPersonId = null,
     clanSurname = '',
     graphIndex,
+    readOnly = false,
   } = options;
 
   const sortedPersons = [...persons].sort((a, b) => a.id.localeCompare(b.id));
@@ -378,9 +381,10 @@ export function computeCanvasSignature(
   const hasClanSurname = clanSurname.trim() ? '1' : '0';
   const base = `${hasClanSurname}::${collapsedKey}::${personEntries.join(';')}`;
 
+  const modeTag = readOnly ? 'ro' : 'rw';
   return viewDirection === 'horizontal'
-    ? `H|${selectedPersonId ?? ''}|${base}`
-    : `V|${base}`;
+    ? `H|${modeTag}|${selectedPersonId ?? ''}|${base}`
+    : `V|${modeTag}|${base}`;
 }
 
 /**
@@ -620,19 +624,19 @@ function buildVerticalGraph(
         clanSurname,
         isSelected: person.id === selectedPersonId,
         isFirstAncestor,
-        canAddParent: true,
-        isAddMenuOpen: person.id === openMenuPersonId,
+        canAddParent: !options.readOnly,
+        isAddMenuOpen: !options.readOnly && person.id === openMenuPersonId,
         hasChildren: isAttachedSpouse ? hasExpandable : allChildren.length > 0,
         hasExpandable,
         isCollapsed,
         childrenCount: collapseBadgeCount,
         onSelect: actions.onSelectPerson,
-        onAddChild: actions.onAddChild,
-        onAddSibling: actions.onAddSibling,
-        onAddSpouse: actions.onAddSpouse,
-        onAddParent: actions.onAddParent,
-        onToggleAddMenu: actions.onToggleAddMenu,
-        onDelete: actions.onDeletePerson,
+        onAddChild: options.readOnly ? undefined : actions.onAddChild,
+        onAddSibling: options.readOnly ? undefined : actions.onAddSibling,
+        onAddSpouse: options.readOnly ? undefined : actions.onAddSpouse,
+        onAddParent: options.readOnly ? undefined : actions.onAddParent,
+        onToggleAddMenu: options.readOnly ? undefined : actions.onToggleAddMenu,
+        onDelete: options.readOnly ? undefined : actions.onDeletePerson,
         onToggleCollapse: actions.onToggleCollapse,
       },
     };
@@ -966,7 +970,7 @@ function buildHorizontalGraph(
         }
 
         // 选中该配偶且未折叠时：在其下方挂出「+ 添加儿女」，并透传该配偶 ID
-        if (selectedPersonId === sp.id && !spIsCollapsed) {
+        if (!options.readOnly && selectedPersonId === sp.id && !spIsCollapsed) {
           const childGen = effectiveGen + 1;
           if (childGen > maxGeneration) maxGeneration = childGen;
           const childActionX = H_ORIGIN_X + (childGen - minGeneration) * H_GEN_STEP_X;
@@ -990,7 +994,7 @@ function buildHorizontalGraph(
     }
 
     // 激活态快捷操作 1：选中主脉本人且未折叠时，在配偶缩进列挂出「+ 添加配偶」
-    if (isSelfSelected && !isCollapsed) {
+    if (!options.readOnly && isSelfSelected && !isCollapsed) {
       const spouseActionY = cursorY;
       cursorY += H_ACTION_ROW_STEP_Y;
       appendHorizontalActionNode(nodes, edges, {
@@ -1016,7 +1020,7 @@ function buildHorizontalGraph(
     }
 
     // 激活态快捷操作 2：选中主脉本人且未折叠时，在下一世标尺挂出「+ 添加儿女」
-    if (isSelfSelected && !isCollapsed) {
+    if (!options.readOnly && isSelfSelected && !isCollapsed) {
       const childGen = effectiveGen + 1;
       if (childGen > maxGeneration) maxGeneration = childGen;
       const childActionX = H_ORIGIN_X + (childGen - minGeneration) * H_GEN_STEP_X;
@@ -1038,7 +1042,7 @@ function buildHorizontalGraph(
     }
 
     // 激活态快捷操作 3：同世下方「+ 添加兄妹」（仅选中本人且存在父母时）
-    if (isSelfSelected && hasParents && parentId) {
+    if (!options.readOnly && isSelfSelected && hasParents && parentId) {
       const siblingActionY = cursorY;
       cursorY += H_ACTION_ROW_STEP_Y;
       appendHorizontalActionNode(nodes, edges, {

@@ -33,7 +33,7 @@ interface BookModalState {
 const EMPTY_BOOKS: BookRecord[] = [];
 
 export const BookListPanel: React.FC = () => {
-  const { projectId: activeProjectId, project: activeProject } =
+  const { projectId: activeProjectId, project: activeProject, canWrite } =
     useActiveProject();
 
   const booksQuery = useBooksQuery(activeProjectId);
@@ -189,6 +189,7 @@ export const BookListPanel: React.FC = () => {
   return (
     <div className="flex flex-col h-full min-h-0 bg-card select-none">
       {/* 顶部图标工具条：新建 / 上移 / 下移 / 复制 / 删除 */}
+      {canWrite && (
       <div className="px-2.5 h-10 border-b border-border flex items-center justify-between gap-1 shrink-0">
         <div className="flex items-center gap-0.5">
           <button
@@ -242,6 +243,7 @@ export const BookListPanel: React.FC = () => {
           </button>
         </div>
       </div>
+      )}
 
       {/* 搜索框 */}
       <div className="px-2.5 py-2 border-b border-border/70 shrink-0">
@@ -326,6 +328,7 @@ export const BookListPanel: React.FC = () => {
                     )}
                   </div>
                 </div>
+{canWrite && (
                 <button
                   type="button"
                   onClick={(e) => {
@@ -338,12 +341,14 @@ export const BookListPanel: React.FC = () => {
                 >
                   <Pencil size={12} />
                 </button>
+                )}
               </div>
             );
           })
         )}
 
-        {/* 底部快捷新建卡片 */}
+{/* 底部快捷新建卡片 */}
+        {canWrite && (
         <button
           type="button"
           onClick={openCreateModal}
@@ -352,6 +357,7 @@ export const BookListPanel: React.FC = () => {
           <Plus size={13} />
           <span>新建谱书</span>
         </button>
+        )}
       </div>
 
       {/* 底部数量统计 */}
@@ -360,6 +366,7 @@ export const BookListPanel: React.FC = () => {
         <span className="font-medium text-foreground">{books.length} 册</span>
       </div>
 
+{canWrite && (<>
       <BookMetaModal
         open={modalState.open}
         mode={modalState.mode}
@@ -380,6 +387,7 @@ export const BookListPanel: React.FC = () => {
           if (!deleting) setDeleteTarget(null);
         }}
       />
+      </>)}
     </div>
   );
 };

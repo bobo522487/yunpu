@@ -195,6 +195,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
         )}
 
         {/* Top-Right Persistent '+' Add Relative Button + Popover Menu */}
+        {Boolean(onAddSpouse || onAddChild || onAddSibling) && (
         <div
           ref={menuContainerRef}
           className="nodrag nopan nowheel absolute top-[3px] right-[3px] z-30"
@@ -305,6 +306,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
             </div>
           )}
         </div>
+        )}
 
         {/* 主体内容区：统一为圆形头像 + 横排姓名 */}
         <div className="flex-1 w-full min-h-0 flex flex-col items-center justify-start overflow-hidden px-[10px] pt-[26px] pb-[4px] pointer-events-none">

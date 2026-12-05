@@ -29,10 +29,16 @@ export function useActiveProject() {
     ],
   );
 
+  const role = project?.myRole;
+  const canWrite = role === 'owner' || role === 'editor';
+  const isViewer = role === 'viewer';
+
   return {
     projectId,
     project,
     surname,
     articleSeedContext,
+    canWrite,
+    isViewer,
   };
 }

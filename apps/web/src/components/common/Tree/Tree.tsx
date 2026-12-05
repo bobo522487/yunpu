@@ -119,6 +119,7 @@ interface TreeProps {
   canHaveChildren?: (item: FlattenedItem) => boolean;
   validateParent?: (item: FlattenedItem, parentId: UniqueIdentifier | null) => boolean;
   hideCollapseButton?: boolean;
+  draggable?: boolean;
 }
 
 export function Tree({
@@ -141,7 +142,8 @@ export function Tree({
   indicator = true,
   canHaveChildren,
   validateParent,
-  hideCollapseButton
+  hideCollapseButton,
+  draggable = true,
 }: TreeProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
@@ -434,6 +436,7 @@ export function Tree({
                 onClick={onSelect}
                 activeId={selectedId}
                 hideCollapseButton={hideCollapseButton}
+                draggable={draggable}
               />
             );
           })}

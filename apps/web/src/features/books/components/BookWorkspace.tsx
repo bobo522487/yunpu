@@ -44,12 +44,14 @@ import {
 import { BookEditionsStep } from './BookEditionsStep';
 import { BookMetaModal } from './BookMetaModal';
 import { BookPreviewModal } from './BookPreviewModal';
+import { BookViewerReader } from './BookViewerReader';
 
 export const BookWorkspace: React.FC = () => {
   const {
     projectId: activeProjectId,
     project: activeProject,
     surname: projectSurname,
+    canWrite,
   } = useActiveProject();
 
   const { articlesByKey } = useProjectArticlesSnapshot(activeProjectId);
@@ -358,12 +360,16 @@ export const BookWorkspace: React.FC = () => {
           </div>
           <div className="space-y-1.5">
             <h2 className="text-[18px] font-bold text-foreground">
-              还没有创建谱书
+              {canWrite ? '还没有创建谱书' : '暂无可阅览谱书'}
             </h2>
             <p className="text-[13px] text-muted-foreground leading-relaxed">
-              创建谱书后，可将谱文与谱系实时编排成册，自动生成版心页码并导出高清印刷版 PDF。
+              {canWrite
+                ? '创建谱书后，可将谱文与谱系实时编排成册，自动生成版心页码并导出高清印刷版 PDF。'
+                : '当前家族尚未编排谱书，请联系家族编辑者或所有者创建。'}
             </p>
           </div>
+          {canWrite && (
+            <>
           <Button onClick={() => setIsCreateModalOpen(true)} className="gap-1.5">
             <Plus size={15} /> 新建谱书
           </Button>
@@ -386,6 +392,8 @@ export const BookWorkspace: React.FC = () => {
               }
             }}
           />
+            </>
+          )}
         </div>
       </div>
     );
@@ -393,6 +401,17 @@ export const BookWorkspace: React.FC = () => {
 
   const resolvedHall = activeBook.hallName || activeProject?.hallName || '';
   const totalPages = liveEdition.pages?.length ?? 0;
+
+  if (!canWrite) {
+    return (
+      <BookViewerReader
+        key={activeBook.id}
+        book={activeBook}
+        edition={liveEdition}
+        resolvedHall={resolvedHall}
+      />
+    );
+  }
 
   return (
     <div className="flex-1 h-full flex flex-col min-w-0 bg-background overflow-hidden">

@@ -2,11 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Check,
-  ChevronLeft,
-  ChevronRight,
+  Eye,
   History,
-  PanelLeftClose,
-  PanelLeftOpen,
   Plus,
   Printer,
   Save,
@@ -14,7 +11,6 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { FormSelect } from '@/components/ui/form-select';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { errorMessage } from '../../../lib/api';
 import { useBookStore } from '../../../store/useBookStore';
@@ -24,12 +20,6 @@ import {
   compileBookEdition,
   generateProofHtmlDocument,
 } from '../bookCompiler';
-import {
-  formatBanxinPageNumber,
-  formatBanxinText,
-  formatPageNumberLabel,
-  toChineseNumeral,
-} from '../bookFormat';
 import { auditBookArticles } from '../domain/bookArticleAudit';
 import {
   createCustomBookTemplate,
@@ -38,11 +28,24 @@ import {
   type BookTemplatePreset,
 } from '../domain/bookTemplates';
 import { useBookActions, useBooksQuery } from '../queries';
-import type { BookLayoutConfig, CompiledPage } from '../types';
-import { BookCatalogStep } from './BookCatalogStep';
+import type {
+  BookLayoutConfig,
+  CatalogArticleNode,
+  CatalogLineageNode,
+  CatalogSectionCode,
+} from '../types';
+import {
+  BookAssetPickerPanel,
+  type AssetPickerSelectionMode,
+  type AssetPickerTab,
+} from './BookAssetPickerPanel';
+import {
+  BookCatalogWorkbench,
+  SECTION_META,
+} from './BookCatalogWorkbench';
 import { BookEditionsStep } from './BookEditionsStep';
 import { BookMetaModal } from './BookMetaModal';
-import { BookRightPanel } from './BookRightPanel';
+import { BookPreviewModal } from './BookPreviewModal';
 
 export const BookWorkspace: React.FC = () => {
   const {
@@ -63,17 +66,25 @@ export const BookWorkspace: React.FC = () => {
   const {
     touchBookSaved,
     updateLayoutConfig,
+    toggleSectionCollapsed,
+    addArticleRefs,
+    updateArticleRef,
+    addLineageRef,
+    updateLineageRef,
+    moveCatalogNodeOrder,
+    removeCatalogNode,
     generateEdition,
     createBook,
   } = useBookActions(activeProjectId);
 
-  const viewMode = useBookStore((s) => s.viewMode);
-  const setViewMode = useBookStore((s) => s.setViewMode);
-  const [catalogOpen, setCatalogOpen] = useState(true);
-  const [activePageIndex, setActivePageIndex] = useState(0);
-  const [zoomPct, setZoomPct] = useState(100);
+  const [activeSection, setActiveSection] =
+    useState<CatalogSectionCode>('preface');
+  const [pickerTab, setPickerTab] = useState<AssetPickerTab>('article');
+  const [selectionMode, setSelectionMode] =
+    useState<AssetPickerSelectionMode | null>(null);
   const [savedFeedback, setSavedFeedback] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [editionsModalOpen, setEditionsModalOpen] = useState(false);
   const [customTemplates, setCustomTemplates] = useState<BookTemplatePreset[]>(
     () => loadCustomBookTemplates(),
@@ -87,12 +98,16 @@ export const BookWorkspace: React.FC = () => {
     [books, selectedBookId],
   );
 
+  useEffect(() => {
+    setSelectionMode(null);
+  }, [activeBook?.id]);
+
   const catalogAuditIssues = useMemo(() => {
     if (!activeBook) return [];
     return auditBookArticles(activeProjectId, activeBook, articlesByKey);
   }, [activeProjectId, activeBook, articlesByKey]);
 
-  // Real-time deterministic book compilation (SSOT with final PDF)
+  // Real-time deterministic book compilation (SSOT with Preview & Export PDF)
   const liveEdition = useMemo(() => {
     if (!activeBook) return null;
     return compileBookEdition({
@@ -114,22 +129,11 @@ export const BookWorkspace: React.FC = () => {
     projectSurname,
   ]);
 
-  const pages = liveEdition?.pages ?? [];
-  const safePageIndex = Math.min(
-    Math.max(0, activePageIndex),
-    Math.max(0, pages.length - 1),
-  );
-  const currentPage: CompiledPage | null = pages[safePageIndex] ?? null;
-
-  useEffect(() => {
-    setActivePageIndex(0);
-  }, [activeBook?.id]);
-
-  // Print-identical HTML document used both in Preview iframe and Export PDF
-  const proofHtml = useMemo(() => {
-    if (!activeBook || !liveEdition || viewMode !== 'preview') return '';
-    return generateProofHtmlDocument(activeBook, liveEdition, 'proof');
-  }, [activeBook, liveEdition, viewMode]);
+  const handleSelectSection = (section: CatalogSectionCode) => {
+    setActiveSection(section);
+    setPickerTab(section === 'lineage' ? 'lineage' : 'article');
+    setSelectionMode(null);
+  };
 
   const handleSave = async () => {
     if (!activeBook) return;
@@ -215,6 +219,130 @@ export const BookWorkspace: React.FC = () => {
     }
   };
 
+  const findArticleNode = (nodeId: string): CatalogArticleNode | null => {
+    if (!activeBook) return null;
+    const codes: CatalogSectionCode[] = ['preface', 'body', 'lineage', 'appendix'];
+    for (const code of codes) {
+      for (const item of activeBook.sections[code].items) {
+        if (item.id === nodeId && item.nodeType === 'article') return item;
+        if (item.nodeType === 'chapter') {
+          const hit = item.children.find(
+            (c) => c.id === nodeId && c.nodeType === 'article',
+          );
+          if (hit && hit.nodeType === 'article') return hit;
+        }
+      }
+    }
+    return null;
+  };
+
+  const handlePickLineageMember: React.ComponentProps<
+    typeof BookAssetPickerPanel
+  >['onPickLineageMember'] = ({ chartId, chartName, person, generation }) => {
+    if (!activeBook) return;
+    const memberName = person.displayName || '未命名族人';
+
+    if (selectionMode?.kind === 'replace_lineage_start') {
+      void updateLineageRef(activeBook.id, selectionMode.nodeId, {
+        chartId,
+        chartName,
+        startMemberId: person.id,
+        startMemberName: memberName,
+      });
+      setSelectionMode(null);
+      toast.success(`已将起始族人更新为 [${generation}世] ${memberName}`);
+      return;
+    }
+
+    if (selectionMode?.kind === 'replace_lineage_end') {
+      void updateLineageRef(activeBook.id, selectionMode.nodeId, {
+        endMemberId: person.id,
+        endMemberName: memberName,
+      });
+      setSelectionMode(null);
+      toast.success(`已将结束族人更新为 [${generation}世] ${memberName}`);
+      return;
+    }
+
+    const targetSection: CatalogSectionCode = activeSection;
+    void addLineageRef(activeBook.id, targetSection, undefined, {
+      chartId,
+      chartName,
+      startMemberId: person.id,
+      startMemberName: memberName,
+      descendantScope: 'all',
+      totalTitle: `${memberName}支系`,
+      eyebrowTitle: `${chartName} · ${memberName}支`,
+      indexConfig: { enabled: true, inToc: true, tocTitle: '族丁检索表' },
+      diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
+      shixiConfig: { enabled: true, inToc: true, tocTitle: '谱系表' },
+    });
+    toast.success(`已将「${memberName}」加入${SECTION_META[targetSection].title}`);
+  };
+
+  const handlePickArticle: React.ComponentProps<
+    typeof BookAssetPickerPanel
+  >['onPickArticle'] = ({ sourceArticleId, sourceTitle }) => {
+    if (!activeBook) return;
+
+    if (selectionMode?.kind === 'replace_article') {
+      const targetNode = findArticleNode(selectionMode.nodeId);
+      void updateArticleRef(activeBook.id, selectionMode.nodeId, {
+        displayTitle: targetNode?.displayTitle || sourceTitle,
+        sourceArticleId,
+        sourceTitle,
+      });
+      setSelectionMode(null);
+      toast.success(`已替换引用谱文为「${sourceTitle}」`);
+      return;
+    }
+
+    const targetSection: CatalogSectionCode = activeSection;
+    void addArticleRefs(activeBook.id, targetSection, undefined, [
+      { sourceArticleId, sourceTitle },
+    ]);
+    toast.success(`已将「${sourceTitle}」加入${SECTION_META[targetSection].title}`);
+  };
+
+  const handleRemoveNode = (nodeId: string) => {
+    if (!activeBook) return;
+    const res = removeCatalogNode(activeBook.id, nodeId);
+    if (res.blocked && res.reason) {
+      toast.error(res.reason);
+      return;
+    }
+    if (selectionMode?.nodeId === nodeId) {
+      setSelectionMode(null);
+    }
+  };
+
+  const handleRequestReplaceArticle = (node: CatalogArticleNode) => {
+    setPickerTab('article');
+    setSelectionMode({
+      kind: 'replace_article',
+      nodeId: node.id,
+      label: `替换「${node.displayTitle}」的引用谱文`,
+    });
+  };
+
+  const handleRequestPickLineageStart = (node: CatalogLineageNode) => {
+    setPickerTab('lineage');
+    setSelectionMode({
+      kind: 'replace_lineage_start',
+      nodeId: node.id,
+      label: `重新选择「${node.totalTitle}」的起始族人`,
+    });
+  };
+
+  const handleRequestPickLineageEnd = (node: CatalogLineageNode) => {
+    setPickerTab('lineage');
+    setSelectionMode({
+      kind: 'replace_lineage_end',
+      nodeId: node.id,
+      label: `选择「${node.totalTitle}」的结束族人`,
+    });
+  };
+
   if (booksLoading && !activeBook) {
     return (
       <div className="flex-1 flex items-center justify-center p-6 bg-background text-[13px] text-muted-foreground">
@@ -239,7 +367,7 @@ export const BookWorkspace: React.FC = () => {
             </p>
           </div>
           <Button onClick={() => setIsCreateModalOpen(true)} className="gap-1.5">
-            <Plus size={15} /> 新增谱书
+            <Plus size={15} /> 新建谱书
           </Button>
           <BookMetaModal
             open={isCreateModalOpen}
@@ -256,7 +384,7 @@ export const BookWorkspace: React.FC = () => {
                 await createBook(values);
                 setIsCreateModalOpen(false);
               } catch (err) {
-                toast.error(`新增谱书失败：${errorMessage(err)}`);
+                toast.error(`新建谱书失败：${errorMessage(err)}`);
               }
             }}
           />
@@ -265,128 +393,38 @@ export const BookWorkspace: React.FC = () => {
     );
   }
 
-  const layout = activeBook.layoutConfig;
-  const isThread = layout.bindingStyle === 'thread';
-  const resolvedBookTitle = activeBook.headerName || activeBook.bookName;
-  const resolvedVolume = activeBook.volumeNo || '卷一';
   const resolvedHall = activeBook.hallName || activeProject?.hallName || '';
-  const currentBanxinText = formatBanxinText({
-    bookName: resolvedBookTitle,
-    volumeNo: resolvedVolume,
-    pageNo: currentPage?.pageNo ?? 1,
-    hallName: resolvedHall,
-    showHeaderName: layout.showHeaderName,
-    showHallName: layout.showHallName,
-    pageNumberStyle: layout.pageNumberStyle,
-  });
-  const currentPageCode =
-    layout.pageNumberStyle === 'arabic'
-      ? String(currentPage?.pageNo ?? 1).padStart(3, '0')
-      : formatBanxinPageNumber(currentPage?.pageNo ?? 1);
-
-  const fontCss =
-    layout.fontFamily === 'kai'
-      ? "'Kaiti SC', 'STKaiti', 'KaiTi', serif"
-      : layout.fontFamily === 'fangsong'
-        ? "'FangSong', 'STFangsong', serif"
-        : layout.fontFamily === 'hei'
-          ? "'PingFang SC', 'Microsoft YaHei', sans-serif"
-          : "'Noto Serif SC', 'Songti SC', 'SimSun', serif";
+  const totalPages = liveEdition.pages?.length ?? 0;
 
   return (
     <div className="flex-1 h-full flex flex-col min-w-0 bg-background overflow-hidden">
-      {/* Unified Top Workbench Toolbar */}
-      <div className="min-h-[48px] px-3 py-1.5 border-b border-border bg-card flex flex-wrap items-center justify-between gap-2 shrink-0">
-        {/* Left: Catalog Toggle + Quick Layout Controls */}
-        <div className="flex items-center gap-2 min-w-0 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setCatalogOpen((v) => !v)}
-            title={catalogOpen ? '收起卷目目录' : '展开卷目目录'}
-            className="h-7 px-2 rounded-md border border-border bg-background hover:bg-muted text-[12px] font-medium text-foreground flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-          >
-            {catalogOpen ? <PanelLeftClose size={13} /> : <PanelLeftOpen size={13} />}
-            <span>{catalogOpen ? '收起目录' : '卷目目录'}</span>
-          </button>
-
-          <div className="h-4 w-px bg-border mx-0.5 hidden sm:block" />
-
-          <FormSelect
-            size="sm"
-            value={layout.bindingStyle}
-            onValueChange={(v) =>
-              handleLayoutPatch({ bindingStyle: v as BookLayoutConfig['bindingStyle'] })
-            }
-            className="w-[96px] bg-background font-medium"
-            options={[
-              { value: 'thread', label: '古籍线装' },
-              { value: 'hardcover', label: '现代精装' },
-            ]}
-          />
-          <FormSelect
-            size="sm"
-            value={layout.lineageStyle}
-            onValueChange={(v) =>
-              handleLayoutPatch({ lineageStyle: v as BookLayoutConfig['lineageStyle'] })
-            }
-            className="w-[92px] bg-background font-medium"
-            options={[
-              { value: 'euler', label: '欧式谱系' },
-              { value: 'su', label: '苏式谱系' },
-              { value: 'modern_double', label: '现代双栏' },
-            ]}
-          />
-          <FormSelect
-            size="sm"
-            value={layout.fontFamily}
-            onValueChange={(v) =>
-              handleLayoutPatch({ fontFamily: v as BookLayoutConfig['fontFamily'] })
-            }
-            className="w-[76px] bg-background font-medium"
-            options={[
-              { value: 'song', label: '宋体' },
-              { value: 'kai', label: '楷体' },
-              { value: 'fangsong', label: '仿宋' },
-              { value: 'hei', label: '黑体' },
-            ]}
-          />
-          <FormSelect
-            size="sm"
-            value={layout.fishtailStyle}
-            onValueChange={(v) =>
-              handleLayoutPatch({ fishtailStyle: v as BookLayoutConfig['fishtailStyle'] })
-            }
-            className="w-[82px] bg-background font-medium"
-            options={[
-              { value: 'black', label: '黑鱼尾' },
-              { value: 'white', label: '白鱼尾' },
-              { value: 'double', label: '双鱼尾' },
-              { value: 'none', label: '无鱼尾' },
-            ]}
-          />
-          <FormSelect
-            size="sm"
-            value={layout.pageNumberStyle}
-            onValueChange={(v) =>
-              handleLayoutPatch({
-                pageNumberStyle: v as BookLayoutConfig['pageNumberStyle'],
-              })
-            }
-            className="w-[92px] bg-background font-medium"
-            options={[
-              { value: 'chinese', label: '汉字〇〇一' },
-              { value: 'arabic', label: '阿拉伯数字' },
-            ]}
-          />
+      {/* Compact Editorial Top Bar */}
+      <header className="h-12 px-4 border-b border-border bg-card flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <h1 className="text-[15px] font-semibold text-foreground truncate">
+            {activeBook.bookName}
+          </h1>
+          {activeBook.volumeNo && (
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
+              {activeBook.volumeNo}
+            </span>
+          )}
+          {resolvedHall && (
+            <span className="text-[12px] text-muted-foreground hidden sm:inline truncate">
+              {resolvedHall}
+            </span>
+          )}
+          <span className="text-[11px] text-muted-foreground/80 tabular-nums hidden md:inline shrink-0">
+            · 共 {totalPages} 页
+          </span>
         </div>
 
-        {/* Right: Save, Editions Drawer, Print PDF */}
         <div className="flex items-center gap-1.5 shrink-0">
           <Button
             size="sm"
             variant="outline"
             onClick={() => void handleSave()}
-            className="h-7 px-2.5 gap-1 text-[12px]"
+            className="h-8 px-2.5 gap-1.5 text-[12px]"
           >
             {savedFeedback ? (
               <>
@@ -402,308 +440,104 @@ export const BookWorkspace: React.FC = () => {
             size="sm"
             variant="outline"
             onClick={() => setEditionsModalOpen(true)}
-            className="h-7 px-2.5 gap-1 text-[12px]"
+            className="h-8 px-2.5 gap-1.5 text-[12px]"
           >
             <History size={13} /> 发行版本 ({activeBook.editions?.length ?? 0})
           </Button>
           <Button
             size="sm"
+            variant="outline"
+            onClick={() => setPreviewModalOpen(true)}
+            className="h-8 px-2.5 gap-1.5 text-[12px]"
+          >
+            <Eye size={13} /> 预览与排版
+          </Button>
+          <Button
+            size="sm"
             onClick={handlePrintPdf}
-            className="h-7 px-3 gap-1 text-[12px]"
+            className="h-8 px-3 gap-1.5 text-[12px]"
           >
             <Printer size={13} /> 导出 PDF
           </Button>
         </div>
-      </div>
+      </header>
 
-      {/* Main 3-Column Unified Workbench Body */}
+      {/* Main 2-Pane Editorial Body (Left BookListPanel lives in ProjectSidebar) */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        {/* Left: Collapsible Catalog Rail / Panel */}
-        {!catalogOpen ? (
-          <button
-            type="button"
-            onClick={() => setCatalogOpen(true)}
-            title="展开卷目目录"
-            className="w-8 shrink-0 border-r border-border bg-card hover:bg-muted/60 flex items-center justify-center text-[11px] font-medium text-muted-foreground hover:text-primary transition-colors cursor-pointer select-none"
-            style={{ writingMode: 'vertical-rl', letterSpacing: '0.25em' }}
-          >
-            卷目目录
-          </button>
-        ) : (
-          <div className="w-[300px] xl:w-[320px] shrink-0 border-r border-border bg-background overflow-y-auto">
-            <BookCatalogStep
-              book={activeBook}
-              auditIssues={catalogAuditIssues}
-            />
-          </div>
-        )}
-
-        {/* Center: Live Paginated Book Canvas OR Print-Identical PDF Proof */}
+        {/* Center: 4-Section Catalog Workbench */}
         <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-[var(--surface-subtle)] overflow-hidden">
-          {viewMode === 'preview' ? (
-            <div className="flex-1 min-h-0 flex flex-col">
-              <div className="h-8 px-4 border-b border-border bg-background/80 flex items-center justify-between text-[11px] text-muted-foreground shrink-0">
-                <span>印刷同源预览（与导出 PDF 谱书完全一致）</span>
-                <span className="font-medium text-foreground/80">
-                  版心示例：{currentBanxinText}
-                </span>
-              </div>
-              <iframe
-                title="印刷预览（与谱书 PDF 同源）"
-                srcDoc={proofHtml}
-                className="flex-1 w-full border-0 bg-[#f3f1ec]"
-              />
-            </div>
-          ) : (
-            <>
-              {/* Live Single-Page Interactive Desk */}
-              <div className="flex-1 min-h-0 relative overflow-auto p-6 flex items-start justify-center">
-                {/* Floating Prev Page Button */}
-                <button
-                  type="button"
-                  disabled={safePageIndex <= 0}
-                  onClick={() => setActivePageIndex((i) => Math.max(0, i - 1))}
-                  title="上一页"
-                  aria-label="上一页"
-                  className="sticky top-1/2 -translate-y-1/2 left-2 mr-4 w-10 h-10 rounded-full border border-border bg-card shadow-sm hover:border-primary hover:text-primary disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-colors cursor-pointer shrink-0 z-10"
-                >
-                  <ChevronLeft size={18} />
-                </button>
-
-                {/* Live Compiled Page Sheet */}
-                {currentPage && (
-                  <div
-                    style={{
-                      width: `${Math.round((560 * zoomPct) / 100)}px`,
-                      fontFamily: fontCss,
-                    }}
-                    className="shrink-0 transition-[width] duration-150"
-                  >
-                    <article
-                      style={zoomPct !== 100 ? { zoom: zoomPct / 100 } : undefined}
-                      className="w-[560px] min-h-[790px] bg-[#fffdf8] dark:bg-card text-[#1f1a14] dark:text-foreground border border-[#cfc8ba] dark:border-border shadow-[0_8px_30px_-8px_rgba(0,0,0,0.12)] p-7 flex flex-col box-border"
-                    >
-                      {currentPage.type === 'cover' ? (
-                        <div className="flex-1 border-[3px] border-double border-[#2b2118] dark:border-foreground/60 p-10 flex flex-col items-center justify-between text-center">
-                          <div className="text-[13px] tracking-[0.35em] text-[#6b5c4d] dark:text-muted-foreground">
-                            {resolvedHall || '家族正谱'} · {resolvedVolume}
-                          </div>
-                          <h1
-                            className="text-[34px] font-bold tracking-[0.28em] py-10"
-                            style={{
-                              writingMode: isThread ? 'vertical-rl' : 'horizontal-tb',
-                            }}
-                          >
-                            {activeBook.bookName}
-                          </h1>
-                          <div className="text-[13px] tracking-[0.15em] text-[#4b3f35] dark:text-muted-foreground">
-                            {activeBook.editor || '家族编委会'} 编修
-                            {activeBook.compilationDate
-                              ? ` · ${activeBook.compilationDate}`
-                              : ''}
-                          </div>
-                        </div>
-                      ) : isThread ? (
-                        <div
-                          className={`flex-1 flex ${
-                            layout.borderStyle === 'double'
-                              ? 'border-y-[4px] border-r-[4px] border-l border-double border-[#111827] dark:border-foreground/70'
-                              : layout.borderStyle === 'single'
-                                ? 'border border-[#111827] dark:border-foreground/70'
-                                : ''
-                          }`}
-                        >
-                          {/* Left-Side Traditional Double-Black-Frame Fishtail Banxin (ADR-0059) */}
-                          <aside
-                            aria-label="古籍版心"
-                            title={currentBanxinText}
-                            className="w-11 border-r border-[#111827] dark:border-foreground/60 flex flex-col items-stretch justify-between bg-white dark:bg-card shrink-0"
-                          >
-                            <div className="bg-[#111827] dark:bg-foreground px-1 py-3 min-h-[155px] flex items-center justify-center">
-                              <div
-                                className="w-full h-full min-h-[115px] bg-white dark:bg-card flex items-center justify-center py-2.5"
-                                style={{
-                                  clipPath:
-                                    'polygon(50% 0%, 100% 10%, 100% 90%, 50% 100%, 0% 90%, 0% 10%)',
-                                }}
-                              >
-                                <span
-                                  className="text-[15px] font-bold tracking-[0.2em] text-[#111827] dark:text-foreground leading-none"
-                                  style={{ writingMode: 'vertical-rl', textOrientation: 'upright' }}
-                                >
-                                  {layout.showHeaderName ? resolvedBookTitle : ''}
-                                </span>
-                              </div>
-                            </div>
-                            <div className="flex-1 flex flex-col items-center justify-between py-3.5 px-1">
-                              <div className="flex flex-col items-center gap-2.5">
-                                <span
-                                  className="text-[14px] font-bold tracking-[0.18em] text-[#111827] dark:text-foreground"
-                                  style={{ writingMode: 'vertical-rl', textOrientation: 'upright' }}
-                                >
-                                  {layout.showHeaderName ? resolvedVolume : ''}
-                                </span>
-                                {(currentPage.title || currentPage.eyebrowTitle) && (
-                                  <span
-                                    className="text-[12px] font-medium tracking-[0.18em] text-[#111827] dark:text-foreground max-h-[150px] overflow-hidden"
-                                    style={{
-                                      writingMode: 'vertical-rl',
-                                      textOrientation: 'upright',
-                                      fontFamily: "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
-                                    }}
-                                  >
-                                    {currentPage.title || currentPage.eyebrowTitle}
-                                  </span>
-                                )}
-                              </div>
-                              <span
-                                className="text-[11px] tracking-[0.15em] text-[#111827] dark:text-foreground"
-                                style={{ writingMode: 'vertical-rl', textOrientation: 'upright' }}
-                              >
-                                {currentPageCode}
-                              </span>
-                            </div>
-                            <div className="bg-[#111827] dark:bg-foreground px-1 py-3 min-h-[125px] flex items-center justify-center">
-                              <div
-                                className="w-full h-full min-h-[92px] bg-white dark:bg-card flex items-center justify-center py-2"
-                                style={{
-                                  clipPath:
-                                    'polygon(50% 0%, 100% 10%, 100% 90%, 50% 100%, 0% 90%, 0% 10%)',
-                                }}
-                              >
-                                <span
-                                  className="text-[15px] font-bold tracking-[0.2em] text-[#111827] dark:text-foreground leading-none"
-                                  style={{ writingMode: 'vertical-rl', textOrientation: 'upright' }}
-                                >
-                                  {layout.showHallName ? resolvedHall : ''}
-                                </span>
-                              </div>
-                            </div>
-                          </aside>
-                          <div className="flex-1 p-6 min-w-0">
-                            <BookLivePageBody
-                              page={currentPage}
-                              pageNumberStyle={layout.pageNumberStyle}
-                            />
-                          </div>
-                        </div>
-                      ) : (
-                        <div
-                          className={`flex-1 flex flex-col p-6 ${
-                            layout.borderStyle === 'double'
-                              ? 'border-[3px] border-double border-[#2b2118] dark:border-foreground/60'
-                              : layout.borderStyle === 'single'
-                                ? 'border border-[#2b2118] dark:border-foreground/60'
-                                : ''
-                          }`}
-                        >
-                          <div className="flex items-center justify-between text-[11px] text-[#6b5c4d] dark:text-muted-foreground border-b border-current/30 pb-2 mb-4">
-                            <span>
-                              {layout.showHeaderName
-                                ? `${resolvedBookTitle} ${resolvedVolume}`
-                                : ''}
-                            </span>
-                            <span>{currentPage.eyebrowTitle}</span>
-                            <span>{layout.showHallName ? resolvedHall : ''}</span>
-                          </div>
-                          <div className="flex-1">
-                            <BookLivePageBody
-                              page={currentPage}
-                              pageNumberStyle={layout.pageNumberStyle}
-                            />
-                          </div>
-                          <div className="text-center text-[11px] text-[#6b5c4d] dark:text-muted-foreground pt-3 mt-3 border-t border-current/15">
-                            {formatPageNumberLabel(
-                              currentPage.pageNo,
-                              layout.pageNumberStyle,
-                            )}
-                          </div>
-                        </div>
-                      )}
-
-
-                    </article>
-                  </div>
-                )}
-
-                {/* Floating Next Page Button */}
-                <button
-                  type="button"
-                  disabled={safePageIndex >= pages.length - 1}
-                  onClick={() =>
-                    setActivePageIndex((i) => Math.min(pages.length - 1, i + 1))
-                  }
-                  title="下一页"
-                  aria-label="下一页"
-                  className="sticky top-1/2 -translate-y-1/2 right-2 ml-4 w-10 h-10 rounded-full border border-border bg-card shadow-sm hover:border-primary hover:text-primary disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-colors cursor-pointer shrink-0 z-10"
-                >
-                  <ChevronRight size={18} />
-                </button>
-              </div>
-
-              {/* Zongyuan-style Bottom Canvas Zoom & Page Status Bar */}
-              <div className="h-9 px-4 border-t border-border bg-background flex items-center justify-between gap-3 text-[12px] text-muted-foreground shrink-0 select-none">
-                <span className="tabular-nums">
-                  第 {safePageIndex + 1} / {pages.length} 页 · 版心：{currentBanxinText}
-                </span>
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px]">缩放</span>
-                  <input
-                    type="range"
-                    min={60}
-                    max={140}
-                    step={5}
-                    value={zoomPct}
-                    onChange={(e) => setZoomPct(Number(e.target.value))}
-                    className="w-24 h-1.5 accent-primary cursor-pointer"
-                  />
-                  <span className="w-10 text-center tabular-nums font-medium text-foreground">
-                    {zoomPct}%
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setZoomPct(100)}
-                    className="px-2 py-0.5 rounded border border-border hover:border-primary hover:text-primary text-[11px] cursor-pointer"
-                  >
-                    重置
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setZoomPct(90)}
-                    className="px-2 py-0.5 rounded border border-border hover:border-primary hover:text-primary text-[11px] cursor-pointer"
-                  >
-                    适应宽度
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
+          <BookCatalogWorkbench
+            projectId={activeProjectId}
+            book={activeBook}
+            activeSection={activeSection}
+            onSelectSection={handleSelectSection}
+            auditIssues={catalogAuditIssues}
+            graphIndexByChart={graphIndexByChart}
+            onToggleSectionCollapsed={(section) =>
+              void toggleSectionCollapsed(activeBook.id, section)
+            }
+            onUpdateArticleRef={(nodeId, updates) =>
+              void updateArticleRef(activeBook.id, nodeId, updates)
+            }
+            onRequestReplaceArticle={handleRequestReplaceArticle}
+            onUpdateLineageRef={(nodeId, updates) =>
+              void updateLineageRef(activeBook.id, nodeId, updates)
+            }
+            onRequestPickLineageStart={handleRequestPickLineageStart}
+            onRequestPickLineageEnd={handleRequestPickLineageEnd}
+            onMoveNode={(section, parentChapterId, nodeId, direction) =>
+              void moveCatalogNodeOrder(
+                activeBook.id,
+                section,
+                parentChapterId,
+                nodeId,
+                direction,
+              )
+            }
+            onRemoveNode={handleRemoveNode}
+          />
         </main>
 
-        {/* Right: Zongyuan-style 2-Tab Panel (Pages | Templates) */}
-        <BookRightPanel
-          bookName={resolvedBookTitle}
-          volumeNo={resolvedVolume}
-          hallName={resolvedHall}
-          layoutConfig={layout}
-          pages={pages}
-          activePageIndex={safePageIndex}
-          customTemplates={customTemplates}
-          onSelectPage={(idx) => {
-            setActivePageIndex(idx);
-            if (viewMode === 'preview') setViewMode('edit');
-          }}
-          onApplyTemplate={handleApplyTemplate}
-          onSaveCurrentAsTemplate={handleSaveCurrentAsTemplate}
-          onRenameCustomTemplate={handleRenameCustomTemplate}
-          onDeleteCustomTemplate={handleDeleteCustomTemplate}
+        {/* Right: Dual-Tab Material Picker */}
+        <BookAssetPickerPanel
+          projectId={activeProjectId}
+          book={activeBook}
+          activeSection={activeSection}
+          activeSectionLabel={SECTION_META[activeSection].title}
+          activeTab={pickerTab}
+          onTabChange={setPickerTab}
+          selectionMode={selectionMode}
+          onCancelSelectionMode={() => setSelectionMode(null)}
+          lineageTree={lineageTree}
+          personsByChart={personsByChart}
+          graphIndexByChart={graphIndexByChart}
+          articlesByKey={articlesByKey}
+          onPickLineageMember={handlePickLineageMember}
+          onPickArticle={handlePickArticle}
         />
       </div>
+
+      {/* Full-Screen Preview & Layout Modal */}
+      <BookPreviewModal
+        open={previewModalOpen}
+        book={activeBook}
+        edition={liveEdition}
+        resolvedHall={resolvedHall}
+        customTemplates={customTemplates}
+        onClose={() => setPreviewModalOpen(false)}
+        onLayoutPatch={handleLayoutPatch}
+        onApplyTemplate={handleApplyTemplate}
+        onSaveCurrentAsTemplate={handleSaveCurrentAsTemplate}
+        onRenameCustomTemplate={handleRenameCustomTemplate}
+        onDeleteCustomTemplate={handleDeleteCustomTemplate}
+        onOpenEditions={() => setEditionsModalOpen(true)}
+        onPrintPdf={handlePrintPdf}
+      />
 
       {/* Editions Archive & Generation Modal */}
       {editionsModalOpen && (
         <div
-          className="fixed inset-0 z-[95] flex items-center justify-center p-4"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label="发行版本管理"
@@ -737,136 +571,4 @@ export const BookWorkspace: React.FC = () => {
       )}
     </div>
   );
-};
-
-const BookLivePageBody: React.FC<{
-  page: CompiledPage;
-  pageNumberStyle: 'chinese' | 'arabic';
-}> = ({ page, pageNumberStyle }) => {
-  if (page.type === 'toc') {
-    const entries = page.tocEntries || [];
-    return (
-      <div>
-        <h2 className="text-[18px] font-bold border-b border-current/40 pb-2 mb-4">
-          谱书总目
-        </h2>
-        {entries.length === 0 ? (
-          <p className="text-[13px] opacity-60">
-            在左侧卷目目录中添加谱文或谱系后，此处自动生成页码总目。
-          </p>
-        ) : (
-          <div className="space-y-1.5 text-[13px]">
-            {entries.map((t, i) => (
-              <div
-                key={i}
-                style={{ paddingLeft: t.level === 2 ? '18px' : '0' }}
-                className="flex items-center justify-between py-1 border-b border-dashed border-current/20"
-              >
-                <span className="truncate">{t.title}</span>
-                <span className="tabular-nums shrink-0 ml-3">
-                  {formatPageNumberLabel(t.pageNo, pageNumberStyle)}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  if (page.type === 'article') {
-    return (
-      <div>
-        <h2 className="text-[18px] font-bold mb-3">{page.title || ''}</h2>
-        <div
-          className="text-[13px] leading-[1.9] space-y-2 [&_p]:indent-6"
-          dangerouslySetInnerHTML={{ __html: page.contentHtml || '' }}
-        />
-      </div>
-    );
-  }
-
-  if (page.type === 'lineage_index') {
-    const rows = page.indexRows || [];
-    return (
-      <div>
-        <h2 className="text-[17px] font-bold mb-3">
-          {page.title || '族丁检索表'}
-        </h2>
-        <table className="w-full border-collapse text-[12px]">
-          <thead>
-            <tr className="border-b border-current/50">
-              <th className="text-left py-1.5">世次</th>
-              <th className="text-left py-1.5">谱名</th>
-              <th className="text-left py-1.5">父讳</th>
-              <th className="text-right py-1.5">页码</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={i} className="border-b border-current/15">
-                <td className="py-1">第{toChineseNumeral(r.generation)}世</td>
-                <td className="py-1 font-semibold">{r.name}</td>
-                <td className="py-1">{r.fatherName}</td>
-                <td className="py-1 text-right tabular-nums">P.{r.pageRef}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
-  }
-
-  if (page.type === 'lineage_tree') {
-    const items = page.treePersons || [];
-    const minGen = items.reduce(
-      (min, tp) => Math.min(min, tp.generation),
-      items[0]?.generation || 1
-    );
-    return (
-      <div>
-        <h2 className="text-[17px] font-bold mb-3">{page.title || '吊线图'}</h2>
-        <div className="space-y-1 text-[12px]">
-          {items.map((tp, i) => (
-            <div
-              key={i}
-              style={{ marginLeft: `${Math.max(0, (tp.generation - minGen) * 14)}px` }}
-            >
-              <span className="text-[#8c2d25] dark:text-primary">
-                [{toChineseNumeral(tp.generation)}世]
-              </span>{' '}
-              <strong>{tp.name}</strong> {tp.rank ? `(${tp.rank})` : ''}
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (page.type === 'lineage_table') {
-    const items = page.lineageEntries || [];
-    return (
-      <div>
-        <h2 className="text-[17px] font-bold mb-3">{page.title || '谱系表'}</h2>
-        <div className="space-y-2.5">
-          {items.map((e) => (
-            <div
-              key={e.id}
-              className="pb-2 border-b border-dashed border-current/20"
-            >
-              <div className="font-bold text-[13px]">
-                [第{toChineseNumeral(e.generation)}世] {e.name}{' '}
-                {e.fatherName ? `（${e.fatherName}之子）` : ''}
-              </div>
-              <div className="text-[12px] opacity-80 mt-0.5 leading-relaxed">
-                {e.summaryText}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  return null;
 };

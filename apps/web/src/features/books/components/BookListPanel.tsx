@@ -1,143 +1,69 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Folder, FolderOpen, FolderPlus, Plus } from 'lucide-react';
-import { useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
-import type { FolderDto } from '@yunpu/shared';
-import { Tree } from '../../../components/common/Tree/Tree';
 import {
-  diffTreeCollapseState,
-  diffTreeDirectoryMoves,
-} from '../../../components/common/Tree/treePersistence';
-import type {
-  FlattenedItem,
-  TreeItem,
-} from '../../../components/common/Tree/types';
+  ArrowDown,
+  ArrowUp,
+  Copy,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { toast } from 'sonner';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { errorMessage } from '../../../lib/api';
 import { useBookStore } from '../../../store/useBookStore';
 import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import {
-  createFolderRequest,
-  deleteFolderRequest,
-  updateFolderRequest,
-} from '../../lineage/api';
-import { updateBookRequest } from '../api';
-import {
-  invalidateBooksList,
   useBookActions,
-  useBooksDirectoryQuery,
+  useBooksQuery,
+  useReorderBooksMutation,
 } from '../queries';
 import type { BookMetaInput, BookRecord } from '../types';
+import { BookCoverThumb } from './BookCoverThumb';
 import { BookMetaModal } from './BookMetaModal';
 
 interface BookModalState {
   open: boolean;
   mode: 'create' | 'edit';
-  parentId?: string;
   bookId?: string;
   initialValue?: Partial<BookMetaInput>;
 }
 
-const EMPTY_COLLAPSED: Record<string, boolean> = {};
 const EMPTY_BOOKS: BookRecord[] = [];
-const EMPTY_FOLDERS: FolderDto[] = [];
-
-function nextDefaultBookFolderName(folders: FolderDto[]): string {
-  const existing = new Set(folders.map((f) => f.name));
-  if (!existing.has('新建分组')) return '新建分组';
-  for (let i = 2; i < 1000; i += 1) {
-    const candidate = `新建分组 ${i}`;
-    if (!existing.has(candidate)) return candidate;
-  }
-  return `新建分组 ${Date.now()}`;
-}
-
-function buildBookTree(
-  folders: FolderDto[],
-  books: BookRecord[],
-  collapsedMap: Record<string, boolean>,
-): TreeItem[] {
-  const sortedFolders = [...folders].sort((a, b) => a.seq - b.seq);
-  const sortedBooks = [...books].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
-
-  const booksByFolder = new Map<string, BookRecord[]>();
-  const rootBooks: BookRecord[] = [];
-  const folderIds = new Set(sortedFolders.map((f) => f.id));
-
-  for (const book of sortedBooks) {
-    if (book.folderId && folderIds.has(book.folderId)) {
-      const list = booksByFolder.get(book.folderId) ?? [];
-      list.push(book);
-      booksByFolder.set(book.folderId, list);
-    } else {
-      rootBooks.push(book);
-    }
-  }
-
-  const toBookNode = (book: BookRecord): TreeItem => ({
-    id: book.id,
-    type: 'book',
-    data: { name: book.bookName },
-    children: [],
-  });
-
-  const folderNodes: TreeItem[] = sortedFolders.map((folder) => ({
-    id: folder.id,
-    type: 'folder',
-    collapsed: Boolean(collapsedMap[folder.id]),
-    data: { name: folder.name },
-    children: (booksByFolder.get(folder.id) ?? []).map(toBookNode),
-  }));
-
-  return [...folderNodes, ...rootBooks.map(toBookNode)];
-}
 
 export const BookListPanel: React.FC = () => {
-  const queryClient = useQueryClient();
   const { projectId: activeProjectId, project: activeProject } =
     useActiveProject();
 
-  const directoryQuery = useBooksDirectoryQuery(activeProjectId);
-  const books = directoryQuery.data?.books ?? EMPTY_BOOKS;
-  const folders = directoryQuery.data?.folders ?? EMPTY_FOLDERS;
+  const booksQuery = useBooksQuery(activeProjectId);
+  const rawBooks = booksQuery.data ?? EMPTY_BOOKS;
+
+  const books = useMemo(
+    () => [...rawBooks].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)),
+    [rawBooks],
+  );
 
   const selectedBookIdByProject = useBookStore(
     (s) => s.selectedBookIdByProject,
   );
-  const collapsedFolders = useBookStore(
-    (s) => s.collapsedFoldersByProject[activeProjectId] ?? EMPTY_COLLAPSED,
-  );
   const selectBook = useBookStore((s) => s.selectBook);
-  const setFolderCollapsed = useBookStore((s) => s.setFolderCollapsed);
-  const setCollapsedFolders = useBookStore((s) => s.setCollapsedFolders);
 
   const { createBook, updateBookMeta, duplicateBook, deleteBook } =
     useBookActions(activeProjectId);
+  const reorderBooks = useReorderBooksMutation(activeProjectId);
 
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [searchText, setSearchText] = useState('');
   const [modalState, setModalState] = useState<BookModalState>({
     open: false,
     mode: 'create',
   });
-  const [deleteTarget, setDeleteTarget] = useState<{
-    kind: 'book' | 'folder';
-    id: string;
-    name: string;
-  } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<BookRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   const booksById = useMemo(
     () => new Map(books.map((b) => [b.id, b])),
     [books],
-  );
-  const foldersById = useMemo(
-    () => new Map(folders.map((f) => [f.id, f])),
-    [folders],
-  );
-
-  const treeItems = useMemo(
-    () => buildBookTree(folders, books, collapsedFolders),
-    [folders, books, collapsedFolders],
   );
 
   const selectedId = selectedBookIdByProject[activeProjectId];
@@ -145,8 +71,12 @@ export const BookListPanel: React.FC = () => {
     selectedId && booksById.has(selectedId)
       ? selectedId
       : (books[0]?.id ?? '');
+  const activeBook = activeBookId ? booksById.get(activeBookId) ?? null : null;
+  const activeIndex = activeBook
+    ? books.findIndex((b) => b.id === activeBook.id)
+    : -1;
 
-  // 自动选中当前家族第一本谱书，确保右侧编辑区有默认焦点。
+  // 自动选中当前家族第一本谱书，确保主编排区有默认焦点。
   useEffect(() => {
     if (!activeProjectId || books.length === 0) return;
     if (!selectedId || !booksById.has(selectedId)) {
@@ -154,55 +84,29 @@ export const BookListPanel: React.FC = () => {
     }
   }, [activeProjectId, books, booksById, selectedId, selectBook]);
 
-  const handleSelect = (item: FlattenedItem) => {
-    const id = String(item.id);
-    if (item.type === 'folder') {
-      setFolderCollapsed(activeProjectId, id, !item.collapsed);
-      return;
-    }
-    selectBook(activeProjectId, id);
-  };
+  const trimmedQuery = searchText.trim().toLowerCase();
+  const filteredBooks = useMemo(() => {
+    if (!trimmedQuery) return books;
+    return books.filter((b) => {
+      const hay = `${b.bookName} ${b.volumeNo || ''} ${b.hallName || ''}`.toLowerCase();
+      return hay.includes(trimmedQuery);
+    });
+  }, [books, trimmedQuery]);
 
-  const handleAddFolder = async () => {
-    if (!activeProjectId) return;
-    setActionError(null);
-    try {
-      await createFolderRequest(activeProjectId, {
-        name: nextDefaultBookFolderName(folders),
-        kind: 'book',
-        seq: folders.length,
-      });
-      await invalidateBooksList(queryClient, activeProjectId);
-    } catch (err) {
-      setActionError(errorMessage(err));
-    }
-  };
-
-  const openCreateModal = (parentId?: string) => {
-    const baseName = activeProject?.name
-      ? `${activeProject.name}宗谱`
-      : '族谱卷一';
-    const nextVolumeNo = `第${books.length + 1}卷`;
+  const openCreateModal = () => {
     setModalState({
       open: true,
       mode: 'create',
-      parentId,
       initialValue: {
-        bookName: baseName,
-        headerName: baseName,
+        bookName: activeProject?.name
+          ? `${activeProject.name}家谱`
+          : '家族谱书',
         hallName: activeProject?.hallName || '',
-        volumeNo: nextVolumeNo,
-        editor: activeProject?.hallName
-          ? `${activeProject.hallName}编委会`
-          : '家族编委会',
-        compilationDate: new Date().toISOString().slice(0, 10),
       },
     });
   };
 
-  const openEditModal = (bookId: string) => {
-    const book = booksById.get(bookId);
-    if (!book) return;
+  const openEditModal = (book: BookRecord) => {
     setModalState({
       open: true,
       mode: 'edit',
@@ -219,228 +123,241 @@ export const BookListPanel: React.FC = () => {
   };
 
   const handleModalSubmit = async (values: BookMetaInput) => {
-    setActionError(null);
+    if (!activeProjectId) return;
     try {
       if (modalState.mode === 'create') {
-        await createBook(values, modalState.parentId ?? null);
+        const createdId = await createBook(values);
+        if (createdId) {
+          selectBook(activeProjectId, createdId);
+          toast.success(`已新建谱书「${values.bookName}」`);
+        }
       } else if (modalState.bookId) {
         await updateBookMeta(modalState.bookId, values);
+        toast.success('已更新谱书信息');
       }
       setModalState((prev) => ({ ...prev, open: false }));
     } catch (err) {
-      setActionError(errorMessage(err));
+      toast.error(errorMessage(err));
     }
   };
 
-  const handleRenameNode = async (id: string, name: string) => {
-    const clean = name.trim();
-    if (!clean || !activeProjectId) return;
-    setActionError(null);
+  const handleMove = async (direction: 'up' | 'down') => {
+    if (!activeBook || activeIndex < 0 || trimmedQuery) return;
+    const targetIdx = direction === 'up' ? activeIndex - 1 : activeIndex + 1;
+    if (targetIdx < 0 || targetIdx >= books.length) return;
+    const nextOrder = books.map((b) => b.id);
+    const [moved] = nextOrder.splice(activeIndex, 1);
+    nextOrder.splice(targetIdx, 0, moved);
     try {
-      if (foldersById.has(id)) {
-        await updateFolderRequest(activeProjectId, id, { name: clean });
-        await invalidateBooksList(queryClient, activeProjectId);
-        return;
-      }
-      const book = booksById.get(id);
-      if (!book) return;
-      await updateBookRequest(activeProjectId, id, {
-        bookName: clean,
-        version: book.version ?? 1,
-      });
-      await invalidateBooksList(queryClient, activeProjectId);
+      await reorderBooks.mutateAsync(nextOrder);
     } catch (err) {
-      setActionError(errorMessage(err));
+      toast.error(`调整顺序失败：${errorMessage(err)}`);
     }
   };
 
-  const handleRequestRemove = (id: string) => {
-    const folder = foldersById.get(id);
-    if (folder) {
-      setDeleteTarget({ kind: 'folder', id: folder.id, name: folder.name });
-      return;
-    }
-    const book = booksById.get(id);
-    if (book) {
-      setDeleteTarget({ kind: 'book', id: book.id, name: book.bookName });
+  const handleDuplicate = async () => {
+    if (!activeBook) return;
+    try {
+      await duplicateBook(activeBook.id);
+      toast.success(`已复制谱书「${activeBook.bookName}」`);
+    } catch (err) {
+      toast.error(`复制谱书失败：${errorMessage(err)}`);
     }
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget || !activeProjectId) return;
+    if (!deleteTarget || deleting) return;
     setDeleting(true);
-    setActionError(null);
     try {
-      if (deleteTarget.kind === 'folder') {
-        await deleteFolderRequest(activeProjectId, deleteTarget.id);
-        await invalidateBooksList(queryClient, activeProjectId);
-        toast.success(`已删除分组「${deleteTarget.name}」`);
-      } else {
-        await deleteBook(deleteTarget.id);
-        toast.success(`已删除谱书「${deleteTarget.name}」`);
-      }
+      await deleteBook(deleteTarget.id);
+      toast.success(`已删除谱书「${deleteTarget.bookName}」`);
       setDeleteTarget(null);
     } catch (err) {
-      setActionError(errorMessage(err));
+      toast.error(`删除失败：${errorMessage(err)}`);
     } finally {
       setDeleting(false);
     }
   };
 
-  const handleTreeChange = async (nextItems: TreeItem[]) => {
-    if (!activeProjectId) return;
-
-    const { changed: collapseChanged, nextCollapsed } = diffTreeCollapseState(
-      nextItems,
-      collapsedFolders,
-    );
-    if (collapseChanged) {
-      setCollapsedFolders(activeProjectId, nextCollapsed);
-    }
-
-    const bookLeafMetaById = new Map(
-      books.map((b) => [
-        b.id,
-        {
-          id: b.id,
-          folderId: b.folderId ?? null,
-          seq: b.seq ?? 0,
-          version: b.version ?? 1,
-        },
-      ]),
-    );
-    const { folderSeqUpdates, leafMoveUpdates } = diffTreeDirectoryMoves(
-      nextItems,
-      foldersById,
-      bookLeafMetaById,
-    );
-
-    const updates: Promise<unknown>[] = [
-      ...folderSeqUpdates.map((u) =>
-        updateFolderRequest(activeProjectId, u.id, { seq: u.seq }),
-      ),
-      ...leafMoveUpdates.map((u) =>
-        updateBookRequest(activeProjectId, u.id, {
-          folderId: u.folderId,
-          seq: u.seq,
-          version: u.version,
-        }),
-      ),
-    ];
-
-    if (updates.length > 0) {
-      setActionError(null);
-      try {
-        await Promise.all(updates);
-        await invalidateBooksList(queryClient, activeProjectId);
-      } catch (err) {
-        setActionError(errorMessage(err));
-        await invalidateBooksList(queryClient, activeProjectId);
-      }
-    }
-  };
-
-  const renderIcon = (item: FlattenedItem) => {
-    if (item.type === 'folder') {
-      return item.collapsed ? (
-        <Folder size={15} className="text-primary/85" />
-      ) : (
-        <FolderOpen size={15} className="text-primary/85" />
-      );
-    }
-    return <BookOpen size={14} className="text-primary/80" />;
-  };
+  const canMoveUp = !trimmedQuery && activeIndex > 0 && !reorderBooks.isPending;
+  const canMoveDown =
+    !trimmedQuery &&
+    activeIndex >= 0 &&
+    activeIndex < books.length - 1 &&
+    !reorderBooks.isPending;
 
   return (
-    <>
-      <div
-        className="flex-1 min-h-0 flex flex-col overflow-hidden select-none"
-        data-testid="book-list-panel"
-      >
-        <div className="px-3 pt-2.5 pb-1.5 flex items-center justify-between gap-2 shrink-0">
-          <span className="text-[12px] font-semibold text-muted-foreground">
-            谱书目录
-          </span>
-          <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={() => void handleAddFolder()}
-              title="新建分组"
-              aria-label="新建分组"
-              className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-            >
-              <FolderPlus size={13} />
-            </button>
-            <button
-              type="button"
-              onClick={() => openCreateModal()}
-              title="新建谱书"
-              aria-label="新建谱书"
-              className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-            >
-              <Plus size={14} />
-            </button>
-          </div>
-        </div>
-
-        {actionError && (
-          <div
-            role="alert"
-            className="mx-3 mb-2 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive"
+    <div className="flex flex-col h-full min-h-0 bg-card select-none">
+      {/* 顶部图标工具条：新建 / 上移 / 下移 / 复制 / 删除 */}
+      <div className="px-2.5 h-10 border-b border-border flex items-center justify-between gap-1 shrink-0">
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={openCreateModal}
+            title="新建谱书"
+            aria-label="新建谱书"
+            className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {actionError}
-          </div>
-        )}
+            <Plus size={15} />
+          </button>
+          <button
+            type="button"
+            disabled={!canMoveUp}
+            onClick={() => void handleMove('up')}
+            title="上移"
+            aria-label="上移谱书"
+            className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ArrowUp size={14} />
+          </button>
+          <button
+            type="button"
+            disabled={!canMoveDown}
+            onClick={() => void handleMove('down')}
+            title="下移"
+            aria-label="下移谱书"
+            className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ArrowDown size={14} />
+          </button>
+          <button
+            type="button"
+            disabled={!activeBook}
+            onClick={() => void handleDuplicate()}
+            title="复制谱书"
+            aria-label="复制谱书"
+            className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Copy size={14} />
+          </button>
+          <button
+            type="button"
+            disabled={!activeBook}
+            onClick={() => activeBook && setDeleteTarget(activeBook)}
+            title="删除谱书"
+            aria-label="删除谱书"
+            className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+      </div>
 
-        <div className="flex-1 overflow-y-auto px-1.5 pb-3">
-          {directoryQuery.isPending && treeItems.length === 0 ? (
-            <div className="px-3 py-6 text-center text-[12px] text-muted-foreground">
-              正在加载谱书目录...
-            </div>
-          ) : treeItems.length === 0 ? (
-            <div className="px-2.5 py-6 text-center space-y-2.5">
-              <p className="text-[12px] text-muted-foreground">暂无谱书</p>
-              <button
-                type="button"
-                onClick={() => openCreateModal()}
-                className="w-full h-7 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors cursor-pointer"
-              >
-                新建谱书
-              </button>
-            </div>
-          ) : (
-            <Tree
-              items={treeItems}
-              onItemsChange={(next) => void handleTreeChange(next)}
-              activeId={activeBookId}
-              onSelect={handleSelect}
-              onEdit={openEditModal}
-              editLabel="编辑属性"
-              canEdit={(item) => item.type === 'book'}
-              onRename={(id, name) => void handleRenameNode(id, name)}
-              onRemove={handleRequestRemove}
-              onAdd={(id) => openCreateModal(id)}
-              onDuplicate={(id) => {
-                if (!booksById.has(id)) return;
-                setActionError(null);
-                void duplicateBook(id).catch((err) =>
-                  setActionError(errorMessage(err)),
-                );
-              }}
-              renderIcon={renderIcon}
-              collapsible
-              removable
-              indicator
-              canHaveChildren={(item) => item.type === 'folder'}
-              validateParent={(item, parentId) => {
-                if (item.type === 'folder') {
-                  return parentId === null;
-                }
-                return parentId === null || foldersById.has(String(parentId));
-              }}
-            />
+      {/* 搜索框 */}
+      <div className="px-2.5 py-2 border-b border-border/70 shrink-0">
+        <div className="relative">
+          <Search
+            size={13}
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+          />
+          <input
+            type="text"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            placeholder="搜索谱书名称、卷次或堂号"
+            aria-label="搜索谱书"
+            className="w-full h-8 pl-7 pr-7 rounded-md border border-border bg-background text-[12px] text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/15 transition-colors"
+          />
+          {searchText && (
+            <button
+              type="button"
+              onClick={() => setSearchText('')}
+              aria-label="清空搜索"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              <X size={12} />
+            </button>
           )}
         </div>
+      </div>
+
+      {/* 封面卡片列表 */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-2.5 space-y-2">
+        {booksQuery.isPending && books.length === 0 ? (
+          <div className="py-10 text-center text-[12px] text-muted-foreground">
+            正在加载谱书列表…
+          </div>
+        ) : filteredBooks.length === 0 && trimmedQuery ? (
+          <div className="py-8 text-center text-[12px] text-muted-foreground">
+            未找到匹配「{searchText}」的谱书
+          </div>
+        ) : (
+          filteredBooks.map((book) => {
+            const isSelected = book.id === activeBookId;
+            return (
+              <div
+                key={book.id}
+                role="button"
+                tabIndex={0}
+                onClick={() =>
+                  activeProjectId && selectBook(activeProjectId, book.id)
+                }
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (activeProjectId) selectBook(activeProjectId, book.id);
+                  }
+                }}
+                className={`group relative flex items-start gap-2.5 p-2 rounded-lg border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  isSelected
+                    ? 'bg-[var(--surface-active)] border-primary/45 shadow-2xs'
+                    : 'bg-background/60 border-border/75 hover:bg-[var(--surface-hover)] hover:border-border'
+                }`}
+              >
+                <BookCoverThumb
+                  bookName={book.bookName}
+                  volumeNo={book.volumeNo}
+                  bindingStyle={book.layoutConfig.bindingStyle}
+                  size="sm"
+                />
+                <div className="flex-1 min-w-0 pr-5 pt-0.5">
+                  <div
+                    className={`text-[13px] font-medium leading-snug line-clamp-2 ${
+                      isSelected ? 'text-primary' : 'text-foreground'
+                    }`}
+                    title={book.bookName}
+                  >
+                    {book.bookName}
+                  </div>
+                  <div className="mt-1.5 space-y-0.5 text-[11px] text-muted-foreground">
+                    <div className="truncate">{book.volumeNo || '卷一'}</div>
+                    {book.hallName && (
+                      <div className="truncate">{book.hallName}</div>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openEditModal(book);
+                  }}
+                  title="编辑谱书信息"
+                  aria-label={`编辑谱书 ${book.bookName}`}
+                  className="absolute top-2 right-2 w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-primary hover:bg-background/80 transition-all cursor-pointer"
+                >
+                  <Pencil size={12} />
+                </button>
+              </div>
+            );
+          })
+        )}
+
+        {/* 底部快捷新建卡片 */}
+        <button
+          type="button"
+          onClick={openCreateModal}
+          className="w-full py-2.5 rounded-lg border border-dashed border-border hover:border-primary/50 hover:bg-[var(--surface-hover)] text-[12px] font-medium text-muted-foreground hover:text-primary flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Plus size={13} />
+          <span>新建谱书</span>
+        </button>
+      </div>
+
+      {/* 底部数量统计 */}
+      <div className="px-3 py-2 border-t border-border/70 text-[12px] text-muted-foreground flex items-center justify-between shrink-0 tabular-nums">
+        <span>谱书数量</span>
+        <span className="font-medium text-foreground">{books.length} 册</span>
       </div>
 
       <BookMetaModal
@@ -452,19 +369,17 @@ export const BookListPanel: React.FC = () => {
       />
 
       <ConfirmDialog
-        open={deleteTarget !== null}
-        title={deleteTarget?.kind === 'folder' ? '删除分组' : '删除谱书'}
-        description={
-          deleteTarget?.kind === 'folder'
-            ? `删除分组「${deleteTarget.name}」后，分组内的谱书将自动移回根目录，不会被删除。`
-            : `删除谱书「${deleteTarget?.name ?? ''}」及其已生成的成书版本后无法恢复，确定继续？`
-        }
+        open={Boolean(deleteTarget)}
+        title={`删除谱书「${deleteTarget?.bookName ?? ''}」`}
+        description="删除谱书只会移除编排目录与发行快照，不会影响家族内的原始谱系人物和谱文。"
         confirmLabel="确认删除"
         danger
         pending={deleting}
-        onCancel={() => setDeleteTarget(null)}
         onConfirm={() => void handleConfirmDelete()}
+        onCancel={() => {
+          if (!deleting) setDeleteTarget(null);
+        }}
       />
-    </>
+    </div>
   );
 };

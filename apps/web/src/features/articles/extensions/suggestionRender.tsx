@@ -35,7 +35,7 @@ export function createSuggestionRender<T>(
     onStart: (props: SuggestionProps<T>) => {
       popup = document.createElement('div');
       popup.style.position = 'fixed';
-      popup.style.zIndex = '50';
+      popup.style.zIndex = '60';
       document.body.appendChild(popup);
 
       renderer = new ReactRenderer(SlashCommandMenu, {

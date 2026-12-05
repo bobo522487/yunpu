@@ -6,6 +6,8 @@
 ALTER TABLE public.audit_log
   DROP CONSTRAINT IF EXISTS ck_audit_log_entity_type;
 
+-- 历史审计行里仍有 organization / organization_member，不能为了收紧白名单
+-- 改写或删除只追加的审计记录，因此用 NOT VALID：只约束新写入。
 ALTER TABLE public.audit_log
   ADD CONSTRAINT ck_audit_log_entity_type
   CHECK (entity_type IN (
@@ -25,7 +27,7 @@ ALTER TABLE public.audit_log
     'article_revision',
     'book',
     'book_edition'
-  ));
+  )) NOT VALID;
 
 -- 邀请角色只允许 editor / viewer（owner 通过成员管理升任）。旧 ck_invite_role
 -- 仍允许组织时代的 admin，与 invite_role_check 重复且误导，直接移除旧约束。

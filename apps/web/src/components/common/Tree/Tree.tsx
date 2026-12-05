@@ -103,6 +103,7 @@ interface TreeProps {
   onItemsChange: (items: TreeItemType[]) => void;
   renderIcon?: (item: FlattenedItem) => React.ReactNode;
   renderActions?: (item: FlattenedItem) => React.ReactNode;
+  alwaysShowActions?: boolean;
   getExtraMenuItems?: (item: FlattenedItem) => TreeExtraMenuItem[];
   activeId?: string | null;
   onSelect?: (item: FlattenedItem) => void;
@@ -127,6 +128,7 @@ export function Tree({
   onItemsChange,
   renderIcon,
   renderActions,
+  alwaysShowActions,
   getExtraMenuItems,
   activeId: selectedId,
   onSelect,
@@ -432,6 +434,7 @@ export function Tree({
                 onDuplicate={onDuplicate}
                 renderIcon={renderIcon}
                 renderActions={renderActions}
+                alwaysShowActions={alwaysShowActions}
                 extraMenuItems={getExtraMenuItems ? getExtraMenuItems(item) : undefined}
                 onClick={onSelect}
                 activeId={selectedId}
@@ -444,6 +447,7 @@ export function Tree({
       </SortableContext>
 
       {!prefersReducedMotion &&
+        typeof document !== 'undefined' &&
         createPortal(
           <DragOverlay
             className="tree-drag-overlay motion-reduce:hidden"

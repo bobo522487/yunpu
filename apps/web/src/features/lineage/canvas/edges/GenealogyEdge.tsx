@@ -108,18 +108,6 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
       targetX,
       targetY
     );
-  } else if (relationship === 'bloodline_stem') {
-    if (Math.abs(targetX - sourceX) < 1) {
-      edgePath = `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`;
-    } else {
-      const midY = sourceY + (targetY - sourceY) / 2;
-      edgePath = [
-        `M ${sourceX} ${sourceY}`,
-        `L ${sourceX} ${midY}`,
-        `L ${targetX} ${midY}`,
-        `L ${targetX} ${targetY}`,
-      ].join(' ');
-    }
   } else {
     edgePath = buildVerticalBusPath(
       sourceX,

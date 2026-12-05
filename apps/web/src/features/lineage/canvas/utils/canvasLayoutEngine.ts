@@ -210,6 +210,117 @@ function buildCanvasTreeTopology(
   };
 }
 
+export interface VisibleFamilyTree extends CanvasTreeTopology {
+  hiddenPersonIds: Set<string>;
+  visiblePersons: PersonDto[];
+  allVisibleIds: Set<string>;
+  visibleSpousesByPartner: Map<string, PersonDto[]>;
+  visibleRoots: PersonDto[];
+  minGeneration: number;
+  maxGeneration: number;
+  getVisibleChildren: (personId: string) => PersonDto[];
+}
+
+/**
+ * 构建竖向/横向双引擎共享的规范化可见家族树（VisibleFamilyTree）：
+ * 统一折叠裁剪、可见配偶归组、根节点筛选与世代边界计算，
+ * 使横竖布局退化为纯二维坐标投影，从数据结构上锁死 ADR-0049 双视图一致。
+ */
+export function buildVisibleFamilyTree(
+  persons: PersonDto[],
+  graphIndex: LineageGraphIndex,
+  collapsedNodeIds: ReadonlySet<string> = new Set<string>()
+): VisibleFamilyTree {
+  const topology = buildCanvasTreeTopology(persons, graphIndex);
+  const { childrenByParent, spousesByPartner } = topology;
+
+  const hiddenPersonIds = new Set<string>();
+  const markChildAndSubtreeHidden = (child: PersonDto, stack: Set<string>) => {
+    hiddenPersonIds.add(child.id);
+    for (const sp of spousesByPartner.get(child.id) ?? []) {
+      hiddenPersonIds.add(sp.id);
+      markDescendantsHidden(sp.id, stack);
+    }
+    markDescendantsHidden(child.id, stack);
+  };
+  const markDescendantsHidden = (personId: string, stack: Set<string>) => {
+    if (stack.has(personId)) return;
+    stack.add(personId);
+    const anchorId = resolveAttachedSpouseAnchorId(graphIndex, personId);
+    if (anchorId) {
+      // 1. 作为依附配偶：仅隐藏归属该配偶所出的子女，不影响其他未折叠配偶或主脉
+      for (const child of childrenByParent.get(anchorId) ?? []) {
+        const isThisSpouseChild = getParents(graphIndex, child.id).some(
+          (e) => e.parentId === personId
+        );
+        if (isThisSpouseChild) {
+          markChildAndSubtreeHidden(child, stack);
+        }
+      }
+    } else {
+      // 2. 作为主脉父辈：连带隐藏其名下全部依附配偶及全部后代（与横向图 100% 一致）
+      for (const sp of spousesByPartner.get(personId) ?? []) {
+        hiddenPersonIds.add(sp.id);
+      }
+      for (const child of childrenByParent.get(personId) ?? []) {
+        markChildAndSubtreeHidden(child, stack);
+      }
+    }
+    stack.delete(personId);
+  };
+  collapsedNodeIds.forEach((id) => markDescendantsHidden(id, new Set<string>()));
+
+  const visiblePersons = persons.filter((p) => !hiddenPersonIds.has(p.id));
+  const allVisibleIds = new Set(visiblePersons.map((p) => p.id));
+
+  const visibleSpousesByPartner = new Map<string, PersonDto[]>();
+  spousesByPartner.forEach((list, partnerId) => {
+    if (!allVisibleIds.has(partnerId)) return;
+    const visibleSpouses = list.filter((sp) => allVisibleIds.has(sp.id));
+    if (visibleSpouses.length > 0) {
+      visibleSpousesByPartner.set(partnerId, visibleSpouses);
+    }
+  });
+
+  const minGeneration = resolveMinGeneration(visiblePersons, graphIndex);
+  const maxGeneration = visiblePersons.reduce(
+    (max, p) => Math.max(max, getPersonGeneration(p.id, graphIndex)),
+    minGeneration
+  );
+
+  const filteredRoots = topology.roots.filter((r) => allVisibleIds.has(r.id));
+  const visibleRoots =
+    filteredRoots.length > 0
+      ? filteredRoots
+      : visiblePersons.filter((p) => {
+          const anchor = resolveAttachedSpouseAnchorId(graphIndex, p.id);
+          return (
+            getPersonGeneration(p.id, graphIndex) === minGeneration &&
+            !(anchor && allVisibleIds.has(anchor))
+          );
+        });
+
+  const getVisibleChildren = (personId: string): PersonDto[] => {
+    if (collapsedNodeIds.has(personId)) return [];
+    return (childrenByParent.get(personId) ?? []).filter((c) => {
+      const anchor = resolveAttachedSpouseAnchorId(graphIndex, c.id);
+      return !hiddenPersonIds.has(c.id) && !(anchor && allVisibleIds.has(anchor));
+    });
+  };
+
+  return {
+    ...topology,
+    hiddenPersonIds,
+    visiblePersons,
+    allVisibleIds,
+    visibleSpousesByPartner,
+    visibleRoots,
+    minGeneration,
+    maxGeneration,
+    getVisibleChildren,
+  };
+}
+
 function formatCanvasMemberName(
   member: PersonDto,
   isSpouse: boolean,
@@ -309,8 +420,7 @@ function groupChildrenBySpouse(
 }
 
 function buildVerticalGraph(
-  persons: PersonDto[],
-  topology: CanvasTreeTopology,
+  tree: VisibleFamilyTree,
   options: CanvasBuildOptions
 ): CanvasGraphResult {
   const {
@@ -323,81 +433,18 @@ function buildVerticalGraph(
     actions = {},
   } = options;
 
-  const { childrenByParent, spousesByPartner, countDescendants } = topology;
-
-  const hiddenPersonIds = new Set<string>();
-  const markChildAndSubtreeHidden = (child: PersonDto, stack: Set<string>) => {
-    hiddenPersonIds.add(child.id);
-    for (const sp of spousesByPartner.get(child.id) ?? []) {
-      hiddenPersonIds.add(sp.id);
-      markDescendantsHidden(sp.id, stack);
-    }
-    markDescendantsHidden(child.id, stack);
-  };
-  const markDescendantsHidden = (personId: string, stack: Set<string>) => {
-    if (stack.has(personId)) return;
-    stack.add(personId);
-    const anchorId = resolveAttachedSpouseAnchorId(graphIndex, personId);
-    if (anchorId) {
-      // 1. 作为依附配偶：仅隐藏归属该配偶所出的子女，不影响其他未折叠配偶或主脉
-      for (const child of childrenByParent.get(anchorId) ?? []) {
-        const isThisSpouseChild = getParents(graphIndex, child.id).some(
-          (e) => e.parentId === personId
-        );
-        if (isThisSpouseChild) {
-          markChildAndSubtreeHidden(child, stack);
-        }
-      }
-    } else {
-      // 2. 作为主脉父辈：连带隐藏其名下全部依附配偶及全部后代（与横向图 100% 一致）
-      for (const sp of spousesByPartner.get(personId) ?? []) {
-        hiddenPersonIds.add(sp.id);
-      }
-      for (const child of childrenByParent.get(personId) ?? []) {
-        markChildAndSubtreeHidden(child, stack);
-      }
-    }
-    stack.delete(personId);
-  };
-  collapsedNodeIds.forEach((id) => markDescendantsHidden(id, new Set<string>()));
-
-  const visiblePersons = persons.filter((p) => !hiddenPersonIds.has(p.id));
-  const allVisibleIds = new Set(visiblePersons.map((p) => p.id));
-
-  const visibleSpousesByPartner = new Map<string, PersonDto[]>();
-  spousesByPartner.forEach((list, partnerId) => {
-    if (!allVisibleIds.has(partnerId)) return;
-    const visibleSpouses = list.filter((sp) => allVisibleIds.has(sp.id));
-    if (visibleSpouses.length > 0) {
-      visibleSpousesByPartner.set(partnerId, visibleSpouses);
-    }
-  });
-
-  const minGeneration = resolveMinGeneration(visiblePersons, graphIndex);
-  const maxGeneration = visiblePersons.reduce(
-    (max, p) => Math.max(max, getPersonGeneration(p.id, graphIndex)),
-    minGeneration
-  );
-
-  const visibleRoots = topology.roots.filter((r) => allVisibleIds.has(r.id));
-  const roots =
-    visibleRoots.length > 0
-      ? visibleRoots
-      : visiblePersons.filter((p) => {
-          const anchor = resolveAttachedSpouseAnchorId(graphIndex, p.id);
-          return (
-            getPersonGeneration(p.id, graphIndex) === minGeneration &&
-            !(anchor && allVisibleIds.has(anchor))
-          );
-        });
-
-  const getVisibleChildren = (person: PersonDto): PersonDto[] => {
-    if (collapsedNodeIds.has(person.id)) return [];
-    return (childrenByParent.get(person.id) ?? []).filter((c) => {
-      const anchor = resolveAttachedSpouseAnchorId(graphIndex, c.id);
-      return !hiddenPersonIds.has(c.id) && !(anchor && allVisibleIds.has(anchor));
-    });
-  };
+  const {
+    childrenByParent,
+    spousesByPartner,
+    countDescendants,
+    visiblePersons,
+    allVisibleIds,
+    visibleSpousesByPartner,
+    visibleRoots: roots,
+    minGeneration,
+    maxGeneration,
+    getVisibleChildren,
+  } = tree;
 
   const positions = new Map<string, { x: number; y: number }>();
   const subtreePlacedIds = new Map<string, string[]>();
@@ -432,7 +479,7 @@ function buildVerticalGraph(
     const occupiedWidth =
       spouseCount > 0 ? coupleWidth + 28 : FS_SIBLING_STEP_X;
 
-    const visibleChildren = getVisibleChildren(person);
+    const visibleChildren = getVisibleChildren(person.id);
     const { childrenBySpouse, unassignedChildren } = groupChildrenBySpouse(
       person.id,
       visibleChildren,
@@ -594,7 +641,7 @@ function buildVerticalGraph(
     if (isAttachedSpouse) return;
 
     const attachedSpouses = visibleSpousesByPartner.get(person.id) ?? [];
-    const visibleChildren = getVisibleChildren(person);
+    const visibleChildren = getVisibleChildren(person.id);
 
     const visibleGrouped = groupChildrenBySpouse(
       person.id,
@@ -704,7 +751,7 @@ function appendHorizontalActionNode(
 
 function buildHorizontalGraph(
   persons: PersonDto[],
-  topology: CanvasTreeTopology,
+  topology: VisibleFamilyTree,
   options: CanvasBuildOptions
 ): CanvasGraphResult {
   const {
@@ -1028,10 +1075,14 @@ export function buildCanvasGraph(
     const baseGen = Math.max(1, Math.trunc(options.graphIndex.startGeneration || 1));
     return { nodes: [], edges: [], minGeneration: baseGen, maxGeneration: baseGen };
   }
-  const topology = buildCanvasTreeTopology(persons, options.graphIndex);
+  const tree = buildVisibleFamilyTree(
+    persons,
+    options.graphIndex,
+    options.collapsedNodeIds
+  );
   return options.viewDirection === 'horizontal'
-    ? buildHorizontalGraph(persons, topology, options)
-    : buildVerticalGraph(persons, topology, options);
+    ? buildHorizontalGraph(persons, tree, options)
+    : buildVerticalGraph(tree, options);
 }
 
 /**
@@ -1146,40 +1197,6 @@ export function patchCanvasNodes(
       };
     }
 
-    if (node.type === 'union') {
-      const father = personById.get(node.data.fatherId);
-      if (!father) return node;
-      const spouses = getSpouses(graphIndex, father.id)
-        .filter(
-          (sp) =>
-            resolveAttachedSpouseAnchorId(graphIndex, sp.spouseId) === father.id
-        )
-        .map((sp) => personById.get(sp.spouseId))
-        .filter((s): s is PersonDto => Boolean(s));
-      const nextFatherName = formatCanvasMemberName(father, false, clanSurname);
-      const nextSpouseName =
-        spouses
-          .map((s) => formatCanvasMemberName(s, true, clanSurname))
-          .join('、') || undefined;
-
-      if (
-        node.data.fatherName === nextFatherName &&
-        node.data.spouseName === nextSpouseName
-      ) {
-        return node;
-      }
-
-      mutated = true;
-      return {
-        ...node,
-        data: {
-          ...node.data,
-          fatherName: nextFatherName,
-          spouseName: nextSpouseName,
-        },
-      };
-    }
-
     if (node.type === 'horizontalCollapse') {
       const person = personById.get(node.data.personId);
       if (!person) return node;
@@ -1271,21 +1288,7 @@ export function applyLineageHighlight(
     return { nodes, edges };
   }
 
-  // 构建高亮节点 ID 集合（含直系人物 + 连接两位直系人物的 UnionNode）
-  const highlightedNodeIds = new Set<string>(highlightedPersons);
-  for (const node of nodes) {
-    if (node.type !== 'union') continue;
-    const ownerHighlighted =
-      highlightedPersons.has(node.data.fatherId) ||
-      (node.data.spouseId ? highlightedPersons.has(node.data.spouseId) : false);
-    if (!ownerHighlighted) continue;
-    const connectsHighlightedChild = edges.some(
-      (e) => e.source === node.id && highlightedPersons.has(e.target)
-    );
-    if (connectsHighlightedChild) {
-      highlightedNodeIds.add(node.id);
-    }
-  }
+  const highlightedNodeIds = highlightedPersons;
 
   const nextNodes = nodes.map((node) => {
     if (node.type === 'person' || node.type === 'horizontalPerson') {

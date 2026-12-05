@@ -13,7 +13,7 @@ export interface CollapseToggleButtonProps {
 }
 
 /**
- * 竖向（UnionNode）与横向（HorizontalCollapseNode）谱系图共用的圆形折叠/展开按钮。
+ * 竖向（PersonNode）与横向（HorizontalCollapseNode）谱系图共用的圆形折叠/展开按钮。
  * 展开态与折叠态保持完全一致的中性外观（无彩色填充背景），仅通过减号/加号区分状态。
  */
 export const CollapseToggleButton: React.FC<CollapseToggleButtonProps> = ({

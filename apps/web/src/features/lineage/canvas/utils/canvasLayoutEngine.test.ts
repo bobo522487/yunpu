@@ -604,7 +604,7 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
       vertical.edges.some((e) => e.source === wife1.id && e.target === wife2.id)
     ).toBe(false);
     // 彻底移除中间 UnionNode：长子/次子由 wife1 直连、三子由 wife2 直连、四子由 father 直连，且三条总线高度 busOffsetY 互不重叠
-    expect(vertical.nodes.some((n) => n.type === 'union')).toBe(false);
+    expect(vertical.nodes.some((n) => (n as { type?: string }).type === 'union')).toBe(false);
     const eW1A = vertical.edges.find((e) => e.source === wife1.id && e.target === childA.id);
     const eW1B = vertical.edges.find((e) => e.source === wife1.id && e.target === childB.id);
     const eW2C = vertical.edges.find((e) => e.source === wife2.id && e.target === childC.id);

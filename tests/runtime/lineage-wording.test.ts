@@ -96,6 +96,7 @@ describe("FR-009 文案统一为谱系", () => {
     expect(oldTermLines(projectService)).toEqual([]);
     expect(oldTermLines(personQueries)).toEqual([]);
     expect(oldTermLines(demoSeed)).toEqual([]);
+    expect(oldTermLines(demoSeedData)).toEqual([]);
     expect(oldTermLines(bookQueries)).toEqual([]);
   });
 

@@ -1,5 +1,8 @@
 import React from 'react';
-import { formatBanxinPageNumber } from '../../books/bookFormat';
+import {
+  BANXIN_SERIF_FONT_STACK,
+  formatBanxinPageNumber,
+} from '@/lib/banxinTypography';
 import { PAGINATED_SHEET_SPEC } from '../extensions/createArticleExtensions';
 import type { ArticleWritingMode } from '../extensions/ArticleDocument';
 import {
@@ -26,7 +29,7 @@ const BanxinRail: React.FC<{
   <div
     className="w-[52px] shrink-0 border-r-[1.5px] border-[#111827] dark:border-foreground/75 flex flex-col items-stretch justify-between bg-white dark:bg-card box-border"
     style={{
-      fontFamily: "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
+      fontFamily: BANXIN_SERIF_FONT_STACK,
     }}
   >
     {/* Top Black Fishtail Box: Book Name */}

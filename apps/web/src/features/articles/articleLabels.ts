@@ -1,4 +1,4 @@
-import type { ArticleDocType, ArticlePrivacy, ArticleStatus } from './types';
+import type { ArticleDocType, ArticlePrivacy } from './types';
 
 export const DOC_TYPE_LABELS: Record<ArticleDocType, string> = {
   preface: '谱序',
@@ -10,22 +10,8 @@ export const DOC_TYPE_LABELS: Record<ArticleDocType, string> = {
   custom: '自定义篇目',
 };
 
-export const STATUS_LABELS: Record<ArticleStatus, string> = {
-  draft: '草稿',
-  review: '待校',
-  approved: '定稿',
-};
-
 export const PRIVACY_LABELS: Record<ArticlePrivacy, string> = {
   public: '公开',
   clan: '族内',
   editors: '编委',
 };
-
-export function filterArticlesByStatus<T extends { status?: ArticleStatus }>(
-  docs: T[],
-  status: ArticleStatus | 'all',
-): T[] {
-  if (status === 'all') return docs;
-  return docs.filter((doc) => doc.status === status);
-}

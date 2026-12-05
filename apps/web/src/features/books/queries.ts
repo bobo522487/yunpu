@@ -30,6 +30,11 @@ import {
   updateBookRequest,
 } from './api';
 import { compileBookEdition } from './bookCompiler';
+import {
+  buildPresetBookSections,
+  SYSTEM_NODE_META,
+  type BookCatalogPreset,
+} from './domain/bookCatalogPresets';
 import { formatTimestampNow, sanitizeVolumeNo } from './bookFormat';
 import { createEmptySections, DEFAULT_BOOK_LAYOUT } from './bookDefaults';
 import type {
@@ -43,6 +48,8 @@ import type {
   CatalogNode,
   CatalogSectionCode,
   CatalogSectionState,
+  CatalogSystemNode,
+  SystemBookNodeKind,
 } from './types';
 
 export const booksKeys = {
@@ -377,7 +384,10 @@ export function useBookActions(projectId: string) {
         compilationDate:
           meta.compilationDate || new Date().toISOString().slice(0, 10),
         sections: createEmptySections() as BookSectionsInput,
-        layoutConfig: { ...DEFAULT_BOOK_LAYOUT },
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          ...(meta.publishingMeta ? { publishingMeta: meta.publishingMeta } : {}),
+        },
         seq: list.length,
       });
       await invalidateBooksList(queryClient, projectId);
@@ -397,6 +407,14 @@ export function useBookActions(projectId: string) {
         volumeNo: sanitizeVolumeNo(meta.volumeNo),
         editor: meta.editor.trim(),
         compilationDate: meta.compilationDate || b.compilationDate,
+        ...(meta.publishingMeta !== undefined
+          ? {
+              layoutConfig: {
+                ...b.layoutConfig,
+                publishingMeta: meta.publishingMeta,
+              },
+            }
+          : {}),
       })),
     [patchBook],
   );
@@ -535,6 +553,83 @@ export function useBookActions(projectId: string) {
     [patchBook],
   );
 
+  const updateChapterMeta = useCallback(
+    (
+      bookId: string,
+      chapterId: string,
+      updates: { inToc?: boolean; pageBreakBefore?: boolean },
+    ) =>
+      patchBook(bookId, (b) => ({
+        sections: mapBookSections(b.sections, (sec) =>
+          sec.items.map((n) =>
+            n.id === chapterId && n.nodeType === 'chapter'
+              ? { ...n, ...updates }
+              : n,
+          ),
+        ),
+      })),
+    [patchBook],
+  );
+
+  const addSystemNode = useCallback(
+    (
+      bookId: string,
+      sectionCode: CatalogSectionCode,
+      chapterId: string | undefined,
+      kind: SystemBookNodeKind,
+      displayTitle?: string,
+    ) => {
+      const meta = SYSTEM_NODE_META[kind];
+      const newNode: CatalogSystemNode = {
+        id: createEntityId('cat-sys'),
+        nodeType: 'system',
+        kind,
+        displayTitle: displayTitle?.trim() || meta.defaultTitle,
+        inToc: meta.defaultInToc,
+        pageBreakBefore: true,
+      };
+      return patchBook(bookId, (b) => ({
+        sections: appendNodesToSection(b.sections, sectionCode, chapterId, [
+          newNode,
+        ]),
+      }));
+    },
+    [patchBook],
+  );
+
+  const updateSystemNode = useCallback(
+    (
+      bookId: string,
+      nodeId: string,
+      updates: Partial<Pick<CatalogSystemNode, 'displayTitle' | 'inToc' | 'pageBreakBefore'>>,
+    ) =>
+      patchBook(bookId, (b) => ({
+        sections: mapBookSections(b.sections, (sec) =>
+          mapSectionLeafNodes(sec.items, (node) =>
+            node.id === nodeId && node.nodeType === 'system'
+              ? {
+                  ...node,
+                  ...updates,
+                  displayTitle:
+                    updates.displayTitle !== undefined
+                      ? updates.displayTitle.trim() || node.displayTitle
+                      : node.displayTitle,
+                }
+              : node,
+          ),
+        ),
+      })),
+    [patchBook],
+  );
+
+  const applyCatalogPreset = useCallback(
+    (bookId: string, presetId: BookCatalogPreset['id']) =>
+      patchBook(bookId, (b) => ({
+        sections: buildPresetBookSections(presetId, b.sections),
+      })),
+    [patchBook],
+  );
+
   const addArticleRefs = useCallback(
     (
       bookId: string,
@@ -567,9 +662,11 @@ export function useBookActions(projectId: string) {
       bookId: string,
       nodeId: string,
       updates: {
-        displayTitle: string;
-        sourceArticleId: string;
-        sourceTitle: string;
+        displayTitle?: string;
+        sourceArticleId?: string;
+        sourceTitle?: string;
+        inToc?: boolean;
+        pageBreakBefore?: boolean;
       },
     ) =>
       patchBook(bookId, (b) => ({
@@ -578,10 +675,22 @@ export function useBookActions(projectId: string) {
             node.id === nodeId && node.nodeType === 'article'
               ? {
                   ...node,
-                  displayTitle:
-                    updates.displayTitle.trim() || node.displayTitle,
-                  sourceArticleId: updates.sourceArticleId,
-                  sourceTitle: updates.sourceTitle,
+                  ...(updates.displayTitle !== undefined
+                    ? {
+                        displayTitle:
+                          updates.displayTitle.trim() || node.displayTitle,
+                      }
+                    : {}),
+                  ...(updates.sourceArticleId !== undefined
+                    ? { sourceArticleId: updates.sourceArticleId }
+                    : {}),
+                  ...(updates.sourceTitle !== undefined
+                    ? { sourceTitle: updates.sourceTitle }
+                    : {}),
+                  ...(updates.inToc !== undefined ? { inToc: updates.inToc } : {}),
+                  ...(updates.pageBreakBefore !== undefined
+                    ? { pageBreakBefore: updates.pageBreakBefore }
+                    : {}),
                 }
               : node,
           ),
@@ -736,6 +845,56 @@ export function useBookActions(projectId: string) {
     [patchBook],
   );
 
+  const reorderCatalogNode = useCallback(
+    (
+      bookId: string,
+      sourceNodeId: string,
+      targetSectionCode: CatalogSectionCode,
+      targetChapterId: string | undefined,
+      targetIndex: number,
+    ) =>
+      patchBook(bookId, (b) => {
+        let extracted: CatalogNode | null = null;
+        const strippedSections = mapBookSections(b.sections, (sec) => {
+          if (extracted) return sec.items;
+          const { nextNodes, removed } = removeNodeFromList(
+            sec.items,
+            sourceNodeId,
+          );
+          if (removed) extracted = removed;
+          return nextNodes;
+        });
+        if (!extracted) return {};
+        const movedNode = extracted as CatalogNode;
+        const targetSec = strippedSections[targetSectionCode];
+        if (movedNode.nodeType !== 'chapter' && targetChapterId) {
+          const nextItems = targetSec.items.map((n) => {
+            if (n.id !== targetChapterId || n.nodeType !== 'chapter') return n;
+            const nextChildren = [...n.children];
+            const clamped = Math.max(0, Math.min(targetIndex, nextChildren.length));
+            nextChildren.splice(clamped, 0, movedNode);
+            return { ...n, collapsed: false, children: nextChildren };
+          });
+          return {
+            sections: {
+              ...strippedSections,
+              [targetSectionCode]: { ...targetSec, collapsed: false, items: nextItems },
+            },
+          };
+        }
+        const nextItems = [...targetSec.items];
+        const clamped = Math.max(0, Math.min(targetIndex, nextItems.length));
+        nextItems.splice(clamped, 0, movedNode);
+        return {
+          sections: {
+            ...strippedSections,
+            [targetSectionCode]: { ...targetSec, collapsed: false, items: nextItems },
+          },
+        };
+      }),
+    [patchBook],
+  );
+
   const touchBookSaved = useCallback(
     (bookId: string) =>
       patchBook(bookId, (b) => ({
@@ -761,6 +920,7 @@ export function useBookActions(projectId: string) {
         personsByChart: Record<string, PersonDto[]>;
         graphIndexByChart: Record<string, LineageGraphIndex>;
         projectSurname?: string;
+        generationWords?: string[];
       },
     ): Promise<BookEdition | null> => {
       if (!projectId) return null;
@@ -777,6 +937,7 @@ export function useBookActions(projectId: string) {
         personsByChart: ctx.personsByChart,
         graphIndexByChart: ctx.graphIndexByChart,
         projectSurname: ctx.projectSurname,
+        generationWords: ctx.generationWords,
       });
 
       const { edition } = await createBookEditionRequest(projectId, bookId, {
@@ -820,6 +981,10 @@ export function useBookActions(projectId: string) {
     toggleChapterCollapsed,
     addChapter,
     renameChapter,
+    updateChapterMeta,
+    addSystemNode,
+    updateSystemNode,
+    applyCatalogPreset,
     addArticleRefs,
     updateArticleRef,
     addLineageRef,
@@ -828,6 +993,7 @@ export function useBookActions(projectId: string) {
     removeCatalogNode,
     moveCatalogNodeOrder,
     transferCatalogNode,
+    reorderCatalogNode,
     touchBookSaved,
     updateLayoutConfig,
     generateEdition,

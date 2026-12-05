@@ -14,9 +14,16 @@ import { Button } from '@/components/ui/button';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { errorMessage } from '../../../lib/api';
 import { useBookStore } from '../../../store/useBookStore';
-import { useProjectArticlesSnapshot } from '../../articles/queries';
+import { getArticleTemplate } from '../../articles/domain/articleTemplates';
+import {
+  useArticleActions,
+  useProjectArticlesSnapshot,
+} from '../../articles/queries';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
-import { compileBookEdition } from '../bookCompiler';
+import {
+  compileBookEdition,
+  computeCatalogPageRanges,
+} from '../bookCompiler';
 import { generateProofHtmlDocument } from '../bookProofHtml';
 import { auditBookArticles } from '../domain/bookArticleAudit';
 import {
@@ -51,10 +58,12 @@ export const BookWorkspace: React.FC = () => {
     projectId: activeProjectId,
     project: activeProject,
     surname: projectSurname,
+    articleSeedContext,
     canWrite,
   } = useActiveProject();
 
   const { articlesByKey } = useProjectArticlesSnapshot(activeProjectId);
+  const { addArticle } = useArticleActions(activeProjectId);
   const { lineageTree, personsByChart, graphIndexByChart } =
     useProjectLineageSnapshot(activeProjectId);
 
@@ -67,11 +76,19 @@ export const BookWorkspace: React.FC = () => {
     touchBookSaved,
     updateLayoutConfig,
     toggleSectionCollapsed,
+    toggleChapterCollapsed,
+    addChapter,
+    renameChapter,
+    updateChapterMeta,
+    addSystemNode,
+    updateSystemNode,
+    applyCatalogPreset,
     addArticleRefs,
     updateArticleRef,
     addLineageRef,
     updateLineageRef,
     moveCatalogNodeOrder,
+    reorderCatalogNode,
     removeCatalogNode,
     generateEdition,
     createBook,
@@ -118,6 +135,7 @@ export const BookWorkspace: React.FC = () => {
       personsByChart,
       graphIndexByChart,
       projectSurname: projectSurname || undefined,
+      generationWords: activeProject?.generationWords,
     });
   }, [
     activeProjectId,
@@ -127,7 +145,13 @@ export const BookWorkspace: React.FC = () => {
     personsByChart,
     graphIndexByChart,
     projectSurname,
+    activeProject?.generationWords,
   ]);
+
+  const pageRanges = useMemo(() => {
+    if (!activeBook || !liveEdition) return {};
+    return computeCatalogPageRanges(liveEdition.pages, activeBook.sections);
+  }, [activeBook, liveEdition]);
 
   const handleSelectSection = (section: CatalogSectionCode) => {
     setActiveSection(section);
@@ -210,6 +234,7 @@ export const BookWorkspace: React.FC = () => {
         personsByChart,
         graphIndexByChart,
         projectSurname: projectSurname || undefined,
+        generationWords: activeProject?.generationWords,
       });
       if (created) {
         toast.success('已生成新发行版本');
@@ -323,6 +348,33 @@ export const BookWorkspace: React.FC = () => {
       nodeId: node.id,
       label: `替换「${node.displayTitle}」的引用谱文`,
     });
+  };
+
+  const handleCreateArticleForPlaceholder = async (node: CatalogArticleNode) => {
+    if (!activeBook) return;
+    try {
+      const tpl = node.templateId ? getArticleTemplate(node.templateId) : undefined;
+      const contentHtml = tpl ? tpl.buildContent(articleSeedContext) : undefined;
+      const createdId = await addArticle(undefined, {
+        title: node.displayTitle,
+        subtitle: tpl?.defaultSubtitle ?? '',
+        author: activeBook.editor || (activeProject?.hallName ? `${activeProject.hallName}编委会` : '家族编委会'),
+        docType: tpl?.docType ?? 'custom',
+        contentHtml,
+      });
+      if (!createdId) {
+        toast.error('新建谱文失败：未能获取新谱文 ID');
+        return;
+      }
+      await updateArticleRef(activeBook.id, node.id, {
+        displayTitle: node.displayTitle,
+        sourceArticleId: createdId,
+        sourceTitle: node.displayTitle,
+      });
+      toast.success(`已按范文模板新建「${node.displayTitle}」并自动挂载`);
+    } catch (err) {
+      toast.error(`新建谱文失败：${errorMessage(err)}`);
+    }
   };
 
   const handleRequestPickLineageStart = (node: CatalogLineageNode) => {
@@ -489,14 +541,55 @@ export const BookWorkspace: React.FC = () => {
             activeSection={activeSection}
             onSelectSection={handleSelectSection}
             auditIssues={catalogAuditIssues}
+            pageRanges={pageRanges}
+            generationWords={activeProject?.generationWords ?? []}
             graphIndexByChart={graphIndexByChart}
             onToggleSectionCollapsed={(section) =>
               void toggleSectionCollapsed(activeBook.id, section)
+            }
+            onToggleChapterCollapsed={(section, chapterId) =>
+              void toggleChapterCollapsed(activeBook.id, section, chapterId)
+            }
+            onAddChapter={(section, title) => {
+              void addChapter(activeBook.id, section, title).then(() =>
+                toast.success('已新建编章，点击标题即可修改名称'),
+              );
+            }}
+            onRenameChapter={(chapterId, title) =>
+              void renameChapter(activeBook.id, chapterId, title)
+            }
+            onUpdateChapterMeta={(chapterId, updates) =>
+              void updateChapterMeta(activeBook.id, chapterId, updates)
+            }
+            onAddSystemNode={(section, kind) => {
+              void addSystemNode(activeBook.id, section, undefined, kind).then(() =>
+                toast.success('已插入活数据块'),
+              );
+            }}
+            onUpdateSystemNode={(nodeId, updates) =>
+              void updateSystemNode(activeBook.id, nodeId, updates)
+            }
+            onApplyPreset={(presetId) => {
+              void applyCatalogPreset(activeBook.id, presetId).then(() =>
+                toast.success('已套用宗谱标准目录骨架'),
+              );
+            }}
+            onCreateArticleForPlaceholder={(node) =>
+              void handleCreateArticleForPlaceholder(node)
             }
             onUpdateArticleRef={(nodeId, updates) =>
               void updateArticleRef(activeBook.id, nodeId, updates)
             }
             onRequestReplaceArticle={handleRequestReplaceArticle}
+            onReorderNode={(sourceNodeId, targetSectionCode, targetChapterId, targetIndex) =>
+              void reorderCatalogNode(
+                activeBook.id,
+                sourceNodeId,
+                targetSectionCode,
+                targetChapterId,
+                targetIndex,
+              )
+            }
             onUpdateLineageRef={(nodeId, updates) =>
               void updateLineageRef(activeBook.id, nodeId, updates)
             }

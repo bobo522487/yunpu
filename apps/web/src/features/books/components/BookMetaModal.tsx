@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, Pencil, X } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, Pencil, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { sanitizeVolumeNo } from '../bookFormat';
 import type { BookMetaInput } from '../types';
 import { HelpTipButton } from './HelpTipButton';
@@ -29,6 +30,13 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
   const [volumeNo, setVolumeNo] = useState('');
   const [editor, setEditor] = useState('');
   const [compilationDate, setCompilationDate] = useState('');
+  const [showPublishing, setShowPublishing] = useState(false);
+  const [junwang, setJunwang] = useState('');
+  const [editionRound, setEditionRound] = useState('');
+  const [publisher, setPublisher] = useState('');
+  const [archiveCode, setArchiveCode] = useState('');
+  const [issueDate, setIssueDate] = useState('');
+  const [editorialBoard, setEditorialBoard] = useState('');
   const [errors, setErrors] = useState<{
     bookName?: string;
     headerName?: string;
@@ -45,6 +53,23 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
     setEditor(initialValue?.editor ?? '');
     setCompilationDate(
       initialValue?.compilationDate || new Date().toISOString().slice(0, 10)
+    );
+    const pub = initialValue?.publishingMeta;
+    setJunwang(pub?.junwang ?? '');
+    setEditionRound(pub?.editionRound ?? '');
+    setPublisher(pub?.publisher ?? '');
+    setArchiveCode(pub?.archiveCode ?? '');
+    setIssueDate(pub?.issueDate ?? '');
+    setEditorialBoard(pub?.editorialBoard ?? '');
+    setShowPublishing(
+      Boolean(
+        pub?.junwang ||
+          pub?.editionRound ||
+          pub?.publisher ||
+          pub?.archiveCode ||
+          pub?.issueDate ||
+          pub?.editorialBoard,
+      ),
     );
   }, [open, initialValue]);
 
@@ -77,6 +102,14 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
       editor: editor.trim(),
       compilationDate:
         compilationDate || new Date().toISOString().slice(0, 10),
+      publishingMeta: {
+        junwang: junwang.trim() || undefined,
+        editionRound: editionRound.trim() || undefined,
+        publisher: publisher.trim() || undefined,
+        archiveCode: archiveCode.trim() || undefined,
+        issueDate: issueDate.trim() || undefined,
+        editorialBoard: editorialBoard.trim() || undefined,
+      },
     });
   };
 
@@ -122,7 +155,7 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} noValidate>
-          <div className="p-6 space-y-4">
+          <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
             <div className="space-y-1.5">
               <Label
                 htmlFor="bookMetaName"
@@ -267,6 +300,85 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
                   className="tabular-nums"
                 />
               </div>
+            </div>
+
+            <div className="pt-2 border-t border-border/70">
+              <button
+                type="button"
+                onClick={() => setShowPublishing((v) => !v)}
+                className="flex items-center gap-1.5 text-[12px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              >
+                {showPublishing ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                <span>出版与编委信息（可选，自动同步至扉页与付印登记）</span>
+              </button>
+              {showPublishing && (
+                <div className="mt-3 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <Label htmlFor="bookMetaJunwang" className="text-[12px]">郡望</Label>
+                      <Input
+                        id="bookMetaJunwang"
+                        type="text"
+                        placeholder="如：颍川郡 / 清河郡"
+                        value={junwang}
+                        onChange={(e) => setJunwang(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="bookMetaRound" className="text-[12px]">续修届次</Label>
+                      <Input
+                        id="bookMetaRound"
+                        type="text"
+                        placeholder="如：第三届续修"
+                        value={editionRound}
+                        onChange={(e) => setEditionRound(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <Label htmlFor="bookMetaPublisher" className="text-[12px]">印行 / 编纂单位</Label>
+                      <Input
+                        id="bookMetaPublisher"
+                        type="text"
+                        placeholder="如：文祥房宗谱编纂委员会"
+                        value={publisher}
+                        onChange={(e) => setPublisher(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="bookMetaArchive" className="text-[12px]">存档编号</Label>
+                      <Input
+                        id="bookMetaArchive"
+                        type="text"
+                        placeholder="如：YP-2026-001"
+                        value={archiveCode}
+                        onChange={(e) => setArchiveCode(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="bookMetaIssueDate" className="text-[12px]">颁谱日期</Label>
+                    <Input
+                      id="bookMetaIssueDate"
+                      type="date"
+                      value={issueDate}
+                      onChange={(e) => setIssueDate(e.target.value)}
+                      className="tabular-nums"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="bookMetaBoard" className="text-[12px]">编委会名单</Label>
+                    <Textarea
+                      id="bookMetaBoard"
+                      rows={3}
+                      placeholder="每行一位，例如：&#10;主任：陈某某&#10;主编：陈某某"
+                      value={editorialBoard}
+                      onChange={(e) => setEditorialBoard(e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

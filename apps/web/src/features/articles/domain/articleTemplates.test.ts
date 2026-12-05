@@ -12,8 +12,8 @@ const ctx = {
   region: null,
 };
 
-test('八个模板都能生成非空正文', () => {
-  assert.equal(ARTICLE_TEMPLATES.length, 8);
+test('十三个模板都能生成非空正文', () => {
+  assert.equal(ARTICLE_TEMPLATES.length, 13);
   for (const template of ARTICLE_TEMPLATES) {
     const html = template.buildContent(ctx);
     assert.equal(html.includes('<'), true, template.id);

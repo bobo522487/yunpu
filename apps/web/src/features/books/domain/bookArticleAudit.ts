@@ -32,6 +32,7 @@ export function auditBookArticles(
   const issues: BookArticleAuditIssue[] = [];
   for (const section of Object.values(book.sections)) {
     walkArticleNodes(section.items, (node) => {
+      if (!node.sourceArticleId.trim()) return;
       const doc = articlesByKey[makeArticleStorageKey(projectId, node.sourceArticleId)];
       if (!doc) {
         issues.push({

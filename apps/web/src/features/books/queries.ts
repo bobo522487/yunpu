@@ -614,14 +614,11 @@ export function useBookActions(projectId: string) {
     [patchBook],
   );
 
-  const updateLineageRefSettings = useCallback(
+  const updateLineageRef = useCallback(
     (
       bookId: string,
       nodeId: string,
-      updates: Pick<
-        CatalogLineageNode,
-        'indexConfig' | 'diaoxianConfig' | 'shixiConfig'
-      >,
+      updates: Partial<Omit<CatalogLineageNode, 'id' | 'nodeType'>>,
     ) =>
       patchBook(bookId, (b) => ({
         sections: mapBookSections(b.sections, (sec) =>
@@ -633,6 +630,18 @@ export function useBookActions(projectId: string) {
         ),
       })),
     [patchBook],
+  );
+
+  const updateLineageRefSettings = useCallback(
+    (
+      bookId: string,
+      nodeId: string,
+      updates: Pick<
+        CatalogLineageNode,
+        'indexConfig' | 'diaoxianConfig' | 'shixiConfig'
+      >,
+    ) => updateLineageRef(bookId, nodeId, updates),
+    [updateLineageRef],
   );
 
   const removeCatalogNode = useCallback(
@@ -817,6 +826,7 @@ export function useBookActions(projectId: string) {
     addArticleRefs,
     updateArticleRef,
     addLineageRef,
+    updateLineageRef,
     updateLineageRefSettings,
     removeCatalogNode,
     moveCatalogNodeOrder,

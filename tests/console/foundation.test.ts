@@ -100,6 +100,8 @@ describe("console foundation (project table)", () => {
       "icon_key",
       // 0053 迁移以 ADD COLUMN 追加到表尾。
       "deleted_at",
+      // 0056 迁移以 ADD COLUMN 追加到表尾。
+      "generation_words",
     ]);
   });
 });

@@ -21,6 +21,8 @@ Yunpu 早期在 [docs/constitution.md](../constitution.md) 中固化了文件式
    - [AGENTS.md](../../AGENTS.md) 重构为规范 Markdown，聚焦文档导航、5 步主干、六条硬纪律与 `## Agent skills` 入口，同样不加 `sdd-init` marker，与宪法各司其职不互相抄录。
    - [docs/pitfalls.md](../pitfalls.md) 与 [docs/spec-template.md](../spec-template.md) 保持 `sdd-init 0.1.0` 模板原样与哈希，保留后续自动升级能力。
 4. **保持权威术语表位于 `docs/glossary.md`**：不迁移至根目录 `GLOSSARY.md`，避免破坏既有 ADR 与文档相对链接；统一修正 `AGENTS.md` 引用，并由 [docs/agents/domain.md](../agents/domain.md) 声明权威路径。术语表仅承载谱牒业务概念，不混入流程元术语。
+
+   > **2026-12-05 更新（ADR-0078）**：此项已被取代——术语表已迁移至根目录 [GLOSSARY.md](../../GLOSSARY.md)；本 ADR 其余决策仍然有效。
 5. **两级有界验证与真实工具链门禁**：单票切片开发期仅跑本领域局部快测（`<= 30s`）；合并前完整对齐 `.github/workflows/verify.yml`（`pnpm lint`、`pnpm contract:check`、真实 PG18/S3 `pnpm test:all`，及涉及前端时的 `build:web`、`test:web`、`test:web:browser` / `/browser` 实测）与 `/code-review` 双轴只读审查（满 2 轮触发 `Attack the Premise` 熔断）。错题晋升阶梯优先固化至 Yunpu 现行物理门禁（`biome.json`、`apps/web/eslint.config.js`、`tests/runtime/`，后续接入则含 `dependency-cruiser`）。
 6. **同步清理关联文档**：同步更新 [docs/coding-standards.md](../coding-standards.md)（§七.3 与 §八）及 [specs/INDEX.md](../../specs/INDEX.md)，消除全仓旧三件套 SDD 残留。
 
@@ -39,4 +41,4 @@ Yunpu 早期在 [docs/constitution.md](../constitution.md) 中固化了文件式
 
 ## Status
 
-Accepted & Implemented。
+Accepted & Implemented。术语表位置一项由 [ADR-0078](ADR-0078-remove-organization-and-single-workspace.md) 取代。

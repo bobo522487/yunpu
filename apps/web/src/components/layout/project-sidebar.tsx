@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useLocation } from '@tanstack/react-router'
 import { Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -11,6 +12,8 @@ type ProjectSidebarProps = {
   width?: number | string
   id?: string
   inDrawer?: boolean
+  /** 桌面端展开态下置于侧栏标题行右侧的收起按钮。 */
+  collapseControl?: ReactNode
 }
 
 const sectionTitles: Record<string, string> = {
@@ -24,6 +27,7 @@ export function ProjectSidebar({
   width,
   id,
   inDrawer = false,
+  collapseControl,
 }: ProjectSidebarProps) {
   const pathname = useLocation({ select: (location) => location.pathname })
   const section = pathname.startsWith(`/projects/${projectId}/`)
@@ -57,7 +61,7 @@ export function ProjectSidebar({
         data-testid='nc-sidebar-header'
         className={cn(
           'relative flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-[var(--surface-subtle)] ps-3.5 md:h-14',
-          inDrawer ? 'pe-11' : 'pe-3.5'
+          inDrawer ? 'pe-11' : 'pe-2.5'
         )}
       >
         <span className='truncate text-[14px] font-semibold text-foreground'>
@@ -73,6 +77,7 @@ export function ProjectSidebar({
           >
             <Search size={14} aria-hidden='true' />
           </button>
+          {!inDrawer && collapseControl}
         </div>
       </div>
       <div className='flex min-h-0 flex-1 flex-col overflow-hidden bg-background'>

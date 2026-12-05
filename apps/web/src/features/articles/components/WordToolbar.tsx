@@ -19,6 +19,7 @@ import {
   ListOrdered,
   Minus,
   Palette,
+  Printer,
   Quote,
   Redo2,
   RemoveFormatting,
@@ -37,6 +38,7 @@ interface WordToolbarProps {
   onChangeWritingMode?: (next: 'horizontal' | 'vertical') => void;
   onConvertScript?: (target: 'traditional' | 'simplified') => void;
   onOpenImageLibrary?: () => void;
+  onPrint?: () => void;
 }
 
 interface ToolbarButtonProps {
@@ -85,6 +87,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
   onChangeWritingMode,
   onConvertScript,
   onOpenImageLibrary,
+  onPrint,
 }) => {
   const [showColorMenu, setShowColorMenu] = useState(false);
   const [showTablePicker, setShowTablePicker] = useState(false);
@@ -592,6 +595,23 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
             >
               <Trash2 size={13} className="text-destructive" />
             </ToolbarButton>
+          </>
+        )}
+
+        {onPrint && (
+          <>
+            <div className="flex-1" />
+            <button
+              type="button"
+              title="打印或另存为矢量 PDF"
+              aria-label="打印"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={onPrint}
+              className="h-7 px-2.5 rounded-md bg-primary text-primary-foreground hover:opacity-90 text-[12px] font-medium flex items-center gap-1.5 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Printer size={13} />
+              <span>打印</span>
+            </button>
           </>
         )}
       </div>

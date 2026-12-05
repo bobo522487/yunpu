@@ -626,6 +626,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         onChangeWritingMode={handleChangeWritingMode}
         onConvertScript={handleConvertScript}
         onOpenImageLibrary={() => setImageLibraryOpen(true)}
+        onPrint={handlePrint}
       />
 
       {/* Unified True-WYSIWYG Paginated Canvas (Edit === Preview === Print PDF) */}

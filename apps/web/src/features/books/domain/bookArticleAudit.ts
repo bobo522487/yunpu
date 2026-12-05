@@ -1,11 +1,11 @@
 import { makeArticleStorageKey } from '../../articles/articleData';
-import type { ArticleDocument, ArticleStatus } from '../../articles/types';
+import type { ArticleDocument } from '../../articles/types';
 import type { BookRecord, CatalogNode } from '../types';
 
 export interface BookArticleAuditIssue {
   sourceArticleId: string;
   displayTitle: string;
-  reason: 'missing' | 'draft' | 'review';
+  reason: 'missing';
 }
 
 export interface ArticleBookReference {
@@ -21,6 +21,9 @@ function walkArticleNodes(nodes: CatalogNode[], visit: (node: { sourceArticleId:
   }
 }
 
+/**
+ * 谱书引用谱文巡检（遵循 ADR-0057：谱文已退役草稿/待校/定稿状态流，仅校验原谱文是否已删除断链）。
+ */
 export function auditBookArticles(
   projectId: string,
   book: BookRecord,
@@ -31,11 +34,11 @@ export function auditBookArticles(
     walkArticleNodes(section.items, (node) => {
       const doc = articlesByKey[makeArticleStorageKey(projectId, node.sourceArticleId)];
       if (!doc) {
-        issues.push({ sourceArticleId: node.sourceArticleId, displayTitle: node.displayTitle, reason: 'missing' });
-        return;
-      }
-      if (doc.status === 'draft' || doc.status === 'review') {
-        issues.push({ sourceArticleId: node.sourceArticleId, displayTitle: node.displayTitle, reason: doc.status });
+        issues.push({
+          sourceArticleId: node.sourceArticleId,
+          displayTitle: node.displayTitle,
+          reason: 'missing',
+        });
       }
     });
   }
@@ -57,8 +60,8 @@ export function findBooksReferencingArticle(articleId: string, books: BookRecord
 export function findArticlesReferencingPerson(
   personId: string,
   articlesByKey: Record<string, ArticleDocument>,
-): Array<{ id: string; title: string; status: ArticleStatus }> {
+): Array<{ id: string; title: string }> {
   return Object.values(articlesByKey)
     .filter((doc) => doc.linkedPersonIds.includes(personId))
-    .map((doc) => ({ id: doc.id, title: doc.title, status: doc.status }));
+    .map((doc) => ({ id: doc.id, title: doc.title }));
 }

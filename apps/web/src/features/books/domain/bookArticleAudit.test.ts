@@ -23,22 +23,43 @@ function article(partial: Partial<ArticleDocument> & Pick<ArticleDocument, 'id' 
   };
 }
 
-test('未定稿和缺失谱文都会进入审计', () => {
+test('谱书巡检仅校验已删谱文，不再将草稿或待校状态标为告警', () => {
   const book = {
     id: 'b1',
     bookName: '陈氏族谱',
     volumeNo: '卷一',
     sections: {
-      preface: { items: [{ id: 'n1', nodeType: 'article', sourceArticleId: 'a1', sourceTitle: '序', displayTitle: '序' }] },
-      body: { items: [{ id: 'n2', nodeType: 'chapter', title: '卷一', children: [{ id: 'n3', nodeType: 'article', sourceArticleId: 'missing', sourceTitle: '传', displayTitle: '传' }] }] },
+      preface: {
+        items: [
+          { id: 'n1', nodeType: 'article', sourceArticleId: 'a1', sourceTitle: '序', displayTitle: '序' },
+          { id: 'n2', nodeType: 'article', sourceArticleId: 'a2', sourceTitle: '凡例', displayTitle: '凡例' },
+        ],
+      },
+      body: {
+        items: [
+          {
+            id: 'n3',
+            nodeType: 'chapter',
+            title: '卷一',
+            children: [
+              { id: 'n4', nodeType: 'article', sourceArticleId: 'missing', sourceTitle: '传', displayTitle: '传' },
+            ],
+          },
+        ],
+      },
       lineage: { items: [] },
       appendix: { items: [] },
     },
   } as unknown as BookRecord;
+
   const issues = auditBookArticles('p1', book, {
-    'p1::a1': article({ id: 'a1', status: 'review', title: '序' }),
+    'p1::a1': article({ id: 'a1', status: 'draft', title: '序' }),
+    'p1::a2': article({ id: 'a2', status: 'review', title: '凡例' }),
   });
-  assert.deepEqual(issues.map((issue) => issue.reason).sort(), ['missing', 'review']);
+
+  assert.deepEqual(issues, [
+    { sourceArticleId: 'missing', displayTitle: '传', reason: 'missing' },
+  ]);
 });
 
 test('反查谱书和人物', () => {

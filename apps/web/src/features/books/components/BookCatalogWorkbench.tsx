@@ -242,21 +242,11 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
             </button>
             {issue && (
               <span
-                title={
-                  issue.reason === 'missing'
-                    ? '原谱文已删除，请替换引用'
-                    : issue.reason === 'draft'
-                      ? '原谱文仍为草稿状态'
-                      : '原谱文待审核'
-                }
+                title="原谱文已删除，请替换引用"
                 className="inline-flex items-center gap-0.5 text-[11px] text-amber-600 dark:text-amber-400 shrink-0"
               >
                 <AlertTriangle size={12} />
-                {issue.reason === 'missing'
-                  ? '已删'
-                  : issue.reason === 'draft'
-                    ? '草稿'
-                    : '待审'}
+                已删
               </span>
             )}
           </div>

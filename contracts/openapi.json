@@ -3985,9 +3985,21 @@
           "fishtailStyle": {"type":"string","enum":["black","white","double","none"]},
           "showHallName": {"type":"boolean"},
           "showHeaderName": {"type":"boolean"},
-          "pageNumberStyle": {"type":"string","enum":["chinese","arabic"]}
+          "pageNumberStyle": {"type":"string","enum":["chinese","arabic"]},
+          "publishingMeta": {"$ref":"#/components/schemas/BookPublishingMetaSchema"}
         },
         "required": ["bindingStyle","lineageStyle","paperSize","borderStyle","fontFamily","density","fishtailStyle","showHallName","showHeaderName","pageNumberStyle"]
+      },
+      "BookPublishingMetaSchema": {
+        "type": "object",
+        "properties": {
+          "junwang": {"type":"string","maxLength":120},
+          "editionRound": {"type":"string","maxLength":60},
+          "editorialBoard": {"type":"string","maxLength":1200},
+          "publisher": {"type":"string","maxLength":200},
+          "archiveCode": {"type":"string","maxLength":120},
+          "issueDate": {"type":"string","maxLength":60}
+        }
       },
       "BookSchema": {
         "type": "object",
@@ -4077,9 +4089,12 @@
         "properties": {
           "id": {"type":"string","minLength":1,"maxLength":120},
           "nodeType": {"type":"string","const":"article"},
-          "sourceArticleId": {"type":"string","minLength":1,"maxLength":120},
+          "sourceArticleId": {"type":"string","maxLength":120},
           "sourceTitle": {"type":"string","maxLength":300},
-          "displayTitle": {"type":"string","maxLength":300}
+          "displayTitle": {"type":"string","maxLength":300},
+          "templateId": {"type":"string","maxLength":120},
+          "inToc": {"type":"boolean"},
+          "pageBreakBefore": {"type":"boolean"}
         },
         "required": ["id","nodeType","sourceArticleId","sourceTitle","displayTitle"]
       },
@@ -4090,6 +4105,8 @@
           "nodeType": {"type":"string","const":"chapter"},
           "title": {"type":"string","minLength":1,"maxLength":200},
           "collapsed": {"type":"boolean"},
+          "inToc": {"type":"boolean"},
+          "pageBreakBefore": {"type":"boolean"},
           "children": {"type":"array","items":{"$ref":"#/components/schemas/CatalogLeafNodeSchema"}}
         },
         "required": ["id","nodeType","title","children"]
@@ -4097,7 +4114,8 @@
       "CatalogLeafNodeSchema": {
         "oneOf": [
           {"$ref":"#/components/schemas/CatalogArticleNodeSchema"},
-          {"$ref":"#/components/schemas/CatalogLineageNodeSchema"}
+          {"$ref":"#/components/schemas/CatalogLineageNodeSchema"},
+          {"$ref":"#/components/schemas/CatalogSystemNodeSchema"}
         ]
       },
       "CatalogLineageNodeSchema": {
@@ -4125,7 +4143,8 @@
         "oneOf": [
           {"$ref":"#/components/schemas/CatalogChapterNodeSchema"},
           {"$ref":"#/components/schemas/CatalogArticleNodeSchema"},
-          {"$ref":"#/components/schemas/CatalogLineageNodeSchema"}
+          {"$ref":"#/components/schemas/CatalogLineageNodeSchema"},
+          {"$ref":"#/components/schemas/CatalogSystemNodeSchema"}
         ]
       },
       "CatalogSectionStateSchema": {
@@ -4139,6 +4158,18 @@
         },
         "required": ["code","label","hint","collapsed","items"]
       },
+      "CatalogSystemNodeSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","minLength":1,"maxLength":120},
+          "nodeType": {"type":"string","const":"system"},
+          "kind": {"type":"string","enum":["zibei","title_page","colophon"]},
+          "displayTitle": {"type":"string","minLength":1,"maxLength":300},
+          "inToc": {"type":"boolean"},
+          "pageBreakBefore": {"type":"boolean"}
+        },
+        "required": ["id","nodeType","kind","displayTitle"]
+      },
       "ChangePasswordSchema": {
         "type": "object",
         "properties": {
@@ -4151,6 +4182,7 @@
         "type": "object",
         "properties": {
           "pageNo": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+          "sourceNodeId": {"type":"string"},
           "type": {"type":"string","enum":["cover","toc","article","lineage_index","lineage_tree","lineage_table"]},
           "sectionCode": {"type":"string","enum":["preface","body","lineage","appendix","cover","toc"]},
           "headerTitle": {"type":"string"},

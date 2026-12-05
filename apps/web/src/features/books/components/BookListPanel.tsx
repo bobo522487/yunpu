@@ -118,6 +118,7 @@ export const BookListPanel: React.FC = () => {
         volumeNo: book.volumeNo,
         editor: book.editor,
         compilationDate: book.compilationDate,
+        publishingMeta: book.layoutConfig.publishingMeta,
       },
     });
   };

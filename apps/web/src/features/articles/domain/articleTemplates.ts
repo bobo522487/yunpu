@@ -170,6 +170,129 @@ export const ARTICLE_TEMPLATES: ArticleTemplate[] = [
 </table>`;
     },
   },
+  {
+    id: 'ou_rules',
+    docType: 'rules',
+    name: '欧式修谱凡例（十五条）',
+    description: '对标欧式宗谱体例：收录标准、世系起讫、称谓、断代、纪年、男女入谱与编号规则。',
+    defaultSubtitle: '卷首 · 凡例',
+    buildContent: (ctx) => {
+      const { familyName, ancestor } = names(ctx);
+      return `<p>本谱以${familyName}一系为收录范围，采用欧式（欧阳修式）体例，五世一图、每世一行，逐代直书。</p>
+<table>
+  <tbody>
+    <tr><th>条目</th><th>录入规范说明</th></tr>
+    <tr><td>一、收录标准</td><td>凡本支血缘及拟制亲属，经核实者均予收录</td></tr>
+    <tr><td>二、世系起讫</td><td>自始迁祖${ancestor}公起为一世，顺次续修至今</td></tr>
+    <tr><td>三、称谓规则</td><td>正名居首，字、号、曾用名附注其后</td></tr>
+    <tr><td>四、断代规则</td><td>每五世为一图，第六世起另起一图，首尾相接</td></tr>
+    <tr><td>五、纪年写法</td><td>统一采用公历纪年，可并注农历及干支岁次</td></tr>
+    <tr><td>六、生卒记述</td><td>详载出生、去世年月及享年，存者注「存」</td></tr>
+    <tr><td>七、婚配记述</td><td>详录配偶姓名、原籍及婚配纪略</td></tr>
+    <tr><td>八、子女记述</td><td>依长幼次序分别著录子女名讳与排行</td></tr>
+    <tr><td>九、出继入继</td><td>凡过继、承祧者，于生父、嗣父名下互注说明</td></tr>
+    <tr><td>十、失考存疑</td><td>历年久远无据可考者注「待考」，绝不臆造</td></tr>
+    <tr><td>十一、避讳说明</td><td>旧谱避讳字样保留原貌并加括号注正字</td></tr>
+    <tr><td>十二、男女入谱</td><td>男女平等，本族女儿及其婚配子嗣一并入谱</td></tr>
+    <tr><td>十三、编号规则</td><td>采用「房号-图次-世次」统一谱内编号</td></tr>
+    <tr><td>十四、资料来源</td><td>注明旧谱、碑刻、口述或户籍凭证出处</td></tr>
+    <tr><td>十五、校订增补</td><td>编委会集体审校，未尽事宜于后续续修增补</td></tr>
+  </tbody>
+</table>`;
+    },
+  },
+  {
+    id: 'origin_migration',
+    docType: 'origin',
+    name: '始迁祖考与迁徙路线',
+    description: '始迁祖生平考证表与历次迁徙路线表，含资料来源与存疑备考。',
+    defaultSubtitle: '源流考证 · 始迁祖考与迁徙路线',
+    buildContent: (ctx) => {
+      const { ancestor, region } = names(ctx);
+      return `<h2>一、始迁祖考</h2>
+<table>
+  <tbody>
+    <tr><th>考证项</th><th>内容</th><th>资料来源</th></tr>
+    <tr><td>名讳 / 字号</td><td>${ancestor}</td><td>旧谱 / 碑刻</td></tr>
+    <tr><td>生卒年月</td><td>待补</td><td></td></tr>
+    <tr><td>原籍 / 迁出地</td><td>${region}</td><td></td></tr>
+    <tr><td>迁入地与落业地点</td><td>待补</td><td></td></tr>
+    <tr><td>迁徙时间与缘由</td><td>待补</td><td></td></tr>
+    <tr><td>配氏 / 子嗣 / 葬地</td><td>待补</td><td></td></tr>
+  </tbody>
+</table>
+<h2>二、迁徙路线</h2>
+<table>
+  <tbody>
+    <tr><th>序次</th><th>时间</th><th>迁出地</th><th>迁入地</th><th>迁徙缘由</th><th>依据文献</th></tr>
+    <tr><td>1</td><td></td><td>${region}</td><td></td><td></td><td></td></tr>
+    <tr><td>2</td><td></td><td></td><td></td><td></td><td></td></tr>
+  </tbody>
+</table>`;
+    },
+  },
+  {
+    id: 'ancestral_hall_tomb',
+    docType: 'inscription',
+    name: '祠堂志与墓志',
+    description: '记录宗祠形制修缮、祖茔墓址坐向、碑刻与墓志铭。',
+    defaultSubtitle: '祠墓志',
+    buildContent: (ctx) => {
+      const { hallName, region } = names(ctx);
+      return `<h2>一、祠堂志</h2>
+<table>
+  <tbody>
+    <tr><th>项目</th><th>内容</th></tr>
+    <tr><td>祠堂名称 / 堂号</td><td>${hallName}</td></tr>
+    <tr><td>地址</td><td>${region}</td></tr>
+    <tr><td>始建与修缮年代</td><td>待补</td></tr>
+    <tr><td>朝向、形制与占地</td><td>待补</td></tr>
+    <tr><td>祭祀日期与现存状况</td><td>待补</td></tr>
+  </tbody>
+</table>
+<h2>二、祖茔墓志</h2>
+<table>
+  <tbody>
+    <tr><th>序号</th><th>墓主</th><th>墓址</th><th>坐向</th><th>立碑年代</th><th>祭扫记录</th></tr>
+    <tr><td>1</td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>2</td><td></td><td></td><td></td><td></td><td></td></tr>
+  </tbody>
+</table>`;
+    },
+  },
+  {
+    id: 'donation_roll',
+    docType: 'custom',
+    name: '修谱捐赠名录',
+    description: '记录本次修谱捐资、捐物芳名录，以志功德。',
+    defaultSubtitle: '附录 · 捐赠名录',
+    buildContent: (ctx) => {
+      const { familyName } = names(ctx);
+      return `<p>本次重修${familyName}宗谱，承蒙海内外宗亲热心襄助、慷慨解囊，特立芳名录以垂永久。</p>
+<table>
+  <tbody>
+    <tr><th>序号</th><th>捐赠人</th><th>金额（元）</th><th>实物 / 备注</th><th>捐赠时间</th></tr>
+    <tr><td>1</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>2</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>3</td><td></td><td></td><td></td><td></td></tr>
+  </tbody>
+</table>`;
+    },
+  },
+  {
+    id: 'postscript',
+    docType: 'custom',
+    name: '后记与编后记',
+    description: '总结本次修谱历程、致谢宗亲并说明勘误补遗方式。',
+    defaultSubtitle: '附录 · 后记',
+    buildContent: (ctx) => {
+      const { familyName, hallName } = names(ctx);
+      return `<h2>修谱后记</h2>
+<p>历时数载采风核实、校勘编排，《${familyName}宗谱》今终告厥成。修谱期间，蒙族中长辈倾囊相授旧闻、各地宗亲奔走联络，方得使散落世系重归于一。</p>
+<p>虽经再三校订，疏漏舛误仍恐难免，恳请宗亲指正补遗，以俟后世续修更为完善。</p>
+<p style="text-align: right">${hallName}编纂委员会 谨记</p>`;
+    },
+  },
 ];
 
 export function getArticleTemplate(id: string): ArticleTemplate | undefined {

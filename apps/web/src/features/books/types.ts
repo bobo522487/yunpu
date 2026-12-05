@@ -10,16 +10,19 @@ import type {
   BookLineageStyle,
   BookPageNumberStyle,
   BookPaperSize,
+  BookPublishingMeta,
   CatalogArticleNode,
   CatalogChapterNode,
   CatalogLeafNode,
   CatalogLineageNode,
   CatalogNode,
   CatalogSectionCode,
+  CatalogSystemNode,
   CatalogSectionState,
   CompiledPage as SharedCompiledPage,
   DescendantScope,
   LineageSubTableConfig,
+  SystemBookNodeKind,
 } from '@yunpu/shared';
 
 export type BookStep = 'catalog' | 'layout' | 'editions';
@@ -33,6 +36,7 @@ export type {
   BookLineageStyle,
   BookPageNumberStyle,
   BookPaperSize,
+  BookPublishingMeta,
   CatalogArticleNode,
   CatalogChapterNode,
   CatalogLeafNode,
@@ -40,8 +44,10 @@ export type {
   CatalogNode,
   CatalogSectionCode,
   CatalogSectionState,
+  CatalogSystemNode,
   DescendantScope,
   LineageSubTableConfig,
+  SystemBookNodeKind,
 };
 
 export type BookLayoutConfig = BookLayoutConfigInput;
@@ -114,4 +120,5 @@ export interface BookMetaInput {
   volumeNo: string;
   editor: string;
   compilationDate: string;
+  publishingMeta?: BookPublishingMeta;
 }

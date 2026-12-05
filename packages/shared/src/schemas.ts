@@ -1218,11 +1218,31 @@ export type LineageSubTableConfig = z.infer<typeof LineageSubTableConfigSchema>;
 export const CatalogArticleNodeSchema = z.object({
   id: z.string().min(1).max(120),
   nodeType: z.literal("article"),
-  sourceArticleId: z.string().min(1).max(120),
+  sourceArticleId: z.string().max(120),
   sourceTitle: z.string().max(300),
   displayTitle: z.string().max(300),
+  templateId: z.string().max(120).optional(),
+  inToc: z.boolean().optional(),
+  pageBreakBefore: z.boolean().optional(),
 });
 export type CatalogArticleNode = z.infer<typeof CatalogArticleNodeSchema>;
+
+export const SYSTEM_BOOK_NODE_KINDS = [
+  "zibei",
+  "title_page",
+  "colophon",
+] as const;
+export type SystemBookNodeKind = (typeof SYSTEM_BOOK_NODE_KINDS)[number];
+
+export const CatalogSystemNodeSchema = z.object({
+  id: z.string().min(1).max(120),
+  nodeType: z.literal("system"),
+  kind: z.enum(SYSTEM_BOOK_NODE_KINDS),
+  displayTitle: z.string().min(1).max(300),
+  inToc: z.boolean().optional(),
+  pageBreakBefore: z.boolean().optional(),
+});
+export type CatalogSystemNode = z.infer<typeof CatalogSystemNodeSchema>;
 
 export const CatalogLineageNodeSchema = z.object({
   id: z.string().min(1).max(120),
@@ -1247,6 +1267,7 @@ export type DescendantScope = CatalogLineageNode["descendantScope"];
 export const CatalogLeafNodeSchema = z.discriminatedUnion("nodeType", [
   CatalogArticleNodeSchema,
   CatalogLineageNodeSchema,
+  CatalogSystemNodeSchema,
 ]);
 export type CatalogLeafNode = z.infer<typeof CatalogLeafNodeSchema>;
 
@@ -1255,6 +1276,8 @@ export const CatalogChapterNodeSchema = z.object({
   nodeType: z.literal("chapter"),
   title: z.string().min(1).max(200),
   collapsed: z.boolean().optional(),
+  inToc: z.boolean().optional(),
+  pageBreakBefore: z.boolean().optional(),
   children: z.array(CatalogLeafNodeSchema),
 });
 export type CatalogChapterNode = z.infer<typeof CatalogChapterNodeSchema>;
@@ -1263,6 +1286,7 @@ export const CatalogNodeSchema = z.discriminatedUnion("nodeType", [
   CatalogChapterNodeSchema,
   CatalogArticleNodeSchema,
   CatalogLineageNodeSchema,
+  CatalogSystemNodeSchema,
 ]);
 export type CatalogNode = z.infer<typeof CatalogNodeSchema>;
 
@@ -1284,6 +1308,16 @@ export const BookSectionsSchema = z.object({
 });
 export type BookSectionsInput = z.infer<typeof BookSectionsSchema>;
 
+export const BookPublishingMetaSchema = z.object({
+  junwang: z.string().max(120).optional(),
+  editionRound: z.string().max(60).optional(),
+  editorialBoard: z.string().max(1200).optional(),
+  publisher: z.string().max(200).optional(),
+  archiveCode: z.string().max(120).optional(),
+  issueDate: z.string().max(60).optional(),
+});
+export type BookPublishingMeta = z.infer<typeof BookPublishingMetaSchema>;
+
 export const BookLayoutConfigSchema = z.object({
   bindingStyle: z.enum(BOOK_BINDING_STYLES),
   lineageStyle: z.enum(BOOK_LINEAGE_STYLES),
@@ -1295,6 +1329,7 @@ export const BookLayoutConfigSchema = z.object({
   showHallName: z.boolean(),
   showHeaderName: z.boolean(),
   pageNumberStyle: z.enum(BOOK_PAGE_NUMBER_STYLES),
+  publishingMeta: BookPublishingMetaSchema.optional(),
 });
 export type BookLayoutConfigInput = z.infer<typeof BookLayoutConfigSchema>;
 
@@ -1339,6 +1374,7 @@ export type ReorderBooksInput = z.infer<typeof ReorderBooksSchema>;
 export const CompiledPageSchema = z
   .object({
     pageNo: z.coerce.number().int().positive(),
+    sourceNodeId: z.string().optional(),
     type: z.enum([
       "cover",
       "toc",

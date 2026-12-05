@@ -14,10 +14,10 @@ import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import { useBookActions, useBookEditionsQuery } from '../queries';
 import {
   BINDING_LABELS,
-  generateProofHtmlDocument,
   LINEAGE_STYLE_LABELS,
   PAPER_SIZE_LABELS,
-} from '../bookCompiler';
+} from '../bookFormat';
+import { generateProofHtmlDocument } from '../bookProofHtml';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
 import type { BookEdition, BookRecord } from '../types';
 import { BookCoverThumb } from './BookCoverThumb';

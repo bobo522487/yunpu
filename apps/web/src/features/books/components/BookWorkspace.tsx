@@ -16,10 +16,8 @@ import { errorMessage } from '../../../lib/api';
 import { useBookStore } from '../../../store/useBookStore';
 import { useProjectArticlesSnapshot } from '../../articles/queries';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
-import {
-  compileBookEdition,
-  generateProofHtmlDocument,
-} from '../bookCompiler';
+import { compileBookEdition } from '../bookCompiler';
+import { generateProofHtmlDocument } from '../bookProofHtml';
 import { auditBookArticles } from '../domain/bookArticleAudit';
 import {
   createCustomBookTemplate,

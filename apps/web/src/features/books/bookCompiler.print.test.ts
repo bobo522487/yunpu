@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { BookEdition, BookRecord } from './types';
-import { generateProofHtmlDocument } from './bookCompiler.ts';
+import { generateProofHtmlDocument } from './bookProofHtml.ts';
 
 const layoutSnapshot = {
   bindingStyle: 'thread',

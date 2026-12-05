@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { TreeItem } from '../../../components/common/Tree/types';
-import { mergeCollapsedFoldersFromTree } from './articlePickerCollapse';
+import {
+  applyArticleFolderCollapsed,
+  toggleCollapsedFolder,
+} from './articlePickerCollapse';
 
 function folder(
   id: string,
-  collapsed: boolean,
+  collapsed: boolean | undefined,
   children: TreeItem[] = [],
 ): TreeItem {
   return {
@@ -16,36 +19,30 @@ function folder(
   };
 }
 
-describe('mergeCollapsedFoldersFromTree', () => {
-  it('does not overwrite remembered collapse state while searching', () => {
+describe('toggleCollapsedFolder', () => {
+  it('toggles a single folder without touching others', () => {
     const prev = { 'folder-a': true, 'folder-b': true };
-    // 搜索强制展开后，用户点图标会得到「几乎全展开」的树快照
-    const nextWhileSearching: TreeItem[] = [
-      folder('folder-a', false, [
-        { id: 'art-1', type: 'article', children: [], data: { name: '序' } },
-      ]),
-      folder('folder-b', true),
-    ];
-
-    expect(
-      mergeCollapsedFoldersFromTree(nextWhileSearching, prev, {
-        isSearching: true,
-      }),
-    ).toEqual(prev);
-  });
-
-  it('merges collapse state from tree when not searching', () => {
-    const prev = { 'folder-a': true };
-    const next: TreeItem[] = [
-      folder('folder-a', false),
-      folder('folder-b', true),
-    ];
-
-    expect(
-      mergeCollapsedFoldersFromTree(next, prev, { isSearching: false }),
-    ).toEqual({
+    expect(toggleCollapsedFolder(prev, 'folder-a')).toEqual({
       'folder-a': false,
       'folder-b': true,
     });
+  });
+});
+
+describe('applyArticleFolderCollapsed', () => {
+  it('forceExpand ignores remembered collapse during search', () => {
+    const tree: TreeItem[] = [
+      folder('folder-a', true, [
+        { id: 'art-1', type: 'article', children: [], data: { name: '序' } },
+      ]),
+    ];
+    const next = applyArticleFolderCollapsed(tree, { 'folder-a': true }, true);
+    expect(next[0]?.collapsed).toBe(false);
+  });
+
+  it('applies remembered collapse when not searching', () => {
+    const tree: TreeItem[] = [folder('folder-a', false)];
+    const next = applyArticleFolderCollapsed(tree, { 'folder-a': true }, false);
+    expect(next[0]?.collapsed).toBe(true);
   });
 });

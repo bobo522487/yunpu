@@ -25,7 +25,7 @@ import {
 import { getPersonGeneration } from '../../lineage/utils/personDisplay';
 import {
   applyArticleFolderCollapsed,
-  mergeCollapsedFoldersFromTree,
+  toggleCollapsedFolder,
 } from '../domain/articlePickerCollapse';
 import type { BookRecord, CatalogSectionCode } from '../types';
 
@@ -422,10 +422,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
   };
 
   const toggleArticleFolder = (folderId: string) => {
-    setCollapsedArticleFolders((prev) => ({
-      ...prev,
-      [folderId]: !prev[folderId],
-    }));
+    setCollapsedArticleFolders((prev) => toggleCollapsedFolder(prev, folderId));
   };
 
   const toggleExpand = (personId: string) => {
@@ -677,12 +674,10 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
             ) : (
               <Tree
                 items={effectiveArticleTree}
-                onItemsChange={(next) => {
-                  const isSearching = articleKeyword.trim().length > 0;
-                  setCollapsedArticleFolders((prev) =>
-                    mergeCollapsedFoldersFromTree(next, prev, { isSearching }),
-                  );
+                onItemsChange={() => {
+                  /* 折叠由 onCollapse 拥有；选择器只读，不回写整树 */
                 }}
+                onCollapse={(id) => toggleArticleFolder(id)}
                 onSelect={(item) => {
                   if (item.type === 'folder') {
                     toggleArticleFolder(String(item.id));

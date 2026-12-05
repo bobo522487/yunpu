@@ -19,34 +19,13 @@ export function applyArticleFolderCollapsed(
   });
 }
 
-export function extractCollapsedFolders(
-  items: TreeItem[],
-  acc: Record<string, boolean> = {},
-): Record<string, boolean> {
-  for (const item of items) {
-    if (item.type === 'folder') {
-      acc[String(item.id)] = Boolean(item.collapsed);
-      if (item.children?.length) {
-        extractCollapsedFolders(item.children, acc);
-      }
-    }
-  }
-  return acc;
-}
-
-/**
- * 把 Tree.onItemsChange 回传的折叠快照合并进本地记忆。
- * 搜索期间树被 forceExpand，快照不代表真实记忆，必须跳过回写，
- * 否则会把原先记住的折叠态抹成「几乎全展开」。
- */
-export function mergeCollapsedFoldersFromTree(
-  nextItems: TreeItem[],
+/** 单点切换文件夹折叠记忆（Tree.onCollapse / 行点击共用）。 */
+export function toggleCollapsedFolder(
   prev: Record<string, boolean>,
-  options: { isSearching: boolean },
+  folderId: string,
 ): Record<string, boolean> {
-  if (options.isSearching) return prev;
   return {
     ...prev,
-    ...extractCollapsedFolders(nextItems),
+    [folderId]: !prev[folderId],
   };
 }

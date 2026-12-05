@@ -14,6 +14,7 @@ export const projectColumns = {
   surname: project.surname,
   ancestor: project.ancestor,
   hallName: project.hallName,
+  generationWords: project.generationWords,
   originText: project.originText,
   description: project.description,
   projectLevel: project.projectLevel,
@@ -46,6 +47,7 @@ export type CreateProjectValues = {
   surname?: string;
   ancestor?: string;
   hallName?: string;
+  generationWords?: string[];
   originText?: string;
   description?: string;
   projectLevel?: number;
@@ -70,6 +72,7 @@ export async function insertProject(
     surname: values.surname ?? null,
     ancestor: values.ancestor ?? null,
     hallName: values.hallName ?? null,
+    generationWords: values.generationWords ?? [],
     originText: values.originText ?? null,
     description: values.description ?? null,
     projectLevel: values.projectLevel ?? 1,
@@ -106,6 +109,9 @@ export async function casUpdateProject(
   if (values.surname !== undefined) set.surname = values.surname;
   if (values.ancestor !== undefined) set.ancestor = values.ancestor;
   if (values.hallName !== undefined) set.hallName = values.hallName;
+  if (values.generationWords !== undefined) {
+    set.generationWords = values.generationWords;
+  }
   if (values.originText !== undefined) set.originText = values.originText;
   if (values.description !== undefined) set.description = values.description;
   if (values.projectLevel !== undefined) set.projectLevel = values.projectLevel;

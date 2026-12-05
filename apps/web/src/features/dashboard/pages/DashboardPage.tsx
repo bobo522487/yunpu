@@ -41,8 +41,6 @@ const DashboardPage: React.FC = () => {
   const queryClient = useQueryClient();
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId);
   const setActiveProjectId = useWorkspaceStore((s) => s.setActiveProjectId);
-  const zibeiByProject = useWorkspaceStore((s) => s.zibeiByProject);
-  const setProjectZibei = useWorkspaceStore((s) => s.setProjectZibei);
 
   const projectsQuery = useVisibleProjectsQuery();
   const items = useMemo(
@@ -80,6 +78,8 @@ const DashboardPage: React.FC = () => {
 
   // 字辈设置弹窗状态
   const [zibeiTarget, setZibeiTarget] = useState<ProjectRecord | null>(null);
+  const [savingZibei, setSavingZibei] = useState(false);
+  const [zibeiError, setZibeiError] = useState<string | null>(null);
 
   // 邀请码加入弹窗状态
   const [joinOpen, setJoinOpen] = useState(false);
@@ -302,11 +302,14 @@ const DashboardPage: React.FC = () => {
               key={project.id}
               project={project}
               isCurrent={project.id === effectiveCurrentId}
-              zibeiWords={zibeiByProject[project.id] ?? []}
+              zibeiWords={project.generationWords ?? []}
               onNavigate={handleNavigate}
               onEdit={openEditModal}
               onDelete={(target) => setDeleteTarget(target)}
-              onManageZibei={(target) => setZibeiTarget(target)}
+              onManageZibei={(target) => {
+                setZibeiError(null);
+                setZibeiTarget(target);
+              }}
             />
           ))}
         </div>
@@ -365,13 +368,33 @@ const DashboardPage: React.FC = () => {
         open={Boolean(zibeiTarget)}
         familyName={zibeiTarget?.name ?? ''}
         surname={zibeiTarget?.surname}
-        initialWords={zibeiTarget ? (zibeiByProject[zibeiTarget.id] ?? []) : []}
-        onClose={() => setZibeiTarget(null)}
-        onSave={(words) => {
-          if (!zibeiTarget) return;
-          setProjectZibei(zibeiTarget.id, words);
-          toast.success(`已更新「${zibeiTarget.name}」字辈`);
-          setZibeiTarget(null);
+        initialWords={zibeiTarget?.generationWords ?? []}
+        saving={savingZibei}
+        submitError={zibeiError}
+        onClose={() => {
+          if (!savingZibei) {
+            setZibeiError(null);
+            setZibeiTarget(null);
+          }
+        }}
+        onSave={async (words) => {
+          if (!zibeiTarget || savingZibei) return;
+          setSavingZibei(true);
+          setZibeiError(null);
+          try {
+            await updateProject(zibeiTarget.id, {
+              generationWords: words,
+              version: zibeiTarget.version,
+            });
+            await invalidateVisibleProjects(queryClient);
+            toast.success(`已更新「${zibeiTarget.name}」字辈`);
+            setZibeiTarget(null);
+          } catch (err) {
+            const msg = errorMessage(err);
+            setZibeiError(msg);
+          } finally {
+            setSavingZibei(false);
+          }
         }}
       />
 

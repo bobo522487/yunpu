@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { migrateWorkspaceState, useWorkspaceStore } from './useWorkspaceStore.ts';
 
-test('v1 里的种子项目、旧工作区与 activeProjectId 全部丢掉并保留字辈草稿', () => {
+test('v1 里的种子项目、旧工作区、activeProjectId 与旧本地字辈草稿全部清理', () => {
   const next = migrateWorkspaceState(
     {
       projects: [
@@ -24,11 +24,11 @@ test('v1 里的种子项目、旧工作区与 activeProjectId 全部丢掉并保
   assert.equal('projects' in next, false);
   assert.equal('workspaces' in next, false);
   assert.equal('activeWorkspaceId' in next, false);
+  assert.equal('zibeiByProject' in next, false);
   assert.equal(next.activeProjectId, '');
-  assert.deepEqual(next.zibeiByProject, { 'proj-1': ['仁'] });
 });
 
-test('v2 升级至 v3 剥离历史服务端镜像字段并保留 activeProjectId 与字辈草稿', () => {
+test('v4 升级至 v5 剥离历史服务端镜像字段与旧本地字辈缓存并保留 activeProjectId', () => {
   const next = migrateWorkspaceState(
     {
       projects: [{ id: 'p-1', name: '旧镜像' }],
@@ -37,22 +37,23 @@ test('v2 升级至 v3 剥离历史服务端镜像字段并保留 activeProjectId
       activeProjectId: 'p-1',
       zibeiByProject: { 'p-1': ['仁', '义'] },
     },
-    2,
+    4,
   ) as Record<string, unknown>;
 
   assert.equal('projects' in next, false);
   assert.equal('workspaces' in next, false);
   assert.equal('activeWorkspaceId' in next, false);
+  assert.equal('zibeiByProject' in next, false);
   assert.equal(next.activeProjectId, 'p-1');
-  assert.deepEqual(next.zibeiByProject, { 'p-1': ['仁', '义'] });
 });
 
-test('useWorkspaceStore 仅保留本地界面状态，不持有服务端实体镜像或动态鉴权方法', () => {
+test('useWorkspaceStore 仅保留本地界面状态，不持有服务端实体镜像或本地字辈草稿', () => {
   const state = useWorkspaceStore.getState() as unknown as Record<string, unknown>;
   assert.equal('workspaces' in state, false);
   assert.equal('projects' in state, false);
   assert.equal('notifications' in state, false);
   assert.equal('searchQuery' in state, false);
+  assert.equal('zibeiByProject' in state, false);
   assert.equal('hydrateFromApi' in state, false);
   assert.equal('syncProject' in state, false);
   assert.equal('syncWorkspaceProjects' in state, false);

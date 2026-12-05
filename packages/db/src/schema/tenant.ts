@@ -48,6 +48,10 @@ export const project = pgTable(
     surname: text("surname"),
     ancestor: text("ancestor"),
     hallName: text("hall_name"),
+    generationWords: text("generation_words")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     originText: text("origin_text"),
     description: text("description"),
     projectLevel: smallint("project_level").notNull().default(1),

@@ -4408,6 +4408,7 @@
           "surname": {"type":"string","maxLength":50},
           "ancestor": {"type":"string","maxLength":120},
           "hallName": {"type":"string","maxLength":50},
+          "generationWords": {"$ref":"#/components/schemas/GenerationWordsSchema"},
           "originText": {"type":"string","maxLength":200},
           "description": {"type":"string","maxLength":2000},
           "projectLevel": {"type":"integer","minimum":1,"maximum":5},
@@ -4684,6 +4685,7 @@
         },
         "required": ["schemaVersion","kind"]
       },
+      "GenerationWordsSchema": {"maxItems":200,"type":"array","items":{"type":"string","minLength":1,"maxLength":10}},
       "GregorianPartsSchema": {
         "type": "object",
         "properties": {
@@ -5232,6 +5234,7 @@
           "surname": {"type":["string","null"]},
           "ancestor": {"type":["string","null"]},
           "hallName": {"type":["string","null"]},
+          "generationWords": {"type":"array","items":{"type":"string"}},
           "originText": {"type":["string","null"]},
           "description": {"type":["string","null"]},
           "projectLevel": {"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},
@@ -5248,7 +5251,7 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","name","status","surname","ancestor","hallName","originText","description","projectLevel","iconKey","version","myRole","createdAt","updatedAt"]
+        "required": ["id","name","status","surname","ancestor","hallName","generationWords","originText","description","projectLevel","iconKey","version","myRole","createdAt","updatedAt"]
       },
       "ProjectionSchema": {
         "type": "object",
@@ -5602,6 +5605,7 @@
           "surname": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "ancestor": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "hallName": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
+          "generationWords": {"$ref":"#/components/schemas/GenerationWordsSchema"},
           "originText": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
           "description": {"anyOf":[{"type":"string","maxLength":2000},{"type":"null"}]},
           "projectLevel": {"type":"integer","minimum":1,"maximum":5},

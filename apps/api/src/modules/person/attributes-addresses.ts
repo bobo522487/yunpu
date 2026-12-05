@@ -273,7 +273,12 @@ export async function revealPersonAttributeMutation(
   keys: PiiKeyMaterial = derivePiiKeys(),
 ): Promise<{ id: string; kind: PersonAttributeDto["kind"]; value: string }> {
   if (tx.role === "viewer") {
-    throw forbidden("查看者无权查看敏感字段明文");
+    const isSelfBound = tx.userId
+      ? await isUserBoundToPerson(tx.db, tx.projectId, tx.userId, personId)
+      : false;
+    if (!isSelfBound) {
+      throw forbidden("仅允许查看自己已绑定人物的敏感证件明文");
+    }
   }
   const rows = await tx.db
     .select(personAttributeColumns)

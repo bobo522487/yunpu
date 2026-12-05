@@ -4,12 +4,6 @@ import {
   type ProjectAction,
 } from "@yunpu/shared";
 
-export const ROLE_RANK: Record<MemberRole, number> = {
-  viewer: 1,
-  editor: 2,
-  owner: 3,
-};
-
 /** 单表三角色到显式四动作的静态映射（ADR-0078：零组织层，零角色表）。 */
 export const ROLE_ALLOW: Record<MemberRole, readonly ProjectAction[]> = {
   viewer: ["read"],
@@ -45,14 +39,4 @@ export function evaluateProjectAction(
   if (facts.deletedAt != null) return false;
   const role = parseMemberRole(facts.role);
   return role !== null && ROLE_ALLOW[role].includes(action);
-}
-
-export function hasMinimumRole(
-  role: MemberRole | null | undefined,
-  min: Exclude<MemberRole, "viewer"> | null,
-): boolean {
-  const normalized = parseMemberRole(role);
-  if (!normalized) return false;
-  if (min === null) return true;
-  return ROLE_RANK[normalized] >= ROLE_RANK[min];
 }

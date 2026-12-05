@@ -6,7 +6,6 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   evaluateProjectAction,
-  hasMinimumRole,
   parseMemberRole,
   ROLE_ALLOW,
 } from "../src/access-helpers";
@@ -55,11 +54,6 @@ describe("ADR-0076 / ADR-0078: 单表三角色（owner / editor / viewer）权�
     expect(parseMemberRole("editor")).toBe("editor");
     expect(parseMemberRole("viewer")).toBe("viewer");
     expect(parseMemberRole("admin")).toBeNull();
-    expect(hasMinimumRole("owner", "owner")).toBe(true);
-    expect(hasMinimumRole("editor", "owner")).toBe(false);
-    expect(hasMinimumRole("editor", "editor")).toBe(true);
-    expect(hasMinimumRole("viewer", "editor")).toBe(false);
-    expect(hasMinimumRole("viewer", null)).toBe(true);
   });
 
   it("redact() 默认 fail-closed 且强制剔除 SENSITIVE_FIELDS", () => {

@@ -4,11 +4,11 @@ import { createBookInTx } from "../book/service";
 import { insertFolderInTx } from "../folder/service";
 import { createLineageInTx } from "../lineage/service";
 import {
-  createPersonEventInTx,
-  createPersonInTx,
-  createPersonNameInTx,
-  createRelationInTx,
-} from "../person/service";
+  createPersonEventMutation,
+  createPersonMutation,
+  createPersonNameMutation,
+  createRelationMutation,
+} from "../person/mutations";
 import { createProjectInTx } from "../project/service";
 import {
   buildDemoArticles,
@@ -71,10 +71,13 @@ export async function seedDemoFamilyProjectInTx(
   const personMap = new Map<string, { id: string; displayName: string }>();
 
   for (const spec of DEMO_PERSONS) {
-    const created = await createPersonInTx(db, project.id, {
-      ...spec.input,
-      lineageId: lineage.id,
-    });
+    const created = await createPersonMutation(
+      { db, projectId: project.id },
+      {
+        ...spec.input,
+        lineageId: lineage.id,
+      },
+    );
     personMap.set(spec.key, {
       id: created.id,
       displayName: created.displayName,
@@ -82,11 +85,15 @@ export async function seedDemoFamilyProjectInTx(
 
     if (spec.names) {
       for (const alias of spec.names) {
-        await createPersonNameInTx(db, project.id, created.id, {
-          kind: alias.kind,
-          value: alias.value,
-          label: alias.label,
-        });
+        await createPersonNameMutation(
+          { db, projectId: project.id },
+          created.id,
+          {
+            kind: alias.kind,
+            value: alias.value,
+            label: alias.label,
+          },
+        );
       }
     }
   }
@@ -101,15 +108,18 @@ export async function seedDemoFamilyProjectInTx(
         `Demo seed relation references unknown key: ${rel.from} -> ${rel.to}`,
       );
     }
-    const createdRel = await createRelationInTx(db, project.id, {
-      fromPersonId: from.id,
-      toPersonId: to.id,
-      kind: rel.kind,
-      isPrimary: rel.isPrimary,
-      fromRoleLabel: rel.fromRoleLabel,
-      toRoleLabel: rel.toRoleLabel,
-      sortOrder: rel.sortOrder,
-    });
+    const createdRel = await createRelationMutation(
+      { db, projectId: project.id },
+      {
+        fromPersonId: from.id,
+        toPersonId: to.id,
+        kind: rel.kind,
+        isPrimary: rel.isPrimary,
+        fromRoleLabel: rel.fromRoleLabel,
+        toRoleLabel: rel.toRoleLabel,
+        sortOrder: rel.sortOrder,
+      },
+    );
     if (rel.kind === "spouse" || rel.kind === "partner") {
       spouseRelationMap.set(`${rel.from}::${rel.to}`, createdRel.id);
       spouseRelationMap.set(`${rel.to}::${rel.from}`, createdRel.id);
@@ -132,7 +142,7 @@ export async function seedDemoFamilyProjectInTx(
         `Demo seed event references unknown spouse relation: ${ev.person}::${spouseKey}`,
       );
     }
-    await createPersonEventInTx(db, project.id, person.id, {
+    await createPersonEventMutation({ db, projectId: project.id }, person.id, {
       ...rest,
       ...(relationId ? { relationId } : {}),
     });

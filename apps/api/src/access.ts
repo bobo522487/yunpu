@@ -3,26 +3,26 @@ import type { MemberRole, ProjectAction } from "@yunpu/shared";
 import { and, eq, isNull } from "drizzle-orm";
 import {
   evaluateProjectAction,
-  hasMinimumRole,
   parseMemberRole,
   ROLE_ALLOW,
-  ROLE_RANK,
 } from "./access-helpers";
-import type { TxDatabase } from "./db/with-tenant-transaction";
+import {
+  type TxDatabase,
+  withTenantTransaction,
+} from "./db/with-tenant-transaction";
 import { forbidden, notFound } from "./lib/errors";
 
-export {
-  evaluateProjectAction,
-  hasMinimumRole,
-  parseMemberRole,
-  ROLE_ALLOW,
-  ROLE_RANK,
-};
+export { evaluateProjectAction, parseMemberRole, ROLE_ALLOW };
 
 export interface ProjectAccessContext {
   projectId: string;
   role: MemberRole;
   isOwner: boolean;
+}
+
+export interface ProjectActionTx extends ProjectAccessContext {
+  db: TxDatabase;
+  userId: string;
 }
 
 /**
@@ -94,17 +94,24 @@ export async function requireProjectAction(
   return access;
 }
 
-export async function requireProjectMember(
-  db: TxDatabase,
-  projectId: string,
+/**
+ * 家族业务统一事务与鉴权 Seam：
+ * - 自动按 `action === "read"` 强制只读事务（除非显式覆盖）；
+ * - 统一开启 PG18 租户 RLS 事务并完成单表四动作鉴权；
+ * - 向回调注入 `{ db, projectId, userId, role, isOwner }`（直接兼容 `ProjectTx`）。
+ */
+export function withProjectAction<T>(
   userId: string,
-  minRole: Exclude<MemberRole, "viewer"> | null = null,
-): Promise<ProjectAccessContext> {
-  const action: ProjectAction =
-    minRole === "owner"
-      ? "manage_members"
-      : minRole === "editor"
-        ? "write"
-        : "read";
-  return requireProjectAction(db, projectId, userId, action);
+  projectId: string,
+  action: ProjectAction,
+  fn: (tx: ProjectActionTx) => Promise<T>,
+  options?: { readOnly?: boolean },
+): Promise<T> {
+  return withTenantTransaction(
+    { userId, readOnly: options?.readOnly ?? action === "read" },
+    async (db) => {
+      const access = await requireProjectAction(db, projectId, userId, action);
+      return fn({ ...access, db, userId });
+    },
+  );
 }

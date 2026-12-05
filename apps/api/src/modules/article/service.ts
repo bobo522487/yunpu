@@ -6,11 +6,8 @@ import type {
   RestoreArticleRevisionInput,
   UpdateArticleInput,
 } from "@yunpu/shared";
-import { requireProjectMember } from "../../access";
-import {
-  type TxDatabase,
-  withTenantTransaction,
-} from "../../db/with-tenant-transaction";
+import { withProjectAction } from "../../access";
+import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { AppError, notFound } from "../../lib/errors";
 import {
   type FolderRecord,
@@ -85,8 +82,7 @@ export async function listArticleDirectoryForProject(
   projectId: string,
   query?: ListArticlesQuery,
 ): Promise<{ folders: FolderRecord[]; articles: ArticleRecord[] }> {
-  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireProjectMember(db, projectId, userId, null);
+  return withProjectAction(userId, projectId, "read", async ({ db }) => {
     const [folders, articles] = await Promise.all([
       listFoldersInTx(db, projectId, "article"),
       listArticles(db, projectId, query),
@@ -100,8 +96,7 @@ export async function getArticleForProject(
   projectId: string,
   articleId: string,
 ): Promise<ArticleRecord> {
-  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireProjectMember(db, projectId, userId, null);
+  return withProjectAction(userId, projectId, "read", async ({ db }) => {
     const found = await getArticle(db, projectId, articleId);
     if (!found) throw notFound();
     return found;
@@ -124,8 +119,7 @@ export async function createArticleForProject(
   projectId: string,
   input: CreateArticleInput,
 ): Promise<ArticleRecord> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  return withProjectAction(userId, projectId, "write", async ({ db }) => {
     if (input.folderId) {
       const exists = await folderExistsInTx(
         db,
@@ -146,8 +140,7 @@ export async function updateArticleForProject(
   articleId: string,
   input: UpdateArticleInput,
 ): Promise<ArticleRecord> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  return withProjectAction(userId, projectId, "write", async ({ db }) => {
     const { version, ...values } = input;
     if (values.folderId) {
       const exists = await folderExistsInTx(
@@ -187,8 +180,7 @@ export async function duplicateArticleForProject(
   projectId: string,
   articleId: string,
 ): Promise<ArticleRecord> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  return withProjectAction(userId, projectId, "write", async ({ db }) => {
     const source = await getArticle(db, projectId, articleId);
     if (!source) throw notFound();
 
@@ -219,8 +211,7 @@ export async function deleteArticleForProject(
   projectId: string,
   articleId: string,
 ): Promise<void> {
-  await withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  await withProjectAction(userId, projectId, "write", async ({ db }) => {
     const deleted = await deleteArticle(db, projectId, articleId);
     if (!deleted) throw notFound();
   });
@@ -231,8 +222,7 @@ export async function listArticleRevisionsForProject(
   projectId: string,
   articleId: string,
 ): Promise<ArticleRevisionRecord[]> {
-  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireProjectMember(db, projectId, userId, null);
+  return withProjectAction(userId, projectId, "read", async ({ db }) => {
     const found = await getArticle(db, projectId, articleId);
     if (!found) throw notFound();
     return listArticleRevisions(db, projectId, articleId);
@@ -245,8 +235,7 @@ export async function createArticleRevisionForProject(
   articleId: string,
   input: CreateArticleRevisionInput,
 ): Promise<ArticleRevisionRecord> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  return withProjectAction(userId, projectId, "write", async ({ db }) => {
     const current = await getArticle(db, projectId, articleId);
     if (!current) throw notFound();
 
@@ -269,8 +258,7 @@ export async function restoreArticleRevisionForProject(
   revisionId: string,
   input: RestoreArticleRevisionInput,
 ): Promise<{ article: ArticleRecord; revision: ArticleRevisionRecord }> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  return withProjectAction(userId, projectId, "write", async ({ db }) => {
     const targetRev = await getArticleRevision(
       db,
       projectId,

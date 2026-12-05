@@ -5,9 +5,7 @@ import type {
   MediaAssetDto,
   MediaLinkDto,
 } from "@yunpu/shared";
-import { requireProjectMember } from "../../access";
-import { withTenantTransaction } from "../../db/with-tenant-transaction";
-import { withProjectMember } from "../../lib/with-project-member";
+import { withProjectAction } from "../../access";
 import { getObject, putObject } from "../../storage";
 import {
   createMediaLinkInTx,
@@ -52,13 +50,8 @@ export async function assertProjectMediaAccess(
   projectId: string,
   mode: "read" | "write",
 ): Promise<void> {
-  await withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireProjectMember(
-      db,
-      projectId,
-      userId,
-      mode === "write" ? "editor" : null,
-    );
+  await withProjectAction(userId, projectId, mode, async () => {}, {
+    readOnly: true,
   });
 }
 
@@ -80,23 +73,20 @@ export async function uploadProjectMedia(params: {
   });
   if (!uploaded.ok) return uploaded;
 
-  const { asset } = await withProjectMember(
+  const { asset } = await withProjectAction(
     params.userId,
     params.projectId,
-    { role: "editor" },
-    (db, role) =>
-      upsertImageMediaAssetInTx(
-        { db, projectId: params.projectId, role },
-        {
-          namespace: params.namespace,
-          folderId: params.folderId ?? null,
-          title: params.title ?? null,
-          objectKey: uploaded.objectKey,
-          mimeType: uploaded.mimeType,
-          sizeBytes: uploaded.sizeBytes,
-          sha256: uploaded.sha256,
-        },
-      ),
+    "write",
+    (tx) =>
+      upsertImageMediaAssetInTx(tx, {
+        namespace: params.namespace,
+        folderId: params.folderId ?? null,
+        title: params.title ?? null,
+        objectKey: uploaded.objectKey,
+        mimeType: uploaded.mimeType,
+        sizeBytes: uploaded.sizeBytes,
+        sha256: uploaded.sha256,
+      }),
   );
 
   const canonicalKey = asset.objectKey.split("/").pop() ?? uploaded.key;
@@ -112,12 +102,8 @@ export async function listArticleMediaLibrary(
   userId: string,
   projectId: string,
 ): Promise<{ folders: FolderDto[]; assets: MediaAssetDto[] }> {
-  return withProjectMember(
-    userId,
-    projectId,
-    { role: null, readOnly: true },
-    (db, role) =>
-      listProjectMediaLibraryInTx({ db, projectId, role }, "article-assets"),
+  return withProjectAction(userId, projectId, "read", (tx) =>
+    listProjectMediaLibraryInTx(tx, "article-assets"),
   );
 }
 
@@ -127,8 +113,8 @@ export async function updateArticleMediaAsset(
   assetId: string,
   patch: { folderId?: string | null; title?: string | null },
 ): Promise<MediaAssetDto> {
-  return withProjectMember(userId, projectId, { role: "editor" }, (db, role) =>
-    updateProjectMediaAssetInTx({ db, projectId, role }, assetId, patch),
+  return withProjectAction(userId, projectId, "write", (tx) =>
+    updateProjectMediaAssetInTx(tx, assetId, patch),
   );
 }
 
@@ -137,12 +123,8 @@ export async function deleteArticleMediaAsset(
   projectId: string,
   assetId: string,
 ): Promise<string> {
-  return withProjectMember(userId, projectId, { role: "editor" }, (db, role) =>
-    deleteProjectMediaAssetInTx(
-      { db, projectId, role },
-      assetId,
-      "article-assets",
-    ),
+  return withProjectAction(userId, projectId, "write", (tx) =>
+    deleteProjectMediaAssetInTx(tx, assetId, "article-assets"),
   );
 }
 
@@ -167,8 +149,8 @@ export function createMediaLinkForProject(
   projectId: string,
   input: CreateMediaLinkInput,
 ): Promise<{ link: MediaLinkDto; avatar?: DerivedPersonAvatar }> {
-  return withProjectMember(userId, projectId, { role: "editor" }, (db, role) =>
-    createMediaLinkInTx({ db, projectId, role }, input),
+  return withProjectAction(userId, projectId, "write", (tx) =>
+    createMediaLinkInTx(tx, input),
   );
 }
 
@@ -177,8 +159,8 @@ export function deleteMediaLinkForProject(
   projectId: string,
   linkId: string,
 ): Promise<{ avatar?: DerivedPersonAvatar }> {
-  return withProjectMember(userId, projectId, { role: "editor" }, (db, role) =>
-    deleteMediaLinkInTx({ db, projectId, role }, linkId),
+  return withProjectAction(userId, projectId, "write", (tx) =>
+    deleteMediaLinkInTx(tx, linkId),
   );
 }
 
@@ -187,11 +169,7 @@ export function listPersonMediaLinksForProject(
   projectId: string,
   personId: string,
 ): Promise<Array<{ link: MediaLinkDto; asset: MediaAssetDto }>> {
-  return withProjectMember(
-    userId,
-    projectId,
-    { role: null, readOnly: true },
-    (db, role) =>
-      listMediaLinksForTargetInTx({ db, projectId, role }, "person", personId),
+  return withProjectAction(userId, projectId, "read", (tx) =>
+    listMediaLinksForTargetInTx(tx, "person", personId),
   );
 }

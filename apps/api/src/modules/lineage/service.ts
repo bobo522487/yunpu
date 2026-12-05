@@ -1,22 +1,19 @@
 import type { CreateLineageInput, UpdateLineageInput } from "@yunpu/shared";
-import { requireProjectMember } from "../../access";
-import {
-  type TxDatabase,
-  withTenantTransaction,
-} from "../../db/with-tenant-transaction";
+import { withProjectAction } from "../../access";
+import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { notFound, versionConflict } from "../../lib/errors";
 import {
   type FolderRecord,
   folderExistsInTx,
   listFoldersInTx,
 } from "../folder/service";
-import {
-  createPersonInTx,
-  loadLineageGraphDataInTx,
-  type PersonView,
-  type ProjectionView,
-  type RelationView,
-} from "../person/service";
+import { createPersonMutation } from "../person/mutations";
+import type {
+  PersonView,
+  ProjectionView,
+  RelationView,
+} from "../person/person-views";
+import { queryLineageGraphData } from "../person/reads";
 import {
   casUpdateLineage,
   deleteLineage,
@@ -57,14 +54,17 @@ export async function createLineageInTx(
   let progenitorPerson: PersonView | null = null;
   const progenitorName = input.progenitor?.trim();
   if (!options?.skipStarterProgenitor && progenitorName) {
-    progenitorPerson = await createPersonInTx(db, projectId, {
-      lineageId: created.id,
-      displayName: progenitorName,
-      surname: input.surname,
-      sex: "male",
-      isLiving: false,
-      relationTitle: "始祖",
-    });
+    progenitorPerson = await createPersonMutation(
+      { db, projectId },
+      {
+        lineageId: created.id,
+        displayName: progenitorName,
+        surname: input.surname,
+        sex: "male",
+        isLiving: false,
+        relationTitle: "始祖",
+      },
+    );
   }
 
   return { lineage: created, progenitorPerson };
@@ -74,8 +74,7 @@ export async function listLineageDirectoryForProject(
   userId: string,
   projectId: string,
 ): Promise<{ folders: FolderRecord[]; lineages: LineageRecord[] }> {
-  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireProjectMember(db, projectId, userId, null);
+  return withProjectAction(userId, projectId, "read", async ({ db }) => {
     const [folders, lineages] = await Promise.all([
       listFoldersInTx(db, projectId, "lineage"),
       listLineages(db, projectId),
@@ -89,10 +88,9 @@ export async function createLineageForProject(
   projectId: string,
   input: CreateLineageInput,
 ): Promise<{ lineage: LineageRecord; progenitorPerson: PersonView | null }> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
-    return createLineageInTx(db, projectId, input);
-  });
+  return withProjectAction(userId, projectId, "write", ({ db }) =>
+    createLineageInTx(db, projectId, input),
+  );
 }
 
 export async function updateLineageForProject(
@@ -101,8 +99,7 @@ export async function updateLineageForProject(
   lineageId: string,
   input: UpdateLineageInput,
 ): Promise<LineageRecord> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  return withProjectAction(userId, projectId, "write", async ({ db }) => {
     const { version, ...values } = input;
     if (values.folderId) {
       const exists = await folderExistsInTx(
@@ -136,8 +133,7 @@ export async function deleteLineageForProject(
   projectId: string,
   lineageId: string,
 ): Promise<void> {
-  await withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  await withProjectAction(userId, projectId, "write", async ({ db }) => {
     const deleted = await deleteLineage(db, projectId, lineageId);
     if (!deleted) throw notFound();
   });
@@ -153,12 +149,11 @@ export async function getLineageGraphForProject(
   relations: RelationView[];
   projections: ProjectionView[];
 }> {
-  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireProjectMember(db, projectId, userId, null);
-    const found = await getLineage(db, projectId, lineageId);
+  return withProjectAction(userId, projectId, "read", async (tx) => {
+    const found = await getLineage(tx.db, projectId, lineageId);
     if (!found) throw notFound();
 
-    const graph = await loadLineageGraphDataInTx(db, projectId, lineageId);
+    const graph = await queryLineageGraphData(tx, lineageId);
     return {
       lineage: found,
       persons: graph.persons,

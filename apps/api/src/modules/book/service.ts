@@ -4,11 +4,8 @@ import type {
   UpdateBookEditionInput,
   UpdateBookInput,
 } from "@yunpu/shared";
-import { requireProjectMember } from "../../access";
-import {
-  type TxDatabase,
-  withTenantTransaction,
-} from "../../db/with-tenant-transaction";
+import { withProjectAction } from "../../access";
+import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { AppError, notFound } from "../../lib/errors";
 import {
   type FolderRecord,
@@ -50,8 +47,7 @@ export async function listBooksForProject(
   userId: string,
   projectId: string,
 ): Promise<{ books: BookRecord[]; folders: FolderRecord[] }> {
-  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireProjectMember(db, projectId, userId, null);
+  return withProjectAction(userId, projectId, "read", async ({ db }) => {
     const [books, folders] = await Promise.all([
       listBooks(db, projectId),
       listFoldersInTx(db, projectId, "book"),
@@ -65,8 +61,7 @@ export async function getBookForProject(
   projectId: string,
   bookId: string,
 ): Promise<BookRecord> {
-  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireProjectMember(db, projectId, userId, null);
+  return withProjectAction(userId, projectId, "read", async ({ db }) => {
     const found = await getBook(db, projectId, bookId);
     if (!found) throw notFound();
     return found;
@@ -87,8 +82,7 @@ export async function createBookForProject(
   projectId: string,
   input: CreateBookInput,
 ): Promise<BookRecord> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  return withProjectAction(userId, projectId, "write", async ({ db }) => {
     if (input.folderId) {
       const exists = await folderExistsInTx(
         db,
@@ -108,8 +102,7 @@ export async function updateBookForProject(
   bookId: string,
   input: UpdateBookInput,
 ): Promise<BookRecord> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  return withProjectAction(userId, projectId, "write", async ({ db }) => {
     const { version, ...values } = input;
     if (values.folderId) {
       const exists = await folderExistsInTx(
@@ -135,8 +128,7 @@ export async function duplicateBookForProject(
   projectId: string,
   bookId: string,
 ): Promise<BookRecord> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  return withProjectAction(userId, projectId, "write", async ({ db }) => {
     const source = await getBook(db, projectId, bookId);
     if (!source) throw notFound();
 
@@ -176,8 +168,7 @@ export async function reorderBooksForProject(
   projectId: string,
   bookIds: string[],
 ): Promise<BookRecord[]> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  return withProjectAction(userId, projectId, "write", async ({ db }) => {
     for (let idx = 0; idx < bookIds.length; idx += 1) {
       await updateBookSeq(db, projectId, bookIds[idx], idx);
     }
@@ -190,8 +181,7 @@ export async function deleteBookForProject(
   projectId: string,
   bookId: string,
 ): Promise<void> {
-  await withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  await withProjectAction(userId, projectId, "write", async ({ db }) => {
     const deleted = await deleteBook(db, projectId, bookId);
     if (!deleted) throw notFound();
   });
@@ -202,8 +192,7 @@ export async function listBookEditionsForProject(
   projectId: string,
   bookId: string,
 ): Promise<BookEditionRecord[]> {
-  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireProjectMember(db, projectId, userId, null);
+  return withProjectAction(userId, projectId, "read", async ({ db }) => {
     const found = await getBook(db, projectId, bookId);
     if (!found) throw notFound();
     return listBookEditions(db, projectId, bookId);
@@ -216,8 +205,7 @@ export async function createBookEditionForProject(
   bookId: string,
   input: CreateBookEditionInput,
 ): Promise<BookEditionRecord> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  return withProjectAction(userId, projectId, "write", async ({ db }) => {
     const found = await getBook(db, projectId, bookId);
     if (!found) throw notFound();
 
@@ -234,8 +222,7 @@ export async function updateBookEditionForProject(
   editionId: string,
   input: UpdateBookEditionInput,
 ): Promise<BookEditionRecord> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  return withProjectAction(userId, projectId, "write", async ({ db }) => {
     const updated = await updateBookEditionPrintStatus(
       db,
       projectId,
@@ -254,8 +241,7 @@ export async function deleteBookEditionForProject(
   bookId: string,
   editionId: string,
 ): Promise<void> {
-  await withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  await withProjectAction(userId, projectId, "write", async ({ db }) => {
     const deleted = await deleteBookEdition(db, projectId, bookId, editionId);
     if (!deleted) throw notFound();
   });

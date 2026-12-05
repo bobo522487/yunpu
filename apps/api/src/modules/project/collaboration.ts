@@ -24,7 +24,7 @@ import type {
   VisibleProjectsPayload,
 } from "@yunpu/shared";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { requireProjectAction } from "../../access";
+import { withProjectAction } from "../../access";
 import {
   type TxDatabase,
   withTenantTransaction,
@@ -227,8 +227,7 @@ export async function listProjectMembers(
   items: ProjectMemberRecord[];
   myRole: MemberRole;
 }> {
-  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    const access = await requireProjectAction(db, projectId, userId, "read");
+  return withProjectAction(userId, projectId, "read", async ({ db, role }) => {
     const rows = await db
       .select({
         userId: projectMember.userId,
@@ -249,7 +248,7 @@ export async function listProjectMembers(
         ...row,
         boundPerson: bindingsMap.get(row.userId) ?? null,
       })),
-      myRole: access.role,
+      myRole: role,
     };
   });
 }
@@ -260,23 +259,27 @@ export async function updateProjectMemberRole(
   targetUserId: string,
   role: MemberRole,
 ): Promise<ProjectMemberRecord> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectAction(db, projectId, userId, "manage_members");
-    await db.execute(
-      sql`SELECT app.update_project_member_role(${projectId}::uuid, ${targetUserId}::uuid, ${role}::text)`,
-    );
-    await recordAuditLog(db, {
-      projectId,
-      actorUserId: userId,
-      action: "member.role_change",
-      entityType: "user",
-      entityId: targetUserId,
-      payload: { role },
-    });
-    const record = await getProjectMemberRecord(db, projectId, targetUserId);
-    if (!record) throw notFound();
-    return record;
-  });
+  return withProjectAction(
+    userId,
+    projectId,
+    "manage_members",
+    async ({ db }) => {
+      await db.execute(
+        sql`SELECT app.update_project_member_role(${projectId}::uuid, ${targetUserId}::uuid, ${role}::text)`,
+      );
+      await recordAuditLog(db, {
+        projectId,
+        actorUserId: userId,
+        action: "member.role_change",
+        entityType: "user",
+        entityId: targetUserId,
+        payload: { role },
+      });
+      const record = await getProjectMemberRecord(db, projectId, targetUserId);
+      if (!record) throw notFound();
+      return record;
+    },
+  );
 }
 
 export async function removeProjectMember(
@@ -284,25 +287,29 @@ export async function removeProjectMember(
   projectId: string,
   targetUserId: string,
 ): Promise<void> {
-  await withTenantTransaction({ userId }, async (db) => {
-    await requireProjectAction(db, projectId, userId, "manage_members");
-    const result = await db.execute<{ removed: boolean }>(
-      sql`SELECT app.remove_project_member(${projectId}::uuid, ${targetUserId}::uuid) AS removed`,
-    );
-    const removed = Boolean(
-      (result as unknown as { rows?: Array<{ removed: boolean }> }).rows?.[0]
-        ?.removed,
-    );
-    if (!removed) throw notFound();
-    await recordAuditLog(db, {
-      projectId,
-      actorUserId: userId,
-      action: "member.revoke",
-      entityType: "user",
-      entityId: targetUserId,
-      payload: {},
-    });
-  });
+  await withProjectAction(
+    userId,
+    projectId,
+    "manage_members",
+    async ({ db }) => {
+      const result = await db.execute<{ removed: boolean }>(
+        sql`SELECT app.remove_project_member(${projectId}::uuid, ${targetUserId}::uuid) AS removed`,
+      );
+      const removed = Boolean(
+        (result as unknown as { rows?: Array<{ removed: boolean }> }).rows?.[0]
+          ?.removed,
+      );
+      if (!removed) throw notFound();
+      await recordAuditLog(db, {
+        projectId,
+        actorUserId: userId,
+        action: "member.revoke",
+        entityType: "user",
+        entityId: targetUserId,
+        payload: {},
+      });
+    },
+  );
 }
 
 async function dispatchInviteNotification(params: {
@@ -339,77 +346,122 @@ export async function createProjectInvite(
   input: CreateProjectInviteInput,
   origin: string,
 ): Promise<CreateInviteResult> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectAction(db, projectId, userId, "manage_members");
-    const [projRow] = await db
-      .select({ name: project.name })
-      .from(project)
-      .where(and(eq(project.id, projectId), isNull(project.deletedAt)))
-      .limit(1);
-    if (!projRow) throw notFound();
+  return withProjectAction(
+    userId,
+    projectId,
+    "manage_members",
+    async ({ db }) => {
+      const [projRow] = await db
+        .select({ name: project.name })
+        .from(project)
+        .where(and(eq(project.id, projectId), isNull(project.deletedAt)))
+        .limit(1);
+      if (!projRow) throw notFound();
 
-    const kind = input.kind ?? "targeted";
-    const role: MemberRole = input.role;
+      const kind = input.kind ?? "targeted";
+      const role: MemberRole = input.role;
 
-    if (kind === "targeted") {
-      const { email, phone } = parseInviteTarget(input);
+      if (kind === "targeted") {
+        const { email, phone } = parseInviteTarget(input);
 
-      // 优先精准查找已注册用户，直接加入家族
-      const existingUsers = await db.execute<{ id: string }>(
-        sql`SELECT id FROM app.lookup_user_by_identifier(${email}, ${phone})`,
-      );
-      const targetUserId = (
-        existingUsers as unknown as { rows?: Array<{ id: string }> }
-      ).rows?.[0]?.id;
-
-      if (targetUserId) {
-        const addRes = await db.execute<{ outcome: string }>(
-          sql`SELECT app.direct_add_project_member(${projectId}::uuid, ${targetUserId}::uuid, ${role}::text) AS outcome`,
+        // 优先精准查找已注册用户，直接加入家族
+        const existingUsers = await db.execute<{ id: string }>(
+          sql`SELECT id FROM app.lookup_user_by_identifier(${email}, ${phone})`,
         );
-        const outcome = (
-          addRes as unknown as { rows?: Array<{ outcome: string }> }
-        ).rows?.[0]?.outcome;
+        const targetUserId = (
+          existingUsers as unknown as { rows?: Array<{ id: string }> }
+        ).rows?.[0]?.id;
 
-        if (outcome === "added") {
-          await recordAuditLog(db, {
+        if (targetUserId) {
+          const addRes = await db.execute<{ outcome: string }>(
+            sql`SELECT app.direct_add_project_member(${projectId}::uuid, ${targetUserId}::uuid, ${role}::text) AS outcome`,
+          );
+          const outcome = (
+            addRes as unknown as { rows?: Array<{ outcome: string }> }
+          ).rows?.[0]?.outcome;
+
+          if (outcome === "added") {
+            await recordAuditLog(db, {
+              projectId,
+              actorUserId: userId,
+              action: "member.grant",
+              entityType: "user",
+              entityId: targetUserId,
+              payload: { role, directAdd: true },
+            });
+          }
+          const memberRecord = await getProjectMemberRecord(
+            db,
             projectId,
-            actorUserId: userId,
-            action: "member.grant",
-            entityType: "user",
-            entityId: targetUserId,
-            payload: { role, directAdd: true },
-          });
+            targetUserId,
+          );
+          return {
+            outcome:
+              outcome === "already_member" ? "already_member" : "added_member",
+            projectMember: memberRecord ?? undefined,
+          };
         }
-        const memberRecord = await getProjectMemberRecord(
-          db,
-          projectId,
-          targetUserId,
-        );
+
+        // 未注册则创建定向邀请
+        const token = generateInviteToken();
+        const tokenHash = hashInviteToken(token);
+        const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
+
+        const inserted = await db
+          .insert(invite)
+          .values({
+            projectId,
+            kind: "targeted",
+            email,
+            phone,
+            role,
+            tokenHash,
+            status: "pending",
+            maxUses: 1,
+            usedCount: 0,
+            requireApproval: false,
+            lastSentAt: new Date(),
+            expiresAt,
+            invitedBy: userId,
+          })
+          .returning(inviteColumns);
+
+        const inviteUrl = buildInviteUrl(origin, token);
+        const delivery = await dispatchInviteNotification({
+          email,
+          phone,
+          projectName: projRow.name,
+          role,
+          inviteUrl,
+        });
+
         return {
-          outcome:
-            outcome === "already_member" ? "already_member" : "added_member",
-          projectMember: memberRecord ?? undefined,
+          outcome: "invited",
+          invite: inserted[0],
+          inviteUrl,
+          delivery,
         };
       }
 
-      // 未注册则创建定向邀请
+      // 链接邀请（微信群 / 二维码）
       const token = generateInviteToken();
       const tokenHash = hashInviteToken(token);
-      const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
+      const ttlHours = input.expiresInHours ?? 168;
+      const expiresAt = new Date(Date.now() + ttlHours * 3600 * 1000);
 
       const inserted = await db
         .insert(invite)
         .values({
           projectId,
-          kind: "targeted",
-          email,
-          phone,
+          kind: "link",
+          email: null,
+          phone: null,
           role,
           tokenHash,
           status: "pending",
-          maxUses: 1,
+          maxUses: input.maxUses ?? null,
           usedCount: 0,
-          requireApproval: false,
+          requireApproval: input.requireApproval ?? false,
           lastSentAt: new Date(),
           expiresAt,
           invitedBy: userId,
@@ -417,55 +469,14 @@ export async function createProjectInvite(
         .returning(inviteColumns);
 
       const inviteUrl = buildInviteUrl(origin, token);
-      const delivery = await dispatchInviteNotification({
-        email,
-        phone,
-        projectName: projRow.name,
-        role,
-        inviteUrl,
-      });
-
       return {
         outcome: "invited",
         invite: inserted[0],
         inviteUrl,
-        delivery,
+        delivery: { channel: "link", sent: false },
       };
-    }
-
-    // 链接邀请（微信群 / 二维码）
-    const token = generateInviteToken();
-    const tokenHash = hashInviteToken(token);
-    const ttlHours = input.expiresInHours ?? 168;
-    const expiresAt = new Date(Date.now() + ttlHours * 3600 * 1000);
-
-    const inserted = await db
-      .insert(invite)
-      .values({
-        projectId,
-        kind: "link",
-        email: null,
-        phone: null,
-        role,
-        tokenHash,
-        status: "pending",
-        maxUses: input.maxUses ?? null,
-        usedCount: 0,
-        requireApproval: input.requireApproval ?? false,
-        lastSentAt: new Date(),
-        expiresAt,
-        invitedBy: userId,
-      })
-      .returning(inviteColumns);
-
-    const inviteUrl = buildInviteUrl(origin, token);
-    return {
-      outcome: "invited",
-      invite: inserted[0],
-      inviteUrl,
-      delivery: { channel: "link", sent: false },
-    };
-  });
+    },
+  );
 }
 
 export async function listProjectInvites(
@@ -473,20 +484,25 @@ export async function listProjectInvites(
   projectId: string,
   options: { limit: number },
 ): Promise<{ items: InviteRecord[]; nextCursor: string | null }> {
-  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireProjectAction(db, projectId, userId, "manage_members");
-    const rows = await db
-      .select(inviteColumns)
-      .from(invite)
-      .where(eq(invite.projectId, projectId))
-      .orderBy(desc(invite.createdAt), desc(invite.id))
-      .limit(options.limit + 1);
-    return sliceCursorPage(
-      rows,
-      options.limit,
-      (last) => `${last.createdAt}|${last.id}`,
-    );
-  });
+  return withProjectAction(
+    userId,
+    projectId,
+    "manage_members",
+    async ({ db }) => {
+      const rows = await db
+        .select(inviteColumns)
+        .from(invite)
+        .where(eq(invite.projectId, projectId))
+        .orderBy(desc(invite.createdAt), desc(invite.id))
+        .limit(options.limit + 1);
+      return sliceCursorPage(
+        rows,
+        options.limit,
+        (last) => `${last.createdAt}|${last.id}`,
+      );
+    },
+    { readOnly: true },
+  );
 }
 
 export async function resendProjectInvite(
@@ -495,52 +511,58 @@ export async function resendProjectInvite(
   inviteId: string,
   origin: string,
 ): Promise<ResendInviteResult> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectAction(db, projectId, userId, "manage_members");
-    const [existing] = await db
-      .select(inviteColumns)
-      .from(invite)
-      .where(and(eq(invite.id, inviteId), eq(invite.projectId, projectId)))
-      .limit(1);
-    if (!existing) throw notFound();
-    if (existing.status !== "pending") {
-      throw conflict("该邀请已失效，无法重发");
-    }
-    const cooldown = checkResendCooldown(existing.lastSentAt);
-    if (!cooldown.allowed) {
-      throw conflict(`重发过于频繁，请 ${cooldown.retryAfterSeconds} 秒后再试`);
-    }
+  return withProjectAction(
+    userId,
+    projectId,
+    "manage_members",
+    async ({ db }) => {
+      const [existing] = await db
+        .select(inviteColumns)
+        .from(invite)
+        .where(and(eq(invite.id, inviteId), eq(invite.projectId, projectId)))
+        .limit(1);
+      if (!existing) throw notFound();
+      if (existing.status !== "pending") {
+        throw conflict("该邀请已失效，无法重发");
+      }
+      const cooldown = checkResendCooldown(existing.lastSentAt);
+      if (!cooldown.allowed) {
+        throw conflict(
+          `重发过于频繁，请 ${cooldown.retryAfterSeconds} 秒后再试`,
+        );
+      }
 
-    const token = generateInviteToken();
-    const tokenHash = hashInviteToken(token);
-    const newExpiresAt = new Date(Date.now() + INVITE_TTL_MS);
+      const token = generateInviteToken();
+      const tokenHash = hashInviteToken(token);
+      const newExpiresAt = new Date(Date.now() + INVITE_TTL_MS);
 
-    await db.execute(
-      sql`SELECT app.rotate_invite(${inviteId}::uuid, ${tokenHash}::bytea, ${newExpiresAt.toISOString()}::timestamptz)`,
-    );
+      await db.execute(
+        sql`SELECT app.rotate_invite(${inviteId}::uuid, ${tokenHash}::bytea, ${newExpiresAt.toISOString()}::timestamptz)`,
+      );
 
-    const [updated] = await db
-      .select(inviteColumns)
-      .from(invite)
-      .where(eq(invite.id, inviteId))
-      .limit(1);
-    const [projRow] = await db
-      .select({ name: project.name })
-      .from(project)
-      .where(eq(project.id, projectId))
-      .limit(1);
+      const [updated] = await db
+        .select(inviteColumns)
+        .from(invite)
+        .where(eq(invite.id, inviteId))
+        .limit(1);
+      const [projRow] = await db
+        .select({ name: project.name })
+        .from(project)
+        .where(eq(project.id, projectId))
+        .limit(1);
 
-    const inviteUrl = buildInviteUrl(origin, token);
-    const delivery = await dispatchInviteNotification({
-      email: updated.email,
-      phone: updated.phone,
-      projectName: projRow?.name ?? "家族",
-      role: updated.role,
-      inviteUrl,
-    });
+      const inviteUrl = buildInviteUrl(origin, token);
+      const delivery = await dispatchInviteNotification({
+        email: updated.email,
+        phone: updated.phone,
+        projectName: projRow?.name ?? "家族",
+        role: updated.role,
+        inviteUrl,
+      });
 
-    return { invite: updated, inviteUrl, delivery };
-  });
+      return { invite: updated, inviteUrl, delivery };
+    },
+  );
 }
 
 export async function revokeProjectInvite(
@@ -548,49 +570,58 @@ export async function revokeProjectInvite(
   projectId: string,
   inviteId: string,
 ): Promise<void> {
-  await withTenantTransaction({ userId }, async (db) => {
-    await requireProjectAction(db, projectId, userId, "manage_members");
-    await db.execute(
-      sql`SELECT app.revoke_invite(${inviteId}::uuid, 'manual'::text)`,
-    );
-  });
+  await withProjectAction(
+    userId,
+    projectId,
+    "manage_members",
+    async ({ db }) => {
+      await db.execute(
+        sql`SELECT app.revoke_invite(${inviteId}::uuid, 'manual'::text)`,
+      );
+    },
+  );
 }
 
 export async function listProjectJoinRequests(
   userId: string,
   projectId: string,
 ): Promise<{ items: JoinRequestRecord[] }> {
-  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireProjectAction(db, projectId, userId, "manage_members");
-    const rows = await db
-      .select({
-        id: projectJoinRequest.id,
-        projectId: projectJoinRequest.projectId,
-        projectName: project.name,
-        inviteId: projectJoinRequest.inviteId,
-        userId: projectJoinRequest.userId,
-        userName: authUser.name,
-        userEmail: authUser.email,
-        userPhone: authUser.phoneNumber,
-        role: projectJoinRequest.role,
-        status: projectJoinRequest.status,
-        note: projectJoinRequest.note,
-        reviewedAt: timestamp(projectJoinRequest.reviewedAt),
-        createdAt: timestamp(projectJoinRequest.createdAt),
-      })
-      .from(projectJoinRequest)
-      .innerJoin(authUser, eq(authUser.id, projectJoinRequest.userId))
-      .innerJoin(project, eq(project.id, projectJoinRequest.projectId))
-      .where(
-        and(
-          eq(projectJoinRequest.projectId, projectId),
-          eq(projectJoinRequest.status, "pending"),
-        ),
-      )
-      .orderBy(desc(projectJoinRequest.createdAt));
+  return withProjectAction(
+    userId,
+    projectId,
+    "manage_members",
+    async ({ db }) => {
+      const rows = await db
+        .select({
+          id: projectJoinRequest.id,
+          projectId: projectJoinRequest.projectId,
+          projectName: project.name,
+          inviteId: projectJoinRequest.inviteId,
+          userId: projectJoinRequest.userId,
+          userName: authUser.name,
+          userEmail: authUser.email,
+          userPhone: authUser.phoneNumber,
+          role: projectJoinRequest.role,
+          status: projectJoinRequest.status,
+          note: projectJoinRequest.note,
+          reviewedAt: timestamp(projectJoinRequest.reviewedAt),
+          createdAt: timestamp(projectJoinRequest.createdAt),
+        })
+        .from(projectJoinRequest)
+        .innerJoin(authUser, eq(authUser.id, projectJoinRequest.userId))
+        .innerJoin(project, eq(project.id, projectJoinRequest.projectId))
+        .where(
+          and(
+            eq(projectJoinRequest.projectId, projectId),
+            eq(projectJoinRequest.status, "pending"),
+          ),
+        )
+        .orderBy(desc(projectJoinRequest.createdAt));
 
-    return { items: rows };
-  });
+      return { items: rows };
+    },
+    { readOnly: true },
+  );
 }
 
 export async function reviewProjectJoinRequest(
@@ -599,22 +630,26 @@ export async function reviewProjectJoinRequest(
   requestId: string,
   approve: boolean,
 ): Promise<void> {
-  await withTenantTransaction({ userId }, async (db) => {
-    await requireProjectAction(db, projectId, userId, "manage_members");
-    await db.execute(
-      sql`SELECT app.review_join_request(${requestId}::uuid, ${approve}::boolean)`,
-    );
-    if (approve) {
-      await recordAuditLog(db, {
-        projectId,
-        actorUserId: userId,
-        action: "member.grant",
-        entityType: "join_request",
-        entityId: requestId,
-        payload: { approved: true },
-      });
-    }
-  });
+  await withProjectAction(
+    userId,
+    projectId,
+    "manage_members",
+    async ({ db }) => {
+      await db.execute(
+        sql`SELECT app.review_join_request(${requestId}::uuid, ${approve}::boolean)`,
+      );
+      if (approve) {
+        await recordAuditLog(db, {
+          projectId,
+          actorUserId: userId,
+          action: "member.grant",
+          entityType: "join_request",
+          entityId: requestId,
+          payload: { approved: true },
+        });
+      }
+    },
+  );
 }
 
 export async function acceptInvite(

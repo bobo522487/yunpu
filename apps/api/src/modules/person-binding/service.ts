@@ -13,11 +13,8 @@ import type {
   VerifyPersonBindingSmsInput,
 } from "@yunpu/shared";
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { requireProjectAction } from "../../access";
-import {
-  type TxDatabase,
-  withTenantTransaction,
-} from "../../db/with-tenant-transaction";
+import { withProjectAction } from "../../access";
+import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { recordAuditLog } from "../../lib/audit";
 import { AppError, conflict, forbidden, notFound } from "../../lib/errors";
 import {
@@ -369,8 +366,7 @@ export async function getMyPersonBinding(
   userId: string,
   projectId: string,
 ): Promise<MyPersonBindingPayload> {
-  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireProjectAction(db, projectId, userId, "read");
+  return withProjectAction(userId, projectId, "read", async ({ db }) => {
     const map = await getMyPersonBindingMapForProjects(db, userId, [projectId]);
     return (
       map.get(projectId) ?? { boundPerson: null, suggestedBindPerson: null }
@@ -383,69 +379,79 @@ export async function bindSelfPersonDirect(
   projectId: string,
   personId: string,
 ): Promise<BoundPersonSummary> {
-  return withTenantTransaction({ userId }, async (db) => {
-    const access = await requireProjectAction(db, projectId, userId, "read");
-    if (!canDirectBindSelf(access.role)) {
-      throw forbidden("只读成员请通过预留手机号短信验证码完成绑定");
-    }
+  return withProjectAction(
+    userId,
+    projectId,
+    "read",
+    async ({ db, role }) => {
+      if (!canDirectBindSelf(role)) {
+        throw forbidden("只读成员请通过预留手机号短信验证码完成绑定");
+      }
 
-    await assertUserHasNoSelfBinding(db, projectId, userId);
-    const target = await loadTargetPersonForBind(db, projectId, personId);
-    await assertPersonUnboundForUser(db, projectId, personId, userId);
+      await assertUserHasNoSelfBinding(db, projectId, userId);
+      const target = await loadTargetPersonForBind(db, projectId, personId);
+      await assertPersonUnboundForUser(db, projectId, personId, userId);
 
-    await db.insert(projectPersonBinding).values({
-      projectId,
-      userId,
-      personId,
-      verificationMethod: "direct",
-      boundBy: userId,
-    });
+      await db.insert(projectPersonBinding).values({
+        projectId,
+        userId,
+        personId,
+        verificationMethod: "direct",
+        boundBy: userId,
+      });
 
-    await recordAuditLog(db, {
-      projectId,
-      actorUserId: userId,
-      action: "person.bind",
-      entityType: "person",
-      entityId: personId,
-      payload: { targetUserId: userId, verificationMethod: "direct" },
-    });
+      await recordAuditLog(db, {
+        projectId,
+        actorUserId: userId,
+        action: "person.bind",
+        entityType: "person",
+        entityId: personId,
+        payload: { targetUserId: userId, verificationMethod: "direct" },
+      });
 
-    return {
-      personId: target.id,
-      lineageId: target.lineageId,
-      displayName: target.displayName,
-      verificationMethod: "direct",
-    };
-  });
+      return {
+        personId: target.id,
+        lineageId: target.lineageId,
+        displayName: target.displayName,
+        verificationMethod: "direct",
+      };
+    },
+    { readOnly: false },
+  );
 }
 
 export async function unbindSelfPerson(
   userId: string,
   projectId: string,
 ): Promise<void> {
-  await withTenantTransaction({ userId }, async (db) => {
-    await requireProjectAction(db, projectId, userId, "read");
-    const deleted = await db
-      .delete(projectPersonBinding)
-      .where(
-        and(
-          eq(projectPersonBinding.projectId, projectId),
-          eq(projectPersonBinding.userId, userId),
-        ),
-      )
-      .returning({ personId: projectPersonBinding.personId });
+  await withProjectAction(
+    userId,
+    projectId,
+    "read",
+    async ({ db }) => {
+      const deleted = await db
+        .delete(projectPersonBinding)
+        .where(
+          and(
+            eq(projectPersonBinding.projectId, projectId),
+            eq(projectPersonBinding.userId, userId),
+          ),
+        )
+        .returning({ personId: projectPersonBinding.personId });
 
-    if (deleted.length > 0) {
-      await recordAuditLog(db, {
-        projectId,
-        actorUserId: userId,
-        action: "person.unbind",
-        entityType: "person",
-        entityId: deleted[0].personId,
-        payload: { targetUserId: userId },
-      });
-    }
-  });
+      if (deleted.length > 0) {
+        await recordAuditLog(db, {
+          projectId,
+          actorUserId: userId,
+          action: "person.unbind",
+          entityType: "person",
+          entityId: deleted[0].personId,
+          payload: { targetUserId: userId },
+        });
+      }
+    },
+    { readOnly: false },
+  );
 }
 
 export async function adminBindMemberPerson(
@@ -454,61 +460,65 @@ export async function adminBindMemberPerson(
   targetUserId: string,
   personId: string,
 ): Promise<BoundPersonSummary> {
-  return withTenantTransaction({ userId: actorUserId }, async (db) => {
-    await requireProjectAction(db, projectId, actorUserId, "manage_members");
+  return withProjectAction(
+    actorUserId,
+    projectId,
+    "manage_members",
+    async ({ db }) => {
+      const [pmRow] = await db
+        .select({ userId: projectMember.userId })
+        .from(projectMember)
+        .where(
+          and(
+            eq(projectMember.projectId, projectId),
+            eq(projectMember.userId, targetUserId),
+          ),
+        )
+        .limit(1);
+      if (!pmRow) {
+        throw notFound();
+      }
 
-    const [pmRow] = await db
-      .select({ userId: projectMember.userId })
-      .from(projectMember)
-      .where(
-        and(
-          eq(projectMember.projectId, projectId),
-          eq(projectMember.userId, targetUserId),
-        ),
-      )
-      .limit(1);
-    if (!pmRow) {
-      throw notFound();
-    }
+      const target = await loadTargetPersonForBind(db, projectId, personId);
+      await assertPersonUnboundForUser(db, projectId, personId, targetUserId);
 
-    const target = await loadTargetPersonForBind(db, projectId, personId);
-    await assertPersonUnboundForUser(db, projectId, personId, targetUserId);
-
-    await db
-      .insert(projectPersonBinding)
-      .values({
-        projectId,
-        userId: targetUserId,
-        personId,
-        verificationMethod: "direct",
-        boundBy: actorUserId,
-      })
-      .onConflictDoUpdate({
-        target: [projectPersonBinding.projectId, projectPersonBinding.userId],
-        set: {
+      await db
+        .insert(projectPersonBinding)
+        .values({
+          projectId,
+          userId: targetUserId,
           personId,
           verificationMethod: "direct",
           boundBy: actorUserId,
-          updatedAt: new Date(),
-        },
+        })
+        .onConflictDoUpdate({
+          target: [projectPersonBinding.projectId, projectPersonBinding.userId],
+          set: {
+            personId,
+            verificationMethod: "direct",
+            boundBy: actorUserId,
+            updatedAt: new Date(),
+          },
+        });
+
+      await recordAuditLog(db, {
+        projectId,
+        actorUserId,
+        action: "person.bind",
+        entityType: "person",
+        entityId: personId,
+        payload: { targetUserId, verificationMethod: "direct" },
       });
 
-    await recordAuditLog(db, {
-      projectId,
-      actorUserId,
-      action: "person.bind",
-      entityType: "person",
-      entityId: personId,
-      payload: { targetUserId, verificationMethod: "direct" },
-    });
-
-    return {
-      personId: target.id,
-      lineageId: target.lineageId,
-      displayName: target.displayName,
-      verificationMethod: "direct",
-    };
-  });
+      return {
+        personId: target.id,
+        lineageId: target.lineageId,
+        displayName: target.displayName,
+        verificationMethod: "direct",
+      };
+    },
+    { readOnly: false },
+  );
 }
 
 export async function adminUnbindMemberPerson(
@@ -516,30 +526,33 @@ export async function adminUnbindMemberPerson(
   projectId: string,
   targetUserId: string,
 ): Promise<void> {
-  await withTenantTransaction({ userId: actorUserId }, async (db) => {
-    await requireProjectAction(db, projectId, actorUserId, "manage_members");
+  await withProjectAction(
+    actorUserId,
+    projectId,
+    "manage_members",
+    async ({ db }) => {
+      const deleted = await db
+        .delete(projectPersonBinding)
+        .where(
+          and(
+            eq(projectPersonBinding.projectId, projectId),
+            eq(projectPersonBinding.userId, targetUserId),
+          ),
+        )
+        .returning({ personId: projectPersonBinding.personId });
 
-    const deleted = await db
-      .delete(projectPersonBinding)
-      .where(
-        and(
-          eq(projectPersonBinding.projectId, projectId),
-          eq(projectPersonBinding.userId, targetUserId),
-        ),
-      )
-      .returning({ personId: projectPersonBinding.personId });
-
-    if (deleted.length > 0) {
-      await recordAuditLog(db, {
-        projectId,
-        actorUserId,
-        action: "person.unbind",
-        entityType: "person",
-        entityId: deleted[0].personId,
-        payload: { targetUserId },
-      });
-    }
-  });
+      if (deleted.length > 0) {
+        await recordAuditLog(db, {
+          projectId,
+          actorUserId,
+          action: "person.unbind",
+          entityType: "person",
+          entityId: deleted[0].personId,
+          payload: { targetUserId },
+        });
+      }
+    },
+  );
 }
 
 export async function sendPersonBindingSms(
@@ -553,8 +566,7 @@ export async function sendPersonBindingSms(
 
   const normalizedPhone = await resolveUserPhone(userId, input.phone);
 
-  await withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireProjectAction(db, projectId, userId, "read");
+  await withProjectAction(userId, projectId, "read", async ({ db }) => {
     await assertUserHasNoSelfBinding(db, projectId, userId);
     await loadTargetPersonForBind(db, projectId, input.personId);
     await assertPersonUnboundForUser(db, projectId, input.personId, userId);
@@ -586,47 +598,56 @@ export async function verifyPersonBindingSms(
 
   await verifyAndConsumeSmsCode(normalizedPhone, "bind_person", input.code);
 
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectAction(db, projectId, userId, "read");
-    await assertUserHasNoSelfBinding(db, projectId, userId);
-    const target = await loadTargetPersonForBind(db, projectId, input.personId);
-    await assertPersonUnboundForUser(db, projectId, input.personId, userId);
-
-    const matched = await personHasMatchingPhone(
-      db,
-      projectId,
-      input.personId,
-      normalizedPhone,
-    );
-    if (!matched) {
-      throw new AppError(
-        "VALIDATION",
-        "该手机号与谱系中预留手机号不匹配，请联系家族管理员补录或直接指派",
+  return withProjectAction(
+    userId,
+    projectId,
+    "read",
+    async ({ db }) => {
+      await assertUserHasNoSelfBinding(db, projectId, userId);
+      const target = await loadTargetPersonForBind(
+        db,
+        projectId,
+        input.personId,
       );
-    }
+      await assertPersonUnboundForUser(db, projectId, input.personId, userId);
 
-    await db.insert(projectPersonBinding).values({
-      projectId,
-      userId,
-      personId: input.personId,
-      verificationMethod: "sms_phone",
-      boundBy: userId,
-    });
+      const matched = await personHasMatchingPhone(
+        db,
+        projectId,
+        input.personId,
+        normalizedPhone,
+      );
+      if (!matched) {
+        throw new AppError(
+          "VALIDATION",
+          "该手机号与谱系中预留手机号不匹配，请联系家族管理员补录或直接指派",
+        );
+      }
 
-    await recordAuditLog(db, {
-      projectId,
-      actorUserId: userId,
-      action: "person.bind",
-      entityType: "person",
-      entityId: input.personId,
-      payload: { targetUserId: userId, verificationMethod: "sms_phone" },
-    });
+      await db.insert(projectPersonBinding).values({
+        projectId,
+        userId,
+        personId: input.personId,
+        verificationMethod: "sms_phone",
+        boundBy: userId,
+      });
 
-    return {
-      personId: target.id,
-      lineageId: target.lineageId,
-      displayName: target.displayName,
-      verificationMethod: "sms_phone",
-    };
-  });
+      await recordAuditLog(db, {
+        projectId,
+        actorUserId: userId,
+        action: "person.bind",
+        entityType: "person",
+        entityId: input.personId,
+        payload: { targetUserId: userId, verificationMethod: "sms_phone" },
+      });
+
+      return {
+        personId: target.id,
+        lineageId: target.lineageId,
+        displayName: target.displayName,
+        verificationMethod: "sms_phone",
+      };
+    },
+    { readOnly: false },
+  );
 }

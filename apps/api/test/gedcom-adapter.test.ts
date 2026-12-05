@@ -11,7 +11,7 @@ import type {
   PersonEventView,
   PersonView,
   RelationView,
-} from "../src/modules/person/service";
+} from "../src/modules/person/person-views";
 
 describe("GEDCOM adapter seam (Candidate 01)", () => {
   it("keeps gedcom/service.ts isolated from direct @yunpu/db and drizzle-orm table imports", () => {
@@ -21,8 +21,8 @@ describe("GEDCOM adapter seam (Candidate 01)", () => {
     );
     assert.equal(serviceSource.includes("@yunpu/db"), false);
     assert.equal(serviceSource.includes("drizzle-orm"), false);
-    assert.ok(serviceSource.includes("loadLineageGraphDataInTx"));
-    assert.ok(serviceSource.includes("replaceLineageGraphInTx"));
+    assert.ok(serviceSource.includes("queryLineageGraphData"));
+    assert.ok(serviceSource.includes("replaceLineageGraphMutation"));
   });
 
   it("round-trips relation-bound couple events (personId=null, relationId!=null) through export/import adapters", () => {

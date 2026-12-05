@@ -8,12 +8,12 @@ import {
   type PersonSex,
 } from "@yunpu/shared";
 import type { LineageRecord } from "../lineage/service";
+import type { ReplaceLineageGraphInput } from "../person/mutations";
 import type {
   PersonEventView,
   PersonView,
   RelationView,
-  ReplaceLineageGraphInput,
-} from "../person/service";
+} from "../person/person-views";
 import type {
   GedcomExportBundle,
   GedcomExportEvent,

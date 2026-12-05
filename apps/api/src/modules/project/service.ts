@@ -1,6 +1,6 @@
 import { projectMember } from "@yunpu/db";
 import type { ProjectRecord } from "@yunpu/shared";
-import { requireProjectAction } from "../../access";
+import { withProjectAction } from "../../access";
 import {
   type TxDatabase,
   withTenantTransaction,
@@ -59,8 +59,7 @@ export async function getProjectById(
   userId: string,
   projectId: string,
 ): Promise<ProjectRecord> {
-  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    const access = await requireProjectAction(db, projectId, userId, "read");
+  return withProjectAction(userId, projectId, "read", async ({ db, role }) => {
     const existing = await getProject(db, projectId);
     if (!existing) throw notFound();
     const bindingMap = await getMyPersonBindingMapForProjects(db, userId, [
@@ -69,7 +68,7 @@ export async function getProjectById(
     const binding = bindingMap.get(projectId);
     return {
       ...existing,
-      myRole: access.role,
+      myRole: role,
       myBoundPerson: binding?.boundPerson ?? null,
       suggestedBindPerson: binding?.suggestedBindPerson ?? null,
     };
@@ -82,8 +81,7 @@ export async function updateProject(
   expectedVersion: number,
   values: UpdateProjectValues,
 ): Promise<ProjectRecord> {
-  return withTenantTransaction({ userId }, async (db) => {
-    const access = await requireProjectAction(db, projectId, userId, "write");
+  return withProjectAction(userId, projectId, "write", async ({ db, role }) => {
     const updated = await casUpdateProject(
       db,
       projectId,
@@ -101,7 +99,7 @@ export async function updateProject(
     const binding = bindingMap.get(projectId);
     return {
       ...updated,
-      myRole: access.role,
+      myRole: role,
       myBoundPerson: binding?.boundPerson ?? null,
       suggestedBindPerson: binding?.suggestedBindPerson ?? null,
     };
@@ -112,19 +110,23 @@ export async function removeProject(
   userId: string,
   projectId: string,
 ): Promise<void> {
-  await withTenantTransaction({ userId }, async (db) => {
-    await requireProjectAction(db, projectId, userId, "delete_project");
-    // Write the audit row while the project is still active: app.project_role()
-    // stops seeing the project as soon as deleted_at is set.
-    await recordAuditLog(db, {
-      projectId,
-      actorUserId: userId,
-      action: "project.delete",
-      entityType: "project",
-      entityId: projectId,
-      payload: { softDelete: true },
-    });
-    const deleted = await deleteProject(db, projectId);
-    if (!deleted) throw notFound();
-  });
+  await withProjectAction(
+    userId,
+    projectId,
+    "delete_project",
+    async ({ db }) => {
+      // Write the audit row while the project is still active: app.project_role()
+      // stops seeing the project as soon as deleted_at is set.
+      await recordAuditLog(db, {
+        projectId,
+        actorUserId: userId,
+        action: "project.delete",
+        entityType: "project",
+        entityId: projectId,
+        payload: { softDelete: true },
+      });
+      const deleted = await deleteProject(db, projectId);
+      if (!deleted) throw notFound();
+    },
+  );
 }

@@ -1,32 +1,34 @@
 import { Hono } from "hono";
+import { withProjectAction } from "../../access";
 import { createContractBinder } from "../../lib/contract";
+import { notFound } from "../../lib/errors";
 import type { ApiEnv } from "../../types";
 import { listPersonMediaLinksForProject } from "../media/service";
 import {
-  createPersonAddressForProject,
-  createPersonAttributeForProject,
-  createPersonEventForProject,
-  createPersonForProject,
-  createPersonNameForProject,
-  createRelationForProject,
-  createRelativeForProject,
-  deletePersonAddressForProject,
-  deletePersonAttributeForProject,
-  deletePersonEventForProject,
-  deletePersonForProject,
-  deletePersonNameForProject,
-  deleteRelationForProject,
-  getPersonForProject,
-  getSubgraphForProject,
-  listPersonsForProject,
-  revealPersonAttributeForProject,
-  updatePersonAddressForProject,
-  updatePersonAggregateForProject,
-  updatePersonAttributeForProject,
-  updatePersonEventForProject,
-  updatePersonNameForProject,
-  updateRelationForProject,
-} from "./service";
+  createPersonAddressMutation,
+  createPersonAttributeMutation,
+  deletePersonAddressMutation,
+  deletePersonAttributeMutation,
+  revealPersonAttributeMutation,
+  updatePersonAddressMutation,
+  updatePersonAttributeMutation,
+} from "./attributes-addresses";
+import {
+  createPersonEventMutation,
+  createPersonMutation,
+  createPersonNameMutation,
+  createRelationMutation,
+  createRelativeMutation,
+  deletePersonEventMutation,
+  deletePersonMutation,
+  deletePersonNameMutation,
+  deleteRelationMutation,
+  updatePersonAggregateMutation,
+  updatePersonEventMutation,
+  updatePersonNameMutation,
+  updateRelationMutation,
+} from "./mutations";
+import { getPerson, listPersons, querySubgraph } from "./reads";
 
 export const personRouter = new Hono<ApiEnv>();
 const route = createContractBinder(
@@ -38,10 +40,11 @@ route(
   "post",
   "/projects/:projectId/persons",
   async (c, { user, params, body }) => {
-    const person = await createPersonForProject(
+    const person = await withProjectAction(
       user.id,
       params.projectId,
-      body,
+      "write",
+      (tx) => createPersonMutation(tx, body),
     );
     return c.json({ ok: true, data: { person } }, 201);
   },
@@ -51,11 +54,17 @@ route(
   "get",
   "/projects/:projectId/persons",
   async (c, { user, params, query }) => {
-    const page = await listPersonsForProject(user.id, params.projectId, {
-      lineageId: query.lineageId,
-      cursor: query.cursor,
-      limit: query.limit,
-    });
+    const page = await withProjectAction(
+      user.id,
+      params.projectId,
+      "read",
+      (tx) =>
+        listPersons(tx, {
+          lineageId: query.lineageId,
+          cursor: query.cursor,
+          limit: query.limit ?? 50,
+        }),
+    );
     return c.json({ ok: true, data: page });
   },
 );
@@ -64,10 +73,15 @@ route(
   "get",
   "/projects/:projectId/persons/:personId",
   async (c, { user, params }) => {
-    const person = await getPersonForProject(
+    const person = await withProjectAction(
       user.id,
       params.projectId,
-      params.personId,
+      "read",
+      async (tx) => {
+        const found = await getPerson(tx, params.personId);
+        if (!found) throw notFound();
+        return found;
+      },
     );
     return c.json({ ok: true, data: { person } });
   },
@@ -77,11 +91,11 @@ route(
   "put",
   "/projects/:projectId/persons/:personId/aggregate",
   async (c, { user, params, body }) => {
-    const data = await updatePersonAggregateForProject(
+    const data = await withProjectAction(
       user.id,
       params.projectId,
-      params.personId,
-      body,
+      "write",
+      (tx) => updatePersonAggregateMutation(tx, params.personId, body),
     );
     return c.json({ ok: true, data });
   },
@@ -91,10 +105,11 @@ route(
   "post",
   "/projects/:projectId/relatives",
   async (c, { user, params, body }) => {
-    const data = await createRelativeForProject(
+    const data = await withProjectAction(
       user.id,
       params.projectId,
-      body,
+      "write",
+      (tx) => createRelativeMutation(tx, body),
     );
     return c.json({ ok: true, data }, 201);
   },
@@ -104,7 +119,9 @@ route(
   "delete",
   "/projects/:projectId/persons/:personId",
   async (c, { user, params }) => {
-    await deletePersonForProject(user.id, params.projectId, params.personId);
+    await withProjectAction(user.id, params.projectId, "write", (tx) =>
+      deletePersonMutation(tx, params.personId),
+    );
     return c.json({ ok: true });
   },
 );
@@ -113,11 +130,11 @@ route(
   "post",
   "/projects/:projectId/persons/:personId/names",
   async (c, { user, params, body }) => {
-    const name = await createPersonNameForProject(
+    const name = await withProjectAction(
       user.id,
       params.projectId,
-      params.personId,
-      body,
+      "write",
+      (tx) => createPersonNameMutation(tx, params.personId, body),
     );
     return c.json({ ok: true, data: { name } }, 201);
   },
@@ -127,12 +144,12 @@ route(
   "patch",
   "/projects/:projectId/persons/:personId/names/:nameId",
   async (c, { user, params, body }) => {
-    const name = await updatePersonNameForProject(
+    const name = await withProjectAction(
       user.id,
       params.projectId,
-      params.personId,
-      params.nameId,
-      body,
+      "write",
+      (tx) =>
+        updatePersonNameMutation(tx, params.personId, params.nameId, body),
     );
     return c.json({ ok: true, data: { name } });
   },
@@ -142,11 +159,8 @@ route(
   "delete",
   "/projects/:projectId/persons/:personId/names/:nameId",
   async (c, { user, params }) => {
-    await deletePersonNameForProject(
-      user.id,
-      params.projectId,
-      params.personId,
-      params.nameId,
+    await withProjectAction(user.id, params.projectId, "write", (tx) =>
+      deletePersonNameMutation(tx, params.personId, params.nameId),
     );
     return c.json({ ok: true });
   },
@@ -156,10 +170,11 @@ route(
   "post",
   "/projects/:projectId/relations",
   async (c, { user, params, body }) => {
-    const relation = await createRelationForProject(
+    const relation = await withProjectAction(
       user.id,
       params.projectId,
-      body,
+      "write",
+      (tx) => createRelationMutation(tx, body),
     );
     return c.json({ ok: true, data: { relation } }, 201);
   },
@@ -169,11 +184,11 @@ route(
   "patch",
   "/projects/:projectId/relations/:relationId",
   async (c, { user, params, body }) => {
-    const relation = await updateRelationForProject(
+    const relation = await withProjectAction(
       user.id,
       params.projectId,
-      params.relationId,
-      body,
+      "write",
+      (tx) => updateRelationMutation(tx, params.relationId, body),
     );
     return c.json({ ok: true, data: { relation } });
   },
@@ -183,10 +198,8 @@ route(
   "delete",
   "/projects/:projectId/relations/:relationId",
   async (c, { user, params }) => {
-    await deleteRelationForProject(
-      user.id,
-      params.projectId,
-      params.relationId,
+    await withProjectAction(user.id, params.projectId, "write", (tx) =>
+      deleteRelationMutation(tx, params.relationId),
     );
     return c.json({ ok: true });
   },
@@ -196,11 +209,11 @@ route(
   "post",
   "/projects/:projectId/persons/:personId/events",
   async (c, { user, params, body }) => {
-    const event = await createPersonEventForProject(
+    const event = await withProjectAction(
       user.id,
       params.projectId,
-      params.personId,
-      body,
+      "write",
+      (tx) => createPersonEventMutation(tx, params.personId, body),
     );
     return c.json({ ok: true, data: { event } }, 201);
   },
@@ -210,12 +223,12 @@ route(
   "patch",
   "/projects/:projectId/persons/:personId/events/:eventId",
   async (c, { user, params, body }) => {
-    const event = await updatePersonEventForProject(
+    const event = await withProjectAction(
       user.id,
       params.projectId,
-      params.personId,
-      params.eventId,
-      body,
+      "write",
+      (tx) =>
+        updatePersonEventMutation(tx, params.personId, params.eventId, body),
     );
     return c.json({ ok: true, data: { event } });
   },
@@ -225,11 +238,8 @@ route(
   "delete",
   "/projects/:projectId/persons/:personId/events/:eventId",
   async (c, { user, params }) => {
-    await deletePersonEventForProject(
-      user.id,
-      params.projectId,
-      params.personId,
-      params.eventId,
+    await withProjectAction(user.id, params.projectId, "write", (tx) =>
+      deletePersonEventMutation(tx, params.personId, params.eventId),
     );
     return c.json({ ok: true });
   },
@@ -239,7 +249,21 @@ route(
   "get",
   "/projects/:projectId/subgraph",
   async (c, { user, params, query }) => {
-    const data = await getSubgraphForProject(user.id, params.projectId, query);
+    const data = await withProjectAction(
+      user.id,
+      params.projectId,
+      "read",
+      async (tx) => {
+        const graph = await querySubgraph(tx, {
+          rootPersonId: query.rootPersonId,
+          upDepth: query.upDepth ?? 2,
+          downDepth: query.downDepth ?? 4,
+          limit: query.limit ?? 300,
+        });
+        if (!graph) throw notFound();
+        return graph;
+      },
+    );
     return c.json({ ok: true, data });
   },
 );
@@ -248,11 +272,11 @@ route(
   "post",
   "/projects/:projectId/persons/:personId/attributes",
   async (c, { user, params, body }) => {
-    const attribute = await createPersonAttributeForProject(
+    const attribute = await withProjectAction(
       user.id,
       params.projectId,
-      params.personId,
-      body,
+      "write",
+      (tx) => createPersonAttributeMutation(tx, params.personId, body),
     );
     return c.json({ ok: true, data: { attribute } }, 201);
   },
@@ -262,12 +286,17 @@ route(
   "patch",
   "/projects/:projectId/persons/:personId/attributes/:attributeId",
   async (c, { user, params, body }) => {
-    const attribute = await updatePersonAttributeForProject(
+    const attribute = await withProjectAction(
       user.id,
       params.projectId,
-      params.personId,
-      params.attributeId,
-      body,
+      "write",
+      (tx) =>
+        updatePersonAttributeMutation(
+          tx,
+          params.personId,
+          params.attributeId,
+          body,
+        ),
     );
     return c.json({ ok: true, data: { attribute } });
   },
@@ -277,11 +306,8 @@ route(
   "delete",
   "/projects/:projectId/persons/:personId/attributes/:attributeId",
   async (c, { user, params }) => {
-    await deletePersonAttributeForProject(
-      user.id,
-      params.projectId,
-      params.personId,
-      params.attributeId,
+    await withProjectAction(user.id, params.projectId, "write", (tx) =>
+      deletePersonAttributeMutation(tx, params.personId, params.attributeId),
     );
     return c.json({ ok: true });
   },
@@ -291,11 +317,12 @@ route(
   "post",
   "/projects/:projectId/persons/:personId/attributes/:attributeId/reveal",
   async (c, { user, params }) => {
-    const revealed = await revealPersonAttributeForProject(
+    const revealed = await withProjectAction(
       user.id,
       params.projectId,
-      params.personId,
-      params.attributeId,
+      "read",
+      (tx) =>
+        revealPersonAttributeMutation(tx, params.personId, params.attributeId),
     );
     return c.json({ ok: true, data: revealed });
   },
@@ -305,11 +332,11 @@ route(
   "post",
   "/projects/:projectId/persons/:personId/addresses",
   async (c, { user, params, body }) => {
-    const address = await createPersonAddressForProject(
+    const address = await withProjectAction(
       user.id,
       params.projectId,
-      params.personId,
-      body,
+      "write",
+      (tx) => createPersonAddressMutation(tx, params.personId, body),
     );
     return c.json({ ok: true, data: { address } }, 201);
   },
@@ -319,12 +346,17 @@ route(
   "patch",
   "/projects/:projectId/persons/:personId/addresses/:addressId",
   async (c, { user, params, body }) => {
-    const address = await updatePersonAddressForProject(
+    const address = await withProjectAction(
       user.id,
       params.projectId,
-      params.personId,
-      params.addressId,
-      body,
+      "write",
+      (tx) =>
+        updatePersonAddressMutation(
+          tx,
+          params.personId,
+          params.addressId,
+          body,
+        ),
     );
     return c.json({ ok: true, data: { address } });
   },
@@ -334,11 +366,8 @@ route(
   "delete",
   "/projects/:projectId/persons/:personId/addresses/:addressId",
   async (c, { user, params }) => {
-    await deletePersonAddressForProject(
-      user.id,
-      params.projectId,
-      params.personId,
-      params.addressId,
+    await withProjectAction(user.id, params.projectId, "write", (tx) =>
+      deletePersonAddressMutation(tx, params.personId, params.addressId),
     );
     return c.json({ ok: true });
   },

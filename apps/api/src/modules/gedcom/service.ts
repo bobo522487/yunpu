@@ -1,16 +1,13 @@
 import type { ImportGedcomInput } from "@yunpu/shared";
-import { requireProjectMember } from "../../access";
-import { withTenantTransaction } from "../../db/with-tenant-transaction";
+import { withProjectAction } from "../../access";
 import { notFound, validationError } from "../../lib/errors";
 import {
   createLineageInTx,
   getLineageInTx,
   type LineageRecord,
 } from "../lineage/service";
-import {
-  loadLineageGraphDataInTx,
-  replaceLineageGraphInTx,
-} from "../person/service";
+import { replaceLineageGraphMutation } from "../person/mutations";
+import { queryLineageGraphData } from "../person/reads";
 import { toGedcomExportBundle, toReplaceLineageGraphInput } from "./adapter";
 import { parseGedcomV7, serializeGedcomV7 } from "./codec";
 
@@ -29,13 +26,11 @@ export async function exportLineageGedcom(
   projectId: string,
   lineageId: string,
 ): Promise<{ lineageName: string; fileName: string; gedcomText: string }> {
-  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireProjectMember(db, projectId, userId, null);
-
-    const lineageRecord = await getLineageInTx(db, projectId, lineageId);
+  return withProjectAction(userId, projectId, "read", async (tx) => {
+    const lineageRecord = await getLineageInTx(tx.db, projectId, lineageId);
     if (!lineageRecord) throw notFound();
 
-    const graph = await loadLineageGraphDataInTx(db, projectId, lineageId, {
+    const graph = await queryLineageGraphData(tx, lineageId, {
       includeEvents: true,
     });
 
@@ -66,11 +61,9 @@ export async function importLineageGedcom(
 
   const lineageName = (input.name?.trim() || "导入谱系").slice(0, 120);
 
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
-
+  return withProjectAction(userId, projectId, "write", async (tx) => {
     const { lineage: createdLineage } = await createLineageInTx(
-      db,
+      tx.db,
       projectId,
       {
         name: lineageName,
@@ -80,9 +73,8 @@ export async function importLineageGedcom(
       { skipStarterProgenitor: true },
     );
 
-    const stats = await replaceLineageGraphInTx(
-      db,
-      projectId,
+    const stats = await replaceLineageGraphMutation(
+      tx,
       createdLineage.id,
       toReplaceLineageGraphInput(parsed),
     );
@@ -108,15 +100,12 @@ export async function replaceLineageGedcom(
     });
   }
 
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
-
-    const existingLineage = await getLineageInTx(db, projectId, lineageId);
+  return withProjectAction(userId, projectId, "write", async (tx) => {
+    const existingLineage = await getLineageInTx(tx.db, projectId, lineageId);
     if (!existingLineage) throw notFound();
 
-    const stats = await replaceLineageGraphInTx(
-      db,
-      projectId,
+    const stats = await replaceLineageGraphMutation(
+      tx,
       lineageId,
       toReplaceLineageGraphInput(parsed),
     );

@@ -3,8 +3,7 @@ import type {
   FolderKind,
   UpdateFolderInput,
 } from "@yunpu/shared";
-import { requireProjectMember } from "../../access";
-import { withTenantTransaction } from "../../db/with-tenant-transaction";
+import { withProjectAction } from "../../access";
 import { notFound } from "../../lib/errors";
 import {
   deleteFolder,
@@ -26,10 +25,9 @@ export async function listFoldersForProject(
   projectId: string,
   kind?: FolderKind,
 ): Promise<FolderRecord[]> {
-  return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-    await requireProjectMember(db, projectId, userId, null);
-    return listFolders(db, projectId, kind);
-  });
+  return withProjectAction(userId, projectId, "read", ({ db }) =>
+    listFolders(db, projectId, kind),
+  );
 }
 
 export async function createFolderForProject(
@@ -37,10 +35,9 @@ export async function createFolderForProject(
   projectId: string,
   input: CreateFolderInput,
 ): Promise<FolderRecord> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
-    return insertFolder(db, projectId, input);
-  });
+  return withProjectAction(userId, projectId, "write", ({ db }) =>
+    insertFolder(db, projectId, input),
+  );
 }
 
 export async function updateFolderForProject(
@@ -49,8 +46,7 @@ export async function updateFolderForProject(
   folderId: string,
   input: UpdateFolderInput,
 ): Promise<FolderRecord> {
-  return withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  return withProjectAction(userId, projectId, "write", async ({ db }) => {
     const updated = await updateFolder(db, projectId, folderId, input);
     if (!updated) throw notFound();
     return updated;
@@ -62,8 +58,7 @@ export async function deleteFolderForProject(
   projectId: string,
   folderId: string,
 ): Promise<void> {
-  await withTenantTransaction({ userId }, async (db) => {
-    await requireProjectMember(db, projectId, userId, "editor");
+  await withProjectAction(userId, projectId, "write", async ({ db }) => {
     const deleted = await deleteFolder(db, projectId, folderId);
     if (!deleted) throw notFound();
   });

@@ -4,6 +4,8 @@ import {
   ChevronDown,
   ChevronRight,
   FileText,
+  Folder,
+  FolderOpen,
   GitFork,
   Plus,
   Search,
@@ -42,6 +44,7 @@ export interface BookAssetPickerPanelProps {
   lineageTree: TreeItem[];
   personsByChart: Record<string, PersonDto[]>;
   graphIndexByChart: Record<string, LineageGraphIndex>;
+  articleTree?: TreeItem[];
   articlesByKey: Record<string, ArticleDocument>;
   onPickLineageMember: (payload: {
     chartId: string;
@@ -52,6 +55,11 @@ export interface BookAssetPickerPanelProps {
   onPickArticle: (article: {
     sourceArticleId: string;
     sourceTitle: string;
+  }) => void;
+  onPickArticleFolder?: (payload: {
+    folderId: string;
+    folderName: string;
+    articles: Array<{ sourceArticleId: string; sourceTitle: string }>;
   }) => void;
 }
 
@@ -73,6 +81,61 @@ function collectCharts(items: TreeItem[], acc: FlatChartOption[] = []): FlatChar
     }
   }
   return acc;
+}
+
+function collectFolderArticles(
+  items: TreeItem[] | undefined,
+  resolveDoc: (id: string) => ArticleDocument | undefined,
+  acc: Array<{ sourceArticleId: string; sourceTitle: string }> = [],
+): Array<{ sourceArticleId: string; sourceTitle: string }> {
+  if (!items) return acc;
+  for (const item of items) {
+    if (item.type === 'folder') {
+      collectFolderArticles(item.children, resolveDoc, acc);
+    } else {
+      const id = String(item.id);
+      const doc = resolveDoc(id);
+      const title = doc?.title ?? String(item.data?.name ?? '未命名谱文');
+      acc.push({ sourceArticleId: id, sourceTitle: title });
+    }
+  }
+  return acc;
+}
+
+function filterArticleTree(
+  items: TreeItem[],
+  keyword: string,
+  resolveDoc: (id: string) => ArticleDocument | undefined,
+): TreeItem[] {
+  const kw = keyword.trim().toLowerCase();
+  if (!kw) return items;
+  const out: TreeItem[] = [];
+  for (const item of items) {
+    if (item.type === 'folder') {
+      const folderName = String(item.data?.name ?? '').toLowerCase();
+      if (folderName.includes(kw)) {
+        out.push(item);
+      } else {
+        const filteredChildren = filterArticleTree(
+          item.children ?? [],
+          keyword,
+          resolveDoc,
+        );
+        if (filteredChildren.length > 0) {
+          out.push({ ...item, children: filteredChildren });
+        }
+      }
+    } else {
+      const id = String(item.id);
+      const title = (
+        resolveDoc(id)?.title ?? String(item.data?.name ?? '')
+      ).toLowerCase();
+      if (title.includes(kw)) {
+        out.push(item);
+      }
+    }
+  }
+  return out;
 }
 
 interface MemberTreeRowProps {
@@ -175,9 +238,11 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
   lineageTree,
   personsByChart,
   graphIndexByChart,
+  articleTree,
   articlesByKey,
   onPickLineageMember,
   onPickArticle,
+  onPickArticleFolder,
 }) => {
   const chartOptions = useMemo(() => collectCharts(lineageTree), [lineageTree]);
   const [selectedChartId, setSelectedChartId] = useState<string>('');
@@ -185,6 +250,9 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
   const [memberKeyword, setMemberKeyword] = useState('');
   const [articleKeyword, setArticleKeyword] = useState('');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [collapsedArticleFolders, setCollapsedArticleFolders] = useState<
+    Record<string, boolean>
+  >({});
 
   const effectiveChartId = useMemo(() => {
     if (selectedChartId && chartOptions.some((c) => c.id === selectedChartId)) {
@@ -302,6 +370,31 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
       .filter((doc) => !kw || doc.title.toLowerCase().includes(kw))
       .sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
   }, [articlesByKey, projectId, articleKeyword]);
+
+  const resolveArticleDoc = useMemo(() => {
+    const prefix = `${projectId}::`;
+    return (articleId: string): ArticleDocument | undefined =>
+      articlesByKey[`${prefix}${articleId}`] ?? articlesByKey[articleId];
+  }, [articlesByKey, projectId]);
+
+  const effectiveArticleTree = useMemo(() => {
+    if (articleTree && articleTree.length > 0) {
+      return filterArticleTree(articleTree, articleKeyword, resolveArticleDoc);
+    }
+    return projectArticles.map<TreeItem>((doc) => ({
+      id: doc.id,
+      type: 'article',
+      children: [],
+      data: { name: doc.title },
+    }));
+  }, [articleTree, articleKeyword, resolveArticleDoc, projectArticles]);
+
+  const toggleArticleFolder = (folderId: string) => {
+    setCollapsedArticleFolders((prev) => ({
+      ...prev,
+      [folderId]: !prev[folderId],
+    }));
+  };
 
   const toggleExpand = (personId: string) => {
     setExpandedIds((prev) => {
@@ -513,7 +606,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
           </div>
         </div>
       ) : (
-        /* Tab 2：谱文列表 */
+        /* Tab 2：谱文（含文件夹树） */
         <div className="flex-1 min-h-0 flex flex-col">
           <div className="p-3 border-b border-border/70 shrink-0">
             <div className="relative">
@@ -525,8 +618,8 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
                 type="text"
                 value={articleKeyword}
                 onChange={(e) => setArticleKeyword(e.target.value)}
-                placeholder="搜索谱文标题"
-                aria-label="搜索谱文标题"
+                placeholder="搜索谱文或文件夹"
+                aria-label="搜索谱文或文件夹"
                 className="w-full h-8 pl-7 pr-7 rounded-md border border-border bg-background text-[12px] text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/15 transition-colors"
               />
               {articleKeyword && (
@@ -543,56 +636,162 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
-            {projectArticles.length === 0 ? (
+            {effectiveArticleTree.length === 0 ? (
               <div className="py-12 text-center text-[12px] text-muted-foreground">
                 {articleKeyword.trim()
-                  ? '未找到匹配的谱文'
+                  ? '未找到匹配的谱文或文件夹'
                   : '当前家族暂无谱文，可先前往「谱文」模块撰写'}
               </div>
             ) : (
-              projectArticles.map((article) => {
-                const isReferenced = referencedArticleIds.has(article.id);
-                return (
-                  <div
-                    key={article.id}
-                    className="flex items-center gap-2 px-2.5 py-2 rounded-md border border-transparent hover:border-border/80 hover:bg-[var(--surface-hover)] transition-colors"
-                  >
-                    <FileText
-                      size={14}
-                      className="text-muted-foreground shrink-0"
-                    />
-                    <div className="flex-1 min-w-0">
+              (() => {
+                const renderArticleTreeNodes = (
+                  items: TreeItem[],
+                  depth = 0,
+                ): React.ReactNode =>
+                  items.map((item) => {
+                    const id = String(item.id);
+                    if (item.type === 'folder') {
+                      const folderName = String(item.data?.name ?? '未命名文件夹');
+                      const isSearching = articleKeyword.trim().length > 0;
+                      const isCollapsed = !isSearching && Boolean(collapsedArticleFolders[id]);
+                      const folderArticles = collectFolderArticles(
+                        item.children,
+                        resolveArticleDoc,
+                      );
+                      const canAddFolder =
+                        selectionMode?.kind !== 'replace_article' &&
+                        Boolean(onPickArticleFolder);
+
+                      return (
+                        <div key={`folder-${id}`} className="space-y-0.5">
+                          <div
+                            className="flex items-center gap-1.5 py-1.5 pr-2 rounded-md border border-transparent hover:border-border/70 hover:bg-[var(--surface-hover)] transition-colors"
+                            style={{ paddingLeft: `${8 + depth * 14}px` }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => toggleArticleFolder(id)}
+                              aria-label={isCollapsed ? '展开文件夹' : '收起文件夹'}
+                              className="w-4 h-4 flex items-center justify-center shrink-0 rounded text-muted-foreground hover:text-foreground cursor-pointer"
+                            >
+                              {isCollapsed ? (
+                                <ChevronRight size={13} />
+                              ) : (
+                                <ChevronDown size={13} />
+                              )}
+                            </button>
+                            {isCollapsed ? (
+                              <Folder
+                                size={14}
+                                className="text-amber-600/80 dark:text-amber-400/80 shrink-0"
+                              />
+                            ) : (
+                              <FolderOpen
+                                size={14}
+                                className="text-amber-600/80 dark:text-amber-400/80 shrink-0"
+                              />
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => toggleArticleFolder(id)}
+                              className="flex-1 min-w-0 text-left cursor-pointer"
+                            >
+                              <div
+                                className="text-[12.5px] font-medium text-foreground truncate"
+                                title={folderName}
+                              >
+                                {folderName}
+                              </div>
+                            </button>
+                            <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">
+                              {folderArticles.length} 篇
+                            </span>
+                            {canAddFolder && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onPickArticleFolder?.({
+                                    folderId: id,
+                                    folderName,
+                                    articles: folderArticles,
+                                  })
+                                }
+                                title="作为编章加入当前分节，并带入夹内全部谱文"
+                                className="h-6 px-2 rounded text-[11px] font-medium text-primary bg-primary/10 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer shrink-0 inline-flex items-center gap-0.5"
+                              >
+                                <Plus size={11} />
+                                <span>整夹</span>
+                              </button>
+                            )}
+                          </div>
+                          {!isCollapsed && (
+                            <div className="space-y-0.5">
+                              {item.children && item.children.length > 0 ? (
+                                renderArticleTreeNodes(item.children, depth + 1)
+                              ) : (
+                                <div
+                                  className="py-1 text-[11px] text-muted-foreground/75"
+                                  style={{ paddingLeft: `${28 + depth * 14}px` }}
+                                >
+                                  空文件夹
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }
+
+                    const doc = resolveArticleDoc(id);
+                    const title = doc?.title ?? String(item.data?.name ?? '未命名谱文');
+                    const wordCount = doc?.wordCount ?? 0;
+                    const isReferenced = referencedArticleIds.has(id);
+
+                    return (
                       <div
-                        className="text-[13px] text-foreground truncate"
-                        title={article.title}
+                        key={`art-${id}`}
+                        className="flex items-center gap-2 py-1.5 pr-2 rounded-md border border-transparent hover:border-border/80 hover:bg-[var(--surface-hover)] transition-colors"
+                        style={{ paddingLeft: `${10 + depth * 14}px` }}
                       >
-                        {article.title}
+                        <FileText
+                          size={14}
+                          className="text-muted-foreground shrink-0"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div
+                            className="text-[13px] text-foreground truncate"
+                            title={title}
+                          >
+                            {title}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground flex items-center gap-2 tabular-nums">
+                            <span>{wordCount} 字</span>
+                            {isReferenced && (
+                              <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
+                                <Check size={10} /> 已入册
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onPickArticle({
+                              sourceArticleId: id,
+                              sourceTitle: title,
+                            })
+                          }
+                          className="h-6 px-2 rounded text-[11px] font-medium text-primary bg-primary/10 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer shrink-0 inline-flex items-center gap-0.5"
+                        >
+                          <Plus size={11} />
+                          <span>{articleActionLabel}</span>
+                        </button>
                       </div>
-                      <div className="text-[11px] text-muted-foreground flex items-center gap-2 tabular-nums">
-                        <span>{article.wordCount} 字</span>
-                        {isReferenced && (
-                          <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
-                            <Check size={10} /> 已入册
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onPickArticle({
-                          sourceArticleId: article.id,
-                          sourceTitle: article.title,
-                        })
-                      }
-                      className="h-6 px-2 rounded text-[11px] font-medium text-primary bg-primary/10 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer shrink-0 inline-flex items-center gap-0.5"
-                    >
-                      <Plus size={11} />
-                      <span>{articleActionLabel}</span>
-                    </button>
-                  </div>
-                );
-              })
+                    );
+                  });
+
+                return renderArticleTreeNodes(effectiveArticleTree, 0);
+              })()
             )}
           </div>
         </div>

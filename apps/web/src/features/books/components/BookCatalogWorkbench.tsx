@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   DndContext,
   PointerSensor,
@@ -23,13 +23,11 @@ import {
   BookMarked,
   ChevronDown,
   ChevronUp,
-  FilePlus2,
   FileText,
   FolderOpen,
   FolderPlus,
   GitFork,
   GripVertical,
-  LayoutTemplate,
   Link2,
   ListTree,
   Pencil,
@@ -44,11 +42,8 @@ import type { LineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
 import { getPersonGeneration } from '../../lineage/utils/personDisplay';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
 import {
-  BOOK_CATALOG_PRESETS,
-  hasAnyCatalogItems,
   isPlaceholderArticleNode,
   SYSTEM_NODE_META,
-  type BookCatalogPreset,
 } from '../domain/bookCatalogPresets';
 import type {
   BookRecord,
@@ -60,7 +55,6 @@ import type {
   CatalogSectionCode,
   CatalogSystemNode,
   DescendantScope,
-  SystemBookNodeKind,
 } from '../types';
 import { LineageSettingsModal } from './LineageSettingsModal';
 
@@ -69,31 +63,24 @@ export const SECTION_META: Record<
   { title: string; tips: string }
 > = {
   preface: {
-    title: '卷首',
-    tips: '（如扉页、前言、序、凡例、编修名录等）',
+    title: '卷首 · 源流与规制',
+    tips: '（如谱序与凡例、姓氏源流与迁徙、字辈派语、家训与宗族文化等）',
   },
   body: {
-    title: '正文目录',
-    tips: '（如源流考证、字辈谱、人物志、艺文录、祠墓志等）',
+    title: '正文 · 谱系图录',
+    tips: '（如谱系总图、分房谱系图与行传等，支持谱系与谱文混排）',
   },
   lineage: {
-    title: '谱系目录',
-    tips: '（添加谱系表、吊线图、谱系分支等）',
+    title: '正文 · 谱系图录',
+    tips: '（已合并至正文）',
   },
   appendix: {
-    title: '附录',
-    tips: '（如照片图版、捐赠名录、后记、付印事项登记等）',
+    title: '卷末 · 人物、文献与纪实',
+    tips: '（如人物志与艺文录、老照片、捐赠名录、编委会、后记、领谱登记等）',
   },
 };
 
-const SECTION_ORDER: CatalogSectionCode[] = [
-  'preface',
-  'body',
-  'lineage',
-  'appendix',
-];
-
-const SYSTEM_KINDS: SystemBookNodeKind[] = ['zibei', 'title_page', 'colophon'];
+const SECTION_ORDER: CatalogSectionCode[] = ['preface', 'body', 'appendix'];
 
 export interface BookCatalogWorkbenchProps {
   projectId: string;
@@ -115,19 +102,14 @@ export interface BookCatalogWorkbenchProps {
     chapterId: string,
     updates: { inToc?: boolean; pageBreakBefore?: boolean },
   ) => void;
-  onAddSystemNode?: (
-    section: CatalogSectionCode,
-    kind: SystemBookNodeKind,
-    chapterId?: string,
-  ) => void;
+  onEditBookMeta?: () => void;
+  onToggleTitlePage?: (enabled: boolean) => void;
   onUpdateSystemNode?: (
     nodeId: string,
     updates: Partial<
       Pick<CatalogSystemNode, 'displayTitle' | 'inToc' | 'pageBreakBefore'>
     >,
   ) => void;
-  onApplyPreset?: (presetId: BookCatalogPreset['id']) => void;
-  onCreateArticleForPlaceholder?: (node: CatalogArticleNode) => void;
   onUpdateArticleRef: (
     nodeId: string,
     updates: {
@@ -307,10 +289,9 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
   onAddChapter,
   onRenameChapter,
   onUpdateChapterMeta,
-  onAddSystemNode,
+  onEditBookMeta,
+  onToggleTitlePage,
   onUpdateSystemNode,
-  onApplyPreset,
-  onCreateArticleForPlaceholder,
   onUpdateArticleRef,
   onRequestReplaceArticle,
   onUpdateLineageRef,
@@ -327,22 +308,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
     id: string;
     title: string;
   } | null>(null);
-  const [pendingPreset, setPendingPreset] = useState<BookCatalogPreset | null>(
-    null,
-  );
-  const [openMenu, setOpenMenu] = useState<'preset' | 'system' | null>(null);
-  const menuWrapRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!openMenu) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) {
-        setOpenMenu(null);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, [openMenu]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -455,15 +421,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
     );
   };
 
-  const handleChoosePreset = (preset: BookCatalogPreset) => {
-    setOpenMenu(null);
-    if (!onApplyPreset) return;
-    if (hasAnyCatalogItems(book.sections)) {
-      setPendingPreset(preset);
-    } else {
-      onApplyPreset(preset.id);
-    }
-  };
+
 
   const renderPageBadge = (nodeId: string) => {
     const label = formatPageRange(pageRanges[nodeId]);
@@ -582,16 +540,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                     <Link2 size={11} />
                     <span>关联已有谱文</span>
                   </button>
-                  {onCreateArticleForPlaceholder && (
-                    <button
-                      type="button"
-                      onClick={() => onCreateArticleForPlaceholder(node)}
-                      className="inline-flex items-center gap-1 h-6 px-2 rounded bg-primary/10 text-[11px] font-medium text-primary hover:bg-primary/15 transition-colors cursor-pointer"
-                    >
-                      <FilePlus2 size={11} />
-                      <span>按范文模板新建并挂载</span>
-                    </button>
-                  )}
+
                 </div>
               ) : (
                 <div className="flex items-center gap-1.5 min-w-0">
@@ -1172,7 +1121,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                   >
                     {ch.children.length === 0 ? (
                       <div className="rounded-md border border-dashed border-border/75 py-3 px-3 text-center text-[11px] text-muted-foreground">
-                        可将下方谱文、谱系或活数据块拖拽至此章内
+                        可将谱文或谱系拖拽至此章内
                       </div>
                     ) : (
                       ch.children.map((child, cIdx) =>
@@ -1204,115 +1153,127 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
       onDragEnd={handleDragEnd}
     >
       <div className="flex-1 min-w-0 overflow-y-auto px-5 py-4 space-y-4">
-        {/* 顶部编排工具条：标准目录骨架预设 + 活数据块快捷插入 */}
-        {(onApplyPreset || onAddSystemNode) && (
-          <div
-            ref={menuWrapRef}
-            className="flex flex-wrap items-center justify-between gap-2 pb-1"
-          >
-            <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
-              <BookMarked size={14} className="text-primary shrink-0" />
-              <span>支持拖拽排序与跨章归类；右侧实时回显成书页码</span>
-            </div>
+        {/* 固定前页区：封面与扉页（不入总目录） */}
+        {(() => {
+          const pub = book.layoutConfig.publishingMeta;
+          const showTitlePage = pub?.showTitlePage !== false;
+          const coverSummary = [
+            book.bookName,
+            book.hallName || '未设堂号',
+            pub?.editionRound || book.volumeNo || '卷一',
+          ]
+            .filter(Boolean)
+            .join(' · ');
+          const titlePageParts = [
+            pub?.junwang ? `郡望：${pub.junwang}` : '',
+            book.hallName ? `堂号：${book.hallName}` : '',
+            pub?.editorialBoard ? '已填编委会' : '',
+            pub?.publisher ? `承印：${pub.publisher}` : '',
+            pub?.archiveCode ? `存档：${pub.archiveCode}` : '',
+            pub?.issueDate ? `发行：${pub.issueDate}` : '',
+          ].filter(Boolean);
 
-            <div className="flex items-center gap-2 shrink-0">
-              {onApplyPreset && (
-                <div className="relative">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      setOpenMenu((prev) => (prev === 'preset' ? null : 'preset'))
-                    }
-                    className="h-8 px-2.5 gap-1.5 text-[12px]"
-                  >
-                    <LayoutTemplate size={13} />
-                    <span>套用目录骨架</span>
-                    <ChevronDown size={12} className="opacity-70" />
-                  </Button>
-
-                  {openMenu === 'preset' && (
-                    <div className="absolute right-0 top-full mt-1.5 w-[310px] rounded-xl border border-border bg-popover text-popover-foreground shadow-xl p-1.5 z-40 space-y-1">
-                      {BOOK_CATALOG_PRESETS.map((preset) => (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() => handleChoosePreset(preset)}
-                          className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[var(--surface-hover)] transition-colors cursor-pointer space-y-0.5"
-                        >
-                          <div className="text-[12px] font-semibold text-foreground">
-                            {preset.name}
-                          </div>
-                          <div className="text-[11px] text-muted-foreground leading-relaxed">
-                            {preset.description}
-                          </div>
-                          <div className="text-[10px] text-primary font-medium pt-0.5">
-                            {preset.summary}
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  )}
+          return (
+            <section className="rounded-xl border border-border/80 bg-card">
+              <div className="px-4 py-3 flex items-center justify-between gap-3 border-b border-border/60">
+                <div className="flex items-baseline gap-2 min-w-0 flex-wrap">
+                  <h2 className="text-[14px] font-semibold tracking-tight text-foreground inline-flex items-center gap-1.5">
+                    <BookMarked size={14} className="text-primary shrink-0" />
+                    <span>封面与扉页</span>
+                  </h2>
+                  <span className="text-[12px] text-muted-foreground truncate">
+                    （不入总目录 · 单列前页）
+                  </span>
                 </div>
-              )}
-
-              {onAddSystemNode && (
-                <div className="relative">
-                  <Button
+                {onEditBookMeta && (
+                  <button
                     type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      setOpenMenu((prev) => (prev === 'system' ? null : 'system'))
-                    }
-                    className="h-8 px-2.5 gap-1.5 text-[12px]"
+                    onClick={onEditBookMeta}
+                    className="inline-flex items-center gap-1 px-2.5 h-6 rounded-md border border-border/80 bg-background text-[11px] font-medium text-muted-foreground hover:text-primary hover:border-primary/45 transition-colors cursor-pointer shrink-0"
                   >
-                    <Sparkles size={13} className="text-emerald-600 dark:text-emerald-400" />
-                    <span>插入活数据块</span>
-                    <ChevronDown size={12} className="opacity-70" />
-                  </Button>
+                    <Pencil size={11} />
+                    <span>编辑信息</span>
+                  </button>
+                )}
+              </div>
 
-                  {openMenu === 'system' && (
-                    <div className="absolute right-0 top-full mt-1.5 w-[270px] rounded-xl border border-border bg-popover text-popover-foreground shadow-xl p-1.5 z-40 space-y-1">
-                      <div className="px-2.5 py-1 text-[11px] text-muted-foreground">
-                        插入至当前选中的「{SECTION_META[activeSection].title}」
-                      </div>
-                      {SYSTEM_KINDS.map((kind) => {
-                        const meta = SYSTEM_NODE_META[kind];
-                        return (
-                          <button
-                            key={kind}
-                            type="button"
-                            onClick={() => {
-                              onAddSystemNode(activeSection, kind);
-                              setOpenMenu(null);
-                            }}
-                            className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[var(--surface-hover)] transition-colors cursor-pointer space-y-0.5"
-                          >
-                            <div className="text-[12px] font-semibold text-foreground">
-                              {meta.defaultTitle}
-                            </div>
-                            <div className="text-[11px] text-muted-foreground">
-                              {meta.description}
-                            </div>
-                          </button>
-                        );
-                      })}
+              <div className="p-3.5 space-y-2">
+                {/* 封面行 */}
+                <div className="rounded-lg border border-border/75 bg-[var(--surface-subtle)]/65 px-3 py-2 flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-[13px] font-medium text-foreground shrink-0">
+                        封面
+                      </span>
+                      <span className="text-[12px] text-muted-foreground truncate">
+                        {coverSummary}
+                      </span>
                     </div>
-                  )}
+                  </div>
+                  <span className="px-1.5 py-0.5 rounded bg-muted/80 text-[11px] font-mono text-muted-foreground tabular-nums shrink-0">
+                    P.01
+                  </span>
                 </div>
-              )}
-            </div>
-          </div>
-        )}
+
+                {/* 扉页与编委版权信息行 */}
+                <div
+                  className={`rounded-lg border px-3 py-2 flex items-center justify-between gap-3 transition-colors ${
+                    showTitlePage
+                      ? 'border-border/75 bg-[var(--surface-subtle)]/65'
+                      : 'border-dashed border-border/70 bg-background/40 opacity-70'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                      <span className="text-[13px] font-medium text-foreground shrink-0">
+                        扉页与编委版权信息
+                      </span>
+                      <span className="text-[12px] text-muted-foreground truncate">
+                        {titlePageParts.length > 0
+                          ? titlePageParts.join(' · ')
+                          : '点击右上角「编辑信息」可补充郡望、编委会与印制存档信息'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {showTitlePage && (
+                      <span className="px-1.5 py-0.5 rounded bg-muted/80 text-[11px] font-mono text-muted-foreground tabular-nums shrink-0">
+                        P.02
+                      </span>
+                    )}
+                    {onToggleTitlePage && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleTitlePage(!showTitlePage)}
+                        aria-pressed={showTitlePage}
+                        className={`px-2 h-6 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                          showTitlePage
+                            ? 'bg-primary/10 text-primary hover:bg-primary/15'
+                            : 'bg-muted text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {showTitlePage ? '已启用' : '已隐藏'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
+          );
+        })()}
 
         {SECTION_ORDER.map((code) => {
           const section = book.sections[code];
+          const sectionItems =
+            code === 'body'
+              ? [...section.items, ...(book.sections.lineage?.items ?? [])]
+              : section.items;
           const meta = SECTION_META[code];
-          const isActive = activeSection === code;
+          const isActive =
+            activeSection === code ||
+            (code === 'body' && activeSection === 'lineage');
           const isCollapsed = Boolean(section.collapsed);
-          const itemIds = section.items.map((n) => n.id);
+          const itemIds = sectionItems.map((n) => n.id);
 
           return (
             <section
@@ -1338,7 +1299,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                     {meta.tips}
                   </span>
                   <span className="text-[11px] text-muted-foreground tabular-nums">
-                    {section.items.length} 项
+                    {sectionItems.length} 项
                   </span>
                 </div>
 
@@ -1387,15 +1348,15 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                     items={itemIds}
                     strategy={verticalListSortingStrategy}
                   >
-                    {section.items.length === 0 ? (
+                    {sectionItems.length === 0 ? (
                       <div className="rounded-lg border border-dashed border-border/80 bg-[var(--surface-subtle)]/40 py-6 px-4 text-center text-[12px] text-muted-foreground">
-                        暂无条目，可从右侧「
-                        {code === 'lineage' ? '谱系分支' : '谱文'}
-                        」直接点选加入，或点击右上角「新建章」/「套用目录骨架」
+                        {code === 'body'
+                          ? '暂无条目，可从右侧「谱系分支」或「谱文（含文件夹）」加入，或点击右上角「新建章」'
+                          : '暂无条目，可从右侧「谱文（含文件夹）」整夹或单篇加入，或点击右上角「新建章」'}
                       </div>
                     ) : (
-                      section.items.map((node, idx) =>
-                        renderNode(code, node, idx, section.items.length),
+                      sectionItems.map((node, idx) =>
+                        renderNode(code, node, idx, sectionItems.length),
                       )
                     )}
                   </SortableContext>
@@ -1429,19 +1390,6 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
           onCancel={() => setDeleteTarget(null)}
         />
 
-        <ConfirmDialog
-          open={Boolean(pendingPreset)}
-          title={`套用「${pendingPreset?.name ?? ''}」`}
-          description="将按所选宗谱体例重置「卷首 / 正文 / 附录」目录骨架（已配置的谱系分支会自动保留），不会删除任何已有谱文内容。"
-          confirmLabel="确认套用"
-          onConfirm={() => {
-            if (pendingPreset && onApplyPreset) {
-              onApplyPreset(pendingPreset.id);
-            }
-            setPendingPreset(null);
-          }}
-          onCancel={() => setPendingPreset(null)}
-        />
       </div>
     </DndContext>
   );

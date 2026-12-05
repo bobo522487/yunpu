@@ -323,7 +323,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
   const uniqueMemberIds = new Set<string>();
   let totalWords = 0;
 
-  // Page 1: Cover page
+  // Page 1: Cover page (封面：不入总目录)
   pages.push({
     pageNo: 1,
     type: 'cover',
@@ -334,6 +334,32 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     title: book.bookName,
     author: book.editor || '家族编委会',
   });
+
+  // Page 2 (optional, default enabled): Title page & editorial/copyright info (扉页与编委版权信息：不入总目录)
+  if (layout.publishingMeta?.showTitlePage !== false) {
+    const titlePageHtml = buildSystemNodeHtml(
+      {
+        id: 'system-title-page',
+        nodeType: 'system',
+        kind: 'title_page',
+        displayTitle: '扉页与编委版权信息',
+      },
+      book,
+      generationWords,
+    );
+    pages.push({
+      pageNo: pages.length + 1,
+      sourceNodeId: 'system-title-page',
+      type: 'article',
+      sectionCode: 'cover',
+      headerTitle: book.headerName || book.bookName,
+      eyebrowTitle: '扉页',
+      hallName: book.hallName || '',
+      title: `${book.bookName} · 扉页与编委`,
+      author: book.editor || '家族编委会',
+      contentHtml: titlePageHtml,
+    });
+  }
 
   // Compile preface items BEFORE TOC (卷首：显示在目录之前的内容)
   const prefaceLeaves = flattenSectionLeaves(book.sections.preface.items);
@@ -353,7 +379,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     const shouldToc = allowToc && leaf.inToc !== false;
     chunks.forEach((chunkHtml, idx) => {
       const pageNo =
-        targetList === preTocPages ? 2 + preTocPages.length : targetList.length + 1;
+        targetList === preTocPages ? pages.length + 1 + preTocPages.length : targetList.length + 1;
       if (idx === 0 && shouldToc) {
         tocEntries.push({
           title: leaf.displayTitle,
@@ -397,7 +423,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
 
     const chunks = splitHtmlIntoPages(html, charsPerPage);
     chunks.forEach((chunkHtml, idx) => {
-      const pageNo = targetList === preTocPages ? 2 + preTocPages.length : 0;
+      const pageNo = targetList === preTocPages ? pages.length + 1 + preTocPages.length : 0;
       if (idx === 0 && recordToc && leaf.inToc !== false) {
         tocEntries.push({
           title: leaf.displayTitle,
@@ -702,14 +728,28 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     }
   };
 
-  const postSections: Array<{ code: CatalogSectionCode; label: string }> = [
-    { code: 'body', label: '正文' },
-    { code: 'lineage', label: '谱系' },
-    { code: 'appendix', label: '附录' },
+  const postSections: Array<{
+    code: CatalogSectionCode;
+    label: string;
+    nodes: CatalogNode[];
+  }> = [
+    {
+      code: 'body',
+      label: '正文',
+      nodes: [
+        ...book.sections.body.items,
+        ...(book.sections.lineage?.items ?? []),
+      ],
+    },
+    {
+      code: 'appendix',
+      label: '卷末',
+      nodes: book.sections.appendix.items,
+    },
   ];
 
   for (const sec of postSections) {
-    const nodes = book.sections[sec.code].items;
+    const nodes = sec.nodes;
     for (const node of nodes) {
       if (node.nodeType === 'chapter') {
         const chapterStartPage = pages.length + 1;

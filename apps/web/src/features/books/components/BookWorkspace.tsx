@@ -14,11 +14,7 @@ import { Button } from '@/components/ui/button';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { errorMessage } from '../../../lib/api';
 import { useBookStore } from '../../../store/useBookStore';
-import { getArticleTemplate } from '../../articles/domain/articleTemplates';
-import {
-  useArticleActions,
-  useProjectArticlesSnapshot,
-} from '../../articles/queries';
+import { useProjectArticlesSnapshot } from '../../articles/queries';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
 import {
   compileBookEdition,
@@ -58,12 +54,11 @@ export const BookWorkspace: React.FC = () => {
     projectId: activeProjectId,
     project: activeProject,
     surname: projectSurname,
-    articleSeedContext,
     canWrite,
   } = useActiveProject();
 
-  const { articlesByKey } = useProjectArticlesSnapshot(activeProjectId);
-  const { addArticle } = useArticleActions(activeProjectId);
+  const { articleTree, articlesByKey } =
+    useProjectArticlesSnapshot(activeProjectId);
   const { lineageTree, personsByChart, graphIndexByChart } =
     useProjectLineageSnapshot(activeProjectId);
 
@@ -79,11 +74,12 @@ export const BookWorkspace: React.FC = () => {
     toggleChapterCollapsed,
     addChapter,
     renameChapter,
+    updateBookMeta,
     updateChapterMeta,
-    addSystemNode,
     updateSystemNode,
-    applyCatalogPreset,
     addArticleRefs,
+    addArticleFolderAsChapter,
+    toggleTitlePage,
     updateArticleRef,
     addLineageRef,
     updateLineageRef,
@@ -101,6 +97,7 @@ export const BookWorkspace: React.FC = () => {
     useState<AssetPickerSelectionMode | null>(null);
   const [savedFeedback, setSavedFeedback] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isEditMetaModalOpen, setIsEditMetaModalOpen] = useState(false);
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [editionsModalOpen, setEditionsModalOpen] = useState(false);
   const [customTemplates, setCustomTemplates] = useState<BookTemplatePreset[]>(
@@ -155,7 +152,7 @@ export const BookWorkspace: React.FC = () => {
 
   const handleSelectSection = (section: CatalogSectionCode) => {
     setActiveSection(section);
-    setPickerTab(section === 'lineage' ? 'lineage' : 'article');
+    setPickerTab(section === 'body' ? 'lineage' : 'article');
     setSelectionMode(null);
   };
 
@@ -350,31 +347,20 @@ export const BookWorkspace: React.FC = () => {
     });
   };
 
-  const handleCreateArticleForPlaceholder = async (node: CatalogArticleNode) => {
+  const handlePickArticleFolder: NonNullable<
+    React.ComponentProps<typeof BookAssetPickerPanel>['onPickArticleFolder']
+  > = ({ folderName, articles }) => {
     if (!activeBook) return;
-    try {
-      const tpl = node.templateId ? getArticleTemplate(node.templateId) : undefined;
-      const contentHtml = tpl ? tpl.buildContent(articleSeedContext) : undefined;
-      const createdId = await addArticle(undefined, {
-        title: node.displayTitle,
-        subtitle: tpl?.defaultSubtitle ?? '',
-        author: activeBook.editor || (activeProject?.hallName ? `${activeProject.hallName}编委会` : '家族编委会'),
-        docType: tpl?.docType ?? 'custom',
-        contentHtml,
-      });
-      if (!createdId) {
-        toast.error('新建谱文失败：未能获取新谱文 ID');
-        return;
-      }
-      await updateArticleRef(activeBook.id, node.id, {
-        displayTitle: node.displayTitle,
-        sourceArticleId: createdId,
-        sourceTitle: node.displayTitle,
-      });
-      toast.success(`已按范文模板新建「${node.displayTitle}」并自动挂载`);
-    } catch (err) {
-      toast.error(`新建谱文失败：${errorMessage(err)}`);
-    }
+    const targetSection: CatalogSectionCode = activeSection;
+    void addArticleFolderAsChapter(
+      activeBook.id,
+      targetSection,
+      folderName,
+      articles,
+    );
+    toast.success(
+      `已将文件夹「${folderName}」作为编章加入${SECTION_META[targetSection].title}（共 ${articles.length} 篇）`,
+    );
   };
 
   const handleRequestPickLineageStart = (node: CatalogLineageNode) => {
@@ -558,24 +544,15 @@ export const BookWorkspace: React.FC = () => {
             onRenameChapter={(chapterId, title) =>
               void renameChapter(activeBook.id, chapterId, title)
             }
+            onEditBookMeta={() => setIsEditMetaModalOpen(true)}
+            onToggleTitlePage={(enabled) =>
+              void toggleTitlePage(activeBook.id, enabled)
+            }
             onUpdateChapterMeta={(chapterId, updates) =>
               void updateChapterMeta(activeBook.id, chapterId, updates)
             }
-            onAddSystemNode={(section, kind) => {
-              void addSystemNode(activeBook.id, section, undefined, kind).then(() =>
-                toast.success('已插入活数据块'),
-              );
-            }}
             onUpdateSystemNode={(nodeId, updates) =>
               void updateSystemNode(activeBook.id, nodeId, updates)
-            }
-            onApplyPreset={(presetId) => {
-              void applyCatalogPreset(activeBook.id, presetId).then(() =>
-                toast.success('已套用宗谱标准目录骨架'),
-              );
-            }}
-            onCreateArticleForPlaceholder={(node) =>
-              void handleCreateArticleForPlaceholder(node)
             }
             onUpdateArticleRef={(nodeId, updates) =>
               void updateArticleRef(activeBook.id, nodeId, updates)
@@ -621,11 +598,36 @@ export const BookWorkspace: React.FC = () => {
           lineageTree={lineageTree}
           personsByChart={personsByChart}
           graphIndexByChart={graphIndexByChart}
+          articleTree={articleTree}
           articlesByKey={articlesByKey}
           onPickLineageMember={handlePickLineageMember}
           onPickArticle={handlePickArticle}
+          onPickArticleFolder={handlePickArticleFolder}
         />
       </div>
+
+      {/* Edit Book Meta & Publishing Info Modal (封面与扉页编辑) */}
+      <BookMetaModal
+        open={isEditMetaModalOpen}
+        mode="edit"
+        initialValue={{
+          bookName: activeBook.bookName,
+          headerName: activeBook.headerName,
+          hallName: activeBook.hallName || resolvedHall,
+          volumeNo: activeBook.volumeNo,
+          editor: activeBook.editor,
+          publishingMeta: activeBook.layoutConfig.publishingMeta,
+        }}
+        onClose={() => setIsEditMetaModalOpen(false)}
+        onSubmit={(input) => {
+          void updateBookMeta(activeBook.id, input)
+            .then(() => {
+              setIsEditMetaModalOpen(false);
+              toast.success('已更新封面与扉页编委信息');
+            })
+            .catch((err) => toast.error(`保存失败：${errorMessage(err)}`));
+        }}
+      />
 
       {/* Full-Screen Preview & Layout Modal */}
       <BookPreviewModal

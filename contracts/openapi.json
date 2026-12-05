@@ -3993,6 +3993,7 @@
       "BookPublishingMetaSchema": {
         "type": "object",
         "properties": {
+          "showTitlePage": {"type":"boolean"},
           "junwang": {"type":"string","maxLength":120},
           "editionRound": {"type":"string","maxLength":60},
           "editorialBoard": {"type":"string","maxLength":1200},

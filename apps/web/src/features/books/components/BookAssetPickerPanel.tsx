@@ -23,6 +23,7 @@ import {
   type LineageGraphIndex,
 } from '../../lineage/domain/lineageGraphIndex';
 import { getPersonGeneration } from '../../lineage/utils/personDisplay';
+import { collectReferencedArticleIds } from '../domain/bookCatalog';
 import type { BookRecord, CatalogSectionCode } from '../types';
 
 export type AssetPickerTab = 'lineage' | 'article';
@@ -374,22 +375,10 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
       );
   }, [mainPersons, chartGraphIndex, memberKeyword, generationFilter]);
 
-  const referencedArticleIds = useMemo(() => {
-    const ids = new Set<string>();
-    const codes: CatalogSectionCode[] = ['preface', 'body', 'lineage', 'appendix'];
-    for (const code of codes) {
-      for (const node of book.sections[code].items) {
-        if (node.nodeType === 'article') {
-          ids.add(node.sourceArticleId);
-        } else if (node.nodeType === 'chapter') {
-          for (const child of node.children) {
-            if (child.nodeType === 'article') ids.add(child.sourceArticleId);
-          }
-        }
-      }
-    }
-    return ids;
-  }, [book.sections]);
+  const referencedArticleIds = useMemo(
+    () => collectReferencedArticleIds(book.sections),
+    [book.sections],
+  );
 
   const projectArticles = useMemo(() => {
     const prefix = `${projectId}::`;

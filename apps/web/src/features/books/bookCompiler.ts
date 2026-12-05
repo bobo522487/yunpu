@@ -34,6 +34,11 @@ import type {
   CompiledTocEntry,
 } from './types';
 import { formatTimestampNow } from './bookFormat';
+import {
+  ACTIVE_CATALOG_SECTION_CODES,
+  flattenCatalogLeaves,
+  normalizeBookCatalogSections,
+} from './domain/bookCatalog';
 
 
 export function resolveChartPersons(
@@ -163,21 +168,6 @@ function splitHtmlIntoPages(html: string, maxCharsPerPage: number): string[] {
   return pages.length > 0 ? pages : [html];
 }
 
-function flattenSectionLeaves(
-  nodes: CatalogNode[],
-  chapterTitle?: string
-): Array<{ leaf: CatalogLeafNode; chapterTitle?: string }> {
-  const items: Array<{ leaf: CatalogLeafNode; chapterTitle?: string }> = [];
-  for (const node of nodes) {
-    if (node.nodeType === 'chapter') {
-      items.push(...flattenSectionLeaves(node.children, node.title));
-    } else {
-      items.push({ leaf: node, chapterTitle });
-    }
-  }
-  return items;
-}
-
 export interface CompileBookParams {
   projectId: string;
   book: BookRecord;
@@ -282,9 +272,9 @@ export function computeCatalogPageRanges(
       prev.end = Math.max(prev.end, page.pageNo);
     }
   }
-  const codes: CatalogSectionCode[] = ['preface', 'body', 'lineage', 'appendix'];
-  for (const code of codes) {
-    for (const node of sections[code].items) {
+  const normalized = normalizeBookCatalogSections(sections);
+  for (const code of ACTIVE_CATALOG_SECTION_CODES) {
+    for (const node of normalized[code].items) {
       if (node.nodeType !== 'chapter') continue;
       let start = Number.POSITIVE_INFINITY;
       let end = 0;
@@ -362,7 +352,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
   }
 
   // Compile preface items BEFORE TOC (卷首：显示在目录之前的内容)
-  const prefaceLeaves = flattenSectionLeaves(book.sections.preface.items);
+  const prefaceLeaves = flattenCatalogLeaves(book.sections.preface.items);
   const preTocPages: CompiledPage[] = [];
 
   const appendSystemPages = (
@@ -728,6 +718,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     }
   };
 
+  const normalizedSections = normalizeBookCatalogSections(book.sections);
   const postSections: Array<{
     code: CatalogSectionCode;
     label: string;
@@ -736,15 +727,12 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     {
       code: 'body',
       label: '正文',
-      nodes: [
-        ...book.sections.body.items,
-        ...(book.sections.lineage?.items ?? []),
-      ],
+      nodes: normalizedSections.body.items,
     },
     {
       code: 'appendix',
       label: '卷末',
-      nodes: book.sections.appendix.items,
+      nodes: normalizedSections.appendix.items,
     },
   ];
 

@@ -64,6 +64,7 @@ interface PersonDetailPanelProps {
   ) => Promise<{ key: string; url: string }>;
   kinshipTitle?: string | null;
   isSelfBound?: boolean;
+  hasSelfBinding?: boolean;
   canDirectBind?: boolean;
   bindingBusy?: boolean;
   onBindSelf?: (person: PersonDto) => void;
@@ -91,6 +92,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   onClose,
   kinshipTitle,
   isSelfBound = false,
+  hasSelfBinding = false,
   canDirectBind = false,
   bindingBusy = false,
   onBindSelf,
@@ -315,7 +317,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                   >
                     解除本人绑定
                   </button>
-                ) : !isSelfBound && onBindSelf && person.isLiving ? (
+                ) : !hasSelfBinding && !isSelfBound && onBindSelf && person.isLiving ? (
                   <button
                     type="button"
                     disabled={bindingBusy}

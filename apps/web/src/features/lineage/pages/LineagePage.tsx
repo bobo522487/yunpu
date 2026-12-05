@@ -259,7 +259,7 @@ const LineagePage: React.FC = () => {
     id: string;
     displayName: string;
   }) => {
-    if (!activeProjectId) return;
+    if (!activeProjectId || myBoundPerson) return;
     if (canDirectBind) {
       try {
         await bindSelfDirectMutation.mutateAsync(targetPerson.id);
@@ -282,6 +282,7 @@ const LineagePage: React.FC = () => {
     if (!activeProjectId) return;
     try {
       await unbindSelfMutation.mutateAsync();
+      setDismissedSuggestionKey(null);
       toast.success('已解除本人绑定');
     } catch (err) {
       toast.error(errorMessage(err));
@@ -685,6 +686,7 @@ const LineagePage: React.FC = () => {
                   Boolean(myBoundPerson) &&
                   myBoundPerson?.personId === selectedPerson.id
                 }
+                hasSelfBinding={Boolean(myBoundPerson)}
                 canDirectBind={canDirectBind}
                 bindingBusy={
                   bindSelfDirectMutation.isPending ||

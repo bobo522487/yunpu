@@ -6,7 +6,7 @@ import { useAuthStore } from './useAuthStore';
 describe('ADR-0078: useAuthStore（无组织、无 onboarding 极简会话状态）', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    useWorkspaceStore.setState({ activeProjectId: '', zibeiByProject: {} });
+    useWorkspaceStore.setState({ activeProjectId: '' });
     useAuthStore.setState({
       status: 'loading',
       user: null,

@@ -231,6 +231,7 @@ export const ProjectSchema = z.object({
   surname: nullableText,
   ancestor: nullableText,
   hallName: nullableText,
+  generationWords: z.array(z.string()),
   originText: nullableText,
   description: nullableText,
   projectLevel: z.number().int(),

@@ -297,12 +297,19 @@ const optionalNonBlank = (max: number) =>
     .refine((value) => value.length > 0, { message: "不能为空白" })
     .optional();
 
+export const GenerationWordsSchema = z
+  .array(
+    z.string().trim().min(1, "字辈不能为空").max(10, "单个字辈最多 10 个字符"),
+  )
+  .max(200, "字辈最多设置 200 世");
+
 export const CreateProjectSchema = z.object({
   name: z.string().trim().min(1, "项目名不能为空").max(120),
   status: z.enum(PROJECT_STATUSES).optional(),
   surname: optionalNonBlank(50),
   ancestor: optionalNonBlank(120),
   hallName: optionalNonBlank(50),
+  generationWords: GenerationWordsSchema.optional(),
   originText: z.string().trim().max(200).optional(),
   description: z.string().trim().max(2000).optional(),
   projectLevel: z.coerce.number().int().min(1).max(5).optional(),
@@ -317,6 +324,7 @@ export const UpdateProjectSchema = z
     surname: optionalNonBlank(50).nullable().optional(),
     ancestor: optionalNonBlank(120).nullable().optional(),
     hallName: optionalNonBlank(50).nullable().optional(),
+    generationWords: GenerationWordsSchema.optional(),
     originText: z.string().trim().max(200).nullable().optional(),
     description: z.string().trim().max(2000).nullable().optional(),
     projectLevel: z.coerce.number().int().min(1).max(5).optional(),

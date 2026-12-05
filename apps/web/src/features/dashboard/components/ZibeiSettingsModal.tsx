@@ -14,8 +14,10 @@ interface ZibeiSettingsModalProps {
   familyName: string;
   surname?: string | null;
   initialWords: string[];
+  saving?: boolean;
+  submitError?: string | null;
   onClose: () => void;
-  onSave: (words: string[]) => void;
+  onSave: (words: string[]) => void | Promise<void>;
 }
 
 function parseZibeiInput(raw: string): string[] {
@@ -35,6 +37,8 @@ export const ZibeiSettingsModal: React.FC<ZibeiSettingsModalProps> = ({
   familyName,
   surname,
   initialWords,
+  saving = false,
+  submitError = null,
   onClose,
   onSave,
 }) => {
@@ -51,8 +55,8 @@ export const ZibeiSettingsModal: React.FC<ZibeiSettingsModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave(parsedWords);
-    onClose();
+    if (saving) return;
+    void onSave(parsedWords);
   };
 
   return (
@@ -130,14 +134,23 @@ export const ZibeiSettingsModal: React.FC<ZibeiSettingsModalProps> = ({
               </div>
             )}
           </div>
+
+          {submitError && (
+            <div
+              role="alert"
+              className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive"
+            >
+              {submitError}
+            </div>
+          )}
         </ModalBody>
 
         <ModalFooter>
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+          <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={saving}>
             取消
           </Button>
-          <Button type="submit" size="sm">
-            保存字辈
+          <Button type="submit" size="sm" disabled={saving}>
+            {saving ? '保存中...' : '保存字辈'}
           </Button>
         </ModalFooter>
       </form>

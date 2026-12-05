@@ -7,27 +7,27 @@ export type AddedMember = {
 };
 
 /**
- * Signs up a fresh user and adds them to an organization as `role`.
+ * Signs up a fresh user and adds them to a project as `role`.
  *
  * Two call shapes are supported so existing fixtures keep their semantics:
- * - `addMember(organizationId, email, role)` — explicit email.
- * - `addMember(organizationId, role)` — email generated from the role
+ * - `addMember(projectId, email, role)` — explicit email.
+ * - `addMember(projectId, role)` — email generated from the role
  *   (`uniqueEmail("role-<role>")`), as in the security write-role fixtures.
  *
  * Both shapes return the new member's cookie and user id; callers that only
  * need the cookie can destructure `{ cookie }`.
  */
 export async function addMember(
-  organizationId: string,
+  projectId: string,
   email: string,
   role: MemberRole,
 ): Promise<AddedMember>;
 export async function addMember(
-  organizationId: string,
+  projectId: string,
   role: MemberRole,
 ): Promise<AddedMember>;
 export async function addMember(
-  organizationId: string,
+  projectId: string,
   emailOrRole: string,
   role?: MemberRole,
 ): Promise<AddedMember> {
@@ -41,10 +41,10 @@ export async function addMember(
       [memberEmail.toLowerCase()],
     );
     await client.query(
-      `INSERT INTO organization_member (organization_id, user_id, role, created_at, updated_at)
+      `INSERT INTO project_member (project_id, user_id, role, created_at, updated_at)
        VALUES ($1, $2, $3, now(), now())
        ON CONFLICT DO NOTHING`,
-      [organizationId, result.rows[0].id, memberRole],
+      [projectId, result.rows[0].id, memberRole],
     );
     return result.rows[0].id;
   });

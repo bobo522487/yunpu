@@ -54,7 +54,6 @@ test('useWorkspaceStore 仅保留本地界面状态，不持有服务端实体�
   assert.equal('notifications' in state, false);
   assert.equal('searchQuery' in state, false);
   assert.equal('hydrateFromApi' in state, false);
-  assert.equal('setCurrentOrganization' in state, false);
   assert.equal('syncProject' in state, false);
   assert.equal('syncWorkspaceProjects' in state, false);
 });

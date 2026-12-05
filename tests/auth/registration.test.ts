@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  findUserIdByEmail,
+  listProjects,
   PASSWORD,
   readSession,
   signUp,
@@ -9,37 +9,25 @@ import {
 } from "./fixtures.ts";
 
 describe("US1 registration", () => {
-  test("creates a session and a default organization owned by the new user", async () => {
+  test("creates a session and an editable demo family owned by the new user", async () => {
     const email = uniqueEmail("owner");
     const result = await signUp(email);
 
     expect(result.response.status).toBe(201);
     expect(result.cookie.length).toBeGreaterThan(0);
     expect(result.json.ok).toBe(true);
-
-    const organization = result.json.data?.defaultOrganization as {
-      role: string;
-      isOwner: boolean;
-    };
-    expect(organization.role).toBe("admin");
-    expect(organization.isOwner).toBe(true);
+    expect((result.json.data?.user as { email: string }).email).toBe(email);
 
     const session = await readSession(result.cookie);
     expect((session.data?.user as { email: string }).email).toBe(email);
-    expect((session.data?.defaultOrganization as { id: string }).id).toBe(
-      (result.json.data?.defaultOrganization as { id: string }).id,
-    );
 
-    const auditCount = await withAdminDb(async (client) => {
-      const orgId = (result.json.data?.defaultOrganization as { id: string })
-        .id;
-      const rows = await client.query<{ count: string }>(
-        "SELECT count(*)::text AS count FROM audit_log WHERE organization_id = $1 AND action = 'organization.created' AND project_id IS NULL",
-        [orgId],
-      );
-      return Number(rows.rows[0]?.count ?? 0);
-    });
-    expect(auditCount).toBe(1);
+    const projects = await listProjects(result.cookie);
+    const items = projects.data?.items as Array<{
+      id: string;
+      myRole: string;
+    }>;
+    expect(items.length).toBeGreaterThanOrEqual(1);
+    expect(items.every((item) => item.myRole === "owner")).toBe(true);
   });
 
   test("treats case and surrounding whitespace as the same email", async () => {
@@ -104,51 +92,20 @@ describe("US1 registration", () => {
         'SELECT count(*)::text AS count FROM auth."user" WHERE email = $1',
         [email],
       );
-      const organizations = await client.query<{ count: string }>(
+      const ownedFamilies = await client.query<{ count: string }>(
         `SELECT count(*)::text AS count
-           FROM organization o
-           JOIN organization_member m ON m.organization_id = o.id
-          WHERE m.user_id = (SELECT id FROM auth."user" WHERE email = $1)`,
+           FROM project_member m
+          WHERE m.user_id = (SELECT id FROM auth."user" WHERE email = $1)
+            AND m.role = 'owner'`,
         [email],
       );
       return {
         users: Number(users.rows[0]?.count ?? 0),
-        organizations: Number(organizations.rows[0]?.count ?? 0),
+        ownedFamilies: Number(ownedFamilies.rows[0]?.count ?? 0),
       };
     });
     expect(counts.users).toBe(1);
-    expect(counts.organizations).toBe(1);
-  });
-
-  test("compensates the auth user when default organization creation fails", async () => {
-    const email = uniqueEmail("compensate");
-    await withAdminDb((client) =>
-      client.query(
-        "REVOKE EXECUTE ON FUNCTION app.create_organization(text) FROM genealogy_app",
-      ),
-    );
-
-    try {
-      const result = await signUp(email);
-      expect(result.response.status).toBe(500);
-      expect(await findUserIdByEmail(email)).toBeUndefined();
-    } finally {
-      await withAdminDb((client) =>
-        client.query(
-          "GRANT EXECUTE ON FUNCTION app.create_organization(text) TO genealogy_app",
-        ),
-      );
-    }
-  });
-
-  test("the default organization name is readable", async () => {
-    const email = uniqueEmail("named");
-    const result = await signUp(email);
-    const organization = result.json.data?.defaultOrganization as {
-      name: string;
-    };
-    expect(organization.name.length).toBeGreaterThan(0);
-    expect(organization.name).toContain("的组织");
+    expect(counts.ownedFamilies).toBe(1);
   });
 
   test("password is never present in the response body", async () => {

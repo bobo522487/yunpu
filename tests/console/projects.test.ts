@@ -1,14 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { createOrganization, signUp, uniqueEmail } from "../auth/fixtures";
+import { createProject, signUp, uniqueEmail } from "../auth/fixtures";
 import { call, type Envelope } from "../fixtures/http";
 import { addMember } from "../fixtures/members";
 
-async function createProject(
-  cookie: string,
-  organizationId: string,
-  name: string,
-): Promise<Envelope> {
-  return call(`/api/v1/organizations/${organizationId}/projects`, cookie, {
+async function newProject(cookie: string, name: string): Promise<Envelope> {
+  return call("/api/v1/projects", cookie, {
     method: "POST",
     body: JSON.stringify({ name }),
   });
@@ -17,34 +13,29 @@ async function createProject(
 describe("project CRUD (console)", () => {
   test("create, list, get, update and delete a project", async () => {
     const owner = await signUp(uniqueEmail("proj-owner"));
-    const created = await createOrganization(owner.cookie, "谱项目组织");
-    const organizationId = (created.data?.organization as { id: string }).id;
 
-    const createdProject = await createProject(
-      owner.cookie,
-      organizationId,
-      "李氏家谱",
-    );
+    const createdProject = await newProject(owner.cookie, "李氏家谱");
     expect(createdProject.status).toBe(201);
     expect(createdProject.json.ok).toBe(true);
     const project = createdProject.data?.project as {
       id: string;
       name: string;
       status: string;
-      organizationId: string;
+      myRole: string;
       version: number;
       updatedAt: string;
     };
     expect(project.name).toBe("李氏家谱");
     expect(project.status).toBe("planning");
-    expect(project.organizationId).toBe(organizationId);
+    expect(project.myRole).toBe("owner");
 
-    const list = await call(
-      `/api/v1/organizations/${organizationId}/projects?limit=50`,
-      owner.cookie,
-    );
+    const list = await call("/api/v1/projects", owner.cookie);
     expect(list.status).toBe(200);
-    expect((list.data?.items as unknown[]).length).toBe(1);
+    expect(
+      (list.data?.items as { id: string }[]).some(
+        (item) => item.id === project.id,
+      ),
+    ).toBe(true);
 
     const fetched = await call(`/api/v1/projects/${project.id}`, owner.cookie);
     expect(fetched.status).toBe(200);
@@ -72,42 +63,37 @@ describe("project CRUD (console)", () => {
     });
     expect(removed.status).toBe(200);
 
-    const afterDelete = await call(
-      `/api/v1/organizations/${organizationId}/projects`,
-      owner.cookie,
-    );
-    expect((afterDelete.data?.items as unknown[]).length).toBe(0);
+    const afterDelete = await call("/api/v1/projects", owner.cookie);
+    expect(
+      (afterDelete.data?.items as { id: string }[]).some(
+        (item) => item.id === project.id,
+      ),
+    ).toBe(false);
   });
 
   test("blank project name is rejected", async () => {
     const owner = await signUp(uniqueEmail("proj-blank"));
-    const created = await createOrganization(owner.cookie, "空白名组织");
-    const organizationId = (created.data?.organization as { id: string }).id;
 
-    const result = await createProject(owner.cookie, organizationId, "   ");
+    const result = await newProject(owner.cookie, "   ");
     expect(result.status).toBe(400);
     expect(result.json.code).toBe("VALIDATION");
   });
 
   test("cross-tenant access to a project returns not found", async () => {
     const owner = await signUp(uniqueEmail("proj-tenant-a"));
-    const created = await createOrganization(owner.cookie, "租户A组织");
-    const organizationId = (created.data?.organization as { id: string }).id;
-    const project = (
-      (await createProject(owner.cookie, organizationId, "A的谱")).data
-        ?.project as { id: string }
-    ).id;
+    const project = (await newProject(owner.cookie, "A的谱")).data?.project as {
+      id: string;
+    };
 
     const stranger = await signUp(uniqueEmail("proj-tenant-b"));
-    const otherOrg = await createOrganization(stranger.cookie, "租户B组织");
-    const otherOrganizationId = (otherOrg.data?.organization as { id: string })
-      .id;
+    await createProject(stranger.cookie, "B的谱");
 
-    const list = await call(
-      `/api/v1/organizations/${otherOrganizationId}/projects`,
-      stranger.cookie,
-    );
-    expect((list.data?.items as unknown[]).length).toBe(0);
+    const list = await call("/api/v1/projects", stranger.cookie);
+    expect(
+      (list.data?.items as { id: string }[]).some(
+        (item) => item.id === project.id,
+      ),
+    ).toBe(false);
 
     for (const init of [
       {},
@@ -121,7 +107,7 @@ describe("project CRUD (console)", () => {
       { method: "DELETE" },
     ]) {
       const result = await call(
-        `/api/v1/projects/${project}`,
+        `/api/v1/projects/${project.id}`,
         stranger.cookie,
         init,
       );
@@ -132,14 +118,10 @@ describe("project CRUD (console)", () => {
 
   test("stale version yields VERSION_CONFLICT instead of silent overwrite", async () => {
     const owner = await signUp(uniqueEmail("proj-cas"));
-    const created = await createOrganization(owner.cookie, "并发组织");
-    const organizationId = (created.data?.organization as { id: string }).id;
-    const project = (
-      (await createProject(owner.cookie, organizationId, "并发谱")).data
-        ?.project as { id: string }
-    ).id;
+    const project = (await newProject(owner.cookie, "并发谱")).data
+      ?.project as { id: string };
 
-    const first = await call(`/api/v1/projects/${project}`, owner.cookie, {
+    const first = await call(`/api/v1/projects/${project.id}`, owner.cookie, {
       method: "PATCH",
       body: JSON.stringify({
         name: "第一次修改",
@@ -150,30 +132,19 @@ describe("project CRUD (console)", () => {
     expect(first.json.code).toBe("VERSION_CONFLICT");
   });
 
-  test("viewer cannot write; editor can create and update but not delete", async () => {
+  test("viewer cannot write; editor can update but not delete", async () => {
     const owner = await signUp(uniqueEmail("proj-role-o"));
-    const created = await createOrganization(owner.cookie, "角色组织");
-    const organizationId = (created.data?.organization as { id: string }).id;
-    const project = (
-      (await createProject(owner.cookie, organizationId, "角色谱")).data
-        ?.project as { id: string }
-    ).id;
+    const project = (await newProject(owner.cookie, "角色谱")).data
+      ?.project as { id: string };
 
     const viewerEmail = uniqueEmail("proj-viewer");
     const { cookie: viewerCookie } = await addMember(
-      organizationId,
+      project.id,
       viewerEmail,
       "viewer",
     );
-    const viewerCreate = await createProject(
-      viewerCookie,
-      organizationId,
-      " viewer 项目",
-    );
-    expect(viewerCreate.status).toBe(403);
-    expect(viewerCreate.json.code).toBe("FORBIDDEN");
     const viewerPatch = await call(
-      `/api/v1/projects/${project}`,
+      `/api/v1/projects/${project.id}`,
       viewerCookie,
       {
         method: "PATCH",
@@ -185,7 +156,7 @@ describe("project CRUD (console)", () => {
     );
     expect(viewerPatch.status).toBe(403);
     const viewerDelete = await call(
-      `/api/v1/projects/${project}`,
+      `/api/v1/projects/${project.id}`,
       viewerCookie,
       {
         method: "DELETE",
@@ -195,30 +166,24 @@ describe("project CRUD (console)", () => {
 
     const editorEmail = uniqueEmail("proj-editor");
     const { cookie: editorCookie } = await addMember(
-      organizationId,
+      project.id,
       editorEmail,
       "editor",
     );
-    const editorCreate = await createProject(
-      editorCookie,
-      organizationId,
-      "editor 项目",
-    );
-    expect(editorCreate.status).toBe(201);
     const editorPatch = await call(
-      `/api/v1/projects/${(editorCreate.data?.project as { id: string }).id}`,
+      `/api/v1/projects/${project.id}`,
       editorCookie,
       {
         method: "PATCH",
         body: JSON.stringify({
           name: "editor 改名",
-          version: (editorCreate.data?.project as { version: number }).version,
+          version: 1,
         }),
       },
     );
     expect(editorPatch.status).toBe(200);
     const editorDelete = await call(
-      `/api/v1/projects/${project}`,
+      `/api/v1/projects/${project.id}`,
       editorCookie,
       {
         method: "DELETE",
@@ -228,24 +193,22 @@ describe("project CRUD (console)", () => {
     expect(editorDelete.json.code).toBe("FORBIDDEN");
   });
 
-  test("list is scoped to the organization and ordered by recent updates", async () => {
+  test("list is scoped to membership and ordered by recent updates", async () => {
     const owner = await signUp(uniqueEmail("proj-order"));
-    const created = await createOrganization(owner.cookie, "排序组织");
-    const organizationId = (created.data?.organization as { id: string }).id;
 
-    const a = await createProject(owner.cookie, organizationId, "先建的谱");
+    const a = await newProject(owner.cookie, "先建的谱");
     await new Promise((resolve) => setTimeout(resolve, 5));
-    const b = await createProject(owner.cookie, organizationId, "后建的谱");
+    const b = await newProject(owner.cookie, "后建的谱");
     expect(a.status).toBe(201);
     expect(b.status).toBe(201);
 
-    const list = await call(
-      `/api/v1/organizations/${organizationId}/projects?sort=recent`,
-      owner.cookie,
+    const list = await call("/api/v1/projects", owner.cookie);
+    const names = (list.data?.items as { name: string }[]).map(
+      (item) => item.name,
     );
-    const items = list.data?.items as { name: string }[];
-    expect(items.length).toBe(2);
-    expect(items[0].name).toBe("后建的谱");
-    expect(items[1].name).toBe("先建的谱");
+    const firstIndex = names.indexOf("后建的谱");
+    const secondIndex = names.indexOf("先建的谱");
+    expect(firstIndex).toBeGreaterThanOrEqual(0);
+    expect(secondIndex).toBeGreaterThan(firstIndex);
   });
 });

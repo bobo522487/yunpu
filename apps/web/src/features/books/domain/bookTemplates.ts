@@ -17,7 +17,7 @@ export interface BookTemplatePreset {
 export const BOOK_TEMPLATE_GROUP_LABELS: Record<BookTemplateGroup, string> = {
   cover: '家族封面',
   prose: '谱文版式',
-  lineage: '世系版式',
+  lineage: '谱系版式',
   custom: '我的收藏',
 };
 
@@ -97,7 +97,7 @@ export const BUILTIN_BOOK_TEMPLATES: BookTemplatePreset[] = [
     name: '欧式五世提行',
     group: 'lineage',
     description: '欧阳修体例，五世一提行、版心鱼尾配宋体正文',
-    previewBadge: '欧式世系',
+    previewBadge: '欧式谱系',
     isVerticalPreview: true,
     layoutPatch: {
       lineageStyle: 'euler',
@@ -113,7 +113,7 @@ export const BUILTIN_BOOK_TEMPLATES: BookTemplatePreset[] = [
     name: '苏式垂丝横列',
     group: 'lineage',
     description: '苏洵体例，纵横交错脉络清晰，适合多支派大族',
-    previewBadge: '苏式世系',
+    previewBadge: '苏式谱系',
     isVerticalPreview: true,
     layoutPatch: {
       lineageStyle: 'su',
@@ -128,7 +128,7 @@ export const BUILTIN_BOOK_TEMPLATES: BookTemplatePreset[] = [
     id: 'builtin-lineage-modern',
     name: '现代双栏谱表',
     group: 'lineage',
-    description: '现代紧凑双栏世系排版，信息密度高、省纸易查',
+    description: '现代紧凑双栏谱系排版，信息密度高、省纸易查',
     previewBadge: '现代双栏',
     isVerticalPreview: false,
     layoutPatch: {

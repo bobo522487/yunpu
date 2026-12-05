@@ -14,4 +14,4 @@
 
 ### Domain docs
 
-Single-context 布局：统一术语表位于 `docs/glossary.md`，架构决策位于 `docs/adr/`。详见 `docs/agents/domain.md`。
+Single-context 布局：统一术语表位于仓库根目录 `GLOSSARY.md`，架构决策位于 `docs/adr/`。详见 `docs/agents/domain.md`。

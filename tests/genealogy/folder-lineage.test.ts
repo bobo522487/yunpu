@@ -1,14 +1,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { config } from "../../apps/api/src/config";
 import { initStorage } from "../../apps/api/src/storage";
-import {
-  createOrganization,
-  request,
-  setOrganizationStatus,
-  signUp,
-  uniqueEmail,
-  withAdminDb,
-} from "../auth/fixtures";
+import { request, signUp, uniqueEmail, withAdminDb } from "../auth/fixtures";
 import { call } from "../fixtures/http";
 import { addMember } from "../fixtures/members";
 import { seedOwnerProject } from "./fixtures/helpers";
@@ -29,14 +22,14 @@ describe("folder, lineage, ancestor & project media (genealogy)", () => {
 
     const f1 = await call(`/api/v1/projects/${projectId}/folders`, cookie, {
       method: "POST",
-      body: JSON.stringify({ name: "总支系", seq: 1 }),
+      body: JSON.stringify({ name: "总支系", seq: 1, kind: "lineage" }),
     });
     expect(f1.status).toBe(201);
     const folderId = (f1.data?.folder as { id: string }).id;
 
     const dup = await call(`/api/v1/projects/${projectId}/folders`, cookie, {
       method: "POST",
-      body: JSON.stringify({ name: "总支系", seq: 2 }),
+      body: JSON.stringify({ name: "总支系", seq: 2, kind: "lineage" }),
     });
     expect(dup.status).toBe(409);
     expect(dup.json.code).toBe("CONFLICT");
@@ -93,23 +86,17 @@ describe("folder, lineage, ancestor & project media (genealogy)", () => {
 
   test("lineage CRUD with CAS, progenitor auto-seeding, graph endpoint, and project ancestor", async () => {
     const owner = await signUp(uniqueEmail("lineage-owner"));
-    const org = await createOrganization(owner.cookie, "开谱组织");
-    const organizationId = (org.data?.organization as { id: string }).id;
 
-    // Creating a project with ancestor atomically creates starter lineage + 1st-gen progenitor
-    const createdProj = await call(
-      `/api/v1/organizations/${organizationId}/projects`,
-      owner.cookie,
-      {
-        method: "POST",
-        body: JSON.stringify({
-          name: "王氏宗谱",
-          surname: "王",
-          ancestor: "王太公",
-          hallName: "三槐堂",
-        }),
-      },
-    );
+    // Creating a project stores its ancestor; lineages are created explicitly.
+    const createdProj = await call("/api/v1/projects", owner.cookie, {
+      method: "POST",
+      body: JSON.stringify({
+        name: "王氏宗谱",
+        surname: "王",
+        ancestor: "王太公",
+        hallName: "三槐堂",
+      }),
+    });
     expect(createdProj.status).toBe(201);
     const project = createdProj.data?.project as {
       id: string;
@@ -117,27 +104,38 @@ describe("folder, lineage, ancestor & project media (genealogy)", () => {
     };
     expect(project.ancestor).toBe("王太公");
 
-    const dir = await call(
+    const emptyDirectory = await call(
       `/api/v1/projects/${project.id}/lineages`,
       owner.cookie,
     );
-    expect(dir.status).toBe(200);
-    const starterLineage = (
-      dir.data?.lineages as {
-        id: string;
-        progenitor: string | null;
-        version: number;
-      }[]
-    )[0];
-    expect(starterLineage).toBeDefined();
-    expect(starterLineage.progenitor).toBe("王太公");
+    expect(emptyDirectory.status).toBe(200);
+    expect(emptyDirectory.data?.lineages).toEqual([]);
 
-    const starterGraph = await call(
-      `/api/v1/projects/${project.id}/lineages/${starterLineage.id}/graph`,
+    const main = await call(
+      `/api/v1/projects/${project.id}/lineages`,
+      owner.cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          name: "王氏主世系",
+          surname: "王",
+          progenitor: "王太公",
+          seq: 0,
+        }),
+      },
+    );
+    expect(main.status).toBe(201);
+    const mainLineage = main.data?.lineage as { id: string };
+    expect(
+      (main.data?.progenitorPerson as { displayName: string }).displayName,
+    ).toBe("王太公");
+
+    const mainGraph = await call(
+      `/api/v1/projects/${project.id}/lineages/${mainLineage.id}/graph`,
       owner.cookie,
     );
-    expect(starterGraph.status).toBe(200);
-    const persons = starterGraph.data?.persons as {
+    expect(mainGraph.status).toBe(200);
+    const persons = mainGraph.data?.persons as {
       displayName: string;
       relationTitle: string | null;
       isLiving: boolean;
@@ -210,7 +208,7 @@ describe("folder, lineage, ancestor & project media (genealogy)", () => {
     );
     expect(deletedBranch.status).toBe(200);
 
-    // Physical project deletion cascades folder, lineage, and persons
+    // Project deletion is a soft delete: the row stays but is no longer visible.
     const deletedProj = await call(
       `/api/v1/projects/${project.id}`,
       owner.cookie,
@@ -218,29 +216,27 @@ describe("folder, lineage, ancestor & project media (genealogy)", () => {
     );
     expect(deletedProj.status).toBe(200);
 
-    const counts = await withAdminDb(async (client) => {
-      const l = await client.query<{ n: number }>(
-        "SELECT count(*)::int AS n FROM lineage WHERE project_id = $1",
+    const afterDelete = await call(
+      `/api/v1/projects/${project.id}`,
+      owner.cookie,
+    );
+    expect(afterDelete.status).toBe(404);
+
+    const deletedAt = await withAdminDb(async (client) => {
+      const row = await client.query<{ deleted_at: Date | null }>(
+        "SELECT deleted_at FROM project WHERE id = $1",
         [project.id],
       );
-      const p = await client.query<{ n: number }>(
-        "SELECT count(*)::int AS n FROM person WHERE project_id = $1",
-        [project.id],
-      );
-      return { lineages: l.rows[0].n, persons: p.rows[0].n };
+      return row.rows[0]?.deleted_at ?? null;
     });
-    expect(counts.lineages).toBe(0);
-    expect(counts.persons).toBe(0);
+    expect(deletedAt).toBeInstanceOf(Date);
   });
 
   test("authenticated project media upload/read and RBAC / tenant isolation", async () => {
-    const {
-      cookie: ownerCookie,
-      organizationId,
-      projectId,
-    } = await seedOwnerProject("media-rbac");
+    const { cookie: ownerCookie, projectId } =
+      await seedOwnerProject("media-rbac");
     const viewer = await addMember(
-      organizationId,
+      projectId,
       uniqueEmail("media-viewer"),
       "viewer",
     );
@@ -249,7 +245,10 @@ describe("folder, lineage, ancestor & project media (genealogy)", () => {
     const folderReject = await call(
       `/api/v1/projects/${projectId}/folders`,
       viewer.cookie,
-      { method: "POST", body: JSON.stringify({ name: "越权分组" }) },
+      {
+        method: "POST",
+        body: JSON.stringify({ name: "越权分组", kind: "lineage" }),
+      },
     );
     expect(folderReject.status).toBe(403);
     expect(folderReject.json.code).toBe("FORBIDDEN");
@@ -317,20 +316,5 @@ describe("folder, lineage, ancestor & project media (genealogy)", () => {
       body: "not-an-image",
     });
     expect(badMime.status).toBe(400);
-
-    // Archived organization rejects upload with 409
-    await setOrganizationStatus(organizationId, "archived");
-    const archivedUpload = await request(
-      `/api/v1/projects/${projectId}/media`,
-      {
-        method: "POST",
-        headers: {
-          cookie: ownerCookie,
-          "content-type": "image/png",
-        },
-        body: pngBytes,
-      },
-    );
-    expect(archivedUpload.status).toBe(409);
   });
 });

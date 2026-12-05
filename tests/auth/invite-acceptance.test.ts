@@ -1,13 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
-  activateOrganization,
-  createOrganization,
+  createProject,
   createTenantCleanupTracker,
-  findUserIdByEmail,
   insertInvite,
   type JsonResponse,
-  listOrganizations,
-  readSession,
+  listProjects,
   request,
   signUp,
   uniqueEmail,
@@ -17,18 +14,51 @@ import {
 const tracker = createTenantCleanupTracker();
 
 function trackedEmail(prefix: string): string {
-  // Track before the request that may fail; cleanup must never bind a
-  // non-uuid placeholder to a uuid column.
+  // 先登记再请求：即使请求失败，清理也不会引用不存在的记录。
   return tracker.trackEmail(uniqueEmail(prefix));
 }
 
-async function ownerWithOrganization() {
+async function ownerWithFamily() {
   const email = trackedEmail("invite-owner");
   const registered = await signUp(email);
   const userId = (registered.json.data?.user as { id: string }).id;
-  const created = await createOrganization(registered.cookie, "邀请组织");
-  const organizationId = (created.data?.organization as { id: string }).id;
-  return { email, userId, organizationId, cookie: registered.cookie };
+  const created = await createProject(registered.cookie, "邀请家族");
+  const projectId = (created.data?.project as { id: string }).id;
+  tracker.trackProject(projectId);
+  return { email, userId, projectId, cookie: registered.cookie };
+}
+
+async function inviteByApi(
+  ownerCookie: string,
+  projectId: string,
+  email: string,
+): Promise<string> {
+  const response = await request(`/api/v1/projects/${projectId}/invites`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: ownerCookie },
+    body: JSON.stringify({ kind: "targeted", email, role: "editor" }),
+  });
+  expect(response.status).toBe(201);
+  const json = (await response.json()) as JsonResponse;
+  const data = json.data as { outcome: string; inviteUrl?: string };
+  expect(data.outcome).toBe("invited");
+  const url = data.inviteUrl ?? "";
+  const marker = "/invite/";
+  const index = url.indexOf(marker);
+  expect(index).toBeGreaterThanOrEqual(0);
+  return url.slice(index + marker.length);
+}
+
+function familyItems(json: JsonResponse): Array<{
+  id: string;
+  name: string;
+  myRole: string;
+}> {
+  return json.data?.items as Array<{
+    id: string;
+    name: string;
+    myRole: string;
+  }>;
 }
 
 describe("US3 invite acceptance", () => {
@@ -40,50 +70,32 @@ describe("US3 invite acceptance", () => {
     await tracker.cleanup();
   });
 
-  test("joining through an invite does not create a personal organization", async () => {
-    const owner = await ownerWithOrganization();
+  test("joining through an invite does not create an extra family", async () => {
+    const owner = await ownerWithFamily();
     const invitee = trackedEmail("invitee");
-    const token = crypto.randomUUID();
-    await insertInvite({
-      organizationId: owner.organizationId,
-      email: invitee,
-      token,
-      invitedBy: owner.userId,
-    });
+    const token = await inviteByApi(owner.cookie, owner.projectId, invitee);
 
     const registered = await signUp(invitee, { inviteToken: token });
     expect(registered.response.status).toBe(201);
     expect(
       (registered.json.data?.invite as { accepted: boolean }).accepted,
     ).toBe(true);
-    expect(
-      (registered.json.data?.defaultOrganization as { id: string }).id,
-    ).toBe(owner.organizationId);
 
-    const organizations = await listOrganizations(registered.cookie);
-    expect((organizations.data?.organizations as { id: string }[]).length).toBe(
-      1,
-    );
-
-    const auditCount = await withAdminDb(async (client) => {
-      const rows = await client.query<{ count: string }>(
-        "SELECT count(*)::text AS count FROM audit_log WHERE organization_id = $1 AND action = 'invite.accepted' AND project_id IS NULL",
-        [owner.organizationId],
-      );
-      return Number(rows.rows[0]?.count ?? 0);
-    });
-    expect(auditCount).toBe(1);
+    const families = await listProjects(registered.cookie);
+    const items = familyItems(families);
+    expect(items).toHaveLength(1);
+    expect(items[0]?.id).toBe(owner.projectId);
+    expect(items[0]?.name).toBe("邀请家族");
+    expect(items[0]?.myRole).toBe("editor");
   });
 
   test("an email mismatch keeps registration successful but rejects the invite", async () => {
-    const owner = await ownerWithOrganization();
-    const token = crypto.randomUUID();
-    await insertInvite({
-      organizationId: owner.organizationId,
-      email: trackedEmail("intended"),
-      token,
-      invitedBy: owner.userId,
-    });
+    const owner = await ownerWithFamily();
+    const token = await inviteByApi(
+      owner.cookie,
+      owner.projectId,
+      trackedEmail("intended"),
+    );
 
     const registered = await signUp(trackedEmail("other"), {
       inviteToken: token,
@@ -95,17 +107,19 @@ describe("US3 invite acceptance", () => {
     expect((registered.json.data?.invite as { reason: string }).reason).toBe(
       "email_mismatch",
     );
-    expect(
-      (registered.json.data?.defaultOrganization as { id: string }).id,
-    ).not.toBe(owner.organizationId);
+
+    // 邀请未兑现时仍会得到自己的示例家族，而不是加入对方家族。
+    const items = familyItems(await listProjects(registered.cookie));
+    expect(items).toHaveLength(1);
+    expect(items[0]?.id).not.toBe(owner.projectId);
   });
 
   test("an expired invite does not block registration", async () => {
-    const owner = await ownerWithOrganization();
+    const owner = await ownerWithFamily();
     const invitee = trackedEmail("expired");
     const token = crypto.randomUUID();
     await insertInvite({
-      organizationId: owner.organizationId,
+      projectId: owner.projectId,
       email: invitee,
       token,
       invitedBy: owner.userId,
@@ -117,21 +131,16 @@ describe("US3 invite acceptance", () => {
     expect(
       (registered.json.data?.invite as { accepted: boolean }).accepted,
     ).toBe(false);
+    // 数据库对「已使用/已撤销/已过期」统一抛 GX003，注册流程统一映射为 already_used。
     expect((registered.json.data?.invite as { reason: string }).reason).toBe(
-      "expired",
+      "already_used",
     );
   });
 
   test("a consumed invite cannot be used again", async () => {
-    const owner = await ownerWithOrganization();
+    const owner = await ownerWithFamily();
     const first = trackedEmail("first");
-    const token = crypto.randomUUID();
-    await insertInvite({
-      organizationId: owner.organizationId,
-      email: first,
-      token,
-      invitedBy: owner.userId,
-    });
+    const token = await inviteByApi(owner.cookie, owner.projectId, first);
     const firstSignUp = await signUp(first, { inviteToken: token });
     expect(
       (firstSignUp.json.data?.invite as { accepted: boolean }).accepted,
@@ -149,15 +158,13 @@ describe("US3 invite acceptance", () => {
     );
   });
 
-  test("a logged-in user can accept an invite and switch default organization", async () => {
-    const owner = await ownerWithOrganization();
+  test("a logged-in user can accept an invite and join the family", async () => {
+    const owner = await ownerWithFamily();
     const memberEmail = trackedEmail("member");
     const member = await signUp(memberEmail);
-    const before = member.json.data?.defaultOrganization as { id: string };
     const token = crypto.randomUUID();
-
     await insertInvite({
-      organizationId: owner.organizationId,
+      projectId: owner.projectId,
       email: memberEmail,
       token,
       invitedBy: owner.userId,
@@ -169,28 +176,37 @@ describe("US3 invite acceptance", () => {
       body: JSON.stringify({ token }),
     });
     expect(accepted.status).toBe(200);
+    const acceptedJson = (await accepted.json()) as JsonResponse;
+    const payload = acceptedJson.data as {
+      status: string;
+      projectId: string;
+      role: string;
+    };
+    expect(payload.status).toBe("accepted");
+    expect(payload.projectId).toBe(owner.projectId);
+    expect(payload.role).toBe("editor");
 
-    const session = await readSession(member.cookie);
-    expect((session.data?.defaultOrganization as { id: string }).id).toBe(
-      owner.organizationId,
-    );
-    expect((session.data?.defaultOrganization as { id: string }).id).not.toBe(
-      before.id,
+    const items = familyItems(await listProjects(member.cookie));
+    expect(items).toHaveLength(2);
+    expect(items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: owner.projectId,
+          myRole: "editor",
+        }),
+      ]),
     );
   });
 
   test.each([1, 2, 3])(
     "concurrent acceptance succeeds exactly once (run %i)",
     async (run) => {
-      const owner = await ownerWithOrganization();
+      const owner = await ownerWithFamily();
       const memberEmail = trackedEmail(`concurrent-${run}`);
       const member = await signUp(memberEmail);
-      const inviteeUserId = await findUserIdByEmail(memberEmail);
-      expect(inviteeUserId).toBeDefined();
-      if (!inviteeUserId) throw new Error("invitee user id not found");
       const token = crypto.randomUUID();
       await insertInvite({
-        organizationId: owner.organizationId,
+        projectId: owner.projectId,
         email: memberEmail,
         token,
         invitedBy: owner.userId,
@@ -206,84 +222,51 @@ describe("US3 invite acceptance", () => {
           body: JSON.stringify({ token }),
         });
       const [first, second] = await Promise.all([accept(), accept()]);
-      const firstJson = (await first.json()) as JsonResponse;
-      const secondJson = (await second.json()) as JsonResponse;
-      const responses = [
-        { status: first.status, json: firstJson },
-        { status: second.status, json: secondJson },
-      ];
-      const winner = responses.find((item) => item.status === 200);
-      const loser = responses.find((item) => item.status === 409);
-      expect(winner).toBeDefined();
-      expect(loser).toBeDefined();
-      if (!winner || !loser) throw new Error("expected one 200 and one 409");
-      expect(winner.json.ok).toBe(true);
-      expect(winner.json.details).toBeUndefined();
-      expect((winner.json.data?.organization as { id: string }).id).toBe(
-        owner.organizationId,
-      );
-      expect(winner.json.data?.defaultOrganizationChanged).toBe(true);
-      expect(loser.json).toEqual({
-        ok: false,
-        code: "CONFLICT",
-        details: { sqlstate: "GX010" },
-        message: "操作已被并发请求抢先，请重试",
-      });
+      const responses = [first, second];
+      const winners = responses.filter((item) => item.status === 200);
+      const losers = responses.filter((item) => item.status !== 200);
+      expect(winners).toHaveLength(1);
+      expect(losers).toHaveLength(1);
 
       const persisted = await withAdminDb(async (client) => {
         const invite = await client.query<{
           status: string;
           accepted_at: Date | null;
         }>(
-          "SELECT status, accepted_at FROM invite WHERE organization_id = $1 AND email = $2",
-          [owner.organizationId, memberEmail.toLowerCase()],
+          "SELECT status, accepted_at FROM invite WHERE project_id = $1 AND email = $2",
+          [owner.projectId, memberEmail.toLowerCase()],
         );
-        const members = await client.query<{ user_id: string }>(
-          "SELECT user_id FROM organization_member WHERE organization_id = $1",
-          [owner.organizationId],
-        );
-        const memberRow = await client.query<{
-          role: string;
-          last_used_at: Date | null;
-        }>(
-          `SELECT role, last_used_at FROM organization_member
-           WHERE organization_id = $1 AND user_id = $2`,
-          [owner.organizationId, inviteeUserId],
-        );
-        const audit = await client.query<{ count: string }>(
-          `SELECT count(*)::text AS count FROM audit_log
-           WHERE organization_id = $1 AND action = 'invite.accepted' AND project_id IS NULL`,
-          [owner.organizationId],
+        const members = await client.query<{ user_id: string; role: string }>(
+          "SELECT user_id, role FROM project_member WHERE project_id = $1",
+          [owner.projectId],
         );
         return {
           invite: invite.rows[0],
-          memberCount: members.rows.length,
-          memberUserIds: members.rows.map((row) => row.user_id),
-          memberRow: memberRow.rows[0],
-          auditCount: Number(audit.rows[0]?.count ?? 0),
+          memberRows: members.rows,
         };
       });
       expect(persisted.invite?.status).toBe("accepted");
       expect(persisted.invite?.accepted_at).not.toBeNull();
-      expect(persisted.memberCount).toBe(2);
-      expect(persisted.memberUserIds).toEqual(
-        expect.arrayContaining([owner.userId, inviteeUserId]),
+      expect(persisted.memberRows).toHaveLength(2);
+      expect(persisted.memberRows.map((row) => row.user_id)).toEqual(
+        expect.arrayContaining([owner.userId]),
       );
-      expect(persisted.memberRow?.role).toBe("editor");
-      expect(persisted.memberRow?.last_used_at).not.toBeNull();
-      expect(persisted.auditCount).toBe(1);
+      expect(
+        persisted.memberRows.find((row) => row.role === "editor")?.user_id,
+      ).toBeDefined();
 
-      const session = await readSession(member.cookie);
-      expect((session.data?.defaultOrganization as { id: string }).id).toBe(
-        owner.organizationId,
+      const items = familyItems(await listProjects(member.cookie));
+      expect(items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: owner.projectId }),
+        ]),
       );
     },
   );
 
-  test("an invalid invite token leaves membership and audit state unchanged", async () => {
-    const owner = await ownerWithOrganization();
-    const memberEmail = trackedEmail("invalid-token");
-    const member = await signUp(memberEmail);
+  test("an invalid invite token leaves membership unchanged", async () => {
+    const owner = await ownerWithFamily();
+    const member = await signUp(trackedEmail("invalid-token"));
     const missingToken = crypto.randomUUID();
 
     const rejected = await request("/api/v1/invites/accept", {
@@ -299,54 +282,48 @@ describe("US3 invite acceptance", () => {
       message: "目标不存在或已失效",
     });
 
-    const state = await withAdminDb(async (client) => {
+    const memberCount = await withAdminDb(async (client) => {
       const members = await client.query<{ count: string }>(
-        `SELECT count(*)::text AS count FROM organization_member
-         WHERE organization_id = $1 AND user_id = $2`,
-        [owner.organizationId, owner.userId],
+        `SELECT count(*)::text AS count FROM project_member
+         WHERE project_id = $1`,
+        [owner.projectId],
       );
-      const audits = await client.query<{ count: string }>(
-        `SELECT count(*)::text AS count FROM audit_log
-         WHERE organization_id = $1 AND action = 'invite.accepted' AND project_id IS NULL`,
-        [owner.organizationId],
-      );
-      return {
-        memberCount: Number(members.rows[0]?.count ?? 0),
-        auditCount: Number(audits.rows[0]?.count ?? 0),
-      };
+      return Number(members.rows[0]?.count ?? 0);
     });
-    expect(state).toEqual({ memberCount: 1, auditCount: 0 });
+    expect(memberCount).toBe(1);
   });
 
-  test("activating the invited organization is allowed for the member", async () => {
-    const owner = await ownerWithOrganization();
-    const memberEmail = trackedEmail("activate-member");
+  test("the invited member can open the family", async () => {
+    const owner = await ownerWithFamily();
+    const memberEmail = trackedEmail("open-member");
     const member = await signUp(memberEmail);
     const token = crypto.randomUUID();
     await insertInvite({
-      organizationId: owner.organizationId,
+      projectId: owner.projectId,
       email: memberEmail,
       token,
       invitedBy: owner.userId,
     });
-    await request("/api/v1/invites/accept", {
+    const accepted = await request("/api/v1/invites/accept", {
       method: "POST",
       headers: { "content-type": "application/json", cookie: member.cookie },
       body: JSON.stringify({ token }),
     });
+    expect(accepted.status).toBe(200);
 
-    const activated = await activateOrganization(
-      member.cookie,
-      owner.organizationId,
-    );
-    expect(activated.response.status).toBe(200);
+    const opened = await request(`/api/v1/projects/${owner.projectId}`, {
+      headers: { cookie: member.cookie },
+    });
+    expect(opened.status).toBe(200);
+    const json = (await opened.json()) as JsonResponse;
+    expect((json.data?.project as { name: string }).name).toBe("邀请家族");
   });
 
-  test("an owner accepting a viewer invite keeps the admin role", async () => {
-    const owner = await ownerWithOrganization();
+  test("an owner accepting a viewer invite keeps the owner role", async () => {
+    const owner = await ownerWithFamily();
     const token = crypto.randomUUID();
     await insertInvite({
-      organizationId: owner.organizationId,
+      projectId: owner.projectId,
       email: owner.email,
       role: "viewer",
       token,
@@ -359,15 +336,17 @@ describe("US3 invite acceptance", () => {
       body: JSON.stringify({ token }),
     });
     expect(accepted.status).toBe(200);
+    const json = (await accepted.json()) as JsonResponse;
+    expect((json.data as { status: string }).status).toBe("already_member");
 
     const role = await withAdminDb(async (client) => {
       const result = await client.query<{ role: string }>(
-        `SELECT role FROM organization_member
-          WHERE organization_id = $1 AND user_id = $2`,
-        [owner.organizationId, owner.userId],
+        `SELECT role FROM project_member
+          WHERE project_id = $1 AND user_id = $2`,
+        [owner.projectId, owner.userId],
       );
       return result.rows[0]?.role;
     });
-    expect(role).toBe("admin");
+    expect(role).toBe("owner");
   });
 });

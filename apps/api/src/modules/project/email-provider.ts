@@ -5,7 +5,7 @@
  */
 export type InviteEmailMessage = {
   to: string;
-  organizationName: string;
+  familyName: string;
   roleLabel: string;
   inviteUrl: string;
 };
@@ -29,7 +29,7 @@ class ConsoleEmailProvider implements EmailProvider {
   readonly isConfigured = true;
   async sendInviteEmail(message: InviteEmailMessage): Promise<boolean> {
     console.info(
-      `[invite-email] to=${message.to} org="${message.organizationName}" role=${message.roleLabel} url=${message.inviteUrl}`,
+      `[invite-email] to=${message.to} family="${message.familyName}" role=${message.roleLabel} url=${message.inviteUrl}`,
     );
     return true;
   }

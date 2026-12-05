@@ -59,54 +59,42 @@ describe("OpenAPI contract conformance", () => {
       await authSession.json(),
     );
 
-    const createdOrg = await call("/api/v1/organizations", signedUp.cookie, {
+    const createdProject = await call("/api/v1/projects", signedUp.cookie, {
       method: "POST",
-      body: JSON.stringify({ name: "契约验证组织" }),
+      body: JSON.stringify({ name: "契约验证谱" }),
     });
-    expect(createdOrg.status).toBe(201);
-    assertMatchesContract("post", "/api/v1/organizations", createdOrg.json);
-    const orgId = (createdOrg.data?.organization as { id: string }).id;
+    expect(createdProject.status).toBe(201);
+    assertMatchesContract("post", "/api/v1/projects", createdProject.json);
+    const projectId = (createdProject.data?.project as { id: string }).id;
 
-    const listedOrgs = await call("/api/v1/organizations", signedUp.cookie);
-    expect(listedOrgs.status).toBe(200);
-    assertMatchesContract("get", "/api/v1/organizations", listedOrgs.json);
+    const listedProjects = await call("/api/v1/projects", signedUp.cookie);
+    expect(listedProjects.status).toBe(200);
+    assertMatchesContract("get", "/api/v1/projects", listedProjects.json);
 
-    const orgDetail = await call(
-      `/api/v1/organizations/${orgId}`,
+    const projectDetail = await call(
+      `/api/v1/projects/${projectId}`,
       signedUp.cookie,
     );
-    expect(orgDetail.status).toBe(200);
+    expect(projectDetail.status).toBe(200);
     assertMatchesContract(
       "get",
-      "/api/v1/organizations/{organizationId}",
-      orgDetail.json,
-    );
-
-    const activated = await call(
-      `/api/v1/organizations/${orgId}/activate`,
-      signedUp.cookie,
-      { method: "POST" },
-    );
-    expect(activated.status).toBe(200);
-    assertMatchesContract(
-      "post",
-      "/api/v1/organizations/{organizationId}/activate",
-      activated.json,
+      "/api/v1/projects/{projectId}",
+      projectDetail.json,
     );
 
     const members = await call(
-      `/api/v1/organizations/${orgId}/members`,
+      `/api/v1/projects/${projectId}/members`,
       signedUp.cookie,
     );
     expect(members.status).toBe(200);
     assertMatchesContract(
       "get",
-      "/api/v1/organizations/{organizationId}/members",
+      "/api/v1/projects/{projectId}/members",
       members.json,
     );
 
     const inviteCreated = await call(
-      `/api/v1/organizations/${orgId}/invites`,
+      `/api/v1/projects/${projectId}/invites`,
       signedUp.cookie,
       {
         method: "POST",
@@ -116,18 +104,18 @@ describe("OpenAPI contract conformance", () => {
     expect(inviteCreated.status).toBe(201);
     assertMatchesContract(
       "post",
-      "/api/v1/organizations/{organizationId}/invites",
+      "/api/v1/projects/{projectId}/invites",
       inviteCreated.json,
     );
 
     const invites = await call(
-      `/api/v1/organizations/${orgId}/invites`,
+      `/api/v1/projects/${projectId}/invites`,
       signedUp.cookie,
     );
     expect(invites.status).toBe(200);
     assertMatchesContract(
       "get",
-      "/api/v1/organizations/{organizationId}/invites",
+      "/api/v1/projects/{projectId}/invites",
       invites.json,
     );
 
@@ -135,7 +123,7 @@ describe("OpenAPI contract conformance", () => {
     const invitee = await signUp(inviteeEmail);
     const token = crypto.randomUUID();
     await insertInvite({
-      organizationId: orgId,
+      projectId,
       email: inviteeEmail,
       token,
       invitedBy: ownerUserId,
@@ -146,30 +134,6 @@ describe("OpenAPI contract conformance", () => {
     });
     expect(accepted.status).toBe(200);
     assertMatchesContract("post", "/api/v1/invites/accept", accepted.json);
-
-    const createdProject = await call(
-      `/api/v1/organizations/${orgId}/projects`,
-      signedUp.cookie,
-      { method: "POST", body: JSON.stringify({ name: "契约验证谱" }) },
-    );
-    expect(createdProject.status).toBe(201);
-    assertMatchesContract(
-      "post",
-      "/api/v1/organizations/{organizationId}/projects",
-      createdProject.json,
-    );
-    const projectId = (createdProject.data?.project as { id: string }).id;
-
-    const listedProjects = await call(
-      `/api/v1/organizations/${orgId}/projects`,
-      signedUp.cookie,
-    );
-    expect(listedProjects.status).toBe(200);
-    assertMatchesContract(
-      "get",
-      "/api/v1/organizations/{organizationId}/projects",
-      listedProjects.json,
-    );
 
     const createdPerson = await call(
       `/api/v1/projects/${projectId}/persons`,

@@ -83,14 +83,8 @@ export function tryMapDatabaseError(error: unknown): AppError | null {
       }
       return new AppError("CONFLICT", "记录已存在");
     case "23001":
-      if (dbError.constraint === "fk_organization_owner") {
-        return new AppError("CONFLICT", "不能移除组织所有者");
-      }
       return new AppError("CONFLICT", "记录仍被引用");
     case "23503":
-      if (dbError.constraint === "fk_organization_owner") {
-        return new AppError("CONFLICT", "不能移除组织所有者");
-      }
       return new AppError("CONFLICT", "关联记录不存在或仍被引用");
     case "22P02":
     case "22007":

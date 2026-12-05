@@ -47,8 +47,6 @@ vi.mock('@/features/dashboard/queries', () => ({
     refetch: mocks.refetch,
   }),
   dashboardKeys: { account: () => ['account'] },
-  useCurrentOrganizationId: mocks.currentOrgId,
-  useOrganizationQuery: mocks.orgQuery,
 }))
 
 vi.mock('@/features/dashboard/api', () => ({

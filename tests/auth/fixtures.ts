@@ -1,4 +1,4 @@
-import type { MemberRole, OrganizationStatus } from "@yunpu/shared";
+import type { MemberRole } from "@yunpu/shared";
 import { Client } from "pg";
 import app from "../../apps/api/src/app";
 
@@ -76,11 +76,11 @@ export async function readSession(cookie: string): Promise<JsonResponse> {
   return (await response.json()) as JsonResponse;
 }
 
-export async function createOrganization(
+export async function createProject(
   cookie: string,
   name: string,
 ): Promise<JsonResponse> {
-  const response = await request("/api/v1/organizations", {
+  const response = await request("/api/v1/projects", {
     method: "POST",
     headers: { "content-type": "application/json", cookie },
     body: JSON.stringify({ name }),
@@ -88,25 +88,11 @@ export async function createOrganization(
   return (await response.json()) as JsonResponse;
 }
 
-export async function listOrganizations(cookie: string): Promise<JsonResponse> {
-  const response = await request("/api/v1/organizations", {
+export async function listProjects(cookie: string): Promise<JsonResponse> {
+  const response = await request("/api/v1/projects", {
     headers: { cookie },
   });
   return (await response.json()) as JsonResponse;
-}
-
-export async function activateOrganization(
-  cookie: string,
-  organizationId: string,
-): Promise<{ response: Response; json: JsonResponse }> {
-  const response = await request(
-    `/api/v1/organizations/${organizationId}/activate`,
-    {
-      method: "POST",
-      headers: { cookie },
-    },
-  );
-  return { response, json: (await response.json()) as JsonResponse };
 }
 
 export async function withAdminDb<T>(
@@ -124,10 +110,11 @@ export async function withAdminDb<T>(
 }
 
 export async function insertInvite(input: {
-  organizationId: string;
+  projectId: string;
   email: string;
   token: string;
   invitedBy: string;
+  kind?: "targeted" | "link";
   role?: MemberRole;
   status?: "pending" | "accepted" | "revoked";
   expiresInHours?: number;
@@ -138,10 +125,11 @@ export async function insertInvite(input: {
     const revokedAt = input.status === "revoked" ? new Date() : null;
     await client.query(
       `INSERT INTO invite
-         (organization_id, email, role, token_hash, status, expires_at, accepted_at, revoked_at, invited_by, created_at)
-       VALUES ($1, $2, $3, sha256(convert_to($4, 'UTF8')), $5, now() + ($6 || ' hours')::interval, $7, $8, $9, now() - interval '2 days')`,
+         (project_id, kind, email, role, token_hash, status, max_uses, used_count, require_approval, expires_at, accepted_at, revoked_at, invited_by, created_at)
+       VALUES ($1, $2, $3, $4, sha256(convert_to($5, 'UTF8')), $6, 1, 0, false, now() + ($7 * interval '1 hour'), $8, $9, $10, now() - interval '2 days')`,
       [
-        input.organizationId,
+        input.projectId,
+        input.kind ?? "targeted",
         input.email,
         input.role ?? "editor",
         input.token,
@@ -152,18 +140,6 @@ export async function insertInvite(input: {
         input.invitedBy,
       ],
     );
-  });
-}
-
-export async function setOrganizationStatus(
-  organizationId: string,
-  status: OrganizationStatus,
-): Promise<void> {
-  await withAdminDb(async (client) => {
-    await client.query("UPDATE organization SET status = $2 WHERE id = $1", [
-      organizationId,
-      status,
-    ]);
   });
 }
 
@@ -181,37 +157,36 @@ export async function findUserIdByEmail(
 
 export function createTenantCleanupTracker() {
   const emails = new Set<string>();
-  const organizationIds = new Set<string>();
+  const projectIds = new Set<string>();
 
   function trackEmail(email: string): string {
     emails.add(email.toLowerCase());
     return email;
   }
 
-  function trackOrganization(organizationId: string): string {
-    organizationIds.add(organizationId);
-    return organizationId;
+  function trackProject(projectId: string): string {
+    projectIds.add(projectId);
+    return projectId;
   }
 
   function reset(): void {
     emails.clear();
-    organizationIds.clear();
+    projectIds.clear();
   }
 
   async function cleanup(): Promise<void> {
     const trackedEmails = [...emails];
-    const trackedOrganizationIds = [...organizationIds];
+    const trackedProjectIds = [...projectIds];
     reset();
-    if (trackedEmails.length === 0 && trackedOrganizationIds.length === 0) {
+    if (trackedEmails.length === 0 && trackedProjectIds.length === 0) {
       return;
     }
 
     await withAdminDb(async (client) => {
       await client.query("BEGIN");
       try {
-        // RESTRICT cycles between organization/organization_member and the
-        // append-only audit trigger make ordinary deletes impossible. Disabling
-        // triggers is confined to this dedicated Client's transaction.
+        // 审计表是 append-only，由触发器拒绝删除；关闭触发器只作用于这条
+        // 专用连接的事务，不会影响其他测试。
         await client.query("SET LOCAL session_replication_role = replica");
 
         const userIds =
@@ -224,62 +199,39 @@ export function createTenantCleanupTracker() {
               ).rows.map((row) => row.id)
             : [];
 
-        const orgIds = (
-          await client.query<{ id: string }>(
-            `SELECT DISTINCT id FROM organization
-              WHERE id = ANY($1::uuid[])
-                 OR owner_user_id = ANY($2::uuid[])
-             UNION
-             SELECT organization_id AS id FROM organization_member
-              WHERE user_id = ANY($2::uuid[])`,
-            [trackedOrganizationIds, userIds],
-          )
-        ).rows.map((row) => row.id);
+        const projectIds =
+          userIds.length > 0
+            ? (
+                await client.query<{ id: string }>(
+                  `SELECT DISTINCT id FROM project
+                    WHERE id = ANY($1::uuid[])
+                   UNION
+                   SELECT project_id AS id FROM project_member
+                    WHERE user_id = ANY($2::uuid[])`,
+                  [trackedProjectIds, userIds],
+                )
+              ).rows.map((row) => row.id)
+            : trackedProjectIds;
 
-        if (orgIds.length > 0) {
-          await client.query(
-            "DELETE FROM lineage_projection WHERE organization_id = ANY($1::uuid[])",
-            [orgIds],
-          );
-          await client.query(
-            "DELETE FROM person_relation WHERE organization_id = ANY($1::uuid[])",
-            [orgIds],
-          );
-          await client.query(
-            "DELETE FROM person_name WHERE organization_id = ANY($1::uuid[])",
-            [orgIds],
-          );
-          await client.query(
-            "DELETE FROM person WHERE organization_id = ANY($1::uuid[])",
-            [orgIds],
-          );
-          await client.query(
-            "DELETE FROM project WHERE organization_id = ANY($1::uuid[])",
-            [orgIds],
-          );
-          await client.query(
-            "DELETE FROM audit_log WHERE organization_id = ANY($1::uuid[])",
-            [orgIds],
-          );
-          await client.query(
-            "DELETE FROM invite WHERE organization_id = ANY($1::uuid[])",
-            [orgIds],
-          );
-          await client.query(
-            "DELETE FROM organization_member WHERE organization_id = ANY($1::uuid[])",
-            [orgIds],
-          );
-          await client.query(
-            "DELETE FROM organization WHERE id = ANY($1::uuid[])",
-            [orgIds],
-          );
-        }
+        // 按外键依赖顺序清理：member、invite、audit_log、project，
+        // 然后才是 auth 会话与用户。
+        await client.query(
+          "DELETE FROM project_member WHERE project_id = ANY($1::uuid[]) OR user_id = ANY($2::uuid[])",
+          [projectIds, userIds],
+        );
+        await client.query(
+          "DELETE FROM invite WHERE project_id = ANY($1::uuid[]) OR invited_by = ANY($2::uuid[])",
+          [projectIds, userIds],
+        );
+        await client.query(
+          "DELETE FROM audit_log WHERE project_id = ANY($1::uuid[]) OR actor_user_id = ANY($2::uuid[])",
+          [projectIds, userIds],
+        );
+        await client.query("DELETE FROM project WHERE id = ANY($1::uuid[])", [
+          projectIds,
+        ]);
 
         if (userIds.length > 0) {
-          await client.query(
-            "DELETE FROM organization_member WHERE user_id = ANY($1::uuid[])",
-            [userIds],
-          );
           await client.query(
             "DELETE FROM auth.session WHERE user_id = ANY($1::uuid[])",
             [userIds],
@@ -309,57 +261,5 @@ export function createTenantCleanupTracker() {
     });
   }
 
-  return { trackEmail, trackOrganization, reset, cleanup };
-}
-
-function argValue(name: string): string | undefined {
-  const index = process.argv.indexOf(name);
-  return index >= 0 ? process.argv[index + 1] : undefined;
-}
-
-async function cli(): Promise<void> {
-  const command = process.argv[2];
-
-  if (command === "archive-org") {
-    const id = argValue("--id");
-    if (!id) throw new Error("archive-org requires --id");
-    await setOrganizationStatus(id, "archived");
-    console.log(`archived ${id}`);
-    return;
-  }
-
-  if (command === "create-invite") {
-    const organizationId = argValue("--org");
-    const email = argValue("--email");
-    const role = (argValue("--role") ?? "editor") as MemberRole;
-    if (!organizationId || !email) {
-      throw new Error("create-invite requires --org and --email");
-    }
-    const invitedBy =
-      argValue("--invited-by") ??
-      (await withAdminDb(async (client) => {
-        const result = await client.query<{ owner_user_id: string }>(
-          "SELECT owner_user_id FROM organization WHERE id = $1",
-          [organizationId],
-        );
-        return result.rows[0]?.owner_user_id;
-      }));
-    if (!invitedBy) throw new Error("organization owner not found");
-
-    const token = crypto.randomUUID();
-    await insertInvite({ organizationId, email, token, invitedBy, role });
-    console.log(token);
-    return;
-  }
-
-  throw new Error(
-    "usage: fixtures.ts archive-org --id <uuid> | create-invite --org <uuid> --email <email> [--role editor]",
-  );
-}
-
-if (import.meta.main) {
-  cli().catch((error) => {
-    console.error(error instanceof Error ? error.message : error);
-    process.exit(1);
-  });
+  return { trackEmail, trackProject, reset, cleanup };
 }

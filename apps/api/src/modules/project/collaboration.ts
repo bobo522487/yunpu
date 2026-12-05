@@ -316,7 +316,7 @@ async function dispatchInviteNotification(params: {
     try {
       const sent = await getEmailProvider().sendInviteEmail({
         to: params.email,
-        organizationName: params.projectName,
+        familyName: params.projectName,
         roleLabel: params.role,
         inviteUrl: params.inviteUrl,
       });

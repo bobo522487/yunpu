@@ -30,7 +30,7 @@ export {
   DEMO_PROJECT_NAME,
 } from "./demo-seed-data";
 
-/** Seed an editable, deletable demo family project (眉山苏氏族谱) for a brand-new user's default organization. */
+/** Seed an editable, deletable demo family project (眉山苏氏族谱) for a brand-new user. */
 export async function seedDemoFamilyProjectInTx(
   db: TxDatabase,
   actorUserId: string,

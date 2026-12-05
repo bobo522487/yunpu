@@ -5,25 +5,14 @@ import {
   formatPageNumberLabel,
   toChineseNumeral,
 } from '../bookFormat';
+import { getPublicationFontStack } from '@/lib/banxinTypography';
 import type {
-  BookFontFamily,
   BookLayoutConfig,
   BookRecord,
   CompiledPage,
 } from '../types';
 
-export function getBookFontStack(font: BookFontFamily): string {
-  switch (font) {
-    case 'kai':
-      return "'Kaiti SC', 'STKaiti', 'KaiTi', serif";
-    case 'fangsong':
-      return "'FangSong', 'STFangsong', serif";
-    case 'hei':
-      return "'PingFang SC', 'Microsoft YaHei', sans-serif";
-    default:
-      return "'Noto Serif SC', 'Songti SC', 'SimSun', serif";
-  }
-}
+export const getBookFontStack = getPublicationFontStack;
 
 export interface CompiledPageRendererProps {
   page: CompiledPage;

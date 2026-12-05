@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -254,6 +254,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
   const [generationFilter, setGenerationFilter] = useState<string>('all');
   const [memberKeyword, setMemberKeyword] = useState('');
   const [articleKeyword, setArticleKeyword] = useState('');
+  const deferredArticleKeyword = useDeferredValue(articleKeyword);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [collapsedArticleFolders, setCollapsedArticleFolders] = useState<
     Record<string, boolean>
@@ -370,11 +371,11 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
         list.push(doc);
       }
     }
-    const kw = articleKeyword.trim().toLowerCase();
+    const kw = deferredArticleKeyword.trim().toLowerCase();
     return list
       .filter((doc) => !kw || doc.title.toLowerCase().includes(kw))
       .sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
-  }, [articlesByKey, projectId, articleKeyword]);
+  }, [articlesByKey, projectId, deferredArticleKeyword]);
 
   const resolveArticleDoc = useMemo(() => {
     const prefix = `${projectId}::`;
@@ -383,11 +384,11 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
   }, [articlesByKey, projectId]);
 
   const effectiveArticleTree = useMemo(() => {
-    const isSearching = articleKeyword.trim().length > 0;
+    const isSearching = deferredArticleKeyword.trim().length > 0;
     if (articleTree && articleTree.length > 0) {
       const filtered = filterArticleTree(
         articleTree,
-        articleKeyword,
+        deferredArticleKeyword,
         resolveArticleDoc,
       );
       return applyArticleFolderCollapsed(
@@ -404,7 +405,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
     }));
   }, [
     articleTree,
-    articleKeyword,
+    deferredArticleKeyword,
     resolveArticleDoc,
     projectArticles,
     collapsedArticleFolders,
@@ -667,7 +668,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
           <div className="flex-1 min-h-0 overflow-y-auto px-1.5 py-2">
             {effectiveArticleTree.length === 0 ? (
               <div className="py-12 text-center text-[12px] text-muted-foreground">
-                {articleKeyword.trim()
+                {deferredArticleKeyword.trim()
                   ? '未找到匹配的谱文或文件夹'
                   : '当前家族暂无谱文，可先前往「谱文」模块撰写'}
               </div>

@@ -41,6 +41,7 @@ import {
 } from './utilities';
 import { type FlattenedItem, type SensorContext, type TreeItem as TreeItemType } from './types';
 import { applyTreeCollapse } from './treeCollapse';
+import { StaticTree } from './StaticTree';
 import { SortableTreeItem } from './components/SortableTreeItem';
 import { TreeItem, type TreeExtraMenuItem } from './components/TreeItem';
 
@@ -126,7 +127,14 @@ interface TreeProps {
   draggable?: boolean;
 }
 
-export function Tree({
+export function Tree(props: TreeProps) {
+  if (props.draggable === false) {
+    return <StaticTree {...props} />;
+  }
+  return <DraggableTree {...props} />;
+}
+
+function DraggableTree({
   items: initialItems,
   onItemsChange,
   renderIcon,

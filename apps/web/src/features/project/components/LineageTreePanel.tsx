@@ -144,6 +144,7 @@ export const LineageTreePanel: React.FC = () => {
         surname: projectSurname,
         hallName: activeProject?.hallName || '',
         progenitor: '',
+        startGeneration: 1,
         region: null,
       },
     });
@@ -164,6 +165,7 @@ export const LineageTreePanel: React.FC = () => {
         surname: lin?.surname ?? projectSurname,
         hallName: lin?.hallName ?? '',
         progenitor: lin?.progenitor ?? '',
+        startGeneration: lin?.startGeneration ?? node?.data?.startGeneration ?? 1,
         region: parsePlaceText(lin?.region ?? node?.data?.region) ?? null,
       },
     });
@@ -197,6 +199,7 @@ export const LineageTreePanel: React.FC = () => {
           surname: values.surname?.trim() || undefined,
           hallName: values.hallName?.trim() || undefined,
           progenitor: values.progenitor?.trim() || undefined,
+          startGeneration: values.startGeneration ?? 1,
           region: values.region ?? null,
           seq: lineages.length,
         });
@@ -210,6 +213,7 @@ export const LineageTreePanel: React.FC = () => {
           surname: values.surname?.trim() || null,
           hallName: values.hallName?.trim() || null,
           progenitor: values.progenitor?.trim() || null,
+          startGeneration: values.startGeneration ?? 1,
           region: values.region ?? null,
           version,
         });

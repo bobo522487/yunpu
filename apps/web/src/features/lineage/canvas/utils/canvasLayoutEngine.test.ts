@@ -67,10 +67,10 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     const graphIndex = buildLineageGraphIndex({ persons: [], relations: [] });
     expect(
       buildCanvasGraph([], { viewDirection: 'vertical', graphIndex })
-    ).toEqual({ nodes: [], edges: [], maxGeneration: 1 });
+    ).toEqual({ nodes: [], edges: [], minGeneration: 1, maxGeneration: 1 });
     expect(
       buildCanvasGraph([], { viewDirection: 'horizontal', graphIndex })
-    ).toEqual({ nodes: [], edges: [], maxGeneration: 1 });
+    ).toEqual({ nodes: [], edges: [], minGeneration: 1, maxGeneration: 1 });
   });
 
   it('竖向与横向共享防环后代统计，异常亲子环不会导致栈溢出', () => {
@@ -781,5 +781,54 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
         expect(node.zIndex ?? 0).toBeGreaterThan(edge.zIndex ?? 0);
       }
     }
+  });
+
+
+  it('起始世代偏移（如 15世起）时横向首列仍锚定 H_ORIGIN_X、竖向首行锚定 y=0 且正确识别始祖', () => {
+    const ancestor = makePerson({ id: 'p-15', displayName: '十五世祖' });
+    const child = makePerson({ id: 'p-16', displayName: '十六世子' });
+    const grandchild = makePerson({ id: 'p-17', displayName: '十七世孙' });
+    const persons = [ancestor, child, grandchild];
+    const graphIndex = buildLineageGraphIndex({
+      startGeneration: 15,
+      persons: persons.map((p) => ({ id: p.id })),
+      relations: [
+        rel('r-1', ancestor.id, child.id, 'biological_parent', 0),
+        rel('r-2', child.id, grandchild.id, 'biological_parent', 0),
+      ],
+      projections: [
+        { personId: ancestor.id, primaryPath: 'p_15', generation: 0 },
+        { personId: child.id, primaryPath: 'p_15.p_16', generation: 1 },
+        { personId: grandchild.id, primaryPath: 'p_15.p_16.p_17', generation: 2 },
+      ],
+    });
+
+    const horizontal = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      clanSurname: '苏',
+    });
+    expect(horizontal.minGeneration).toBe(15);
+    expect(horizontal.maxGeneration).toBe(17);
+
+    const hRoot = horizontal.nodes.find((n) => n.id === 'p-15');
+    const hChild = horizontal.nodes.find((n) => n.id === 'p-16');
+    expect(hRoot?.position.x).toBe(H_ORIGIN_X);
+    expect(hChild?.position.x).toBe(H_ORIGIN_X + H_GEN_STEP_X);
+    expect(hRoot?.type === 'horizontalPerson' && hRoot.data.isFirstAncestor).toBe(true);
+
+    const vertical = buildCanvasGraph(persons, {
+      viewDirection: 'vertical',
+      graphIndex,
+      clanSurname: '苏',
+    });
+    expect(vertical.minGeneration).toBe(15);
+    expect(vertical.maxGeneration).toBe(17);
+
+    const vRoot = vertical.nodes.find((n) => n.id === 'p-15');
+    const vChild = vertical.nodes.find((n) => n.id === 'p-16');
+    expect(vRoot?.position.y).toBe(0);
+    expect((vChild?.position.y ?? 0) > 0).toBe(true);
+    expect(vRoot?.type === 'person' && vRoot.data.isFirstAncestor).toBe(true);
   });
 });

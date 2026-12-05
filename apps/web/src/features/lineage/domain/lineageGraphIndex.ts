@@ -67,9 +67,12 @@ export interface LineageGraphIndexInput {
   relations: readonly IndexRelation[]
   projections?: readonly IndexProjection[] | undefined
   events?: readonly IndexPersonEvent[] | undefined
+  lineage?: { startGeneration?: number | null } | null | undefined
+  startGeneration?: number | null | undefined
 }
 
 export interface LineageGraphIndex {
+  readonly startGeneration: number
   readonly persons: readonly IndexPerson[]
   readonly personById: ReadonlyMap<string, IndexPerson>
   readonly parentsByChild: ReadonlyMap<string, readonly ParentEdge[]>
@@ -186,7 +189,11 @@ export function buildLineageGraphIndex(
     }
   }
 
+  const rawStart = input.startGeneration ?? input.lineage?.startGeneration ?? 1
+  const startGeneration = Math.max(1, Math.trunc(rawStart || 1))
+
   return {
+    startGeneration,
     persons: input.persons,
     personById,
     parentsByChild,

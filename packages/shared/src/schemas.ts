@@ -566,6 +566,12 @@ export const CreateLineageSchema = z.object({
   surname: optionalNonBlank(50),
   hallName: optionalNonBlank(50),
   progenitor: optionalNonBlank(120),
+  startGeneration: z.coerce
+    .number()
+    .int()
+    .min(1, "起始世代须为正整数")
+    .max(999, "起始世代不能超过 999")
+    .optional(),
   region: GenealogyPlaceSchema.nullable().optional(),
   seq: z.coerce.number().int().min(0).optional(),
 });
@@ -578,6 +584,12 @@ export const UpdateLineageSchema = z
     surname: optionalNonBlank(50).nullable().optional(),
     hallName: optionalNonBlank(50).nullable().optional(),
     progenitor: optionalNonBlank(120).nullable().optional(),
+    startGeneration: z.coerce
+      .number()
+      .int()
+      .min(1, "起始世代须为正整数")
+      .max(999, "起始世代不能超过 999")
+      .optional(),
     region: GenealogyPlaceSchema.nullable().optional(),
     seq: z.coerce.number().int().min(0).optional(),
     version: z.coerce.number().int().positive(),

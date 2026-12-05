@@ -177,6 +177,10 @@ export function useLineageSession({
   }, [session, clanSurname]);
 
   useEffect(() => {
+    session?.setStartGeneration(lineage?.startGeneration ?? 1);
+  }, [session, lineage?.startGeneration]);
+
+  useEffect(() => {
     if (!session) return;
     void session.loadCanvas();
   }, [session]);

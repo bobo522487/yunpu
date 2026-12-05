@@ -237,6 +237,9 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   );
 
   const [initialGraph] = useState(() => buildGraphWithLatestCallbacks());
+  const [minGeneration, setMinGeneration] = useState(
+    () => initialGraph.minGeneration
+  );
   const [maxGeneration, setMaxGeneration] = useState(
     () => initialGraph.maxGeneration
   );
@@ -258,6 +261,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       const next = latestBuildRef.current();
       setNodes(next.nodes);
       setEdges(next.edges);
+      setMinGeneration(next.minGeneration);
       setMaxGeneration(next.maxGeneration);
       return;
     }
@@ -500,6 +504,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       {/* 横向谱系图顶部世代标尺（ADR-0037 / ADR-0048） */}
       {viewDirection === 'horizontal' && (
         <GenerationRuler
+          minGeneration={minGeneration}
           maxGeneration={maxGeneration}
           activeGeneration={activeGeneration}
           generationCounts={generationCounts}

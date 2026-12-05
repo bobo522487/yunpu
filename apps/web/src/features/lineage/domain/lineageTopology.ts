@@ -171,9 +171,9 @@ export function resolveRankLabel(
   }
   const primaryParentId = getPrimaryParentId(graphIndex, personId);
   if (!primaryParentId) {
-    const generation =
-      (graphIndex.projectionByPerson.get(personId)?.generation ?? 0) + 1;
-    return generation === 1 ? '始祖' : '首节点';
+    const relativeGeneration =
+      graphIndex.projectionByPerson.get(personId)?.generation ?? 0;
+    return relativeGeneration === 0 ? '始祖' : '首节点';
   }
   if (person.sex === 'unknown' || person.sex === 'other') return '';
   const allChildren = getChildrenFn(primaryParentId);

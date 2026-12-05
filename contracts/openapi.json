@@ -4285,6 +4285,7 @@
           "surname": {"type":"string","maxLength":50},
           "hallName": {"type":"string","maxLength":50},
           "progenitor": {"type":"string","maxLength":120},
+          "startGeneration": {"type":"integer","minimum":1,"maximum":999},
           "region": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "seq": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
@@ -4797,13 +4798,14 @@
           "surname": {"type":["string","null"]},
           "hallName": {"type":["string","null"]},
           "progenitor": {"type":["string","null"]},
+          "startGeneration": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
           "region": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "seq": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","folderId","name","surname","hallName","progenitor","region","seq","version","createdAt","updatedAt"]
+        "required": ["id","projectId","folderId","name","surname","hallName","progenitor","startGeneration","region","seq","version","createdAt","updatedAt"]
       },
       "LineageSubTableConfigSchema": {
         "type": "object",
@@ -5480,6 +5482,7 @@
           "surname": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "hallName": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "progenitor": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
+          "startGeneration": {"type":"integer","minimum":1,"maximum":999},
           "region": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "seq": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991}

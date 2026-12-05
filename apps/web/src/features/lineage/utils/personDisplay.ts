@@ -92,9 +92,10 @@ export function getPersonGeneration(
   personId: string,
   graphIndex: LineageGraphIndex,
 ): number {
+  const baseGeneration = Math.max(1, Math.trunc(graphIndex.startGeneration || 1));
   const anchorId = resolveAttachedSpouseAnchorId(graphIndex, personId) ?? personId;
   const gen = graphIndex.projectionByPerson.get(anchorId)?.generation;
-  return typeof gen === 'number' ? gen + 1 : 1;
+  return typeof gen === 'number' ? gen + baseGeneration : baseGeneration;
 }
 
 export function getPersonSiblingSortOrder(

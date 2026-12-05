@@ -116,9 +116,10 @@ export function usePersonDetailController({
   const isRoot = useMemo(() => {
     if (!person) return false;
     const generation = getPersonGeneration(person.id, effectiveGraphIndex);
+    const baseGen = Math.max(1, effectiveGraphIndex.startGeneration || 1);
     return graphIndex
-      ? generation === 1 && !getPrimaryParent(graphIndex, person.id)
-      : generation === 1;
+      ? generation <= baseGen && !getPrimaryParent(graphIndex, person.id)
+      : generation <= baseGen;
   }, [person, graphIndex, effectiveGraphIndex]);
 
   const eventTargetDisplayName = useMemo(() => {

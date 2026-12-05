@@ -377,6 +377,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
   const transport = options.transport ?? httpLineageTransport;
   const threshold = options.threshold ?? LINEAGE_WINDOW_THRESHOLD;
   let clanSurname = options.clanSurname;
+  let startGeneration = Math.max(1, options.lineage.startGeneration ?? 1);
   let selectedPersonId = options.selectedPersonId ?? null;
   let loadSeq = 0;
   let detailSeq = 0;
@@ -402,7 +403,15 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     isPending = false,
     detailError: string | null = null,
   ): LineageSessionSnapshot {
-    const graphIndex = buildLineageGraphIndex(graph);
+    const resolvedStartGeneration = Math.max(
+      1,
+      graph.lineage?.startGeneration ?? startGeneration,
+    );
+    startGeneration = resolvedStartGeneration;
+    const graphIndex = buildLineageGraphIndex({
+      ...graph,
+      startGeneration: resolvedStartGeneration,
+    });
     return emit({
       ...snapshot,
       mode,
@@ -1023,6 +1032,26 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     },
     setClanSurname(nextSurname: string) {
       clanSurname = nextSurname;
+    },
+    setStartGeneration(nextStartGeneration: number) {
+      const normalized = Math.max(1, Math.trunc(nextStartGeneration || 1));
+      if (normalized === startGeneration) return;
+      startGeneration = normalized;
+      if (!snapshot.graph) return;
+      const nextGraph: LineageGraphPayload = {
+        ...snapshot.graph,
+        lineage: {
+          ...snapshot.graph.lineage,
+          startGeneration: normalized,
+        },
+      };
+      setGraphState(
+        snapshot.mode,
+        nextGraph,
+        snapshot.subgraphMeta,
+        snapshot.isPending,
+        snapshot.detailError,
+      );
     },
     setSelectedPersonId,
     syncPersonDetail,

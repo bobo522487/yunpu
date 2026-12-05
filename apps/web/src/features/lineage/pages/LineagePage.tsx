@@ -412,6 +412,7 @@ const LineagePage: React.FC = () => {
         surname: values.surname?.trim() || undefined,
         hallName: values.hallName?.trim() || undefined,
         progenitor: values.progenitor?.trim() || undefined,
+        startGeneration: values.startGeneration ?? 1,
         region: values.region ?? null,
         seq: directoryQuery.data?.lineages.length ?? 0,
       });
@@ -483,6 +484,7 @@ const LineagePage: React.FC = () => {
             surname: projectSurname,
             hallName: activeProject?.hallName || '',
             progenitor: activeProject?.ancestor || '',
+            startGeneration: 1,
             region: null,
           }}
           onClose={() => setIsCreateLineageOpen(false)}
@@ -814,6 +816,7 @@ const LineagePage: React.FC = () => {
           surname: projectSurname,
           hallName: activeProject?.hallName || '',
           progenitor: '',
+          startGeneration: 1,
           region: null,
         }}
         onClose={() => setIsCreateLineageOpen(false)}

@@ -7,6 +7,7 @@ export interface TreeItemDataPayload {
   surname?: string;
   hallName?: string;
   progenitor?: string;
+  startGeneration?: number;
   region?: string | GenealogyPlace | null;
   [key: string]: unknown;
 }

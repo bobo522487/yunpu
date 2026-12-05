@@ -32,6 +32,7 @@ const lineage = {
   surname: '陈',
   hallName: null,
   progenitor: '陈旺',
+  startGeneration: 1,
   region: null,
   seq: 0,
   version: 1,
@@ -331,4 +332,47 @@ test('mergePersonDetailIntoGraph syncs shared couple events to hydrated spouses 
     ['入仕', '更新婚事'],
   );
   assert.equal(unhydrated?.events, undefined);
+});
+
+
+test('getPersonGeneration shifts generations by lineage startGeneration', () => {
+  const graphIndex = buildLineageGraphIndex({
+    lineage: { ...lineage, startGeneration: 15 },
+    persons: [
+      personDto('p-root', { displayName: '陈旺', surname: '陈' }),
+      personDto('p-spouse', { displayName: '李氏', sex: 'female' }),
+      personDto('p-child', { displayName: '陈机', surname: '陈' }),
+    ],
+    relations: [
+      {
+        id: 'r-spouse',
+        fromPersonId: 'p-root',
+        toPersonId: 'p-spouse',
+        kind: 'spouse',
+        isPrimary: true,
+        fromRoleLabel: '夫',
+        toRoleLabel: '配',
+        sortOrder: 0,
+      },
+      {
+        id: 'r-child',
+        fromPersonId: 'p-root',
+        toPersonId: 'p-child',
+        kind: 'biological_parent',
+        isPrimary: true,
+        fromRoleLabel: '父',
+        toRoleLabel: '子',
+        sortOrder: 0,
+      },
+    ],
+    projections: [
+      { personId: 'p-root', primaryPath: 'p_root', generation: 0 },
+      { personId: 'p-spouse', primaryPath: 'p_spouse', generation: 0 },
+      { personId: 'p-child', primaryPath: 'p_root.p_child', generation: 1 },
+    ],
+  });
+
+  assert.equal(getPersonGeneration('p-root', graphIndex), 15);
+  assert.equal(getPersonGeneration('p-spouse', graphIndex), 15);
+  assert.equal(getPersonGeneration('p-child', graphIndex), 16);
 });

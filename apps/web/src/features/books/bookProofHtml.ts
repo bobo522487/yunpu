@@ -80,10 +80,15 @@ export function generateProofHtmlDocument(
             <tbody>${rows}</tbody>
           </table>`;
       } else if (p.type === 'lineage_tree') {
-        const items = (p.treePersons || [])
+        const treePersons = p.treePersons || [];
+        const minGen = treePersons.reduce(
+          (min, tp) => Math.min(min, tp.generation),
+          treePersons[0]?.generation || 1
+        );
+        const items = treePersons
           .map(
             (tp) =>
-              `<div style="margin-left:${Math.max(0, (tp.generation - 1) * 18)}px; padding:4px 0; font-size:13px;">
+              `<div style="margin-left:${Math.max(0, (tp.generation - minGen) * 18)}px; padding:4px 0; font-size:13px;">
                 <span style="color:#8c2d25;">[${toChineseNumeral(tp.generation)}世]</span> <strong>${tp.name}</strong> ${tp.rank ? `(${tp.rank})` : ''}
               </div>`
           )

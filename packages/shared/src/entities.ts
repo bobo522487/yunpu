@@ -362,6 +362,7 @@ export const LineageSchema = z.object({
   surname: nullableText,
   hallName: nullableText,
   progenitor: nullableText,
+  startGeneration: z.number().int().positive(),
   region: GenealogyPlaceSchema.nullable(),
   seq: z.number().int().nonnegative(),
   version: z.number().int().positive(),

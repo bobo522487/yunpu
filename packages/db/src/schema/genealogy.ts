@@ -110,6 +110,7 @@ export const lineage = pgTable(
     surname: text("surname"),
     hallName: text("hall_name"),
     progenitor: text("progenitor"),
+    startGeneration: integer("start_generation").notNull().default(1),
     region: jsonb("region").$type<GenealogyPlaceInput>(),
     seq: integer("seq").notNull().default(0),
     version: integer("version").notNull().default(1),
@@ -140,6 +141,10 @@ export const lineage = pgTable(
     check(
       "ck_lineage_progenitor_not_blank",
       sql`${table.progenitor} IS NULL OR btrim(${table.progenitor}) <> ''`,
+    ),
+    check(
+      "ck_lineage_start_generation_positive",
+      sql`${table.startGeneration} >= 1`,
     ),
     check("ck_lineage_seq_non_negative", sql`${table.seq} >= 0`),
     check("ck_lineage_version_positive", sql`${table.version} > 0`),

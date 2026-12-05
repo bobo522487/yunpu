@@ -819,6 +819,10 @@ const BookLivePageBody: React.FC<{
 
   if (page.type === 'lineage_tree') {
     const items = page.treePersons || [];
+    const minGen = items.reduce(
+      (min, tp) => Math.min(min, tp.generation),
+      items[0]?.generation || 1
+    );
     return (
       <div>
         <h2 className="text-[17px] font-bold mb-3">{page.title || '吊线图'}</h2>
@@ -826,7 +830,7 @@ const BookLivePageBody: React.FC<{
           {items.map((tp, i) => (
             <div
               key={i}
-              style={{ marginLeft: `${Math.max(0, (tp.generation - 1) * 14)}px` }}
+              style={{ marginLeft: `${Math.max(0, (tp.generation - minGen) * 14)}px` }}
             >
               <span className="text-[#8c2d25] dark:text-primary">
                 [{toChineseNumeral(tp.generation)}世]

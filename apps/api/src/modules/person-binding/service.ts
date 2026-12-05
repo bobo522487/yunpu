@@ -94,6 +94,27 @@ async function assertPersonUnboundForUser(
   }
 }
 
+async function assertUserHasNoSelfBinding(
+  db: TxDatabase,
+  projectId: string,
+  userId: string,
+): Promise<void> {
+  const [existing] = await db
+    .select({ personId: projectPersonBinding.personId })
+    .from(projectPersonBinding)
+    .where(
+      and(
+        eq(projectPersonBinding.projectId, projectId),
+        eq(projectPersonBinding.userId, userId),
+      ),
+    )
+    .limit(1);
+
+  if (existing) {
+    throw conflict("当前已绑定谱系人物，请先解除绑定后再重新绑定");
+  }
+}
+
 async function personHasMatchingPhone(
   db: TxDatabase,
   projectId: string,
@@ -368,27 +389,17 @@ export async function bindSelfPersonDirect(
       throw forbidden("只读成员请通过预留手机号短信验证码完成绑定");
     }
 
+    await assertUserHasNoSelfBinding(db, projectId, userId);
     const target = await loadTargetPersonForBind(db, projectId, personId);
     await assertPersonUnboundForUser(db, projectId, personId, userId);
 
-    await db
-      .insert(projectPersonBinding)
-      .values({
-        projectId,
-        userId,
-        personId,
-        verificationMethod: "direct",
-        boundBy: userId,
-      })
-      .onConflictDoUpdate({
-        target: [projectPersonBinding.projectId, projectPersonBinding.userId],
-        set: {
-          personId,
-          verificationMethod: "direct",
-          boundBy: userId,
-          updatedAt: new Date(),
-        },
-      });
+    await db.insert(projectPersonBinding).values({
+      projectId,
+      userId,
+      personId,
+      verificationMethod: "direct",
+      boundBy: userId,
+    });
 
     await recordAuditLog(db, {
       projectId,
@@ -544,6 +555,7 @@ export async function sendPersonBindingSms(
 
   await withTenantTransaction({ userId, readOnly: true }, async (db) => {
     await requireProjectAction(db, projectId, userId, "read");
+    await assertUserHasNoSelfBinding(db, projectId, userId);
     await loadTargetPersonForBind(db, projectId, input.personId);
     await assertPersonUnboundForUser(db, projectId, input.personId, userId);
 
@@ -576,6 +588,7 @@ export async function verifyPersonBindingSms(
 
   return withTenantTransaction({ userId }, async (db) => {
     await requireProjectAction(db, projectId, userId, "read");
+    await assertUserHasNoSelfBinding(db, projectId, userId);
     const target = await loadTargetPersonForBind(db, projectId, input.personId);
     await assertPersonUnboundForUser(db, projectId, input.personId, userId);
 
@@ -592,24 +605,13 @@ export async function verifyPersonBindingSms(
       );
     }
 
-    await db
-      .insert(projectPersonBinding)
-      .values({
-        projectId,
-        userId,
-        personId: input.personId,
-        verificationMethod: "sms_phone",
-        boundBy: userId,
-      })
-      .onConflictDoUpdate({
-        target: [projectPersonBinding.projectId, projectPersonBinding.userId],
-        set: {
-          personId: input.personId,
-          verificationMethod: "sms_phone",
-          boundBy: userId,
-          updatedAt: new Date(),
-        },
-      });
+    await db.insert(projectPersonBinding).values({
+      projectId,
+      userId,
+      personId: input.personId,
+      verificationMethod: "sms_phone",
+      boundBy: userId,
+    });
 
     await recordAuditLog(db, {
       projectId,

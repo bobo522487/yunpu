@@ -86,7 +86,7 @@ describe('ADR-0078: @yunpu/shared projectAccessPolicy 全栈角色能力策略',
       'hooks/useActiveProject.ts',
       'features/project/pages/ProjectSettingsPage.tsx',
       'features/dashboard/components/FamilyCard.tsx',
-      'features/lineage/pages/LineagePage.tsx',
+      'features/lineage/hooks/useLineageSelfBinding.ts',
       'components/layout/project-mini-rail.tsx',
     ];
     for (const rel of files) {
@@ -98,5 +98,13 @@ describe('ADR-0078: @yunpu/shared projectAccessPolicy 全栈角色能力策略',
         /myRole\s*[!=]==\s*['"](owner|editor|viewer)['"]/,
       );
     }
+
+    const lineagePage = readFileSync(
+      resolve(SRC_ROOT, 'features/lineage/pages/LineagePage.tsx'),
+      'utf-8',
+    );
+    expect(lineagePage).not.toMatch(
+      /myRole\s*[!=]==\s*['"](owner|editor|viewer)['"]/,
+    );
   });
 });

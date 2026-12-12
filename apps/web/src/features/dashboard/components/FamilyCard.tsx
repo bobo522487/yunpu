@@ -1,3 +1,4 @@
+import { resolveProjectCapabilities } from '@yunpu/shared';
 import React from 'react';
 import {
   GitFork,
@@ -40,8 +41,9 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
   onDelete,
   onManageZibei,
 }) => {
-  const canEdit = project.myRole === 'owner' || project.myRole === 'editor';
-  const canDelete = project.myRole === 'owner';
+  const { canEdit, canDeleteProject: canDelete } = resolveProjectCapabilities(
+    project.myRole,
+  );
 
   const personCount = project.personCount ?? 0;
   const lineageCount = project.lineageCount ?? 0;

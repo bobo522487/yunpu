@@ -1,3 +1,4 @@
+import { resolveProjectCapabilities } from '@yunpu/shared'
 import { useRef } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import {
@@ -84,7 +85,7 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
 
   const primaryItems = railItems.slice(0, 4)
   const settingsItem = railItems[4]
-  const showSettingsItem = activeProject?.myRole !== 'viewer'
+  const showSettingsItem = !resolveProjectCapabilities(activeProject?.myRole).isViewer
 
   const renderNavItem = (item: (typeof railItems)[number]) => {
     const Icon = item.icon

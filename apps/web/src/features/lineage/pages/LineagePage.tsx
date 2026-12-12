@@ -1,3 +1,4 @@
+import { resolveProjectCapabilities } from '@yunpu/shared';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -213,8 +214,7 @@ const LineagePage: React.FC = () => {
     bindingQuery.data?.suggestedBindPerson ??
     activeProject?.suggestedBindPerson ??
     null;
-  const canDirectBind =
-    activeProject?.myRole === 'owner' || activeProject?.myRole === 'editor';
+  const { canDirectBind } = resolveProjectCapabilities(activeProject?.myRole);
 
   const kinshipPersonsById = useMemo(() => {
     const map = new Map<string, KinshipPersonInfo>();

@@ -5,6 +5,10 @@ import { cn } from '../../../lib/utils';
 import type { PersonDto } from '../api';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import type { PersonAggregateMutation } from '../domain/lineageSession';
+import {
+  canBindPersonAsSelf,
+  type PersonSelfBindingState,
+} from '../domain/lineageSelfBinding';
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
 import type { UsePersonDetailResult } from '../hooks/usePersonDetail';
 import { getGenderBarClass } from '../utils/lineageTheme';
@@ -58,17 +62,7 @@ interface PersonDetailPanelProps {
   onClearMutationError?: () => void;
   width: number;
   onClose?: () => void;
-  onUploadPortrait?: (
-    blob: Blob,
-    contentType: string,
-  ) => Promise<{ key: string; url: string }>;
-  kinshipTitle?: string | null;
-  isSelfBound?: boolean;
-  hasSelfBinding?: boolean;
-  canDirectBind?: boolean;
-  bindingBusy?: boolean;
-  onBindSelf?: (person: PersonDto) => void;
-  onUnbindSelf?: () => void;
+  selfBinding?: PersonSelfBindingState;
   readOnly?: boolean;
 }
 
@@ -91,13 +85,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   onClearMutationError,
   width,
   onClose,
-  kinshipTitle,
-  isSelfBound = false,
-  hasSelfBinding = false,
-  canDirectBind = false,
-  bindingBusy = false,
-  onBindSelf,
-  onUnbindSelf,
+  selfBinding,
   readOnly = false,
 }) => {
   const {
@@ -311,16 +299,16 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                     {header.rankBadge}
                   </span>
                 )}
-                {isSelfBound ? (
+                {selfBinding?.isSelfBound ? (
                   <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-600/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold leading-none shrink-0">
                     我
                   </span>
-                ) : kinshipTitle ? (
+                ) : selfBinding?.kinshipTitle ? (
                   <span
                     className="inline-flex items-center px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[11px] font-medium leading-none shrink-0"
-                    title={`相对于我的亲属称谓：${kinshipTitle}`}
+                    title={`相对于我的亲属称谓：${selfBinding.kinshipTitle}`}
                   >
-                    {kinshipTitle}
+                    {selfBinding.kinshipTitle}
                   </span>
                 ) : null}
               </div>
@@ -330,21 +318,30 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 <span className="text-[13px] text-muted-foreground tabular-nums leading-none">
                   {lifespanText}
                 </span>
-                {isSelfBound && onUnbindSelf ? (
+                {selfBinding?.isSelfBound ? (
                   <button
                     type="button"
-                    disabled={bindingBusy}
-                    onClick={onUnbindSelf}
+                    disabled={selfBinding.busy}
+                    onClick={selfBinding.onUnbindSelf}
                     className="text-[11px] text-muted-foreground hover:text-destructive underline underline-offset-2 cursor-pointer disabled:opacity-50"
                   >
                     解除本人绑定
                   </button>
-                ) : !hasSelfBinding && !isSelfBound && onBindSelf && person.isLiving ? (
+                ) : selfBinding &&
+                  canBindPersonAsSelf({
+                    hasSelfBinding: selfBinding.hasSelfBinding,
+                    isSelfBound: selfBinding.isSelfBound,
+                    isLiving: person.isLiving,
+                  }) ? (
                   <button
                     type="button"
-                    disabled={bindingBusy}
-                    onClick={() => onBindSelf(person)}
-                    title={canDirectBind ? '直接将此人物绑定为我' : '通过预留手机号短信验证码绑定为我'}
+                    disabled={selfBinding.busy}
+                    onClick={() => selfBinding.onBindSelf(person)}
+                    title={
+                      selfBinding.canDirectBind
+                        ? '直接将此人物绑定为我'
+                        : '通过预留手机号短信验证码绑定为我'
+                    }
                     className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 hover:underline underline-offset-2 cursor-pointer disabled:opacity-50"
                   >
                     绑定为我
@@ -568,7 +565,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         {/* 4. 属性 */}
         <PersonAttributesSection
           readOnly={readOnly}
-          isSelfBound={isSelfBound}
+          isSelfBound={Boolean(selfBinding?.isSelfBound)}
           revealed={personDetail.revealed}
           revealingId={personDetail.revealingId}
           nowMs={personDetail.nowMs}

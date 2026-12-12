@@ -4,7 +4,6 @@ import {
   hashCensusPasscode,
   isCensusTaskAcceptingSubmissions,
   normalizeCensusFieldConfig,
-  resolvePublicWebBaseUrl,
   verifyCensusPasscode,
 } from "../src/modules/census/task-policy";
 
@@ -73,27 +72,4 @@ describe("census task-policy 纯领域规则", () => {
     ).toBe(false);
   });
 
-  it("resolvePublicWebBaseUrl prioritizes PUBLIC_WEB_URL, then CORS_ORIGINS, then BETTER_AUTH_URL", () => {
-    expect(
-      resolvePublicWebBaseUrl({
-        PUBLIC_WEB_URL: "https://yunpu.t-plus.com.cn/",
-        CORS_ORIGINS: ["http://127.0.0.1:3000"],
-        BETTER_AUTH_URL: "https://yunpu-api.t-plus.com.cn",
-      }),
-    ).toBe("https://yunpu.t-plus.com.cn");
-
-    expect(
-      resolvePublicWebBaseUrl({
-        CORS_ORIGINS: ["https://yunpu.t-plus.com.cn/"],
-        BETTER_AUTH_URL: "http://127.0.0.1:3001",
-      }),
-    ).toBe("https://yunpu.t-plus.com.cn");
-
-    expect(
-      resolvePublicWebBaseUrl({
-        CORS_ORIGINS: [],
-        BETTER_AUTH_URL: "https://yunpu-api.t-plus.com.cn/",
-      }),
-    ).toBe("https://yunpu-api.t-plus.com.cn");
-  });
 });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PERSON_SEXES } from "./enums";
+import { LINEAGE_PARENT_RELATION_KINDS, PERSON_SEXES } from "./enums";
 
 export const CENSUS_TASK_STATUSES = ["active", "paused", "closed"] as const;
 export type CensusTaskStatus = (typeof CENSUS_TASK_STATUSES)[number];
@@ -25,6 +25,26 @@ export const CENSUS_ANCHOR_RELATIONS = [
 ] as const;
 export type CensusAnchorRelation = (typeof CENSUS_ANCHOR_RELATIONS)[number];
 export const CensusAnchorRelationSchema = z.enum(CENSUS_ANCHOR_RELATIONS);
+
+export const CENSUS_MERGEABLE_FIELDS = [
+  "displayName",
+  "sex",
+  "generationWord",
+  "courtesyName",
+  "artName",
+  "isLiving",
+  "birthDate",
+  "deathDate",
+  "education",
+  "occupation",
+  "currentResidence",
+  "biography",
+  "phone",
+  "idCard",
+  "avatarMediaId",
+] as const;
+export type CensusMergeableField = (typeof CENSUS_MERGEABLE_FIELDS)[number];
+export const CensusMergeableFieldSchema = z.enum(CENSUS_MERGEABLE_FIELDS);
 
 export const CensusTaskFieldConfigSchema = z.object({
   collectIdCard: z.boolean().default(false),
@@ -64,6 +84,24 @@ export const CensusTaskIdParamsSchema = z.object({
   projectId: z.uuid(),
   taskId: z.uuid(),
 });
+
+export const CensusSubmissionIdParamsSchema = z.object({
+  projectId: z.uuid(),
+  submissionId: z.uuid(),
+});
+
+export const ListCensusSubmissionsQuerySchema = z.object({
+  taskId: z.uuid().optional(),
+  status: CensusSubmissionStatusSchema.optional(),
+});
+export type ListCensusSubmissionsQuery = z.infer<
+  typeof ListCensusSubmissionsQuerySchema
+>;
+
+export const CensusPendingCountSchema = z.object({
+  pendingCount: z.number().int().nonnegative(),
+});
+export type CensusPendingCountDto = z.infer<typeof CensusPendingCountSchema>;
 
 const CensusPasscodeInputSchema = z
   .string()
@@ -201,4 +239,184 @@ export const MpCensusSubmissionReceiptSchema = z.object({
 });
 export type MpCensusSubmissionReceipt = z.infer<
   typeof MpCensusSubmissionReceiptSchema
+>;
+
+// ---- PC 端采丁审核队列与入谱契约 ----
+
+export const CensusExistingPersonSnapshotSchema = z.object({
+  id: z.uuid(),
+  displayName: z.string(),
+  sex: z.enum(PERSON_SEXES),
+  generationWord: z.string().nullable(),
+  courtesyName: z.string().nullable(),
+  artName: z.string().nullable(),
+  isLiving: z.boolean(),
+  birthYear: z.number().int().nullable(),
+  deathYear: z.number().int().nullable(),
+  education: z.string().nullable(),
+  occupation: z.string().nullable(),
+  currentResidence: z.string().nullable(),
+  biography: z.string().nullable(),
+  phoneMasked: z.string().nullable(),
+  idCardMasked: z.string().nullable(),
+  avatarAssetId: z.uuid().nullable(),
+});
+export type CensusExistingPersonSnapshot = z.infer<
+  typeof CensusExistingPersonSnapshotSchema
+>;
+
+export const CensusDuplicateCandidateSchema =
+  CensusExistingPersonSnapshotSchema.extend({
+    matchScore: z.number().int().nonnegative(),
+    matchReasons: z.array(z.string()),
+  });
+export type CensusDuplicateCandidate = z.infer<
+  typeof CensusDuplicateCandidateSchema
+>;
+
+export const CensusReviewMemberSchema = z.object({
+  memberKey: z.string(),
+  role: z.enum(["main", "spouse", "child"]),
+  roleLabel: z.string(),
+  displayName: z.string(),
+  sex: z.enum(PERSON_SEXES),
+  generationWord: z.string().nullable(),
+  courtesyName: z.string().nullable(),
+  artName: z.string().nullable(),
+  isLiving: z.boolean(),
+  birthDate: z.string().nullable(),
+  deathDate: z.string().nullable(),
+  education: z.string().nullable(),
+  occupation: z.string().nullable(),
+  currentResidence: z.string().nullable(),
+  biography: z.string().nullable(),
+  phone: z.string().nullable(),
+  phoneMasked: z.string().nullable(),
+  idCard: z.string().nullable(),
+  idCardMasked: z.string().nullable(),
+  avatarMediaId: z.uuid().nullable(),
+  duplicateCandidates: z.array(CensusDuplicateCandidateSchema),
+});
+export type CensusReviewMemberDto = z.infer<typeof CensusReviewMemberSchema>;
+
+export const CensusLineagePersonOptionSchema = z.object({
+  id: z.uuid(),
+  displayName: z.string(),
+  sex: z.enum(PERSON_SEXES),
+  generationWord: z.string().nullable(),
+  birthYear: z.number().int().nullable(),
+});
+export type CensusLineagePersonOption = z.infer<
+  typeof CensusLineagePersonOptionSchema
+>;
+
+export const CensusSubmissionSummarySchema = z.object({
+  id: z.uuid(),
+  projectId: z.uuid(),
+  lineageId: z.uuid(),
+  lineageName: z.string(),
+  taskId: z.uuid(),
+  taskTitle: z.string(),
+  anchorPersonId: z.uuid().nullable(),
+  anchorPersonName: z.string().nullable(),
+  mainPersonName: z.string(),
+  mainPersonSex: z.enum(PERSON_SEXES),
+  hasSpouse: z.boolean(),
+  childrenCount: z.number().int().nonnegative(),
+  memberCount: z.number().int().positive(),
+  relationToAnchor: CensusAnchorRelationSchema,
+  relationNote: z.string().nullable(),
+  submitterPhoneMasked: z.string().nullable(),
+  status: CensusSubmissionStatusSchema,
+  rejectReason: z.string().nullable(),
+  reviewedAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type CensusSubmissionSummaryDto = z.infer<
+  typeof CensusSubmissionSummarySchema
+>;
+
+export const CensusSubmissionDetailSchema = z.object({
+  id: z.uuid(),
+  projectId: z.uuid(),
+  lineageId: z.uuid(),
+  lineageName: z.string(),
+  taskId: z.uuid(),
+  taskTitle: z.string(),
+  anchorPersonId: z.uuid().nullable(),
+  anchorPersonName: z.string().nullable(),
+  relationToAnchor: CensusAnchorRelationSchema,
+  relationNote: z.string().nullable(),
+  submitterPhone: z.string().nullable(),
+  submitterPhoneMasked: z.string().nullable(),
+  status: CensusSubmissionStatusSchema,
+  rejectReason: z.string().nullable(),
+  reviewedBy: z.uuid().nullable(),
+  reviewedAt: z.string().nullable(),
+  resolvedPersonMap: z.record(z.string(), z.uuid()),
+  members: z.array(CensusReviewMemberSchema),
+  parentOptions: z.array(CensusLineagePersonOptionSchema),
+  defaultAttachParentPersonId: z.uuid().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type CensusSubmissionDetailDto = z.infer<
+  typeof CensusSubmissionDetailSchema
+>;
+
+export const CensusMemberReviewDecisionSchema = z
+  .object({
+    memberKey: z.string().min(1).max(32),
+    action: z.enum(["create", "merge", "skip"]),
+    targetPersonId: z.uuid().nullable().optional(),
+    overrideFields: z.array(CensusMergeableFieldSchema).optional().default([]),
+  })
+  .superRefine((val, ctx) => {
+    if (val.action === "merge" && !val.targetPersonId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["targetPersonId"],
+        message: "选择合并时必须指定目标谱系人物",
+      });
+    }
+  });
+export type CensusMemberReviewDecision = z.infer<
+  typeof CensusMemberReviewDecisionSchema
+>;
+
+export const ApproveCensusSubmissionInputSchema = z.object({
+  attachParentPersonId: z.uuid().nullable().optional(),
+  attachRelationKind: z
+    .enum(LINEAGE_PARENT_RELATION_KINDS)
+    .optional()
+    .default("biological_parent"),
+  decisions: z.array(CensusMemberReviewDecisionSchema).min(1),
+});
+export type ApproveCensusSubmissionInput = z.infer<
+  typeof ApproveCensusSubmissionInputSchema
+>;
+
+export const ApproveCensusSubmissionResultSchema = z.object({
+  submissionId: z.uuid(),
+  status: CensusSubmissionStatusSchema,
+  resolvedPersonMap: z.record(z.string(), z.uuid()),
+  createdCount: z.number().int().nonnegative(),
+  mergedCount: z.number().int().nonnegative(),
+  skippedCount: z.number().int().nonnegative(),
+  reviewedAt: z.string(),
+});
+export type ApproveCensusSubmissionResult = z.infer<
+  typeof ApproveCensusSubmissionResultSchema
+>;
+
+export const RejectCensusSubmissionInputSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(1, "请填写驳回原因")
+    .max(500, "驳回原因最多 500 字"),
+});
+export type RejectCensusSubmissionInput = z.infer<
+  typeof RejectCensusSubmissionInputSchema
 >;

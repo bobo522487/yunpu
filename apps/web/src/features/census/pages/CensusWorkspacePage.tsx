@@ -4,15 +4,18 @@ import { useNavigate } from '@tanstack/react-router';
 import {
   CalendarClock,
   ClipboardList,
+  Eye,
   GitBranch,
   Lock,
   PauseCircle,
   Pencil,
+  Phone,
   PlayCircle,
   Plus,
   QrCode,
   ShieldAlert,
   UserCheck,
+  Users,
   XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -20,6 +23,13 @@ import { resolveProjectCapabilities } from '@yunpu/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import PageError from '@/features/dashboard/components/PageError';
 import PageSkeleton from '@/features/dashboard/components/PageSkeleton';
@@ -27,17 +37,32 @@ import { useProjectQuery } from '@/features/dashboard/queries';
 import { useProjectId } from '@/hooks/useProjectId';
 import { errorMessage } from '@/lib/api';
 import {
+  type CensusSubmissionStatus,
   type CensusTaskDto,
   type CensusTaskQrDto,
   updateCensusTask,
 } from '../api';
-import { invalidateCensusTasks, useCensusTasksQuery } from '../queries';
+import {
+  invalidateCensusTasks,
+  useCensusSubmissionsQuery,
+  useCensusTasksQuery,
+} from '../queries';
 import {
   formatCensusDate,
   resolveCensusTaskDisplayState,
 } from '../poster';
 import { CreateCensusTaskModal } from '../components/CreateCensusTaskModal';
 import { CensusPosterModal } from '../components/CensusPosterModal';
+import { CensusSubmissionReviewDrawer } from '../components/CensusSubmissionReviewDrawer';
+
+const ALL_FILTER = '__all__';
+
+const SUBMISSION_STATUS_LABELS: Record<CensusSubmissionStatus, string> = {
+  pending: '待审核',
+  approved: '已入谱',
+  rejected: '已驳回',
+  withdrawn: '已撤回',
+};
 
 const CensusWorkspacePage: React.FC = () => {
   const navigate = useNavigate();
@@ -69,8 +94,26 @@ const CensusWorkspacePage: React.FC = () => {
     });
   }, [projectQuery.isPending, activeProject, canManageCensus, navigate, projectId]);
 
+  const [activeTab, setActiveTab] = useState<'tasks' | 'submissions'>('tasks');
+  const [taskFilter, setTaskFilter] = useState<string>(ALL_FILTER);
+  const [statusFilter, setStatusFilter] = useState<
+    CensusSubmissionStatus | typeof ALL_FILTER
+  >('pending');
+  const [reviewSubmissionId, setReviewSubmissionId] = useState<string | null>(
+    null,
+  );
+
   const tasksQuery = useCensusTasksQuery(
     projectId,
+    Boolean(activeProject) && canManageCensus,
+  );
+
+  const submissionsQuery = useCensusSubmissionsQuery(
+    projectId,
+    {
+      taskId: taskFilter === ALL_FILTER ? undefined : taskFilter,
+      status: statusFilter === ALL_FILTER ? undefined : statusFilter,
+    },
     Boolean(activeProject) && canManageCensus,
   );
 
@@ -84,13 +127,19 @@ const CensusWorkspacePage: React.FC = () => {
   const [mutatingTaskId, setMutatingTaskId] = useState<string | null>(null);
 
   const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
+  const submissions = useMemo(
+    () => submissionsQuery.data?.submissions ?? [],
+    [submissionsQuery.data],
+  );
   const activeCount = useMemo(
     () => tasks.filter((t) => resolveCensusTaskDisplayState(t).accepting).length,
     [tasks],
   );
   const totalPendingSubmissions = useMemo(
-    () => tasks.reduce((sum, t) => sum + (t.pendingCount ?? 0), 0),
-    [tasks],
+    () =>
+      submissionsQuery.data?.pendingTotal ??
+      tasks.reduce((sum, t) => sum + (t.pendingCount ?? 0), 0),
+    [submissionsQuery.data?.pendingTotal, tasks],
   );
 
   const handleToggleStatus = async (
@@ -122,7 +171,10 @@ const CensusWorkspacePage: React.FC = () => {
   if (projectQuery.isError || tasksQuery.isError) {
     return (
       <PageError
-        message={errorMessage(projectQuery.error ?? tasksQuery.error) || '加载采丁工作台失败'}
+        message={
+          errorMessage(projectQuery.error ?? tasksQuery.error) ||
+          '加载采丁工作台失败'
+        }
         onRetry={() => {
           void projectQuery.refetch();
           void tasksQuery.refetch();
@@ -183,7 +235,10 @@ const CensusWorkspacePage: React.FC = () => {
             <ClipboardList className='h-7 w-7 text-muted-foreground/70' />
           </CardContent>
         </Card>
-        <Card>
+        <Card
+          className='cursor-pointer transition-colors hover:border-primary/40'
+          onClick={() => setActiveTab('submissions')}
+        >
           <CardContent className='flex items-center justify-between p-4'>
             <div>
               <p className='text-xs text-muted-foreground'>待审核申报</p>
@@ -191,15 +246,19 @@ const CensusWorkspacePage: React.FC = () => {
                 {totalPendingSubmissions}
               </p>
             </div>
-            <UserCheck className='h-7 w-7 text-muted-foreground/70' />
+            <UserCheck className='h-7 w-7 text-primary/70' />
           </CardContent>
         </Card>
       </div>
 
-      <Tabs defaultValue='tasks' className='w-full'>
+      <Tabs
+        value={activeTab}
+        onValueChange={(val) => setActiveTab(val as 'tasks' | 'submissions')}
+        className='w-full'
+      >
         <TabsList>
           <TabsTrigger value='tasks'>采丁任务（{tasks.length}）</TabsTrigger>
-          <TabsTrigger value='submissions'>
+          <TabsTrigger value='submissions' data-testid='census-submissions-tab'>
             待审申报（{totalPendingSubmissions}）
           </TabsTrigger>
         </TabsList>
@@ -286,9 +345,17 @@ const CensusWorkspacePage: React.FC = () => {
                             截止：{formatCensusDate(task.expiresAt)}
                           </span>
                           <span className='font-mono'>编号：{task.code}</span>
-                          <span>
+                          <button
+                            type='button'
+                            className='text-primary hover:underline'
+                            onClick={() => {
+                              setTaskFilter(task.id);
+                              setStatusFilter('pending');
+                              setActiveTab('submissions');
+                            }}
+                          >
                             待审 {task.pendingCount} · 已入谱 {task.approvedCount}
-                          </span>
+                          </button>
                         </div>
                       </div>
 
@@ -376,18 +443,164 @@ const CensusWorkspacePage: React.FC = () => {
           )}
         </TabsContent>
 
-        <TabsContent value='submissions' className='mt-4'>
-          <Card>
-            <CardContent className='flex flex-col items-center justify-center gap-2 py-14 text-center'>
-              <UserCheck className='h-8 w-8 text-muted-foreground/60' />
-              <h2 className='text-base font-medium text-foreground'>
-                暂无待审核的采丁申报
-              </h2>
-              <p className='max-w-md text-sm text-muted-foreground'>
-                族人通过微信小程序扫码提交整户信息后，将在此集中展示疑似重复提示与字段级对比，由修谱人审核后正式写入谱系图。
-              </p>
-            </CardContent>
-          </Card>
+        <TabsContent value='submissions' className='mt-4 space-y-4'>
+          <div className='flex flex-wrap items-center gap-3'>
+            <div className='w-56'>
+              <Select value={taskFilter} onValueChange={setTaskFilter}>
+                <SelectTrigger>
+                  <SelectValue placeholder='按采丁任务筛选' />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_FILTER}>全部采丁任务</SelectItem>
+                  {tasks.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className='flex flex-wrap items-center gap-1.5'>
+              {(
+                [
+                  { key: 'pending', label: '待审核' },
+                  { key: 'approved', label: '已入谱' },
+                  { key: 'rejected', label: '已驳回' },
+                  { key: 'withdrawn', label: '已撤回' },
+                  { key: ALL_FILTER, label: '全部状态' },
+                ] as const
+              ).map((item) => (
+                <Button
+                  key={item.key}
+                  type='button'
+                  size='sm'
+                  variant={statusFilter === item.key ? 'default' : 'outline'}
+                  className='h-8 px-3 text-xs'
+                  onClick={() => setStatusFilter(item.key)}
+                >
+                  {item.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          {submissionsQuery.isPending ? (
+            <PageSkeleton />
+          ) : submissions.length === 0 ? (
+            <Card>
+              <CardContent className='flex flex-col items-center justify-center gap-2 py-14 text-center'>
+                <UserCheck className='h-8 w-8 text-muted-foreground/60' />
+                <h2 className='text-base font-medium text-foreground'>
+                  当前筛选条件下暂无采丁申报
+                </h2>
+                <p className='max-w-md text-sm text-muted-foreground'>
+                  族人通过微信小程序扫码提交整户信息后，将在此集中展示疑似重复提示与字段级对比，由修谱人审核后正式写入谱系图。
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className='space-y-3'>
+              {submissions.map((sub) => {
+                const badgeVariant =
+                  sub.status === 'pending'
+                    ? 'default'
+                    : sub.status === 'approved'
+                      ? 'secondary'
+                      : sub.status === 'rejected'
+                        ? 'destructive'
+                        : 'outline';
+                const householdDesc = [
+                  '本人',
+                  sub.hasSpouse ? '配偶' : null,
+                  sub.childrenCount > 0 ? `${sub.childrenCount} 名子女` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' + ');
+
+                return (
+                  <Card
+                    key={sub.id}
+                    data-testid={`census-submission-card-${sub.id}`}
+                  >
+                    <CardContent className='flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between'>
+                      <div className='min-w-0 flex-1 space-y-1.5'>
+                        <div className='flex flex-wrap items-center gap-2'>
+                          <h3 className='text-base font-semibold text-foreground'>
+                            {sub.mainPersonName}
+                          </h3>
+                          <Badge variant={badgeVariant}>
+                            {SUBMISSION_STATUS_LABELS[sub.status]}
+                          </Badge>
+                          <Badge variant='outline' className='gap-1 font-normal'>
+                            <Users className='h-3 w-3' />
+                            共 {sub.memberCount} 人（{householdDesc}）
+                          </Badge>
+                        </div>
+
+                        <div className='flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground'>
+                          <span className='inline-flex items-center gap-1'>
+                            <GitBranch className='h-3.5 w-3.5' />
+                            {sub.lineageName}
+                          </span>
+                          <span>任务：{sub.taskTitle}</span>
+                          {sub.anchorPersonName && (
+                            <span>锚点：{sub.anchorPersonName}</span>
+                          )}
+                          {sub.submitterPhoneMasked && (
+                            <span className='inline-flex items-center gap-1'>
+                              <Phone className='h-3.5 w-3.5' />
+                              {sub.submitterPhoneMasked}
+                            </span>
+                          )}
+                          <span>
+                            提交于{' '}
+                            {new Date(sub.createdAt).toLocaleString('zh-CN')}
+                          </span>
+                        </div>
+
+                        {sub.relationNote && (
+                          <p className='text-xs text-muted-foreground'>
+                            线索备注：{sub.relationNote}
+                          </p>
+                        )}
+                        {sub.status === 'rejected' && sub.rejectReason && (
+                          <p className='text-xs text-destructive'>
+                            驳回原因：{sub.rejectReason}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className='shrink-0'>
+                        <Button
+                          type='button'
+                          size='sm'
+                          variant={
+                            sub.status === 'pending' ? 'default' : 'outline'
+                          }
+                          className='gap-1.5'
+                          onClick={() => setReviewSubmissionId(sub.id)}
+                          data-testid={`census-review-open-btn-${sub.id}`}
+                        >
+                          {sub.status === 'pending' ? (
+                            <>
+                              <UserCheck className='h-3.5 w-3.5' />
+                              审核入谱
+                            </>
+                          ) : (
+                            <>
+                              <Eye className='h-3.5 w-3.5' />
+                              查看详情
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
         </TabsContent>
       </Tabs>
 
@@ -415,6 +628,15 @@ const CensusWorkspacePage: React.FC = () => {
         task={posterState?.task ?? null}
         initialQr={posterState?.initialQr ?? null}
         passcodePlain={posterState?.passcodePlain ?? null}
+      />
+
+      <CensusSubmissionReviewDrawer
+        open={Boolean(reviewSubmissionId)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setReviewSubmissionId(null);
+        }}
+        projectId={projectId}
+        submissionId={reviewSubmissionId}
       />
     </div>
   );

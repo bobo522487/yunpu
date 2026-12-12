@@ -45,8 +45,12 @@ import {
   ACTIVE_CATALOG_SECTION_CODES,
   getSectionItems,
   isPlaceholderArticleNode,
+  resolveCatalogDropCommand,
+  SECTION_META,
   SYSTEM_NODE_META,
   type BookCatalogCommand,
+  type CatalogDragSource,
+  type CatalogDropTarget,
 } from '../domain/bookCatalog';
 import type {
   BookRecord,
@@ -60,28 +64,6 @@ import type {
   DescendantScope,
 } from '../types';
 import { LineageSettingsModal } from './LineageSettingsModal';
-
-export const SECTION_META: Record<
-  CatalogSectionCode,
-  { title: string; tips: string }
-> = {
-  preface: {
-    title: '卷首 · 源流与规制',
-    tips: '（如谱序与凡例、姓氏源流与迁徙、字辈派语、家训与宗族文化等）',
-  },
-  body: {
-    title: '正文 · 谱系图录',
-    tips: '（如谱系总图、分房谱系图与行传等，支持谱系与谱文混排）',
-  },
-  lineage: {
-    title: '正文 · 谱系图录',
-    tips: '（已合并至正文）',
-  },
-  appendix: {
-    title: '卷末 · 人物、文献与纪实',
-    tips: '（如人物志与艺文录、老照片、捐赠名录、编委会、后记、领谱登记等）',
-  },
-};
 
 const SECTION_ORDER = ACTIVE_CATALOG_SECTION_CODES;
 
@@ -251,68 +233,6 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
   onRequestPickLineageStart,
   onRequestPickLineageEnd,
 }) => {
-  const onToggleSectionCollapsed = (sectionCode: CatalogSectionCode) =>
-    onCommand({ type: 'toggle_section_collapsed', sectionCode });
-  const onToggleChapterCollapsed = (
-    sectionCode: CatalogSectionCode,
-    chapterId: string,
-  ) => onCommand({ type: 'toggle_chapter_collapsed', sectionCode, chapterId });
-  const onAddChapter = (sectionCode: CatalogSectionCode, title: string) =>
-    onCommand({ type: 'add_chapter', sectionCode, title });
-  const onRenameChapter = (chapterId: string, title: string) =>
-    onCommand({ type: 'rename_chapter', chapterId, title });
-  const onUpdateChapterMeta = (
-    chapterId: string,
-    updates: { inToc?: boolean; pageBreakBefore?: boolean },
-  ) => onCommand({ type: 'update_chapter_meta', chapterId, ...updates });
-  const onUpdateSystemNode = (
-    nodeId: string,
-    updates: Partial<
-      Pick<CatalogSystemNode, 'displayTitle' | 'inToc' | 'pageBreakBefore'>
-    >,
-  ) => onCommand({ type: 'update_system_node', nodeId, updates });
-  const onUpdateArticleRef = (
-    nodeId: string,
-    updates: {
-      displayTitle?: string;
-      sourceArticleId?: string;
-      sourceTitle?: string;
-      inToc?: boolean;
-      pageBreakBefore?: boolean;
-    },
-  ) => onCommand({ type: 'update_article_ref', nodeId, updates });
-  const onUpdateLineageRef = (
-    nodeId: string,
-    updates: Partial<Omit<CatalogLineageNode, 'id' | 'nodeType'>>,
-  ) => onCommand({ type: 'update_lineage_ref', nodeId, updates });
-  const onMoveNode = (
-    sectionCode: CatalogSectionCode,
-    parentChapterId: string | undefined,
-    nodeId: string,
-    direction: 'up' | 'down',
-  ) =>
-    onCommand({
-      type: 'move_node',
-      sectionCode,
-      parentChapterId,
-      nodeId,
-      direction,
-    });
-  const onReorderNode = (
-    sourceNodeId: string,
-    targetSectionCode: CatalogSectionCode,
-    targetChapterId: string | undefined,
-    targetIndex: number,
-  ) =>
-    onCommand({
-      type: 'reorder_node',
-      sourceNodeId,
-      targetSectionCode,
-      targetChapterId,
-      targetIndex,
-    });
-  const onRemoveNode = (nodeId: string) =>
-    onCommand({ type: 'remove_node', nodeId });
   const [settingsNode, setSettingsNode] = useState<CatalogLineageNode | null>(
     null,
   );
@@ -340,97 +260,22 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
-    if (!onReorderNode) return;
     const { active, over } = event;
-    if (!over || active.id === over.id) return;
-
+    if (!over) return;
     const activeData = active.data.current as
-      | {
-          sectionCode: CatalogSectionCode;
-          parentChapterId?: string;
-          nodeType: CatalogNode['nodeType'];
-          index: number;
-        }
+      | Omit<CatalogDragSource, 'id'>
       | undefined;
-    if (!activeData) return;
-
     const overData = over.data.current as
-      | {
-          kind?: 'section' | 'chapter';
-          sectionCode: CatalogSectionCode;
-          chapterId?: string;
-          parentChapterId?: string;
-          nodeType?: CatalogNode['nodeType'];
-          index?: number;
-        }
+      | Omit<CatalogDropTarget, 'id'>
       | undefined;
-    if (!overData) return;
+    if (!activeData || !overData) return;
 
-    // 1. Dropped onto an empty/container droppable (section or chapter)
-    if (overData.kind === 'section') {
-      const targetSec = { items: getSectionItems(book.sections, overData.sectionCode) };
-      onReorderNode(
-        String(active.id),
-        overData.sectionCode,
-        undefined,
-        targetSec.items.length,
-      );
-      return;
-    }
-    if (overData.kind === 'chapter') {
-      if (activeData.nodeType === 'chapter') return;
-      const targetSec = { items: getSectionItems(book.sections, overData.sectionCode) };
-      const targetCh = targetSec.items.find(
-        (n) => n.id === overData.chapterId && n.nodeType === 'chapter',
-      ) as CatalogChapterNode | undefined;
-      onReorderNode(
-        String(active.id),
-        overData.sectionCode,
-        overData.chapterId,
-        targetCh ? targetCh.children.length : 0,
-      );
-      return;
-    }
-
-    // 2. Dropped onto another sortable node
-    if (activeData.nodeType === 'chapter') {
-      // Chapters always live at top level of a section
-      const targetIndex =
-        overData.parentChapterId
-          ? getSectionItems(book.sections, overData.sectionCode).findIndex(
-              (n) => n.id === overData.parentChapterId,
-            )
-          : (overData.index ?? 0);
-      onReorderNode(
-        String(active.id),
-        overData.sectionCode,
-        undefined,
-        Math.max(0, targetIndex),
-      );
-      return;
-    }
-
-    // Leaf node dropped onto a chapter header -> append inside that chapter
-    if (overData.nodeType === 'chapter') {
-      const targetCh = getSectionItems(book.sections, overData.sectionCode).find(
-        (n) => n.id === String(over.id) && n.nodeType === 'chapter',
-      ) as CatalogChapterNode | undefined;
-      onReorderNode(
-        String(active.id),
-        overData.sectionCode,
-        String(over.id),
-        targetCh ? targetCh.children.length : 0,
-      );
-      return;
-    }
-
-    // Leaf node dropped onto another leaf node
-    onReorderNode(
-      String(active.id),
-      overData.sectionCode,
-      overData.parentChapterId,
-      overData.index ?? 0,
+    const command = resolveCatalogDropCommand(
+      book.sections,
+      { id: String(active.id), ...activeData },
+      { id: String(over.id), ...overData },
     );
+    if (command) onCommand(command);
   };
 
 
@@ -527,10 +372,14 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                 <InlineEditableText
                   value={node.displayTitle}
                   onCommit={(next) =>
-                    onUpdateArticleRef(node.id, {
-                      displayTitle: next,
-                      sourceArticleId: node.sourceArticleId,
-                      sourceTitle: node.sourceTitle,
+                    onCommand({
+                      type: 'update_article_ref',
+                      nodeId: node.id,
+                      updates: {
+                        displayTitle: next,
+                        sourceArticleId: node.sourceArticleId,
+                        sourceTitle: node.sourceTitle,
+                      },
                     })
                   }
                 />
@@ -584,13 +433,13 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
             <div className="flex items-center gap-0.5 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity">
               {sectionCode !== 'preface' &&
                 renderTocToggle(inToc, () =>
-                  onUpdateArticleRef(node.id, { inToc: !inToc }),
+                  onCommand({ type: 'update_article_ref', nodeId: node.id, updates: { inToc: !inToc } }),
                 )}
               <button
                 type="button"
                 disabled={index === 0}
                 onClick={() =>
-                  onMoveNode(sectionCode, parentChapterId, node.id, 'up')
+                  onCommand({ type: 'move_node', sectionCode, parentChapterId, nodeId: node.id, direction: 'up' })
                 }
                 title="上移"
                 aria-label="上移条目"
@@ -602,7 +451,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                 type="button"
                 disabled={index === total - 1}
                 onClick={() =>
-                  onMoveNode(sectionCode, parentChapterId, node.id, 'down')
+                  onCommand({ type: 'move_node', sectionCode, parentChapterId, nodeId: node.id, direction: 'down' })
                 }
                 title="下移"
                 aria-label="下移条目"
@@ -681,7 +530,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                 <InlineEditableText
                   value={node.displayTitle}
                   onCommit={(next) =>
-                    onUpdateSystemNode?.(node.id, { displayTitle: next })
+                    onCommand({ type: 'update_system_node', nodeId: node.id, updates: { displayTitle: next } })
                   }
                 />
                 {renderPageBadge(node.id)}
@@ -694,13 +543,13 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
             <div className="flex items-center gap-0.5 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity">
               {sectionCode !== 'preface' &&
                 renderTocToggle(inToc, () =>
-                  onUpdateSystemNode?.(node.id, { inToc: !inToc }),
+                  onCommand({ type: 'update_system_node', nodeId: node.id, updates: { inToc: !inToc } }),
                 )}
               <button
                 type="button"
                 disabled={index === 0}
                 onClick={() =>
-                  onMoveNode(sectionCode, parentChapterId, node.id, 'up')
+                  onCommand({ type: 'move_node', sectionCode, parentChapterId, nodeId: node.id, direction: 'up' })
                 }
                 title="上移"
                 aria-label="上移活数据块"
@@ -712,7 +561,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                 type="button"
                 disabled={index === total - 1}
                 onClick={() =>
-                  onMoveNode(sectionCode, parentChapterId, node.id, 'down')
+                  onCommand({ type: 'move_node', sectionCode, parentChapterId, nodeId: node.id, direction: 'down' })
                 }
                 title="下移"
                 aria-label="下移活数据块"
@@ -791,7 +640,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                     <InlineEditableText
                       value={node.totalTitle}
                       onCommit={(next) =>
-                        onUpdateLineageRef(node.id, { totalTitle: next })
+                        onCommand({ type: 'update_lineage_ref', nodeId: node.id, updates: { totalTitle: next } })
                       }
                     />
                   </div>
@@ -802,7 +651,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                     <InlineEditableText
                       value={node.eyebrowTitle}
                       onCommit={(next) =>
-                        onUpdateLineageRef(node.id, { eyebrowTitle: next })
+                        onCommand({ type: 'update_lineage_ref', nodeId: node.id, updates: { eyebrowTitle: next } })
                       }
                     />
                   </div>
@@ -835,11 +684,15 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                     <FormSelect
                       value={node.descendantScope}
                       onValueChange={(nextScope) =>
-                        onUpdateLineageRef(node.id, {
-                          descendantScope: nextScope as DescendantScope,
-                          ...(nextScope === 'generations' && !node.maxGenerations
-                            ? { maxGenerations: 5 }
-                            : {}),
+                        onCommand({
+                          type: 'update_lineage_ref',
+                          nodeId: node.id,
+                          updates: {
+                            descendantScope: nextScope as DescendantScope,
+                            ...(nextScope === 'generations' && !node.maxGenerations
+                              ? { maxGenerations: 5 }
+                              : {}),
+                          },
                         })
                       }
                       options={[
@@ -888,7 +741,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                             1,
                             Math.min(50, Number(e.target.value) || 1),
                           );
-                          onUpdateLineageRef(node.id, { maxGenerations: n });
+                          onCommand({ type: 'update_lineage_ref', nodeId: node.id, updates: { maxGenerations: n } });
                         }}
                         className="w-14 h-7 px-2 rounded border border-border bg-background text-[12px] text-foreground tabular-nums focus:outline-none focus:border-primary"
                       />
@@ -904,10 +757,14 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                         type="checkbox"
                         checked={node.indexConfig.enabled}
                         onChange={(e) =>
-                          onUpdateLineageRef(node.id, {
-                            indexConfig: {
-                              ...node.indexConfig,
-                              enabled: e.target.checked,
+                          onCommand({
+                            type: 'update_lineage_ref',
+                            nodeId: node.id,
+                            updates: {
+                              indexConfig: {
+                                ...node.indexConfig,
+                                enabled: e.target.checked,
+                              },
                             },
                           })
                         }
@@ -920,10 +777,14 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                         type="checkbox"
                         checked={node.diaoxianConfig.enabled}
                         onChange={(e) =>
-                          onUpdateLineageRef(node.id, {
-                            diaoxianConfig: {
-                              ...node.diaoxianConfig,
-                              enabled: e.target.checked,
+                          onCommand({
+                            type: 'update_lineage_ref',
+                            nodeId: node.id,
+                            updates: {
+                              diaoxianConfig: {
+                                ...node.diaoxianConfig,
+                                enabled: e.target.checked,
+                              },
                             },
                           })
                         }
@@ -936,10 +797,14 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                         type="checkbox"
                         checked={node.shixiConfig.enabled}
                         onChange={(e) =>
-                          onUpdateLineageRef(node.id, {
-                            shixiConfig: {
-                              ...node.shixiConfig,
-                              enabled: e.target.checked,
+                          onCommand({
+                            type: 'update_lineage_ref',
+                            nodeId: node.id,
+                            updates: {
+                              shixiConfig: {
+                                ...node.shixiConfig,
+                                enabled: e.target.checked,
+                              },
                             },
                           })
                         }
@@ -967,7 +832,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                   type="button"
                   disabled={index === 0}
                   onClick={() =>
-                    onMoveNode(sectionCode, parentChapterId, node.id, 'up')
+                    onCommand({ type: 'move_node', sectionCode, parentChapterId, nodeId: node.id, direction: 'up' })
                   }
                   title="上移"
                   aria-label="上移谱系条目"
@@ -979,7 +844,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                   type="button"
                   disabled={index === total - 1}
                   onClick={() =>
-                    onMoveNode(sectionCode, parentChapterId, node.id, 'down')
+                    onCommand({ type: 'move_node', sectionCode, parentChapterId, nodeId: node.id, direction: 'down' })
                   }
                   title="下移"
                   aria-label="下移谱系条目"
@@ -1061,7 +926,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                   )}
                   <button
                     type="button"
-                    onClick={() => onToggleChapterCollapsed?.(sectionCode, ch.id)}
+                    onClick={() => onCommand({ type: 'toggle_chapter_collapsed', sectionCode, chapterId: ch.id })}
                     aria-label={chCollapsed ? '展开章节' : '折叠章节'}
                     className="text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
                   >
@@ -1074,7 +939,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                   <FolderOpen size={14} className="text-primary/85 shrink-0" />
                   <InlineEditableText
                     value={ch.title}
-                    onCommit={(next) => onRenameChapter?.(ch.id, next)}
+                    onCommit={(next) => onCommand({ type: 'rename_chapter', chapterId: ch.id, title: next })}
                   />
                   <span className="text-[11px] text-muted-foreground font-normal tabular-nums shrink-0">
                     ({ch.children.length})
@@ -1085,12 +950,12 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                 <div className="flex items-center gap-0.5 shrink-0">
                   {sectionCode !== 'preface' &&
                     renderTocToggle(chInToc, () =>
-                      onUpdateChapterMeta?.(ch.id, { inToc: !chInToc }),
+                      onCommand({ type: 'update_chapter_meta', chapterId: ch.id, inToc: !chInToc }),
                     )}
                   <button
                     type="button"
                     disabled={index === 0}
-                    onClick={() => onMoveNode(sectionCode, undefined, ch.id, 'up')}
+                    onClick={() => onCommand({ type: 'move_node', sectionCode, parentChapterId: undefined, nodeId: ch.id, direction: 'up' })}
                     title="上移章节"
                     aria-label="上移章节"
                     className="w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
@@ -1101,7 +966,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                     type="button"
                     disabled={index === total - 1}
                     onClick={() =>
-                      onMoveNode(sectionCode, undefined, ch.id, 'down')
+                      onCommand({ type: 'move_node', sectionCode, parentChapterId: undefined, nodeId: ch.id, direction: 'down' })
                     }
                     title="下移章节"
                     aria-label="下移章节"
@@ -1319,7 +1184,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                       onClick={(e) => {
                         e.stopPropagation();
                         onSelectSection(code);
-                        onAddChapter(code, '新建编章');
+                        onCommand({ type: 'add_chapter', sectionCode: code, title: '新建编章' });
                       }}
                       className="inline-flex items-center gap-1 px-2 h-6 rounded-md border border-border/80 bg-background text-[11px] font-medium text-muted-foreground hover:text-primary hover:border-primary/45 transition-colors cursor-pointer"
                     >
@@ -1332,7 +1197,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onToggleSectionCollapsed(code);
+                      onCommand({ type: 'toggle_section_collapsed', sectionCode: code });
                     }}
                     className="inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
                   >
@@ -1381,7 +1246,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
           onClose={() => setSettingsNode(null)}
           onSave={(updates) => {
             if (!settingsNode) return;
-            onUpdateLineageRef(settingsNode.id, updates);
+            onCommand({ type: 'update_lineage_ref', nodeId: settingsNode.id, updates });
             setSettingsNode(null);
           }}
         />
@@ -1393,7 +1258,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
           confirmLabel="确认移除"
           danger
           onConfirm={() => {
-            if (deleteTarget) onRemoveNode(deleteTarget.id);
+            if (deleteTarget) onCommand({ type: 'remove_node', nodeId: deleteTarget.id });
             setDeleteTarget(null);
           }}
           onCancel={() => setDeleteTarget(null)}

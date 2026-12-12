@@ -9,6 +9,8 @@ import {
   findArticleNodeById,
   getSectionItems,
   normalizeBookCatalogSections,
+  resolveCatalogDropCommand,
+  SECTION_META,
 } from './bookCatalog';
 
 function makeBook(): BookRecord {
@@ -174,5 +176,97 @@ describe('bookCatalog deep module', () => {
     });
     expect(withoutTitlePage.pages[0].type).toBe('cover');
     expect(withoutTitlePage.pages[1].type).toBe('toc');
+  });
+
+  it('resolves all drag-and-drop targets into pure reorder_node commands without UI coupling', () => {
+    let sections = createEmptySections();
+    sections = applyBookCatalogCommand(sections, {
+      type: 'add_article_folder',
+      sectionCode: 'preface',
+      folderName: '第一章 谱序',
+      articles: [
+        { sourceArticleId: 'a1', sourceTitle: '谱序一' },
+        { sourceArticleId: 'a2', sourceTitle: '谱序二' },
+      ],
+    }).sections;
+    sections = applyBookCatalogCommand(sections, {
+      type: 'add_articles',
+      sectionCode: 'appendix',
+      articles: [{ sourceArticleId: 'a3', sourceTitle: '后记' }],
+    }).sections;
+
+    const chapter = sections.preface.items[0] as CatalogChapterNode;
+    const child0 = chapter.children[0];
+    const appendixLeaf = sections.appendix.items[0];
+
+    expect(SECTION_META.preface.title).toContain('卷首');
+    expect(SECTION_META.body.title).toContain('正文');
+    expect(SECTION_META.appendix.title).toContain('卷末');
+
+    // 1. Self-drop is a no-op
+    expect(
+      resolveCatalogDropCommand(
+        sections,
+        { id: child0.id, sectionCode: 'preface', parentChapterId: chapter.id, nodeType: 'article', index: 0 },
+        { id: child0.id, sectionCode: 'preface', parentChapterId: chapter.id, nodeType: 'article', index: 0 },
+      ),
+    ).toBeNull();
+
+    // 2. Chapter dropped into chapter container is rejected (no nested chapters)
+    expect(
+      resolveCatalogDropCommand(
+        sections,
+        { id: chapter.id, sectionCode: 'preface', nodeType: 'chapter', index: 0 },
+        { id: `chapter::${chapter.id}`, kind: 'chapter', sectionCode: 'preface', chapterId: chapter.id },
+      ),
+    ).toBeNull();
+
+    // 3. Leaf dropped onto section container appends to section end
+    const toAppendixEnd = resolveCatalogDropCommand(
+      sections,
+      { id: child0.id, sectionCode: 'preface', parentChapterId: chapter.id, nodeType: 'article', index: 0 },
+      { id: 'section::appendix', kind: 'section', sectionCode: 'appendix' },
+    );
+    expect(toAppendixEnd).toEqual({
+      type: 'reorder_node',
+      sourceNodeId: child0.id,
+      targetSectionCode: 'appendix',
+      targetChapterId: undefined,
+      targetIndex: 1,
+    });
+
+    // 4. Leaf dropped onto chapter header appends into that chapter
+    const intoChapter = resolveCatalogDropCommand(
+      sections,
+      { id: appendixLeaf.id, sectionCode: 'appendix', nodeType: 'article', index: 0 },
+      { id: chapter.id, sectionCode: 'preface', nodeType: 'chapter', index: 0 },
+    );
+    expect(intoChapter).toEqual({
+      type: 'reorder_node',
+      sourceNodeId: appendixLeaf.id,
+      targetSectionCode: 'preface',
+      targetChapterId: chapter.id,
+      targetIndex: 2,
+    });
+
+    // 5. Applying resolved command moves appendixLeaf into preface chapter
+    const applied = applyBookCatalogCommand(sections, intoChapter!);
+    expect(applied.changed).toBe(true);
+    expect((applied.sections.preface.items[0] as CatalogChapterNode).children).toHaveLength(3);
+    expect(applied.sections.appendix.items).toHaveLength(0);
+
+    // 6. Chapter dropped onto a leaf inside another chapter resolves to parent chapter's top-level index
+    const chapterReorder = resolveCatalogDropCommand(
+      sections,
+      { id: 'other-chapter', sectionCode: 'appendix', nodeType: 'chapter', index: 0 },
+      { id: child0.id, sectionCode: 'preface', parentChapterId: chapter.id, nodeType: 'article', index: 0 },
+    );
+    expect(chapterReorder).toEqual({
+      type: 'reorder_node',
+      sourceNodeId: 'other-chapter',
+      targetSectionCode: 'preface',
+      targetChapterId: undefined,
+      targetIndex: 0,
+    });
   });
 });

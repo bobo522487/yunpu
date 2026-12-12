@@ -2,7 +2,8 @@
   "pages": [
     "pages/index/index",
     "pages/auth/confirm",
-    "pages/census/entry"
+    "pages/census/entry",
+    "pages/census/my-submissions"
   ],
   "window": {
     "navigationBarBackgroundColor": "#f8f7f4",

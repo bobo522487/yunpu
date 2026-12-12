@@ -420,3 +420,66 @@ export const RejectCensusSubmissionInputSchema = z.object({
 export type RejectCensusSubmissionInput = z.infer<
   typeof RejectCensusSubmissionInputSchema
 >;
+
+// ---- 小程序「我的申报」状态追踪、修改重提与撤回契约（Issue #208） ----
+
+export const MpCensusMyListInputSchema = z.object({
+  mpToken: z.string().trim().min(10, "微信会话已过期，请重新进入"),
+  code: z.string().trim().min(6).max(32).optional(),
+});
+export type MpCensusMyListInput = z.infer<typeof MpCensusMyListInputSchema>;
+
+export const MpCensusMySubmissionSchema = z.object({
+  id: z.uuid(),
+  taskId: z.uuid(),
+  taskCode: z.string(),
+  taskTitle: z.string(),
+  taskAccepting: z.boolean(),
+  familyName: z.string(),
+  hallName: z.string().nullable(),
+  lineageName: z.string(),
+  anchorPersonName: z.string().nullable(),
+  status: CensusSubmissionStatusSchema,
+  rejectReason: z.string().nullable(),
+  submitterPhone: z.string().nullable(),
+  submitterPhoneMasked: z.string().nullable(),
+  memberCount: z.number().int().positive(),
+  household: CensusHouseholdPayloadSchema,
+  collectIdCard: z.boolean(),
+  canEdit: z.boolean(),
+  canWithdraw: z.boolean(),
+  isLockedReadOnly: z.boolean(),
+  reviewedAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type MpCensusMySubmissionDto = z.infer<
+  typeof MpCensusMySubmissionSchema
+>;
+
+export const MpCensusMyUpdateInputSchema = z.object({
+  mpToken: z.string().trim().min(10, "微信会话已过期，请重新进入"),
+  submissionId: z.uuid(),
+  passcode: z.string().trim().max(32).optional(),
+  submitterPhone: optionalShortText(32),
+  household: CensusHouseholdPayloadSchema,
+});
+export type MpCensusMyUpdateInput = z.infer<typeof MpCensusMyUpdateInputSchema>;
+
+export const MpCensusMyWithdrawInputSchema = z.object({
+  mpToken: z.string().trim().min(10, "微信会话已过期，请重新进入"),
+  submissionId: z.uuid(),
+});
+export type MpCensusMyWithdrawInput = z.infer<
+  typeof MpCensusMyWithdrawInputSchema
+>;
+
+export const MpCensusMyWithdrawResultSchema = z.object({
+  id: z.uuid(),
+  taskId: z.uuid(),
+  status: CensusSubmissionStatusSchema,
+  updatedAt: z.string(),
+});
+export type MpCensusMyWithdrawResult = z.infer<
+  typeof MpCensusMyWithdrawResultSchema
+>;

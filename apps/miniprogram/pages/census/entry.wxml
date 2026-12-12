@@ -52,6 +52,9 @@
     <view class="state-desc">
       本次共登记 {{receipt.memberCount}} 位家族成员，已加密暂存。修谱人在 PC 端审核通过后将正式载入《{{task.lineageName}}》。
     </view>
+    <button class="primary-btn" bindtap="onOpenMySubmissions">
+      查看我的申报进度
+    </button>
     <button class="secondary-btn" bindtap="onSubmitAnother">
       继续为其他支亲登记
     </button>
@@ -74,9 +77,16 @@
           所有手机号、详细住址等敏感信息均加密暂存，仅修谱人审核入谱可见。
         </view>
       </view>
-      <view wx:if="{{draftRestored}}" class="draft-banner">
+      <view wx:if="{{editSubmissionId}}" class="draft-banner">
+        正在修改已有申报，提交后将覆盖原记录并重新进入待审核
+        <view wx:if="{{editRejectReason}}">驳回原因：{{editRejectReason}}</view>
+      </view>
+      <view wx:elif="{{draftRestored}}" class="draft-banner">
         已为您自动恢复上次未提交的本地草稿
       </view>
+      <button class="secondary-btn" style="margin-top: 16rpx;" bindtap="onOpenMySubmissions">
+        查看我的申报记录
+      </button>
     </view>
 
     <!-- 关系线索 -->

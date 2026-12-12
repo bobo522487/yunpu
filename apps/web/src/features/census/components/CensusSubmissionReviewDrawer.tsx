@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useReducer, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -15,9 +15,6 @@ import {
 import { toast } from 'sonner';
 import type {
   CensusAnchorRelation,
-  CensusDuplicateCandidate,
-  CensusMergeableField,
-  CensusReviewMemberDto,
   LineageParentRelationKind,
 } from '@yunpu/shared';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -47,6 +44,15 @@ import {
   rejectCensusSubmission,
 } from '../api';
 import {
+  buildApprovePayload,
+  censusReviewSessionReducer,
+  computeMergeFieldDiffs,
+  createEmptyReviewSession,
+  getMemberDecision,
+  NO_PARENT_VALUE,
+  SEX_LABELS,
+} from '../domain/censusReviewSession';
+import {
   invalidateCensusReviewData,
   useCensusSubmissionDetailQuery,
 } from '../queries';
@@ -58,12 +64,6 @@ interface CensusSubmissionReviewDrawerProps {
   submissionId: string | null;
 }
 
-interface MemberDecisionState {
-  action: 'create' | 'merge' | 'skip';
-  targetPersonId: string | null;
-  overrideFields: CensusMergeableField[];
-}
-
 const RELATION_LABELS: Record<CensusAnchorRelation, string> = {
   child: '锚点子女',
   grandchild: '锚点孙辈',
@@ -73,118 +73,11 @@ const RELATION_LABELS: Record<CensusAnchorRelation, string> = {
   other: '其他亲属关系',
 };
 
-const SEX_LABELS: Record<string, string> = {
-  male: '男',
-  female: '女',
-  other: '其他',
-  unknown: '未知',
-};
-
 const PARENT_KIND_LABELS: Record<LineageParentRelationKind, string> = {
   biological_parent: '血缘亲子',
   adoptive_parent: '收养关系',
   ritual_heir: '过继嗣子',
 };
-
-const MERGE_FIELD_DEFS: Array<{
-  field: CensusMergeableField;
-  label: string;
-  getIncoming: (m: CensusReviewMemberDto) => string | null;
-  getExisting: (c: CensusDuplicateCandidate) => string | null;
-}> = [
-  {
-    field: 'displayName',
-    label: '姓名',
-    getIncoming: (m) => m.displayName,
-    getExisting: (c) => c.displayName,
-  },
-  {
-    field: 'sex',
-    label: '性别',
-    getIncoming: (m) => (m.sex === 'unknown' ? null : (SEX_LABELS[m.sex] ?? m.sex)),
-    getExisting: (c) => (c.sex === 'unknown' ? null : (SEX_LABELS[c.sex] ?? c.sex)),
-  },
-  {
-    field: 'generationWord',
-    label: '字辈',
-    getIncoming: (m) => m.generationWord,
-    getExisting: (c) => c.generationWord,
-  },
-  {
-    field: 'courtesyName',
-    label: '字',
-    getIncoming: (m) => m.courtesyName,
-    getExisting: (c) => c.courtesyName,
-  },
-  {
-    field: 'artName',
-    label: '号',
-    getIncoming: (m) => m.artName,
-    getExisting: (c) => c.artName,
-  },
-  {
-    field: 'isLiving',
-    label: '在世状态',
-    getIncoming: (m) => (m.isLiving ? '在世' : '已故'),
-    getExisting: (c) => (c.isLiving ? '在世' : '已故'),
-  },
-  {
-    field: 'birthDate',
-    label: '出生日期/年份',
-    getIncoming: (m) => m.birthDate,
-    getExisting: (c) => (c.birthYear !== null ? `${c.birthYear}年` : null),
-  },
-  {
-    field: 'deathDate',
-    label: '卒年/日期',
-    getIncoming: (m) => m.deathDate,
-    getExisting: (c) => (c.deathYear !== null ? `${c.deathYear}年` : null),
-  },
-  {
-    field: 'education',
-    label: '学历',
-    getIncoming: (m) => m.education,
-    getExisting: (c) => c.education,
-  },
-  {
-    field: 'occupation',
-    label: '职业',
-    getIncoming: (m) => m.occupation,
-    getExisting: (c) => c.occupation,
-  },
-  {
-    field: 'currentResidence',
-    label: '现居地',
-    getIncoming: (m) => m.currentResidence,
-    getExisting: (c) => c.currentResidence,
-  },
-  {
-    field: 'phone',
-    label: '手机号',
-    getIncoming: (m) => m.phone ?? m.phoneMasked,
-    getExisting: (c) => c.phoneMasked,
-  },
-  {
-    field: 'idCard',
-    label: '身份证号',
-    getIncoming: (m) => m.idCard ?? m.idCardMasked,
-    getExisting: (c) => c.idCardMasked,
-  },
-  {
-    field: 'biography',
-    label: '生平简介',
-    getIncoming: (m) => m.biography,
-    getExisting: (c) => c.biography,
-  },
-  {
-    field: 'avatarMediaId',
-    label: '头像照片',
-    getIncoming: (m) => (m.avatarMediaId ? '已上传暂存头像' : null),
-    getExisting: (c) => (c.avatarAssetId ? '已有头像' : null),
-  },
-];
-
-const NO_PARENT_VALUE = '__none__';
 
 export const CensusSubmissionReviewDrawer: React.FC<
   CensusSubmissionReviewDrawerProps
@@ -197,11 +90,10 @@ export const CensusSubmissionReviewDrawer: React.FC<
   );
   const detail = detailQuery.data;
 
-  const [attachParentId, setAttachParentId] = useState<string>(NO_PARENT_VALUE);
-  const [attachRelationKind, setAttachRelationKind] =
-    useState<LineageParentRelationKind>('biological_parent');
-  const [decisions, setDecisions] = useState<Record<string, MemberDecisionState>>(
-    {},
+  const [session, dispatchSession] = useReducer(
+    censusReviewSessionReducer,
+    undefined,
+    createEmptyReviewSession,
   );
   const [rejectMode, setRejectMode] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
@@ -211,29 +103,9 @@ export const CensusSubmissionReviewDrawer: React.FC<
 
   useEffect(() => {
     if (!detail) return;
-    setAttachParentId(detail.defaultAttachParentPersonId ?? NO_PARENT_VALUE);
-    setAttachRelationKind('biological_parent');
+    dispatchSession({ type: 'init', detail });
     setRejectMode(false);
     setRejectReason('');
-
-    const initial: Record<string, MemberDecisionState> = {};
-    for (const member of detail.members) {
-      const topDup = member.duplicateCandidates[0];
-      if (topDup && topDup.matchScore >= 100) {
-        initial[member.memberKey] = {
-          action: 'merge',
-          targetPersonId: topDup.id,
-          overrideFields: [],
-        };
-      } else {
-        initial[member.memberKey] = {
-          action: 'create',
-          targetPersonId: topDup?.id ?? null,
-          overrideFields: [],
-        };
-      }
-    }
-    setDecisions(initial);
   }, [detail]);
 
   const isPending = detail?.status === 'pending';
@@ -252,80 +124,21 @@ export const CensusSubmissionReviewDrawer: React.FC<
     return <Badge variant='outline'>已撤回</Badge>;
   }, [detail]);
 
-  const updateDecision = (
-    memberKey: string,
-    patch: Partial<MemberDecisionState>,
-  ) => {
-    setDecisions((prev) => {
-      const existing = prev[memberKey] ?? {
-        action: 'create' as const,
-        targetPersonId: null,
-        overrideFields: [],
-      };
-      return {
-        ...prev,
-        [memberKey]: {
-          ...existing,
-          ...patch,
-        },
-      };
-    });
-  };
-
-  const toggleOverrideField = (
-    memberKey: string,
-    field: CensusMergeableField,
-    checked: boolean,
-  ) => {
-    setDecisions((prev) => {
-      const cur = prev[memberKey] ?? {
-        action: 'merge' as const,
-        targetPersonId: null,
-        overrideFields: [],
-      };
-      const next = checked
-        ? Array.from(new Set([...cur.overrideFields, field]))
-        : cur.overrideFields.filter((f) => f !== field);
-      return {
-        ...prev,
-        [memberKey]: { ...cur, overrideFields: next },
-      };
-    });
-  };
-
   const handleApprove = async () => {
     if (!detail || !submissionId) return;
-    const payloadDecisions = detail.members.map((m) => {
-      const state = decisions[m.memberKey] ?? {
-        action: 'create' as const,
-        targetPersonId: null,
-        overrideFields: [],
-      };
-      return {
-        memberKey: m.memberKey,
-        action: state.action,
-        targetPersonId:
-          state.action === 'merge' ? state.targetPersonId : null,
-        overrideFields: state.action === 'merge' ? state.overrideFields : [],
-      };
-    });
-
-    const missingTarget = payloadDecisions.find(
-      (d) => d.action === 'merge' && !d.targetPersonId,
-    );
-    if (missingTarget) {
-      toast.error('请为选择「合并至已有族人」的成员指定合并目标');
+    const built = buildApprovePayload(detail, session);
+    if (!built.ok) {
+      toast.error(built.error);
       return;
     }
 
     setSubmitting('approve');
     try {
-      const result = await approveCensusSubmission(projectId, submissionId, {
-        attachParentPersonId:
-          attachParentId === NO_PARENT_VALUE ? null : attachParentId,
-        attachRelationKind,
-        decisions: payloadDecisions,
-      });
+      const result = await approveCensusSubmission(
+        projectId,
+        submissionId,
+        built.payload,
+      );
       await invalidateCensusReviewData(queryClient, projectId);
       await queryClient.invalidateQueries({
         queryKey: ['lineages', projectId],
@@ -468,8 +281,13 @@ export const CensusSubmissionReviewDrawer: React.FC<
                         挂接至谱系人物（可留空独立入谱）
                       </Label>
                       <Select
-                        value={attachParentId}
-                        onValueChange={setAttachParentId}
+                        value={session.attachParentId}
+                        onValueChange={(attachParentId) =>
+                          dispatchSession({
+                            type: 'set_attach_parent',
+                            attachParentId,
+                          })
+                        }
                       >
                         <SelectTrigger data-testid='census-attach-parent-select'>
                           <SelectValue placeholder='选择挂接父节点' />
@@ -493,11 +311,14 @@ export const CensusSubmissionReviewDrawer: React.FC<
                         亲子关系类型
                       </Label>
                       <Select
-                        value={attachRelationKind}
+                        value={session.attachRelationKind}
                         onValueChange={(v) =>
-                          setAttachRelationKind(v as LineageParentRelationKind)
+                          dispatchSession({
+                            type: 'set_attach_relation_kind',
+                            attachRelationKind: v as LineageParentRelationKind,
+                          })
                         }
-                        disabled={attachParentId === NO_PARENT_VALUE}
+                        disabled={session.attachParentId === NO_PARENT_VALUE}
                       >
                         <SelectTrigger>
                           <SelectValue />
@@ -526,17 +347,20 @@ export const CensusSubmissionReviewDrawer: React.FC<
                 </h3>
 
                 {detail.members.map((member) => {
-                  const decision = decisions[member.memberKey] ?? {
-                    action: 'create' as const,
-                    targetPersonId: null,
-                    overrideFields: [],
-                  };
+                  const decision = getMemberDecision(session, member.memberKey);
                   const matchedCandidate =
                     decision.action === 'merge' && decision.targetPersonId
                       ? member.duplicateCandidates.find(
                           (c) => c.id === decision.targetPersonId,
                         )
                       : undefined;
+                  const diffRows = matchedCandidate
+                    ? computeMergeFieldDiffs(
+                        member,
+                        matchedCandidate,
+                        decision.overrideFields,
+                      )
+                    : [];
 
                   return (
                     <div
@@ -587,7 +411,9 @@ export const CensusSubmissionReviewDrawer: React.FC<
                               }
                               className='h-7 gap-1 px-2.5 text-xs'
                               onClick={() =>
-                                updateDecision(member.memberKey, {
+                                dispatchSession({
+                                  type: 'set_member_action',
+                                  memberKey: member.memberKey,
                                   action: 'create',
                                 })
                               }
@@ -605,10 +431,11 @@ export const CensusSubmissionReviewDrawer: React.FC<
                               }
                               className='h-7 gap-1 px-2.5 text-xs'
                               onClick={() =>
-                                updateDecision(member.memberKey, {
+                                dispatchSession({
+                                  type: 'set_member_action',
+                                  memberKey: member.memberKey,
                                   action: 'merge',
-                                  targetPersonId:
-                                    decision.targetPersonId ??
+                                  fallbackTargetPersonId:
                                     member.duplicateCandidates[0]?.id ??
                                     detail.parentOptions[0]?.id ??
                                     null,
@@ -629,7 +456,9 @@ export const CensusSubmissionReviewDrawer: React.FC<
                                 }
                                 className='h-7 px-2 text-xs text-muted-foreground'
                                 onClick={() =>
-                                  updateDecision(member.memberKey, {
+                                  dispatchSession({
+                                    type: 'set_member_action',
+                                    memberKey: member.memberKey,
                                     action: 'skip',
                                   })
                                 }
@@ -655,8 +484,9 @@ export const CensusSubmissionReviewDrawer: React.FC<
                                 key={cand.id}
                                 type='button'
                                 onClick={() =>
-                                  updateDecision(member.memberKey, {
-                                    action: 'merge',
+                                  dispatchSession({
+                                    type: 'select_merge_target',
+                                    memberKey: member.memberKey,
                                     targetPersonId: cand.id,
                                   })
                                 }
@@ -722,10 +552,11 @@ export const CensusSubmissionReviewDrawer: React.FC<
                             </Label>
                             <Select
                               value={decision.targetPersonId ?? ''}
-                              onValueChange={(val) =>
-                                updateDecision(member.memberKey, {
-                                  targetPersonId: val,
-                                  overrideFields: [],
+                              onValueChange={(targetPersonId) =>
+                                dispatchSession({
+                                  type: 'select_merge_target',
+                                  memberKey: member.memberKey,
+                                  targetPersonId,
                                 })
                               }
                             >
@@ -766,66 +597,54 @@ export const CensusSubmissionReviewDrawer: React.FC<
                                   </tr>
                                 </thead>
                                 <tbody className='divide-y divide-border/60'>
-                                  {MERGE_FIELD_DEFS.map((def) => {
-                                    const inc = def.getIncoming(member);
-                                    if (!inc) return null;
-                                    const ext = def.getExisting(matchedCandidate);
-                                    const isBlankFill = !ext;
-                                    const isSame = ext === inc;
-                                    const isConflict = Boolean(ext && !isSame);
-                                    const checked =
-                                      decision.overrideFields.includes(
-                                        def.field,
-                                      );
-
-                                    return (
-                                      <tr key={def.field}>
-                                        <td className='px-2.5 py-1.5 text-muted-foreground'>
-                                          {def.label}
-                                        </td>
-                                        <td className='px-2.5 py-1.5 text-foreground'>
-                                          {ext ?? (
-                                            <span className='text-muted-foreground/60'>
-                                              （空）
-                                            </span>
-                                          )}
-                                        </td>
-                                        <td className='px-2.5 py-1.5 font-medium text-foreground'>
-                                          {inc}
-                                        </td>
-                                        <td className='px-2.5 py-1.5 text-right'>
-                                          {isBlankFill && (
-                                            <Badge
-                                              variant='secondary'
-                                              className='text-[10px]'
-                                            >
-                                              空白补全
-                                            </Badge>
-                                          )}
-                                          {isSame && (
-                                            <span className='text-muted-foreground'>
-                                              一致
-                                            </span>
-                                          )}
-                                          {isConflict && (
-                                            <label className='inline-flex cursor-pointer items-center gap-1.5'>
-                                              <Checkbox
-                                                checked={checked}
-                                                onCheckedChange={(v) =>
-                                                  toggleOverrideField(
-                                                    member.memberKey,
-                                                    def.field,
-                                                    Boolean(v),
-                                                  )
-                                                }
-                                              />
-                                              <span>覆盖</span>
-                                            </label>
-                                          )}
-                                        </td>
-                                      </tr>
-                                    );
-                                  })}
+                                  {diffRows.map((row) => (
+                                    <tr key={row.field}>
+                                      <td className='px-2.5 py-1.5 text-muted-foreground'>
+                                        {row.label}
+                                      </td>
+                                      <td className='px-2.5 py-1.5 text-foreground'>
+                                        {row.existing ?? (
+                                          <span className='text-muted-foreground/60'>
+                                            （空）
+                                          </span>
+                                        )}
+                                      </td>
+                                      <td className='px-2.5 py-1.5 font-medium text-foreground'>
+                                        {row.incoming}
+                                      </td>
+                                      <td className='px-2.5 py-1.5 text-right'>
+                                        {row.status === 'blank_fill' && (
+                                          <Badge
+                                            variant='secondary'
+                                            className='text-[10px]'
+                                          >
+                                            空白补全
+                                          </Badge>
+                                        )}
+                                        {row.status === 'same' && (
+                                          <span className='text-muted-foreground'>
+                                            一致
+                                          </span>
+                                        )}
+                                        {row.status === 'conflict' && (
+                                          <label className='inline-flex cursor-pointer items-center gap-1.5'>
+                                            <Checkbox
+                                              checked={row.overrideChecked}
+                                              onCheckedChange={(v) =>
+                                                dispatchSession({
+                                                  type: 'toggle_override_field',
+                                                  memberKey: member.memberKey,
+                                                  field: row.field,
+                                                  checked: Boolean(v),
+                                                })
+                                              }
+                                            />
+                                            <span>覆盖</span>
+                                          </label>
+                                        )}
+                                      </td>
+                                    </tr>
+                                  ))}
                                 </tbody>
                               </table>
                             </div>
@@ -840,7 +659,10 @@ export const CensusSubmissionReviewDrawer: React.FC<
               {/* 驳回原因输入区 */}
               {isPending && rejectMode && (
                 <div className='rounded-lg border border-destructive/40 bg-destructive/5 p-4 space-y-2.5'>
-                  <Label htmlFor='census-reject-reason' className='text-sm font-medium text-destructive'>
+                  <Label
+                    htmlFor='census-reject-reason'
+                    className='text-sm font-medium text-destructive'
+                  >
                     填写驳回原因（将同步展示给小程序端宗亲）
                   </Label>
                   <Textarea

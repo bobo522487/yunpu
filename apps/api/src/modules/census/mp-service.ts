@@ -7,8 +7,11 @@ import type {
   MpCensusSubmitInput,
   MpCensusTaskPublicSummary,
 } from "@yunpu/shared";
-import type { PoolClient } from "pg";
-import { businessPool } from "../../db/with-tenant-transaction";
+import { sql } from "drizzle-orm";
+import {
+  type TxDatabase,
+  withTenantTransaction,
+} from "../../db/with-tenant-transaction";
 import { AppError } from "../../lib/errors";
 import { logEvent } from "../../lib/logger";
 import { exchangeMiniProgramCode2Session } from "../auth/wechat-service";
@@ -25,7 +28,7 @@ import {
   verifyCensusPasscode,
 } from "./task-policy";
 
-interface ResolvedCensusTaskRow {
+interface ResolvedCensusTaskRow extends Record<string, unknown> {
   task_id: string;
   project_id: string;
   lineage_id: string;
@@ -33,7 +36,7 @@ interface ResolvedCensusTaskRow {
   code: string;
   title: string;
   status: CensusTaskStatus;
-  expires_at: Date | null;
+  expires_at: Date | string | null;
   passcode_hash: string | null;
   field_config: { collectIdCard?: boolean } | null;
   family_name: string;
@@ -43,34 +46,17 @@ interface ResolvedCensusTaskRow {
   anchor_generation_word: string | null;
 }
 
-async function withPublicGenealogyTx<T>(
-  fn: (client: PoolClient) => Promise<T>,
-): Promise<T> {
-  const client = await businessPool.connect();
-  try {
-    await client.query("BEGIN; SET LOCAL ROLE genealogy_app");
-    const result = await fn(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      // ignore rollback error
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
+function toDateOrNull(value: Date | string | null | undefined): Date | null {
+  if (!value) return null;
+  return value instanceof Date ? value : new Date(value);
 }
 
 async function resolveTaskByCode(
-  client: PoolClient,
+  db: TxDatabase,
   code: string,
 ): Promise<ResolvedCensusTaskRow | null> {
-  const res = await client.query<ResolvedCensusTaskRow>(
-    "SELECT * FROM app.resolve_census_task_by_code($1)",
-    [code.trim()],
+  const res = await db.execute<ResolvedCensusTaskRow>(
+    sql`SELECT * FROM app.resolve_census_task_by_code(${code.trim()})`,
   );
   return res.rows[0] ?? null;
 }
@@ -81,7 +67,8 @@ function deriveUnavailableReason(
 ): "paused" | "closed" | "expired" | null {
   if (task.status === "closed") return "closed";
   if (task.status === "paused") return "paused";
-  if (task.expires_at && task.expires_at.getTime() <= now.getTime()) {
+  const expiresAt = toDateOrNull(task.expires_at);
+  if (expiresAt && expiresAt.getTime() <= now.getTime()) {
     return "expired";
   }
   return null;
@@ -107,8 +94,9 @@ export async function createMpCensusSession(
 export async function inspectMpCensusTask(
   input: MpCensusInspectInput,
 ): Promise<MpCensusTaskPublicSummary> {
-  const task = await withPublicGenealogyTx((client) =>
-    resolveTaskByCode(client, input.code),
+  const task = await withTenantTransaction(
+    { userId: "", readOnly: true },
+    (db) => resolveTaskByCode(db, input.code),
   );
 
   if (!task) {
@@ -116,9 +104,10 @@ export async function inspectMpCensusTask(
   }
 
   const now = new Date();
+  const expiresAt = toDateOrNull(task.expires_at);
   const unavailableReason = deriveUnavailableReason(task, now);
   const accepting = isCensusTaskAcceptingSubmissions(
-    { status: task.status, expiresAt: task.expires_at },
+    { status: task.status, expiresAt },
     now.getTime(),
   );
   const requiresPasscode = Boolean(task.passcode_hash);
@@ -153,7 +142,7 @@ export async function inspectMpCensusTask(
         }
       : null,
     fieldConfig: normalizeCensusFieldConfig(task.field_config),
-    expiresAt: task.expires_at ? task.expires_at.toISOString() : null,
+    expiresAt: expiresAt ? expiresAt.toISOString() : null,
   };
 }
 
@@ -172,16 +161,17 @@ export async function submitMpCensusHousehold(
 
   const piiKeys = derivePiiKeys();
 
-  const receipt = await withPublicGenealogyTx(async (client) => {
-    const task = await resolveTaskByCode(client, input.code);
+  const receipt = await withTenantTransaction({ userId: "" }, async (db) => {
+    const task = await resolveTaskByCode(db, input.code);
     if (!task) {
       throw new AppError("NOT_FOUND", "采丁任务不存在或已失效", 404);
     }
 
     const now = new Date();
+    const expiresAt = toDateOrNull(task.expires_at);
     if (
       !isCensusTaskAcceptingSubmissions(
-        { status: task.status, expiresAt: task.expires_at },
+        { status: task.status, expiresAt },
         now.getTime(),
       )
     ) {
@@ -216,36 +206,24 @@ export async function submitMpCensusHousehold(
       ? maskSensitiveValue("phone", rawPhone)
       : null;
 
-    const inserted = await client.query<{
+    const inserted = await db.execute<{
       id: string;
       task_id: string;
       status: MpCensusSubmissionReceipt["status"];
-      created_at: Date;
+      created_at: Date | string;
     }>(
-      `SELECT * FROM app.insert_census_submission(
-        $1::uuid,
-        $2::uuid,
-        $3::uuid,
-        $4::text,
-        $5::bytea,
-        $6::text,
-        $7::text,
-        $8::text,
-        $9::jsonb,
-        $10::bytea
+      sql`SELECT * FROM app.insert_census_submission(
+        ${task.project_id}::uuid,
+        ${task.lineage_id}::uuid,
+        ${task.task_id}::uuid,
+        ${claims.openid}::text,
+        ${submitterPhoneEnc}::bytea,
+        ${submitterPhoneMasked}::text,
+        ${sealed.publicPayload.relationToAnchor}::text,
+        ${sealed.publicPayload.relationNote ?? null}::text,
+        ${JSON.stringify(sealed.publicPayload)}::jsonb,
+        ${sealed.sensitivePayloadEnc}::bytea
       )`,
-      [
-        task.project_id,
-        task.lineage_id,
-        task.task_id,
-        claims.openid,
-        submitterPhoneEnc,
-        submitterPhoneMasked,
-        sealed.publicPayload.relationToAnchor,
-        sealed.publicPayload.relationNote ?? null,
-        JSON.stringify(sealed.publicPayload),
-        sealed.sensitivePayloadEnc,
-      ],
     );
 
     const row = inserted.rows[0];
@@ -253,13 +231,14 @@ export async function submitMpCensusHousehold(
       throw new Error("failed_to_insert_census_submission");
     }
 
+    const createdAt = toDateOrNull(row.created_at) ?? new Date();
     return {
       id: row.id,
       taskId: row.task_id,
       status: row.status,
       memberCount: sealed.memberCount,
       submitterPhoneMasked,
-      createdAt: row.created_at.toISOString(),
+      createdAt: createdAt.toISOString(),
     };
   });
 

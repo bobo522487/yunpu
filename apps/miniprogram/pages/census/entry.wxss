@@ -274,3 +274,69 @@
 .submit-btn {
   margin-top: 12rpx;
 }
+
+.avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  margin-bottom: 22rpx;
+  padding: 16rpx 18rpx;
+  background-color: #faf6ee;
+  border-radius: 14rpx;
+  border: 1rpx solid #ece3d5;
+}
+
+.avatar-thumb-wrap {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  overflow: hidden;
+  background-color: #efe7da;
+  border: 1rpx solid #dcd1c0;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.avatar-thumb {
+  width: 96rpx;
+  height: 96rpx;
+}
+
+.avatar-placeholder {
+  font-size: 24rpx;
+  color: #7c7268;
+}
+
+.avatar-actions {
+  flex: 1;
+  text-align: left;
+}
+
+.avatar-hint {
+  font-size: 23rpx;
+  color: #6e6257;
+  margin-bottom: 10rpx;
+}
+
+.avatar-btn-row {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+}
+
+.avatar-btn {
+  display: inline-block;
+  padding: 8rpx 20rpx;
+  font-size: 24rpx;
+  color: #9e2a2b;
+  background-color: #ffffff;
+  border: 1rpx solid #9e2a2b;
+  border-radius: 999rpx;
+}
+
+.avatar-clear-btn {
+  font-size: 24rpx;
+  color: #8c8176;
+}

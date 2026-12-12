@@ -176,6 +176,12 @@ const MERGE_FIELD_DEFS: Array<{
     getIncoming: (m) => m.biography,
     getExisting: (c) => c.biography,
   },
+  {
+    field: 'avatarMediaId',
+    label: '头像照片',
+    getIncoming: (m) => (m.avatarMediaId ? '已上传暂存头像' : null),
+    getExisting: (c) => (c.avatarAssetId ? '已有头像' : null),
+  },
 ];
 
 const NO_PARENT_VALUE = '__none__';
@@ -539,7 +545,23 @@ export const CensusSubmissionReviewDrawer: React.FC<
                       data-testid={`census-member-card-${member.memberKey}`}
                     >
                       <div className='flex flex-wrap items-center justify-between gap-2'>
-                        <div className='flex items-center gap-2'>
+                        <div className='flex items-center gap-2.5'>
+                          {member.avatarPreviewUrl && (
+                            <a
+                              href={member.avatarPreviewUrl}
+                              target='_blank'
+                              rel='noreferrer'
+                              title='点击查看大图'
+                              className='shrink-0 overflow-hidden rounded-full border border-border bg-muted'
+                              data-testid={`census-member-avatar-${member.memberKey}`}
+                            >
+                              <img
+                                src={member.avatarPreviewUrl}
+                                alt={`${member.displayName} 暂存头像`}
+                                className='h-10 w-10 object-cover'
+                              />
+                            </a>
+                          )}
                           <Badge variant='outline'>{member.roleLabel}</Badge>
                           <span className='text-base font-semibold text-foreground'>
                             {member.displayName}

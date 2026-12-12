@@ -10,6 +10,8 @@ const ACTION_ROUTE_MAP = Object.freeze({
   "census.my.list": "/api/v1/census/mp/my-submissions",
   "census.my.update": "/api/v1/census/mp/my-submissions/update",
   "census.my.withdraw": "/api/v1/census/mp/my-submissions/withdraw",
+  "census.avatar.upload": "/api/v1/census/mp/avatar-upload",
+  "census.avatar.preview": "/api/v1/census/mp/avatar-preview",
 });
 const REQUEST_TIMEOUT_MS = 8000;
 

@@ -1,9 +1,14 @@
+import { randomUUID } from "node:crypto";
 import type {
   CensusAnchorRelation,
   CensusHouseholdPayload,
   CensusMemberPayload,
   CensusSubmissionStatus,
   CensusTaskStatus,
+  MpCensusAvatarPreviewInput,
+  MpCensusAvatarPreviewResult,
+  MpCensusAvatarUploadInput,
+  MpCensusAvatarUploadResult,
   MpCensusInspectInput,
   MpCensusMyListInput,
   MpCensusMySubmissionDto,
@@ -23,6 +28,7 @@ import {
 } from "../../db/with-tenant-transaction";
 import { AppError } from "../../lib/errors";
 import { logEvent } from "../../lib/logger";
+import { deleteObjects, getObject, putObject } from "../../storage";
 import { exchangeMiniProgramCode2Session } from "../auth/wechat-service";
 import {
   decryptSensitiveValue,
@@ -30,6 +36,10 @@ import {
   maskSensitiveValue,
 } from "../person/pii";
 import { derivePiiKeys } from "../person/pii-keys";
+import {
+  buildCensusStagingObjectKey,
+  decodeAndValidateCensusAvatar,
+} from "./avatar-media";
 import {
   type CensusHouseholdPublicPayload,
   type CensusMemberPublicPayload,
@@ -622,4 +632,165 @@ export async function withdrawMyMpCensusSubmission(
   });
 
   return result;
+}
+
+export async function uploadMpCensusAvatar(
+  input: MpCensusAvatarUploadInput,
+  requestId?: string,
+): Promise<MpCensusAvatarUploadResult> {
+  requireValidMpToken(input.mpToken);
+
+  const decoded = decodeAndValidateCensusAvatar({
+    contentType: input.contentType,
+    dataBase64: input.dataBase64,
+  });
+
+  const task = await withTenantTransaction(
+    { userId: "", readOnly: true },
+    (db) => resolveTaskByCode(db, input.code),
+  );
+  if (!task) {
+    throw new AppError("NOT_FOUND", "采丁任务不存在或已失效", 404);
+  }
+
+  const now = new Date();
+  const expiresAt = toDateOrNull(task.expires_at);
+  if (
+    !isCensusTaskAcceptingSubmissions(
+      { status: task.status, expiresAt },
+      now.getTime(),
+    )
+  ) {
+    const reason = deriveUnavailableReason(task, now);
+    const message =
+      reason === "paused"
+        ? "该采丁任务已暂停收集，暂不支持上传头像"
+        : reason === "closed"
+          ? "该采丁任务已关闭，暂不支持上传头像"
+          : "该采丁任务已过截止日期，暂不支持上传头像";
+    throw new AppError("CONFLICT", message, 409);
+  }
+
+  if (task.passcode_hash) {
+    const provided = input.passcode?.trim() ?? "";
+    if (!provided || !verifyCensusPasscode(provided, task.passcode_hash)) {
+      throw new AppError("FORBIDDEN", "填报口令不正确，请向修谱人核实", 403);
+    }
+  }
+
+  const { objectKey } = buildCensusStagingObjectKey(
+    task.project_id,
+    randomUUID(),
+    decoded.ext,
+  );
+  await putObject(objectKey, decoded.bytes, decoded.mimeType);
+
+  let upserted:
+    | {
+        id: string;
+        object_key: string;
+        mime_type: string;
+        size_bytes: string | number;
+        deduplicated: boolean;
+      }
+    | undefined;
+  try {
+    upserted = await withTenantTransaction({ userId: "" }, async (db) => {
+      const res = await db.execute<{
+        id: string;
+        object_key: string;
+        mime_type: string;
+        size_bytes: string | number;
+        deduplicated: boolean;
+      }>(
+        sql`SELECT * FROM app.upsert_census_staging_media_asset(
+          ${task.project_id}::uuid,
+          ${objectKey}::text,
+          ${decoded.mimeType}::text,
+          ${decoded.sizeBytes}::bigint,
+          ${decoded.sha256}::text,
+          ${"采丁暂存头像"}::text
+        )`,
+      );
+      return res.rows[0];
+    });
+  } catch (error) {
+    await deleteObjects([objectKey]).catch(() => {});
+    throw error;
+  }
+
+  if (!upserted) {
+    await deleteObjects([objectKey]).catch(() => {});
+    throw new AppError("NOT_FOUND", "所属家族不存在或已删除", 404);
+  }
+
+  if (upserted.deduplicated && upserted.object_key !== objectKey) {
+    await deleteObjects([objectKey]).catch(() => {});
+  }
+
+  logEvent({
+    event: "census.mp.avatar_uploaded",
+    request_id: requestId,
+    result: "ok",
+  });
+
+  return {
+    assetId: upserted.id,
+    mimeType: upserted.mime_type,
+    sizeBytes: Number(upserted.size_bytes),
+    deduplicated: Boolean(upserted.deduplicated),
+  };
+}
+
+export async function previewMpCensusAvatar(
+  input: MpCensusAvatarPreviewInput,
+): Promise<MpCensusAvatarPreviewResult> {
+  requireValidMpToken(input.mpToken);
+
+  const asset = await withTenantTransaction(
+    { userId: "", readOnly: true },
+    async (db) => {
+      const task = await resolveTaskByCode(db, input.code);
+      if (!task) {
+        throw new AppError("NOT_FOUND", "采丁任务不存在或已失效", 404);
+      }
+      if (task.passcode_hash && input.passcode !== undefined) {
+        if (!verifyCensusPasscode(input.passcode, task.passcode_hash)) {
+          throw new AppError(
+            "FORBIDDEN",
+            "填报口令不正确，请向修谱人核实",
+            403,
+          );
+        }
+      }
+      const res = await db.execute<{
+        id: string;
+        object_key: string;
+        mime_type: string;
+        size_bytes: string | number;
+      }>(
+        sql`SELECT * FROM app.get_census_staging_media_asset(
+          ${task.project_id}::uuid,
+          ${input.assetId}::uuid
+        )`,
+      );
+      return res.rows[0] ?? null;
+    },
+  );
+
+  if (!asset) {
+    throw new AppError("NOT_FOUND", "暂存头像不存在或已回收", 404);
+  }
+
+  const bytes = await getObject(asset.object_key);
+  if (!bytes) {
+    throw new AppError("NOT_FOUND", "暂存头像文件不存在或已回收", 404);
+  }
+
+  const base64 = Buffer.from(bytes).toString("base64");
+  return {
+    assetId: asset.id,
+    mimeType: asset.mime_type,
+    dataUrl: `data:${asset.mime_type};base64,${base64}`,
+  };
 }

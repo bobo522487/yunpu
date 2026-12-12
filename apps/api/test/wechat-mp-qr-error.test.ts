@@ -67,13 +67,25 @@ test("85412 报出可操作的个人主体认证提示，而不是笼统的稍�
   });
 });
 
-test("未知 errcode 仍回退到通用提示", async () => {
+test("41030 报出可操作的页面未发布提示", async () => {
   const { createWechatQrSession } = await loadWechatService();
   stubWechatFetch(41030, "invalid page");
 
   await expect(
     createWechatQrSession({ purpose: "login" }),
   ).rejects.toMatchObject({
-    message: "生成微信小程序码失败，请稍后重试",
+    message:
+      "微信小程序尚未发布目标页面，请将 WECHAT_MP_ENV_VERSION 设为 trial（体验版）或发布新版小程序后再试",
+  });
+});
+
+test("未知 errcode 返回包含错误码与说明的诊断提示", async () => {
+  const { createWechatQrSession } = await loadWechatService();
+  stubWechatFetch(99999, "upstream busy");
+
+  await expect(
+    createWechatQrSession({ purpose: "login" }),
+  ).rejects.toMatchObject({
+    message: "生成微信小程序码失败（微信错误码 99999: upstream busy）",
   });
 });

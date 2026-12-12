@@ -24,6 +24,7 @@ import { generateProofHtmlDocument } from '../bookProofHtml';
 import { auditBookArticles } from '../domain/bookArticleAudit';
 import {
   findArticleNodeById,
+  SECTION_META,
   type BookCatalogCommand,
 } from '../domain/bookCatalog';
 import {
@@ -44,10 +45,7 @@ import {
   type AssetPickerSelectionMode,
   type AssetPickerTab,
 } from './BookAssetPickerPanel';
-import {
-  BookCatalogWorkbench,
-  SECTION_META,
-} from './BookCatalogWorkbench';
+import { BookCatalogWorkbench } from './BookCatalogWorkbench';
 import { BookEditionsStep } from './BookEditionsStep';
 import { BookMetaModal } from './BookMetaModal';
 import { BookPreviewModal } from './BookPreviewModal';

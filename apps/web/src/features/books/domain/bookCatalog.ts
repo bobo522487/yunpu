@@ -27,6 +27,28 @@ const ALL_SECTION_CODES: readonly CatalogSectionCode[] = [
   'appendix',
 ] as const;
 
+export const SECTION_META: Record<
+  CatalogSectionCode,
+  { title: string; tips: string }
+> = {
+  preface: {
+    title: '卷首 · 源流与规制',
+    tips: '（如谱序与凡例、姓氏源流与迁徙、字辈派语、家训与宗族文化等）',
+  },
+  body: {
+    title: '正文 · 谱系图录',
+    tips: '（如谱系总图、分房谱系图与行传等，支持谱系与谱文混排）',
+  },
+  lineage: {
+    title: '正文 · 谱系图录',
+    tips: '（已合并至正文）',
+  },
+  appendix: {
+    title: '卷末 · 人物、文献与纪实',
+    tips: '（如人物志与艺文录、老照片、捐赠名录、编委会、后记、领谱登记等）',
+  },
+};
+
 export const SYSTEM_NODE_META: Record<
   SystemBookNodeKind,
   { badgeLabel: string; defaultTitle: string; description: string }
@@ -707,4 +729,100 @@ export function applyBookCatalogCommand(
       };
     }
   }
+}
+
+export interface CatalogDragSource {
+  id: string;
+  sectionCode: CatalogSectionCode;
+  parentChapterId?: string;
+  nodeType: CatalogNode['nodeType'];
+  index: number;
+}
+
+export interface CatalogDropTarget {
+  id: string;
+  kind?: 'section' | 'chapter';
+  sectionCode: CatalogSectionCode;
+  chapterId?: string;
+  parentChapterId?: string;
+  nodeType?: CatalogNode['nodeType'];
+  index?: number;
+}
+
+/**
+ * 纯拖拽落点解析：将 UI 层的拖拽源与落点元数据转换为标准 `reorder_node` 目录命令。
+ * 返回 `null` 表示无效或无变化的拖拽落点（如原地释放、将编章拖入编章内部）。
+ */
+export function resolveCatalogDropCommand(
+  sections: BookCatalogSections,
+  active: CatalogDragSource,
+  over: CatalogDropTarget,
+): Extract<BookCatalogCommand, { type: 'reorder_node' }> | null {
+  if (active.id === over.id) return null;
+
+  // 1. 落到空白或容器级 droppable（卷节 / 编章）
+  if (over.kind === 'section') {
+    return {
+      type: 'reorder_node',
+      sourceNodeId: active.id,
+      targetSectionCode: over.sectionCode,
+      targetChapterId: undefined,
+      targetIndex: getSectionItems(sections, over.sectionCode).length,
+    };
+  }
+  if (over.kind === 'chapter') {
+    if (active.nodeType === 'chapter') return null;
+    const targetCh = getSectionItems(sections, over.sectionCode).find(
+      (n): n is CatalogChapterNode =>
+        n.id === over.chapterId && n.nodeType === 'chapter',
+    );
+    return {
+      type: 'reorder_node',
+      sourceNodeId: active.id,
+      targetSectionCode: over.sectionCode,
+      targetChapterId: over.chapterId,
+      targetIndex: targetCh ? targetCh.children.length : 0,
+    };
+  }
+
+  // 2. 落到另一个可排序节点上
+  if (active.nodeType === 'chapter') {
+    // 编章始终位于卷节顶层
+    const targetIndex = over.parentChapterId
+      ? getSectionItems(sections, over.sectionCode).findIndex(
+          (n) => n.id === over.parentChapterId,
+        )
+      : (over.index ?? 0);
+    return {
+      type: 'reorder_node',
+      sourceNodeId: active.id,
+      targetSectionCode: over.sectionCode,
+      targetChapterId: undefined,
+      targetIndex: Math.max(0, targetIndex),
+    };
+  }
+
+  // 叶子节点落到编章标题上 -> 追加至该编章末尾
+  if (over.nodeType === 'chapter') {
+    const targetCh = getSectionItems(sections, over.sectionCode).find(
+      (n): n is CatalogChapterNode =>
+        n.id === over.id && n.nodeType === 'chapter',
+    );
+    return {
+      type: 'reorder_node',
+      sourceNodeId: active.id,
+      targetSectionCode: over.sectionCode,
+      targetChapterId: over.id,
+      targetIndex: targetCh ? targetCh.children.length : 0,
+    };
+  }
+
+  // 叶子节点落到另一个叶子节点上
+  return {
+    type: 'reorder_node',
+    sourceNodeId: active.id,
+    targetSectionCode: over.sectionCode,
+    targetChapterId: over.parentChapterId,
+    targetIndex: over.index ?? 0,
+  };
 }

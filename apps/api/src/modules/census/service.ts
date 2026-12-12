@@ -9,7 +9,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { withProjectAction } from "../../access";
 import { recordAuditLog } from "../../lib/audit";
 import { AppError, notFound } from "../../lib/errors";
-import { generateMiniProgramSceneQr } from "../auth/wechat-service";
+import { defaultWechatMpGateway } from "../../lib/wechat-mp-gateway";
 import {
   generateCensusTaskCode,
   hashCensusPasscode,
@@ -236,7 +236,7 @@ export async function createCensusTask(
     },
   );
 
-  const qr = await generateMiniProgramSceneQr({
+  const qr = await defaultWechatMpGateway.generateSceneQr({
     scene: task.code,
     page: CENSUS_MP_ENTRY_PAGE,
     fallbackPath: `/census/mp?code=${encodeURIComponent(task.code)}`,
@@ -380,7 +380,7 @@ export async function getCensusTaskQr(
     { readOnly: true },
   );
 
-  return generateMiniProgramSceneQr({
+  return defaultWechatMpGateway.generateSceneQr({
     scene: code,
     page: CENSUS_MP_ENTRY_PAGE,
     fallbackPath: `/census/mp?code=${encodeURIComponent(code)}`,

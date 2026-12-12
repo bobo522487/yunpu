@@ -28,8 +28,8 @@ import {
 } from "../../db/with-tenant-transaction";
 import { AppError } from "../../lib/errors";
 import { logEvent } from "../../lib/logger";
+import { defaultWechatMpGateway } from "../../lib/wechat-mp-gateway";
 import { deleteObjects, getObject, putObject } from "../../storage";
-import { exchangeMiniProgramCode2Session } from "../auth/wechat-service";
 import {
   decryptSensitiveValue,
   encryptSensitiveValue,
@@ -227,9 +227,14 @@ export async function createMpCensusSession(
   input: MpCensusSessionInput,
   requestId?: string,
 ): Promise<MpCensusSessionDto> {
-  const session = await exchangeMiniProgramCode2Session(
+  const session = await defaultWechatMpGateway.exchangeCode2Session(
     input.jsCode,
-    requestId,
+    {
+      requestId,
+      allowDevFallback: true,
+      logEventName: "census.mp.code2session_failed",
+      unauthorizedMessage: "微信登录凭证校验失败，请重新进入小程序",
+    },
   );
   const signed = signMpCensusToken(session.openid);
   logEvent({

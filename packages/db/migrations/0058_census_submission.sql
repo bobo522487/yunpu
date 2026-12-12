@@ -3,6 +3,17 @@
 -- 2. 启用强制 RLS：仅家族 owner / editor 可读写，viewer 无权访问
 -- 3. 新增 rls_definer 安全定义函数支持无 project_member 身份的宗亲扫码校验与提交申报
 
+-- 为复合外键 (project_id, task_id) 补充父表唯一约束
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'uq_census_task_project_id'
+  ) THEN
+    ALTER TABLE public.census_task
+      ADD CONSTRAINT uq_census_task_project_id UNIQUE (project_id, id);
+  END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS public.census_submission (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   project_id uuid NOT NULL

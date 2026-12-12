@@ -188,9 +188,29 @@ export const CensusPosterModal: React.FC<CensusPosterModalProps> = ({
               ) : null}
 
               {qrData && qrData.mode !== 'miniprogram' && (
-                <p className='text-amber-700 dark:text-amber-400'>
-                  当前环境未配置微信正式小程序凭据，已自动生成开发态二维码用于预览与海报下载。
-                </p>
+                <div className='rounded-md border border-amber-500/30 bg-amber-500/10 p-2.5 text-amber-800 dark:text-amber-300 space-y-1'>
+                  <p className='font-medium'>
+                    当前为降级普通二维码（非微信小程序太阳码）
+                  </p>
+                  <p className='text-[11px] leading-relaxed'>
+                    {qrData.fallbackReason ||
+                      '微信太阳码生成未就绪，已自动生成普通链接二维码用于预览。'}
+                  </p>
+                  <div className='flex items-center justify-between gap-2 pt-0.5'>
+                    <code className='truncate rounded bg-background/70 px-1.5 py-0.5 font-mono text-[11px] text-foreground'>
+                      {qrData.qrUrl}
+                    </code>
+                    <Button
+                      type='button'
+                      variant='ghost'
+                      size='sm'
+                      className='h-6 shrink-0 px-1.5 text-xs'
+                      onClick={() => void handleCopy(qrData.qrUrl, '降级链接')}
+                    >
+                      <Copy className='h-3.5 w-3.5' />
+                    </Button>
+                  </div>
+                </div>
               )}
             </div>
           </div>

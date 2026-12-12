@@ -5057,7 +5057,8 @@
           "code": {"type":"string"},
           "qrUrl": {"type":"string"},
           "qrImageDataUrl": {"type":"string"},
-          "mode": {"type":"string","enum":["miniprogram","dev","fallback"]}
+          "mode": {"type":"string","enum":["miniprogram","dev","fallback"]},
+          "fallbackReason": {"type":["string","null"]}
         },
         "required": ["code","qrUrl","mode"]
       },

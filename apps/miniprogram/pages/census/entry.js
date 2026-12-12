@@ -160,7 +160,18 @@ Page({
   },
 
   onLoad(options) {
-    const rawScene = options && (options.scene || options.code);
+    let rawScene = options && (options.scene || options.code);
+    if (!rawScene && options && options.q) {
+      try {
+        const decodedUrl = decodeURIComponent(options.q);
+        const match = /[?&](?:code|scene)=([^&#]+)/i.exec(decodedUrl);
+        if (match && match[1]) {
+          rawScene = match[1];
+        }
+      } catch (_) {
+        // ignore malformed q parameter
+      }
+    }
     const code = rawScene ? decodeURIComponent(rawScene).trim() : "";
     const editSubmissionId =
       options && options.editId ? decodeURIComponent(options.editId).trim() : "";

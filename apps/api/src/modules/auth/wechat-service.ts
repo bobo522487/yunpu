@@ -13,6 +13,7 @@ import { config } from "../../config";
 import { AppError, tryMapDatabaseError } from "../../lib/errors";
 import { uuidv7 } from "../../lib/ids";
 import { logEvent } from "../../lib/logger";
+import { resolvePublicWebBaseUrl } from "../census/task-policy";
 import { authDb } from "./better-auth";
 import {
   deleteAuthUser,
@@ -48,9 +49,18 @@ type AccessTokenCache = {
  * 微信 errcode → 用户可见文案。85412（personal entity not verified）是可操作的
  * 账号配置问题，不能和临时故障一样笼统提示"稍后重试"。
  */
-function miniProgramQrErrorMessage(errcode?: number): string {
+function miniProgramQrErrorMessage(errcode?: number, errmsg?: string): string {
   if (errcode === 85412) {
     return "微信小程序个人主体尚未完成微信认证，请在公众平台或服务商处完成认证后再试";
+  }
+  if (errcode === 41030) {
+    return "微信小程序尚未发布目标页面，请将 WECHAT_MP_ENV_VERSION 设为 trial（体验版）或发布新版小程序后再试";
+  }
+  if (errcode === 40001 || errcode === 40013 || errcode === 40125) {
+    return "微信小程序 AppID 或 AppSecret 无效，请检查 WECHAT_MP_APP_ID 与 WECHAT_MP_APP_SECRET 配置";
+  }
+  if (errcode !== undefined) {
+    return `生成微信小程序码失败（微信错误码 ${errcode}${errmsg ? `: ${errmsg}` : ""}）`;
   }
   return "生成微信小程序码失败，请稍后重试";
 }
@@ -180,7 +190,10 @@ async function fetchMiniProgramQrDataUrl(
       result: "failed",
       reason: `${errBody?.errcode ?? res.status}:${errBody?.errmsg ?? "unknown"}`,
     });
-    throw new AppError("INTERNAL", miniProgramQrErrorMessage(errBody?.errcode));
+    throw new AppError(
+      "INTERNAL",
+      miniProgramQrErrorMessage(errBody?.errcode, errBody?.errmsg),
+    );
   }
 
   const buffer = Buffer.from(await res.arrayBuffer());
@@ -771,6 +784,7 @@ export interface MiniProgramSceneQrResult {
   qrUrl: string;
   qrImageDataUrl?: string;
   mode: "miniprogram" | "dev" | "fallback";
+  fallbackReason?: string | null;
 }
 
 /**
@@ -786,7 +800,8 @@ export async function generateMiniProgramSceneQr(params: {
 }): Promise<MiniProgramSceneQrResult> {
   const env = config();
   const mode = resolveWechatMode();
-  const fallbackUrl = `${env.BETTER_AUTH_URL.replace(/\/$/, "")}${params.fallbackPath}`;
+  const publicWebBase = resolvePublicWebBaseUrl(env);
+  const fallbackUrl = `${publicWebBase}${params.fallbackPath}`;
 
   if (mode === "miniprogram") {
     try {
@@ -800,12 +815,18 @@ export async function generateMiniProgramSceneQr(params: {
         qrUrl: `weixin://dl/business/?t=${params.scene}`,
         qrImageDataUrl,
         mode: "miniprogram",
+        fallbackReason: null,
       };
-    } catch {
+    } catch (error) {
+      const fallbackReason =
+        error instanceof Error && error.message
+          ? error.message
+          : "调用微信生成小程序码接口失败，已自动降级为普通二维码";
       return {
         code: params.scene,
         qrUrl: fallbackUrl,
         mode: "fallback",
+        fallbackReason,
       };
     }
   }
@@ -814,6 +835,8 @@ export async function generateMiniProgramSceneQr(params: {
     code: params.scene,
     qrUrl: fallbackUrl,
     mode: mode === "dev" ? "dev" : "fallback",
+    fallbackReason:
+      "当前服务端未配置 WECHAT_MP_APP_ID / WECHAT_MP_APP_SECRET（或 WECHAT_PROVIDER=dev），已生成降级普通二维码",
   };
 }
 

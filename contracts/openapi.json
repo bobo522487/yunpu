@@ -3793,6 +3793,153 @@
         },
         "x-source": "apps/api/src/media.ts"
       }
+    },
+    "/api/v1/projects/{projectId}/census/tasks": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_census_tasks",
+        "summary": "列出家族的采丁任务",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "列出家族的采丁任务",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"tasks":{"type":"array","items":{"$ref":"#/components/schemas/CensusTaskSchema"}}},
+                      "required": ["tasks"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts"
+      },
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_census_tasks",
+        "summary": "创建采丁任务并生成小程序码",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "201": {
+            "description": "创建采丁任务并生成小程序码",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "task": {"$ref":"#/components/schemas/CensusTaskSchema"},
+                        "qr": {"$ref":"#/components/schemas/CensusTaskQrSchema"}
+                      },
+                      "required": ["task","qr"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CreateCensusTaskSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/census/tasks/{taskId}": {
+      "patch": {
+        "operationId": "patch_api_v1_projects_projectId_census_tasks_taskId",
+        "summary": "更新采丁任务状态与配置",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"taskId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "更新采丁任务状态与配置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"task":{"$ref":"#/components/schemas/CensusTaskSchema"}},
+                      "required": ["task"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/UpdateCensusTaskSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/census/tasks/{taskId}/qr": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_census_tasks_taskId_qr",
+        "summary": "获取采丁任务小程序码",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"taskId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "获取采丁任务小程序码",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"qr":{"$ref":"#/components/schemas/CensusTaskQrSchema"}},
+                      "required": ["qr"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts"
+      }
     }
   },
   "components": {
@@ -4171,6 +4318,46 @@
         },
         "required": ["id","nodeType","kind","displayTitle"]
       },
+      "CensusTaskFieldConfigSchema": {"type":"object","properties":{"collectIdCard":{"default":false,"type":"boolean"}}},
+      "CensusTaskIdParamsSchema": {
+        "type": "object",
+        "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"taskId":{"$ref":"#/components/schemas/Uuid"}},
+        "required": ["projectId","taskId"]
+      },
+      "CensusTaskQrSchema": {
+        "type": "object",
+        "properties": {
+          "code": {"type":"string"},
+          "qrUrl": {"type":"string"},
+          "qrImageDataUrl": {"type":"string"},
+          "mode": {"type":"string","enum":["miniprogram","dev","fallback"]}
+        },
+        "required": ["code","qrUrl","mode"]
+      },
+      "CensusTaskSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "projectId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageName": {"type":"string"},
+          "anchorPersonId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "anchorPersonName": {"type":["string","null"]},
+          "code": {"type":"string"},
+          "title": {"type":"string"},
+          "status": {"$ref":"#/components/schemas/CensusTaskStatusSchema"},
+          "expiresAt": {"type":["string","null"]},
+          "hasPasscode": {"type":"boolean"},
+          "fieldConfig": {"$ref":"#/components/schemas/CensusTaskFieldConfigSchema"},
+          "pendingCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "approvedCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "createdBy": {"$ref":"#/components/schemas/Uuid"},
+          "createdAt": {"type":"string"},
+          "updatedAt": {"type":"string"}
+        },
+        "required": ["id","projectId","lineageId","lineageName","anchorPersonId","anchorPersonName","code","title","status","expiresAt","hasPasscode","fieldConfig","pendingCount","approvedCount","createdBy","createdAt","updatedAt"]
+      },
+      "CensusTaskStatusSchema": {"type":"string","enum":["active","paused","closed"]},
       "ChangePasswordSchema": {
         "type": "object",
         "properties": {
@@ -4240,6 +4427,23 @@
           "layoutConfig": {"$ref":"#/components/schemas/BookLayoutConfigSchema"}
         },
         "required": ["bookName"]
+      },
+      "CreateCensusTaskSchema": {
+        "type": "object",
+        "properties": {
+          "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "anchorPersonId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "title": {"type":"string","minLength":1,"maxLength":80},
+          "expiresAt": {
+            "anyOf": [
+              {"type":"string","format":"date-time","pattern":"^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"},
+              {"type":"null"}
+            ]
+          },
+          "passcode": {"anyOf":[{"type":"string","minLength":4,"maxLength":16},{"type":"null"}]},
+          "fieldConfig": {"type":"object","properties":{"collectIdCard":{"type":"boolean"}}}
+        },
+        "required": ["lineageId","title"]
       },
       "CreateFolderSchema": {
         "type": "object",
@@ -5511,6 +5715,21 @@
         },
         "required": ["version"]
       },
+      "UpdateCensusTaskSchema": {
+        "type": "object",
+        "properties": {
+          "title": {"type":"string","minLength":1,"maxLength":80},
+          "status": {"$ref":"#/components/schemas/CensusTaskStatusSchema"},
+          "expiresAt": {
+            "anyOf": [
+              {"type":"string","format":"date-time","pattern":"^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"},
+              {"type":"null"}
+            ]
+          },
+          "passcode": {"anyOf":[{"type":"string","minLength":4,"maxLength":16},{"type":"null"}]},
+          "fieldConfig": {"type":"object","properties":{"collectIdCard":{"type":"boolean"}}}
+        }
+      },
       "UpdateFolderSchema": {
         "type": "object",
         "properties": {
@@ -5746,6 +5965,8 @@
       "ArticleRevision": {"$ref":"#/components/schemas/ArticleRevisionSchema"},
       "Book": {"$ref":"#/components/schemas/BookSchema"},
       "BookEdition": {"$ref":"#/components/schemas/BookEditionSchema"},
+      "CensusTask": {"$ref":"#/components/schemas/CensusTaskSchema"},
+      "CensusTaskQr": {"$ref":"#/components/schemas/CensusTaskQrSchema"},
       "PersonName": {"$ref":"#/components/schemas/PersonNameSchema"},
       "PersonEvent": {"$ref":"#/components/schemas/PersonEventSchema"},
       "Person": {"$ref":"#/components/schemas/PersonSchema"},
@@ -5765,7 +5986,8 @@
       "InviteParams": {"$ref":"#/components/schemas/ProjectInviteParamsSchema"},
       "PersonNameParams": {"$ref":"#/components/schemas/PersonNameIdParamsSchema"},
       "PersonEventParams": {"$ref":"#/components/schemas/PersonEventIdParamsSchema"},
-      "RelationParams": {"$ref":"#/components/schemas/RelationIdParamsSchema"}
+      "RelationParams": {"$ref":"#/components/schemas/RelationIdParamsSchema"},
+      "CensusTaskParams": {"$ref":"#/components/schemas/CensusTaskIdParamsSchema"}
     }
   }
 }

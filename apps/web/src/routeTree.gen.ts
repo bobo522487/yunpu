@@ -31,6 +31,7 @@ import { Route as AuthenticatedProjectsProjectIdRouteRouteImport } from './route
 import { Route as AuthenticatedProjectsProjectIdIndexRouteImport } from './routes/_authenticated/projects/$projectId/index'
 import { Route as AuthenticatedProjectsProjectIdArticlesRouteImport } from './routes/_authenticated/projects/$projectId/articles'
 import { Route as AuthenticatedProjectsProjectIdBooksRouteImport } from './routes/_authenticated/projects/$projectId/books'
+import { Route as AuthenticatedProjectsProjectIdCensusRouteImport } from './routes/_authenticated/projects/$projectId/census'
 import { Route as AuthenticatedProjectsProjectIdLineageRouteImport } from './routes/_authenticated/projects/$projectId/lineage'
 import { Route as AuthenticatedProjectsProjectIdSettingsRouteImport } from './routes/_authenticated/projects/$projectId/settings'
 
@@ -153,6 +154,12 @@ const AuthenticatedProjectsProjectIdBooksRoute =
     path: '/books',
     getParentRoute: () => AuthenticatedProjectsProjectIdRouteRoute,
   } as any)
+const AuthenticatedProjectsProjectIdCensusRoute =
+  AuthenticatedProjectsProjectIdCensusRouteImport.update({
+    id: '/census',
+    path: '/census',
+    getParentRoute: () => AuthenticatedProjectsProjectIdRouteRoute,
+  } as any)
 const AuthenticatedProjectsProjectIdLineageRoute =
   AuthenticatedProjectsProjectIdLineageRouteImport.update({
     id: '/lineage',
@@ -187,6 +194,7 @@ export interface FileRoutesByFullPath {
   '/projects/': typeof AuthenticatedProjectsIndexRoute
   '/projects/$projectId/articles': typeof AuthenticatedProjectsProjectIdArticlesRoute
   '/projects/$projectId/books': typeof AuthenticatedProjectsProjectIdBooksRoute
+  '/projects/$projectId/census': typeof AuthenticatedProjectsProjectIdCensusRoute
   '/projects/$projectId/lineage': typeof AuthenticatedProjectsProjectIdLineageRoute
   '/projects/$projectId/settings': typeof AuthenticatedProjectsProjectIdSettingsRoute
   '/projects/$projectId/': typeof AuthenticatedProjectsProjectIdIndexRoute
@@ -210,6 +218,7 @@ export interface FileRoutesByTo {
   '/projects': typeof AuthenticatedProjectsIndexRoute
   '/projects/$projectId/articles': typeof AuthenticatedProjectsProjectIdArticlesRoute
   '/projects/$projectId/books': typeof AuthenticatedProjectsProjectIdBooksRoute
+  '/projects/$projectId/census': typeof AuthenticatedProjectsProjectIdCensusRoute
   '/projects/$projectId/lineage': typeof AuthenticatedProjectsProjectIdLineageRoute
   '/projects/$projectId/settings': typeof AuthenticatedProjectsProjectIdSettingsRoute
   '/projects/$projectId': typeof AuthenticatedProjectsProjectIdIndexRoute
@@ -237,6 +246,7 @@ export interface FileRoutesById {
   '/_authenticated/projects/': typeof AuthenticatedProjectsIndexRoute
   '/_authenticated/projects/$projectId/articles': typeof AuthenticatedProjectsProjectIdArticlesRoute
   '/_authenticated/projects/$projectId/books': typeof AuthenticatedProjectsProjectIdBooksRoute
+  '/_authenticated/projects/$projectId/census': typeof AuthenticatedProjectsProjectIdCensusRoute
   '/_authenticated/projects/$projectId/lineage': typeof AuthenticatedProjectsProjectIdLineageRoute
   '/_authenticated/projects/$projectId/settings': typeof AuthenticatedProjectsProjectIdSettingsRoute
   '/_authenticated/projects/$projectId/': typeof AuthenticatedProjectsProjectIdIndexRoute
@@ -264,6 +274,7 @@ export interface FileRouteTypes {
     | '/projects/'
     | '/projects/$projectId/articles'
     | '/projects/$projectId/books'
+    | '/projects/$projectId/census'
     | '/projects/$projectId/lineage'
     | '/projects/$projectId/settings'
     | '/projects/$projectId/'
@@ -287,6 +298,7 @@ export interface FileRouteTypes {
     | '/projects'
     | '/projects/$projectId/articles'
     | '/projects/$projectId/books'
+    | '/projects/$projectId/census'
     | '/projects/$projectId/lineage'
     | '/projects/$projectId/settings'
     | '/projects/$projectId'
@@ -313,6 +325,7 @@ export interface FileRouteTypes {
     | '/_authenticated/projects/'
     | '/_authenticated/projects/$projectId/articles'
     | '/_authenticated/projects/$projectId/books'
+    | '/_authenticated/projects/$projectId/census'
     | '/_authenticated/projects/$projectId/lineage'
     | '/_authenticated/projects/$projectId/settings'
     | '/_authenticated/projects/$projectId/'
@@ -488,6 +501,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProjectsProjectIdBooksRouteImport
       parentRoute: typeof AuthenticatedProjectsProjectIdRouteRoute
     }
+    '/_authenticated/projects/$projectId/census': {
+      id: '/_authenticated/projects/$projectId/census'
+      path: '/census'
+      fullPath: '/projects/$projectId/census'
+      preLoaderRoute: typeof AuthenticatedProjectsProjectIdCensusRouteImport
+      parentRoute: typeof AuthenticatedProjectsProjectIdRouteRoute
+    }
     '/_authenticated/projects/$projectId/lineage': {
       id: '/_authenticated/projects/$projectId/lineage'
       path: '/lineage'
@@ -528,6 +548,7 @@ const AuthenticatedAccountRouteRouteWithChildren =
 interface AuthenticatedProjectsProjectIdRouteRouteChildren {
   AuthenticatedProjectsProjectIdArticlesRoute: typeof AuthenticatedProjectsProjectIdArticlesRoute
   AuthenticatedProjectsProjectIdBooksRoute: typeof AuthenticatedProjectsProjectIdBooksRoute
+  AuthenticatedProjectsProjectIdCensusRoute: typeof AuthenticatedProjectsProjectIdCensusRoute
   AuthenticatedProjectsProjectIdLineageRoute: typeof AuthenticatedProjectsProjectIdLineageRoute
   AuthenticatedProjectsProjectIdSettingsRoute: typeof AuthenticatedProjectsProjectIdSettingsRoute
   AuthenticatedProjectsProjectIdIndexRoute: typeof AuthenticatedProjectsProjectIdIndexRoute
@@ -539,6 +560,8 @@ const AuthenticatedProjectsProjectIdRouteRouteChildren: AuthenticatedProjectsPro
       AuthenticatedProjectsProjectIdArticlesRoute,
     AuthenticatedProjectsProjectIdBooksRoute:
       AuthenticatedProjectsProjectIdBooksRoute,
+    AuthenticatedProjectsProjectIdCensusRoute:
+      AuthenticatedProjectsProjectIdCensusRoute,
     AuthenticatedProjectsProjectIdLineageRoute:
       AuthenticatedProjectsProjectIdLineageRoute,
     AuthenticatedProjectsProjectIdSettingsRoute:

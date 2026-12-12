@@ -142,11 +142,12 @@ async function getMiniProgramAccessToken(requestId?: string): Promise<string> {
 async function fetchMiniProgramQrDataUrl(
   ticket: string,
   requestId?: string,
+  pageOverride?: string,
 ): Promise<string> {
   const env = config();
   const accessToken = await getMiniProgramAccessToken(requestId);
   const envVersion = env.WECHAT_MP_ENV_VERSION;
-  const page = env.WECHAT_MP_PAGE;
+  const page = pageOverride ?? env.WECHAT_MP_PAGE;
 
   const res = await fetch(
     `https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=${encodeURIComponent(accessToken)}`,
@@ -762,5 +763,56 @@ export async function consumeConfirmedWechatTicket(
   return {
     wechatAccountId: payload.wechatAccountId,
     nickname: payload.nickname || "微信用户",
+  };
+}
+
+export interface MiniProgramSceneQrResult {
+  code: string;
+  qrUrl: string;
+  qrImageDataUrl?: string;
+  mode: "miniprogram" | "dev" | "fallback";
+}
+
+/**
+ * 复用小程序无限码生成能力（ADR-0079）：
+ * - miniprogram 模式：调用 wxa/getwxacodeunlimit 生成小程序码 PNG DataURL；
+ * - dev / 未配置小程序凭证时：降级返回可预览的 fallback 链接供前端本地绘制二维码。
+ */
+export async function generateMiniProgramSceneQr(params: {
+  scene: string;
+  page: string;
+  fallbackPath: string;
+  requestId?: string;
+}): Promise<MiniProgramSceneQrResult> {
+  const env = config();
+  const mode = resolveWechatMode();
+  const fallbackUrl = `${env.BETTER_AUTH_URL.replace(/\/$/, "")}${params.fallbackPath}`;
+
+  if (mode === "miniprogram") {
+    try {
+      const qrImageDataUrl = await fetchMiniProgramQrDataUrl(
+        params.scene,
+        params.requestId,
+        params.page,
+      );
+      return {
+        code: params.scene,
+        qrUrl: `weixin://dl/business/?t=${params.scene}`,
+        qrImageDataUrl,
+        mode: "miniprogram",
+      };
+    } catch {
+      return {
+        code: params.scene,
+        qrUrl: fallbackUrl,
+        mode: "fallback",
+      };
+    }
+  }
+
+  return {
+    code: params.scene,
+    qrUrl: fallbackUrl,
+    mode: mode === "dev" ? "dev" : "fallback",
   };
 }

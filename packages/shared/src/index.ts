@@ -1,3 +1,4 @@
+export * from "./census";
 export * from "./entities";
 export * from "./enums";
 export * from "./errors";

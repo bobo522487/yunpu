@@ -1,0 +1,263 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import type {
+  CensusHouseholdPayload,
+  CensusMemberPayload,
+} from "@yunpu/shared";
+import {
+  decryptSensitiveValue,
+  encryptSensitiveValue,
+  maskSensitiveValue,
+} from "../person/pii";
+
+const MP_TOKEN_VERSION = "v1";
+const DEFAULT_MP_TOKEN_TTL_SECONDS = 2 * 60 * 60; // 2 hours
+
+export interface MpCensusTokenClaims {
+  openid: string;
+  exp: number;
+}
+
+function resolveSigningSecret(secretOverride?: string): string {
+  return (
+    secretOverride ??
+    process.env.BETTER_AUTH_SECRET ??
+    "yunpu-dev-mp-census-token-secret!"
+  );
+}
+
+/**
+ * 签发小程序采丁无状态短期会话令牌（HMAC-SHA256），仅携带 openid 与过期时间，
+ * 避免无 project_member 身份的扫码宗亲创建平台账号。
+ */
+export function signMpCensusToken(
+  openid: string,
+  options?: {
+    secret?: string;
+    ttlSeconds?: number;
+    nowMs?: number;
+  },
+): { mpToken: string; expiresAt: string } {
+  const nowMs = options?.nowMs ?? Date.now();
+  const ttlSeconds = options?.ttlSeconds ?? DEFAULT_MP_TOKEN_TTL_SECONDS;
+  const exp = Math.floor(nowMs / 1000) + ttlSeconds;
+  const payload = Buffer.from(JSON.stringify({ openid, exp }), "utf8").toString(
+    "base64url",
+  );
+  const sig = createHmac("sha256", resolveSigningSecret(options?.secret))
+    .update(`${MP_TOKEN_VERSION}.${payload}`, "utf8")
+    .digest("base64url");
+  return {
+    mpToken: `${MP_TOKEN_VERSION}.${payload}.${sig}`,
+    expiresAt: new Date(exp * 1000).toISOString(),
+  };
+}
+
+export function verifyMpCensusToken(
+  token: string,
+  options?: { secret?: string; nowMs?: number },
+): MpCensusTokenClaims | null {
+  const parts = token.trim().split(".");
+  if (parts.length !== 3) return null;
+  const [version, payload, sig] = parts;
+  if (version !== MP_TOKEN_VERSION || !payload || !sig) return null;
+
+  const expected = createHmac("sha256", resolveSigningSecret(options?.secret))
+    .update(`${version}.${payload}`, "utf8")
+    .digest();
+  let actual: Buffer;
+  try {
+    actual = Buffer.from(sig, "base64url");
+  } catch {
+    return null;
+  }
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf8"),
+    ) as Partial<MpCensusTokenClaims>;
+    if (
+      typeof parsed.openid !== "string" ||
+      parsed.openid.trim().length === 0 ||
+      typeof parsed.exp !== "number"
+    ) {
+      return null;
+    }
+    const nowSec = Math.floor((options?.nowMs ?? Date.now()) / 1000);
+    if (parsed.exp <= nowSec) {
+      return null;
+    }
+    return { openid: parsed.openid, exp: parsed.exp };
+  } catch {
+    return null;
+  }
+}
+
+export interface CensusMemberSensitiveFields {
+  phone?: string;
+  idCard?: string;
+  currentResidence?: string;
+}
+
+export interface CensusHouseholdSensitiveBundle {
+  mainPerson?: CensusMemberSensitiveFields;
+  spouse?: CensusMemberSensitiveFields;
+  children?: Record<string, CensusMemberSensitiveFields>;
+}
+
+export interface CensusMemberPublicPayload {
+  displayName: string;
+  sex: CensusMemberPayload["sex"];
+  generationWord?: string | null;
+  courtesyName?: string | null;
+  artName?: string | null;
+  isLiving: boolean;
+  birthDate?: string | null;
+  deathDate?: string | null;
+  education?: string | null;
+  occupation?: string | null;
+  biography?: string | null;
+  avatarMediaId?: string | null;
+  hasPhone: boolean;
+  phoneMasked?: string | null;
+  hasIdCard: boolean;
+  idCardMasked?: string | null;
+  hasCurrentResidence: boolean;
+}
+
+export interface CensusHouseholdPublicPayload {
+  relationToAnchor: CensusHouseholdPayload["relationToAnchor"];
+  relationNote?: string | null;
+  mainPerson: CensusMemberPublicPayload;
+  spouse: CensusMemberPublicPayload | null;
+  children: CensusMemberPublicPayload[];
+}
+
+function splitMemberSensitive(
+  member: CensusMemberPayload,
+  collectIdCard: boolean,
+): {
+  publicMember: CensusMemberPublicPayload;
+  sensitive: CensusMemberSensitiveFields | null;
+} {
+  const phone = member.phone?.trim() || undefined;
+  const idCard = collectIdCard ? member.idCard?.trim() || undefined : undefined;
+  const currentResidence = member.currentResidence?.trim() || undefined;
+
+  const sensitive: CensusMemberSensitiveFields = {};
+  if (phone) sensitive.phone = phone;
+  if (idCard) sensitive.idCard = idCard;
+  if (currentResidence) sensitive.currentResidence = currentResidence;
+
+  const hasSensitive = Object.keys(sensitive).length > 0;
+
+  return {
+    publicMember: {
+      displayName: member.displayName.trim(),
+      sex: member.sex,
+      generationWord: member.generationWord?.trim() || null,
+      courtesyName: member.courtesyName?.trim() || null,
+      artName: member.artName?.trim() || null,
+      isLiving: member.isLiving ?? true,
+      birthDate: member.birthDate?.trim() || null,
+      deathDate: member.deathDate?.trim() || null,
+      education: member.education?.trim() || null,
+      occupation: member.occupation?.trim() || null,
+      biography: member.biography?.trim() || null,
+      avatarMediaId: member.avatarMediaId ?? null,
+      hasPhone: Boolean(phone),
+      phoneMasked: phone ? maskSensitiveValue("phone", phone) : null,
+      hasIdCard: Boolean(idCard),
+      idCardMasked: idCard ? maskSensitiveValue("id_card", idCard) : null,
+      hasCurrentResidence: Boolean(currentResidence),
+    },
+    sensitive: hasSensitive ? sensitive : null,
+  };
+}
+
+/**
+ * 将整户申报载荷拆分为：
+ * 1) 不含任何明文手机号/身份证号/详细住址的 `publicPayload`（落库 jsonb）
+ * 2) 经 AES-256-GCM 加密的 `sensitivePayloadEnc`（落库 bytea）
+ */
+export function sealCensusHouseholdPayload(
+  household: CensusHouseholdPayload,
+  options: {
+    collectIdCard: boolean;
+    encryptionKey: Buffer;
+  },
+): {
+  publicPayload: CensusHouseholdPublicPayload;
+  sensitivePayloadEnc: Buffer | null;
+  memberCount: number;
+} {
+  const sensitiveBundle: CensusHouseholdSensitiveBundle = {};
+
+  const mainSplit = splitMemberSensitive(
+    household.mainPerson,
+    options.collectIdCard,
+  );
+  if (mainSplit.sensitive) {
+    sensitiveBundle.mainPerson = mainSplit.sensitive;
+  }
+
+  let spousePublic: CensusMemberPublicPayload | null = null;
+  if (household.spouse) {
+    const spouseSplit = splitMemberSensitive(
+      household.spouse,
+      options.collectIdCard,
+    );
+    spousePublic = spouseSplit.publicMember;
+    if (spouseSplit.sensitive) {
+      sensitiveBundle.spouse = spouseSplit.sensitive;
+    }
+  }
+
+  const childrenPublic: CensusMemberPublicPayload[] = [];
+  const childrenSensitive: Record<string, CensusMemberSensitiveFields> = {};
+  (household.children ?? []).forEach((child, index) => {
+    const childSplit = splitMemberSensitive(child, options.collectIdCard);
+    childrenPublic.push(childSplit.publicMember);
+    if (childSplit.sensitive) {
+      childrenSensitive[String(index)] = childSplit.sensitive;
+    }
+  });
+  if (Object.keys(childrenSensitive).length > 0) {
+    sensitiveBundle.children = childrenSensitive;
+  }
+
+  const hasAnySensitive = Object.keys(sensitiveBundle).length > 0;
+  const sensitivePayloadEnc = hasAnySensitive
+    ? encryptSensitiveValue(
+        JSON.stringify(sensitiveBundle),
+        options.encryptionKey,
+      )
+    : null;
+
+  const memberCount = 1 + (spousePublic ? 1 : 0) + childrenPublic.length;
+
+  return {
+    publicPayload: {
+      relationToAnchor: household.relationToAnchor,
+      relationNote: household.relationNote?.trim() || null,
+      mainPerson: mainSplit.publicMember,
+      spouse: spousePublic,
+      children: childrenPublic,
+    },
+    sensitivePayloadEnc,
+    memberCount,
+  };
+}
+
+export function openCensusSensitivePayload(
+  sensitivePayloadEnc: Buffer | null | undefined,
+  encryptionKey: Buffer,
+): CensusHouseholdSensitiveBundle {
+  if (!sensitivePayloadEnc || sensitivePayloadEnc.length === 0) {
+    return {};
+  }
+  const plain = decryptSensitiveValue(sensitivePayloadEnc, encryptionKey);
+  return JSON.parse(plain) as CensusHouseholdSensitiveBundle;
+}

@@ -2,6 +2,11 @@ import { Hono } from "hono";
 import { createContractBinder } from "../../lib/contract";
 import type { ApiEnv } from "../../types";
 import {
+  createMpCensusSession,
+  inspectMpCensusTask,
+  submitMpCensusHousehold,
+} from "./mp-service";
+import {
   createCensusTask,
   getCensusTaskQr,
   listCensusTasks,
@@ -64,3 +69,20 @@ route(
     return c.json({ ok: true, data: { qr } });
   },
 );
+
+// ---- 小程序公开采丁接口（零协作者门槛，通过 wx.login openid 会话鉴权） ----
+
+route.public("post", "/census/mp/session", async (c, { body }) => {
+  const session = await createMpCensusSession(body, c.get("requestId"));
+  return c.json({ ok: true, data: session });
+});
+
+route.public("post", "/census/mp/inspect", async (c, { body }) => {
+  const task = await inspectMpCensusTask(body);
+  return c.json({ ok: true, data: { task } });
+});
+
+route.public("post", "/census/mp/submissions", async (c, { body }) => {
+  const submission = await submitMpCensusHousehold(body, c.get("requestId"));
+  return c.json({ ok: true, data: { submission } }, 201);
+});

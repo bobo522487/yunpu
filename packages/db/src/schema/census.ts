@@ -1,10 +1,13 @@
 import {
+  CENSUS_ANCHOR_RELATIONS,
+  CENSUS_SUBMISSION_STATUSES,
   CENSUS_TASK_STATUSES,
   type CensusTaskFieldConfig,
 } from "@yunpu/shared";
 import { sql } from "drizzle-orm";
 import {
   check,
+  customType,
   index,
   jsonb,
   pgTable,
@@ -16,6 +19,12 @@ import {
 import { authUser } from "./auth";
 import { lineage, person } from "./genealogy";
 import { project } from "./tenant";
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return "bytea";
+  },
+});
 
 const createdAt = timestamp("created_at", { withTimezone: true })
   .notNull()
@@ -66,5 +75,61 @@ export const censusTask = pgTable(
       table.lineageId,
     ),
     check("ck_census_task_title_not_blank", sql`btrim(${table.title}) <> ''`),
+  ],
+);
+
+/** 采丁申报暂存表（ADR-0079）：宗亲扫码提交的整户结构化信息，经审核后入谱。 */
+export const censusSubmission = pgTable(
+  "census_submission",
+  {
+    id: uuid("id").primaryKey().default(sql`uuidv7()`),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    lineageId: uuid("lineage_id")
+      .notNull()
+      .references(() => lineage.id, { onDelete: "cascade" }),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => censusTask.id, { onDelete: "cascade" }),
+    submitterOpenid: text("submitter_openid").notNull(),
+    submitterPhoneEnc: bytea("submitter_phone_enc"),
+    submitterPhoneMasked: text("submitter_phone_masked"),
+    relationToAnchor: text("relation_to_anchor", {
+      enum: CENSUS_ANCHOR_RELATIONS,
+    })
+      .notNull()
+      .default("child"),
+    relationNote: text("relation_note"),
+    householdPayload: jsonb("household_payload")
+      .$type<Record<string, unknown>>()
+      .notNull(),
+    sensitivePayloadEnc: bytea("sensitive_payload_enc"),
+    status: text("status", { enum: CENSUS_SUBMISSION_STATUSES })
+      .notNull()
+      .default("pending"),
+    rejectReason: text("reject_reason"),
+    reviewedBy: uuid("reviewed_by").references(() => authUser.id, {
+      onDelete: "set null",
+    }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    resolvedPersonMap: jsonb("resolved_person_map")
+      .$type<Record<string, string>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt,
+    updatedAt,
+  },
+  (table) => [
+    index("idx_census_submission_project_status_created").on(
+      table.projectId,
+      table.status,
+      table.createdAt,
+    ),
+    index("idx_census_submission_task_status").on(table.taskId, table.status),
+    index("idx_census_submission_openid_created").on(
+      table.submitterOpenid,
+      table.createdAt,
+    ),
   ],
 );

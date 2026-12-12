@@ -1,7 +1,13 @@
 const http = require("node:http");
 const https = require("node:https");
 
-const ALLOWED_ACTIONS = new Set(["scan", "confirm"]);
+const ACTION_ROUTE_MAP = Object.freeze({
+  scan: "/api/v1/auth/wechat/miniprogram/scan",
+  confirm: "/api/v1/auth/wechat/miniprogram/confirm",
+  "census.session": "/api/v1/census/mp/session",
+  "census.inspect": "/api/v1/census/mp/inspect",
+  "census.submit": "/api/v1/census/mp/submissions",
+});
 const REQUEST_TIMEOUT_MS = 8000;
 
 function postJson(urlString, payload) {
@@ -48,20 +54,27 @@ function postJson(urlString, payload) {
 }
 
 /**
- * 微信云开发中继云函数：
- * 仅允许转发 scan / confirm 两个扫码认证动作，防止 SSRF；
+ * 微信云开发中继云函数（ADR-0079）：
+ * 严格按动作白名单转发扫码认证与小程序采丁接口，防止 SSRF；
  * 需在云开发控制台配置环境变量 YUNPU_API_BASE_URL（如 http://公网IP:3001 或 https://api.example.com）。
  */
 exports.main = async (event) => {
   const action = event && event.action;
-  if (!ALLOWED_ACTIONS.has(action)) {
+  const routePath =
+    typeof action === "string" && Object.hasOwn(ACTION_ROUTE_MAP, action)
+      ? ACTION_ROUTE_MAP[action]
+      : null;
+
+  if (!routePath) {
     return {
       statusCode: 400,
       data: { ok: false, message: "不支持的操作类型" },
     };
   }
 
-  const baseUrl = (process.env.YUNPU_API_BASE_URL || "").trim().replace(/\/+$/, "");
+  const baseUrl = (process.env.YUNPU_API_BASE_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
   if (!baseUrl) {
     return {
       statusCode: 500,
@@ -72,7 +85,7 @@ exports.main = async (event) => {
     };
   }
 
-  const targetUrl = `${baseUrl}/api/v1/auth/wechat/miniprogram/${action}`;
+  const targetUrl = `${baseUrl}${routePath}`;
   try {
     return await postJson(targetUrl, event.body || {});
   } catch (error) {

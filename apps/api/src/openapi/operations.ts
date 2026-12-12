@@ -8,6 +8,9 @@ import {
   BookEditionSchema,
   BookIdParamsSchema,
   BookSchema,
+  CensusTaskIdParamsSchema,
+  CensusTaskQrSchema,
+  CensusTaskSchema,
   ErrorResponseSchema,
   FolderIdParamsSchema,
   FolderSchema,
@@ -31,6 +34,7 @@ import {
 } from "@yunpu/shared";
 import type { z } from "zod";
 import { AUTH_ACCOUNT_OPERATIONS } from "./operations/auth-account";
+import { CENSUS_OPERATIONS } from "./operations/census";
 import { CONTENT_OPERATIONS } from "./operations/content";
 import { GENEALOGY_OPERATIONS } from "./operations/genealogy";
 import { PROJECT_OPERATIONS } from "./operations/project";
@@ -43,6 +47,7 @@ export const CONTRACT_OPERATIONS = [
   ...PROJECT_OPERATIONS,
   ...GENEALOGY_OPERATIONS,
   ...CONTENT_OPERATIONS,
+  ...CENSUS_OPERATIONS,
 ] as const satisfies readonly OpenApiOperation[];
 
 export const OPENAPI_OPERATIONS: OpenApiOperation[] = [...CONTRACT_OPERATIONS];
@@ -59,6 +64,8 @@ export const OPENAPI_SCHEMAS: Record<string, z.ZodType> = {
   ArticleRevision: ArticleRevisionSchema,
   Book: BookSchema,
   BookEdition: BookEditionSchema,
+  CensusTask: CensusTaskSchema,
+  CensusTaskQr: CensusTaskQrSchema,
   PersonName: PersonNameSchema,
   PersonEvent: PersonEventSchema,
   Person: PersonSchema,
@@ -79,4 +86,5 @@ export const OPENAPI_SCHEMAS: Record<string, z.ZodType> = {
   PersonNameParams: PersonNameIdParamsSchema,
   PersonEventParams: PersonEventIdParamsSchema,
   RelationParams: RelationIdParamsSchema,
+  CensusTaskParams: CensusTaskIdParamsSchema,
 };

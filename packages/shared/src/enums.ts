@@ -41,6 +41,8 @@ export const AUDIT_ACTIONS = [
   "project.delete",
   "person.bind",
   "person.unbind",
+  "census.task.create",
+  "census.task.update",
 ] as const;
 
 /** 账号绑定谱系人物核验方式（ADR-0077）。 */

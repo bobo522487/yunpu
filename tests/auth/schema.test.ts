@@ -9,6 +9,7 @@ const PUBLIC_TABLES = [
   "audit_log",
   "book",
   "book_edition",
+  "census_task",
   "folder",
   "invite",
   "lineage",

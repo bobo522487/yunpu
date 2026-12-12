@@ -6,6 +6,7 @@ import {
   FolderKanban,
   GitBranch,
   LibraryBig,
+  QrCode,
   Settings2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -27,6 +28,14 @@ export const railItems = [
     to: '/projects',
     icon: FolderKanban,
     requiresProject: false,
+  },
+  {
+    key: 'census',
+    label: '采丁',
+    accessibleLabel: '采丁',
+    to: '/projects/:projectId/census',
+    icon: QrCode,
+    requiresProject: true,
   },
   {
     key: 'lineage',
@@ -83,9 +92,13 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
     activeKey,
   })
 
-  const primaryItems = railItems.slice(0, 4)
-  const settingsItem = railItems[4]
-  const showSettingsItem = !resolveProjectCapabilities(activeProject?.myRole).isViewer
+  const capabilities = resolveProjectCapabilities(activeProject?.myRole)
+  const showWriteEntries = !capabilities.isViewer
+  const primaryItems = railItems
+    .slice(0, -1)
+    .filter((item) => item.key !== 'census' || showWriteEntries)
+  const settingsItem = railItems[railItems.length - 1]
+  const showSettingsItem = showWriteEntries
 
   const renderNavItem = (item: (typeof railItems)[number]) => {
     const Icon = item.icon

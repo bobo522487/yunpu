@@ -18,6 +18,7 @@ const MOUNTS = new Map<string, string>([
   ["apps/api/src/modules/person/router.ts", "/api/v1"],
   ["apps/api/src/modules/article/router.ts", "/api/v1"],
   ["apps/api/src/modules/book/router.ts", "/api/v1"],
+  ["apps/api/src/modules/census/router.ts", "/api/v1"],
 ]);
 
 function expectedFullRoute(

@@ -1,5 +1,9 @@
 import { Client } from "pg";
 import {
+  type CensusAvatarSubmissionStatus,
+  collectActiveCensusStagingMediaKeys,
+} from "../apps/api/src/modules/census/avatar-media";
+import {
   type MediaGcReport,
   runMediaReconciliationGc,
   toProjectMediaObjectKey,
@@ -103,6 +107,7 @@ export function parseGcArgs(
  */
 export async function queryAllReferencedMediaKeys(
   connectionString: string,
+  now?: Date,
 ): Promise<Set<string>> {
   const client = new Client({ connectionString, options: PG_OPTIONS });
   await client.connect();
@@ -142,12 +147,56 @@ export async function queryAllReferencedMediaKeys(
             AND ml.asset_id = ma.id
           WHERE ma.namespace = 'projects' AND btrim(ma.object_key) <> ''`,
       );
+      const pendingCensusRes = await client.query<{
+        project_id: string;
+        status: CensusAvatarSubmissionStatus;
+        updated_at: Date | string;
+        household_payload: unknown;
+      }>(
+        `SELECT project_id::text AS project_id,
+                status,
+                updated_at,
+                household_payload
+           FROM public.census_submission
+          WHERE status = 'pending'`,
+      );
+
+      const censusAssetsRes = await client.query<{
+        id: string;
+        project_id: string;
+        object_key: string;
+      }>(
+        `SELECT id::text AS id,
+                project_id::text AS project_id,
+                object_key
+           FROM public.media_asset
+          WHERE namespace = 'projects'
+            AND object_key LIKE 'projects/%/census-%'`,
+      );
       await client.query("COMMIT");
 
       const keys = new Set<string>();
       for (const row of result.rows) {
         const key = toProjectMediaObjectKey(row.project_id, row.media_key);
         if (key) keys.add(key);
+      }
+
+      const activeCensusKeys = collectActiveCensusStagingMediaKeys(
+        pendingCensusRes.rows.map((r) => ({
+          projectId: r.project_id,
+          status: r.status,
+          updatedAt: r.updated_at,
+          householdPayload: r.household_payload,
+        })),
+        censusAssetsRes.rows.map((a) => ({
+          id: a.id,
+          projectId: a.project_id,
+          objectKey: a.object_key,
+        })),
+        { nowMs: (now ?? new Date()).getTime() },
+      );
+      for (const key of activeCensusKeys) {
+        keys.add(key);
       }
       return keys;
     } catch (error) {
@@ -196,7 +245,8 @@ export async function executeMediaGc(
     now: options.now,
     dryRun: options.dryRun,
     listObjects,
-    listReferencedKeys: () => queryAllReferencedMediaKeys(connectionString),
+    listReferencedKeys: () =>
+      queryAllReferencedMediaKeys(connectionString, options.now),
     deleteObjects,
   });
 }

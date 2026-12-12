@@ -4346,6 +4346,80 @@
           "content": {"application/json":{"schema":{"$ref":"#/components/schemas/MpCensusMyWithdrawInputSchema"}}}
         }
       }
+    },
+    "/api/v1/census/mp/avatar-upload": {
+      "post": {
+        "operationId": "post_api_v1_census_mp_avatar_upload",
+        "summary": "小程序上传采丁成员暂存头像图片",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "小程序上传采丁成员暂存头像图片",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"avatar":{"$ref":"#/components/schemas/MpCensusAvatarUploadResultSchema"}},
+                      "required": ["avatar"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/MpCensusAvatarUploadInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/census/mp/avatar-preview": {
+      "post": {
+        "operationId": "post_api_v1_census_mp_avatar_preview",
+        "summary": "小程序按会话与任务码预览已上传采丁暂存头像",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "小程序按会话与任务码预览已上传采丁暂存头像",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"avatar":{"$ref":"#/components/schemas/MpCensusAvatarPreviewResultSchema"}},
+                      "required": ["avatar"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/MpCensusAvatarPreviewInputSchema"}}}
+        }
+      }
     }
   },
   "components": {
@@ -4898,6 +4972,7 @@
           "idCard": {"type":["string","null"]},
           "idCardMasked": {"type":["string","null"]},
           "avatarMediaId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "avatarPreviewUrl": {"type":["string","null"]},
           "duplicateCandidates": {"type":"array","items":{"$ref":"#/components/schemas/CensusDuplicateCandidateSchema"}}
         },
         "required": ["memberKey","role","roleLabel","displayName","sex","generationWord","courtesyName","artName","isLiving","birthDate","deathDate","education","occupation","currentResidence","biography","phone","phoneMasked","idCard","idCardMasked","avatarMediaId","duplicateCandidates"]
@@ -5789,6 +5864,46 @@
         "type": "object",
         "properties": {"displayName":{"type":"string"},"generationWord":{"type":["string","null"]}},
         "required": ["displayName","generationWord"]
+      },
+      "MpCensusAvatarPreviewInputSchema": {
+        "type": "object",
+        "properties": {
+          "mpToken": {"type":"string","minLength":10},
+          "code": {"type":"string","minLength":6,"maxLength":32},
+          "passcode": {"type":"string","maxLength":32},
+          "assetId": {"$ref":"#/components/schemas/Uuid"}
+        },
+        "required": ["mpToken","code","assetId"]
+      },
+      "MpCensusAvatarPreviewResultSchema": {
+        "type": "object",
+        "properties": {
+          "assetId": {"$ref":"#/components/schemas/Uuid"},
+          "mimeType": {"type":"string"},
+          "dataUrl": {"type":"string"}
+        },
+        "required": ["assetId","mimeType","dataUrl"]
+      },
+      "MpCensusAvatarUploadInputSchema": {
+        "type": "object",
+        "properties": {
+          "mpToken": {"type":"string","minLength":10},
+          "code": {"type":"string","minLength":6,"maxLength":32},
+          "passcode": {"type":"string","maxLength":32},
+          "contentType": {"type":"string","minLength":1,"maxLength":64},
+          "dataBase64": {"type":"string","minLength":16,"maxLength":3200000}
+        },
+        "required": ["mpToken","code","contentType","dataBase64"]
+      },
+      "MpCensusAvatarUploadResultSchema": {
+        "type": "object",
+        "properties": {
+          "assetId": {"$ref":"#/components/schemas/Uuid"},
+          "mimeType": {"type":"string"},
+          "sizeBytes": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+          "deduplicated": {"type":"boolean"}
+        },
+        "required": ["assetId","mimeType","sizeBytes","deduplicated"]
       },
       "MpCensusInspectInputSchema": {
         "type": "object",

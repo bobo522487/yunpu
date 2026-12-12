@@ -118,6 +118,21 @@
     <!-- 主人物 -->
     <view class="section-card">
       <view class="section-title">主人物信息</view>
+      <view class="avatar-row">
+        <view class="avatar-thumb-wrap" data-role="main" bindtap="onChooseAvatar">
+          <image wx:if="{{mainPerson.avatarPreviewUrl}}" class="avatar-thumb" src="{{mainPerson.avatarPreviewUrl}}" mode="aspectFill" />
+          <view wx:else class="avatar-placeholder">{{mainPerson.avatarMediaId ? '已传' : '头像'}}</view>
+        </view>
+        <view class="avatar-actions">
+          <view class="avatar-hint">本人头像照片（选填，支持 PNG/JPG/WEBP，≤2MB）</view>
+          <view class="avatar-btn-row">
+            <view class="avatar-btn" data-role="main" bindtap="onChooseAvatar">
+              {{mainPerson.avatarUploading ? '上传中…' : (mainPerson.avatarMediaId ? '更换头像' : '上传头像')}}
+            </view>
+            <view wx:if="{{mainPerson.avatarMediaId}}" class="avatar-clear-btn" data-role="main" bindtap="onClearAvatar">移除</view>
+          </view>
+        </view>
+      </view>
       <view class="field-group">
         <view class="field-label">姓名 *</view>
         <input
@@ -224,6 +239,21 @@
       </view>
 
       <view wx:if="{{hasSpouse}}" class="sub-block">
+        <view class="avatar-row">
+          <view class="avatar-thumb-wrap" data-role="spouse" bindtap="onChooseAvatar">
+            <image wx:if="{{spouse.avatarPreviewUrl}}" class="avatar-thumb" src="{{spouse.avatarPreviewUrl}}" mode="aspectFill" />
+            <view wx:else class="avatar-placeholder">{{spouse.avatarMediaId ? '已传' : '头像'}}</view>
+          </view>
+          <view class="avatar-actions">
+            <view class="avatar-hint">配偶头像照片（选填，≤2MB）</view>
+            <view class="avatar-btn-row">
+              <view class="avatar-btn" data-role="spouse" bindtap="onChooseAvatar">
+                {{spouse.avatarUploading ? '上传中…' : (spouse.avatarMediaId ? '更换头像' : '上传头像')}}
+              </view>
+              <view wx:if="{{spouse.avatarMediaId}}" class="avatar-clear-btn" data-role="spouse" bindtap="onClearAvatar">移除</view>
+            </view>
+          </view>
+        </view>
         <view class="field-group">
           <view class="field-label">配偶姓名 *</view>
           <input class="text-input" placeholder="请输入配偶姓名" value="{{spouse.displayName}}" data-role="spouse" data-field="displayName" bindinput="onMemberFieldInput" maxlength="64" />
@@ -290,6 +320,21 @@
         <view class="child-header">
           <view class="child-title">第 {{index + 1}} 位子女</view>
           <view class="danger-link" data-index="{{index}}" bindtap="onRemoveChild">删除</view>
+        </view>
+        <view class="avatar-row">
+          <view class="avatar-thumb-wrap" data-role="child" data-index="{{index}}" bindtap="onChooseAvatar">
+            <image wx:if="{{item.avatarPreviewUrl}}" class="avatar-thumb" src="{{item.avatarPreviewUrl}}" mode="aspectFill" />
+            <view wx:else class="avatar-placeholder">{{item.avatarMediaId ? '已传' : '头像'}}</view>
+          </view>
+          <view class="avatar-actions">
+            <view class="avatar-hint">子女头像照片（选填，≤2MB）</view>
+            <view class="avatar-btn-row">
+              <view class="avatar-btn" data-role="child" data-index="{{index}}" bindtap="onChooseAvatar">
+                {{item.avatarUploading ? '上传中…' : (item.avatarMediaId ? '更换头像' : '上传头像')}}
+              </view>
+              <view wx:if="{{item.avatarMediaId}}" class="avatar-clear-btn" data-role="child" data-index="{{index}}" bindtap="onClearAvatar">移除</view>
+            </view>
+          </view>
         </view>
 
         <view class="field-group">

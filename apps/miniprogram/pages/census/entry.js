@@ -9,7 +9,19 @@ const DIRECT_ROUTES = {
   "census.inspect": "/api/v1/census/mp/inspect",
   "census.submit": "/api/v1/census/mp/submissions",
   "census.my.update": "/api/v1/census/mp/my-submissions/update",
+  "census.avatar.upload": "/api/v1/census/mp/avatar-upload",
+  "census.avatar.preview": "/api/v1/census/mp/avatar-preview",
 };
+
+const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+
+function inferImageContentType(filePath) {
+  const lower = String(filePath || "").toLowerCase();
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".gif")) return "image/gif";
+  return "image/jpeg";
+}
 
 const RELATION_OPTIONS = [
   { value: "child", label: "子女 / 晚辈" },
@@ -42,6 +54,9 @@ function createEmptyMember(defaultSex = "male") {
     biography: "",
     phone: "",
     idCard: "",
+    avatarMediaId: null,
+    avatarPreviewUrl: "",
+    avatarUploading: false,
     showMore: false,
   };
 }
@@ -106,6 +121,9 @@ function sanitizeMemberForSubmit(member, collectIdCard) {
   if (collectIdCard) {
     const idCard = (member.idCard || "").trim();
     if (idCard) payload.idCard = idCard;
+  }
+  if (member.avatarMediaId) {
+    payload.avatarMediaId = member.avatarMediaId;
   }
   return payload;
 }
@@ -319,7 +337,7 @@ Page({
           : [],
         submitterPhone: saved.submitterPhone || "",
         draftRestored: true,
-      });
+      }, () => this.hydrateAvatarPreviews());
     } catch {
       // ignore storage errors
     }
@@ -434,6 +452,168 @@ Page({
     this.setData({ children: next }, () => this.persistDraft());
   },
 
+  setMemberAvatarFields(role, index, patch, persist) {
+    const prefix =
+      role === "main"
+        ? "mainPerson"
+        : role === "spouse"
+          ? "spouse"
+          : `children[${index}]`;
+    const updates = {};
+    Object.keys(patch).forEach((k) => {
+      updates[`${prefix}.${k}`] = patch[k];
+    });
+    this.setData(updates, () => {
+      if (persist) this.persistDraft();
+    });
+  },
+
+  hydrateAvatarPreviews() {
+    const targets = [];
+    if (this.data.mainPerson && this.data.mainPerson.avatarMediaId && !this.data.mainPerson.avatarPreviewUrl) {
+      targets.push({ role: "main", index: 0, assetId: this.data.mainPerson.avatarMediaId });
+    }
+    if (this.data.hasSpouse && this.data.spouse && this.data.spouse.avatarMediaId && !this.data.spouse.avatarPreviewUrl) {
+      targets.push({ role: "spouse", index: 0, assetId: this.data.spouse.avatarMediaId });
+    }
+    (this.data.children || []).forEach((child, idx) => {
+      if (child && child.avatarMediaId && !child.avatarPreviewUrl) {
+        targets.push({ role: "child", index: idx, assetId: child.avatarMediaId });
+      }
+    });
+    if (targets.length === 0 || !this.data.code) return;
+
+    this.ensureMpSession()
+      .then((mpToken) => {
+        targets.forEach((t) => {
+          callCensusApi("census.avatar.preview", {
+            mpToken,
+            code: this.data.code,
+            passcode: this.data.verifiedPasscode || undefined,
+            assetId: t.assetId,
+          })
+            .then((res) => {
+              const avatar = res.data && res.data.data && res.data.data.avatar;
+              if (res.statusCode === 200 && avatar && avatar.dataUrl) {
+                this.setMemberAvatarFields(
+                  t.role,
+                  t.index,
+                  { avatarPreviewUrl: avatar.dataUrl },
+                  false,
+                );
+              }
+            })
+            .catch(() => {});
+        });
+      })
+      .catch(() => {});
+  },
+
+  onChooseAvatar(e) {
+    const { role, index } = e.currentTarget.dataset;
+    const childIdx = Number(index) || 0;
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ["image"],
+      sizeType: ["compressed"],
+      sourceType: ["album", "camera"],
+      success: (chooseRes) => {
+        const file =
+          chooseRes && chooseRes.tempFiles && chooseRes.tempFiles[0];
+        if (!file || !file.tempFilePath) return;
+        if (typeof file.size === "number" && file.size > MAX_AVATAR_BYTES) {
+          wx.showToast({ title: "头像图片不能超过 2 MB", icon: "none" });
+          return;
+        }
+        this.setMemberAvatarFields(
+          role,
+          childIdx,
+          { avatarUploading: true },
+          false,
+        );
+        const fs = wx.getFileSystemManager();
+        fs.readFile({
+          filePath: file.tempFilePath,
+          encoding: "base64",
+          success: (readRes) => {
+            const contentType = inferImageContentType(file.tempFilePath);
+            this.ensureMpSession()
+              .then((mpToken) =>
+                callCensusApi("census.avatar.upload", {
+                  mpToken,
+                  code: this.data.code,
+                  passcode: this.data.verifiedPasscode || undefined,
+                  contentType,
+                  dataBase64: readRes.data,
+                }),
+              )
+              .then((res) => {
+                const avatar =
+                  res.data && res.data.data && res.data.data.avatar;
+                if (
+                  (res.statusCode === 201 || res.statusCode === 200) &&
+                  avatar &&
+                  avatar.assetId
+                ) {
+                  this.setMemberAvatarFields(
+                    role,
+                    childIdx,
+                    {
+                      avatarMediaId: avatar.assetId,
+                      avatarPreviewUrl: file.tempFilePath,
+                      avatarUploading: false,
+                    },
+                    true,
+                  );
+                  wx.showToast({ title: "头像已上传", icon: "success" });
+                  return;
+                }
+                this.setMemberAvatarFields(
+                  role,
+                  childIdx,
+                  { avatarUploading: false },
+                  false,
+                );
+                wx.showToast({
+                  title: (res.data && res.data.message) || "头像上传失败",
+                  icon: "none",
+                });
+              })
+              .catch(() => {
+                this.setMemberAvatarFields(
+                  role,
+                  childIdx,
+                  { avatarUploading: false },
+                  false,
+                );
+                wx.showToast({ title: "网络异常，头像上传失败", icon: "none" });
+              });
+          },
+          fail: () => {
+            this.setMemberAvatarFields(
+              role,
+              childIdx,
+              { avatarUploading: false },
+              false,
+            );
+            wx.showToast({ title: "读取图片失败，请重试", icon: "none" });
+          },
+        });
+      },
+    });
+  },
+
+  onClearAvatar(e) {
+    const { role, index } = e.currentTarget.dataset;
+    const childIdx = Number(index) || 0;
+    this.setMemberAvatarFields(
+      role,
+      childIdx,
+      { avatarMediaId: null, avatarPreviewUrl: "" },
+      true,
+    );
+  },
+
   restoreEditPayload(editId) {
     try {
       const saved = wx.getStorageSync("yunpu_census_edit_payload");
@@ -459,7 +639,7 @@ Page({
         children: Array.isArray(h.children)
           ? h.children.map((c) => hydrate(c, "male"))
           : [],
-      });
+      }, () => this.hydrateAvatarPreviews());
     } catch (_) {
       // ignore storage errors
     }

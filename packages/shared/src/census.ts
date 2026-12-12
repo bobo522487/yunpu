@@ -295,6 +295,7 @@ export const CensusReviewMemberSchema = z.object({
   idCard: z.string().nullable(),
   idCardMasked: z.string().nullable(),
   avatarMediaId: z.uuid().nullable(),
+  avatarPreviewUrl: z.string().nullable().optional(),
   duplicateCandidates: z.array(CensusDuplicateCandidateSchema),
 });
 export type CensusReviewMemberDto = z.infer<typeof CensusReviewMemberSchema>;
@@ -482,4 +483,50 @@ export const MpCensusMyWithdrawResultSchema = z.object({
 });
 export type MpCensusMyWithdrawResult = z.infer<
   typeof MpCensusMyWithdrawResultSchema
+>;
+
+// ---- 小程序采丁头像暂存上传与预览契约（Issue #207） ----
+
+export const MpCensusAvatarUploadInputSchema = z.object({
+  mpToken: z.string().trim().min(10, "微信会话已过期，请重新进入"),
+  code: z.string().trim().min(6, "无效的任务码").max(32),
+  passcode: z.string().trim().max(32).optional(),
+  contentType: z.string().trim().min(1, "缺少图片类型").max(64),
+  dataBase64: z
+    .string()
+    .trim()
+    .min(16, "缺少图片内容")
+    .max(3_200_000, "头像图片超过大小上限"),
+});
+export type MpCensusAvatarUploadInput = z.infer<
+  typeof MpCensusAvatarUploadInputSchema
+>;
+
+export const MpCensusAvatarUploadResultSchema = z.object({
+  assetId: z.uuid(),
+  mimeType: z.string(),
+  sizeBytes: z.number().int().positive(),
+  deduplicated: z.boolean(),
+});
+export type MpCensusAvatarUploadResult = z.infer<
+  typeof MpCensusAvatarUploadResultSchema
+>;
+
+export const MpCensusAvatarPreviewInputSchema = z.object({
+  mpToken: z.string().trim().min(10, "微信会话已过期，请重新进入"),
+  code: z.string().trim().min(6, "无效的任务码").max(32),
+  passcode: z.string().trim().max(32).optional(),
+  assetId: z.uuid(),
+});
+export type MpCensusAvatarPreviewInput = z.infer<
+  typeof MpCensusAvatarPreviewInputSchema
+>;
+
+export const MpCensusAvatarPreviewResultSchema = z.object({
+  assetId: z.uuid(),
+  mimeType: z.string(),
+  dataUrl: z.string(),
+});
+export type MpCensusAvatarPreviewResult = z.infer<
+  typeof MpCensusAvatarPreviewResultSchema
 >;

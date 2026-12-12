@@ -26,6 +26,7 @@ import { withProjectAction } from "../../access";
 import { recordAuditLog } from "../../lib/audit";
 import { conflict, notFound, validationError } from "../../lib/errors";
 import { createMediaLinkInTx } from "../media/assets";
+import { buildMediaPublicUrl } from "../media/core";
 import {
   createPersonAddressMutation,
   createPersonAttributeMutation,
@@ -44,6 +45,7 @@ import {
 import type { ProjectTx } from "../person/person-views";
 import { decryptSensitiveValue, maskSensitiveValue } from "../person/pii";
 import { derivePiiKeys } from "../person/pii-keys";
+import { extractMediaFileNameFromObjectKey } from "./avatar-media";
 import {
   buildGenealogyDateFromCensusText,
   computeMemberMergePlan,
@@ -547,10 +549,47 @@ export async function getCensusSubmissionDetail(
       const pubPayload = parsePublicPayload(row.householdPayload);
       const flatMembers = flattenHouseholdMembers(pubPayload, sensitiveBundle);
 
-      const [{ snapshots, options }, anchorNeighborIds] = await Promise.all([
-        loadLineagePersonSnapshots(tx, row.lineageId),
-        loadAnchorNeighborIds(tx, row.anchorPersonId),
-      ]);
+      const avatarMediaIds = Array.from(
+        new Set(
+          flatMembers
+            .map((m) => m.incoming.avatarMediaId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      );
+
+      const [{ snapshots, options }, anchorNeighborIds, avatarAssetRows] =
+        await Promise.all([
+          loadLineagePersonSnapshots(tx, row.lineageId),
+          loadAnchorNeighborIds(tx, row.anchorPersonId),
+          avatarMediaIds.length > 0
+            ? db
+                .select({
+                  id: mediaAsset.id,
+                  objectKey: mediaAsset.objectKey,
+                })
+                .from(mediaAsset)
+                .where(
+                  and(
+                    eq(mediaAsset.projectId, projectId),
+                    inArray(mediaAsset.id, avatarMediaIds),
+                  ),
+                )
+            : Promise.resolve([]),
+        ]);
+
+      const avatarPreviewUrlMap = new Map<string, string>();
+      for (const asset of avatarAssetRows) {
+        const fileName = extractMediaFileNameFromObjectKey(
+          projectId,
+          asset.objectKey,
+        );
+        if (fileName) {
+          avatarPreviewUrlMap.set(
+            asset.id,
+            buildMediaPublicUrl("projects", projectId, fileName),
+          );
+        }
+      }
 
       const members: CensusReviewMemberDto[] = flatMembers.map((m) => ({
         memberKey: m.memberKey,
@@ -573,6 +612,9 @@ export async function getCensusSubmissionDetail(
         idCard: m.incoming.idCard ?? null,
         idCardMasked: m.pub.idCardMasked ?? null,
         avatarMediaId: m.incoming.avatarMediaId ?? null,
+        avatarPreviewUrl: m.incoming.avatarMediaId
+          ? (avatarPreviewUrlMap.get(m.incoming.avatarMediaId) ?? null)
+          : null,
         duplicateCandidates: scoreDuplicateCandidates(m.incoming, snapshots, {
           anchorNeighborIds,
         }),

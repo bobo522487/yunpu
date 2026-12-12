@@ -5,8 +5,10 @@ import {
   createMpCensusSession,
   inspectMpCensusTask,
   listMyMpCensusSubmissions,
+  previewMpCensusAvatar,
   submitMpCensusHousehold,
   updateMyMpCensusSubmission,
+  uploadMpCensusAvatar,
   withdrawMyMpCensusSubmission,
 } from "./mp-service";
 import {
@@ -190,3 +192,13 @@ route.public(
     return c.json({ ok: true, data: { submission } });
   },
 );
+
+route.public("post", "/census/mp/avatar-upload", async (c, { body }) => {
+  const avatar = await uploadMpCensusAvatar(body, c.get("requestId"));
+  return c.json({ ok: true, data: { avatar } }, 201);
+});
+
+route.public("post", "/census/mp/avatar-preview", async (c, { body }) => {
+  const avatar = await previewMpCensusAvatar(body);
+  return c.json({ ok: true, data: { avatar } });
+});

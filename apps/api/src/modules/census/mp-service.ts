@@ -1,8 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type {
   CensusAnchorRelation,
-  CensusHouseholdPayload,
-  CensusMemberPayload,
   CensusSubmissionStatus,
   CensusTaskStatus,
   MpCensusAvatarPreviewInput,
@@ -41,10 +39,7 @@ import {
   decodeAndValidateCensusAvatar,
 } from "./avatar-media";
 import {
-  type CensusHouseholdPublicPayload,
-  type CensusMemberPublicPayload,
-  type CensusMemberSensitiveFields,
-  openCensusSensitivePayload,
+  rehydrateCensusHousehold,
   sealCensusHouseholdPayload,
   signMpCensusToken,
   verifyMpCensusToken,
@@ -144,71 +139,6 @@ function deriveUnavailableReason(
     return "expired";
   }
   return null;
-}
-
-function rehydrateMemberPayload(
-  pub: CensusMemberPublicPayload,
-  sens?: CensusMemberSensitiveFields,
-): CensusMemberPayload {
-  return {
-    displayName: pub.displayName,
-    sex: pub.sex,
-    generationWord: pub.generationWord ?? null,
-    courtesyName: pub.courtesyName ?? null,
-    artName: pub.artName ?? null,
-    isLiving: pub.isLiving ?? true,
-    birthDate: pub.birthDate ?? null,
-    deathDate: pub.deathDate ?? null,
-    education: pub.education ?? null,
-    occupation: pub.occupation ?? null,
-    currentResidence: sens?.currentResidence ?? null,
-    biography: pub.biography ?? null,
-    phone: sens?.phone ?? null,
-    idCard: sens?.idCard ?? null,
-    avatarMediaId: pub.avatarMediaId ?? null,
-  };
-}
-
-function rehydrateHouseholdPayload(
-  rawPublic: Record<string, unknown>,
-  sensitivePayloadEnc: Buffer | null,
-  encryptionKey: Buffer,
-  fallbackRelation: CensusAnchorRelation,
-  fallbackNote: string | null,
-): { household: CensusHouseholdPayload; memberCount: number } {
-  const pub = rawPublic as Partial<CensusHouseholdPublicPayload>;
-  const sens = openCensusSensitivePayload(sensitivePayloadEnc, encryptionKey);
-  const fallbackMain: CensusMemberPublicPayload = {
-    displayName: "未命名",
-    sex: "unknown",
-    isLiving: true,
-    hasPhone: false,
-    hasIdCard: false,
-    hasCurrentResidence: false,
-  };
-  const mainPerson = rehydrateMemberPayload(
-    pub.mainPerson ?? fallbackMain,
-    sens.mainPerson,
-  );
-  const spouse = pub.spouse
-    ? rehydrateMemberPayload(pub.spouse, sens.spouse)
-    : null;
-  const children = Array.isArray(pub.children)
-    ? pub.children.map((child, idx) =>
-        rehydrateMemberPayload(child, sens.children?.[String(idx)]),
-      )
-    : [];
-
-  return {
-    household: {
-      relationToAnchor: pub.relationToAnchor ?? fallbackRelation,
-      relationNote: pub.relationNote ?? fallbackNote,
-      mainPerson,
-      spouse,
-      children,
-    },
-    memberCount: 1 + (spouse ? 1 : 0) + children.length,
-  };
 }
 
 function requireValidMpToken(mpToken: string): { openid: string } {
@@ -425,7 +355,7 @@ export async function listMyMpCensusSubmissions(
       row.submitter_phone_enc && row.submitter_phone_enc.length > 0
         ? decryptSensitiveValue(row.submitter_phone_enc, piiKeys.encryptionKey)
         : null;
-    const { household, memberCount } = rehydrateHouseholdPayload(
+    const { household, memberCount } = rehydrateCensusHousehold(
       row.household_payload,
       row.sensitive_payload_enc,
       piiKeys.encryptionKey,

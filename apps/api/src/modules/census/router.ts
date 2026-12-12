@@ -7,6 +7,13 @@ import {
   submitMpCensusHousehold,
 } from "./mp-service";
 import {
+  approveCensusSubmission,
+  getCensusPendingCount,
+  getCensusSubmissionDetail,
+  listCensusSubmissions,
+  rejectCensusSubmission,
+} from "./review-service";
+import {
   createCensusTask,
   getCensusTaskQr,
   listCensusTasks,
@@ -67,6 +74,71 @@ route(
       c.get("requestId"),
     );
     return c.json({ ok: true, data: { qr } });
+  },
+);
+
+// ---- PC 端待审队列、查重详情与审核入谱/驳回 ----
+
+route(
+  "get",
+  "/projects/:projectId/census/pending-count",
+  async (c, { user, params }) => {
+    const result = await getCensusPendingCount(user.id, params.projectId);
+    return c.json({ ok: true, data: result });
+  },
+);
+
+route(
+  "get",
+  "/projects/:projectId/census/submissions",
+  async (c, { user, params, query }) => {
+    const result = await listCensusSubmissions(
+      user.id,
+      params.projectId,
+      query,
+    );
+    return c.json({ ok: true, data: result });
+  },
+);
+
+route(
+  "get",
+  "/projects/:projectId/census/submissions/:submissionId",
+  async (c, { user, params }) => {
+    const submission = await getCensusSubmissionDetail(
+      user.id,
+      params.projectId,
+      params.submissionId,
+    );
+    return c.json({ ok: true, data: { submission } });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/census/submissions/:submissionId/approve",
+  async (c, { user, params, body }) => {
+    const result = await approveCensusSubmission(
+      user.id,
+      params.projectId,
+      params.submissionId,
+      body,
+    );
+    return c.json({ ok: true, data: result });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/census/submissions/:submissionId/reject",
+  async (c, { user, params, body }) => {
+    const result = await rejectCensusSubmission(
+      user.id,
+      params.projectId,
+      params.submissionId,
+      body,
+    );
+    return c.json({ ok: true, data: result });
   },
 );
 

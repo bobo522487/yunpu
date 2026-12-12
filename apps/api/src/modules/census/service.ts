@@ -1,11 +1,11 @@
-import { censusTask, lineage, person } from "@yunpu/db";
+import { censusSubmission, censusTask, lineage, person } from "@yunpu/db";
 import type {
   CensusTaskDto,
   CensusTaskQrDto,
   CreateCensusTaskInput,
   UpdateCensusTaskInput,
 } from "@yunpu/shared";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { withProjectAction } from "../../access";
 import { recordAuditLog } from "../../lib/audit";
 import { AppError, notFound } from "../../lib/errors";
@@ -31,6 +31,8 @@ function toCensusTaskDto(row: {
   expiresAt: Date | null;
   passcodeHash: string | null;
   fieldConfig: { collectIdCard?: boolean } | null;
+  pendingCount?: number;
+  approvedCount?: number;
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
@@ -48,8 +50,8 @@ function toCensusTaskDto(row: {
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
     hasPasscode: Boolean(row.passcodeHash),
     fieldConfig: normalizeCensusFieldConfig(row.fieldConfig),
-    pendingCount: 0,
-    approvedCount: 0,
+    pendingCount: row.pendingCount ?? 0,
+    approvedCount: row.approvedCount ?? 0,
     createdBy: row.createdBy,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -101,12 +103,29 @@ export async function listCensusTasks(
         .where(eq(censusTask.projectId, projectId))
         .orderBy(desc(censusTask.updatedAt), desc(censusTask.createdAt));
 
-      return rows.map((row) =>
-        toCensusTaskDto({
+      const countRows = await db
+        .select({
+          taskId: censusSubmission.taskId,
+          pendingCount: sql<number>`count(*) FILTER (WHERE ${censusSubmission.status} = 'pending')::int`,
+          approvedCount: sql<number>`count(*) FILTER (WHERE ${censusSubmission.status} = 'approved')::int`,
+        })
+        .from(censusSubmission)
+        .where(eq(censusSubmission.projectId, projectId))
+        .groupBy(censusSubmission.taskId);
+
+      const countsByTask = new Map(
+        countRows.map((c) => [c.taskId, c] as const),
+      );
+
+      return rows.map((row) => {
+        const counts = countsByTask.get(row.id);
+        return toCensusTaskDto({
           ...row,
           anchorPersonName: row.anchorPersonName ?? null,
-        }),
-      );
+          pendingCount: counts?.pendingCount ?? 0,
+          approvedCount: counts?.approvedCount ?? 0,
+        });
+      });
     },
     { readOnly: true },
   );

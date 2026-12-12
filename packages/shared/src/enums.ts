@@ -43,6 +43,8 @@ export const AUDIT_ACTIONS = [
   "person.unbind",
   "census.task.create",
   "census.task.update",
+  "census.submission.approve",
+  "census.submission.reject",
 ] as const;
 
 /** 账号绑定谱系人物核验方式（ADR-0077）。 */

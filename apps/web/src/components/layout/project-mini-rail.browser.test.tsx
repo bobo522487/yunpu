@@ -42,6 +42,10 @@ vi.mock('@/features/dashboard/queries', () => ({
   useProjectQuery: () => ({ data: null }),
 }))
 
+vi.mock('@/features/census/queries', () => ({
+  useCensusPendingCountQuery: () => ({ data: { pendingCount: 0 } }),
+}))
+
 vi.mock('@/components/ui/tooltip', () => ({
   Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
   TooltipTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,

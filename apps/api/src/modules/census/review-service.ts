@@ -24,7 +24,7 @@ import type {
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { withProjectAction } from "../../access";
 import { recordAuditLog } from "../../lib/audit";
-import { conflict, notFound, validationError } from "../../lib/errors";
+import { conflict, notFound } from "../../lib/errors";
 import { createMediaLinkInTx } from "../media/assets";
 import { buildMediaPublicUrl } from "../media/core";
 import {
@@ -45,107 +45,21 @@ import {
 import type { ProjectTx } from "../person/person-views";
 import { decryptSensitiveValue, maskSensitiveValue } from "../person/pii";
 import { derivePiiKeys } from "../person/pii-keys";
+import {
+  type CensusApprovalPort,
+  executeCensusApproval,
+  type NormalizedCreateMemberInput,
+} from "./approval-engine";
 import { extractMediaFileNameFromObjectKey } from "./avatar-media";
 import {
   buildGenealogyDateFromCensusText,
-  computeMemberMergePlan,
-  extractYearFromCensusDateText,
-  type IncomingCensusMember,
+  type MemberMergePlan,
   scoreDuplicateCandidates,
 } from "./merge-engine";
 import {
-  type CensusHouseholdPublicPayload,
-  type CensusHouseholdSensitiveBundle,
-  type CensusMemberPublicPayload,
-  type CensusMemberSensitiveFields,
-  openCensusSensitivePayload,
+  flattenCensusHousehold,
+  parseCensusPublicPayload,
 } from "./submission-codec";
-
-interface FlattenedSubmissionMember {
-  memberKey: string;
-  role: "main" | "spouse" | "child";
-  roleLabel: string;
-  pub: CensusMemberPublicPayload;
-  sens: CensusMemberSensitiveFields;
-  incoming: IncomingCensusMember;
-}
-
-function parsePublicPayload(raw: unknown): CensusHouseholdPublicPayload {
-  const obj = (raw ?? {}) as Partial<CensusHouseholdPublicPayload>;
-  const fallbackMain: CensusMemberPublicPayload = {
-    displayName: "未命名",
-    sex: "unknown",
-    isLiving: true,
-    hasPhone: false,
-    hasIdCard: false,
-    hasCurrentResidence: false,
-  };
-  return {
-    relationToAnchor: obj.relationToAnchor ?? "child",
-    relationNote: obj.relationNote ?? null,
-    mainPerson: obj.mainPerson ?? fallbackMain,
-    spouse: obj.spouse ?? null,
-    children: Array.isArray(obj.children) ? obj.children : [],
-  };
-}
-
-function flattenHouseholdMembers(
-  pub: CensusHouseholdPublicPayload,
-  sens: CensusHouseholdSensitiveBundle,
-): FlattenedSubmissionMember[] {
-  const buildItem = (
-    memberKey: string,
-    role: "main" | "spouse" | "child",
-    roleLabel: string,
-    memberPub: CensusMemberPublicPayload,
-    memberSens: CensusMemberSensitiveFields | undefined,
-  ): FlattenedSubmissionMember => {
-    const s = memberSens ?? {};
-    return {
-      memberKey,
-      role,
-      roleLabel,
-      pub: memberPub,
-      sens: s,
-      incoming: {
-        displayName: memberPub.displayName,
-        sex: memberPub.sex,
-        generationWord: memberPub.generationWord ?? null,
-        courtesyName: memberPub.courtesyName ?? null,
-        artName: memberPub.artName ?? null,
-        isLiving: memberPub.isLiving ?? true,
-        birthDate: memberPub.birthDate ?? null,
-        deathDate: memberPub.deathDate ?? null,
-        education: memberPub.education ?? null,
-        occupation: memberPub.occupation ?? null,
-        currentResidence: s.currentResidence ?? null,
-        biography: memberPub.biography ?? null,
-        phone: s.phone ?? null,
-        idCard: s.idCard ?? null,
-        avatarMediaId: memberPub.avatarMediaId ?? null,
-      },
-    };
-  };
-
-  const list: FlattenedSubmissionMember[] = [
-    buildItem("main", "main", "本人", pub.mainPerson, sens.mainPerson),
-  ];
-  if (pub.spouse) {
-    list.push(buildItem("spouse", "spouse", "配偶", pub.spouse, sens.spouse));
-  }
-  pub.children.forEach((child, idx) => {
-    list.push(
-      buildItem(
-        `child_${idx}`,
-        "child",
-        `子女 ${idx + 1}`,
-        child,
-        sens.children?.[String(idx)],
-      ),
-    );
-  });
-  return list;
-}
 
 async function loadLineagePersonSnapshots(
   tx: ProjectTx,
@@ -431,7 +345,7 @@ export async function listCensusSubmissions(
       ]);
 
       const submissions: CensusSubmissionSummaryDto[] = rows.map((row) => {
-        const pub = parsePublicPayload(row.householdPayload);
+        const pub = parseCensusPublicPayload(row.householdPayload);
         const hasSpouse = Boolean(pub.spouse);
         const childrenCount = pub.children.length;
         const memberCount = 1 + (hasSpouse ? 1 : 0) + childrenCount;
@@ -542,12 +456,11 @@ export async function getCensusSubmissionDetail(
         row.submitterPhoneEnc && row.submitterPhoneEnc.length > 0
           ? decryptSensitiveValue(row.submitterPhoneEnc, keys.encryptionKey)
           : null;
-      const sensitiveBundle = openCensusSensitivePayload(
+      const { members: flatMembers } = flattenCensusHousehold(
+        row.householdPayload,
         row.sensitivePayloadEnc,
         keys.encryptionKey,
       );
-      const pubPayload = parsePublicPayload(row.householdPayload);
-      const flatMembers = flattenHouseholdMembers(pubPayload, sensitiveBundle);
 
       const avatarMediaIds = Array.from(
         new Set(
@@ -854,210 +767,138 @@ async function upsertSecondaryNameInTx(
   }
 }
 
-export async function approveCensusSubmission(
-  userId: string,
-  projectId: string,
-  submissionId: string,
-  input: ApproveCensusSubmissionInput,
-): Promise<ApproveCensusSubmissionResult> {
-  return withProjectAction(userId, projectId, "write", async ({ db, role }) => {
-    const tx: ProjectTx = { db, projectId, userId, role };
+function createDrizzleCensusApprovalPort(tx: ProjectTx): CensusApprovalPort {
+  const { db, projectId } = tx;
+  return {
+    async loadSubmission(submissionId) {
+      const rows = await db
+        .select({
+          id: censusSubmission.id,
+          taskId: censusSubmission.taskId,
+          lineageId: censusSubmission.lineageId,
+          status: censusSubmission.status,
+          householdPayload: censusSubmission.householdPayload,
+          sensitivePayloadEnc: censusSubmission.sensitivePayloadEnc,
+        })
+        .from(censusSubmission)
+        .where(
+          and(
+            eq(censusSubmission.id, submissionId),
+            eq(censusSubmission.projectId, projectId),
+          ),
+        )
+        .limit(1);
+      return rows[0] ?? null;
+    },
 
-    const submissionRows = await db
-      .select()
-      .from(censusSubmission)
-      .where(
-        and(
-          eq(censusSubmission.id, submissionId),
-          eq(censusSubmission.projectId, projectId),
-        ),
-      )
-      .limit(1);
-
-    const sub = submissionRows[0];
-    if (!sub) throw notFound();
-    if (sub.status !== "pending") {
-      throw conflict("该采丁申报已处理或已撤回，不可重复审核");
-    }
-
-    const attachParentPersonId = input.attachParentPersonId ?? null;
-    if (attachParentPersonId) {
+    async parentExistsInLineage(lineageId, personId) {
       const parentCheck = await db
         .select({ id: person.id })
         .from(person)
         .where(
           and(
             eq(person.projectId, projectId),
-            eq(person.lineageId, sub.lineageId),
-            eq(person.id, attachParentPersonId),
+            eq(person.lineageId, lineageId),
+            eq(person.id, personId),
             isNull(person.mergedIntoId),
           ),
         )
         .limit(1);
-      if (!parentCheck[0]) {
-        throw validationError({
-          attachParentPersonId: ["所选挂接父节点不存在或不属于该谱系图"],
+      return Boolean(parentCheck[0]);
+    },
+
+    async loadLineageSnapshots(lineageId) {
+      const { snapshots } = await loadLineagePersonSnapshots(tx, lineageId);
+      return snapshots;
+    },
+
+    async createPersonFromMember(
+      lineageId: string,
+      member: NormalizedCreateMemberInput,
+    ) {
+      const created = await createPersonMutation(tx, {
+        lineageId,
+        displayName: member.displayName,
+        sex: member.sex,
+        generationWord: member.generationWord ?? undefined,
+        isLiving: member.isLiving,
+        birthYear: member.birthYear ?? undefined,
+        deathYear: member.deathYear ?? undefined,
+        biography: member.biography ?? undefined,
+      });
+
+      if (member.courtesyName) {
+        await createPersonNameMutation(tx, created.id, {
+          kind: "courtesy",
+          value: member.courtesyName,
+          isPrimary: false,
         });
       }
-    }
-
-    const keys = derivePiiKeys();
-    const sensitiveBundle = openCensusSensitivePayload(
-      sub.sensitivePayloadEnc,
-      keys.encryptionKey,
-    );
-    const pubPayload = parsePublicPayload(sub.householdPayload);
-    const flatMembers = flattenHouseholdMembers(pubPayload, sensitiveBundle);
-
-    const decisionMap = new Map(
-      input.decisions.map((d) => [d.memberKey, d] as const),
-    );
-
-    const { snapshots } = await loadLineagePersonSnapshots(tx, sub.lineageId);
-    const snapshotById = new Map(snapshots.map((s) => [s.id, s] as const));
-
-    const resolvedPersonMap: Record<string, string> = {};
-    let createdCount = 0;
-    let mergedCount = 0;
-    let skippedCount = 0;
-
-    for (const member of flatMembers) {
-      const decision = decisionMap.get(member.memberKey) ?? {
-        memberKey: member.memberKey,
-        action: "create" as const,
-        targetPersonId: null,
-        overrideFields: [],
-      };
-
-      if (decision.action === "skip") {
-        skippedCount += 1;
-        continue;
-      }
-
-      if (decision.action === "create") {
-        const birthYear = extractYearFromCensusDateText(
-          member.incoming.birthDate,
-        );
-        let deathYear = extractYearFromCensusDateText(
-          member.incoming.deathDate,
-        );
-        if (birthYear !== null && deathYear !== null && deathYear < birthYear) {
-          deathYear = null;
-        }
-        const isLiving = deathYear !== null ? false : member.incoming.isLiving;
-
-        const created = await createPersonMutation(tx, {
-          lineageId: sub.lineageId,
-          displayName: member.incoming.displayName,
-          sex: member.incoming.sex,
-          generationWord: member.incoming.generationWord ?? undefined,
-          isLiving,
-          birthYear: birthYear ?? undefined,
-          deathYear: deathYear ?? undefined,
-          biography: member.incoming.biography ?? undefined,
-        });
-
-        if (member.incoming.courtesyName) {
-          await createPersonNameMutation(tx, created.id, {
-            kind: "courtesy",
-            value: member.incoming.courtesyName,
-            isPrimary: false,
-          });
-        }
-        if (member.incoming.artName) {
-          await createPersonNameMutation(tx, created.id, {
-            kind: "art",
-            value: member.incoming.artName,
-            isPrimary: false,
-          });
-        }
-        const birthDateStructured = buildGenealogyDateFromCensusText(
-          member.incoming.birthDate,
-        );
-        if (birthDateStructured) {
-          await createPersonEventMutation(tx, created.id, {
-            type: "birth",
-            structuredDate: birthDateStructured,
-          });
-        }
-        const deathDateStructured = buildGenealogyDateFromCensusText(
-          member.incoming.deathDate,
-        );
-        if (deathDateStructured) {
-          await createPersonEventMutation(tx, created.id, {
-            type: "death",
-            structuredDate: deathDateStructured,
-          });
-        }
-        if (member.incoming.education) {
-          await createPersonAttributeMutation(tx, created.id, {
-            kind: "education_level",
-            value: member.incoming.education,
-            origin: "asserted",
-            sortOrder: 0,
-          });
-        }
-        if (member.incoming.occupation) {
-          await createPersonAttributeMutation(tx, created.id, {
-            kind: "occupation",
-            value: member.incoming.occupation,
-            origin: "asserted",
-            sortOrder: 0,
-          });
-        }
-        if (member.incoming.phone) {
-          await createPersonAttributeMutation(tx, created.id, {
-            kind: "phone",
-            value: member.incoming.phone,
-            origin: "asserted",
-            sortOrder: 0,
-          });
-        }
-        if (member.incoming.idCard) {
-          await createPersonAttributeMutation(tx, created.id, {
-            kind: "id_card",
-            value: member.incoming.idCard,
-            origin: "asserted",
-            sortOrder: 0,
-          });
-        }
-        if (member.incoming.currentResidence) {
-          await createPersonAddressMutation(tx, created.id, {
-            kind: "current",
-            streetLine: member.incoming.currentResidence,
-            isPrimary: true,
-            sortOrder: 0,
-          });
-        }
-
-        await attachAvatarIfExists(
-          tx,
-          created.id,
-          member.incoming.avatarMediaId,
-        );
-        resolvedPersonMap[member.memberKey] = created.id;
-        createdCount += 1;
-        continue;
-      }
-
-      // action === "merge"
-      const targetPersonId = decision.targetPersonId;
-      if (!targetPersonId) {
-        throw validationError({
-          decisions: [
-            `成员「${member.roleLabel}」选择合并时必须指定目标谱系人物`,
-          ],
+      if (member.artName) {
+        await createPersonNameMutation(tx, created.id, {
+          kind: "art",
+          value: member.artName,
+          isPrimary: false,
         });
       }
-      const existingSnapshot = snapshotById.get(targetPersonId);
-      if (!existingSnapshot) {
-        throw validationError({
-          decisions: [
-            `成员「${member.roleLabel}」指定的合并目标不存在或不属于该谱系图`,
-          ],
+      if (member.birthDateStructured) {
+        await createPersonEventMutation(tx, created.id, {
+          type: "birth",
+          structuredDate: member.birthDateStructured,
+        });
+      }
+      if (member.deathDateStructured) {
+        await createPersonEventMutation(tx, created.id, {
+          type: "death",
+          structuredDate: member.deathDateStructured,
+        });
+      }
+      if (member.education) {
+        await createPersonAttributeMutation(tx, created.id, {
+          kind: "education_level",
+          value: member.education,
+          origin: "asserted",
+          sortOrder: 0,
+        });
+      }
+      if (member.occupation) {
+        await createPersonAttributeMutation(tx, created.id, {
+          kind: "occupation",
+          value: member.occupation,
+          origin: "asserted",
+          sortOrder: 0,
+        });
+      }
+      if (member.phone) {
+        await createPersonAttributeMutation(tx, created.id, {
+          kind: "phone",
+          value: member.phone,
+          origin: "asserted",
+          sortOrder: 0,
+        });
+      }
+      if (member.idCard) {
+        await createPersonAttributeMutation(tx, created.id, {
+          kind: "id_card",
+          value: member.idCard,
+          origin: "asserted",
+          sortOrder: 0,
+        });
+      }
+      if (member.currentResidence) {
+        await createPersonAddressMutation(tx, created.id, {
+          kind: "current",
+          streetLine: member.currentResidence,
+          isPrimary: true,
+          sortOrder: 0,
         });
       }
 
+      await attachAvatarIfExists(tx, created.id, member.avatarMediaId);
+      return { id: created.id };
+    },
+
+    async applyMemberMerge(targetPersonId: string, mergePlan: MemberMergePlan) {
       const [existingRow] = await db
         .select({ version: person.version })
         .from(person)
@@ -1066,12 +907,6 @@ export async function approveCensusSubmission(
         )
         .limit(1);
       if (!existingRow) throw notFound();
-
-      const mergePlan = computeMemberMergePlan(
-        member.incoming,
-        existingSnapshot,
-        decision.overrideFields ?? [],
-      );
 
       if (Object.keys(mergePlan.corePatch).length > 0) {
         await casUpdatePersonCore(
@@ -1100,9 +935,7 @@ export async function approveCensusSubmission(
             tx,
             targetPersonId,
             primaryRows[0].id,
-            {
-              value: mergePlan.primaryNameValue,
-            },
+            { value: mergePlan.primaryNameValue },
           );
         } else {
           await createPersonNameMutation(tx, targetPersonId, {
@@ -1129,7 +962,6 @@ export async function approveCensusSubmission(
           mergePlan.artName,
         );
       }
-
       if (mergePlan.birthDateText) {
         const structured = buildGenealogyDateFromCensusText(
           mergePlan.birthDateText,
@@ -1161,7 +993,6 @@ export async function approveCensusSubmission(
           attr.value,
         );
       }
-
       if (mergePlan.currentResidence) {
         await upsertCurrentAddressInTx(
           tx,
@@ -1169,111 +1000,92 @@ export async function approveCensusSubmission(
           mergePlan.currentResidence,
         );
       }
-
       if (mergePlan.avatarMediaId) {
         await attachAvatarIfExists(tx, targetPersonId, mergePlan.avatarMediaId);
       }
+    },
 
-      resolvedPersonMap[member.memberKey] = targetPersonId;
-      mergedCount += 1;
-    }
-
-    // ---- 在同一租户事务内建立亲属关系边（触发器同步维护 lineage_projection） ----
-    const mainPersonId = resolvedPersonMap.main;
-    const spousePersonId = resolvedPersonMap.spouse;
-
-    if (mainPersonId && attachParentPersonId) {
-      await ensureParentRelation(
+    ensureParentRelation(
+      parentPersonId,
+      childPersonId,
+      relationKind,
+      isPrimary,
+    ) {
+      return ensureParentRelation(
         tx,
-        attachParentPersonId,
-        mainPersonId,
-        input.attachRelationKind ?? "biological_parent",
-        true,
+        parentPersonId,
+        childPersonId,
+        relationKind,
+        isPrimary,
       );
-    }
+    },
 
-    if (mainPersonId && spousePersonId) {
-      await ensureSpouseRelation(tx, mainPersonId, spousePersonId);
-    }
+    ensureSpouseRelation(personAId, personBId) {
+      return ensureSpouseRelation(tx, personAId, personBId);
+    },
 
-    for (const member of flatMembers) {
-      if (member.role !== "child") continue;
-      const childPersonId = resolvedPersonMap[member.memberKey];
-      if (!childPersonId) continue;
-      if (mainPersonId) {
-        await ensureParentRelation(
-          tx,
-          mainPersonId,
-          childPersonId,
-          "biological_parent",
-          true,
-        );
-      }
-      if (spousePersonId) {
-        await ensureParentRelation(
-          tx,
-          spousePersonId,
-          childPersonId,
-          "biological_parent",
-          !mainPersonId,
-        );
-      }
-    }
+    async markSubmissionApproved(submissionId, patch) {
+      const [updated] = await db
+        .update(censusSubmission)
+        .set({
+          status: "approved",
+          rejectReason: null,
+          reviewedBy: patch.reviewedBy,
+          reviewedAt: patch.reviewedAt,
+          resolvedPersonMap: patch.resolvedPersonMap,
+          updatedAt: patch.reviewedAt,
+        })
+        .where(
+          and(
+            eq(censusSubmission.id, submissionId),
+            eq(censusSubmission.projectId, projectId),
+            eq(censusSubmission.status, "pending"),
+          ),
+        )
+        .returning({
+          id: censusSubmission.id,
+          status: censusSubmission.status,
+          reviewedAt: censusSubmission.reviewedAt,
+        });
+      return updated ?? null;
+    },
 
-    const now = new Date();
-    const [updated] = await db
-      .update(censusSubmission)
-      .set({
-        status: "approved",
-        rejectReason: null,
-        reviewedBy: userId,
-        reviewedAt: now,
-        resolvedPersonMap,
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(censusSubmission.id, submissionId),
-          eq(censusSubmission.projectId, projectId),
-          eq(censusSubmission.status, "pending"),
-        ),
-      )
-      .returning({
-        id: censusSubmission.id,
-        status: censusSubmission.status,
-        reviewedAt: censusSubmission.reviewedAt,
+    async recordApprovalAudit(payload) {
+      await recordAuditLog(db, {
+        projectId,
+        actorUserId: payload.actorUserId,
+        action: "census.submission.approve",
+        entityType: "census_submission",
+        entityId: payload.submissionId,
+        payload: {
+          taskId: payload.taskId,
+          lineageId: payload.lineageId,
+          attachParentPersonId: payload.attachParentPersonId,
+          resolvedPersonMap: payload.resolvedPersonMap,
+          createdCount: payload.createdCount,
+          mergedCount: payload.mergedCount,
+          skippedCount: payload.skippedCount,
+        },
       });
+    },
+  };
+}
 
-    if (!updated) {
-      throw conflict("该采丁申报已被其他修谱人处理，请刷新后重试");
-    }
-
-    await recordAuditLog(db, {
-      projectId,
-      actorUserId: userId,
-      action: "census.submission.approve",
-      entityType: "census_submission",
-      entityId: submissionId,
-      payload: {
-        taskId: sub.taskId,
-        lineageId: sub.lineageId,
-        attachParentPersonId,
-        resolvedPersonMap,
-        createdCount,
-        mergedCount,
-        skippedCount,
-      },
+export async function approveCensusSubmission(
+  userId: string,
+  projectId: string,
+  submissionId: string,
+  input: ApproveCensusSubmissionInput,
+): Promise<ApproveCensusSubmissionResult> {
+  return withProjectAction(userId, projectId, "write", async ({ db, role }) => {
+    const tx: ProjectTx = { db, projectId, userId, role };
+    const port = createDrizzleCensusApprovalPort(tx);
+    return executeCensusApproval(port, {
+      userId,
+      submissionId,
+      input,
+      encryptionKey: derivePiiKeys().encryptionKey,
     });
-
-    return {
-      submissionId: updated.id,
-      status: updated.status,
-      resolvedPersonMap,
-      createdCount,
-      mergedCount,
-      skippedCount,
-      reviewedAt: (updated.reviewedAt ?? now).toISOString(),
-    };
   });
 }
 

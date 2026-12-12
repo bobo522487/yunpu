@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type {
+  CensusAnchorRelation,
   CensusHouseholdPayload,
   CensusMemberPayload,
 } from "@yunpu/shared";
@@ -260,4 +261,154 @@ export function openCensusSensitivePayload(
   }
   const plain = decryptSensitiveValue(sensitivePayloadEnc, encryptionKey);
   return JSON.parse(plain) as CensusHouseholdSensitiveBundle;
+}
+
+export interface FlattenedSubmissionMember {
+  memberKey: string;
+  role: "main" | "spouse" | "child";
+  roleLabel: string;
+  pub: CensusMemberPublicPayload;
+  sens: CensusMemberSensitiveFields;
+  incoming: CensusMemberPayload;
+}
+
+const FALLBACK_MAIN_MEMBER: CensusMemberPublicPayload = {
+  displayName: "未命名",
+  sex: "unknown",
+  isLiving: true,
+  hasPhone: false,
+  hasIdCard: false,
+  hasCurrentResidence: false,
+};
+
+function rehydrateMemberPayload(
+  pub: CensusMemberPublicPayload,
+  sens?: CensusMemberSensitiveFields,
+): CensusMemberPayload {
+  return {
+    displayName: pub.displayName,
+    sex: pub.sex,
+    generationWord: pub.generationWord ?? null,
+    courtesyName: pub.courtesyName ?? null,
+    artName: pub.artName ?? null,
+    isLiving: pub.isLiving ?? true,
+    birthDate: pub.birthDate ?? null,
+    deathDate: pub.deathDate ?? null,
+    education: pub.education ?? null,
+    occupation: pub.occupation ?? null,
+    currentResidence: sens?.currentResidence ?? null,
+    biography: pub.biography ?? null,
+    phone: sens?.phone ?? null,
+    idCard: sens?.idCard ?? null,
+    avatarMediaId: pub.avatarMediaId ?? null,
+  };
+}
+
+/** 归一化落库的公开整户 JSONB，缺省字段补齐安全默认值。 */
+export function parseCensusPublicPayload(
+  raw: unknown,
+  fallbackRelation: CensusAnchorRelation = "child",
+  fallbackNote: string | null = null,
+): CensusHouseholdPublicPayload {
+  const obj = (raw ?? {}) as Partial<CensusHouseholdPublicPayload>;
+  return {
+    relationToAnchor: obj.relationToAnchor ?? fallbackRelation,
+    relationNote: obj.relationNote ?? fallbackNote,
+    mainPerson: obj.mainPerson ?? FALLBACK_MAIN_MEMBER,
+    spouse: obj.spouse ?? null,
+    children: Array.isArray(obj.children) ? obj.children : [],
+  };
+}
+
+/** 解密并还原完整整户载荷（供小程序回显/修改申报使用）。 */
+export function rehydrateCensusHousehold(
+  rawPublic: unknown,
+  sensitivePayloadEnc: Buffer | null | undefined,
+  encryptionKey: Buffer,
+  fallbackRelation: CensusAnchorRelation = "child",
+  fallbackNote: string | null = null,
+): { household: CensusHouseholdPayload; memberCount: number } {
+  const pub = parseCensusPublicPayload(
+    rawPublic,
+    fallbackRelation,
+    fallbackNote,
+  );
+  const sens = openCensusSensitivePayload(sensitivePayloadEnc, encryptionKey);
+  const mainPerson = rehydrateMemberPayload(pub.mainPerson, sens.mainPerson);
+  const spouse = pub.spouse
+    ? rehydrateMemberPayload(pub.spouse, sens.spouse)
+    : null;
+  const children = pub.children.map((child, idx) =>
+    rehydrateMemberPayload(child, sens.children?.[String(idx)]),
+  );
+
+  return {
+    household: {
+      relationToAnchor: pub.relationToAnchor,
+      relationNote: pub.relationNote ?? null,
+      mainPerson,
+      spouse,
+      children,
+    },
+    memberCount: 1 + (spouse ? 1 : 0) + children.length,
+  };
+}
+
+/** 解密并展平为按 memberKey 索引的成员列表（供 PC 审核详情与事务入谱共用）。 */
+export function flattenCensusHousehold(
+  rawPublic: unknown,
+  sensitivePayloadEnc: Buffer | null | undefined,
+  encryptionKey: Buffer,
+): {
+  publicPayload: CensusHouseholdPublicPayload;
+  members: FlattenedSubmissionMember[];
+} {
+  const publicPayload = parseCensusPublicPayload(rawPublic);
+  const sens = openCensusSensitivePayload(sensitivePayloadEnc, encryptionKey);
+
+  const buildItem = (
+    memberKey: string,
+    role: "main" | "spouse" | "child",
+    roleLabel: string,
+    memberPub: CensusMemberPublicPayload,
+    memberSens: CensusMemberSensitiveFields | undefined,
+  ): FlattenedSubmissionMember => {
+    const safeSens = memberSens ?? {};
+    return {
+      memberKey,
+      role,
+      roleLabel,
+      pub: memberPub,
+      sens: safeSens,
+      incoming: rehydrateMemberPayload(memberPub, safeSens),
+    };
+  };
+
+  const members: FlattenedSubmissionMember[] = [
+    buildItem(
+      "main",
+      "main",
+      "本人",
+      publicPayload.mainPerson,
+      sens.mainPerson,
+    ),
+  ];
+  if (publicPayload.spouse) {
+    members.push(
+      buildItem("spouse", "spouse", "配偶", publicPayload.spouse, sens.spouse),
+    );
+  }
+  publicPayload.children.forEach((child, idx) => {
+    members.push(
+      buildItem(
+        `child_${idx}`,
+        "child",
+        `子女 ${idx + 1}`,
+        child,
+        sens.children?.[String(idx)],
+      ),
+    );
+  });
+
+  return { publicPayload, members };
 }

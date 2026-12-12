@@ -1,7 +1,8 @@
 {
   "pages": [
     "pages/index/index",
-    "pages/auth/confirm"
+    "pages/auth/confirm",
+    "pages/census/entry"
   ],
   "window": {
     "navigationBarBackgroundColor": "#f8f7f4",

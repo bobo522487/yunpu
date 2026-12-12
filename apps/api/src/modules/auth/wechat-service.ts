@@ -816,3 +816,71 @@ export async function generateMiniProgramSceneQr(params: {
     mode: mode === "dev" ? "dev" : "fallback",
   };
 }
+
+export interface MiniProgramCode2SessionResult {
+  openid: string;
+  unionid?: string;
+}
+
+/**
+ * 通过微信小程序 wx.login 获取的 jsCode 兑换 openid（ADR-0079）。
+ * 正式环境调用微信 sns/jscode2session；开发/测试态无小程序密钥时允许 `dev:` 前缀测试码。
+ */
+export async function exchangeMiniProgramCode2Session(
+  jsCode: string,
+  requestId?: string,
+): Promise<MiniProgramCode2SessionResult> {
+  const env = config();
+  const mode = resolveWechatMode();
+
+  if (
+    mode !== "miniprogram" ||
+    !env.WECHAT_MP_APP_ID ||
+    !env.WECHAT_MP_APP_SECRET
+  ) {
+    if (env.YUNPU_ENV !== "development" && env.YUNPU_ENV !== "test") {
+      throw new AppError("INTERNAL", "服务端尚未配置微信小程序凭证");
+    }
+    const clean =
+      jsCode
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, "")
+        .slice(0, 32) || "dev";
+    return { openid: `dev_mp_${clean}` };
+  }
+
+  const params = new URLSearchParams({
+    appid: env.WECHAT_MP_APP_ID,
+    secret: env.WECHAT_MP_APP_SECRET,
+    js_code: jsCode,
+    grant_type: "authorization_code",
+  });
+  const res = await fetch(
+    `https://api.weixin.qq.com/sns/jscode2session?${params.toString()}`,
+    { signal: AbortSignal.timeout(WECHAT_HTTP_TIMEOUT_MS) },
+  );
+  const session = (await res.json().catch(() => null)) as {
+    openid?: string;
+    unionid?: string;
+    errcode?: number;
+    errmsg?: string;
+  } | null;
+
+  if (!res.ok || !session?.openid) {
+    logEvent({
+      event: "census.mp.code2session_failed",
+      request_id: requestId,
+      result: "failed",
+      reason: String(session?.errcode ?? res.status),
+    });
+    throw new AppError(
+      "UNAUTHORIZED",
+      "微信登录凭证校验失败，请重新进入小程序",
+    );
+  }
+
+  return {
+    openid: session.openid,
+    unionid: session.unionid,
+  };
+}

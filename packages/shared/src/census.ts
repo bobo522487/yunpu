@@ -77,6 +77,7 @@ export const CensusTaskQrSchema = z.object({
   qrUrl: z.string(),
   qrImageDataUrl: z.string().optional(),
   mode: z.enum(["miniprogram", "dev", "fallback"]),
+  fallbackReason: z.string().nullable().optional(),
 });
 export type CensusTaskQrDto = z.infer<typeof CensusTaskQrSchema>;
 

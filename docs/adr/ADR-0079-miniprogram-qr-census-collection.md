@@ -39,3 +39,13 @@
 ## 后果与取舍
 - **收益**：彻底隔离宗亲外部采集与正式谱系图，兼顾微信群传播转化率与家族数据安全；复用现有小程序码、云开发中继、PII 加密与媒体 GC，无新增外部基础设施依赖。
 - **代价**：审核合并弹窗需要处理「整户多人 + 既有节点查重 + 字段级 diff」的组合状态，需在领域层抽离纯函数合并引擎以保障事务正确性与可测性。
+
+
+## 修订记录（2026-12-12：外网域名解耦、太阳码降级诊断与小程序 HTTPS 直连）
+
+随着外网反代域名就绪（前端 `https://yunpu.t-plus.com.cn`、后端 `https://yunpu-api.t-plus.com.cn`），补充并确立以下部署与二维码约束：
+
+1. **前后端公网域名拆分**：后端新增 `PUBLIC_WEB_URL` 环境变量表示前端公网地址（未配时依次回退 `CORS_ORIGINS[0]`、`BETTER_AUTH_URL`），`BETTER_AUTH_URL` 专职后端公网地址，杜绝采丁降级二维码拼出内网 `127.0.0.1` 或后端 API 域名。
+2. **太阳码失败可见性**：`generateMiniProgramSceneQr` 不再静默吞掉微信 `wxa/getwxacodeunlimit` 报错（如 `41030` 页面未发布、`85412` 主体未认证、`40001/40125` 凭据无效），而是通过 `CensusTaskQrSchema.fallbackReason` 透传至 PC 端采丁海报弹窗告警提示。
+3. **小程序通信通道默认切为 HTTPS 直连**：`apps/miniprogram/config.js` 默认 `USE_CLOUD_RELAY: false`、`API_BASE_URL: "https://yunpu-api.t-plus.com.cn"`（需在微信公众平台配置 `request` 合法域名），同时完整保留 `yunpu-auth-relay` 云函数中继代码作为可切换开关；小程序 `pages/census/entry.js` 同步兼容解析 `options.q` 以支持未来开启「扫普通链接二维码打开小程序」。
+4. **公开降级落地页 `/census/mp`**：PC/Web 前端提供无需登录的 `/census/mp` 引导页，扫描降级链接时展示脱敏任务摘要与微信太阳码指引，避免 404。

@@ -1,28 +1,20 @@
 import {
-  getTraditionalBanxinCss,
-  renderTraditionalBanxinRailHtml,
-} from '../articles/domain/articleProofHtml';
-import {
   formatBanxinText,
   formatPageNumberLabel,
+  getPublicationFontStack,
+  getTraditionalBanxinCss,
+  renderTraditionalBanxinRailHtml,
   toChineseNumeral,
-} from './bookFormat';
+} from '@/lib/banxinTypography';
 import type { BookEdition, BookRecord } from './types';
 
 export function generateProofHtmlDocument(
   book: BookRecord,
   edition: BookEdition,
-  mode: 'proof' | 'print'
+  mode: 'proof' | 'print',
 ): string {
   const layout = edition.layoutSnapshot;
-  const fontCss =
-    layout.fontFamily === 'kai'
-      ? '"Kaiti SC", "STKaiti", "KaiTi", serif'
-      : layout.fontFamily === 'fangsong'
-        ? '"FangSong", "STFangsong", serif'
-        : layout.fontFamily === 'hei'
-          ? '"PingFang SC", "Microsoft YaHei", sans-serif'
-          : '"Noto Serif SC", "Songti SC", "SimSun", serif';
+  const fontCss = getPublicationFontStack(layout.fontFamily);
 
   const isThread = layout.bindingStyle === 'thread';
   const frameBorderCss =
@@ -60,7 +52,7 @@ export function generateProofHtmlDocument(
             (t) =>
               `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px dashed #d6cfc4; padding-left:${t.level === 2 ? '20px' : '0'};">
                 <span>${t.title}</span><span>${formatPageNumberLabel(t.pageNo, layout.pageNumberStyle)}</span>
-              </div>`
+              </div>`,
           )
           .join('');
         body = `<h2 style="font-size:20px; border-bottom:1px solid #111827; padding-bottom:8px; margin-bottom:16px;">谱书总目</h2>${rows || '<p>暂无目录条目</p>'}`;
@@ -71,7 +63,7 @@ export function generateProofHtmlDocument(
         const rows = (p.indexRows || [])
           .map(
             (r) =>
-              `<tr><td style="padding:6px;border-bottom:1px solid #e5e0d5;">第${toChineseNumeral(r.generation)}世</td><td style="padding:6px;border-bottom:1px solid #e5e0d5;font-weight:bold;">${r.name}</td><td style="padding:6px;border-bottom:1px solid #e5e0d5;">${r.fatherName}</td><td style="padding:6px;border-bottom:1px solid #e5e0d5;text-align:right;">P.${r.pageRef}</td></tr>`
+              `<tr><td style="padding:6px;border-bottom:1px solid #e5e0d5;">第${toChineseNumeral(r.generation)}世</td><td style="padding:6px;border-bottom:1px solid #e5e0d5;font-weight:bold;">${r.name}</td><td style="padding:6px;border-bottom:1px solid #e5e0d5;">${r.fatherName}</td><td style="padding:6px;border-bottom:1px solid #e5e0d5;text-align:right;">P.${r.pageRef}</td></tr>`,
           )
           .join('');
         body = `<h2 style="font-size:18px; margin-bottom:12px;">${p.title || '族丁检索表'}</h2>
@@ -83,14 +75,14 @@ export function generateProofHtmlDocument(
         const treePersons = p.treePersons || [];
         const minGen = treePersons.reduce(
           (min, tp) => Math.min(min, tp.generation),
-          treePersons[0]?.generation || 1
+          treePersons[0]?.generation || 1,
         );
         const items = treePersons
           .map(
             (tp) =>
               `<div style="margin-left:${Math.max(0, (tp.generation - minGen) * 18)}px; padding:4px 0; font-size:13px;">
                 <span style="color:#8c2d25;">[${toChineseNumeral(tp.generation)}世]</span> <strong>${tp.name}</strong> ${tp.rank ? `(${tp.rank})` : ''}
-              </div>`
+              </div>`,
           )
           .join('');
         body = `<h2 style="font-size:18px; margin-bottom:12px;">${p.title || '吊线图'}</h2><div>${items}</div>`;
@@ -101,7 +93,7 @@ export function generateProofHtmlDocument(
               `<div style="padding:10px 0; border-bottom:1px dashed #d6cfc4;">
                 <div style="font-weight:bold; font-size:15px;">[第${toChineseNumeral(e.generation)}世] ${e.name} ${e.fatherName ? `（${e.fatherName}之子）` : ''}</div>
                 <div style="font-size:13px; color:#3d332a; margin-top:4px; line-height:1.7;">${e.summaryText}</div>
-              </div>`
+              </div>`,
           )
           .join('');
         body = `<h2 style="font-size:18px; margin-bottom:12px;">${p.title || '谱系表'}</h2>${items}`;

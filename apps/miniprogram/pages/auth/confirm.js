@@ -1,39 +1,4 @@
-const {
-  USE_CLOUD_RELAY,
-  CLOUD_FUNCTION_NAME,
-  API_BASE_URL,
-} = require("../../config");
-
-function callAuthApi(action, body) {
-  return new Promise((resolve, reject) => {
-    if (USE_CLOUD_RELAY && wx.cloud) {
-      wx.cloud.callFunction({
-        name: CLOUD_FUNCTION_NAME,
-        data: { action, body },
-        success: (res) => {
-          const result = res.result || {};
-          resolve({
-            statusCode: result.statusCode || 500,
-            data: result.data || null,
-          });
-        },
-        fail: (err) => reject(err),
-      });
-      return;
-    }
-
-    const base = API_BASE_URL.replace(/\/+$/, "");
-    wx.request({
-      url: `${base}/api/v1/auth/wechat/miniprogram/${action}`,
-      method: "POST",
-      header: { "content-type": "application/json" },
-      data: body,
-      success: (res) =>
-        resolve({ statusCode: res.statusCode, data: res.data }),
-      fail: (err) => reject(err),
-    });
-  });
-}
+const { callAction } = require("../../lib/yunpu-client");
 
 Page({
   data: {
@@ -57,7 +22,7 @@ Page({
   },
 
   reportScanned(ticket) {
-    callAuthApi("scan", { ticket })
+    callAction("scan", { ticket })
       .then((res) => {
         const payload = res.data && res.data.data;
         if (res.statusCode === 200 && payload && payload.status === "scanned") {
@@ -101,7 +66,7 @@ Page({
         if (trimmedName) {
           body.nickname = trimmedName;
         }
-        callAuthApi("confirm", body)
+        callAction("confirm", body)
           .then((res) => {
             const payload = res.data && res.data.data;
             if (

@@ -4235,6 +4235,117 @@
           "content": {"application/json":{"schema":{"$ref":"#/components/schemas/MpCensusSubmitInputSchema"}}}
         }
       }
+    },
+    "/api/v1/census/mp/my-submissions": {
+      "post": {
+        "operationId": "post_api_v1_census_mp_my_submissions",
+        "summary": "小程序按 openid 查询本人采丁申报列表",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "小程序按 openid 查询本人采丁申报列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"submissions":{"type":"array","items":{"$ref":"#/components/schemas/MpCensusMySubmissionSchema"}}},
+                      "required": ["submissions"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/MpCensusMyListInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/census/mp/my-submissions/update": {
+      "post": {
+        "operationId": "post_api_v1_census_mp_my_submissions_update",
+        "summary": "小程序修改待审核申报或驳回重提",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "小程序修改待审核申报或驳回重提",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"submission":{"$ref":"#/components/schemas/MpCensusSubmissionReceiptSchema"}},
+                      "required": ["submission"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/MpCensusMyUpdateInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/census/mp/my-submissions/withdraw": {
+      "post": {
+        "operationId": "post_api_v1_census_mp_my_submissions_withdraw",
+        "summary": "小程序撤回待审核采丁申报",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "小程序撤回待审核采丁申报",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"submission":{"$ref":"#/components/schemas/MpCensusMyWithdrawResultSchema"}},
+                      "required": ["submission"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/MpCensusMyWithdrawInputSchema"}}}
+        }
+      }
     }
   },
   "components": {
@@ -5683,6 +5794,65 @@
         "type": "object",
         "properties": {"code":{"type":"string","minLength":6,"maxLength":32},"passcode":{"type":"string","maxLength":32}},
         "required": ["code"]
+      },
+      "MpCensusMyListInputSchema": {
+        "type": "object",
+        "properties": {"mpToken":{"type":"string","minLength":10},"code":{"type":"string","minLength":6,"maxLength":32}},
+        "required": ["mpToken"]
+      },
+      "MpCensusMySubmissionSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "taskId": {"$ref":"#/components/schemas/Uuid"},
+          "taskCode": {"type":"string"},
+          "taskTitle": {"type":"string"},
+          "taskAccepting": {"type":"boolean"},
+          "familyName": {"type":"string"},
+          "hallName": {"type":["string","null"]},
+          "lineageName": {"type":"string"},
+          "anchorPersonName": {"type":["string","null"]},
+          "status": {"$ref":"#/components/schemas/CensusSubmissionStatusSchema"},
+          "rejectReason": {"type":["string","null"]},
+          "submitterPhone": {"type":["string","null"]},
+          "submitterPhoneMasked": {"type":["string","null"]},
+          "memberCount": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+          "household": {"$ref":"#/components/schemas/CensusHouseholdPayloadSchema"},
+          "collectIdCard": {"type":"boolean"},
+          "canEdit": {"type":"boolean"},
+          "canWithdraw": {"type":"boolean"},
+          "isLockedReadOnly": {"type":"boolean"},
+          "reviewedAt": {"type":["string","null"]},
+          "createdAt": {"type":"string"},
+          "updatedAt": {"type":"string"}
+        },
+        "required": ["id","taskId","taskCode","taskTitle","taskAccepting","familyName","hallName","lineageName","anchorPersonName","status","rejectReason","submitterPhone","submitterPhoneMasked","memberCount","household","collectIdCard","canEdit","canWithdraw","isLockedReadOnly","reviewedAt","createdAt","updatedAt"]
+      },
+      "MpCensusMyUpdateInputSchema": {
+        "type": "object",
+        "properties": {
+          "mpToken": {"type":"string","minLength":10},
+          "submissionId": {"$ref":"#/components/schemas/Uuid"},
+          "passcode": {"type":"string","maxLength":32},
+          "submitterPhone": {"anyOf":[{"type":"string","maxLength":32},{"type":"null"}]},
+          "household": {"$ref":"#/components/schemas/CensusHouseholdPayloadSchema"}
+        },
+        "required": ["mpToken","submissionId","household"]
+      },
+      "MpCensusMyWithdrawInputSchema": {
+        "type": "object",
+        "properties": {"mpToken":{"type":"string","minLength":10},"submissionId":{"$ref":"#/components/schemas/Uuid"}},
+        "required": ["mpToken","submissionId"]
+      },
+      "MpCensusMyWithdrawResultSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "taskId": {"$ref":"#/components/schemas/Uuid"},
+          "status": {"$ref":"#/components/schemas/CensusSubmissionStatusSchema"},
+          "updatedAt": {"type":"string"}
+        },
+        "required": ["id","taskId","status","updatedAt"]
       },
       "MpCensusSessionInputSchema": {
         "type": "object",

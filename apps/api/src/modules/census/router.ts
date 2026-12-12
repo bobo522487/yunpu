@@ -4,7 +4,10 @@ import type { ApiEnv } from "../../types";
 import {
   createMpCensusSession,
   inspectMpCensusTask,
+  listMyMpCensusSubmissions,
   submitMpCensusHousehold,
+  updateMyMpCensusSubmission,
+  withdrawMyMpCensusSubmission,
 } from "./mp-service";
 import {
   approveCensusSubmission,
@@ -158,3 +161,32 @@ route.public("post", "/census/mp/submissions", async (c, { body }) => {
   const submission = await submitMpCensusHousehold(body, c.get("requestId"));
   return c.json({ ok: true, data: { submission } }, 201);
 });
+
+route.public("post", "/census/mp/my-submissions", async (c, { body }) => {
+  const submissions = await listMyMpCensusSubmissions(body);
+  return c.json({ ok: true, data: { submissions } });
+});
+
+route.public(
+  "post",
+  "/census/mp/my-submissions/update",
+  async (c, { body }) => {
+    const submission = await updateMyMpCensusSubmission(
+      body,
+      c.get("requestId"),
+    );
+    return c.json({ ok: true, data: { submission } });
+  },
+);
+
+route.public(
+  "post",
+  "/census/mp/my-submissions/withdraw",
+  async (c, { body }) => {
+    const submission = await withdrawMyMpCensusSubmission(
+      body,
+      c.get("requestId"),
+    );
+    return c.json({ ok: true, data: { submission } });
+  },
+);

@@ -7,6 +7,9 @@ const ACTION_ROUTE_MAP = Object.freeze({
   "census.session": "/api/v1/census/mp/session",
   "census.inspect": "/api/v1/census/mp/inspect",
   "census.submit": "/api/v1/census/mp/submissions",
+  "census.my.list": "/api/v1/census/mp/my-submissions",
+  "census.my.update": "/api/v1/census/mp/my-submissions/update",
+  "census.my.withdraw": "/api/v1/census/mp/my-submissions/withdraw",
 });
 const REQUEST_TIMEOUT_MS = 8000;
 

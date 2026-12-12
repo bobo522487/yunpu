@@ -1,6 +1,15 @@
 import type {
+  CensusAnchorRelation,
+  CensusHouseholdPayload,
+  CensusMemberPayload,
+  CensusSubmissionStatus,
   CensusTaskStatus,
   MpCensusInspectInput,
+  MpCensusMyListInput,
+  MpCensusMySubmissionDto,
+  MpCensusMyUpdateInput,
+  MpCensusMyWithdrawInput,
+  MpCensusMyWithdrawResult,
   MpCensusSessionDto,
   MpCensusSessionInput,
   MpCensusSubmissionReceipt,
@@ -15,13 +24,26 @@ import {
 import { AppError } from "../../lib/errors";
 import { logEvent } from "../../lib/logger";
 import { exchangeMiniProgramCode2Session } from "../auth/wechat-service";
-import { encryptSensitiveValue, maskSensitiveValue } from "../person/pii";
+import {
+  decryptSensitiveValue,
+  encryptSensitiveValue,
+  maskSensitiveValue,
+} from "../person/pii";
 import { derivePiiKeys } from "../person/pii-keys";
 import {
+  type CensusHouseholdPublicPayload,
+  type CensusMemberPublicPayload,
+  type CensusMemberSensitiveFields,
+  openCensusSensitivePayload,
   sealCensusHouseholdPayload,
   signMpCensusToken,
   verifyMpCensusToken,
 } from "./submission-codec";
+import {
+  computeMpSubmissionCapabilities,
+  evaluateMpSubmissionTransition,
+  isSubmissionOwnedByOpenid,
+} from "./submission-lifecycle";
 import {
   isCensusTaskAcceptingSubmissions,
   normalizeCensusFieldConfig,
@@ -44,6 +66,46 @@ interface ResolvedCensusTaskRow extends Record<string, unknown> {
   lineage_name: string;
   anchor_display_name: string | null;
   anchor_generation_word: string | null;
+}
+
+interface MySubmissionListRow extends Record<string, unknown> {
+  id: string;
+  task_id: string;
+  task_code: string;
+  task_title: string;
+  task_status: CensusTaskStatus;
+  task_expires_at: Date | string | null;
+  task_field_config: { collectIdCard?: boolean } | null;
+  family_name: string;
+  hall_name: string | null;
+  lineage_name: string;
+  anchor_display_name: string | null;
+  relation_to_anchor: CensusAnchorRelation;
+  relation_note: string | null;
+  submitter_phone_enc: Buffer | null;
+  submitter_phone_masked: string | null;
+  household_payload: Record<string, unknown>;
+  sensitive_payload_enc: Buffer | null;
+  status: CensusSubmissionStatus;
+  reject_reason: string | null;
+  reviewed_at: Date | string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+interface MySubmissionLookupRow extends Record<string, unknown> {
+  id: string;
+  task_id: string;
+  task_code: string;
+  task_status: CensusTaskStatus;
+  task_expires_at: Date | string | null;
+  task_passcode_hash: string | null;
+  task_field_config: { collectIdCard?: boolean } | null;
+  submitter_openid: string;
+  status: CensusSubmissionStatus;
+  reject_reason: string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
 }
 
 function toDateOrNull(value: Date | string | null | undefined): Date | null {
@@ -72,6 +134,83 @@ function deriveUnavailableReason(
     return "expired";
   }
   return null;
+}
+
+function rehydrateMemberPayload(
+  pub: CensusMemberPublicPayload,
+  sens?: CensusMemberSensitiveFields,
+): CensusMemberPayload {
+  return {
+    displayName: pub.displayName,
+    sex: pub.sex,
+    generationWord: pub.generationWord ?? null,
+    courtesyName: pub.courtesyName ?? null,
+    artName: pub.artName ?? null,
+    isLiving: pub.isLiving ?? true,
+    birthDate: pub.birthDate ?? null,
+    deathDate: pub.deathDate ?? null,
+    education: pub.education ?? null,
+    occupation: pub.occupation ?? null,
+    currentResidence: sens?.currentResidence ?? null,
+    biography: pub.biography ?? null,
+    phone: sens?.phone ?? null,
+    idCard: sens?.idCard ?? null,
+    avatarMediaId: pub.avatarMediaId ?? null,
+  };
+}
+
+function rehydrateHouseholdPayload(
+  rawPublic: Record<string, unknown>,
+  sensitivePayloadEnc: Buffer | null,
+  encryptionKey: Buffer,
+  fallbackRelation: CensusAnchorRelation,
+  fallbackNote: string | null,
+): { household: CensusHouseholdPayload; memberCount: number } {
+  const pub = rawPublic as Partial<CensusHouseholdPublicPayload>;
+  const sens = openCensusSensitivePayload(sensitivePayloadEnc, encryptionKey);
+  const fallbackMain: CensusMemberPublicPayload = {
+    displayName: "未命名",
+    sex: "unknown",
+    isLiving: true,
+    hasPhone: false,
+    hasIdCard: false,
+    hasCurrentResidence: false,
+  };
+  const mainPerson = rehydrateMemberPayload(
+    pub.mainPerson ?? fallbackMain,
+    sens.mainPerson,
+  );
+  const spouse = pub.spouse
+    ? rehydrateMemberPayload(pub.spouse, sens.spouse)
+    : null;
+  const children = Array.isArray(pub.children)
+    ? pub.children.map((child, idx) =>
+        rehydrateMemberPayload(child, sens.children?.[String(idx)]),
+      )
+    : [];
+
+  return {
+    household: {
+      relationToAnchor: pub.relationToAnchor ?? fallbackRelation,
+      relationNote: pub.relationNote ?? fallbackNote,
+      mainPerson,
+      spouse,
+      children,
+    },
+    memberCount: 1 + (spouse ? 1 : 0) + children.length,
+  };
+}
+
+function requireValidMpToken(mpToken: string): { openid: string } {
+  const claims = verifyMpCensusToken(mpToken);
+  if (!claims) {
+    throw new AppError(
+      "UNAUTHORIZED",
+      "微信登录会话已过期，请重新打开小程序后再操作",
+      401,
+    );
+  }
+  return claims;
 }
 
 export async function createMpCensusSession(
@@ -150,15 +289,7 @@ export async function submitMpCensusHousehold(
   input: MpCensusSubmitInput,
   requestId?: string,
 ): Promise<MpCensusSubmissionReceipt> {
-  const claims = verifyMpCensusToken(input.mpToken);
-  if (!claims) {
-    throw new AppError(
-      "UNAUTHORIZED",
-      "微信登录会话已过期，请重新打开小程序后再提交",
-      401,
-    );
-  }
-
+  const claims = requireValidMpToken(input.mpToken);
   const piiKeys = derivePiiKeys();
 
   const receipt = await withTenantTransaction({ userId: "" }, async (db) => {
@@ -249,4 +380,246 @@ export async function submitMpCensusHousehold(
   });
 
   return receipt;
+}
+
+export async function listMyMpCensusSubmissions(
+  input: MpCensusMyListInput,
+): Promise<MpCensusMySubmissionDto[]> {
+  const claims = requireValidMpToken(input.mpToken);
+  const piiKeys = derivePiiKeys();
+
+  const rows = await withTenantTransaction(
+    { userId: "", readOnly: true },
+    async (db) => {
+      const res = await db.execute<MySubmissionListRow>(
+        sql`SELECT * FROM app.list_my_census_submissions(${claims.openid}::text, ${input.code?.trim() || null}::text)`,
+      );
+      return res.rows;
+    },
+  );
+
+  const nowMs = Date.now();
+  return rows.map((row) => {
+    const taskExpiresAt = toDateOrNull(row.task_expires_at);
+    const taskAccepting = isCensusTaskAcceptingSubmissions(
+      { status: row.task_status, expiresAt: taskExpiresAt },
+      nowMs,
+    );
+    const fieldConfig = normalizeCensusFieldConfig(row.task_field_config);
+    const submitterPhone =
+      row.submitter_phone_enc && row.submitter_phone_enc.length > 0
+        ? decryptSensitiveValue(row.submitter_phone_enc, piiKeys.encryptionKey)
+        : null;
+    const { household, memberCount } = rehydrateHouseholdPayload(
+      row.household_payload,
+      row.sensitive_payload_enc,
+      piiKeys.encryptionKey,
+      row.relation_to_anchor,
+      row.relation_note ?? null,
+    );
+    const caps = computeMpSubmissionCapabilities(row.status);
+    const createdAt = toDateOrNull(row.created_at) ?? new Date();
+    const updatedAt = toDateOrNull(row.updated_at) ?? createdAt;
+    const reviewedAt = toDateOrNull(row.reviewed_at);
+
+    return {
+      id: row.id,
+      taskId: row.task_id,
+      taskCode: row.task_code,
+      taskTitle: row.task_title,
+      taskAccepting,
+      familyName: row.family_name,
+      hallName: row.hall_name ?? null,
+      lineageName: row.lineage_name,
+      anchorPersonName: row.anchor_display_name ?? null,
+      status: row.status,
+      rejectReason: row.reject_reason ?? null,
+      submitterPhone,
+      submitterPhoneMasked: row.submitter_phone_masked ?? null,
+      memberCount,
+      household,
+      collectIdCard: fieldConfig.collectIdCard,
+      canEdit: caps.canEdit && taskAccepting,
+      canWithdraw: caps.canWithdraw,
+      isLockedReadOnly: caps.isLockedReadOnly,
+      reviewedAt: reviewedAt ? reviewedAt.toISOString() : null,
+      createdAt: createdAt.toISOString(),
+      updatedAt: updatedAt.toISOString(),
+    };
+  });
+}
+
+export async function updateMyMpCensusSubmission(
+  input: MpCensusMyUpdateInput,
+  requestId?: string,
+): Promise<MpCensusSubmissionReceipt> {
+  const claims = requireValidMpToken(input.mpToken);
+  const piiKeys = derivePiiKeys();
+
+  const receipt = await withTenantTransaction({ userId: "" }, async (db) => {
+    const lookupRes = await db.execute<MySubmissionLookupRow>(
+      sql`SELECT * FROM app.get_my_census_submission(${input.submissionId}::uuid, ${claims.openid}::text)`,
+    );
+    const existing = lookupRes.rows[0];
+    if (
+      !existing ||
+      !isSubmissionOwnedByOpenid(existing.submitter_openid, claims.openid)
+    ) {
+      throw new AppError("NOT_FOUND", "未找到该申报记录或无权操作", 404);
+    }
+
+    const transition = evaluateMpSubmissionTransition(
+      existing.status,
+      "update",
+    );
+    if (!transition.allowed) {
+      throw new AppError("CONFLICT", transition.message, 409);
+    }
+
+    const now = new Date();
+    const taskExpiresAt = toDateOrNull(existing.task_expires_at);
+    if (
+      !isCensusTaskAcceptingSubmissions(
+        { status: existing.task_status, expiresAt: taskExpiresAt },
+        now.getTime(),
+      )
+    ) {
+      throw new AppError(
+        "CONFLICT",
+        "该采丁任务当前已暂停、关闭或过期，暂不支持修改提交",
+        409,
+      );
+    }
+
+    if (existing.task_passcode_hash && input.passcode !== undefined) {
+      if (!verifyCensusPasscode(input.passcode, existing.task_passcode_hash)) {
+        throw new AppError("FORBIDDEN", "填报口令不正确，请向修谱人核实", 403);
+      }
+    }
+
+    const fieldConfig = normalizeCensusFieldConfig(existing.task_field_config);
+    const sealed = sealCensusHouseholdPayload(input.household, {
+      collectIdCard: fieldConfig.collectIdCard,
+      encryptionKey: piiKeys.encryptionKey,
+    });
+
+    const rawPhone = input.submitterPhone?.trim() || null;
+    const submitterPhoneEnc = rawPhone
+      ? encryptSensitiveValue(rawPhone, piiKeys.encryptionKey)
+      : null;
+    const submitterPhoneMasked = rawPhone
+      ? maskSensitiveValue("phone", rawPhone)
+      : null;
+
+    const updatedRes = await db.execute<{
+      id: string;
+      task_id: string;
+      status: CensusSubmissionStatus;
+      created_at: Date | string;
+      updated_at: Date | string;
+    }>(
+      sql`SELECT * FROM app.update_my_census_submission(
+        ${input.submissionId}::uuid,
+        ${claims.openid}::text,
+        ${submitterPhoneEnc}::bytea,
+        ${submitterPhoneMasked}::text,
+        ${sealed.publicPayload.relationToAnchor}::text,
+        ${sealed.publicPayload.relationNote ?? null}::text,
+        ${JSON.stringify(sealed.publicPayload)}::jsonb,
+        ${sealed.sensitivePayloadEnc}::bytea
+      )`,
+    );
+
+    const updated = updatedRes.rows[0];
+    if (!updated) {
+      throw new AppError(
+        "CONFLICT",
+        "申报状态已变化，请刷新「我的申报」后重试",
+        409,
+      );
+    }
+
+    const createdAt = toDateOrNull(updated.created_at) ?? now;
+    return {
+      id: updated.id,
+      taskId: updated.task_id,
+      status: updated.status,
+      memberCount: sealed.memberCount,
+      submitterPhoneMasked,
+      createdAt: createdAt.toISOString(),
+    };
+  });
+
+  logEvent({
+    event: "census.mp.submission_updated",
+    request_id: requestId,
+    result: "ok",
+  });
+
+  return receipt;
+}
+
+export async function withdrawMyMpCensusSubmission(
+  input: MpCensusMyWithdrawInput,
+  requestId?: string,
+): Promise<MpCensusMyWithdrawResult> {
+  const claims = requireValidMpToken(input.mpToken);
+
+  const result = await withTenantTransaction({ userId: "" }, async (db) => {
+    const lookupRes = await db.execute<MySubmissionLookupRow>(
+      sql`SELECT * FROM app.get_my_census_submission(${input.submissionId}::uuid, ${claims.openid}::text)`,
+    );
+    const existing = lookupRes.rows[0];
+    if (
+      !existing ||
+      !isSubmissionOwnedByOpenid(existing.submitter_openid, claims.openid)
+    ) {
+      throw new AppError("NOT_FOUND", "未找到该申报记录或无权操作", 404);
+    }
+
+    const transition = evaluateMpSubmissionTransition(
+      existing.status,
+      "withdraw",
+    );
+    if (!transition.allowed) {
+      throw new AppError("CONFLICT", transition.message, 409);
+    }
+
+    const withdrawnRes = await db.execute<{
+      id: string;
+      task_id: string;
+      status: CensusSubmissionStatus;
+      updated_at: Date | string;
+    }>(
+      sql`SELECT * FROM app.withdraw_my_census_submission(
+        ${input.submissionId}::uuid,
+        ${claims.openid}::text
+      )`,
+    );
+
+    const withdrawn = withdrawnRes.rows[0];
+    if (!withdrawn) {
+      throw new AppError(
+        "CONFLICT",
+        "申报状态已变化，请刷新「我的申报」后重试",
+        409,
+      );
+    }
+
+    const updatedAt = toDateOrNull(withdrawn.updated_at) ?? new Date();
+    return {
+      id: withdrawn.id,
+      taskId: withdrawn.task_id,
+      status: withdrawn.status,
+      updatedAt: updatedAt.toISOString(),
+    };
+  });
+
+  logEvent({
+    event: "census.mp.submission_withdrawn",
+    request_id: requestId,
+    result: "ok",
+  });
+
+  return result;
 }

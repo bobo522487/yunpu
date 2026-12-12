@@ -8,6 +8,7 @@ const DIRECT_ROUTES = {
   "census.session": "/api/v1/census/mp/session",
   "census.inspect": "/api/v1/census/mp/inspect",
   "census.submit": "/api/v1/census/mp/submissions",
+  "census.my.update": "/api/v1/census/mp/my-submissions/update",
 };
 
 const RELATION_OPTIONS = [
@@ -124,6 +125,8 @@ Page({
     submitting: false,
     receipt: null,
     draftRestored: false,
+    editSubmissionId: "",
+    editRejectReason: "",
 
     relationOptions: RELATION_OPTIONS,
     relationLabels: RELATION_OPTIONS.map((o) => o.label),
@@ -141,6 +144,8 @@ Page({
   onLoad(options) {
     const rawScene = options && (options.scene || options.code);
     const code = rawScene ? decodeURIComponent(rawScene).trim() : "";
+    const editSubmissionId =
+      options && options.editId ? decodeURIComponent(options.editId).trim() : "";
     if (!code) {
       this.setData({
         phase: "unavailable",
@@ -150,7 +155,7 @@ Page({
       return;
     }
 
-    this.setData({ code });
+    this.setData({ code, editSubmissionId });
     this.bootstrap(code);
   },
 
@@ -233,7 +238,11 @@ Page({
     }
 
     this.setData({ task, phase: "form", errorMsg: "" });
-    this.restoreDraft(code);
+    if (this.data.editSubmissionId) {
+      this.restoreEditPayload(this.data.editSubmissionId);
+    } else {
+      this.restoreDraft(code);
+    }
   },
 
   onPasscodeInput(e) {
@@ -425,6 +434,44 @@ Page({
     this.setData({ children: next }, () => this.persistDraft());
   },
 
+  restoreEditPayload(editId) {
+    try {
+      const saved = wx.getStorageSync("yunpu_census_edit_payload");
+      if (!saved || saved.id !== editId || !saved.household) return;
+      const h = saved.household;
+      const relIdx = Math.max(
+        0,
+        RELATION_OPTIONS.findIndex((o) => o.value === h.relationToAnchor),
+      );
+      const hydrate = (m, defaultSex) => ({
+        ...createEmptyMember(defaultSex),
+        ...(m || {}),
+        showMore: false,
+      });
+      this.setData({
+        editRejectReason: saved.rejectReason || "",
+        relationIndex: relIdx,
+        relationNote: h.relationNote || "",
+        submitterPhone: saved.submitterPhone || "",
+        mainPerson: hydrate(h.mainPerson, "male"),
+        hasSpouse: Boolean(h.spouse),
+        spouse: hydrate(h.spouse, "female"),
+        children: Array.isArray(h.children)
+          ? h.children.map((c) => hydrate(c, "male"))
+          : [],
+      });
+    } catch (_) {
+      // ignore storage errors
+    }
+  },
+
+  onOpenMySubmissions() {
+    const code = encodeURIComponent(this.data.code || "");
+    wx.navigateTo({
+      url: `/pages/census/my-submissions?code=${code}`,
+    });
+  },
+
   onSubmit() {
     if (this.data.submitting) return;
 
@@ -471,24 +518,38 @@ Page({
 
     this.setData({ submitting: true, errorMsg: "" });
 
+    const isEditing = Boolean(this.data.editSubmissionId);
     this.ensureMpSession()
       .then((mpToken) =>
-        callCensusApi("census.submit", {
-          mpToken,
-          code: this.data.code,
-          passcode: this.data.verifiedPasscode || undefined,
-          submitterPhone: (this.data.submitterPhone || "").trim() || null,
-          household,
-        }),
+        isEditing
+          ? callCensusApi("census.my.update", {
+              mpToken,
+              submissionId: this.data.editSubmissionId,
+              passcode: this.data.verifiedPasscode || undefined,
+              submitterPhone: (this.data.submitterPhone || "").trim() || null,
+              household,
+            })
+          : callCensusApi("census.submit", {
+              mpToken,
+              code: this.data.code,
+              passcode: this.data.verifiedPasscode || undefined,
+              submitterPhone: (this.data.submitterPhone || "").trim() || null,
+              household,
+            }),
       )
       .then((res) => {
         const submission =
           res.data && res.data.data && res.data.data.submission;
         if ((res.statusCode === 201 || res.statusCode === 200) && submission) {
           this.clearDraft();
+          try {
+            wx.removeStorageSync("yunpu_census_edit_payload");
+          } catch (_) {}
           this.setData({
             phase: "done",
             receipt: submission,
+            editSubmissionId: "",
+            editRejectReason: "",
             submitting: false,
           });
           return;

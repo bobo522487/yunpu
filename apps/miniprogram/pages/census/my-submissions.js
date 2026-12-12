@@ -1,14 +1,4 @@
-const {
-  USE_CLOUD_RELAY,
-  CLOUD_FUNCTION_NAME,
-  API_BASE_URL,
-} = require("../../config");
-
-const DIRECT_ROUTES = {
-  "census.session": "/api/v1/census/mp/session",
-  "census.my.list": "/api/v1/census/mp/my-submissions",
-  "census.my.withdraw": "/api/v1/census/mp/my-submissions/withdraw",
-};
+const { callCensusAuthed } = require("../../lib/yunpu-client");
 
 const STATUS_LABELS = {
   pending: "待审核",
@@ -16,37 +6,6 @@ const STATUS_LABELS = {
   rejected: "已驳回",
   withdrawn: "已撤回",
 };
-
-function callCensusApi(action, body) {
-  return new Promise((resolve, reject) => {
-    if (USE_CLOUD_RELAY && wx.cloud) {
-      wx.cloud.callFunction({
-        name: CLOUD_FUNCTION_NAME,
-        data: { action, body },
-        success: (res) => {
-          const result = res.result || {};
-          resolve({
-            statusCode: result.statusCode || 500,
-            data: result.data || null,
-          });
-        },
-        fail: (err) => reject(err),
-      });
-      return;
-    }
-
-    const base = API_BASE_URL.replace(/\/+$/, "");
-    const route = DIRECT_ROUTES[action];
-    wx.request({
-      url: `${base}${route}`,
-      method: "POST",
-      header: { "content-type": "application/json" },
-      data: body,
-      success: (res) => resolve({ statusCode: res.statusCode, data: res.data }),
-      fail: (err) => reject(err),
-    });
-  });
-}
 
 function formatTime(iso) {
   if (!iso) return "";
@@ -59,7 +18,6 @@ function formatTime(iso) {
 Page({
   data: {
     code: "",
-    mpToken: "",
     loading: true,
     errorMsg: "",
     submissions: [],
@@ -82,43 +40,11 @@ Page({
     });
   },
 
-  ensureMpSession() {
-    if (this.data.mpToken) {
-      return Promise.resolve(this.data.mpToken);
-    }
-    return new Promise((resolve, reject) => {
-      wx.login({
-        success: (loginRes) => {
-          if (!loginRes.code) {
-            reject(new Error("missing_js_code"));
-            return;
-          }
-          callCensusApi("census.session", { jsCode: loginRes.code })
-            .then((res) => {
-              const payload = res.data && res.data.data;
-              if (res.statusCode === 200 && payload && payload.mpToken) {
-                this.setData({ mpToken: payload.mpToken });
-                resolve(payload.mpToken);
-                return;
-              }
-              reject(new Error("session_exchange_failed"));
-            })
-            .catch(reject);
-        },
-        fail: reject,
-      });
-    });
-  },
-
   loadSubmissions() {
     this.setData({ loading: true, errorMsg: "" });
-    return this.ensureMpSession()
-      .then((mpToken) =>
-        callCensusApi("census.my.list", {
-          mpToken,
-          code: this.data.code || undefined,
-        }),
-      )
+    return callCensusAuthed("census.my.list", {
+      code: this.data.code || undefined,
+    })
       .then((res) => {
         const list =
           (res.data && res.data.data && res.data.data.submissions) || null;
@@ -191,13 +117,9 @@ Page({
       success: (modalRes) => {
         if (!modalRes.confirm) return;
         this.setData({ withdrawingId: id });
-        this.ensureMpSession()
-          .then((mpToken) =>
-            callCensusApi("census.my.withdraw", {
-              mpToken,
-              submissionId: id,
-            }),
-          )
+        callCensusAuthed("census.my.withdraw", {
+          submissionId: id,
+        })
           .then((res) => {
             this.setData({ withdrawingId: "" });
             if (res.statusCode === 200 && res.data && res.data.ok) {

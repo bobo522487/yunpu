@@ -1,17 +1,10 @@
+const { USE_CLOUD_RELAY } = require("../../config");
 const {
-  USE_CLOUD_RELAY,
-  CLOUD_FUNCTION_NAME,
-  API_BASE_URL,
-} = require("../../config");
-
-const DIRECT_ROUTES = {
-  "census.session": "/api/v1/census/mp/session",
-  "census.inspect": "/api/v1/census/mp/inspect",
-  "census.submit": "/api/v1/census/mp/submissions",
-  "census.my.update": "/api/v1/census/mp/my-submissions/update",
-  "census.avatar.upload": "/api/v1/census/mp/avatar-upload",
-  "census.avatar.preview": "/api/v1/census/mp/avatar-preview",
-};
+  callAction,
+  callCensusAuthed,
+  ensureMpSession,
+  parseCensusLaunchOptions,
+} = require("../../lib/yunpu-client");
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
@@ -61,41 +54,6 @@ function createEmptyMember(defaultSex = "male") {
   };
 }
 
-function callCensusApi(action, body) {
-  return new Promise((resolve, reject) => {
-    if (USE_CLOUD_RELAY && wx.cloud) {
-      wx.cloud.callFunction({
-        name: CLOUD_FUNCTION_NAME,
-        data: { action, body },
-        success: (res) => {
-          const result = res.result || {};
-          resolve({
-            statusCode: result.statusCode || 500,
-            data: result.data || null,
-          });
-        },
-        fail: (err) => reject(err),
-      });
-      return;
-    }
-
-    const base = API_BASE_URL.replace(/\/+$/, "");
-    const route = DIRECT_ROUTES[action];
-    wx.request({
-      url: `${base}${route}`,
-      method: "POST",
-      header: { "content-type": "application/json" },
-      data: body,
-      success: (res) => resolve({ statusCode: res.statusCode, data: res.data }),
-      fail: (err) => reject(err),
-    });
-  });
-}
-
-function draftStorageKey(code) {
-  return `yunpu_census_draft_${code}`;
-}
-
 function sanitizeMemberForSubmit(member, collectIdCard) {
   const payload = {
     displayName: (member.displayName || "").trim(),
@@ -135,7 +93,6 @@ Page({
     unavailableTitle: "采丁任务不可用",
     unavailableDesc: "",
     errorMsg: "",
-    mpToken: "",
     task: null,
     passcodeInput: "",
     verifiedPasscode: "",
@@ -160,21 +117,7 @@ Page({
   },
 
   onLoad(options) {
-    let rawScene = options && (options.scene || options.code);
-    if (!rawScene && options && options.q) {
-      try {
-        const decodedUrl = decodeURIComponent(options.q);
-        const match = /[?&](?:code|scene)=([^&#]+)/i.exec(decodedUrl);
-        if (match && match[1]) {
-          rawScene = match[1];
-        }
-      } catch (_) {
-        // ignore malformed q parameter
-      }
-    }
-    const code = rawScene ? decodeURIComponent(rawScene).trim() : "";
-    const editSubmissionId =
-      options && options.editId ? decodeURIComponent(options.editId).trim() : "";
+    const { code, editSubmissionId } = parseCensusLaunchOptions(options);
     if (!code) {
       this.setData({
         phase: "unavailable",
@@ -190,7 +133,7 @@ Page({
 
   bootstrap(code) {
     this.setData({ phase: "loading", errorMsg: "" });
-    Promise.all([this.ensureMpSession(), callCensusApi("census.inspect", { code })])
+    Promise.all([ensureMpSession(), callAction("census.inspect", { code })])
       .then(([, inspectRes]) => {
         this.applyInspectResult(inspectRes, code);
       })
@@ -203,34 +146,6 @@ Page({
             : "网络连接失败，请检查小程序服务器域名配置后重试。",
         });
       });
-  },
-
-  ensureMpSession() {
-    if (this.data.mpToken) {
-      return Promise.resolve(this.data.mpToken);
-    }
-    return new Promise((resolve, reject) => {
-      wx.login({
-        success: (loginRes) => {
-          if (!loginRes.code) {
-            reject(new Error("missing_js_code"));
-            return;
-          }
-          callCensusApi("census.session", { jsCode: loginRes.code })
-            .then((res) => {
-              const payload = res.data && res.data.data;
-              if (res.statusCode === 200 && payload && payload.mpToken) {
-                this.setData({ mpToken: payload.mpToken });
-                resolve(payload.mpToken);
-                return;
-              }
-              reject(new Error("session_exchange_failed"));
-            })
-            .catch(reject);
-        },
-        fail: reject,
-      });
-    });
   },
 
   applyInspectResult(res, code) {
@@ -288,7 +203,7 @@ Page({
       return;
     }
     this.setData({ verifyingPasscode: true, errorMsg: "" });
-    callCensusApi("census.inspect", { code: this.data.code, passcode })
+    callAction("census.inspect", { code: this.data.code, passcode })
       .then((res) => {
         if (res.statusCode === 200 && res.data && res.data.data && res.data.data.task) {
           this.setData({
@@ -494,30 +409,25 @@ Page({
     });
     if (targets.length === 0 || !this.data.code) return;
 
-    this.ensureMpSession()
-      .then((mpToken) => {
-        targets.forEach((t) => {
-          callCensusApi("census.avatar.preview", {
-            mpToken,
-            code: this.data.code,
-            passcode: this.data.verifiedPasscode || undefined,
-            assetId: t.assetId,
-          })
-            .then((res) => {
-              const avatar = res.data && res.data.data && res.data.data.avatar;
-              if (res.statusCode === 200 && avatar && avatar.dataUrl) {
-                this.setMemberAvatarFields(
-                  t.role,
-                  t.index,
-                  { avatarPreviewUrl: avatar.dataUrl },
-                  false,
-                );
-              }
-            })
-            .catch(() => {});
-        });
+    targets.forEach((t) => {
+      callCensusAuthed("census.avatar.preview", {
+        code: this.data.code,
+        passcode: this.data.verifiedPasscode || undefined,
+        assetId: t.assetId,
       })
-      .catch(() => {});
+        .then((res) => {
+          const avatar = res.data && res.data.data && res.data.data.avatar;
+          if (res.statusCode === 200 && avatar && avatar.dataUrl) {
+            this.setMemberAvatarFields(
+              t.role,
+              t.index,
+              { avatarPreviewUrl: avatar.dataUrl },
+              false,
+            );
+          }
+        })
+        .catch(() => {});
+    });
   },
 
   onChooseAvatar(e) {
@@ -548,16 +458,12 @@ Page({
           encoding: "base64",
           success: (readRes) => {
             const contentType = inferImageContentType(file.tempFilePath);
-            this.ensureMpSession()
-              .then((mpToken) =>
-                callCensusApi("census.avatar.upload", {
-                  mpToken,
-                  code: this.data.code,
-                  passcode: this.data.verifiedPasscode || undefined,
-                  contentType,
-                  dataBase64: readRes.data,
-                }),
-              )
+            callCensusAuthed("census.avatar.upload", {
+              code: this.data.code,
+              passcode: this.data.verifiedPasscode || undefined,
+              contentType,
+              dataBase64: readRes.data,
+            })
               .then((res) => {
                 const avatar =
                   res.data && res.data.data && res.data.data.avatar;
@@ -710,24 +616,19 @@ Page({
     this.setData({ submitting: true, errorMsg: "" });
 
     const isEditing = Boolean(this.data.editSubmissionId);
-    this.ensureMpSession()
-      .then((mpToken) =>
-        isEditing
-          ? callCensusApi("census.my.update", {
-              mpToken,
-              submissionId: this.data.editSubmissionId,
-              passcode: this.data.verifiedPasscode || undefined,
-              submitterPhone: (this.data.submitterPhone || "").trim() || null,
-              household,
-            })
-          : callCensusApi("census.submit", {
-              mpToken,
-              code: this.data.code,
-              passcode: this.data.verifiedPasscode || undefined,
-              submitterPhone: (this.data.submitterPhone || "").trim() || null,
-              household,
-            }),
-      )
+    (isEditing
+      ? callCensusAuthed("census.my.update", {
+          submissionId: this.data.editSubmissionId,
+          passcode: this.data.verifiedPasscode || undefined,
+          submitterPhone: (this.data.submitterPhone || "").trim() || null,
+          household,
+        })
+      : callCensusAuthed("census.submit", {
+          code: this.data.code,
+          passcode: this.data.verifiedPasscode || undefined,
+          submitterPhone: (this.data.submitterPhone || "").trim() || null,
+          household,
+        }))
       .then((res) => {
         const submission =
           res.data && res.data.data && res.data.data.submission;

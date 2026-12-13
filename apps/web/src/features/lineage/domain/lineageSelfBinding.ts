@@ -68,11 +68,13 @@ export function canBindPersonAsSelf(params: {
 
 export function canLocateSelfInLineage(params: {
   myBoundPerson: BoundPersonSummary | null | undefined;
-  chartId: string | null | undefined;
+  currentLineageId: string | null | undefined;
 }): boolean {
-  const { myBoundPerson, chartId } = params;
+  const { myBoundPerson, currentLineageId } = params;
   return Boolean(
-    myBoundPerson && chartId && myBoundPerson.lineageId === chartId,
+    myBoundPerson &&
+      currentLineageId &&
+      myBoundPerson.lineageId === currentLineageId,
   );
 }
 

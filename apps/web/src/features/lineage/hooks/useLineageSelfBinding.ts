@@ -32,7 +32,7 @@ interface UseLineageSelfBindingParams {
   chartPersons: readonly PersonDto[];
   selectedPersonId: string | null;
   graphIndex: LineageGraphIndex | undefined;
-  onSelectPersonInLineage: (lineageId: string, personId: string) => void;
+  onSelectPerson: (personId: string) => void;
   onFocusPerson: (personId: string) => void;
 }
 
@@ -68,7 +68,7 @@ export function useLineageSelfBinding({
   chartPersons,
   selectedPersonId,
   graphIndex,
-  onSelectPersonInLineage,
+  onSelectPerson,
   onFocusPerson,
 }: UseLineageSelfBindingParams): UseLineageSelfBindingResult {
   const authUser = useAuthStore((s) => s.user);
@@ -104,17 +104,20 @@ export function useLineageSelfBinding({
     [myBoundPerson?.personId, selectedPersonId, graphIndex, kinshipPersonsById],
   );
 
-  const canLocateMe = canLocateSelfInLineage({ myBoundPerson, chartId });
+  const canLocateMe = canLocateSelfInLineage({
+    myBoundPerson,
+    currentLineageId: chartId,
+  });
 
   const handleLocateMe = useCallback(() => {
     if (!myBoundPerson || !projectId || !canLocateMe) return;
-    onSelectPersonInLineage(myBoundPerson.lineageId, myBoundPerson.personId);
+    onSelectPerson(myBoundPerson.personId);
     onFocusPerson(myBoundPerson.personId);
   }, [
     myBoundPerson,
     projectId,
     canLocateMe,
-    onSelectPersonInLineage,
+    onSelectPerson,
     onFocusPerson,
   ]);
 

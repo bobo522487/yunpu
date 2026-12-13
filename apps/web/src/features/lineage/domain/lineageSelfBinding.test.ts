@@ -206,28 +206,28 @@ describe('lineageSelfBinding 纯领域规则', () => {
     expect(
       canLocateSelfInLineage({
         myBoundPerson: { personId: 'p-1', lineageId: 'lin-1' },
-        chartId: 'lin-1',
+        currentLineageId: 'lin-1',
       }),
     ).toBe(true);
 
     expect(
       canLocateSelfInLineage({
         myBoundPerson: { personId: 'p-1', lineageId: 'lin-1' },
-        chartId: 'lin-2',
+        currentLineageId: 'lin-2',
       }),
     ).toBe(false);
 
     expect(
       canLocateSelfInLineage({
         myBoundPerson: null,
-        chartId: 'lin-1',
+        currentLineageId: 'lin-1',
       }),
     ).toBe(false);
 
     expect(
       canLocateSelfInLineage({
         myBoundPerson: { personId: 'p-1', lineageId: 'lin-1' },
-        chartId: '',
+        currentLineageId: '',
       }),
     ).toBe(false);
   });

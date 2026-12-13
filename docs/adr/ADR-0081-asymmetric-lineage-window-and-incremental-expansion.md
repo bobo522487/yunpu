@@ -31,7 +31,7 @@ status: accepted
 ### 3. 边界节点局部连续展开（Incremental Merge）与折叠
 
 - **按房支增量拉取合并**：当窗口边缘的节点在数据库中仍有未加载的父母或子女时，在画布对应节点边缘展示轻量触发器（如 `+ 展开(N)` / `↑ 上溯`）。
-  - 点击后仅向后端请求该边界节点方向的局部子图（如向下 2 世或向上 2 世），并将返回的 `persons`、`relations`、`projections` 与 `coupleEvents` **增量合并（Merge）**进当前 `LineageSession` 图谱，不重拉全图、不惊动其他无关堂房。
+  - 点击后仅向后端请求该边界节点方向的局部子图（如向下 2 世或向上 2 世），并将返回的 `persons`、`relations` 与重算后的 `projections` **增量合并（Merge）**进当前 `LineageSession` 图谱，不重拉全图、不惊动其他无关堂房。
 - **保留重定位与折叠**：保留顶部/卡片上的「以选中人物为中心重定位（`recenterWindow`）」用于快速切换全局焦点；复用 `ADR-0049` 的 `HorizontalCollapseNode` 折叠能力，允许用户随时收起已展开的房支。
 
 ### 4. 全谱检索重定位与画布视口裁剪

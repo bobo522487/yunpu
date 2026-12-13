@@ -314,12 +314,7 @@ export function selectWindowAnchorPersonId(
 ): string | null {
   if (explicitAnchorId) return explicitAnchorId;
   if (selfBoundPersonId) return selfBoundPersonId;
-  if (
-    selectedPersonId &&
-    probePersons.some((person) => person.id === selectedPersonId)
-  ) {
-    return selectedPersonId;
-  }
+  if (selectedPersonId) return selectedPersonId;
   const progenitor = probePersons.find((person) =>
     person.relationTitle?.includes('始'),
   );

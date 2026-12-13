@@ -300,6 +300,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     selectedPersonId,
     openMenuPersonId,
     clanSurname,
+    subgraphMeta,
     setNodes,
     setEdges,
   ]);

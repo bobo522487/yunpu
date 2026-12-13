@@ -346,7 +346,6 @@ describe('LineageSession — canvas loading & windowing', () => {
       graph,
       probeNextCursor: 'cursor-1',
     });
-    const baseFetchSubgraph = transport.fetchSubgraph;
     transport.fetchSubgraph = async (_projectId, opts) => {
       fetchSubgraphCalls.push(opts);
       if (opts.rootPersonId === UUID_CHILD && opts.downDepth === 2 && opts.upDepth === 0) {
@@ -389,7 +388,6 @@ describe('LineageSession — canvas loading & windowing', () => {
         childCounts: { [father.id]: 1, [child.id]: 1 },
       };
     };
-    void baseFetchSubgraph;
 
     const session = createLineageSession({
       projectId: UUID_PROJECT,

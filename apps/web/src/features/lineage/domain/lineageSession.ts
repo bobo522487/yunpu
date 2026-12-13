@@ -47,6 +47,11 @@ import {
   subgraphToLineageGraphPayload,
 } from './lineageDtoAdapters';
 import {
+  generatePersonBiography,
+  isBiographyManuallyEdited,
+  withBiographyManualFlag,
+} from './personBiographyGenerator';
+import {
   buildLineageGraphIndex,
   getChildren,
   getParents,
@@ -674,6 +679,53 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     void options.onMutated?.();
   }
 
+  /**
+   * 人物新增或编辑后自动刷新并持久化未人工修改的 person.biography（ADR-0080）。
+   * 若人物已人工编辑过 biography（或为存量非空 biography），则跳过不覆盖。
+   */
+  async function syncAutoBiographies(personIds: readonly string[]): Promise<void> {
+    const uniqueIds = Array.from(new Set(personIds.filter(Boolean)));
+    for (const targetId of uniqueIds) {
+      const graph = snapshot.graph;
+      if (!graph) return;
+      const target = graph.persons.find((item) => item.id === targetId);
+      if (!target) continue;
+      if (isBiographyManuallyEdited(target)) continue;
+      const nextBio = generatePersonBiography(
+        target,
+        graph.persons,
+        snapshot.graphIndex,
+        { clanSurname },
+      );
+      if ((target.biography ?? '').trim() === nextBio.trim()) continue;
+      try {
+        const synced = await transport.updatePersonAggregate(
+          options.projectId,
+          targetId,
+          {
+            version: target.version,
+            person: {
+              biography: nextBio || null,
+              extras: withBiographyManualFlag(target.extras, false),
+            },
+          },
+        );
+        if (snapshot.graph) {
+          const merged = mergePersonDetailIntoGraph(snapshot.graph, synced.person);
+          const graphIndex = buildLineageGraphIndex(merged);
+          emit({
+            ...snapshot,
+            graph: merged,
+            graphIndex,
+            persons: merged.persons,
+          });
+        }
+      } catch {
+        // 最佳努力同步行传：不因次级同步冲突阻断主业务保存
+      }
+    }
+  }
+
   /** Explicit-intent aggregate mutation seam (PUT /persons/:personId/aggregate). */
   function updatePersonAggregate(
     personId: string,
@@ -692,8 +744,39 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
           ...mutation,
         },
       );
+      const isExplicitBiographyEdit = mutation.person?.biography !== undefined;
+      const touchesIdentity =
+        hasCollectionOps(mutation.names) ||
+        mutation.person?.surname !== undefined ||
+        mutation.person?.sex !== undefined ||
+        hasCollectionOps(mutation.relations);
+      const touchesSpouseVisibleVital =
+        touchesIdentity ||
+        mutation.person?.isLiving !== undefined ||
+        Boolean(
+          mutation.events?.create?.some((e) =>
+            e.type === 'birth' || e.type === 'death' || e.type === 'burial',
+          ) ||
+            mutation.events?.update?.some((e) =>
+              e.type === 'birth' || e.type === 'death' || e.type === 'burial',
+            ),
+        );
+      const relatedIds = isExplicitBiographyEdit
+        ? []
+        : [
+            personId,
+            ...(touchesIdentity
+              ? getParents(snapshot.graphIndex, personId).map((e) => e.parentId)
+              : []),
+            ...(touchesSpouseVisibleVital
+              ? getSpouses(snapshot.graphIndex, personId).map((e) => e.spouseId)
+              : []),
+          ];
       if (hasCollectionOps(mutation.relations)) {
         await loadCanvas();
+        if (relatedIds.length > 0) {
+          await syncAutoBiographies(relatedIds);
+        }
         return true;
       }
       if (snapshot.graph) {
@@ -706,7 +789,14 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
           persons: merged.persons,
           detailError: null,
         });
-        options.onPersonUpdated?.(result.person, merged);
+      }
+      if (relatedIds.length > 0) {
+        await syncAutoBiographies(relatedIds);
+      }
+      if (snapshot.graph) {
+        const latestPerson =
+          snapshot.graph.persons.find((p) => p.id === personId) ?? result.person;
+        options.onPersonUpdated?.(latestPerson, snapshot.graph);
       }
       return true;
     }, false);
@@ -760,6 +850,11 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
         relations,
       });
       await loadCanvas();
+      await syncAutoBiographies([
+        childId,
+        ...(previousParentId ? [previousParentId] : []),
+        ...(nextParentId ? [nextParentId] : []),
+      ]);
       return true;
     }, false);
   }
@@ -972,6 +1067,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
           selectedPersonId = created.person.id;
         }
         await loadCanvas();
+        await syncAutoBiographies([created.person.id, anchor.id]);
         return { selectId: created.person.id };
       }
 
@@ -986,6 +1082,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
         selectedPersonId = created.person.id;
       }
       await loadCanvas();
+      await syncAutoBiographies([created.person.id, anchor.id]);
       return { selectId: created.person.id };
     }, null);
   }
@@ -1007,7 +1104,8 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
         isLiving: initialData?.isLiving ?? true,
       });
       await loadCanvas();
-      return person;
+      await syncAutoBiographies([person.id]);
+      return snapshot.graph?.persons.find((p) => p.id === person.id) ?? person;
     }, null);
   }
 

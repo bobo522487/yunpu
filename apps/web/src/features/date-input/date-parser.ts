@@ -548,7 +548,7 @@ function addCandidate(
   ) {
     return;
   }
-  const primaryLabel = formatGenealogyDate(value);
+  const primaryLabel = formatGenealogyDate(value, { style: 'native' });
   if (!primaryLabel) return;
   const calKey =
     value.kind === 'date' ? value.calendar : value.kind === 'phrase' ? 'phrase' : 'range';

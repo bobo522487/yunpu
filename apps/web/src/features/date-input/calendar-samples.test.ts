@@ -152,7 +152,9 @@ function runAllTests() {
     time: { type: 'traditional_hour', branch: 'zi' },
     originalText: '二〇一四年甲午正月初一日子时',
   });
-  assert.equal(formatGenealogyDate(ziLunar), '二〇一四甲午年正月初一日子时');
+  assert.equal(formatGenealogyDate(ziLunar), '2014年1月31日子时');
+  assert.equal(formatGenealogyDate(ziLunar, { style: 'native' }), '二〇一四甲午年正月初一日子时');
+  assert.equal(formatGenealogyDate(ziLunar, { includeTime: false }), '2014年1月31日');
   assert.equal(ziLunar.kind === 'date' && ziLunar.originalText, '二〇一四年甲午正月初一日子时');
 
   // 10. Canonical GenealogyDate shape
@@ -205,11 +207,13 @@ function runAllTests() {
   // 14. Quick inline parser: Explicit Lunar & Regnal shorthand
   const qLunar = parseQuickDateInput('农历2014年闰九月初一');
   assert.equal(qLunar.ok, true);
-  assert.equal(qLunar.ok && formatGenealogyDate(qLunar.value), '二〇一四年闰九月初一日');
+  assert.equal(qLunar.ok && formatGenealogyDate(qLunar.value), '2014年10月24日');
+  assert.equal(qLunar.ok && formatGenealogyDate(qLunar.value, { style: 'native' }), '二〇一四年闰九月初一日');
 
   const qRegnal = parseQuickDateInput('光绪二十三年三月初六日');
   assert.equal(qRegnal.ok, true);
-  assert.equal(qRegnal.ok && formatGenealogyDate(qRegnal.value), '光绪二十三年三月初六日');
+  assert.equal(qRegnal.ok && formatGenealogyDate(qRegnal.value), '1897年4月7日（光绪二十三年三月初六）');
+  assert.equal(qRegnal.ok && formatGenealogyDate(qRegnal.value, { style: 'native' }), '光绪二十三年三月初六日');
 
   // 15. Quick inline parser: Rejects invalid calendar dates & malformed numbers
   assert.equal(parseQuickDateInput('1990-02-30').ok, false);
@@ -396,7 +400,8 @@ function runAllTests() {
     parts: { year: 2021, month: 11, isLeapMonth: false, day: 13 },
     time: { type: 'traditional_hour', branch: 'mao' },
   });
-  assert.equal(formatGenealogyDate(lunarPlain), '二〇二一年冬月十三日卯时');
+  assert.equal(formatGenealogyDate(lunarPlain), '2021年12月16日卯时');
+  assert.equal(formatGenealogyDate(lunarPlain, { style: 'native' }), '二〇二一年冬月十三日卯时');
 
   const lunarWithGanzhi = finalizeGenealogyDate({
     schemaVersion: 1,
@@ -408,7 +413,8 @@ function runAllTests() {
     time: { type: 'traditional_hour', branch: 'mao' },
     originalText: 'ganzhi',
   });
-  assert.equal(formatGenealogyDate(lunarWithGanzhi), '二〇二一辛丑年冬月十三日卯时');
+  assert.equal(formatGenealogyDate(lunarWithGanzhi), '2021年12月16日卯时');
+  assert.equal(formatGenealogyDate(lunarWithGanzhi, { style: 'native' }), '二〇二一辛丑年冬月十三日卯时');
 
   console.log('All 19 calendar, quick-parser, combobox & conversion tests PASSED.');
 }
@@ -451,4 +457,118 @@ test('CalendarDatePointSchema & GenealogyDateSchema enforce discriminated calend
     parts: { cycleYear: '甲子', cycleIndex: 0, basis: 'lichun' },
   });
   assert.equal(validSexagenary.success, true);
+});
+
+test('ADR-0080: 1949-10-01 cutoff standard date display & precision rules', () => {
+  // 1949-10-01 及之后：无论录入公历还是农历，一律只显示公历，且原始历法不被覆盖
+  const lunar1977 = finalizeGenealogyDate({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'chinese_lunisolar',
+    qualifier: 'exact',
+    precision: 'day',
+    parts: { year: 1977, month: 1, isLeapMonth: false, day: 4 },
+  });
+  assert.equal(lunar1977.kind === 'date' && lunar1977.calendar, 'chinese_lunisolar');
+  assert.equal(formatGenealogyDate(lunar1977), '1977年2月21日');
+
+  const lunar1974La = finalizeGenealogyDate({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'chinese_lunisolar',
+    qualifier: 'exact',
+    precision: 'day',
+    parts: { year: 1974, month: 12, isLeapMonth: false, day: 16 },
+  });
+  assert.equal(formatGenealogyDate(lunar1974La), '1975年1月27日');
+
+  // 1949-10-01 边界：当天公历/农历仅显示公历；前一日（1949-09-30）附括号干支农历
+  const boundaryOn = finalizeGenealogyDate({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'chinese_lunisolar',
+    qualifier: 'exact',
+    precision: 'day',
+    parts: { year: 1949, month: 8, isLeapMonth: false, day: 10 },
+  });
+  assert.equal(formatGenealogyDate(boundaryOn), '1949年10月1日');
+
+  const boundaryBefore = finalizeGenealogyDate({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'chinese_lunisolar',
+    qualifier: 'exact',
+    precision: 'day',
+    parts: { year: 1949, month: 8, isLeapMonth: false, day: 9 },
+  });
+  assert.equal(formatGenealogyDate(boundaryBefore), '1949年9月30日（己丑年八月初九）');
+
+  const gregBoundaryBefore = finalizeGenealogyDate({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'gregorian',
+    qualifier: 'exact',
+    precision: 'day',
+    parts: { year: 1943, month: 3, day: 15 },
+  });
+  assert.equal(formatGenealogyDate(gregBoundaryBefore), '1943年3月15日（癸未年二月初十）');
+
+  // 年号（康熙二十八年八月十三）-> 公历主轴 + 括号年号（无尾“日”）
+  const kangxi = finalizeGenealogyDate({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'regnal',
+    qualifier: 'exact',
+    precision: 'day',
+    parts: {
+      dynastyId: 'qing',
+      eraId: 'kangxi',
+      eraName: '康熙',
+      yearInEra: 28,
+      month: 8,
+      isLeapMonth: false,
+      day: 13,
+    },
+  });
+  assert.equal(kangxi.kind === 'date' && kangxi.calendar, 'regnal');
+  assert.equal(formatGenealogyDate(kangxi), '1689年9月25日（康熙二十八年八月十三）');
+
+  // 精度保护：仅年 / 仅年月不虚构月日
+  const qianlongYear = finalizeGenealogyDate({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'regnal',
+    qualifier: 'exact',
+    precision: 'year',
+    parts: {
+      dynastyId: 'qing',
+      eraId: 'qianlong',
+      eraName: '乾隆',
+      yearInEra: 37,
+    },
+  });
+  assert.equal(formatGenealogyDate(qianlongYear), '1772年（乾隆三十七年）');
+
+  const lunar1943Month = finalizeGenealogyDate({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'chinese_lunisolar',
+    qualifier: 'exact',
+    precision: 'month',
+    parts: { year: 1943, month: 2, isLeapMonth: false },
+  });
+  assert.equal(formatGenealogyDate(lunar1943Month), '1943年（癸未年二月）');
+
+  // 时辰脱敏：includeTime: false 剥离 clock / traditional_hour
+  const withTime = finalizeGenealogyDate({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'gregorian',
+    qualifier: 'exact',
+    precision: 'day',
+    parts: { year: 1943, month: 3, day: 15 },
+    time: { type: 'traditional_hour', branch: 'chen' },
+  });
+  assert.equal(formatGenealogyDate(withTime), '1943年3月15日（癸未年二月初十）辰时');
+  assert.equal(formatGenealogyDate(withTime, { includeTime: false }), '1943年3月15日（癸未年二月初十）');
 });

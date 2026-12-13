@@ -256,7 +256,7 @@ function runLineageSsotTests() {
     ],
   });
   assert.equal(getPersonPrimaryTitle(anc), '乡贤');
-  assert.equal(getPersonDateDisplay(anc, 'birth'), '1900年5月12日');
+  assert.equal(getPersonDateDisplay(anc, 'birth'), '1900年5月12日（庚子年四月十四）');
   assert.equal(getPersonPlaceDisplay(anc, 'burial'), '江西省九江市德安县');
   assert.equal(
     getParentsForAssert(baseIndex, child.id).some(

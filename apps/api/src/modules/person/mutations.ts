@@ -391,6 +391,7 @@ export type UpdatePersonValues = {
   relationTitle?: string | null;
   biography?: string | null;
   notes?: string | null;
+  extras?: Record<string, unknown> | null;
 };
 
 /**
@@ -435,6 +436,7 @@ export async function casUpdatePersonCore(
     "relationTitle",
     "biography",
     "notes",
+    "extras",
   ] as const) {
     if (effectiveValues[key] !== undefined) set[key] = effectiveValues[key];
   }

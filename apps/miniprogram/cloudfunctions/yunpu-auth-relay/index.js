@@ -82,6 +82,63 @@ function buildQueryString(query) {
 }
 
 /**
+ * 以 JSON 方式请求云谱后端并原样透传状态码与响应体：
+ * 支持 GET/POST/PUT/DELETE，非 GET 请求序列化 body，携带 Bearer 令牌，超时抛 upstream_timeout。
+ */
+function requestJson(urlString, options) {
+  const opts = options || {};
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(urlString);
+    const transport = parsed.protocol === "https:" ? https : http;
+    const method = String(opts.method || "GET").toUpperCase();
+    const hasBody = method !== "GET" && method !== "HEAD";
+    const rawBody = hasBody ? JSON.stringify(opts.body || {}) : "";
+    const headers = {};
+    if (hasBody) {
+      headers["content-type"] = "application/json";
+      headers["content-length"] = Buffer.byteLength(rawBody);
+    }
+    if (typeof opts.token === "string" && opts.token) {
+      headers.authorization = `Bearer ${opts.token}`;
+    }
+
+    const req = transport.request(
+      {
+        hostname: parsed.hostname,
+        port: parsed.port || (parsed.protocol === "https:" ? 443 : 80),
+        path: `${parsed.pathname}${parsed.search}`,
+        method,
+        headers,
+        timeout: REQUEST_TIMEOUT_MS,
+      },
+      (res) => {
+        const chunks = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => {
+          const text = Buffer.concat(chunks).toString("utf8");
+          let data = null;
+          try {
+            data = JSON.parse(text);
+          } catch {
+            data = { ok: false, message: text || "invalid_json" };
+          }
+          resolve({ statusCode: res.statusCode || 500, data });
+        });
+      },
+    );
+
+    req.on("timeout", () => {
+      req.destroy(new Error("upstream_timeout"));
+    });
+    req.on("error", reject);
+    if (hasBody) {
+      req.write(rawBody);
+    }
+    req.end();
+  });
+}
+
+/**
  * 微信云开发中继云函数（ADR-0082）：
  * 严格按动作白名单与只读业务路径白名单转发请求并透传 Bearer 令牌，防止 SSRF 与越权写操作；
  * 需在云开发控制台配置环境变量 YUNPU_API_BASE_URL。

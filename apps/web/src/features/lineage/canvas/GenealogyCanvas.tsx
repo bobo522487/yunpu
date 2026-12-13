@@ -18,7 +18,11 @@ import {
   useViewport,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
+import {
+  getParents,
+  resolveAttachedSpouseAnchorId,
+  type LineageGraphIndex,
+} from '../domain/lineageGraphIndex';
 import type { PersonDto } from '../api';
 import { getPersonGeneration } from '../utils/personDisplay';
 import {
@@ -422,7 +426,37 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         (n.type === 'person' || n.type === 'horizontalPerson') &&
         n.id === focusRequest.personId,
     );
-    if (!hasTargetNode) return;
+    if (!hasTargetNode) {
+      if (collapsedNodeIds.size > 0) {
+        const ancestorIds = new Set<string>();
+        const queue: string[] = [focusRequest.personId];
+        while (queue.length > 0) {
+          const cur = queue.shift()!;
+          const anchorId = resolveAttachedSpouseAnchorId(graphIndex, cur);
+          if (anchorId && !ancestorIds.has(anchorId)) {
+            ancestorIds.add(anchorId);
+            queue.push(anchorId);
+          }
+          for (const edge of getParents(graphIndex, cur)) {
+            if (!ancestorIds.has(edge.parentId)) {
+              ancestorIds.add(edge.parentId);
+              queue.push(edge.parentId);
+            }
+          }
+        }
+        const toExpand = Array.from(ancestorIds).filter((id) =>
+          collapsedNodeIds.has(id)
+        );
+        if (toExpand.length > 0) {
+          setCollapsedNodeIds((prev) => {
+            const next = new Set(prev);
+            for (const id of toExpand) next.delete(id);
+            return next;
+          });
+        }
+      }
+      return;
+    }
 
     let rafId = 0;
     rafId = requestAnimationFrame(() => {
@@ -433,7 +467,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [focusRequest, nodes, focusPersonInViewport]);
+  }, [focusRequest, nodes, focusPersonInViewport, collapsedNodeIds, graphIndex]);
 
   const handleResetView = useCallback(() => {
     resetViewportToFirstAncestor(350);

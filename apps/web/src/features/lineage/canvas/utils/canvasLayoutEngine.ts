@@ -586,9 +586,9 @@ function buildVerticalGraph(
       !hasAnyParents &&
       !anchor;
 
-    // 统一折叠口径（ADR-0083）：
-    // 1. 主脉族人（非始祖）有配偶或子女即可折叠，一键收放配偶与全部后代；始祖不提供本地收起（仅在有未加载子女时展示 +）；
-    // 2. 单配偶家庭移除配偶折叠按钮；仅多配偶（>=2）且本地已加载归属子女时，配偶保留纯本地分房折叠。
+    // 统一折叠口径（ADR-0084）：
+    // 1. 主脉族人（非始祖）有配偶或子女即可折叠，一键收放配偶与全部后代；始祖横竖均不提供折叠按钮；
+    // 2. 单配偶家庭移除配偶折叠按钮；仅多配偶（>=2）且有归属子女时，配偶保留纯本地分房折叠。
     let hasExpandable: boolean;
     let collapseBadgeCount: number;
     if (isAttachedSpouse && anchor) {

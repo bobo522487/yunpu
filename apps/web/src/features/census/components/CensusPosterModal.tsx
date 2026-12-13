@@ -30,6 +30,29 @@ interface CensusPosterModalProps {
   passcodePlain?: string | null;
 }
 
+const CopyableUrlRow: React.FC<{
+  url: string;
+  onCopy: () => void;
+  bgClassName?: string;
+}> = ({ url, onCopy, bgClassName = 'bg-muted' }) => (
+  <div className='flex min-w-0 items-center justify-between gap-1.5'>
+    <code
+      className={`truncate rounded px-1.5 py-0.5 font-mono text-[11px] text-foreground ${bgClassName}`}
+    >
+      {url}
+    </code>
+    <Button
+      type='button'
+      variant='ghost'
+      size='sm'
+      className='h-6 shrink-0 px-1.5 text-xs'
+      onClick={onCopy}
+    >
+      <Copy className='h-3.5 w-3.5' />
+    </Button>
+  </div>
+);
+
 export const CensusPosterModal: React.FC<CensusPosterModalProps> = ({
   open,
   onOpenChange,
@@ -123,7 +146,7 @@ export const CensusPosterModal: React.FC<CensusPosterModalProps> = ({
                 <Skeleton className='h-[420px] w-[280px] rounded-lg' />
               ) : renderError || qrQuery.isError ? (
                 <div className='flex h-[260px] flex-col items-center justify-center gap-2 text-center text-sm text-muted-foreground'>
-                  <p>{renderError ?? '获取小程序码失败，请重试'}</p>
+                  <p>{renderError ?? '获取采丁二维码失败，请重试'}</p>
                   {qrQuery.isError && (
                     <Button
                       size='sm'
@@ -190,20 +213,10 @@ export const CensusPosterModal: React.FC<CensusPosterModalProps> = ({
               {qrData && qrData.mode === 'h5' && (
                 <div className='flex items-center justify-between gap-2 pt-0.5'>
                   <span className='shrink-0 text-muted-foreground'>填报短链</span>
-                  <div className='flex min-w-0 items-center gap-1.5'>
-                    <code className='truncate rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground'>
-                      {qrData.qrUrl}
-                    </code>
-                    <Button
-                      type='button'
-                      variant='ghost'
-                      size='sm'
-                      className='h-6 shrink-0 px-1.5 text-xs'
-                      onClick={() => void handleCopy(qrData.qrUrl, '采丁链接')}
-                    >
-                      <Copy className='h-3.5 w-3.5' />
-                    </Button>
-                  </div>
+                  <CopyableUrlRow
+                    url={qrData.qrUrl}
+                    onCopy={() => void handleCopy(qrData.qrUrl, '采丁链接')}
+                  />
                 </div>
               )}
 
@@ -216,19 +229,12 @@ export const CensusPosterModal: React.FC<CensusPosterModalProps> = ({
                     {qrData.fallbackReason ||
                       '微信太阳码生成未就绪，已自动生成普通链接二维码用于预览。'}
                   </p>
-                  <div className='flex items-center justify-between gap-2 pt-0.5'>
-                    <code className='truncate rounded bg-background/70 px-1.5 py-0.5 font-mono text-[11px] text-foreground'>
-                      {qrData.qrUrl}
-                    </code>
-                    <Button
-                      type='button'
-                      variant='ghost'
-                      size='sm'
-                      className='h-6 shrink-0 px-1.5 text-xs'
-                      onClick={() => void handleCopy(qrData.qrUrl, '采丁链接')}
-                    >
-                      <Copy className='h-3.5 w-3.5' />
-                    </Button>
+                  <div className='pt-0.5'>
+                    <CopyableUrlRow
+                      url={qrData.qrUrl}
+                      bgClassName='bg-background/70'
+                      onCopy={() => void handleCopy(qrData.qrUrl, '采丁链接')}
+                    />
                   </div>
                 </div>
               )}

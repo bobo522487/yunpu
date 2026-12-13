@@ -1,9 +1,4 @@
-import {
-  createHash,
-  createHmac,
-  randomBytes,
-  timingSafeEqual,
-} from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type {
   CensusAnchorRelation,
   CensusHouseholdPayload,
@@ -17,10 +12,15 @@ import {
 
 const MP_TOKEN_VERSION = "v1";
 const DEFAULT_MP_TOKEN_TTL_SECONDS = 2 * 60 * 60; // 2 hours
+const H5_SUBMITTER_KEY_PREFIX = "h5:";
+const CENSUS_PHONE_LOOKUP_PREFIX = "census:phone-key:";
+const H5_SUBMITTER_NONCE_RE = /^[a-f0-9]{64}$/;
+const H5_SUBMITTER_SIG_RE = /^[a-f0-9]{32}$/;
 
 export interface MpCensusTokenClaims {
   openid: string;
   exp: number;
+  submitterToken?: string;
 }
 
 function resolveSigningSecret(secretOverride?: string): string {
@@ -31,47 +31,134 @@ function resolveSigningSecret(secretOverride?: string): string {
   );
 }
 
-/**
- * 签发小程序采丁无状态短期会话令牌（HMAC-SHA256），仅携带 openid 与过期时间，
- * 避免无 project_member 身份的扫码宗亲创建平台账号。
- */
-
-const H5_SUBMITTER_KEY_PREFIX = "h5:";
-const CENSUS_PHONE_LOOKUP_PREFIX = "census:phone-key:";
-
-export function generateH5SubmitterToken(): string {
-  return randomBytes(32).toString("hex");
+function hmacHexPrefix(
+  domain: string,
+  value: string,
+  length: number,
+  secretOverride?: string,
+): string {
+  return createHmac("sha256", resolveSigningSecret(secretOverride))
+    .update(`${domain}:${value}`, "utf8")
+    .digest("hex")
+    .slice(0, length);
 }
 
-export function deriveH5SubmitterKey(submitterToken: string): string {
-  const digest = createHash("sha256")
-    .update(submitterToken.trim(), "utf8")
-    .digest("hex")
-    .slice(0, 32);
+/**
+ * 签发服务端带签名的 H5 采丁提交者令牌（`<64-hex-nonce>.<32-hex-hmac>`），
+ * 防止客户端伪造任意字符串撞库。
+ */
+export function generateH5SubmitterToken(options?: {
+  secret?: string;
+}): string {
+  const nonce = randomBytes(32).toString("hex");
+  const sig = hmacHexPrefix("census:h5-token", nonce, 32, options?.secret);
+  return `${nonce}.${sig}`;
+}
+
+export function verifyH5SubmitterToken(
+  token: string | undefined | null,
+  options?: { secret?: string },
+): string | null {
+  if (!token) return null;
+  const trimmed = token.trim();
+  const dot = trimmed.indexOf(".");
+  if (dot <= 0) return null;
+  const nonce = trimmed.slice(0, dot);
+  const sig = trimmed.slice(dot + 1);
+  if (!H5_SUBMITTER_NONCE_RE.test(nonce) || !H5_SUBMITTER_SIG_RE.test(sig)) {
+    return null;
+  }
+  const expected = hmacHexPrefix("census:h5-token", nonce, 32, options?.secret);
+  const actualBuf = Buffer.from(sig, "utf8");
+  const expectedBuf = Buffer.from(expected, "utf8");
+  if (
+    actualBuf.length !== expectedBuf.length ||
+    !timingSafeEqual(actualBuf, expectedBuf)
+  ) {
+    return null;
+  }
+  return trimmed;
+}
+
+export function deriveH5SubmitterKey(
+  submitterToken: string,
+  options?: { secret?: string },
+): string {
+  const digest = hmacHexPrefix(
+    "census:h5-submitter",
+    submitterToken.trim(),
+    32,
+    options?.secret,
+  );
   return `${H5_SUBMITTER_KEY_PREFIX}${digest}`;
 }
 
-export function deriveCensusPhoneLookupId(phone: string): string {
-  const normalized = phone.trim();
-  const digest = createHash("sha256")
-    .update(normalized, "utf8")
-    .digest("hex")
-    .slice(0, 32);
+export function parsePhoneRecoveryRecord(raw: string): {
+  submitterKey: string;
+  submitterToken: string | null;
+} {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        submitterKey?: unknown;
+        submitterToken?: unknown;
+      };
+      if (
+        typeof parsed.submitterKey === "string" &&
+        parsed.submitterKey.length > 0
+      ) {
+        return {
+          submitterKey: parsed.submitterKey,
+          submitterToken:
+            typeof parsed.submitterToken === "string" &&
+            parsed.submitterToken.length > 0
+              ? parsed.submitterToken
+              : null,
+        };
+      }
+    } catch {
+      // Fall through to legacy plain string handling
+    }
+  }
+  return { submitterKey: trimmed, submitterToken: null };
+}
+
+/** 使用服务端密钥 HMAC-SHA256 哈希手机号，避免 11 位手机号空间离线撞库。 */
+export function deriveCensusPhoneLookupId(
+  phone: string,
+  options?: { secret?: string },
+): string {
+  const digest = hmacHexPrefix(
+    "census:phone-lookup",
+    phone.trim(),
+    32,
+    options?.secret,
+  );
   return `${CENSUS_PHONE_LOOKUP_PREFIX}${digest}`;
 }
 
+/**
+ * 签发采丁无状态短期会话令牌（HMAC-SHA256），仅携带提交者标识与过期时间，
+ * 避免无 project_member 身份的扫码宗亲创建平台账号。
+ */
 export function signMpCensusToken(
   openid: string,
   options?: {
     secret?: string;
     ttlSeconds?: number;
     nowMs?: number;
+    submitterToken?: string | null;
   },
 ): { mpToken: string; expiresAt: string } {
   const nowMs = options?.nowMs ?? Date.now();
   const ttlSeconds = options?.ttlSeconds ?? DEFAULT_MP_TOKEN_TTL_SECONDS;
   const exp = Math.floor(nowMs / 1000) + ttlSeconds;
-  const payload = Buffer.from(JSON.stringify({ openid, exp }), "utf8").toString(
+  const body: MpCensusTokenClaims = { openid, exp };
+  if (options?.submitterToken) {
+    body.submitterToken = options.submitterToken;
+  }
+  const payload = Buffer.from(JSON.stringify(body), "utf8").toString(
     "base64url",
   );
   const sig = createHmac("sha256", resolveSigningSecret(options?.secret))
@@ -120,7 +207,14 @@ export function verifyMpCensusToken(
     if (parsed.exp <= nowSec) {
       return null;
     }
-    return { openid: parsed.openid, exp: parsed.exp };
+    return {
+      openid: parsed.openid,
+      exp: parsed.exp,
+      ...(typeof parsed.submitterToken === "string" &&
+      parsed.submitterToken.length > 0
+        ? { submitterToken: parsed.submitterToken }
+        : {}),
+    };
   } catch {
     return null;
   }
@@ -350,7 +444,7 @@ export function parseCensusPublicPayload(
   };
 }
 
-/** 解密并还原完整整户载荷（供小程序回显/修改申报使用）。 */
+/** 解密并还原完整整户载荷（供 H5 回显/修改申报使用）。 */
 export function rehydrateCensusHousehold(
   rawPublic: unknown,
   sensitivePayloadEnc: Buffer | null | undefined,

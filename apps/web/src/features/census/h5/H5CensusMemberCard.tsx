@@ -7,7 +7,6 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { errorMessage } from '@/lib/api';
 import type { MemberDraft } from './h5CensusForm';
-import { uploadH5CensusAvatar } from './h5Session';
 
 interface H5CensusMemberCardProps {
   title: string;
@@ -16,9 +15,7 @@ interface H5CensusMemberCardProps {
   onChange: (next: MemberDraft) => void;
   onRemove?: () => void;
   collectIdCard: boolean;
-  mpToken: string | null;
-  taskCode: string;
-  passcode?: string;
+  onUploadAvatar: (dataUrl: string) => Promise<string>;
   defaultExpanded?: boolean;
 }
 
@@ -38,9 +35,7 @@ export const H5CensusMemberCard: React.FC<H5CensusMemberCardProps> = ({
   onChange,
   onRemove,
   collectIdCard,
-  mpToken,
-  taskCode,
-  passcode,
+  onUploadAvatar,
   defaultExpanded = false,
 }) => {
   const [expanded, setExpanded] = useState(defaultExpanded);
@@ -64,10 +59,6 @@ export const H5CensusMemberCard: React.FC<H5CensusMemberCardProps> = ({
       toast.error('头像图片不能超过 4MB');
       return;
     }
-    if (!mpToken) {
-      toast.error('会话初始化中，请稍后再试');
-      return;
-    }
 
     setUploading(true);
     try {
@@ -77,14 +68,8 @@ export const H5CensusMemberCard: React.FC<H5CensusMemberCardProps> = ({
         reader.onerror = () => reject(new Error('读取图片失败'));
         reader.readAsDataURL(file);
       });
-      const res = await uploadH5CensusAvatar({
-        mpToken,
-        code: taskCode,
-        passcode,
-        dataUrl,
-        filename: file.name,
-      });
-      patch({ avatarMediaId: res.assetId });
+      const assetId = await onUploadAvatar(dataUrl);
+      patch({ avatarMediaId: assetId });
       setPreviewUrl(dataUrl);
       toast.success('头像已上传');
     } catch (err) {

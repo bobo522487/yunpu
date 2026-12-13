@@ -5742,10 +5742,14 @@
       },
       "H5CensusRecoverVerifyResultSchema": {
         "type": "object",
-        "properties": {"mpToken":{"type":"string"},"expiresAt":{"type":"string"}},
+        "properties": {
+          "mpToken": {"type":"string"},
+          "expiresAt": {"type":"string"},
+          "submitterToken": {"type":["string","null"]}
+        },
         "required": ["mpToken","expiresAt"]
       },
-      "H5CensusSessionInputSchema": {"type":"object","properties":{"submitterToken":{"type":"string","minLength":16,"maxLength":128}}},
+      "H5CensusSessionInputSchema": {"type":"object","properties":{"submitterToken":{"type":"string","minLength":16,"maxLength":160}}},
       "H5CensusSessionSchema": {
         "type": "object",
         "properties": {"mpToken":{"type":"string"},"expiresAt":{"type":"string"},"submitterToken":{"type":"string"}},

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { LINEAGE_PARENT_RELATION_KINDS, PERSON_SEXES } from "./enums";
 
+export const CN_MOBILE_REGEX = /^1\d{10}$/;
+
 export const CENSUS_TASK_STATUSES = ["active", "paused", "closed"] as const;
 export type CensusTaskStatus = (typeof CENSUS_TASK_STATUSES)[number];
 export const CensusTaskStatusSchema = z.enum(CENSUS_TASK_STATUSES);
@@ -191,7 +193,7 @@ export const MpCensusSessionSchema = z.object({
 export type MpCensusSessionDto = z.infer<typeof MpCensusSessionSchema>;
 
 export const H5CensusSessionInputSchema = z.object({
-  submitterToken: z.string().trim().min(16).max(128).optional(),
+  submitterToken: z.string().trim().min(16).max(160).optional(),
 });
 export type H5CensusSessionInput = z.infer<typeof H5CensusSessionInputSchema>;
 
@@ -206,7 +208,7 @@ export const H5CensusRecoverSendCodeInputSchema = z.object({
   phone: z
     .string()
     .trim()
-    .regex(/^1\d{10}$/, "请输入有效的 11 位中国大陆手机号"),
+    .regex(CN_MOBILE_REGEX, "请输入有效的 11 位中国大陆手机号"),
 });
 export type H5CensusRecoverSendCodeInput = z.infer<
   typeof H5CensusRecoverSendCodeInputSchema
@@ -216,7 +218,7 @@ export const H5CensusRecoverVerifyInputSchema = z.object({
   phone: z
     .string()
     .trim()
-    .regex(/^1\d{10}$/, "请输入有效的 11 位中国大陆手机号"),
+    .regex(CN_MOBILE_REGEX, "请输入有效的 11 位中国大陆手机号"),
   code: z
     .string()
     .trim()
@@ -229,6 +231,7 @@ export type H5CensusRecoverVerifyInput = z.infer<
 export const H5CensusRecoverVerifyResultSchema = z.object({
   mpToken: z.string(),
   expiresAt: z.string(),
+  submitterToken: z.string().nullable().optional(),
 });
 export type H5CensusRecoverVerifyResult = z.infer<
   typeof H5CensusRecoverVerifyResultSchema

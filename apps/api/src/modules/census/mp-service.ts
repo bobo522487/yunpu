@@ -1,30 +1,31 @@
 import { randomUUID } from "node:crypto";
 import { authVerification } from "@yunpu/db";
-import type {
-  CensusAnchorRelation,
-  CensusSubmissionStatus,
-  CensusTaskStatus,
-  H5CensusRecoverSendCodeInput,
-  H5CensusRecoverVerifyInput,
-  H5CensusRecoverVerifyResult,
-  H5CensusSessionDto,
-  H5CensusSessionInput,
-  MpCensusAvatarPreviewInput,
-  MpCensusAvatarPreviewResult,
-  MpCensusAvatarUploadInput,
-  MpCensusAvatarUploadResult,
-  MpCensusInspectInput,
-  MpCensusMyListInput,
-  MpCensusMySubmissionDto,
-  MpCensusMyUpdateInput,
-  MpCensusMyWithdrawInput,
-  MpCensusMyWithdrawResult,
-  MpCensusSessionDto,
-  MpCensusSessionInput,
-  MpCensusSubmissionReceipt,
-  MpCensusSubmitInput,
-  MpCensusTaskPublicSummary,
-  SmsSendResult,
+import {
+  type CensusAnchorRelation,
+  type CensusSubmissionStatus,
+  type CensusTaskStatus,
+  CN_MOBILE_REGEX,
+  type H5CensusRecoverSendCodeInput,
+  type H5CensusRecoverVerifyInput,
+  type H5CensusRecoverVerifyResult,
+  type H5CensusSessionDto,
+  type H5CensusSessionInput,
+  type MpCensusAvatarPreviewInput,
+  type MpCensusAvatarPreviewResult,
+  type MpCensusAvatarUploadInput,
+  type MpCensusAvatarUploadResult,
+  type MpCensusInspectInput,
+  type MpCensusMyListInput,
+  type MpCensusMySubmissionDto,
+  type MpCensusMyUpdateInput,
+  type MpCensusMyWithdrawInput,
+  type MpCensusMyWithdrawResult,
+  type MpCensusSessionDto,
+  type MpCensusSessionInput,
+  type MpCensusSubmissionReceipt,
+  type MpCensusSubmitInput,
+  type MpCensusTaskPublicSummary,
+  type SmsSendResult,
 } from "@yunpu/shared";
 import { desc, eq, sql } from "drizzle-orm";
 import {
@@ -35,6 +36,10 @@ import { AppError } from "../../lib/errors";
 import { uuidv7 } from "../../lib/ids";
 import { logEvent } from "../../lib/logger";
 import { defaultWechatMpGateway } from "../../lib/wechat-mp-gateway";
+import {
+  assertLoginAllowed,
+  createLoginRateLimiter,
+} from "../../middleware/login-rate-limit";
 import { deleteObjects, getObject, putObject } from "../../storage";
 import { authDb } from "../auth/better-auth";
 import { sendSmsCode, verifyAndConsumeSmsCode } from "../auth/sms-service";
@@ -52,9 +57,11 @@ import {
   deriveCensusPhoneLookupId,
   deriveH5SubmitterKey,
   generateH5SubmitterToken,
+  parsePhoneRecoveryRecord,
   rehydrateCensusHousehold,
   sealCensusHouseholdPayload,
   signMpCensusToken,
+  verifyH5SubmitterToken,
   verifyMpCensusToken,
 } from "./submission-codec";
 import {
@@ -154,14 +161,13 @@ function deriveUnavailableReason(
   return null;
 }
 
-function requireValidMpToken(mpToken: string): { openid: string } {
+function requireValidMpToken(mpToken: string): {
+  openid: string;
+  submitterToken?: string;
+} {
   const claims = verifyMpCensusToken(mpToken);
   if (!claims) {
-    throw new AppError(
-      "UNAUTHORIZED",
-      "微信登录会话已过期，请重新打开小程序后再操作",
-      401,
-    );
+    throw new AppError("UNAUTHORIZED", "采丁会话已过期，请刷新页面后重试", 401);
   }
   return claims;
 }
@@ -190,24 +196,75 @@ export async function createMpCensusSession(
 
 const H5_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
 const PHONE_RECOVERY_TTL_MS = 365 * 24 * 60 * 60 * 1000; // 1 year
-const CN_MOBILE_RE = /^1\d{10}$/;
+
+const h5SessionIpLimiter = createLoginRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxFailures: 60,
+});
+const h5RecoverIpLimiter = createLoginRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxFailures: 15,
+});
+const h5RecoverPhoneLimiter = createLoginRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxFailures: 8,
+});
 
 async function indexCensusPhoneSubmitterKey(
   rawPhone: string | null | undefined,
   submitterKey: string,
+  submitterToken?: string | null,
 ): Promise<void> {
   const normalized = rawPhone?.trim() ?? "";
-  if (!CN_MOBILE_RE.test(normalized)) return;
+  if (!CN_MOBILE_REGEX.test(normalized)) return;
   const identifier = deriveCensusPhoneLookupId(normalized);
-  const expiresAt = new Date(Date.now() + PHONE_RECOVERY_TTL_MS);
+  const now = Date.now();
+  const expiresAt = new Date(now + PHONE_RECOVERY_TTL_MS);
+  const serialized = JSON.stringify({
+    submitterKey,
+    submitterToken: submitterToken ?? null,
+  });
+
   try {
-    await authDb
-      .delete(authVerification)
-      .where(eq(authVerification.identifier, identifier));
+    const [existing] = await authDb
+      .select({
+        id: authVerification.id,
+        value: authVerification.value,
+        expiresAt: authVerification.expiresAt,
+      })
+      .from(authVerification)
+      .where(eq(authVerification.identifier, identifier))
+      .orderBy(desc(authVerification.createdAt))
+      .limit(1);
+
+    if (existing && existing.expiresAt.getTime() > now) {
+      const parsed = parsePhoneRecoveryRecord(existing.value);
+      // 保留首次绑定的提交者身份，避免跨设备重复填报覆盖历史申报索引；
+      // 仅在同提交者补齐 submitterToken 时刷新记录。
+      if (
+        parsed.submitterKey !== submitterKey ||
+        Boolean(parsed.submitterToken) ||
+        !submitterToken
+      ) {
+        return;
+      }
+      await authDb
+        .update(authVerification)
+        .set({ value: serialized, expiresAt })
+        .where(eq(authVerification.id, existing.id));
+      return;
+    }
+
+    if (existing) {
+      await authDb
+        .delete(authVerification)
+        .where(eq(authVerification.identifier, identifier));
+    }
+
     await authDb.insert(authVerification).values({
       id: uuidv7(),
       identifier,
-      value: submitterKey,
+      value: serialized,
       expiresAt,
     });
   } catch {
@@ -217,17 +274,22 @@ async function indexCensusPhoneSubmitterKey(
 
 export async function createH5CensusSession(
   input: H5CensusSessionInput,
-  requestId?: string,
+  meta?: { ipAddress?: string; requestId?: string },
 ): Promise<H5CensusSessionDto> {
+  const ipKey = `h5-session|${meta?.ipAddress ?? "unknown"}`;
+  assertLoginAllowed(h5SessionIpLimiter, ipKey);
+  h5SessionIpLimiter.recordFailure(ipKey);
+
   const submitterToken =
-    input.submitterToken?.trim() || generateH5SubmitterToken();
+    verifyH5SubmitterToken(input.submitterToken) ?? generateH5SubmitterToken();
   const submitterKey = deriveH5SubmitterKey(submitterToken);
   const signed = signMpCensusToken(submitterKey, {
     ttlSeconds: H5_TOKEN_TTL_SECONDS,
+    submitterToken,
   });
   logEvent({
     event: "census.h5.session_issued",
-    request_id: requestId,
+    request_id: meta?.requestId,
     result: "ok",
   });
   return {
@@ -241,6 +303,15 @@ export async function sendH5CensusRecoverCode(
   meta?: { ipAddress?: string; requestId?: string },
 ): Promise<SmsSendResult> {
   const normalizedPhone = input.phone.trim();
+  const ipKey = `h5-recover-ip|${meta?.ipAddress ?? "unknown"}`;
+  const phoneKey = `h5-recover-phone|${normalizedPhone}`;
+
+  // 先做防枚举限流，再查询手机号索引，阻断无节流的手机号枚举探测
+  assertLoginAllowed(h5RecoverIpLimiter, ipKey);
+  assertLoginAllowed(h5RecoverPhoneLimiter, phoneKey);
+  h5RecoverIpLimiter.recordFailure(ipKey);
+  h5RecoverPhoneLimiter.recordFailure(phoneKey);
+
   const identifier = deriveCensusPhoneLookupId(normalizedPhone);
   const [existing] = await authDb
     .select({ id: authVerification.id })
@@ -279,15 +350,20 @@ export async function verifyH5CensusRecoverCode(
     throw new AppError("NOT_FOUND", "未找到该手机号关联的采丁申报记录", 404);
   }
 
-  const signed = signMpCensusToken(row.value, {
+  const record = parsePhoneRecoveryRecord(row.value);
+  const signed = signMpCensusToken(record.submitterKey, {
     ttlSeconds: H5_TOKEN_TTL_SECONDS,
+    submitterToken: record.submitterToken,
   });
   logEvent({
     event: "census.h5.recover_verified",
     request_id: requestId,
     result: "ok",
   });
-  return signed;
+  return {
+    ...signed,
+    submitterToken: record.submitterToken,
+  };
 }
 
 export async function inspectMpCensusTask(
@@ -433,7 +509,11 @@ export async function submitMpCensusHousehold(
     };
   });
 
-  await indexCensusPhoneSubmitterKey(input.submitterPhone, claims.openid);
+  await indexCensusPhoneSubmitterKey(
+    input.submitterPhone,
+    claims.openid,
+    claims.submitterToken,
+  );
 
   logEvent({
     event: "census.mp.submission_created",
@@ -612,7 +692,11 @@ export async function updateMyMpCensusSubmission(
     };
   });
 
-  await indexCensusPhoneSubmitterKey(input.submitterPhone, claims.openid);
+  await indexCensusPhoneSubmitterKey(
+    input.submitterPhone,
+    claims.openid,
+    claims.submitterToken,
+  );
 
   logEvent({
     event: "census.mp.submission_updated",

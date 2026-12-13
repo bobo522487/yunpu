@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { Navigate, createFileRoute } from '@tanstack/react-router';
 import { H5CensusPage } from '@/features/census/h5/H5CensusPage';
 
 interface CensusMpSearch {
@@ -14,5 +14,8 @@ export const Route = createFileRoute('/census/mp')({
 
 function CensusMpCompatRoute() {
   const { code } = Route.useSearch();
-  return <H5CensusPage code={code} />;
+  if (code) {
+    return <Navigate to='/c/$code' params={{ code }} replace />;
+  }
+  return <H5CensusPage />;
 }

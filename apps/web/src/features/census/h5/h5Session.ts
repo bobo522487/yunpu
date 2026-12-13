@@ -31,6 +31,9 @@ function writeStorage(key: string, value: string): void {
 }
 
 export function saveRecoveredH5Token(session: H5CensusRecoverVerifyResult): void {
+  if (session.submitterToken) {
+    writeStorage(STORAGE_SUBMITTER_TOKEN_KEY, session.submitterToken);
+  }
   writeStorage(STORAGE_MP_TOKEN_KEY, session.mpToken);
   writeStorage(STORAGE_MP_EXPIRES_KEY, session.expiresAt);
 }
@@ -125,18 +128,32 @@ export async function withdrawMyH5Submission(
   });
 }
 
+function parseDataUrl(dataUrl: string): { contentType: string; dataBase64: string } {
+  const match = /^data:([^;]+);base64,(.+)$/.exec(dataUrl);
+  if (!match) {
+    throw new Error('图片格式不受支持，请重新选择图片');
+  }
+  return { contentType: match[1], dataBase64: match[2] };
+}
+
 export async function uploadH5CensusAvatar(input: {
   mpToken: string;
   code: string;
   passcode?: string;
   dataUrl: string;
-  filename?: string;
 }): Promise<MpCensusAvatarUploadResult> {
+  const { contentType, dataBase64 } = parseDataUrl(input.dataUrl);
   const res = await apiRequest<{ avatar: MpCensusAvatarUploadResult }>(
     '/api/v1/census/mp/avatar-upload',
     {
       method: 'POST',
-      body: input,
+      body: {
+        mpToken: input.mpToken,
+        code: input.code,
+        passcode: input.passcode,
+        contentType,
+        dataBase64,
+      },
     },
   );
   return res.avatar;

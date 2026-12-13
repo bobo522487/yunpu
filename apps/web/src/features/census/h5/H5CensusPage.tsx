@@ -12,10 +12,11 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import type {
-  MpCensusMySubmissionDto,
-  MpCensusSubmissionReceipt,
-  MpCensusTaskPublicSummary,
+import {
+  CN_MOBILE_REGEX,
+  type MpCensusMySubmissionDto,
+  type MpCensusSubmissionReceipt,
+  type MpCensusTaskPublicSummary,
 } from '@yunpu/shared';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -40,6 +41,7 @@ import {
   sendH5RecoverSmsCode,
   submitH5Household,
   updateMyH5Submission,
+  uploadH5CensusAvatar,
   verifyH5RecoverSmsCode,
   withdrawMyH5Submission,
 } from './h5Session';
@@ -154,6 +156,24 @@ export const H5CensusPage: React.FC<H5CensusPageProps> = ({ code }) => {
     return () => window.clearInterval(timer);
   }, [smsCooldown]);
 
+  const handleUploadAvatar = useCallback(
+    async (dataUrl: string): Promise<string> => {
+      if (!task) {
+        throw new Error('采丁任务未就绪，请稍后重试');
+      }
+      const token = mpToken ?? (await ensureH5CensusToken());
+      setMpToken(token);
+      const res = await uploadH5CensusAvatar({
+        mpToken: token,
+        code: task.code,
+        passcode: verifiedPasscode,
+        dataUrl,
+      });
+      return res.assetId;
+    },
+    [mpToken, task, verifiedPasscode],
+  );
+
   const handleVerifyPasscode = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = passcodeInput.trim();
@@ -241,7 +261,7 @@ export const H5CensusPage: React.FC<H5CensusPageProps> = ({ code }) => {
 
   const handleSendRecoverSms = async () => {
     const phone = recoverPhone.trim();
-    if (!/^1\d{10}$/.test(phone)) {
+    if (!CN_MOBILE_REGEX.test(phone)) {
       toast.error('请输入有效的 11 位手机号');
       return;
     }
@@ -261,7 +281,7 @@ export const H5CensusPage: React.FC<H5CensusPageProps> = ({ code }) => {
     e.preventDefault();
     const phone = recoverPhone.trim();
     const sms = recoverCode.trim();
-    if (!/^1\d{10}$/.test(phone) || !/^\d{6}$/.test(sms)) {
+    if (!CN_MOBILE_REGEX.test(phone) || !/^\d{6}$/.test(sms)) {
       toast.error('请输入正确的手机号与 6 位验证码');
       return;
     }
@@ -563,9 +583,7 @@ export const H5CensusPage: React.FC<H5CensusPageProps> = ({ code }) => {
                         setDraft((prev) => ({ ...prev, mainPerson: next }))
                       }
                       collectIdCard={task.fieldConfig.collectIdCard}
-                      mpToken={mpToken}
-                      taskCode={task.code}
-                      passcode={verifiedPasscode}
+                      onUploadAvatar={handleUploadAvatar}
                     />
 
                     {/* 配偶 */}
@@ -580,9 +598,7 @@ export const H5CensusPage: React.FC<H5CensusPageProps> = ({ code }) => {
                           setDraft((prev) => ({ ...prev, spouse: null }))
                         }
                         collectIdCard={task.fieldConfig.collectIdCard}
-                        mpToken={mpToken}
-                        taskCode={task.code}
-                        passcode={verifiedPasscode}
+                        onUploadAvatar={handleUploadAvatar}
                       />
                     ) : (
                       <Button
@@ -624,9 +640,7 @@ export const H5CensusPage: React.FC<H5CensusPageProps> = ({ code }) => {
                           }))
                         }
                         collectIdCard={task.fieldConfig.collectIdCard}
-                        mpToken={mpToken}
-                        taskCode={task.code}
-                        passcode={verifiedPasscode}
+                        onUploadAvatar={handleUploadAvatar}
                       />
                     ))}
 

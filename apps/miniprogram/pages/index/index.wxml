@@ -2,7 +2,7 @@
   <view class="hero-card">
     <view class="seal">谱</view>
     <view class="title">云谱 · 家族谱系助手</view>
-    <view class="subtitle">修谱有据，脉络长存。支持家族世系查阅、谱书翻阅与电脑端快捷登录。</view>
+    <view class="subtitle">修谱有据，脉络长存。支持电脑端微信扫码与 6 位口令快捷登录。</view>
     <button class="primary-btn" bindtap="onScanLogin">扫一扫登录电脑端</button>
   </view>
 

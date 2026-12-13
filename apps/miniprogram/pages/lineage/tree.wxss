@@ -540,3 +540,40 @@
 .footer-btn {
   flex: 1;
 }
+
+.bind-sms-tip {
+  display: block;
+  font-size: 24rpx;
+  color: #786a5e;
+  line-height: 1.5;
+  margin-bottom: 18rpx;
+}
+
+.bind-sms-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  margin-bottom: 18rpx;
+}
+
+.bind-sms-input {
+  flex: 1;
+  height: 78rpx;
+  background-color: #faf6ef;
+  border: 1rpx solid #e2d4bc;
+  border-radius: 14rpx;
+  padding: 0 22rpx;
+  font-size: 28rpx;
+  color: #2c1e16;
+}
+
+.bind-sms-send {
+  width: 210rpx;
+  flex-shrink: 0;
+  font-size: 24rpx;
+  padding: 0 10rpx;
+}
+
+.bind-sms-confirm {
+  width: 100%;
+}

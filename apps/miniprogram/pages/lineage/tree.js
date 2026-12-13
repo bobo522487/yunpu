@@ -22,6 +22,16 @@ const SEX_LABELS = {
   unknown: "未知",
 };
 
+function resolveScrollTitle(lineage, project) {
+  return (
+    (lineage && lineage.hallName) ||
+    (project && project.hallName) ||
+    (lineage && lineage.name) ||
+    (project && project.name) ||
+    "云谱"
+  );
+}
+
 Page({
   data: {
     authState: "loading", // loading | guest | ready
@@ -68,6 +78,12 @@ Page({
     detailKinship: "",
     canBindAsMe: false,
     bindingSubmitting: false,
+
+    // Viewer SMS self-binding (ADR-0077)
+    bindSmsMode: false,
+    bindSmsCode: "",
+    bindSmsSending: false,
+    bindSmsCooldown: 0,
   },
 
   _rawPersons: [],
@@ -77,7 +93,12 @@ Page({
   _personToUnitMap: {},
   _viewportWidth: 375,
   _viewportHeight: 520,
+  _currentX: 0,
+  _currentY: 0,
+  _currentScale: 1,
   _searchTimer: null,
+  _searchSeq: 0,
+  _bindSmsTimer: null,
 
   onLoad() {
     try {
@@ -99,10 +120,22 @@ Page({
     this.bootstrap();
   },
 
+  onHide() {
+    this._clearTimers();
+  },
+
   onUnload() {
+    this._clearTimers();
+  },
+
+  _clearTimers() {
     if (this._searchTimer) {
       clearTimeout(this._searchTimer);
       this._searchTimer = null;
+    }
+    if (this._bindSmsTimer) {
+      clearInterval(this._bindSmsTimer);
+      this._bindSmsTimer = null;
     }
   },
 
@@ -145,7 +178,7 @@ Page({
         projects,
         projectIndex: idx,
         activeProject,
-        scrollTitle: activeProject.hallName || activeProject.name || "云谱",
+        scrollTitle: resolveScrollTitle(null, activeProject),
       });
 
       await this.loadProjectContext(activeProject.id);
@@ -194,19 +227,12 @@ Page({
       const activeLineage = lineages[lIdx];
       setActiveLineageId(activeLineage.id);
 
-      const scrollTitle =
-        activeLineage.hallName ||
-        (this.data.activeProject && this.data.activeProject.hallName) ||
-        activeLineage.name ||
-        (this.data.activeProject && this.data.activeProject.name) ||
-        "云谱";
-
       this.setData({
         lineages,
         lineageIndex: lIdx,
         activeLineage,
         boundPerson,
-        scrollTitle,
+        scrollTitle: resolveScrollTitle(activeLineage, this.data.activeProject),
       });
 
       const preferredRootId =
@@ -228,6 +254,49 @@ Page({
         errorMsg: (err && err.message) || "加载谱系失败",
       });
     }
+  },
+
+  _applyLayout(targetRootId, hasMoreAncestors, hasMoreDescendants) {
+    const boundPersonId =
+      (this.data.boundPerson && this.data.boundPerson.personId) || "";
+    const layout = buildTreeLayout(this._rawPersons, this._rawRelations, {
+      focusPersonId: targetRootId,
+      boundPersonId,
+      startGeneration:
+        (this.data.activeLineage && this.data.activeLineage.startGeneration) ||
+        1,
+      hasMoreAncestors,
+    });
+
+    this._generationMap = layout.generationMap;
+    this._personToUnitMap = layout.personToUnitMap;
+
+    const viewX = Math.min(
+      0,
+      Math.round(this._viewportWidth / 2 - layout.focusPoint.x),
+    );
+    const viewY = Math.min(
+      0,
+      Math.round(this._viewportHeight * 0.35 - layout.focusPoint.y),
+    );
+    this._currentX = viewX;
+    this._currentY = viewY;
+    this._currentScale = 1;
+
+    this.setData({
+      units: layout.units,
+      connectors: layout.connectors,
+      generationRuler: layout.generationRuler,
+      canvasWidth: layout.width,
+      canvasHeight: layout.height,
+      viewX,
+      viewY,
+      scaleValue: 1,
+      focusPersonId: targetRootId,
+      hasMoreAncestors,
+      hasMoreDescendants,
+      loadingTree: false,
+    });
   },
 
   async loadSubtreeForLineage(projectId, lineage, rootPersonId) {
@@ -273,40 +342,11 @@ Page({
         this._personMap[p.id] = p;
       }
 
-      const boundPersonId =
-        (this.data.boundPerson && this.data.boundPerson.personId) || "";
-      const layout = buildTreeLayout(persons, relations, {
-        focusPersonId: targetRootId,
-        boundPersonId,
-        startGeneration: (lineage && lineage.startGeneration) || 1,
-      });
-
-      this._generationMap = layout.generationMap;
-      this._personToUnitMap = layout.personToUnitMap;
-
-      const viewX = Math.min(
-        0,
-        Math.round(this._viewportWidth / 2 - layout.focusPoint.x),
+      this._applyLayout(
+        targetRootId,
+        Boolean(sub && sub.hasMoreAncestors),
+        Boolean(sub && sub.hasMoreDescendants),
       );
-      const viewY = Math.min(
-        0,
-        Math.round(this._viewportHeight * 0.35 - layout.focusPoint.y),
-      );
-
-      this.setData({
-        units: layout.units,
-        connectors: layout.connectors,
-        generationRuler: layout.generationRuler,
-        canvasWidth: layout.width,
-        canvasHeight: layout.height,
-        viewX,
-        viewY,
-        scaleValue: 1,
-        focusPersonId: targetRootId,
-        hasMoreAncestors: Boolean(sub && sub.hasMoreAncestors),
-        hasMoreDescendants: Boolean(sub && sub.hasMoreDescendants),
-        loadingTree: false,
-      });
     } catch (err) {
       if (err && err.code === "UNAUTHORIZED") {
         this.setData({ authState: "guest", loadingTree: false });
@@ -342,11 +382,7 @@ Page({
     this.setData({
       lineageIndex: idx,
       activeLineage: lineage,
-      scrollTitle:
-        lineage.hallName ||
-        this.data.activeProject.hallName ||
-        lineage.name ||
-        "云谱",
+      scrollTitle: resolveScrollTitle(lineage, this.data.activeProject),
       searchKeyword: "",
       searchResults: [],
     });
@@ -363,50 +399,78 @@ Page({
   onSearchInput(e) {
     const keyword = String((e.detail && e.detail.value) || "").trim();
     this.setData({ searchKeyword: keyword });
-    if (this._searchTimer) clearTimeout(this._searchTimer);
+    if (this._searchTimer) {
+      clearTimeout(this._searchTimer);
+      this._searchTimer = null;
+    }
     if (!keyword) {
+      this._searchSeq += 1;
       this.setData({ searchResults: [], searching: false });
       return;
     }
     this._searchTimer = setTimeout(() => {
+      this._searchTimer = null;
       this.runSearch(keyword);
     }, 280);
   },
 
   async runSearch(keyword) {
     if (!this.data.activeProject) return;
+    const seq = ++this._searchSeq;
     this.setData({ searching: true });
     try {
-      const query = { q: keyword, limit: 12 };
-      if (this.data.activeLineage) {
-        query.lineageId = this.data.activeLineage.id;
-      }
+      // 全谱搜索（不限于当前单一谱系，选中后自动切至目标谱系）
       const res = await authedGet(
         `/api/v1/projects/${this.data.activeProject.id}/persons`,
-        query,
+        { q: keyword, limit: 12 },
       );
+      if (seq !== this._searchSeq) return;
       this.setData({
         searchResults: (res && res.persons) || [],
         searching: false,
       });
     } catch (_) {
+      if (seq !== this._searchSeq) return;
       this.setData({ searchResults: [], searching: false });
     }
   },
 
   onClearSearch() {
+    if (this._searchTimer) {
+      clearTimeout(this._searchTimer);
+      this._searchTimer = null;
+    }
+    this._searchSeq += 1;
     this.setData({ searchKeyword: "", searchResults: [], searching: false });
   },
 
   async onSelectSearchResult(e) {
-    const personId = e.currentTarget && e.currentTarget.dataset.id;
-    if (!personId || !this.data.activeProject || !this.data.activeLineage) {
-      return;
+    const dataset = (e.currentTarget && e.currentTarget.dataset) || {};
+    const personId = dataset.id;
+    const targetLineageId = dataset.lineageid;
+    if (!personId || !this.data.activeProject) return;
+
+    let lineage = this.data.activeLineage;
+    if (targetLineageId && (!lineage || lineage.id !== targetLineageId)) {
+      const lIdx = this.data.lineages.findIndex(
+        (l) => l.id === targetLineageId,
+      );
+      if (lIdx >= 0) {
+        lineage = this.data.lineages[lIdx];
+        setActiveLineageId(lineage.id);
+        this.setData({
+          lineageIndex: lIdx,
+          activeLineage: lineage,
+          scrollTitle: resolveScrollTitle(lineage, this.data.activeProject),
+        });
+      }
     }
+    if (!lineage) return;
+
     this.setData({ searchResults: [] });
     await this.loadSubtreeForLineage(
       this.data.activeProject.id,
-      this.data.activeLineage,
+      lineage,
       personId,
     );
     this.openPersonDetail(personId);
@@ -416,7 +480,7 @@ Page({
     const bound = this.data.boundPerson;
     if (!bound || !this.data.activeProject) {
       wx.showToast({
-        title: "尚未绑定本人，点选人物后可绑定",
+        title: "尚未绑定本人，点选族人后可绑定",
         icon: "none",
       });
       return;
@@ -429,7 +493,11 @@ Page({
       if (lIdx >= 0) {
         lineage = this.data.lineages[lIdx];
         setActiveLineageId(lineage.id);
-        this.setData({ lineageIndex: lIdx, activeLineage: lineage });
+        this.setData({
+          lineageIndex: lIdx,
+          activeLineage: lineage,
+          scrollTitle: resolveScrollTitle(lineage, this.data.activeProject),
+        });
       }
     }
     if (!lineage) return;
@@ -440,16 +508,39 @@ Page({
     );
   },
 
+  onCanvasChange(e) {
+    if (e && e.detail) {
+      this._currentX = Number(e.detail.x) || 0;
+      this._currentY = Number(e.detail.y) || 0;
+    }
+  },
+
+  onCanvasScale(e) {
+    if (e && e.detail) {
+      this._currentX = Number(e.detail.x) || 0;
+      this._currentY = Number(e.detail.y) || 0;
+      const s = Number(e.detail.scale);
+      if (Number.isFinite(s) && s > 0) {
+        this._currentScale = s;
+      }
+    }
+  },
+
   onZoomIn() {
-    const next = Math.min(1.8, Number((this.data.scaleValue + 0.2).toFixed(2)));
+    const next = Math.min(
+      1.8,
+      Number((this._currentScale + 0.2).toFixed(2)),
+    );
+    this._currentScale = next;
     this.setData({ scaleValue: next });
   },
 
   onZoomOut() {
     const next = Math.max(
       0.45,
-      Number((this.data.scaleValue - 0.2).toFixed(2)),
+      Number((this._currentScale - 0.2).toFixed(2)),
     );
+    this._currentScale = next;
     this.setData({ scaleValue: next });
   },
 
@@ -457,11 +548,29 @@ Page({
     const pos = this._personToUnitMap[this.data.focusPersonId];
     const targetX = pos ? pos.x : this.data.canvasWidth / 2;
     const targetY = pos ? pos.y : 160;
-    this.setData({
-      scaleValue: 1,
-      viewX: Math.min(0, Math.round(this._viewportWidth / 2 - targetX)),
-      viewY: Math.min(0, Math.round(this._viewportHeight * 0.35 - targetY)),
-    });
+    const resetX = Math.min(0, Math.round(this._viewportWidth / 2 - targetX));
+    const resetY = Math.min(
+      0,
+      Math.round(this._viewportHeight * 0.35 - targetY),
+    );
+    // 先同步当前原生偏移，再在下一帧复位，避免 movable-view 同值忽略
+    this.setData(
+      {
+        viewX: this._currentX,
+        viewY: this._currentY,
+        scaleValue: this._currentScale,
+      },
+      () => {
+        this._currentX = resetX;
+        this._currentY = resetY;
+        this._currentScale = 1;
+        this.setData({
+          viewX: resetX,
+          viewY: resetY,
+          scaleValue: 1,
+        });
+      },
+    );
   },
 
   onTapPerson(e) {
@@ -474,7 +583,8 @@ Page({
     const person = this._personMap[personId];
     if (!person) return;
     const gen = this._generationMap[personId];
-    const generationLabel = gen ? toChineseGeneration(gen) : "";
+    const generationLabel =
+      !this.data.hasMoreAncestors && gen ? toChineseGeneration(gen) : "";
     const boundId =
       (this.data.boundPerson && this.data.boundPerson.personId) || "";
     const kinship = boundId
@@ -502,11 +612,13 @@ Page({
       detailKinship: kinship,
       canBindAsMe: !boundId && person.isLiving !== false,
       bindingSubmitting: false,
+      bindSmsMode: false,
+      bindSmsCode: "",
     });
   },
 
   onCloseDetail() {
-    this.setData({ detailVisible: false });
+    this.setData({ detailVisible: false, bindSmsMode: false, bindSmsCode: "" });
   },
 
   async onRecenterOnDetail() {
@@ -520,34 +632,125 @@ Page({
     );
   },
 
+  _finishBinding(person, boundPerson) {
+    const resolved = boundPerson || {
+      personId: person.id,
+      lineageId: person.lineageId,
+      displayName: person.displayName,
+    };
+    this.setData({
+      boundPerson: resolved,
+      canBindAsMe: false,
+      detailKinship: "本人",
+      bindingSubmitting: false,
+      bindSmsMode: false,
+      bindSmsCode: "",
+    });
+    // 立即刷新画布以高亮「本人」卡片
+    this._applyLayout(
+      this.data.focusPersonId || person.id,
+      this.data.hasMoreAncestors,
+      this.data.hasMoreDescendants,
+    );
+    wx.showToast({ title: "已绑定为本人", icon: "success" });
+  },
+
   async onBindAsMe() {
     const person = this.data.detailPerson;
-    if (!person || !this.data.activeProject || this.data.bindingSubmitting) {
+    const project = this.data.activeProject;
+    if (!person || !project || this.data.bindingSubmitting) return;
+
+    // ADR-0077：查看者（viewer）需通过预留手机号短信验证码核验绑定
+    if (project.myRole === "viewer") {
+      this.setData({ bindSmsMode: true });
+      return;
+    }
+
+    this.setData({ bindingSubmitting: true });
+    try {
+      const res = await authedMutate(
+        "PUT",
+        `/api/v1/projects/${project.id}/person-binding`,
+        { personId: person.id },
+      );
+      this._finishBinding(person, res && res.boundPerson);
+    } catch (err) {
+      this.setData({ bindingSubmitting: false });
+      wx.showToast({
+        title: (err && err.message) || "绑定失败，请重试",
+        icon: "none",
+      });
+    }
+  },
+
+  onBindSmsCodeInput(e) {
+    const code = String((e.detail && e.detail.value) || "")
+      .replace(/\D/g, "")
+      .slice(0, 6);
+    this.setData({ bindSmsCode: code });
+  },
+
+  async onSendBindSms() {
+    const person = this.data.detailPerson;
+    const project = this.data.activeProject;
+    if (
+      !person ||
+      !project ||
+      this.data.bindSmsSending ||
+      this.data.bindSmsCooldown > 0
+    ) {
+      return;
+    }
+    this.setData({ bindSmsSending: true });
+    try {
+      await authedMutate(
+        "POST",
+        `/api/v1/projects/${project.id}/person-binding/sms/send`,
+        { personId: person.id },
+      );
+      wx.showToast({ title: "验证码已发送至预留手机", icon: "none" });
+      if (this._bindSmsTimer) clearInterval(this._bindSmsTimer);
+      this.setData({ bindSmsCooldown: 60 });
+      this._bindSmsTimer = setInterval(() => {
+        const next = this.data.bindSmsCooldown - 1;
+        if (next <= 0) {
+          clearInterval(this._bindSmsTimer);
+          this._bindSmsTimer = null;
+          this.setData({ bindSmsCooldown: 0 });
+        } else {
+          this.setData({ bindSmsCooldown: next });
+        }
+      }, 1000);
+    } catch (err) {
+      wx.showToast({
+        title: (err && err.message) || "发送失败，请确认谱中已预留手机号",
+        icon: "none",
+      });
+    } finally {
+      this.setData({ bindSmsSending: false });
+    }
+  },
+
+  async onVerifyBindSms() {
+    const person = this.data.detailPerson;
+    const project = this.data.activeProject;
+    if (!person || !project || this.data.bindingSubmitting) return;
+    if (!/^\d{6}$/.test(this.data.bindSmsCode)) {
+      wx.showToast({ title: "请输入 6 位短信验证码", icon: "none" });
       return;
     }
     this.setData({ bindingSubmitting: true });
     try {
       const res = await authedMutate(
-        "PUT",
-        `/api/v1/projects/${this.data.activeProject.id}/person-binding`,
-        { personId: person.id },
+        "POST",
+        `/api/v1/projects/${project.id}/person-binding/sms/verify`,
+        { personId: person.id, code: this.data.bindSmsCode },
       );
-      const boundPerson = (res && res.boundPerson) || {
-        personId: person.id,
-        lineageId: person.lineageId,
-        displayName: person.displayName,
-      };
-      this.setData({
-        boundPerson,
-        canBindAsMe: false,
-        detailKinship: "本人",
-        bindingSubmitting: false,
-      });
-      wx.showToast({ title: "已绑定为本人", icon: "success" });
+      this._finishBinding(person, res && res.boundPerson);
     } catch (err) {
       this.setData({ bindingSubmitting: false });
       wx.showToast({
-        title: (err && err.message) || "绑定失败，请重试",
+        title: (err && err.message) || "验证失败，请重试",
         icon: "none",
       });
     }

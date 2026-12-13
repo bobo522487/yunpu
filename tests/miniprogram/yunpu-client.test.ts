@@ -53,6 +53,43 @@ describe("miniprogram route manifest parity", () => {
       "smsSend",
     ]);
   });
+
+  it("matches cloudfunctions/yunpu-auth-relay/index.js isAllowedApiPath parity across allow/deny matrix", () => {
+    const relayPath = resolve(
+      __dirname,
+      "../../apps/miniprogram/cloudfunctions/yunpu-auth-relay/index.js",
+    );
+    const source = readFileSync(relayPath, "utf8");
+    const start = source.indexOf("function isAllowedApiPath(");
+    const end = source.indexOf("\nfunction buildQueryString(");
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const relayAllow = Function(
+      `"use strict"; ${source.slice(start, end)}; return isAllowedApiPath;`,
+    )() as (method: string, path: string) => boolean;
+
+    const pid = "11111111-2222-3333-4444-555555555555";
+    const bid = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+    const cases: Array<[string, string, boolean]> = [
+      ["GET", "/api/v1/projects", true],
+      ["GET", `/api/v1/projects/${pid}/subgraph`, true],
+      ["GET", `/api/v1/projects/${pid}/books/${bid}/editions`, true],
+      ["PUT", `/api/v1/projects/${pid}/person-binding`, true],
+      ["DELETE", `/api/v1/projects/${pid}/person-binding`, true],
+      ["POST", `/api/v1/projects/${pid}/person-binding/sms/send`, true],
+      ["POST", `/api/v1/projects/${pid}/person-binding/sms/verify`, true],
+      ["POST", "/api/v1/auth/sign-out", true],
+      ["GET", `/api/v1/projects/${pid}/subgraph?rootPersonId=1`, false],
+      ["GET", `/api/v1/projects/${pid}/subgraph#frag`, false],
+      ["GET", `/api/v1/projects/${pid}/../admin`, false],
+      ["POST", `/api/v1/projects/${pid}/persons`, false],
+      ["POST", `/api/v1/projects/${pid}/books/${bid}/export`, false],
+    ];
+    for (const [method, path, expected] of cases) {
+      expect(isAllowedMiniProgramApiPath(method, path)).toBe(expected);
+      expect(relayAllow(method, path)).toBe(expected);
+    }
+  });
 });
 
 describe("isAllowedMiniProgramApiPath", () => {

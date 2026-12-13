@@ -1,4 +1,12 @@
 const { authedGet } = require("../../lib/session");
+
+function safeDecode(value) {
+  try {
+    return decodeURIComponent(String(value || ""));
+  } catch (_) {
+    return String(value || "");
+  }
+}
 const {
   extractBookToc,
   normalizeCompiledPage,
@@ -8,6 +16,8 @@ Page({
   data: {
     loading: true,
     errorMsg: "",
+    unauthorized: false,
+    scrollTop: 0,
     bookName: "谱书阅读",
     edition: null,
     totalPages: 0,
@@ -21,11 +31,9 @@ Page({
   _pages: [],
 
   onLoad(options) {
-    const projectId = decodeURIComponent((options && options.projectId) || "");
-    const bookId = decodeURIComponent((options && options.bookId) || "");
-    const bookName = decodeURIComponent(
-      (options && options.bookName) || "谱书阅读",
-    );
+    const projectId = safeDecode(options && options.projectId);
+    const bookId = safeDecode(options && options.bookId);
+    const bookName = safeDecode(options && options.bookName) || "谱书阅读";
     wx.setNavigationBarTitle({ title: bookName });
     this.setData({ bookName });
     if (!projectId || !bookId) {
@@ -73,6 +81,7 @@ Page({
     } catch (err) {
       this.setData({
         loading: false,
+        unauthorized: Boolean(err && err.code === "UNAUTHORIZED"),
         errorMsg: (err && err.message) || "加载谱书版次失败",
       });
     }
@@ -85,6 +94,7 @@ Page({
       currentIndex: clamped,
       currentPage: this._pages[clamped],
       tocVisible: false,
+      scrollTop: 0,
     });
   },
 
@@ -126,6 +136,10 @@ Page({
     if (size === "sm" || size === "md" || size === "lg") {
       this.setData({ fontSize: size });
     }
+  },
+
+  onGoToMe() {
+    wx.switchTab({ url: "/pages/me/index" });
   },
 
   noop() {},

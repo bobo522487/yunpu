@@ -174,6 +174,7 @@ function buildTreeLayout(persons, relations, options) {
   const focusPersonId = opts.focusPersonId || "";
   const boundPersonId = opts.boundPersonId || "";
   const startGeneration = opts.startGeneration || 1;
+  const hasMoreAncestors = Boolean(opts.hasMoreAncestors);
 
   if (list.length === 0) {
     return {
@@ -388,9 +389,11 @@ function buildTreeLayout(persons, relations, options) {
   const genSet = [...new Set(units.map((u) => u.generation))].sort(
     (a, b) => a - b,
   );
-  const generationRuler = genSet.map((g) => ({
+  const generationRuler = genSet.map((g, idx) => ({
     generation: g,
-    label: toChineseGeneration(g),
+    label: hasMoreAncestors
+      ? `窗口${toChineseNumber(idx + 1)}世`
+      : toChineseGeneration(g),
     y: PAD_TOP + (g - minGen) * (UNIT_HEIGHT + V_GAP),
     height: UNIT_HEIGHT,
   }));

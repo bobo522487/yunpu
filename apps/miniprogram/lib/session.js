@@ -5,6 +5,7 @@ const STORAGE_EXPIRES_KEY = "yunpu_mp_bearer_expires";
 const STORAGE_USER_KEY = "yunpu_mp_user";
 const STORAGE_PROJECT_ID_KEY = "yunpu_mp_active_project_id";
 const STORAGE_LINEAGE_ID_KEY = "yunpu_mp_active_lineage_id";
+const STORAGE_SIGNED_OUT_KEY = "yunpu_mp_signed_out";
 
 function readStorage(key) {
   try {
@@ -46,6 +47,7 @@ function getStoredSession() {
 }
 
 function saveSession(token, expiresAt, user) {
+  writeStorage(STORAGE_SIGNED_OUT_KEY, "");
   writeStorage(STORAGE_TOKEN_KEY, token);
   writeStorage(STORAGE_EXPIRES_KEY, expiresAt);
   writeStorage(STORAGE_USER_KEY, user || null);
@@ -96,6 +98,11 @@ async function ensureMiniProgramSession() {
   const cached = getStoredSession();
   if (cached.authenticated) {
     return cached;
+  }
+
+  // 用户主动退出登录后，不再触发微信静默自动重登，直到用户显式重新登录
+  if (readStorage(STORAGE_SIGNED_OUT_KEY) === "1") {
+    return { authenticated: false, token: "", user: null };
   }
 
   const jsCode = await getWechatLoginCode();
@@ -166,6 +173,7 @@ async function signOutMiniProgram() {
     }
   }
   clearSession();
+  writeStorage(STORAGE_SIGNED_OUT_KEY, "1");
 }
 
 async function authedGet(path, query) {

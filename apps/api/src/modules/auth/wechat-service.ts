@@ -36,6 +36,11 @@ import {
   toPublicEmail,
 } from "./session-issuer";
 import { signInWithSms } from "./sms-service";
+import {
+  buildMiniProgramAccountCandidates,
+  extractSignedTokenFromHeaders,
+  toCanonicalMiniProgramAccountId,
+} from "./wechat-mp-identity";
 
 const WECHAT_QR_TTL_SECONDS = 300; // 5 minutes
 const WECHAT_HTTP_TIMEOUT_MS = 8_000;
@@ -798,18 +803,12 @@ export async function exchangeMiniProgramSession(
 ): Promise<WechatMpSessionResult> {
   const session = await mpGateway.exchangeCode2Session(input.jsCode, {
     requestId: meta?.requestId,
-    allowDevFallback: true,
+    allowDevFallback: false,
     logEventName: "auth.wechat.mp_session_failed",
     unauthorizedMessage: "微信登录凭证校验失败，请重新打开小程序",
   });
 
-  const candidateIds = Array.from(
-    new Set(
-      [session.unionid, session.openid].filter(
-        (id): id is string => typeof id === "string" && id.length > 0,
-      ),
-    ),
-  );
+  const candidateIds = buildMiniProgramAccountCandidates(session);
 
   const [linked] = await authDb
     .select({ userId: authAccount.userId })
@@ -876,18 +875,19 @@ async function bindMiniProgramWechatAccount(
   try {
     const session = await mpGateway.exchangeCode2Session(jsCode, {
       requestId,
-      allowDevFallback: true,
+      allowDevFallback: false,
       logEventName: "auth.wechat.mp_bind_code2session_failed",
       unauthorizedMessage: "微信登录凭证校验失败",
     });
-    const wechatAccountId = session.unionid || session.openid;
+    const candidateIds = buildMiniProgramAccountCandidates(session);
+    const wechatAccountId = toCanonicalMiniProgramAccountId(session);
     const [existing] = await authDb
       .select({ userId: authAccount.userId })
       .from(authAccount)
       .where(
         and(
           eq(authAccount.providerId, "wechat"),
-          eq(authAccount.accountId, wechatAccountId),
+          inArray(authAccount.accountId, candidateIds),
         ),
       )
       .limit(1);
@@ -939,7 +939,8 @@ export async function loginMiniProgram(
           meta?.requestId,
         );
 
-  const issued = await issueSessionToken(authResult.user.id, meta);
+  const reused = extractSignedTokenFromHeaders(authResult.headers);
+  const issued = reused ?? (await issueSessionToken(authResult.user.id, meta));
   const boundWechat = input.jsCode
     ? await bindMiniProgramWechatAccount(
         authResult.user.id,

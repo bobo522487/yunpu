@@ -12,96 +12,60 @@ const REQUEST_TIMEOUT_MS = 8000;
 
 function isAllowedApiPath(method, path) {
   const upper = String(method || "GET").toUpperCase();
-  const cleanPath = String(path || "").split("?")[0];
-  if (!cleanPath.startsWith("/api/v1/") || cleanPath.includes("..")) {
+  const rawPath = String(path || "");
+  if (!rawPath.startsWith("/api/v1/")) return false;
+  if (
+    rawPath.includes("..") ||
+    rawPath.includes("?") ||
+    rawPath.includes("#")
+  ) {
     return false;
   }
+
   if (upper === "GET") {
     return (
-      cleanPath === "/api/v1/auth/session" ||
-      cleanPath === "/api/v1/projects" ||
-      /^\/api\/v1\/projects\/[0-9a-f-]{36}$/i.test(cleanPath) ||
-      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/lineages$/i.test(cleanPath) ||
+      rawPath === "/api/v1/auth/session" ||
+      rawPath === "/api/v1/projects" ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}$/i.test(rawPath) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/lineages$/i.test(rawPath) ||
       /^\/api\/v1\/projects\/[0-9a-f-]{36}\/lineages\/[0-9a-f-]{36}\/graph$/i.test(
-        cleanPath,
+        rawPath,
       ) ||
-      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/subgraph$/i.test(cleanPath) ||
-      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/persons$/i.test(cleanPath) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/subgraph$/i.test(rawPath) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/persons$/i.test(rawPath) ||
       /^\/api\/v1\/projects\/[0-9a-f-]{36}\/persons\/[0-9a-f-]{36}$/i.test(
-        cleanPath,
+        rawPath,
       ) ||
-      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/person-binding$/i.test(cleanPath) ||
-      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/books$/i.test(cleanPath) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/person-binding$/i.test(rawPath) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/books$/i.test(rawPath) ||
       /^\/api\/v1\/projects\/[0-9a-f-]{36}\/books\/[0-9a-f-]{36}$/i.test(
-        cleanPath,
+        rawPath,
       ) ||
       /^\/api\/v1\/projects\/[0-9a-f-]{36}\/books\/[0-9a-f-]{36}\/editions$/i.test(
-        cleanPath,
+        rawPath,
       )
     );
   }
+
   if (upper === "POST") {
-    return cleanPath === "/api/v1/auth/sign-out";
+    return (
+      rawPath === "/api/v1/auth/sign-out" ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/person-binding\/sms\/send$/i.test(
+        rawPath,
+      ) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/person-binding\/sms\/verify$/i.test(
+        rawPath,
+      )
+    );
   }
+
   if (upper === "PUT" || upper === "DELETE") {
     return /^\/api\/v1\/projects\/[0-9a-f-]{36}\/person-binding$/i.test(
-      cleanPath,
+      rawPath,
     );
   }
+
   return false;
-}
-
-function requestJson(urlString, options) {
-  return new Promise((resolve, reject) => {
-    const parsed = new URL(urlString);
-    const transport = parsed.protocol === "https:" ? https : http;
-    const method = String(options.method || "POST").toUpperCase();
-    const hasBody = method !== "GET" && method !== "HEAD";
-    const rawBody = hasBody ? JSON.stringify(options.body || {}) : "";
-
-    const headers = {};
-    if (options.token) {
-      headers.authorization = `Bearer ${options.token}`;
-    }
-    if (hasBody) {
-      headers["content-type"] = "application/json";
-      headers["content-length"] = Buffer.byteLength(rawBody);
-    }
-
-    const req = transport.request(
-      {
-        hostname: parsed.hostname,
-        port: parsed.port || (parsed.protocol === "https:" ? 443 : 80),
-        path: `${parsed.pathname}${parsed.search}`,
-        method,
-        headers,
-        timeout: REQUEST_TIMEOUT_MS,
-      },
-      (res) => {
-        const chunks = [];
-        res.on("data", (chunk) => chunks.push(chunk));
-        res.on("end", () => {
-          const text = Buffer.concat(chunks).toString("utf8");
-          let data = null;
-          try {
-            data = JSON.parse(text);
-          } catch {
-            data = { ok: false, message: text || "invalid_json" };
-          }
-          resolve({ statusCode: res.statusCode || 500, data });
-        });
-      },
-    );
-
-    req.on("timeout", () => {
-      req.destroy(new Error("upstream_timeout"));
-    });
-    req.on("error", reject);
-    if (hasBody) {
-      req.write(rawBody);
-    }
-    req.end();
-  });
 }
 
 function buildQueryString(query) {

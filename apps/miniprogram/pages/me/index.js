@@ -10,9 +10,9 @@ const {
 } = require("../../lib/session");
 
 const ROLE_LABELS = {
-  owner: "家族管理员",
-  editor: "谱系协作者",
-  viewer: "家族成员",
+  owner: "所有者",
+  editor: "编辑者",
+  viewer: "查看者",
 };
 
 Page({
@@ -22,7 +22,7 @@ Page({
     projects: [],
     projectIndex: 0,
     activeProject: null,
-    roleLabel: "家族成员",
+    roleLabel: "查看者",
     surnameBadge: "族",
     boundPersonName: "",
 
@@ -104,7 +104,7 @@ Page({
         projects,
         projectIndex: idx,
         activeProject,
-        roleLabel: ROLE_LABELS[activeProject.myRole] || "家族成员",
+        roleLabel: ROLE_LABELS[activeProject.myRole] || "查看者",
         surnameBadge:
           String(activeProject.surname || user.name || "族").slice(0, 1) || "族",
         boundPersonName: (bound && bound.displayName) || "",

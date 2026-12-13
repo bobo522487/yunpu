@@ -30,7 +30,7 @@
     <view wx:if="{{books.length === 0}}" class="empty-state">
       <view class="empty-seal">卷</view>
       <text class="empty-title">暂无谱书</text>
-      <text class="empty-desc">当前家族尚未创建谱书，待管理员在电脑端编排生成版次后即可在此翻阅。</text>
+      <text class="empty-desc">当前家族尚未创建谱书，待家族所有者或编辑者在电脑端编排生成版次后即可在此翻阅。</text>
     </view>
 
     <view wx:else class="book-list">

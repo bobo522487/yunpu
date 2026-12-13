@@ -14,7 +14,7 @@
 
   <!-- 已登录主视图 -->
   <block wx:else>
-    <!-- 顶部紧凑工具条：家族/谱系切换 + 姓名搜索 + 定位到我 -->
+    <!-- 顶部紧凑工具条：家族/谱系切换 + 全谱姓名搜索 + 定位到我 -->
     <view class="toolbar">
       <view class="toolbar-row">
         <picker
@@ -55,7 +55,7 @@
           <text class="search-icon">⌕</text>
           <input
             class="search-input"
-            placeholder="输入姓名，定位到成员"
+            placeholder="输入姓名，定位到族人"
             placeholder-class="search-placeholder"
             value="{{searchKeyword}}"
             bindinput="onSearchInput"
@@ -66,13 +66,14 @@
         <view class="locate-btn" bindtap="onLocateMe">定位到我</view>
       </view>
 
-      <!-- 搜索联想结果浮层 -->
+      <!-- 全谱搜索联想结果浮层 -->
       <view wx:if="{{searchResults.length > 0}}" class="search-dropdown card-paper">
         <view
           wx:for="{{searchResults}}"
           wx:key="id"
           class="search-item"
           data-id="{{item.id}}"
+          data-lineageid="{{item.lineageId}}"
           bindtap="onSelectSearchResult"
         >
           <text class="search-item-name">{{item.displayName}}</text>
@@ -89,11 +90,11 @@
     <view wx:elif="{{projects.length === 0}}" class="empty-state">
       <view class="empty-seal">族</view>
       <text class="empty-title">暂未加入家族谱系</text>
-      <text class="empty-desc">请联系家族管理员邀请您加入，或在电脑端云谱工作台创建家族。</text>
+      <text class="empty-desc">请联系家族所有者邀请您加入，或在电脑端云谱工作台创建家族。</text>
     </view>
     <view wx:elif="{{!loadingTree && units.length === 0}}" class="empty-state">
       <view class="empty-seal">世</view>
-      <text class="empty-title">当前谱系暂无成员</text>
+      <text class="empty-title">当前谱系暂无族人</text>
       <text class="empty-desc">谱系编修请在电脑端云谱工作台完成，此处为只读查阅视图。</text>
     </view>
 
@@ -111,6 +112,8 @@
           scale-max="1.8"
           scale-value="{{scaleValue}}"
           out-of-bounds="{{true}}"
+          bindchange="onCanvasChange"
+          bindscale="onCanvasScale"
         >
           <!-- 顶部横卷轴标题 -->
           <view class="scroll-banner" style="left: {{canvasWidth / 2}}px;">
@@ -167,7 +170,7 @@
 
       <!-- 窗口化折叠提示 -->
       <view wx:if="{{hasMoreAncestors || hasMoreDescendants}}" class="window-hint">
-        <text>当前为窗口化视图，点击任意人物可「以此人为中心」继续展开</text>
+        <text>当前为窗口化视图，点击任意族人可「以此人为中心」继续展开</text>
       </view>
 
       <!-- 右侧缩放与复位悬浮控件 -->
@@ -241,12 +244,39 @@
           <text class="detail-section-title">行传</text>
           <text class="detail-bio">{{detailBiography}}</text>
         </view>
+
+        <!-- 查看者（viewer）短信核验绑定区（ADR-0077） -->
+        <view wx:if="{{bindSmsMode && canBindAsMe}}" class="detail-card card-paper">
+          <text class="detail-section-title">短信核验绑定为本人</text>
+          <text class="bind-sms-tip">将向谱中该人物预留的手机号发送 6 位验证码以确认本人身份。</text>
+          <view class="bind-sms-row">
+            <input
+              class="bind-sms-input"
+              type="number"
+              maxlength="6"
+              placeholder="输入 6 位验证码"
+              value="{{bindSmsCode}}"
+              bindinput="onBindSmsCodeInput"
+            />
+            <button
+              class="btn-secondary bind-sms-send"
+              disabled="{{bindSmsSending || bindSmsCooldown > 0}}"
+              bindtap="onSendBindSms"
+            >{{bindSmsCooldown > 0 ? bindSmsCooldown + 's' : '发送验证码'}}</button>
+          </view>
+          <button
+            class="btn-primary bind-sms-confirm"
+            loading="{{bindingSubmitting}}"
+            disabled="{{bindingSubmitting}}"
+            bindtap="onVerifyBindSms"
+          >确认绑定为我</button>
+        </view>
       </scroll-view>
 
       <view class="sheet-footer">
         <button class="btn-secondary footer-btn" bindtap="onRecenterOnDetail">以此人为中心查看</button>
         <button
-          wx:if="{{canBindAsMe}}"
+          wx:if="{{canBindAsMe && !bindSmsMode}}"
           class="btn-primary footer-btn"
           loading="{{bindingSubmitting}}"
           disabled="{{bindingSubmitting}}"

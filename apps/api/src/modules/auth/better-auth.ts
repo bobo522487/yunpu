@@ -19,7 +19,7 @@ export const authPool = authDatabase.pool;
 
 /**
  * Better Auth 配置（ADR-0078 / ADR-0082）：
- * 仅负责用户认证与会话；启用 bearer() 插件支持微信小程序复用全部业务接口。
+ * 仅负责用户认证与会话；启用 bearer({ requireSignature: true }) 支持微信小程序复用全部业务接口。
  */
 export const auth = betterAuth({
   appName: "yunpu",
@@ -38,7 +38,7 @@ export const auth = betterAuth({
       verification: authVerification,
     },
   }),
-  plugins: [bearer()],
+  plugins: [bearer({ requireSignature: true })],
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,

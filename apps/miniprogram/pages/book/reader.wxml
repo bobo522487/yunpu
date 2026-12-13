@@ -5,6 +5,7 @@
 
   <view wx:elif="{{errorMsg}}" class="empty-state">
     <text class="empty-desc">{{errorMsg}}</text>
+    <button wx:if="{{unauthorized}}" class="btn-primary" bindtap="onGoToMe">前往「我」重新登录</button>
   </view>
 
   <view wx:elif="{{!edition || totalPages === 0}}" class="empty-state">
@@ -21,7 +22,7 @@
     </view>
 
     <!-- 正文卷面 -->
-    <scroll-view scroll-y class="page-scroll">
+    <scroll-view scroll-y scroll-top="{{scrollTop}}" class="page-scroll">
       <view class="paper-sheet card-paper">
         <!-- 封面页 -->
         <view wx:if="{{currentPage.type === 'cover'}}" class="cover-page">

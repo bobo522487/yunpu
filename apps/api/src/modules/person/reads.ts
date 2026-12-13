@@ -448,11 +448,22 @@ export async function querySubgraph(
       SELECT person_id, 0 AS depth, 'spouse'::text AS direction
         FROM spouse_of_core
       UNION ALL
-      SELECT p.id AS person_id, 999 AS depth, 'extra'::text AS direction
+      SELECT p.id AS person_id, 999 AS depth, 'disconnected'::text AS direction
         FROM person p
+        LEFT JOIN lineage_projection lp
+          ON lp.project_id = p.project_id
+         AND lp.person_id = p.id
        WHERE ${options.lineageId ?? null}::uuid IS NOT NULL
          AND p.project_id = ${projectId}::uuid
          AND p.lineage_id = ${options.lineageId ?? null}::uuid
+         AND (
+           lp.person_id IS NULL
+           OR NOT EXISTS (
+             SELECT 1
+               FROM root_path rp
+              WHERE subpath(lp.primary_path, 0, 1) = subpath(rp.primary_path, 0, 1)
+           )
+         )
     ),
     ordered AS (
       SELECT DISTINCT ON (person_id) person_id, depth, direction
@@ -551,7 +562,12 @@ export async function querySubgraph(
         FROM child_count_rows
     )
     SELECT
-      EXISTS (SELECT 1 FROM root_path) AS root_ok,
+      EXISTS (
+        SELECT 1
+          FROM person p
+         WHERE p.project_id = ${projectId}::uuid
+           AND p.id = ${effectiveRootPersonId}::uuid
+      ) AS root_ok,
       (SELECT persons FROM person_json) AS persons,
       (SELECT relations FROM relation_json) AS relations,
       (SELECT parent_counts FROM parent_counts_json) AS parent_counts,

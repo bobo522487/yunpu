@@ -148,7 +148,7 @@ export function useLineageSession({
           }
         : undefined,
     });
-    // Recreate session only when switching project, lineage, detail module, or window threshold.
+    // Recreate session only when switching project, lineage, or detail module.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, lineage?.id, queryClient, personDetail]);
 

@@ -851,6 +851,10 @@ function buildHorizontalGraph(
   const edges: GenealogyFlowEdge[] = [];
   const visited = new Set<string>();
   const minGeneration = resolveMinGeneration(persons, graphIndex);
+  const primaryRootId =
+    roots.find((r) => getPersonGeneration(r.id, graphIndex) === minGeneration)?.id ??
+    roots[0]?.id ??
+    null;
   let maxGeneration = minGeneration;
   let cursorY = H_ORIGIN_Y;
 
@@ -887,7 +891,7 @@ function buildHorizontalGraph(
     const hasExpandable = hasChildren || hasSpouses;
     const descendantCount = hasChildren ? countDescendants(person.id) : 0;
     const hasParents = getParents(graphIndex, person.id).length > 0;
-    const isFirstAncestor = effectiveGen === minGeneration && !hasParents;
+    const isFirstAncestor = person.id === primaryRootId && effectiveGen === minGeneration && !hasParents;
     const canCollapse = hasExpandable && !isFirstAncestor;
     const isCollapsed = canCollapse && collapsedNodeIds.has(person.id);
 

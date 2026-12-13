@@ -39,6 +39,9 @@ export const HorizontalCollapseNode: React.FC<
   const handleToggle = () => {
     if (isCollapsed) {
       onToggleCollapse?.(personId);
+      if (canExpandMoreChildren) {
+        onExpandBranch?.(personId, 'down');
+      }
     } else if (canExpandMoreChildren) {
       onExpandBranch?.(personId, 'down');
     } else {

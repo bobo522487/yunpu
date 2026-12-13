@@ -1,5 +1,5 @@
 const defaultConfig = require("../config");
-const { ACTION_ROUTE_MAP } = require("./routes");
+const { ACTION_ROUTE_MAP, isAllowedMiniProgramApiPath } = require("./routes");
 
 function safeDecode(value) {
   if (typeof value !== "string") return "";
@@ -8,6 +8,18 @@ function safeDecode(value) {
   } catch (_) {
     return value.trim();
   }
+}
+
+function buildQueryString(query) {
+  if (!query || typeof query !== "object") return "";
+  const pairs = [];
+  Object.keys(query).forEach((key) => {
+    const val = query[key];
+    if (val !== undefined && val !== null && val !== "") {
+      pairs.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(val))}`);
+    }
+  });
+  return pairs.length > 0 ? `?${pairs.join("&")}` : "";
 }
 
 /**
@@ -62,7 +74,7 @@ function parseScanResult(scanRes) {
 
 /**
  * 云谱小程序双通道通信客户端（deep module）：
- * 统一封装云开发中继 / HTTPS 直连切换。
+ * 统一封装云开发中继 / HTTPS 直连切换，支持公开动作与 Bearer 鉴权业务请求。
  */
 function createYunpuClient(deps) {
   const options = deps || {};
@@ -117,8 +129,63 @@ function createYunpuClient(deps) {
     });
   }
 
+  function apiRequest(req) {
+    const method = String((req && req.method) || "GET").toUpperCase();
+    const path = String((req && req.path) || "");
+    const query = (req && req.query) || undefined;
+    const body = (req && req.body) || undefined;
+    const token = (req && req.token) || "";
+
+    if (!isAllowedMiniProgramApiPath(method, path)) {
+      return Promise.reject(new Error(`disallowed_api_path:${method}:${path}`));
+    }
+
+    const wxApi = getWx();
+    if (!wxApi) {
+      return Promise.reject(new Error("wx_runtime_unavailable"));
+    }
+
+    return new Promise((resolve, reject) => {
+      if (config.USE_CLOUD_RELAY && wxApi.cloud) {
+        wxApi.cloud.callFunction({
+          name: config.CLOUD_FUNCTION_NAME,
+          data: { mode: "api", method, path, query, body, token },
+          success: (res) => {
+            const result = (res && res.result) || {};
+            resolve({
+              statusCode: result.statusCode || 500,
+              data: result.data || null,
+            });
+          },
+          fail: (err) => reject(err),
+        });
+        return;
+      }
+
+      const base = String(config.API_BASE_URL || "").replace(/\/+$/, "");
+      const header = {};
+      if (token) {
+        header.Authorization = `Bearer ${token}`;
+      }
+      if (method !== "GET") {
+        header["content-type"] = "application/json";
+      }
+
+      wxApi.request({
+        url: `${base}${path}${buildQueryString(query)}`,
+        method,
+        header,
+        data: method === "GET" ? undefined : body || {},
+        success: (res) =>
+          resolve({ statusCode: res.statusCode, data: res.data }),
+        fail: (err) => reject(err),
+      });
+    });
+  }
+
   return {
     callAction,
+    apiRequest,
   };
 }
 
@@ -126,7 +193,9 @@ const defaultClient = createYunpuClient();
 
 module.exports = {
   ACTION_ROUTE_MAP,
+  isAllowedMiniProgramApiPath,
   parseScanResult,
   createYunpuClient,
   callAction: defaultClient.callAction,
+  apiRequest: defaultClient.apiRequest,
 };

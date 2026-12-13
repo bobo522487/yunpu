@@ -1,0 +1,158 @@
+<view class="me-page">
+  <!-- 已登录：个人身份卡 + 家族管理 + 退出 -->
+  <block wx:if="{{authState === 'ready'}}">
+    <view class="identity-banner">
+      <view class="identity-top">
+        <view class="surname-badge">{{surnameBadge}}</view>
+        <view class="identity-main">
+          <view class="identity-name-row">
+            <text class="identity-name">{{user ? user.name : '云谱成员'}}</text>
+            <text class="role-chip">{{roleLabel}}</text>
+          </view>
+          <text class="identity-sub">{{activeProject ? (activeProject.hallName || activeProject.name) : '暂未加入家族'}}</text>
+          <text class="identity-bind">
+            {{boundPersonName ? '已绑定谱中本人：' + boundPersonName : '尚未绑定谱中本人（可在谱系页点击本人绑定）'}}
+          </text>
+        </view>
+      </view>
+
+      <view wx:if="{{activeProject}}" class="identity-stats">
+        <view class="stat-item">
+          <text class="stat-num">{{activeProject.personCount || 0}}</text>
+          <text class="stat-label">族人</text>
+        </view>
+        <view class="stat-item">
+          <text class="stat-num">{{activeProject.lineageCount || 0}}</text>
+          <text class="stat-label">谱系</text>
+        </view>
+        <view class="stat-item">
+          <text class="stat-num">{{activeProject.bookCount || 0}}</text>
+          <text class="stat-label">谱书</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 我的家族 -->
+    <view class="section-card card-paper">
+      <text class="section-title">我的家族</text>
+      <picker
+        wx:if="{{projects.length > 0}}"
+        mode="selector"
+        range="{{projects}}"
+        range-key="name"
+        value="{{projectIndex}}"
+        bindchange="onProjectChange"
+      >
+        <view class="menu-row">
+          <view>
+            <text class="menu-label">切换当前家族</text>
+            <text class="menu-desc">{{activeProject ? activeProject.name : '请选择家族'}}（共 {{projects.length}} 个）</text>
+          </view>
+          <text class="menu-arrow">›</text>
+        </view>
+      </picker>
+      <view wx:else class="menu-row">
+        <text class="menu-desc">暂未加入任何家族，请在电脑端创建或接受邀请</text>
+      </view>
+    </view>
+  </block>
+
+  <!-- 未登录：手机号短信 / 账密登录（首次登录自动绑定微信静默免登） -->
+  <view wx:elif="{{authState === 'guest'}}" class="section-card card-paper">
+    <text class="section-title">登录云谱账号</text>
+    <text class="login-tip">首次登录将自动绑定当前微信，后续打开小程序免密静默进入家族谱系。</text>
+
+    <view class="mode-tabs">
+      <view
+        class="mode-tab {{loginMode === 'sms' ? 'mode-tab-active' : ''}}"
+        data-mode="sms"
+        bindtap="onSwitchLoginMode"
+      >手机验证码登录</view>
+      <view
+        class="mode-tab {{loginMode === 'password' ? 'mode-tab-active' : ''}}"
+        data-mode="password"
+        bindtap="onSwitchLoginMode"
+      >账号密码登录</view>
+    </view>
+
+    <block wx:if="{{loginMode === 'sms'}}">
+      <input
+        class="form-input"
+        type="number"
+        maxlength="11"
+        placeholder="请输入 11 位手机号"
+        value="{{phone}}"
+        bindinput="onPhoneInput"
+      />
+      <view class="sms-row">
+        <input
+          class="form-input sms-input"
+          type="number"
+          maxlength="6"
+          placeholder="6 位短信验证码"
+          value="{{smsCode}}"
+          bindinput="onSmsCodeInput"
+        />
+        <button
+          class="btn-secondary sms-btn"
+          disabled="{{sendingSms || smsCooldown > 0}}"
+          bindtap="onSendSmsCode"
+        >{{smsCooldown > 0 ? smsCooldown + 's' : '获取验证码'}}</button>
+      </view>
+    </block>
+
+    <block wx:else>
+      <input
+        class="form-input"
+        type="text"
+        placeholder="请输入注册邮箱或手机号"
+        value="{{email}}"
+        bindinput="onEmailInput"
+      />
+      <input
+        class="form-input"
+        password="{{true}}"
+        placeholder="请输入登录密码"
+        value="{{password}}"
+        bindinput="onPasswordInput"
+      />
+    </block>
+
+    <button
+      class="btn-primary login-submit"
+      loading="{{loggingIn}}"
+      disabled="{{loggingIn}}"
+      bindtap="onSubmitLogin"
+    >登录并绑定微信</button>
+  </view>
+
+  <!-- 电脑端扫码 / 6 位口令登录（未登录也可直接使用） -->
+  <view class="section-card card-paper">
+    <text class="section-title">电脑端工作台登录</text>
+    <text class="login-tip">在电脑浏览器打开云谱工作台，可扫码或输入 6 位数字口令快速授权登录。</text>
+
+    <button
+      class="btn-primary pc-scan-btn"
+      loading="{{scanning}}"
+      disabled="{{scanning}}"
+      bindtap="onScanPcQr"
+    >扫一扫登录电脑端</button>
+
+    <view class="shortcode-row">
+      <input
+        class="form-input shortcode-input"
+        type="number"
+        maxlength="6"
+        placeholder="输入电脑端 6 位口令"
+        value="{{shortCode}}"
+        bindinput="onShortCodeInput"
+      />
+      <button class="btn-secondary shortcode-btn" bindtap="onConfirmShortCode">确认</button>
+    </view>
+  </view>
+
+  <!-- 退出登录 -->
+  <view wx:if="{{authState === 'ready'}}" class="signout-wrap">
+    <button class="btn-secondary signout-btn" bindtap="onSignOut">退出登录</button>
+  </view>
+</view>

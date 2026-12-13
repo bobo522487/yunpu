@@ -60,14 +60,21 @@ function serializeSetCookie(
   return parts.join("; ");
 }
 
+export interface IssuedSessionToken {
+  token: string;
+  signedToken: string;
+  expiresAt: string;
+  headers: Headers;
+}
+
 /**
- * 为已验证身份的用户签发原生 Better Auth 会话与签名 Cookie，
- * 确保 `auth.api.getSession` 与既有会话体系 100% 兼容。
+ * 为已验证身份的用户签发原生 Better Auth 会话、签名 Bearer 令牌与签名 Cookie，
+ * 确保 Web Cookie 与小程序 Bearer 鉴权 100% 兼容。
  */
-export async function issueSessionHeaders(
+export async function issueSessionToken(
   userId: string,
   meta?: { ipAddress?: string | null; userAgent?: string | null },
-): Promise<Headers> {
+): Promise<IssuedSessionToken> {
   const env = config();
   const token = generateRandomString(32);
   const now = new Date();
@@ -85,16 +92,34 @@ export async function issueSessionHeaders(
   });
 
   const signature = await makeSignature(token, env.BETTER_AUTH_SECRET);
-  const signedValue = `${token}.${signature}`;
+  const signedToken = `${token}.${signature}`;
   const sessionCookie = getCookies(auth.options).sessionToken;
 
   const headers = new Headers();
   headers.append(
     "set-cookie",
-    serializeSetCookie(sessionCookie.name, signedValue, {
+    serializeSetCookie(sessionCookie.name, signedToken, {
       ...sessionCookie.attributes,
       maxAge: SESSION_TTL_SECONDS,
     }),
   );
-  return headers;
+
+  return {
+    token,
+    signedToken,
+    expiresAt: expiresAt.toISOString(),
+    headers,
+  };
+}
+
+/**
+ * 为已验证身份的用户签发原生 Better Auth 会话与签名 Cookie，
+ * 确保 `auth.api.getSession` 与既有会话体系 100% 兼容。
+ */
+export async function issueSessionHeaders(
+  userId: string,
+  meta?: { ipAddress?: string | null; userAgent?: string | null },
+): Promise<Headers> {
+  const issued = await issueSessionToken(userId, meta);
+  return issued.headers;
 }

@@ -19,7 +19,9 @@ import {
   applyWechatDevAction,
   confirmMiniProgramQr,
   createWechatQrSession,
+  exchangeMiniProgramSession,
   handleWechatOAuthCallback,
+  loginMiniProgram,
   markMiniProgramQrScanned,
   pollWechatQrStatus,
 } from "./wechat-service";
@@ -177,5 +179,47 @@ route.public("post", "/wechat/miniprogram/confirm", async (c, { body }) => {
     undefined,
     sourceAddress(c) ?? undefined,
   );
+  return c.json({ ok: true, data });
+});
+
+route.public("post", "/wechat/miniprogram/session", async (c, { body }) => {
+  const data = await exchangeMiniProgramSession(body, {
+    ipAddress: sourceAddress(c),
+    userAgent: c.req.header("user-agent") ?? null,
+    requestId: c.get("requestId"),
+  });
+  return c.json({ ok: true, data });
+});
+
+route.public("post", "/wechat/miniprogram/login", async (c, { body }) => {
+  const address = sourceAddress(c);
+  if (body.mode === "password") {
+    const limits = loginLimits(body.email, address);
+    for (const { limiter, key } of limits) {
+      assertLoginAllowed(limiter, key);
+    }
+    try {
+      const data = await loginMiniProgram(body, {
+        ipAddress: address,
+        userAgent: c.req.header("user-agent") ?? null,
+        requestId: c.get("requestId"),
+      });
+      clearLoginRateLimits(body.email, address);
+      return c.json({ ok: true, data });
+    } catch (error) {
+      if (error instanceof AppError && error.code === "UNAUTHORIZED") {
+        for (const { limiter, key } of limits) {
+          limiter.recordFailure(key);
+        }
+      }
+      throw error;
+    }
+  }
+
+  const data = await loginMiniProgram(body, {
+    ipAddress: address,
+    userAgent: c.req.header("user-agent") ?? null,
+    requestId: c.get("requestId"),
+  });
   return c.json({ ok: true, data });
 });

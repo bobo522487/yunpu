@@ -1,0 +1,409 @@
+.reader-page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #f6f1e7;
+}
+
+.page-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16rpx 28rpx;
+  background-color: #faf6ef;
+  border-bottom: 1rpx solid #e7dcc8;
+}
+
+.page-eyebrow {
+  font-size: 24rpx;
+  color: #786a5e;
+  font-weight: 500;
+}
+
+.page-section-pill {
+  font-size: 22rpx;
+  color: #7c3f1c;
+  background-color: #efe5d3;
+  padding: 4rpx 16rpx;
+  border-radius: 999rpx;
+}
+
+.page-scroll {
+  flex: 1;
+  padding: 24rpx 24rpx 28rpx;
+  overflow: hidden;
+}
+
+.paper-sheet {
+  padding: 36rpx 32rpx 28rpx;
+  min-height: 70vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.sheet-heading {
+  display: block;
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #2c1e16;
+  text-align: center;
+  margin-bottom: 24rpx;
+  letter-spacing: 2rpx;
+}
+
+.sheet-empty {
+  text-align: center;
+  color: #8c7865;
+  font-size: 26rpx;
+  padding: 48rpx 0;
+}
+
+/* 封面 */
+.cover-page {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32rpx 12rpx;
+}
+
+.cover-border {
+  width: 100%;
+  min-height: 560rpx;
+  border: 4rpx double #8b4720;
+  border-radius: 12rpx;
+  padding: 64rpx 36rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: #fcf7ec;
+}
+
+.cover-hall {
+  font-size: 28rpx;
+  color: #7c3f1c;
+  letter-spacing: 6rpx;
+  margin-bottom: 24rpx;
+}
+
+.cover-title {
+  font-size: 48rpx;
+  font-weight: 700;
+  color: #2c1e16;
+  letter-spacing: 6rpx;
+  text-align: center;
+  margin-bottom: 24rpx;
+}
+
+.cover-sub {
+  font-size: 26rpx;
+  color: #786a5e;
+  margin-bottom: 40rpx;
+}
+
+.cover-meta {
+  font-size: 24rpx;
+  color: #8c7865;
+}
+
+/* 目录 */
+.toc-row {
+  display: flex;
+  align-items: baseline;
+  padding: 16rpx 8rpx;
+  border-bottom: 1rpx dashed #e7dcc8;
+}
+
+.toc-row.level-2 {
+  padding-left: 32rpx;
+}
+
+.toc-row-title {
+  font-size: 28rpx;
+  color: #2c1e16;
+}
+
+.toc-dots {
+  flex: 1;
+  margin: 0 16rpx;
+}
+
+.toc-row-page {
+  font-size: 24rpx;
+  color: #7c3f1c;
+}
+
+/* 谱文正文与三档字号 */
+.article-author {
+  display: block;
+  text-align: center;
+  font-size: 24rpx;
+  color: #8c7865;
+  margin-bottom: 24rpx;
+}
+
+.article-para {
+  color: #2c1e16;
+  text-indent: 2em;
+  margin-bottom: 22rpx;
+  line-height: 1.85;
+}
+
+.font-sm .article-para,
+.font-sm .lineage-summary {
+  font-size: 26rpx;
+}
+
+.font-md .article-para,
+.font-md .lineage-summary {
+  font-size: 30rpx;
+}
+
+.font-lg .article-para,
+.font-lg .lineage-summary {
+  font-size: 36rpx;
+}
+
+/* 索引表 */
+.index-row {
+  display: flex;
+  padding: 14rpx 8rpx;
+  border-bottom: 1rpx solid #efe6d5;
+  font-size: 26rpx;
+}
+
+.index-head {
+  font-weight: 700;
+  color: #7c3f1c;
+  background-color: #faf4e8;
+}
+
+.col-gen {
+  width: 96rpx;
+}
+
+.col-name {
+  flex: 1;
+  font-weight: 600;
+}
+
+.col-father {
+  flex: 1;
+  color: #786a5e;
+}
+
+.col-ref {
+  width: 88rpx;
+  text-align: right;
+  color: #7c3f1c;
+}
+
+/* 世系吊线与世系行传 */
+.tree-entry {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 16rpx 12rpx;
+  border-bottom: 1rpx solid #efe6d5;
+}
+
+.tree-gen,
+.lineage-gen {
+  font-size: 22rpx;
+  color: #7c3f1c;
+  background-color: #f3e6cf;
+  padding: 4rpx 14rpx;
+  border-radius: 8rpx;
+}
+
+.tree-name,
+.lineage-name {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #2c1e16;
+}
+
+.tree-rank,
+.lineage-father {
+  font-size: 24rpx;
+  color: #8c7865;
+}
+
+.lineage-entry {
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid #efe6d5;
+}
+
+.lineage-entry-head {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  margin-bottom: 10rpx;
+}
+
+.lineage-summary {
+  display: block;
+  color: #3d2c20;
+  line-height: 1.75;
+}
+
+.paper-footer {
+  margin-top: auto;
+  padding-top: 32rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: #9b8873;
+}
+
+/* 底部工具栏 */
+.reader-toolbar {
+  background-color: #fffdf8;
+  border-top: 1rpx solid #e7dcc8;
+  padding: 16rpx 24rpx calc(18rpx + env(safe-area-inset-bottom));
+}
+
+.tool-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16rpx;
+}
+
+.toc-trigger {
+  padding: 8rpx 22rpx;
+  border-radius: 12rpx;
+  background-color: #efe5d3;
+  color: #7c3f1c;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.font-switcher {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.font-label {
+  font-size: 22rpx;
+  color: #8c7865;
+}
+
+.font-chip {
+  padding: 6rpx 18rpx;
+  border-radius: 10rpx;
+  border: 1rpx solid #e2d4bc;
+  font-size: 24rpx;
+  color: #574638;
+}
+
+.font-chip.active {
+  background-color: #7c3f1c;
+  border-color: #7c3f1c;
+  color: #fffdf8;
+}
+
+.pager-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+
+.pager-btn {
+  flex: 1;
+  height: 74rpx;
+  line-height: 74rpx;
+  border-radius: 14rpx;
+  background-color: #f6efe2;
+  color: #7c3f1c;
+  font-size: 26rpx;
+  font-weight: 600;
+  border: 1rpx solid #dec8a4;
+}
+
+.pager-btn::after {
+  border: none;
+}
+
+.pager-btn.disabled {
+  opacity: 0.45;
+}
+
+.pager-status {
+  min-width: 140rpx;
+  text-align: center;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #574638;
+}
+
+/* 目录抽屉 */
+.drawer-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background-color: rgba(34, 21, 12, 0.45);
+  z-index: 100;
+  display: flex;
+}
+
+.drawer-panel {
+  width: 78%;
+  height: 100%;
+  background-color: #faf6ef;
+  display: flex;
+  flex-direction: column;
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 32rpx 28rpx 20rpx;
+  border-bottom: 1rpx solid #e7dcc8;
+}
+
+.drawer-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #2c1e16;
+}
+
+.drawer-close {
+  font-size: 40rpx;
+  color: #7c3f1c;
+  padding: 0 8rpx;
+}
+
+.drawer-list {
+  flex: 1;
+  padding: 12rpx 0;
+}
+
+.drawer-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22rpx 28rpx;
+  border-bottom: 1rpx solid #f0e6d5;
+}
+
+.drawer-active {
+  background-color: #f3e4cc;
+}
+
+.drawer-item-title {
+  font-size: 28rpx;
+  color: #2c1e16;
+  flex: 1;
+  padding-right: 16rpx;
+}
+
+.drawer-item-page {
+  font-size: 22rpx;
+  color: #7c3f1c;
+}

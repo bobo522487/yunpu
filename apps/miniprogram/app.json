@@ -1,13 +1,36 @@
 {
   "pages": [
-    "pages/index/index",
+    "pages/lineage/tree",
+    "pages/book/index",
+    "pages/me/index",
+    "pages/book/reader",
     "pages/auth/confirm"
   ],
+  "tabBar": {
+    "color": "#78716c",
+    "selectedColor": "#7c3f1c",
+    "backgroundColor": "#faf6ef",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/lineage/tree",
+        "text": "谱系"
+      },
+      {
+        "pagePath": "pages/book/index",
+        "text": "谱书"
+      },
+      {
+        "pagePath": "pages/me/index",
+        "text": "我"
+      }
+    ]
+  },
   "window": {
-    "navigationBarBackgroundColor": "#f8f7f4",
+    "navigationBarBackgroundColor": "#7c3f1c",
     "navigationBarTitleText": "云谱",
-    "navigationBarTextStyle": "black",
-    "backgroundColor": "#f8f7f4",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#f6f1e7",
     "backgroundTextStyle": "dark"
   },
   "style": "v2",

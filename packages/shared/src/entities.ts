@@ -195,6 +195,22 @@ export const SessionDataSchema = z.object({
 });
 export type SessionDataPayload = z.infer<typeof SessionDataSchema>;
 
+export const WechatMpSessionResultSchema = z.object({
+  bound: z.boolean(),
+  token: z.string().nullable(),
+  expiresAt: z.string().nullable(),
+  user: AccountSchema.nullable(),
+});
+export type WechatMpSessionResult = z.infer<typeof WechatMpSessionResultSchema>;
+
+export const WechatMpLoginResultSchema = z.object({
+  token: z.string(),
+  expiresAt: z.string(),
+  user: AccountSchema,
+  boundWechat: z.boolean(),
+});
+export type WechatMpLoginResult = z.infer<typeof WechatMpLoginResultSchema>;
+
 export const SmsSendResultSchema = z.object({
   sent: z.literal(true),
   cooldownSeconds: z.number().int().positive(),

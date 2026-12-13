@@ -172,6 +172,33 @@ export const WechatMpConfirmSchema = z
   });
 export type WechatMpConfirmInput = z.infer<typeof WechatMpConfirmSchema>;
 
+export const WechatMpSessionInputSchema = z.object({
+  jsCode: z.string().trim().min(1, "缺少微信登录凭证").max(256),
+});
+export type WechatMpSessionInput = z.infer<typeof WechatMpSessionInputSchema>;
+
+export const WechatMpLoginInputSchema = z.discriminatedUnion("mode", [
+  z.object({
+    mode: z.literal("sms"),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^1[3-9]\d{9}$/, "请输入有效的 11 位中国大陆手机号"),
+    code: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, "请输入 6 位短信验证码"),
+    jsCode: z.string().trim().min(1).max(256).optional(),
+  }),
+  z.object({
+    mode: z.literal("password"),
+    email: z.string().trim().min(1, "请输入邮箱或手机号").max(160),
+    password: z.string().min(1, "请输入密码").max(128),
+    jsCode: z.string().trim().min(1).max(256).optional(),
+  }),
+]);
+export type WechatMpLoginInput = z.infer<typeof WechatMpLoginInputSchema>;
+
 export const AcceptInviteSchema = z.object({
   token: z.string().trim().min(1, "邀请 token 不能为空"),
 });

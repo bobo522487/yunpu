@@ -4,9 +4,10 @@ import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { ACTION_ROUTE_MAP } =
+const { ACTION_ROUTE_MAP, isAllowedMiniProgramApiPath } =
   require("../../apps/miniprogram/lib/routes.js") as {
     ACTION_ROUTE_MAP: Record<string, string>;
+    isAllowedMiniProgramApiPath: (method: string, path: string) => boolean;
   };
 const { createYunpuClient, parseScanResult } =
   require("../../apps/miniprogram/lib/yunpu-client.js") as {
@@ -15,6 +16,13 @@ const { createYunpuClient, parseScanResult } =
         action: string,
         body?: Record<string, unknown>,
       ) => Promise<{ statusCode: number; data: unknown }>;
+      apiRequest: (opts: {
+        method?: string;
+        path: string;
+        query?: Record<string, unknown>;
+        body?: Record<string, unknown>;
+        token?: string;
+      }) => Promise<{ statusCode: number; data: unknown }>;
     };
     parseScanResult: (scanRes?: { path?: string; result?: string }) => {
       type: string;
@@ -37,6 +45,79 @@ describe("miniprogram route manifest parity", () => {
       `"use strict"; return (${match?.[1]});`,
     )() as Record<string, string>;
     expect(ACTION_ROUTE_MAP).toEqual(relayMap);
+    expect(Object.keys(ACTION_ROUTE_MAP).sort()).toEqual([
+      "confirm",
+      "mpLogin",
+      "mpSession",
+      "scan",
+      "smsSend",
+    ]);
+  });
+});
+
+describe("isAllowedMiniProgramApiPath", () => {
+  const pid = "11111111-2222-3333-4444-555555555555";
+  const lid = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+
+  it("allows read-only lineage/book/person queries, self person-binding, and sign-out", () => {
+    expect(isAllowedMiniProgramApiPath("GET", "/api/v1/projects")).toBe(true);
+    expect(
+      isAllowedMiniProgramApiPath("GET", `/api/v1/projects/${pid}/lineages`),
+    ).toBe(true);
+    expect(
+      isAllowedMiniProgramApiPath("GET", `/api/v1/projects/${pid}/subgraph`),
+    ).toBe(true);
+    expect(
+      isAllowedMiniProgramApiPath(
+        "GET",
+        `/api/v1/projects/${pid}/books/${lid}/editions`,
+      ),
+    ).toBe(true);
+    expect(
+      isAllowedMiniProgramApiPath(
+        "PUT",
+        `/api/v1/projects/${pid}/person-binding`,
+      ),
+    ).toBe(true);
+    expect(
+      isAllowedMiniProgramApiPath(
+        "DELETE",
+        `/api/v1/projects/${pid}/person-binding`,
+      ),
+    ).toBe(true);
+    expect(isAllowedMiniProgramApiPath("POST", "/api/v1/auth/sign-out")).toBe(
+      true,
+    );
+  });
+
+  it("blocks write operations on persons/lineages/books, exports, and path traversal", () => {
+    expect(
+      isAllowedMiniProgramApiPath("POST", `/api/v1/projects/${pid}/persons`),
+    ).toBe(false);
+    expect(
+      isAllowedMiniProgramApiPath(
+        "PATCH",
+        `/api/v1/projects/${pid}/persons/${lid}`,
+      ),
+    ).toBe(false);
+    expect(
+      isAllowedMiniProgramApiPath(
+        "DELETE",
+        `/api/v1/projects/${pid}/books/${lid}`,
+      ),
+    ).toBe(false);
+    expect(
+      isAllowedMiniProgramApiPath(
+        "POST",
+        `/api/v1/projects/${pid}/books/${lid}/export`,
+      ),
+    ).toBe(false);
+    expect(
+      isAllowedMiniProgramApiPath(
+        "GET",
+        `/api/v1/projects/${pid}/../admin/users`,
+      ),
+    ).toBe(false);
   });
 });
 
@@ -94,6 +175,78 @@ describe("createYunpuClient", () => {
       expect.objectContaining({
         name: "yunpu-auth-relay",
         data: { action: "confirm", body: { ticket: "t_1", jsCode: "c_1" } },
+      }),
+    );
+  });
+
+  it("sends Bearer Authorization header in direct apiRequest and enforces allowlist", async () => {
+    const request = vi.fn(({ success }) => {
+      success({
+        statusCode: 200,
+        data: { ok: true, data: { items: [] } },
+      });
+    });
+    const client = createYunpuClient({
+      config: {
+        USE_CLOUD_RELAY: false,
+        API_BASE_URL: "https://yunpu-api.t-plus.com.cn",
+        CLOUD_FUNCTION_NAME: "yunpu-auth-relay",
+      },
+      wxApi: { request },
+    });
+
+    await client.apiRequest({
+      method: "GET",
+      path: "/api/v1/projects/11111111-2222-3333-4444-555555555555/subgraph",
+      query: { rootPersonId: "abc", upDepth: 3 },
+      token: "signed.tok",
+    });
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: "https://yunpu-api.t-plus.com.cn/api/v1/projects/11111111-2222-3333-4444-555555555555/subgraph?rootPersonId=abc&upDepth=3",
+        method: "GET",
+        header: expect.objectContaining({
+          Authorization: "Bearer signed.tok",
+        }),
+      }),
+    );
+
+    await expect(
+      client.apiRequest({
+        method: "POST",
+        path: "/api/v1/projects/11111111-2222-3333-4444-555555555555/persons",
+        token: "signed.tok",
+      }),
+    ).rejects.toThrow("disallowed_api_path");
+  });
+
+  it("forwards mode='api' through cloud relay when USE_CLOUD_RELAY is true", async () => {
+    const callFunction = vi.fn(({ success }) => {
+      success({ result: { statusCode: 200, data: { ok: true, data: {} } } });
+    });
+    const client = createYunpuClient({
+      config: {
+        USE_CLOUD_RELAY: true,
+        API_BASE_URL: "https://yunpu-api.t-plus.com.cn",
+        CLOUD_FUNCTION_NAME: "yunpu-auth-relay",
+      },
+      wxApi: { cloud: { callFunction }, request: vi.fn() },
+    });
+
+    await client.apiRequest({
+      method: "GET",
+      path: "/api/v1/projects",
+      token: "signed.tok",
+    });
+    expect(callFunction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "yunpu-auth-relay",
+        data: expect.objectContaining({
+          mode: "api",
+          method: "GET",
+          path: "/api/v1/projects",
+          token: "signed.tok",
+        }),
       }),
     );
   });

@@ -76,7 +76,7 @@ export const CensusTaskQrSchema = z.object({
   code: z.string(),
   qrUrl: z.string(),
   qrImageDataUrl: z.string().optional(),
-  mode: z.enum(["miniprogram", "dev", "fallback"]),
+  mode: z.enum(["h5", "miniprogram", "dev", "fallback"]),
   fallbackReason: z.string().nullable().optional(),
 });
 export type CensusTaskQrDto = z.infer<typeof CensusTaskQrSchema>;
@@ -189,6 +189,50 @@ export const MpCensusSessionSchema = z.object({
   expiresAt: z.string(),
 });
 export type MpCensusSessionDto = z.infer<typeof MpCensusSessionSchema>;
+
+export const H5CensusSessionInputSchema = z.object({
+  submitterToken: z.string().trim().min(16).max(128).optional(),
+});
+export type H5CensusSessionInput = z.infer<typeof H5CensusSessionInputSchema>;
+
+export const H5CensusSessionSchema = z.object({
+  mpToken: z.string(),
+  expiresAt: z.string(),
+  submitterToken: z.string(),
+});
+export type H5CensusSessionDto = z.infer<typeof H5CensusSessionSchema>;
+
+export const H5CensusRecoverSendCodeInputSchema = z.object({
+  phone: z
+    .string()
+    .trim()
+    .regex(/^1\d{10}$/, "请输入有效的 11 位中国大陆手机号"),
+});
+export type H5CensusRecoverSendCodeInput = z.infer<
+  typeof H5CensusRecoverSendCodeInputSchema
+>;
+
+export const H5CensusRecoverVerifyInputSchema = z.object({
+  phone: z
+    .string()
+    .trim()
+    .regex(/^1\d{10}$/, "请输入有效的 11 位中国大陆手机号"),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "请输入 6 位短信验证码"),
+});
+export type H5CensusRecoverVerifyInput = z.infer<
+  typeof H5CensusRecoverVerifyInputSchema
+>;
+
+export const H5CensusRecoverVerifyResultSchema = z.object({
+  mpToken: z.string(),
+  expiresAt: z.string(),
+});
+export type H5CensusRecoverVerifyResult = z.infer<
+  typeof H5CensusRecoverVerifyResultSchema
+>;
 
 export const MpCensusInspectInputSchema = z.object({
   code: z.string().trim().min(6, "无效的任务码").max(32),

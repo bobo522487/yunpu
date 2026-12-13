@@ -8,29 +8,18 @@ const { ACTION_ROUTE_MAP } =
   require("../../apps/miniprogram/lib/routes.js") as {
     ACTION_ROUTE_MAP: Record<string, string>;
   };
-const { createYunpuClient, parseCensusLaunchOptions, parseScanResult } =
+const { createYunpuClient, parseScanResult } =
   require("../../apps/miniprogram/lib/yunpu-client.js") as {
     createYunpuClient: (deps?: Record<string, unknown>) => {
       callAction: (
         action: string,
         body?: Record<string, unknown>,
       ) => Promise<{ statusCode: number; data: unknown }>;
-      ensureMpSession: (forceRefresh?: boolean) => Promise<string>;
-      callCensusAuthed: (
-        action: string,
-        body?: Record<string, unknown>,
-      ) => Promise<{ statusCode: number; data: unknown }>;
-      clearSession: () => void;
-    };
-    parseCensusLaunchOptions: (options?: Record<string, string>) => {
-      code: string;
-      editSubmissionId: string;
     };
     parseScanResult: (scanRes?: { path?: string; result?: string }) => {
       type: string;
       url: string;
       ticket?: string;
-      code?: string;
     };
   };
 
@@ -48,46 +37,6 @@ describe("miniprogram route manifest parity", () => {
       `"use strict"; return (${match?.[1]});`,
     )() as Record<string, string>;
     expect(ACTION_ROUTE_MAP).toEqual(relayMap);
-  });
-});
-
-describe("parseCensusLaunchOptions", () => {
-  it("parses scene, code, encoded options.q URLs, malformed q, and editId", () => {
-    expect(parseCensusLaunchOptions({ scene: "c_abc123" })).toEqual({
-      code: "c_abc123",
-      editSubmissionId: "",
-    });
-
-    expect(
-      parseCensusLaunchOptions({
-        code: "c_xyz",
-        editId: "sub_001",
-      }),
-    ).toEqual({
-      code: "c_xyz",
-      editSubmissionId: "sub_001",
-    });
-
-    const encodedUrl = encodeURIComponent(
-      "https://yunpu.t-plus.com.cn/census/mp?code=c_from_q&foo=1",
-    );
-    expect(parseCensusLaunchOptions({ q: encodedUrl })).toEqual({
-      code: "c_from_q",
-      editSubmissionId: "",
-    });
-
-    const encodedSceneUrl = encodeURIComponent(
-      "https://yunpu.t-plus.com.cn/census/mp?scene=c_scene_q",
-    );
-    expect(parseCensusLaunchOptions({ q: encodedSceneUrl })).toEqual({
-      code: "c_scene_q",
-      editSubmissionId: "",
-    });
-
-    expect(parseCensusLaunchOptions({ q: "%E0%A4%A" })).toEqual({
-      code: "",
-      editSubmissionId: "",
-    });
   });
 });
 
@@ -136,79 +85,22 @@ describe("createYunpuClient", () => {
       wxApi: { cloud: { callFunction }, request: vi.fn() },
     });
 
-    const res = await client.callAction("census.inspect", { code: "c_1" });
+    const res = await client.callAction("confirm", {
+      ticket: "t_1",
+      jsCode: "c_1",
+    });
     expect(res.statusCode).toBe(200);
     expect(callFunction).toHaveBeenCalledWith(
       expect.objectContaining({
         name: "yunpu-auth-relay",
-        data: { action: "census.inspect", body: { code: "c_1" } },
+        data: { action: "confirm", body: { ticket: "t_1", jsCode: "c_1" } },
       }),
-    );
-  });
-
-  it("caches mpToken across calls, deduplicates concurrent login, and retries once on 401", async () => {
-    let loginCount = 0;
-    const login = vi.fn(({ success }) => {
-      loginCount += 1;
-      success({ code: `js_code_${loginCount}` });
-    });
-
-    let listAttempts = 0;
-    const request = vi.fn(({ url, data, success }) => {
-      if (url.endsWith("/api/v1/census/mp/session")) {
-        success({
-          statusCode: 200,
-          data: { ok: true, data: { mpToken: `tok_${data.jsCode}` } },
-        });
-        return;
-      }
-      if (url.endsWith("/api/v1/census/mp/my-submissions")) {
-        listAttempts += 1;
-        if (listAttempts === 1) {
-          success({ statusCode: 401, data: { ok: false, message: "expired" } });
-          return;
-        }
-        success({
-          statusCode: 200,
-          data: {
-            ok: true,
-            data: { submissions: [], usedToken: data.mpToken },
-          },
-        });
-      }
-    });
-
-    const client = createYunpuClient({
-      config: {
-        USE_CLOUD_RELAY: false,
-        API_BASE_URL: "https://yunpu-api.t-plus.com.cn",
-      },
-      wxApi: { login, request },
-    });
-
-    // Concurrent ensureMpSession calls share one wx.login
-    const [t1, t2] = await Promise.all([
-      client.ensureMpSession(),
-      client.ensureMpSession(),
-    ]);
-    expect(t1).toBe("tok_js_code_1");
-    expect(t2).toBe("tok_js_code_1");
-    expect(login).toHaveBeenCalledTimes(1);
-
-    // callCensusAuthed hits 401 with tok_js_code_1 -> refreshes to tok_js_code_2 -> succeeds
-    const res = await client.callCensusAuthed("census.my.list", {
-      code: "c_1",
-    });
-    expect(res.statusCode).toBe(200);
-    expect(login).toHaveBeenCalledTimes(2);
-    expect((res.data as { data: { usedToken: string } }).data.usedToken).toBe(
-      "tok_js_code_2",
     );
   });
 });
 
 describe("parseScanResult", () => {
-  it("parses wxCode path, fallback login URL, census fallback URL, 6-digit shortCode, 24-hex ticket, and unknown strings", () => {
+  it("parses wxCode path, fallback login URL, 6-digit shortCode, 24-hex ticket, and unknown strings", () => {
     expect(
       parseScanResult({ path: "pages/auth/confirm?scene=abc123" }),
     ).toEqual({
@@ -227,20 +119,10 @@ describe("parseScanResult", () => {
       url: "/pages/auth/confirm?ticket=0123456789abcdef01234567",
     });
 
-    expect(
-      parseScanResult({
-        result: "https://yunpu.t-plus.com.cn/census/mp?code=c_abc123",
-      }),
-    ).toEqual({
-      type: "census",
-      code: "c_abc123",
-      url: "/pages/census/entry?code=c_abc123",
-    });
-
     expect(parseScanResult({ result: "482916" })).toEqual({
       type: "auth",
       ticket: "482916",
-      url: "/pages/auth/confirm?ticket=482916",
+      url: "/pages/auth/confirm?shortCode=482916",
     });
 
     expect(

@@ -1,4 +1,9 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 import type {
   CensusAnchorRelation,
   CensusHouseholdPayload,
@@ -30,6 +35,31 @@ function resolveSigningSecret(secretOverride?: string): string {
  * 签发小程序采丁无状态短期会话令牌（HMAC-SHA256），仅携带 openid 与过期时间，
  * 避免无 project_member 身份的扫码宗亲创建平台账号。
  */
+
+const H5_SUBMITTER_KEY_PREFIX = "h5:";
+const CENSUS_PHONE_LOOKUP_PREFIX = "census:phone-key:";
+
+export function generateH5SubmitterToken(): string {
+  return randomBytes(32).toString("hex");
+}
+
+export function deriveH5SubmitterKey(submitterToken: string): string {
+  const digest = createHash("sha256")
+    .update(submitterToken.trim(), "utf8")
+    .digest("hex")
+    .slice(0, 32);
+  return `${H5_SUBMITTER_KEY_PREFIX}${digest}`;
+}
+
+export function deriveCensusPhoneLookupId(phone: string): string {
+  const normalized = phone.trim();
+  const digest = createHash("sha256")
+    .update(normalized, "utf8")
+    .digest("hex")
+    .slice(0, 32);
+  return `${CENSUS_PHONE_LOOKUP_PREFIX}${digest}`;
+}
+
 export function signMpCensusToken(
   openid: string,
   options?: {

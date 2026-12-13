@@ -4422,6 +4422,99 @@
           "content": {"application/json":{"schema":{"$ref":"#/components/schemas/MpCensusAvatarPreviewInputSchema"}}}
         }
       }
+    },
+    "/api/v1/census/h5/session": {
+      "post": {
+        "operationId": "post_api_v1_census_h5_session",
+        "summary": "独立移动 H5 采丁签发/续期零摩擦提交者会话",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "独立移动 H5 采丁签发/续期零摩擦提交者会话",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/H5CensusSessionSchema"}},
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/H5CensusSessionInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/census/h5/recover/send-code": {
+      "post": {
+        "operationId": "post_api_v1_census_h5_recover_send_code",
+        "summary": "移动 H5 采丁跨设备找回本人申报：发送短信验证码",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "移动 H5 采丁跨设备找回本人申报：发送短信验证码",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/SmsSendResultSchema"}},
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/H5CensusRecoverSendCodeInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/census/h5/recover/verify": {
+      "post": {
+        "operationId": "post_api_v1_census_h5_recover_verify",
+        "summary": "移动 H5 采丁跨设备找回本人申报：校验短信验证码并恢复会话",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "移动 H5 采丁跨设备找回本人申报：校验短信验证码并恢复会话",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/H5CensusRecoverVerifyResultSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/H5CensusRecoverVerifyInputSchema"}}}
+        }
+      }
     }
   },
   "components": {
@@ -5059,7 +5152,7 @@
           "code": {"type":"string"},
           "qrUrl": {"type":"string"},
           "qrImageDataUrl": {"type":"string"},
-          "mode": {"type":"string","enum":["miniprogram","dev","fallback"]},
+          "mode": {"type":"string","enum":["h5","miniprogram","dev","fallback"]},
           "fallbackReason": {"type":["string","null"]}
         },
         "required": ["code","qrUrl","mode"]
@@ -5636,6 +5729,27 @@
         },
         "required": ["year"],
         "additionalProperties": false
+      },
+      "H5CensusRecoverSendCodeInputSchema": {
+        "type": "object",
+        "properties": {"phone":{"type":"string","pattern":"^1\\d{10}$"}},
+        "required": ["phone"]
+      },
+      "H5CensusRecoverVerifyInputSchema": {
+        "type": "object",
+        "properties": {"phone":{"type":"string","pattern":"^1\\d{10}$"},"code":{"type":"string","pattern":"^\\d{6}$"}},
+        "required": ["phone","code"]
+      },
+      "H5CensusRecoverVerifyResultSchema": {
+        "type": "object",
+        "properties": {"mpToken":{"type":"string"},"expiresAt":{"type":"string"}},
+        "required": ["mpToken","expiresAt"]
+      },
+      "H5CensusSessionInputSchema": {"type":"object","properties":{"submitterToken":{"type":"string","minLength":16,"maxLength":128}}},
+      "H5CensusSessionSchema": {
+        "type": "object",
+        "properties": {"mpToken":{"type":"string"},"expiresAt":{"type":"string"},"submitterToken":{"type":"string"}},
+        "required": ["mpToken","expiresAt","submitterToken"]
       },
       "ImportGedcomPayloadSchema": {
         "type": "object",
@@ -6530,7 +6644,7 @@
         },
         "required": ["email","password"]
       },
-      "SmsPurposeSchema": {"type":"string","enum":["login","reset_password","bind_phone","bind_person"]},
+      "SmsPurposeSchema": {"type":"string","enum":["login","reset_password","bind_phone","bind_person","census_recover"]},
       "SmsSendResultSchema": {
         "type": "object",
         "properties": {

@@ -4,14 +4,6 @@ const https = require("node:https");
 const ACTION_ROUTE_MAP = Object.freeze({
   scan: "/api/v1/auth/wechat/miniprogram/scan",
   confirm: "/api/v1/auth/wechat/miniprogram/confirm",
-  "census.session": "/api/v1/census/mp/session",
-  "census.inspect": "/api/v1/census/mp/inspect",
-  "census.submit": "/api/v1/census/mp/submissions",
-  "census.my.list": "/api/v1/census/mp/my-submissions",
-  "census.my.update": "/api/v1/census/mp/my-submissions/update",
-  "census.my.withdraw": "/api/v1/census/mp/my-submissions/withdraw",
-  "census.avatar.upload": "/api/v1/census/mp/avatar-upload",
-  "census.avatar.preview": "/api/v1/census/mp/avatar-preview",
 });
 const REQUEST_TIMEOUT_MS = 8000;
 

@@ -109,10 +109,10 @@ export const CensusPosterModal: React.FC<CensusPosterModalProps> = ({
         <DialogHeader>
           <DialogTitle className='flex items-center gap-2'>
             <QrCode className='h-5 w-5 text-primary' />
-            采丁海报与微信小程序码
+            采丁海报与扫码链接
           </DialogTitle>
           <DialogDescription>
-            下载海报发送至家族微信群或朋友圈，族人长按识别即可进入微信小程序登记家庭信息。
+            下载海报发送至家族微信群或朋友圈，族人使用微信扫一扫或手机相机识别即可直接在线登记家庭信息。
           </DialogDescription>
         </DialogHeader>
 
@@ -187,7 +187,27 @@ export const CensusPosterModal: React.FC<CensusPosterModalProps> = ({
                 </div>
               ) : null}
 
-              {qrData && qrData.mode !== 'miniprogram' && (
+              {qrData && qrData.mode === 'h5' && (
+                <div className='flex items-center justify-between gap-2 pt-0.5'>
+                  <span className='shrink-0 text-muted-foreground'>填报短链</span>
+                  <div className='flex min-w-0 items-center gap-1.5'>
+                    <code className='truncate rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground'>
+                      {qrData.qrUrl}
+                    </code>
+                    <Button
+                      type='button'
+                      variant='ghost'
+                      size='sm'
+                      className='h-6 shrink-0 px-1.5 text-xs'
+                      onClick={() => void handleCopy(qrData.qrUrl, '采丁链接')}
+                    >
+                      <Copy className='h-3.5 w-3.5' />
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {qrData && qrData.mode !== 'miniprogram' && qrData.mode !== 'h5' && (
                 <div className='rounded-md border border-amber-500/30 bg-amber-500/10 p-2.5 text-amber-800 dark:text-amber-300 space-y-1'>
                   <p className='font-medium'>
                     当前为降级普通二维码（非微信小程序太阳码）
@@ -205,7 +225,7 @@ export const CensusPosterModal: React.FC<CensusPosterModalProps> = ({
                       variant='ghost'
                       size='sm'
                       className='h-6 shrink-0 px-1.5 text-xs'
-                      onClick={() => void handleCopy(qrData.qrUrl, '降级链接')}
+                      onClick={() => void handleCopy(qrData.qrUrl, '采丁链接')}
                     >
                       <Copy className='h-3.5 w-3.5' />
                     </Button>

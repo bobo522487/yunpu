@@ -83,7 +83,7 @@ export function buildCensusPosterCaption(input: {
     anchorHint,
     passcodeLine,
     expiryLine,
-    footerLine: '微信长按或扫一扫 · 打开「云谱」小程序提交家庭成员信息',
+    footerLine: '微信长按或扫一扫 · 手机直接在线登记家庭成员信息',
   };
 }
 

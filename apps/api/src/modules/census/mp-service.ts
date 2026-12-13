@@ -1,8 +1,14 @@
 import { randomUUID } from "node:crypto";
+import { authVerification } from "@yunpu/db";
 import type {
   CensusAnchorRelation,
   CensusSubmissionStatus,
   CensusTaskStatus,
+  H5CensusRecoverSendCodeInput,
+  H5CensusRecoverVerifyInput,
+  H5CensusRecoverVerifyResult,
+  H5CensusSessionDto,
+  H5CensusSessionInput,
   MpCensusAvatarPreviewInput,
   MpCensusAvatarPreviewResult,
   MpCensusAvatarUploadInput,
@@ -18,16 +24,20 @@ import type {
   MpCensusSubmissionReceipt,
   MpCensusSubmitInput,
   MpCensusTaskPublicSummary,
+  SmsSendResult,
 } from "@yunpu/shared";
-import { sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import {
   type TxDatabase,
   withTenantTransaction,
 } from "../../db/with-tenant-transaction";
 import { AppError } from "../../lib/errors";
+import { uuidv7 } from "../../lib/ids";
 import { logEvent } from "../../lib/logger";
 import { defaultWechatMpGateway } from "../../lib/wechat-mp-gateway";
 import { deleteObjects, getObject, putObject } from "../../storage";
+import { authDb } from "../auth/better-auth";
+import { sendSmsCode, verifyAndConsumeSmsCode } from "../auth/sms-service";
 import {
   decryptSensitiveValue,
   encryptSensitiveValue,
@@ -39,6 +49,9 @@ import {
   decodeAndValidateCensusAvatar,
 } from "./avatar-media";
 import {
+  deriveCensusPhoneLookupId,
+  deriveH5SubmitterKey,
+  generateH5SubmitterToken,
   rehydrateCensusHousehold,
   sealCensusHouseholdPayload,
   signMpCensusToken,
@@ -169,6 +182,108 @@ export async function createMpCensusSession(
   const signed = signMpCensusToken(session.openid);
   logEvent({
     event: "census.mp.session_issued",
+    request_id: requestId,
+    result: "ok",
+  });
+  return signed;
+}
+
+const H5_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
+const PHONE_RECOVERY_TTL_MS = 365 * 24 * 60 * 60 * 1000; // 1 year
+const CN_MOBILE_RE = /^1\d{10}$/;
+
+async function indexCensusPhoneSubmitterKey(
+  rawPhone: string | null | undefined,
+  submitterKey: string,
+): Promise<void> {
+  const normalized = rawPhone?.trim() ?? "";
+  if (!CN_MOBILE_RE.test(normalized)) return;
+  const identifier = deriveCensusPhoneLookupId(normalized);
+  const expiresAt = new Date(Date.now() + PHONE_RECOVERY_TTL_MS);
+  try {
+    await authDb
+      .delete(authVerification)
+      .where(eq(authVerification.identifier, identifier));
+    await authDb.insert(authVerification).values({
+      id: uuidv7(),
+      identifier,
+      value: submitterKey,
+      expiresAt,
+    });
+  } catch {
+    // 手机号索引属于跨设备找回增强，不阻塞主提交流程
+  }
+}
+
+export async function createH5CensusSession(
+  input: H5CensusSessionInput,
+  requestId?: string,
+): Promise<H5CensusSessionDto> {
+  const submitterToken =
+    input.submitterToken?.trim() || generateH5SubmitterToken();
+  const submitterKey = deriveH5SubmitterKey(submitterToken);
+  const signed = signMpCensusToken(submitterKey, {
+    ttlSeconds: H5_TOKEN_TTL_SECONDS,
+  });
+  logEvent({
+    event: "census.h5.session_issued",
+    request_id: requestId,
+    result: "ok",
+  });
+  return {
+    ...signed,
+    submitterToken,
+  };
+}
+
+export async function sendH5CensusRecoverCode(
+  input: H5CensusRecoverSendCodeInput,
+  meta?: { ipAddress?: string; requestId?: string },
+): Promise<SmsSendResult> {
+  const normalizedPhone = input.phone.trim();
+  const identifier = deriveCensusPhoneLookupId(normalizedPhone);
+  const [existing] = await authDb
+    .select({ id: authVerification.id })
+    .from(authVerification)
+    .where(eq(authVerification.identifier, identifier))
+    .limit(1);
+  if (!existing) {
+    throw new AppError("NOT_FOUND", "未找到该手机号关联的采丁申报记录", 404);
+  }
+  return sendSmsCode(
+    { phone: normalizedPhone, purpose: "census_recover" },
+    meta,
+  );
+}
+
+export async function verifyH5CensusRecoverCode(
+  input: H5CensusRecoverVerifyInput,
+  requestId?: string,
+): Promise<H5CensusRecoverVerifyResult> {
+  const normalizedPhone = input.phone.trim();
+  await verifyAndConsumeSmsCode(
+    normalizedPhone,
+    "census_recover",
+    input.code.trim(),
+  );
+
+  const identifier = deriveCensusPhoneLookupId(normalizedPhone);
+  const [row] = await authDb
+    .select({ value: authVerification.value })
+    .from(authVerification)
+    .where(eq(authVerification.identifier, identifier))
+    .orderBy(desc(authVerification.createdAt))
+    .limit(1);
+
+  if (!row?.value) {
+    throw new AppError("NOT_FOUND", "未找到该手机号关联的采丁申报记录", 404);
+  }
+
+  const signed = signMpCensusToken(row.value, {
+    ttlSeconds: H5_TOKEN_TTL_SECONDS,
+  });
+  logEvent({
+    event: "census.h5.recover_verified",
     request_id: requestId,
     result: "ok",
   });
@@ -317,6 +432,8 @@ export async function submitMpCensusHousehold(
       createdAt: createdAt.toISOString(),
     };
   });
+
+  await indexCensusPhoneSubmitterKey(input.submitterPhone, claims.openid);
 
   logEvent({
     event: "census.mp.submission_created",
@@ -494,6 +611,8 @@ export async function updateMyMpCensusSubmission(
       createdAt: createdAt.toISOString(),
     };
   });
+
+  await indexCensusPhoneSubmitterKey(input.submitterPhone, claims.openid);
 
   logEvent({
     event: "census.mp.submission_updated",

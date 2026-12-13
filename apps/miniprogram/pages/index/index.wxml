@@ -2,8 +2,8 @@
   <view class="hero-card">
     <view class="seal">谱</view>
     <view class="title">云谱 · 家族谱系助手</view>
-    <view class="subtitle">修谱有据，脉络长存。支持宗亲扫码采丁、世系查阅与电脑端快捷登录。</view>
-    <button class="primary-btn" bindtap="onScanLogin">扫一扫（登录 / 采丁）</button>
+    <view class="subtitle">修谱有据，脉络长存。支持家族世系查阅、谱书翻阅与电脑端快捷登录。</view>
+    <button class="primary-btn" bindtap="onScanLogin">扫一扫登录电脑端</button>
   </view>
 
   <view class="section-card">
@@ -31,7 +31,7 @@
     </view>
     <view class="guide-item">
       <text class="guide-num">2</text>
-      <text class="guide-text">点击上方「扫一扫」扫描网页二维码（也支持扫描家族采丁海报），或直接输入 6 位口令。</text>
+      <text class="guide-text">点击上方「扫一扫」扫描网页二维码，或直接输入 6 位口令。</text>
     </view>
     <view class="guide-item">
       <text class="guide-num">3</text>

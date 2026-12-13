@@ -647,6 +647,7 @@ export const PersonScalarPatchSchema = z
     relationTitle: optionalNonBlank(50).nullable().optional(),
     biography: z.string().trim().max(20000).nullable().optional(),
     notes: z.string().trim().max(10000).nullable().optional(),
+    extras: z.record(z.string(), z.unknown()).nullable().optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, {

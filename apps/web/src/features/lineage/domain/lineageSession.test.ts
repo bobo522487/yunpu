@@ -599,7 +599,7 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
     const afterAddPerson = session
       .getSnapshot()
       .persons.find((p) => p.id === UUID_CHILD);
-    assert.equal(afterAddPerson?.version, 4);
+    assert.equal(afterAddPerson?.version, 5);
     assert.deepEqual(
       afterAddPerson?.events?.map((e) => e.description),
       ['初学', '入职研究院', '辛亥完婚'],
@@ -735,7 +735,7 @@ describe('LineageSession — reparent, addRelative (ADR-0035) & direct CRUD', ()
       UUID_FATHER_UNKNOWN_SEX,
     );
 
-    const aggCalls = calls.filter((c) => c.op === 'updatePersonAggregate');
+    const aggCalls = calls.filter((c) => c.op === 'updatePersonAggregate' && Boolean((c.args[2] as { relations?: unknown }).relations));
     assert.equal(aggCalls.length, 2);
     assert.deepEqual(aggCalls[0]?.args[2], {
       version: 3,
@@ -947,5 +947,93 @@ describe('httpLineageTransport — HTTP adapter seam', () => {
         method: 'DELETE',
       },
     ]);
+  });
+});
+
+describe('LineageSession — ADR-0080 auto-biography persistence & manual-edit guard', () => {
+  test('auto-updates person.biography on edit when not manually edited, and stops once manually edited', async () => {
+    const graph = makeRichGraph({ hydratedChild: true });
+    const { transport } = createInMemoryTransport({
+      graph,
+      onUpdateAggregate: async (_projectId, personId, payload) => {
+        const idx = graph.persons.findIndex((p) => p.id === personId);
+        const existing = graph.persons[idx]!;
+        const nextEvents = [
+          ...(existing.events ?? []),
+          ...(payload.events?.create ?? []).map((e, i) => ({
+            id: `ev-${existing.version}-${i}`,
+            projectId: UUID_PROJECT,
+            personId,
+            relationId: e.relationId ?? null,
+            type: e.type,
+            subType: e.subType ?? null,
+            structuredDate: e.structuredDate ?? null,
+            structuredPlace: e.structuredPlace ?? null,
+            description: e.description ?? null,
+            metadata: e.metadata ?? null,
+            sortOrder: e.sortOrder ?? 0,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+          })),
+        ];
+        const updated = {
+          ...existing,
+          ...(payload.person?.biography !== undefined
+            ? { biography: payload.person.biography }
+            : {}),
+          ...(payload.person?.extras !== undefined
+            ? { extras: payload.person.extras }
+            : {}),
+          events: nextEvents,
+          version: existing.version + 1,
+        };
+        graph.persons[idx] = updated;
+        return { person: updated, relations: [], projection: null };
+      },
+    });
+    const session = createLineageSession({
+      projectId: UUID_PROJECT,
+      lineage: LINEAGE,
+      clanSurname: '陈',
+      transport,
+    });
+    await session.loadCanvas();
+
+    // 1. 新增生平事件 -> 自动生成并持久化 biography，且 extras.biographyManual === false
+    const ok1 = await session.updatePersonAggregate(UUID_CHILD, {
+      events: {
+        create: [
+          { type: 'career', description: '任教于桐梓中学', sortOrder: 1 },
+        ],
+      },
+    });
+    assert.equal(ok1, true);
+    const afterAuto = session.getSnapshot().persons.find((p) => p.id === UUID_CHILD);
+    assert.ok(afterAuto?.biography?.includes('任教于桐梓中学'), afterAuto?.biography ?? '');
+    assert.equal(afterAuto?.extras?.biographyManual, false);
+
+    // 2. 人工编辑 biography -> 设置 extras.biographyManual = true
+    const ok2 = await session.updatePersonAggregate(UUID_CHILD, {
+      person: {
+        biography: '人工修订后的定制行传。',
+        extras: { ...(afterAuto?.extras ?? {}), biographyManual: true },
+      },
+    });
+    assert.equal(ok2, true);
+    const afterManual = session.getSnapshot().persons.find((p) => p.id === UUID_CHILD);
+    assert.equal(afterManual?.biography, '人工修订后的定制行传。');
+    assert.equal(afterManual?.extras?.biographyManual, true);
+
+    // 3. 再次编辑事件 -> 不再覆盖人工修订的 biography
+    const ok3 = await session.updatePersonAggregate(UUID_CHILD, {
+      events: {
+        create: [
+          { type: 'residence', description: '迁居贵阳', sortOrder: 2 },
+        ],
+      },
+    });
+    assert.equal(ok3, true);
+    const afterSecondEdit = session.getSnapshot().persons.find((p) => p.id === UUID_CHILD);
+    assert.equal(afterSecondEdit?.biography, '人工修订后的定制行传。');
   });
 });

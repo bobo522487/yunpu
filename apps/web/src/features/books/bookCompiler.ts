@@ -15,6 +15,7 @@ import {
   type LineageGraphIndex,
 } from '../lineage/domain/lineageGraphIndex';
 import { createLineageReadModel } from '../lineage/domain/lineageReadModel';
+import { generatePersonBiography } from '../lineage/domain/personBiographyGenerator';
 import type { PersonDto } from '../lineage/api';
 import {
   getPersonGeneration,
@@ -573,10 +574,15 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       const spouses = readModel.getSpouses(p.id);
       const rank = readModel.getRankLabel(p.id);
       const aliasesText = readModel.getAliasesText(p.id) || undefined;
-      const summary = readModel.getSummary(p.id, {
-        rankOverride: rank,
-        childrenNamesOverride: kids,
-      });
+      const summary =
+        p.biography?.trim() ||
+        generatePersonBiography(p, chartPersons, chartGraphIndex, {
+          clanSurname: projectSurname,
+        }) ||
+        readModel.getSummary(p.id, {
+          rankOverride: rank,
+          childrenNamesOverride: kids,
+        });
       const given = getPersonGivenName(p);
       totalWords += given.length + summary.length;
       return {

@@ -6283,7 +6283,10 @@
           "generationWord": {"anyOf":[{"type":"string","maxLength":20},{"type":"null"}]},
           "relationTitle": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "biography": {"anyOf":[{"type":"string","maxLength":20000},{"type":"null"}]},
-          "notes": {"anyOf":[{"type":"string","maxLength":10000},{"type":"null"}]}
+          "notes": {"anyOf":[{"type":"string","maxLength":10000},{"type":"null"}]},
+          "extras": {
+            "anyOf": [{"type":"object","propertyNames":{"type":"string"},"additionalProperties":{}},{"type":"null"}]
+          }
         },
         "additionalProperties": false
       },

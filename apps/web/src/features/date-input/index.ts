@@ -1,7 +1,11 @@
 export { DateInput } from './components/DateInput';
 export type { DateInputProps } from './components/DateInput';
 export { DatePickerPopover } from './components/DatePickerPopover';
-export { formatGenealogyDate, formatCalendarDatePoint } from './date-format';
+export {
+  formatGenealogyDate,
+  formatCalendarDatePoint,
+} from './date-format';
+export type { FormatGenealogyDateOptions } from './date-format';
 export {
   validateGenealogyDate,
   finalizeGenealogyDate,

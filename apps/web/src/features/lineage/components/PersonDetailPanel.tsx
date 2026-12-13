@@ -1,10 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Camera, ChevronDown, Trash2, X } from 'lucide-react';
+import { Camera, ChevronDown, RefreshCw, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { cn } from '../../../lib/utils';
 import type { PersonDto } from '../api';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import type { PersonAggregateMutation } from '../domain/lineageSession';
+import {
+  generatePersonBiography,
+  isBiographyManuallyEdited,
+  withBiographyManualFlag,
+} from '../domain/personBiographyGenerator';
 import {
   canBindPersonAsSelf,
   type PersonSelfBindingState,
@@ -143,6 +148,13 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     }
   }, [person?.biography, editingBio]);
 
+  const autoBiography = useMemo(() => {
+    if (!person) return '';
+    return generatePersonBiography(person, allPersons, effectiveGraphIndex, {
+      clanSurname,
+    });
+  }, [person, allPersons, effectiveGraphIndex, clanSurname]);
+
   const spouseOptions = useMemo<SpouseOption[]>(() => {
     if (!family.model) return [];
     const options: SpouseOption[] = [];
@@ -165,17 +177,37 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const lifespanText = formatPersonGregorianLifespan(person);
   const genderStripeClass = getGenderBarClass(gender);
 
+  const displayedBiography = person.biography?.trim() || autoBiography;
+
+  const startEditBio = () => {
+    setBioDraft(person.biography?.trim() || autoBiography);
+    setEditingBio(true);
+  };
+
+  const regenerateBioDraft = () => {
+    setBioDraft(autoBiography);
+  };
+
   const commitBio = async () => {
     if (savingBio) return;
     const trimmed = bioDraft.trim();
-    if (trimmed === (person.biography?.trim() ?? '')) {
+    const isManual =
+      trimmed.length > 0 && trimmed !== autoBiography.trim();
+    const currentManual = isBiographyManuallyEdited(person);
+    if (
+      trimmed === (person.biography?.trim() ?? '') &&
+      isManual === currentManual
+    ) {
       setEditingBio(false);
       return;
     }
     setSavingBio(true);
     try {
       const result = await onUpdatePersonAggregate(person.id, {
-        person: { biography: trimmed || null },
+        person: {
+          biography: trimmed || null,
+          extras: withBiographyManualFlag(person.extras, isManual),
+        },
       });
       if (result !== false) {
         setEditingBio(false);
@@ -419,7 +451,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               <button
                 type="button"
                 aria-label="编辑传记"
-                onClick={() => setEditingBio(true)}
+                onClick={startEditBio}
                 className="inline-flex items-center px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
               >
                 编辑
@@ -451,32 +483,44 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                       }}
                       className="w-full rounded-md border border-border bg-card px-3 py-2 text-[14px] text-foreground leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y disabled:opacity-60"
                     />
-                    <div className="flex items-center justify-end gap-2">
+                    <div className="flex items-center justify-between gap-2">
                       <button
                         type="button"
-                        disabled={savingBio}
+                        disabled={savingBio || !autoBiography}
                         onMouseDown={(e) => e.preventDefault()}
-                        onClick={cancelBio}
-                        className="px-3 py-1 rounded-md border border-border bg-card text-[13px] text-foreground hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
+                        onClick={regenerateBioDraft}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border bg-card text-[13px] text-foreground hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
                       >
-                        取消
+                        <RefreshCw size={13} aria-hidden="true" />
+                        <span>重新自动生成</span>
                       </button>
-                      <button
-                        type="button"
-                        disabled={savingBio}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => void commitBio()}
-                        className="px-3 py-1 rounded-md bg-primary text-primary-foreground text-[13px] font-medium cursor-pointer disabled:opacity-50"
-                      >
-                        {savingBio ? '保存中…' : '保存'}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={savingBio}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={cancelBio}
+                          className="px-3 py-1 rounded-md border border-border bg-card text-[13px] text-foreground hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingBio}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => void commitBio()}
+                          className="px-3 py-1 rounded-md bg-primary text-primary-foreground text-[13px] font-medium cursor-pointer disabled:opacity-50"
+                        >
+                          {savingBio ? '保存中…' : '保存'}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ) : readOnly ? (
                   <div className="w-full text-left rounded-md px-2.5 py-2">
-                    {person.biography?.trim() ? (
+                    {displayedBiography ? (
                       <p className="text-[14px] text-foreground leading-6 whitespace-pre-wrap">
-                        {person.biography.trim()}
+                        {displayedBiography}
                       </p>
                     ) : (
                       <span className="text-[14px] text-placeholder">
@@ -487,12 +531,12 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setEditingBio(true)}
+                    onClick={startEditBio}
                     className="w-full text-left rounded-md px-2.5 py-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    {person.biography?.trim() ? (
+                    {displayedBiography ? (
                       <p className="text-[14px] text-foreground leading-6 whitespace-pre-wrap">
-                        {person.biography.trim()}
+                        {displayedBiography}
                       </p>
                     ) : (
                       <span className="text-[14px] text-placeholder">

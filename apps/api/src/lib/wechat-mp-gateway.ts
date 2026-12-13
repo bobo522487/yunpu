@@ -5,6 +5,17 @@ import { AppError } from "./errors";
 import { logEvent as defaultLogEvent } from "./logger";
 
 const WECHAT_HTTP_TIMEOUT_MS = 8_000;
+const WXACODE_FALLBACK_CACHE_TTL_MS = 10 * 60 * 1000;
+const FALLBACKABLE_WXACODE_ERRCODES = new Set([85412, 41030]);
+
+class WechatMpQrError extends AppError {
+  readonly wechatErrcode?: number;
+
+  constructor(message: string, wechatErrcode?: number) {
+    super("INTERNAL", message);
+    this.wechatErrcode = wechatErrcode;
+  }
+}
 
 export type WechatMpGatewayConfig = Pick<
   AppEnv,
@@ -19,7 +30,9 @@ export type WechatMpGatewayConfig = Pick<
   | "WECHAT_MP_APP_SECRET"
   | "WECHAT_MP_ENV_VERSION"
   | "WECHAT_MP_PAGE"
->;
+> & {
+  WECHAT_MP_QR_MODE?: AppEnv["WECHAT_MP_QR_MODE"];
+};
 
 export type WechatMpFetch = (
   input: string,
@@ -56,6 +69,18 @@ export interface MiniProgramSceneQrResult {
   fallbackReason?: string | null;
 }
 
+export interface GenerateLoginQrInput {
+  ticket: string;
+  requestId?: string;
+}
+
+export interface MiniProgramLoginQrResult {
+  qrUrl: string;
+  qrImageDataUrl?: string;
+  qrFallback: boolean;
+  fallbackReason?: string;
+}
+
 export interface ExchangeCode2SessionOptions {
   requestId?: string;
   /** 仅采丁小程序开发/测试态显式开启；登录/绑定默认严格校验（false）。 */
@@ -72,6 +97,9 @@ export interface MiniProgramCode2SessionResult {
 export interface WechatMpGateway {
   getMode(): WechatQrMode;
   fetchUnlimitedQr(input: FetchUnlimitedQrInput): Promise<string>;
+  generateLoginQr(
+    input: GenerateLoginQrInput,
+  ): Promise<MiniProgramLoginQrResult>;
   generateSceneQr(
     input: GenerateSceneQrInput,
   ): Promise<MiniProgramSceneQrResult>;
@@ -144,6 +172,7 @@ export function createWechatMpGateway(
   };
 
   let accessTokenCache: AccessTokenCache | null = null;
+  let wxacodeCircuit: { blockedUntilMs: number; reason: string } | null = null;
 
   async function getAccessToken(requestId?: string): Promise<string> {
     const nowMs = deps.now();
@@ -233,9 +262,9 @@ export function createWechatMpGateway(
         result: "failed",
         reason: `${errBody?.errcode ?? res.status}:${errBody?.errmsg ?? "unknown"}`,
       });
-      throw new AppError(
-        "INTERNAL",
+      throw new WechatMpQrError(
         miniProgramQrErrorMessage(errBody?.errcode, errBody?.errmsg),
+        errBody?.errcode,
       );
     }
 
@@ -246,21 +275,125 @@ export function createWechatMpGateway(
     return `data:${mime};base64,${buffer.toString("base64")}`;
   }
 
+  function getActiveCircuitReason(
+    qrMode: NonNullable<WechatMpGatewayConfig["WECHAT_MP_QR_MODE"]>,
+  ): string | null {
+    if (qrMode !== "auto" || !wxacodeCircuit) return null;
+    if (wxacodeCircuit.blockedUntilMs > deps.now()) {
+      return wxacodeCircuit.reason;
+    }
+    wxacodeCircuit = null;
+    return null;
+  }
+
+  function recordFallbackCircuit(error: unknown): boolean {
+    if (
+      error instanceof WechatMpQrError &&
+      error.wechatErrcode !== undefined &&
+      FALLBACKABLE_WXACODE_ERRCODES.has(error.wechatErrcode)
+    ) {
+      wxacodeCircuit = {
+        blockedUntilMs: deps.now() + WXACODE_FALLBACK_CACHE_TTL_MS,
+        reason: error.message,
+      };
+      return true;
+    }
+    return false;
+  }
+
+  async function generateLoginQr(
+    input: GenerateLoginQrInput,
+  ): Promise<MiniProgramLoginQrResult> {
+    const env = deps.getConfig();
+    const qrMode = env.WECHAT_MP_QR_MODE ?? "auto";
+    const publicWebBase = resolvePublicWebBaseUrl(env);
+    const fallbackUrl = `${publicWebBase}/login?wx_ticket=${encodeURIComponent(input.ticket)}`;
+
+    if (qrMode === "fallback") {
+      return {
+        qrUrl: fallbackUrl,
+        qrFallback: true,
+        fallbackReason: "WECHAT_MP_QR_MODE=fallback",
+      };
+    }
+
+    const circuitReason = getActiveCircuitReason(qrMode);
+    if (circuitReason) {
+      return {
+        qrUrl: fallbackUrl,
+        qrFallback: true,
+        fallbackReason: circuitReason,
+      };
+    }
+
+    try {
+      const qrImageDataUrl = await fetchUnlimitedQr({
+        scene: input.ticket,
+        requestId: input.requestId,
+      });
+      wxacodeCircuit = null;
+      return {
+        qrUrl: `weixin://dl/business/?t=${input.ticket}`,
+        qrImageDataUrl,
+        qrFallback: false,
+      };
+    } catch (error) {
+      if (qrMode === "auto" && recordFallbackCircuit(error)) {
+        deps.logEvent({
+          event: "auth.wechat.mp_qr_fallback",
+          request_id: input.requestId,
+          result: "ok",
+          reason:
+            error instanceof WechatMpQrError &&
+            error.wechatErrcode !== undefined
+              ? String(error.wechatErrcode)
+              : "fallback",
+        });
+        return {
+          qrUrl: fallbackUrl,
+          qrFallback: true,
+          fallbackReason: error instanceof Error ? error.message : undefined,
+        };
+      }
+      throw error;
+    }
+  }
+
   async function generateSceneQr(
     input: GenerateSceneQrInput,
   ): Promise<MiniProgramSceneQrResult> {
     const env = deps.getConfig();
     const mode = resolveWechatMode(env);
+    const qrMode = env.WECHAT_MP_QR_MODE ?? "auto";
     const publicWebBase = resolvePublicWebBaseUrl(env);
     const fallbackUrl = `${publicWebBase}${input.fallbackPath}`;
 
     if (mode === "miniprogram") {
+      if (qrMode === "fallback") {
+        return {
+          code: input.scene,
+          qrUrl: fallbackUrl,
+          mode: "fallback",
+          fallbackReason:
+            "当前已启用免认证普通二维码模式（WECHAT_MP_QR_MODE=fallback），请打开云谱小程序「扫一扫」识别",
+        };
+      }
+      const circuitReason = getActiveCircuitReason(qrMode);
+      if (circuitReason) {
+        return {
+          code: input.scene,
+          qrUrl: fallbackUrl,
+          mode: "fallback",
+          fallbackReason: circuitReason,
+        };
+      }
       try {
         const qrImageDataUrl = await fetchUnlimitedQr({
           scene: input.scene,
           page: input.page,
           requestId: input.requestId,
         });
+        wxacodeCircuit = null;
         return {
           code: input.scene,
           qrUrl: `weixin://dl/business/?t=${input.scene}`,
@@ -269,6 +402,9 @@ export function createWechatMpGateway(
           fallbackReason: null,
         };
       } catch (error) {
+        if (qrMode === "auto") {
+          recordFallbackCircuit(error);
+        }
         const fallbackReason =
           error instanceof Error && error.message
             ? error.message
@@ -359,10 +495,12 @@ export function createWechatMpGateway(
       return resolveWechatMode(deps.getConfig());
     },
     fetchUnlimitedQr,
+    generateLoginQr,
     generateSceneQr,
     exchangeCode2Session,
     clearTokenCache() {
       accessTokenCache = null;
+      wxacodeCircuit = null;
     },
   };
 }

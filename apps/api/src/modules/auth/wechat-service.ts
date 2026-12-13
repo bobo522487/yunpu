@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { authAccount, authUser, authVerification } from "@yunpu/db";
 import type {
   CreateWechatQrInput,
@@ -33,12 +33,47 @@ import {
 
 const WECHAT_QR_TTL_SECONDS = 300; // 5 minutes
 const WECHAT_HTTP_TIMEOUT_MS = 8_000;
+const SHORT_CODE_PATTERN = /^\d{6}$/;
+const SHORT_CODE_RATE_WINDOW_MS = 60_000;
+const SHORT_CODE_MAX_FAILURES_PER_MINUTE = 10;
+
+const shortCodeFailureLog = new Map<string, number[]>();
+
+function pruneShortCodeFailures(rateKey: string, now: number): number[] {
+  const recent = (shortCodeFailureLog.get(rateKey) ?? []).filter(
+    (ts) => now - ts < SHORT_CODE_RATE_WINDOW_MS,
+  );
+  if (recent.length === 0) {
+    shortCodeFailureLog.delete(rateKey);
+  } else {
+    shortCodeFailureLog.set(rateKey, recent);
+  }
+  return recent;
+}
+
+function assertShortCodeRateLimit(rateKey: string): void {
+  const recent = pruneShortCodeFailures(rateKey, Date.now());
+  if (recent.length >= SHORT_CODE_MAX_FAILURES_PER_MINUTE) {
+    throw new AppError(
+      "RATE_LIMITED",
+      "口令尝试次数过多，请 1 分钟后再试或刷新登录二维码",
+    );
+  }
+}
+
+function recordShortCodeFailure(rateKey: string): void {
+  const now = Date.now();
+  const recent = pruneShortCodeFailures(rateKey, now);
+  recent.push(now);
+  shortCodeFailureLog.set(rateKey, recent);
+}
 
 type WechatTicketPayload = {
   status: "pending" | "scanned" | "confirmed";
   mode: WechatQrMode;
   purpose?: "login" | "bind";
   inviteToken?: string;
+  shortCode?: string;
   wechatAccountId?: string;
   nickname?: string;
   avatarUrl?: string | null;
@@ -46,6 +81,46 @@ type WechatTicketPayload = {
 
 function ticketIdentifier(ticket: string): string {
   return `wechat:qr:${ticket}`;
+}
+
+function shortCodeIdentifier(shortCode: string): string {
+  return `wechat:qr-code:${shortCode}`;
+}
+
+async function deleteShortCodeMapping(shortCode?: string): Promise<void> {
+  if (!shortCode) return;
+  await authDb
+    .delete(authVerification)
+    .where(eq(authVerification.identifier, shortCodeIdentifier(shortCode)));
+}
+
+async function resolveMiniProgramTicket(
+  ticketOrCode: string,
+  rateLimitKey?: string,
+): Promise<string | null> {
+  if (!SHORT_CODE_PATTERN.test(ticketOrCode)) {
+    return ticketOrCode;
+  }
+  const key = rateLimitKey || "global";
+  assertShortCodeRateLimit(key);
+
+  const [mapping] = await authDb
+    .select()
+    .from(authVerification)
+    .where(eq(authVerification.identifier, shortCodeIdentifier(ticketOrCode)))
+    .limit(1);
+
+  if (!mapping || mapping.expiresAt.getTime() <= Date.now()) {
+    recordShortCodeFailure(key);
+    if (mapping) {
+      await authDb
+        .delete(authVerification)
+        .where(eq(authVerification.id, mapping.id));
+    }
+    return null;
+  }
+
+  return mapping.value;
 }
 
 function resolveWechatMode(): WechatQrMode {
@@ -83,13 +158,43 @@ export async function createWechatQrSession(
 
   let qrUrl = `${env.BETTER_AUTH_URL.replace(/\/$/, "")}/login?wechat_dev_ticket=${ticket}`;
   let qrImageDataUrl: string | undefined;
+  let shortCode: string | undefined;
+  let qrFallback: boolean | undefined;
 
   if (mode === "miniprogram") {
-    qrImageDataUrl = await mpGateway.fetchUnlimitedQr({
-      scene: ticket,
+    const loginQr = await mpGateway.generateLoginQr({
+      ticket,
       requestId,
     });
-    qrUrl = `weixin://dl/business/?t=${ticket}`;
+    qrUrl = loginQr.qrUrl;
+    qrImageDataUrl = loginQr.qrImageDataUrl;
+    if (loginQr.qrFallback) {
+      qrFallback = true;
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const candidate = String(randomInt(100_000, 1_000_000));
+        const [existing] = await authDb
+          .select({
+            id: authVerification.id,
+            expiresAt: authVerification.expiresAt,
+          })
+          .from(authVerification)
+          .where(
+            eq(authVerification.identifier, shortCodeIdentifier(candidate)),
+          )
+          .limit(1);
+        if (!existing) {
+          shortCode = candidate;
+          break;
+        }
+        if (existing.expiresAt.getTime() <= Date.now()) {
+          await authDb
+            .delete(authVerification)
+            .where(eq(authVerification.id, existing.id));
+          shortCode = candidate;
+          break;
+        }
+      }
+    }
   } else if (mode === "live" && env.WECHAT_APP_ID) {
     const redirectUri =
       env.WECHAT_REDIRECT_URI ||
@@ -109,23 +214,36 @@ export async function createWechatQrSession(
     mode,
     purpose: input.purpose ?? "login",
     inviteToken: input.inviteToken,
+    shortCode,
   };
 
   const now = new Date();
+  const expiresAt = new Date(now.getTime() + WECHAT_QR_TTL_SECONDS * 1000);
   await authDb.insert(authVerification).values({
     id: uuidv7(),
     identifier: ticketIdentifier(ticket),
     value: JSON.stringify(payload),
-    expiresAt: new Date(now.getTime() + WECHAT_QR_TTL_SECONDS * 1000),
+    expiresAt,
     createdAt: now,
     updatedAt: now,
   });
+
+  if (shortCode) {
+    await authDb.insert(authVerification).values({
+      id: uuidv7(),
+      identifier: shortCodeIdentifier(shortCode),
+      value: ticket,
+      expiresAt,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
 
   logEvent({
     event: "auth.wechat.qr_created",
     request_id: requestId,
     result: "ok",
-    reason: mode,
+    reason: qrFallback ? `${mode}:fallback` : mode,
   });
 
   return {
@@ -133,15 +251,30 @@ export async function createWechatQrSession(
     mode,
     qrUrl,
     qrImageDataUrl,
+    ...(shortCode ? { shortCode } : {}),
+    ...(qrFallback ? { qrFallback } : {}),
     expiresInSeconds: WECHAT_QR_TTL_SECONDS,
   };
 }
 
 export async function markMiniProgramQrScanned(
-  ticket: string,
+  ticketOrCode: string,
   requestId?: string,
-): Promise<{ status: "scanned" | "expired"; purpose?: "login" | "bind" }> {
-  const identifier = ticketIdentifier(ticket);
+  rateLimitKey?: string,
+): Promise<{
+  status: "scanned" | "expired";
+  purpose?: "login" | "bind";
+  ticket?: string;
+}> {
+  const resolvedTicket = await resolveMiniProgramTicket(
+    ticketOrCode,
+    rateLimitKey,
+  );
+  if (!resolvedTicket) {
+    return { status: "expired" };
+  }
+
+  const identifier = ticketIdentifier(resolvedTicket);
   const [record] = await authDb
     .select()
     .from(authVerification)
@@ -173,15 +306,29 @@ export async function markMiniProgramQrScanned(
     result: "ok",
   });
 
-  return { status: "scanned", purpose: payload.purpose ?? "login" };
+  return {
+    status: "scanned",
+    purpose: payload.purpose ?? "login",
+    ticket: resolvedTicket,
+  };
 }
 
 export async function confirmMiniProgramQr(
   input: WechatMpConfirmInput,
   requestId?: string,
   mpGateway: WechatMpGateway = defaultWechatMpGateway,
+  rateLimitKey?: string,
 ): Promise<{ status: "confirmed" | "expired"; purpose?: "login" | "bind" }> {
-  const identifier = ticketIdentifier(input.ticket);
+  const lookup = input.shortCode ?? input.ticket;
+  if (!lookup) {
+    return { status: "expired" };
+  }
+  const resolvedTicket = await resolveMiniProgramTicket(lookup, rateLimitKey);
+  if (!resolvedTicket) {
+    return { status: "expired" };
+  }
+
+  const identifier = ticketIdentifier(resolvedTicket);
   const [record] = await authDb
     .select()
     .from(authVerification)
@@ -220,6 +367,8 @@ export async function confirmMiniProgramQr(
       updatedAt: new Date(),
     })
     .where(eq(authVerification.id, record.id));
+
+  await deleteShortCodeMapping(payload.shortCode);
 
   logEvent({
     event: "auth.wechat.mp_confirmed",
@@ -436,6 +585,7 @@ export async function pollWechatQrStatus(
   if (deleted.length === 0) {
     return { status: { status: "expired", mode: payload.mode } };
   }
+  await deleteShortCodeMapping(payload.shortCode);
 
   const authResult = await findOrCreateWechatUser(
     {
@@ -618,6 +768,7 @@ export async function consumeConfirmedWechatTicket(
   if (deleted.length === 0) {
     throw new AppError("VALIDATION", "绑定二维码已失效，请重新扫码");
   }
+  await deleteShortCodeMapping(payload.shortCode);
 
   return {
     wechatAccountId: payload.wechatAccountId,

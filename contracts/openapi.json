@@ -404,7 +404,8 @@
                       "type": "object",
                       "properties": {
                         "status": {"type":"string","enum":["scanned","expired"]},
-                        "purpose": {"type":"string","enum":["login","bind"]}
+                        "purpose": {"type":"string","enum":["login","bind"]},
+                        "ticket": {"type":"string"}
                       },
                       "required": ["status"]
                     }
@@ -6834,16 +6835,19 @@
       "WechatMpConfirmSchema": {
         "type": "object",
         "properties": {
-          "ticket": {"type":"string","minLength":8,"maxLength":32},
+          "ticket": {"type":"string","minLength":6,"maxLength":32},
+          "shortCode": {"type":"string","pattern":"^\\d{6}$"},
           "jsCode": {"type":"string","minLength":1,"maxLength":256},
           "nickname": {"type":"string","minLength":1,"maxLength":40}
         },
-        "required": ["ticket","jsCode"]
+        "required": ["jsCode"]
       },
       "WechatMpScanSchema": {
         "type": "object",
-        "properties": {"ticket":{"type":"string","minLength":8,"maxLength":32}},
-        "required": ["ticket"]
+        "properties": {
+          "ticket": {"type":"string","minLength":6,"maxLength":32},
+          "shortCode": {"type":"string","pattern":"^\\d{6}$"}
+        }
       },
       "WechatQrInitSchema": {
         "type": "object",
@@ -6852,6 +6856,8 @@
           "mode": {"$ref":"#/components/schemas/WechatQrModeSchema"},
           "qrUrl": {"type":"string"},
           "qrImageDataUrl": {"type":"string"},
+          "shortCode": {"type":"string","pattern":"^\\d{6}$"},
+          "qrFallback": {"type":"boolean"},
           "expiresInSeconds": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991}
         },
         "required": ["ticket","mode","qrUrl","expiresInSeconds"]

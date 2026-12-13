@@ -39,6 +39,7 @@ const envFields = [
   "WECHAT_MP_APP_SECRET",
   "WECHAT_MP_ENV_VERSION",
   "WECHAT_MP_PAGE",
+  "WECHAT_MP_QR_MODE",
 ] as const;
 
 function databaseTarget(
@@ -156,6 +157,7 @@ const envSchema = z.object({
     .enum(["develop", "trial", "release"])
     .default("release"),
   WECHAT_MP_PAGE: z.string().trim().min(1).default("pages/auth/confirm"),
+  WECHAT_MP_QR_MODE: z.enum(["auto", "wxacode", "fallback"]).default("auto"),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

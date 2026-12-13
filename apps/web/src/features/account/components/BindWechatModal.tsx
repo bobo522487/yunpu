@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountRecord } from '@yunpu/shared';
 import { CheckCircle2, ExternalLink, RefreshCw, Smartphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,10 @@ import {
   triggerWechatDevActionRequest,
   type WechatQrInit,
 } from '@/features/auth/api';
+import {
+  WechatQrImage,
+  WechatShortCodeHint,
+} from '@/features/auth/components/WechatQrCodeView';
 import { bindAccountWechatRequest } from '@/features/dashboard/api';
 import { errorMessage } from '@/lib/api';
 
@@ -24,41 +28,6 @@ interface BindWechatModalProps {
 }
 
 type BindQrPhase = 'loading' | 'pending' | 'scanned' | 'expired' | 'error';
-
-function buildDeterministicMatrix(seed: string, size = 21): boolean[][] {
-  let hash = 2166136261;
-  for (let i = 0; i < seed.length; i++) {
-    hash ^= seed.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  const isFinder = (r: number, c: number) => {
-    const inTopLeft = r < 7 && c < 7;
-    const inTopRight = r < 7 && c >= size - 7;
-    const inBottomLeft = r >= size - 7 && c < 7;
-    if (!inTopLeft && !inTopRight && !inBottomLeft) return null;
-    const lr = r >= size - 7 ? r - (size - 7) : r;
-    const lc = c >= size - 7 ? c - (size - 7) : c;
-    if (lr === 0 || lr === 6 || lc === 0 || lc === 6) return true;
-    if (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4) return true;
-    return false;
-  };
-  const matrix: boolean[][] = [];
-  for (let r = 0; r < size; r++) {
-    const row: boolean[] = [];
-    for (let c = 0; c < size; c++) {
-      const finder = isFinder(r, c);
-      if (finder !== null) {
-        row.push(finder);
-      } else {
-        hash ^= (r * 31 + c * 17) & 0xff;
-        hash = Math.imul(hash, 16777619);
-        row.push((hash >>> 28) % 2 === 0);
-      }
-    }
-    matrix.push(row);
-  }
-  return matrix;
-}
 
 export const BindWechatModal: React.FC<BindWechatModalProps> = ({
   open,
@@ -141,11 +110,6 @@ export const BindWechatModal: React.FC<BindWechatModalProps> = ({
     return () => window.clearInterval(timer);
   }, [open, qr, phase, finalizeBind]);
 
-  const matrix = useMemo(
-    () => buildDeterministicMatrix(qr?.ticket || 'yunpu-bind-wechat'),
-    [qr?.ticket],
-  );
-
   const handleDevAction = async (action: 'scan' | 'confirm') => {
     if (!qr || busy) return;
     setBusy(true);
@@ -195,37 +159,7 @@ export const BindWechatModal: React.FC<BindWechatModalProps> = ({
             </div>
           ) : (
             <>
-{qr?.qrImageDataUrl ? (
-              <img
-                src={qr.qrImageDataUrl}
-                alt="微信小程序扫码绑定码"
-                className="w-full h-full object-contain"
-              />
-            ) : (
-              <svg
-                role="img"
-                aria-label="绑定微信二维码"
-                viewBox="0 0 21 21"
-                shapeRendering="crispEdges"
-                className="w-full h-full"
-              >
-                <rect width="21" height="21" fill="#ffffff" />
-                {matrix.map((row, r) =>
-                  row.map((filled, c) =>
-                    filled ? (
-                      <rect
-                        key={`${r}-${c}`}
-                        x={c}
-                        y={r}
-                        width="1"
-                        height="1"
-                        fill="#111827"
-                      />
-                    ) : null,
-                  ),
-                )}
-              </svg>
-            )}
+              <WechatQrImage qr={qr} alt="绑定微信二维码" />
               {phase === 'scanned' && (
                 <div className="absolute inset-0 bg-background/92 backdrop-blur-[2px] flex flex-col items-center justify-center p-4 gap-1.5">
                   <CheckCircle2
@@ -262,8 +196,14 @@ export const BindWechatModal: React.FC<BindWechatModalProps> = ({
             className="text-emerald-600 dark:text-emerald-400"
             aria-hidden="true"
           />
-          使用微信「扫一扫」确认绑定
+          {qr?.qrFallback
+            ? '打开「云谱」微信小程序扫码或输口令绑定'
+            : '使用微信「扫一扫」确认绑定'}
         </p>
+
+        {qr?.qrFallback && qr.shortCode && (phase === 'pending' || phase === 'scanned') && (
+          <WechatShortCodeHint shortCode={qr.shortCode} actionLabel="绑定" />
+        )}
 
         {qr?.mode === 'live' && phase === 'pending' && (
           <a

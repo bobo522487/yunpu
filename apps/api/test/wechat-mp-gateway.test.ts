@@ -285,4 +285,97 @@ describe("WechatMpGateway", () => {
       reason: "40029",
     });
   });
+
+  it("generateLoginQr auto-falls back on 85412/41030 with 10-min circuit breaker and recovers after TTL", async () => {
+    let clock = 1_700_000_000_000;
+    const fetchImpl = vi
+      .fn()
+      // 1st call: token + 85412
+      .mockResolvedValueOnce(
+        jsonResponse({ access_token: "tok_1", expires_in: 7200 }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ errcode: 85412, errmsg: "personal entity not verified" }),
+      )
+      // After 10 min TTL: reuses cached token + succeeds with PNG
+      .mockResolvedValueOnce(pngResponse());
+
+    const logEvent = vi.fn();
+    const gw = createWechatMpGateway({
+      getConfig: () => makeConfig({ WECHAT_MP_QR_MODE: "auto" }),
+      fetchImpl,
+      logEvent,
+      now: () => clock,
+    });
+
+    const first = await gw.generateLoginQr({ ticket: "abc12345", requestId: "rid-1" });
+    expect(first).toMatchObject({
+      qrUrl: "https://yunpu.t-plus.com.cn/login?wx_ticket=abc12345",
+      qrFallback: true,
+    });
+    expect(first.qrImageDataUrl).toBeUndefined();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(logEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "auth.wechat.mp_qr_fallback", reason: "85412" }),
+    );
+
+    // Within 10 minutes: zero upstream HTTP calls
+    clock += 5 * 60 * 1000;
+    const cached = await gw.generateLoginQr({ ticket: "def67890" });
+    expect(cached).toMatchObject({
+      qrUrl: "https://yunpu.t-plus.com.cn/login?wx_ticket=def67890",
+      qrFallback: true,
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+    // After 10 minutes: retries WeChat and recovers sun code
+    clock += 6 * 60 * 1000;
+    const recovered = await gw.generateLoginQr({ ticket: "ghi11111" });
+    expect(recovered.qrFallback).toBe(false);
+    expect(recovered.qrImageDataUrl).toMatch(/^data:image\/png;base64,/);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it("generateLoginQr honors WECHAT_MP_QR_MODE=fallback (0 HTTP) and wxacode (throws on 85412), and auto still throws on 40001", async () => {
+    const zeroFetch = vi.fn();
+    const fallbackGw = createWechatMpGateway({
+      getConfig: () => makeConfig({ WECHAT_MP_QR_MODE: "fallback" }),
+      fetchImpl: zeroFetch,
+      logEvent: vi.fn(),
+    });
+    const res = await fallbackGw.generateLoginQr({ ticket: "t_free" });
+    expect(res).toMatchObject({
+      qrUrl: "https://yunpu.t-plus.com.cn/login?wx_ticket=t_free",
+      qrFallback: true,
+    });
+    expect(zeroFetch).not.toHaveBeenCalled();
+
+    const strictFetch = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ access_token: "tok", expires_in: 7200 }))
+      .mockResolvedValueOnce(jsonResponse({ errcode: 85412, errmsg: "personal entity not verified" }));
+    const strictGw = createWechatMpGateway({
+      getConfig: () => makeConfig({ WECHAT_MP_QR_MODE: "wxacode" }),
+      fetchImpl: strictFetch,
+      logEvent: vi.fn(),
+    });
+    await expect(strictGw.generateLoginQr({ ticket: "t_strict" })).rejects.toMatchObject({
+      code: "INTERNAL",
+      message: miniProgramQrErrorMessage(85412),
+    });
+
+    const badCredFetch = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ access_token: "tok", expires_in: 7200 }))
+      .mockResolvedValueOnce(jsonResponse({ errcode: 40001, errmsg: "invalid credential" }));
+    const autoGw = createWechatMpGateway({
+      getConfig: () => makeConfig({ WECHAT_MP_QR_MODE: "auto" }),
+      fetchImpl: badCredFetch,
+      logEvent: vi.fn(),
+    });
+    await expect(autoGw.generateLoginQr({ ticket: "t_bad" })).rejects.toMatchObject({
+      code: "INTERNAL",
+      message: miniProgramQrErrorMessage(40001),
+    });
+  });
 });

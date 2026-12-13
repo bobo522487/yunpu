@@ -8,7 +8,7 @@ const { ACTION_ROUTE_MAP } =
   require("../../apps/miniprogram/lib/routes.js") as {
     ACTION_ROUTE_MAP: Record<string, string>;
   };
-const { createYunpuClient, parseCensusLaunchOptions } =
+const { createYunpuClient, parseCensusLaunchOptions, parseScanResult } =
   require("../../apps/miniprogram/lib/yunpu-client.js") as {
     createYunpuClient: (deps?: Record<string, unknown>) => {
       callAction: (
@@ -25,6 +25,12 @@ const { createYunpuClient, parseCensusLaunchOptions } =
     parseCensusLaunchOptions: (options?: Record<string, string>) => {
       code: string;
       editSubmissionId: string;
+    };
+    parseScanResult: (scanRes?: { path?: string; result?: string }) => {
+      type: string;
+      url: string;
+      ticket?: string;
+      code?: string;
     };
   };
 
@@ -198,5 +204,50 @@ describe("createYunpuClient", () => {
     expect((res.data as { data: { usedToken: string } }).data.usedToken).toBe(
       "tok_js_code_2",
     );
+  });
+});
+
+describe("parseScanResult", () => {
+  it("parses wxCode path, fallback login URL, census fallback URL, 6-digit shortCode, 24-hex ticket, and unknown strings", () => {
+    expect(
+      parseScanResult({ path: "pages/auth/confirm?scene=abc123" }),
+    ).toEqual({
+      type: "path",
+      url: "/pages/auth/confirm?scene=abc123",
+    });
+
+    expect(
+      parseScanResult({
+        result:
+          "https://yunpu.t-plus.com.cn/login?wx_ticket=0123456789abcdef01234567",
+      }),
+    ).toEqual({
+      type: "auth",
+      ticket: "0123456789abcdef01234567",
+      url: "/pages/auth/confirm?ticket=0123456789abcdef01234567",
+    });
+
+    expect(
+      parseScanResult({
+        result: "https://yunpu.t-plus.com.cn/census/mp?code=c_abc123",
+      }),
+    ).toEqual({
+      type: "census",
+      code: "c_abc123",
+      url: "/pages/census/entry?code=c_abc123",
+    });
+
+    expect(parseScanResult({ result: "482916" })).toEqual({
+      type: "auth",
+      ticket: "482916",
+      url: "/pages/auth/confirm?ticket=482916",
+    });
+
+    expect(
+      parseScanResult({ result: "https://example.com/unrelated" }),
+    ).toEqual({
+      type: "unknown",
+      url: "",
+    });
   });
 });

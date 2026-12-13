@@ -188,6 +188,7 @@ export const AUTH_ACCOUNT_OPERATIONS = [
       z.object({
         status: z.enum(["scanned", "expired"]),
         purpose: z.enum(["login", "bind"]).optional(),
+        ticket: z.string().optional(),
       }),
     ),
     errors: ErrorResponseSchema,

@@ -1,3 +1,4 @@
+const { USE_CLOUD_RELAY } = require("../../config");
 const { callAction } = require("../../lib/yunpu-client");
 
 Page({
@@ -29,6 +30,7 @@ Page({
           this.setData({
             status: "ready",
             purpose: payload.purpose || "login",
+            ticket: payload.ticket || ticket,
           });
           return;
         }

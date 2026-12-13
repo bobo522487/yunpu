@@ -49,6 +49,20 @@
    - **认证约束（2026-12-03 实测补充）**：`wxa/getwxacodeunlimit` 要求账号主体已认证；个人主体未认证时，`trial` / `develop` / `release` 三种 `env_version` 一律返回 `85412 personal entity not verified`，无法生成真实小程序码。因此「免开放平台 300 元/年」不等于「零成本可用」：上线前必须完成微信认证（个人主体走服务商代认证接口，或更换为企业/个体工商户主体后自助认证；入口与费用以平台当前页面为准）。未认证的本地/联调环境只能用 `WECHAT_PROVIDER=dev` 模拟扫码。
    - 后端把 `85412` 单独映射为可操作的用户提示（个人主体未完成微信认证），其他 wxacode errcode 仍回退通用文案；原始 `errcode:errmsg` 保留在 `auth.wechat.mp_qr_failed` 日志的 `reason` 中。
 
+### 4.2 补充决策（2026-12-13）：未认证个人小程序免认证降级双轨（普通二维码 + 6 位口令）
+
+为在个人主体未完成微信认证（0 元）阶段仍可正常使用微信登录与账号绑定，同时在未来完成微信认证后零改造恢复太阳码一步直扫，对 `WECHAT_PROVIDER=miniprogram` 增加自动降级双轨：
+
+- **模式开关与自动熔断**：新增 `WECHAT_MP_QR_MODE=auto | wxacode | fallback`（默认 `auto`）。
+  - `auto` 模式下优先调用 `wxa/getwxacodeunlimit`；当微信返回 `85412`（个人主体未认证）或 `41030`（目标页面未发布）时不再抛错阻断，而是自动降级为「普通二维码 + 6 位数字口令」，并在进程内缓存降级状态 10 分钟，避免每次打开登录页重复触发注定失败的上游请求。
+  - `fallback` 模式下直接跳过太阳码请求、零延迟直出降级码；`wxacode` 模式下严格要求太阳码（失败时报错）。未来完成微信认证后，`auto` 模式在缓存过期或重启后自动恢复太阳码。
+- **契约与 6 位短口令**：
+  - `WechatQrInitSchema` 扩展可选字段 `shortCode`（6 位数字口令，5 分钟有效）与 `qrFallback`（`boolean`，标识当前为小程序免认证降级普通码）。
+  - 后端在 `auth.verification` 中同步建立 `wechat:qr-code:<6位口令> → ticket` 短索引（与票据同 TTL，消费后作废，并增加防爆破频控）；小程序确认页与 `scan` 接口均支持通过 `ticket` 或 `shortCode` 定位票据，仍走 `wx.login()` + `sns/jscode2session` 换取 `mp:<openid>`，身份体系与既有模型 100% 统一。
+- **双端交互与采丁兼容**：
+  - **网页端**（`WechatQrPanel` 与 `BindWechatModal`）：当收到 `qrImageDataUrl` 时展示太阳码；降级态（无 `qrImageDataUrl`）使用前端内置 `qrcode` 库渲染可扫描的真实普通二维码（`qrUrl`，指向 `${PUBLIC_WEB_URL}/login?wx_ticket=<ticket>`），下方同步展示 6 位数字口令及指引文案（「打开云谱小程序 → 扫一扫或输入 6 位口令」）。
+  - **小程序端**（`apps/miniprogram/pages/index`）：保留主按钮「扫一扫」，统一解析太阳码 `res.path` 与普通二维码 `res.result`——识别到登录票据跳转 `pages/auth/confirm`，识别到采丁降级链接（`/census/mp?code=...`）同步跳转 `pages/census/entry`（顺带打通 `ADR-0079` 未认证采丁扫码）；首页下方新增「输入 6 位登录口令」轻量入口，兼顾免举手机与手机同屏浏览器登录场景。
+
 ### 5. 原生 Better Auth 会话签发
 
 - 短信与微信登录通过 `issueSessionHeaders` 直接写入 `auth.session` 并使用 Better Auth 原生 `makeSignature` + `getCookies` 签发签名 `Set-Cookie`，与现有 `auth.api.getSession`、组织初始化（`provisioning.ts`）和邀请机制 100% 兼容。

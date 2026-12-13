@@ -211,6 +211,11 @@ export const WechatQrInitSchema = z.object({
   mode: WechatQrModeSchema,
   qrUrl: z.string(),
   qrImageDataUrl: z.string().optional(),
+  shortCode: z
+    .string()
+    .regex(/^\d{6}$/)
+    .optional(),
+  qrFallback: z.boolean().optional(),
   expiresInSeconds: z.number().int().positive(),
 });
 export type WechatQrInit = z.infer<typeof WechatQrInitSchema>;

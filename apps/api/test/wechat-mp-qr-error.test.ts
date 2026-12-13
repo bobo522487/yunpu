@@ -22,6 +22,7 @@ function makeMpConfig(): WechatMpGatewayConfig {
     WECHAT_MP_APP_SECRET: "secret_test",
     WECHAT_MP_ENV_VERSION: "trial",
     WECHAT_MP_PAGE: "pages/auth/confirm",
+    WECHAT_MP_QR_MODE: "wxacode",
   };
 }
 

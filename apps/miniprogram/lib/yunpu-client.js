@@ -34,6 +34,64 @@ function parseCensusLaunchOptions(options) {
   };
 }
 
+
+/**
+ * 统一解析小程序首页 wx.scanCode 的扫码结果：
+ * 1) 微信太阳码：直接沿 res.path 跳转；
+ * 2) 普通二维码：识别登录降级链接（wx_ticket/ticket）、采丁降级链接（/census/mp?code=...）
+ *    以及直接的 6 位口令或 24 位十六进制票据。
+ */
+function parseScanResult(scanRes) {
+  const res = scanRes || {};
+  if (typeof res.path === "string" && res.path.trim()) {
+    return {
+      type: "path",
+      url: "/" + res.path.trim().replace(/^\/+/, ""),
+    };
+  }
+
+  const raw = typeof res.result === "string" ? res.result.trim() : "";
+  if (!raw) {
+    return { type: "unknown", url: "" };
+  }
+
+  if (/\/census\/mp(?:[?#]|$)/i.test(raw)) {
+    const censusMatch = /[?&](?:code|scene)=([^&#]+)/i.exec(raw);
+    if (censusMatch && censusMatch[1]) {
+      const code = safeDecode(censusMatch[1]);
+      if (code) {
+        return {
+          type: "census",
+          code,
+          url: `/pages/census/entry?code=${encodeURIComponent(code)}`,
+        };
+      }
+    }
+  }
+
+  const ticketMatch = /[?&](?:wx_ticket|ticket)=([^&#]+)/i.exec(raw);
+  if (ticketMatch && ticketMatch[1]) {
+    const ticket = safeDecode(ticketMatch[1]);
+    if (ticket) {
+      return {
+        type: "auth",
+        ticket,
+        url: `/pages/auth/confirm?ticket=${encodeURIComponent(ticket)}`,
+      };
+    }
+  }
+
+  if (/^\d{6}$/.test(raw) || /^[a-f0-9]{24}$/i.test(raw)) {
+    return {
+      type: "auth",
+      ticket: raw,
+      url: `/pages/auth/confirm?ticket=${encodeURIComponent(raw)}`,
+    };
+  }
+
+  return { type: "unknown", url: "" };
+}
+
 /**
  * 云谱小程序双通道通信与会话客户端（deep module）：
  * 统一封装云开发中继 / HTTPS 直连切换、跨页 mpToken 缓存、并发登录去重与 401 自动续期重试。
@@ -169,6 +227,7 @@ const defaultClient = createYunpuClient();
 module.exports = {
   ACTION_ROUTE_MAP,
   parseCensusLaunchOptions,
+  parseScanResult,
   createYunpuClient,
   callAction: defaultClient.callAction,
   ensureMpSession: defaultClient.ensureMpSession,

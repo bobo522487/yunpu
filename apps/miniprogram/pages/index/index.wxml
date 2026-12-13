@@ -2,19 +2,36 @@
   <view class="hero-card">
     <view class="seal">谱</view>
     <view class="title">云谱 · 家族谱系助手</view>
-    <view class="subtitle">修谱有据，脉络长存。支持宗亲协同修纂、世系查阅与电脑端快捷扫码登录。</view>
-    <button class="primary-btn" bindtap="onScanLogin">扫一扫登录电脑端</button>
+    <view class="subtitle">修谱有据，脉络长存。支持宗亲扫码采丁、世系查阅与电脑端快捷登录。</view>
+    <button class="primary-btn" bindtap="onScanLogin">扫一扫（登录 / 采丁）</button>
+  </view>
+
+  <view class="section-card">
+    <view class="section-title">输入 6 位口令登录电脑端</view>
+    <view class="code-row">
+      <input
+        class="code-input"
+        type="number"
+        maxlength="6"
+        placeholder="请输入网页端 6 位数字口令"
+        value="{{shortCode}}"
+        bindinput="onCodeInput"
+        confirm-type="done"
+        bindconfirm="onSubmitCode"
+      />
+      <button class="code-btn" bindtap="onSubmitCode">确认</button>
+    </view>
   </view>
 
   <view class="section-card">
     <view class="section-title">使用指引</view>
     <view class="guide-item">
       <text class="guide-num">1</text>
-      <text class="guide-text">在电脑浏览器打开云谱工作台，点击「微信扫码」获取登录码。</text>
+      <text class="guide-text">在电脑或手机浏览器打开云谱工作台，选择「微信扫码」获取登录码或 6 位口令。</text>
     </view>
     <view class="guide-item">
       <text class="guide-num">2</text>
-      <text class="guide-text">使用微信「扫一扫」或点击上方按钮扫描页面二维码。</text>
+      <text class="guide-text">点击上方「扫一扫」扫描网页二维码（也支持扫描家族采丁海报），或直接输入 6 位口令。</text>
     </view>
     <view class="guide-item">
       <text class="guide-num">3</text>

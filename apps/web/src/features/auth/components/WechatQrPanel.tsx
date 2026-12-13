@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ExternalLink, RefreshCw, Smartphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { errorMessage } from '../../../lib/api';
@@ -9,6 +9,7 @@ import {
   type SignInPayload,
   type WechatQrInit,
 } from '../api';
+import { WechatQrImage, WechatShortCodeHint } from './WechatQrCodeView';
 
 interface WechatQrPanelProps {
   inviteToken?: string;
@@ -16,48 +17,6 @@ interface WechatQrPanelProps {
 }
 
 type QrPhase = 'loading' | 'pending' | 'scanned' | 'expired' | 'error';
-
-/**
- * 基于 ticket 确定性生成视觉清晰的定位码 SVG（无外网 CDN 依赖，离线/本地联调同样完整呈现）。
- * 生产接入微信开放平台时同步展示直接拉起微信授权页按钮。
- */
-function buildDeterministicMatrix(seed: string, size = 21): boolean[][] {
-  let hash = 2166136261;
-  for (let i = 0; i < seed.length; i++) {
-    hash ^= seed.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  const isFinder = (r: number, c: number) => {
-    const inTopLeft = r < 7 && c < 7;
-    const inTopRight = r < 7 && c >= size - 7;
-    const inBottomLeft = r >= size - 7 && c < 7;
-    if (!inTopLeft && !inTopRight && !inBottomLeft) return null;
-
-    const lr = r >= size - 7 ? r - (size - 7) : r;
-    const lc = c >= size - 7 ? c - (size - 7) : c;
-    if (lr === 0 || lr === 6 || lc === 0 || lc === 6) return true;
-    if (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4) return true;
-    return false;
-  };
-
-  const matrix: boolean[][] = [];
-  for (let r = 0; r < size; r++) {
-    const row: boolean[] = [];
-    for (let c = 0; c < size; c++) {
-      const finder = isFinder(r, c);
-      if (finder !== null) {
-        row.push(finder);
-      } else {
-        hash ^= (r * 31 + c * 17) & 0xff;
-        hash = Math.imul(hash, 16777619);
-        row.push((hash >>> 28) % 2 === 0);
-      }
-    }
-    matrix.push(row);
-  }
-  return matrix;
-}
 
 export const WechatQrPanel: React.FC<WechatQrPanelProps> = ({
   inviteToken,
@@ -116,11 +75,6 @@ export const WechatQrPanel: React.FC<WechatQrPanelProps> = ({
     return () => window.clearInterval(timer);
   }, [qr, phase, onAuthenticated]);
 
-  const matrix = useMemo(
-    () => buildDeterministicMatrix(qr?.ticket || 'yunpu-wechat-qr'),
-    [qr?.ticket],
-  );
-
   const handleDevAction = async (action: 'scan' | 'confirm') => {
     if (!qr || devBusy) return;
     setDevBusy(true);
@@ -174,37 +128,7 @@ export const WechatQrPanel: React.FC<WechatQrPanelProps> = ({
           </div>
         ) : (
           <>
-{qr?.qrImageDataUrl ? (
-              <img
-                src={qr.qrImageDataUrl}
-                alt="微信小程序扫码登录码"
-                className="w-full h-full object-contain"
-              />
-            ) : (
-              <svg
-              role="img"
-              aria-label="微信扫码登录二维码"
-              viewBox="0 0 21 21"
-              shapeRendering="crispEdges"
-              className="w-full h-full"
-            >
-              <rect width="21" height="21" fill="#ffffff" />
-              {matrix.map((row, r) =>
-                row.map((filled, c) =>
-                  filled ? (
-                    <rect
-                      key={`${r}-${c}`}
-                      x={c}
-                      y={r}
-                      width="1"
-                      height="1"
-                      fill="#111827"
-                    />
-                  ) : null,
-                ),
-              )}
-            </svg>
-            )}
+            <WechatQrImage qr={qr} alt="微信扫码登录二维码" />
 
             {phase === 'scanned' && (
               <div className="absolute inset-0 bg-background/92 backdrop-blur-[2px] flex flex-col items-center justify-center p-4 gap-2">
@@ -245,12 +169,18 @@ export const WechatQrPanel: React.FC<WechatQrPanelProps> = ({
       <div className="space-y-1">
         <p className="text-[14px] font-medium text-foreground flex items-center justify-center gap-1.5">
           <Smartphone size={15} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-          请使用微信「扫一扫」登录
+          {qr?.qrFallback
+            ? '请打开「云谱」微信小程序扫码登录'
+            : '请使用微信「扫一扫」登录'}
         </p>
         <p className="text-[12px] text-muted-foreground">
           首次扫码将自动创建云谱账号并进入工作区
         </p>
       </div>
+
+      {qr?.qrFallback && qr.shortCode && (phase === 'pending' || phase === 'scanned') && (
+        <WechatShortCodeHint shortCode={qr.shortCode} actionLabel="登录" />
+      )}
 
       {qr?.mode === 'live' && phase === 'pending' && (
         <a

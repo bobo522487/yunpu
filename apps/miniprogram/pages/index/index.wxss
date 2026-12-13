@@ -99,3 +99,34 @@
   line-height: 1.55;
   color: #44403c;
 }
+
+.code-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.code-input {
+  flex: 1;
+  height: 80rpx;
+  padding: 0 24rpx;
+  border-radius: 14rpx;
+  border: 1rpx solid #d6d3d1;
+  background: #fafaf9;
+  font-size: 30rpx;
+  letter-spacing: 4rpx;
+  color: #1c1917;
+}
+
+.code-btn {
+  width: 160rpx;
+  height: 80rpx;
+  line-height: 80rpx;
+  margin: 0;
+  padding: 0;
+  border-radius: 14rpx;
+  background: #0e6f8c;
+  color: #ffffff;
+  font-size: 28rpx;
+  font-weight: 500;
+}

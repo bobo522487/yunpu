@@ -49,3 +49,11 @@
 2. **太阳码失败可见性**：`generateMiniProgramSceneQr` 不再静默吞掉微信 `wxa/getwxacodeunlimit` 报错（如 `41030` 页面未发布、`85412` 主体未认证、`40001/40125` 凭据无效），而是通过 `CensusTaskQrSchema.fallbackReason` 透传至 PC 端采丁海报弹窗告警提示。
 3. **小程序通信通道默认切为 HTTPS 直连**：`apps/miniprogram/config.js` 默认 `USE_CLOUD_RELAY: false`、`API_BASE_URL: "https://yunpu-api.t-plus.com.cn"`（需在微信公众平台配置 `request` 合法域名），同时完整保留 `yunpu-auth-relay` 云函数中继代码作为可切换开关；小程序 `pages/census/entry.js` 同步兼容解析 `options.q` 以支持未来开启「扫普通链接二维码打开小程序」。
 4. **公开降级落地页 `/census/mp`**：PC/Web 前端提供无需登录的 `/census/mp` 引导页，扫描降级链接时展示脱敏任务摘要与微信太阳码指引，避免 404。
+
+## 修订记录（2026-12-13：采丁采集端迁至独立移动 H5，与云谱小程序彻底解耦）
+
+依据 `ADR-0082` 第一性原理重构，将外部宗亲采丁前端载体由微信小程序迁移为独立移动 H5（`apps/web` 公开短链 `/c/:code`，兼容 `/census/mp?code=...`）：
+
+1. **普通二维码一步直达**：PC 端采丁海报直接生成 `/c/:code` 普通 URL 二维码，长辈用微信扫一扫或手机相机直接打开填报，彻底绕开未认证个人主体小程序 `85412` 太阳码与普通链接拉起限制。
+2. **提交者身份识别**：以零摩擦浏览器本地 `submitterToken`（服务端哈希存证）替代小程序 `openid` 支持本人申报查看/修改/撤回，并提供预留手机号 + 短信验证码跨设备找回兜底。
+3. **小程序采丁页退役**：待 H5 采丁端上线后，从 `apps/miniprogram` 平滑移除 `pages/census/*`，使小程序回归纯粹的「谱系 / 谱书只读阅览端 + 电脑端登录器」。

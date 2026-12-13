@@ -88,6 +88,7 @@ export const SmsPurposeSchema = z.enum([
   "reset_password",
   "bind_phone",
   "bind_person",
+  "census_recover",
 ]);
 export type SmsPurpose = z.infer<typeof SmsPurposeSchema>;
 

@@ -1,14 +1,18 @@
 import { Hono } from "hono";
 import { createContractBinder } from "../../lib/contract";
+import { sourceAddress } from "../../middleware/login-rate-limit";
 import type { ApiEnv } from "../../types";
 import {
+  createH5CensusSession,
   createMpCensusSession,
   inspectMpCensusTask,
   listMyMpCensusSubmissions,
   previewMpCensusAvatar,
+  sendH5CensusRecoverCode,
   submitMpCensusHousehold,
   updateMyMpCensusSubmission,
   uploadMpCensusAvatar,
+  verifyH5CensusRecoverCode,
   withdrawMyMpCensusSubmission,
 } from "./mp-service";
 import {
@@ -147,7 +151,7 @@ route(
   },
 );
 
-// ---- 小程序公开采丁接口（零协作者门槛，通过 wx.login openid 会话鉴权） ----
+// ---- 公开采丁接口（零协作者门槛，通过短期会话令牌鉴权） ----
 
 route.public("post", "/census/mp/session", async (c, { body }) => {
   const session = await createMpCensusSession(body, c.get("requestId"));
@@ -201,4 +205,27 @@ route.public("post", "/census/mp/avatar-upload", async (c, { body }) => {
 route.public("post", "/census/mp/avatar-preview", async (c, { body }) => {
   const avatar = await previewMpCensusAvatar(body);
   return c.json({ ok: true, data: { avatar } });
+});
+
+// ---- 独立移动 H5 采丁会话与手机号找回接口（ADR-0082） ----
+
+route.public("post", "/census/h5/session", async (c, { body }) => {
+  const session = await createH5CensusSession(body, {
+    ipAddress: sourceAddress(c),
+    requestId: c.get("requestId"),
+  });
+  return c.json({ ok: true, data: session });
+});
+
+route.public("post", "/census/h5/recover/send-code", async (c, { body }) => {
+  const result = await sendH5CensusRecoverCode(body, {
+    ipAddress: sourceAddress(c),
+    requestId: c.get("requestId"),
+  });
+  return c.json({ ok: true, data: result });
+});
+
+route.public("post", "/census/h5/recover/verify", async (c, { body }) => {
+  const session = await verifyH5CensusRecoverCode(body, c.get("requestId"));
+  return c.json({ ok: true, data: session });
 });

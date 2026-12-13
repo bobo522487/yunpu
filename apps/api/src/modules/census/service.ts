@@ -7,16 +7,33 @@ import type {
 } from "@yunpu/shared";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { withProjectAction } from "../../access";
+import { config } from "../../config";
 import { recordAuditLog } from "../../lib/audit";
 import { AppError, notFound } from "../../lib/errors";
-import { defaultWechatMpGateway } from "../../lib/wechat-mp-gateway";
 import {
   generateCensusTaskCode,
   hashCensusPasscode,
   normalizeCensusFieldConfig,
 } from "./task-policy";
 
-const CENSUS_MP_ENTRY_PAGE = "pages/census/entry";
+function resolveCensusPublicWebOrigin(): string {
+  const env = config();
+  const raw =
+    env.PUBLIC_WEB_URL?.trim() ||
+    env.CORS_ORIGINS[0]?.trim() ||
+    env.BETTER_AUTH_URL;
+  return raw.replace(/\/+$/, "");
+}
+
+export function buildCensusH5Qr(code: string): CensusTaskQrDto {
+  const baseUrl = resolveCensusPublicWebOrigin();
+  return {
+    code,
+    qrUrl: `${baseUrl}/c/${encodeURIComponent(code)}`,
+    mode: "h5",
+    fallbackReason: null,
+  };
+}
 
 function toCensusTaskDto(row: {
   id: string;
@@ -135,7 +152,7 @@ export async function createCensusTask(
   userId: string,
   projectId: string,
   input: CreateCensusTaskInput,
-  requestId?: string,
+  _requestId?: string,
 ): Promise<{ task: CensusTaskDto; qr: CensusTaskQrDto }> {
   const task = await withProjectAction(
     userId,
@@ -236,12 +253,7 @@ export async function createCensusTask(
     },
   );
 
-  const qr = await defaultWechatMpGateway.generateSceneQr({
-    scene: task.code,
-    page: CENSUS_MP_ENTRY_PAGE,
-    fallbackPath: `/census/mp?code=${encodeURIComponent(task.code)}`,
-    requestId,
-  });
+  const qr = buildCensusH5Qr(task.code);
 
   return { task, qr };
 }
@@ -357,7 +369,7 @@ export async function getCensusTaskQr(
   userId: string,
   projectId: string,
   taskId: string,
-  requestId?: string,
+  _requestId?: string,
 ): Promise<CensusTaskQrDto> {
   const code = await withProjectAction(
     userId,
@@ -380,10 +392,5 @@ export async function getCensusTaskQr(
     { readOnly: true },
   );
 
-  return defaultWechatMpGateway.generateSceneQr({
-    scene: code,
-    page: CENSUS_MP_ENTRY_PAGE,
-    fallbackPath: `/census/mp?code=${encodeURIComponent(code)}`,
-    requestId,
-  });
+  return buildCensusH5Qr(code);
 }

@@ -21,6 +21,7 @@ import { Route as errors500RouteImport } from './routes/(errors)/500'
 import { Route as errors503RouteImport } from './routes/(errors)/503'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedAccountRouteRouteImport } from './routes/_authenticated/account/route'
+import { Route as CCodeRouteImport } from './routes/c/$code'
 import { Route as CensusMpRouteImport } from './routes/census/mp'
 import { Route as InviteTokenRouteImport } from './routes/invite/$token'
 import { Route as AuthenticatedAccountIndexRouteImport } from './routes/_authenticated/account/index'
@@ -96,6 +97,11 @@ const AuthenticatedAccountRouteRoute =
     path: '/account',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const CCodeRoute = CCodeRouteImport.update({
+  id: '/c/$code',
+  path: '/c/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CensusMpRoute = CensusMpRouteImport.update({
   id: '/census/mp',
   path: '/census/mp',
@@ -191,6 +197,7 @@ export interface FileRoutesByFullPath {
   '/404': typeof errors404Route
   '/500': typeof errors500Route
   '/503': typeof errors503Route
+  '/c/$code': typeof CCodeRoute
   '/census/mp': typeof CensusMpRoute
   '/invite/$token': typeof InviteTokenRoute
   '/projects/$projectId': typeof AuthenticatedProjectsProjectIdRouteRouteWithChildren
@@ -216,6 +223,7 @@ export interface FileRoutesByTo {
   '/404': typeof errors404Route
   '/500': typeof errors500Route
   '/503': typeof errors503Route
+  '/c/$code': typeof CCodeRoute
   '/census/mp': typeof CensusMpRoute
   '/invite/$token': typeof InviteTokenRoute
   '/': typeof AuthenticatedIndexRoute
@@ -244,6 +252,7 @@ export interface FileRoutesById {
   '/(errors)/404': typeof errors404Route
   '/(errors)/500': typeof errors500Route
   '/(errors)/503': typeof errors503Route
+  '/c/$code': typeof CCodeRoute
   '/census/mp': typeof CensusMpRoute
   '/invite/$token': typeof InviteTokenRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
@@ -274,6 +283,7 @@ export interface FileRouteTypes {
     | '/404'
     | '/500'
     | '/503'
+    | '/c/$code'
     | '/census/mp'
     | '/invite/$token'
     | '/projects/$projectId'
@@ -299,6 +309,7 @@ export interface FileRouteTypes {
     | '/404'
     | '/500'
     | '/503'
+    | '/c/$code'
     | '/census/mp'
     | '/invite/$token'
     | '/'
@@ -326,6 +337,7 @@ export interface FileRouteTypes {
     | '/(errors)/404'
     | '/(errors)/500'
     | '/(errors)/503'
+    | '/c/$code'
     | '/census/mp'
     | '/invite/$token'
     | '/_authenticated/'
@@ -354,6 +366,7 @@ export interface RootRouteChildren {
   errors404Route: typeof errors404Route
   errors500Route: typeof errors500Route
   errors503Route: typeof errors503Route
+  CCodeRoute: typeof CCodeRoute
   CensusMpRoute: typeof CensusMpRoute
   InviteTokenRoute: typeof InviteTokenRoute
 }
@@ -443,6 +456,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/account'
       preLoaderRoute: typeof AuthenticatedAccountRouteRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/c/$code': {
+      id: '/c/$code'
+      path: '/c/$code'
+      fullPath: '/c/$code'
+      preLoaderRoute: typeof CCodeRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/census/mp': {
       id: '/census/mp'
@@ -624,6 +644,7 @@ const rootRouteChildren: RootRouteChildren = {
   errors404Route: errors404Route,
   errors500Route: errors500Route,
   errors503Route: errors503Route,
+  CCodeRoute: CCodeRoute,
   CensusMpRoute: CensusMpRoute,
   InviteTokenRoute: InviteTokenRoute,
 }

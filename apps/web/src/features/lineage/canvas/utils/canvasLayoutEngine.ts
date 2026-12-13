@@ -8,7 +8,6 @@ import {
 } from '../../domain/lineageGraphIndex';
 import { createLineageReadModel } from '../../domain/lineageReadModel';
 import type { PersonDto } from '../../api';
-import type { SubgraphMeta } from '../../domain/lineageSession';
 import { getBirthComparableRange } from '../../utils/dateRange';
 import { resolvePersonCardName } from '../../utils/nameUtils';
 import {
@@ -59,7 +58,6 @@ export interface CanvasActions {
   onDeletePerson?: (id: string) => void;
   onToggleCollapse?: (personId: string) => void;
   onToggleAddMenu?: (personId: string | null) => void;
-  onExpandBranch?: (personId: string, direction: 'up' | 'down') => void;
 }
 
 export interface CanvasSignatureOptions {
@@ -68,7 +66,6 @@ export interface CanvasSignatureOptions {
   selectedPersonId?: string | null;
   clanSurname?: string;
   graphIndex: LineageGraphIndex;
-  subgraphMeta?: SubgraphMeta | null;
   readOnly?: boolean;
 }
 
@@ -81,7 +78,6 @@ export interface CanvasBuildOptions {
   openMenuPersonId?: string | null;
   clanSurname?: string;
   actions?: CanvasActions;
-  subgraphMeta?: SubgraphMeta | null;
   readOnly?: boolean;
 }
 
@@ -90,34 +86,6 @@ export interface CanvasGraphResult {
   edges: GenealogyFlowEdge[];
   minGeneration: number;
   maxGeneration: number;
-}
-
-
-function computeBoundaryCounts(
-  personId: string,
-  graphIndex: LineageGraphIndex,
-  subgraphMeta?: SubgraphMeta | null,
-  isAttachedSpouse = false
-): { unexpandedParentCount: number; unexpandedChildCount: number } {
-  if (!subgraphMeta) {
-    return { unexpandedParentCount: 0, unexpandedChildCount: 0 };
-  }
-  const totalParents = subgraphMeta.parentCounts?.[personId] ?? 0;
-  const loadedParents = graphIndex.parentsByChild.get(personId)?.length ?? 0;
-  if (isAttachedSpouse) {
-    return {
-      unexpandedParentCount: Math.max(0, totalParents - loadedParents),
-      unexpandedChildCount: 0,
-    };
-  }
-  const totalChildren = subgraphMeta.childCounts?.[personId] ?? 0;
-  const loadedChildren = (graphIndex.childrenByParent.get(personId) ?? []).filter(
-    (e) => getPrimaryParentId(graphIndex, e.childId) === personId
-  ).length;
-  return {
-    unexpandedParentCount: Math.max(0, totalParents - loadedParents),
-    unexpandedChildCount: Math.max(0, totalChildren - loadedChildren),
-  };
 }
 
 function resolveMinGeneration(
@@ -141,7 +109,6 @@ export interface CanvasPatchOptions {
   selectedPersonId?: string | null;
   openMenuPersonId?: string | null;
   clanSurname?: string;
-  subgraphMeta?: SubgraphMeta | null;
 }
 
 interface CanvasTreeTopology {
@@ -264,8 +231,7 @@ export interface VisibleFamilyTree extends CanvasTreeTopology {
 export function buildVisibleFamilyTree(
   persons: PersonDto[],
   graphIndex: LineageGraphIndex,
-  collapsedNodeIds: ReadonlySet<string> = new Set<string>(),
-  subgraphMeta?: SubgraphMeta | null
+  collapsedNodeIds: ReadonlySet<string> = new Set<string>()
 ): VisibleFamilyTree {
   const topology = buildCanvasTreeTopology(persons, graphIndex);
   const { childrenByParent, spousesByPartner } = topology;
@@ -305,22 +271,6 @@ export function buildVisibleFamilyTree(
     stack.delete(personId);
   };
   collapsedNodeIds.forEach((id) => markDescendantsHidden(id, new Set<string>()));
-
-  // ADR-0083 §2：窗口底边界上存在未加载子女且本地尚未加载任何子女的主脉族人，
-  // 不提前裸露「无子女的空配偶」，保持整体未展开态，点击主脉 + 一次性展开配偶与下一代子女。
-  if (subgraphMeta) {
-    for (const p of persons) {
-      if (resolveAttachedSpouseAnchorId(graphIndex, p.id)) continue;
-      const loadedKids = childrenByParent.get(p.id)?.length ?? 0;
-      if (loadedKids > 0) continue;
-      const boundary = computeBoundaryCounts(p.id, graphIndex, subgraphMeta, false);
-      if (boundary.unexpandedChildCount > 0) {
-        for (const sp of spousesByPartner.get(p.id) ?? []) {
-          hiddenPersonIds.add(sp.id);
-        }
-      }
-    }
-  }
 
   const visiblePersons = persons.filter((p) => !hiddenPersonIds.has(p.id));
   const allVisibleIds = new Set(visiblePersons.map((p) => p.id));
@@ -396,7 +346,6 @@ export function computeCanvasSignature(
     selectedPersonId = null,
     clanSurname = '',
     graphIndex,
-    subgraphMeta = null,
     readOnly = false,
   } = options;
 
@@ -430,24 +379,7 @@ export function computeCanvasSignature(
 
   const collapsedKey = Array.from(collapsedNodeIds).sort().join(',');
   const hasClanSurname = clanSurname.trim() ? '1' : '0';
-  const boundaryKey = subgraphMeta
-    ? sortedPersons
-        .map((p) => {
-          const anchor = resolveAttachedSpouseAnchorId(graphIndex, p.id);
-          const b = computeBoundaryCounts(
-            p.id,
-            graphIndex,
-            subgraphMeta,
-            Boolean(anchor)
-          );
-          return b.unexpandedParentCount > 0 || b.unexpandedChildCount > 0
-            ? `${p.id}:${b.unexpandedParentCount}:${b.unexpandedChildCount}`
-            : '';
-        })
-        .filter(Boolean)
-        .join(',')
-    : '';
-  const base = `${hasClanSurname}::${collapsedKey}::${boundaryKey}::${personEntries.join(';')}`;
+  const base = `${hasClanSurname}::${collapsedKey}::${personEntries.join(';')}`;
 
   const modeTag = readOnly ? 'ro' : 'rw';
   return viewDirection === 'horizontal'
@@ -708,13 +640,6 @@ function buildVerticalGraph(
         onToggleAddMenu: options.readOnly ? undefined : actions.onToggleAddMenu,
         onDelete: options.readOnly ? undefined : actions.onDeletePerson,
         onToggleCollapse: actions.onToggleCollapse,
-        ...computeBoundaryCounts(
-          person.id,
-          graphIndex,
-          options.subgraphMeta,
-          isAttachedSpouse
-        ),
-        onExpandBranch: actions.onExpandBranch,
       },
     };
     nodes.push(personNode);
@@ -898,11 +823,6 @@ function buildHorizontalGraph(
     const rankBadge = isFirstAncestor
       ? person.relationTitle?.trim() || '始祖'
       : readModel.getRankLabel(person.id) || undefined;
-    const boundary = computeBoundaryCounts(
-      person.id,
-      graphIndex,
-      options.subgraphMeta
-    );
 
     const personNode: HorizontalPersonFlowNode = {
       id: person.id,
@@ -924,8 +844,6 @@ function buildHorizontalGraph(
         descendantCount,
         onSelect: actions.onSelectPerson,
         onToggleCollapse: actions.onToggleCollapse,
-        ...boundary,
-        onExpandBranch: actions.onExpandBranch,
       },
     };
     nodes.push(personNode);
@@ -942,22 +860,12 @@ function buildHorizontalGraph(
       });
     }
 
-    const showCollapseNode =
-      canCollapse ||
-      (boundary.unexpandedChildCount > 0 && Boolean(actions.onExpandBranch));
-
-    if (showCollapseNode) {
-      const placeOnBottomTrunk =
-        parentX === null && boundary.unexpandedParentCount > 0;
+    if (canCollapse) {
       const collapseCenterX =
         parentX !== null
           ? parentX + H_TRUNK_OFFSET_X
-          : placeOnBottomTrunk
-            ? x + H_TRUNK_OFFSET_X
-            : x + H_COLLAPSE_OFFSET_X;
-      const collapseCenterY = placeOnBottomTrunk
-        ? y + H_CARD_H
-        : y + H_CARD_H / 2;
+          : x + H_COLLAPSE_OFFSET_X;
+      const collapseCenterY = y + H_CARD_H / 2;
       const collapseNode: HorizontalCollapseFlowNode = {
         id: `hcollapse-${person.id}`,
         type: 'horizontalCollapse',
@@ -976,8 +884,6 @@ function buildHorizontalGraph(
           descendantCount:
             descendantCount > 0 ? descendantCount : attachedSpouses.length,
           onToggleCollapse: actions.onToggleCollapse,
-          unexpandedChildCount: boundary.unexpandedChildCount,
-          onExpandBranch: actions.onExpandBranch,
         },
       };
       nodes.push(collapseNode);
@@ -986,12 +892,11 @@ function buildHorizontalGraph(
     const isSelfSelected = selectedPersonId === person.id;
     const spouseX = x + H_SPOUSE_INDENT_X;
 
-    // 1. 依附配偶（ADR-0083）：
-    //    - 主脉折叠，或主脉处于窗口底边界（有未加载子女且本地尚无子女）时，隐藏依附配偶；
-    //    - 单配偶家庭不显示配偶折叠按钮；仅多配偶（>=2）且本地已加载归属子女时，配偶保留纯本地分房折叠（永不挂远端展开 +）。
-    const isBoundaryCollapsed = boundary.unexpandedChildCount > 0 && !hasChildren;
+    // 1. 依附配偶（ADR-0084）：
+    //    - 主脉折叠时隐藏依附配偶；
+    //    - 单配偶家庭不显示配偶折叠按钮；仅多配偶（>=2）且有归属子女时保留配偶分房折叠。
     const isMultiSpouse = attachedSpouses.length >= 2;
-    if (!isCollapsed && !isBoundaryCollapsed) {
+    if (!isCollapsed) {
       attachedSpouses.forEach((sp) => {
         if (visited.has(sp.id)) return;
         visited.add(sp.id);
@@ -1006,12 +911,6 @@ function buildHorizontalGraph(
         const spDescendantCount = spHasChildren
           ? spKids.reduce((acc, kid) => acc + 1 + countDescendants(kid.id), 0)
           : 0;
-        const spBoundary = computeBoundaryCounts(
-          sp.id,
-          graphIndex,
-          options.subgraphMeta,
-          true
-        );
 
         const spNode: HorizontalPersonFlowNode = {
           id: sp.id,
@@ -1032,8 +931,6 @@ function buildHorizontalGraph(
             descendantCount: spDescendantCount,
             onSelect: actions.onSelectPerson,
             onToggleCollapse: actions.onToggleCollapse,
-            ...spBoundary,
-            onExpandBranch: actions.onExpandBranch,
           },
         };
         nodes.push(spNode);
@@ -1049,15 +946,10 @@ function buildHorizontalGraph(
           data: { relationship: 'horizontal_spouse' },
         });
 
-        // 多配偶分房纯本地折叠按钮（ADR-0083：单配偶不渲染，配偶永不触发远端 expandBranch）
+        // 多配偶分房折叠按钮（ADR-0084：单配偶不渲染）
         if (spCanCollapse) {
-          const spPlaceOnBottomTrunk = spBoundary.unexpandedParentCount > 0;
-          const spCollapseCenterX = spPlaceOnBottomTrunk
-            ? spouseX + H_TRUNK_OFFSET_X
-            : x + H_TRUNK_OFFSET_X;
-          const spCollapseCenterY = spPlaceOnBottomTrunk
-            ? spY + H_CARD_H
-            : spY + H_CARD_H / 2;
+          const spCollapseCenterX = x + H_TRUNK_OFFSET_X;
+          const spCollapseCenterY = spY + H_CARD_H / 2;
           const spCollapseNode: HorizontalCollapseFlowNode = {
             id: `hcollapse-${sp.id}`,
             type: 'horizontalCollapse',
@@ -1075,8 +967,6 @@ function buildHorizontalGraph(
               isCollapsed: spIsCollapsed,
               descendantCount: spDescendantCount,
               onToggleCollapse: actions.onToggleCollapse,
-              unexpandedChildCount: 0,
-              onExpandBranch: undefined,
             },
           };
           nodes.push(spCollapseNode);
@@ -1202,8 +1092,7 @@ export function buildCanvasGraph(
   const tree = buildVisibleFamilyTree(
     persons,
     options.graphIndex,
-    options.collapsedNodeIds,
-    options.subgraphMeta
+    options.collapsedNodeIds
   );
   return options.viewDirection === 'horizontal'
     ? buildHorizontalGraph(persons, tree, options)
@@ -1225,7 +1114,6 @@ export function patchCanvasNodes(
     selectedPersonId = null,
     openMenuPersonId = null,
     clanSurname = '',
-    subgraphMeta = null,
   } = options;
   const personById = new Map(persons.map((p) => [p.id, p]));
   let readModel: ReturnType<typeof createLineageReadModel> | null = null;
@@ -1255,12 +1143,6 @@ export function patchCanvasNodes(
       const anchorId = resolveAttachedSpouseAnchorId(graphIndex, nextPerson.id);
       const nextIsAttachedSpouse = Boolean(anchorId && personById.has(anchorId));
       const nextGeneration = getPersonGeneration(nextPerson.id, graphIndex);
-      const boundary = computeBoundaryCounts(
-        nextPerson.id,
-        graphIndex,
-        subgraphMeta,
-        nextIsAttachedSpouse
-      );
 
       if (
         node.data.person === nextPerson &&
@@ -1270,8 +1152,6 @@ export function patchCanvasNodes(
         node.data.isSelected === nextSelected &&
         node.data.isAddMenuOpen === nextMenuOpen &&
         node.data.isAttachedSpouse === nextIsAttachedSpouse &&
-        node.data.unexpandedParentCount === boundary.unexpandedParentCount &&
-        node.data.unexpandedChildCount === boundary.unexpandedChildCount &&
         node.zIndex === nextZIndex
       ) {
         return node;
@@ -1290,7 +1170,6 @@ export function patchCanvasNodes(
           clanSurname,
           isSelected: nextSelected,
           isAddMenuOpen: nextMenuOpen,
-          ...boundary,
         },
       };
     }
@@ -1305,12 +1184,6 @@ export function patchCanvasNodes(
       const nextRankBadge = nextIsAttachedSpouse
         ? undefined
         : getRankBadge(nextPerson, Boolean(node.data.isFirstAncestor));
-      const boundary = computeBoundaryCounts(
-        nextPerson.id,
-        graphIndex,
-        subgraphMeta,
-        nextIsAttachedSpouse
-      );
 
       if (
         node.data.person === nextPerson &&
@@ -1318,9 +1191,7 @@ export function patchCanvasNodes(
         node.data.clanSurname === clanSurname &&
         node.data.isSelected === nextSelected &&
         node.data.isAttachedSpouse === nextIsAttachedSpouse &&
-        node.data.rankBadge === nextRankBadge &&
-        node.data.unexpandedParentCount === boundary.unexpandedParentCount &&
-        node.data.unexpandedChildCount === boundary.unexpandedChildCount
+        node.data.rankBadge === nextRankBadge
       ) {
         return node;
       }
@@ -1336,7 +1207,6 @@ export function patchCanvasNodes(
           clanSurname,
           isSelected: nextSelected,
           rankBadge: nextRankBadge,
-          ...boundary,
         },
       };
     }
@@ -1351,16 +1221,7 @@ export function patchCanvasNodes(
         nextIsAttachedSpouse,
         clanSurname
       );
-      const boundary = computeBoundaryCounts(
-        person.id,
-        graphIndex,
-        subgraphMeta,
-        nextIsAttachedSpouse
-      );
-      if (
-        node.data.personName === nextPersonName &&
-        node.data.unexpandedChildCount === boundary.unexpandedChildCount
-      ) {
+      if (node.data.personName === nextPersonName) {
         return node;
       }
       mutated = true;
@@ -1369,7 +1230,6 @@ export function patchCanvasNodes(
         data: {
           ...node.data,
           personName: nextPersonName,
-          unexpandedChildCount: boundary.unexpandedChildCount,
         },
       };
     }

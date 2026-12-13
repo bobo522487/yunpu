@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0084
 ---
 
 # ADR-0081: 大谱系非对称窗口化默认跨度与局部连续展开机制

@@ -15,13 +15,9 @@ import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import type { PersonDetailSession } from '../domain/personDetail';
 import {
   createLineageSession,
-  DEFAULT_SUBGRAPH_DOWN_DEPTH,
-  DEFAULT_SUBGRAPH_LIMIT,
-  DEFAULT_SUBGRAPH_UP_DEPTH,
   EMPTY_LINEAGE_GRAPH_INDEX,
   type LineageSessionSnapshot,
   type PersonAggregateMutation,
-  type SubgraphMeta,
 } from '../domain/lineageSession';
 import { invalidateLineageGraph } from '../queries';
 
@@ -30,7 +26,6 @@ export interface UseLineageSessionParams {
   lineage: LineageDto | null;
   clanSurname: string;
   selectedPersonId: string | null;
-  selfBoundPersonId?: string | null;
   personDetail?: PersonDetailSession | null;
 }
 
@@ -38,10 +33,6 @@ export interface UseLineageSessionResult {
   graphData: LineageGraphPayload | undefined;
   graphIndex: LineageGraphIndex;
   persons: PersonDto[];
-  subgraphMeta: SubgraphMeta | null;
-  windowUpDepth: number;
-  windowDownDepth: number;
-  windowLimit: number;
   isPending: boolean;
   isDetailFetching: boolean;
   detailError: string | null;
@@ -49,12 +40,7 @@ export interface UseLineageSessionResult {
   isVersionConflict: boolean;
   clearError: () => void;
   refresh: () => Promise<void>;
-  recenterWindow: (personId: string) => void;
-  expandAncestors: () => void;
-  expandDescendants: () => void;
-  expandLimit: () => void;
-  expandBranch: (personId: string, direction: 'up' | 'down') => void;
-  searchLineagePersons: (query: string) => Promise<PersonDto[]>;
+  searchLineagePersons: (query: string) => PersonDto[];
   patchPersonAvatar: (personId: string, avatar: DerivedPersonAvatarDto) => void;
   updatePersonAggregate: (
     personId: string,
@@ -83,13 +69,6 @@ const EMPTY_SNAPSHOT: LineageSessionSnapshot = {
   graph: null,
   graphIndex: EMPTY_LINEAGE_GRAPH_INDEX,
   persons: [],
-  subgraphMeta: null,
-  window: {
-    anchorPersonId: null,
-    upDepth: DEFAULT_SUBGRAPH_UP_DEPTH,
-    downDepth: DEFAULT_SUBGRAPH_DOWN_DEPTH,
-    limit: DEFAULT_SUBGRAPH_LIMIT,
-  },
   isPending: false,
   isDetailFetching: false,
   detailError: null,
@@ -108,7 +87,6 @@ export function useLineageSession({
   lineage,
   clanSurname,
   selectedPersonId,
-  selfBoundPersonId = null,
   personDetail = null,
 }: UseLineageSessionParams): UseLineageSessionResult {
   const queryClient = useQueryClient();
@@ -121,7 +99,6 @@ export function useLineageSession({
       lineage,
       clanSurname,
       selectedPersonId,
-      selfBoundPersonId,
       onMutated: async () => {
         await invalidateLineageGraph(queryClient, projectId, lineage.id);
       },
@@ -198,10 +175,6 @@ export function useLineageSession({
     graphData: snapshot.graph ?? undefined,
     graphIndex: snapshot.graphIndex,
     persons: snapshot.persons,
-    subgraphMeta: snapshot.subgraphMeta,
-    windowUpDepth: snapshot.window.upDepth,
-    windowDownDepth: snapshot.window.downDepth,
-    windowLimit: snapshot.window.limit,
     isPending: snapshot.isPending,
     isDetailFetching: snapshot.isDetailFetching,
     detailError: snapshot.detailError,
@@ -213,23 +186,8 @@ export function useLineageSession({
       await session.refresh();
       await invalidateLineageGraph(queryClient, projectId, lineageId);
     },
-    recenterWindow: (personId) => {
-      void session?.recenterWindow(personId);
-    },
-    expandAncestors: () => {
-      void session?.expandAncestors();
-    },
-    expandDescendants: () => {
-      void session?.expandDescendants();
-    },
-    expandLimit: () => {
-      void session?.expandLimit();
-    },
-    expandBranch: (personId, direction) => {
-      void session?.expandBranch(personId, direction);
-    },
     searchLineagePersons: (query) =>
-      session ? session.searchLineagePersons(query) : Promise.resolve([]),
+      session ? session.searchLineagePersons(query) : [],
     patchPersonAvatar: (personId, avatar) => {
       session?.patchPersonAvatar(personId, avatar);
     },

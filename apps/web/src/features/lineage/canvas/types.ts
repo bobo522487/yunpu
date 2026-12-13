@@ -28,9 +28,6 @@ export interface PersonNodeData extends Record<string, unknown> {
   onToggleAddMenu?: (personId: string | null) => void;
   onDelete?: (personId: string) => void;
   onToggleCollapse?: (personId: string) => void;
-  unexpandedParentCount?: number;
-  unexpandedChildCount?: number;
-  onExpandBranch?: (personId: string, direction: 'up' | 'down') => void;
 }
 
 export interface HorizontalPersonNodeData extends PersonNodeData {
@@ -53,8 +50,6 @@ export interface HorizontalCollapseNodeData extends Record<string, unknown> {
   isCollapsed?: boolean;
   descendantCount?: number;
   onToggleCollapse?: (personId: string) => void;
-  unexpandedChildCount?: number;
-  onExpandBranch?: (personId: string, direction: 'up' | 'down') => void;
 }
 
 export type PersonFlowNode = Node<PersonNodeData, 'person'>;

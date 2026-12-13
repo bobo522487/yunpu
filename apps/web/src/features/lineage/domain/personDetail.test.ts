@@ -367,19 +367,9 @@ function createMemoryLineageTransport(
   ) => Promise<PersonAggregatePayload>,
 ): LineageTransportPort {
   return {
-    async fetchPersonsPage(projectId, options) {
-      calls.push({ op: 'fetchPersonsPage', args: [projectId, options] });
-      return { persons: graph.persons, nextCursor: null };
-    },
-    async fetchSubgraph(projectId, options) {
-      calls.push({ op: 'fetchSubgraph', args: [projectId, options] });
-      return {
-        rootPersonId: options.rootPersonId ?? graph.persons[0]?.id ?? null,
-        persons: graph.persons,
-        relations: graph.relations,
-        hasMoreAncestors: false,
-        hasMoreDescendants: false,
-      };
+    async fetchGraph(projectId, lineageId) {
+      calls.push({ op: 'fetchGraph', args: [projectId, lineageId] });
+      return graph;
     },
     fetchPersonDetail: detailTransport.fetchPersonDetail,
     async createPerson(projectId, payload) {
@@ -805,14 +795,14 @@ describe('PersonDetail + LineageSession — portrait sync, non-topology vs topol
     );
 
     // Topology mutation (addRelative) reloads /graph
-    const beforeTopoGraphCount = calls.filter((c) => c.op === 'fetchSubgraph').length;
+    const beforeTopoGraphCount = calls.filter((c) => c.op === 'fetchGraph').length;
     await session.addRelative(
       { relation: 'child', targetPerson: session.getSnapshot().persons[0]! },
       { surname: '陈', name: '新子', gender: 'male', status: 'living' },
       { selectCreated: true },
     );
     assert.equal(
-      calls.filter((c) => c.op === 'fetchSubgraph').length,
+      calls.filter((c) => c.op === 'fetchGraph').length,
       beforeTopoGraphCount + 1,
     );
   });

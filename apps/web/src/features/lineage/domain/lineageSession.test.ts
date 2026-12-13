@@ -12,9 +12,6 @@ import type {
   LineageGraphPayload,
   PersonAggregatePayload,
   PersonDto,
-  PersonPagePayload,
-  SubgraphPayload,
-  SubgraphQueryOptions,
 } from '../api.ts';
 import {
   createLineageSession,
@@ -179,9 +176,6 @@ interface RecordedCall {
 
 function createInMemoryTransport(seed: {
   graph: LineageGraphPayload;
-  probeNextCursor?: string | null;
-  probePersons?: PersonDto[];
-  subgraph?: SubgraphPayload;
   personDetails?: Record<string, PersonDto>;
   onUpdateAggregate?: (
     projectId: string,
@@ -191,28 +185,9 @@ function createInMemoryTransport(seed: {
 }): { transport: LineageTransportPort; calls: RecordedCall[] } {
   const calls: RecordedCall[] = [];
   const transport: LineageTransportPort = {
-    async fetchPersonsPage(projectId, options): Promise<PersonPagePayload> {
-      calls.push({ op: 'fetchPersonsPage', args: [projectId, options] });
-      return {
-        persons: seed.probePersons ?? seed.graph.persons,
-        nextCursor: seed.probeNextCursor ?? null,
-      };
-    },
-    async fetchSubgraph(
-      projectId,
-      options: SubgraphQueryOptions,
-    ): Promise<SubgraphPayload> {
-      calls.push({ op: 'fetchSubgraph', args: [projectId, options] });
-      if (seed.subgraph) {
-        return seed.subgraph;
-      }
-      return {
-        rootPersonId: options.rootPersonId ?? seed.graph.persons[0]?.id ?? null,
-        persons: seed.graph.persons,
-        relations: seed.graph.relations,
-        hasMoreAncestors: false,
-        hasMoreDescendants: false,
-      };
+    async fetchGraph(projectId, lineageId): Promise<LineageGraphPayload> {
+      calls.push({ op: 'fetchGraph', args: [projectId, lineageId] });
+      return seed.graph;
     },
     async fetchPersonDetail(projectId, personId) {
       calls.push({ op: 'fetchPersonDetail', args: [projectId, personId] });
@@ -267,8 +242,8 @@ function createInMemoryTransport(seed: {
   return { transport, calls };
 }
 
-describe('LineageSession — canvas loading & windowing', () => {
-  test('loads canvas directly via /subgraph without probe and builds graphIndex once (ADR-0083)', async () => {
+describe('LineageSession — single full-graph loading & local search (ADR-0084)', () => {
+  test('loads full lineage directly via /graph and builds graphIndex once', async () => {
     const graph = makeRichGraph();
     const { transport, calls } = createInMemoryTransport({ graph });
     const session = createLineageSession({
@@ -280,32 +255,18 @@ describe('LineageSession — canvas loading & windowing', () => {
 
     const snapshot = await session.loadCanvas();
 
-    assert.equal(snapshot.subgraphMeta?.rootPersonId, UUID_FATHER_UNKNOWN_SEX);
     assert.equal(snapshot.persons.length, 4);
     assert.equal(snapshot.graphIndex.personById.has(UUID_FATHER_UNKNOWN_SEX), true);
     assert.deepEqual(
       calls.map((c) => c.op),
-      ['fetchSubgraph'],
+      ['fetchGraph'],
     );
-    const firstOpts = calls[0]?.args[1] as SubgraphQueryOptions;
-    assert.equal(firstOpts.lineageId, UUID_LINEAGE);
-    assert.equal(firstOpts.upDepth, 4);
-    assert.equal(firstOpts.downDepth, 5);
-    assert.equal(firstOpts.limit, 200);
+    assert.deepEqual(calls[0]?.args, [UUID_PROJECT, UUID_LINEAGE]);
   });
 
-  test('supports window recenter and depth/limit expansion in single windowed mode', async () => {
+  test('searchLineagePersons filters loaded persons locally without network calls', async () => {
     const graph = makeRichGraph();
-    const { transport, calls } = createInMemoryTransport({
-      graph,
-      subgraph: {
-        rootPersonId: UUID_FATHER_UNKNOWN_SEX,
-        persons: graph.persons.slice(0, 2),
-        relations: [],
-        hasMoreAncestors: true,
-        hasMoreDescendants: true,
-      },
-    });
+    const { transport, calls } = createInMemoryTransport({ graph });
     const session = createLineageSession({
       projectId: UUID_PROJECT,
       lineage: LINEAGE,
@@ -313,110 +274,17 @@ describe('LineageSession — canvas loading & windowing', () => {
       transport,
     });
 
-    const initial = await session.loadCanvas();
-    assert.equal(initial.subgraphMeta?.rootPersonId, UUID_FATHER_UNKNOWN_SEX);
-    assert.equal(initial.subgraphMeta?.hasMoreAncestors, true);
-    assert.deepEqual(
-      calls.map((c) => c.op),
-      ['fetchSubgraph'],
-    );
+    await session.loadCanvas();
+    const callsBeforeSearch = calls.length;
 
-    await session.recenterWindow(UUID_FATHER_NEW);
-    await session.expandAncestors();
-    await session.expandDescendants();
-    await session.expandLimit();
-
-    const subgraphCalls = calls
-      .filter((c) => c.op === 'fetchSubgraph')
-      .map((c) => c.args[1] as SubgraphQueryOptions);
-    assert.equal(subgraphCalls[0]?.upDepth, 4);
-    assert.equal(subgraphCalls[0]?.downDepth, 5);
-    assert.equal(subgraphCalls[0]?.limit, 200);
-    assert.equal(subgraphCalls[1]?.rootPersonId, UUID_FATHER_NEW);
-    assert.equal(subgraphCalls[2]?.upDepth, 6);
-    assert.equal(subgraphCalls[3]?.downDepth, 7);
-    assert.equal(subgraphCalls[4]?.limit, 400);
-  });
-
-  test('大谱窗口化优先以已绑定的「本人」节点为默认锚点，且支持按节点局部增量展开与全谱搜索', async () => {
-    const graph = makeRichGraph({ hydratedChild: false });
-    const father = graph.persons.find((p) => p.id === UUID_FATHER_UNKNOWN_SEX)!;
-    const child = graph.persons.find((p) => p.id === UUID_CHILD)!;
-    const grandChild = makePerson('00000000-0000-4000-8000-000000000099', '陈小孙', { surname: '陈' });
-    const fetchSubgraphCalls: SubgraphQueryOptions[] = [];
-
-    const { transport, calls } = createInMemoryTransport({
-      graph,
-      probeNextCursor: 'cursor-1',
-    });
-    transport.fetchSubgraph = async (_projectId, opts) => {
-      fetchSubgraphCalls.push(opts);
-      if (opts.rootPersonId === UUID_CHILD && opts.downDepth === 2 && opts.upDepth === 0) {
-        return {
-          rootPersonId: UUID_CHILD,
-          persons: [child, grandChild],
-          relations: [
-            {
-              id: '00000000-0000-4000-8000-000000000199',
-              projectId: UUID_PROJECT,
-              fromPersonId: UUID_CHILD,
-              toPersonId: grandChild.id,
-              kind: 'biological_parent',
-              fromRoleLabel: '父',
-              toRoleLabel: '子',
-              sortOrder: 0,
-              isPrimary: true,
-              note: null,
-              createdAt: '2026-01-01T00:00:00.000Z',
-              updatedAt: '2026-01-01T00:00:00.000Z',
-            },
-          ],
-          hasMoreAncestors: false,
-          hasMoreDescendants: false,
-          parentCounts: { [UUID_CHILD]: 1, [grandChild.id]: 1 },
-          childCounts: { [UUID_CHILD]: 1, [grandChild.id]: 0 },
-        };
-      }
-      return {
-        rootPersonId: opts.rootPersonId ?? null,
-        persons: [father, child],
-        relations: graph.relations.filter(
-          (r) =>
-            (r.fromPersonId === father.id && r.toPersonId === child.id) ||
-            (r.fromPersonId === child.id && r.toPersonId === father.id),
-        ),
-        hasMoreAncestors: false,
-        hasMoreDescendants: true,
-        parentCounts: { [father.id]: 1, [child.id]: 1 },
-        childCounts: { [father.id]: 1, [child.id]: 1 },
-      };
-    };
-
-    const session = createLineageSession({
-      projectId: UUID_PROJECT,
-      lineage: LINEAGE,
-      clanSurname: '陈',
-      transport,
-      selfBoundPersonId: UUID_CHILD,
-      selectedPersonId: UUID_FATHER_NEW,
-    });
-
-    const initial = await session.loadCanvas();
-    assert.equal(fetchSubgraphCalls[0]?.rootPersonId, UUID_CHILD);
-    assert.equal(initial.subgraphMeta?.childCounts?.[UUID_CHILD], 1);
-
-    const expanded = await session.expandBranch(UUID_CHILD, 'down');
-    assert.equal(fetchSubgraphCalls[1]?.rootPersonId, UUID_CHILD);
-    assert.equal(fetchSubgraphCalls[1]?.upDepth, 0);
-    assert.equal(fetchSubgraphCalls[1]?.downDepth, 2);
-    assert.equal(expanded.persons.some((p) => p.id === grandChild.id), true);
-    assert.equal(expanded.persons.some((p) => p.id === father.id), true);
-
-    await session.searchLineagePersons('小孙');
-    const searchCall = calls.find(
-      (c) => c.op === 'fetchPersonsPage' && (c.args[1] as { q?: string })?.q === '小孙',
-    );
-    assert.ok(searchCall);
+    const results = session.searchLineagePersons('旧字');
+    assert.equal(results.length, 1);
+    assert.equal(results[0]?.id, UUID_CHILD);
+    const motherResults = session.searchLineagePersons('林母');
+    assert.equal(motherResults.length, 1);
+    assert.equal(motherResults[0]?.id, UUID_MOTHER);
+    assert.equal(calls.length, callsBeforeSearch);
+    assert.deepEqual(session.searchLineagePersons('   '), []);
   });
 });
 
@@ -652,7 +520,7 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
     });
 
     await session.loadCanvas();
-    const graphCallsAfterLoad = calls.filter((c) => c.op === 'fetchSubgraph').length;
+    const graphCallsAfterLoad = calls.filter((c) => c.op === 'fetchGraph').length;
     const detailCallsAfterLoad = calls.filter(
       (c) => c.op === 'fetchPersonDetail',
     ).length;
@@ -673,7 +541,7 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
     });
     assert.equal(createdOk, true);
     assert.equal(
-      calls.filter((c) => c.op === 'fetchSubgraph').length,
+      calls.filter((c) => c.op === 'fetchGraph').length,
       graphCallsAfterLoad,
     );
     assert.equal(
@@ -708,7 +576,7 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
     });
     assert.equal(deleteOk, true);
     assert.equal(
-      calls.filter((c) => c.op === 'fetchSubgraph').length,
+      calls.filter((c) => c.op === 'fetchGraph').length,
       graphCallsAfterLoad,
     );
     const afterDeleteEvents =
@@ -739,7 +607,7 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
       transport,
     });
     await session.loadCanvas();
-    assert.equal(calls.filter((c) => c.op === 'fetchSubgraph').length, 1);
+    assert.equal(calls.filter((c) => c.op === 'fetchGraph').length, 1);
 
     failDetail = true;
     await session.hydrateSelectedPerson(UUID_CHILD);
@@ -753,7 +621,7 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
     await session.updatePersonAggregate(UUID_CHILD, {
       relations: { deleteIds: [UUID_EDGE_MOTHER] },
     });
-    assert.equal(calls.filter((c) => c.op === 'fetchSubgraph').length, 2);
+    assert.equal(calls.filter((c) => c.op === 'fetchGraph').length, 2);
     assert.equal(session.getSnapshot().detailError, '详情加载失败');
 
     // Recovery when detail endpoint succeeds again
@@ -790,7 +658,7 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
     assert.equal(session.getSnapshot().isVersionConflict, false);
     assert.equal(session.getSnapshot().mutationError, null);
     assert.equal(
-      calls.filter((c) => c.op === 'fetchSubgraph').length,
+      calls.filter((c) => c.op === 'fetchGraph').length,
       2,
     );
   });
@@ -955,7 +823,7 @@ describe('httpLineageTransport — HTTP adapter seam', () => {
     resetApiTransportForTests();
   });
 
-  test('maps all 8 transport operations to expected REST endpoints and HTTP methods', async () => {
+  test('maps all 6 transport operations to expected REST endpoints and HTTP methods', async () => {
     const captured: Array<{ url: string; method: string }> = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       captured.push({ url: String(input), method: init?.method ?? 'GET' });
@@ -965,16 +833,7 @@ describe('httpLineageTransport — HTTP adapter seam', () => {
       });
     }) as typeof fetch;
 
-    await httpLineageTransport.fetchPersonsPage(UUID_PROJECT, {
-      lineageId: UUID_LINEAGE,
-      limit: 50,
-    });
-    await httpLineageTransport.fetchSubgraph(UUID_PROJECT, {
-      rootPersonId: UUID_CHILD,
-      upDepth: 2,
-      downDepth: 4,
-      limit: 300,
-    });
+    await httpLineageTransport.fetchGraph(UUID_PROJECT, UUID_LINEAGE);
     await httpLineageTransport.fetchPersonDetail(UUID_PROJECT, UUID_CHILD);
     await httpLineageTransport.createPerson(UUID_PROJECT, {
       lineageId: UUID_LINEAGE,
@@ -1000,11 +859,7 @@ describe('httpLineageTransport — HTTP adapter seam', () => {
 
     assert.deepEqual(captured, [
       {
-        url: `/api/v1/projects/${UUID_PROJECT}/persons?lineageId=${UUID_LINEAGE}&limit=50`,
-        method: 'GET',
-      },
-      {
-        url: `/api/v1/projects/${UUID_PROJECT}/subgraph?rootPersonId=${UUID_CHILD}&upDepth=2&downDepth=4&limit=300`,
+        url: `/api/v1/projects/${UUID_PROJECT}/lineages/${UUID_LINEAGE}/graph`,
         method: 'GET',
       },
       {

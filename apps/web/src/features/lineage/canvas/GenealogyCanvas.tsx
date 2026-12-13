@@ -20,7 +20,6 @@ import {
 import '@xyflow/react/dist/style.css';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import type { PersonDto } from '../api';
-import type { SubgraphMeta } from '../domain/lineageSession';
 import { getPersonGeneration } from '../utils/personDisplay';
 import {
   CanvasToolbar,
@@ -88,8 +87,7 @@ interface GenealogyCanvasProps {
   clanSurname?: string;
   selfBoundPersonId?: string | null;
   onLocateMe?: () => void;
-  loadedPersonIds?: Set<string>;
-  onSearchPersons?: (query: string) => Promise<PersonDto[]>;
+  onSearchPersons?: (query: string) => PersonDto[];
   onSelectSearchResult?: (person: PersonDto) => void;
   onSelectPerson?: (id: string | null) => void;
   onAddChild?: (fatherId: string, gender?: 'male' | 'female') => void;
@@ -98,8 +96,6 @@ interface GenealogyCanvasProps {
   onAddParent?: (personId: string) => void;
   onDeletePerson?: (id: string) => void;
   onUpdatePersonFather?: (childId: string, fatherId: string | null) => void;
-  subgraphMeta?: SubgraphMeta | null;
-  onExpandBranch?: (personId: string, direction: 'up' | 'down') => void;
   readOnly?: boolean;
 }
 
@@ -117,7 +113,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   focusRequest,
   clanSurname = '',
   onLocateMe,
-  loadedPersonIds,
   onSearchPersons,
   onSelectSearchResult,
   viewDirection,
@@ -129,8 +124,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   onAddParent,
   onDeletePerson,
   onUpdatePersonFather,
-  subgraphMeta = null,
-  onExpandBranch,
   readOnly = false,
 }) => {
   const reactFlow = useReactFlow();
@@ -162,7 +155,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     onDeletePerson,
     onToggleCollapse: handleToggleCollapse,
     onToggleAddMenu: setOpenMenuPersonId,
-    onExpandBranch,
   });
   useEffect(() => {
     actionsRef.current = {
@@ -174,7 +166,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       onDeletePerson,
       onToggleCollapse: handleToggleCollapse,
       onToggleAddMenu: setOpenMenuPersonId,
-      onExpandBranch,
     };
   }, [
     onSelectPerson,
@@ -184,7 +175,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     onAddParent,
     onDeletePerson,
     handleToggleCollapse,
-    onExpandBranch,
   ]);
 
   const stableActions = useMemo<CanvasActions>(
@@ -201,8 +191,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         actionsRef.current.onToggleCollapse?.(personId),
       onToggleAddMenu: (personId) =>
         actionsRef.current.onToggleAddMenu?.(personId),
-      onExpandBranch: (personId, direction) =>
-        actionsRef.current.onExpandBranch?.(personId, direction),
     }),
     []
   );
@@ -215,7 +203,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         selectedPersonId,
         clanSurname,
         graphIndex,
-        subgraphMeta,
         readOnly,
       }),
     [
@@ -225,7 +212,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       collapsedNodeIds,
       clanSurname,
       graphIndex,
-      subgraphMeta,
       readOnly,
     ]
   );
@@ -241,7 +227,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         clanSurname,
         collapsedNodeIds,
         actions: stableActions,
-        subgraphMeta,
         readOnly,
       }),
     [
@@ -254,7 +239,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       collapsedNodeIds,
       graphIndex,
       stableActions,
-      subgraphMeta,
       readOnly,
     ]
   );
@@ -297,7 +281,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         selectedPersonId,
         openMenuPersonId,
         clanSurname,
-        subgraphMeta,
       })
     );
   }, [
@@ -308,7 +291,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     selectedPersonId,
     openMenuPersonId,
     clanSurname,
-    subgraphMeta,
     setNodes,
     setEdges,
   ]);
@@ -571,7 +553,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
             onResetView={handleResetView}
             onLocateMe={onLocateMe}
             onPrint={readOnly ? undefined : () => window.print()}
-            loadedPersonIds={loadedPersonIds}
             onSearchPersons={onSearchPersons}
             onSelectSearchResult={onSelectSearchResult}
             onChangeViewDirection={onChangeViewDirection}

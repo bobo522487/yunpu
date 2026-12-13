@@ -53,9 +53,6 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
       onAddSpouse,
       onToggleAddMenu,
       onToggleCollapse,
-      unexpandedParentCount = 0,
-      unexpandedChildCount = 0,
-      onExpandBranch,
     } = data;
 
     const selfBoundPersonId = useSelfBoundPersonId();
@@ -346,71 +343,29 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
           </div>
         </div>
 
-        {/* 窗口边界向上局部展开先辈触发器（ADR-0081 §3.1：沿用圆形 + 按钮） */}
-        {unexpandedParentCount > 0 && onExpandBranch && (
+        {/* 底部居中圆形折叠/展开按钮（ADR-0084：纯本地主脉单控折叠） */}
+        {hasExpandable && (
           <div
             data-no-print="true"
-            className="nodrag nopan nowheel absolute -top-[12px] left-1/2 -translate-x-1/2 z-30 print:hidden"
+            className="nodrag nopan nowheel absolute -bottom-[12px] left-1/2 -translate-x-1/2 z-30 print:hidden"
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
           >
             <CollapseToggleButton
               size="sm"
-              isCollapsed={true}
-              actionLabel="展开上代先辈"
-              count={unexpandedParentCount}
-              testId={`expand-branch-up-${person.id}`}
-              onToggle={() => onExpandBranch(person.id, 'up')}
+              isCollapsed={isCollapsed}
+              actionLabel={
+                isCollapsed
+                  ? `显示${displayName}的后代`
+                  : `隐藏${displayName}的后代`
+              }
+              count={childrenCount}
+              testId={`expand-down-arrow-${person.id}`}
+              onToggle={() => onToggleCollapse?.(person.id)}
             />
           </div>
         )}
-
-        {/* 底部居中圆形折叠/展开按钮（统一承载本地折叠与向下局部展开，ADR-0081 §3.1） */}
-        {(hasExpandable || (unexpandedChildCount > 0 && Boolean(onExpandBranch))) && (() => {
-          const canExpandMoreChildren =
-            unexpandedChildCount > 0 && Boolean(onExpandBranch);
-          const isShowingExpandMore = !isCollapsed && canExpandMoreChildren;
-          const displayCollapsed = isCollapsed || isShowingExpandMore;
-          const actionLabel = isCollapsed
-            ? `显示${displayName}的后代`
-            : isShowingExpandMore
-              ? `展开${displayName}的更多子女`
-              : `隐藏${displayName}的后代`;
-          const toggleCount = isShowingExpandMore
-            ? unexpandedChildCount
-            : childrenCount;
-
-          return (
-            <div
-              data-no-print="true"
-              className="nodrag nopan nowheel absolute -bottom-[12px] left-1/2 -translate-x-1/2 z-30 print:hidden"
-              onClick={(e) => e.stopPropagation()}
-              onMouseDown={(e) => e.stopPropagation()}
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              <CollapseToggleButton
-                size="sm"
-                isCollapsed={displayCollapsed}
-                actionLabel={actionLabel}
-                count={toggleCount}
-                testId={`expand-down-arrow-${person.id}`}
-                onToggle={() => {
-                  if (isCollapsed) {
-                    onToggleCollapse?.(person.id);
-                    if (canExpandMoreChildren) {
-                      onExpandBranch?.(person.id, 'down');
-                    }
-                  } else if (canExpandMoreChildren) {
-                    onExpandBranch?.(person.id, 'down');
-                  } else {
-                    onToggleCollapse?.(person.id);
-                  }
-                }}
-              />
-            </div>
-          );
-        })()}
       </div>
     );
   }

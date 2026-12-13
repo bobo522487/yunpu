@@ -505,7 +505,7 @@ const LineagePage: React.FC = () => {
                   selfBoundPersonId={selfBinding.selfBoundPersonId}
                   onLocateMe={selfBinding.onLocateMe}
                   loadedPersonIds={loadedPersonIds}
-                  onSearchPersons={session.searchLineagePersons}
+                  onSearchPersons={chartPersons.length > 0 ? session.searchLineagePersons : undefined}
                   onSelectSearchResult={(person: PersonDto) => {
                     if (!activeProjectId || !chartId) return;
                     selectPersonStore(activeProjectId, chartId, person.id);

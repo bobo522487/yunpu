@@ -19,7 +19,6 @@ import {
   DEFAULT_SUBGRAPH_LIMIT,
   DEFAULT_SUBGRAPH_UP_DEPTH,
   EMPTY_LINEAGE_GRAPH_INDEX,
-  LINEAGE_WINDOW_THRESHOLD,
   type LineageSessionSnapshot,
   type PersonAggregateMutation,
   type SubgraphMeta,
@@ -33,11 +32,9 @@ export interface UseLineageSessionParams {
   selectedPersonId: string | null;
   selfBoundPersonId?: string | null;
   personDetail?: PersonDetailSession | null;
-  threshold?: number;
 }
 
 export interface UseLineageSessionResult {
-  mode: 'graph' | 'subgraph';
   graphData: LineageGraphPayload | undefined;
   graphIndex: LineageGraphIndex;
   persons: PersonDto[];
@@ -83,7 +80,6 @@ export interface UseLineageSessionResult {
 }
 
 const EMPTY_SNAPSHOT: LineageSessionSnapshot = {
-  mode: 'graph',
   graph: null,
   graphIndex: EMPTY_LINEAGE_GRAPH_INDEX,
   persons: [],
@@ -114,7 +110,6 @@ export function useLineageSession({
   selectedPersonId,
   selfBoundPersonId = null,
   personDetail = null,
-  threshold = LINEAGE_WINDOW_THRESHOLD,
 }: UseLineageSessionParams): UseLineageSessionResult {
   const queryClient = useQueryClient();
   const lineageId = lineage?.id ?? '';
@@ -125,7 +120,6 @@ export function useLineageSession({
       projectId,
       lineage,
       clanSurname,
-      threshold,
       selectedPersonId,
       selfBoundPersonId,
       onMutated: async () => {
@@ -154,9 +148,9 @@ export function useLineageSession({
           }
         : undefined,
     });
-    // Recreate session only when switching project, lineage, detail module, or window threshold.
+    // Recreate session only when switching project, lineage, or detail module.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, lineage?.id, threshold, queryClient, personDetail]);
+  }, [projectId, lineage?.id, queryClient, personDetail]);
 
   useEffect(() => {
     if (!personDetail) return;
@@ -201,7 +195,6 @@ export function useLineageSession({
   );
 
   return {
-    mode: snapshot.mode,
     graphData: snapshot.graph ?? undefined,
     graphIndex: snapshot.graphIndex,
     persons: snapshot.persons,

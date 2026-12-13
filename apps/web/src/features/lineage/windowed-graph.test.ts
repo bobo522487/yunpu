@@ -72,64 +72,50 @@ afterEach(() => {
   resetApiTransportForTests();
 });
 
-test('loadWindowedLineageGraph uses /graph when lineage size is within threshold', async () => {
+test('loadWindowedLineageGraph always calls /subgraph with lineageId and default window without probe (ADR-0083)', async () => {
   const requestedUrls: string[] = [];
   const p1 = makePersonDto('p-1', '陈旺', { relationTitle: '始祖' });
 
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input);
     requestedUrls.push(url);
-    if (url.includes('/persons?')) {
-      return new Response(
-        JSON.stringify({ ok: true, data: { persons: [p1], nextCursor: null } }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      );
+    if (url.includes('/subgraph?')) {
+      const payload: SubgraphPayload = {
+        rootPersonId: 'p-1',
+        persons: [p1],
+        relations: [],
+        hasMoreAncestors: false,
+        hasMoreDescendants: false,
+        parentCounts: {},
+        childCounts: {},
+      };
+      return new Response(JSON.stringify({ ok: true, data: payload }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
     }
-    return new Response(
-      JSON.stringify({
-        ok: true,
-        data: {
-          lineage: LINEAGE,
-          persons: [p1],
-          relations: [],
-          projections: [{ personId: 'p-1', primaryPath: 'p1', generation: 0 }],
-        },
-      }),
-      { status: 200, headers: { 'content-type': 'application/json' } },
-    );
+    throw new Error(`Unexpected request: ${url}`);
   }) as typeof fetch;
 
   const result = await loadWindowedLineageGraph(httpLineageTransport, {
     projectId: 'proj-1',
     lineage: LINEAGE,
-    threshold: 5,
   });
 
-  assert.equal(result.mode, 'graph');
-  assert.equal(result.subgraphMeta, null);
+  assert.equal(result.subgraphMeta?.rootPersonId, 'p-1');
   assert.equal(result.graph.persons.length, 1);
-  assert.equal(requestedUrls.some((u) => u.includes('/graph')), true);
-  assert.equal(requestedUrls.some((u) => u.includes('/subgraph')), false);
+  assert.equal(requestedUrls.length, 1);
+  assert.equal(requestedUrls[0]?.includes('/subgraph?lineageId=lin-1&upDepth=4&downDepth=5&limit=200'), true);
 });
 
-test('loadWindowedLineageGraph switches to /subgraph centered on anchor when exceeding threshold', async () => {
+test('loadWindowedLineageGraph passes explicit anchor and computes relative generations', async () => {
   const requestedUrls: string[] = [];
-  const p1 = makePersonDto('p-1', '陈旺');
   const p2 = makePersonDto('p-2', '陈始', { relationTitle: '始祖' });
   const p3 = makePersonDto('p-3', '陈子');
 
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input);
     requestedUrls.push(url);
-    if (url.includes('/persons?')) {
-      return new Response(
-        JSON.stringify({
-          ok: true,
-          data: { persons: [p1, p2], nextCursor: 'p-2' },
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      );
-    }
     if (url.includes('/subgraph?')) {
       const payload: SubgraphPayload = {
         rootPersonId: 'p-2',
@@ -144,7 +130,7 @@ test('loadWindowedLineageGraph switches to /subgraph centered on anchor when exc
             fromRoleLabel: null,
             toRoleLabel: '生子',
             sortOrder: 0,
-            isPrimary: false,
+            isPrimary: true,
             note: null,
             createdAt: '2026-01-01T00:00:00Z',
             updatedAt: '2026-01-01T00:00:00Z',
@@ -164,15 +150,13 @@ test('loadWindowedLineageGraph switches to /subgraph centered on anchor when exc
   const result = await loadWindowedLineageGraph(httpLineageTransport, {
     projectId: 'proj-1',
     lineage: LINEAGE,
-    threshold: 2,
+    anchorPersonId: 'p-2',
   });
 
-  assert.equal(result.mode, 'subgraph');
   assert.equal(result.subgraphMeta?.rootPersonId, 'p-2');
   assert.equal(result.subgraphMeta?.hasMoreDescendants, true);
-  assert.equal(requestedUrls.some((u) => u.includes('/graph')), false);
   assert.equal(
-    requestedUrls.some((u) => u.includes('/subgraph?rootPersonId=p-2')),
+    requestedUrls.some((u) => u.includes('/subgraph?rootPersonId=p-2&lineageId=lin-1')),
     true,
   );
 

@@ -398,6 +398,9 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
                 onToggle={() => {
                   if (isCollapsed) {
                     onToggleCollapse?.(person.id);
+                    if (canExpandMoreChildren) {
+                      onExpandBranch?.(person.id, 'down');
+                    }
                   } else if (canExpandMoreChildren) {
                     onExpandBranch?.(person.id, 'down');
                   } else {

@@ -257,9 +257,11 @@ route(
       async (tx) => {
         const graph = await querySubgraph(tx, {
           rootPersonId: query.rootPersonId,
+          lineageId: query.lineageId,
+          userId: user.id,
           upDepth: query.upDepth ?? 4,
-          downDepth: query.downDepth ?? 2,
-          limit: query.limit ?? 300,
+          downDepth: query.downDepth ?? 5,
+          limit: query.limit ?? 200,
         });
         if (!graph) throw notFound();
         return graph;

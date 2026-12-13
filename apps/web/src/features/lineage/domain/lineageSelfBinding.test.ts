@@ -3,6 +3,7 @@ import { buildLineageGraphIndex } from './lineageGraphIndex';
 import {
   buildKinshipPersonsMap,
   canBindPersonAsSelf,
+  canLocateSelfInLineage,
   makeSuggestionDismissKey,
   resolveSelectedKinshipTitle,
   resolveSelfBindingPlan,
@@ -199,5 +200,35 @@ describe('lineageSelfBinding 纯领域规则', () => {
         kinshipPersonsById,
       }),
     ).toBe('儿子');
+  });
+
+  it('canLocateSelfInLineage: 仅当已绑定本人属于当前谱系时返回 true', () => {
+    expect(
+      canLocateSelfInLineage({
+        myBoundPerson: { personId: 'p-1', lineageId: 'lin-1' },
+        chartId: 'lin-1',
+      }),
+    ).toBe(true);
+
+    expect(
+      canLocateSelfInLineage({
+        myBoundPerson: { personId: 'p-1', lineageId: 'lin-1' },
+        chartId: 'lin-2',
+      }),
+    ).toBe(false);
+
+    expect(
+      canLocateSelfInLineage({
+        myBoundPerson: null,
+        chartId: 'lin-1',
+      }),
+    ).toBe(false);
+
+    expect(
+      canLocateSelfInLineage({
+        myBoundPerson: { personId: 'p-1', lineageId: 'lin-1' },
+        chartId: '',
+      }),
+    ).toBe(false);
   });
 });

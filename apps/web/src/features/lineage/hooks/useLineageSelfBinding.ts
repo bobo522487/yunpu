@@ -13,6 +13,7 @@ import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import {
   type BoundPersonSummary,
   buildKinshipPersonsMap,
+  canLocateSelfInLineage,
   makeSuggestionDismissKey,
   type PersonSelfBindingState,
   resolveSelectedKinshipTitle,
@@ -31,7 +32,6 @@ interface UseLineageSelfBindingParams {
   chartPersons: readonly PersonDto[];
   selectedPersonId: string | null;
   graphIndex: LineageGraphIndex | undefined;
-  onSwitchLineage: (lineageId: string) => void;
   onSelectPersonInLineage: (lineageId: string, personId: string) => void;
   onFocusPerson: (personId: string) => void;
 }
@@ -68,7 +68,6 @@ export function useLineageSelfBinding({
   chartPersons,
   selectedPersonId,
   graphIndex,
-  onSwitchLineage,
   onSelectPersonInLineage,
   onFocusPerson,
 }: UseLineageSelfBindingParams): UseLineageSelfBindingResult {
@@ -105,18 +104,16 @@ export function useLineageSelfBinding({
     [myBoundPerson?.personId, selectedPersonId, graphIndex, kinshipPersonsById],
   );
 
+  const canLocateMe = canLocateSelfInLineage({ myBoundPerson, chartId });
+
   const handleLocateMe = useCallback(() => {
-    if (!myBoundPerson || !projectId) return;
-    if (myBoundPerson.lineageId !== chartId) {
-      onSwitchLineage(myBoundPerson.lineageId);
-    }
+    if (!myBoundPerson || !projectId || !canLocateMe) return;
     onSelectPersonInLineage(myBoundPerson.lineageId, myBoundPerson.personId);
     onFocusPerson(myBoundPerson.personId);
   }, [
     myBoundPerson,
     projectId,
-    chartId,
-    onSwitchLineage,
+    canLocateMe,
     onSelectPersonInLineage,
     onFocusPerson,
   ]);
@@ -233,7 +230,7 @@ export function useLineageSelfBinding({
 
   return {
     selfBoundPersonId: myBoundPerson?.personId ?? null,
-    onLocateMe: myBoundPerson ? handleLocateMe : undefined,
+    onLocateMe: canLocateMe ? handleLocateMe : undefined,
     panelBinding,
     suggestion,
     smsModal,

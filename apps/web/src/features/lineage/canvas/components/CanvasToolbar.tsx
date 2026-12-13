@@ -167,7 +167,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         <Home size={16} strokeWidth={2} aria-hidden="true" />
       </button>
 
-      {/* 3. 定位到我（仅当前用户已绑定谱系人物时展示，与其余图标按钮严格等高统一） */}
+      {/* 3. 定位到我（仅当前谱系包含已绑定本人时展示，与其余图标按钮严格等高统一） */}
       {onLocateMe && (
         <button
           type="button"

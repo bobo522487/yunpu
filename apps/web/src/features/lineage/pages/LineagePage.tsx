@@ -197,15 +197,6 @@ const LineagePage: React.FC = () => {
     }));
   }, []);
 
-  const handleSwitchLineageForSelf = useCallback(
-    (lineageId: string) => {
-      if (activeProjectId) {
-        selectNode(activeProjectId, lineageId);
-      }
-    },
-    [activeProjectId, selectNode],
-  );
-
   const handleSelectPersonInLineageForSelf = useCallback(
     (lineageId: string, personId: string) => {
       if (activeProjectId) {
@@ -224,7 +215,6 @@ const LineagePage: React.FC = () => {
     chartPersons,
     selectedPersonId: selectedPerson?.id ?? null,
     graphIndex: session.graphIndex,
-    onSwitchLineage: handleSwitchLineageForSelf,
     onSelectPersonInLineage: handleSelectPersonInLineageForSelf,
     onFocusPerson: handleFocusBoundPerson,
   });

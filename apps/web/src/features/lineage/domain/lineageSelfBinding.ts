@@ -66,6 +66,16 @@ export function canBindPersonAsSelf(params: {
   return !params.hasSelfBinding && !params.isSelfBound && params.isLiving;
 }
 
+export function canLocateSelfInLineage(params: {
+  myBoundPerson: BoundPersonSummary | null | undefined;
+  chartId: string | null | undefined;
+}): boolean {
+  const { myBoundPerson, chartId } = params;
+  return Boolean(
+    myBoundPerson && chartId && myBoundPerson.lineageId === chartId,
+  );
+}
+
 export function resolveSelfBindingPlan(params: {
   projectId: string | null | undefined;
   myBoundPerson: BoundPersonSummary | null;

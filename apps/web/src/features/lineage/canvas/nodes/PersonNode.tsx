@@ -346,7 +346,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
           </div>
         </div>
 
-        {/* 窗口边界局部连续展开触发器（ADR-0081） */}
+        {/* 窗口边界向上局部展开先辈触发器（ADR-0081 §3.1：沿用圆形 + 按钮） */}
         {unexpandedParentCount > 0 && onExpandBranch && (
           <div
             data-no-print="true"
@@ -355,68 +355,59 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
             onMouseDown={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
           >
-            <button
-              type="button"
-              data-testid={`expand-branch-up-${person.id}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onExpandBranch(person.id, 'up');
-              }}
-              title="向上局部展开先辈"
-              className="h-[22px] px-2 rounded-full border border-border bg-card text-foreground text-[11px] font-medium shadow-sm hover:bg-accent cursor-pointer whitespace-nowrap"
-            >
-              ↑ 上溯
-            </button>
-          </div>
-        )}
-        {unexpandedChildCount > 0 && onExpandBranch && (
-          <div
-            data-no-print="true"
-            className={`nodrag nopan nowheel absolute -bottom-[12px] z-30 print:hidden ${
-              hasExpandable ? 'right-1' : 'left-1/2 -translate-x-1/2'
-            }`}
-            onClick={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              data-testid={`expand-branch-down-${person.id}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onExpandBranch(person.id, 'down');
-              }}
-              title={`向下局部展开 ${unexpandedChildCount} 位子女`}
-              className="h-[22px] px-2 rounded-full border border-primary/40 bg-primary/10 text-primary text-[11px] font-medium shadow-sm hover:bg-primary/20 cursor-pointer whitespace-nowrap"
-            >
-              + 展开 {unexpandedChildCount}
-            </button>
-          </div>
-        )}
-
-        {/* 底部居中折叠/展开按钮（与横向图语义 100% 对齐，展开与折叠原地不动） */}
-        {hasExpandable && (
-          <div
-            data-no-print="true"
-            className="nodrag nopan nowheel absolute -bottom-[12px] left-1/2 -translate-x-1/2 z-30 print:hidden"
-            onClick={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-          >
             <CollapseToggleButton
               size="sm"
-              isCollapsed={isCollapsed}
-              actionLabel={
-                isCollapsed
-                  ? `显示${displayName}的后代`
-                  : `隐藏${displayName}的后代`
-              }
-              count={childrenCount}
-              testId={`expand-down-arrow-${person.id}`}
-              onToggle={() => onToggleCollapse?.(person.id)}
+              isCollapsed={true}
+              actionLabel="展开上代先辈"
+              count={unexpandedParentCount}
+              testId={`expand-branch-up-${person.id}`}
+              onToggle={() => onExpandBranch(person.id, 'up')}
             />
           </div>
         )}
+
+        {/* 底部居中圆形折叠/展开按钮（统一承载本地折叠与向下局部展开，ADR-0081 §3.1） */}
+        {(hasExpandable || (unexpandedChildCount > 0 && Boolean(onExpandBranch))) && (() => {
+          const canExpandMoreChildren =
+            unexpandedChildCount > 0 && Boolean(onExpandBranch);
+          const isShowingExpandMore = !isCollapsed && canExpandMoreChildren;
+          const displayCollapsed = isCollapsed || isShowingExpandMore;
+          const actionLabel = isCollapsed
+            ? `显示${displayName}的后代`
+            : isShowingExpandMore
+              ? `展开${displayName}的更多子女`
+              : `隐藏${displayName}的后代`;
+          const toggleCount = isShowingExpandMore
+            ? unexpandedChildCount
+            : childrenCount;
+
+          return (
+            <div
+              data-no-print="true"
+              className="nodrag nopan nowheel absolute -bottom-[12px] left-1/2 -translate-x-1/2 z-30 print:hidden"
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              <CollapseToggleButton
+                size="sm"
+                isCollapsed={displayCollapsed}
+                actionLabel={actionLabel}
+                count={toggleCount}
+                testId={`expand-down-arrow-${person.id}`}
+                onToggle={() => {
+                  if (isCollapsed) {
+                    onToggleCollapse?.(person.id);
+                  } else if (canExpandMoreChildren) {
+                    onExpandBranch?.(person.id, 'down');
+                  } else {
+                    onToggleCollapse?.(person.id);
+                  }
+                }}
+              />
+            </div>
+          );
+        })()}
       </div>
     );
   }

@@ -10,6 +10,8 @@ import {
   Printer,
 } from 'lucide-react';
 import { cn } from '../../../../lib/utils';
+import type { PersonDto } from '../../api';
+import { SubgraphSearchInput } from './SubgraphSearchInput';
 
 export type LineageViewDirection = 'vertical' | 'horizontal';
 
@@ -34,6 +36,9 @@ export interface CanvasToolbarProps {
   onResetView: () => void;
   onLocateMe?: () => void;
   onPrint?: () => void;
+  loadedPersonIds?: Set<string>;
+  onSearchPersons?: (query: string) => Promise<PersonDto[]>;
+  onSelectSearchResult?: (person: PersonDto) => void;
   onChangeViewDirection?: (direction: LineageViewDirection) => void;
 }
 
@@ -42,6 +47,8 @@ const SURFACE_CLASS =
 
 const ICON_BUTTON_BASE =
   'flex items-center justify-center text-foreground/85 hover:text-foreground hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] disabled:opacity-40 disabled:pointer-events-none transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset';
+
+const EMPTY_PERSON_IDS = new Set<string>();
 
 export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   zoom,
@@ -54,6 +61,9 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   onResetView,
   onLocateMe,
   onPrint,
+  loadedPersonIds = EMPTY_PERSON_IDS,
+  onSearchPersons,
+  onSelectSearchResult,
   onChangeViewDirection,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -103,7 +113,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       aria-label="谱系画布工具栏"
       className="flex items-center gap-2 select-none"
     >
-      {/* 1. 缩放组合卡（- | 100% | +），外层 h-10 与其余 3 单元严格等高 40px */}
+      {/* 1. 缩放组合卡（- | 100% | +），外层 h-10 与其余单元严格等高 40px */}
       <div
         role="group"
         aria-label="缩放控制"
@@ -189,7 +199,17 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         </button>
       )}
 
-      {/* 4. 谱系视图切换菜单（竖向谱系图 / 横向谱系图） */}
+      {/* 5. 搜索族人（全量与窗口化模式常驻，点击向上展开搜索弹层） */}
+      {onSearchPersons && onSelectSearchResult && (
+        <SubgraphSearchInput
+          loadedPersonIds={loadedPersonIds}
+          onSearch={onSearchPersons}
+          onSelectResult={onSelectSearchResult}
+          buttonClassName={cn(SURFACE_CLASS, ICON_BUTTON_BASE)}
+        />
+      )}
+
+      {/* 6. 谱系视图切换菜单（竖向谱系图 / 横向谱系图） */}
       <div ref={menuContainerRef} className="relative">
         <button
           ref={triggerRef}

@@ -88,6 +88,9 @@ interface GenealogyCanvasProps {
   clanSurname?: string;
   selfBoundPersonId?: string | null;
   onLocateMe?: () => void;
+  loadedPersonIds?: Set<string>;
+  onSearchPersons?: (query: string) => Promise<PersonDto[]>;
+  onSelectSearchResult?: (person: PersonDto) => void;
   onSelectPerson?: (id: string | null) => void;
   onAddChild?: (fatherId: string, gender?: 'male' | 'female') => void;
   onAddSibling?: (refPersonId: string, gender?: 'male' | 'female') => void;
@@ -114,6 +117,9 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   focusRequest,
   clanSurname = '',
   onLocateMe,
+  loadedPersonIds,
+  onSearchPersons,
+  onSelectSearchResult,
   viewDirection,
   onChangeViewDirection,
   onSelectPerson,
@@ -209,6 +215,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         selectedPersonId,
         clanSurname,
         graphIndex,
+        subgraphMeta,
         readOnly,
       }),
     [
@@ -218,6 +225,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       collapsedNodeIds,
       clanSurname,
       graphIndex,
+      subgraphMeta,
       readOnly,
     ]
   );
@@ -563,6 +571,9 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
             onResetView={handleResetView}
             onLocateMe={onLocateMe}
             onPrint={readOnly ? undefined : () => window.print()}
+            loadedPersonIds={loadedPersonIds}
+            onSearchPersons={onSearchPersons}
+            onSelectSearchResult={onSelectSearchResult}
             onChangeViewDirection={onChangeViewDirection}
           />
         </div>

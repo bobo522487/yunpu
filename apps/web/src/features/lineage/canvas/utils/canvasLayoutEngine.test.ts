@@ -877,4 +877,117 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
       expect(node.data.canAddParent).toBe(false);
     }
   });
+
+  it('横向窗口边界节点存在未展开子女时复用 HorizontalCollapseNode，且根节点同时有上代时避让左侧向上按钮（ADR-0081 §3.1）', () => {
+    const root = makePerson({ id: 'p-root', displayName: '陈先祖' });
+    const leaf = makePerson({ id: 'p-leaf', displayName: '陈后人' });
+    const persons = [root, leaf];
+    const relations = [rel('r1', 'p-root', 'p-leaf', 'biological_parent')];
+    const graphIndex = buildLineageGraphIndex({
+      persons: persons.map(({ id }) => ({ id })),
+      projections: [
+        { personId: 'p-root', primaryPath: '0', generation: 0 },
+        { personId: 'p-leaf', primaryPath: '0.0', generation: 1 },
+      ],
+      relations,
+    });
+
+    const subgraphMeta = {
+      rootPersonId: 'p-root',
+      hasMoreAncestors: true,
+      hasMoreDescendants: true,
+      parentCounts: { 'p-root': 1, 'p-leaf': 1 },
+      childCounts: { 'p-root': 3, 'p-leaf': 4 },
+    };
+
+    const result = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      subgraphMeta,
+      actions: {
+        onToggleCollapse: () => {},
+        onExpandBranch: () => {},
+      },
+    });
+
+    const leafCollapse = result.nodes.find((n) => n.id === 'hcollapse-p-leaf');
+    expect(leafCollapse?.type).toBe('horizontalCollapse');
+    if (leafCollapse?.type === 'horizontalCollapse') {
+      expect(leafCollapse.data.unexpandedChildCount).toBe(4);
+      expect(typeof leafCollapse.data.onExpandBranch).toBe('function');
+    }
+
+    const rootNode = result.nodes.find((n) => n.id === 'p-root');
+    const rootCollapse = result.nodes.find((n) => n.id === 'hcollapse-p-root');
+    expect(rootCollapse?.type).toBe('horizontalCollapse');
+    if (rootNode && rootCollapse?.type === 'horizontalCollapse') {
+      expect(rootCollapse.data.unexpandedChildCount).toBe(2);
+      // 根节点同时有未加载父辈（左侧 +）与未加载子女时，向下按钮落于底部干线，避免与左侧按钮重叠
+      expect(rootCollapse.position.y).toBeGreaterThan(rootNode.position.y + 20);
+    }
+
+    // subgraphMeta 边界变化时，computeCanvasSignature 发生变化以触发重建（增删/重定位 HorizontalCollapseNode）
+    const sigBefore = computeCanvasSignature(persons, {
+      viewDirection: 'horizontal',
+      collapsedNodeIds: new Set(),
+      graphIndex,
+      subgraphMeta,
+    });
+    const clearedMeta = {
+      ...subgraphMeta,
+      childCounts: { 'p-root': 1, 'p-leaf': 0 },
+    };
+    const sigAfter = computeCanvasSignature(persons, {
+      viewDirection: 'horizontal',
+      collapsedNodeIds: new Set(),
+      graphIndex,
+      subgraphMeta: clearedMeta,
+    });
+    expect(sigBefore).not.toBe(sigAfter);
+
+    const rebuilt = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      subgraphMeta: clearedMeta,
+      actions: {
+        onToggleCollapse: () => {},
+        onExpandBranch: () => {},
+      },
+    });
+    expect(rebuilt.nodes.find((n) => n.id === 'hcollapse-p-leaf')).toBeUndefined();
+  });
+
+  it('横向依附配偶同时有未加载先辈与未展开子女时，折叠节点落于配偶底部干线避免与左侧 + 重叠', () => {
+    const husband = makePerson({ id: 'p-h', displayName: '陈夫' });
+    const wife = makePerson({ id: 'p-w', displayName: '李妻', surname: '李', sex: 'female' });
+    const persons = [husband, wife];
+    const graphIndex = buildLineageGraphIndex({
+      persons: persons.map(({ id }) => ({ id })),
+      projections: [{ personId: 'p-h', primaryPath: '0', generation: 0 }],
+      relations: [rel('r-s', 'p-h', 'p-w', 'spouse')],
+    });
+    const result = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      subgraphMeta: {
+        rootPersonId: 'p-h',
+        hasMoreAncestors: true,
+        hasMoreDescendants: true,
+        parentCounts: { 'p-w': 2 },
+        childCounts: { 'p-w': 3 },
+      },
+      actions: {
+        onToggleCollapse: () => {},
+        onExpandBranch: () => {},
+      },
+    });
+    const wifeNode = result.nodes.find((n) => n.id === 'p-w');
+    const wifeCollapse = result.nodes.find((n) => n.id === 'hcollapse-p-w');
+    expect(wifeNode).toBeDefined();
+    expect(wifeCollapse?.type).toBe('horizontalCollapse');
+    if (wifeNode && wifeCollapse?.type === 'horizontalCollapse') {
+      expect(wifeCollapse.position.y).toBeGreaterThan(wifeNode.position.y + 20);
+      expect(wifeCollapse.position.x).toBeGreaterThan(wifeNode.position.x);
+    }
+  });
 });

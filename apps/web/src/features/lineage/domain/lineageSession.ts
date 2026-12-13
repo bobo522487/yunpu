@@ -16,9 +16,8 @@ import {
   createPersonRequest,
   createRelativeRequest,
   deletePersonRequest,
-  fetchLineagePersonsPage,
+  fetchLineageGraph,
   fetchPersonDetail,
-  fetchSubgraph,
   updatePersonAggregateRequest,
   type CreateRelativePayload,
   type DerivedPersonAvatarDto,
@@ -26,9 +25,6 @@ import {
   type LineageGraphPayload,
   type PersonAggregatePayload,
   type PersonDto,
-  type PersonPagePayload,
-  type SubgraphPayload,
-  type SubgraphQueryOptions,
 } from '../api';
 import { composeDisplayName } from '../utils/nameUtils';
 import {
@@ -43,8 +39,6 @@ import type {
 import {
   mergePersonDetailIntoGraph,
   patchPersonAvatarInGraph,
-  mergeSubgraphIntoPayload,
-  subgraphToLineageGraphPayload,
 } from './lineageDtoAdapters';
 import {
   generatePersonBiography,
@@ -55,32 +49,19 @@ import {
   buildLineageGraphIndex,
   getChildren,
   getParents,
-  getPrimaryParentId,
   getSpouses,
   resolveAttachedSpouseAnchorId,
   type LineageGraphIndex,
   type ParentEdge,
 } from './lineageGraphIndex';
 
-export const DEFAULT_SUBGRAPH_UP_DEPTH = 4;
-export const DEFAULT_SUBGRAPH_DOWN_DEPTH = 5;
-export const DEFAULT_SUBGRAPH_LIMIT = 200;
-export const MAX_SUBGRAPH_UP_DEPTH = 10;
-export const MAX_SUBGRAPH_DOWN_DEPTH = 20;
-export const MAX_SUBGRAPH_LIMIT = 1000;
-export const MAX_SUBGRAPH_LOADED = 1000;
-
 export type PersonAggregateMutation = Omit<UpdatePersonAggregateInput, 'version'>;
 
 export interface LineageTransportPort {
-  fetchPersonsPage: (
+  fetchGraph: (
     projectId: string,
-    options?: { lineageId?: string; cursor?: string; limit?: number; q?: string },
-  ) => Promise<PersonPagePayload>;
-  fetchSubgraph: (
-    projectId: string,
-    options: SubgraphQueryOptions,
-  ) => Promise<SubgraphPayload>;
+    lineageId: string,
+  ) => Promise<LineageGraphPayload>;
   fetchPersonDetail: (
     projectId: string,
     personId: string,
@@ -102,8 +83,7 @@ export interface LineageTransportPort {
 }
 
 export const httpLineageTransport: LineageTransportPort = {
-  fetchPersonsPage: fetchLineagePersonsPage,
-  fetchSubgraph,
+  fetchGraph: fetchLineageGraph,
   fetchPersonDetail,
   createPerson: createPersonRequest,
   updatePersonAggregate: updatePersonAggregateRequest,
@@ -111,26 +91,10 @@ export const httpLineageTransport: LineageTransportPort = {
   deletePerson: deletePersonRequest,
 };
 
-export type SubgraphMeta = Omit<SubgraphPayload, 'persons' | 'relations'>;
-
-export interface WindowedCanvasLoadResult {
-  graph: LineageGraphPayload;
-  subgraphMeta: SubgraphMeta | null;
-}
-
-export interface LineageWindowState {
-  anchorPersonId: string | null;
-  upDepth: number;
-  downDepth: number;
-  limit: number;
-}
-
 export interface LineageSessionSnapshot {
   graph: LineageGraphPayload | null;
   graphIndex: LineageGraphIndex;
   persons: PersonDto[];
-  subgraphMeta: SubgraphMeta | null;
-  window: LineageWindowState;
   isPending: boolean;
   isDetailFetching: boolean;
   detailError: string | null;
@@ -144,7 +108,6 @@ export interface CreateLineageSessionOptions {
   clanSurname: string;
   transport?: LineageTransportPort;
   selectedPersonId?: string | null;
-  selfBoundPersonId?: string | null;
   onMutated?: () => Promise<void> | void;
   hydrateSelectedPerson?: (
     personId: string,
@@ -168,13 +131,6 @@ export const EMPTY_LINEAGE_SESSION_SNAPSHOT: LineageSessionSnapshot = {
   graph: null,
   graphIndex: EMPTY_LINEAGE_GRAPH_INDEX,
   persons: [],
-  subgraphMeta: null,
-  window: {
-    anchorPersonId: null,
-    upDepth: DEFAULT_SUBGRAPH_UP_DEPTH,
-    downDepth: DEFAULT_SUBGRAPH_DOWN_DEPTH,
-    limit: DEFAULT_SUBGRAPH_LIMIT,
-  },
   isPending: false,
   isDetailFetching: false,
   detailError: null,
@@ -296,60 +252,6 @@ const spouseEdge = (
   sortOrder,
 });
 
-export function selectWindowAnchorPersonId(
-  probePersons: PersonDto[],
-  explicitAnchorId?: string | null,
-  selectedPersonId?: string | null,
-  selfBoundPersonId?: string | null,
-): string | null {
-  if (explicitAnchorId) return explicitAnchorId;
-  if (selfBoundPersonId) return selfBoundPersonId;
-  if (selectedPersonId) return selectedPersonId;
-  const progenitor = probePersons.find((person) =>
-    person.relationTitle?.includes('始'),
-  );
-  return progenitor?.id ?? probePersons[0]?.id ?? null;
-}
-
-export async function loadWindowedLineageGraph(
-  transport: Pick<LineageTransportPort, 'fetchSubgraph'>,
-  params: {
-    projectId: string;
-    lineage: LineageDto;
-    anchorPersonId?: string | null;
-    selectedPersonId?: string | null;
-    selfBoundPersonId?: string | null;
-    upDepth?: number;
-    downDepth?: number;
-    limit?: number;
-  },
-): Promise<WindowedCanvasLoadResult> {
-  const rootPersonId =
-    params.anchorPersonId ??
-    params.selfBoundPersonId ??
-    params.selectedPersonId ??
-    undefined;
-
-  const subgraph = await transport.fetchSubgraph(params.projectId, {
-    lineageId: params.lineage.id,
-    ...(rootPersonId ? { rootPersonId } : {}),
-    upDepth: params.upDepth ?? DEFAULT_SUBGRAPH_UP_DEPTH,
-    downDepth: params.downDepth ?? DEFAULT_SUBGRAPH_DOWN_DEPTH,
-    limit: params.limit ?? DEFAULT_SUBGRAPH_LIMIT,
-  });
-
-  return {
-    graph: subgraphToLineageGraphPayload(params.lineage, subgraph),
-    subgraphMeta: {
-      rootPersonId: subgraph.rootPersonId,
-      hasMoreAncestors: subgraph.hasMoreAncestors,
-      hasMoreDescendants: subgraph.hasMoreDescendants,
-      parentCounts: subgraph.parentCounts,
-      childCounts: subgraph.childCounts,
-    },
-  };
-}
-
 export function createLineageSession(options: CreateLineageSessionOptions) {
   const transport = options.transport ?? httpLineageTransport;
   let clanSurname = options.clanSurname;
@@ -361,7 +263,6 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
 
   let snapshot: LineageSessionSnapshot = {
     ...EMPTY_LINEAGE_SESSION_SNAPSHOT,
-    window: { ...EMPTY_LINEAGE_SESSION_SNAPSHOT.window },
   };
 
   function emit(next: LineageSessionSnapshot): LineageSessionSnapshot {
@@ -374,7 +275,6 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
 
   function setGraphState(
     graph: LineageGraphPayload,
-    subgraphMeta: SubgraphMeta | null,
     isPending = false,
     detailError: string | null = null,
   ): LineageSessionSnapshot {
@@ -392,7 +292,6 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
       graph,
       graphIndex,
       persons: graph.persons,
-      subgraphMeta,
       isPending,
       detailError,
     });
@@ -545,27 +444,16 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     const seq = ++loadSeq;
     emit({ ...snapshot, isPending: true });
     try {
-      const loaded = await loadWindowedLineageGraph(transport, {
-        projectId: options.projectId,
-        lineage: options.lineage,
-        anchorPersonId: snapshot.window.anchorPersonId,
-        selectedPersonId,
-        selfBoundPersonId: options.selfBoundPersonId,
-        upDepth: snapshot.window.upDepth,
-        downDepth: snapshot.window.downDepth,
-        limit: snapshot.window.limit,
-      });
+      const graph = await transport.fetchGraph(
+        options.projectId,
+        options.lineage.id,
+      );
       if (seq !== loadSeq) return snapshot;
       // 同步回填当前选中人物的完整详情（events/names），避免图重载后个人事件与别名被摘要 DTO 覆盖且不刷新
       const { graph: hydratedGraph, detailError } =
-        await mergeSelectedDetailIfPresent(loaded.graph, opts);
+        await mergeSelectedDetailIfPresent(graph, opts);
       if (seq !== loadSeq) return snapshot;
-      return setGraphState(
-        hydratedGraph,
-        loaded.subgraphMeta,
-        false,
-        detailError,
-      );
+      return setGraphState(hydratedGraph, false, detailError);
     } catch (err) {
       if (seq === loadSeq) {
         emit({
@@ -583,54 +471,6 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
   async function refresh(): Promise<LineageSessionSnapshot> {
     clearError();
     return loadCanvas({ reloadMedia: true });
-  }
-
-  async function reloadSubgraphWithWindow(): Promise<LineageSessionSnapshot> {
-    const rootPersonId =
-      snapshot.window.anchorPersonId ?? snapshot.subgraphMeta?.rootPersonId;
-    if (!rootPersonId) {
-      return loadCanvas();
-    }
-    const seq = ++loadSeq;
-    emit({ ...snapshot, isPending: true });
-    try {
-      const subgraph = await transport.fetchSubgraph(options.projectId, {
-        lineageId: options.lineage.id,
-        rootPersonId,
-        upDepth: snapshot.window.upDepth,
-        downDepth: snapshot.window.downDepth,
-        limit: snapshot.window.limit,
-      });
-      if (seq !== loadSeq) return snapshot;
-      const { graph: hydratedSubgraph, detailError } =
-        await mergeSelectedDetailIfPresent(
-          subgraphToLineageGraphPayload(options.lineage, subgraph),
-        );
-      if (seq !== loadSeq) return snapshot;
-      return setGraphState(
-        hydratedSubgraph,
-        {
-          rootPersonId: subgraph.rootPersonId,
-          hasMoreAncestors: subgraph.hasMoreAncestors,
-          hasMoreDescendants: subgraph.hasMoreDescendants,
-          parentCounts: subgraph.parentCounts,
-          childCounts: subgraph.childCounts,
-        },
-        false,
-        detailError,
-      );
-    } catch (err) {
-      if (seq === loadSeq) {
-        emit({
-          ...snapshot,
-          isPending: false,
-          mutationError: errorMessage(err),
-          isVersionConflict:
-            err instanceof ApiError && err.code === 'VERSION_CONFLICT',
-        });
-      }
-      return snapshot;
-    }
   }
 
   /** Local portrait sync (ADR-0041 §4): patches avatarKey/avatarAssetId without PUT /aggregate or /graph reload. */
@@ -1113,12 +953,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
           startGeneration: normalized,
         },
       };
-      setGraphState(
-        nextGraph,
-        snapshot.subgraphMeta,
-        snapshot.isPending,
-        snapshot.detailError,
-      );
+      setGraphState(nextGraph, snapshot.isPending, snapshot.detailError);
     },
     setSelectedPersonId,
     syncPersonDetail,
@@ -1132,146 +967,28 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     addRelative,
     addPersonDirectly,
     deletePerson,
-    async recenterWindow(personId: string): Promise<LineageSessionSnapshot> {
-      emit({
-        ...snapshot,
-        window: {
-          ...snapshot.window,
-          anchorPersonId: personId,
-          upDepth: DEFAULT_SUBGRAPH_UP_DEPTH,
-          downDepth: DEFAULT_SUBGRAPH_DOWN_DEPTH,
-        },
-      });
-      return reloadSubgraphWithWindow();
-    },
-    async expandAncestors(): Promise<LineageSessionSnapshot> {
-      emit({
-        ...snapshot,
-        window: {
-          ...snapshot.window,
-          upDepth: Math.min(MAX_SUBGRAPH_UP_DEPTH, snapshot.window.upDepth + 2),
-        },
-      });
-      return reloadSubgraphWithWindow();
-    },
-    async expandDescendants(): Promise<LineageSessionSnapshot> {
-      emit({
-        ...snapshot,
-        window: {
-          ...snapshot.window,
-          downDepth: Math.min(
-            MAX_SUBGRAPH_DOWN_DEPTH,
-            snapshot.window.downDepth + 2,
-          ),
-        },
-      });
-      return reloadSubgraphWithWindow();
-    },
-    async expandLimit(): Promise<LineageSessionSnapshot> {
-      emit({
-        ...snapshot,
-        window: {
-          ...snapshot.window,
-          limit: Math.min(MAX_SUBGRAPH_LIMIT, snapshot.window.limit + 200),
-        },
-      });
-      return reloadSubgraphWithWindow();
-    },
-    async expandBranch(
-      personId: string,
-      direction: 'up' | 'down',
-    ): Promise<LineageSessionSnapshot> {
-      if (!snapshot.graph) {
-        return snapshot;
-      }
-      if (snapshot.persons.length >= MAX_SUBGRAPH_LOADED) {
-        return emit({
-          ...snapshot,
-          mutationError: `当前画布已加载 ${snapshot.persons.length} 人（达到 ${MAX_SUBGRAPH_LOADED} 人上限），请点击左下角搜索图标检索族人以重新定位窗口`,
-        });
-      }
-      const seq = ++loadSeq;
-      emit({ ...snapshot, isPending: true, mutationError: null });
-      try {
-        const incoming = await transport.fetchSubgraph(options.projectId, {
-          rootPersonId: personId,
-          upDepth: direction === 'up' ? 2 : 0,
-          downDepth: direction === 'down' ? 2 : 0,
-          limit: 200,
-        });
-        if (seq !== loadSeq || !snapshot.graph) return snapshot;
-        const mergedGraph = mergeSubgraphIntoPayload(snapshot.graph, incoming);
-        const mergedParentCounts = {
-          ...(snapshot.subgraphMeta?.parentCounts ?? {}),
-          ...(incoming.parentCounts ?? {}),
-        };
-        const mergedChildCounts = {
-          ...(snapshot.subgraphMeta?.childCounts ?? {}),
-          ...(incoming.childCounts ?? {}),
-        };
-        const mergedIndex = buildLineageGraphIndex(mergedGraph);
-        if (direction === 'down' && incoming.persons.length < 200) {
-          const loadedTargetChildren = (
-            mergedIndex.childrenByParent.get(personId) ?? []
-          ).filter(
-            (e) => getPrimaryParentId(mergedIndex, e.childId) === personId,
-          ).length;
-          mergedChildCounts[personId] = Math.min(
-            mergedChildCounts[personId] ?? loadedTargetChildren,
-            loadedTargetChildren,
-          );
-        } else if (direction === 'up' && incoming.persons.length < 200) {
-          const loadedTargetParents =
-            mergedIndex.parentsByChild.get(personId)?.length ?? 0;
-          mergedParentCounts[personId] = Math.min(
-            mergedParentCounts[personId] ?? loadedTargetParents,
-            loadedTargetParents,
-          );
-        }
-        let hasMoreAncestors = false;
-        let hasMoreDescendants = false;
-        for (const p of mergedGraph.persons) {
-          const totalP = mergedParentCounts[p.id] ?? 0;
-          const loadedP = mergedIndex.parentsByChild.get(p.id)?.length ?? 0;
-          if (totalP > loadedP) hasMoreAncestors = true;
-          const totalC = mergedChildCounts[p.id] ?? 0;
-          const loadedC = (mergedIndex.childrenByParent.get(p.id) ?? []).filter(
-            (e) => getPrimaryParentId(mergedIndex, e.childId) === p.id,
-          ).length;
-          if (totalC > loadedC) hasMoreDescendants = true;
-        }
-        return setGraphState(
-          mergedGraph,
-          {
-            rootPersonId: snapshot.subgraphMeta?.rootPersonId ?? incoming.rootPersonId,
-            hasMoreAncestors,
-            hasMoreDescendants,
-            parentCounts: mergedParentCounts,
-            childCounts: mergedChildCounts,
-          },
-          false,
-          snapshot.detailError,
-        );
-      } catch (err) {
-        if (seq === loadSeq) {
-          emit({
-            ...snapshot,
-            isPending: false,
-            mutationError: errorMessage(err),
-          });
-        }
-        return snapshot;
-      }
-    },
-    async searchLineagePersons(query: string): Promise<PersonDto[]> {
-      const trimmed = query.trim();
+    searchLineagePersons(query: string): PersonDto[] {
+      const trimmed = query.trim().toLowerCase();
       if (!trimmed) return [];
-      const page = await transport.fetchPersonsPage(options.projectId, {
-        lineageId: options.lineage.id,
-        q: trimmed,
-        limit: 30,
-      });
-      return page.persons;
+      const matches: PersonDto[] = [];
+      for (const person of snapshot.persons) {
+        const candidates = [
+          person.displayName,
+          person.surname,
+          person.generationWord,
+          person.relationTitle,
+          ...(person.names?.map((n) => n.value) ?? []),
+        ];
+        if (
+          candidates.some(
+            (val) => typeof val === 'string' && val.toLowerCase().includes(trimmed),
+          )
+        ) {
+          matches.push(person);
+          if (matches.length >= 30) break;
+        }
+      }
+      return matches;
     },
   };
 }

@@ -36,8 +36,7 @@ export interface CanvasToolbarProps {
   onResetView: () => void;
   onLocateMe?: () => void;
   onPrint?: () => void;
-  loadedPersonIds?: Set<string>;
-  onSearchPersons?: (query: string) => Promise<PersonDto[]>;
+  onSearchPersons?: (query: string) => PersonDto[];
   onSelectSearchResult?: (person: PersonDto) => void;
   onChangeViewDirection?: (direction: LineageViewDirection) => void;
 }
@@ -47,8 +46,6 @@ const SURFACE_CLASS =
 
 const ICON_BUTTON_BASE =
   'flex items-center justify-center text-foreground/85 hover:text-foreground hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] disabled:opacity-40 disabled:pointer-events-none transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset';
-
-const EMPTY_PERSON_IDS = new Set<string>();
 
 export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   zoom,
@@ -61,7 +58,6 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   onResetView,
   onLocateMe,
   onPrint,
-  loadedPersonIds = EMPTY_PERSON_IDS,
   onSearchPersons,
   onSelectSearchResult,
   onChangeViewDirection,
@@ -199,10 +195,9 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         </button>
       )}
 
-      {/* 5. 搜索族人（全量与窗口化模式常驻，点击向上展开搜索弹层） */}
+      {/* 5. 搜索族人（本地检索当前谱系族人并定位，ADR-0084） */}
       {onSearchPersons && onSelectSearchResult && (
         <SubgraphSearchInput
-          loadedPersonIds={loadedPersonIds}
           onSearch={onSearchPersons}
           onSelectResult={onSelectSearchResult}
           buttonClassName={cn(SURFACE_CLASS, ICON_BUTTON_BASE)}

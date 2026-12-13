@@ -132,27 +132,17 @@ const LineagePage: React.FC = () => {
   const personDetail = usePersonDetail();
   const { selectPerson: selectPersonDetail } = personDetail;
 
-  const selfBoundAnchorId =
-    activeProject?.myBoundPerson?.lineageId === chartId
-      ? activeProject.myBoundPerson.personId
-      : null;
-
   const session = useLineageSession({
     projectId: activeProjectId,
     lineage: activeLineage,
     clanSurname: effectiveSurname,
     selectedPersonId,
-    selfBoundPersonId: selfBoundAnchorId,
     personDetail: personDetail.session,
   });
 
   const chartPersons = useMemo(
     () => (!chartId || isFolderSelected ? [] : session.persons),
     [chartId, isFolderSelected, session.persons],
-  );
-  const loadedPersonIds = useMemo(
-    () => new Set(chartPersons.map((p) => p.id)),
-    [chartPersons],
   );
 
   const selectedPerson = useMemo(
@@ -504,18 +494,12 @@ const LineagePage: React.FC = () => {
                   clanSurname={effectiveSurname}
                   selfBoundPersonId={selfBinding.selfBoundPersonId}
                   onLocateMe={selfBinding.onLocateMe}
-                  loadedPersonIds={loadedPersonIds}
                   onSearchPersons={chartPersons.length > 0 ? session.searchLineagePersons : undefined}
                   onSelectSearchResult={(person: PersonDto) => {
                     if (!activeProjectId || !chartId) return;
                     selectPersonStore(activeProjectId, chartId, person.id);
-                    if (!loadedPersonIds.has(person.id)) {
-                      session.recenterWindow(person.id);
-                    }
                     handleFocusBoundPerson(person.id);
                   }}
-                  subgraphMeta={session.subgraphMeta}
-                  onExpandBranch={session.expandBranch}
                   readOnly={!canWrite}
                   onSelectPerson={handleSelectPerson}
                   onAddChild={canWrite ? handleOpenAddChild : undefined}

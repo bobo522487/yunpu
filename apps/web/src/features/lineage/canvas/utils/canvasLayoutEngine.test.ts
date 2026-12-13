@@ -875,86 +875,7 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     }
   });
 
-  it('横向窗口边界节点存在未展开子女时复用 HorizontalCollapseNode，且根节点同时有上代时避让左侧向上按钮（ADR-0081 §3.1）', () => {
-    const root = makePerson({ id: 'p-root', displayName: '陈先祖' });
-    const leaf = makePerson({ id: 'p-leaf', displayName: '陈后人' });
-    const persons = [root, leaf];
-    const relations = [rel('r1', 'p-root', 'p-leaf', 'biological_parent')];
-    const graphIndex = buildLineageGraphIndex({
-      persons: persons.map(({ id }) => ({ id })),
-      projections: [
-        { personId: 'p-root', primaryPath: '0', generation: 0 },
-        { personId: 'p-leaf', primaryPath: '0.0', generation: 1 },
-      ],
-      relations,
-    });
-
-    const subgraphMeta = {
-      rootPersonId: 'p-root',
-      hasMoreAncestors: true,
-      hasMoreDescendants: true,
-      parentCounts: { 'p-root': 1, 'p-leaf': 1 },
-      childCounts: { 'p-root': 3, 'p-leaf': 4 },
-    };
-
-    const result = buildCanvasGraph(persons, {
-      viewDirection: 'horizontal',
-      graphIndex,
-      subgraphMeta,
-      actions: {
-        onToggleCollapse: () => {},
-        onExpandBranch: () => {},
-      },
-    });
-
-    const leafCollapse = result.nodes.find((n) => n.id === 'hcollapse-p-leaf');
-    expect(leafCollapse?.type).toBe('horizontalCollapse');
-    if (leafCollapse?.type === 'horizontalCollapse') {
-      expect(leafCollapse.data.unexpandedChildCount).toBe(4);
-      expect(typeof leafCollapse.data.onExpandBranch).toBe('function');
-    }
-
-    const rootNode = result.nodes.find((n) => n.id === 'p-root');
-    const rootCollapse = result.nodes.find((n) => n.id === 'hcollapse-p-root');
-    expect(rootCollapse?.type).toBe('horizontalCollapse');
-    if (rootNode && rootCollapse?.type === 'horizontalCollapse') {
-      expect(rootCollapse.data.unexpandedChildCount).toBe(2);
-      // 根节点同时有未加载父辈（左侧 +）与未加载子女时，向下按钮落于底部干线，避免与左侧按钮重叠
-      expect(rootCollapse.position.y).toBeGreaterThan(rootNode.position.y + 20);
-    }
-
-    // subgraphMeta 边界变化时，computeCanvasSignature 发生变化以触发重建（增删/重定位 HorizontalCollapseNode）
-    const sigBefore = computeCanvasSignature(persons, {
-      viewDirection: 'horizontal',
-      collapsedNodeIds: new Set(),
-      graphIndex,
-      subgraphMeta,
-    });
-    const clearedMeta = {
-      ...subgraphMeta,
-      childCounts: { 'p-root': 1, 'p-leaf': 0 },
-    };
-    const sigAfter = computeCanvasSignature(persons, {
-      viewDirection: 'horizontal',
-      collapsedNodeIds: new Set(),
-      graphIndex,
-      subgraphMeta: clearedMeta,
-    });
-    expect(sigBefore).not.toBe(sigAfter);
-
-    const rebuilt = buildCanvasGraph(persons, {
-      viewDirection: 'horizontal',
-      graphIndex,
-      subgraphMeta: clearedMeta,
-      actions: {
-        onToggleCollapse: () => {},
-        onExpandBranch: () => {},
-      },
-    });
-    expect(rebuilt.nodes.find((n) => n.id === 'hcollapse-p-leaf')).toBeUndefined();
-  });
-
-  it('ADR-0083：单配偶家庭移除配偶折叠/展开按钮，且依附配偶永不触发远端 expandBranch', () => {
+  it('ADR-0084：单配偶家庭移除配偶折叠按钮，仅由主脉族人统一控制展开与收起', () => {
     const ancestor = makePerson({ id: 'p-anc', displayName: '陈祖' });
     const husband = makePerson({ id: 'p-h', displayName: '陈夫' });
     const wife = makePerson({ id: 'p-w', displayName: '李妻', surname: '李', sex: 'female' });
@@ -975,136 +896,26 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
       ],
       relations,
     });
-    const subgraphMeta = {
-      rootPersonId: 'p-anc',
-      hasMoreAncestors: false,
-      hasMoreDescendants: false,
-      parentCounts: {},
-      // 即便历史元数据残余配偶 childCounts，前端亦强制归零、禁止配偶挂远端 +
-      childCounts: { 'p-anc': 1, 'p-h': 1, 'p-w': 3, 'p-c': 0 },
-    };
 
     const horiz = buildCanvasGraph(persons, {
       viewDirection: 'horizontal',
       graphIndex,
-      subgraphMeta,
-      actions: { onToggleCollapse: () => {}, onExpandBranch: () => {} },
+      actions: { onToggleCollapse: () => {} },
     });
     expect(horiz.nodes.find((n) => n.id === 'hcollapse-p-h')).toBeDefined();
     expect(horiz.nodes.find((n) => n.id === 'hcollapse-p-w')).toBeUndefined();
-    const hWife = horiz.nodes.find((n) => n.id === 'p-w');
-    expect(hWife?.type === 'horizontalPerson' && hWife.data.unexpandedChildCount).toBe(0);
+    expect(horiz.nodes.find((n) => n.id === 'hcollapse-p-anc')).toBeUndefined();
 
     const vert = buildCanvasGraph(persons, {
       viewDirection: 'vertical',
       graphIndex,
-      subgraphMeta,
-      actions: { onToggleCollapse: () => {}, onExpandBranch: () => {} },
+      actions: { onToggleCollapse: () => {} },
     });
+    const vAncestor = vert.nodes.find((n) => n.id === 'p-anc');
     const vHusband = vert.nodes.find((n) => n.id === 'p-h');
     const vWife = vert.nodes.find((n) => n.id === 'p-w');
+    expect(vAncestor?.type === 'person' && vAncestor.data.hasExpandable).toBe(false);
     expect(vHusband?.type === 'person' && vHusband.data.hasExpandable).toBe(true);
     expect(vWife?.type === 'person' && vWife.data.hasExpandable).toBe(false);
-    expect(vWife?.type === 'person' && vWife.data.unexpandedChildCount).toBe(0);
-  });
-
-  it('ADR-0083：窗口底边界主脉节点有未加载子女且本地无子女时，隐藏空配偶直至点击主脉 + 展开', () => {
-    const ancestor = makePerson({ id: 'p-anc', displayName: '陈祖' });
-    const boundaryHusband = makePerson({ id: 'p-bh', displayName: '陈界' });
-    const boundaryWife = makePerson({ id: 'p-bw', displayName: '王妻', surname: '王', sex: 'female' });
-    const persons = [ancestor, boundaryHusband, boundaryWife];
-    const relations: IndexRelation[] = [
-      rel('r-0', 'p-anc', 'p-bh', 'biological_parent'),
-      rel('r-s', 'p-bh', 'p-bw', 'spouse'),
-    ];
-    const graphIndex = buildLineageGraphIndex({
-      persons: persons.map(({ id }) => ({ id })),
-      projections: [
-        { personId: 'p-anc', primaryPath: '0', generation: 0 },
-        { personId: 'p-bh', primaryPath: '0.0', generation: 1 },
-      ],
-      relations,
-    });
-    const subgraphMeta = {
-      rootPersonId: 'p-anc',
-      hasMoreAncestors: false,
-      hasMoreDescendants: true,
-      parentCounts: {},
-      childCounts: { 'p-anc': 1, 'p-bh': 3 },
-    };
-
-    const horiz = buildCanvasGraph(persons, {
-      viewDirection: 'horizontal',
-      graphIndex,
-      subgraphMeta,
-      actions: { onToggleCollapse: () => {}, onExpandBranch: () => {} },
-    });
-    expect(horiz.nodes.find((n) => n.id === 'p-bw')).toBeUndefined();
-    const hCollapse = horiz.nodes.find((n) => n.id === 'hcollapse-p-bh');
-    expect(
-      hCollapse?.type === 'horizontalCollapse' && hCollapse.data.unexpandedChildCount
-    ).toBe(3);
-
-    const vert = buildCanvasGraph(persons, {
-      viewDirection: 'vertical',
-      graphIndex,
-      subgraphMeta,
-      actions: { onToggleCollapse: () => {}, onExpandBranch: () => {} },
-    });
-    expect(vert.nodes.find((n) => n.id === 'p-bw')).toBeUndefined();
-    const vBh = vert.nodes.find((n) => n.id === 'p-bh');
-    expect(vBh?.type === 'person' && vBh.data.unexpandedChildCount).toBe(3);
-  });
-
-  it('ADR-0083：存量亲子边 isPrimary=false 在展开子女后 unexpandedChildCount 归零并切换为可收起态（-）', () => {
-    const ancestor = makePerson({ id: 'p-anc', displayName: '陈祖' });
-    const father = makePerson({ id: 'p-f', displayName: '陈父' });
-    const child = makePerson({ id: 'p-c', displayName: '陈子' });
-    const persons = [ancestor, father, child];
-    const relations: IndexRelation[] = [
-      { ...rel('r-0', 'p-anc', 'p-f', 'biological_parent'), isPrimary: false },
-      { ...rel('r-1', 'p-f', 'p-c', 'biological_parent'), isPrimary: false },
-    ];
-    const graphIndex = buildLineageGraphIndex({
-      persons: persons.map(({ id }) => ({ id })),
-      projections: [
-        { personId: 'p-anc', primaryPath: '0', generation: 0 },
-        { personId: 'p-f', primaryPath: '0.0', generation: 1 },
-        { personId: 'p-c', primaryPath: '0.0.0', generation: 2 },
-      ],
-      relations,
-    });
-    const subgraphMeta = {
-      rootPersonId: 'p-anc',
-      hasMoreAncestors: false,
-      hasMoreDescendants: false,
-      parentCounts: { 'p-f': 1, 'p-c': 1 },
-      childCounts: { 'p-anc': 1, 'p-f': 1 },
-    };
-
-    const vert = buildCanvasGraph(persons, {
-      viewDirection: 'vertical',
-      graphIndex,
-      subgraphMeta,
-      actions: { onToggleCollapse: () => {}, onExpandBranch: () => {} },
-    });
-    const vFather = vert.nodes.find((n) => n.id === 'p-f');
-    expect(vFather?.type === 'person' && vFather.data.unexpandedChildCount).toBe(0);
-    expect(vFather?.type === 'person' && vFather.data.hasExpandable).toBe(true);
-    expect(vFather?.type === 'person' && vFather.data.isCollapsed).toBe(false);
-
-    const horiz = buildCanvasGraph(persons, {
-      viewDirection: 'horizontal',
-      graphIndex,
-      subgraphMeta,
-      actions: { onToggleCollapse: () => {}, onExpandBranch: () => {} },
-    });
-    const hCollapse = horiz.nodes.find((n) => n.id === 'hcollapse-p-f');
-    expect(
-      hCollapse?.type === 'horizontalCollapse' && hCollapse.data.unexpandedChildCount
-    ).toBe(0);
-    expect(
-      hCollapse?.type === 'horizontalCollapse' && hCollapse.data.isCollapsed
-    ).toBe(false);
   });
 });

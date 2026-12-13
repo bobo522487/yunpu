@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0084
 ---
 
 # ADR-0083: 谱系画布单一窗口模式与主脉单控折叠机制

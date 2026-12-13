@@ -154,8 +154,7 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037 / ADR-0081 §3.1)', () => {
         onZoomOut: () => {},
         onResetView: () => {},
         onPrint: () => {},
-        loadedPersonIds: new Set(['p1']),
-        onSearchPersons: async () => [],
+        onSearchPersons: () => [],
         onSelectSearchResult: () => {},
       })
     );

@@ -1115,6 +1115,7 @@ export const PageQuerySchema = z.object({
 
 export const ListPersonsQuerySchema = PageQuerySchema.extend({
   lineageId: z.uuid().optional(),
+  q: optionalNonBlank(100),
 });
 
 export const ListProjectsQuerySchema = PageQuerySchema.extend({

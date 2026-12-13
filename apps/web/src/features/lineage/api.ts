@@ -145,12 +145,13 @@ export const fetchPersonDetail = (projectId: string, personId: string) =>
 
 export const fetchLineagePersonsPage = (
   projectId: string,
-  options: { lineageId?: string; cursor?: string; limit?: number } = {},
+  options: { lineageId?: string; cursor?: string; limit?: number; q?: string } = {},
 ) => {
   const search = new URLSearchParams();
   if (options.lineageId) search.set('lineageId', options.lineageId);
   if (options.cursor) search.set('cursor', options.cursor);
   if (options.limit !== undefined) search.set('limit', String(options.limit));
+  if (options.q?.trim()) search.set('q', options.q.trim());
   const qs = search.toString();
   return apiRequest<PersonPagePayload>(
     `/api/v1/projects/${projectId}/persons${qs ? `?${qs}` : ''}`,

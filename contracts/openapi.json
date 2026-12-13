@@ -2077,7 +2077,8 @@
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"cursor","in":"query","required":false,"schema":{"type":"string","minLength":1}},
           {"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":200}},
-          {"name":"lineageId","in":"query","required":false,"schema":{"$ref":"#/components/schemas/Uuid"}}
+          {"name":"lineageId","in":"query","required":false,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"q","in":"query","required":false,"schema":{"type":"string","maxLength":100}}
         ],
         "responses": {
           "200": {
@@ -5777,7 +5778,8 @@
         "properties": {
           "cursor": {"type":"string","minLength":1},
           "limit": {"type":"integer","minimum":1,"maximum":200},
-          "lineageId": {"$ref":"#/components/schemas/Uuid"}
+          "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "q": {"type":"string","maxLength":100}
         }
       },
       "ListProjectsQuerySchema": {
@@ -6554,7 +6556,17 @@
           "persons": {"type":"array","items":{"$ref":"#/components/schemas/PersonSchema"}},
           "relations": {"type":"array","items":{"$ref":"#/components/schemas/RelationSchema"}},
           "hasMoreAncestors": {"type":"boolean"},
-          "hasMoreDescendants": {"type":"boolean"}
+          "hasMoreDescendants": {"type":"boolean"},
+          "parentCounts": {
+            "type": "object",
+            "propertyNames": {"type":"string"},
+            "additionalProperties": {"type":"integer","minimum":0,"maximum":9007199254740991}
+          },
+          "childCounts": {
+            "type": "object",
+            "propertyNames": {"type":"string"},
+            "additionalProperties": {"type":"integer","minimum":0,"maximum":9007199254740991}
+          }
         },
         "required": ["rootPersonId","persons","relations","hasMoreAncestors","hasMoreDescendants"]
       },

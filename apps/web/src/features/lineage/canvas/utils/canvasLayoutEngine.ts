@@ -8,6 +8,7 @@ import {
 } from '../../domain/lineageGraphIndex';
 import { createLineageReadModel } from '../../domain/lineageReadModel';
 import type { PersonDto } from '../../api';
+import type { SubgraphMeta } from '../../domain/lineageSession';
 import { getBirthComparableRange } from '../../utils/dateRange';
 import { resolvePersonCardName } from '../../utils/nameUtils';
 import {
@@ -58,6 +59,7 @@ export interface CanvasActions {
   onDeletePerson?: (id: string) => void;
   onToggleCollapse?: (personId: string) => void;
   onToggleAddMenu?: (personId: string | null) => void;
+  onExpandBranch?: (personId: string, direction: 'up' | 'down') => void;
 }
 
 export interface CanvasSignatureOptions {
@@ -78,6 +80,7 @@ export interface CanvasBuildOptions {
   openMenuPersonId?: string | null;
   clanSurname?: string;
   actions?: CanvasActions;
+  subgraphMeta?: SubgraphMeta | null;
   readOnly?: boolean;
 }
 
@@ -86,6 +89,25 @@ export interface CanvasGraphResult {
   edges: GenealogyFlowEdge[];
   minGeneration: number;
   maxGeneration: number;
+}
+
+
+function computeBoundaryCounts(
+  personId: string,
+  graphIndex: LineageGraphIndex,
+  subgraphMeta?: SubgraphMeta | null
+): { unexpandedParentCount: number; unexpandedChildCount: number } {
+  if (!subgraphMeta) {
+    return { unexpandedParentCount: 0, unexpandedChildCount: 0 };
+  }
+  const totalParents = subgraphMeta.parentCounts?.[personId] ?? 0;
+  const loadedParents = graphIndex.parentsByChild.get(personId)?.length ?? 0;
+  const totalChildren = subgraphMeta.childCounts?.[personId] ?? 0;
+  const loadedChildren = graphIndex.childrenByParent.get(personId)?.length ?? 0;
+  return {
+    unexpandedParentCount: Math.max(0, totalParents - loadedParents),
+    unexpandedChildCount: Math.max(0, totalChildren - loadedChildren),
+  };
 }
 
 function resolveMinGeneration(
@@ -109,6 +131,7 @@ export interface CanvasPatchOptions {
   selectedPersonId?: string | null;
   openMenuPersonId?: string | null;
   clanSurname?: string;
+  subgraphMeta?: SubgraphMeta | null;
 }
 
 interface CanvasTreeTopology {
@@ -638,6 +661,8 @@ function buildVerticalGraph(
         onToggleAddMenu: options.readOnly ? undefined : actions.onToggleAddMenu,
         onDelete: options.readOnly ? undefined : actions.onDeletePerson,
         onToggleCollapse: actions.onToggleCollapse,
+        ...computeBoundaryCounts(person.id, graphIndex, options.subgraphMeta),
+        onExpandBranch: actions.onExpandBranch,
       },
     };
     nodes.push(personNode);
@@ -838,6 +863,8 @@ function buildHorizontalGraph(
         descendantCount,
         onSelect: actions.onSelectPerson,
         onToggleCollapse: actions.onToggleCollapse,
+        ...computeBoundaryCounts(person.id, graphIndex, options.subgraphMeta),
+        onExpandBranch: actions.onExpandBranch,
       },
     };
     nodes.push(personNode);
@@ -921,6 +948,8 @@ function buildHorizontalGraph(
             descendantCount: spDescendantCount,
             onSelect: actions.onSelectPerson,
             onToggleCollapse: actions.onToggleCollapse,
+            ...computeBoundaryCounts(sp.id, graphIndex, options.subgraphMeta),
+            onExpandBranch: actions.onExpandBranch,
           },
         };
         nodes.push(spNode);
@@ -1104,6 +1133,7 @@ export function patchCanvasNodes(
     selectedPersonId = null,
     openMenuPersonId = null,
     clanSurname = '',
+    subgraphMeta = null,
   } = options;
   const personById = new Map(persons.map((p) => [p.id, p]));
   let readModel: ReturnType<typeof createLineageReadModel> | null = null;
@@ -1133,6 +1163,7 @@ export function patchCanvasNodes(
       const anchorId = resolveAttachedSpouseAnchorId(graphIndex, nextPerson.id);
       const nextIsAttachedSpouse = Boolean(anchorId && personById.has(anchorId));
       const nextGeneration = getPersonGeneration(nextPerson.id, graphIndex);
+      const boundary = computeBoundaryCounts(nextPerson.id, graphIndex, subgraphMeta);
 
       if (
         node.data.person === nextPerson &&
@@ -1142,6 +1173,8 @@ export function patchCanvasNodes(
         node.data.isSelected === nextSelected &&
         node.data.isAddMenuOpen === nextMenuOpen &&
         node.data.isAttachedSpouse === nextIsAttachedSpouse &&
+        node.data.unexpandedParentCount === boundary.unexpandedParentCount &&
+        node.data.unexpandedChildCount === boundary.unexpandedChildCount &&
         node.zIndex === nextZIndex
       ) {
         return node;
@@ -1160,6 +1193,7 @@ export function patchCanvasNodes(
           clanSurname,
           isSelected: nextSelected,
           isAddMenuOpen: nextMenuOpen,
+          ...boundary,
         },
       };
     }

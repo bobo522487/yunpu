@@ -327,10 +327,97 @@ describe('LineageSession — canvas loading & windowing', () => {
     const subgraphCalls = calls
       .filter((c) => c.op === 'fetchSubgraph')
       .map((c) => c.args[1] as SubgraphQueryOptions);
+    assert.equal(subgraphCalls[0]?.upDepth, 4);
+    assert.equal(subgraphCalls[0]?.downDepth, 2);
     assert.equal(subgraphCalls[1]?.rootPersonId, UUID_FATHER_NEW);
-    assert.equal(subgraphCalls[2]?.upDepth, 4);
-    assert.equal(subgraphCalls[3]?.downDepth, 6);
+    assert.equal(subgraphCalls[2]?.upDepth, 6);
+    assert.equal(subgraphCalls[3]?.downDepth, 4);
     assert.equal(subgraphCalls[4]?.limit, 500);
+  });
+
+  test('大谱窗口化优先以已绑定的「本人」节点为默认锚点，且支持按节点局部增量展开与全谱搜索', async () => {
+    const graph = makeRichGraph({ hydratedChild: false });
+    const father = graph.persons.find((p) => p.id === UUID_FATHER_UNKNOWN_SEX)!;
+    const child = graph.persons.find((p) => p.id === UUID_CHILD)!;
+    const grandChild = makePerson('00000000-0000-4000-8000-000000000099', '陈小孙', { surname: '陈' });
+    const fetchSubgraphCalls: SubgraphQueryOptions[] = [];
+
+    const { transport, calls } = createInMemoryTransport({
+      graph,
+      probeNextCursor: 'cursor-1',
+    });
+    const baseFetchSubgraph = transport.fetchSubgraph;
+    transport.fetchSubgraph = async (_projectId, opts) => {
+      fetchSubgraphCalls.push(opts);
+      if (opts.rootPersonId === UUID_CHILD && opts.downDepth === 2 && opts.upDepth === 0) {
+        return {
+          rootPersonId: UUID_CHILD,
+          persons: [child, grandChild],
+          relations: [
+            {
+              id: '00000000-0000-4000-8000-000000000199',
+              projectId: UUID_PROJECT,
+              fromPersonId: UUID_CHILD,
+              toPersonId: grandChild.id,
+              kind: 'biological_parent',
+              fromRoleLabel: '父',
+              toRoleLabel: '子',
+              sortOrder: 0,
+              isPrimary: true,
+              note: null,
+              createdAt: '2026-01-01T00:00:00.000Z',
+              updatedAt: '2026-01-01T00:00:00.000Z',
+            },
+          ],
+          hasMoreAncestors: false,
+          hasMoreDescendants: false,
+          parentCounts: { [UUID_CHILD]: 1, [grandChild.id]: 1 },
+          childCounts: { [UUID_CHILD]: 1, [grandChild.id]: 0 },
+        };
+      }
+      return {
+        rootPersonId: opts.rootPersonId,
+        persons: [father, child],
+        relations: graph.relations.filter(
+          (r) =>
+            (r.fromPersonId === father.id && r.toPersonId === child.id) ||
+            (r.fromPersonId === child.id && r.toPersonId === father.id),
+        ),
+        hasMoreAncestors: false,
+        hasMoreDescendants: true,
+        parentCounts: { [father.id]: 1, [child.id]: 1 },
+        childCounts: { [father.id]: 1, [child.id]: 1 },
+      };
+    };
+    void baseFetchSubgraph;
+
+    const session = createLineageSession({
+      projectId: UUID_PROJECT,
+      lineage: LINEAGE,
+      clanSurname: '陈',
+      transport,
+      threshold: 2,
+      selfBoundPersonId: UUID_CHILD,
+      selectedPersonId: UUID_FATHER_NEW,
+    });
+
+    const initial = await session.loadCanvas();
+    assert.equal(initial.mode, 'subgraph');
+    assert.equal(fetchSubgraphCalls[0]?.rootPersonId, UUID_CHILD);
+    assert.equal(initial.subgraphMeta?.childCounts?.[UUID_CHILD], 1);
+
+    const expanded = await session.expandBranch(UUID_CHILD, 'down');
+    assert.equal(fetchSubgraphCalls[1]?.rootPersonId, UUID_CHILD);
+    assert.equal(fetchSubgraphCalls[1]?.upDepth, 0);
+    assert.equal(fetchSubgraphCalls[1]?.downDepth, 2);
+    assert.equal(expanded.persons.some((p) => p.id === grandChild.id), true);
+    assert.equal(expanded.persons.some((p) => p.id === father.id), true);
+
+    await session.searchLineagePersons('小孙');
+    const searchCall = calls.find(
+      (c) => c.op === 'fetchPersonsPage' && (c.args[1] as { q?: string })?.q === '小孙',
+    );
+    assert.ok(searchCall);
   });
 });
 

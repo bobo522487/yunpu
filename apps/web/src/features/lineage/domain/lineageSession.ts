@@ -1225,7 +1225,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
       if (snapshot.persons.length >= MAX_SUBGRAPH_LOADED) {
         return emit({
           ...snapshot,
-          mutationError: `当前画布已加载 ${snapshot.persons.length} 人（达到 ${MAX_SUBGRAPH_LOADED} 人上限），请选中目标人物并点击「以此为中心展开」重新聚焦`,
+          mutationError: `当前画布已加载 ${snapshot.persons.length} 人（达到 ${MAX_SUBGRAPH_LOADED} 人上限），请点击左下角搜索图标检索族人以重新定位窗口`,
         });
       }
       const seq = ++loadSeq;

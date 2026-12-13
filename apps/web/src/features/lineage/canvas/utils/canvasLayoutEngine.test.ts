@@ -894,9 +894,6 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
 
     const subgraphMeta = {
       rootPersonId: 'p-root',
-      totalPersons: 250,
-      returnedPersons: 2,
-      truncated: true,
       hasMoreAncestors: true,
       hasMoreDescendants: true,
       parentCounts: { 'p-root': 1, 'p-leaf': 1 },
@@ -929,19 +926,68 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
       expect(rootCollapse.position.y).toBeGreaterThan(rootNode.position.y + 20);
     }
 
-    // patchCanvasNodes 同步刷新横向节点与折叠节点的未展开计数
-    const patched = patchCanvasNodes(result.nodes, {
-      persons,
+    // subgraphMeta 边界变化时，computeCanvasSignature 发生变化以触发重建（增删/重定位 HorizontalCollapseNode）
+    const sigBefore = computeCanvasSignature(persons, {
+      viewDirection: 'horizontal',
+      collapsedNodeIds: new Set(),
       graphIndex,
-      subgraphMeta: {
-        ...subgraphMeta,
-        childCounts: { 'p-root': 1, 'p-leaf': 0 },
+      subgraphMeta,
+    });
+    const clearedMeta = {
+      ...subgraphMeta,
+      childCounts: { 'p-root': 1, 'p-leaf': 0 },
+    };
+    const sigAfter = computeCanvasSignature(persons, {
+      viewDirection: 'horizontal',
+      collapsedNodeIds: new Set(),
+      graphIndex,
+      subgraphMeta: clearedMeta,
+    });
+    expect(sigBefore).not.toBe(sigAfter);
+
+    const rebuilt = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      subgraphMeta: clearedMeta,
+      actions: {
+        onToggleCollapse: () => {},
+        onExpandBranch: () => {},
       },
     });
-    const patchedLeafCollapse = patched.find((n) => n.id === 'hcollapse-p-leaf');
-    expect(patchedLeafCollapse?.type).toBe('horizontalCollapse');
-    if (patchedLeafCollapse?.type === 'horizontalCollapse') {
-      expect(patchedLeafCollapse.data.unexpandedChildCount).toBe(0);
+    expect(rebuilt.nodes.find((n) => n.id === 'hcollapse-p-leaf')).toBeUndefined();
+  });
+
+  it('横向依附配偶同时有未加载先辈与未展开子女时，折叠节点落于配偶底部干线避免与左侧 + 重叠', () => {
+    const husband = makePerson({ id: 'p-h', displayName: '陈夫' });
+    const wife = makePerson({ id: 'p-w', displayName: '李妻', surname: '李', sex: 'female' });
+    const persons = [husband, wife];
+    const graphIndex = buildLineageGraphIndex({
+      persons: persons.map(({ id }) => ({ id })),
+      projections: [{ personId: 'p-h', primaryPath: '0', generation: 0 }],
+      relations: [rel('r-s', 'p-h', 'p-w', 'spouse')],
+    });
+    const result = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      subgraphMeta: {
+        rootPersonId: 'p-h',
+        hasMoreAncestors: true,
+        hasMoreDescendants: true,
+        parentCounts: { 'p-w': 2 },
+        childCounts: { 'p-w': 3 },
+      },
+      actions: {
+        onToggleCollapse: () => {},
+        onExpandBranch: () => {},
+      },
+    });
+    const wifeNode = result.nodes.find((n) => n.id === 'p-w');
+    const wifeCollapse = result.nodes.find((n) => n.id === 'hcollapse-p-w');
+    expect(wifeNode).toBeDefined();
+    expect(wifeCollapse?.type).toBe('horizontalCollapse');
+    if (wifeNode && wifeCollapse?.type === 'horizontalCollapse') {
+      expect(wifeCollapse.position.y).toBeGreaterThan(wifeNode.position.y + 20);
+      expect(wifeCollapse.position.x).toBeGreaterThan(wifeNode.position.x);
     }
   });
 });

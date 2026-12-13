@@ -215,6 +215,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         selectedPersonId,
         clanSurname,
         graphIndex,
+        subgraphMeta,
         readOnly,
       }),
     [
@@ -224,6 +225,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       collapsedNodeIds,
       clanSurname,
       graphIndex,
+      subgraphMeta,
       readOnly,
     ]
   );

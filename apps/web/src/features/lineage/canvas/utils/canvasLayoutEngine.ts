@@ -68,6 +68,7 @@ export interface CanvasSignatureOptions {
   selectedPersonId?: string | null;
   clanSurname?: string;
   graphIndex: LineageGraphIndex;
+  subgraphMeta?: SubgraphMeta | null;
   readOnly?: boolean;
 }
 
@@ -369,6 +370,7 @@ export function computeCanvasSignature(
     selectedPersonId = null,
     clanSurname = '',
     graphIndex,
+    subgraphMeta = null,
     readOnly = false,
   } = options;
 
@@ -402,7 +404,18 @@ export function computeCanvasSignature(
 
   const collapsedKey = Array.from(collapsedNodeIds).sort().join(',');
   const hasClanSurname = clanSurname.trim() ? '1' : '0';
-  const base = `${hasClanSurname}::${collapsedKey}::${personEntries.join(';')}`;
+  const boundaryKey = subgraphMeta
+    ? sortedPersons
+        .map((p) => {
+          const b = computeBoundaryCounts(p.id, graphIndex, subgraphMeta);
+          return b.unexpandedParentCount > 0 || b.unexpandedChildCount > 0
+            ? `${p.id}:${b.unexpandedParentCount}:${b.unexpandedChildCount}`
+            : '';
+        })
+        .filter(Boolean)
+        .join(',')
+    : '';
+  const base = `${hasClanSurname}::${collapsedKey}::${boundaryKey}::${personEntries.join(';')}`;
 
   const modeTag = readOnly ? 'ro' : 'rw';
   return viewDirection === 'horizontal'
@@ -987,13 +1000,18 @@ function buildHorizontalGraph(
           data: { relationship: 'horizontal_spouse' },
         });
 
-        // 配偶节点前置折叠按钮（锚定在父亲干线与配偶入线交叉点），统一承载折叠与向下局部展开
+        // 配偶节点前置折叠按钮（锚定在父亲干线与配偶入线交叉点；若同时有未加载先辈则移至配偶底部干线避免与左侧 + 重叠）
         if (
           spHasChildren ||
           (spBoundary.unexpandedChildCount > 0 && Boolean(actions.onExpandBranch))
         ) {
-          const spCollapseCenterX = x + H_TRUNK_OFFSET_X;
-          const spCollapseCenterY = spY + H_CARD_H / 2;
+          const spPlaceOnBottomTrunk = spBoundary.unexpandedParentCount > 0;
+          const spCollapseCenterX = spPlaceOnBottomTrunk
+            ? spouseX + H_TRUNK_OFFSET_X
+            : x + H_TRUNK_OFFSET_X;
+          const spCollapseCenterY = spPlaceOnBottomTrunk
+            ? spY + H_CARD_H
+            : spY + H_CARD_H / 2;
           const spCollapseNode: HorizontalCollapseFlowNode = {
             id: `hcollapse-${sp.id}`,
             type: 'horizontalCollapse',

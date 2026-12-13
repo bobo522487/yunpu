@@ -31,8 +31,13 @@ export const SubgraphSearchInput: React.FC<SubgraphSearchInputProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const onSearchRef = useRef(onSearch);
   const reqSeqRef = useRef(0);
   const popoverId = useId();
+
+  useEffect(() => {
+    onSearchRef.current = onSearch;
+  }, [onSearch]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -70,7 +75,8 @@ export const SubgraphSearchInput: React.FC<SubgraphSearchInputProps> = ({
     }
     const seq = ++reqSeqRef.current;
     const timer = window.setTimeout(() => {
-      void onSearch(trimmed)
+      void onSearchRef
+        .current(trimmed)
         .then((items) => {
           if (reqSeqRef.current !== seq) return;
           setResults(items);
@@ -85,8 +91,21 @@ export const SubgraphSearchInput: React.FC<SubgraphSearchInputProps> = ({
           }
         });
     }, 220);
-    return () => window.clearTimeout(timer);
-  }, [isOpen, query, onSearch]);
+    return () => {
+      window.clearTimeout(timer);
+      reqSeqRef.current += 1;
+    };
+  }, [isOpen, query]);
+
+  const handleToggleOpen = () => {
+    setIsOpen((prev) => {
+      const next = !prev;
+      if (next && query.trim()) {
+        setIsLoading(true);
+      }
+      return next;
+    });
+  };
 
   const handleQueryChange = (nextValue: string) => {
     setQuery(nextValue);
@@ -119,8 +138,8 @@ export const SubgraphSearchInput: React.FC<SubgraphSearchInputProps> = ({
         title="搜索族人"
         aria-haspopup="dialog"
         aria-expanded={isOpen}
-        aria-controls={popoverId}
-        onClick={() => setIsOpen((prev) => !prev)}
+        aria-controls={isOpen ? popoverId : undefined}
+        onClick={handleToggleOpen}
         className={cn(
           'h-10 w-10',
           buttonClassName,
@@ -168,22 +187,30 @@ export const SubgraphSearchInput: React.FC<SubgraphSearchInputProps> = ({
             )}
           </div>
 
-          {trimmedQuery && (
-            <div
-              role="listbox"
-              aria-label="族人搜索结果"
-              className="mt-1.5 max-h-60 overflow-y-auto divide-y divide-border/40"
-            >
-              {isLoading ? (
-                <div className="px-2 py-2 text-[12px] text-muted-foreground">
-                  正在检索族人...
-                </div>
-              ) : results.length === 0 ? (
-                <div className="px-2 py-2 text-[12px] text-muted-foreground">
-                  未找到匹配族人
-                </div>
-              ) : (
-                results.map((person) => {
+          {trimmedQuery &&
+            (isLoading ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mt-1.5 px-2 py-2 text-[12px] text-muted-foreground"
+              >
+                正在检索族人...
+              </div>
+            ) : results.length === 0 ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mt-1.5 px-2 py-2 text-[12px] text-muted-foreground"
+              >
+                未找到匹配族人
+              </div>
+            ) : (
+              <div
+                role="listbox"
+                aria-label="族人搜索结果"
+                className="mt-1.5 max-h-60 overflow-y-auto divide-y divide-border/40"
+              >
+                {results.map((person) => {
                   const name =
                     person.displayName ||
                     `${person.surname ?? ''}${getPersonGivenName(person)}` ||
@@ -194,6 +221,7 @@ export const SubgraphSearchInput: React.FC<SubgraphSearchInputProps> = ({
                       key={person.id}
                       type="button"
                       role="option"
+                      aria-selected="false"
                       onClick={() => {
                         setIsOpen(false);
                         onSelectResult(person);
@@ -211,10 +239,9 @@ export const SubgraphSearchInput: React.FC<SubgraphSearchInputProps> = ({
                       </span>
                     </button>
                   );
-                })
-              )}
-            </div>
-          )}
+                })}
+              </div>
+            ))}
         </div>
       )}
     </div>

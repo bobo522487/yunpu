@@ -68,7 +68,8 @@ export type {
 };
 
 export interface SubgraphQueryOptions {
-  rootPersonId: string;
+  rootPersonId?: string;
+  lineageId?: string;
   upDepth?: number;
   downDepth?: number;
   limit?: number;
@@ -162,9 +163,13 @@ export const fetchSubgraph = (
   projectId: string,
   options: SubgraphQueryOptions,
 ) => {
-  const search = new URLSearchParams({
-    rootPersonId: options.rootPersonId,
-  });
+  const search = new URLSearchParams();
+  if (options.rootPersonId) {
+    search.set('rootPersonId', options.rootPersonId);
+  }
+  if (options.lineageId) {
+    search.set('lineageId', options.lineageId);
+  }
   if (options.upDepth !== undefined) {
     search.set('upDepth', String(options.upDepth));
   }

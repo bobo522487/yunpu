@@ -578,7 +578,7 @@ export const LineageGraphPayloadSchema = z.object({
 export type LineageGraphPayload = z.infer<typeof LineageGraphPayloadSchema>;
 
 export const SubgraphPayloadSchema = z.object({
-  rootPersonId: id,
+  rootPersonId: id.nullable(),
   persons: z.array(PersonSchema),
   relations: z.array(RelationSchema),
   hasMoreAncestors: z.boolean(),

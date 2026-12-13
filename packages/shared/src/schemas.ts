@@ -1086,12 +1086,17 @@ export const CreateRelativeSchema = z.object({
 });
 export type CreateRelativeInput = z.infer<typeof CreateRelativeSchema>;
 
-export const SubgraphQuerySchema = z.object({
-  rootPersonId: z.uuid(),
-  upDepth: z.coerce.number().int().min(0).max(10).optional(),
-  downDepth: z.coerce.number().int().min(0).max(20).optional(),
-  limit: z.coerce.number().int().min(1).max(1000).optional(),
-});
+export const SubgraphQuerySchema = z
+  .object({
+    rootPersonId: z.uuid().optional(),
+    lineageId: z.uuid().optional(),
+    upDepth: z.coerce.number().int().min(0).max(10).optional(),
+    downDepth: z.coerce.number().int().min(0).max(20).optional(),
+    limit: z.coerce.number().int().min(1).max(1000).optional(),
+  })
+  .refine((v) => Boolean(v.rootPersonId || v.lineageId), {
+    message: "rootPersonId 或 lineageId 至少提供一项",
+  });
 export type SubgraphQueryInput = z.infer<typeof SubgraphQuerySchema>;
 
 export const ProjectIdParamsSchema = z.object({

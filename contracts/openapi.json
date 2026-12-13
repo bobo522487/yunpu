@@ -2606,7 +2606,8 @@
         "summary": "读取人物关系子图",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"rootPersonId","in":"query","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"rootPersonId","in":"query","required":false,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"lineageId","in":"query","required":false,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {
             "name": "upDepth",
             "in": "query",
@@ -6737,7 +6738,7 @@
       "SubgraphPayloadSchema": {
         "type": "object",
         "properties": {
-          "rootPersonId": {"$ref":"#/components/schemas/Uuid"},
+          "rootPersonId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "persons": {"type":"array","items":{"$ref":"#/components/schemas/PersonSchema"}},
           "relations": {"type":"array","items":{"$ref":"#/components/schemas/RelationSchema"}},
           "hasMoreAncestors": {"type":"boolean"},
@@ -6759,11 +6760,11 @@
         "type": "object",
         "properties": {
           "rootPersonId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageId": {"$ref":"#/components/schemas/Uuid"},
           "upDepth": {"type":"integer","minimum":0,"maximum":10},
           "downDepth": {"type":"integer","minimum":0,"maximum":20},
           "limit": {"type":"integer","minimum":1,"maximum":1000}
-        },
-        "required": ["rootPersonId"]
+        }
       },
       "TimeBranchSchema": {"type":"string","enum":["zi","chou","yin","mao","chen","si","wu","wei","shen","you","xu","hai"]},
       "TransferOwnerSchema": {

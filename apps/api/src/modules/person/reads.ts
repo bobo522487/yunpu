@@ -5,6 +5,7 @@ import {
   personEvent,
   personName,
   personRelation,
+  projectPersonBinding,
 } from "@yunpu/db";
 import { and, asc, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { parseUuidCursor, sliceCursorPage } from "../../lib/pagination";
@@ -233,15 +234,138 @@ export async function queryLineageGraphData(
   return { persons, relations, projections: projectionRows, coupleEvents };
 }
 
+async function resolveSubgraphRootPersonId(
+  tx: ProjectTx,
+  options: {
+    rootPersonId?: string;
+    lineageId?: string;
+    userId?: string;
+  },
+): Promise<
+  | { status: "ok"; rootPersonId: string }
+  | { status: "empty" }
+  | { status: "not_found" }
+> {
+  const { db, projectId } = tx;
+
+  if (options.rootPersonId) {
+    const conditions = [
+      eq(person.projectId, projectId),
+      eq(person.id, options.rootPersonId),
+    ];
+    if (options.lineageId) {
+      conditions.push(eq(person.lineageId, options.lineageId));
+    }
+    const found = await db
+      .select({ id: person.id })
+      .from(person)
+      .where(and(...conditions))
+      .limit(1);
+    if (found[0]) {
+      return { status: "ok", rootPersonId: found[0].id };
+    }
+    if (!options.lineageId) {
+      return { status: "not_found" };
+    }
+  }
+
+  if (!options.lineageId) {
+    return { status: "not_found" };
+  }
+
+  if (options.userId) {
+    const bound = await db
+      .select({ personId: projectPersonBinding.personId })
+      .from(projectPersonBinding)
+      .innerJoin(
+        person,
+        and(
+          eq(person.projectId, projectPersonBinding.projectId),
+          eq(person.id, projectPersonBinding.personId),
+        ),
+      )
+      .where(
+        and(
+          eq(projectPersonBinding.projectId, projectId),
+          eq(projectPersonBinding.userId, options.userId),
+          eq(person.lineageId, options.lineageId),
+        ),
+      )
+      .limit(1);
+    if (bound[0]) {
+      return { status: "ok", rootPersonId: bound[0].personId };
+    }
+  }
+
+  const progenitor = await db
+    .select({ personId: lineageProjection.personId })
+    .from(lineageProjection)
+    .innerJoin(
+      person,
+      and(
+        eq(person.projectId, lineageProjection.projectId),
+        eq(person.id, lineageProjection.personId),
+      ),
+    )
+    .where(
+      and(
+        eq(lineageProjection.projectId, projectId),
+        eq(person.lineageId, options.lineageId),
+      ),
+    )
+    .orderBy(
+      asc(lineageProjection.generation),
+      sql`nlevel(${lineageProjection.primaryPath}) ASC`,
+      asc(lineageProjection.personId),
+    )
+    .limit(1);
+  if (progenitor[0]) {
+    return { status: "ok", rootPersonId: progenitor[0].personId };
+  }
+
+  const fallback = await db
+    .select({ id: person.id })
+    .from(person)
+    .where(
+      and(
+        eq(person.projectId, projectId),
+        eq(person.lineageId, options.lineageId),
+      ),
+    )
+    .orderBy(asc(person.createdAt), asc(person.id))
+    .limit(1);
+  if (fallback[0]) {
+    return { status: "ok", rootPersonId: fallback[0].id };
+  }
+
+  return { status: "empty" };
+}
+
 export async function querySubgraph(
   tx: ProjectTx,
   options: {
-    rootPersonId: string;
+    rootPersonId?: string;
+    lineageId?: string;
+    userId?: string;
     upDepth: number;
     downDepth: number;
     limit: number;
   },
 ): Promise<SubgraphResult | null> {
+  const resolved = await resolveSubgraphRootPersonId(tx, options);
+  if (resolved.status === "not_found") return null;
+  if (resolved.status === "empty") {
+    return {
+      rootPersonId: null,
+      persons: [],
+      relations: [],
+      hasMoreAncestors: false,
+      hasMoreDescendants: false,
+      parentCounts: {},
+      childCounts: {},
+    };
+  }
+  const effectiveRootPersonId = resolved.rootPersonId;
   type Payload = {
     root_ok: boolean;
     persons: PersonView[] | null;
@@ -259,10 +383,10 @@ export async function querySubgraph(
       SELECT lp.person_id, lp.primary_path, lp.generation
         FROM lineage_projection lp
        WHERE lp.project_id = ${projectId}::uuid
-         AND lp.person_id = ${options.rootPersonId}::uuid
+         AND lp.person_id = ${effectiveRootPersonId}::uuid
     ),
     ancestors AS (
-      SELECT ${options.rootPersonId}::uuid AS person_id, 0 AS depth
+      SELECT ${effectiveRootPersonId}::uuid AS person_id, 0 AS depth
       UNION ALL
       SELECT r.from_person_id, a.depth + 1
         FROM person_relation r
@@ -294,7 +418,20 @@ export async function querySubgraph(
         JOIN (
           SELECT person_id FROM ancestors
           UNION
-          SELECT person_id FROM descendants
+          SELECT d.person_id
+            FROM descendants d
+           WHERE NOT (
+             d.depth = ${options.downDepth}
+             AND ${options.downDepth} > 0
+             AND EXISTS (
+               SELECT 1
+                 FROM person_relation r2
+                WHERE r2.project_id = ${projectId}::uuid
+                  AND r2.from_person_id = d.person_id
+                  AND r2.kind IN ('biological_parent', 'adoptive_parent', 'ritual_heir')
+                  AND r2.is_primary = true
+             )
+           )
         ) c ON c.person_id IN (r.from_person_id, r.to_person_id)
        WHERE r.project_id = ${projectId}::uuid
          AND r.kind IN ('spouse', 'partner')
@@ -310,19 +447,25 @@ export async function querySubgraph(
       UNION ALL
       SELECT person_id, 0 AS depth, 'spouse'::text AS direction
         FROM spouse_of_core
+      UNION ALL
+      SELECT p.id AS person_id, 999 AS depth, 'extra'::text AS direction
+        FROM person p
+       WHERE ${options.lineageId ?? null}::uuid IS NOT NULL
+         AND p.project_id = ${projectId}::uuid
+         AND p.lineage_id = ${options.lineageId ?? null}::uuid
     ),
     ordered AS (
       SELECT DISTINCT ON (person_id) person_id, depth, direction
         FROM candidate
        ORDER BY person_id,
-                CASE direction WHEN 'up' THEN 0 WHEN 'down' THEN 1 ELSE 2 END,
+                CASE direction WHEN 'up' THEN 0 WHEN 'down' THEN 1 WHEN 'spouse' THEN 2 ELSE 3 END,
                 depth
     ),
     limited AS (
       SELECT person_id, depth, direction
         FROM ordered
        ORDER BY
-         CASE WHEN person_id = ${options.rootPersonId}::uuid THEN 0 ELSE 1 END,
+         CASE WHEN person_id = ${effectiveRootPersonId}::uuid THEN 0 ELSE 1 END,
          depth,
          person_id
        LIMIT ${options.limit}
@@ -396,6 +539,7 @@ export async function querySubgraph(
           ON r.project_id = ${projectId}::uuid
          AND r.from_person_id = l.person_id
          AND r.kind IN ('biological_parent', 'adoptive_parent', 'ritual_heir')
+         AND r.is_primary = true
        GROUP BY l.person_id
     ),
     parent_counts_json AS (
@@ -448,6 +592,7 @@ export async function querySubgraph(
                 WHERE r.project_id = ${projectId}::uuid
                   AND r.from_person_id = lp.person_id
                   AND r.kind IN ('biological_parent', 'adoptive_parent', 'ritual_heir')
+                  AND r.is_primary = true
              )
         )
         OR (
@@ -465,7 +610,7 @@ export async function querySubgraph(
   if (!row?.root_ok) return null;
 
   return {
-    rootPersonId: options.rootPersonId,
+    rootPersonId: effectiveRootPersonId,
     persons: (row.persons ?? []) as PersonView[],
     relations: (row.relations ?? []) as RelationView[],
     hasMoreAncestors: Boolean(row.has_more_ancestors),

@@ -37,9 +37,13 @@ esac
 # See docs/aistudio-dev-tunnel.md for the full runbook.
 dev_cors_origins=""
 dev_trust_proxy="false"
+dev_public_web_url=""
+dev_better_auth_url=""
 if [ "$name" = development ]; then
   dev_cors_origins=${YUNPU_DEV_CORS_ORIGINS:-}
   dev_trust_proxy=${YUNPU_DEV_TRUST_PROXY:-false}
+  dev_public_web_url=${YUNPU_DEV_PUBLIC_WEB_URL:-}
+  dev_better_auth_url=${YUNPU_DEV_BETTER_AUTH_URL:-}
   # Only guard the commands that write the env file. `down` and `ready` must
   # stay usable even when a shell still carries a stale/mistyped override.
   case $action in
@@ -51,6 +55,15 @@ if [ "$name" = development ]; then
           exit 1
           ;;
       esac
+      for url_value in "$dev_public_web_url" "$dev_better_auth_url"; do
+        case $url_value in
+          ""|http://*|https://*) ;;
+          *)
+            printf '%s\n' "YUNPU_DEV_PUBLIC_WEB_URL / YUNPU_DEV_BETTER_AUTH_URL must start with http:// or https://" >&2
+            exit 1
+            ;;
+        esac
+      done
       ;;
   esac
 fi
@@ -267,7 +280,7 @@ DATABASE_URL=postgres://genealogy_app:example@127.0.0.1:$database_host_port/$dat
 AUTH_DATABASE_URL=postgres://auth_runtime:example@127.0.0.1:$database_host_port/$database_name
 MIGRATE_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:$database_host_port/$database_name
 BETTER_AUTH_SECRET=example-$name-better-auth-secret-0123456789
-BETTER_AUTH_URL=http://127.0.0.1:$app_port
+BETTER_AUTH_URL=${dev_better_auth_url:-http://127.0.0.1:$app_port}
 PORT=$app_port
 TRUST_PROXY=$dev_trust_proxy
 S3_ENDPOINT=http://127.0.0.1:$storage_host_port
@@ -281,6 +294,11 @@ EOF
   # template, so existing env/auth tests keep their exact baseline.
   if [ "$name" = development ]; then
     printf 'CORS_ORIGINS=%s\n' "$dev_cors_origins" >> "$runtime_dir/.env"
+    # 公网前端基址（登录回跳、太阳码降级链接等）；未配置时应用退回
+    # BETTER_AUTH_URL，保持原有本地行为。
+    if [ -n "$dev_public_web_url" ]; then
+      printf 'PUBLIC_WEB_URL=%s\n' "$dev_public_web_url" >> "$runtime_dir/.env"
+    fi
   fi
   # 可选的短信通道凭证：只有 shell 里显式提供时才写入，否则保持默认 console，
   # 保证未配置短信的本地环境与既有测试基线完全一致。
@@ -289,7 +307,7 @@ EOF
     SMS_ALIYUN_TEMPLATE_CODE SMS_ALIYUN_TEMPLATE_CODE_KEY \
     SMS_ALIYUN_TEMPLATE_MIN_KEY \
     WECHAT_PROVIDER WECHAT_MP_APP_ID WECHAT_MP_APP_SECRET \
-    WECHAT_MP_ENV_VERSION WECHAT_MP_PAGE \
+    WECHAT_MP_ENV_VERSION WECHAT_MP_PAGE WECHAT_MP_QR_MODE \
     WECHAT_APP_ID WECHAT_APP_SECRET WECHAT_REDIRECT_URI; do
     eval "sms_value=\${$sms_var:-}"
     if [ -n "$sms_value" ]; then

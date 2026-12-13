@@ -1,12 +1,41 @@
 /// <reference types="vitest/config" />
 import { existsSync, readdirSync } from 'node:fs'
 import path from 'path'
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import { playwright } from '@vitest/browser-playwright'
 import { buildApiProxyConfig, resolveProxyTarget } from './src/lib/apiMode'
+
+/**
+ * 经 Cloudflare 隧道访问时把 http 强制跳转到 https。
+ * 会话 Cookie 带 __Secure- 前缀 + Secure，浏览器只在安全上下文保存；
+ * 若以 http 打开页面，扫码确认成功也会因 Cookie 被丢弃而弹回登录页。
+ * 仅当上游明确给出 x-forwarded-proto: http 时生效，本地直连不受影响。
+ */
+function httpsOnlyPlugin(): Plugin {
+  return {
+    name: 'yunpu-https-only',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const forwarded = req.headers['x-forwarded-proto']
+        const proto = (Array.isArray(forwarded) ? forwarded[0] : forwarded ?? '')
+          .split(',')[0]
+          .trim()
+          .toLowerCase()
+        if (proto === 'http' && req.headers.host) {
+          res.statusCode = 301
+          res.setHeader('Location', `https://${req.headers.host}${req.url ?? '/'}`)
+          res.setHeader('Strict-Transport-Security', 'max-age=31536000')
+          res.end()
+          return
+        }
+        next()
+      })
+    },
+  }
+}
 
 function resolveChromiumExecutable() {
   if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
@@ -48,6 +77,7 @@ export default defineConfig(({ mode }) => {
       ...(proxy ? { proxy } : {}),
     },
     plugins: [
+      httpsOnlyPlugin(),
       tanstackRouter({
         target: 'react',
         autoCodeSplitting: true,

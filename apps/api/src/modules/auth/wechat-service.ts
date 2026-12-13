@@ -39,8 +39,7 @@ const SHORT_CODE_MAX_FAILURES_PER_MINUTE = 10;
 
 const shortCodeFailureLog = new Map<string, number[]>();
 
-function assertShortCodeRateLimit(rateKey: string): void {
-  const now = Date.now();
+function pruneShortCodeFailures(rateKey: string, now: number): number[] {
   const recent = (shortCodeFailureLog.get(rateKey) ?? []).filter(
     (ts) => now - ts < SHORT_CODE_RATE_WINDOW_MS,
   );
@@ -49,6 +48,11 @@ function assertShortCodeRateLimit(rateKey: string): void {
   } else {
     shortCodeFailureLog.set(rateKey, recent);
   }
+  return recent;
+}
+
+function assertShortCodeRateLimit(rateKey: string): void {
+  const recent = pruneShortCodeFailures(rateKey, Date.now());
   if (recent.length >= SHORT_CODE_MAX_FAILURES_PER_MINUTE) {
     throw new AppError(
       "RATE_LIMITED",
@@ -59,9 +63,7 @@ function assertShortCodeRateLimit(rateKey: string): void {
 
 function recordShortCodeFailure(rateKey: string): void {
   const now = Date.now();
-  const recent = (shortCodeFailureLog.get(rateKey) ?? []).filter(
-    (ts) => now - ts < SHORT_CODE_RATE_WINDOW_MS,
-  );
+  const recent = pruneShortCodeFailures(rateKey, now);
   recent.push(now);
   shortCodeFailureLog.set(rateKey, recent);
 }
@@ -168,7 +170,30 @@ export async function createWechatQrSession(
     qrImageDataUrl = loginQr.qrImageDataUrl;
     if (loginQr.qrFallback) {
       qrFallback = true;
-      shortCode = String(randomInt(100_000, 1_000_000));
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const candidate = String(randomInt(100_000, 1_000_000));
+        const [existing] = await authDb
+          .select({
+            id: authVerification.id,
+            expiresAt: authVerification.expiresAt,
+          })
+          .from(authVerification)
+          .where(
+            eq(authVerification.identifier, shortCodeIdentifier(candidate)),
+          )
+          .limit(1);
+        if (!existing) {
+          shortCode = candidate;
+          break;
+        }
+        if (existing.expiresAt.getTime() <= Date.now()) {
+          await authDb
+            .delete(authVerification)
+            .where(eq(authVerification.id, existing.id));
+          shortCode = candidate;
+          break;
+        }
+      }
     }
   } else if (mode === "live" && env.WECHAT_APP_ID) {
     const redirectUri =
@@ -204,7 +229,6 @@ export async function createWechatQrSession(
   });
 
   if (shortCode) {
-    await deleteShortCodeMapping(shortCode);
     await authDb.insert(authVerification).values({
       id: uuidv7(),
       identifier: shortCodeIdentifier(shortCode),
@@ -295,10 +319,11 @@ export async function confirmMiniProgramQr(
   mpGateway: WechatMpGateway = defaultWechatMpGateway,
   rateLimitKey?: string,
 ): Promise<{ status: "confirmed" | "expired"; purpose?: "login" | "bind" }> {
-  const resolvedTicket = await resolveMiniProgramTicket(
-    input.ticket,
-    rateLimitKey,
-  );
+  const lookup = input.shortCode ?? input.ticket;
+  if (!lookup) {
+    return { status: "expired" };
+  }
+  const resolvedTicket = await resolveMiniProgramTicket(lookup, rateLimitKey);
   if (!resolvedTicket) {
     return { status: "expired" };
   }

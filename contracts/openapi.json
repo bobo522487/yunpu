@@ -6836,15 +6836,18 @@
         "type": "object",
         "properties": {
           "ticket": {"type":"string","minLength":6,"maxLength":32},
+          "shortCode": {"type":"string","pattern":"^\\d{6}$"},
           "jsCode": {"type":"string","minLength":1,"maxLength":256},
           "nickname": {"type":"string","minLength":1,"maxLength":40}
         },
-        "required": ["ticket","jsCode"]
+        "required": ["jsCode"]
       },
       "WechatMpScanSchema": {
         "type": "object",
-        "properties": {"ticket":{"type":"string","minLength":6,"maxLength":32}},
-        "required": ["ticket"]
+        "properties": {
+          "ticket": {"type":"string","minLength":6,"maxLength":32},
+          "shortCode": {"type":"string","pattern":"^\\d{6}$"}
+        }
       },
       "WechatQrInitSchema": {
         "type": "object",

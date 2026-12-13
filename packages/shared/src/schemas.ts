@@ -141,16 +141,34 @@ export const WechatCallbackQuerySchema = z.object({
 });
 export type WechatCallbackQuery = z.infer<typeof WechatCallbackQuerySchema>;
 
-export const WechatMpScanSchema = z.object({
-  ticket: z.string().trim().min(6).max(32),
-});
+export const WechatMpScanSchema = z
+  .object({
+    ticket: z.string().trim().min(6).max(32).optional(),
+    shortCode: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, "口令需为 6 位数字")
+      .optional(),
+  })
+  .refine((v) => Boolean(v.ticket || v.shortCode), {
+    message: "ticket 或 shortCode 至少提供一个",
+  });
 export type WechatMpScanInput = z.infer<typeof WechatMpScanSchema>;
 
-export const WechatMpConfirmSchema = z.object({
-  ticket: z.string().trim().min(6).max(32),
-  jsCode: z.string().trim().min(1).max(256),
-  nickname: z.string().trim().min(1).max(40).optional(),
-});
+export const WechatMpConfirmSchema = z
+  .object({
+    ticket: z.string().trim().min(6).max(32).optional(),
+    shortCode: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, "口令需为 6 位数字")
+      .optional(),
+    jsCode: z.string().trim().min(1).max(256),
+    nickname: z.string().trim().min(1).max(40).optional(),
+  })
+  .refine((v) => Boolean(v.ticket || v.shortCode), {
+    message: "ticket 或 shortCode 至少提供一个",
+  });
 export type WechatMpConfirmInput = z.infer<typeof WechatMpConfirmSchema>;
 
 export const AcceptInviteSchema = z.object({

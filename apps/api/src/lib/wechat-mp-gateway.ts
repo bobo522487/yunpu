@@ -172,8 +172,7 @@ export function createWechatMpGateway(
   };
 
   let accessTokenCache: AccessTokenCache | null = null;
-  let wxacodeBlockedUntilMs = 0;
-  let wxacodeBlockedReason: string | null = null;
+  let wxacodeCircuit: { blockedUntilMs: number; reason: string } | null = null;
 
   async function getAccessToken(requestId?: string): Promise<string> {
     const nowMs = deps.now();
@@ -276,14 +275,27 @@ export function createWechatMpGateway(
     return `data:${mime};base64,${buffer.toString("base64")}`;
   }
 
+  function getActiveCircuitReason(
+    qrMode: NonNullable<WechatMpGatewayConfig["WECHAT_MP_QR_MODE"]>,
+  ): string | null {
+    if (qrMode !== "auto" || !wxacodeCircuit) return null;
+    if (wxacodeCircuit.blockedUntilMs > deps.now()) {
+      return wxacodeCircuit.reason;
+    }
+    wxacodeCircuit = null;
+    return null;
+  }
+
   function recordFallbackCircuit(error: unknown): boolean {
     if (
       error instanceof WechatMpQrError &&
       error.wechatErrcode !== undefined &&
       FALLBACKABLE_WXACODE_ERRCODES.has(error.wechatErrcode)
     ) {
-      wxacodeBlockedUntilMs = deps.now() + WXACODE_FALLBACK_CACHE_TTL_MS;
-      wxacodeBlockedReason = error.message;
+      wxacodeCircuit = {
+        blockedUntilMs: deps.now() + WXACODE_FALLBACK_CACHE_TTL_MS,
+        reason: error.message,
+      };
       return true;
     }
     return false;
@@ -305,11 +317,12 @@ export function createWechatMpGateway(
       };
     }
 
-    if (qrMode === "auto" && wxacodeBlockedUntilMs > deps.now()) {
+    const circuitReason = getActiveCircuitReason(qrMode);
+    if (circuitReason) {
       return {
         qrUrl: fallbackUrl,
         qrFallback: true,
-        fallbackReason: wxacodeBlockedReason ?? undefined,
+        fallbackReason: circuitReason,
       };
     }
 
@@ -318,8 +331,7 @@ export function createWechatMpGateway(
         scene: input.ticket,
         requestId: input.requestId,
       });
-      wxacodeBlockedUntilMs = 0;
-      wxacodeBlockedReason = null;
+      wxacodeCircuit = null;
       return {
         qrUrl: `weixin://dl/business/?t=${input.ticket}`,
         qrImageDataUrl,
@@ -366,14 +378,13 @@ export function createWechatMpGateway(
             "当前已启用免认证普通二维码模式（WECHAT_MP_QR_MODE=fallback），请打开云谱小程序「扫一扫」识别",
         };
       }
-      if (qrMode === "auto" && wxacodeBlockedUntilMs > deps.now()) {
+      const circuitReason = getActiveCircuitReason(qrMode);
+      if (circuitReason) {
         return {
           code: input.scene,
           qrUrl: fallbackUrl,
           mode: "fallback",
-          fallbackReason:
-            wxacodeBlockedReason ??
-            "微信小程序码暂不可用，已自动降级为普通二维码",
+          fallbackReason: circuitReason,
         };
       }
       try {
@@ -382,8 +393,7 @@ export function createWechatMpGateway(
           page: input.page,
           requestId: input.requestId,
         });
-        wxacodeBlockedUntilMs = 0;
-        wxacodeBlockedReason = null;
+        wxacodeCircuit = null;
         return {
           code: input.scene,
           qrUrl: `weixin://dl/business/?t=${input.scene}`,
@@ -490,8 +500,7 @@ export function createWechatMpGateway(
     exchangeCode2Session,
     clearTokenCache() {
       accessTokenCache = null;
-      wxacodeBlockedUntilMs = 0;
-      wxacodeBlockedReason = null;
+      wxacodeCircuit = null;
     },
   };
 }

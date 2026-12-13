@@ -40,7 +40,7 @@ Page({
     }
     this.setData({ shortCode: "" });
     wx.navigateTo({
-      url: `/pages/auth/confirm?ticket=${encodeURIComponent(code)}`,
+      url: `/pages/auth/confirm?shortCode=${encodeURIComponent(code)}`,
     });
   },
 });

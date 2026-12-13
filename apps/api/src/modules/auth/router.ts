@@ -163,7 +163,7 @@ route.public("get", "/wechat/callback", async (c, { query }) => {
 
 route.public("post", "/wechat/miniprogram/scan", async (c, { body }) => {
   const data = await markMiniProgramQrScanned(
-    body.ticket,
+    body.shortCode ?? body.ticket ?? "",
     c.get("requestId"),
     sourceAddress(c) ?? undefined,
   );

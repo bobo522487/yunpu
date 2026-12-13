@@ -12,25 +12,32 @@ Page({
   },
 
   onLoad(options) {
+    const rawShortCode = options && options.shortCode;
+    const shortCode = rawShortCode ? decodeURIComponent(rawShortCode).trim() : "";
     const rawScene = options && (options.scene || options.ticket);
     const ticket = rawScene ? decodeURIComponent(rawScene).trim() : "";
-    if (!ticket) {
+    const lookup = shortCode || ticket;
+    if (!lookup) {
       this.setData({ status: "expired" });
       return;
     }
-    this.setData({ ticket });
-    this.reportScanned(ticket);
+    this.setData({ ticket: lookup });
+    this.reportScanned(lookup, Boolean(shortCode));
   },
 
-  reportScanned(ticket) {
-    callAction("scan", { ticket })
+  reportScanned(lookup, isShortCode) {
+    const payloadBody =
+      isShortCode || /^\d{6}$/.test(lookup)
+        ? { shortCode: lookup }
+        : { ticket: lookup };
+    callAction("scan", payloadBody)
       .then((res) => {
         const payload = res.data && res.data.data;
         if (res.statusCode === 200 && payload && payload.status === "scanned") {
           this.setData({
             status: "ready",
             purpose: payload.purpose || "login",
-            ticket: payload.ticket || ticket,
+            ticket: payload.ticket || lookup,
           });
           return;
         }

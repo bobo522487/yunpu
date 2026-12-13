@@ -34,6 +34,7 @@ export type ListPageOptions = {
   lineageId?: string;
   cursor?: string;
   limit: number;
+  q?: string;
 };
 
 export async function getPerson(
@@ -81,6 +82,24 @@ export async function listPersons(
   }
   if (options.cursor) {
     conditions.push(gt(person.id, parseUuidCursor(options.cursor)));
+  }
+  const keyword = options.q?.trim();
+  if (keyword) {
+    const pattern = `%${keyword}%`;
+    conditions.push(
+      sql`(
+        coalesce(${person.surname}, '') ILIKE ${pattern}
+        OR coalesce(${person.generationWord}, '') ILIKE ${pattern}
+        OR coalesce(${person.relationTitle}, '') ILIKE ${pattern}
+        OR EXISTS (
+          SELECT 1
+            FROM ${personName} pn
+           WHERE pn.project_id = ${person.projectId}
+             AND pn.person_id = ${person.id}
+             AND pn.value ILIKE ${pattern}
+        )
+      )`,
+    );
   }
   const rows = await tx.db
     .select({
@@ -229,6 +248,8 @@ export async function querySubgraph(
     relations: RelationView[] | null;
     has_more_ancestors: boolean;
     has_more_descendants: boolean;
+    parent_counts: Record<string, number> | null;
+    child_counts: Record<string, number> | null;
   };
 
   const { db, projectId } = tx;
@@ -358,11 +379,39 @@ export async function querySubgraph(
        WHERE r.project_id = ${projectId}::uuid
          AND r.from_person_id IN (SELECT person_id FROM limited)
          AND r.to_person_id IN (SELECT person_id FROM limited)
+    ),
+    parent_count_rows AS (
+      SELECT l.person_id, count(r.id)::int AS cnt
+        FROM limited l
+        JOIN person_relation r
+          ON r.project_id = ${projectId}::uuid
+         AND r.to_person_id = l.person_id
+         AND r.kind IN ('biological_parent', 'adoptive_parent', 'ritual_heir')
+       GROUP BY l.person_id
+    ),
+    child_count_rows AS (
+      SELECT l.person_id, count(r.id)::int AS cnt
+        FROM limited l
+        JOIN person_relation r
+          ON r.project_id = ${projectId}::uuid
+         AND r.from_person_id = l.person_id
+         AND r.kind IN ('biological_parent', 'adoptive_parent', 'ritual_heir')
+       GROUP BY l.person_id
+    ),
+    parent_counts_json AS (
+      SELECT coalesce(jsonb_object_agg(person_id::text, cnt), '{}'::jsonb) AS parent_counts
+        FROM parent_count_rows
+    ),
+    child_counts_json AS (
+      SELECT coalesce(jsonb_object_agg(person_id::text, cnt), '{}'::jsonb) AS child_counts
+        FROM child_count_rows
     )
     SELECT
       EXISTS (SELECT 1 FROM root_path) AS root_ok,
       (SELECT persons FROM person_json) AS persons,
       (SELECT relations FROM relation_json) AS relations,
+      (SELECT parent_counts FROM parent_counts_json) AS parent_counts,
+      (SELECT child_counts FROM child_counts_json) AS child_counts,
       (
         EXISTS (
           SELECT 1 FROM ancestors a
@@ -421,6 +470,8 @@ export async function querySubgraph(
     relations: (row.relations ?? []) as RelationView[],
     hasMoreAncestors: Boolean(row.has_more_ancestors),
     hasMoreDescendants: Boolean(row.has_more_descendants),
+    parentCounts: row.parent_counts ?? {},
+    childCounts: row.child_counts ?? {},
   };
 }
 

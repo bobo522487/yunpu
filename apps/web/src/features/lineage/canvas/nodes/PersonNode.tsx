@@ -53,6 +53,9 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
       onAddSpouse,
       onToggleAddMenu,
       onToggleCollapse,
+      unexpandedParentCount = 0,
+      unexpandedChildCount = 0,
+      onExpandBranch,
     } = data;
 
     const selfBoundPersonId = useSelfBoundPersonId();
@@ -342,6 +345,54 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
             {gregorianLifespan}
           </div>
         </div>
+
+        {/* 窗口边界局部连续展开触发器（ADR-0081） */}
+        {unexpandedParentCount > 0 && onExpandBranch && (
+          <div
+            data-no-print="true"
+            className="nodrag nopan nowheel absolute -top-[12px] left-1/2 -translate-x-1/2 z-30 print:hidden"
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              data-testid={`expand-branch-up-${person.id}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onExpandBranch(person.id, 'up');
+              }}
+              title="向上局部展开先辈"
+              className="h-[22px] px-2 rounded-full border border-border bg-card text-foreground text-[11px] font-medium shadow-sm hover:bg-accent cursor-pointer whitespace-nowrap"
+            >
+              ↑ 上溯
+            </button>
+          </div>
+        )}
+        {unexpandedChildCount > 0 && onExpandBranch && (
+          <div
+            data-no-print="true"
+            className={`nodrag nopan nowheel absolute -bottom-[12px] z-30 print:hidden ${
+              hasExpandable ? 'right-1' : 'left-1/2 -translate-x-1/2'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              data-testid={`expand-branch-down-${person.id}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onExpandBranch(person.id, 'down');
+              }}
+              title={`向下局部展开 ${unexpandedChildCount} 位子女`}
+              className="h-[22px] px-2 rounded-full border border-primary/40 bg-primary/10 text-primary text-[11px] font-medium shadow-sm hover:bg-primary/20 cursor-pointer whitespace-nowrap"
+            >
+              + 展开 {unexpandedChildCount}
+            </button>
+          </div>
+        )}
 
         {/* 底部居中折叠/展开按钮（与横向图语义 100% 对齐，展开与折叠原地不动） */}
         {hasExpandable && (

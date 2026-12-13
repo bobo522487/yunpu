@@ -28,6 +28,9 @@ export const HorizontalPersonNode: React.FC<
     isLineageHighlighted = false,
     isDimmed = false,
     onSelect,
+    unexpandedParentCount = 0,
+    unexpandedChildCount = 0,
+    onExpandBranch,
   } = data;
 
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
@@ -184,6 +187,40 @@ export const HorizontalPersonNode: React.FC<
           {gregorianLifespan}
         </span>
       </div>
+      {unexpandedParentCount > 0 && onExpandBranch && (
+        <button
+          type="button"
+          data-no-print="true"
+          data-testid={`expand-branch-up-${person.id}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onExpandBranch(person.id, 'up');
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          title="向上局部展开先辈"
+          className="nodrag nopan nowheel absolute -left-[50px] top-1/2 -translate-y-1/2 z-30 h-[20px] px-1.5 rounded-full border border-border bg-card text-foreground text-[10.5px] font-medium shadow-sm hover:bg-accent cursor-pointer whitespace-nowrap print:hidden"
+        >
+          ← 上溯
+        </button>
+      )}
+      {unexpandedChildCount > 0 && onExpandBranch && (
+        <button
+          type="button"
+          data-no-print="true"
+          data-testid={`expand-branch-down-${person.id}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onExpandBranch(person.id, 'down');
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          title={`向下局部展开 ${unexpandedChildCount} 位子女`}
+          className="nodrag nopan nowheel absolute -bottom-[11px] left-7 z-30 h-[20px] px-2 rounded-full border border-primary/40 bg-card text-primary text-[10.5px] font-medium shadow-sm hover:bg-primary/10 cursor-pointer whitespace-nowrap print:hidden"
+        >
+          + 展开 {unexpandedChildCount}
+        </button>
+      )}
     </div>
   );
 });

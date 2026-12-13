@@ -241,3 +241,43 @@ export function mergePersonDetailIntoGraph(
   });
   return changed ? { ...graph, persons } : graph;
 }
+
+/**
+ * Merges an incremental /subgraph slice into an existing windowed LineageGraphPayload,
+ * preserving already-hydrated person details and recomputing projections.
+ */
+export function mergeSubgraphIntoPayload(
+  currentGraph: LineageGraphPayload,
+  incomingSubgraph: SubgraphPayload,
+): LineageGraphPayload {
+  const personById = new Map<string, PersonDto>();
+  for (const p of currentGraph.persons) {
+    personById.set(p.id, p);
+  }
+  for (const p of incomingSubgraph.persons) {
+    const existing = personById.get(p.id);
+    if (!existing) {
+      personById.set(p.id, p);
+    } else if (!existing.events?.length && p.events?.length) {
+      personById.set(p.id, p);
+    }
+  }
+
+  const relationById = new Map<string, LineageGraphPayload['relations'][number]>();
+  for (const r of currentGraph.relations) {
+    relationById.set(r.id, r);
+  }
+  for (const r of incomingSubgraph.relations) {
+    if (!relationById.has(r.id)) {
+      relationById.set(r.id, r);
+    }
+  }
+
+  return subgraphToLineageGraphPayload(currentGraph.lineage, {
+    rootPersonId: incomingSubgraph.rootPersonId,
+    persons: [...personById.values()],
+    relations: [...relationById.values()],
+    hasMoreAncestors: incomingSubgraph.hasMoreAncestors,
+    hasMoreDescendants: incomingSubgraph.hasMoreDescendants,
+  });
+}

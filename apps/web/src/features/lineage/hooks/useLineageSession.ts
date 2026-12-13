@@ -31,6 +31,7 @@ export interface UseLineageSessionParams {
   lineage: LineageDto | null;
   clanSurname: string;
   selectedPersonId: string | null;
+  selfBoundPersonId?: string | null;
   personDetail?: PersonDetailSession | null;
   threshold?: number;
 }
@@ -55,6 +56,8 @@ export interface UseLineageSessionResult {
   expandAncestors: () => void;
   expandDescendants: () => void;
   expandLimit: () => void;
+  expandBranch: (personId: string, direction: 'up' | 'down') => void;
+  searchLineagePersons: (query: string) => Promise<PersonDto[]>;
   patchPersonAvatar: (personId: string, avatar: DerivedPersonAvatarDto) => void;
   updatePersonAggregate: (
     personId: string,
@@ -109,6 +112,7 @@ export function useLineageSession({
   lineage,
   clanSurname,
   selectedPersonId,
+  selfBoundPersonId = null,
   personDetail = null,
   threshold = LINEAGE_WINDOW_THRESHOLD,
 }: UseLineageSessionParams): UseLineageSessionResult {
@@ -123,6 +127,7 @@ export function useLineageSession({
       clanSurname,
       threshold,
       selectedPersonId,
+      selfBoundPersonId,
       onMutated: async () => {
         await invalidateLineageGraph(queryClient, projectId, lineage.id);
       },
@@ -227,6 +232,11 @@ export function useLineageSession({
     expandLimit: () => {
       void session?.expandLimit();
     },
+    expandBranch: (personId, direction) => {
+      void session?.expandBranch(personId, direction);
+    },
+    searchLineagePersons: (query) =>
+      session ? session.searchLineagePersons(query) : Promise.resolve([]),
     patchPersonAvatar: (personId, avatar) => {
       session?.patchPersonAvatar(personId, avatar);
     },

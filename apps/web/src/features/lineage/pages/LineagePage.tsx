@@ -36,6 +36,7 @@ import {
 import { useLineageSession } from '../hooks/useLineageSession';
 import { usePersonDetail } from '../hooks/usePersonDetail';
 import { GenealogyCanvas, type CanvasFocusRequest } from '../canvas/GenealogyCanvas';
+import { SubgraphSearchInput } from '../canvas/components/SubgraphSearchInput';
 import { PersonDetailPanel } from '../components/PersonDetailPanel';
 import { AddRelativeModal } from '../components/AddRelativeModal';
 import {
@@ -138,17 +139,27 @@ const LineagePage: React.FC = () => {
   const personDetail = usePersonDetail();
   const { selectPerson: selectPersonDetail } = personDetail;
 
+  const selfBoundAnchorId =
+    activeProject?.myBoundPerson?.lineageId === chartId
+      ? activeProject.myBoundPerson.personId
+      : null;
+
   const session = useLineageSession({
     projectId: activeProjectId,
     lineage: activeLineage,
     clanSurname: effectiveSurname,
     selectedPersonId,
+    selfBoundPersonId: selfBoundAnchorId,
     personDetail: personDetail.session,
   });
 
   const chartPersons = useMemo(
     () => (!chartId || isFolderSelected ? [] : session.persons),
     [chartId, isFolderSelected, session.persons],
+  );
+  const loadedPersonIds = useMemo(
+    () => new Set(chartPersons.map((p) => p.id)),
+    [chartPersons],
   );
 
   const selectedPerson = useMemo(
@@ -461,6 +472,18 @@ const LineagePage: React.FC = () => {
                   大谱系窗口化模式：当前仅加载锚点附近 {chartPersons.length} 人
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
+                  <SubgraphSearchInput
+                    loadedPersonIds={loadedPersonIds}
+                    onSearch={session.searchLineagePersons}
+                    onSelectResult={(person) => {
+                      if (!activeProjectId || !chartId) return;
+                      selectPersonStore(activeProjectId, chartId, person.id);
+                      if (!loadedPersonIds.has(person.id)) {
+                        session.recenterWindow(person.id);
+                      }
+                      handleFocusBoundPerson(person.id);
+                    }}
+                  />
                   {selectedPerson &&
                     selectedPerson.id !== session.subgraphMeta?.rootPersonId && (
                       <button
@@ -554,6 +577,8 @@ const LineagePage: React.FC = () => {
                   clanSurname={effectiveSurname}
                   selfBoundPersonId={selfBinding.selfBoundPersonId}
                   onLocateMe={selfBinding.onLocateMe}
+                  subgraphMeta={session.subgraphMeta}
+                  onExpandBranch={session.expandBranch}
                   readOnly={!canWrite}
                   onSelectPerson={handleSelectPerson}
                   onAddChild={canWrite ? handleOpenAddChild : undefined}

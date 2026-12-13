@@ -63,6 +63,7 @@ route(
           lineageId: query.lineageId,
           cursor: query.cursor,
           limit: query.limit ?? 50,
+          q: query.q,
         }),
     );
     return c.json({ ok: true, data: page });
@@ -256,8 +257,8 @@ route(
       async (tx) => {
         const graph = await querySubgraph(tx, {
           rootPersonId: query.rootPersonId,
-          upDepth: query.upDepth ?? 2,
-          downDepth: query.downDepth ?? 4,
+          upDepth: query.upDepth ?? 4,
+          downDepth: query.downDepth ?? 2,
           limit: query.limit ?? 300,
         });
         if (!graph) throw notFound();

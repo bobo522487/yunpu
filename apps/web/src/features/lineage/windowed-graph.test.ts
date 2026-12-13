@@ -181,17 +181,19 @@ test('loadWindowedLineageGraph switches to /subgraph centered on anchor when exc
   assert.equal(getPersonGeneration('p-3', graphIndex), 2);
 });
 
-test('selectWindowAnchorPersonId prioritizes explicit anchor, then valid selection, then progenitor', () => {
+test('selectWindowAnchorPersonId prioritizes explicit anchor, selfBound, selection (even outside probe page), then progenitor', () => {
   const p1 = makePersonDto('p-1', '普通');
   const p2 = makePersonDto('p-2', '始祖', { relationTitle: '开基始祖' });
   const p3 = makePersonDto('p-3', '后裔');
 
-  assert.equal(selectWindowAnchorPersonId([p1, p2, p3], 'p-3', 'p-1'), 'p-3');
+  assert.equal(selectWindowAnchorPersonId([p1, p2, p3], 'p-3', 'p-1', 'p-2'), 'p-3');
+  assert.equal(selectWindowAnchorPersonId([p1, p2, p3], null, 'p-1', 'p-2'), 'p-2');
   assert.equal(selectWindowAnchorPersonId([p1, p2, p3], null, 'p-1'), 'p-1');
   assert.equal(
-    selectWindowAnchorPersonId([p1, p2, p3], null, 'not-in-probe'),
-    'p-2',
+    selectWindowAnchorPersonId([p1, p2, p3], null, 'outside-probe-page'),
+    'outside-probe-page',
   );
+  assert.equal(selectWindowAnchorPersonId([p1, p2, p3], null, null), 'p-2');
   assert.equal(selectWindowAnchorPersonId([p1, p3], null, null), 'p-1');
 });
 

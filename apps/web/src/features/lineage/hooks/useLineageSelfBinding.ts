@@ -13,6 +13,7 @@ import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import {
   type BoundPersonSummary,
   buildKinshipPersonsMap,
+  canLocateSelfInLineage,
   makeSuggestionDismissKey,
   type PersonSelfBindingState,
   resolveSelectedKinshipTitle,
@@ -31,8 +32,7 @@ interface UseLineageSelfBindingParams {
   chartPersons: readonly PersonDto[];
   selectedPersonId: string | null;
   graphIndex: LineageGraphIndex | undefined;
-  onSwitchLineage: (lineageId: string) => void;
-  onSelectPersonInLineage: (lineageId: string, personId: string) => void;
+  onSelectPerson: (personId: string) => void;
   onFocusPerson: (personId: string) => void;
 }
 
@@ -68,8 +68,7 @@ export function useLineageSelfBinding({
   chartPersons,
   selectedPersonId,
   graphIndex,
-  onSwitchLineage,
-  onSelectPersonInLineage,
+  onSelectPerson,
   onFocusPerson,
 }: UseLineageSelfBindingParams): UseLineageSelfBindingResult {
   const authUser = useAuthStore((s) => s.user);
@@ -105,19 +104,20 @@ export function useLineageSelfBinding({
     [myBoundPerson?.personId, selectedPersonId, graphIndex, kinshipPersonsById],
   );
 
+  const canLocateMe = canLocateSelfInLineage({
+    myBoundPerson,
+    currentLineageId: chartId,
+  });
+
   const handleLocateMe = useCallback(() => {
-    if (!myBoundPerson || !projectId) return;
-    if (myBoundPerson.lineageId !== chartId) {
-      onSwitchLineage(myBoundPerson.lineageId);
-    }
-    onSelectPersonInLineage(myBoundPerson.lineageId, myBoundPerson.personId);
+    if (!myBoundPerson || !projectId || !canLocateMe) return;
+    onSelectPerson(myBoundPerson.personId);
     onFocusPerson(myBoundPerson.personId);
   }, [
     myBoundPerson,
     projectId,
-    chartId,
-    onSwitchLineage,
-    onSelectPersonInLineage,
+    canLocateMe,
+    onSelectPerson,
     onFocusPerson,
   ]);
 
@@ -233,7 +233,7 @@ export function useLineageSelfBinding({
 
   return {
     selfBoundPersonId: myBoundPerson?.personId ?? null,
-    onLocateMe: myBoundPerson ? handleLocateMe : undefined,
+    onLocateMe: canLocateMe ? handleLocateMe : undefined,
     panelBinding,
     suggestion,
     smsModal,

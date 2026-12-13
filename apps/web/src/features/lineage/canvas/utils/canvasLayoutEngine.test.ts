@@ -1055,4 +1055,56 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     const vBh = vert.nodes.find((n) => n.id === 'p-bh');
     expect(vBh?.type === 'person' && vBh.data.unexpandedChildCount).toBe(3);
   });
+
+  it('ADR-0083：存量亲子边 isPrimary=false 在展开子女后 unexpandedChildCount 归零并切换为可收起态（-）', () => {
+    const ancestor = makePerson({ id: 'p-anc', displayName: '陈祖' });
+    const father = makePerson({ id: 'p-f', displayName: '陈父' });
+    const child = makePerson({ id: 'p-c', displayName: '陈子' });
+    const persons = [ancestor, father, child];
+    const relations: IndexRelation[] = [
+      { ...rel('r-0', 'p-anc', 'p-f', 'biological_parent'), isPrimary: false },
+      { ...rel('r-1', 'p-f', 'p-c', 'biological_parent'), isPrimary: false },
+    ];
+    const graphIndex = buildLineageGraphIndex({
+      persons: persons.map(({ id }) => ({ id })),
+      projections: [
+        { personId: 'p-anc', primaryPath: '0', generation: 0 },
+        { personId: 'p-f', primaryPath: '0.0', generation: 1 },
+        { personId: 'p-c', primaryPath: '0.0.0', generation: 2 },
+      ],
+      relations,
+    });
+    const subgraphMeta = {
+      rootPersonId: 'p-anc',
+      hasMoreAncestors: false,
+      hasMoreDescendants: false,
+      parentCounts: { 'p-f': 1, 'p-c': 1 },
+      childCounts: { 'p-anc': 1, 'p-f': 1 },
+    };
+
+    const vert = buildCanvasGraph(persons, {
+      viewDirection: 'vertical',
+      graphIndex,
+      subgraphMeta,
+      actions: { onToggleCollapse: () => {}, onExpandBranch: () => {} },
+    });
+    const vFather = vert.nodes.find((n) => n.id === 'p-f');
+    expect(vFather?.type === 'person' && vFather.data.unexpandedChildCount).toBe(0);
+    expect(vFather?.type === 'person' && vFather.data.hasExpandable).toBe(true);
+    expect(vFather?.type === 'person' && vFather.data.isCollapsed).toBe(false);
+
+    const horiz = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      subgraphMeta,
+      actions: { onToggleCollapse: () => {}, onExpandBranch: () => {} },
+    });
+    const hCollapse = horiz.nodes.find((n) => n.id === 'hcollapse-p-f');
+    expect(
+      hCollapse?.type === 'horizontalCollapse' && hCollapse.data.unexpandedChildCount
+    ).toBe(0);
+    expect(
+      hCollapse?.type === 'horizontalCollapse' && hCollapse.data.isCollapsed
+    ).toBe(false);
+  });
 });

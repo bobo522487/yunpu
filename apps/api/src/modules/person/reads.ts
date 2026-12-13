@@ -413,23 +413,27 @@ export async function querySubgraph(
       SELECT CASE
                WHEN r.from_person_id = c.person_id THEN r.to_person_id
                ELSE r.from_person_id
-             END AS person_id
+             END AS person_id,
+             c.depth AS depth
         FROM person_relation r
         JOIN (
-          SELECT person_id FROM ancestors
-          UNION
-          SELECT d.person_id
+          SELECT person_id, depth FROM ancestors
+          UNION ALL
+          SELECT d.person_id, d.depth
             FROM descendants d
+            JOIN lineage_projection dlp
+              ON dlp.project_id = ${projectId}::uuid
+             AND dlp.person_id = d.person_id
            WHERE NOT (
              d.depth = ${options.downDepth}
              AND ${options.downDepth} > 0
              AND EXISTS (
                SELECT 1
-                 FROM person_relation r2
-                WHERE r2.project_id = ${projectId}::uuid
-                  AND r2.from_person_id = d.person_id
-                  AND r2.kind IN ('biological_parent', 'adoptive_parent', 'ritual_heir')
-                  AND r2.is_primary = true
+                 FROM lineage_projection clp
+                WHERE clp.project_id = ${projectId}::uuid
+                  AND clp.primary_path::text ~>=~ (dlp.primary_path::text || '.')
+                  AND clp.primary_path::text ~<~ (dlp.primary_path::text || '/')
+                  AND nlevel(clp.primary_path) = nlevel(dlp.primary_path) + 1
              )
            )
         ) c ON c.person_id IN (r.from_person_id, r.to_person_id)
@@ -445,8 +449,9 @@ export async function querySubgraph(
         FROM descendants
        GROUP BY person_id
       UNION ALL
-      SELECT person_id, 0 AS depth, 'spouse'::text AS direction
+      SELECT person_id, min(depth) AS depth, 'spouse'::text AS direction
         FROM spouse_of_core
+       GROUP BY person_id
       UNION ALL
       SELECT p.id AS person_id, 999 AS depth, 'disconnected'::text AS direction
         FROM person p
@@ -544,14 +549,17 @@ export async function querySubgraph(
        GROUP BY l.person_id
     ),
     child_count_rows AS (
-      SELECT l.person_id, count(r.id)::int AS cnt
+      SELECT parent_lp.person_id, count(child_lp.person_id)::int AS cnt
         FROM limited l
-        JOIN person_relation r
-          ON r.project_id = ${projectId}::uuid
-         AND r.from_person_id = l.person_id
-         AND r.kind IN ('biological_parent', 'adoptive_parent', 'ritual_heir')
-         AND r.is_primary = true
-       GROUP BY l.person_id
+        JOIN lineage_projection parent_lp
+          ON parent_lp.project_id = ${projectId}::uuid
+         AND parent_lp.person_id = l.person_id
+        JOIN lineage_projection child_lp
+          ON child_lp.project_id = ${projectId}::uuid
+         AND child_lp.primary_path::text ~>=~ (parent_lp.primary_path::text || '.')
+         AND child_lp.primary_path::text ~<~ (parent_lp.primary_path::text || '/')
+         AND nlevel(child_lp.primary_path) = nlevel(parent_lp.primary_path) + 1
+       GROUP BY parent_lp.person_id
     ),
     parent_counts_json AS (
       SELECT coalesce(jsonb_object_agg(person_id::text, cnt), '{}'::jsonb) AS parent_counts
@@ -604,11 +612,12 @@ export async function querySubgraph(
              AND nlevel(lp.primary_path) = nlevel(rp.primary_path) + ${options.downDepth}
              AND ${options.downDepth} > 0
              AND EXISTS (
-               SELECT 1 FROM person_relation r
-                WHERE r.project_id = ${projectId}::uuid
-                  AND r.from_person_id = lp.person_id
-                  AND r.kind IN ('biological_parent', 'adoptive_parent', 'ritual_heir')
-                  AND r.is_primary = true
+               SELECT 1
+                 FROM lineage_projection clp
+                WHERE clp.project_id = ${projectId}::uuid
+                  AND clp.primary_path::text ~>=~ (lp.primary_path::text || '.')
+                  AND clp.primary_path::text ~<~ (lp.primary_path::text || '/')
+                  AND nlevel(clp.primary_path) = nlevel(lp.primary_path) + 1
              )
         )
         OR (

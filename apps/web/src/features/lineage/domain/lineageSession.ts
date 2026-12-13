@@ -55,6 +55,7 @@ import {
   buildLineageGraphIndex,
   getChildren,
   getParents,
+  getPrimaryParentId,
   getSpouses,
   resolveAttachedSpouseAnchorId,
   type LineageGraphIndex,
@@ -1209,6 +1210,24 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
           ...(incoming.childCounts ?? {}),
         };
         const mergedIndex = buildLineageGraphIndex(mergedGraph);
+        if (direction === 'down' && incoming.persons.length < 200) {
+          const loadedTargetChildren = (
+            mergedIndex.childrenByParent.get(personId) ?? []
+          ).filter(
+            (e) => getPrimaryParentId(mergedIndex, e.childId) === personId,
+          ).length;
+          mergedChildCounts[personId] = Math.min(
+            mergedChildCounts[personId] ?? loadedTargetChildren,
+            loadedTargetChildren,
+          );
+        } else if (direction === 'up' && incoming.persons.length < 200) {
+          const loadedTargetParents =
+            mergedIndex.parentsByChild.get(personId)?.length ?? 0;
+          mergedParentCounts[personId] = Math.min(
+            mergedParentCounts[personId] ?? loadedTargetParents,
+            loadedTargetParents,
+          );
+        }
         let hasMoreAncestors = false;
         let hasMoreDescendants = false;
         for (const p of mergedGraph.persons) {
@@ -1217,7 +1236,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
           if (totalP > loadedP) hasMoreAncestors = true;
           const totalC = mergedChildCounts[p.id] ?? 0;
           const loadedC = (mergedIndex.childrenByParent.get(p.id) ?? []).filter(
-            (e) => e.isPrimary,
+            (e) => getPrimaryParentId(mergedIndex, e.childId) === p.id,
           ).length;
           if (totalC > loadedC) hasMoreDescendants = true;
         }

@@ -112,7 +112,7 @@ function computeBoundaryCounts(
   }
   const totalChildren = subgraphMeta.childCounts?.[personId] ?? 0;
   const loadedChildren = (graphIndex.childrenByParent.get(personId) ?? []).filter(
-    (e) => e.isPrimary
+    (e) => getPrimaryParentId(graphIndex, e.childId) === personId
   ).length;
   return {
     unexpandedParentCount: Math.max(0, totalParents - loadedParents),

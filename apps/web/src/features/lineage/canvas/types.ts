@@ -53,6 +53,8 @@ export interface HorizontalCollapseNodeData extends Record<string, unknown> {
   isCollapsed?: boolean;
   descendantCount?: number;
   onToggleCollapse?: (personId: string) => void;
+  unexpandedChildCount?: number;
+  onExpandBranch?: (personId: string, direction: 'up' | 'down') => void;
 }
 
 export type PersonFlowNode = Node<PersonNodeData, 'person'>;

@@ -22,21 +22,14 @@ import {
   useLineageStore,
 } from '../../../store/useLineageStore';
 import { directoryToTreeItems } from '../domain/lineageDtoAdapters';
-import { createLineageRequest } from '../api';
-import { getPersonGivenName } from '../utils/personDisplay';
+import { createLineageRequest, type PersonDto } from '../api';
 import {
   invalidateLineageDirectory,
   useLineageDirectoryQuery,
 } from '../queries';
-import {
-  MAX_SUBGRAPH_DOWN_DEPTH,
-  MAX_SUBGRAPH_LIMIT,
-  MAX_SUBGRAPH_UP_DEPTH,
-} from '../domain/lineageSession';
 import { useLineageSession } from '../hooks/useLineageSession';
 import { usePersonDetail } from '../hooks/usePersonDetail';
 import { GenealogyCanvas, type CanvasFocusRequest } from '../canvas/GenealogyCanvas';
-import { SubgraphSearchInput } from '../canvas/components/SubgraphSearchInput';
 import { PersonDetailPanel } from '../components/PersonDetailPanel';
 import { AddRelativeModal } from '../components/AddRelativeModal';
 import {
@@ -463,72 +456,6 @@ const LineagePage: React.FC = () => {
 
         <div className="flex-1 flex min-h-0 overflow-hidden relative">
           <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden relative bg-muted/10">
-            {session.mode === 'subgraph' && (
-              <div
-                data-testid="windowed-subgraph-banner"
-                className="shrink-0 border-b border-border bg-card/95 px-4 py-1.5 text-[12px] text-muted-foreground flex flex-wrap items-center justify-between gap-2 z-10"
-              >
-                <span>
-                  大谱系窗口化模式：当前仅加载锚点附近 {chartPersons.length} 人
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <SubgraphSearchInput
-                    loadedPersonIds={loadedPersonIds}
-                    onSearch={session.searchLineagePersons}
-                    onSelectResult={(person) => {
-                      if (!activeProjectId || !chartId) return;
-                      selectPersonStore(activeProjectId, chartId, person.id);
-                      if (!loadedPersonIds.has(person.id)) {
-                        session.recenterWindow(person.id);
-                      }
-                      handleFocusBoundPerson(person.id);
-                    }}
-                  />
-                  {selectedPerson &&
-                    selectedPerson.id !== session.subgraphMeta?.rootPersonId && (
-                      <button
-                        type="button"
-                        onClick={() => session.recenterWindow(selectedPerson.id)}
-                        className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-accent cursor-pointer"
-                      >
-                        以「{selectedPerson.surname ?? ''}
-                        {getPersonGivenName(selectedPerson)}」为中心展开
-                      </button>
-                    )}
-                  {session.subgraphMeta?.hasMoreAncestors &&
-                    session.windowUpDepth < MAX_SUBGRAPH_UP_DEPTH && (
-                      <button
-                        type="button"
-                        onClick={session.expandAncestors}
-                        className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-accent cursor-pointer"
-                      >
-                        向上扩展世代
-                      </button>
-                    )}
-                  {session.subgraphMeta?.hasMoreDescendants &&
-                    session.windowDownDepth < MAX_SUBGRAPH_DOWN_DEPTH && (
-                      <button
-                        type="button"
-                        onClick={session.expandDescendants}
-                        className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-accent cursor-pointer"
-                      >
-                        向下扩展世代
-                      </button>
-                    )}
-                  {(session.subgraphMeta?.hasMoreAncestors ||
-                    session.subgraphMeta?.hasMoreDescendants) &&
-                    session.windowLimit < MAX_SUBGRAPH_LIMIT && (
-                      <button
-                        type="button"
-                        onClick={session.expandLimit}
-                        className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-accent cursor-pointer"
-                      >
-                        加载更多节点
-                      </button>
-                    )}
-                </div>
-              </div>
-            )}
             {selfBinding.suggestion && (
               <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-2 bg-emerald-500/10 border-b border-emerald-500/20 text-[13px]">
                 <span className="text-foreground">
@@ -577,6 +504,16 @@ const LineagePage: React.FC = () => {
                   clanSurname={effectiveSurname}
                   selfBoundPersonId={selfBinding.selfBoundPersonId}
                   onLocateMe={selfBinding.onLocateMe}
+                  loadedPersonIds={loadedPersonIds}
+                  onSearchPersons={session.searchLineagePersons}
+                  onSelectSearchResult={(person: PersonDto) => {
+                    if (!activeProjectId || !chartId) return;
+                    selectPersonStore(activeProjectId, chartId, person.id);
+                    if (!loadedPersonIds.has(person.id)) {
+                      session.recenterWindow(person.id);
+                    }
+                    handleFocusBoundPerson(person.id);
+                  }}
                   subgraphMeta={session.subgraphMeta}
                   onExpandBranch={session.expandBranch}
                   readOnly={!canWrite}

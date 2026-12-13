@@ -842,6 +842,11 @@ function buildHorizontalGraph(
     const rankBadge = isFirstAncestor
       ? person.relationTitle?.trim() || '始祖'
       : readModel.getRankLabel(person.id) || undefined;
+    const boundary = computeBoundaryCounts(
+      person.id,
+      graphIndex,
+      options.subgraphMeta
+    );
 
     const personNode: HorizontalPersonFlowNode = {
       id: person.id,
@@ -863,7 +868,7 @@ function buildHorizontalGraph(
         descendantCount,
         onSelect: actions.onSelectPerson,
         onToggleCollapse: actions.onToggleCollapse,
-        ...computeBoundaryCounts(person.id, graphIndex, options.subgraphMeta),
+        ...boundary,
         onExpandBranch: actions.onExpandBranch,
       },
     };
@@ -881,12 +886,22 @@ function buildHorizontalGraph(
       });
     }
 
-    if (canCollapse) {
+    const showCollapseNode =
+      canCollapse ||
+      (boundary.unexpandedChildCount > 0 && Boolean(actions.onExpandBranch));
+
+    if (showCollapseNode) {
+      const placeOnBottomTrunk =
+        parentX === null && boundary.unexpandedParentCount > 0;
       const collapseCenterX =
         parentX !== null
           ? parentX + H_TRUNK_OFFSET_X
-          : x + H_COLLAPSE_OFFSET_X;
-      const collapseCenterY = y + H_CARD_H / 2;
+          : placeOnBottomTrunk
+            ? x + H_TRUNK_OFFSET_X
+            : x + H_COLLAPSE_OFFSET_X;
+      const collapseCenterY = placeOnBottomTrunk
+        ? y + H_CARD_H
+        : y + H_CARD_H / 2;
       const collapseNode: HorizontalCollapseFlowNode = {
         id: `hcollapse-${person.id}`,
         type: 'horizontalCollapse',
@@ -905,6 +920,8 @@ function buildHorizontalGraph(
           descendantCount:
             descendantCount > 0 ? descendantCount : attachedSpouses.length,
           onToggleCollapse: actions.onToggleCollapse,
+          unexpandedChildCount: boundary.unexpandedChildCount,
+          onExpandBranch: actions.onExpandBranch,
         },
       };
       nodes.push(collapseNode);
@@ -928,6 +945,11 @@ function buildHorizontalGraph(
         const spDescendantCount = spHasChildren
           ? spKids.reduce((acc, kid) => acc + 1 + countDescendants(kid.id), 0)
           : 0;
+        const spBoundary = computeBoundaryCounts(
+          sp.id,
+          graphIndex,
+          options.subgraphMeta
+        );
 
         const spNode: HorizontalPersonFlowNode = {
           id: sp.id,
@@ -948,7 +970,7 @@ function buildHorizontalGraph(
             descendantCount: spDescendantCount,
             onSelect: actions.onSelectPerson,
             onToggleCollapse: actions.onToggleCollapse,
-            ...computeBoundaryCounts(sp.id, graphIndex, options.subgraphMeta),
+            ...spBoundary,
             onExpandBranch: actions.onExpandBranch,
           },
         };
@@ -965,8 +987,11 @@ function buildHorizontalGraph(
           data: { relationship: 'horizontal_spouse' },
         });
 
-        // 配偶节点前置折叠按钮（锚定在父亲干线与配偶入线交叉点），可独立折叠/展开该配偶名下子女
-        if (spHasChildren) {
+        // 配偶节点前置折叠按钮（锚定在父亲干线与配偶入线交叉点），统一承载折叠与向下局部展开
+        if (
+          spHasChildren ||
+          (spBoundary.unexpandedChildCount > 0 && Boolean(actions.onExpandBranch))
+        ) {
           const spCollapseCenterX = x + H_TRUNK_OFFSET_X;
           const spCollapseCenterY = spY + H_CARD_H / 2;
           const spCollapseNode: HorizontalCollapseFlowNode = {
@@ -986,6 +1011,8 @@ function buildHorizontalGraph(
               isCollapsed: spIsCollapsed,
               descendantCount: spDescendantCount,
               onToggleCollapse: actions.onToggleCollapse,
+              unexpandedChildCount: spBoundary.unexpandedChildCount,
+              onExpandBranch: actions.onExpandBranch,
             },
           };
           nodes.push(spCollapseNode);
@@ -1208,6 +1235,11 @@ export function patchCanvasNodes(
       const nextRankBadge = nextIsAttachedSpouse
         ? undefined
         : getRankBadge(nextPerson, Boolean(node.data.isFirstAncestor));
+      const boundary = computeBoundaryCounts(
+        nextPerson.id,
+        graphIndex,
+        subgraphMeta
+      );
 
       if (
         node.data.person === nextPerson &&
@@ -1215,7 +1247,9 @@ export function patchCanvasNodes(
         node.data.clanSurname === clanSurname &&
         node.data.isSelected === nextSelected &&
         node.data.isAttachedSpouse === nextIsAttachedSpouse &&
-        node.data.rankBadge === nextRankBadge
+        node.data.rankBadge === nextRankBadge &&
+        node.data.unexpandedParentCount === boundary.unexpandedParentCount &&
+        node.data.unexpandedChildCount === boundary.unexpandedChildCount
       ) {
         return node;
       }
@@ -1231,6 +1265,7 @@ export function patchCanvasNodes(
           clanSurname,
           isSelected: nextSelected,
           rankBadge: nextRankBadge,
+          ...boundary,
         },
       };
     }
@@ -1238,8 +1273,18 @@ export function patchCanvasNodes(
     if (node.type === 'horizontalCollapse') {
       const person = personById.get(node.data.personId);
       if (!person) return node;
-      const nextPersonName = formatCanvasMemberName(person, false, clanSurname);
-      if (node.data.personName === nextPersonName) {
+      const anchorId = resolveAttachedSpouseAnchorId(graphIndex, person.id);
+      const nextIsAttachedSpouse = Boolean(anchorId && personById.has(anchorId));
+      const nextPersonName = formatCanvasMemberName(
+        person,
+        nextIsAttachedSpouse,
+        clanSurname
+      );
+      const boundary = computeBoundaryCounts(person.id, graphIndex, subgraphMeta);
+      if (
+        node.data.personName === nextPersonName &&
+        node.data.unexpandedChildCount === boundary.unexpandedChildCount
+      ) {
         return node;
       }
       mutated = true;
@@ -1248,6 +1293,7 @@ export function patchCanvasNodes(
         data: {
           ...node.data,
           personName: nextPersonName,
+          unexpandedChildCount: boundary.unexpandedChildCount,
         },
       };
     }

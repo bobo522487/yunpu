@@ -877,4 +877,71 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
       expect(node.data.canAddParent).toBe(false);
     }
   });
+
+  it('横向窗口边界节点存在未展开子女时复用 HorizontalCollapseNode，且根节点同时有上代时避让左侧向上按钮（ADR-0081 §3.1）', () => {
+    const root = makePerson({ id: 'p-root', displayName: '陈先祖' });
+    const leaf = makePerson({ id: 'p-leaf', displayName: '陈后人' });
+    const persons = [root, leaf];
+    const relations = [rel('r1', 'p-root', 'p-leaf', 'biological_parent')];
+    const graphIndex = buildLineageGraphIndex({
+      persons: persons.map(({ id }) => ({ id })),
+      projections: [
+        { personId: 'p-root', primaryPath: '0', generation: 0 },
+        { personId: 'p-leaf', primaryPath: '0.0', generation: 1 },
+      ],
+      relations,
+    });
+
+    const subgraphMeta = {
+      rootPersonId: 'p-root',
+      totalPersons: 250,
+      returnedPersons: 2,
+      truncated: true,
+      hasMoreAncestors: true,
+      hasMoreDescendants: true,
+      parentCounts: { 'p-root': 1, 'p-leaf': 1 },
+      childCounts: { 'p-root': 3, 'p-leaf': 4 },
+    };
+
+    const result = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      subgraphMeta,
+      actions: {
+        onToggleCollapse: () => {},
+        onExpandBranch: () => {},
+      },
+    });
+
+    const leafCollapse = result.nodes.find((n) => n.id === 'hcollapse-p-leaf');
+    expect(leafCollapse?.type).toBe('horizontalCollapse');
+    if (leafCollapse?.type === 'horizontalCollapse') {
+      expect(leafCollapse.data.unexpandedChildCount).toBe(4);
+      expect(typeof leafCollapse.data.onExpandBranch).toBe('function');
+    }
+
+    const rootNode = result.nodes.find((n) => n.id === 'p-root');
+    const rootCollapse = result.nodes.find((n) => n.id === 'hcollapse-p-root');
+    expect(rootCollapse?.type).toBe('horizontalCollapse');
+    if (rootNode && rootCollapse?.type === 'horizontalCollapse') {
+      expect(rootCollapse.data.unexpandedChildCount).toBe(2);
+      // 根节点同时有未加载父辈（左侧 +）与未加载子女时，向下按钮落于底部干线，避免与左侧按钮重叠
+      expect(rootCollapse.position.y).toBeGreaterThan(rootNode.position.y + 20);
+    }
+
+    // patchCanvasNodes 同步刷新横向节点与折叠节点的未展开计数
+    const patched = patchCanvasNodes(result.nodes, {
+      persons,
+      graphIndex,
+      subgraphMeta: {
+        ...subgraphMeta,
+        childCounts: { 'p-root': 1, 'p-leaf': 0 },
+      },
+    });
+    const patchedLeafCollapse = patched.find((n) => n.id === 'hcollapse-p-leaf');
+    expect(patchedLeafCollapse?.type).toBe('horizontalCollapse');
+    if (patchedLeafCollapse?.type === 'horizontalCollapse') {
+      expect(patchedLeafCollapse.data.unexpandedChildCount).toBe(0);
+    }
+  });
 });

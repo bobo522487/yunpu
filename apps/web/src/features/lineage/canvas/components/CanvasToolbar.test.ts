@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CanvasToolbar, LINEAGE_VIEW_OPTIONS } from './CanvasToolbar';
 
-describe('CanvasToolbar (ADR-0036 / ADR-0037)', () => {
+describe('CanvasToolbar (ADR-0036 / ADR-0037 / ADR-0081 §3.1)', () => {
   it('按顺序渲染左下角 4 个等高 40px 悬浮单元，展示缩放百分比且标注 data-no-print', () => {
     const html = renderToStaticMarkup(
       React.createElement(CanvasToolbar, {
@@ -133,6 +133,46 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037)', () => {
     expect(locateIdx).toBeLessThan(printIdx);
   });
 
+  it('传入搜索回调时在左下角图标按钮区渲染 40px 族人搜索图标按钮（ADR-0081 §3.1）', () => {
+    const withoutSearch = renderToStaticMarkup(
+      React.createElement(CanvasToolbar, {
+        zoom: 1,
+        onZoomIn: () => {},
+        onZoomOut: () => {},
+        onResetView: () => {},
+        onPrint: () => {},
+      })
+    );
+    expect(withoutSearch).not.toContain(
+      'data-testid="search-lineage-person-button"'
+    );
+
+    const withSearch = renderToStaticMarkup(
+      React.createElement(CanvasToolbar, {
+        zoom: 1,
+        onZoomIn: () => {},
+        onZoomOut: () => {},
+        onResetView: () => {},
+        onPrint: () => {},
+        loadedPersonIds: new Set(['p1']),
+        onSearchPersons: async () => [],
+        onSelectSearchResult: () => {},
+      })
+    );
+    expect(withSearch).toContain('data-testid="search-lineage-person-button"');
+    expect(withSearch).toContain('aria-label="搜索族人"');
+    expect(withSearch).not.toContain('>搜索族人<');
+    expect(withSearch).not.toContain('成员');
+
+    const printIdx = withSearch.indexOf('data-testid="print-lineage-button"');
+    const searchIdx = withSearch.indexOf(
+      'data-testid="search-lineage-person-button"'
+    );
+    const menuIdx = withSearch.indexOf('data-testid="lineage-view-menu-button"');
+    expect(printIdx).toBeLessThan(searchIdx);
+    expect(searchIdx).toBeLessThan(menuIdx);
+  });
+
   it('只读态未传入 onPrint 时隐藏打印按钮', () => {
     const html = renderToStaticMarkup(
       React.createElement(CanvasToolbar, {
@@ -140,7 +180,7 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037)', () => {
         onZoomIn: () => {},
         onZoomOut: () => {},
         onResetView: () => {},
-      }),
+      })
     );
     expect(html).not.toContain('aria-label="打印"');
     expect(html).not.toContain('data-testid="print-lineage-button"');

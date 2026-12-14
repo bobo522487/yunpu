@@ -12,6 +12,7 @@ import {
   type ParentChildRelationKind,
   type PersonFamilyModel,
 } from '../domain/personFamilyModel';
+import { PersonAvatarPortrait } from './PersonAvatarPortrait';
 
 export interface PersonFamilySectionProps {
   model: PersonFamilyModel;
@@ -32,9 +33,9 @@ interface RelationKindCellProps {
 }
 
 /**
- * 关系类型单元格（ADR-0087）：
- * - 父母 / 儿女（编辑态）：轻量可点击胶囊，点击就地弹出 5 档平铺 Popover，点选即保存；
- * - 兄妹 / 配偶 / 只读态：纯静态文本，不可点击。
+ * 右侧关系位（ADR-0087）：
+ * - 仅编辑态下「父母」与「儿女」展示轻量可点击胶囊，就地弹出 5 档平铺 Popover 点选即保存；
+ * - 「兄妹」「配偶」及只读态全部行均为无边框静默纯文本，避免误点预期。
  */
 const RelationKindCell: React.FC<RelationKindCellProps> = ({
   row,
@@ -49,7 +50,7 @@ const RelationKindCell: React.FC<RelationKindCellProps> = ({
     return (
       <span
         data-testid={`family-relation-readonly-${row.personId}`}
-        className="text-[12.5px] text-muted-foreground"
+        className="text-[12.5px] text-muted-foreground shrink-0"
       >
         {row.relationLabel}
       </span>
@@ -81,7 +82,7 @@ const RelationKindCell: React.FC<RelationKindCellProps> = ({
           disabled={saving}
           data-testid={`family-relation-trigger-${row.personId}`}
           aria-label={`修改与${row.displayName}的关系类型`}
-          className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 -ml-1.5 text-[12.5px] font-medium text-foreground border border-border/60 bg-transparent hover:border-primary/50 hover:bg-[var(--surface-hover)] hover:text-primary transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 text-[12px] font-medium text-foreground border border-border/70 bg-transparent hover:border-primary/50 hover:bg-[var(--surface-hover)] hover:text-primary transition-colors cursor-pointer shrink-0 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span>{row.relationLabel}</span>
           <ChevronDown
@@ -92,7 +93,7 @@ const RelationKindCell: React.FC<RelationKindCellProps> = ({
         </button>
       </PopoverTrigger>
       <PopoverContent
-        align="start"
+        align="end"
         sideOffset={4}
         className="w-auto max-w-[260px] p-2"
       >
@@ -137,10 +138,9 @@ interface FamilyGroupSpec {
 
 /**
  * 人物详情「家庭」段落（ADR-0087）：
- * - 四组无外框细底线 3 列表格（姓名 | 关系 | 生卒），顺序固定为「父母 → 兄妹 → 配偶 → 儿女」；
- * - 空组自动隐藏；四组皆空时展示轻空态；
- * - 仅编辑态下「父母」与「儿女」行的「关系」列支持行内 Popover 单字段修改关系类型；
- * - 「兄妹」与「配偶」纯只读查看；所有姓名均不跳转切人。
+ * - 无表头、统一单列、无外框、无灰底的紧凑头像人物行（左：32px 头像；中：姓名 + 生卒；右：关系）；
+ * - 分组严格按「父母 → 兄妹 → 配偶 → 儿女」排列，采用极简眉标（不加人数），空组自动隐藏；
+ * - 仅编辑态下「父母」与「儿女」右侧显示可点击关系胶囊，其余为静默纯文本；所有姓名不跳转切人。
  */
 export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
   model,
@@ -167,68 +167,49 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
   }
 
   return (
-    <div data-testid="person-family-tables" className="space-y-4">
+    <div data-testid="person-family-list" className="space-y-4">
       {groups.map((group) => (
         <div
           key={group.key}
           data-testid={`family-group-${group.key}`}
           className="min-w-0"
         >
-          <div className="text-[12px] font-medium text-muted-foreground mb-1">
+          <div className="text-[12px] font-medium text-muted-foreground mb-1.5">
             {group.title}
           </div>
-          <table className="w-full border-collapse table-fixed">
-            <thead>
-              <tr className="border-b border-border/60 text-[11px] text-muted-foreground/80">
-                <th
-                  scope="col"
-                  className="py-1 pr-2 text-left font-normal"
-                >
-                  姓名
-                </th>
-                <th
-                  scope="col"
-                  className="w-[88px] py-1 px-1 text-left font-normal"
-                >
-                  关系
-                </th>
-                <th
-                  scope="col"
-                  className="w-[92px] py-1 pl-2 text-right font-normal"
-                >
-                  生卒
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {group.rows.map((row) => (
-                <tr
-                  key={row.key}
-                  data-testid={`family-row-${row.personId}`}
-                  className="border-b border-border/40 last:border-b-0"
-                >
-                  <td className="py-2 pr-2 align-middle">
-                    <span className="block truncate text-[13.5px] font-medium text-foreground">
-                      {row.displayName}
-                    </span>
-                    <span className="sr-only">{row.genderLabel}</span>
-                  </td>
-                  <td className="py-2 px-1 align-middle">
-                    <RelationKindCell
-                      row={row}
-                      readOnly={readOnly}
-                      onUpdateRelationKind={onUpdateRelationKind}
-                    />
-                  </td>
-                  <td className="py-2 pl-2 align-middle text-right">
-                    <span className="block truncate text-[12px] text-muted-foreground tabular-nums">
+          <ul>
+            {group.rows.map((row) => (
+              <li
+                key={row.key}
+                data-testid={`family-row-${row.personId}`}
+                className="flex items-center gap-3 py-2 border-b border-border/35 last:border-b-0"
+              >
+                <PersonAvatarPortrait
+                  avatarUrl={row.avatarUrl}
+                  displayName={row.displayName}
+                  gender={row.gender}
+                  sizeClass="w-8 h-8"
+                  textClass="text-[12px]"
+                />
+                <div className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-medium text-foreground leading-snug">
+                    {row.displayName}
+                  </span>
+                  <span className="sr-only">{row.genderLabel}</span>
+                  {row.lifespan && (
+                    <span className="block truncate text-[12px] text-muted-foreground tabular-nums leading-tight mt-0.5">
                       {row.lifespan}
                     </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  )}
+                </div>
+                <RelationKindCell
+                  row={row}
+                  readOnly={readOnly}
+                  onUpdateRelationKind={onUpdateRelationKind}
+                />
+              </li>
+            ))}
+          </ul>
         </div>
       ))}
     </div>

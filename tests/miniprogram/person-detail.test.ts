@@ -305,5 +305,8 @@ describe("miniprogram tree.wxml detail section order (ADR-0087)", () => {
     expect(gSiblings).toBeGreaterThan(gParents);
     expect(gSpouses).toBeGreaterThan(gSiblings);
     expect(gChildren).toBeGreaterThan(gSpouses);
+    expect(wxml).toContain('detailFamilyCount');
+    expect(wxml).toContain('<template name="familyMemberRow">');
+    expect(wxml).not.toContain('family-thead');
   });
 });

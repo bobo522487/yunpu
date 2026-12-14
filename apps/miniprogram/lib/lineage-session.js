@@ -318,6 +318,7 @@ function createInitialSessionState() {
     detailRankBadge: "",
     detailIsSelf: false,
     detailFamily: { parents: [], siblings: [], spouses: [], children: [] },
+    detailFamilyCount: 0,
     detailFamilyExpanded: false,
     hasDetailFamily: false,
     // 完整档案（按需拉取 GET /persons/:personId）：只读属性与事件时间线
@@ -865,11 +866,14 @@ function createMiniProgramLineageSession(deps) {
     }
     const rankBadge = person.relationTitle || (isAttachedSpouse ? "配" : "");
     const family = buildPersonFamilyGroups(personId, topology, clanSurname);
-    const hasDetailFamily =
-      family.parents.length > 0 ||
-      family.siblings.length > 0 ||
-      family.spouses.length > 0 ||
-      family.children.length > 0;
+    const detailFamilyIds = new Set([
+      ...family.parents.map((m) => m.id),
+      ...family.siblings.map((m) => m.id),
+      ...family.spouses.map((m) => m.id),
+      ...family.children.map((m) => m.id),
+    ]);
+    const detailFamilyCount = detailFamilyIds.size;
+    const hasDetailFamily = detailFamilyCount > 0;
 
     const editable = canEditPerson(state.myRole, state.boundPerson, personId);
     const addable = canAddRelative(state.myRole);
@@ -890,6 +894,7 @@ function createMiniProgramLineageSession(deps) {
       detailRankBadge: rankBadge,
       detailIsSelf: boundId === personId,
       detailFamily: family,
+      detailFamilyCount,
       detailFamilyExpanded: false,
       hasDetailFamily,
       detailExtrasStatus: "idle",

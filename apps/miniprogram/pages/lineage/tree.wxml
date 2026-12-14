@@ -347,72 +347,50 @@
 
         <!-- 4. 家庭（默认折叠，点击展开） -->
         <view wx:if="{{hasDetailFamily}}" class="detail-section">
-          <view class="section-label" bindtap="onToggleDetailFamily">
+          <template name="familyMemberRow">
+            <view class="family-row">
+              <view class="family-avatar avatar-{{tone}}">
+                <text>{{sealChar}}</text>
+              </view>
+              <view class="family-row-main">
+                <text class="family-row-name">{{displayName}}</text>
+                <text wx:if="{{lifespan}}" class="family-row-life">{{lifespan}}</text>
+              </view>
+              <text class="family-row-rel">{{relationLabel}}</text>
+            </view>
+          </template>
+
+          <view class="section-label section-label-row" bindtap="onToggleDetailFamily">
             <text>家庭 {{detailFamilyExpanded ? '▾' : '▸'}}</text>
+            <text wx:if="{{!detailFamilyExpanded && detailFamilyCount > 0}}" class="section-count">{{detailFamilyCount}}</text>
           </view>
 
           <block wx:if="{{detailFamilyExpanded}}">
             <view wx:if="{{detailFamily.parents.length > 0}}" class="family-group">
               <text class="family-group-title">父母</text>
-              <view class="family-table">
-                <view class="family-tr family-thead">
-                  <text class="family-td-name">姓名</text>
-                  <text class="family-td-rel">关系</text>
-                  <text class="family-td-life">生卒</text>
-                </view>
-                <view wx:for="{{detailFamily.parents}}" wx:key="id" class="family-tr">
-                  <text class="family-td-name">{{item.displayName}}</text>
-                  <text class="family-td-rel">{{item.relationLabel}}</text>
-                  <text class="family-td-life">{{item.lifespan}}</text>
-                </view>
+              <view class="family-rows">
+                <template wx:for="{{detailFamily.parents}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
               </view>
             </view>
 
             <view wx:if="{{detailFamily.siblings.length > 0}}" class="family-group">
               <text class="family-group-title">兄妹</text>
-              <view class="family-table">
-                <view class="family-tr family-thead">
-                  <text class="family-td-name">姓名</text>
-                  <text class="family-td-rel">关系</text>
-                  <text class="family-td-life">生卒</text>
-                </view>
-                <view wx:for="{{detailFamily.siblings}}" wx:key="id" class="family-tr">
-                  <text class="family-td-name">{{item.displayName}}</text>
-                  <text class="family-td-rel">{{item.relationLabel}}</text>
-                  <text class="family-td-life">{{item.lifespan}}</text>
-                </view>
+              <view class="family-rows">
+                <template wx:for="{{detailFamily.siblings}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
               </view>
             </view>
 
             <view wx:if="{{detailFamily.spouses.length > 0}}" class="family-group">
               <text class="family-group-title">配偶</text>
-              <view class="family-table">
-                <view class="family-tr family-thead">
-                  <text class="family-td-name">姓名</text>
-                  <text class="family-td-rel">关系</text>
-                  <text class="family-td-life">生卒</text>
-                </view>
-                <view wx:for="{{detailFamily.spouses}}" wx:key="id" class="family-tr">
-                  <text class="family-td-name">{{item.displayName}}</text>
-                  <text class="family-td-rel">{{item.relationLabel}}</text>
-                  <text class="family-td-life">{{item.lifespan}}</text>
-                </view>
+              <view class="family-rows">
+                <template wx:for="{{detailFamily.spouses}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
               </view>
             </view>
 
             <view wx:if="{{detailFamily.children.length > 0}}" class="family-group">
               <text class="family-group-title">儿女</text>
-              <view class="family-table">
-                <view class="family-tr family-thead">
-                  <text class="family-td-name">姓名</text>
-                  <text class="family-td-rel">关系</text>
-                  <text class="family-td-life">生卒</text>
-                </view>
-                <view wx:for="{{detailFamily.children}}" wx:key="id" class="family-tr">
-                  <text class="family-td-name">{{item.displayName}}</text>
-                  <text class="family-td-rel">{{item.relationLabel}}</text>
-                  <text class="family-td-life">{{item.lifespan}}</text>
-                </view>
+              <view class="family-rows">
+                <template wx:for="{{detailFamily.children}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
               </view>
             </view>
           </block>

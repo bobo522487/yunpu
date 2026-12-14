@@ -68,8 +68,8 @@ function buildIndex(
   });
 }
 
-describe('PersonFamilySection four-group table & inline relation picker (ADR-0087)', () => {
-  it('renders four groups in order 父母 → 兄妹 → 配偶 → 儿女 with 3-column table and correct editability split', () => {
+describe('PersonFamilySection headless avatar rows & inline relation picker (ADR-0087)', () => {
+  it('renders four groups in order 父母 → 兄妹 → 配偶 → 儿女 without table headers, with avatars and pill triggers only on parents/children', () => {
     const father = makePerson({
       id: 'p-father',
       surname: '陈',
@@ -77,6 +77,7 @@ describe('PersonFamilySection four-group table & inline relation picker (ADR-008
       birthYear: 1943,
       deathYear: 2015,
       isLiving: false,
+      avatarKey: 'avatars/father.jpg',
     });
     const adoptiveFather = makePerson({
       id: 'p-adopt',
@@ -139,7 +140,14 @@ describe('PersonFamilySection four-group table & inline relation picker (ADR-008
       relation('r-ch', focus.id, child.id, 'adoptive_parent', 0),
     ]);
 
-    const model = derivePersonFamilyModel(focus, all, '陈', graphIndex);
+    const model = derivePersonFamilyModel(
+      focus,
+      all,
+      '陈',
+      graphIndex,
+      undefined,
+      'proj-1',
+    );
     const html = renderToStaticMarkup(
       React.createElement(PersonFamilySection, {
         model,
@@ -158,12 +166,17 @@ describe('PersonFamilySection four-group table & inline relation picker (ADR-008
     expect(idxSpouses).toBeGreaterThan(idxSiblings);
     expect(idxChildren).toBeGreaterThan(idxSpouses);
 
-    // 2. 3-column table headers
-    expect(html).toContain('>姓名<');
-    expect(html).toContain('>关系<');
-    expect(html).toContain('>生卒<');
+    // 2. No table headers or <table> elements; minimalist eyebrow titles without counts
+    expect(html).not.toContain('<table');
+    expect(html).not.toContain('<thead');
+    expect(html).not.toContain('>姓名<');
+    expect(html).not.toContain('>父母 2<');
 
-    // 3. Parents & children have interactive relation triggers; siblings & spouses are read-only
+    // 3. 32px avatars (image for father, initial seal for others)
+    expect(html).toContain('w-8 h-8');
+    expect(html).toContain('<img ');
+
+    // 4. Parents & children have interactive relation pills; siblings & spouses are read-only text
     expect(html).toContain('data-testid="family-relation-trigger-p-father"');
     expect(html).toContain('data-testid="family-relation-trigger-p-adopt"');
     expect(html).toContain('data-testid="family-relation-trigger-p-child"');
@@ -173,22 +186,16 @@ describe('PersonFamilySection four-group table & inline relation picker (ADR-008
     expect(html).not.toContain('data-testid="family-relation-trigger-p-bro"');
     expect(html).not.toContain('data-testid="family-relation-trigger-p-wife"');
 
-    // 4. Relation labels match ADR-0087
+    // 5. Relation labels & compact lifespan
     expect(html).toContain('>亲生<');
     expect(html).toContain('>过继<');
     expect(html).toContain('>收养<');
     expect(html).toContain('>兄<');
     expect(html).toContain('>妹<');
     expect(html).toContain('>配偶<');
-
-    // 5. Compact tabular lifespan
     expect(html).toContain('1943–2015');
     expect(html).toContain('1998–存');
     expect(html).toContain('tabular-nums');
-
-    // 6. No tree connectors or old modal/card clutter
-    expect(html).not.toContain('family-tree-connectors');
-    expect(html).not.toContain('family-unit-card');
   });
 
   it('hides empty groups automatically and renders static text in readOnly mode', () => {
@@ -235,7 +242,6 @@ describe('PersonFamilySection four-group table & inline relation picker (ADR-008
     expect(html).toContain('data-testid="family-group-spouses"');
     expect(html).toContain('data-testid="family-group-children"');
     expect(html).toContain('>伴侣<');
-    // readOnly mode disables even child relation trigger
     expect(html).not.toContain('family-relation-trigger-');
     expect(html).toContain('data-testid="family-relation-readonly-p-c"');
   });

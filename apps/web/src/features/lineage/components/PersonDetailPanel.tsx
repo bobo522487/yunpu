@@ -784,7 +784,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         />
 
         {/* 4. 家庭（默认折叠，四组紧凑表格：父母/儿女行内改关系类型，兄妹/配偶只读） */}
-        {family.model?.hasAnyFamily && (
+        {family.model && (!readOnly || family.model.hasAnyFamily) && (
           <section
             data-testid="section-card-family"
             className="px-6 py-4 border-b border-border/60"

@@ -631,14 +631,22 @@ function formatCompactFamilyLifespan(p) {
   return "";
 }
 
-function resolveSiblingLabel(sibling, focus) {
+function resolveSiblingLabel(sibling, focus, siblingSortOrder, focusSortOrder) {
   const sibBirth = typeof sibling.birthYear === "number" ? sibling.birthYear : null;
   const focusBirth = typeof focus.birthYear === "number" ? focus.birthYear : null;
+  let relationToFocus = null;
   if (sibBirth !== null && focusBirth !== null && sibBirth !== focusBirth) {
-    const elder = sibBirth < focusBirth;
-    if (sibling.sex === "male") return elder ? "兄" : "弟";
-    if (sibling.sex === "female") return elder ? "姐" : "妹";
+    relationToFocus = sibBirth < focusBirth ? "elder" : "younger";
+  } else if (
+    siblingSortOrder !== null &&
+    focusSortOrder !== null &&
+    siblingSortOrder !== focusSortOrder
+  ) {
+    relationToFocus = siblingSortOrder < focusSortOrder ? "elder" : "younger";
   }
+  if (!relationToFocus) return "同胞";
+  if (sibling.sex === "male") return relationToFocus === "elder" ? "兄" : "弟";
+  if (sibling.sex === "female") return relationToFocus === "elder" ? "姐" : "妹";
   return "同胞";
 }
 
@@ -665,10 +673,20 @@ function buildPersonFamilyGroups(personId, topology, clanSurname) {
   }
 
   const siblingIds = new Set();
+  const siblingSortMap = new Map();
+  let focusSortOrder = null;
   for (const entry of parentEntries) {
     for (const ce of topology.childrenByParent.get(entry.id) || []) {
-      if (ce.childId && ce.childId !== personId) {
-        siblingIds.add(ce.childId);
+      if (!ce.childId) continue;
+      if (ce.childId === personId) {
+        if (focusSortOrder === null && typeof ce.sortOrder === "number") {
+          focusSortOrder = ce.sortOrder;
+        }
+        continue;
+      }
+      siblingIds.add(ce.childId);
+      if (!siblingSortMap.has(ce.childId) && typeof ce.sortOrder === "number") {
+        siblingSortMap.set(ce.childId, ce.sortOrder);
       }
     }
   }
@@ -720,10 +738,32 @@ function buildPersonFamilyGroups(personId, topology, clanSurname) {
     .map((e) => toRow(e.id, e.label))
     .filter(Boolean);
   const siblings = [...siblingIds]
-    .map((id) => {
-      const p = topology.personById.get(id);
-      return p ? toRow(id, resolveSiblingLabel(p, focus)) : null;
+    .map((id) => topology.personById.get(id))
+    .filter(Boolean)
+    .sort((a, b) => {
+      const aOrder = siblingSortMap.get(a.id);
+      const bOrder = siblingSortMap.get(b.id);
+      if (aOrder !== undefined && bOrder !== undefined && aOrder !== bOrder) {
+        return aOrder - bOrder;
+      }
+      const aBirth = typeof a.birthYear === "number" ? a.birthYear : null;
+      const bBirth = typeof b.birthYear === "number" ? b.birthYear : null;
+      if (aBirth !== null && bBirth !== null && aBirth !== bBirth) {
+        return aBirth - bBirth;
+      }
+      return 0;
     })
+    .map((p) =>
+      toRow(
+        p.id,
+        resolveSiblingLabel(
+          p,
+          focus,
+          siblingSortMap.has(p.id) ? siblingSortMap.get(p.id) : null,
+          focusSortOrder,
+        ),
+      ),
+    )
     .filter(Boolean);
   const spouses = spouseEntries
     .map((e) => toRow(e.id, e.label))

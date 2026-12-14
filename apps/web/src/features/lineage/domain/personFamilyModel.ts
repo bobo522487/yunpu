@@ -45,16 +45,9 @@ export const PARENT_CHILD_RELATION_OPTIONS: ReadonlyArray<{
   { kind: 'foster_parent', label: '抚养' },
 ];
 
-export const PARENT_CHILD_RELATION_LABELS: Record<
-  ParentChildRelationKind,
-  string
-> = {
-  biological_parent: '亲生',
-  adoptive_parent: '收养',
-  ritual_heir: '过继',
-  step_parent: '继父母',
-  foster_parent: '抚养',
-};
+export const PARENT_CHILD_RELATION_LABELS = Object.fromEntries(
+  PARENT_CHILD_RELATION_OPTIONS.map((opt) => [opt.kind, opt.label]),
+) as Record<ParentChildRelationKind, string>;
 
 function isParentChildRelationKind(
   kind: ApiRelationKind,
@@ -857,10 +850,13 @@ function deriveFromGraphIndex(
     );
 
   const spouses: FamilyTableRow[] = [];
-  for (const candidate of partnerCandidates) {
-    const spRecord = recordById.get(candidate.partnerId);
+  const seenSpouseRowIds = new Set<string>();
+  for (const spEdge of spouseEdges) {
+    if (seenSpouseRowIds.has(spEdge.spouseId)) continue;
+    const spRecord = recordById.get(spEdge.spouseId);
     if (!spRecord) continue;
-    const label = candidate.relationMeta?.kind === 'partner' ? '伴侣' : '配偶';
+    seenSpouseRowIds.add(spEdge.spouseId);
+    const label = spEdge.relation.kind === 'partner' ? '伴侣' : '配偶';
     spouses.push(toTableRow(spRecord, clanSurname, graphIndex, label));
   }
 

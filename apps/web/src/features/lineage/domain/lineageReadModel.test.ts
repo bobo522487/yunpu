@@ -236,7 +236,6 @@ describe('LineageReadModel — unified read interface over Person & LineageGraph
     const family = model.getFamilyUnits(father.id);
     assert.ok(family);
     assert.equal(model.getPersonalEvents(father.id).length, 1);
-    assert.ok(model.getBiography(father.id));
   });
 
   test('getSummary stitches aliases, rank, spouses, biography, and children; falls back when empty', () => {
@@ -293,7 +292,6 @@ describe('LineageReadModel — unified read interface over Person & LineageGraph
   test('enforces unidirectional seam with zero reverse imports from lineageReadModel', () => {
     const downstreamFiles = [
       resolve(__dirname, '../utils/personDisplay.ts'),
-      resolve(__dirname, '../utils/personBiography.ts'),
       resolve(__dirname, './personFamilyModel.ts'),
       resolve(__dirname, './addRelativeForm.ts'),
       resolve(__dirname, './lineageTopology.ts'),

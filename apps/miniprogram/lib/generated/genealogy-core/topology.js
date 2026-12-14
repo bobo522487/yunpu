@@ -36,7 +36,7 @@ function appendToMap(map, key, value) {
 }
 /** 构建拓扑索引：同一谱系图内只保留两端人物都存在的关系。 */
 function buildTopology(input) {
-    var _a, _b, _c, _d;
+    var _a, _b, _c, _d, _e;
     const personById = new Map(input.persons.map((person) => [person.id, person]));
     const parentsByChild = new Map();
     const primaryParentByChild = new Map();
@@ -53,8 +53,9 @@ function buildTopology(input) {
         if (!personById.has(relation.toPersonId))
             continue;
         if (SPOUSE_RELATION_KINDS.has(relation.kind)) {
-            const { fromPersonId, toPersonId, kind, sortOrder } = relation;
+            const { id, fromPersonId, toPersonId, kind, sortOrder } = relation;
             appendToMap(spousesByPerson, fromPersonId, {
+                relationId: id,
                 personId: fromPersonId,
                 spouseId: toPersonId,
                 kind: kind,
@@ -63,6 +64,7 @@ function buildTopology(input) {
                 toPersonId,
             });
             appendToMap(spousesByPerson, toPersonId, {
+                relationId: id,
                 personId: toPersonId,
                 spouseId: fromPersonId,
                 kind: kind,
@@ -75,11 +77,13 @@ function buildTopology(input) {
         if (!PARENT_RELATION_KINDS.has(relation.kind))
             continue;
         const edge = {
+            relationId: relation.id,
             parentId: relation.fromPersonId,
             childId: relation.toPersonId,
             kind: relation.kind,
             isPrimary: Boolean(relation.isPrimary),
             sortOrder: (_c = relation.sortOrder) !== null && _c !== void 0 ? _c : null,
+            toRoleLabel: (_d = relation.toRoleLabel) !== null && _d !== void 0 ? _d : null,
         };
         appendToMap(parentsByChild, edge.childId, edge);
         appendToMap(childrenByParent, edge.parentId, edge);
@@ -89,7 +93,7 @@ function buildTopology(input) {
             primaryParentByChild.set(edge.childId, edge);
         }
     }
-    const rawStart = (_d = input.startGeneration) !== null && _d !== void 0 ? _d : 1;
+    const rawStart = (_e = input.startGeneration) !== null && _e !== void 0 ? _e : 1;
     const startGeneration = Math.max(1, Math.trunc(rawStart || 1));
     return {
         startGeneration,

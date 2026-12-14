@@ -25,14 +25,17 @@ const PRIMARY_PARENT_RELATION_KINDS: ReadonlySet<string> = new Set([
 const SPOUSE_RELATION_KINDS = new Set<CoreRelationKind>(["spouse", "partner"]);
 
 export interface ParentEdge {
+  relationId?: string;
   parentId: string;
   childId: string;
   kind: CoreRelationKind;
   isPrimary: boolean;
   sortOrder: number | null;
+  toRoleLabel?: string | null;
 }
 
 export interface SpouseEdge {
+  relationId?: string;
   personId: string;
   spouseId: string;
   kind: "spouse" | "partner";
@@ -92,8 +95,9 @@ export function buildTopology(input: TopologyInput): Topology {
     if (!personById.has(relation.toPersonId)) continue;
 
     if (SPOUSE_RELATION_KINDS.has(relation.kind)) {
-      const { fromPersonId, toPersonId, kind, sortOrder } = relation;
+      const { id, fromPersonId, toPersonId, kind, sortOrder } = relation;
       appendToMap(spousesByPerson, fromPersonId, {
+        relationId: id,
         personId: fromPersonId,
         spouseId: toPersonId,
         kind: kind as "spouse" | "partner",
@@ -102,6 +106,7 @@ export function buildTopology(input: TopologyInput): Topology {
         toPersonId,
       });
       appendToMap(spousesByPerson, toPersonId, {
+        relationId: id,
         personId: toPersonId,
         spouseId: fromPersonId,
         kind: kind as "spouse" | "partner",
@@ -114,11 +119,13 @@ export function buildTopology(input: TopologyInput): Topology {
 
     if (!PARENT_RELATION_KINDS.has(relation.kind)) continue;
     const edge: ParentEdge = {
+      relationId: relation.id,
       parentId: relation.fromPersonId,
       childId: relation.toPersonId,
       kind: relation.kind,
       isPrimary: Boolean(relation.isPrimary),
       sortOrder: relation.sortOrder ?? null,
+      toRoleLabel: relation.toRoleLabel ?? null,
     };
     appendToMap(parentsByChild, edge.childId, edge);
     appendToMap(childrenByParent, edge.parentId, edge);

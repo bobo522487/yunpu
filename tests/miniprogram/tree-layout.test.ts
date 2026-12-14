@@ -5,6 +5,20 @@ import { resolveCardName as coreResolveCardName } from "../../packages/genealogy
 import { formatGenerationLabel as coreFormatGenerationLabel } from "../../packages/genealogy-core/src/generation";
 
 const require = createRequire(import.meta.url);
+const { buildPersonFamilyGroups } = require("../../apps/miniprogram/lib/generated/genealogy-core") as {
+  buildPersonFamilyGroups: (
+    personId: string,
+    topology: Record<string, unknown> | null,
+    clanSurname?: string,
+    personEvents?: Array<Record<string, unknown>>,
+    relations?: Array<Record<string, unknown>>,
+  ) => {
+    parents: Array<{ id: string; displayName: string; tone: string; lifespan: string; relationLabel: string }>;
+    siblings: Array<{ id: string; displayName: string; tone: string; lifespan: string; relationLabel: string }>;
+    spouses: Array<{ id: string; displayName: string; tone: string; lifespan: string; relationLabel: string }>;
+    children: Array<{ id: string; displayName: string; tone: string; lifespan: string; relationLabel: string }>;
+  };
+};
 const {
   toChineseGeneration,
   getPersonSealChar,
@@ -14,7 +28,6 @@ const {
   formatGregorianLifespan,
   buildTreeLayout,
   buildHorizontalTreeLayout,
-  buildPersonFamilyGroups,
   resolveOrientationViewMode,
   computeKinshipTitle,
   formatPersonBiography,
@@ -95,15 +108,6 @@ const {
     width: number;
     height: number;
     focusPoint: { x: number; y: number };
-  };
-  buildPersonFamilyGroups: (
-    personId: string,
-    topology: Record<string, unknown> | null,
-    clanSurname?: string,
-  ) => {
-    parents: Array<{ id: string; displayName: string; tone: string }>;
-    spouses: Array<{ id: string; displayName: string; tone: string }>;
-    children: Array<{ id: string; displayName: string; tone: string }>;
   };
   canLocateSelfInLineage: (
     boundPerson: Record<string, unknown> | null,

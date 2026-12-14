@@ -3,7 +3,7 @@
  * 云谱谱系共享核心（ADR-0085）。
  *
  * 纯 TypeScript：不依赖 React / DOM / wx / 数据库，Web 工作台与微信小程序共用同一套
- * 拓扑判定、布局次序、世次、亲属称谓与卡片文案规则。
+ * 拓扑判定、布局次序、世次、亲属称谓、卡片文案与人物详情派生规则。
  */
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
     if (k2 === undefined) k2 = k;
@@ -25,6 +25,7 @@ __exportStar(require("./display"), exports);
 __exportStar(require("./generation"), exports);
 __exportStar(require("./kinship"), exports);
 __exportStar(require("./layout"), exports);
+__exportStar(require("./personDetail"), exports);
 __exportStar(require("./projection"), exports);
 __exportStar(require("./topology"), exports);
 __exportStar(require("./types"), exports);

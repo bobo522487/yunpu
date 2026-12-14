@@ -152,12 +152,14 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     const solo = makePerson({ id: 'solo', surname: '陈', displayName: '陈独' });
     const model = derivePersonFamilyModel(solo, [solo], '陈', makeIndex([solo]));
     expect(model.hasAnyFamily).toBe(false);
-    expect(model.coupleUnits).toHaveLength(0);
-    expect(model.parentUnits).toHaveLength(0);
-    expect(model.parentUnit).toBeNull();
+    expect(model.totalMemberCount).toBe(0);
+    expect(model.parents).toHaveLength(0);
+    expect(model.siblings).toHaveLength(0);
+    expect(model.spouses).toHaveLength(0);
+    expect(model.children).toHaveLength(0);
   });
 
-  it('uses spouse relations for couple units and parent relations for children', () => {
+  it('derives spouses with relationId and children in deterministic order', () => {
     const father = makePerson({ id: 'p-f', surname: '陈', displayName: '陈兴恕', sex: 'male' });
     const wife1 = makePerson({ id: 'p-w1', surname: '张', displayName: '张氏', sex: 'female' });
     const wife2 = makePerson({ id: 'p-w2', surname: '李', displayName: '李氏', sex: 'female' });
@@ -169,26 +171,25 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     const graphIndex = makeIndex(all, [
       relW1,
       relW2,
-      makeRelation('rel-c1-f', father.id, child1.id, 'biological_parent', true, '父', '子'),
-      makeRelation('rel-c1-w1', wife1.id, child1.id, 'biological_parent', false, '母', '子'),
-      makeRelation('rel-c2-f', father.id, child2.id, 'biological_parent', true, '父', '子'),
-      makeRelation('rel-c2-w2', wife2.id, child2.id, 'biological_parent', false, '母', '子'),
+      makeRelation('rel-c1-f', father.id, child1.id, 'biological_parent', true, '父', '生子', 0),
+      makeRelation('rel-c1-w1', wife1.id, child1.id, 'biological_parent', false, '母', '生子', 0),
+      makeRelation('rel-c2-f', father.id, child2.id, 'biological_parent', true, '父', '生子', 1),
+      makeRelation('rel-c2-w2', wife2.id, child2.id, 'biological_parent', false, '母', '生子', 1),
     ]);
 
     const model = derivePersonFamilyModel(father, all, '陈', graphIndex);
-    expect(model.hasSpouseOrChildren).toBe(true);
-    expect(model.hasParentsOrSiblings).toBe(false);
     expect(model.hasAnyFamily).toBe(true);
-    expect(model.coupleUnits).toHaveLength(2);
-    expect(model.coupleUnits[0].relationId).toBe(relW1.id);
-    expect(model.coupleUnits[0].bottomItem?.personId).toBe('p-w1');
-    expect(model.coupleUnits[0].children.map((c) => c.personId)).toEqual(['p-c1']);
-    expect(model.coupleUnits[1].relationId).toBe(relW2.id);
-    expect(model.coupleUnits[1].bottomItem?.personId).toBe('p-w2');
-    expect(model.coupleUnits[1].children.map((c) => c.personId)).toEqual(['p-c2']);
+    expect(model.totalMemberCount).toBe(4);
+    expect(model.parents).toHaveLength(0);
+    expect(model.siblings).toHaveLength(0);
+    expect(model.spouses.map((s) => ({ id: s.personId, relationId: s.relationId }))).toEqual([
+      { id: 'p-w1', relationId: relW1.id },
+      { id: 'p-w2', relationId: relW2.id },
+    ]);
+    expect(model.children.map((c) => c.personId)).toEqual(['p-c1', 'p-c2']);
   });
 
-  it('shows only parents/siblings group when a child has no spouse or children', () => {
+  it('derives parents and siblings with elder/younger relation labels', () => {
     const father = makePerson({ id: 'p-f', surname: '陈', displayName: '陈兴恕', sex: 'male' });
     const mother = makePerson({ id: 'p-m', surname: '张', displayName: '张宗仙', sex: 'female' });
     const child1 = makePerson({ id: 'p-c1', surname: '陈', displayName: '陈洪', sex: 'male' });
@@ -196,21 +197,20 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     const all = [father, mother, child1, child2];
     const graphIndex = makeIndex(all, [
       makeRelation('rel-parents', father.id, mother.id, 'spouse', false, '夫', '妻'),
-      makeRelation('rel-c1-f', father.id, child1.id, 'biological_parent', true, '父', '子', 0),
-      makeRelation('rel-c1-m', mother.id, child1.id, 'biological_parent', false, '母', '子', 0),
-      makeRelation('rel-c2-f', father.id, child2.id, 'biological_parent', true, '父', '子', 1),
-      makeRelation('rel-c2-m', mother.id, child2.id, 'biological_parent', false, '母', '子', 1),
+      makeRelation('rel-c1-f', father.id, child1.id, 'biological_parent', true, '父', '生子', 0),
+      makeRelation('rel-c1-m', mother.id, child1.id, 'biological_parent', false, '母', '生子', 0),
+      makeRelation('rel-c2-f', father.id, child2.id, 'biological_parent', true, '父', '生子', 1),
+      makeRelation('rel-c2-m', mother.id, child2.id, 'biological_parent', false, '母', '生子', 1),
     ]);
 
     const model = derivePersonFamilyModel(child2, all, '陈', graphIndex);
-    expect(model.hasSpouseOrChildren).toBe(false);
-    expect(model.hasParentsOrSiblings).toBe(true);
     expect(model.hasAnyFamily).toBe(true);
-    expect(model.parentUnit?.topItem.personId).toBe('p-f');
-    expect(model.parentUnit?.bottomItem?.personId).toBe('p-m');
-    expect(model.parentUnit?.children.map((c) => c.personId)).toEqual(['p-c1', 'p-c2']);
-    expect(model.parentUnit?.children[1].isFocus).toBe(true);
-    expect(model.parentUnit?.children[1].genderLabel).toBe('男');
+    expect(model.spouses).toHaveLength(0);
+    expect(model.children).toHaveLength(0);
+    expect(model.parents.map((p) => p.personId)).toEqual(['p-f', 'p-m']);
+    expect(model.siblings.map((s) => ({ id: s.personId, label: s.relationLabel }))).toEqual([
+      { id: 'p-c1', label: '兄长' },
+    ]);
   });
 
   it('supports a single parent without spouse', () => {
@@ -218,98 +218,48 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     const child = makePerson({ id: 'p-c', surname: '陈', displayName: '陈明', sex: 'male' });
     const all = [mother, child];
     const graphIndex = makeIndex(all, [
-      makeRelation('rel-mc', mother.id, child.id, 'biological_parent', true, '母', '子'),
+      makeRelation('rel-mc', mother.id, child.id, 'biological_parent', true, '母', '生子'),
     ]);
 
     const model = derivePersonFamilyModel(child, all, '陈', graphIndex);
-    expect(model.hasParentsOrSiblings).toBe(true);
-    expect(model.parentUnit?.topItem.personId).toBe('p-m');
-    expect(model.parentUnit?.bottomItem).toBeUndefined();
+    expect(model.hasAnyFamily).toBe(true);
+    expect(model.parents.map((p) => p.personId)).toEqual(['p-m']);
+    expect(model.siblings).toHaveLength(0);
   });
 
-  it('places motherless children in an independent group instead of attributing them to the first spouse', () => {
-    const father = makePerson({ id: 'p-f', surname: '陈', displayName: '陈伯温', sex: 'male' });
-    const wife = makePerson({ id: 'p-w', surname: '林', displayName: '林氏', sex: 'female' });
-    const childWithMother = makePerson({ id: 'p-c1', surname: '陈', displayName: '陈长子', sex: 'male' });
-    const motherlessChild = makePerson({ id: 'p-c2', surname: '陈', displayName: '陈次子', sex: 'male' });
-    const all = [father, wife, childWithMother, motherlessChild];
-    const graphIndex = makeIndex(all, [
-      makeRelation('rel-sp', father.id, wife.id, 'spouse', false, '夫', '妻'),
-      makeRelation('rel-fc1', father.id, childWithMother.id, 'biological_parent', true, '父', '子'),
-      makeRelation('rel-mc1', wife.id, childWithMother.id, 'biological_parent', false, '母', '子'),
-      makeRelation('rel-fc2', father.id, motherlessChild.id, 'biological_parent', true, '父', '子'),
-    ]);
-
-    const model = derivePersonFamilyModel(father, all, '陈', graphIndex);
-    expect(model.coupleUnits).toHaveLength(2);
-    expect(model.coupleUnits[0]?.bottomItem?.personId).toBe('p-w');
-    expect(model.coupleUnits[0]?.children.map((c) => c.personId)).toEqual(['p-c1']);
-    expect(model.coupleUnits[1]?.bottomItem).toBeUndefined();
-    expect(model.coupleUnits[1]?.unitLabel).toBe('未关联另一方父母的子女');
-    expect(model.coupleUnits[1]?.children.map((c) => c.personId)).toEqual(['p-c2']);
-  });
-
-  it('displays both biological and ritual_heir fathers as separate parent units and badges heir children', () => {
+  it('displays both biological and ritual_heir fathers with their traditional relation labels', () => {
     const bioFather = makePerson({ id: 'p-bio', surname: '陈', displayName: '陈生父', sex: 'male' });
     const ritualFather = makePerson({ id: 'p-ritual', surname: '陈', displayName: '陈嗣父', sex: 'male' });
     const heir = makePerson({ id: 'p-heir', surname: '陈', displayName: '陈嗣子', sex: 'male' });
     const all = [bioFather, ritualFather, heir];
     const graphIndex = makeIndex(all, [
-      makeRelation('rel-bio', bioFather.id, heir.id, 'biological_parent', false, '生父', '子'),
-      makeRelation('rel-ritual', ritualFather.id, heir.id, 'ritual_heir', true, '嗣父', '嗣子'),
+      makeRelation('rel-bio', bioFather.id, heir.id, 'biological_parent', false, '生父', '生子'),
+      makeRelation('rel-ritual', ritualFather.id, heir.id, 'ritual_heir', true, '嗣父', '承嗣'),
     ]);
 
     const heirModel = derivePersonFamilyModel(heir, all, '陈', graphIndex);
-    expect(heirModel.parentUnits).toHaveLength(2);
-    expect(heirModel.parentUnits.map((u) => u.topItem.personId).sort()).toEqual([
-      'p-bio',
-      'p-ritual',
-    ]);
-    expect(
-      heirModel.parentUnits.find((u) => u.topItem.personId === 'p-ritual')?.unitLabel
-    ).toContain('嗣父母');
+    expect(heirModel.parents).toHaveLength(2);
+    expect(heirModel.parents.map((p) => p.personId).sort()).toEqual(['p-bio', 'p-ritual']);
+    expect(heirModel.parents.find((p) => p.personId === 'p-ritual')?.relationLabel).toBe('承嗣');
 
     const ritualModel = derivePersonFamilyModel(ritualFather, all, '陈', graphIndex);
-    expect(ritualModel.coupleUnits[0]?.children[0]?.personId).toBe('p-heir');
-    expect(ritualModel.coupleUnits[0]?.children[0]?.badges).toContain('过继');
+    expect(ritualModel.children[0]?.personId).toBe('p-heir');
+    expect(ritualModel.children[0]?.relationLabel).toBe('承嗣');
   });
 
-  it('displays native parents for a spouse person naturally', () => {
+  it('displays native parents and husband naturally for a spouse person', () => {
     const husband = makePerson({ id: 'p-h', surname: '陈', displayName: '陈兴恕', sex: 'male' });
     const wife = makePerson({ id: 'p-w', surname: '林', displayName: '林玉兰', sex: 'female' });
     const wifeFather = makePerson({ id: 'p-wf', surname: '林', displayName: '林外祖', sex: 'male' });
     const all = [husband, wife, wifeFather];
     const graphIndex = makeIndex(all, [
       makeRelation('rel-sp', husband.id, wife.id, 'spouse', false, '夫', '妻'),
-      makeRelation('rel-wf', wifeFather.id, wife.id, 'biological_parent', true, '父', '女'),
+      makeRelation('rel-wf', wifeFather.id, wife.id, 'biological_parent', true, '父', '生子'),
     ]);
 
     const wifeModel = derivePersonFamilyModel(wife, all, '陈', graphIndex);
-    expect(wifeModel.parentUnits).toHaveLength(1);
-    expect(wifeModel.parentUnits[0]?.topItem.personId).toBe('p-wf');
-    expect(wifeModel.coupleUnits).toHaveLength(1);
-    // 选中妻子时男方置于顶层 L0，妻子置于 L1（焦点高亮），与横向谱系图层级一致
-    expect(wifeModel.coupleUnits[0]?.topItem.personId).toBe('p-h');
-    expect(wifeModel.coupleUnits[0]?.bottomItem?.personId).toBe('p-w');
-    expect(wifeModel.coupleUnits[0]?.bottomItem?.isFocus).toBe(true);
-  });
-
-  it('infers male co-parent at L0 when selecting a wife who shares children without an explicit spouse edge', () => {
-    const husband = makePerson({ id: 'p-h', surname: '苏', displayName: '苏轼', sex: 'male' });
-    const wife = makePerson({ id: 'p-w', surname: '王', displayName: '王弗', sex: 'female' });
-    const child = makePerson({ id: 'p-c', surname: '苏', displayName: '苏迈', sex: 'male' });
-    const all = [husband, wife, child];
-    const graphIndex = makeIndex(all, [
-      makeRelation('rel-f-c', husband.id, child.id, 'biological_parent', true, '父', '子'),
-      makeRelation('rel-m-c', wife.id, child.id, 'biological_parent', false, '母', '子'),
-    ]);
-
-    const wifeModel = derivePersonFamilyModel(wife, all, '苏', graphIndex);
-    expect(wifeModel.coupleUnits).toHaveLength(1);
-    expect(wifeModel.coupleUnits[0]?.topItem.personId).toBe('p-h');
-    expect(wifeModel.coupleUnits[0]?.bottomItem?.personId).toBe('p-w');
-    expect(wifeModel.coupleUnits[0]?.bottomItem?.isFocus).toBe(true);
-    expect(wifeModel.coupleUnits[0]?.children.map((c) => c.personId)).toEqual(['p-c']);
+    expect(wifeModel.parents.map((p) => p.personId)).toEqual(['p-wf']);
+    expect(wifeModel.spouses.map((s) => s.personId)).toEqual(['p-h']);
   });
 
   it('appends age to formatPersonLifespan from birthYear/deathYear and clamps living age at 120', () => {
@@ -329,7 +279,7 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     expect(formatPersonLifespan(ancientLiving)).toBe('1850 – 存');
   });
 
-  it('resolves marriage and divorce lifecycle events strictly by relationId without description string guessing', () => {
+  it('resolves marriage and divorce lifecycle events on spouse rows strictly by relationId', () => {
     const husband = makePerson({ id: 'p-h', surname: '陈', displayName: '陈兴恕', sex: 'male' });
     const wife1 = makePerson({ id: 'p-w1', surname: '张', displayName: '张氏', sex: 'female' });
     const wife2 = makePerson({ id: 'p-w2', surname: '李', displayName: '李氏', sex: 'female' });
@@ -344,10 +294,13 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     ]);
 
     const model = derivePersonFamilyModel(husband, all, '陈', graphIndex);
-    expect(model.coupleUnits[0]?.lifecycleEvents.marriage?.dateText).toContain('1965');
-    expect(model.coupleUnits[0]?.lifecycleEvents.divorce?.dateText).toContain('1972');
-    expect(model.coupleUnits[1]?.lifecycleEvents.marriage?.dateText).toContain('1975');
-    expect(model.coupleUnits[1]?.lifecycleEvents.divorce).toBeUndefined();
+    expect(model.spouses[0]?.relationLabel).toBe('离婚');
+    expect(model.spouses[0]?.lifespan).toContain('1965');
+    expect(model.spouses[0]?.lifecycleEvents?.marriage?.dateText).toContain('1965');
+    expect(model.spouses[0]?.lifecycleEvents?.divorce?.dateText).toContain('1972');
+    expect(model.spouses[1]?.relationLabel).toBe('');
+    expect(model.spouses[1]?.lifecycleEvents?.marriage?.dateText).toContain('1975');
+    expect(model.spouses[1]?.lifecycleEvents?.divorce).toBeUndefined();
   });
 
   it('preserves subType on couple lifecycle event summaries', () => {
@@ -362,7 +315,7 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     expect(events.marriage?.subType).toBe('冥婚');
   });
 
-  it('omits clan surname for same-clan members in family relationships while keeping different-surname and spouse surnames (ADR-0072)', () => {
+  it('omits clan surname for same-clan members in family tables while keeping different-surname and spouse surnames (ADR-0072)', () => {
     const father = makePerson({ id: 'p-f', surname: '陈', displayName: '伯温', sex: 'male' });
     const wife = makePerson({ id: 'p-w', surname: '林', displayName: '芳', sex: 'female' });
     const sameClanChild = makePerson({ id: 'p-c1', surname: '陈', displayName: '文昭', sex: 'male' });
@@ -370,22 +323,18 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     const all = [father, wife, sameClanChild, diffSurnameChild];
     const graphIndex = makeIndex(all, [
       makeRelation('rel-sp', father.id, wife.id, 'spouse', false, '夫', '妻'),
-      makeRelation('rel-fc1', father.id, sameClanChild.id, 'biological_parent', true, '父', '子'),
-      makeRelation('rel-mc1', wife.id, sameClanChild.id, 'biological_parent', false, '母', '子'),
-      makeRelation('rel-fc2', father.id, diffSurnameChild.id, 'biological_parent', true, '父', '子'),
-      makeRelation('rel-mc2', wife.id, diffSurnameChild.id, 'biological_parent', false, '母', '子'),
+      makeRelation('rel-fc1', father.id, sameClanChild.id, 'biological_parent', true, '父', '生子'),
+      makeRelation('rel-mc1', wife.id, sameClanChild.id, 'biological_parent', false, '母', '生子'),
+      makeRelation('rel-fc2', father.id, diffSurnameChild.id, 'biological_parent', true, '父', '生子'),
+      makeRelation('rel-mc2', wife.id, diffSurnameChild.id, 'biological_parent', false, '母', '生子'),
     ]);
 
     const model = derivePersonFamilyModel(father, all, '陈', graphIndex);
-    expect(model.coupleUnits[0]?.topItem.displayName).toBe('伯温');
-    expect(model.coupleUnits[0]?.bottomItem?.displayName).toBe('林芳');
-    expect(model.coupleUnits[0]?.children.map((c) => c.displayName)).toEqual([
-      '文昭',
-      '王明',
-    ]);
+    expect(model.spouses[0]?.displayName).toBe('林芳');
+    expect(model.children.map((c) => c.displayName)).toEqual(['文昭', '王明']);
   });
 
-  it('attaches relationMeta to spouse/parent/child but omits it on siblings and focus (ADR-0087)', () => {
+  it('attaches editableRelation to parents and children, relationId to spouses, and neither to siblings (ADR-0087)', () => {
     const father = makePerson({ id: 'p-f', surname: '陈', displayName: '陈伯温', sex: 'male' });
     const mother = makePerson({ id: 'p-m', surname: '王', displayName: '王氏', sex: 'female' });
     const focus = makePerson({ id: 'p-me', surname: '陈', displayName: '陈文昭', sex: 'male' });
@@ -395,42 +344,36 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     const all = [father, mother, focus, sibling, wife, child];
     const graphIndex = makeIndex(all, [
       makeRelation('rel-pm', father.id, mother.id, 'spouse', false, '夫', '妻'),
-      makeRelation('rel-f-me', father.id, focus.id, 'biological_parent', true, '父', '子', 1),
-      makeRelation('rel-m-me', mother.id, focus.id, 'biological_parent', false, '母', '子', 1),
-      makeRelation('rel-f-sib', father.id, sibling.id, 'biological_parent', true, '父', '子', 2),
-      makeRelation('rel-m-sib', mother.id, sibling.id, 'biological_parent', false, '母', '子', 2),
+      makeRelation('rel-f-me', father.id, focus.id, 'biological_parent', true, '父', '生子', 1),
+      makeRelation('rel-m-me', mother.id, focus.id, 'biological_parent', false, '母', '生子', 1),
+      makeRelation('rel-f-sib', father.id, sibling.id, 'biological_parent', true, '父', '生子', 2),
+      makeRelation('rel-m-sib', mother.id, sibling.id, 'biological_parent', false, '母', '生子', 2),
       makeRelation('rel-sp', focus.id, wife.id, 'spouse', false, '夫', '妻', 0),
-      makeRelation('rel-me-c', focus.id, child.id, 'biological_parent', true, '父', '子', 1),
-      makeRelation('rel-w-c', wife.id, child.id, 'biological_parent', false, '母', '子', 1),
+      makeRelation('rel-me-c', focus.id, child.id, 'biological_parent', true, '父', '生子', 1),
+      makeRelation('rel-w-c', wife.id, child.id, 'biological_parent', false, '母', '生子', 1),
     ]);
 
     const model = derivePersonFamilyModel(focus, all, '陈', graphIndex);
     expect(model.totalMemberCount).toBe(5);
-    expect(model.coupleUnits[0]?.topItem.relationMeta).toBeUndefined();
-    expect(model.coupleUnits[0]?.bottomItem?.relationMeta).toMatchObject({
-      relationId: 'rel-sp',
-      role: 'spouse',
-      kind: 'spouse',
-    });
-    expect(model.coupleUnits[0]?.children[0]?.relationMeta).toMatchObject({
-      relationId: 'rel-me-c',
-      role: 'child',
-      kind: 'biological_parent',
-      isPrimary: true,
-    });
-    expect(model.parentUnits[0]?.topItem.relationMeta).toMatchObject({
+    expect(model.parents[0]?.editableRelation).toMatchObject({
       relationId: 'rel-f-me',
-      role: 'parent',
       kind: 'biological_parent',
-      isPrimary: true,
+      toRoleLabel: '生子',
     });
-    expect(model.parentUnits[0]?.bottomItem?.relationMeta).toMatchObject({
+    expect(model.parents[1]?.editableRelation).toMatchObject({
       relationId: 'rel-m-me',
-      role: 'parent',
       kind: 'biological_parent',
+      toRoleLabel: '生子',
     });
-    const sibItem = model.parentUnits[0]?.children.find((c) => c.personId === sibling.id);
-    expect(sibItem).toBeDefined();
-    expect(sibItem?.relationMeta).toBeUndefined();
+    expect(model.siblings[0]?.editableRelation).toBeUndefined();
+    expect(model.siblings[0]?.relationId).toBeUndefined();
+    expect(model.siblings[0]?.relationLabel).toBe('弟弟');
+    expect(model.spouses[0]?.relationId).toBe('rel-sp');
+    expect(model.spouses[0]?.editableRelation).toBeUndefined();
+    expect(model.children[0]?.editableRelation).toMatchObject({
+      relationId: 'rel-me-c',
+      kind: 'biological_parent',
+      toRoleLabel: '生子',
+    });
   });
 });

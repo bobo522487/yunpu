@@ -1,3 +1,7 @@
+import {
+  ATTRIBUTE_KIND_LABELS as CORE_ATTRIBUTE_KIND_LABELS,
+  resolveAttributeLabel,
+} from '@yunpu/genealogy-core';
 import type { PersonAttributeKind } from '@yunpu/shared';
 
 export type AttributeChoiceValue = PersonAttributeKind;
@@ -12,16 +16,9 @@ export interface AttributeTypeGroup {
   options: ReadonlyArray<AttributeTypeOption>;
 }
 
-/** 人物属性类型展示标签（ADR-0086：7 项精简词表） */
-export const ATTRIBUTE_KIND_LABELS: Record<PersonAttributeKind, string> = {
-  education_level: '学历',
-  occupation: '职业',
-  phone: '手机',
-  wechat: '微信',
-  email: '邮箱',
-  address: '地址',
-  custom: '其他',
-};
+/** 人物属性类型展示标签（ADR-0086：7 项精简词表，消费 @yunpu/genealogy-core SSOT） */
+export const ATTRIBUTE_KIND_LABELS: Readonly<Record<PersonAttributeKind, string>> =
+  CORE_ATTRIBUTE_KIND_LABELS;
 
 /**
  * 构建属性弹窗语义分组选项（ADR-0086）：
@@ -32,22 +29,22 @@ export function buildAttributeTypeGroups(): AttributeTypeGroup[] {
     {
       label: '背景',
       options: [
-        { value: 'education_level', label: '学历' },
-        { value: 'occupation', label: '职业' },
+        { value: 'education_level', label: ATTRIBUTE_KIND_LABELS.education_level },
+        { value: 'occupation', label: ATTRIBUTE_KIND_LABELS.occupation },
       ],
     },
     {
       label: '联系',
       options: [
-        { value: 'phone', label: '手机' },
-        { value: 'wechat', label: '微信' },
-        { value: 'email', label: '邮箱' },
-        { value: 'address', label: '地址' },
+        { value: 'phone', label: ATTRIBUTE_KIND_LABELS.phone },
+        { value: 'wechat', label: ATTRIBUTE_KIND_LABELS.wechat },
+        { value: 'email', label: ATTRIBUTE_KIND_LABELS.email },
+        { value: 'address', label: ATTRIBUTE_KIND_LABELS.address },
       ],
     },
     {
       label: '其他',
-      options: [{ value: 'custom', label: '其他' }],
+      options: [{ value: 'custom', label: ATTRIBUTE_KIND_LABELS.custom }],
     },
   ];
 }
@@ -57,7 +54,5 @@ export function resolveAttributeDisplayLabel(
   kind: PersonAttributeKind,
   label?: string | null,
 ): string {
-  const trimmed = label?.trim();
-  if (trimmed) return trimmed;
-  return ATTRIBUTE_KIND_LABELS[kind] || '其他';
+  return resolveAttributeLabel(kind, label);
 }

@@ -237,7 +237,6 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
       all,
       '陈',
       graphIndex,
-      undefined,
       'proj-1',
     );
     const html = renderToStaticMarkup(

@@ -1,3 +1,4 @@
+import { resolveRelationKindFromChineseLabel } from '@yunpu/genealogy-core';
 import {
   LINEAGE_PARENT_RELATION_KINDS,
   type ApiRelationKind,
@@ -194,28 +195,7 @@ function hasAggregateMutationContent(
 }
 
 function chineseRelationToApiKind(label?: string): ApiRelationKind {
-  const clean = label?.trim() ?? '';
-  if (!clean) return 'biological_parent';
-  if (clean === '养子' || clean === '养女' || clean === '义子' || clean === '抱子') {
-    return 'adoptive_parent';
-  }
-  if (
-    clean === '过继' ||
-    clean === '承嗣' ||
-    clean === '出嗣' ||
-    clean === '出继' ||
-    clean === '承继' ||
-    clean === '出祧' ||
-    clean === '兼祧' ||
-    clean === '出绍' ||
-    clean === '奉祀'
-  ) {
-    return 'ritual_heir';
-  }
-  if (clean === '继子' || clean === '继女') return 'step_parent';
-  if (clean === '抚子') return 'foster_parent';
-  if (clean === '妻子' || clean === '丈夫' || clean === '配偶') return 'spouse';
-  return 'biological_parent';
+  return resolveRelationKindFromChineseLabel(label) as ApiRelationKind;
 }
 
 function collectParentEdgeDiff(

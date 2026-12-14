@@ -177,14 +177,12 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const spouseOptions = useMemo<SpouseOption[]>(() => {
     if (!family.model) return [];
     const options: SpouseOption[] = [];
-    for (const unit of family.model.coupleUnits) {
-      if (!unit.relationId) continue;
-      const spouseName = unit.topItem.isFocus
-        ? (unit.bottomItem?.displayName ?? '')
-        : unit.topItem.displayName;
-      if (spouseName) {
-        options.push({ relationId: unit.relationId, spouseName });
-      }
+    for (const spouse of family.model.spouses) {
+      if (!spouse.relationId || !spouse.displayName) continue;
+      options.push({
+        relationId: spouse.relationId,
+        spouseName: spouse.displayName,
+      });
     }
     return options;
   }, [family.model]);

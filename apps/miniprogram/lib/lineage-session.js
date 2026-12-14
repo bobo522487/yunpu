@@ -14,12 +14,14 @@ const {
   formatGregorianLifespan,
   buildTreeLayout,
   buildHorizontalTreeLayout,
-  buildPersonFamilyGroups,
   computeKinshipTitle,
   formatPersonBiography,
+} = require("./tree-layout");
+const {
+  buildPersonFamilyGroups,
   buildPersonTimelineFacts,
   buildPersonDetailAttributes,
-} = require("./tree-layout");
+} = require("./generated/genealogy-core");
 
 const SEX_LABELS = {
   male: "男",

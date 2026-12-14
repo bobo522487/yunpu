@@ -128,14 +128,13 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
 
     // 2. 夫妻事实（结婚 / 离婚 / 订婚 / 婚姻无效）
     if (familyModel) {
-      for (const unit of familyModel.coupleUnits) {
-        const spouseName = unit.topItem.isFocus
-          ? (unit.bottomItem?.displayName ?? '')
-          : unit.topItem.displayName;
+      for (const spouse of familyModel.spouses) {
+        const spouseName = spouse.displayName;
+        const lifecycle = spouse.lifecycleEvents;
         const evList =
-          unit.lifecycleEvents.events && unit.lifecycleEvents.events.length > 0
-            ? unit.lifecycleEvents.events
-            : [unit.lifecycleEvents.marriage, unit.lifecycleEvents.divorce].filter(
+          lifecycle?.events && lifecycle.events.length > 0
+            ? lifecycle.events
+            : [lifecycle?.marriage, lifecycle?.divorce].filter(
                 (ev): ev is CoupleLifecycleEventSummary => Boolean(ev),
               );
 

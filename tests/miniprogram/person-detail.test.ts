@@ -11,7 +11,7 @@ const {
   buildPersonTimelineFacts,
   resolveAttributeLabel,
   buildPersonDetailAttributes,
-} = require("../../apps/miniprogram/lib/tree-layout.js") as {
+} = require("../../apps/miniprogram/lib/generated/genealogy-core") as {
   resolveEventTitle: (type: string, subType?: string | null) => string;
   formatDetailDateText: (date: Record<string, unknown> | null) => string;
   formatDetailPlaceText: (place: Record<string, unknown> | null) => string;

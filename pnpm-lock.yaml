@@ -530,11 +530,7 @@ importers:
         specifier: 0.31.11
         version: 0.31.11
 
-  packages/genealogy-core:
-    dependencies:
-      '@yunpu/shared':
-        specifier: workspace:*
-        version: link:../shared
+  packages/genealogy-core: {}
 
   packages/shared:
     dependencies:

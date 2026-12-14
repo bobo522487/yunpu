@@ -54,12 +54,12 @@
 
 ## 4. 一致性守护
 
-- **逻辑单一事实源**：世次、依附配偶判定、折叠、布局次序、亲属称谓、卡片名、生卒文案的目标源为 `packages/genealogy-core`。现状：Web 亲属称谓与卡片名已 re-export；卡片生卒两端统一 `formatLifespan`；小程序因原生 CJS 不能直接引用 TS，保留一份逐字对齐的 `resolveCardName / formatLifespan / formatGenerationLabel` 镜像，并由 `tests/miniprogram/tree-layout.test.ts` 直接 import core 源码做等值断言。布局次序的 `layoutTree` 接线尚未落地（§5-5）。
+- **逻辑单一事实源**：世次、依附配偶判定、折叠、布局次序、亲属称谓、卡片名、生卒文案的目标源为 `packages/genealogy-core`。现状：Web 亲属称谓与卡片名已 re-export；卡片生卒两端统一 `formatLifespan`；小程序通过 `pnpm core:cjs:gen` 产出的零依赖 CJS 直接调用 core 的 `resolveCardName / formatLifespan / formatGenerationLabel / resolvePersonTone / resolveSealChar`，`pnpm core:cjs:check` 为 CI 漂移门禁，`tests/miniprogram/tree-layout.test.ts` 另做 core 源码等值断言。布局次序的 `layoutTree` 接线尚未落地（§5-5）。
 - **卡片字段约定（PR3 第二批）**：竖版 = 性别色条 + 头像 + 姓名（去宗族姓氏）+ 生卒 + 「我」/「始祖」互斥徽标；横版 = 3px 性别色条 + 小头像 + 姓名 + 单徽标（`我 > 始祖·称谓 > 配`）+ 右对齐生卒。世次只在左侧标尺与详情身份卡展示，统一 `第 X 世`。
 - **金样本**：`packages/genealogy-core/test/fixtures/` 的六类合成场景（顶层妻 UUID < 夫、多配偶、入赘 / 入嫁、同世次兄弟、`limit` 截断、`viewer` 降级）同时断言竖版与横版；禁止使用真实族谱数据。
 - **设计令牌**：颜色 / 字体 / 圆角以 `packages/design-tokens/tokens.json` 为唯一源，`pnpm tokens:gen` 生成四份产物（Web `theme.css`、小程序 `tokens.wxss` / `theme.json` / `theme-presets.generated.js`），`pnpm tokens:check` 为 CI 门禁；两端色值仍为逐端字面量（Web `oklch()` / 小程序 sRGB 十六进制），对应关系记在 `webTokenMap`。间距与动效留待后续批次。
 - **界面词回归**：`PersonDetailPanel.sections.test.ts` 守四段式段落名与「第 X 世」；`CanvasToolbar.test.ts`、`BookPageViewer.test.ts` 守「世系」等废弃用词不回退。小程序谱书页型默认标题统一为 谱系索引 / 吊线图 / 谱系行传；`tests/miniprogram/tree-layout.test.ts` 守卡片名 / 生卒 / 世次与 core 等值，以及横排徽标优先级与列距口径。
-- **验收**：`pnpm --filter @yunpu/genealogy-core test` 全绿 + 两端现有单测全绿 + `pnpm tokens:check` 通过，方可合入涉及核规则、能力边界或令牌的改动。
+- **验收**：`pnpm --filter @yunpu/genealogy-core test` 全绿 + 两端现有单测全绿 + `pnpm tokens:check` 与 `pnpm core:cjs:check` 通过，方可合入涉及核规则、能力边界或令牌的改动。
 
 ## 5. 已知差异（有意保留）
 
@@ -67,4 +67,4 @@
 2. 小程序全谱范围受 `limit` 约束，超限时展示降级提示而非完整图。
 3. 谱书内页在小程序保留典藏书页阅读质感，外围控件仍跟随主题令牌。
 4. 色值记法不同：Web 用 `oklch()`，小程序 WXSS 用 sRGB 十六进制；暖阳暮色为两端各自调校，同名令牌存在细微色差（如 `--living`、`--female`、`--edge`、`--destructive`）。统一色阶属视觉变更，单独批次处理。
-5. 小程序布局层（`apps/miniprogram/lib/tree-layout.js`）仍自行计算布局次序，与核心 `layoutTree` 的逻辑节点尚未接线。评估结论：`layoutTree` 只产出 `row / lane / order`，像素几何在端侧；Web 画布当前也未接 `layoutTree`，仅接小程序会形成新的双源。接线需同时迁移 Web 画布、补 `/subgraph.generations → projections` 适配层，并为 core 消除 `@yunpu/shared` 运行时依赖、产出 CJS 加漂移校验。故与画布重排同批进行，单独批次不强行落地。
+5. 小程序布局层（`apps/miniprogram/lib/tree-layout.js`）仍自行计算布局次序，与核心 `layoutTree` 的逻辑节点尚未接线。前置能力已就绪：core 已消除 `@yunpu/shared` 运行时依赖，CJS 产物与 `pnpm core:cjs:check` 漂移门禁已落地。评估结论：`layoutTree` 只产出 `row / lane / order`，像素几何在端侧；Web 画布当前也未接 `layoutTree`，仅接小程序会形成新的双源。剩余接线需同时迁移 Web 画布、补 `/subgraph.generations → projections` 适配层，并把两端像素打包改为消费 `nodes / edges`，故与画布重排同批进行，单独批次不强行落地。

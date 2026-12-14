@@ -60,6 +60,9 @@ jobs:
       - name: Design token drift
         run: pnpm tokens:check
 
+      - name: Shared core CJS drift
+        run: pnpm core:cjs:check
+
       - name: Lint and typecheck web
         run: pnpm run lint:web
 

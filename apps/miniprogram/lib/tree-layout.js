@@ -41,129 +41,39 @@ const H_PAD_RIGHT = 64;
 const H_SPOUSE_INDENT_X = 48;
 const H_TRUNK_OFFSET_X = 24;
 
-const CN_DIGITS = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+// 共享谱系核心（ADR-0085）：由 `pnpm core:cjs:gen` 从 packages/genealogy-core/src 产出，
+// 小程序只消费生成的零依赖 CJS，不再本地复制世次 / 姓名 / 生卒 / 色调规则。
+const {
+  composeDisplayName,
+  formatGivenName,
+  formatGenerationLabel,
+  formatLifespan,
+  formatYear,
+  resolveCardName,
+  resolvePersonTone,
+  resolveSealChar,
+  stripSurname,
+  toChineseNumber,
+} = require("./generated/genealogy-core/index.js");
 
-function toChineseNumber(num) {
-  const n = Math.floor(Number(num));
-  if (!Number.isFinite(n) || n <= 0) return "";
-  if (n < 10) return CN_DIGITS[n];
-  if (n === 10) return "十";
-  if (n < 20) return `十${CN_DIGITS[n - 10]}`;
-  if (n < 100) {
-    const tens = Math.floor(n / 10);
-    const ones = n % 10;
-    return `${CN_DIGITS[tens]}十${ones > 0 ? CN_DIGITS[ones] : ""}`;
-  }
-  return String(n);
-}
-
+/** 世次文案：核心 `formatGenerationLabel` 的小程序别名（`第 X 世`）。 */
 function toChineseGeneration(gen) {
-  const cn = toChineseNumber(gen);
-  return cn ? `第${cn}世` : "";
+  return formatGenerationLabel(gen);
 }
 
+/** 印章字：核心 `resolveSealChar` 的小程序别名。 */
 function getPersonSealChar(displayName) {
-  const trimmed = String(displayName || "").trim();
-  if (!trimmed) return "族";
-  return trimmed.slice(-1);
+  return resolveSealChar(displayName);
 }
 
-/**
- * 卡片姓名规则（ADR-0071 / ADR-0085），与 `@yunpu/genealogy-core` 的 `display.ts`
- * 逐字一致；两端共用同一套「去宗族姓氏 / 依附配偶保留自身姓氏」口径。
- */
-function stripSurname(name, clanSurname) {
-  if (!name) return "";
-  const trimmed = String(name).trim();
-  const clan = String(clanSurname || "");
-  if (clan && trimmed.startsWith(clan) && trimmed.length > clan.length) {
-    return trimmed.slice(clan.length);
-  }
-  return trimmed;
-}
-
-function formatGivenName(name, clanSurname) {
-  return stripSurname(name, clanSurname);
-}
-
-function composeDisplayName(surname, name) {
-  const cleanSurname = String(surname || "").trim();
-  const cleanName = String(name || "").trim();
-  if (cleanSurname && cleanName && !cleanName.startsWith(cleanSurname)) {
-    return `${cleanSurname}${cleanName}`;
-  }
-  return cleanName || cleanSurname || "未命名";
-}
-
-function resolveCardName(person, isAttachedSpouse, clanSurname) {
-  if (!person) return { effectiveSurname: "", displayName: "未命名" };
-  const ownSurname = String(person.surname || "").trim();
-  const cleanClanSurname = String(clanSurname || "").trim();
-  const rawDisplay = String(person.name || person.displayName || "").trim();
-  const cleanName =
-    String(person.name || "").trim() ||
-    formatGivenName(rawDisplay, ownSurname || cleanClanSurname);
-  const effectiveSurname = isAttachedSpouse
-    ? ownSurname
-    : ownSurname || cleanClanSurname;
-
-  if (isAttachedSpouse) {
-    const displayName =
-      [
-        effectiveSurname && !cleanName.startsWith(effectiveSurname)
-          ? effectiveSurname
-          : "",
-        cleanName,
-      ].join("") || "配偶";
-    return { effectiveSurname, displayName };
-  }
-
-  const isDifferentSurname = Boolean(
-    ownSurname && cleanClanSurname && ownSurname !== cleanClanSurname,
-  );
-  if (isDifferentSurname) {
-    return {
-      effectiveSurname,
-      displayName: composeDisplayName(ownSurname, cleanName),
-    };
-  }
-
-  const given = formatGivenName(cleanName, effectiveSurname);
-  return {
-    effectiveSurname,
-    displayName: given || effectiveSurname || "未命名",
-  };
-}
-
-/**
- * 与 Web 端一致的性别语义色：仅按 male / female / unknown 区分，不再因已故灰化。
- */
+/** 性别色调：核心 `resolvePersonTone` 的小程序别名（已故不灰化）。 */
 function getPersonTone(person) {
-  if (!person) return "unknown";
-  if (person.sex === "male") return "male";
-  if (person.sex === "female") return "female";
-  return "unknown";
+  return resolvePersonTone(person ? person.sex : null);
 }
 
-/** 年份文案：负数按「公元前」展示（与 core `formatYear` 一致）。 */
-function formatYear(year) {
-  if (typeof year !== "number" || !Number.isFinite(year)) return "";
-  return year < 0 ? `公元前${Math.abs(year)}` : String(year);
-}
-
-/**
- * 与 Web 端一致的公历生卒年格式化（core `formatLifespan`）：
- * 1950–2020 / 1985– / –2010 / 仅已故无年份时「歿」。
- */
+/** 卡片公历生卒：核心 `formatLifespan` 的小程序别名。 */
 function formatGregorianLifespan(person) {
-  if (!person) return "";
-  const birth = formatYear(person.birthYear);
-  const death = formatYear(person.deathYear);
-  if (birth && death) return `${birth}–${death}`;
-  if (birth) return `${birth}–`;
-  if (death) return `–${death}`;
-  if (person.isLiving === false) return "歿";
-  return "";
+  return formatLifespan(person);
 }
 
 function buildPersonDisplayCard(person, isAttachedSpouse, clanSurname) {

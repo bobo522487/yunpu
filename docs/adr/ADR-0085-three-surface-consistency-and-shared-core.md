@@ -57,6 +57,7 @@ status: accepted
 - `LayoutNode = { personId, generation, row, lane, order, spouseGroupId, isAttachedSpouse, isFirstAncestor }`；边只携带 `from / to / kind`（`bloodline` / `marriage`），**像素与几何留在端侧**（卡片宽高、间距、连线曲率由端侧按设计令牌决定）。
 - 折叠（`ADR-0084`）与横竖方向进入核心；`scope` 只作标注，五服 / 全谱的节点集合仍由后端 `/subgraph?mode=wufu` 决定，核心不重写窗口算法。
 - 世次（`ADR-0081/0082`）与亲属称谓（`ADR-0077`）以核心为唯一实现；Web 原有模块改为 re-export，避免调用点扩散改动。
+- **小程序消费方式（PR3）**：核心包保持零外部运行时依赖（关系种类内联为 `CoreRelationKind`，不再 `import` `@yunpu/shared` 的运行时常量），由 `pnpm core:cjs:gen`（`tsconfig.cjs.json`）产出 CommonJS 到 `apps/miniprogram/lib/generated/genealogy-core/`；`pnpm core:cjs:check` 为 CI 漂移门禁。小程序通过该产物使用 `resolveCardName / formatLifespan / formatGenerationLabel / resolvePersonTone / resolveSealChar`，不得再本地复制同名规则。
 - 金样本测试（`test/fixtures/`）**只允许合成数据**（真实族谱含隐私，禁止入库），六类场景：顶层妻 UUID < 夫（#236）、多配偶、入赘 / 入嫁本人、同世次兄弟排序、`limit` 截断窗口、`viewer` 可见性降级；竖版与横版都断言 `generation / row / lane / order / spouseGroupId / isAttachedSpouse / isFirstAncestor`。
 
 ### 5. 共享设计令牌 `packages/design-tokens`
@@ -97,9 +98,9 @@ status: accepted
 3. **PR3**：画布 UI 对齐（竖版卡片、横版大纲、世次标尺、详情抽屉四段式），并完成小程序对共享核心的接线。**进行中**：
    - 已对齐（第一批，纯文案与段落结构）：Web 人物详情抽屉改为 `直系亲属 → 行传 → 基本资料与生卒纪事`（其后保留 Web 专属「属性」「照片」），「基本资料与生卒纪事」段补齐性别 / 字辈 / 排行·称谓；Web 世次标尺文案由 `X世` 改为 `第 X 世`，aria 名改为「世次标尺」；小程序「生平简介」改为「行传」、`基本资料` 段标题改为「基本资料与生卒纪事」；小程序谱书页型默认标题 `世系索引 / 世系吊线 / 世系行传` 改为 `谱系索引 / 吊线图 / 谱系行传`；采丁审核与 H5 表单的「生平简介 / 简介」改为「行传」。回归守护见 `apps/web/src/features/lineage/components/PersonDetailPanel.sections.test.ts`。
    - 已完成（第二批，画布卡片口径）：竖版卡片字段同构（世次 / 生卒 / 称谓 / 徽标取舍）、横版大纲与小程序横排的信息密度对齐、小程序接线 `layoutTree` 评估。
-     - **卡片名**：Web `features/lineage/utils/nameUtils.ts` 的 `stripSurname / formatGivenName / composeDisplayName / resolvePersonCardName` 改为 `@yunpu/genealogy-core` 的 re-export；小程序 `lib/tree-layout.js` 因原生 CJS 不能直接 `require` TS，内联一份逐字一致的 `resolveCardName` 镜像，并由布局入口传入「谱系姓氏优先、否则家族姓氏」的 `clanSurname`；详情身份卡与「直系亲属」chip 同规则。依附配偶保留自身姓氏，主脉与宗族同姓时省略姓氏。
+     - **卡片名**：Web `features/lineage/utils/nameUtils.ts` 的 `stripSurname / formatGivenName / composeDisplayName / resolvePersonCardName` 改为 `@yunpu/genealogy-core` 的 re-export；小程序 `lib/tree-layout.js` 通过 `pnpm core:cjs:gen` 产出的 CJS 直接调用 core `resolveCardName`，并由布局入口传入「谱系姓氏优先、否则家族姓氏」的 `clanSurname`；详情身份卡与「直系亲属」chip 同规则。依附配偶保留自身姓氏，主脉与宗族同姓时省略姓氏。
      - **生卒**：两端卡片统一走 core `formatLifespan`（`1950–2020` / `1985–` / `–2010` / 仅已故无年份 `歿` / 负数 `公元前`）；Web 详情「基本资料与生卒纪事」仍保留带年龄的 `formatPersonGregorianLifespan`——详情与卡片是不同信息密度，见下文「已知差异」。
      - **徽标**：竖版「我 / 始祖」互斥（绑定本人时不再叠加始祖）；横版统一优先级 `我 > 始祖·称谓 > 配`，小程序改为单徽标渲染，不再同时出现「始祖」与「配」。世次仍只出现在左侧世次标尺与详情身份卡，统一 `第 X 世`。
      - **横版密度**：小程序横排对齐 Web `HorizontalPersonNode` 的单行字段（3px 性别色条 + 头像 + 姓名 + 单徽标 + 右对齐生卒）；列位置改按「绝对世次差」步进 180px（不再按递归深度），配偶右缩进 48px、干线偏移 24px、行高 44px + 行距 10px。像素常量仍留在端侧（ADR 决策 4）。
-     - **回归守护**：`tests/miniprogram/tree-layout.test.ts` 直接 import core 源码，对 `resolveCardName / formatLifespan / formatGenerationLabel` 做逐例等值断言，并覆盖去姓、依附配偶徽标与横排几何。
-   - **小程序接线 `layoutTree` 评估结论（本批不落地）**：`layoutTree` 只产出结构与次序（`row / lane / order`），像素几何仍在端侧；Web 画布当前也仍由 `canvasLayoutEngine` 自行打包、未接 `layoutTree`。仅把小程序接到核心逻辑节点，会制造「Web 一套、小程序一套」的新双源，与一致性优先级相悖。且小程序 `lib/tree-layout.js` 消费 `/subgraph` 的 `generations`（绝对世次），核心 `buildTopology` 需要 `projections`（相对世次）+ `parentCounts` + `startGeneration`，需适配层；核心还带 `@yunpu/shared` 运行时依赖且源码为 ESM，小程序为 CJS，须先消除运行时依赖并产出 `tsc --module commonjs` 的 `apps/miniprogram/lib/generated/genealogy-core/` 与漂移校验。结论：与 Web 画布重排同批进行，单独批次不强行接线。
+     - **回归守护**：`tests/miniprogram/tree-layout.test.ts` 直接 import core 源码，对 `resolveCardName / formatLifespan / formatGenerationLabel` 做逐例等值断言（同时可发现 CJS 产物漂移），并覆盖去姓、依附配偶徽标与横排几何；`pnpm core:cjs:check` 已加入 CI。
+   - **小程序接线 `layoutTree` 评估结论（结构接线仍留后续）**：CJS 产物与「显示规则单一源」已落地（见上），但 `layoutTree` 本身只产出结构与次序（`row / lane / order`），像素几何仍在端侧；Web 画布当前也仍由 `canvasLayoutEngine` 自行打包、未接 `layoutTree`。仅把小程序接到核心逻辑节点会制造「Web 一套、小程序一套」的新双源。剩余前置：`/subgraph.generations（绝对世次）→ projections（相对世次）` 适配层，以及两端画布的像素打包改为消费 `nodes / edges`。结论：与 Web 画布重排同批进行，单独批次不强行接线。

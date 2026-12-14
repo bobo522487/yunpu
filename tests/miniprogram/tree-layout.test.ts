@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import { resolveCardName as coreResolveCardName } from "../../packages/genealogy-core/src/display";
 import { formatLifespan as coreFormatLifespan } from "../../packages/genealogy-core/src/date";
+import { resolveCardName as coreResolveCardName } from "../../packages/genealogy-core/src/display";
 import { formatGenerationLabel as coreFormatGenerationLabel } from "../../packages/genealogy-core/src/generation";
 
 const require = createRequire(import.meta.url);
@@ -264,11 +264,15 @@ describe("miniprogram tree-layout", () => {
     expect(isAttachedSpousePerson("p4", sampleRelations)).toBe(true);
     expect(isAttachedSpousePerson("p3", sampleRelations)).toBe(false);
 
-    const horizontal = buildHorizontalTreeLayout(samplePersons, sampleRelations, {
-      startGeneration: 1,
-      clanSurname: "张",
-      boundPersonId: "p4",
-    });
+    const horizontal = buildHorizontalTreeLayout(
+      samplePersons,
+      sampleRelations,
+      {
+        startGeneration: 1,
+        clanSurname: "张",
+        boundPersonId: "p4",
+      },
+    );
     const rootRow = horizontal.rows.find((r) => r.id === "p1");
     const childRow = horizontal.rows.find((r) => r.id === "p3");
     const spouseRow = horizontal.rows.find((r) => r.id === "p4");

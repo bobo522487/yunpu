@@ -53,9 +53,6 @@ const LIFE_EVENT_PRIORITY: Partial<Record<PersonEventType, number>> = {
   immigration: 2,
   retirement: 2,
   adoption: 1,
-  baptism: 1,
-  census: 1,
-  will: 1,
   other: 1,
 };
 
@@ -70,9 +67,6 @@ const LIFE_EVENT_LABELS: Partial<Record<PersonEventType, string>> = {
   emigration: '迁出',
   immigration: '迁入',
   adoption: '过继',
-  baptism: '受洗',
-  census: '入籍',
-  will: '立嘱',
 };
 
 export interface GenerateBiographyOptions {
@@ -91,9 +85,15 @@ export interface GenerateBiographyOptions {
  * - extras.biographyManual === undefined 且已有非空 biography：存量历史数据保护，视为人工编辑
  */
 export function isBiographyManuallyEdited(
-  person: Pick<PersonDto, 'biography' | 'extras'> | null | undefined,
+  person:
+    | (Pick<PersonDto, 'biography' | 'extras'> & { biographyManual?: boolean })
+    | null
+    | undefined,
 ): boolean {
   if (!person) return false;
+  if (typeof person.biographyManual === 'boolean') {
+    return person.biographyManual;
+  }
   const flag = person.extras?.[BIOGRAPHY_MANUAL_KEY];
   if (flag === true) return true;
   if (flag === false) return false;

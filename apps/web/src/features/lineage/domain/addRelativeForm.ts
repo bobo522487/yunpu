@@ -3,11 +3,9 @@ import { formatGenealogyPlace, type GenealogyPlace } from '../../place-input';
 import type { PersonDto } from '../api';
 import type {
   PersonGender,
-  PersonRomanizedName,
   PersonStatus,
   RelationKind,
 } from '../types';
-import { toSurnamePinyin } from '../utils/nameUtils';
 import {
   getPersonAvatarUrl,
   getPersonGender,
@@ -39,7 +37,6 @@ export interface AddRelativeContext {
 export interface AddRelativeSubmitPayload {
   surname?: string;
   name: string;
-  romanizedName?: PersonRomanizedName;
   gender: PersonGender;
   status: PersonStatus;
   relationType?: RelationKind;
@@ -250,7 +247,6 @@ export function buildAddParentContext(params: {
 export interface AddRelativeDraftInitialState {
   gender: PersonGender;
   surname: string;
-  surnamePinyin: string;
   status: PersonStatus;
   selectedMotherKey: string;
 }
@@ -321,7 +317,6 @@ export function initAddRelativeDraft(
   return {
     gender,
     surname,
-    surnamePinyin: toSurnamePinyin(surname),
     status,
     selectedMotherKey,
   };
@@ -331,8 +326,6 @@ export function buildAddRelativeSubmitPayload(params: {
   context: AddRelativeContext;
   surname: string;
   givenName: string;
-  surnamePinyin: string;
-  givenNamePinyin: string;
   gender: PersonGender;
   status: PersonStatus;
   fatherRelationCategory: ChildRelationCategory;
@@ -408,16 +401,6 @@ export function buildAddRelativeSubmitPayload(params: {
     }
   }
 
-  const cleanSurnamePinyin = params.surnamePinyin.trim();
-  const cleanGivenPinyin = params.givenNamePinyin.trim();
-  const romanizedName: PersonRomanizedName | undefined =
-    cleanSurnamePinyin || cleanGivenPinyin
-      ? {
-          ...(cleanSurnamePinyin ? { surname: cleanSurnamePinyin } : {}),
-          ...(cleanGivenPinyin ? { name: cleanGivenPinyin } : {}),
-        }
-      : undefined;
-
   const isDeceased = params.status === 'deceased';
   const isSpouseMode = params.context.relation === 'spouse';
 
@@ -426,7 +409,6 @@ export function buildAddRelativeSubmitPayload(params: {
     payload: {
       surname: cleanSurname || undefined,
       name: normalizedGiven,
-      romanizedName,
       gender: params.gender,
       status: params.status,
       ...childRelationPayload,

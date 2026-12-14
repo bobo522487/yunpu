@@ -26,10 +26,10 @@ export type ProjectAction = (typeof PROJECT_ACTIONS)[number];
 
 /** 敏感字段常量（ADR-0076）：viewer 读路径一律剔除。 */
 export const SENSITIVE_FIELDS = [
-  "id_card",
   "phone",
-  "address",
+  "wechat",
   "email",
+  "address",
 ] as const;
 export type SensitiveField = (typeof SENSITIVE_FIELDS)[number];
 
@@ -124,32 +124,15 @@ export const PERSON_NAME_KINDS = [
 export type PersonNameKind = (typeof PERSON_NAME_KINDS)[number];
 
 export const PERSON_ATTRIBUTE_KINDS = [
-  "id_card",
-  "passport",
+  "education_level",
+  "occupation",
   "phone",
   "wechat",
   "email",
-  "ethnicity",
-  "religion",
-  "occupation",
-  "education_level",
-  "clan_code",
+  "address",
   "custom",
 ] as const;
 export type PersonAttributeKind = (typeof PERSON_ATTRIBUTE_KINDS)[number];
-
-export const SENSITIVE_ATTRIBUTE_KINDS = ["id_card", "passport"] as const;
-export type SensitiveAttributeKind = (typeof SENSITIVE_ATTRIBUTE_KINDS)[number];
-
-export const PERSON_ADDRESS_KINDS = [
-  "current",
-  "hukou",
-  "ancestral",
-  "mailing",
-  "work",
-  "other",
-] as const;
-export type PersonAddressKind = (typeof PERSON_ADDRESS_KINDS)[number];
 
 export const PERSON_EVENT_TYPES = [
   "birth",
@@ -157,22 +140,19 @@ export const PERSON_EVENT_TYPES = [
   "burial",
   "cremation",
   "adoption",
-  "baptism",
+  "engagement",
+  "marriage",
+  "divorce",
+  "annulment",
   "education",
-  "graduation",
   "degree",
+  "graduation",
   "career",
   "military_service",
   "retirement",
   "residence",
   "emigration",
   "immigration",
-  "census",
-  "will",
-  "engagement",
-  "marriage",
-  "divorce",
-  "annulment",
   "other",
 ] as const;
 export type PersonEventType = (typeof PERSON_EVENT_TYPES)[number];

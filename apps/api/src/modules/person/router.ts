@@ -8,12 +8,8 @@ import type { ApiEnv } from "../../types";
 import { listPersonMediaLinksForProject } from "../media/service";
 import { isUserBoundToPerson } from "../person-binding/service";
 import {
-  createPersonAddressMutation,
   createPersonAttributeMutation,
-  deletePersonAddressMutation,
   deletePersonAttributeMutation,
-  revealPersonAttributeMutation,
-  updatePersonAddressMutation,
   updatePersonAttributeMutation,
 } from "./attributes-addresses";
 import {
@@ -349,66 +345,6 @@ route(
   async (c, { user, params }) => {
     await withProjectAction(user.id, params.projectId, "write", (tx) =>
       deletePersonAttributeMutation(tx, params.personId, params.attributeId),
-    );
-    return c.json({ ok: true });
-  },
-);
-
-route(
-  "post",
-  "/projects/:projectId/persons/:personId/attributes/:attributeId/reveal",
-  async (c, { user, params }) => {
-    const revealed = await withProjectAction(
-      user.id,
-      params.projectId,
-      "read",
-      (tx) =>
-        revealPersonAttributeMutation(tx, params.personId, params.attributeId),
-    );
-    return c.json({ ok: true, data: revealed });
-  },
-);
-
-route(
-  "post",
-  "/projects/:projectId/persons/:personId/addresses",
-  async (c, { user, params, body }) => {
-    const address = await withProjectAction(
-      user.id,
-      params.projectId,
-      "write",
-      (tx) => createPersonAddressMutation(tx, params.personId, body),
-    );
-    return c.json({ ok: true, data: { address } }, 201);
-  },
-);
-
-route(
-  "patch",
-  "/projects/:projectId/persons/:personId/addresses/:addressId",
-  async (c, { user, params, body }) => {
-    const address = await withProjectAction(
-      user.id,
-      params.projectId,
-      "write",
-      (tx) =>
-        updatePersonAddressMutation(
-          tx,
-          params.personId,
-          params.addressId,
-          body,
-        ),
-    );
-    return c.json({ ok: true, data: { address } });
-  },
-);
-
-route(
-  "delete",
-  "/projects/:projectId/persons/:personId/addresses/:addressId",
-  async (c, { user, params }) => {
-    await withProjectAction(user.id, params.projectId, "write", (tx) =>
-      deletePersonAddressMutation(tx, params.personId, params.addressId),
     );
     return c.json({ ok: true });
   },

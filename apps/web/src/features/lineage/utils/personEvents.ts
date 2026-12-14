@@ -39,8 +39,6 @@ export const LIFE_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
   { value: 'burial', label: '埋葬' },
   { value: 'cremation', label: '火葬' },
   { value: 'adoption', label: '收养' },
-  { value: 'baptism', label: '洗礼' },
-  { value: 'will', label: '遗嘱' },
 ];
 
 /** 家庭分组（夫妻共享事件） */
@@ -73,7 +71,6 @@ export const RESIDENCE_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
   { value: 'residence', label: '迁居' },
   { value: 'emigration', label: '迁出' },
   { value: 'immigration', label: '迁入' },
-  { value: 'census', label: '普查' },
 ];
 
 /** 其他分组（支持用户输入自定义类型名称） */
@@ -157,7 +154,6 @@ export const EVENT_TYPE_LABELS: Record<PersonEventType, string> = {
   burial: '埋葬',
   cremation: '火葬',
   adoption: '收养',
-  baptism: '洗礼',
   education: '求学',
   graduation: '毕业',
   degree: '学位',
@@ -167,8 +163,6 @@ export const EVENT_TYPE_LABELS: Record<PersonEventType, string> = {
   residence: '迁居',
   emigration: '迁出',
   immigration: '迁入',
-  census: '普查',
-  will: '遗嘱',
   engagement: '订婚',
   marriage: '结婚',
   divorce: '离婚',
@@ -241,7 +235,6 @@ export interface PersonalEventItem {
 }
 
 const PERSONAL_REPEATABLE_TYPES = new Set<PersonEventType>([
-  'baptism',
   'adoption',
   'education',
   'graduation',
@@ -252,8 +245,6 @@ const PERSONAL_REPEATABLE_TYPES = new Set<PersonEventType>([
   'residence',
   'emigration',
   'immigration',
-  'census',
-  'will',
   'burial',
   'cremation',
   'other',
@@ -261,7 +252,6 @@ const PERSONAL_REPEATABLE_TYPES = new Set<PersonEventType>([
 
 export const PERSONAL_TYPE_RANK: Record<PersonEventType, number> = {
   birth: 0,
-  baptism: 3,
   adoption: 5,
   education: 10,
   graduation: 15,
@@ -275,9 +265,7 @@ export const PERSONAL_TYPE_RANK: Record<PersonEventType, number> = {
   residence: 40,
   emigration: 42,
   immigration: 44,
-  census: 46,
   retirement: 48,
-  will: 49,
   other: 50,
   death: 80,
   burial: 90,

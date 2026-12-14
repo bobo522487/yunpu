@@ -1,40 +1,26 @@
 import { errorMessage } from '../../../lib/api';
 import {
   createMediaLinkRequest,
-  createPersonAddressRequest,
   createPersonAttributeRequest,
   deleteMediaLinkRequest,
-  deletePersonAddressRequest,
   deletePersonAttributeRequest,
   fetchPersonDetail,
   fetchPersonMediaLinks,
   projectMediaUrl,
-  revealPersonAttributeRequest,
-  updatePersonAddressRequest,
   updatePersonAttributeRequest,
   uploadProjectMediaRequest,
   type CreateMediaLinkInput,
-  type CreatePersonAddressInput,
   type CreatePersonAttributeInput,
   type DerivedPersonAvatarDto,
   type MediaLinkDto,
-  type PersonAddressDto,
   type PersonAttributeDto,
   type PersonDto,
   type PersonMediaLinkItem,
   type ProjectMediaUploadPayload,
-  type UpdatePersonAddressInput,
   type UpdatePersonAttributeInput,
 } from '../api';
 
-export const PII_REVEAL_TTL_SECONDS = 30;
-
 export type PersonDetailLoadStatus = 'idle' | 'loading' | 'ready' | 'error';
-
-export interface RevealedAttributeEntry {
-  value: string;
-  expiresAt: number;
-}
 
 export interface PersonDetailTransportPort {
   fetchPersonDetail: (
@@ -61,27 +47,6 @@ export interface PersonDetailTransportPort {
     personId: string,
     attributeId: string,
   ) => Promise<unknown>;
-  revealAttribute: (
-    projectId: string,
-    personId: string,
-    attributeId: string,
-  ) => Promise<{ id: string; kind: PersonAttributeDto['kind']; value: string }>;
-  createAddress: (
-    projectId: string,
-    personId: string,
-    payload: CreatePersonAddressInput,
-  ) => Promise<{ address: PersonAddressDto }>;
-  updateAddress: (
-    projectId: string,
-    personId: string,
-    addressId: string,
-    payload: UpdatePersonAddressInput,
-  ) => Promise<{ address: PersonAddressDto }>;
-  deleteAddress: (
-    projectId: string,
-    personId: string,
-    addressId: string,
-  ) => Promise<unknown>;
   uploadMedia: (
     projectId: string,
     blob: Blob,
@@ -103,10 +68,6 @@ export const httpPersonDetailTransport: PersonDetailTransportPort = {
   createAttribute: createPersonAttributeRequest,
   updateAttribute: updatePersonAttributeRequest,
   deleteAttribute: deletePersonAttributeRequest,
-  revealAttribute: revealPersonAttributeRequest,
-  createAddress: createPersonAddressRequest,
-  updateAddress: updatePersonAddressRequest,
-  deleteAddress: deletePersonAddressRequest,
   uploadMedia: uploadProjectMediaRequest,
   createMediaLink: createMediaLinkRequest,
   deleteMediaLink: deleteMediaLinkRequest,
@@ -123,11 +84,7 @@ export interface PersonDetailSnapshot {
   mediaError: string | null;
   actionError: string | null;
   attributes: PersonAttributeDto[];
-  addresses: PersonAddressDto[];
   mediaItems: PersonMediaLinkItem[];
-  revealed: Record<string, RevealedAttributeEntry>;
-  revealingId: string | null;
-  nowMs: number;
 }
 
 export interface PersonDetailCollaborators {
@@ -137,7 +94,6 @@ export interface PersonDetailCollaborators {
 
 export interface CreatePersonDetailOptions extends PersonDetailCollaborators {
   transport?: PersonDetailTransportPort;
-  now?: () => number;
 }
 
 export type PersonDetailSession = ReturnType<typeof createPersonDetailSession>;
@@ -153,11 +109,7 @@ export const EMPTY_PERSON_DETAIL_SNAPSHOT: PersonDetailSnapshot = {
   mediaError: null,
   actionError: null,
   attributes: [],
-  addresses: [],
   mediaItems: [],
-  revealed: {},
-  revealingId: null,
-  nowMs: 0,
 };
 
 function normalizeId(value: string | null | undefined): string | null {
@@ -171,108 +123,37 @@ function fileNameFromObjectKey(objectKey: string): string {
 
 /**
  * Deep external-store module owning the focused person's full archive, gallery media,
- * layered loading/error states, portrait sync, and 30s PII reveal lifecycle.
+ * layered loading/error states, and portrait sync.
  */
 export function createPersonDetailSession(
   options: CreatePersonDetailOptions = {},
 ) {
   const transport = options.transport ?? httpPersonDetailTransport;
-  const now = options.now ?? (() => Date.now());
   let collaborators: PersonDetailCollaborators = {
     onPersonSynced: options.onPersonSynced,
     onAvatarChanged: options.onAvatarChanged,
   };
 
-  let disposed = false;
+  let snapshot: PersonDetailSnapshot = { ...EMPTY_PERSON_DETAIL_SNAPSHOT };
+  const listeners = new Set<() => void>();
+
   let contextSeq = 0;
   let detailSeq = 0;
   let mediaSeq = 0;
-  let revealEpoch = 0;
-  const revealAttrSeq = new Map<string, number>();
-  const revealTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  let countdownInterval: ReturnType<typeof setInterval> | null = null;
-  const listeners = new Set<() => void>();
+  let disposed = false;
 
-  let snapshot: PersonDetailSnapshot = {
-    ...EMPTY_PERSON_DETAIL_SNAPSHOT,
-    nowMs: now(),
-  };
-
-  function emit(next: PersonDetailSnapshot): PersonDetailSnapshot {
+  function emit(next: PersonDetailSnapshot): void {
     snapshot = next;
     for (const listener of listeners) {
       listener();
     }
-    return snapshot;
-  }
-
-  function stopCountdownIfEmpty(nextRevealed: Record<string, RevealedAttributeEntry>) {
-    if (Object.keys(nextRevealed).length === 0 && countdownInterval !== null) {
-      clearInterval(countdownInterval);
-      countdownInterval = null;
-    }
-  }
-
-  function ensureCountdownRunning() {
-    if (disposed || countdownInterval !== null) return;
-    countdownInterval = setInterval(() => {
-      if (disposed || Object.keys(snapshot.revealed).length === 0) {
-        stopCountdownIfEmpty({});
-        return;
-      }
-      emit({ ...snapshot, nowMs: now() });
-    }, 1000);
-  }
-
-  function clearAllRevealTimers(): void {
-    for (const timer of revealTimers.values()) {
-      clearTimeout(timer);
-    }
-    revealTimers.clear();
-    if (countdownInterval !== null) {
-      clearInterval(countdownInterval);
-      countdownInterval = null;
-    }
-  }
-
-  function clearRevealed(): void {
-    revealEpoch += 1;
-    revealAttrSeq.clear();
-    clearAllRevealTimers();
-    if (Object.keys(snapshot.revealed).length > 0 || snapshot.revealingId !== null) {
-      emit({
-        ...snapshot,
-        revealed: {},
-        revealingId: null,
-      });
-    }
-  }
-
-  function hideRevealed(attributeId: string): void {
-    revealAttrSeq.set(attributeId, (revealAttrSeq.get(attributeId) ?? 0) + 1);
-    const existing = revealTimers.get(attributeId);
-    if (existing !== undefined) {
-      clearTimeout(existing);
-      revealTimers.delete(attributeId);
-    }
-    if (!(attributeId in snapshot.revealed)) return;
-    const nextRevealed = { ...snapshot.revealed };
-    delete nextRevealed[attributeId];
-    stopCountdownIfEmpty(nextRevealed);
-    emit({ ...snapshot, revealed: nextRevealed });
   }
 
   function resetToEmpty(): void {
     contextSeq += 1;
     detailSeq += 1;
     mediaSeq += 1;
-    revealEpoch += 1;
-    revealAttrSeq.clear();
-    clearAllRevealTimers();
-    emit({
-      ...EMPTY_PERSON_DETAIL_SNAPSHOT,
-      nowMs: now(),
-    });
+    emit({ ...EMPTY_PERSON_DETAIL_SNAPSHOT });
   }
 
   async function loadDetail(
@@ -300,7 +181,6 @@ export function createPersonDetailSession(
       const nextPerson: PersonDto = {
         ...person,
         attributes: person.attributes ?? [],
-        addresses: person.addresses ?? [],
       };
       emit({
         ...snapshot,
@@ -309,7 +189,6 @@ export function createPersonDetailSession(
         detailStatus: 'ready',
         detailError: null,
         attributes: nextPerson.attributes ?? [],
-        addresses: nextPerson.addresses ?? [],
       });
       if (notifySync) {
         collaborators.onPersonSynced?.(nextPerson);
@@ -376,9 +255,6 @@ export function createPersonDetailSession(
     contextSeq += 1;
     detailSeq += 1;
     mediaSeq += 1;
-    revealEpoch += 1;
-    revealAttrSeq.clear();
-    clearAllRevealTimers();
 
     emit({
       projectId,
@@ -391,11 +267,7 @@ export function createPersonDetailSession(
       mediaError: null,
       actionError: null,
       attributes: summaryPerson?.attributes ?? [],
-      addresses: summaryPerson?.addresses ?? [],
       mediaItems: [],
-      revealed: {},
-      revealingId: null,
-      nowMs: now(),
     });
   }
 
@@ -474,17 +346,14 @@ export function createPersonDetailSession(
   function syncExternalPerson(person: PersonDto | null): void {
     if (disposed || !person || snapshot.personId !== person.id) return;
     const nextAttributes = person.attributes ?? snapshot.attributes;
-    const nextAddresses = person.addresses ?? snapshot.addresses;
     const hasEvents = person.events !== undefined;
     emit({
       ...snapshot,
       person: {
         ...person,
         attributes: nextAttributes,
-        addresses: nextAddresses,
       },
       attributes: nextAttributes,
-      addresses: nextAddresses,
       ...(hasEvents
         ? {
             isDetailHydrated: true,
@@ -507,24 +376,21 @@ export function createPersonDetailSession(
     return loadMedia(snapshot.projectId, snapshot.personId);
   }
 
-  function commitAttributesAndAddresses(
+  function commitAttributes(
     reqContextSeq: number,
     nextAttributes: PersonAttributeDto[],
-    nextAddresses: PersonAddressDto[],
   ): void {
     if (disposed || reqContextSeq !== contextSeq) return;
     const nextPerson = snapshot.person
       ? {
           ...snapshot.person,
           attributes: nextAttributes,
-          addresses: nextAddresses,
         }
       : null;
     emit({
       ...snapshot,
       person: nextPerson,
       attributes: nextAttributes,
-      addresses: nextAddresses,
     });
     if (nextPerson) {
       collaborators.onPersonSynced?.(nextPerson);
@@ -559,79 +425,6 @@ export function createPersonDetailSession(
     collaborators.onAvatarChanged?.(reqPersonId, avatar);
   }
 
-  async function toggleRevealAttribute(attributeId: string): Promise<boolean> {
-    if (disposed || !snapshot.projectId || !snapshot.personId) return false;
-    if (snapshot.revealed[attributeId]) {
-      hideRevealed(attributeId);
-      return true;
-    }
-
-    const reqProjectId = snapshot.projectId;
-    const reqPersonId = snapshot.personId;
-    const reqContextSeq = contextSeq;
-    const reqRevealEpoch = revealEpoch;
-    const nextAttrSeq = (revealAttrSeq.get(attributeId) ?? 0) + 1;
-    revealAttrSeq.set(attributeId, nextAttrSeq);
-
-    emit({
-      ...snapshot,
-      revealingId: attributeId,
-      actionError: null,
-    });
-
-    const isStillCurrent = (): boolean =>
-      !disposed &&
-      contextSeq === reqContextSeq &&
-      revealEpoch === reqRevealEpoch &&
-      snapshot.projectId === reqProjectId &&
-      snapshot.personId === reqPersonId &&
-      revealAttrSeq.get(attributeId) === nextAttrSeq;
-
-    try {
-      const res = await transport.revealAttribute(
-        reqProjectId,
-        reqPersonId,
-        attributeId,
-      );
-      if (!isStillCurrent()) {
-        return false;
-      }
-      const currentNow = now();
-      const expiresAt = currentNow + PII_REVEAL_TTL_SECONDS * 1000;
-      const existingTimer = revealTimers.get(attributeId);
-      if (existingTimer !== undefined) {
-        clearTimeout(existingTimer);
-      }
-      const timer = setTimeout(() => {
-        if (!isStillCurrent()) return;
-        hideRevealed(attributeId);
-      }, PII_REVEAL_TTL_SECONDS * 1000);
-      revealTimers.set(attributeId, timer);
-
-      emit({
-        ...snapshot,
-        revealingId: snapshot.revealingId === attributeId ? null : snapshot.revealingId,
-        nowMs: currentNow,
-        revealed: {
-          ...snapshot.revealed,
-          [attributeId]: { value: res.value, expiresAt },
-        },
-      });
-      ensureCountdownRunning();
-      return true;
-    } catch (err) {
-      if (isStillCurrent()) {
-        emit({
-          ...snapshot,
-          revealingId:
-            snapshot.revealingId === attributeId ? null : snapshot.revealingId,
-          actionError: errorMessage(err),
-        });
-      }
-      return false;
-    }
-  }
-
   async function createAttribute(
     payload: CreatePersonAttributeInput,
   ): Promise<PersonAttributeDto | null> {
@@ -647,11 +440,7 @@ export function createPersonDetailSession(
         payload,
       );
       if (disposed || reqContextSeq !== contextSeq) return null;
-      commitAttributesAndAddresses(
-        reqContextSeq,
-        [...snapshot.attributes, attribute],
-        snapshot.addresses,
-      );
+      commitAttributes(reqContextSeq, [...snapshot.attributes, attribute]);
       return attribute;
     } catch (err) {
       if (!disposed && reqContextSeq === contextSeq) {
@@ -678,13 +467,11 @@ export function createPersonDetailSession(
         payload,
       );
       if (disposed || reqContextSeq !== contextSeq) return null;
-      hideRevealed(attributeId);
-      commitAttributesAndAddresses(
+      commitAttributes(
         reqContextSeq,
         snapshot.attributes.map((item) =>
           item.id === attributeId ? attribute : item,
         ),
-        snapshot.addresses,
       );
       return attribute;
     } catch (err) {
@@ -704,109 +491,9 @@ export function createPersonDetailSession(
     try {
       await transport.deleteAttribute(reqProjectId, reqPersonId, attributeId);
       if (disposed || reqContextSeq !== contextSeq) return false;
-      hideRevealed(attributeId);
-      commitAttributesAndAddresses(
+      commitAttributes(
         reqContextSeq,
         snapshot.attributes.filter((item) => item.id !== attributeId),
-        snapshot.addresses,
-      );
-      return true;
-    } catch (err) {
-      if (!disposed && reqContextSeq === contextSeq) {
-        emit({ ...snapshot, actionError: errorMessage(err) });
-      }
-      return false;
-    }
-  }
-
-  async function createAddress(
-    payload: CreatePersonAddressInput,
-  ): Promise<PersonAddressDto | null> {
-    if (disposed || !snapshot.projectId || !snapshot.personId) return null;
-    const reqProjectId = snapshot.projectId;
-    const reqPersonId = snapshot.personId;
-    const reqContextSeq = contextSeq;
-    emit({ ...snapshot, actionError: null });
-    try {
-      const { address } = await transport.createAddress(
-        reqProjectId,
-        reqPersonId,
-        payload,
-      );
-      if (disposed || reqContextSeq !== contextSeq) return null;
-      const nextAddresses = address.isPrimary
-        ? [
-            ...snapshot.addresses.map((a) =>
-              a.kind === address.kind ? { ...a, isPrimary: false } : a,
-            ),
-            address,
-          ]
-        : [...snapshot.addresses, address];
-      commitAttributesAndAddresses(
-        reqContextSeq,
-        snapshot.attributes,
-        nextAddresses,
-      );
-      return address;
-    } catch (err) {
-      if (!disposed && reqContextSeq === contextSeq) {
-        emit({ ...snapshot, actionError: errorMessage(err) });
-      }
-      return null;
-    }
-  }
-
-  async function updateAddress(
-    addressId: string,
-    payload: UpdatePersonAddressInput,
-  ): Promise<PersonAddressDto | null> {
-    if (disposed || !snapshot.projectId || !snapshot.personId) return null;
-    const reqProjectId = snapshot.projectId;
-    const reqPersonId = snapshot.personId;
-    const reqContextSeq = contextSeq;
-    emit({ ...snapshot, actionError: null });
-    try {
-      const { address } = await transport.updateAddress(
-        reqProjectId,
-        reqPersonId,
-        addressId,
-        payload,
-      );
-      if (disposed || reqContextSeq !== contextSeq) return null;
-      const nextAddresses = snapshot.addresses.map((item) => {
-        if (item.id === addressId) return address;
-        if (address.isPrimary && item.kind === address.kind) {
-          return { ...item, isPrimary: false };
-        }
-        return item;
-      });
-      commitAttributesAndAddresses(
-        reqContextSeq,
-        snapshot.attributes,
-        nextAddresses,
-      );
-      return address;
-    } catch (err) {
-      if (!disposed && reqContextSeq === contextSeq) {
-        emit({ ...snapshot, actionError: errorMessage(err) });
-      }
-      return null;
-    }
-  }
-
-  async function deleteAddress(addressId: string): Promise<boolean> {
-    if (disposed || !snapshot.projectId || !snapshot.personId) return false;
-    const reqProjectId = snapshot.projectId;
-    const reqPersonId = snapshot.personId;
-    const reqContextSeq = contextSeq;
-    emit({ ...snapshot, actionError: null });
-    try {
-      await transport.deleteAddress(reqProjectId, reqPersonId, addressId);
-      if (disposed || reqContextSeq !== contextSeq) return false;
-      commitAttributesAndAddresses(
-        reqContextSeq,
-        snapshot.attributes,
-        snapshot.addresses.filter((item) => item.id !== addressId),
       );
       return true;
     } catch (err) {
@@ -1046,15 +733,9 @@ export function createPersonDetailSession(
     syncExternalPerson,
     retryDetail,
     retryMedia,
-    clearRevealed,
-    hideRevealed,
-    toggleRevealAttribute,
     createAttribute,
     updateAttribute,
     deleteAttribute,
-    createAddress,
-    updateAddress,
-    deleteAddress,
     uploadGalleryImage,
     uploadAndSetAvatar,
     setGalleryItemAsAvatar,
@@ -1070,15 +751,6 @@ export function createPersonDetailSession(
       contextSeq += 1;
       detailSeq += 1;
       mediaSeq += 1;
-      revealEpoch += 1;
-      revealAttrSeq.clear();
-      clearAllRevealTimers();
-      if (
-        Object.keys(snapshot.revealed).length > 0 ||
-        snapshot.revealingId !== null
-      ) {
-        emit({ ...snapshot, revealed: {}, revealingId: null });
-      }
     },
   };
 }

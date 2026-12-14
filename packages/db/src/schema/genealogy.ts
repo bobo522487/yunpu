@@ -8,7 +8,6 @@ import {
   MEDIA_LINK_ROLES,
   MEDIA_LINK_TARGET_TYPES,
   MEDIA_NAMESPACES,
-  PERSON_ADDRESS_KINDS,
   PERSON_ATTRIBUTE_KINDS,
   PERSON_BINDING_VERIFICATION_METHODS,
   PERSON_EVENT_TYPES,
@@ -50,12 +49,6 @@ const updatedAt = timestamp("updated_at", { withTimezone: true })
 const ltree = customType<{ data: string; driverData: string }>({
   dataType() {
     return "ltree";
-  },
-});
-
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({
-  dataType() {
-    return "bytea";
   },
 });
 
@@ -239,6 +232,7 @@ export const person = pgTable(
     generationWord: text("generation_word"),
     relationTitle: text("relation_title"),
     biography: text("biography"),
+    biographyManual: boolean("biography_manual").notNull().default(false),
     notes: text("notes"),
     avatarKey: text("avatar_key"),
     avatarAssetId: uuid("avatar_asset_id"),
@@ -307,9 +301,6 @@ export const personName = pgTable(
     kind: text("kind", { enum: PERSON_NAME_KINDS }).notNull(),
     value: text("value").notNull(),
     surname: text("surname"),
-    romanizedSurname: text("romanized_surname"),
-    romanizedName: text("romanized_name"),
-    romanizedSuffix: text("romanized_suffix"),
     label: text("label"),
     isPrimary: boolean("is_primary").notNull().default(false),
     sortOrder: integer("sort_order").notNull().default(0),
@@ -358,8 +349,6 @@ export const personAttribute = pgTable(
     kind: text("kind", { enum: PERSON_ATTRIBUTE_KINDS }).notNull(),
     label: text("label"),
     valuePlain: text("value_plain"),
-    valueEncrypted: bytea("value_encrypted"),
-    valueHash: text("value_hash"),
     visibility: text("visibility", { enum: VISIBILITY_LEVELS })
       .notNull()
       .default("clan"),
@@ -387,20 +376,13 @@ export const personAttribute = pgTable(
       foreignColumns: [person.projectId, person.id],
       name: "fk_person_attribute_person",
     }).onDelete("cascade"),
-    uniqueIndex("uq_person_attribute_hash")
-      .on(table.projectId, table.kind, table.valueHash)
-      .where(sql`value_hash IS NOT NULL`),
     check(
       "ck_person_attribute_kind",
-      sql`${table.kind} IN ('id_card', 'passport', 'phone', 'wechat', 'email', 'ethnicity', 'religion', 'occupation', 'education_level', 'clan_code', 'custom')`,
+      sql`${table.kind} IN ('education_level', 'occupation', 'phone', 'wechat', 'email', 'address', 'custom')`,
     ),
     check(
       "ck_person_attribute_custom_label",
       sql`${table.kind} <> 'custom' OR btrim(coalesce(${table.label}, '')) <> ''`,
-    ),
-    check(
-      "ck_person_attribute_sensitive_encrypted",
-      sql`${table.kind} NOT IN ('id_card', 'passport') OR (${table.valueEncrypted} IS NOT NULL AND ${table.valueHash} IS NOT NULL AND ${table.visibility} = 'editors_only')`,
     ),
     check(
       "ck_person_attribute_visibility",
@@ -412,60 +394,6 @@ export const personAttribute = pgTable(
     ),
     check("ck_person_attribute_sort_order", sql`${table.sortOrder} >= 0`),
     index("idx_person_attribute_project_person").on(
-      table.projectId,
-      table.personId,
-    ),
-  ],
-);
-
-export const personAddress = pgTable(
-  "person_address",
-  {
-    projectId: uuid("project_id").notNull(),
-    id: uuid("id").notNull().default(sql`uuidv7()`),
-    personId: uuid("person_id").notNull(),
-    kind: text("kind", { enum: PERSON_ADDRESS_KINDS }).notNull(),
-    place: jsonb("place").$type<GenealogyPlaceInput>(),
-    streetLine: text("street_line"),
-    postalCode: text("postal_code"),
-    isPrimary: boolean("is_primary").notNull().default(false),
-    visibility: text("visibility", { enum: VISIBILITY_LEVELS })
-      .notNull()
-      .default("editors_only"),
-    validFrom: jsonb("valid_from").$type<GenealogyDateInput>(),
-    validTo: jsonb("valid_to").$type<GenealogyDateInput>(),
-    sortOrder: integer("sort_order").notNull().default(0),
-    createdAt,
-    updatedAt,
-  },
-  (table) => [
-    primaryKey({
-      columns: [table.projectId, table.id],
-      name: "pk_person_address",
-    }),
-    foreignKey({
-      columns: [table.projectId],
-      foreignColumns: [project.id],
-      name: "fk_person_address_project",
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.projectId, table.personId],
-      foreignColumns: [person.projectId, person.id],
-      name: "fk_person_address_person",
-    }).onDelete("cascade"),
-    uniqueIndex("uq_person_address_primary_kind")
-      .on(table.projectId, table.personId, table.kind)
-      .where(sql`is_primary`),
-    check(
-      "ck_person_address_kind",
-      sql`${table.kind} IN ('current', 'hukou', 'ancestral', 'mailing', 'work', 'other')`,
-    ),
-    check(
-      "ck_person_address_visibility",
-      sql`${table.visibility} IN ('public', 'clan', 'editors_only')`,
-    ),
-    check("ck_person_address_sort_order", sql`${table.sortOrder} >= 0`),
-    index("idx_person_address_project_person").on(
       table.projectId,
       table.personId,
     ),
@@ -639,11 +567,12 @@ export const personEvent = pgTable(
     check(
       "ck_person_event_type",
       sql`${table.type} IN (
-        'birth', 'death', 'burial', 'cremation', 'adoption', 'baptism',
-        'education', 'graduation', 'degree',
+        'birth', 'death', 'burial', 'cremation', 'adoption',
+        'engagement', 'marriage', 'divorce', 'annulment',
+        'education', 'degree', 'graduation',
         'career', 'military_service', 'retirement',
-        'residence', 'emigration', 'immigration', 'census', 'will',
-        'engagement', 'marriage', 'divorce', 'annulment', 'other'
+        'residence', 'emigration', 'immigration',
+        'other'
       )`,
     ),
     check(

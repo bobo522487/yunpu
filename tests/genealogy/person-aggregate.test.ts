@@ -352,7 +352,7 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
     const rootLineageId = (rootRes.data?.person as { lineageId: string })
       .lineageId;
 
-    // 1. Create child + primary romanizedSuffix + secondary alias + event + auto-created companion mother atomically
+    // 1. Create child + primary formal name + secondary alias + event + auto-created companion mother atomically
     const childRes = await call(
       `/api/v1/projects/${projectId}/relatives`,
       cookie,
@@ -371,9 +371,6 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
               kind: "formal",
               value: "陈伯宣",
               surname: "陈",
-              romanizedSurname: "Chen",
-              romanizedName: "Boxuan",
-              romanizedSuffix: "gong",
               isPrimary: true,
             },
             { kind: "courtesy", value: "子宣", label: "字" },
@@ -410,7 +407,6 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
         id: string;
         names: {
           value: string;
-          romanizedSuffix?: string | null;
           isPrimary: boolean;
         }[];
         events: { description: string }[];
@@ -424,9 +420,6 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
       "陈伯宣",
       "子宣",
     ]);
-    expect(
-      childData.person.names.find((n) => n.isPrimary)?.romanizedSuffix,
-    ).toBe("gong");
     expect(childData.person.events.map((e) => e.description)).toEqual([
       "著家训",
     ]);

@@ -482,7 +482,7 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
     expect(mock.setPayloads[0]?.deathYear).toBeNull();
   });
 
-  test("createPersonNameMutation and updatePersonNameMutation persist romanizedSuffix", async () => {
+  test("createPersonNameMutation and updatePersonNameMutation persist label without romanized columns", async () => {
     const nameRow = {
       id: "n-1",
       projectId: "proj-1",
@@ -490,9 +490,6 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
       kind: "former",
       value: "林伯",
       surname: "林",
-      romanizedSurname: "Lin",
-      romanizedName: "Bo",
-      romanizedSuffix: "gong",
       label: "曾用名",
       isPrimary: false,
       createdAt: "2026-01-01T00:00:00.000000Z",
@@ -509,28 +506,77 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
         kind: "former",
         value: "林伯",
         surname: "林",
-        romanizedSurname: "Lin",
-        romanizedName: "Bo",
-        romanizedSuffix: "gong",
         label: "曾用名",
         isPrimary: false,
       },
     );
-    expect(createMock.insertPayloads[0]?.romanizedSuffix).toBe("gong");
-    expect(created.romanizedSuffix).toBe("gong");
+    expect(createMock.insertPayloads[0]?.label).toBe("曾用名");
+    expect(created.label).toBe("曾用名");
 
     const updateMock = createMockDb({
-      selectQueue: [[{ ...nameRow, romanizedSuffix: null }]],
-      updateReturn: [{ ...nameRow, romanizedSuffix: "xiansheng" }],
+      selectQueue: [[{ ...nameRow, label: null }]],
+      updateReturn: [{ ...nameRow, label: "乳名" }],
     });
     const updated = await updatePersonNameMutation(
       { db: updateMock.db, projectId: "proj-1" },
       "p-1",
       "n-1",
-      { romanizedSuffix: "xiansheng" },
+      { label: "乳名" },
     );
-    expect(updateMock.setPayloads[0]?.romanizedSuffix).toBe("xiansheng");
-    expect(updated.romanizedSuffix).toBe("xiansheng");
+    expect(updateMock.setPayloads[0]?.label).toBe("乳名");
+    expect(updated.label).toBe("乳名");
+  });
+
+  test("updatePersonAggregateMutation persists biographyManual and attributes ops under CAS lock", async () => {
+    const attrRow = {
+      id: "a-new",
+      projectId: "proj-1",
+      personId: "p-1",
+      kind: "address",
+      label: null,
+      valuePlain: "贵州省遵义市桐梓县",
+      visibility: "editors_only",
+      origin: "asserted",
+      validPeriod: null,
+      metadata: null,
+      sortOrder: 0,
+      createdAt: "2026-01-01T00:00:00.000000Z",
+      updatedAt: "2026-01-01T00:00:00.000000Z",
+    };
+    const mock = createMockDb({
+      updateReturn: [makeBaseRow({ biographyManual: true })],
+      deleteReturn: [{ id: "a-del" }],
+      insertReturn: [attrRow],
+      selectQueue: [
+        [{ id: "a-upd" }], // updatePersonAttributeMutation existence check
+        [{ id: "p-1" }], // createPersonAttributeMutation personExists check
+        [makeBaseRow({ biographyManual: true })], // getPerson base
+        [], // listRelationsForPerson (Promise.all)
+        [], // getProjectionForPerson (Promise.all)
+        [], // hydrate names
+        [], // hydrate events
+        [], // hydrate couple relations
+        [attrRow], // listPersonAttributes
+      ],
+    });
+    const result = await updatePersonAggregateMutation(
+      { db: mock.db, projectId: "proj-1" },
+      "p-1",
+      {
+        version: 1,
+        person: { biographyManual: true },
+        attributes: {
+          deleteIds: ["a-del"],
+          update: [{ id: "a-upd", value: "本科" }],
+          create: [{ kind: "address", value: "贵州省遵义市桐梓县" }],
+        },
+      },
+    );
+    expect(mock.setPayloads[0]?.biographyManual).toBe(true);
+    expect(mock.setPayloads[1]?.valuePlain).toBe("本科");
+    expect(mock.insertPayloads[0]?.kind).toBe("address");
+    expect(mock.insertPayloads[0]?.visibility).toBe("editors_only");
+    expect(result.person.attributes).toHaveLength(1);
   });
 
   test("updatePersonAggregateMutation enforces atomic isLiving=true + death event deletion", async () => {

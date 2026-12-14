@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import { afterEach, beforeEach, describe, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, test } from 'vitest';
 import type {
   MediaAssetDto,
   MediaLinkDto,
-  PersonAddressDto,
   PersonAttributeDto,
 } from '@yunpu/shared';
 import { ApiError, resetApiTransportForTests } from '../../../lib/api.ts';
@@ -21,7 +20,6 @@ import {
 import {
   createPersonDetailSession,
   httpPersonDetailTransport,
-  PII_REVEAL_TTL_SECONDS,
   type PersonDetailTransportPort,
 } from './personDetail.ts';
 
@@ -31,8 +29,7 @@ const UUID_P1 = '00000000-0000-4000-8000-000000000001';
 const UUID_P2 = '00000000-0000-4000-8000-000000000002';
 const UUID_REL_SPOUSE = '00000000-0000-4000-8000-000000000011';
 const UUID_ATTR_1 = '00000000-0000-4000-8000-000000000031';
-const UUID_ATTR_PII = '00000000-0000-4000-8000-000000000032';
-const UUID_ADDR_1 = '00000000-0000-4000-8000-000000000041';
+const UUID_ATTR_PHONE = '00000000-0000-4000-8000-000000000032';
 const UUID_ASSET_1 = '00000000-0000-4000-8000-000000000051';
 const UUID_ASSET_2 = '00000000-0000-4000-8000-000000000052';
 const UUID_LINK_1 = '00000000-0000-4000-8000-000000000061';
@@ -94,40 +91,10 @@ function makeAttribute(
     kind: 'occupation',
     label: null,
     valuePlain: '教书先生',
-    isEncrypted: false,
     visibility: 'clan',
     origin: 'asserted',
     validPeriod: null,
     metadata: null,
-    sortOrder: 0,
-    createdAt: TS,
-    updatedAt: TS,
-    ...overrides,
-  };
-}
-
-function makeAddress(
-  overrides: Partial<PersonAddressDto> = {},
-): PersonAddressDto {
-  return {
-    id: UUID_ADDR_1,
-    projectId: UUID_PROJECT,
-    personId: UUID_P1,
-    kind: 'current',
-    place: {
-      schemaVersion: 1,
-      kind: 'structured',
-      country: '中国',
-      province: '江西省',
-      city: '九江市',
-      district: '德安县',
-    },
-    streetLine: '义门路1号',
-    postalCode: null,
-    isPrimary: true,
-    visibility: 'clan',
-    validFrom: null,
-    validTo: null,
     sortOrder: 0,
     createdAt: TS,
     updatedAt: TS,
@@ -204,14 +171,12 @@ function createMemoryDetailTransport(
     attributes: [
       makeAttribute(),
       makeAttribute({
-        id: UUID_ATTR_PII,
-        kind: 'id_card',
-        valuePlain: '3604**********1234',
-        isEncrypted: true,
+        id: UUID_ATTR_PHONE,
+        kind: 'phone',
+        valuePlain: '13800001234',
         visibility: 'editors_only',
       }),
     ],
-    addresses: [makeAddress()],
   });
   const defaultDetail2 = makePerson(UUID_P2, '林氏', {
     surname: '林',
@@ -219,7 +184,6 @@ function createMemoryDetailTransport(
     names: [],
     events: [],
     attributes: [],
-    addresses: [],
   });
 
   const base: PersonDetailTransportPort = {
@@ -259,9 +223,9 @@ function createMemoryDetailTransport(
         attribute: makeAttribute({
           id: attributeId,
           personId,
-          kind: 'id_card',
-          isEncrypted: true,
-          valuePlain: '3604**********9999',
+          kind: 'phone',
+          valuePlain: payload.value ?? '13900009999',
+          visibility: payload.visibility ?? 'editors_only',
         }),
       };
     },
@@ -270,46 +234,6 @@ function createMemoryDetailTransport(
         op: 'deleteAttribute',
         args: [projectId, personId, attributeId],
       });
-      return { ok: true };
-    },
-    async revealAttribute(projectId, personId, attributeId) {
-      calls.push({
-        op: 'revealAttribute',
-        args: [projectId, personId, attributeId],
-      });
-      return {
-        id: attributeId,
-        kind: 'id_card',
-        value: '360426199001011234',
-      };
-    },
-    async createAddress(projectId, personId, payload) {
-      calls.push({ op: 'createAddress', args: [projectId, personId, payload] });
-      return {
-        address: makeAddress({
-          id: 'addr-new',
-          personId,
-          kind: payload.kind,
-          streetLine: payload.streetLine ?? null,
-          isPrimary: Boolean(payload.isPrimary),
-        }),
-      };
-    },
-    async updateAddress(projectId, personId, addressId, payload) {
-      calls.push({
-        op: 'updateAddress',
-        args: [projectId, personId, addressId, payload],
-      });
-      return {
-        address: makeAddress({
-          id: addressId,
-          personId,
-          streetLine: payload.streetLine ?? '新地址',
-        }),
-      };
-    },
-    async deleteAddress(projectId, personId, addressId) {
-      calls.push({ op: 'deleteAddress', args: [projectId, personId, addressId] });
       return { ok: true };
     },
     async uploadMedia(projectId, blob, contentType) {
@@ -476,7 +400,6 @@ describe('PersonDetail — single-flight loading, layered four-states & race pro
         return {
           person: makePerson(personId, '陈伯温', {
             attributes: [makeAttribute()],
-            addresses: [makeAddress()],
             names: [],
             events: [],
           }),
@@ -750,7 +673,7 @@ describe('PersonDetail + LineageSession — portrait sync, non-topology vs topol
     await flushMicrotasks();
     const baselineCalls = calls.length;
 
-    // Non-topology biography + couple event edit -> 0 /graph reload, preserves loaded attributes/addresses
+    // Non-topology biography + couple event edit -> 0 /graph reload, preserves loaded attributes
     const ok = await session.updatePersonAggregate(UUID_P1, {
       person: { biography: '新修传记' },
       events: {
@@ -808,129 +731,31 @@ describe('PersonDetail + LineageSession — portrait sync, non-topology vs topol
   });
 });
 
-describe('PersonDetail — 30s PII reveal timer, async race discard & explicit failure without unhandled rejections', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-06-01T00:00:00.000Z'));
-  });
-
+describe('PersonDetail — attribute CRUD & explicit failure without unhandled rejections', () => {
   afterEach(() => {
-    vi.useRealTimers();
     resetApiTransportForTests();
   });
 
-  test('reveals PII for 30s with 1s countdown, auto-remasks on expiry, and clears on update/delete', async () => {
+  test('updateAttribute and deleteAttribute update local attribute list cleanly', async () => {
     const { transport } = createMemoryDetailTransport();
     const detail = createPersonDetailSession({ transport });
     detail.selectPerson(UUID_PROJECT, UUID_P1, makePerson(UUID_P1, '陈伯温'));
-    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
 
-    const revealedOk = await detail.toggleRevealAttribute(UUID_ATTR_PII);
-    assert.equal(revealedOk, true);
+    assert.equal(detail.getSnapshot().attributes.length, 2);
+    const updated = await detail.updateAttribute(UUID_ATTR_PHONE, {
+      value: '13900009999',
+    });
+    assert.ok(updated);
     assert.equal(
-      detail.getSnapshot().revealed[UUID_ATTR_PII]?.value,
-      '360426199001011234',
+      detail.getSnapshot().attributes.find((a) => a.id === UUID_ATTR_PHONE)?.valuePlain,
+      '13900009999',
     );
-    const startNow = detail.getSnapshot().nowMs;
 
-    await vi.advanceTimersByTimeAsync(1000);
-    assert.equal(detail.getSnapshot().nowMs, startNow + 1000);
-
-    // Advance remainder to 30s -> auto-remasked
-    await vi.advanceTimersByTimeAsync(PII_REVEAL_TTL_SECONDS * 1000 - 1000);
-    assert.equal(detail.getSnapshot().revealed[UUID_ATTR_PII], undefined);
-
-    // Reveal again, then updateAttribute -> immediately clears plaintext
-    await detail.toggleRevealAttribute(UUID_ATTR_PII);
-    assert.ok(detail.getSnapshot().revealed[UUID_ATTR_PII]);
-    await detail.updateAttribute(UUID_ATTR_PII, { value: '360426199001019999' });
-    assert.equal(detail.getSnapshot().revealed[UUID_ATTR_PII], undefined);
-
-    // Reveal again, then deleteAttribute -> immediately clears plaintext
-    await detail.toggleRevealAttribute(UUID_ATTR_PII);
-    assert.ok(detail.getSnapshot().revealed[UUID_ATTR_PII]);
-    await detail.deleteAttribute(UUID_ATTR_PII);
-    assert.equal(detail.getSnapshot().revealed[UUID_ATTR_PII], undefined);
-
+    const deleted = await detail.deleteAttribute(UUID_ATTR_PHONE);
+    assert.equal(deleted, true);
+    assert.equal(detail.getSnapshot().attributes.length, 1);
     detail.dispose();
-  });
-
-  test('discards in-flight toggleRevealAttribute response when switching person, closing drawer, or disposing', async () => {
-    const reveal1 = createDeferred<{ id: string; kind: 'id_card'; value: string }>();
-    const reveal2 = createDeferred<{ id: string; kind: 'id_card'; value: string }>();
-    const reveal3 = createDeferred<{ id: string; kind: 'id_card'; value: string }>();
-    let revealCall = 0;
-
-    const { transport } = createMemoryDetailTransport({
-      async revealAttribute() {
-        revealCall += 1;
-        if (revealCall === 1) return reveal1.promise;
-        if (revealCall === 2) return reveal2.promise;
-        return reveal3.promise;
-      },
-    });
-
-    const detail = createPersonDetailSession({ transport });
-
-    // Scenario A: switch person while reveal is in flight
-    detail.selectPerson(UUID_PROJECT, UUID_P1, makePerson(UUID_P1, '陈伯温'));
-    await vi.advanceTimersByTimeAsync(0);
-    const p1RevealPromise = detail.toggleRevealAttribute(UUID_ATTR_PII);
-    detail.selectPerson(UUID_PROJECT, UUID_P2, makePerson(UUID_P2, '林氏'));
-    reveal1.resolve({ id: UUID_ATTR_PII, kind: 'id_card', value: 'SECRET-P1' });
-    assert.equal(await p1RevealPromise, false);
-    assert.deepEqual(detail.getSnapshot().revealed, {});
-
-    // Scenario B: close drawer (selectPerson null) while reveal is in flight
-    await vi.advanceTimersByTimeAsync(0);
-    const p2RevealPromise = detail.toggleRevealAttribute(UUID_ATTR_PII);
-    detail.selectPerson(UUID_PROJECT, null, null);
-    reveal2.resolve({ id: UUID_ATTR_PII, kind: 'id_card', value: 'SECRET-P2' });
-    assert.equal(await p2RevealPromise, false);
-    assert.deepEqual(detail.getSnapshot().revealed, {});
-
-    // Scenario C: dispose() while reveal is in flight
-    detail.selectPerson(UUID_PROJECT, UUID_P1, makePerson(UUID_P1, '陈伯温'));
-    await vi.advanceTimersByTimeAsync(0);
-    const disposeRevealPromise = detail.toggleRevealAttribute(UUID_ATTR_PII);
-    detail.dispose();
-    reveal3.resolve({ id: UUID_ATTR_PII, kind: 'id_card', value: 'SECRET-DISPOSED' });
-    assert.equal(await disposeRevealPromise, false);
-    assert.deepEqual(detail.getSnapshot().revealed, {});
-    assert.equal(vi.getTimerCount(), 0);
-
-    // Scenario D: StrictMode reactivate() after dispose() + stale failed reveal does not clear active revealingId
-    const staleFail = createDeferred<{ id: string; kind: 'id_card'; value: string }>();
-    const activeSuccess = createDeferred<{ id: string; kind: 'id_card'; value: string }>();
-    let seqCall = 0;
-    const { transport: raceTransport } = createMemoryDetailTransport({
-      async revealAttribute() {
-        seqCall += 1;
-        return seqCall === 1 ? staleFail.promise : activeSuccess.promise;
-      },
-    });
-    const strictDetail = createPersonDetailSession({ transport: raceTransport });
-    strictDetail.reactivate();
-    strictDetail.dispose();
-    strictDetail.reactivate();
-    strictDetail.selectPerson(UUID_PROJECT, UUID_P1, makePerson(UUID_P1, '陈伯温'));
-    await vi.advanceTimersByTimeAsync(0);
-
-    const firstTry = strictDetail.toggleRevealAttribute(UUID_ATTR_PII);
-    strictDetail.hideRevealed(UUID_ATTR_PII);
-    const secondTry = strictDetail.toggleRevealAttribute(UUID_ATTR_PII);
-    assert.equal(strictDetail.getSnapshot().revealingId, UUID_ATTR_PII);
-
-    staleFail.reject(new ApiError('旧请求超时', 'UNAVAILABLE', 503));
-    assert.equal(await firstTry, false);
-    // Stale failure must not overwrite actionError or clear the active second request's revealingId
-    assert.equal(strictDetail.getSnapshot().actionError, null);
-    assert.equal(strictDetail.getSnapshot().revealingId, UUID_ATTR_PII);
-
-    activeSuccess.resolve({ id: UUID_ATTR_PII, kind: 'id_card', value: 'STRICT-OK' });
-    assert.equal(await secondTry, true);
-    assert.equal(strictDetail.getSnapshot().revealed[UUID_ATTR_PII]?.value, 'STRICT-OK');
-    strictDetail.dispose();
   });
 
   test('deleteAttribute and setGalleryItemAsAvatar record actionError without throwing unhandled rejections', async () => {
@@ -941,7 +766,7 @@ describe('PersonDetail — 30s PII reveal timer, async race discard & explicit f
     try {
       const { transport } = createMemoryDetailTransport({
         async deleteAttribute() {
-          throw new ApiError('无权删除证件', 'FORBIDDEN', 403);
+          throw new ApiError('无权删除属性', 'FORBIDDEN', 403);
         },
         async createMediaLink() {
           throw new ApiError('肖像设置失败', 'CONFLICT', 409);
@@ -949,11 +774,11 @@ describe('PersonDetail — 30s PII reveal timer, async race discard & explicit f
       });
       const detail = createPersonDetailSession({ transport });
       detail.selectPerson(UUID_PROJECT, UUID_P1, makePerson(UUID_P1, '陈伯温'));
-      await vi.advanceTimersByTimeAsync(0);
+      await flushMicrotasks();
 
       const deleted = await detail.deleteAttribute(UUID_ATTR_1);
       assert.equal(deleted, false);
-      assert.equal(detail.getSnapshot().actionError, '无权删除证件');
+      assert.equal(detail.getSnapshot().actionError, '无权删除属性');
       assert.equal(detail.getSnapshot().attributes.length, 2);
 
       const avatarResult = await detail.setGalleryItemAsAvatar(
@@ -962,7 +787,7 @@ describe('PersonDetail — 30s PII reveal timer, async race discard & explicit f
       assert.equal(avatarResult, null);
       assert.equal(detail.getSnapshot().actionError, '肖像设置失败');
 
-      await vi.advanceTimersByTimeAsync(0);
+      await flushMicrotasks();
       assert.deepEqual(unhandled, []);
       detail.dispose();
     } finally {
@@ -983,7 +808,7 @@ describe('httpPersonDetailTransport — HTTP adapter seam', () => {
     resetApiTransportForTests();
   });
 
-  test('maps all 12 transport operations to expected REST endpoints and methods', async () => {
+  test('maps all 8 transport operations to expected REST endpoints and methods', async () => {
     const captured: Array<{ url: string; method: string }> = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       captured.push({ url: String(input), method: init?.method ?? 'GET' });
@@ -1009,26 +834,6 @@ describe('httpPersonDetailTransport — HTTP adapter seam', () => {
       UUID_PROJECT,
       UUID_P1,
       UUID_ATTR_1,
-    );
-    await httpPersonDetailTransport.revealAttribute(
-      UUID_PROJECT,
-      UUID_P1,
-      UUID_ATTR_PII,
-    );
-    await httpPersonDetailTransport.createAddress(UUID_PROJECT, UUID_P1, {
-      kind: 'current',
-      streetLine: '十号院',
-    });
-    await httpPersonDetailTransport.updateAddress(
-      UUID_PROJECT,
-      UUID_P1,
-      UUID_ADDR_1,
-      { streetLine: '十二号院' },
-    );
-    await httpPersonDetailTransport.deleteAddress(
-      UUID_PROJECT,
-      UUID_P1,
-      UUID_ADDR_1,
     );
     await httpPersonDetailTransport.uploadMedia(
       UUID_PROJECT,
@@ -1059,22 +864,6 @@ describe('httpPersonDetailTransport — HTTP adapter seam', () => {
       },
       {
         url: `/api/v1/projects/${UUID_PROJECT}/persons/${UUID_P1}/attributes/${UUID_ATTR_1}`,
-        method: 'DELETE',
-      },
-      {
-        url: `/api/v1/projects/${UUID_PROJECT}/persons/${UUID_P1}/attributes/${UUID_ATTR_PII}/reveal`,
-        method: 'POST',
-      },
-      {
-        url: `/api/v1/projects/${UUID_PROJECT}/persons/${UUID_P1}/addresses`,
-        method: 'POST',
-      },
-      {
-        url: `/api/v1/projects/${UUID_PROJECT}/persons/${UUID_P1}/addresses/${UUID_ADDR_1}`,
-        method: 'PATCH',
-      },
-      {
-        url: `/api/v1/projects/${UUID_PROJECT}/persons/${UUID_P1}/addresses/${UUID_ADDR_1}`,
         method: 'DELETE',
       },
       { url: `/api/v1/projects/${UUID_PROJECT}/media`, method: 'POST' },

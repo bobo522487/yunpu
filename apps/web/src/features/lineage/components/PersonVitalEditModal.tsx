@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -11,13 +11,10 @@ import { cn } from '../../../lib/utils';
 import type { PersonDto } from '../api';
 import { isAttachedSpouseNode, type LineageGraphIndex } from '../domain/lineageGraphIndex';
 import type { PersonGender } from '../types';
-import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
 import {
   getPersonGender,
   getPersonGivenName,
-  getPrimaryName,
 } from '../utils/personDisplay';
-
 import {
   buildVitalGenderMutation,
   buildVitalNameMutation,
@@ -57,7 +54,7 @@ const VitalRadioOption: React.FC<VitalRadioOptionProps> = ({
       'inline-flex items-center gap-2.5 cursor-pointer select-none py-1.5 pr-4 text-[14px] transition-colors',
       checked
         ? 'text-foreground font-medium'
-        : 'text-muted-foreground hover:text-foreground'
+        : 'text-muted-foreground hover:text-foreground',
     )}
   >
     <input
@@ -72,7 +69,7 @@ const VitalRadioOption: React.FC<VitalRadioOptionProps> = ({
       aria-hidden="true"
       className={cn(
         'w-[18px] h-[18px] rounded-full border-2 flex items-center justify-center transition-[border-color,box-shadow] duration-150 shrink-0 bg-card peer-focus-visible:border-primary peer-focus-visible:shadow-[var(--shadow-field-focus)]',
-        checked ? 'border-primary' : 'border-[var(--border-strong)]'
+        checked ? 'border-primary' : 'border-[var(--border-strong)]',
       )}
     >
       {checked && <span className="w-[9px] h-[9px] rounded-full bg-primary" />}
@@ -82,7 +79,7 @@ const VitalRadioOption: React.FC<VitalRadioOptionProps> = ({
 );
 
 const MODAL_TITLES: Record<Exclude<VitalQuickEditField, null>, string> = {
-  name: '编辑姓名',
+  name: '编辑基本资料',
   gender: '编辑性别',
 };
 
@@ -98,17 +95,14 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
   const titleId = useId();
   const surnameInputId = useId();
   const givenNameInputId = useId();
-  const surnamePinyinInputId = useId();
-  const givenNamePinyinInputId = useId();
-
-  const isSurnameComposingRef = useRef(false);
-  const isGivenNameComposingRef = useRef(false);
+  const relationTitleInputId = useId();
+  const generationWordInputId = useId();
 
   const [surname, setSurname] = useState('');
   const [name, setName] = useState('');
-  const [romSurname, setRomSurname] = useState('');
-  const [romName, setRomName] = useState('');
   const [gender, setGender] = useState<PersonGender>('male');
+  const [relationTitle, setRelationTitle] = useState('');
+  const [generationWord, setGenerationWord] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -116,19 +110,15 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
 
   useEffect(() => {
     if (!field || !person) return;
-    isSurnameComposingRef.current = false;
-    isGivenNameComposingRef.current = false;
-    const primary = getPrimaryName(person);
-
     setSurname(
       graphIndex && isAttachedSpouseNode(graphIndex, person.id)
         ? person.surname || ''
-        : person.surname || clanSurname || ''
+        : person.surname || clanSurname || '',
     );
     setName(getPersonGivenName(person));
-    setRomSurname(primary?.romanizedSurname || '');
-    setRomName(primary?.romanizedName || '');
     setGender(getPersonGender(person));
+    setRelationTitle(person.relationTitle ?? '');
+    setGenerationWord(person.generationWord ?? '');
     setNameError(null);
     setSaving(false);
   }, [field, person, clanSurname, graphIndex]);
@@ -143,10 +133,9 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
       const result = buildVitalNameMutation(person, {
         surname,
         name,
-        romSurname,
-        romName,
-        existingSuffix: getPrimaryName(person)?.romanizedSuffix ?? undefined,
         sex: gender,
+        relationTitle,
+        generationWord,
       });
       if (!result.ok) {
         setNameError(result.error);
@@ -212,28 +201,18 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                     autoComplete="off"
                     maxLength={256}
                     value={surname}
-                    onCompositionStart={() => {
-                      isSurnameComposingRef.current = true;
-                    }}
-                    onCompositionEnd={(e) => {
-                      isSurnameComposingRef.current = false;
-                      const nextValue = e.currentTarget.value;
-                      setSurname(nextValue);
-                      setRomSurname(toSurnamePinyin(nextValue));
-                    }}
                     onChange={(e) => {
-                      const nextValue = e.target.value;
-                      setSurname(nextValue);
-                      if (!isSurnameComposingRef.current) {
-                        setRomSurname(toSurnamePinyin(nextValue));
-                      }
+                      setSurname(e.target.value);
                       if (nameError) setNameError(null);
                     }}
                   />
                 </div>
                 <div className="min-w-0">
                   <label htmlFor={givenNameInputId} className={labelClass}>
-                    名字 <span aria-hidden="true" className="text-destructive ml-0.5">*</span>
+                    名字{' '}
+                    <span aria-hidden="true" className="text-destructive ml-0.5">
+                      *
+                    </span>
                   </label>
                   <Input
                     id={givenNameInputId}
@@ -241,21 +220,8 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                     autoComplete="off"
                     maxLength={256}
                     value={name}
-                    onCompositionStart={() => {
-                      isGivenNameComposingRef.current = true;
-                    }}
-                    onCompositionEnd={(e) => {
-                      isGivenNameComposingRef.current = false;
-                      const nextValue = e.currentTarget.value;
-                      setName(nextValue);
-                      setRomName(toGivenNamePinyin(nextValue));
-                    }}
                     onChange={(e) => {
-                      const nextValue = e.target.value;
-                      setName(nextValue);
-                      if (!isGivenNameComposingRef.current) {
-                        setRomName(toGivenNamePinyin(nextValue));
-                      }
+                      setName(e.target.value);
                       if (nameError) setNameError(null);
                     }}
                   />
@@ -268,61 +234,84 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                 </p>
               )}
 
+              <div>
+                <span className={labelClass}>性别</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <VitalRadioOption
+                    name="vital-person-gender"
+                    value="male"
+                    checked={gender === 'male'}
+                    label="男"
+                    onChange={() => setGender('male')}
+                  />
+                  <VitalRadioOption
+                    name="vital-person-gender"
+                    value="female"
+                    checked={gender === 'female'}
+                    label="女"
+                    onChange={() => setGender('female')}
+                  />
+                  <VitalRadioOption
+                    name="vital-person-gender"
+                    value="unknown"
+                    checked={gender === 'unknown'}
+                    label="未知"
+                    onChange={() => setGender('unknown')}
+                  />
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="min-w-0">
-                  <label htmlFor={surnamePinyinInputId} className={labelClass}>
-                    姓氏拼音
+                  <label htmlFor={relationTitleInputId} className={labelClass}>
+                    排行
                   </label>
                   <Input
-                    id={surnamePinyinInputId}
-                    data-lang="zh-Latn"
+                    id={relationTitleInputId}
                     autoComplete="off"
-                    maxLength={256}
-                    value={romSurname}
-                    onChange={(e) => setRomSurname(e.target.value)}
+                    maxLength={64}
+                    placeholder="如：长子、次女"
+                    value={relationTitle}
+                    onChange={(e) => setRelationTitle(e.target.value)}
                   />
                 </div>
                 <div className="min-w-0">
-                  <label htmlFor={givenNamePinyinInputId} className={labelClass}>
-                    名字拼音
+                  <label htmlFor={generationWordInputId} className={labelClass}>
+                    字辈
                   </label>
                   <Input
-                    id={givenNamePinyinInputId}
-                    data-lang="zh-Latn"
+                    id={generationWordInputId}
                     autoComplete="off"
-                    maxLength={256}
-                    value={romName}
-                    onChange={(e) => setRomName(e.target.value)}
+                    maxLength={32}
+                    placeholder="如：文、明"
+                    value={generationWord}
+                    onChange={(e) => setGenerationWord(e.target.value)}
                   />
                 </div>
               </div>
             </div>
           )}
 
-          {(field === 'name' || field === 'gender') && (
+          {field === 'gender' && (
             <div>
-              <div className={labelClass}>性别</div>
-              <div
-                role="radiogroup"
-                aria-label="性别"
-                className="flex flex-wrap items-center gap-4 pt-1"
-              >
+              <span className={labelClass}>性别</span>
+              <div className="flex flex-wrap items-center gap-2">
                 <VitalRadioOption
-                  name="vital-edit-gender"
+                  name="vital-person-gender-only"
                   value="male"
                   checked={gender === 'male'}
                   label="男"
                   onChange={() => setGender('male')}
                 />
                 <VitalRadioOption
-                  name="vital-edit-gender"
+                  name="vital-person-gender-only"
                   value="female"
                   checked={gender === 'female'}
                   label="女"
                   onChange={() => setGender('female')}
                 />
                 <VitalRadioOption
-                  name="vital-edit-gender"
+                  name="vital-person-gender-only"
                   value="unknown"
                   checked={gender === 'unknown'}
                   label="未知"
@@ -335,7 +324,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
           {errorMessage && (
             <div
               role="alert"
-              className="rounded-md bg-destructive/10 border border-destructive/25 px-3 py-2 text-[12px] text-destructive"
+              className="rounded-md bg-destructive/10 px-3 py-2 text-[13px] text-destructive"
             >
               {errorMessage}
             </div>
@@ -343,11 +332,16 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
         </ModalBody>
 
         <ModalFooter>
-          <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={saving}
+          >
             取消
           </Button>
           <Button type="submit" disabled={saving}>
-            保存
+            {saving ? '保存中…' : '保存'}
           </Button>
         </ModalFooter>
       </form>

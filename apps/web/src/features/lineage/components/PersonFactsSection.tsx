@@ -9,7 +9,6 @@ import type {
 import type { PersonEventType } from '../types';
 import { extractGregorianYear } from '../utils/dateRange';
 import {
-  formatVitalGenderText,
   getPersonDateDisplay,
   getPersonPlaceDisplay,
   getPersonVitalEvent,
@@ -243,7 +242,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
 
   return (
     <section
-      data-testid="section-card-facts"
+      data-testid="section-card-events"
       className="px-6 py-4 border-b border-border/60"
     >
       <div className="flex items-center justify-between gap-2">
@@ -261,7 +260,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
               collapsed ? '-rotate-90' : '',
             )}
           />
-          <span>基本资料与生卒纪事</span>
+          <span>事件</span>
           {collapsed && (
             <span className="text-[12px] font-mono font-normal text-muted-foreground tabular-nums">
               {facts.length}
@@ -272,7 +271,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
         {!collapsed && !readOnly && (
           <button
             type="button"
-            aria-label="新增事实"
+            aria-label="新增事件"
             aria-haspopup="dialog"
             onClick={onCreateFact}
             className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
@@ -288,28 +287,6 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
         className="yp-accordion-grid"
       >
         <div className="yp-accordion-inner">
-          <dl className="mt-2.5 grid grid-cols-2 gap-x-5 gap-y-1.5 rounded-md bg-[var(--surface-subtle)] px-3 py-2 sm:grid-cols-3">
-            <div className="min-w-0">
-              <dt className="text-[12px] text-muted-foreground">性别</dt>
-              <dd className="text-[13px] text-foreground">
-                {formatVitalGenderText(person.sex)}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[12px] text-muted-foreground">字辈</dt>
-              <dd className="text-[13px] text-foreground">
-                {person.generationWord || '—'}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[12px] text-muted-foreground">
-                排行 / 称谓
-              </dt>
-              <dd className="text-[13px] text-foreground">
-                {person.relationTitle || '—'}
-              </dd>
-            </div>
-          </dl>
           <ol className="relative mt-2.5">
             {facts.map((fact, idx) => {
               const isLast = idx === facts.length - 1;

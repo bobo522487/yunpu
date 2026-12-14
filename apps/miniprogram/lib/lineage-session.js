@@ -318,6 +318,7 @@ function createInitialSessionState() {
     detailRankBadge: "",
     detailIsSelf: false,
     detailFamily: { parents: [], spouses: [], children: [] },
+    detailFamilyExpanded: false,
     hasDetailFamily: false,
     // 完整档案（按需拉取 GET /persons/:personId）：只读属性与事件时间线
     detailExtrasStatus: "idle", // idle | loading | ready | error
@@ -888,6 +889,7 @@ function createMiniProgramLineageSession(deps) {
       detailRankBadge: rankBadge,
       detailIsSelf: boundId === personId,
       detailFamily: family,
+      detailFamilyExpanded: false,
       hasDetailFamily,
       detailExtrasStatus: "idle",
       detailExtrasError: "",

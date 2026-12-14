@@ -73,9 +73,6 @@ function makeName(
   return {
     projectId: 'proj-1',
     surname: null,
-    romanizedSurname: null,
-    romanizedName: null,
-    romanizedSuffix: null,
     label: null,
     isPrimary: false,
     createdAt: TS,
@@ -439,7 +436,7 @@ function runLineageSsotTests() {
     assert.equal(seed.graphIndex.personById.size, seed.persons.length);
   }
 
-  // 5. Structured aliases via PersonNameDto ('曾用名' <-> 'former' & romanizedSuffix)
+  // 5. Structured aliases via PersonNameDto ('曾用名' <-> 'former')
   const legacyAliasItems = getPersonAliasItems(anc);
   assert.equal(legacyAliasItems.length, 2);
   assert.equal(legacyAliasItems[0]?.type, '字');
@@ -456,11 +453,10 @@ function runLineageSsotTests() {
       type: '曾用名',
       surname: '陈',
       name: '明远',
-      romanizedName: { surname: 'Chen', name: 'Mingyuan', suffix: 'gong' },
     },
   );
   assert.equal(aliasMutation.names?.create?.[0]?.kind, 'former');
-  assert.equal(aliasMutation.names?.create?.[0]?.romanizedSuffix, 'gong');
+  assert.equal(aliasMutation.names?.create?.[0]?.value, '明远');
 
   // 6. Generic treeOps utilities
   const sampleTree: TreeItem[] = [

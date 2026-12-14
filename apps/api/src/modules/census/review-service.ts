@@ -4,7 +4,6 @@ import {
   lineage,
   mediaAsset,
   person,
-  personAddress,
   personAttribute,
   personName,
   personRelation,
@@ -28,9 +27,7 @@ import { conflict, notFound } from "../../lib/errors";
 import { createMediaLinkInTx } from "../media/assets";
 import { buildMediaPublicUrl } from "../media/core";
 import {
-  createPersonAddressMutation,
   createPersonAttributeMutation,
-  updatePersonAddressMutation,
   updatePersonAttributeMutation,
 } from "../person/attributes-addresses";
 import {
@@ -96,7 +93,7 @@ async function loadLineagePersonSnapshots(
 
   const personIds = personRows.map((p) => p.id);
 
-  const [nameRows, attrRows, addrRows] = await Promise.all([
+  const [nameRows, attrRows] = await Promise.all([
     tx.db
       .select({
         personId: personName.personId,
@@ -115,6 +112,7 @@ async function loadLineagePersonSnapshots(
       .select({
         personId: personAttribute.personId,
         kind: personAttribute.kind,
+        label: personAttribute.label,
         valuePlain: personAttribute.valuePlain,
       })
       .from(personAttribute)
@@ -126,26 +124,12 @@ async function loadLineagePersonSnapshots(
             "education_level",
             "occupation",
             "phone",
-            "id_card",
+            "address",
+            "custom",
           ]),
         ),
       )
       .orderBy(asc(personAttribute.sortOrder), asc(personAttribute.createdAt)),
-    tx.db
-      .select({
-        personId: personAddress.personId,
-        streetLine: personAddress.streetLine,
-        isPrimary: personAddress.isPrimary,
-      })
-      .from(personAddress)
-      .where(
-        and(
-          eq(personAddress.projectId, tx.projectId),
-          inArray(personAddress.personId, personIds),
-          eq(personAddress.kind, "current"),
-        ),
-      )
-      .orderBy(desc(personAddress.isPrimary), asc(personAddress.createdAt)),
   ]);
 
   const courtesyMap = new Map<string, string>();
@@ -161,7 +145,7 @@ async function loadLineagePersonSnapshots(
   const eduMap = new Map<string, string>();
   const occMap = new Map<string, string>();
   const phoneMap = new Map<string, string>();
-  const idCardMap = new Map<string, string>();
+  const addrMap = new Map<string, string>();
   for (const row of attrRows) {
     if (!row.valuePlain) continue;
     if (row.kind === "education_level" && !eduMap.has(row.personId)) {
@@ -170,15 +154,8 @@ async function loadLineagePersonSnapshots(
       occMap.set(row.personId, row.valuePlain);
     } else if (row.kind === "phone" && !phoneMap.has(row.personId)) {
       phoneMap.set(row.personId, maskSensitiveValue("phone", row.valuePlain));
-    } else if (row.kind === "id_card" && !idCardMap.has(row.personId)) {
-      idCardMap.set(row.personId, row.valuePlain);
-    }
-  }
-
-  const addrMap = new Map<string, string>();
-  for (const row of addrRows) {
-    if (row.streetLine && !addrMap.has(row.personId)) {
-      addrMap.set(row.personId, row.streetLine);
+    } else if (row.kind === "address" && !addrMap.has(row.personId)) {
+      addrMap.set(row.personId, row.valuePlain);
     }
   }
 
@@ -197,7 +174,7 @@ async function loadLineagePersonSnapshots(
     currentResidence: addrMap.get(p.id) ?? null,
     biography: p.biography ?? null,
     phoneMasked: phoneMap.get(p.id) ?? null,
-    idCardMasked: idCardMap.get(p.id) ?? null,
+    idCardMasked: null,
     avatarAssetId: p.avatarAssetId ?? null,
   }));
 
@@ -675,9 +652,11 @@ async function ensureSpouseRelation(
 async function upsertPersonAttributeInTx(
   tx: ProjectTx,
   personId: string,
-  kind: "education_level" | "occupation" | "phone" | "id_card",
+  kind: "education_level" | "occupation" | "phone" | "address" | "id_card",
   value: string,
 ): Promise<void> {
+  // ADR-0086：person_attribute 不再持久化明文证件号，身份证仅保留于采丁加密提交记录中
+  if (kind === "id_card") return;
   const existingRows = await tx.db
     .select({ id: personAttribute.id })
     .from(personAttribute)
@@ -700,39 +679,6 @@ async function upsertPersonAttributeInTx(
       kind,
       value,
       origin: "asserted",
-      sortOrder: 0,
-    });
-  }
-}
-
-async function upsertCurrentAddressInTx(
-  tx: ProjectTx,
-  personId: string,
-  streetLine: string,
-): Promise<void> {
-  const existingRows = await tx.db
-    .select({ id: personAddress.id })
-    .from(personAddress)
-    .where(
-      and(
-        eq(personAddress.projectId, tx.projectId),
-        eq(personAddress.personId, personId),
-        eq(personAddress.kind, "current"),
-      ),
-    )
-    .orderBy(desc(personAddress.isPrimary), asc(personAddress.createdAt))
-    .limit(1);
-
-  if (existingRows[0]) {
-    await updatePersonAddressMutation(tx, personId, existingRows[0].id, {
-      streetLine,
-      isPrimary: true,
-    });
-  } else {
-    await createPersonAddressMutation(tx, personId, {
-      kind: "current",
-      streetLine,
-      isPrimary: true,
       sortOrder: 0,
     });
   }
@@ -877,19 +823,12 @@ function createDrizzleCensusApprovalPort(tx: ProjectTx): CensusApprovalPort {
           sortOrder: 0,
         });
       }
-      if (member.idCard) {
-        await createPersonAttributeMutation(tx, created.id, {
-          kind: "id_card",
-          value: member.idCard,
-          origin: "asserted",
-          sortOrder: 0,
-        });
-      }
       if (member.currentResidence) {
-        await createPersonAddressMutation(tx, created.id, {
-          kind: "current",
-          streetLine: member.currentResidence,
-          isPrimary: true,
+        await createPersonAttributeMutation(tx, created.id, {
+          kind: "address",
+          value: member.currentResidence,
+          visibility: "editors_only",
+          origin: "asserted",
           sortOrder: 0,
         });
       }
@@ -994,9 +933,10 @@ function createDrizzleCensusApprovalPort(tx: ProjectTx): CensusApprovalPort {
         );
       }
       if (mergePlan.currentResidence) {
-        await upsertCurrentAddressInTx(
+        await upsertPersonAttributeInTx(
           tx,
           targetPersonId,
+          "address",
           mergePlan.currentResidence,
         );
       }

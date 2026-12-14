@@ -95,7 +95,6 @@ export function usePersonDetailController({
   );
 
   const displayName = display?.displayName ?? '';
-  const romanizedDisplay = display?.romanizedDisplay ?? '';
   const relationshipSubtitle = display?.relationshipSubtitle ?? '';
   const rankBadge = personId
     ? readModel.getRankLabel(personId) ||
@@ -303,7 +302,6 @@ export function usePersonDetailController({
     effectiveGraphIndex,
     header: {
       displayName,
-      romanizedDisplay,
       relationshipSubtitle,
       rankBadge,
       isRoot,

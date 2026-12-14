@@ -706,27 +706,24 @@ function formatPersonBiography(person, generationLabel) {
   return segments.length > 0 ? `${segments.join("，")}。` : "暂无行传记载。";
 }
 
-// ---- 人物详情：只读属性与事件时间线（与 Web 四段式第 ④ 段同构） ----
+// ---- 人物详情：只读属性与事件时间线（对齐 ADR-0086 六段式架构） ----
 
-/** 事件类型 2 字标签（与 Web `EVENT_TYPE_LABELS` 同词）。 */
+/** 事件类型 2 字标签（与 Web `EVENT_TYPE_LABELS` 同词，6 组 19 种）。 */
 const EVENT_TYPE_LABELS = {
   birth: "出生",
-  death: "去世",
+  death: "死亡",
   burial: "埋葬",
   cremation: "火葬",
   adoption: "收养",
-  baptism: "洗礼",
   education: "求学",
   graduation: "毕业",
   degree: "学位",
-  career: "职业",
+  career: "任职",
   military_service: "兵役",
   retirement: "退休",
-  residence: "迁居",
+  residence: "居住",
   emigration: "迁出",
   immigration: "迁入",
-  census: "普查",
-  will: "遗嘱",
   engagement: "订婚",
   marriage: "结婚",
   divorce: "离婚",
@@ -737,7 +734,6 @@ const EVENT_TYPE_LABELS = {
 /** 事件类型排序权重（与 Web `PERSONAL_TYPE_RANK` 等值）。 */
 const PERSONAL_TYPE_RANK = {
   birth: 0,
-  baptism: 3,
   adoption: 5,
   education: 10,
   graduation: 15,
@@ -751,9 +747,7 @@ const PERSONAL_TYPE_RANK = {
   residence: 40,
   emigration: 42,
   immigration: 44,
-  census: 46,
   retirement: 48,
-  will: 49,
   other: 50,
   death: 80,
   burial: 90,
@@ -762,7 +756,6 @@ const PERSONAL_TYPE_RANK = {
 
 /** 个人生平事件类型集合（生卒与夫妻事件单独成行）。 */
 const PERSONAL_TIMELINE_TYPES = new Set([
-  "baptism",
   "adoption",
   "education",
   "graduation",
@@ -773,8 +766,6 @@ const PERSONAL_TIMELINE_TYPES = new Set([
   "residence",
   "emigration",
   "immigration",
-  "census",
-  "will",
   "burial",
   "cremation",
   "other",
@@ -787,29 +778,15 @@ const COUPLE_TIMELINE_TYPES = new Set([
   "annulment",
 ]);
 
-/** 属性类型 2 字标签（与 Web `ATTRIBUTE_KIND_LABELS` 同词）。 */
+/** 属性类型 2 字标签（与 Web `ATTRIBUTE_KIND_LABELS` 同词，7 种，含纯文本地址）。 */
 const ATTRIBUTE_KIND_LABELS = {
-  id_card: "身份证",
-  passport: "护照",
+  education_level: "学历",
+  occupation: "职业",
   phone: "手机",
   wechat: "微信",
   email: "邮箱",
-  occupation: "职业",
-  education_level: "学历",
-  clan_code: "族谱号",
-  ethnicity: "民族",
-  religion: "信仰",
+  address: "地址",
   custom: "其他",
-};
-
-/** 地址类型标签（与 Web `ADDRESS_KIND_LABELS` 同词）。 */
-const ADDRESS_KIND_LABELS = {
-  ancestral: "祖籍地",
-  current: "现居地",
-  hukou: "户籍地",
-  mailing: "通讯地址",
-  work: "工作地址",
-  other: "其他地址",
 };
 
 /** 事件标题：`other` 优先展示自定义子类型，其余回退 2 字标签。 */
@@ -1107,40 +1084,18 @@ function resolveAttributeLabel(kind, label) {
 }
 
 /**
- * 构造人物详情「属性」段的只读行：属性（敏感值由后端按角色脱敏）+ 地址。
- * 与 Web 一致，别名不在小程序端展示。
+ * 构造人物详情「属性」段的只读行（ADR-0086：地址已并入 `attributes`，敏感值由后端按角色脱敏）。
+ * 与 Web 一致，名号不在小程序端展示。
  */
 function buildPersonDetailAttributes(person) {
   if (!person) return { rows: [], totalCount: 0 };
   const attributes = Array.isArray(person.attributes) ? person.attributes : [];
-  const addresses = Array.isArray(person.addresses) ? person.addresses : [];
-  const rows = [];
-
-  for (const addr of addresses) {
-    const summary = [
-      formatDetailPlaceText(addr.place),
-      String(addr.streetLine || "").trim(),
-    ]
-      .filter(Boolean)
-      .join(" ");
-    rows.push({
-      id: addr.id,
-      kind: "address",
-      label: ADDRESS_KIND_LABELS[addr.kind] || "其他地址",
-      value: summary || "未填写",
-      isPrimary: Boolean(addr.isPrimary),
-    });
-  }
-
-  for (const attr of attributes) {
-    rows.push({
-      id: attr.id,
-      kind: "attribute",
-      label: resolveAttributeLabel(attr.kind, attr.label),
-      value: String(attr.valuePlain || "").trim() || "—",
-      isEncrypted: Boolean(attr.isEncrypted),
-    });
-  }
+  const rows = attributes.map((attr) => ({
+    id: attr.id,
+    kind: attr.kind || "custom",
+    label: resolveAttributeLabel(attr.kind, attr.label),
+    value: String(attr.valuePlain || "").trim() || "—",
+  }));
 
   return { rows, totalCount: rows.length };
 }

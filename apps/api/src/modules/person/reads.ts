@@ -9,10 +9,7 @@ import {
 } from "@yunpu/db";
 import { and, asc, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { parseUuidCursor, sliceCursorPage } from "../../lib/pagination";
-import {
-  listPersonAddresses,
-  listPersonAttributes,
-} from "./attributes-addresses";
+import { listPersonAttributes } from "./attributes-addresses";
 import {
   hydratePersonsDetails,
   mapEventRow,
@@ -62,15 +59,13 @@ export async function getPerson(
   const row = rows[0];
   if (!row) return null;
   const base = mapPersonRow(row);
-  const [hydrated, attributes, addresses] = await Promise.all([
+  const [hydrated, attributes] = await Promise.all([
     hydratePersonsDetails(tx, [base]),
     listPersonAttributes(tx, personId),
-    listPersonAddresses(tx, personId),
   ]);
   return {
     ...(hydrated[0] ?? base),
     attributes,
-    addresses,
   };
 }
 

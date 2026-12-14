@@ -34,8 +34,6 @@ const {
       kind: string;
       label: string;
       value: string;
-      isPrimary?: boolean;
-      isEncrypted?: boolean;
     }>;
     totalCount: number;
   };
@@ -215,7 +213,7 @@ describe("miniprogram person detail extras", () => {
     });
   });
 
-  it("lists read-only attributes and addresses with Web labels", () => {
+  it("lists read-only attributes including plain-text address with Web labels", () => {
     const detail = {
       ...person,
       attributes: [
@@ -224,46 +222,46 @@ describe("miniprogram person detail extras", () => {
           kind: "phone",
           label: null,
           valuePlain: "138****0000",
-          isEncrypted: true,
         },
         {
           id: "a2",
+          kind: "address",
+          label: null,
+          valuePlain: "福建莆田 某村 1 号",
+        },
+        {
+          id: "a3",
           kind: "custom",
           label: "堂号",
           valuePlain: "百忍堂",
-          isEncrypted: false,
-        },
-      ],
-      addresses: [
-        {
-          id: "ad1",
-          kind: "ancestral",
-          place: { kind: "phrase", originalText: "福建莆田" },
-          streetLine: "某村 1 号",
-          isPrimary: true,
         },
       ],
     };
 
     expect(resolveAttributeLabel("phone", null)).toBe("手机");
+    expect(resolveAttributeLabel("address", null)).toBe("地址");
     expect(resolveAttributeLabel("custom", " 堂号 ")).toBe("堂号");
 
     const { rows, totalCount } = buildPersonDetailAttributes(detail);
     expect(totalCount).toBe(3);
     expect(rows[0]).toMatchObject({
-      id: "ad1",
-      kind: "address",
-      label: "祖籍地",
-      value: "福建莆田 某村 1 号",
-      isPrimary: true,
-    });
-    expect(rows[1]).toMatchObject({
       id: "a1",
+      kind: "phone",
       label: "手机",
       value: "138****0000",
-      isEncrypted: true,
     });
-    expect(rows[2]).toMatchObject({ id: "a2", label: "堂号", value: "百忍堂" });
+    expect(rows[1]).toMatchObject({
+      id: "a2",
+      kind: "address",
+      label: "地址",
+      value: "福建莆田 某村 1 号",
+    });
+    expect(rows[2]).toMatchObject({
+      id: "a3",
+      kind: "custom",
+      label: "堂号",
+      value: "百忍堂",
+    });
   });
 
   it("returns an empty attribute section when nothing is present", () => {

@@ -10,7 +10,6 @@ import {
   ROLE_ALLOW,
 } from "../src/access-helpers";
 import {
-  filterAddressesForRole,
   filterAttributesForRole,
   redact,
 } from "../src/modules/person/pii";
@@ -71,21 +70,18 @@ describe("ADR-0076 / ADR-0078: 单表三角色（owner / editor / viewer）权�
     });
   });
 
-  it("viewer 读路径剔除敏感属性与住址；owner / editor 全量可见", () => {
+  it("viewer 读路径剔除敏感属性（含地址）；owner / editor 全量可见", () => {
     const attrs = [
       { kind: "phone" as const, visibility: "clan" as const },
-      { kind: "id_card" as const, visibility: "editors_only" as const },
+      { kind: "address" as const, visibility: "editors_only" as const },
       { kind: "occupation" as const, visibility: "clan" as const },
     ];
-    const addrs = [{ id: "addr-1", visibility: "clan" as const }];
 
     expect(filterAttributesForRole(attrs, "owner")).toHaveLength(3);
     expect(filterAttributesForRole(attrs, "editor")).toHaveLength(3);
     expect(filterAttributesForRole(attrs, "viewer").map((a) => a.kind)).toEqual([
       "occupation",
     ]);
-    expect(filterAddressesForRole(addrs, "owner")).toHaveLength(1);
-    expect(filterAddressesForRole(addrs, "viewer")).toHaveLength(0);
   });
 
   it("AUDIT_ACTIONS 包含成员、家族软删除与人物绑定审计动作", () => {

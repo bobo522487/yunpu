@@ -13,7 +13,6 @@ import {
   getPersonSiblingSortOrder,
   resolvePersonDisplayName,
   resolvePersonRelationshipHeader,
-  resolveRomanizedDisplayName,
 } from '../utils/personDisplay';
 import {
   buildPersonalEvents,
@@ -50,7 +49,6 @@ export {
 
 export interface PersonDisplayView {
   displayName: string;
-  romanizedDisplay: string;
   relationshipSubtitle: string;
   aliasItems: PersonAliasRecord[];
   aliasesText: string;
@@ -95,7 +93,6 @@ const DEFAULT_BIOGRAPHY_PREFS: BiographyPreviewPreferences = {
 
 const EMPTY_DISPLAY: PersonDisplayView = {
   displayName: '',
-  romanizedDisplay: '',
   relationshipSubtitle: '',
   aliasItems: [],
   aliasesText: '',
@@ -172,7 +169,6 @@ export function createLineageReadModel(
     if (!person) return EMPTY_DISPLAY;
     return {
       displayName: resolvePersonDisplayName(person, clanSurname, graphIndex),
-      romanizedDisplay: resolveRomanizedDisplayName(person),
       relationshipSubtitle: resolvePersonRelationshipHeader(
         person,
         persons,

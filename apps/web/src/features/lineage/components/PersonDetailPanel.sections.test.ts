@@ -72,17 +72,29 @@ describe('人物详情六段式与交互规范（ADR-0087）', () => {
     }
   });
 
-  it('家庭段改为无表头四组 32px 头像人物行（父母→兄妹→配偶→儿女），行内 Popover 仅改父母/儿女关系类型且移除重型关系弹窗', () => {
+  it('行传去掉左侧竖线与展开全文折叠', () => {
+    const bioStart = panelSrc.indexOf('data-testid="section-card-biography"');
+    const bioEnd = panelSrc.indexOf('data-testid="section-card-basic"', bioStart);
+    const bioSlice = panelSrc.slice(bioStart, bioEnd);
+    expect(bioSlice).not.toContain('border-l-2');
+    expect(bioSlice).not.toContain('line-clamp-4');
+    expect(bioSlice).not.toContain('展开全文');
+    expect(bioSlice).not.toContain('bioExpanded');
+  });
+
+  it('家庭段改为无表头四组单行头像人物行（父母→兄妹→配偶→儿女），悬停浮出编辑按钮进入行内 13 项选择且移除重型关系弹窗', () => {
     expect(familySrc).toContain('PersonAvatarPortrait');
     expect(familySrc).not.toContain('<table');
     expect(panelSrc).not.toContain('PersonRelationModal');
     expect(panelSrc).toContain('onUpdateRelationKind=');
+    expect(panelSrc).toContain('toRoleLabel');
     expect(familySrc).toContain("title: '父母'");
     expect(familySrc).toContain("title: '兄妹'");
     expect(familySrc).toContain("title: '配偶'");
     expect(familySrc).toContain("title: '儿女'");
     expect(familySrc).toContain('PARENT_CHILD_RELATION_OPTIONS');
-    expect(familySrc).toContain('<Popover');
+    expect(familySrc).toContain('<select');
+    expect(familySrc).not.toContain('<Popover');
   });
 
   it('事件 / 名号 / 属性弹窗均已移除 FormSelect 下拉框改为平铺选择', () => {

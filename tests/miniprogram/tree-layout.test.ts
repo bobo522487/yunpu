@@ -432,9 +432,79 @@ describe("miniprogram tree-layout", () => {
     expect(groups.spouses.map((p) => p.id)).toEqual(["p4"]);
     expect(groups.children).toEqual([]);
 
+    expect(groups.siblings[0]?.relationLabel).toBe("同胞");
+    const datedLayout = buildTreeLayout(
+      samplePersons.map((sp) =>
+        sp.id === "p2"
+          ? { ...sp, birthYear: 1968 }
+          : sp.id === "p3"
+            ? { ...sp, birthYear: 1970 }
+            : sp,
+      ),
+      sampleRelations,
+      { startGeneration: 1 },
+    );
+    expect(
+      buildPersonFamilyGroups("p3", datedLayout.topology).siblings[0]
+        ?.relationLabel,
+    ).toBe("兄长");
+    expect(
+      buildPersonFamilyGroups("p2", datedLayout.topology).siblings[0]
+        ?.relationLabel,
+    ).toBe("弟弟");
+    expect(groups.spouses[0]?.lifespan).toBe("");
+    expect(groups.spouses[0]?.relationLabel).toBe("");
+
+    const spouseGroups = buildPersonFamilyGroups(
+      "p3",
+      layout.topology,
+      "",
+      [
+        {
+          id: "ev-m",
+          relationId: "rel-sp-1",
+          type: "marriage",
+          structuredDate: {
+            schemaVersion: 1,
+            kind: "date",
+            calendar: "gregorian",
+            qualifier: "exact",
+            precision: "year",
+            parts: { year: 1996 },
+          },
+          sortOrder: 0,
+        },
+        {
+          id: "ev-d",
+          relationId: "rel-sp-1",
+          type: "divorce",
+          structuredDate: {
+            schemaVersion: 1,
+            kind: "date",
+            calendar: "gregorian",
+            qualifier: "exact",
+            precision: "year",
+            parts: { year: 2001 },
+          },
+          sortOrder: 1,
+        },
+      ],
+      [
+        {
+          id: "rel-sp-1",
+          fromPersonId: "p3",
+          toPersonId: "p4",
+          kind: "spouse",
+        },
+      ],
+    );
+    expect(spouseGroups.spouses[0]?.lifespan).toBe("1996年");
+    expect(spouseGroups.spouses[0]?.relationLabel).toBe("离婚");
+
     const rootGroups = buildPersonFamilyGroups("p1", layout.topology);
     expect(rootGroups.parents).toEqual([]);
     expect(rootGroups.children.map((p) => p.id)).toEqual(["p2", "p3"]);
+    expect(rootGroups.children[0]?.relationLabel).toBe("生子");
   });
 
   it("enforces ADR-0077 same-lineage locate-self visibility and orientation view-mode resolution", () => {

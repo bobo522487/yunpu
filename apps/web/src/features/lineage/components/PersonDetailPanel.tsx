@@ -131,7 +131,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const [editingBio, setEditingBio] = useState(false);
-  const [bioExpanded, setBioExpanded] = useState(false);
   const [bioDraft, setBioDraft] = useState('');
   const [savingBio, setSavingBio] = useState(false);
 
@@ -157,7 +156,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     setAttributeModalCtx(null);
     setDeleteDialogOpen(false);
     setEditingBio(false);
-    setBioExpanded(false);
     setSavingBio(false);
     setAttributesManualCollapsed(null);
     setBioDraft(person?.biography ?? '');
@@ -201,8 +199,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const givenName = getPersonGivenName(person);
 
   const displayedBiography = person.biography?.trim() || autoBiography;
-  const isLongBiography =
-    displayedBiography.length > 120 || displayedBiography.includes('\n');
 
   const startEditBio = () => {
     setBioDraft(person.biography?.trim() || autoBiography);
@@ -558,44 +554,23 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                     </div>
                   </div>
                 ) : (
-                  <div className="border-l-2 border-primary/25 pl-3 py-0.5">
+                  <div className="py-0.5">
                     {displayedBiography ? (
-                      <>
-                        {readOnly ? (
-                          <p
-                            className={cn(
-                              'text-[14px] text-foreground leading-6 whitespace-pre-wrap',
-                              isLongBiography && !bioExpanded && 'line-clamp-4',
-                            )}
-                          >
+                      readOnly ? (
+                        <p className="text-[14px] text-foreground leading-6 whitespace-pre-wrap">
+                          {displayedBiography}
+                        </p>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={startEditBio}
+                          className="w-full text-left rounded-sm hover:text-primary/90 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <p className="text-[14px] text-foreground leading-6 whitespace-pre-wrap">
                             {displayedBiography}
                           </p>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={startEditBio}
-                            className="w-full text-left rounded-sm hover:text-primary/90 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            <p
-                              className={cn(
-                                'text-[14px] text-foreground leading-6 whitespace-pre-wrap',
-                                isLongBiography && !bioExpanded && 'line-clamp-4',
-                              )}
-                            >
-                              {displayedBiography}
-                            </p>
-                          </button>
-                        )}
-                        {isLongBiography && (
-                          <button
-                            type="button"
-                            onClick={() => setBioExpanded((prev) => !prev)}
-                            className="mt-1 text-[12px] font-medium text-primary hover:underline underline-offset-2 cursor-pointer"
-                          >
-                            {bioExpanded ? '收起' : '展开全文'}
-                          </button>
-                        )}
-                      </>
+                        </button>
+                      )
                     ) : readOnly ? (
                       <span className="text-[14px] text-placeholder">
                         暂无行传
@@ -821,9 +796,9 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                     key={person.id}
                     model={family.model}
                     readOnly={readOnly}
-                    onUpdateRelationKind={(relationId, kind) =>
+                    onUpdateRelationKind={(relationId, kind, toRoleLabel) =>
                       onUpdatePersonAggregate(person.id, {
-                        relations: { update: [{ id: relationId, kind }] },
+                        relations: { update: [{ id: relationId, kind, toRoleLabel }] },
                       })
                     }
                   />

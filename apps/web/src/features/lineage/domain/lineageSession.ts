@@ -196,7 +196,7 @@ function hasAggregateMutationContent(
 function chineseRelationToApiKind(label?: string): ApiRelationKind {
   const clean = label?.trim() ?? '';
   if (!clean) return 'biological_parent';
-  if (clean === '养子' || clean === '养女' || clean === '义子') {
+  if (clean === '养子' || clean === '养女' || clean === '义子' || clean === '抱子') {
     return 'adoptive_parent';
   }
   if (

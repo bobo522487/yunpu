@@ -44,6 +44,7 @@ import {
   computeCanvasSignature,
   patchCanvasNodes,
 } from './utils/canvasLayoutEngine';
+import { resolveInitialViewportAction } from './utils/initialViewport';
 
 const nodeTypes = {
   person: PersonNode,
@@ -58,6 +59,18 @@ const edgeTypes = {
 
 const MIN_ZOOM = 0.2;
 const MAX_ZOOM = 2;
+
+function hasPersonNode(
+  nodeList: Array<{ id: string; type?: string }>,
+  personId: string | null | undefined,
+): boolean {
+  if (!personId) return false;
+  return nodeList.some(
+    (n) =>
+      (n.type === 'person' || n.type === 'horizontalPerson') &&
+      n.id === personId,
+  );
+}
 const VIEW_DIRECTION_STORAGE_KEY = 'yunpu:lineage-view-direction';
 
 function readStoredViewDirection(): LineageViewDirection {
@@ -94,6 +107,7 @@ interface GenealogyCanvasProps {
   viewScope?: LineageViewScope;
   onChangeViewScope?: (scope: LineageViewScope) => void;
   onLocateMe?: () => void;
+  onInitialLocateSelf?: (personId: string) => void;
   onSearchPersons?: (query: string) => PersonDto[];
   onAsyncSearchPersons?: (query: string) => Promise<PersonDto[]>;
   onSelectSearchResult?: (person: PersonDto) => void;
@@ -124,6 +138,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   viewScope,
   onChangeViewScope,
   onLocateMe,
+  onInitialLocateSelf,
   onSearchPersons,
   onAsyncSearchPersons,
   onSelectSearchResult,
@@ -157,9 +172,23 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     });
   }, []);
 
+  const viewportKey = `${chartKey}::${viewScope ?? 'full'}::${viewDirection}`;
+  const userInteractedViewportKeyRef = useRef<string | null>(null);
+  const markUserInteracted = useCallback(() => {
+    userInteractedViewportKeyRef.current = viewportKey;
+  }, [viewportKey]);
+
+  const handleSelectPersonFromNode = useCallback(
+    (id: string | null) => {
+      markUserInteracted();
+      onSelectPerson?.(id);
+    },
+    [markUserInteracted, onSelectPerson],
+  );
+
   // 单一回调引用，避免为每个回调维护独立的 stableOn* useCallback
   const actionsRef = useRef<CanvasActions>({
-    onSelectPerson: (id) => onSelectPerson?.(id),
+    onSelectPerson: handleSelectPersonFromNode,
     onAddChild,
     onAddSibling,
     onAddSpouse,
@@ -170,7 +199,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   });
   useEffect(() => {
     actionsRef.current = {
-      onSelectPerson: (id) => onSelectPerson?.(id),
+      onSelectPerson: handleSelectPersonFromNode,
       onAddChild,
       onAddSibling,
       onAddSpouse,
@@ -180,7 +209,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       onToggleAddMenu: setOpenMenuPersonId,
     };
   }, [
-    onSelectPerson,
+    handleSelectPersonFromNode,
     onAddChild,
     onAddSibling,
     onAddSpouse,
@@ -366,7 +395,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   );
 
   const focusPersonInViewport = useCallback(
-    (personId: string, duration = 350): boolean => {
+    (personId: string, duration = 350, targetZoom?: number): boolean => {
       const currentNodes = reactFlow.getNodes();
       const targetNode = currentNodes.find(
         (n) =>
@@ -377,7 +406,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
 
       const containerWidth = containerRef.current?.clientWidth || 1000;
       const containerHeight = containerRef.current?.clientHeight || 700;
-      const currentZoom = reactFlow.getViewport().zoom || 1;
+      const zoomToUse = targetZoom ?? (reactFlow.getViewport().zoom || 1);
       const cardWidth =
         targetNode.measured?.width ??
         (targetNode.type === 'horizontalPerson' ? 260 : 132);
@@ -389,11 +418,11 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         {
           x:
             containerWidth / 2 -
-            (targetNode.position.x + cardWidth / 2) * currentZoom,
+            (targetNode.position.x + cardWidth / 2) * zoomToUse,
           y:
             containerHeight / 2 -
-            (targetNode.position.y + cardHeight / 2) * currentZoom,
-          zoom: currentZoom,
+            (targetNode.position.y + cardHeight / 2) * zoomToUse,
+          zoom: zoomToUse,
         },
         { duration },
       );
@@ -403,7 +432,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   );
 
   // Smoothly focus newly added / searched person in viewport once its layout node is present
-  const viewportKey = `${chartKey}::${viewScope ?? 'full'}::${viewDirection}`;
   const lastHandledFocusNonceRef = useRef<number | null>(null);
   const focusConsumedViewportKeyRef = useRef<string | null>(null);
   const focusRequestRef = useRef<CanvasFocusRequest | null | undefined>(focusRequest);
@@ -411,32 +439,67 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     focusRequestRef.current = focusRequest;
   }, [focusRequest]);
 
-  // Only reset viewport on initial chart load, viewScope switch, or viewDirection switch,
-  // never when adding/editing persons inside the same chart (ADR-0072).
-  const initializedViewportKeyRef = useRef<string | null>(null);
-  const hasPersons = persons.length > 0;
+  const onInitialLocateSelfRef = useRef(onInitialLocateSelf);
   useEffect(() => {
-    if (!hasPersons) return;
-    if (initializedViewportKeyRef.current === viewportKey) return;
-    initializedViewportKeyRef.current = viewportKey;
+    onInitialLocateSelfRef.current = onInitialLocateSelf;
+  }, [onInitialLocateSelf]);
+
+  // Only reset viewport on initial chart load, viewScope switch, or viewDirection switch,
+  // never when adding/editing persons inside the same chart (ADR-0072 / ADR-0088).
+  const initializedViewportKeyRef = useRef<string | null>(null);
+  const selfFocusAppliedKeyRef = useRef<string | null>(null);
+
+  // 进入/切换谱系、视角或方向时重置临时折叠态、浮层菜单与视口周期状态，避免 A→B→A 切回时残留状态跳过重置（ADR-0088）
+  useEffect(() => {
+    initializedViewportKeyRef.current = null;
+    selfFocusAppliedKeyRef.current = null;
+    userInteractedViewportKeyRef.current = null;
+    focusConsumedViewportKeyRef.current = null;
+    setCollapsedNodeIds((prev) => (prev.size > 0 ? new Set() : prev));
+    setOpenMenuPersonId(null);
+  }, [viewportKey]);
+
+  const hasPersons = persons.length > 0;
+  const hasSelfNodeInLayout = useMemo(
+    () => hasPersonNode(nodes, selfBoundPersonId),
+    [nodes, selfBoundPersonId],
+  );
+
+  useEffect(() => {
+    const getAction = (hasTargetSelfNode: boolean) =>
+      resolveInitialViewportAction({
+        hasPersons,
+        viewportKey,
+        initializedViewportKey: initializedViewportKeyRef.current,
+        selfFocusAppliedKey: selfFocusAppliedKeyRef.current,
+        userInteractedViewportKey: userInteractedViewportKeyRef.current,
+        focusConsumedViewportKey: focusConsumedViewportKeyRef.current,
+        pendingFocusNonce: focusRequestRef.current?.nonce ?? null,
+        lastHandledFocusNonce: lastHandledFocusNonceRef.current,
+        selfBoundPersonId,
+        hasTargetSelfNode,
+      });
+
+    if (getAction(hasSelfNodeInLayout).type === 'skip') return;
 
     let rafId = 0;
     const timer = setTimeout(() => {
       rafId = requestAnimationFrame(() => {
-        const pendingFocus = focusRequestRef.current;
-        if (
-          focusConsumedViewportKeyRef.current === viewportKey ||
-          (pendingFocus &&
-            lastHandledFocusNonceRef.current !== pendingFocus.nonce)
-        ) {
-          return;
-        }
-        if (viewScope === 'wufu' && selfBoundPersonId) {
-          if (focusPersonInViewport(selfBoundPersonId, 350)) {
+        const liveAction = getAction(
+          hasPersonNode(reactFlow.getNodes(), selfBoundPersonId),
+        );
+        if (liveAction.type === 'skip') return;
+
+        if (liveAction.type === 'focus_self') {
+          if (focusPersonInViewport(liveAction.personId, 350, liveAction.zoom)) {
+            initializedViewportKeyRef.current = viewportKey;
+            selfFocusAppliedKeyRef.current = viewportKey;
+            onInitialLocateSelfRef.current?.(liveAction.personId);
             return;
           }
         }
         resetViewportToFirstAncestor(350);
+        initializedViewportKeyRef.current = viewportKey;
       });
     }, 150);
     return () => {
@@ -446,8 +509,9 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   }, [
     viewportKey,
     hasPersons,
-    viewScope,
     selfBoundPersonId,
+    hasSelfNodeInLayout,
+    reactFlow,
     focusPersonInViewport,
     resetViewportToFirstAncestor,
   ]);
@@ -512,8 +576,9 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   ]);
 
   const handleResetView = useCallback(() => {
+    markUserInteracted();
     resetViewportToFirstAncestor(350);
-  }, [resetViewportToFirstAncestor]);
+  }, [markUserInteracted, resetViewportToFirstAncestor]);
 
   const activeGeneration = useMemo(() => {
     if (!selectedPersonId) return null;
@@ -604,6 +669,9 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         isValidConnection={isValidConnection}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
+        onMoveStart={(event) => {
+          if (event) markUserInteracted();
+        }}
         onPaneClick={() => {
           setOpenMenuPersonId(null);
           onSelectPerson?.(null);
@@ -625,9 +693,18 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
             viewDirection={viewDirection}
             viewScope={viewScope}
             onChangeViewScope={onChangeViewScope}
-            onZoomIn={() => reactFlow.zoomIn({ duration: 150 })}
-            onZoomOut={() => reactFlow.zoomOut({ duration: 150 })}
-            onZoomReset={() => reactFlow.zoomTo(1, { duration: 150 })}
+            onZoomIn={() => {
+              markUserInteracted();
+              reactFlow.zoomIn({ duration: 150 });
+            }}
+            onZoomOut={() => {
+              markUserInteracted();
+              reactFlow.zoomOut({ duration: 150 });
+            }}
+            onZoomReset={() => {
+              markUserInteracted();
+              reactFlow.zoomTo(1, { duration: 150 });
+            }}
             onResetView={handleResetView}
             onLocateMe={onLocateMe}
             onPrint={readOnly ? undefined : () => window.print()}

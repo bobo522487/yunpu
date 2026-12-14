@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import path from "node:path";
 import { createRequire } from "node:module";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
@@ -281,13 +281,18 @@ describe("miniprogram person detail extras", () => {
 describe("miniprogram tree.wxml detail section order (ADR-0087)", () => {
   it("renders 行传 → 基本 → 属性（空态隐藏） → 家庭 → 事件", () => {
     const wxml = readFileSync(
-      path.resolve(import.meta.dirname, "../../apps/miniprogram/pages/lineage/tree.wxml"),
+      path.resolve(
+        import.meta.dirname,
+        "../../apps/miniprogram/pages/lineage/tree.wxml",
+      ),
       "utf8",
     );
     const bio = wxml.indexOf('<text class="section-label">行传</text>');
     const basic = wxml.indexOf('<text class="section-label">基本</text>');
     const attr = wxml.indexOf('<text class="section-label">属性</text>');
-    const family = wxml.indexOf("<text>家庭 {{detailFamilyExpanded ? '▾' : '▸'}}</text>");
+    const family = wxml.indexOf(
+      "<text>家庭 {{detailFamilyExpanded ? '▾' : '▸'}}</text>",
+    );
     const events = wxml.indexOf('<text class="section-label">事件</text>');
 
     expect(bio).toBeGreaterThan(-1);
@@ -295,18 +300,30 @@ describe("miniprogram tree.wxml detail section order (ADR-0087)", () => {
     expect(attr).toBeGreaterThan(basic);
     expect(family).toBeGreaterThan(attr);
     expect(events).toBeGreaterThan(family);
-    expect(wxml).toContain(`wx:if="{{detailExtrasStatus === 'ready' && hasDetailAttributes}}"`);
+    expect(wxml).toContain(
+      `wx:if="{{detailExtrasStatus === 'ready' && hasDetailAttributes}}"`,
+    );
 
-    const gParents = wxml.indexOf('<text class="family-group-title">父母</text>');
-    const gSiblings = wxml.indexOf('<text class="family-group-title">兄妹</text>');
-    const gSpouses = wxml.indexOf('<text class="family-group-title">配偶</text>');
-    const gChildren = wxml.indexOf('<text class="family-group-title">儿女</text>');
+    const gParents = wxml.indexOf(
+      '<text class="family-group-title">父母</text>',
+    );
+    const gSiblings = wxml.indexOf(
+      '<text class="family-group-title">兄妹</text>',
+    );
+    const gSpouses = wxml.indexOf(
+      '<text class="family-group-title">配偶</text>',
+    );
+    const gChildren = wxml.indexOf(
+      '<text class="family-group-title">儿女</text>',
+    );
     expect(gParents).toBeGreaterThan(-1);
     expect(gSiblings).toBeGreaterThan(gParents);
     expect(gSpouses).toBeGreaterThan(gSiblings);
     expect(gChildren).toBeGreaterThan(gSpouses);
-    expect(wxml).toContain('detailFamilyCount');
+    expect(wxml).toContain("detailFamilyCount");
     expect(wxml).toContain('<template name="familyMemberRow">');
-    expect(wxml).not.toContain('family-thead');
+    expect(wxml).not.toContain("family-thead");
+    expect(wxml).not.toContain("bio-box");
+    expect(wxml).toContain('wx:if="{{relationLabel}}"');
   });
 });

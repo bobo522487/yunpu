@@ -306,9 +306,7 @@
         <!-- 1. 行传 -->
         <view class="detail-section">
           <text class="section-label">行传</text>
-          <view class="bio-box">
-            <text class="bio-text">{{detailBiography}}</text>
-          </view>
+          <text class="bio-text">{{detailBiography}}</text>
         </view>
 
         <!-- 2. 基本 -->
@@ -356,7 +354,7 @@
                 <text class="family-row-name">{{displayName}}</text>
                 <text wx:if="{{lifespan}}" class="family-row-life">{{lifespan}}</text>
               </view>
-              <text class="family-row-rel">{{relationLabel}}</text>
+              <text wx:if="{{relationLabel}}" class="family-row-rel">{{relationLabel}}</text>
             </view>
           </template>
 

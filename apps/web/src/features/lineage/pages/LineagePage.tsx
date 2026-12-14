@@ -235,11 +235,11 @@ const LineagePage: React.FC = () => {
   useEffect(() => {
     setCanvasFocusRequest(null);
     setCanvasHighlightPersonId(null);
-  }, [chartId]);
-
-  useEffect(() => {
     setAddRelativeContext(null);
-  }, [activeProjectId, chartId]);
+    if (activeProjectId && chartId) {
+      selectPersonStore(activeProjectId, chartId, null);
+    }
+  }, [activeProjectId, chartId, selectPersonStore]);
 
   const handleSelectPerson = (personId: string | null) => {
     if (!chartId) return;
@@ -495,7 +495,10 @@ const LineagePage: React.FC = () => {
                   }
                   focusRequest={canvasFocusRequest}
                   clanSurname={effectiveSurname}
-                  selfBoundPersonId={selfBinding.selfBoundPersonId}
+                  selfBoundPersonId={
+                    canUseWufu ? selfBinding.selfBoundPersonId : null
+                  }
+                  onInitialLocateSelf={setCanvasHighlightPersonId}
                   viewScope={canUseWufu ? session.viewScope : undefined}
                   onChangeViewScope={
                     canUseWufu

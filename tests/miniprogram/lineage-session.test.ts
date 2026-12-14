@@ -477,4 +477,26 @@ describe("miniprogram lineage-session", () => {
     expect(h.getCalls).toHaveLength(0);
     expect(onToast).not.toHaveBeenCalled();
   });
+
+  it("resets detail drawer and focuses bound self or falls back to ancestor on entry and lineage switch (ADR-0088)", async () => {
+    const h = createHarness({
+      boundPerson: { personId: "p2", lineageId: "lin-1", displayName: "张翠山" },
+    });
+    await h.session.bootstrap();
+    expect(h.session.getState().detailVisible).toBe(false);
+    expect(h.layouts.at(-1)?.focusPersonId).toBe("p2");
+
+    // 打开详情后切换到未绑定本人的分支世系：关闭详情并回退始祖视角
+    h.session.openPersonDetail("p1");
+    expect(h.session.getState().detailVisible).toBe(true);
+
+    await h.session.selectLineageByIndex(1);
+    expect(h.session.getState().detailVisible).toBe(false);
+    expect(h.layouts.at(-1)?.focusPersonId).toBe("p1");
+
+    // 切回包含本人的主支世系：再次初始化定位到本人且不自动弹详情
+    await h.session.selectLineageByIndex(0);
+    expect(h.session.getState().detailVisible).toBe(false);
+    expect(h.layouts.at(-1)?.focusPersonId).toBe("p2");
+  });
 });

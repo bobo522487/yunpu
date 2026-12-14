@@ -36,10 +36,6 @@ import { PersonFactsSection } from './PersonFactsSection';
 import { PersonFamilySection } from './PersonFamilySection';
 import { PersonGallerySection } from './PersonGallerySection';
 import { PersonPortraitModal } from './PersonPortraitModal';
-import {
-  PersonRelationModal,
-  type RelationEditContext,
-} from './PersonRelationModal';
 import { PersonVitalEditModal } from './PersonVitalEditModal';
 
 type SectionKey =
@@ -86,7 +82,7 @@ interface PersonDetailPanelProps {
 
 /**
  * 人物详情抽屉（ADR-0087 六段式）：
- * 顺序为「[行传] → [基本] → [属性]（空态默认折叠）→ [家庭]（默认折叠，点击编辑关系）→ [事件] → [照片]」；
+ * 顺序为「[行传] → [基本] → [属性]（空态默认折叠）→ [家庭]（默认折叠，四组表格 + 行内改关系类型）→ [事件] → [照片]」；
  * 头部带性别色条、肖像、姓名/世代/排行/称谓徽章与生卒|年龄展示。
  */
 export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
@@ -96,7 +92,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   allPersons,
   graphIndex,
   clanSurname = '',
-  onSelectPerson,
+  onSelectPerson: _onSelectPerson,
   onUpdatePersonAggregate,
   onDeletePerson,
   mutationError,
@@ -132,8 +128,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   const [attributeModalCtx, setAttributeModalCtx] =
     useState<AttributeModalContext | null>(null);
-  const [relationModalCtx, setRelationModalCtx] =
-    useState<RelationEditContext | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const [editingBio, setEditingBio] = useState(false);
@@ -161,7 +155,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   useEffect(() => {
     setAttributeModalCtx(null);
-    setRelationModalCtx(null);
     setDeleteDialogOpen(false);
     setEditingBio(false);
     setBioExpanded(false);
@@ -790,8 +783,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           }
         />
 
-        {/* 4. 家庭（默认折叠，点击配偶/父母/子女弹窗编辑关系，兄弟姐妹不可点击） */}
-        {family.model?.hasAnyFamily && (
+        {/* 4. 家庭（默认折叠，四组紧凑表格：父母/儿女行内改关系类型，兄妹/配偶只读） */}
+        {family.model && (!readOnly || family.model.hasAnyFamily) && (
           <section
             data-testid="section-card-family"
             className="px-6 py-4 border-b border-border/60"
@@ -827,13 +820,10 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                   <PersonFamilySection
                     key={person.id}
                     model={family.model}
-                    isWide={width >= 520}
                     readOnly={readOnly}
-                    onSelectPerson={(targetId) => onSelectPerson?.(targetId)}
-                    onEditRelation={(item) =>
-                      setRelationModalCtx({
-                        targetItem: item,
-                        focusDisplayName: header.displayName,
+                    onUpdateRelationKind={(relationId, kind) =>
+                      onUpdatePersonAggregate(person.id, {
+                        relations: { update: [{ id: relationId, kind }] },
                       })
                     }
                   />
@@ -962,22 +952,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             }
           />
 
-          <PersonRelationModal
-            context={relationModalCtx}
-            errorMessage={mutationError}
-            onClose={() => setRelationModalCtx(null)}
-            onNavigateToPerson={onSelectPerson}
-            onSave={(patch) =>
-              onUpdatePersonAggregate(person.id, {
-                relations: { update: [patch] },
-              })
-            }
-            onDelete={(relationId) =>
-              onUpdatePersonAggregate(person.id, {
-                relations: { deleteIds: [relationId] },
-              })
-            }
-          />
         </>
       )}
     </aside>

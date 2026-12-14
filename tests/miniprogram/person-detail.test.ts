@@ -296,5 +296,14 @@ describe("miniprogram tree.wxml detail section order (ADR-0087)", () => {
     expect(family).toBeGreaterThan(attr);
     expect(events).toBeGreaterThan(family);
     expect(wxml).toContain(`wx:if="{{detailExtrasStatus === 'ready' && hasDetailAttributes}}"`);
+
+    const gParents = wxml.indexOf('<text class="family-group-title">父母</text>');
+    const gSiblings = wxml.indexOf('<text class="family-group-title">兄妹</text>');
+    const gSpouses = wxml.indexOf('<text class="family-group-title">配偶</text>');
+    const gChildren = wxml.indexOf('<text class="family-group-title">儿女</text>');
+    expect(gParents).toBeGreaterThan(-1);
+    expect(gSiblings).toBeGreaterThan(gParents);
+    expect(gSpouses).toBeGreaterThan(gSiblings);
+    expect(gChildren).toBeGreaterThan(gSpouses);
   });
 });

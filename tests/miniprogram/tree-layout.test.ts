@@ -428,6 +428,7 @@ describe("miniprogram tree-layout", () => {
     });
     const groups = buildPersonFamilyGroups("p3", layout.topology);
     expect(groups.parents.map((p) => p.id)).toEqual(["p1"]);
+    expect(groups.siblings.map((p) => p.id)).toEqual(["p2"]);
     expect(groups.spouses.map((p) => p.id)).toEqual(["p4"]);
     expect(groups.children).toEqual([]);
 

@@ -317,7 +317,7 @@ function createInitialSessionState() {
     detailKinship: "",
     detailRankBadge: "",
     detailIsSelf: false,
-    detailFamily: { parents: [], spouses: [], children: [] },
+    detailFamily: { parents: [], siblings: [], spouses: [], children: [] },
     detailFamilyExpanded: false,
     hasDetailFamily: false,
     // 完整档案（按需拉取 GET /persons/:personId）：只读属性与事件时间线
@@ -867,6 +867,7 @@ function createMiniProgramLineageSession(deps) {
     const family = buildPersonFamilyGroups(personId, topology, clanSurname);
     const hasDetailFamily =
       family.parents.length > 0 ||
+      family.siblings.length > 0 ||
       family.spouses.length > 0 ||
       family.children.length > 0;
 

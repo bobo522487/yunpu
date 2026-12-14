@@ -62,7 +62,7 @@
       wx:if="{{searchKeyword && (searchResults.length > 0 || searching)}}"
       scroll-y
       class="search-dropdown"
-      style="top: {{navTotalHeightPx + 46}}px;"
+      style="top: {{navTotalHeightPx + 51}}px;"
     >
       <view wx:if="{{searching}}" class="search-hint">正在搜索…</view>
       <view
@@ -88,7 +88,7 @@
     <!-- 无家族 / 无族人 -->
     <view wx:elif="{{!loadingTree && projects.length === 0}}" class="empty-state">
       <view class="empty-title">尚未加入任何家族</view>
-      <view class="empty-desc">请联系族长或修谱管理员通过微信邀请链接将您加入家族。</view>
+      <view class="empty-desc">请联系家族所有者或编辑者通过微信邀请链接将您加入家族。</view>
     </view>
 
     <view wx:elif="{{!loadingTree && units.length === 0 && horizontalRows.length === 0}}" class="empty-state">
@@ -412,6 +412,7 @@
 
       <scroll-view scroll-y class="form-scroll">
         <view wx:if="{{editLoading}}" class="form-loading">正在读取最新资料…</view>
+        <view wx:elif="{{editLoadFailed}}" class="form-loading">加载最新资料失败，请关闭弹窗后重试。</view>
         <block wx:else>
           <view class="form-field">
             <text class="form-label">姓名 *</text>
@@ -519,6 +520,7 @@
               data-field="biography"
               bindinput="onEditFieldInput"
               maxlength="2000"
+              cursor-spacing="80"
             />
           </view>
         </block>
@@ -529,7 +531,7 @@
         <button
           class="btn-primary action-btn"
           loading="{{editSubmitting}}"
-          disabled="{{editSubmitting || editLoading}}"
+          disabled="{{editSubmitting || editLoading || editLoadFailed}}"
           bindtap="onSubmitEditPerson"
         >
           保存修改
@@ -669,6 +671,7 @@
             data-field="biography"
             bindinput="onAddFieldInput"
             maxlength="2000"
+              cursor-spacing="80"
           />
         </view>
       </scroll-view>

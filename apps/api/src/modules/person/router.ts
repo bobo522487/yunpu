@@ -1,3 +1,5 @@
+import { personName } from "@yunpu/db";
+import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { withProjectAction } from "../../access";
 import { createContractBinder } from "../../lib/contract";
@@ -107,9 +109,27 @@ route(
             params.personId,
           );
           if (!isSelf) {
-            throw forbidden("只读成员仅可修改已绑定的本人资料");
+            throw forbidden("查看者仅可修改已绑定的本人资料");
           }
           assertViewerSelfEditAllowed(body);
+          const targetName = body.names?.update?.[0];
+          if (targetName) {
+            const matched = await tx.db
+              .select({ id: personName.id })
+              .from(personName)
+              .where(
+                and(
+                  eq(personName.projectId, tx.projectId),
+                  eq(personName.personId, params.personId),
+                  eq(personName.id, targetName.id),
+                  eq(personName.isPrimary, true),
+                ),
+              )
+              .limit(1);
+            if (matched.length === 0) {
+              throw forbidden("查看者仅可更新本人现有主姓名");
+            }
+          }
         }
         return updatePersonAggregateMutation(tx, params.personId, body);
       },

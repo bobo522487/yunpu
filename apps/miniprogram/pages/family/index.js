@@ -13,9 +13,9 @@ const {
 } = require("../../lib/theme");
 
 const ROLE_LABELS = {
-  owner: "族长",
-  editor: "修谱编委",
-  viewer: "族人",
+  owner: "所有者",
+  editor: "编辑者",
+  viewer: "查看者",
 };
 
 function getFamilySealChar(project) {
@@ -40,7 +40,7 @@ Page({
     projectIndex: 0,
     activeProject: null,
     familySealChar: "族",
-    myRoleLabel: "族人",
+    myRoleLabel: "查看者",
 
     lineages: [],
     activeLineageId: "",
@@ -104,7 +104,7 @@ Page({
         projectIndex: idx,
         activeProject,
         familySealChar: getFamilySealChar(activeProject),
-        myRoleLabel: ROLE_LABELS[activeProject.myRole] || "族人",
+        myRoleLabel: ROLE_LABELS[activeProject.myRole] || "查看者",
       });
 
       await this.loadFamilyOverview(activeProject.id);
@@ -183,7 +183,11 @@ Page({
       projectIndex: idx,
       activeProject: project,
       familySealChar: getFamilySealChar(project),
-      myRoleLabel: ROLE_LABELS[project.myRole] || "族人",
+      myRoleLabel: ROLE_LABELS[project.myRole] || "查看者",
+      lineages: [],
+      activeLineageId: "",
+      boundPerson: null,
+      bookCount: 0,
     });
     this.loadFamilyOverview(project.id);
   },

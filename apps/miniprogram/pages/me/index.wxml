@@ -11,7 +11,7 @@
           </view>
           <text class="identity-sub">{{activeProject ? (activeProject.hallName || activeProject.name) : '暂未加入家族'}}</text>
           <text class="identity-bind">
-            {{boundPersonName ? '已绑定谱中本人：' + boundPersonName : '尚未绑定谱中本人（可在世系页点击本人绑定）'}}
+            {{boundPersonName ? '已绑定谱中本人：' + boundPersonName : '尚未绑定谱中本人（可在谱系页点击本人绑定）'}}
           </text>
         </view>
       </view>

@@ -404,11 +404,14 @@ export async function querySubgraph(
     ),
     wufu_anchor AS (
       SELECT lp.person_id, lp.primary_path, lp.generation
-        FROM ancestors a
+        FROM root_path rp
         JOIN lineage_projection lp
           ON lp.project_id = ${projectId}::uuid
-         AND lp.person_id = a.person_id
-       ORDER BY a.depth DESC, a.person_id ASC
+         AND lp.primary_path = subpath(
+               rp.primary_path,
+               0,
+               GREATEST(1, nlevel(rp.primary_path) - ${options.upDepth})
+             )
        LIMIT 1
     ),
     descendant_root AS (
@@ -507,12 +510,25 @@ export async function querySubgraph(
                 depth
     ),
     limited AS (
-      SELECT person_id, depth, direction
-        FROM ordered
+      SELECT o.person_id, o.depth, o.direction
+        FROM ordered o
        ORDER BY
-         CASE WHEN person_id = ${effectiveRootPersonId}::uuid THEN 0 ELSE 1 END,
-         depth,
-         person_id
+         CASE WHEN o.person_id = ${effectiveRootPersonId}::uuid THEN 0 ELSE 1 END,
+         CASE WHEN ${isWufu} AND o.direction = 'up' THEN 0 ELSE 1 END,
+         CASE
+           WHEN ${isWufu} AND EXISTS (
+             SELECT 1
+               FROM lineage_projection lp
+               JOIN root_path rp ON true
+              WHERE lp.project_id = ${projectId}::uuid
+                AND lp.person_id = o.person_id
+                AND lp.primary_path::text ~>=~ (rp.primary_path::text || '.')
+                AND lp.primary_path::text ~<~ (rp.primary_path::text || '/')
+           ) THEN 0
+           ELSE 1
+         END,
+         o.depth,
+         o.person_id
        LIMIT ${options.limit}
     ),
     person_json AS (
@@ -600,31 +616,34 @@ export async function querySubgraph(
     ),
     generation_rows AS (
       SELECT l.person_id,
-             coalesce(lin.start_generation, 1) +
-             CASE
-               WHEN coalesce(lp.generation, 0) > 0 THEN lp.generation
-               WHEN EXISTS (
-                 SELECT 1
-                   FROM person_relation pr
-                  WHERE pr.project_id = ${projectId}::uuid
-                    AND pr.to_person_id = l.person_id
-                    AND pr.kind IN ('biological_parent', 'adoptive_parent', 'ritual_heir')
-               ) THEN coalesce(lp.generation, 0)
-               ELSE coalesce((
-                 SELECT max(slp.generation)
-                   FROM person_relation sr
-                   JOIN lineage_projection slp
-                     ON slp.project_id = ${projectId}::uuid
-                    AND slp.person_id = CASE
-                          WHEN sr.from_person_id = l.person_id THEN sr.to_person_id
-                          ELSE sr.from_person_id
-                        END
-                  WHERE sr.project_id = ${projectId}::uuid
-                    AND sr.kind IN ('spouse', 'partner')
-                    AND l.person_id IN (sr.from_person_id, sr.to_person_id)
-                    AND slp.generation > 0
-               ), coalesce(lp.generation, 0))
-             END AS abs_gen
+             GREATEST(
+               1,
+               coalesce(lin.start_generation, 1) +
+               CASE
+                 WHEN coalesce(lp.generation, 0) > 0 THEN lp.generation
+                 WHEN EXISTS (
+                   SELECT 1
+                     FROM person_relation pr
+                    WHERE pr.project_id = ${projectId}::uuid
+                      AND (pr.to_person_id = l.person_id OR pr.from_person_id = l.person_id)
+                      AND pr.kind IN ('biological_parent', 'adoptive_parent', 'ritual_heir')
+                 ) THEN coalesce(lp.generation, 0)
+                 ELSE coalesce((
+                   SELECT max(slp.generation)
+                     FROM person_relation sr
+                     JOIN lineage_projection slp
+                       ON slp.project_id = ${projectId}::uuid
+                      AND slp.person_id = CASE
+                            WHEN sr.from_person_id = l.person_id THEN sr.to_person_id
+                            ELSE sr.from_person_id
+                          END
+                    WHERE sr.project_id = ${projectId}::uuid
+                      AND sr.kind IN ('spouse', 'partner')
+                      AND l.person_id IN (sr.from_person_id, sr.to_person_id)
+                      AND slp.generation > 0
+                 ), coalesce(lp.generation, 0))
+               END
+             ) AS abs_gen
         FROM limited l
         JOIN person p
           ON p.project_id = ${projectId}::uuid

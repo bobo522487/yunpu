@@ -274,7 +274,7 @@ function buildUnitsGraph(persons, relations, options) {
         isBound: m.id === boundPersonId,
         isFirstAncestor:
           !hasMoreAncestors &&
-          gen === 1 &&
+          gen === Math.max(1, Number(startGeneration) || 1) &&
           (parentsOf.get(m.id) || []).length === 0 &&
           (members.length === 1 || idx === 0),
         isSpouse: idx > 0,
@@ -996,6 +996,41 @@ function buildCreateRelativePayload(anchorPersonId, relationRole, form, lineageI
   };
 }
 
+/**
+ * 构造空谱系添加始祖（POST /api/v1/projects/:projectId/persons）请求体，统一复用年份区间校验。
+ */
+function buildCreateProgenitorPayload(lineageId, form) {
+  const input = form || {};
+  const displayName = String(input.displayName || "").trim();
+  if (!displayName) {
+    throw new Error("missing_display_name");
+  }
+  const sex =
+    input.sex === "male" || input.sex === "female" || input.sex === "unknown"
+      ? input.sex
+      : "male";
+  const isLiving = input.isLiving !== false;
+  const body = {
+    displayName,
+    sex,
+    isLiving,
+  };
+  if (lineageId) body.lineageId = lineageId;
+  const surname = String(input.surname || "").trim();
+  if (surname) body.surname = surname;
+  const generationWord = String(input.generationWord || "").trim();
+  if (generationWord) body.generationWord = generationWord;
+  const relationTitle = String(input.relationTitle || "").trim();
+  if (relationTitle) body.relationTitle = relationTitle;
+  const biography = String(input.biography || "").trim();
+  if (biography) body.biography = biography;
+  const birthYear = parseOptionalYear(input.birthYear);
+  if (birthYear !== null) body.birthYear = birthYear;
+  const deathYear = isLiving ? null : parseOptionalYear(input.deathYear);
+  if (deathYear !== null) body.deathYear = deathYear;
+  return body;
+}
+
 module.exports = {
   H_CARD_WIDTH,
   toChineseNumber,
@@ -1015,4 +1050,5 @@ module.exports = {
   canAddRelative,
   buildEditPersonAggregatePayload,
   buildCreateRelativePayload,
+  buildCreateProgenitorPayload,
 };

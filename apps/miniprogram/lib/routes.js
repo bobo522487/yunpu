@@ -13,7 +13,7 @@ const ACTION_ROUTE_MAP = Object.freeze({
 
 /**
  * 小程序 Bearer 鉴权业务接口白名单校验（只读阅览 + 本人绑定/短信核验 + 会话退出）。
- * 严禁放行谱系写操作、谱书编修、导出接口或路径穿越/查询串注入，防止云函数中继被滥用。
+ * 仅放行权限化人物创建/资料编辑与本人绑定，严禁删除族人或导出/修改谱书、谱书编修、导出接口或路径穿越/查询串注入，防止云函数中继被滥用。
  */
 function isAllowedMiniProgramApiPath(method, path) {
   const upper = String(method || "GET").toUpperCase();

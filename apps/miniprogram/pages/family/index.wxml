@@ -21,7 +21,7 @@
   <!-- 无家族 -->
   <view wx:elif="{{!loading && projects.length === 0}}" class="empty-state">
     <view class="empty-title">尚未加入任何家族</view>
-    <view class="empty-desc">请联系族长或修谱管理员通过微信邀请链接将您加入家族。</view>
+    <view class="empty-desc">请联系家族所有者或编辑者通过微信邀请链接将您加入家族。</view>
   </view>
 
   <!-- 家族门户主视图 -->
@@ -75,21 +75,21 @@
           <text class="bound-action">去绑定 ›</text>
         </view>
 
-        <!-- 概览统计 -->
+        <!-- 概览统计（族人 / 谱系 / 谱书） -->
         <view class="stats-row">
           <view class="stat-item">
+            <text class="stat-value">{{activeProject.personCount || 0}}</text>
+            <text class="stat-label">族人</text>
+          </view>
+          <view class="stat-divider"></view>
+          <view class="stat-item">
             <text class="stat-value">{{lineages.length}}</text>
-            <text class="stat-label">谱系支脉</text>
+            <text class="stat-label">谱系</text>
           </view>
           <view class="stat-divider"></view>
           <view class="stat-item" bindtap="onGoToBooks">
             <text class="stat-value">{{bookCount}}</text>
-            <text class="stat-label">电子谱书</text>
-          </view>
-          <view class="stat-divider"></view>
-          <view class="stat-item">
-            <text class="stat-value">{{myRoleLabel}}</text>
-            <text class="stat-label">当前权限</text>
+            <text class="stat-label">谱书</text>
           </view>
         </view>
       </view>

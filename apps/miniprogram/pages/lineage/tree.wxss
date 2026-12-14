@@ -19,7 +19,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-left: 10px;
+  padding-left: calc(10px + env(safe-area-inset-left));
   background: var(--card);
   border-bottom: 1rpx solid var(--border);
   box-sizing: content-box;

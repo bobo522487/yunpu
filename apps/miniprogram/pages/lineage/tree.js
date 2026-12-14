@@ -25,6 +25,7 @@ const {
   canAddRelative,
   buildEditPersonAggregatePayload,
   buildCreateRelativePayload,
+  buildCreateProgenitorPayload,
 } = require("../../lib/tree-layout");
 const {
   applyPageTheme,
@@ -131,6 +132,7 @@ Page({
     // Edit person modal
     editModalVisible: false,
     editLoading: false,
+    editLoadFailed: false,
     editSubmitting: false,
     editForm: {
       displayName: "",
@@ -184,6 +186,8 @@ Page({
   _bindSmsTimer: null,
   _bindSmsExpiresAt: 0,
   _unsubTheme: null,
+  _rulerTimer: null,
+  _lastRulerSig: "",
 
   onLoad() {
     this._syncNavBarMetrics();
@@ -210,7 +214,7 @@ Page({
     this._syncNavBarMetrics();
     this._viewportWidth = w;
     this._rawWindowHeight = h;
-    const topChrome = this.data.navTotalHeightPx + (isLandscape ? 0 : 44);
+    const topChrome = this.data.navTotalHeightPx + (isLandscape ? 0 : 51);
     this._viewportHeight = Math.max(220, h - topChrome);
 
     const orientationChanged = this.data.isLandscape !== isLandscape;
@@ -289,7 +293,7 @@ Page({
       const isLandscape = mode === "horizontal";
       this._viewportWidth = w;
       this._rawWindowHeight = h;
-      const topChrome = this.data.navTotalHeightPx + (isLandscape ? 0 : 44);
+      const topChrome = this.data.navTotalHeightPx + (isLandscape ? 0 : 51);
       this._viewportHeight = Math.max(220, h - topChrome);
       if (this.data.isLandscape !== isLandscape) {
         this.setData({ isLandscape, viewMode: mode });
@@ -311,19 +315,37 @@ Page({
     this._personToUnitMap = {};
   },
 
-  _syncFloatingRuler() {
-    if (this.data.viewMode !== "vertical" || this._generationRuler.length === 0) {
-      if (this.data.floatingRuler.length > 0) {
-        this.setData({ floatingRuler: [] });
+  _syncFloatingRuler(immediate) {
+    const flush = () => {
+      this._rulerTimer = null;
+      if (this.data.viewMode !== "vertical" || this._generationRuler.length === 0) {
+        if (this.data.floatingRuler.length > 0) {
+          this._lastRulerSig = "";
+          this.setData({ floatingRuler: [] });
+        }
+        return;
       }
+      const items = computeFloatingRulerItems(
+        this._generationRuler,
+        this._currentY,
+        this._currentScale,
+      );
+      const sig = items.map((it) => `${it.generation}:${it.topPx}:${it.heightPx}`).join("|");
+      if (sig === this._lastRulerSig) return;
+      this._lastRulerSig = sig;
+      this.setData({ floatingRuler: items });
+    };
+    if (immediate) {
+      if (this._rulerTimer) {
+        clearTimeout(this._rulerTimer);
+        this._rulerTimer = null;
+      }
+      flush();
       return;
     }
-    const items = computeFloatingRulerItems(
-      this._generationRuler,
-      this._currentY,
-      this._currentScale,
-    );
-    this.setData({ floatingRuler: items });
+    if (!this._rulerTimer) {
+      this._rulerTimer = setTimeout(flush, 32);
+    }
   },
 
   _syncSmsCooldown() {
@@ -359,6 +381,10 @@ Page({
     if (this._bindSmsTimer) {
       clearInterval(this._bindSmsTimer);
       this._bindSmsTimer = null;
+    }
+    if (this._rulerTimer) {
+      clearTimeout(this._rulerTimer);
+      this._rulerTimer = null;
     }
   },
 
@@ -420,7 +446,15 @@ Page({
   },
 
   async loadProjectContext(projectId) {
-    this.setData({ loadingTree: true, errorMsg: "", searchResults: [] });
+    this.setData({
+      loadingTree: true,
+      errorMsg: "",
+      searchKeyword: "",
+      searchResults: [],
+      detailVisible: false,
+      editModalVisible: false,
+      addModalVisible: false,
+    });
     try {
       const [dirPayload, bindingPayload] = await Promise.all([
         authedGet(`/api/v1/projects/${projectId}/lineages`),
@@ -559,47 +593,39 @@ Page({
   async loadSubtreeForLineage(projectId, lineage, rootPersonId, explicitMode) {
     this.setData({ loadingTree: true, errorMsg: "" });
     try {
-      let targetRootId = rootPersonId;
-      if (!targetRootId) {
-        const listPayload = await authedGet(
-          `/api/v1/projects/${projectId}/persons`,
-          { lineageId: lineage.id, limit: 1 },
-        );
-        const first =
-          listPayload &&
-          Array.isArray(listPayload.persons) &&
-          listPayload.persons[0];
-        if (!first) {
-          this._resetTreeData();
-          this.setData({
-            units: [],
-            horizontalRows: [],
-            connectors: [],
-            floatingRuler: [],
-            loadingTree: false,
-          });
-          return;
-        }
-        targetRootId = first.id;
-      }
-
       const bound = this.data.boundPerson;
       const useWufu =
         explicitMode === "wufu" ||
         (explicitMode !== "window" &&
-          Boolean(bound && bound.personId && targetRootId === bound.personId));
+          Boolean(rootPersonId && bound && bound.personId && rootPersonId === bound.personId));
 
-      const sub = await authedGet(`/api/v1/projects/${projectId}/subgraph`, {
-        rootPersonId: targetRootId,
+      const query = {
         lineageId: lineage.id,
         mode: useWufu ? "wufu" : "window",
         upDepth: 4,
         downDepth: 5,
         limit: useWufu ? 250 : 200,
-      });
+      };
+      if (rootPersonId) {
+        query.rootPersonId = rootPersonId;
+      }
 
+      const sub = await authedGet(`/api/v1/projects/${projectId}/subgraph`, query);
       const persons = (sub && sub.persons) || [];
       const relations = (sub && sub.relations) || [];
+      if (persons.length === 0 || !(sub && sub.rootPersonId)) {
+        this._resetTreeData();
+        this.setData({
+          units: [],
+          horizontalRows: [],
+          connectors: [],
+          floatingRuler: [],
+          loadingTree: false,
+        });
+        return;
+      }
+
+      const resolvedRootId = rootPersonId || sub.rootPersonId;
       this._rawPersons = persons;
       this._rawRelations = relations;
       this._serverGenerations = (sub && sub.generations) || null;
@@ -609,7 +635,7 @@ Page({
       }
 
       this._applyLayout(
-        targetRootId,
+        resolvedRootId,
         Boolean(sub && sub.hasMoreAncestors),
         Boolean(sub && sub.hasMoreDescendants),
       );
@@ -656,6 +682,9 @@ Page({
       canLocateSelf: canLocate,
       searchKeyword: "",
       searchResults: [],
+      detailVisible: false,
+      editModalVisible: false,
+      addModalVisible: false,
     });
     const preferredRootId = canLocate ? this.data.boundPerson.personId : "";
     this.loadSubtreeForLineage(
@@ -767,7 +796,7 @@ Page({
     if (e && e.detail) {
       this._currentX = Number(e.detail.x) || 0;
       this._currentY = Number(e.detail.y) || 0;
-      this._syncFloatingRuler();
+      this._syncFloatingRuler(false);
     }
   },
 
@@ -779,7 +808,7 @@ Page({
       if (Number.isFinite(s) && s > 0) {
         this._currentScale = s;
       }
-      this._syncFloatingRuler();
+      this._syncFloatingRuler(false);
     }
   },
 
@@ -790,7 +819,7 @@ Page({
     );
     this._currentScale = next;
     this.setData({ scaleValue: next });
-    this._syncFloatingRuler();
+    this._syncFloatingRuler(false);
   },
 
   onZoomOut() {
@@ -800,7 +829,7 @@ Page({
     );
     this._currentScale = next;
     this.setData({ scaleValue: next });
-    this._syncFloatingRuler();
+    this._syncFloatingRuler(false);
   },
 
   _panToPerson(personId) {
@@ -829,7 +858,7 @@ Page({
           viewY: targetY,
           scaleValue: 1,
         });
-        this._syncFloatingRuler();
+        this._syncFloatingRuler(true);
       },
     );
   },
@@ -863,7 +892,7 @@ Page({
           viewY: resetY,
           scaleValue: 1,
         });
-        this._syncFloatingRuler();
+        this._syncFloatingRuler(true);
       },
     );
   },
@@ -967,14 +996,15 @@ Page({
     this.setData({
       editModalVisible: true,
       editLoading: true,
+      editLoadFailed: false,
       editSubmitting: false,
       editForm: {
         displayName: person.displayName || "",
         surname: person.surname || "",
         sex: person.sex || "unknown",
         isLiving: person.isLiving !== false,
-        birthYear: person.birthYear ? String(person.birthYear) : "",
-        deathYear: person.deathYear ? String(person.deathYear) : "",
+        birthYear: person.birthYear != null ? String(person.birthYear) : "",
+        deathYear: person.deathYear != null ? String(person.deathYear) : "",
         generationWord: person.generationWord || "",
         relationTitle: person.relationTitle || "",
         biography: person.biography || "",
@@ -994,18 +1024,18 @@ Page({
           surname: full.surname || "",
           sex: full.sex || "unknown",
           isLiving: full.isLiving !== false,
-          birthYear: full.birthYear ? String(full.birthYear) : "",
-          deathYear: full.deathYear ? String(full.deathYear) : "",
+          birthYear: full.birthYear != null ? String(full.birthYear) : "",
+          deathYear: full.deathYear != null ? String(full.deathYear) : "",
           generationWord: full.generationWord || "",
           relationTitle: full.relationTitle || "",
           biography: full.biography || "",
         },
       });
     } catch (err) {
-      this._editPersonDetail = person;
-      this.setData({ editLoading: false });
+      this._editPersonDetail = null;
+      this.setData({ editLoading: false, editLoadFailed: true });
       wx.showToast({
-        title: (err && err.message) || "加载资料详情失败",
+        title: (err && err.message) || "加载最新资料失败，请关闭重试",
         icon: "none",
       });
     }
@@ -1040,7 +1070,7 @@ Page({
     const project = this.data.activeProject;
     const lineage = this.data.activeLineage;
     const detail = this._editPersonDetail || this.data.detailPerson;
-    if (!project || !lineage || !detail || this.data.editSubmitting) return;
+    if (!project || !lineage || !detail || this.data.editSubmitting || this.data.editLoadFailed) return;
 
     const displayName = String(this.data.editForm.displayName || "").trim();
     if (!displayName) {
@@ -1182,31 +1212,7 @@ Page({
     try {
       let focusId = this.data.focusPersonId;
       if (this.data.addModalMode === "progenitor") {
-        const body = {
-          lineageId: lineage.id,
-          displayName,
-          sex: this.data.addForm.sex || "male",
-          isLiving: this.data.addForm.isLiving !== false,
-        };
-        if (this.data.addForm.surname) body.surname = this.data.addForm.surname.trim();
-        if (this.data.addForm.generationWord)
-          body.generationWord = this.data.addForm.generationWord.trim();
-        if (this.data.addForm.relationTitle)
-          body.relationTitle = this.data.addForm.relationTitle.trim();
-        if (this.data.addForm.biography)
-          body.biography = this.data.addForm.biography.trim();
-        const birth = Number(String(this.data.addForm.birthYear || "").trim());
-        if (String(this.data.addForm.birthYear || "").trim() && Number.isInteger(birth)) {
-          body.birthYear = birth;
-        }
-        const death = Number(String(this.data.addForm.deathYear || "").trim());
-        if (
-          !body.isLiving &&
-          String(this.data.addForm.deathYear || "").trim() &&
-          Number.isInteger(death)
-        ) {
-          body.deathYear = death;
-        }
+        const body = buildCreateProgenitorPayload(lineage.id, this.data.addForm);
         const res = await authedMutate(
           "POST",
           `/api/v1/projects/${project.id}/persons`,

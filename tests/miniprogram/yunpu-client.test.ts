@@ -130,7 +130,7 @@ describe("isAllowedMiniProgramApiPath", () => {
     );
   });
 
-  it("blocks write operations on persons/lineages/books, exports, and path traversal", () => {
+  it("allows permission-gated person create/aggregate edit while blocking person delete, book mutations, exports, and path traversal", () => {
     expect(
       isAllowedMiniProgramApiPath("POST", `/api/v1/projects/${pid}/persons`),
     ).toBe(true);

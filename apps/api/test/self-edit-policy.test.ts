@@ -53,14 +53,14 @@ describe("assertViewerSelfEditAllowed", () => {
         version: 1,
         names: { create: [{ kind: "courtesy", value: "字子明" }] },
       }),
-    ).toThrow(/新增别名/);
+    ).toThrow(/新增人物名号/);
 
     expect(() =>
       assertViewerSelfEditAllowed({
         version: 1,
         names: { deleteIds: ["11111111-2222-4333-8444-555555555555"] },
       }),
-    ).toThrow(/删除姓名/);
+    ).toThrow(/删除人物名号/);
 
     expect(() =>
       assertViewerSelfEditAllowed({
@@ -81,7 +81,21 @@ describe("assertViewerSelfEditAllowed", () => {
         version: 1,
         person: { extras: { adminFlag: true } },
       }),
-    ).toThrow(/扩展字段/);
+    ).toThrow(/无权修改字段：extras/);
+
+    expect(() =>
+      assertViewerSelfEditAllowed({
+        version: 1,
+        person: { notes: "管理员内部备注" },
+      }),
+    ).toThrow(/无权修改字段：notes/);
+
+    expect(() =>
+      assertViewerSelfEditAllowed({
+        version: 1,
+        person: { isLiving: false },
+      }),
+    ).toThrow(/已故/);
   });
 });
 

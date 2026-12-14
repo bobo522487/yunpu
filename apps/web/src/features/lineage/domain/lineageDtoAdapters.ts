@@ -1,4 +1,4 @@
-import type { ApiRelationKind } from '@yunpu/shared';
+import { resolveSubgraphProjections } from '@yunpu/genealogy-core';
 import type { TreeItem } from '../../../components/common/Tree/types';
 import type {
   DerivedPersonAvatarDto,
@@ -9,14 +9,6 @@ import type {
   ProjectionDto,
   SubgraphPayload,
 } from '../api';
-
-const PARENT_RELATION_KINDS: ReadonlySet<ApiRelationKind> = new Set([
-  'biological_parent',
-  'adoptive_parent',
-  'ritual_heir',
-  'step_parent',
-  'foster_parent',
-]);
 
 function lineageToTreeItem(item: LineageDto): TreeItem {
   return {
@@ -126,106 +118,23 @@ export function patchPersonAvatarInGraph(
 }
 
 /**
- * Adapts a windowed /subgraph response into a LineageGraphPayload by computing
- * relative 0-indexed generations across the visible parent-child DAG.
+ * Adapts a windowed /subgraph response into a LineageGraphPayload by delegating
+ * generation projection to `@yunpu/genealogy-core` (ADR-0085).
  */
 export function subgraphToLineageGraphPayload(
   lineage: LineageDto,
   subgraph: SubgraphPayload,
 ): LineageGraphPayload {
-  const personIds = new Set(subgraph.persons.map((p) => p.id));
-  const childrenByParent = new Map<string, string[]>();
-  const inDegree = new Map<string, number>();
-
-  for (const p of subgraph.persons) {
-    inDegree.set(p.id, 0);
-  }
-
-  for (const rel of subgraph.relations) {
-    if (!PARENT_RELATION_KINDS.has(rel.kind)) continue;
-    if (!personIds.has(rel.fromPersonId) || !personIds.has(rel.toPersonId)) {
-      continue;
-    }
-    const children = childrenByParent.get(rel.fromPersonId) ?? [];
-    children.push(rel.toPersonId);
-    childrenByParent.set(rel.fromPersonId, children);
-    inDegree.set(rel.toPersonId, (inDegree.get(rel.toPersonId) ?? 0) + 1);
-  }
-
-  const generationById = new Map<string, number>();
-  const queue: string[] = [];
-  for (const [id, deg] of inDegree.entries()) {
-    if (deg === 0) {
-      generationById.set(id, 0);
-      queue.push(id);
-    }
-  }
-
-  for (let head = 0; head < queue.length; head += 1) {
-    const currentId = queue[head]!;
-    const currentGen = generationById.get(currentId) ?? 0;
-    for (const childId of childrenByParent.get(currentId) ?? []) {
-      const prevGen = generationById.get(childId) ?? 0;
-      if (currentGen + 1 > prevGen) {
-        generationById.set(childId, currentGen + 1);
-      }
-      const nextDeg = (inDegree.get(childId) ?? 1) - 1;
-      inDegree.set(childId, nextDeg);
-      if (nextDeg === 0) {
-        queue.push(childId);
-      }
-    }
-  }
-
-  // 对齐无本支父母的入嫁/入赘配偶相对世次，避免兜底 anchorOffset 被配偶偏移
-  for (const rel of subgraph.relations) {
-    if (rel.kind !== 'spouse' && rel.kind !== 'partner') continue;
-    if (!personIds.has(rel.fromPersonId) || !personIds.has(rel.toPersonId)) {
-      continue;
-    }
-    const gFrom = generationById.get(rel.fromPersonId) ?? 0;
-    const gTo = generationById.get(rel.toPersonId) ?? 0;
-    if (gFrom === 0 && gTo > 0) {
-      generationById.set(rel.fromPersonId, gTo);
-    } else if (gTo === 0 && gFrom > 0) {
-      generationById.set(rel.toPersonId, gFrom);
-    }
-  }
-
-  const baseStartGen = Math.max(1, lineage.startGeneration ?? 1);
-  const serverGenerations = subgraph.generations;
-  let anchorOffset: number | null = null;
-  if (serverGenerations) {
-    // 优先选择有亲子边（主干）的节点计算偏移，其次回退到首个有权威世次的节点
-    const orderedCandidates = [
-      ...subgraph.persons.filter((p) => (generationById.get(p.id) ?? 0) > 0),
-      ...subgraph.persons.filter((p) => (generationById.get(p.id) ?? 0) === 0),
-    ];
-    for (const p of orderedCandidates) {
-      const absGen = serverGenerations[p.id];
-      if (typeof absGen === 'number' && Number.isInteger(absGen) && absGen > 0) {
-        anchorOffset = absGen - baseStartGen - (generationById.get(p.id) ?? 0);
-        break;
-      }
-    }
-  }
-
-  const projections: ProjectionDto[] = subgraph.persons.map((p) => {
-    const absGen = serverGenerations?.[p.id];
-    let generation: number;
-    if (typeof absGen === 'number' && Number.isInteger(absGen) && absGen > 0) {
-      generation = Math.max(0, absGen - baseStartGen);
-    } else if (anchorOffset !== null) {
-      generation = Math.max(0, (generationById.get(p.id) ?? 0) + anchorOffset);
-    } else {
-      generation = generationById.get(p.id) ?? 0;
-    }
-    return {
-      personId: p.id,
-      primaryPath: p.id,
-      generation,
-    };
-  });
+  const projections: ProjectionDto[] = resolveSubgraphProjections({
+    persons: subgraph.persons,
+    relations: subgraph.relations,
+    startGeneration: lineage.startGeneration ?? 1,
+    serverGenerations: subgraph.generations,
+  }).map((item) => ({
+    personId: item.personId,
+    primaryPath: item.personId,
+    generation: item.generation,
+  }));
 
   return {
     lineage,
@@ -287,43 +196,3 @@ export function mergePersonDetailIntoGraph(
   return changed ? { ...graph, persons } : graph;
 }
 
-/**
- * Merges an incremental /subgraph slice into an existing windowed LineageGraphPayload,
- * preserving already-hydrated person details and recomputing projections.
- */
-export function mergeSubgraphIntoPayload(
-  currentGraph: LineageGraphPayload,
-  incomingSubgraph: SubgraphPayload,
-): LineageGraphPayload {
-  const personById = new Map<string, PersonDto>();
-  for (const p of currentGraph.persons) {
-    personById.set(p.id, p);
-  }
-  for (const p of incomingSubgraph.persons) {
-    const existing = personById.get(p.id);
-    if (!existing) {
-      personById.set(p.id, p);
-    } else if (!existing.events?.length && p.events?.length) {
-      personById.set(p.id, p);
-    }
-  }
-
-  const relationById = new Map<string, LineageGraphPayload['relations'][number]>();
-  for (const r of currentGraph.relations) {
-    relationById.set(r.id, r);
-  }
-  for (const r of incomingSubgraph.relations) {
-    if (!relationById.has(r.id)) {
-      relationById.set(r.id, r);
-    }
-  }
-
-  return subgraphToLineageGraphPayload(currentGraph.lineage, {
-    rootPersonId: incomingSubgraph.rootPersonId,
-    persons: [...personById.values()],
-    relations: [...relationById.values()],
-    hasMoreAncestors: incomingSubgraph.hasMoreAncestors,
-    hasMoreDescendants: incomingSubgraph.hasMoreDescendants,
-    generations: incomingSubgraph.generations,
-  });
-}

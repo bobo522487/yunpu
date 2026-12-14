@@ -10,5 +10,6 @@ export * from "./display";
 export * from "./generation";
 export * from "./kinship";
 export * from "./layout";
+export * from "./projection";
 export * from "./topology";
 export * from "./types";

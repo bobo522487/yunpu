@@ -50,14 +50,18 @@ const ZOOM_SCALE_MAX = 1.8;
 const {
   buildTopology,
   composeDisplayName,
+  computeKinshipTitle,
   formatGivenName,
   formatGenerationLabel,
   formatLifespan,
   formatYear,
+  getPrimaryParentId,
+  isAttachedSpouseNode,
   layoutTree,
   resolveCardName,
   resolvePersonTone,
   resolveSealChar,
+  resolveSubgraphProjections,
   stripSurname,
   toChineseNumber,
 } = require("./generated/genealogy-core/index.js");
@@ -104,147 +108,8 @@ function buildPersonDisplayCard(person, isAttachedSpouse, clanSurname) {
   };
 }
 
-function computeGenerations(
-  persons,
-  relations,
-  startGeneration,
-  serverGenerations,
-) {
-  const personMap = new Map();
-  for (const p of persons) personMap.set(p.id, p);
-
-  const parentsOf = new Map();
-  const childrenOf = new Map();
-  const spousesOf = new Map();
-  for (const p of persons) {
-    parentsOf.set(p.id, []);
-    childrenOf.set(p.id, []);
-    spousesOf.set(p.id, []);
-  }
-
-  for (const rel of relations) {
-    if (!personMap.has(rel.fromPersonId) || !personMap.has(rel.toPersonId)) {
-      continue;
-    }
-    if (PARENT_KINDS.has(rel.kind)) {
-      childrenOf.get(rel.fromPersonId).push(rel.toPersonId);
-      parentsOf.get(rel.toPersonId).push(rel.fromPersonId);
-    } else if (SPOUSE_KINDS.has(rel.kind)) {
-      spousesOf.get(rel.fromPersonId).push(rel.toPersonId);
-      spousesOf.get(rel.toPersonId).push(rel.fromPersonId);
-    }
-  }
-
-  // BFS from roots (nodes with no parents in this subgraph)
-  const level = new Map();
-  const roots = persons.filter((p) => parentsOf.get(p.id).length === 0);
-  const queue = [];
-
-  for (const r of roots) {
-    const spouseHasParent = spousesOf
-      .get(r.id)
-      .some((sid) => parentsOf.get(sid).length > 0);
-    if (!spouseHasParent) {
-      level.set(r.id, 0);
-      queue.push(r.id);
-    }
-  }
-  if (queue.length === 0 && persons.length > 0) {
-    level.set(persons[0].id, 0);
-    queue.push(persons[0].id);
-  }
-
-  while (queue.length > 0) {
-    const cur = queue.shift();
-    const curLvl = level.get(cur);
-    for (const sp of spousesOf.get(cur)) {
-      if (!level.has(sp)) {
-        level.set(sp, curLvl);
-        queue.push(sp);
-      }
-    }
-    for (const ch of childrenOf.get(cur)) {
-      const nextLvl = curLvl + 1;
-      if (!level.has(ch) || level.get(ch) < nextLvl) {
-        level.set(ch, nextLvl);
-        queue.push(ch);
-      }
-    }
-  }
-
-  for (const p of persons) {
-    if (!level.has(p.id)) {
-      level.set(p.id, 0);
-    }
-  }
-
-  const baseGen = Math.max(1, Number(startGeneration) || 1);
-  const srv =
-    serverGenerations && typeof serverGenerations === "object"
-      ? serverGenerations
-      : null;
-
-  // 若后端返回了真实绝对世次（generations），以权威世次为主，并对配偶或缺失节点做相对偏移对齐
-  let anchorOffset = null;
-  if (srv) {
-    for (const [pid, lvl] of level.entries()) {
-      const g = Number(srv[pid]);
-      if (Number.isInteger(g) && g > 0) {
-        anchorOffset = g - lvl;
-        break;
-      }
-    }
-  }
-
-  const generationOf = new Map();
-  for (const [pid, lvl] of level.entries()) {
-    const srvGen = srv ? Number(srv[pid]) : NaN;
-    if (Number.isInteger(srvGen) && srvGen > 0) {
-      generationOf.set(pid, srvGen);
-    } else if (anchorOffset !== null) {
-      generationOf.set(pid, Math.max(1, anchorOffset + lvl));
-    } else {
-      generationOf.set(pid, baseGen + lvl);
-    }
-  }
-
-  // 外姓入嫁/入赘配偶（本支无父母）始终强制对齐到其伴侣世次（含子图顶层高祖父夫妻），防止夫妻被拆框
-  for (const p of persons) {
-    if ((parentsOf.get(p.id) || []).length > 0) continue;
-    const spIds = spousesOf.get(p.id) || [];
-    const curGen = generationOf.get(p.id) || 0;
-    for (const spId of spIds) {
-      const partnerHasParents = (parentsOf.get(spId) || []).length > 0;
-      const partnerGen = generationOf.get(spId) || 0;
-      if (partnerHasParents || (partnerGen > curGen && partnerGen > 0)) {
-        if (partnerGen && partnerGen !== curGen) {
-          generationOf.set(p.id, partnerGen);
-        }
-        break;
-      }
-    }
-  }
-  return { generationOf, parentsOf, childrenOf, spousesOf };
-}
-
-/**
- * 本地 BFS / 服务端绝对世次 → 共享核心的相对世次投影。
- * 服务端 `generations` 是权威值；缺失时用 BFS 层级兜底，核心再按依附配偶继承锚点世次。
- */
-function buildCoreProjections(persons, generationOf, startGeneration) {
-  const base = Math.max(1, Number(startGeneration) || 1);
-  const projections = [];
-  for (const p of persons) {
-    const gen = generationOf.get(p.id);
-    if (typeof gen === "number" && Number.isFinite(gen)) {
-      projections.push({ personId: p.id, generation: gen - base });
-    }
-  }
-  return projections;
-}
-
-/** 构建共享核心拓扑：世次 / 依附配偶 / 根节点 / 夫妻组只由核心判定（ADR-0085）。 */
-function buildCoreTopologyForLayout(persons, relations, options, generationOf) {
+/** 构建共享核心拓扑：子图世系投影 / 依附配偶 / 根节点 / 夫妻组全由核心判定（ADR-0085）。 */
+function buildCoreTopologyForLayout(persons, relations, options) {
   const opts = options || {};
   const startGeneration = Math.max(1, Number(opts.startGeneration) || 1);
   const list = [];
@@ -259,14 +124,16 @@ function buildCoreTopologyForLayout(persons, relations, options, generationOf) {
       sortOrder: rel.sortOrder,
     });
   }
+  const projections = resolveSubgraphProjections({
+    persons,
+    relations: list,
+    startGeneration,
+    serverGenerations: opts.serverGenerations,
+  });
   return buildTopology({
     persons,
     relations: list,
-    projections: buildCoreProjections(
-      persons,
-      generationOf,
-      startGeneration,
-    ),
+    projections,
     parentCounts: opts.parentCounts,
     startGeneration,
   });
@@ -281,20 +148,9 @@ function buildUnitsGraph(persons, relations, options) {
   const clanSurname = String(opts.clanSurname || "");
 
   const personMap = new Map(persons.map((p) => [p.id, p]));
-  const { generationOf, parentsOf, childrenOf, spousesOf } = computeGenerations(
-    persons,
-    relations,
-    startGeneration,
-    opts.serverGenerations,
-  );
 
   // 结构节点来自共享核心：lane 顺序即「主脉本人 → 各依附配偶 → 子女」的放置次序。
-  const topology = buildCoreTopologyForLayout(
-    persons,
-    relations,
-    opts,
-    generationOf,
-  );
+  const topology = buildCoreTopologyForLayout(persons, relations, opts);
   const layout = layoutTree(topology, { direction: "vertical" });
 
   const coreGenerationOf = new Map();
@@ -354,9 +210,11 @@ function buildUnitsGraph(persons, relations, options) {
   const unitMap = new Map(units.map((u) => [u.id, u]));
   for (const unit of units) {
     for (const mid of unit.memberIds) {
-      const pIds = parentsOf.get(mid) || [];
-      if (pIds.length > 0) {
-        const parentUnit = personToUnit.get(pIds[0]);
+      const primaryParentId = getPrimaryParentId(topology, mid);
+      const fallbackParentId = (topology.parentsByChild.get(mid) || [])[0]?.parentId;
+      const parentId = primaryParentId || fallbackParentId;
+      if (parentId) {
+        const parentUnit = personToUnit.get(parentId);
         if (parentUnit && parentUnit.id !== unit.id && !unit.parentUnitId) {
           unit.parentUnitId = parentUnit.id;
           parentUnit.childUnitIds.push(unit.id);
@@ -373,9 +231,7 @@ function buildUnitsGraph(persons, relations, options) {
     rootUnits,
     personToUnit,
     generationOf: coreGenerationOf,
-    parentsOf,
-    childrenOf,
-    spousesOf,
+    topology,
   };
 }
 
@@ -396,10 +252,11 @@ function buildTreeLayout(persons, relations, options) {
       focusPoint: { x: 0, y: 0 },
       personToUnitMap: {},
       generationMap: {},
+      topology: null,
     };
   }
 
-  const { units, unitMap, rootUnits, personToUnit, generationOf } =
+  const { units, unitMap, rootUnits, personToUnit, generationOf, topology } =
     buildUnitsGraph(list, rels, opts);
 
   const subtreeWidth = new Map();
@@ -555,6 +412,7 @@ function buildTreeLayout(persons, relations, options) {
     focusPoint,
     personToUnitMap,
     generationMap,
+    topology,
   };
 }
 
@@ -578,10 +436,11 @@ function buildHorizontalTreeLayout(persons, relations, options) {
       focusPoint: { x: 0, y: 0 },
       personToUnitMap: {},
       generationMap: {},
+      topology: null,
     };
   }
 
-  const { units, unitMap, rootUnits, generationOf } = buildUnitsGraph(
+  const { units, unitMap, rootUnits, generationOf, topology } = buildUnitsGraph(
     list,
     rels,
     opts,
@@ -750,70 +609,44 @@ function buildHorizontalTreeLayout(persons, relations, options) {
     focusPoint,
     personToUnitMap,
     generationMap,
+    topology,
   };
 }
 
 /**
- * 子图内依附配偶判定（无父辈且有配偶），供详情身份卡的卡片名去姓口径使用。
- */
-function isAttachedSpousePerson(personId, relations) {
-  let hasParent = false;
-  let hasSpouse = false;
-  for (const rel of relations || []) {
-    if (PARENT_KINDS.has(rel.kind)) {
-      if (rel.toPersonId === personId) hasParent = true;
-    } else if (SPOUSE_KINDS.has(rel.kind)) {
-      if (rel.fromPersonId === personId || rel.toPersonId === personId) {
-        hasSpouse = true;
-      }
-    }
-  }
-  return !hasParent && hasSpouse;
-}
-
-/**
  * 提取人物详情抽屉的直系亲属分组（父母 / 配偶 / 子女），供点击联动跳转。
+ * 直接复用共享核心 `Topology` 与 `isAttachedSpouseNode`（ADR-0085 / PR #236）。
  */
-function buildPersonFamilyGroups(personId, persons, relations, clanSurname) {
+function buildPersonFamilyGroups(personId, topology, clanSurname) {
   const empty = { parents: [], spouses: [], children: [] };
-  if (!personId || !Array.isArray(persons)) return empty;
-
-  const personMap = new Map(persons.map((p) => [p.id, p]));
-  if (!personMap.has(personId)) return empty;
+  if (!personId || !topology || !topology.personById) return empty;
+  if (!topology.personById.has(personId)) return empty;
 
   const parentIds = new Set();
+  for (const edge of topology.parentsByChild.get(personId) || []) {
+    if (edge.parentId && edge.parentId !== personId) {
+      parentIds.add(edge.parentId);
+    }
+  }
   const spouseIds = new Set();
+  for (const edge of topology.spousesByPerson.get(personId) || []) {
+    if (edge.spouseId && edge.spouseId !== personId) {
+      spouseIds.add(edge.spouseId);
+    }
+  }
   const childIds = new Set();
-  // 依附配偶判定所需的最小索引：子图内无父辈且有配偶（与 core 的
-  // `resolveAttachedSpouseAnchorId` 同向，用于卡片名去姓口径）。
-  const hasParent = new Set();
-  const hasSpouse = new Set();
-
-  for (const rel of relations || []) {
-    if (PARENT_KINDS.has(rel.kind)) {
-      hasParent.add(rel.toPersonId);
-      if (rel.toPersonId === personId && rel.fromPersonId !== personId) {
-        parentIds.add(rel.fromPersonId);
-      } else if (rel.fromPersonId === personId && rel.toPersonId !== personId) {
-        childIds.add(rel.toPersonId);
-      }
-    } else if (SPOUSE_KINDS.has(rel.kind)) {
-      hasSpouse.add(rel.fromPersonId);
-      hasSpouse.add(rel.toPersonId);
-      if (rel.fromPersonId === personId && rel.toPersonId !== personId) {
-        spouseIds.add(rel.toPersonId);
-      } else if (rel.toPersonId === personId && rel.fromPersonId !== personId) {
-        spouseIds.add(rel.fromPersonId);
-      }
+  for (const edge of topology.childrenByParent.get(personId) || []) {
+    if (edge.childId && edge.childId !== personId) {
+      childIds.add(edge.childId);
     }
   }
 
   function toMemberItems(idSet, fallbackLabel) {
     const items = [];
     for (const id of idSet) {
-      const p = personMap.get(id);
+      const p = topology.personById.get(id);
       if (!p) continue;
-      const isAttachedSpouse = !hasParent.has(id) && hasSpouse.has(id);
+      const isAttachedSpouse = isAttachedSpouseNode(topology, id);
       const { displayName } = resolveCardName(
         p,
         isAttachedSpouse,
@@ -859,76 +692,6 @@ function canLocateSelfInLineage(boundPerson, activeLineage) {
 
 function resolveOrientationViewMode(windowWidth, windowHeight) {
   return Number(windowWidth) > Number(windowHeight) ? "horizontal" : "vertical";
-}
-
-/**
- * 简明中文亲属称谓推算（在当前子图内做 BFS 最短路径）。
- */
-function computeSimpleKinshipLabel(fromPersonId, toPersonId, persons, relations) {
-  if (!fromPersonId || !toPersonId) return "";
-  if (fromPersonId === toPersonId) return "本人";
-
-  const personMap = new Map((persons || []).map((p) => [p.id, p]));
-  const target = personMap.get(toPersonId);
-  if (!personMap.has(fromPersonId) || !target) return "";
-
-  const adj = new Map();
-  for (const p of persons || []) adj.set(p.id, []);
-  for (const rel of relations || []) {
-    if (!adj.has(rel.fromPersonId) || !adj.has(rel.toPersonId)) continue;
-    if (PARENT_KINDS.has(rel.kind)) {
-      adj.get(rel.fromPersonId).push({ to: rel.toPersonId, step: "D" });
-      adj.get(rel.toPersonId).push({ to: rel.fromPersonId, step: "U" });
-    } else if (SPOUSE_KINDS.has(rel.kind)) {
-      adj.get(rel.fromPersonId).push({ to: rel.toPersonId, step: "S" });
-      adj.get(rel.toPersonId).push({ to: rel.fromPersonId, step: "S" });
-    }
-  }
-
-  const visited = new Set([fromPersonId]);
-  const queue = [{ id: fromPersonId, path: [] }];
-  let foundPath = null;
-
-  while (queue.length > 0) {
-    const cur = queue.shift();
-    if (cur.path.length >= 4) continue;
-    for (const edge of adj.get(cur.id) || []) {
-      if (visited.has(edge.to)) continue;
-      const nextPath = [...cur.path, edge.step];
-      if (edge.to === toPersonId) {
-        foundPath = nextPath;
-        break;
-      }
-      visited.add(edge.to);
-      queue.push({ id: edge.to, path: nextPath });
-    }
-    if (foundPath) break;
-  }
-
-  if (!foundPath) return "同族亲属";
-  const key = foundPath.join("");
-  const isFemale = target.sex === "female";
-  const isMale = target.sex === "male";
-
-  const MAP = {
-    S: isFemale ? "妻子" : isMale ? "丈夫" : "配偶",
-    U: isFemale ? "母亲" : "父亲",
-    D: isFemale ? "女儿" : "儿子",
-    UU: isFemale ? "祖母" : "祖父",
-    UUU: isFemale ? "曾祖母" : "曾祖父",
-    UUUU: isFemale ? "高祖母" : "高祖父",
-    DD: isFemale ? "孙女" : "孙子",
-    DDD: isFemale ? "曾孙女" : "曾孙",
-    DDDD: isFemale ? "玄孙女" : "玄孙",
-    UD: isFemale ? "姐妹" : "兄弟",
-    UUD: isFemale ? "姑母/姨母" : "伯叔/舅父",
-    UDD: isFemale ? "侄女/外甥女" : "侄子/外甥",
-    DS: isFemale ? "儿媳" : "女婿",
-    US: isFemale ? "母亲" : "父亲",
-    SU: isFemale ? "岳母/婆婆" : "岳父/公公",
-    UDS: isFemale ? "嫂/弟媳" : "姐夫/妹夫",
-  };
-  return MAP[key] || "同族亲属";
 }
 
 function formatPersonBiography(person, generationLabel) {
@@ -1207,7 +970,7 @@ module.exports = {
   formatGivenName,
   composeDisplayName,
   resolveCardName,
-  isAttachedSpousePerson,
+  isAttachedSpouseNode,
   getPersonTone,
   formatYear,
   formatGregorianLifespan,
@@ -1216,7 +979,7 @@ module.exports = {
   buildPersonFamilyGroups,
   canLocateSelfInLineage,
   resolveOrientationViewMode,
-  computeSimpleKinshipLabel,
+  computeKinshipTitle,
   formatPersonBiography,
   computeFloatingRulerItems,
   computeHorizontalRulerItems,

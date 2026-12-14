@@ -72,7 +72,9 @@ describe('人物详情六段式与交互规范（ADR-0087）', () => {
     }
   });
 
-  it('家庭段改为四组紧凑表格（父母→兄妹→配偶→儿女），行内 Popover 仅改父母/儿女关系类型且移除重型关系弹窗', () => {
+  it('家庭段改为无表头四组 32px 头像人物行（父母→兄妹→配偶→儿女），行内 Popover 仅改父母/儿女关系类型且移除重型关系弹窗', () => {
+    expect(familySrc).toContain('PersonAvatarPortrait');
+    expect(familySrc).not.toContain('<table');
     expect(panelSrc).not.toContain('PersonRelationModal');
     expect(panelSrc).toContain('onUpdateRelationKind=');
     expect(familySrc).toContain("title: '父母'");

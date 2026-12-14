@@ -59,6 +59,7 @@ export interface FamilyTableRow {
   key: string;
   personId: string;
   displayName: string;
+  avatarUrl?: string;
   gender: PersonGender;
   genderLabel: string;
   /** 表格「关系」列文案：父母/儿女为 5 档亲子关系类型，兄妹为 兄/弟/姐/妹/同胞，配偶为 配偶/伴侣 */
@@ -321,6 +322,7 @@ function toTableRow(
   clanSurname: string,
   graphIndex: LineageGraphIndex,
   relationLabel: string,
+  projectId?: string,
   editableRelation?: FamilyTableRow['editableRelation'],
 ): FamilyTableRow {
   const isSpouseNode = Boolean(resolveAttachedSpouseAnchorId(graphIndex, p.id));
@@ -329,6 +331,7 @@ function toTableRow(
     key: editableRelation ? `${p.id}-${editableRelation.relationId}` : p.id,
     personId: p.id,
     displayName: formatFullDisplayName(p, clanSurname, isSpouseNode),
+    avatarUrl: getPersonAvatarUrl(projectId, p),
     gender,
     genderLabel: formatGenderSrLabel(gender),
     relationLabel,
@@ -796,6 +799,7 @@ function deriveFromGraphIndex(
         clanSurname,
         graphIndex,
         PARENT_CHILD_RELATION_LABELS[kind],
+        projectId,
         { relationId: pEdge.relation.id, kind },
       ),
     );
@@ -846,6 +850,7 @@ function deriveFromGraphIndex(
           globalSiblingSortMap.get(sib.id) ?? null,
           focusSiblingSortOrder,
         ),
+        projectId,
       ),
     );
 
@@ -857,7 +862,7 @@ function deriveFromGraphIndex(
     if (!spRecord) continue;
     seenSpouseRowIds.add(spEdge.spouseId);
     const label = spEdge.relation.kind === 'partner' ? '伴侣' : '配偶';
-    spouses.push(toTableRow(spRecord, clanSurname, graphIndex, label));
+    spouses.push(toTableRow(spRecord, clanSurname, graphIndex, label, projectId));
   }
 
   const children: FamilyTableRow[] = [];
@@ -873,6 +878,7 @@ function deriveFromGraphIndex(
         clanSurname,
         graphIndex,
         PARENT_CHILD_RELATION_LABELS[kind],
+        projectId,
         { relationId: cEdge.relation.id, kind },
       ),
     );

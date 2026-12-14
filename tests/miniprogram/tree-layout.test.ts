@@ -252,10 +252,10 @@ describe("miniprogram tree-layout", () => {
     { fromPersonId: "p3", toPersonId: "p4", kind: "spouse" },
   ];
 
-  it("formats Chinese generation labels, seal char, Web-aligned gender tones (no deceased greying), and Gregorian lifespan", () => {
-    expect(toChineseGeneration(1)).toBe("第一世");
-    expect(toChineseGeneration(10)).toBe("第十世");
-    expect(toChineseGeneration(24)).toBe("第二十四世");
+  it("formats canonical Arabic generation labels, seal char, Web-aligned gender tones (no deceased greying), and Gregorian lifespan", () => {
+    expect(toChineseGeneration(1)).toBe("第 1 世");
+    expect(toChineseGeneration(10)).toBe("第 10 世");
+    expect(toChineseGeneration(24)).toBe("第 24 世");
     expect(getPersonSealChar("张翠山")).toBe("山");
 
     // Deceased clan members preserve their gender tone instead of greying out
@@ -385,8 +385,8 @@ describe("miniprogram tree-layout", () => {
       windowed.units.every((u) => u.members.every((m) => !m.isFirstAncestor)),
     ).toBe(true);
     expect(layout.generationRuler.map((r) => r.label)).toEqual([
-      "第一世",
-      "第二世",
+      "第 1 世",
+      "第 2 世",
     ]);
     expect(layout.connectors.length).toBeGreaterThanOrEqual(4);
     expect(layout.width).toBeGreaterThanOrEqual(375);
@@ -486,9 +486,9 @@ describe("miniprogram tree-layout", () => {
           birthYear: 1396,
           isLiving: true,
         },
-        "第五世",
+        "第 5 世",
       ),
-    ).toContain("第五世 张翠山");
+    ).toContain("第 5 世 张翠山");
   });
 
   it("uses serverGenerations to render real absolute 第X世 (never 窗口X世) and computes floating ruler positions", () => {
@@ -498,8 +498,8 @@ describe("miniprogram tree-layout", () => {
       serverGenerations: { p1: 11, p2: 12, p3: 12, p4: 12 },
     });
     expect(layout.generationRuler.map((r) => r.label)).toEqual([
-      "第十一世",
-      "第十二世",
+      "第 11 世",
+      "第 12 世",
     ]);
     expect(layout.generationRuler.every((r) => !r.label.includes("窗口"))).toBe(
       true,

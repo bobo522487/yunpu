@@ -17,6 +17,8 @@ const {
   buildPersonFamilyGroups,
   computeKinshipTitle,
   formatPersonBiography,
+  buildPersonTimelineFacts,
+  buildPersonDetailAttributes,
 } = require("./tree-layout");
 
 const SEX_LABELS = {
@@ -317,6 +319,13 @@ function createInitialSessionState() {
     detailIsSelf: false,
     detailFamily: { parents: [], spouses: [], children: [] },
     hasDetailFamily: false,
+    // 完整档案（按需拉取 GET /persons/:personId）：只读属性与事件时间线
+    detailExtrasStatus: "idle", // idle | loading | ready | error
+    detailExtrasError: "",
+    detailFacts: [],
+    detailAttributes: [],
+    hasDetailFacts: false,
+    hasDetailAttributes: false,
     canBindAsMe: false,
     canEditDetail: false,
     canAddDetailRelative: false,
@@ -384,6 +393,7 @@ function createMiniProgramLineageSession(deps) {
   let topology = null;
   let generationMap = {};
   let editPersonDetail = null;
+  let detailExtrasSeq = 0;
 
   let searchTimer = null;
   let searchSeq = 0;
@@ -879,6 +889,12 @@ function createMiniProgramLineageSession(deps) {
       detailIsSelf: boundId === personId,
       detailFamily: family,
       hasDetailFamily,
+      detailExtrasStatus: "idle",
+      detailExtrasError: "",
+      detailFacts: [],
+      detailAttributes: [],
+      hasDetailFacts: false,
+      hasDetailAttributes: false,
       canBindAsMe: !boundId && person.isLiving !== false,
       canEditDetail: editable,
       canAddDetailRelative: addable,
@@ -887,11 +903,77 @@ function createMiniProgramLineageSession(deps) {
       bindSmsMode: false,
       bindSmsCode: "",
     });
+    void loadDetailExtras(personId);
     return true;
   }
 
+  /**
+   * 按需拉取完整人物档案：子图只含卡片字段，属性 / 地址 / 事件时间线
+   * 需 GET /persons/:personId（后端已按角色过滤敏感字段）。
+   */
+  async function loadDetailExtras(personId) {
+    const project = state.activeProject;
+    if (!project || !personId) return;
+    const seq = ++detailExtrasSeq;
+    patchState({ detailExtrasStatus: "loading", detailExtrasError: "" });
+    try {
+      const res = await transport.get(
+        `/api/v1/projects/${project.id}/persons/${personId}`,
+      );
+      if (seq !== detailExtrasSeq) return;
+      const full = (res && res.person) || null;
+      if (!full) {
+        throw new Error("加载失败，请稍后重试");
+      }
+      if (
+        !state.detailVisible ||
+        !state.detailPerson ||
+        state.detailPerson.id !== personId
+      ) {
+        return;
+      }
+      const facts = buildPersonTimelineFacts(full, {
+        persons: rawPersons,
+        relations: rawRelations,
+        clanSurname: resolveClanSurname(),
+        topology,
+      });
+      const attributes = buildPersonDetailAttributes(full);
+      patchState({
+        detailExtrasStatus: "ready",
+        detailFacts: facts,
+        hasDetailFacts: facts.length > 0,
+        detailAttributes: attributes.rows,
+        hasDetailAttributes: attributes.totalCount > 0,
+      });
+    } catch (err) {
+      if (seq !== detailExtrasSeq) return;
+      patchState({
+        detailExtrasStatus: "error",
+        detailExtrasError: (err && err.message) || "加载失败，请稍后重试",
+      });
+    }
+  }
+
+  function retryDetailExtras() {
+    const person = state.detailPerson;
+    if (!person || !person.id) return;
+    void loadDetailExtras(person.id);
+  }
+
   function closeDetail() {
-    patchState({ detailVisible: false, bindSmsMode: false, bindSmsCode: "" });
+    detailExtrasSeq += 1;
+    patchState({
+      detailVisible: false,
+      detailExtrasStatus: "idle",
+      detailExtrasError: "",
+      detailFacts: [],
+      detailAttributes: [],
+      hasDetailFacts: false,
+      hasDetailAttributes: false,
+      bindSmsMode: false,
+      bindSmsCode: "",
+    });
   }
 
   async function recenterOnDetail() {
@@ -1308,6 +1390,7 @@ function createMiniProgramLineageSession(deps) {
 
     openPersonDetail,
     closeDetail,
+    retryDetailExtras,
     recenterOnDetail,
 
     openEditModal,

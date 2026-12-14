@@ -29,6 +29,7 @@ Page({
     themePresets: THEME_PRESETS,
 
     authState: "loading", // loading | guest | ready
+    errorMsg: "",
     user: null,
     projects: [],
     projectIndex: 0,
@@ -84,6 +85,7 @@ Page({
   },
 
   async refreshState() {
+    this.setData({ errorMsg: "" });
     const session = await ensureMiniProgramSession();
     if (!session.authenticated) {
       this.setData({
@@ -141,6 +143,10 @@ Page({
     } catch (err) {
       if (err && err.code === "UNAUTHORIZED") {
         this.setData({ authState: "guest", user: null });
+      } else {
+        this.setData({
+          errorMsg: (err && err.message) || "加载失败，请稍后重试",
+        });
       }
     }
   },

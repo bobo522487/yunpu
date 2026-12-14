@@ -32,7 +32,7 @@
   <view wx:if="{{authState === 'guest'}}" class="empty-state">
     <view class="empty-title">请先登录云谱账号</view>
     <view class="empty-desc">登录后即可浏览您所属家族的谱系树、查阅电子谱书与亲属称谓。</view>
-    <button class="btn-primary empty-btn" bindtap="onGoToMe">前往「我的」微信登录</button>
+    <button class="btn-primary empty-btn" bindtap="onGoToMe">前往「我的」登录</button>
   </view>
 
   <!-- 加载中 -->
@@ -80,9 +80,9 @@
 
     <!-- 错误提示 -->
     <view wx:if="{{errorMsg}}" class="empty-state">
-      <view class="empty-title">加载遇到问题</view>
+      <view class="empty-title">加载失败，请稍后重试</view>
       <view class="empty-desc">{{errorMsg}}</view>
-      <button class="btn-secondary empty-btn" bindtap="bootstrap">重新加载</button>
+      <button class="btn-secondary empty-btn" bindtap="bootstrap">重试</button>
     </view>
 
     <!-- 无家族 / 无族人 -->
@@ -296,6 +296,13 @@
       </view>
 
       <scroll-view scroll-y class="detail-scroll">
+        <!-- 完整档案加载态（属性 / 事件时间线按需拉取） -->
+        <view wx:if="{{detailExtrasStatus === 'loading'}}" class="detail-extras-hint">正在加载完整档案…</view>
+        <view wx:elif="{{detailExtrasStatus === 'error'}}" class="detail-extras-hint detail-extras-error">
+          <text>{{detailExtrasError || '加载失败，请稍后重试'}}</text>
+          <text class="detail-extras-retry" bindtap="onRetryDetailExtras">重试</text>
+        </view>
+
         <!-- 2. 直系亲属（可点击切换焦点与详情） -->
         <view wx:if="{{hasDetailFamily}}" class="detail-section">
           <text class="section-label">直系亲属</text>
@@ -382,6 +389,35 @@
             <view class="meta-cell">
               <text class="meta-label">生卒纪事</text>
               <text class="meta-val">{{detailLifeText}}</text>
+            </view>
+          </view>
+
+          <!-- 事件时间线：出生 → 生平 / 夫妻事实 → 去世 → 葬仪（与 Web 同序） -->
+          <view wx:if="{{hasDetailFacts}}" class="fact-list">
+            <view wx:for="{{detailFacts}}" wx:key="id" class="fact-row">
+              <text class="fact-year">{{item.yearText}}</text>
+              <view class="fact-rail"><view class="fact-dot"></view></view>
+              <view class="fact-body">
+                <view class="fact-title-row">
+                  <text class="fact-title">{{item.title}}</text>
+                  <text wx:if="{{item.subLabel}}" class="fact-sub">{{item.subLabel}}</text>
+                  <text wx:if="{{item.ageLabel}}" class="fact-age">{{item.ageLabel}}</text>
+                </view>
+                <text wx:if="{{item.dateText || item.placeText}}" class="fact-meta">{{item.dateText}}{{item.dateText && item.placeText ? ' · ' : ''}}{{item.placeText}}</text>
+                <text wx:if="{{item.detailText}}" class="fact-detail {{item.detailText === '未填写' ? 'is-placeholder' : ''}}">{{item.detailText}}</text>
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <!-- 5. 属性（只读：别名在电脑端维护；敏感值由后端按角色脱敏） -->
+        <view wx:if="{{detailExtrasStatus === 'ready'}}" class="detail-section">
+          <text class="section-label">属性</text>
+          <view wx:if="{{!hasDetailAttributes}}" class="attr-empty">暂无</view>
+          <view wx:else class="attr-list">
+            <view wx:for="{{detailAttributes}}" wx:key="id" class="attr-row">
+              <text class="attr-label">{{item.label}}</text>
+              <text class="attr-value">{{item.value}}{{item.isPrimary ? ' · 主' : ''}}</text>
             </view>
           </view>
         </view>

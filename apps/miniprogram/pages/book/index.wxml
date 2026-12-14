@@ -7,17 +7,18 @@
   </view>
 
   <view wx:elif="{{authState === 'loading' || loading}}" class="empty-state">
-    <text class="empty-desc">正在载入家族谱书…</text>
+    <text class="empty-desc">正在加载家族谱书…</text>
   </view>
 
   <view wx:elif="{{errorMsg}}" class="empty-state">
+    <text class="empty-title">加载失败，请稍后重试</text>
     <text class="empty-desc">{{errorMsg}}</text>
-    <button class="btn-secondary" bindtap="loadBooks">重新加载</button>
+    <button class="btn-secondary empty-btn" bindtap="loadBooks">重试</button>
   </view>
 
   <view wx:elif="{{!activeProject}}" class="empty-state">
     <view class="empty-seal">族</view>
-    <text class="empty-title">暂未加入家族</text>
+    <text class="empty-title">尚未加入任何家族</text>
     <text class="empty-desc">加入家族后，已排版谱书将展示在此处。</text>
   </view>
 

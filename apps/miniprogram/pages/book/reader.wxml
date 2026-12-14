@@ -1,11 +1,13 @@
 <view class="reader-page font-{{fontSize}} {{themeClass}}">
   <view wx:if="{{loading}}" class="empty-state">
-    <text class="empty-desc">正在载入谱书版次…</text>
+    <text class="empty-desc">正在加载谱书版次…</text>
   </view>
 
   <view wx:elif="{{errorMsg}}" class="empty-state">
+    <view class="empty-title">加载失败，请稍后重试</view>
     <text class="empty-desc">{{errorMsg}}</text>
-    <button wx:if="{{unauthorized}}" class="btn-primary" bindtap="onGoToMe">前往「我的」重新登录</button>
+    <button wx:if="{{unauthorized}}" class="btn-primary empty-btn" bindtap="onGoToMe">前往「我的」登录</button>
+    <button wx:else class="btn-secondary empty-btn" bindtap="reloadEdition">重新加载</button>
   </view>
 
   <view wx:elif="{{!edition || totalPages === 0}}" class="empty-state">
@@ -36,8 +38,8 @@
 
         <!-- 目录页 -->
         <view wx:elif="{{currentPage.type === 'toc'}}" class="toc-page">
-          <text class="sheet-heading">{{currentPage.title || '目 录'}}</text>
-          <view wx:if="{{currentPage.tocEntries.length === 0}}" class="sheet-empty">暂无目录项</view>
+          <text class="sheet-heading sheet-heading-lg">{{currentPage.title || '谱书总目'}}</text>
+          <view wx:if="{{currentPage.tocEntries.length === 0}}" class="sheet-empty">在目录编排中添加谱文或谱系后，此处自动生成页码总目。</view>
           <view
             wx:for="{{currentPage.tocEntries}}"
             wx:key="key"
@@ -45,7 +47,7 @@
             data-pageno="{{item.pageNo}}"
             bindtap="onSelectTocEntry"
           >
-            <text class="toc-row-title">{{item.title}}</text>
+            <text class="toc-row-title">{{item.sectionLabel && item.level === 1 ? '[' + item.sectionLabel + '] ' : ''}}{{item.title}}</text>
             <view class="toc-dots"></view>
             <text class="toc-row-page">第 {{item.pageNo}} 页</text>
           </view>
@@ -53,50 +55,57 @@
 
         <!-- 谱文正文页 -->
         <view wx:elif="{{currentPage.type === 'article'}}" class="article-page">
-          <text wx:if="{{currentPage.title}}" class="sheet-heading">{{currentPage.title}}</text>
+          <text wx:if="{{currentPage.title}}" class="sheet-heading sheet-heading-lg">{{currentPage.title}}</text>
           <text wx:if="{{currentPage.author}}" class="article-author">{{currentPage.author}}</text>
-          <view wx:if="{{currentPage.paragraphs.length === 0}}" class="sheet-empty">本页暂无正文内容</view>
           <view wx:for="{{currentPage.paragraphs}}" wx:key="index" class="article-para">
             <text user-select="{{true}}">{{item}}</text>
           </view>
         </view>
 
-        <!-- 谱系索引页 -->
+        <!-- 谱系索引页（族丁检索表）：世次 / 谱名 / 父讳 / 页码 -->
         <view wx:elif="{{currentPage.type === 'lineage_index'}}" class="table-page">
-          <text class="sheet-heading">{{currentPage.title || '谱系索引'}}</text>
+          <text class="sheet-heading">{{currentPage.title || '族丁检索表'}}</text>
           <view class="index-row index-head">
             <text class="col-gen">世次</text>
-            <text class="col-name">姓名</text>
-            <text class="col-father">父名</text>
+            <text class="col-name">谱名</text>
+            <text class="col-father">父讳</text>
             <text class="col-ref">页码</text>
           </view>
           <view wx:for="{{currentPage.indexRows}}" wx:key="key" class="index-row">
-            <text class="col-gen">{{item.generation}}</text>
+            <text class="col-gen">{{item.generationLabel}}</text>
             <text class="col-name">{{item.name}}</text>
-            <text class="col-father">{{item.fatherName || '-'}}</text>
-            <text class="col-ref">{{item.pageRef}}</text>
+            <text class="col-father">{{item.fatherName}}</text>
+            <text
+              class="col-ref"
+              data-pageno="{{item.targetPageNo}}"
+              bindtap="onSelectTocEntry"
+            >{{item.refLabel}}</text>
           </view>
         </view>
 
-        <!-- 吊线图页 -->
+        <!-- 吊线图页：按世次缩进，[X世] 姓名（排行） -->
         <view wx:elif="{{currentPage.type === 'lineage_tree'}}" class="tree-list-page">
           <text class="sheet-heading">{{currentPage.title || '吊线图'}}</text>
-          <view wx:for="{{currentPage.treePersons}}" wx:key="key" class="tree-entry">
-            <text class="tree-gen">第{{item.generation}}世</text>
+          <view
+            wx:for="{{currentPage.treePersons}}"
+            wx:key="key"
+            class="tree-entry"
+            style="padding-left: {{item.indentRpx}}rpx;"
+          >
+            <text class="tree-gen">{{item.generationLabel}}</text>
             <text class="tree-name">{{item.name}}</text>
-            <text wx:if="{{item.rank}}" class="tree-rank">{{item.rank}}</text>
+            <text wx:if="{{item.rank}}" class="tree-rank">（{{item.rank}}）</text>
           </view>
         </view>
 
-        <!-- 谱系表/行传页 -->
+        <!-- 谱系表/行传页：[第X世] 姓名（父之子）+ 行传摘要 -->
         <view wx:else class="lineage-table-page">
-          <text class="sheet-heading">{{currentPage.title || currentPage.headerTitle || '谱系行传'}}</text>
-          <view wx:if="{{currentPage.lineageEntries.length === 0}}" class="sheet-empty">本页暂无谱系条目</view>
+          <text class="sheet-heading">{{currentPage.title || currentPage.headerTitle || '谱系表'}}</text>
           <view wx:for="{{currentPage.lineageEntries}}" wx:key="key" class="lineage-entry">
             <view class="lineage-entry-head">
-              <text class="lineage-gen">第{{item.generation}}世</text>
+              <text class="lineage-gen">{{item.generationLabel}}</text>
               <text class="lineage-name">{{item.name}}</text>
-              <text wx:if="{{item.fatherName}}" class="lineage-father">父：{{item.fatherName}}</text>
+              <text wx:if="{{item.fatherText}}" class="lineage-father">{{item.fatherText}}</text>
             </view>
             <text class="lineage-summary" user-select="{{true}}">{{item.summaryText}}</text>
           </view>

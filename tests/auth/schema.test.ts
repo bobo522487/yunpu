@@ -18,7 +18,6 @@ const PUBLIC_TABLES = [
   "media_asset",
   "media_link",
   "person",
-  "person_address",
   "person_attribute",
   "person_event",
   "person_name",

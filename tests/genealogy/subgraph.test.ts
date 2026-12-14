@@ -44,10 +44,10 @@ describe("controlled subgraph", () => {
     };
     expect(data.rootPersonId).toBe(root);
     expect(data.persons.length).toBeLessThanOrEqual(300);
-    // default up=4 → ancestors 2,1,0 ; down=2 → 4,5 ; plus root
-    expect(data.persons.length).toBe(6);
+    // default up=4 → ancestors 2,1,0 ; down=5 → 4,5,6,7 ; plus root
+    expect(data.persons.length).toBe(8);
     expect(data.hasMoreAncestors).toBe(false);
-    expect(data.hasMoreDescendants).toBe(true);
+    expect(data.hasMoreDescendants).toBe(false);
     expect(
       (data as { parentCounts?: Record<string, number> }).parentCounts?.[root],
     ).toBe(1);

@@ -438,17 +438,14 @@ export async function querySubgraph(
        LIMIT 1
     ),
     ancestors AS (
-      SELECT seed.person_id, 0 AS depth
-        FROM (
-          SELECT ${effectiveRootPersonId}::uuid AS person_id
-          UNION
-          SELECT wt.person_id FROM wufu_trunk wt WHERE ${isWufu}
-        ) seed
+      SELECT ${effectiveRootPersonId}::uuid AS person_id, 0 AS depth
+       WHERE NOT ${isWufu}
       UNION ALL
       SELECT r.from_person_id, a.depth + 1
         FROM person_relation r
         JOIN ancestors a ON r.to_person_id = a.person_id
-       WHERE r.project_id = ${projectId}::uuid
+       WHERE NOT ${isWufu}
+         AND r.project_id = ${projectId}::uuid
          AND r.kind IN ('biological_parent', 'adoptive_parent', 'ritual_heir')
          AND a.depth < ${options.upDepth}
     ),
@@ -463,6 +460,26 @@ export async function querySubgraph(
                GREATEST(1, nlevel(wt.primary_path) - ${options.upDepth})
              )
        LIMIT 1
+    ),
+    wufu_direct_ancestors AS (
+      -- wufu 模式：严格沿 wufu_trunk 的主干 primary_path 上溯至 wufu_anchor（高祖父），不误爬母系外支
+      SELECT lp.person_id,
+             (nlevel(wt.primary_path) - lvl) AS depth
+        FROM wufu_trunk wt
+        JOIN wufu_anchor wa ON true
+        CROSS JOIN LATERAL generate_series(nlevel(wa.primary_path), nlevel(wt.primary_path)) AS lvl
+        JOIN lineage_projection lp
+          ON lp.project_id = ${projectId}::uuid
+         AND lp.primary_path::text = subpath(wt.primary_path, 0, lvl)::text
+       WHERE ${isWufu}
+      UNION
+      SELECT ${effectiveRootPersonId}::uuid AS person_id, 0 AS depth
+       WHERE ${isWufu}
+    ),
+    effective_ancestors AS (
+      SELECT person_id, depth FROM ancestors
+      UNION ALL
+      SELECT person_id, depth FROM wufu_direct_ancestors
     ),
     descendant_root AS (
       SELECT person_id, primary_path, generation
@@ -515,7 +532,7 @@ export async function querySubgraph(
              c.is_priority AS is_priority
         FROM person_relation r
         JOIN (
-          SELECT person_id, depth, true AS is_priority FROM ancestors
+          SELECT person_id, depth, true AS is_priority FROM effective_ancestors
           UNION ALL
           SELECT d.person_id,
                  d.depth,
@@ -542,7 +559,7 @@ export async function querySubgraph(
     ),
     candidate AS (
       SELECT person_id, min(depth) AS depth, 'up'::text AS direction, 1 AS prio
-        FROM ancestors
+        FROM effective_ancestors
        GROUP BY person_id
       UNION ALL
       SELECT person_id,
@@ -588,15 +605,36 @@ export async function querySubgraph(
                 CASE direction WHEN 'up' THEN 0 WHEN 'down' THEN 1 WHEN 'spouse' THEN 2 ELSE 3 END,
                 depth
     ),
-    limited AS (
+    limited_raw AS (
       SELECT o.person_id, o.depth, o.direction
         FROM ordered o
        ORDER BY
          CASE WHEN o.person_id = ${effectiveRootPersonId}::uuid THEN 0 ELSE 1 END,
          CASE WHEN ${isWufu} THEN o.prio ELSE 1 END,
          o.depth,
+         CASE o.direction WHEN 'up' THEN 0 WHEN 'down' THEN 1 WHEN 'spouse' THEN 2 ELSE 3 END,
          o.person_id
        LIMIT ${options.limit}
+    ),
+    limited AS (
+      -- 裁剪因 LIMIT 截断导致伴侣缺失的游离配偶节点，避免画布出现大量单独配偶卡片
+      SELECT l.person_id, l.depth, l.direction
+        FROM limited_raw l
+       WHERE l.direction <> 'spouse'
+          OR l.person_id = ${effectiveRootPersonId}::uuid
+          OR EXISTS (
+            SELECT 1
+              FROM person_relation r
+              JOIN limited_raw partner
+                ON partner.person_id = CASE
+                     WHEN r.from_person_id = l.person_id THEN r.to_person_id
+                     ELSE r.from_person_id
+                   END
+               AND partner.direction <> 'spouse'
+             WHERE r.project_id = ${projectId}::uuid
+               AND r.kind IN ('spouse', 'partner')
+               AND l.person_id IN (r.from_person_id, r.to_person_id)
+          )
     ),
     person_json AS (
       SELECT coalesce(jsonb_agg(jsonb_build_object(
@@ -740,7 +778,7 @@ export async function querySubgraph(
       (SELECT generations FROM generations_json) AS generations,
       (
         EXISTS (
-          SELECT 1 FROM ancestors a
+          SELECT 1 FROM effective_ancestors a
            WHERE a.depth = ${options.upDepth}
              AND ${options.upDepth} > 0
              AND EXISTS (

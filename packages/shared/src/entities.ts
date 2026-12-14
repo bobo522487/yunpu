@@ -585,6 +585,7 @@ export const SubgraphPayloadSchema = z.object({
   hasMoreDescendants: z.boolean(),
   parentCounts: z.record(z.string(), z.number().int().nonnegative()).optional(),
   childCounts: z.record(z.string(), z.number().int().nonnegative()).optional(),
+  generations: z.record(z.string(), z.number().int().positive()).optional(),
 });
 export type SubgraphPayload = z.infer<typeof SubgraphPayloadSchema>;
 

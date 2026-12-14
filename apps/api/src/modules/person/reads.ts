@@ -347,6 +347,7 @@ export async function querySubgraph(
     rootPersonId?: string;
     lineageId?: string;
     userId?: string;
+    mode?: "window" | "wufu";
     upDepth: number;
     downDepth: number;
     limit: number;
@@ -363,9 +364,14 @@ export async function querySubgraph(
       hasMoreDescendants: false,
       parentCounts: {},
       childCounts: {},
+      generations: {},
     };
   }
   const effectiveRootPersonId = resolved.rootPersonId;
+  const isWufu = options.mode === "wufu";
+  const effectiveDownDepth = isWufu
+    ? Math.min(20, Math.max(0, options.upDepth + options.downDepth))
+    : options.downDepth;
   type Payload = {
     root_ok: boolean;
     persons: PersonView[] | null;
@@ -374,6 +380,7 @@ export async function querySubgraph(
     has_more_descendants: boolean;
     parent_counts: Record<string, number> | null;
     child_counts: Record<string, number> | null;
+    generations: Record<string, number> | null;
   };
 
   const { db, projectId } = tx;
@@ -395,19 +402,41 @@ export async function querySubgraph(
          AND r.kind IN ('biological_parent', 'adoptive_parent', 'ritual_heir')
          AND a.depth < ${options.upDepth}
     ),
+    wufu_anchor AS (
+      SELECT lp.person_id, lp.primary_path, lp.generation
+        FROM ancestors a
+        JOIN lineage_projection lp
+          ON lp.project_id = ${projectId}::uuid
+         AND lp.person_id = a.person_id
+       ORDER BY a.depth DESC, a.person_id ASC
+       LIMIT 1
+    ),
+    descendant_root AS (
+      SELECT person_id, primary_path, generation
+        FROM (
+          SELECT person_id, primary_path, generation, 0 AS prio
+            FROM wufu_anchor
+           WHERE ${isWufu}
+          UNION ALL
+          SELECT person_id, primary_path, generation, 1 AS prio
+            FROM root_path
+        ) dr
+       ORDER BY prio ASC
+       LIMIT 1
+    ),
     descendants AS (
-      SELECT rp.person_id, 0 AS depth
-        FROM root_path rp
+      SELECT dr.person_id, 0 AS depth
+        FROM descendant_root dr
       UNION ALL
       SELECT lp.person_id,
-             (nlevel(lp.primary_path) - nlevel(rp.primary_path)) AS depth
+             (nlevel(lp.primary_path) - nlevel(dr.primary_path)) AS depth
         FROM lineage_projection lp
-        JOIN root_path rp ON true
+        JOIN descendant_root dr ON true
        WHERE lp.project_id = ${projectId}::uuid
-         AND ${options.downDepth} > 0
-         AND lp.primary_path::text ~>=~ (rp.primary_path::text || '.')
-         AND lp.primary_path::text ~<~ (rp.primary_path::text || '/')
-         AND nlevel(lp.primary_path) <= nlevel(rp.primary_path) + ${options.downDepth}
+         AND ${effectiveDownDepth} > 0
+         AND lp.primary_path::text ~>=~ (dr.primary_path::text || '.')
+         AND lp.primary_path::text ~<~ (dr.primary_path::text || '/')
+         AND nlevel(lp.primary_path) <= nlevel(dr.primary_path) + ${effectiveDownDepth}
     ),
     spouse_of_core AS (
       SELECT CASE
@@ -424,9 +453,9 @@ export async function querySubgraph(
             JOIN lineage_projection dlp
               ON dlp.project_id = ${projectId}::uuid
              AND dlp.person_id = d.person_id
-           WHERE NOT (
-             d.depth = ${options.downDepth}
-             AND ${options.downDepth} > 0
+           WHERE ${isWufu} OR NOT (
+             d.depth = ${effectiveDownDepth}
+             AND ${effectiveDownDepth} > 0
              AND EXISTS (
                SELECT 1
                  FROM lineage_projection clp
@@ -568,6 +597,48 @@ export async function querySubgraph(
     child_counts_json AS (
       SELECT coalesce(jsonb_object_agg(person_id::text, cnt), '{}'::jsonb) AS child_counts
         FROM child_count_rows
+    ),
+    generation_rows AS (
+      SELECT l.person_id,
+             coalesce(lin.start_generation, 1) +
+             CASE
+               WHEN coalesce(lp.generation, 0) > 0 THEN lp.generation
+               WHEN EXISTS (
+                 SELECT 1
+                   FROM person_relation pr
+                  WHERE pr.project_id = ${projectId}::uuid
+                    AND pr.to_person_id = l.person_id
+                    AND pr.kind IN ('biological_parent', 'adoptive_parent', 'ritual_heir')
+               ) THEN coalesce(lp.generation, 0)
+               ELSE coalesce((
+                 SELECT max(slp.generation)
+                   FROM person_relation sr
+                   JOIN lineage_projection slp
+                     ON slp.project_id = ${projectId}::uuid
+                    AND slp.person_id = CASE
+                          WHEN sr.from_person_id = l.person_id THEN sr.to_person_id
+                          ELSE sr.from_person_id
+                        END
+                  WHERE sr.project_id = ${projectId}::uuid
+                    AND sr.kind IN ('spouse', 'partner')
+                    AND l.person_id IN (sr.from_person_id, sr.to_person_id)
+                    AND slp.generation > 0
+               ), coalesce(lp.generation, 0))
+             END AS abs_gen
+        FROM limited l
+        JOIN person p
+          ON p.project_id = ${projectId}::uuid
+         AND p.id = l.person_id
+        LEFT JOIN lineage lin
+          ON lin.project_id = p.project_id
+         AND lin.id = p.lineage_id
+        LEFT JOIN lineage_projection lp
+          ON lp.project_id = p.project_id
+         AND lp.person_id = p.id
+    ),
+    generations_json AS (
+      SELECT coalesce(jsonb_object_agg(person_id::text, abs_gen), '{}'::jsonb) AS generations
+        FROM generation_rows
     )
     SELECT
       EXISTS (
@@ -580,6 +651,7 @@ export async function querySubgraph(
       (SELECT relations FROM relation_json) AS relations,
       (SELECT parent_counts FROM parent_counts_json) AS parent_counts,
       (SELECT child_counts FROM child_counts_json) AS child_counts,
+      (SELECT generations FROM generations_json) AS generations,
       (
         EXISTS (
           SELECT 1 FROM ancestors a
@@ -605,12 +677,12 @@ export async function querySubgraph(
         EXISTS (
           SELECT 1
             FROM lineage_projection lp
-            JOIN root_path rp ON true
+            JOIN descendant_root dr ON true
            WHERE lp.project_id = ${projectId}::uuid
-             AND lp.primary_path::text ~>=~ (rp.primary_path::text || '.')
-             AND lp.primary_path::text ~<~ (rp.primary_path::text || '/')
-             AND nlevel(lp.primary_path) = nlevel(rp.primary_path) + ${options.downDepth}
-             AND ${options.downDepth} > 0
+             AND lp.primary_path::text ~>=~ (dr.primary_path::text || '.')
+             AND lp.primary_path::text ~<~ (dr.primary_path::text || '/')
+             AND nlevel(lp.primary_path) = nlevel(dr.primary_path) + ${effectiveDownDepth}
+             AND ${effectiveDownDepth} > 0
              AND EXISTS (
                SELECT 1
                  FROM lineage_projection clp
@@ -642,6 +714,7 @@ export async function querySubgraph(
     hasMoreDescendants: Boolean(row.has_more_descendants),
     parentCounts: row.parent_counts ?? {},
     childCounts: row.child_counts ?? {},
+    generations: row.generations ?? {},
   };
 }
 

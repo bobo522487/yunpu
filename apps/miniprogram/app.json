@@ -1,5 +1,6 @@
 {
   "pages": [
+    "pages/family/index",
     "pages/lineage/tree",
     "pages/book/index",
     "pages/book/reader",
@@ -22,8 +23,12 @@
     "borderStyle": "@tabBorderStyle",
     "list": [
       {
+        "pagePath": "pages/family/index",
+        "text": "家族"
+      },
+      {
         "pagePath": "pages/lineage/tree",
-        "text": "世系"
+        "text": "谱系"
       },
       {
         "pagePath": "pages/book/index",

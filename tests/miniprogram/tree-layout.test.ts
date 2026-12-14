@@ -14,6 +14,11 @@ const {
   resolveOrientationViewMode,
   computeSimpleKinshipLabel,
   formatPersonBiography,
+  computeFloatingRulerItems,
+  canEditPerson,
+  canAddRelative,
+  buildEditPersonAggregatePayload,
+  buildCreateRelativePayload,
 } = require("../../apps/miniprogram/lib/tree-layout.js") as {
   toChineseGeneration: (gen: number) => string;
   getPersonSealChar: (name: string) => string;
@@ -95,6 +100,37 @@ const {
     person: Record<string, unknown>,
     genLabel?: string,
   ) => string;
+  computeFloatingRulerItems: (
+    generationRuler: Array<{
+      generation: number;
+      label: string;
+      y: number;
+      height: number;
+    }>,
+    viewY: number,
+    scale: number,
+  ) => Array<{
+    generation: number;
+    label: string;
+    topPx: number;
+    heightPx: number;
+  }>;
+  canEditPerson: (
+    myRole: string,
+    boundPerson: Record<string, unknown> | null,
+    personId: string,
+  ) => boolean;
+  canAddRelative: (myRole: string) => boolean;
+  buildEditPersonAggregatePayload: (
+    personDetail: Record<string, unknown>,
+    form: Record<string, unknown>,
+  ) => Record<string, unknown>;
+  buildCreateRelativePayload: (
+    anchorPersonId: string,
+    relationRole: string,
+    form: Record<string, unknown>,
+    lineageId?: string,
+  ) => Record<string, unknown>;
 };
 
 describe("miniprogram tree-layout", () => {
@@ -291,5 +327,112 @@ describe("miniprogram tree-layout", () => {
         "第五世",
       ),
     ).toContain("第五世 张翠山");
+  });
+
+  it("uses serverGenerations to render real absolute 第X世 (never 窗口X世) and computes floating ruler positions", () => {
+    const layout = buildTreeLayout(samplePersons, sampleRelations, {
+      startGeneration: 1,
+      hasMoreAncestors: true,
+      serverGenerations: { p1: 11, p2: 12, p3: 12, p4: 12 },
+    });
+    expect(layout.generationRuler.map((r) => r.label)).toEqual([
+      "第十一世",
+      "第十二世",
+    ]);
+    expect(layout.generationRuler.every((r) => !r.label.includes("窗口"))).toBe(
+      true,
+    );
+
+    const floating = computeFloatingRulerItems(
+      layout.generationRuler as Array<{
+        generation: number;
+        label: string;
+        y: number;
+        height: number;
+      }>,
+      -40,
+      1.2,
+    );
+    expect(floating).toHaveLength(2);
+    expect(floating[0]?.topPx).toBe(
+      Math.round(layout.generationRuler[0].y * 1.2 - 40),
+    );
+    expect(floating[1]?.topPx).toBeGreaterThan(floating[0]?.topPx ?? 0);
+  });
+
+  it("enforces role-based edit/add permissions and builds valid aggregate & relative payloads", () => {
+    expect(canEditPerson("owner", null, "p1")).toBe(true);
+    expect(canEditPerson("editor", null, "p1")).toBe(true);
+    expect(canEditPerson("viewer", { personId: "p3" }, "p3")).toBe(true);
+    expect(canEditPerson("viewer", { personId: "p3" }, "p1")).toBe(false);
+    expect(canEditPerson("viewer", null, "p3")).toBe(false);
+
+    expect(canAddRelative("owner")).toBe(true);
+    expect(canAddRelative("editor")).toBe(true);
+    expect(canAddRelative("viewer")).toBe(false);
+
+    const agg = buildEditPersonAggregatePayload(
+      {
+        id: "p3",
+        version: 4,
+        displayName: "张翠山",
+        sex: "male",
+        names: [{ id: "n1", isPrimary: true, value: "张翠山" }],
+      },
+      {
+        displayName: "张五侠",
+        surname: "张",
+        sex: "male",
+        isLiving: false,
+        birthYear: "1396",
+        deathYear: "1430",
+        generationWord: "翠",
+        relationTitle: "五弟子",
+        biography: "武当七侠之一。",
+      },
+    );
+    expect(agg).toEqual({
+      version: 4,
+      person: {
+        sex: "male",
+        surname: "张",
+        birthYear: 1396,
+        deathYear: 1430,
+        isLiving: false,
+        generationWord: "翠",
+        relationTitle: "五弟子",
+        biography: "武当七侠之一。",
+      },
+      names: { update: [{ id: "n1", value: "张五侠" }] },
+    });
+
+    const fatherPayload = buildCreateRelativePayload(
+      "p3",
+      "father",
+      { displayName: "张三丰", surname: "张", birthYear: "1373" },
+      "lin_1",
+    );
+    expect(fatherPayload).toEqual({
+      anchorPersonId: "p3",
+      person: {
+        lineageId: "lin_1",
+        displayName: "张三丰",
+        sex: "male",
+        isLiving: true,
+        surname: "张",
+        birthYear: 1373,
+      },
+      relations: [{ direction: "new_to_other", kind: "biological_parent" }],
+    });
+
+    const daughterPayload = buildCreateRelativePayload("p3", "daughter", {
+      displayName: "张无忌之妹",
+    });
+    expect(daughterPayload.relations).toEqual([
+      { direction: "other_to_new", kind: "biological_parent" },
+    ]);
+    expect((daughterPayload.person as Record<string, unknown>).sex).toBe(
+      "female",
+    );
   });
 });

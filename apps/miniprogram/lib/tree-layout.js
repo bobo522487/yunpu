@@ -107,7 +107,12 @@ function buildPersonDisplayCard(person) {
   };
 }
 
-function computeGenerations(persons, relations, startGeneration) {
+function computeGenerations(
+  persons,
+  relations,
+  startGeneration,
+  serverGenerations,
+) {
   const personMap = new Map();
   for (const p of persons) personMap.set(p.id, p);
 
@@ -177,9 +182,33 @@ function computeGenerations(persons, relations, startGeneration) {
   }
 
   const baseGen = Math.max(1, Number(startGeneration) || 1);
+  const srv =
+    serverGenerations && typeof serverGenerations === "object"
+      ? serverGenerations
+      : null;
+
+  // 若后端返回了真实绝对世次（generations），以权威世次为主，并对配偶或缺失节点做相对偏移对齐
+  let anchorOffset = null;
+  if (srv) {
+    for (const [pid, lvl] of level.entries()) {
+      const g = Number(srv[pid]);
+      if (Number.isInteger(g) && g > 0) {
+        anchorOffset = g - lvl;
+        break;
+      }
+    }
+  }
+
   const generationOf = new Map();
   for (const [pid, lvl] of level.entries()) {
-    generationOf.set(pid, baseGen + lvl);
+    const srvGen = srv ? Number(srv[pid]) : NaN;
+    if (Number.isInteger(srvGen) && srvGen > 0) {
+      generationOf.set(pid, srvGen);
+    } else if (anchorOffset !== null) {
+      generationOf.set(pid, Math.max(1, anchorOffset + lvl));
+    } else {
+      generationOf.set(pid, baseGen + lvl);
+    }
   }
   return { generationOf, parentsOf, childrenOf, spousesOf };
 }
@@ -196,6 +225,7 @@ function buildUnitsGraph(persons, relations, options) {
     persons,
     relations,
     startGeneration,
+    opts.serverGenerations,
   );
 
   const assigned = new Set();
@@ -297,7 +327,6 @@ function buildTreeLayout(persons, relations, options) {
   const rels = Array.isArray(relations) ? relations : [];
   const focusPersonId = opts.focusPersonId || "";
   const boundPersonId = opts.boundPersonId || "";
-  const hasMoreAncestors = Boolean(opts.hasMoreAncestors);
 
   if (list.length === 0) {
     return {
@@ -426,11 +455,9 @@ function buildTreeLayout(persons, relations, options) {
   const genSet = [...new Set(units.map((u) => u.generation))].sort(
     (a, b) => a - b,
   );
-  const generationRuler = genSet.map((g, idx) => ({
+  const generationRuler = genSet.map((g) => ({
     generation: g,
-    label: hasMoreAncestors
-      ? `窗口${toChineseNumber(idx + 1)}世`
-      : toChineseGeneration(g),
+    label: toChineseGeneration(g),
     y: PAD_TOP + (g - minGen) * (UNIT_HEIGHT + V_GAP),
     height: UNIT_HEIGHT,
   }));
@@ -482,7 +509,6 @@ function buildHorizontalTreeLayout(persons, relations, options) {
   const rels = Array.isArray(relations) ? relations : [];
   const focusPersonId = opts.focusPersonId || "";
   const boundPersonId = opts.boundPersonId || "";
-  const hasMoreAncestors = Boolean(opts.hasMoreAncestors);
 
   if (list.length === 0) {
     return {
@@ -514,7 +540,7 @@ function buildHorizontalTreeLayout(persons, relations, options) {
     if (!unit) return null;
 
     const x = H_PAD_X + depth * H_LEVEL_INDENT;
-    const genLabel = hasMoreAncestors ? "" : toChineseGeneration(unit.generation);
+    const genLabel = toChineseGeneration(unit.generation);
     let primaryRow = null;
     let lastMemberRow = null;
 
@@ -806,6 +832,170 @@ function formatPersonBiography(person, generationLabel) {
   return segments.length > 0 ? `${segments.join("，")}。` : "暂无行传记载。";
 }
 
+/**
+ * 计算左侧浮动竖排世次标尺的屏幕物理像素位置，随画布 Y 偏移与缩放实时同步。
+ */
+function computeFloatingRulerItems(generationRuler, viewY, scale) {
+  const list = Array.isArray(generationRuler) ? generationRuler : [];
+  const yOffset = Number.isFinite(Number(viewY)) ? Number(viewY) : 0;
+  const s = Number.isFinite(Number(scale)) && Number(scale) > 0 ? Number(scale) : 1;
+  return list.map((item) => ({
+    generation: item.generation,
+    label: item.label,
+    topPx: Math.round(item.y * s + yOffset),
+    heightPx: Math.max(28, Math.round(item.height * s)),
+  }));
+}
+
+/**
+ * 权限判定：owner / editor 可编辑任意族人，viewer 仅可编辑已绑定的本人资料。
+ */
+function canEditPerson(myRole, boundPerson, personId) {
+  if (!personId) return false;
+  if (myRole === "owner" || myRole === "editor") return true;
+  if (
+    myRole === "viewer" &&
+    boundPerson &&
+    boundPerson.personId &&
+    boundPerson.personId === personId
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 权限判定：仅 owner / editor 可在小程序端添加亲属或始祖。
+ */
+function canAddRelative(myRole) {
+  return myRole === "owner" || myRole === "editor";
+}
+
+function parseOptionalYear(raw) {
+  if (raw === undefined || raw === null) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  const num = Number(trimmed);
+  if (!Number.isInteger(num) || num < -5000 || num > 9999) return null;
+  return num;
+}
+
+/**
+ * 构造 PUT /api/v1/projects/:projectId/persons/:personId/aggregate 请求体。
+ * 兼容 viewer 本人编辑白名单（仅更新标量基础资料 + 现有主姓名）。
+ */
+function buildEditPersonAggregatePayload(personDetail, form) {
+  const detail = personDetail || {};
+  const input = form || {};
+  const version = Math.max(1, Number(detail.version) || 1);
+  const displayName = String(input.displayName || "").trim();
+  const surname = String(input.surname || "").trim();
+  const generationWord = String(input.generationWord || "").trim();
+  const relationTitle = String(input.relationTitle || "").trim();
+  const biography = String(input.biography || "").trim();
+  const sex =
+    input.sex === "male" || input.sex === "female" || input.sex === "unknown"
+      ? input.sex
+      : detail.sex || "unknown";
+  const isLiving = input.isLiving !== false;
+  const birthYear = parseOptionalYear(input.birthYear);
+  const deathYear = isLiving ? null : parseOptionalYear(input.deathYear);
+
+  const payload = {
+    version,
+    person: {
+      sex,
+      surname: surname || null,
+      birthYear,
+      deathYear,
+      isLiving,
+      generationWord: generationWord || null,
+      relationTitle: relationTitle || null,
+      biography: biography || null,
+    },
+  };
+
+  const namesList = Array.isArray(detail.names) ? detail.names : [];
+  const primaryName = namesList.find((n) => n && n.isPrimary) || namesList[0];
+  if (displayName && primaryName && primaryName.id && displayName !== detail.displayName) {
+    payload.names = {
+      update: [{ id: primaryName.id, value: displayName }],
+    };
+  }
+  return payload;
+}
+
+/**
+ * 构造 POST /api/v1/projects/:projectId/relatives 请求体。
+ */
+function buildCreateRelativePayload(anchorPersonId, relationRole, form, lineageId) {
+  const input = form || {};
+  const displayName = String(input.displayName || "").trim();
+  if (!anchorPersonId) {
+    throw new Error("missing_anchor_person_id");
+  }
+  if (!displayName) {
+    throw new Error("missing_display_name");
+  }
+
+  let direction = "other_to_new";
+  let kind = "biological_parent";
+  let defaultSex = "unknown";
+  if (relationRole === "father") {
+    direction = "new_to_other";
+    kind = "biological_parent";
+    defaultSex = "male";
+  } else if (relationRole === "mother") {
+    direction = "new_to_other";
+    kind = "biological_parent";
+    defaultSex = "female";
+  } else if (relationRole === "spouse") {
+    direction = "new_to_other";
+    kind = "spouse";
+    defaultSex = "unknown";
+  } else if (relationRole === "son") {
+    direction = "other_to_new";
+    kind = "biological_parent";
+    defaultSex = "male";
+  } else if (relationRole === "daughter") {
+    direction = "other_to_new";
+    kind = "biological_parent";
+    defaultSex = "female";
+  } else {
+    throw new Error(`unsupported_relation_role:${relationRole}`);
+  }
+
+  const sex =
+    input.sex === "male" || input.sex === "female" || input.sex === "unknown"
+      ? input.sex
+      : defaultSex;
+  const isLiving = input.isLiving !== false;
+  const person = {
+    displayName,
+    sex,
+    isLiving,
+  };
+  if (lineageId) person.lineageId = lineageId;
+  const surname = String(input.surname || "").trim();
+  if (surname) person.surname = surname;
+  const generationWord = String(input.generationWord || "").trim();
+  if (generationWord) person.generationWord = generationWord;
+  const relationTitle = String(input.relationTitle || "").trim();
+  if (relationTitle) person.relationTitle = relationTitle;
+  const biography = String(input.biography || "").trim();
+  if (biography) person.biography = biography;
+  const birthYear = parseOptionalYear(input.birthYear);
+  if (birthYear !== null) person.birthYear = birthYear;
+  const deathYear = isLiving ? null : parseOptionalYear(input.deathYear);
+  if (deathYear !== null) person.deathYear = deathYear;
+
+  return {
+    anchorPersonId,
+    person,
+    relations: [{ direction, kind }],
+  };
+}
+
 module.exports = {
   H_CARD_WIDTH,
   toChineseNumber,
@@ -820,4 +1010,9 @@ module.exports = {
   resolveOrientationViewMode,
   computeSimpleKinshipLabel,
   formatPersonBiography,
+  computeFloatingRulerItems,
+  canEditPerson,
+  canAddRelative,
+  buildEditPersonAggregatePayload,
+  buildCreateRelativePayload,
 };

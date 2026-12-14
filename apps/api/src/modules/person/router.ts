@@ -1,9 +1,10 @@
 import { Hono } from "hono";
 import { withProjectAction } from "../../access";
 import { createContractBinder } from "../../lib/contract";
-import { notFound } from "../../lib/errors";
+import { forbidden, notFound } from "../../lib/errors";
 import type { ApiEnv } from "../../types";
 import { listPersonMediaLinksForProject } from "../media/service";
+import { isUserBoundToPerson } from "../person-binding/service";
 import {
   createPersonAddressMutation,
   createPersonAttributeMutation,
@@ -29,6 +30,7 @@ import {
   updateRelationMutation,
 } from "./mutations";
 import { getPerson, listPersons, querySubgraph } from "./reads";
+import { assertViewerSelfEditAllowed } from "./self-edit-policy";
 
 export const personRouter = new Hono<ApiEnv>();
 const route = createContractBinder(
@@ -95,8 +97,23 @@ route(
     const data = await withProjectAction(
       user.id,
       params.projectId,
-      "write",
-      (tx) => updatePersonAggregateMutation(tx, params.personId, body),
+      "read",
+      async (tx) => {
+        if (tx.role === "viewer") {
+          const isSelf = await isUserBoundToPerson(
+            tx.db,
+            tx.projectId,
+            user.id,
+            params.personId,
+          );
+          if (!isSelf) {
+            throw forbidden("只读成员仅可修改已绑定的本人资料");
+          }
+          assertViewerSelfEditAllowed(body);
+        }
+        return updatePersonAggregateMutation(tx, params.personId, body);
+      },
+      { readOnly: false },
     );
     return c.json({ ok: true, data });
   },
@@ -259,6 +276,7 @@ route(
           rootPersonId: query.rootPersonId,
           lineageId: query.lineageId,
           userId: user.id,
+          mode: query.mode ?? "window",
           upDepth: query.upDepth ?? 4,
           downDepth: query.downDepth ?? 5,
           limit: query.limit ?? 200,

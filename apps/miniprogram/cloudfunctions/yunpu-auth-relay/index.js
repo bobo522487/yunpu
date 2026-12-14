@@ -55,11 +55,24 @@ function isAllowedApiPath(method, path) {
       ) ||
       /^\/api\/v1\/projects\/[0-9a-f-]{36}\/person-binding\/sms\/verify$/i.test(
         rawPath,
+      ) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/persons$/i.test(rawPath) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/relatives$/i.test(rawPath)
+    );
+  }
+
+  if (upper === "PUT") {
+    return (
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/person-binding$/i.test(
+        rawPath,
+      ) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/persons\/[0-9a-f-]{36}\/aggregate$/i.test(
+        rawPath,
       )
     );
   }
 
-  if (upper === "PUT" || upper === "DELETE") {
+  if (upper === "DELETE") {
     return /^\/api\/v1\/projects\/[0-9a-f-]{36}\/person-binding$/i.test(
       rawPath,
     );

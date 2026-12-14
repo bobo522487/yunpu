@@ -1,9 +1,9 @@
 <view class="family-page {{themeClass}}">
   <!-- 未登录引导 -->
   <view wx:if="{{authState === 'guest'}}" class="empty-state">
-    <view class="empty-title">欢迎来到云谱</view>
+    <view class="empty-title">请先登录云谱账号</view>
     <view class="empty-desc">微信登录后即可查看所属家族、浏览五服谱系树与电子谱书。</view>
-    <button class="btn-primary empty-btn" bindtap="onGoToMe">前往「我的」微信登录</button>
+    <button class="btn-primary empty-btn" bindtap="onGoToMe">前往「我的」登录</button>
   </view>
 
   <!-- 加载中 -->
@@ -13,9 +13,9 @@
 
   <!-- 错误态 -->
   <view wx:elif="{{errorMsg}}" class="empty-state">
-    <view class="empty-title">加载遇到问题</view>
+    <view class="empty-title">加载失败，请稍后重试</view>
     <view class="empty-desc">{{errorMsg}}</view>
-    <button class="btn-secondary empty-btn" bindtap="bootstrap">重新加载</button>
+    <button class="btn-secondary empty-btn" bindtap="bootstrap">重试</button>
   </view>
 
   <!-- 无家族 -->

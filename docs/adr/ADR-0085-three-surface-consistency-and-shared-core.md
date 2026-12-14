@@ -119,3 +119,9 @@ status: accepted
      - **按钮集合与顺序**：缩放（缩小 → 百分比 → 放大）→ 重置视图 → 定位到我 → 视图切换（竖向 / 横向谱系图）；小程序工具栏按同序重排并补齐 `aria-label`。打印、五服 / 全谱切换属 Web 专属，保留在能力边界外（见 parity-matrix §5-6）。
      - **缩放语义**：两端共用同一谓词（`zoom < max - 0.001` / `zoom > min + 0.001`）；小程序新增当前缩放百分比与「点击恢复 100%」，边界处按钮 `opacity: .4` 且点击无效（Web 为 `disabled:opacity-40`）。谓词抽为 `computeZoomControlState`，由 `tests/miniprogram/tree-layout.test.ts` 覆盖三档边界与非法值回退。
      - **文案与状态**：视图切换统一为「竖向 / 横向（谱系图）」，加载态统一为「正在加载谱系图谱数据…」；两端均未提供图例，本批不新增图例组件。
+   - **第六批（已完成）**：详情完整档案、谱书页型渲染、页面状态与世次记法收口。
+     - **详情属性与事件时间线**：小程序打开详情后按需 `GET /projects/:projectId/persons/:personId` 拉取完整档案（子图只带卡片字段）。「基本资料与生卒纪事」按 Web `sortUnifiedFacts` 同序渲染时间线（出生 → 生前 / 夫妻事件 → 去世 → 葬仪），夫妻事件标注配偶卡片名，年龄口径 `N岁`；新增只读「属性」段（属性 + 地址，标签同 Web `ATTRIBUTE_KIND_LABELS / ADDRESS_KIND_LABELS`）。敏感属性值由后端按角色脱敏后下发，别名与照片仍只在 Web 维护。加载中 / 失败（含「重试」）与 Web「完整档案加载失败」同构。
+     - **谱书页型渲染**：小程序三种谱系页型对齐 Web `CompiledPageRenderer`——谱系索引为「世次 / 谱名 / 父讳 / 页码」，世次写 `第一世`、页码写 `P.N` 且可点击跳页；吊线图按世次缩进并以 `[一世] 姓名（排行）` 起首；谱系行传为 `[第X世] 姓名（父之子）` + 行传摘要。标题 17/18px 两档、左对齐、行距与留白、总目空态文案均与 Web 同值。
+     - **页面状态同词**：家族 / 谱系 / 谱书 / 我的统一使用 `请先登录云谱账号`、`正在校验登录状态…`、`加载失败，请稍后重试` + `重试`、`尚未加入任何家族`；空态容器间距改消费 `space-*` 令牌，与 Web `PageError` 的错误语义一致（只重发读请求）。
+     - **世次记法**：共享核心 `formatGenerationLabel` 的唯一口径改为阿拉伯数字 `第 12 世`；小程序竖版浮动标尺、详情身份卡、家族「始于第 N 世」与横版标尺 / Web `GenerationRuler` 完全同形。谱书版面属古籍排版域，另以 `toChineseNumeral` 产 `第十二世`（与 Web 谱书页一致）。
+     - **回归守护**：`tests/miniprogram/person-detail.test.ts` 守时间线顺序 / 年龄 / 配偶标注 / 属性与地址标签；`tests/miniprogram/book-reader.test.ts` 守三种页型的世次写法、世次缩进与页码引用；`tree-layout.test.ts` 与 core `display.test.ts` 守阿拉伯世次口径。

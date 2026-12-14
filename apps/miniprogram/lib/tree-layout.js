@@ -706,6 +706,400 @@ function formatPersonBiography(person, generationLabel) {
   return segments.length > 0 ? `${segments.join("，")}。` : "暂无行传记载。";
 }
 
+// ---- 人物详情：只读属性与事件时间线（对齐 ADR-0086 六段式架构） ----
+
+/** 事件类型 2 字标签（与 Web `EVENT_TYPE_LABELS` 同词，6 组 19 种）。 */
+const EVENT_TYPE_LABELS = {
+  birth: "出生",
+  death: "死亡",
+  burial: "埋葬",
+  cremation: "火葬",
+  adoption: "收养",
+  education: "求学",
+  graduation: "毕业",
+  degree: "学位",
+  career: "任职",
+  military_service: "兵役",
+  retirement: "退休",
+  residence: "居住",
+  emigration: "迁出",
+  immigration: "迁入",
+  engagement: "订婚",
+  marriage: "结婚",
+  divorce: "离婚",
+  annulment: "无效",
+  other: "其他",
+};
+
+/** 事件类型排序权重（与 Web `PERSONAL_TYPE_RANK` 等值）。 */
+const PERSONAL_TYPE_RANK = {
+  birth: 0,
+  adoption: 5,
+  education: 10,
+  graduation: 15,
+  degree: 17,
+  career: 20,
+  military_service: 23,
+  engagement: 26,
+  marriage: 30,
+  divorce: 35,
+  annulment: 38,
+  residence: 40,
+  emigration: 42,
+  immigration: 44,
+  retirement: 48,
+  other: 50,
+  death: 80,
+  burial: 90,
+  cremation: 95,
+};
+
+/** 个人生平事件类型集合（生卒与夫妻事件单独成行）。 */
+const PERSONAL_TIMELINE_TYPES = new Set([
+  "adoption",
+  "education",
+  "graduation",
+  "degree",
+  "career",
+  "military_service",
+  "retirement",
+  "residence",
+  "emigration",
+  "immigration",
+  "burial",
+  "cremation",
+  "other",
+]);
+
+const COUPLE_TIMELINE_TYPES = new Set([
+  "engagement",
+  "marriage",
+  "divorce",
+  "annulment",
+]);
+
+/** 属性类型 2 字标签（与 Web `ATTRIBUTE_KIND_LABELS` 同词，7 种，含纯文本地址）。 */
+const ATTRIBUTE_KIND_LABELS = {
+  education_level: "学历",
+  occupation: "职业",
+  phone: "手机",
+  wechat: "微信",
+  email: "邮箱",
+  address: "地址",
+  custom: "其他",
+};
+
+/** 事件标题：`other` 优先展示自定义子类型，其余回退 2 字标签。 */
+function resolveEventTitle(type, subType) {
+  if (type === "other") {
+    const custom = String(subType || "").trim();
+    if (custom) return custom;
+  }
+  return EVENT_TYPE_LABELS[type] || "其他";
+}
+
+function formatSingleDatePoint(point) {
+  if (!point || !point.parts) return "";
+  const parts = point.parts;
+  if (point.calendar === "gregorian") {
+    const year = Number(parts.year);
+    if (!Number.isFinite(year)) return "";
+    const yearText = year < 0 ? `公元前${-year}年` : `${year}年`;
+    const month = Number(parts.month);
+    const day = Number(parts.day);
+    return [
+      yearText,
+      Number.isFinite(month) && month > 0 ? `${month}月` : "",
+      Number.isFinite(day) && day > 0 ? `${day}日` : "",
+    ].join("");
+  }
+  if (point.calendar === "chinese_lunisolar") {
+    const year = Number(parts.year);
+    if (!Number.isFinite(year)) return "";
+    const month = Number(parts.month);
+    const day = Number(parts.day);
+    return [
+      `${year}年`,
+      Number.isFinite(month) && month > 0
+        ? `${parts.isLeapMonth ? "闰" : ""}${month}月`
+        : "",
+      Number.isFinite(day) && day > 0 ? `${day}日` : "",
+    ].join("");
+  }
+  if (point.calendar === "regnal") {
+    const era = String(parts.eraName || "").trim();
+    const yearInEra = Number(parts.yearInEra);
+    if (!era || !Number.isFinite(yearInEra)) return "";
+    const month = Number(parts.month);
+    const day = Number(parts.day);
+    return [
+      `${era}${yearInEra}年`,
+      Number.isFinite(month) && month > 0 ? `${month}月` : "",
+      Number.isFinite(day) && day > 0 ? `${day}日` : "",
+    ].join("");
+  }
+  if (point.calendar === "sexagenary") {
+    const cycleYear = String(parts.cycleYear || "").trim();
+    return cycleYear ? `${cycleYear}年` : "";
+  }
+  return "";
+}
+
+/**
+ * 结构化日期 → 公历年（仅公历 / 公历区间可信，其余历法不猜测公历年）。
+ */
+function extractDetailDateYear(date) {
+  if (!date) return null;
+  if (date.kind === "date" && date.calendar === "gregorian") {
+    const year = Number(date.parts && date.parts.year);
+    return Number.isFinite(year) ? year : null;
+  }
+  if (date.kind === "range" && date.start && date.start.calendar === "gregorian") {
+    const year = Number(date.start.parts && date.start.parts.year);
+    return Number.isFinite(year) ? year : null;
+  }
+  return null;
+}
+
+/** 结构化日期 → 展示文案（单日 / 区间 / 语句式原样）。 */
+function formatDetailDateText(date) {
+  if (!date) return "";
+  if (date.kind === "phrase") return String(date.originalText || "").trim();
+  if (date.kind === "range") {
+    const start = formatSingleDatePoint(date.start);
+    const end = formatSingleDatePoint(date.end);
+    if (start && end) return `${start}–${end}`;
+    return start || end;
+  }
+  return formatSingleDatePoint(date);
+}
+
+/** 结构化地点 → 展示文案（行政区自上而下拼接，语句式原样）。 */
+function formatDetailPlaceText(place) {
+  if (!place) return "";
+  if (place.kind === "phrase") return String(place.originalText || "").trim();
+  const segments = [place.country, place.province, place.city, place.district]
+    .map((item) => String(item || "").trim())
+    .filter(Boolean);
+  if (segments.length > 0) return segments.join("");
+  return String(place.originalText || "").trim();
+}
+
+/** 精确到日的可比较键；仅知年份时回退 `年 × 10000`。 */
+function getDetailDateSortKey(date) {
+  const year = extractDetailDateYear(date);
+  if (year === null) return null;
+  if (date.kind === "date" && date.calendar === "gregorian") {
+    const month = Number(date.parts && date.parts.month);
+    const day = Number(date.parts && date.parts.day);
+    const safeMonth = Number.isFinite(month) && month > 0 ? month : 0;
+    const safeDay = Number.isFinite(day) && day > 0 ? day : 0;
+    return year * 10000 + safeMonth * 100 + safeDay;
+  }
+  return year * 10000;
+}
+
+function formatTimelineAgeLabel(birthYear, eventYear) {
+  if (birthYear === null || eventYear === null) return "";
+  const age = eventYear - birthYear;
+  if (age < 0 || age > 130) return "";
+  return `${age}岁`;
+}
+
+/** 与 Web `sortUnifiedFacts` 同序：出生 → 生前事件 → 去世 → 葬仪。 */
+function getTimelineLifecycleBand(fact) {
+  if (fact.id === "fact-birth" || fact.eventType === "birth") return 0;
+  if (fact.id === "fact-death" || fact.eventType === "death") return 2;
+  if (fact.eventType === "burial" || fact.eventType === "cremation") return 3;
+  return 1;
+}
+
+/**
+ * 构造人物详情「基本资料与生卒纪事」时间线：
+ * 出生 → 夫妻 / 个人生平事件 → 去世 → 埋葬 / 火葬，逐行只读。
+ * `context` 提供子图人物 / 关系用于解析配偶卡片名。
+ */
+function buildPersonTimelineFacts(person, context) {
+  if (!person) return [];
+  const ctx = context || {};
+  const persons = Array.isArray(ctx.persons) ? ctx.persons : [];
+  const relations = Array.isArray(ctx.relations) ? ctx.relations : [];
+  const events = Array.isArray(person.events) ? person.events : [];
+  const personMap = new Map(persons.map((p) => [p.id, p]));
+  if (!personMap.has(person.id)) personMap.set(person.id, person);
+
+  const birthEvent = events.find(
+    (ev) => ev && ev.type === "birth" && !ev.relationId,
+  );
+  const deathEvent = events.find(
+    (ev) => ev && ev.type === "death" && !ev.relationId,
+  );
+  const birthYear =
+    extractDetailDateYear(birthEvent && birthEvent.structuredDate) ??
+    (typeof person.birthYear === "number" ? person.birthYear : null);
+
+  const rows = [];
+
+  const birthDateText = formatDetailDateText(
+    birthEvent && birthEvent.structuredDate,
+  );
+  const birthPlaceText = formatDetailPlaceText(
+    birthEvent && birthEvent.structuredPlace,
+  );
+  const birthSummary = String(
+    (birthEvent && birthEvent.description) || "",
+  ).trim();
+  const birthYearText = birthYear !== null ? String(birthYear) : "—";
+  rows.push({
+    id: "fact-birth",
+    eventType: "birth",
+    title: "出生",
+    yearText: birthYearText,
+    dateText:
+      birthDateText && birthDateText !== `${birthYearText}年`
+        ? birthDateText
+        : "",
+    placeText: birthPlaceText,
+    detailText:
+      birthSummary ||
+      (!birthDateText && !birthPlaceText ? "未填写" : ""),
+    ageLabel: "",
+    typeRank: PERSONAL_TYPE_RANK.birth,
+    order: 0,
+    sortDateKey: getDetailDateSortKey(birthEvent && birthEvent.structuredDate),
+  });
+
+  for (const ev of events) {
+    if (!ev || !ev.type) continue;
+    let subLabel = "";
+    if (ev.relationId) {
+      if (!COUPLE_TIMELINE_TYPES.has(ev.type)) continue;
+      const relation = relations.find((rel) => rel && rel.id === ev.relationId);
+      if (relation) {
+        const spouseId =
+          relation.fromPersonId === person.id
+            ? relation.toPersonId
+            : relation.fromPersonId;
+        const spouse = personMap.get(spouseId);
+        if (spouse && spouseId !== person.id) {
+          const { displayName } = resolveCardName(
+            spouse,
+            ctx.topology ? isAttachedSpouseNode(ctx.topology, spouseId) : false,
+            ctx.clanSurname || "",
+          );
+          subLabel = displayName;
+        }
+      }
+    } else {
+      if (ev.type === "birth" || ev.type === "death") continue;
+      if (!PERSONAL_TIMELINE_TYPES.has(ev.type)) continue;
+      subLabel = ev.type === "other" ? "" : String(ev.subType || "").trim();
+    }
+
+    const evYear = extractDetailDateYear(ev.structuredDate);
+    const evYearText = evYear !== null ? String(evYear) : "—";
+    const dateText = formatDetailDateText(ev.structuredDate);
+    rows.push({
+      id: ev.id ? `fact-${ev.id}` : `fact-ev-${rows.length}`,
+      eventType: ev.type,
+      title: resolveEventTitle(ev.type, ev.subType),
+      yearText: evYearText,
+      dateText: dateText && dateText !== `${evYearText}年` ? dateText : "",
+      placeText: formatDetailPlaceText(ev.structuredPlace),
+      detailText: String(ev.description || "").trim(),
+      ageLabel: formatTimelineAgeLabel(birthYear, evYear),
+      subLabel,
+      typeRank: PERSONAL_TYPE_RANK[ev.type] ?? 50,
+      order: Number(ev.sortOrder) || 0,
+      sortDateKey: getDetailDateSortKey(ev.structuredDate),
+    });
+  }
+
+  if (person.isLiving === false) {
+    const deathDateText = formatDetailDateText(
+      deathEvent && deathEvent.structuredDate,
+    );
+    const deathPlaceText = formatDetailPlaceText(
+      deathEvent && deathEvent.structuredPlace,
+    );
+    const deathSummary = String(
+      (deathEvent && deathEvent.description) || "",
+    ).trim();
+    const deathYear =
+      extractDetailDateYear(deathEvent && deathEvent.structuredDate) ??
+      (typeof person.deathYear === "number" ? person.deathYear : null);
+    const deathYearText = deathYear !== null ? String(deathYear) : "—";
+    rows.push({
+      id: "fact-death",
+      eventType: "death",
+      title: "去世",
+      yearText: deathYearText,
+      dateText:
+        deathDateText && deathDateText !== `${deathYearText}年`
+          ? deathDateText
+          : "",
+      placeText: deathPlaceText,
+      detailText:
+        deathSummary ||
+        (!deathDateText && !deathPlaceText ? "未填写" : ""),
+      ageLabel: formatTimelineAgeLabel(birthYear, deathYear),
+      typeRank: PERSONAL_TYPE_RANK.death,
+      order: 0,
+      sortDateKey: getDetailDateSortKey(deathEvent && deathEvent.structuredDate),
+    });
+  }
+
+  const withKeys = rows.map((row, idx) => ({
+    row,
+    idx,
+    undatedRank: row.sortDateKey === null ? 1 : 0,
+    band: getTimelineLifecycleBand(row),
+  }));
+
+  withKeys.sort((a, b) => {
+    if (a.band !== b.band) return a.band - b.band;
+    if (a.undatedRank !== b.undatedRank) return a.undatedRank - b.undatedRank;
+    if (a.undatedRank === 0 && a.row.sortDateKey !== b.row.sortDateKey) {
+      return a.row.sortDateKey - b.row.sortDateKey;
+    }
+    if (a.row.typeRank !== b.row.typeRank) {
+      return a.row.typeRank - b.row.typeRank;
+    }
+    if (a.row.order !== b.row.order) return a.row.order - b.row.order;
+    return a.idx - b.idx;
+  });
+
+  return withKeys.map((entry) => {
+    const row = { ...entry.row };
+    delete row.sortDateKey;
+    return row;
+  });
+}
+
+/** 属性展示标签：非空自定义 label 优先，否则回退标准 2 字标签。 */
+function resolveAttributeLabel(kind, label) {
+  const trimmed = String(label || "").trim();
+  if (trimmed) return trimmed;
+  return ATTRIBUTE_KIND_LABELS[kind] || "其他";
+}
+
+/**
+ * 构造人物详情「属性」段的只读行（ADR-0086：地址已并入 `attributes`，敏感值由后端按角色脱敏）。
+ * 与 Web 一致，名号不在小程序端展示。
+ */
+function buildPersonDetailAttributes(person) {
+  if (!person) return { rows: [], totalCount: 0 };
+  const attributes = Array.isArray(person.attributes) ? person.attributes : [];
+  const rows = attributes.map((attr) => ({
+    id: attr.id,
+    kind: attr.kind || "custom",
+    label: resolveAttributeLabel(attr.kind, attr.label),
+    value: String(attr.valuePlain || "").trim() || "—",
+  }));
+
+  return { rows, totalCount: rows.length };
+}
+
 /**
  * 计算左侧浮动竖排世次标尺的屏幕物理像素位置，随画布 Y 偏移与缩放实时同步。
  */
@@ -783,6 +1177,12 @@ module.exports = {
   resolveOrientationViewMode,
   computeKinshipTitle,
   formatPersonBiography,
+  resolveEventTitle,
+  formatDetailDateText,
+  formatDetailPlaceText,
+  buildPersonTimelineFacts,
+  resolveAttributeLabel,
+  buildPersonDetailAttributes,
   computeFloatingRulerItems,
   computeHorizontalRulerItems,
   computeZoomControlState,

@@ -55,7 +55,7 @@ Page({
     canZoomIn: true,
     canZoomOut: true,
 
-    ...createInitialSessionState(),
+...createInitialSessionState(),
 
     relativeRoles: RELATIVE_ROLES,
     sexOptions: SEX_OPTIONS,
@@ -516,8 +516,12 @@ Page({
     this._panToPerson(memberId);
   },
 
-  onCloseDetail() {
+onCloseDetail() {
     this._ensureSession().closeDetail();
+  },
+
+  onRetryDetailExtras() {
+    this._ensureSession().retryDetailExtras();
   },
 
   onRecenterOnDetail() {

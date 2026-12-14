@@ -21,10 +21,15 @@ export function toChineseNumber(value: number): string {
   return String(num);
 }
 
-/** 规范世次文案：`第十二世`；非法世次回退空串。 */
+/**
+ * 规范世次文案：`第 12 世`（阿拉伯数字 + 全端同形空格）；非法世次回退空串。
+ * 谱书版面（古籍排版）另按 Web `toChineseNumeral` 产 `第十二世`，属版面字体域，
+ * 不复用本函数（ADR-0085 PR3 第六批）。
+ */
 export function formatGenerationLabel(generation: number): string {
-  const chinese = toChineseNumber(generation);
-  return chinese ? `第${chinese}世` : "";
+  const num = Math.floor(Number(generation));
+  if (!Number.isFinite(num) || num <= 0) return "";
+  return `第 ${num} 世`;
 }
 
 /** 兄弟排序号：取自「主父」亲子关系的 sortOrder，缺省返回 null。 */

@@ -115,7 +115,29 @@ function extractBookToc(pages) {
 }
 
 /**
+ * 谱书版面中文数字（古籍排版域）：1 → 一，12 → 十二。
+ * 与 Web `lib/banxinTypography.toChineseNumeral` 同口径；画布 UI 的世次
+ * 仍走共享核心 `第 3 世`（ADR-0085 PR3 第六批）。
+ */
+function toChineseNumeral(num) {
+  const value = Math.floor(Number(num));
+  if (!Number.isFinite(value) || value <= 0) return String(num ?? "");
+  const digits = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+  if (value < 10) return digits[value];
+  if (value === 10) return "十";
+  if (value < 20) return `十${digits[value % 10]}`;
+  if (value < 100) {
+    const tens = Math.floor(value / 10);
+    const ones = value % 10;
+    return `${digits[tens]}十${ones > 0 ? digits[ones] : ""}`;
+  }
+  return String(value);
+}
+
+/**
  * 归一化单页 CompiledPage 为 WXML 可直接渲染的只读视图模型。
+ * 三种谱系页型的行文（世次写法、缩进、父讳括注、页码引用）与 Web
+ * `CompiledPageRenderer` 同口径，逐行标签在此预计算，WXML 只做展示。
  */
 function normalizeCompiledPage(rawPage, index) {
   const page = rawPage || {};
@@ -155,27 +177,51 @@ function normalizeCompiledPage(rawPage, index) {
       ? page.indexRows.map((r, i) => ({
           key: `idx_${i}`,
           generation: r.generation != null ? String(r.generation) : "",
+          generationLabel:
+            r.generation != null
+              ? `第${toChineseNumeral(r.generation)}世`
+              : "",
           name: String(r.name || ""),
           fatherName: String(r.fatherName || ""),
           pageRef: r.pageRef != null ? String(r.pageRef) : "",
+          refLabel: r.pageRef != null ? `P.${r.pageRef}` : "",
+          targetPageNo: Number(r.pageRef) || 0,
         }))
       : [];
   } else if (type === "lineage_tree") {
-    base.treePersons = Array.isArray(page.treePersons)
-      ? page.treePersons.map((tp, i) => ({
-          key: tp.id || `tp_${i}`,
-          generation: tp.generation != null ? String(tp.generation) : "",
-          name: String(tp.name || ""),
-          rank: String(tp.rank || ""),
-        }))
-      : [];
+    const treePersons = Array.isArray(page.treePersons) ? page.treePersons : [];
+    const generations = treePersons
+      .map((tp) => Number(tp.generation))
+      .filter((gen) => Number.isFinite(gen));
+    const minGeneration = generations.length > 0 ? Math.min(...generations) : 1;
+    base.treePersons = treePersons.map((tp, i) => {
+      const generation = Number(tp.generation);
+      const hasGeneration = Number.isFinite(generation);
+      return {
+        key: tp.id || `tp_${i}`,
+        generation: tp.generation != null ? String(tp.generation) : "",
+        generationLabel: hasGeneration
+          ? `[${toChineseNumeral(generation)}世]`
+          : "",
+        indentRpx: hasGeneration
+          ? Math.max(0, generation - minGeneration) * 28
+          : 0,
+        name: String(tp.name || ""),
+        rank: String(tp.rank || ""),
+      };
+    });
   } else if (type === "lineage_table") {
     base.lineageEntries = Array.isArray(page.lineageEntries)
       ? page.lineageEntries.map((le, i) => ({
           key: le.id || `le_${i}`,
           generation: le.generation != null ? String(le.generation) : "",
+          generationLabel:
+            le.generation != null
+              ? `第${toChineseNumeral(le.generation)}世`
+              : "",
           name: String(le.name || ""),
           fatherName: String(le.fatherName || ""),
+          fatherText: le.fatherName ? `（${le.fatherName}之子）` : "",
           summaryText: String(le.summaryText || ""),
         }))
       : [];
@@ -185,6 +231,7 @@ function normalizeCompiledPage(rawPage, index) {
 }
 
 module.exports = {
+  toChineseNumeral,
   htmlToParagraphs,
   extractBookToc,
   normalizeCompiledPage,

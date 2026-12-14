@@ -2,23 +2,44 @@ import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { htmlToParagraphs, extractBookToc, normalizeCompiledPage } =
-  require("../../apps/miniprogram/lib/book-reader.js") as {
-    htmlToParagraphs: (html: string) => string[];
-    extractBookToc: (
-      pages: Array<Record<string, unknown>>,
-    ) => Array<{ title: string; pageNo: number; pageIndex: number }>;
-    normalizeCompiledPage: (
-      page: Record<string, unknown>,
-      index: number,
-    ) => {
-      type: string;
-      pageNo: number;
-      paragraphs: string[];
-      lineageEntries: Array<{ name: string; summaryText: string }>;
-      indexRows: Array<{ name: string; pageRef: string }>;
-    };
+const {
+  htmlToParagraphs,
+  extractBookToc,
+  normalizeCompiledPage,
+  toChineseNumeral,
+} = require("../../apps/miniprogram/lib/book-reader.js") as {
+  htmlToParagraphs: (html: string) => string[];
+  extractBookToc: (
+    pages: Array<Record<string, unknown>>,
+  ) => Array<{ title: string; pageNo: number; pageIndex: number }>;
+  toChineseNumeral: (num: number) => string;
+  normalizeCompiledPage: (
+    page: Record<string, unknown>,
+    index: number,
+  ) => {
+    type: string;
+    pageNo: number;
+    paragraphs: string[];
+    indexRows: Array<{
+      name: string;
+      pageRef: string;
+      generationLabel?: string;
+      refLabel?: string;
+      targetPageNo?: number;
+    }>;
+    treePersons?: Array<{
+      name: string;
+      generationLabel?: string;
+      indentRpx?: number;
+    }>;
+    lineageEntries: Array<{
+      name: string;
+      summaryText: string;
+      generationLabel?: string;
+      fatherText?: string;
+    }>;
   };
+};
 
 describe("miniprogram book-reader", () => {
   it("strips HTML tags and scripts safely into clean paragraphs", () => {
@@ -91,5 +112,74 @@ describe("miniprogram book-reader", () => {
     expect(toc.map((t) => t.title)).toEqual(["清河张氏族谱", "世系索引"]);
     const indexVm = normalizeCompiledPage(pages[1], 1);
     expect(indexVm.indexRows[0]).toMatchObject({ name: "张三", pageRef: "3" });
+  });
+
+  it("renders the three lineage page types with Web-aligned row grammar", () => {
+    expect(toChineseNumeral(1)).toBe("一");
+    expect(toChineseNumeral(12)).toBe("十二");
+    expect(toChineseNumeral(20)).toBe("二十");
+
+    const indexPage = normalizeCompiledPage(
+      {
+        pageNo: 5,
+        type: "lineage_index",
+        indexRows: [
+          { generation: 1, name: "张三", fatherName: "", pageRef: 3 },
+          { generation: 12, name: "张十二", fatherName: "张三", pageRef: 9 },
+        ],
+      },
+      4,
+    );
+    expect(indexPage.indexRows[0]).toMatchObject({
+      generationLabel: "第一世",
+      refLabel: "P.3",
+      targetPageNo: 3,
+    });
+    expect(indexPage.indexRows[1]).toMatchObject({
+      generationLabel: "第十二世",
+      fatherName: "张三",
+    });
+
+    const treePage = normalizeCompiledPage(
+      {
+        pageNo: 6,
+        type: "lineage_tree",
+        treePersons: [
+          { id: "t1", generation: 1, name: "张三", rank: "长子" },
+          { id: "t2", generation: 3, name: "张五", rank: "" },
+        ],
+      },
+      5,
+    );
+    expect(treePage.treePersons?.[0]).toMatchObject({
+      generationLabel: "[一世]",
+      indentRpx: 0,
+    });
+    expect(treePage.treePersons?.[1]).toMatchObject({
+      generationLabel: "[三世]",
+      indentRpx: 56,
+    });
+
+    const tablePage = normalizeCompiledPage(
+      {
+        pageNo: 7,
+        type: "lineage_table",
+        lineageEntries: [
+          {
+            id: "e1",
+            generation: 2,
+            name: "张四",
+            fatherName: "张三",
+            summaryText: "勤俭持家。",
+          },
+        ],
+      },
+      6,
+    );
+    expect(tablePage.lineageEntries[0]).toMatchObject({
+      generationLabel: "第二世",
+      fatherText: "（张三之子）",
+      summaryText: "勤俭持家。",
+    });
   });
 });

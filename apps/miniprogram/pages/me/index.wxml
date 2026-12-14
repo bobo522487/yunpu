@@ -1,6 +1,18 @@
 <view class="me-page {{themeClass}}">
+  <!-- 登录态校验中 -->
+  <view wx:if="{{authState === 'loading'}}" class="empty-state">
+    <text class="empty-desc">正在校验登录状态…</text>
+  </view>
+
+  <!-- 加载失败 -->
+  <view wx:elif="{{errorMsg}}" class="empty-state">
+    <view class="empty-title">加载失败，请稍后重试</view>
+    <text class="empty-desc">{{errorMsg}}</text>
+    <button class="btn-secondary empty-btn" bindtap="refreshState">重试</button>
+  </view>
+
   <!-- 已登录：个人身份卡 + 家族管理 -->
-  <block wx:if="{{authState === 'ready'}}">
+  <block wx:elif="{{authState === 'ready'}}">
     <view class="identity-banner">
       <view class="identity-top">
         <view class="surname-badge">{{surnameBadge}}</view>

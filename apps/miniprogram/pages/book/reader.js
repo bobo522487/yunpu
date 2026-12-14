@@ -34,6 +34,8 @@ Page({
   },
 
   _pages: [],
+  _projectId: "",
+  _bookId: "",
   _unsubTheme: null,
 
   onLoad(options) {
@@ -47,11 +49,18 @@ Page({
     const bookName = safeDecode(options && options.bookName) || "谱书阅读";
     wx.setNavigationBarTitle({ title: bookName });
     this.setData({ bookName });
+    this._projectId = projectId;
+    this._bookId = bookId;
     if (!projectId || !bookId) {
       this.setData({ loading: false, errorMsg: "缺少谱书参数" });
       return;
     }
     this.loadLatestEdition(projectId, bookId);
+  },
+
+  reloadEdition() {
+    if (!this._projectId || !this._bookId) return;
+    this.loadLatestEdition(this._projectId, this._bookId);
   },
 
   onShow() {
@@ -147,7 +156,7 @@ Page({
     const targetPageNo = Number(
       e.currentTarget && e.currentTarget.dataset.pageno,
     );
-    if (!Number.isFinite(targetPageNo)) return;
+    if (!Number.isFinite(targetPageNo) || targetPageNo <= 0) return;
     const idx = this._pages.findIndex((p) => p.pageNo === targetPageNo);
     this.goToPage(idx >= 0 ? idx : targetPageNo - 1);
   },

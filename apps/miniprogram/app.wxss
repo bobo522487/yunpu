@@ -46,7 +46,7 @@ page {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 120rpx 48rpx;
+  padding: 120rpx var(--space-xl);
   text-align: center;
 }
 
@@ -54,12 +54,12 @@ page {
   font-size: 32rpx;
   font-weight: 600;
   color: var(--fg);
-  margin-bottom: 14rpx;
+  margin-bottom: var(--space-sm);
 }
 
 .empty-desc {
   font-size: 26rpx;
   color: var(--muted-fg);
   line-height: 1.6;
-  margin-bottom: 32rpx;
+  margin-bottom: var(--space-lg);
 }

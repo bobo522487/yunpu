@@ -812,6 +812,147 @@
   color: var(--fg);
 }
 
+/* 完整档案加载 / 失败提示（属性与事件时间线按需拉取） */
+.detail-extras-hint {
+  font-size: 23rpx;
+  color: var(--muted-fg);
+  padding: var(--space-xs) 0 var(--space-sm);
+}
+
+.detail-extras-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  color: var(--muted-fg);
+}
+
+.detail-extras-retry {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* 事件时间线（与 Web「基本资料与生卒纪事」同序同构） */
+.fact-list {
+  margin-top: var(--space-md);
+}
+
+.fact-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+}
+
+.fact-year {
+  width: 88rpx;
+  flex-shrink: 0;
+  padding-top: var(--space-2xs);
+  text-align: right;
+  font-size: 23rpx;
+  color: var(--muted-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.fact-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: stretch;
+  padding-top: 10rpx;
+}
+
+.fact-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.fact-body {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: var(--space-sm);
+}
+
+.fact-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-xs);
+}
+
+.fact-title {
+  font-size: 27rpx;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.fact-sub,
+.fact-age {
+  font-size: 23rpx;
+  color: var(--muted-fg);
+}
+
+.fact-meta {
+  display: block;
+  margin-top: var(--space-2xs);
+  font-size: 23rpx;
+  color: var(--muted-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.fact-detail {
+  display: block;
+  margin-top: var(--space-2xs);
+  font-size: 25rpx;
+  line-height: 1.6;
+  color: var(--fg);
+  word-break: break-word;
+}
+
+.fact-detail.is-placeholder {
+  color: var(--muted-fg);
+}
+
+/* 只读属性列表 */
+.attr-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.attr-empty {
+  font-size: 25rpx;
+  color: var(--muted-fg);
+  padding: var(--space-xs) 0;
+}
+
+.attr-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: 12rpx;
+}
+
+.attr-label {
+  width: 132rpx;
+  flex-shrink: 0;
+  font-size: 23rpx;
+  color: var(--muted-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attr-value {
+  flex: 1;
+  min-width: 0;
+  font-size: 25rpx;
+  color: var(--fg);
+  word-break: break-all;
+}
+
 .detail-actions {
   display: flex;
   gap: var(--space-sm);

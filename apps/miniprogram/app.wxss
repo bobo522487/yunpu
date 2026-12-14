@@ -26,8 +26,12 @@ page {
   --unknown-soft: rgba(155, 169, 176, 0.16);
   --progenitor-bg: #f5c431;
   --progenitor-fg: #1e2430;
-  --living: #2ca870;
-  --living-soft: rgba(44, 168, 112, 0.14);
+  --living: #1f8a58;
+  --living-fg: #ffffff;
+  --living-soft: rgba(31, 138, 88, 0.14);
+  --banner-border: rgba(255, 255, 255, 0.35);
+  --banner-chip-bg: rgba(255, 255, 255, 0.18);
+  --banner-divider: rgba(255, 255, 255, 0.22);
   --shadow-sm: 0 4rpx 14rpx rgba(4, 17, 24, 0.05);
   --shadow-md: 0 10rpx 28rpx rgba(4, 17, 24, 0.08);
   --shadow-lg: 0 16rpx 40rpx rgba(4, 17, 24, 0.14);
@@ -67,8 +71,12 @@ page {
   --unknown-soft: rgba(155, 169, 176, 0.16);
   --progenitor-bg: #f5c431;
   --progenitor-fg: #1e2430;
-  --living: #2ca870;
-  --living-soft: rgba(44, 168, 112, 0.14);
+  --living: #1f8a58;
+  --living-fg: #ffffff;
+  --living-soft: rgba(31, 138, 88, 0.14);
+  --banner-border: rgba(255, 255, 255, 0.35);
+  --banner-chip-bg: rgba(255, 255, 255, 0.18);
+  --banner-divider: rgba(255, 255, 255, 0.22);
   --shadow-sm: 0 4rpx 14rpx rgba(4, 17, 24, 0.05);
   --shadow-md: 0 10rpx 28rpx rgba(4, 17, 24, 0.08);
   --shadow-lg: 0 16rpx 40rpx rgba(4, 17, 24, 0.14);
@@ -103,7 +111,11 @@ page {
   --progenitor-bg: #deb028;
   --progenitor-fg: #141b24;
   --living: #42bd82;
+  --living-fg: #04141a;
   --living-soft: rgba(66, 189, 130, 0.18);
+  --banner-border: rgba(4, 20, 26, 0.26);
+  --banner-chip-bg: rgba(4, 20, 26, 0.14);
+  --banner-divider: rgba(4, 20, 26, 0.18);
   --shadow-sm: 0 4rpx 14rpx rgba(0, 0, 0, 0.28);
   --shadow-md: 0 10rpx 28rpx rgba(0, 0, 0, 0.36);
   --shadow-lg: 0 16rpx 40rpx rgba(0, 0, 0, 0.5);
@@ -137,8 +149,12 @@ page {
   --unknown-soft: rgba(158, 144, 129, 0.16);
   --progenitor-bg: #e6b83a;
   --progenitor-fg: #2e1e12;
-  --living: #479c63;
-  --living-soft: rgba(71, 156, 99, 0.14);
+  --living: #2f7d4a;
+  --living-fg: #ffffff;
+  --living-soft: rgba(47, 125, 74, 0.14);
+  --banner-border: rgba(255, 253, 249, 0.35);
+  --banner-chip-bg: rgba(255, 253, 249, 0.18);
+  --banner-divider: rgba(255, 253, 249, 0.22);
   --shadow-sm: 0 4rpx 14rpx rgba(46, 30, 18, 0.05);
   --shadow-md: 0 10rpx 28rpx rgba(46, 30, 18, 0.08);
   --shadow-lg: 0 16rpx 40rpx rgba(46, 30, 18, 0.14);
@@ -173,18 +189,15 @@ page {
   --progenitor-bg: #d4a835;
   --progenitor-fg: #24170d;
   --living: #61b57b;
+  --living-fg: #1c140e;
   --living-soft: rgba(97, 181, 123, 0.18);
+  --banner-border: rgba(36, 23, 13, 0.26);
+  --banner-chip-bg: rgba(36, 23, 13, 0.14);
+  --banner-divider: rgba(36, 23, 13, 0.18);
   --shadow-sm: 0 4rpx 14rpx rgba(0, 0, 0, 0.3);
   --shadow-md: 0 10rpx 28rpx rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 16rpx 40rpx rgba(0, 0, 0, 0.54);
   --overlay: rgba(0, 0, 0, 0.64);
-}
-
-.page-root {
-  min-height: 100vh;
-  background-color: var(--bg);
-  color: var(--fg);
-  box-sizing: border-box;
 }
 
 .card-paper {

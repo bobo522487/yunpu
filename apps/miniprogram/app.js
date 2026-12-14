@@ -10,13 +10,6 @@ App({
       });
     }
     setSystemColorScheme(getSystemColorScheme());
-    if (wx.onThemeChange) {
-      wx.onThemeChange((res) => {
-        if (res && res.theme) {
-          setSystemColorScheme(res.theme);
-        }
-      });
-    }
   },
   onThemeChange(res) {
     if (res && res.theme) {

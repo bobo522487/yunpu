@@ -1,7 +1,7 @@
 /**
  * 云谱小程序主题模块（ADR-0082 / ADR-0023）：
  * 与 Web 端保持双配色预设（default 默认冷色 / solar-dusk 暖阳暮色）× 浅/深色模式一致，
- * 并负责同步微信原生导航栏与 TabBar 色彩。
+ * 并负责同步微信原生导航栏、页面背景与 TabBar 色彩。
  */
 
 const STORAGE_KEY = "yunpu_theme_preset";
@@ -22,6 +22,7 @@ const THEME_PRESETS = [
 
 const CHROME_PALETTES = {
   "default:light": {
+    bg: "#f7fbfc",
     navBg: "#f7fbfc",
     navFg: "#000000",
     tabBg: "#ffffff",
@@ -30,6 +31,7 @@ const CHROME_PALETTES = {
     tabSelectedColor: "#007a9c",
   },
   "default:dark": {
+    bg: "#09141a",
     navBg: "#09141a",
     navFg: "#ffffff",
     tabBg: "#0e1c21",
@@ -38,6 +40,7 @@ const CHROME_PALETTES = {
     tabSelectedColor: "#3bb9d8",
   },
   "solar-dusk:light": {
+    bg: "#faf4ea",
     navBg: "#faf4ea",
     navFg: "#000000",
     tabBg: "#fffdf9",
@@ -46,6 +49,7 @@ const CHROME_PALETTES = {
     tabSelectedColor: "#c86d28",
   },
   "solar-dusk:dark": {
+    bg: "#1c140e",
     navBg: "#1c140e",
     navFg: "#ffffff",
     tabBg: "#261b13",
@@ -101,6 +105,7 @@ function notifyListeners() {
 
 function setStoredThemePreset(preset) {
   const normalized = normalizePreset(preset);
+  const prev = getStoredThemePreset();
   if (typeof wx !== "undefined" && wx.setStorageSync) {
     try {
       wx.setStorageSync(STORAGE_KEY, normalized);
@@ -108,7 +113,9 @@ function setStoredThemePreset(preset) {
       // ignore storage errors
     }
   }
-  notifyListeners();
+  if (normalized !== prev) {
+    notifyListeners();
+  }
   return normalized;
 }
 
@@ -130,7 +137,11 @@ function getSystemColorScheme() {
 }
 
 function setSystemColorScheme(theme) {
-  currentSystemColorScheme = normalizeColorScheme(theme);
+  const normalized = normalizeColorScheme(theme);
+  if (currentSystemColorScheme === normalized) {
+    return normalized;
+  }
+  currentSystemColorScheme = normalized;
   notifyListeners();
   return currentSystemColorScheme;
 }
@@ -154,6 +165,17 @@ function subscribeThemeChange(listener) {
   };
 }
 
+function isCurrentActivePage(page) {
+  if (!page || typeof getCurrentPages !== "function") return true;
+  try {
+    const pages = getCurrentPages();
+    if (!Array.isArray(pages) || pages.length === 0) return true;
+    return pages[pages.length - 1] === page;
+  } catch (_) {
+    return true;
+  }
+}
+
 function syncNativeChrome(preset, colorScheme, isTabPage) {
   if (typeof wx === "undefined") return;
   const palette = getChromePalette(preset, colorScheme);
@@ -163,6 +185,18 @@ function syncNativeChrome(preset, colorScheme, isTabPage) {
         frontColor: palette.navFg,
         backgroundColor: palette.navBg,
         animation: { duration: 150, timingFunc: "easeIn" },
+        fail() {},
+      });
+    } catch (_) {
+      // ignore
+    }
+  }
+  if (wx.setBackgroundColor) {
+    try {
+      wx.setBackgroundColor({
+        backgroundColor: palette.bg,
+        backgroundColorTop: palette.bg,
+        backgroundColorBottom: palette.bg,
         fail() {},
       });
     } catch (_) {
@@ -194,11 +228,13 @@ function applyPageTheme(page, options) {
       themeClass: state.themeClass,
     });
   }
-  syncNativeChrome(
-    state.themePreset,
-    state.colorScheme,
-    Boolean(opts.isTabPage),
-  );
+  if (opts.forceChromeSync || isCurrentActivePage(page)) {
+    syncNativeChrome(
+      state.themePreset,
+      state.colorScheme,
+      Boolean(opts.isTabPage),
+    );
+  }
   return state;
 }
 

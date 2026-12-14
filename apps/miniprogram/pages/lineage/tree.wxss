@@ -312,7 +312,7 @@
   padding: 2px 5px;
   border-radius: 999px;
   background: var(--living);
-  color: #ffffff;
+  color: var(--living-fg);
   font-weight: 600;
 }
 
@@ -422,7 +422,7 @@
 
 .h-tag-me {
   background: var(--living);
-  color: #ffffff;
+  color: var(--living-fg);
 }
 
 .h-tag-spouse {
@@ -441,38 +441,44 @@
   flex-shrink: 0;
 }
 
-/* 右下角悬浮控制 */
+/* 右下角悬浮控制（使用物理 px，避免横屏 750rpx 放大导致溢出裁剪） */
 .zoom-controls {
   position: absolute;
-  right: 20rpx;
-  bottom: 28rpx;
+  right: 12px;
+  bottom: 16px;
   display: flex;
   flex-direction: column;
-  gap: 12rpx;
+  gap: 8px;
   z-index: 15;
 }
 
+.is-landscape .zoom-controls {
+  flex-direction: row;
+  right: 12px;
+  bottom: 10px;
+}
+
 .zoom-btn {
-  width: 72rpx;
-  height: 72rpx;
-  line-height: 72rpx;
+  width: 36px;
+  height: 36px;
+  line-height: 36px;
   text-align: center;
   background: var(--card);
-  border: 1rpx solid var(--border);
-  border-radius: 16rpx;
-  font-size: 34rpx;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 18px;
   color: var(--fg);
   box-shadow: var(--shadow-md);
 }
 
 .zoom-btn-mode {
-  font-size: 24rpx;
+  font-size: 13px;
   font-weight: 600;
   color: var(--primary);
 }
 
 .zoom-btn-sm {
-  font-size: 22rpx;
+  font-size: 12px;
   font-weight: 500;
 }
 
@@ -745,6 +751,61 @@
   border-radius: 14rpx;
   font-size: 26rpx;
   color: var(--fg);
+  box-sizing: border-box;
+}
+
+/* 横屏模式：压缩顶部条与详情抽屉为物理 px 尺寸，避免 rpx 放大失衡 */
+.is-landscape .top-bar-compact {
+  padding: 6px 12px;
+  gap: 8px;
+}
+
+.is-landscape .pill-picker {
+  padding: 4px 10px;
+  font-size: 12px;
+  max-width: 140px;
+}
+
+.is-landscape .locate-btn {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.is-landscape .top-bar-compact .search-row {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+}
+
+.is-landscape .search-input {
+  font-size: 12px;
+}
+
+.is-landscape .sheet-panel {
+  padding: 10px 18px calc(12px + env(safe-area-inset-bottom));
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+}
+
+.is-landscape .detail-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  font-size: 18px;
+}
+
+.is-landscape .detail-name {
+  font-size: 16px;
+}
+
+.is-landscape .detail-life-line {
+  font-size: 12px;
+}
+
+.is-landscape .action-btn {
+  height: 36px;
+  line-height: 36px;
+  font-size: 13px;
 }
 
 .sms-send-btn {

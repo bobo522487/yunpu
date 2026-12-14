@@ -4,7 +4,7 @@
  * - 世次中文格式化
  * - 竖版夫妻合框树形布局（手机竖屏）与横版树形大纲布局（手机横屏）
  * - 与 Web 端一致的性别语义色（无已故灰化）与公历生卒年格式化
- * - 人物详情家庭成员分组（父母 / 配偶 / 子女）
+ * - 人物详情直系亲属分组（父母 / 配偶 / 子女）
  * - 简明亲属称谓推算（基于当前子图 BFS）
  * - ADR-0077 同谱系「定位到我」可见性判定与横竖屏视图切换
  */
@@ -90,14 +90,6 @@ function formatGregorianLifespan(person) {
   return "";
 }
 
-function formatLifeSubtitle(person) {
-  if (!person) return "";
-  const lifespan = formatGregorianLifespan(person);
-  if (lifespan) return lifespan;
-  if (person.relationTitle) return person.relationTitle;
-  return "";
-}
-
 function buildPersonDisplayCard(person) {
   const lifespan = formatGregorianLifespan(person);
   return {
@@ -106,7 +98,6 @@ function buildPersonDisplayCard(person) {
     sealChar: getPersonSealChar(person.displayName),
     tone: getPersonTone(person),
     lifespan,
-    subtitle: formatLifeSubtitle(person),
     sex: person.sex || "unknown",
     isLiving: person.isLiving !== false,
     birthYear: person.birthYear || null,
@@ -644,7 +635,7 @@ function buildHorizontalTreeLayout(persons, relations, options) {
 }
 
 /**
- * 提取人物详情抽屉的家庭成员分组（父母 / 配偶 / 子女），供点击联动跳转。
+ * 提取人物详情抽屉的直系亲属分组（父母 / 配偶 / 子女），供点击联动跳转。
  */
 function buildPersonFamilyGroups(personId, persons, relations) {
   const empty = { parents: [], spouses: [], children: [] };
@@ -816,6 +807,7 @@ function formatPersonBiography(person, generationLabel) {
 }
 
 module.exports = {
+  H_CARD_WIDTH,
   toChineseNumber,
   toChineseGeneration,
   getPersonSealChar,

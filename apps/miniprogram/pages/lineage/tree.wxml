@@ -153,7 +153,7 @@
                 wx:for="{{item.members}}"
                 wx:for-item="m"
                 wx:key="id"
-                class="person-card tone-{{m.tone}} {{m.isFocused ? 'is-focused' : ''}} {{m.isBound ? 'is-bound' : ''}}"
+                class="person-card {{m.isFocused ? 'is-focused' : ''}} {{m.isBound ? 'is-bound' : ''}}"
                 data-id="{{m.id}}"
                 bindtap="onTapPerson"
               >
@@ -174,7 +174,7 @@
             <view
               wx:for="{{horizontalRows}}"
               wx:key="id"
-              class="h-person-card tone-{{item.tone}} {{item.isFocused ? 'is-focused' : ''}} {{item.isBound ? 'is-bound' : ''}}"
+              class="h-person-card {{item.isFocused ? 'is-focused' : ''}} {{item.isBound ? 'is-bound' : ''}}"
               style="left: {{item.x}}px; top: {{item.y}}px; width: {{item.width}}px; height: {{item.height}}px;"
               data-id="{{item.id}}"
               bindtap="onTapPerson"
@@ -237,9 +237,9 @@
       </view>
 
       <scroll-view scroll-y class="detail-scroll">
-        <!-- 2. 家庭成员（可点击切换焦点与详情） -->
+        <!-- 2. 直系亲属（可点击切换焦点与详情） -->
         <view wx:if="{{hasDetailFamily}}" class="detail-section">
-          <text class="section-label">家庭成员</text>
+          <text class="section-label">直系亲属</text>
 
           <view wx:if="{{detailFamily.parents.length > 0}}" class="family-group">
             <text class="family-group-title">父母</text>

@@ -1,17 +1,25 @@
 import { createRequire } from "node:module";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
 const {
   THEME_PRESETS,
   DEFAULT_PRESET,
+  STORAGE_KEY,
   normalizePreset,
   normalizeColorScheme,
   getThemeClass,
   getChromePalette,
+  getStoredThemePreset,
+  setStoredThemePreset,
+  setSystemColorScheme,
+  subscribeThemeChange,
+  syncNativeChrome,
+  applyPageTheme,
 } = require("../../apps/miniprogram/lib/theme.js") as {
   THEME_PRESETS: Array<{ id: string; label: string; description: string }>;
   DEFAULT_PRESET: string;
+  STORAGE_KEY: string;
   normalizePreset: (value: unknown) => string;
   normalizeColorScheme: (value: unknown) => string;
   getThemeClass: (preset?: unknown, colorScheme?: unknown) => string;
@@ -19,6 +27,7 @@ const {
     preset?: unknown,
     colorScheme?: unknown,
   ) => {
+    bg: string;
     navBg: string;
     navFg: string;
     tabBg: string;
@@ -26,9 +35,34 @@ const {
     tabColor: string;
     tabSelectedColor: string;
   };
+  getStoredThemePreset: () => string;
+  setStoredThemePreset: (preset: string) => string;
+  setSystemColorScheme: (theme: string) => string;
+  subscribeThemeChange: (
+    listener: (state: {
+      themePreset: string;
+      colorScheme: string;
+      themeClass: string;
+    }) => void,
+  ) => () => void;
+  syncNativeChrome: (
+    preset: string,
+    colorScheme: string,
+    isTabPage?: boolean,
+  ) => void;
+  applyPageTheme: (
+    page: { setData: (data: Record<string, unknown>) => void },
+    options?: { isTabPage?: boolean; forceChromeSync?: boolean },
+  ) => { themePreset: string; colorScheme: string; themeClass: string };
 };
 
 describe("miniprogram theme system (Web dual-preset parity)", () => {
+  afterEach(() => {
+    delete (globalThis as Record<string, unknown>).wx;
+    delete (globalThis as Record<string, unknown>).getCurrentPages;
+    setSystemColorScheme("light");
+  });
+
   it("exposes default cool cyan-teal and solar-dusk presets with default fallback", () => {
     expect(DEFAULT_PRESET).toBe("default");
     expect(THEME_PRESETS.map((p) => p.id)).toEqual(["default", "solar-dusk"]);
@@ -73,5 +107,73 @@ describe("miniprogram theme system (Web dual-preset parity)", () => {
     expect(warmDark.navBg).toBe("#1c140e");
     expect(warmDark.navFg).toBe("#ffffff");
     expect(warmDark.tabSelectedColor).toBe("#e6a952");
+  });
+
+  it("persists preset via wx storage, deduplicates notifications, and syncs native chrome on active pages", () => {
+    const store = new Map<string, string>();
+    const setNavigationBarColor = vi.fn();
+    const setBackgroundColor = vi.fn();
+    const setTabBarStyle = vi.fn();
+
+    (globalThis as Record<string, unknown>).wx = {
+      getStorageSync: (k: string) => store.get(k),
+      setStorageSync: (k: string, v: string) => store.set(k, v),
+      setNavigationBarColor,
+      setBackgroundColor,
+      setTabBarStyle,
+    };
+
+    const listener = vi.fn();
+    const unsub = subscribeThemeChange(listener);
+
+    expect(getStoredThemePreset()).toBe("default");
+    setStoredThemePreset("solar-dusk");
+    expect(store.get(STORAGE_KEY)).toBe("solar-dusk");
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    // Repeating same preset does not re-notify
+    setStoredThemePreset("solar-dusk");
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    // Switching system scheme to dark notifies once and deduplicates repeats
+    setSystemColorScheme("dark");
+    setSystemColorScheme("dark");
+    expect(listener).toHaveBeenCalledTimes(2);
+    unsub();
+
+    // Active page updates data and syncs native chrome; background page skips chrome sync
+    const activePage = { setData: vi.fn() };
+    const bgPage = { setData: vi.fn() };
+    (globalThis as Record<string, unknown>).getCurrentPages = () => [
+      bgPage,
+      activePage,
+    ];
+
+    applyPageTheme(bgPage, { isTabPage: true });
+    expect(bgPage.setData).toHaveBeenCalledWith({
+      themePreset: "solar-dusk",
+      colorScheme: "dark",
+      themeClass: "theme-solar-dusk theme-dark",
+    });
+    expect(setNavigationBarColor).not.toHaveBeenCalled();
+
+    applyPageTheme(activePage, { isTabPage: true });
+    expect(setNavigationBarColor).toHaveBeenCalledWith(
+      expect.objectContaining({
+        frontColor: "#ffffff",
+        backgroundColor: "#1c140e",
+      }),
+    );
+    expect(setBackgroundColor).toHaveBeenCalledWith(
+      expect.objectContaining({ backgroundColor: "#1c140e" }),
+    );
+    expect(setTabBarStyle).toHaveBeenCalledWith(
+      expect.objectContaining({ selectedColor: "#e6a952" }),
+    );
+
+    // Non-tab page skips setTabBarStyle
+    setTabBarStyle.mockClear();
+    syncNativeChrome("default", "light", false);
+    expect(setTabBarStyle).not.toHaveBeenCalled();
   });
 });

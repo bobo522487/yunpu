@@ -8,6 +8,7 @@ const {
   authedMutate,
 } = require("../../lib/session");
 const {
+  H_CARD_WIDTH,
   toChineseGeneration,
   getPersonSealChar,
   getPersonTone,
@@ -106,12 +107,14 @@ Page({
   _personToUnitMap: {},
   _viewportWidth: 375,
   _viewportHeight: 520,
+  _rawWindowHeight: 640,
   _currentX: 0,
   _currentY: 0,
   _currentScale: 1,
   _searchTimer: null,
   _searchSeq: 0,
   _bindSmsTimer: null,
+  _bindSmsExpiresAt: 0,
   _unsubTheme: null,
 
   onLoad() {
@@ -124,25 +127,27 @@ Page({
   onShow() {
     applyPageTheme(this, { isTabPage: true });
     this._syncViewportMetrics();
+    this._syncSmsCooldown();
     this.bootstrap();
   },
 
   onResize(res) {
     const size = res && res.size;
     const w = (size && size.windowWidth) || this._viewportWidth;
-    const h = (size && size.windowHeight) || this._viewportHeight;
+    const h = (size && size.windowHeight) || this._rawWindowHeight;
     const nextMode = resolveOrientationViewMode(w, h);
     const isLandscape = nextMode === "horizontal";
     this._viewportWidth = w;
+    this._rawWindowHeight = h;
     this._viewportHeight = Math.max(240, h - (isLandscape ? 56 : 112));
 
-    const modeChanged =
-      this.data.viewMode !== nextMode || this.data.isLandscape !== isLandscape;
+    const orientationChanged = this.data.isLandscape !== isLandscape;
+    if (!orientationChanged) return;
     this.setData({
       isLandscape,
       viewMode: nextMode,
     });
-    if (modeChanged && this._rawPersons.length > 0) {
+    if (this._rawPersons.length > 0) {
       this._applyLayout(
         this.data.focusPersonId,
         this.data.hasMoreAncestors,
@@ -174,14 +179,49 @@ Page({
       const mode = resolveOrientationViewMode(w, h);
       const isLandscape = mode === "horizontal";
       this._viewportWidth = w;
+      this._rawWindowHeight = h;
       this._viewportHeight = Math.max(240, h - (isLandscape ? 56 : 112));
       if (this.data.isLandscape !== isLandscape) {
         this.setData({ isLandscape, viewMode: mode });
       }
     } catch (_) {
       this._viewportWidth = 375;
+      this._rawWindowHeight = 640;
       this._viewportHeight = 520;
     }
+  },
+
+  _resetTreeData() {
+    this._rawPersons = [];
+    this._rawRelations = [];
+    this._personMap = {};
+    this._generationMap = {};
+    this._personToUnitMap = {};
+  },
+
+  _syncSmsCooldown() {
+    if (!this._bindSmsExpiresAt) return;
+    const remaining = Math.ceil((this._bindSmsExpiresAt - Date.now()) / 1000);
+    if (remaining <= 0) {
+      this._bindSmsExpiresAt = 0;
+      if (this.data.bindSmsCooldown !== 0) {
+        this.setData({ bindSmsCooldown: 0 });
+      }
+      return;
+    }
+    this.setData({ bindSmsCooldown: remaining });
+    if (this._bindSmsTimer) clearInterval(this._bindSmsTimer);
+    this._bindSmsTimer = setInterval(() => {
+      const left = Math.ceil((this._bindSmsExpiresAt - Date.now()) / 1000);
+      if (left <= 0) {
+        clearInterval(this._bindSmsTimer);
+        this._bindSmsTimer = null;
+        this._bindSmsExpiresAt = 0;
+        this.setData({ bindSmsCooldown: 0 });
+      } else {
+        this.setData({ bindSmsCooldown: left });
+      }
+    }, 1000);
   },
 
   _clearTimers() {
@@ -208,6 +248,7 @@ Page({
       const payload = await authedGet("/api/v1/projects");
       const projects = (payload && payload.items) || [];
       if (projects.length === 0) {
+        this._resetTreeData();
         this.setData({
           projects: [],
           activeProject: null,
@@ -263,6 +304,7 @@ Page({
       const boundPerson = (bindingPayload && bindingPayload.boundPerson) || null;
 
       if (lineages.length === 0) {
+        this._resetTreeData();
         this.setData({
           lineages: [],
           activeLineage: null,
@@ -346,7 +388,7 @@ Page({
     this._personToUnitMap = layout.personToUnitMap;
 
     const viewX = isHorizontal
-      ? Math.min(0, Math.round(48 - layout.focusPoint.x + 112))
+      ? Math.min(0, Math.round(48 - layout.focusPoint.x + Math.round(H_CARD_WIDTH / 2)))
       : Math.min(0, Math.round(this._viewportWidth / 2 - layout.focusPoint.x));
     const viewY = Math.min(
       0,
@@ -392,8 +434,7 @@ Page({
           Array.isArray(listPayload.persons) &&
           listPayload.persons[0];
         if (!first) {
-          this._rawPersons = [];
-          this._rawRelations = [];
+          this._resetTreeData();
           this.setData({
             units: [],
             horizontalRows: [],
@@ -627,7 +668,7 @@ Page({
     if (!pos) return;
     const isHorizontal = this.data.viewMode === "horizontal";
     const targetX = isHorizontal
-      ? Math.min(0, Math.round(48 - pos.x + 112))
+      ? Math.min(0, Math.round(48 - pos.x + Math.round(H_CARD_WIDTH / 2)))
       : Math.min(0, Math.round(this._viewportWidth / 2 - pos.x));
     const targetY = Math.min(
       0,
@@ -654,11 +695,13 @@ Page({
 
   onResetView() {
     const pos = this._personToUnitMap[this.data.focusPersonId];
+    const isHorizontal = this.data.viewMode === "horizontal";
     const targetX = pos ? pos.x : this.data.canvasWidth / 2;
     const targetY = pos ? pos.y : 160;
-    const isHorizontal = this.data.viewMode === "horizontal";
     const resetX = isHorizontal
-      ? Math.min(0, Math.round(48 - targetX + 112))
+      ? pos
+        ? Math.min(0, Math.round(48 - pos.x + Math.round(H_CARD_WIDTH / 2)))
+        : 0
       : Math.min(0, Math.round(this._viewportWidth / 2 - targetX));
     const resetY = Math.min(
       0,
@@ -839,18 +882,8 @@ Page({
         { personId: person.id },
       );
       wx.showToast({ title: "验证码已发送至预留手机", icon: "none" });
-      if (this._bindSmsTimer) clearInterval(this._bindSmsTimer);
-      this.setData({ bindSmsCooldown: 60 });
-      this._bindSmsTimer = setInterval(() => {
-        const next = this.data.bindSmsCooldown - 1;
-        if (next <= 0) {
-          clearInterval(this._bindSmsTimer);
-          this._bindSmsTimer = null;
-          this.setData({ bindSmsCooldown: 0 });
-        } else {
-          this.setData({ bindSmsCooldown: next });
-        }
-      }, 1000);
+      this._bindSmsExpiresAt = Date.now() + 60 * 1000;
+      this._syncSmsCooldown();
     } catch (err) {
       wx.showToast({
         title: (err && err.message) || "发送失败，请确认谱中已预留手机号",

@@ -81,7 +81,6 @@ Page({
     const preset = e.currentTarget && e.currentTarget.dataset.preset;
     if (!preset || preset === this.data.themePreset) return;
     setStoredThemePreset(preset);
-    applyPageTheme(this, { isTabPage: true });
   },
 
   async refreshState() {

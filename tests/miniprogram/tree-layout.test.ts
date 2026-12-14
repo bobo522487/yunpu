@@ -33,6 +33,7 @@ const {
         tone: string;
         lifespan: string;
         isFirstAncestor: boolean;
+        isBound: boolean;
       }>;
       x: number;
       y: number;
@@ -56,6 +57,7 @@ const {
       lifespan: string;
       isSpouse: boolean;
       isFirstAncestor: boolean;
+      isBound: boolean;
       x: number;
       y: number;
       width: number;
@@ -163,6 +165,7 @@ describe("miniprogram tree-layout", () => {
     const layout = buildTreeLayout(samplePersons, sampleRelations, {
       startGeneration: 1,
       focusPersonId: "p3",
+      boundPersonId: "p3",
     });
 
     expect(layout.units).toHaveLength(3);
@@ -178,6 +181,16 @@ describe("miniprogram tree-layout", () => {
       "殷素素",
     ]);
     expect(coupleUnit?.generation).toBe(2);
+    expect(coupleUnit?.members.find((m) => m.id === "p3")?.isBound).toBe(true);
+    expect(coupleUnit?.members.find((m) => m.id === "p4")?.isBound).toBe(false);
+
+    const windowed = buildTreeLayout(samplePersons, sampleRelations, {
+      startGeneration: 1,
+      hasMoreAncestors: true,
+    });
+    expect(
+      windowed.units.every((u) => u.members.every((m) => !m.isFirstAncestor)),
+    ).toBe(true);
     expect(layout.generationRuler.map((r) => r.label)).toEqual([
       "第一世",
       "第二世",
@@ -190,6 +203,7 @@ describe("miniprogram tree-layout", () => {
     const hLayout = buildHorizontalTreeLayout(samplePersons, sampleRelations, {
       startGeneration: 1,
       focusPersonId: "p3",
+      boundPersonId: "p3",
     });
 
     expect(hLayout.rows).toHaveLength(4);
@@ -199,6 +213,7 @@ describe("miniprogram tree-layout", () => {
 
     expect(rootRow?.isFirstAncestor).toBe(true);
     expect(childRow && rootRow && childRow.x > rootRow.x).toBe(true);
+    expect(childRow?.isBound).toBe(true);
     expect(spouseRow?.isSpouse).toBe(true);
     expect(hLayout.connectors.length).toBeGreaterThanOrEqual(2);
     expect(hLayout.width).toBeGreaterThan(240);

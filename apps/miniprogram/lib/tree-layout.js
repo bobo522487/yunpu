@@ -677,19 +677,6 @@ function buildPersonFamilyGroups(personId, topology, clanSurname) {
   };
 }
 
-/**
- * ADR-0077：仅当「我」位于当前激活谱系内时展示「定位到我」。
- */
-function canLocateSelfInLineage(boundPerson, activeLineage) {
-  return Boolean(
-    boundPerson &&
-      boundPerson.personId &&
-      activeLineage &&
-      activeLineage.id &&
-      boundPerson.lineageId === activeLineage.id,
-  );
-}
-
 function resolveOrientationViewMode(windowWidth, windowHeight) {
   return Number(windowWidth) > Number(windowHeight) ? "horizontal" : "vertical";
 }
@@ -777,190 +764,6 @@ function computeZoomControlState(
   };
 }
 
-/**
- * 权限判定：owner / editor 可编辑任意族人，viewer 仅可编辑已绑定的本人资料。
- */
-function canEditPerson(myRole, boundPerson, personId) {
-  if (!personId) return false;
-  if (myRole === "owner" || myRole === "editor") return true;
-  if (
-    myRole === "viewer" &&
-    boundPerson &&
-    boundPerson.personId &&
-    boundPerson.personId === personId
-  ) {
-    return true;
-  }
-  return false;
-}
-
-/**
- * 权限判定：仅 owner / editor 可在小程序端添加亲属或始祖。
- */
-function canAddRelative(myRole) {
-  return myRole === "owner" || myRole === "editor";
-}
-
-function parseOptionalYear(raw) {
-  if (raw === undefined || raw === null) return null;
-  const trimmed = String(raw).trim();
-  if (!trimmed) return null;
-  const num = Number(trimmed);
-  if (!Number.isInteger(num) || num < -5000 || num > 9999) return null;
-  return num;
-}
-
-/**
- * 构造 PUT /api/v1/projects/:projectId/persons/:personId/aggregate 请求体。
- * 兼容 viewer 本人编辑白名单（仅更新标量基础资料 + 现有主姓名）。
- */
-function buildEditPersonAggregatePayload(personDetail, form) {
-  const detail = personDetail || {};
-  const input = form || {};
-  const version = Math.max(1, Number(detail.version) || 1);
-  const displayName = String(input.displayName || "").trim();
-  const surname = String(input.surname || "").trim();
-  const generationWord = String(input.generationWord || "").trim();
-  const relationTitle = String(input.relationTitle || "").trim();
-  const biography = String(input.biography || "").trim();
-  const sex =
-    input.sex === "male" || input.sex === "female" || input.sex === "unknown"
-      ? input.sex
-      : detail.sex || "unknown";
-  const isLiving = input.isLiving !== false;
-  const birthYear = parseOptionalYear(input.birthYear);
-  const deathYear = isLiving ? null : parseOptionalYear(input.deathYear);
-
-  const payload = {
-    version,
-    person: {
-      sex,
-      surname: surname || null,
-      birthYear,
-      deathYear,
-      isLiving,
-      generationWord: generationWord || null,
-      relationTitle: relationTitle || null,
-      biography: biography || null,
-    },
-  };
-
-  const namesList = Array.isArray(detail.names) ? detail.names : [];
-  const primaryName = namesList.find((n) => n && n.isPrimary) || namesList[0];
-  if (displayName && primaryName && primaryName.id && displayName !== detail.displayName) {
-    payload.names = {
-      update: [{ id: primaryName.id, value: displayName }],
-    };
-  }
-  return payload;
-}
-
-/**
- * 构造 POST /api/v1/projects/:projectId/relatives 请求体。
- */
-function buildCreateRelativePayload(anchorPersonId, relationRole, form, lineageId) {
-  const input = form || {};
-  const displayName = String(input.displayName || "").trim();
-  if (!anchorPersonId) {
-    throw new Error("missing_anchor_person_id");
-  }
-  if (!displayName) {
-    throw new Error("missing_display_name");
-  }
-
-  let direction = "other_to_new";
-  let kind = "biological_parent";
-  let defaultSex = "unknown";
-  if (relationRole === "father") {
-    direction = "new_to_other";
-    kind = "biological_parent";
-    defaultSex = "male";
-  } else if (relationRole === "mother") {
-    direction = "new_to_other";
-    kind = "biological_parent";
-    defaultSex = "female";
-  } else if (relationRole === "spouse") {
-    direction = "new_to_other";
-    kind = "spouse";
-    defaultSex = "unknown";
-  } else if (relationRole === "son") {
-    direction = "other_to_new";
-    kind = "biological_parent";
-    defaultSex = "male";
-  } else if (relationRole === "daughter") {
-    direction = "other_to_new";
-    kind = "biological_parent";
-    defaultSex = "female";
-  } else {
-    throw new Error(`unsupported_relation_role:${relationRole}`);
-  }
-
-  const sex =
-    input.sex === "male" || input.sex === "female" || input.sex === "unknown"
-      ? input.sex
-      : defaultSex;
-  const isLiving = input.isLiving !== false;
-  const person = {
-    displayName,
-    sex,
-    isLiving,
-  };
-  if (lineageId) person.lineageId = lineageId;
-  const surname = String(input.surname || "").trim();
-  if (surname) person.surname = surname;
-  const generationWord = String(input.generationWord || "").trim();
-  if (generationWord) person.generationWord = generationWord;
-  const relationTitle = String(input.relationTitle || "").trim();
-  if (relationTitle) person.relationTitle = relationTitle;
-  const biography = String(input.biography || "").trim();
-  if (biography) person.biography = biography;
-  const birthYear = parseOptionalYear(input.birthYear);
-  if (birthYear !== null) person.birthYear = birthYear;
-  const deathYear = isLiving ? null : parseOptionalYear(input.deathYear);
-  if (deathYear !== null) person.deathYear = deathYear;
-
-  return {
-    anchorPersonId,
-    person,
-    relations: [{ direction, kind }],
-  };
-}
-
-/**
- * 构造空谱系添加始祖（POST /api/v1/projects/:projectId/persons）请求体，统一复用年份区间校验。
- */
-function buildCreateProgenitorPayload(lineageId, form) {
-  const input = form || {};
-  const displayName = String(input.displayName || "").trim();
-  if (!displayName) {
-    throw new Error("missing_display_name");
-  }
-  const sex =
-    input.sex === "male" || input.sex === "female" || input.sex === "unknown"
-      ? input.sex
-      : "male";
-  const isLiving = input.isLiving !== false;
-  const body = {
-    displayName,
-    sex,
-    isLiving,
-  };
-  if (lineageId) body.lineageId = lineageId;
-  const surname = String(input.surname || "").trim();
-  if (surname) body.surname = surname;
-  const generationWord = String(input.generationWord || "").trim();
-  if (generationWord) body.generationWord = generationWord;
-  const relationTitle = String(input.relationTitle || "").trim();
-  if (relationTitle) body.relationTitle = relationTitle;
-  const biography = String(input.biography || "").trim();
-  if (biography) body.biography = biography;
-  const birthYear = parseOptionalYear(input.birthYear);
-  if (birthYear !== null) body.birthYear = birthYear;
-  const deathYear = isLiving ? null : parseOptionalYear(input.deathYear);
-  if (deathYear !== null) body.deathYear = deathYear;
-  return body;
-}
-
 module.exports = {
   H_CARD_WIDTH,
   toChineseNumber,
@@ -977,7 +780,6 @@ module.exports = {
   buildTreeLayout,
   buildHorizontalTreeLayout,
   buildPersonFamilyGroups,
-  canLocateSelfInLineage,
   resolveOrientationViewMode,
   computeKinshipTitle,
   formatPersonBiography,
@@ -986,9 +788,4 @@ module.exports = {
   computeZoomControlState,
   ZOOM_SCALE_MIN,
   ZOOM_SCALE_MAX,
-  canEditPerson,
-  canAddRelative,
-  buildEditPersonAggregatePayload,
-  buildCreateRelativePayload,
-  buildCreateProgenitorPayload,
 };

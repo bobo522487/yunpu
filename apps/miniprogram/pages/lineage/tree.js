@@ -24,6 +24,9 @@ const {
   formatPersonBiography,
   computeFloatingRulerItems,
   computeHorizontalRulerItems,
+  computeZoomControlState,
+  ZOOM_SCALE_MIN,
+  ZOOM_SCALE_MAX,
   canEditPerson,
   canAddRelative,
   buildEditPersonAggregatePayload,
@@ -98,6 +101,9 @@ Page({
     viewX: 0,
     viewY: 0,
     scaleValue: 1,
+    zoomPercent: 100,
+    canZoomIn: true,
+    canZoomOut: true,
     hasMoreAncestors: false,
     hasMoreDescendants: false,
     focusPersonId: "",
@@ -625,6 +631,7 @@ Page({
       ),
       loadingTree: false,
     });
+    this._syncZoomControls();
   },
 
   async loadSubtreeForLineage(projectId, lineage, rootPersonId, explicitMode) {
@@ -846,27 +853,51 @@ Page({
       if (Number.isFinite(s) && s > 0) {
         this._currentScale = s;
       }
+      this._syncZoomControls();
       this._syncFloatingRuler(false);
     }
   },
 
+  /** 工具条缩放状态（百分比与边界禁用态），与 Web CanvasToolbar 同口径。 */
+  _syncZoomControls() {
+    const state = computeZoomControlState(this._currentScale);
+    if (
+      state.zoomPercent === this.data.zoomPercent &&
+      state.canZoomIn === this.data.canZoomIn &&
+      state.canZoomOut === this.data.canZoomOut
+    ) {
+      return;
+    }
+    this.setData(state);
+  },
+
   onZoomIn() {
     const next = Math.min(
-      1.8,
+      ZOOM_SCALE_MAX,
       Number((this._currentScale + 0.2).toFixed(2)),
     );
     this._currentScale = next;
     this.setData({ scaleValue: next });
+    this._syncZoomControls();
     this._syncFloatingRuler(false);
   },
 
   onZoomOut() {
     const next = Math.max(
-      0.45,
+      ZOOM_SCALE_MIN,
       Number((this._currentScale - 0.2).toFixed(2)),
     );
     this._currentScale = next;
     this.setData({ scaleValue: next });
+    this._syncZoomControls();
+    this._syncFloatingRuler(false);
+  },
+
+  /** 恢复 100% 缩放（对应 Web 点击缩放百分比按钮）。 */
+  onZoomReset() {
+    this._currentScale = 1;
+    this.setData({ scaleValue: 1 });
+    this._syncZoomControls();
     this._syncFloatingRuler(false);
   },
 
@@ -896,6 +927,7 @@ Page({
           viewY: targetY,
           scaleValue: 1,
         });
+        this._syncZoomControls();
         this._syncFloatingRuler(true);
       },
     );
@@ -930,6 +962,7 @@ Page({
           viewY: resetY,
           scaleValue: 1,
         });
+        this._syncZoomControls();
         this._syncFloatingRuler(true);
       },
     );

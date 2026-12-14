@@ -210,26 +210,64 @@
         </view>
       </view>
 
-      <!-- 右下悬浮快捷工具栏（定位到我 + 横/竖切换 + 缩放 + 复位，与 Web 一致） -->
-      <view class="zoom-controls">
+      <!-- 右下悬浮快捷工具栏（顺序与 Web CanvasToolbar 对齐：缩放 − / % / + → 复位 → 定位到我 → 视图切换） -->
+      <view class="zoom-controls" aria-role="toolbar" aria-label="谱系画布工具栏">
+        <view
+          class="zoom-btn {{canZoomOut ? '' : 'is-disabled'}}"
+          bindtap="{{canZoomOut ? 'onZoomOut' : 'noop'}}"
+          aria-role="button"
+          aria-disabled="{{!canZoomOut}}"
+          aria-label="缩小"
+        >
+          −
+        </view>
+        <view
+          class="zoom-btn zoom-btn-sm"
+          bindtap="onZoomReset"
+          aria-role="button"
+          aria-label="当前缩放 {{zoomPercent}}%，点击恢复 100%"
+        >
+          {{zoomPercent}}%
+        </view>
+        <view
+          class="zoom-btn {{canZoomIn ? '' : 'is-disabled'}}"
+          bindtap="{{canZoomIn ? 'onZoomIn' : 'noop'}}"
+          aria-role="button"
+          aria-disabled="{{!canZoomIn}}"
+          aria-label="放大"
+        >
+          +
+        </view>
+        <view
+          class="zoom-btn zoom-btn-sm"
+          bindtap="onResetView"
+          aria-role="button"
+          aria-label="重置视图"
+        >
+          复位
+        </view>
         <view
           wx:if="{{canLocateSelf}}"
           class="zoom-btn zoom-btn-locate"
           bindtap="onLocateMe"
+          aria-role="button"
+          aria-label="定位到我"
         >
           我
         </view>
-        <view class="zoom-btn zoom-btn-mode" bindtap="onToggleViewMode">
-          {{viewMode === 'horizontal' ? '竖' : '横'}}
+        <view
+          class="zoom-btn zoom-btn-mode"
+          bindtap="onToggleViewMode"
+          aria-role="button"
+          aria-label="{{viewMode === 'horizontal' ? '切换为竖向谱系图' : '切换为横向谱系图'}}"
+        >
+          {{viewMode === 'horizontal' ? '竖向' : '横向'}}
         </view>
-        <view class="zoom-btn" bindtap="onZoomIn">+</view>
-        <view class="zoom-btn" bindtap="onZoomOut">−</view>
-        <view class="zoom-btn zoom-btn-sm" bindtap="onResetView">复位</view>
       </view>
 
       <!-- 加载遮罩 -->
       <view wx:if="{{loadingTree}}" class="canvas-loading">
-        <text>正在铺展谱系…</text>
+        <text>正在加载谱系图谱数据…</text>
       </view>
     </view>
   </block>

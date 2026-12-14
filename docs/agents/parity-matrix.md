@@ -23,6 +23,7 @@
 | 谱系浏览：全谱范围 | ✓ | ✓ | 共用 `GET /graph`；小程序按 `limit` 截断并给出降级提示 |
 | 默认范围规则 | 已绑定本人 → 五服，否则 → 全谱 | 同左 | 规则由共享核心 `resolveDefaultScope` 提供 |
 | 竖版 / 横版布局 | ✓ | ✓ | 卡片名 / 生卒 / 世次文案已共用 `packages/genealogy-core` 口径；可见集 / 折叠 / 世次 / 夫妻组 / 始祖判定由 core `layoutTree` 统一，像素几何仍端侧打包（见 §5-5）。横版顶部世次标尺两端同口径：起点 56px、单代步进 180px、40px 高、`第 X 世`、`· N人`、随平移/缩放与聚焦世代联动 |
+| 画布工具条 | ✓ | ✓ | 同序：缩放（缩小 → 百分比 → 放大）→ 重置视图 → 定位到我 → 视图切换（竖向 / 横向谱系图）；百分比点击恢复 100%，边界禁用态同谓词（`< max-0.001` / `> min+0.001`）。小程序无打印、无五服 / 全谱切换（见 §5-6），搜索入口在顶部搜索条 |
 | 搜索并定位族人 | ✓ | ✓ | 五服范围内检索到谱外族人时自动切全谱并定位 |
 | 定位到我 | ✓ | ✓ | 仅当当前谱系包含已绑定本人时显示（ADR-0077） |
 | 人物详情四段式 | ✓ | ✓ | ① 身份卡 ② 直系亲属 ③ 行传 ④ 基本资料与生卒纪事；身份卡含世次 / 排行·称谓 / 「我」/ 亲属称谓徽标，亲属 chip 含生卒，基本资料含性别 / 字辈 / 排行·称谓 / 生卒纪事（生卒年齐备时含享年）。Web 另有属性 / 照片 / 事件时间线 |
@@ -58,6 +59,7 @@
 - **卡片字段约定（PR3 第二批）**：竖版 = 性别色条 + 头像 + 姓名（去宗族姓氏）+ 生卒 + 「我」/「始祖」互斥徽标；横版 = 3px 性别色条 + 小头像 + 姓名 + 单徽标（`我 > 始祖·称谓 > 配`）+ 右对齐生卒。世次只在左侧标尺与详情身份卡展示，统一 `第 X 世`。
 - **金样本**：`packages/genealogy-core/test/fixtures/` 的六类合成场景（顶层妻 UUID < 夫、多配偶、入赘 / 入嫁、同世次兄弟、`limit` 截断、`viewer` 降级）同时断言竖版与横版；禁止使用真实族谱数据。
 - **设计令牌**：颜色 / 字体 / 圆角 / 间距 / 动效以 `packages/design-tokens/tokens.json` 为唯一源，`pnpm tokens:gen` 生成四份产物（Web `theme.css`、小程序 `tokens.wxss` / `theme.json` / `theme-presets.generated.js`），`pnpm tokens:check` 为 CI 门禁。Web 用 `oklch()`、小程序用 sRGB，生成器内置 OKLCH→sRGB 换算，逐模式校验 `webTokenMap` 内同名色值完全一致（容差 ±1/通道），并校验小程序四主题键集一致；`living-fg`（living 实色底上的文字）语义不同于 Web `lineage-living-fg`，不纳入映射，另设 `living-text` 映射到 Web 文字色。
+- **画布工具条（PR3 第五批）**：`CanvasToolbar.test.ts` 守 Web 的按钮顺序、缩放百分比与边界禁用；`computeZoomControlState`（`apps/miniprogram/lib/tree-layout.js`）与 Web 使用同一谓词，`tests/miniprogram/tree-layout.test.ts` 守 100% / 180% / 45% 三档与非法值回退。两端均未提供图例，本批不新增。
 - **界面词回归**：`PersonDetailPanel.sections.test.ts` 守四段式段落名与「第 X 世」；`CanvasToolbar.test.ts`、`BookPageViewer.test.ts` 守「世系」等废弃用词不回退。小程序谱书页型默认标题统一为 谱系索引 / 吊线图 / 谱系行传；`tests/miniprogram/tree-layout.test.ts` 守卡片名 / 生卒 / 世次与 core 等值，以及横排徽标优先级、列距口径与横版世次标尺的列位 / 人数 / 选中态 / 像素换算；`tests/miniprogram/canvas-structure-parity.test.ts` 用同一合成族谱逐人比对 core / Web / 小程序的节点集合、世次、`spouseGroupId`、`isAttachedSpouse`、`isFirstAncestor`。
 - **验收**：`pnpm --filter @yunpu/genealogy-core test` 全绿 + 两端现有单测全绿 + `pnpm tokens:check` 与 `pnpm core:cjs:check` 通过，方可合入涉及核规则、能力边界或令牌的改动。
 
@@ -68,3 +70,4 @@
 3. 谱书内页在小程序保留典藏书页阅读质感，外围控件仍跟随主题令牌。
 4. 色值记法不同：Web 用 `oklch()`，小程序 WXSS 用 sRGB 十六进制；同名映射令牌的取值已由生成器换算校验保持一致（见 §4）。唯一语义例外为小程序 `living-fg`（living 实色底上的文字），不计入 `webTokenMap`。
 5. 像素几何仍由两端各自打包：`layoutTree` 只产出结构与次序（`row / lane / order / spouseGroupId` 等），Web 的卡片宽高、分支间距、连线曲率与小程序横排行高、干线偏移等按各自设计令牌计算，遵循 ADR-0085 决策 4「像素与几何留在端侧」。结构事实（可见集、折叠、世次、夫妻组、始祖）已由核心统一，跨端断言见 §4。
+6. 画布工具条的能力边界：小程序不提供打印、五服 / 全谱切换；搜索入口为页面顶部搜索条而非工具条内联；两端均未提供图例。

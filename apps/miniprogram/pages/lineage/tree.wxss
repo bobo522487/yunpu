@@ -556,9 +556,13 @@
 }
 
 .zoom-btn-mode {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--primary);
+}
+
+.zoom-btn.is-disabled {
+  opacity: 0.4;
 }
 
 .zoom-btn-sm {

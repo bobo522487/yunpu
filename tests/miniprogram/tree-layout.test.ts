@@ -21,6 +21,7 @@ const {
   formatPersonBiography,
   computeFloatingRulerItems,
   computeHorizontalRulerItems,
+  computeZoomControlState,
   canEditPerson,
   canAddRelative,
   buildEditPersonAggregatePayload,
@@ -158,6 +159,15 @@ const {
     leftPx: number;
     widthPx: number;
   }>;
+  computeZoomControlState: (
+    scale: number,
+    minScale?: number,
+    maxScale?: number,
+  ) => {
+    zoomPercent: number;
+    canZoomIn: boolean;
+    canZoomOut: boolean;
+  };
   canEditPerson: (
     myRole: string,
     boundPerson: Record<string, unknown> | null,
@@ -515,6 +525,28 @@ describe("miniprogram tree-layout", () => {
       count: 3,
       isActive: true,
       leftPx: Math.round((56 + 180) * 1.2 - 40),
+    });
+  });
+
+  it("computes toolbar zoom percentage and disabled states like Web CanvasToolbar", () => {
+    expect(computeZoomControlState(1)).toEqual({
+      zoomPercent: 100,
+      canZoomIn: true,
+      canZoomOut: true,
+    });
+    expect(computeZoomControlState(1.8)).toEqual({
+      zoomPercent: 180,
+      canZoomIn: false,
+      canZoomOut: true,
+    });
+    expect(computeZoomControlState(0.45)).toEqual({
+      zoomPercent: 45,
+      canZoomIn: true,
+      canZoomOut: false,
+    });
+    expect(computeZoomControlState(0.46)).toMatchObject({ canZoomOut: true });
+    expect(computeZoomControlState(Number.NaN)).toMatchObject({
+      zoomPercent: 100,
     });
   });
 

@@ -115,3 +115,7 @@ status: accepted
      - **世次标尺**：小程序横版新增顶部标尺（`generationRuler` + `computeHorizontalRulerItems`），与 Web `GenerationRuler` 同口径——起点 `H_PAD_X=56`、单代步进 `H_LEVEL_INDENT=180`、`40px` 高、文案 `第 X 世`、`· N人` 在列宽 ≥76px 时展示、随画布平移/缩放与聚焦世代高亮实时联动；竖版左侧浮动标尺保持不变。`tests/miniprogram/tree-layout.test.ts` 覆盖列位、人数、选中态与像素换算。
      - **详情抽屉**：小程序身份卡补齐`排行·称谓`徽标与「我」徽标；直系亲属 chip 补齐生卒；「生卒纪事」在生卒年齐备时补「享年 N 岁」；性别文案与 Web `formatVitalGenderText` 对齐（非男/女一律「未知」）。
      - **色阶**：见上文「同名色值由生成器换算校验」，小程序 4 套主题的 23 个映射色值全部改为 Web 换算值，`tokens:check` 增加逐模式色值一致性与小程序四主题键集一致性校验。
+   - **第五批（已完成）**：画布工具条跨端对齐。
+     - **按钮集合与顺序**：缩放（缩小 → 百分比 → 放大）→ 重置视图 → 定位到我 → 视图切换（竖向 / 横向谱系图）；小程序工具栏按同序重排并补齐 `aria-label`。打印、五服 / 全谱切换属 Web 专属，保留在能力边界外（见 parity-matrix §5-6）。
+     - **缩放语义**：两端共用同一谓词（`zoom < max - 0.001` / `zoom > min + 0.001`）；小程序新增当前缩放百分比与「点击恢复 100%」，边界处按钮 `opacity: .4` 且点击无效（Web 为 `disabled:opacity-40`）。谓词抽为 `computeZoomControlState`，由 `tests/miniprogram/tree-layout.test.ts` 覆盖三档边界与非法值回退。
+     - **文案与状态**：视图切换统一为「竖向 / 横向（谱系图）」，加载态统一为「正在加载谱系图谱数据…」；两端均未提供图例，本批不新增图例组件。

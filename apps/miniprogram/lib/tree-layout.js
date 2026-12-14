@@ -41,6 +41,10 @@ const H_PAD_RIGHT = 64;
 const H_SPOUSE_INDENT_X = 48;
 const H_TRUNK_OFFSET_X = 24;
 
+// 画布缩放边界与工具条状态（与 Web CanvasToolbar 同口径：边界处禁用对应按钮）
+const ZOOM_SCALE_MIN = 0.45;
+const ZOOM_SCALE_MAX = 1.8;
+
 // 共享谱系核心（ADR-0085）：由 `pnpm core:cjs:gen` 从 packages/genealogy-core/src 产出，
 // 小程序只消费生成的零依赖 CJS，不再本地复制世次 / 姓名 / 生卒 / 色调规则。
 const {
@@ -992,6 +996,25 @@ function computeHorizontalRulerItems(
 }
 
 /**
+ * 画布工具条的缩放状态：百分比与边界禁用态，公式与 Web `CanvasToolbar`
+ * （`zoom < max - 0.001` / `zoom > min + 0.001`）一致。
+ */
+function computeZoomControlState(
+  scale,
+  minScale = ZOOM_SCALE_MIN,
+  maxScale = ZOOM_SCALE_MAX,
+) {
+  const value =
+    Number.isFinite(Number(scale)) && Number(scale) > 0 ? Number(scale) : 1;
+  const epsilon = 0.001;
+  return {
+    zoomPercent: Math.round(value * 100),
+    canZoomIn: value < maxScale - epsilon,
+    canZoomOut: value > minScale + epsilon,
+  };
+}
+
+/**
  * 权限判定：owner / editor 可编辑任意族人，viewer 仅可编辑已绑定的本人资料。
  */
 function canEditPerson(myRole, boundPerson, personId) {
@@ -1197,6 +1220,9 @@ module.exports = {
   formatPersonBiography,
   computeFloatingRulerItems,
   computeHorizontalRulerItems,
+  computeZoomControlState,
+  ZOOM_SCALE_MIN,
+  ZOOM_SCALE_MAX,
   canEditPerson,
   canAddRelative,
   buildEditPersonAggregatePayload,

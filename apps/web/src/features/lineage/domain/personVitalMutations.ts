@@ -12,6 +12,7 @@ export interface VitalNameSubmitInput {
   surname: string;
   name: string;
   sex?: PersonGender;
+  isLiving?: boolean;
   generationWord?: string;
   relationTitle?: string;
 }
@@ -41,6 +42,7 @@ export function buildVitalNameMutation(
       person: {
         surname: cleanSurname || null,
         ...(input.sex !== undefined ? { sex: input.sex } : {}),
+        ...(input.isLiving !== undefined ? { isLiving: input.isLiving } : {}),
         ...(input.generationWord !== undefined
           ? { generationWord: input.generationWord.trim() || null }
           : {}),

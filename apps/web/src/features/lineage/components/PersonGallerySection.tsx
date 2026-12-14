@@ -104,6 +104,10 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
     }
   };
 
+  if (readOnly && !loading && !errorMessage && items.length === 0) {
+    return null;
+  }
+
   return (
     <section
       data-testid="section-card-gallery"
@@ -154,7 +158,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
           )}
         </button>
 
-        {!collapsed && !readOnly && (
+        {!readOnly && (
           <button
             type="button"
             onClick={() => openUploadModal()}

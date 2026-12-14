@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 
@@ -273,5 +275,26 @@ describe("miniprogram person detail extras", () => {
       rows: [],
       totalCount: 0,
     });
+  });
+});
+
+describe("miniprogram tree.wxml detail section order (ADR-0087)", () => {
+  it("renders 行传 → 基本 → 属性（空态隐藏） → 家庭 → 事件", () => {
+    const wxml = readFileSync(
+      path.resolve(import.meta.dirname, "../../apps/miniprogram/pages/lineage/tree.wxml"),
+      "utf8",
+    );
+    const bio = wxml.indexOf('<text class="section-label">行传</text>');
+    const basic = wxml.indexOf('<text class="section-label">基本</text>');
+    const attr = wxml.indexOf('<text class="section-label">属性</text>');
+    const family = wxml.indexOf("<text>家庭 {{detailFamilyExpanded ? '▾' : '▸'}}</text>");
+    const events = wxml.indexOf('<text class="section-label">事件</text>');
+
+    expect(bio).toBeGreaterThan(-1);
+    expect(basic).toBeGreaterThan(bio);
+    expect(attr).toBeGreaterThan(basic);
+    expect(family).toBeGreaterThan(attr);
+    expect(events).toBeGreaterThan(family);
+    expect(wxml).toContain(`wx:if="{{detailExtrasStatus === 'ready' && hasDetailAttributes}}"`);
   });
 });

@@ -36,17 +36,21 @@ import { PersonFactsSection } from './PersonFactsSection';
 import { PersonFamilySection } from './PersonFamilySection';
 import { PersonGallerySection } from './PersonGallerySection';
 import { PersonPortraitModal } from './PersonPortraitModal';
+import {
+  PersonRelationModal,
+  type RelationEditContext,
+} from './PersonRelationModal';
 import { PersonVitalEditModal } from './PersonVitalEditModal';
 
 type SectionKey =
+  | 'biography'
   | 'basic'
   | 'attributes'
   | 'family'
   | 'events'
-  | 'biography'
   | 'gallery';
 
-const COLLAPSE_STORAGE_KEY = 'yunpu:person-drawer:collapsed:v2';
+const COLLAPSE_STORAGE_KEY = 'yunpu:person-drawer:collapsed:v3';
 
 function loadCollapsedSections(): Partial<Record<SectionKey, boolean>> {
   if (typeof window === 'undefined') return {};
@@ -81,9 +85,9 @@ interface PersonDetailPanelProps {
 }
 
 /**
- * 人物详情抽屉（ADR-0086 六段式）：
- * 顺序为「[基本] → [属性] → [家庭]（默认折叠）→ [事件] → [行传] → [照片]」；
- * 头部带性别色条、肖像、姓名/排行标签与生卒|年龄展示。
+ * 人物详情抽屉（ADR-0087 六段式）：
+ * 顺序为「[行传] → [基本] → [属性]（空态默认折叠）→ [家庭]（默认折叠，点击编辑关系）→ [事件] → [照片]」；
+ * 头部带性别色条、肖像、姓名/世代/排行/称谓徽章与生卒|年龄展示。
  */
 export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   projectId,
@@ -122,12 +126,18 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const [collapsedMap, setCollapsedMap] = useState<
     Partial<Record<SectionKey, boolean>>
   >(loadCollapsedSections);
+  const [attributesManualCollapsed, setAttributesManualCollapsed] = useState<
+    boolean | null
+  >(null);
 
   const [attributeModalCtx, setAttributeModalCtx] =
     useState<AttributeModalContext | null>(null);
+  const [relationModalCtx, setRelationModalCtx] =
+    useState<RelationEditContext | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const [editingBio, setEditingBio] = useState(false);
+  const [bioExpanded, setBioExpanded] = useState(false);
   const [bioDraft, setBioDraft] = useState('');
   const [savingBio, setSavingBio] = useState(false);
 
@@ -151,9 +161,12 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   useEffect(() => {
     setAttributeModalCtx(null);
+    setRelationModalCtx(null);
     setDeleteDialogOpen(false);
     setEditingBio(false);
+    setBioExpanded(false);
     setSavingBio(false);
+    setAttributesManualCollapsed(null);
     setBioDraft(person?.biography ?? '');
   }, [person?.id]);
 
@@ -195,10 +208,15 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const givenName = getPersonGivenName(person);
 
   const displayedBiography = person.biography?.trim() || autoBiography;
+  const isLongBiography =
+    displayedBiography.length > 120 || displayedBiography.includes('\n');
 
   const startEditBio = () => {
     setBioDraft(person.biography?.trim() || autoBiography);
     setEditingBio(true);
+    if (isSectionCollapsed('biography')) {
+      toggleSection('biography');
+    }
   };
 
   const regenerateBioDraft = () => {
@@ -240,14 +258,20 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     setBioDraft(person.biography ?? '');
   };
 
+  const bioCollapsed = isSectionCollapsed('biography');
   const basicCollapsed = isSectionCollapsed('basic');
-  const attributesCollapsed = isSectionCollapsed('attributes');
+  const attributesCollapsed =
+    attributesManualCollapsed !== null
+      ? attributesManualCollapsed
+      : personDetail.attributes.length === 0;
   const familyCollapsed = isSectionCollapsed('family');
   const eventsCollapsed = isSectionCollapsed('events');
-  const bioCollapsed = isSectionCollapsed('biography');
   const galleryCollapsed = isSectionCollapsed('gallery');
 
   const topErrorMessage = mutationError || personDetail.actionError;
+
+  const hasRelationTitle = Boolean(person.relationTitle?.trim());
+  const hasGenerationWord = Boolean(person.generationWord?.trim());
 
   return (
     <aside
@@ -255,7 +279,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
       aria-label="人物详情抽屉"
       className="h-full max-w-[calc(100%-48px)] bg-card text-foreground border-l border-border flex flex-col overflow-hidden shrink-0 relative z-20"
     >
-      {/* 头部：顶部性别色条 + 肖像 + 姓名/标签 + 生卒|年龄 + 右上角删除与关闭 */}
+      {/* 头部：顶部性别色条 + 肖像 + 姓名/世代/排行/称谓徽章 + 生卒|年龄 + 右上角删除与关闭 */}
       <div className="shrink-0 bg-[var(--surface-subtle)] border-b border-border relative">
         <div
           aria-hidden="true"
@@ -328,7 +352,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             )}
 
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                 {readOnly ? (
                   <span className="yp-h2 truncate text-left px-1 -mx-1">
                     {header.displayName}
@@ -342,6 +366,14 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                   >
                     {header.displayName}
                   </button>
+                )}
+                {generation !== null && (
+                  <span
+                    data-testid="header-generation-badge"
+                    className="inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-[11px] font-medium text-muted-foreground leading-none tabular-nums shrink-0"
+                  >
+                    第 {generation} 世
+                  </span>
                 )}
                 {header.rankBadge && (
                   <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-[11px] font-medium text-muted-foreground leading-none shrink-0">
@@ -401,7 +433,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         </div>
       </div>
 
-      {/* 主内容流（ADR-0086 六段式）：基本 → 属性 → 家庭（默认折叠）→ 事件 → 行传 → 照片 */}
+      {/* 主内容流（ADR-0087 六段式）：行传 → 基本 → 属性（空态默认折叠）→ 家庭（默认折叠）→ 事件 → 照片 */}
       <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] bg-card">
         {personDetail.detailError && (
           <div
@@ -440,223 +472,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           </div>
         )}
 
-        {/* 1. 基本 */}
-        <section
-          data-testid="section-card-basic"
-          className="px-6 py-4 border-b border-border/60"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              aria-expanded={!basicCollapsed}
-              onClick={() => toggleSection('basic')}
-              className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer"
-            >
-              <ChevronDown
-                size={15}
-                aria-hidden="true"
-                className={cn(
-                  'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
-                  basicCollapsed ? '-rotate-90' : '',
-                )}
-              />
-              <span>基本</span>
-            </button>
-
-            {!basicCollapsed && !readOnly && (
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  aria-label="新增名号"
-                  aria-haspopup="dialog"
-                  onClick={() => setAttributeModalCtx({ mode: 'create_alias' })}
-                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[13px] font-medium text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-                >
-                  <Plus size={13} aria-hidden="true" />
-                  <span>名号</span>
-                </button>
-                <button
-                  type="button"
-                  aria-label="编辑基本资料"
-                  aria-haspopup="dialog"
-                  onClick={() => vitals.openEdit('name')}
-                  className="inline-flex items-center px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
-                >
-                  编辑
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div
-            data-state={basicCollapsed ? 'closed' : 'open'}
-            className="yp-accordion-grid"
-          >
-            <div className="yp-accordion-inner">
-              <dl className="mt-2.5 grid grid-cols-2 gap-x-5 gap-y-2 rounded-md bg-[var(--surface-subtle)] px-3 py-2.5 sm:grid-cols-3">
-                <div className="min-w-0">
-                  <dt className="text-[12px] text-muted-foreground">姓氏</dt>
-                  <dd className="text-[13px] text-foreground truncate">
-                    {person.surname || '—'}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-[12px] text-muted-foreground">名字</dt>
-                  <dd className="text-[13px] text-foreground truncate">
-                    {givenName || '—'}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-[12px] text-muted-foreground">性别</dt>
-                  <dd className="text-[13px] text-foreground">
-                    {formatVitalGenderText(person.sex)}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-[12px] text-muted-foreground">状态</dt>
-                  <dd className="text-[13px] text-foreground">
-                    {person.isLiving ? '在世' : '已故'}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-[12px] text-muted-foreground">世代</dt>
-                  <dd className="text-[13px] text-foreground tabular-nums">
-                    {generation !== null ? `第 ${generation} 世` : '—'}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-[12px] text-muted-foreground">排行</dt>
-                  <dd className="text-[13px] text-foreground truncate">
-                    {person.relationTitle || '—'}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-[12px] text-muted-foreground">字辈</dt>
-                  <dd className="text-[13px] text-foreground truncate">
-                    {person.generationWord || '—'}
-                  </dd>
-                </div>
-              </dl>
-
-              {aliases.items.length > 0 && (
-                <div className="mt-2 space-y-0.5">
-                  {aliases.items.map((item, idx) => {
-                    const aliasName = formatAliasItemDisplayName(item);
-                    const inner = (
-                      <>
-                        <span className="w-22 shrink-0 text-[13px] text-muted-foreground truncate">
-                          {item.type || '名号'}
-                        </span>
-                        <span className="min-w-0 flex-1 text-[14px] text-foreground break-words">
-                          {aliasName}
-                        </span>
-                      </>
-                    );
-                    if (readOnly) {
-                      return (
-                        <div
-                          key={item.id || `alias-${idx}`}
-                          data-testid="basic-alias-item"
-                          className="w-full flex items-baseline gap-3 text-left rounded-md px-2.5 py-1.5"
-                        >
-                          {inner}
-                        </div>
-                      );
-                    }
-                    return (
-                      <button
-                        key={item.id || `alias-${idx}`}
-                        type="button"
-                        data-testid="basic-alias-item"
-                        aria-haspopup="dialog"
-                        onClick={() =>
-                          setAttributeModalCtx({
-                            mode: 'edit_alias',
-                            index: idx,
-                            alias: item,
-                          })
-                        }
-                        className="w-full flex items-baseline gap-3 text-left rounded-md px-2.5 py-1.5 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {inner}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* 2. 属性 */}
-        <PersonAttributesSection
-          readOnly={readOnly}
-          attributes={personDetail.attributes}
-          collapsed={attributesCollapsed}
-          onToggleCollapse={() => toggleSection('attributes')}
-          onCreate={() => setAttributeModalCtx({ mode: 'create' })}
-          onEditAttribute={(attribute) =>
-            setAttributeModalCtx({ mode: 'edit_attribute', attribute })
-          }
-        />
-
-        {/* 3. 家庭（默认折叠） */}
-        {family.model?.hasAnyFamily && (
-          <section
-            data-testid="section-card-family"
-            className="px-6 py-4 border-b border-border/60"
-          >
-            <button
-              type="button"
-              aria-expanded={!familyCollapsed}
-              onClick={() => toggleSection('family')}
-              className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer"
-            >
-              <ChevronDown
-                size={15}
-                aria-hidden="true"
-                className={cn(
-                  'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
-                  familyCollapsed ? '-rotate-90' : '',
-                )}
-              />
-              <span>家庭</span>
-            </button>
-
-            <div
-              data-state={familyCollapsed ? 'closed' : 'open'}
-              className="yp-accordion-grid"
-            >
-              <div className="yp-accordion-inner">
-                <div className="mt-2.5">
-                  <PersonFamilySection
-                    key={person.id}
-                    model={family.model}
-                    isWide={width >= 520}
-                    onSelectPerson={(targetId) => onSelectPerson?.(targetId)}
-                  />
-                </div>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* 4. 事件 */}
-        <PersonFactsSection
-          readOnly={readOnly}
-          person={person}
-          personalEvents={events.items}
-          familyModel={family.model}
-          collapsed={eventsCollapsed}
-          onToggleCollapse={() => toggleSection('events')}
-          onEditBirth={vitals.openBirthEvent}
-          onEditDeath={vitals.openDeathEvent}
-          onEditPersonalEvent={events.openEditPersonal}
-          onEditCoupleEvent={events.openEditCouple}
-          onCreateFact={events.openCreate}
-        />
-
-        {/* 5. 行传 */}
+        {/* 1. 行传（置顶导语） */}
         <section
           data-testid="section-card-biography"
           className="px-6 py-4 border-b border-border/60"
@@ -679,7 +495,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               <span>行传</span>
             </button>
 
-            {!bioCollapsed && !editingBio && !readOnly && (
+            {!editingBio && !readOnly && (
               <button
                 type="button"
                 aria-label="编辑行传"
@@ -696,7 +512,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             className="yp-accordion-grid"
           >
             <div className="yp-accordion-inner">
-              <div className="mt-2">
+              <div className="mt-2.5">
                 {!readOnly && editingBio ? (
                   <div className="space-y-2">
                     <textarea
@@ -748,39 +564,299 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                       </div>
                     </div>
                   </div>
-                ) : readOnly ? (
-                  <div className="w-full text-left rounded-md px-2.5 py-2">
+                ) : (
+                  <div className="border-l-2 border-primary/25 pl-3 py-0.5">
                     {displayedBiography ? (
-                      <p className="text-[14px] text-foreground leading-6 whitespace-pre-wrap">
-                        {displayedBiography}
-                      </p>
-                    ) : (
+                      <>
+                        {readOnly ? (
+                          <p
+                            className={cn(
+                              'text-[14px] text-foreground leading-6 whitespace-pre-wrap',
+                              isLongBiography && !bioExpanded && 'line-clamp-4',
+                            )}
+                          >
+                            {displayedBiography}
+                          </p>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={startEditBio}
+                            className="w-full text-left rounded-sm hover:text-primary/90 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <p
+                              className={cn(
+                                'text-[14px] text-foreground leading-6 whitespace-pre-wrap',
+                                isLongBiography && !bioExpanded && 'line-clamp-4',
+                              )}
+                            >
+                              {displayedBiography}
+                            </p>
+                          </button>
+                        )}
+                        {isLongBiography && (
+                          <button
+                            type="button"
+                            onClick={() => setBioExpanded((prev) => !prev)}
+                            className="mt-1 text-[12px] font-medium text-primary hover:underline underline-offset-2 cursor-pointer"
+                          >
+                            {bioExpanded ? '收起' : '展开全文'}
+                          </button>
+                        )}
+                      </>
+                    ) : readOnly ? (
                       <span className="text-[14px] text-placeholder">
                         暂无行传
                       </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={startEditBio}
+                        className="text-[14px] text-placeholder hover:text-primary transition-colors cursor-pointer"
+                      >
+                        添加行传
+                      </button>
                     )}
                   </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={startEditBio}
-                    className="w-full text-left rounded-md px-2.5 py-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {displayedBiography ? (
-                      <p className="text-[14px] text-foreground leading-6 whitespace-pre-wrap">
-                        {displayedBiography}
-                      </p>
-                    ) : (
-                      <span className="text-[14px] text-placeholder">
-                        添加行传
-                      </span>
-                    )}
-                  </button>
                 )}
               </div>
             </div>
           </div>
         </section>
+
+        {/* 2. 基本（无背景无阴影、自适应 2 列、仅展示可编辑核心字段 + 非空排行/字辈） */}
+        <section
+          data-testid="section-card-basic"
+          className="px-6 py-4 border-b border-border/60"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              aria-expanded={!basicCollapsed}
+              onClick={() => toggleSection('basic')}
+              className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer"
+            >
+              <ChevronDown
+                size={15}
+                aria-hidden="true"
+                className={cn(
+                  'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
+                  basicCollapsed ? '-rotate-90' : '',
+                )}
+              />
+              <span>基本</span>
+            </button>
+
+            {!readOnly && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-label="新增名号"
+                  aria-haspopup="dialog"
+                  onClick={() => setAttributeModalCtx({ mode: 'create_alias' })}
+                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[13px] font-medium text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+                >
+                  <Plus size={13} aria-hidden="true" />
+                  <span>名号</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="编辑基本资料"
+                  aria-haspopup="dialog"
+                  onClick={() => vitals.openEdit('name')}
+                  className="inline-flex items-center px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
+                >
+                  编辑
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div
+            data-state={basicCollapsed ? 'closed' : 'open'}
+            className="yp-accordion-grid"
+          >
+            <div className="yp-accordion-inner">
+              <dl className="mt-2.5 grid grid-cols-2 gap-x-6 gap-y-3">
+                <div className="min-w-0">
+                  <dt className="text-[12px] text-muted-foreground">姓氏</dt>
+                  <dd className="mt-0.5 text-[14px] font-medium text-foreground truncate">
+                    {person.surname || '—'}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-[12px] text-muted-foreground">名字</dt>
+                  <dd className="mt-0.5 text-[14px] font-medium text-foreground truncate">
+                    {givenName || '—'}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-[12px] text-muted-foreground">性别</dt>
+                  <dd className="mt-0.5 text-[14px] font-medium text-foreground">
+                    {formatVitalGenderText(person.sex)}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-[12px] text-muted-foreground">状态</dt>
+                  <dd className="mt-0.5 text-[14px] font-medium text-foreground">
+                    {person.isLiving ? '在世' : '已故'}
+                  </dd>
+                </div>
+                {hasRelationTitle && (
+                  <div className="min-w-0">
+                    <dt className="text-[12px] text-muted-foreground">排行</dt>
+                    <dd className="mt-0.5 text-[14px] font-medium text-foreground truncate">
+                      {person.relationTitle}
+                    </dd>
+                  </div>
+                )}
+                {hasGenerationWord && (
+                  <div className="min-w-0">
+                    <dt className="text-[12px] text-muted-foreground">字辈</dt>
+                    <dd className="mt-0.5 text-[14px] font-medium text-foreground truncate">
+                      {person.generationWord}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+
+              {aliases.items.length > 0 && (
+                <div className="mt-3 pt-2.5 border-t border-border/40 grid grid-cols-2 gap-x-6 gap-y-2">
+                  {aliases.items.map((item, idx) => {
+                    const aliasName = formatAliasItemDisplayName(item);
+                    const isLongAlias = aliasName.length > 10;
+                    const inner = (
+                      <>
+                        <span className="block text-[12px] text-muted-foreground truncate">
+                          {item.type || '名号'}
+                        </span>
+                        <span className="mt-0.5 block text-[14px] font-medium text-foreground break-words">
+                          {aliasName}
+                        </span>
+                      </>
+                    );
+                    if (readOnly) {
+                      return (
+                        <div
+                          key={item.id || `alias-${idx}`}
+                          data-testid="basic-alias-item"
+                          className={cn(
+                            'min-w-0 text-left',
+                            isLongAlias && 'col-span-2',
+                          )}
+                        >
+                          {inner}
+                        </div>
+                      );
+                    }
+                    return (
+                      <button
+                        key={item.id || `alias-${idx}`}
+                        type="button"
+                        data-testid="basic-alias-item"
+                        aria-haspopup="dialog"
+                        onClick={() =>
+                          setAttributeModalCtx({
+                            mode: 'edit_alias',
+                            index: idx,
+                            alias: item,
+                          })
+                        }
+                        className={cn(
+                          'min-w-0 text-left rounded-md px-1.5 py-1 -mx-1.5 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          isLongAlias && 'col-span-2',
+                        )}
+                      >
+                        {inner}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* 3. 属性（无内容时默认折叠，标题栏常驻 + 新增） */}
+        <PersonAttributesSection
+          readOnly={readOnly}
+          attributes={personDetail.attributes}
+          collapsed={attributesCollapsed}
+          onToggleCollapse={() =>
+            setAttributesManualCollapsed(!attributesCollapsed)
+          }
+          onCreate={() => setAttributeModalCtx({ mode: 'create' })}
+          onEditAttribute={(attribute) =>
+            setAttributeModalCtx({ mode: 'edit_attribute', attribute })
+          }
+        />
+
+        {/* 4. 家庭（默认折叠，点击配偶/父母/子女弹窗编辑关系，兄弟姐妹不可点击） */}
+        {family.model?.hasAnyFamily && (
+          <section
+            data-testid="section-card-family"
+            className="px-6 py-4 border-b border-border/60"
+          >
+            <button
+              type="button"
+              aria-expanded={!familyCollapsed}
+              onClick={() => toggleSection('family')}
+              className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer"
+            >
+              <ChevronDown
+                size={15}
+                aria-hidden="true"
+                className={cn(
+                  'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
+                  familyCollapsed ? '-rotate-90' : '',
+                )}
+              />
+              <span>家庭</span>
+              {familyCollapsed && family.model.totalMemberCount > 0 && (
+                <span className="text-[12px] font-mono font-normal text-muted-foreground tabular-nums">
+                  {family.model.totalMemberCount}
+                </span>
+              )}
+            </button>
+
+            <div
+              data-state={familyCollapsed ? 'closed' : 'open'}
+              className="yp-accordion-grid"
+            >
+              <div className="yp-accordion-inner">
+                <div className="mt-2.5">
+                  <PersonFamilySection
+                    key={person.id}
+                    model={family.model}
+                    isWide={width >= 520}
+                    readOnly={readOnly}
+                    onSelectPerson={(targetId) => onSelectPerson?.(targetId)}
+                    onEditRelation={(item) =>
+                      setRelationModalCtx({
+                        targetItem: item,
+                        focusDisplayName: header.displayName,
+                      })
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* 5. 事件 */}
+        <PersonFactsSection
+          readOnly={readOnly}
+          person={person}
+          personalEvents={events.items}
+          familyModel={family.model}
+          collapsed={eventsCollapsed}
+          onToggleCollapse={() => toggleSection('events')}
+          onEditBirth={vitals.openBirthEvent}
+          onEditDeath={vitals.openDeathEvent}
+          onEditPersonalEvent={events.openEditPersonal}
+          onEditCoupleEvent={events.openEditCouple}
+          onCreateFact={events.openCreate}
+        />
 
         {/* 6. 照片 */}
         {projectId && (
@@ -867,9 +943,40 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             onClose={() => setAttributeModalCtx(null)}
             onSaveAlias={aliases.save}
             onDeleteAlias={aliases.remove}
-            onCreateAttribute={projectId ? personDetail.createAttribute : undefined}
-            onUpdateAttribute={projectId ? personDetail.updateAttribute : undefined}
-            onDeleteAttribute={projectId ? personDetail.deleteAttribute : undefined}
+            onCreateAttribute={
+              projectId
+                ? async (payload) => {
+                    const created = await personDetail.createAttribute(payload);
+                    if (created) {
+                      setAttributesManualCollapsed(false);
+                    }
+                    return created;
+                  }
+                : undefined
+            }
+            onUpdateAttribute={
+              projectId ? personDetail.updateAttribute : undefined
+            }
+            onDeleteAttribute={
+              projectId ? personDetail.deleteAttribute : undefined
+            }
+          />
+
+          <PersonRelationModal
+            context={relationModalCtx}
+            errorMessage={mutationError}
+            onClose={() => setRelationModalCtx(null)}
+            onNavigateToPerson={onSelectPerson}
+            onSave={(patch) =>
+              onUpdatePersonAggregate(person.id, {
+                relations: { update: [patch] },
+              })
+            }
+            onDelete={(relationId) =>
+              onUpdatePersonAggregate(person.id, {
+                relations: { deleteIds: [relationId] },
+              })
+            }
           />
         </>
       )}

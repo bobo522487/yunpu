@@ -26,7 +26,9 @@ const OVERFLOW_BTN_H = 30;
 export interface PersonFamilySectionProps {
   model: PersonFamilyModel;
   isWide?: boolean;
+  readOnly?: boolean;
   onSelectPerson?: (personId: string) => void;
+  onEditRelation?: (item: FamilyMemberDisplayItem) => void;
 }
 
 interface MergedSpouseBranch {
@@ -142,19 +144,27 @@ const MemberAvatar: React.FC<{
 interface FamilyMemberCardProps {
   item: FamilyMemberDisplayItem;
   isAttachedSpouse?: boolean;
+  readOnly?: boolean;
   onSelect?: (personId: string) => void;
+  onEditRelation?: (item: FamilyMemberDisplayItem) => void;
 }
 
 /**
- * 人物纤薄单行卡片（ADR-0051）：
- * 与横向谱系图 HorizontalPersonNode 视觉语言 100% 一致（44px 高、3px 左侧性别色条、28px 头像、右对齐生卒年）。
+ * 人物纤薄单行卡片（ADR-0051 / ADR-0087）：
+ * - 配偶 / 父母 / 子女（携带 relationMeta）：编辑态点击弹窗修改关系，只读态点击切换人物；
+ * - 兄弟姐妹（无直连关系记录）与本人：静态不可点击。
  */
 const FamilyMemberCard: React.FC<FamilyMemberCardProps> = ({
   item,
   isAttachedSpouse = false,
+  readOnly = false,
   onSelect,
+  onEditRelation,
 }) => {
-  const canNavigate = Boolean(onSelect && !item.isFocus);
+  const hasDirectRelation = Boolean(item.relationMeta && !item.isFocus);
+  const canEditRelation = Boolean(hasDirectRelation && !readOnly && onEditRelation);
+  const canNavigate = Boolean(hasDirectRelation && readOnly && onSelect);
+  const isInteractive = canEditRelation || canNavigate;
   const genderBarClass = getGenderBarClass(item.gender);
   const displayBadges =
     item.badges.length > 0
@@ -182,9 +192,9 @@ const FamilyMemberCard: React.FC<FamilyMemberCardProps> = ({
           <span
             className={cn(
               'text-[13.5px] font-semibold leading-none truncate transition-colors duration-[var(--motion-fast)]',
-              item.isFocus
-                ? 'text-foreground'
-                : 'text-foreground group-hover:text-primary',
+              isInteractive
+                ? 'text-foreground group-hover:text-primary'
+                : 'text-foreground',
             )}
           >
             {item.displayName}
@@ -208,12 +218,24 @@ const FamilyMemberCard: React.FC<FamilyMemberCardProps> = ({
     </>
   );
 
-  if (canNavigate) {
+  if (isInteractive) {
     return (
       <button
         type="button"
         data-testid={`family-member-${item.personId}`}
-        onClick={() => onSelect?.(item.personId)}
+        aria-haspopup={canEditRelation ? 'dialog' : undefined}
+        aria-label={
+          canEditRelation
+            ? `编辑与${item.displayName}的关系`
+            : `查看${item.displayName}`
+        }
+        onClick={() => {
+          if (canEditRelation) {
+            onEditRelation?.(item);
+          } else {
+            onSelect?.(item.personId);
+          }
+        }}
         className="group relative w-full h-[44px] rounded-[var(--radius-md)] bg-card text-card-foreground flex items-stretch select-none outline-none ring-1 ring-border/75 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:ring-primary/40 transition-[box-shadow,border-color] duration-[var(--motion-fast)] cursor-pointer focus-visible:ring-2 focus-visible:ring-ring"
       >
         {cardInner}
@@ -259,7 +281,9 @@ interface FamilyTreeBlockProps {
   onToggleBranchCollapse: (branchKey: string) => void;
   expandedOverflowBranches: Record<string, boolean>;
   onToggleOverflow: (branchKey: string) => void;
+  readOnly?: boolean;
   onSelectPerson?: (personId: string) => void;
+  onEditRelation?: (item: FamilyMemberDisplayItem) => void;
 }
 
 const FamilyTreeBlock: React.FC<FamilyTreeBlockProps> = ({
@@ -268,7 +292,9 @@ const FamilyTreeBlock: React.FC<FamilyTreeBlockProps> = ({
   onToggleBranchCollapse,
   expandedOverflowBranches,
   onToggleOverflow,
+  readOnly = false,
   onSelectPerson,
+  onEditRelation,
 }) => {
   const l0X = 0;
   const l1X = l0X + INDENT_STEP;
@@ -492,7 +518,7 @@ const FamilyTreeBlock: React.FC<FamilyTreeBlockProps> = ({
         {/* 主脉根节点 */}
         <ul data-testid="couple-persons" className="space-y-2">
           <li style={{ paddingLeft: l0X }}>
-            <FamilyMemberCard item={tree.rootItem} onSelect={onSelectPerson} />
+            <FamilyMemberCard item={tree.rootItem} readOnly={readOnly} onSelect={onSelectPerson} onEditRelation={onEditRelation} />
           </li>
 
           {/* 多个配偶依次挂在同一主脉干线下，各自连接其所出子女 */}
@@ -509,7 +535,9 @@ const FamilyTreeBlock: React.FC<FamilyTreeBlockProps> = ({
                     <FamilyMemberCard
                       item={branch.spouse}
                       isAttachedSpouse
+                      readOnly={readOnly}
                       onSelect={onSelectPerson}
+                      onEditRelation={onEditRelation}
                     />
                   </div>
 
@@ -523,7 +551,9 @@ const FamilyTreeBlock: React.FC<FamilyTreeBlockProps> = ({
                         <li key={child.key} data-testid="child-person">
                           <FamilyMemberCard
                             item={child}
+                            readOnly={readOnly}
                             onSelect={onSelectPerson}
+                            onEditRelation={onEditRelation}
                           />
                         </li>
                       ))}
@@ -567,7 +597,7 @@ const FamilyTreeBlock: React.FC<FamilyTreeBlockProps> = ({
           >
             {visibleUnassigned.map((child) => (
               <li key={child.key} data-testid="child-person">
-                <FamilyMemberCard item={child} onSelect={onSelectPerson} />
+                <FamilyMemberCard item={child} readOnly={readOnly} onSelect={onSelectPerson} onEditRelation={onEditRelation} />
               </li>
             ))}
           </ol>
@@ -603,7 +633,9 @@ const FamilyTreeBlock: React.FC<FamilyTreeBlockProps> = ({
 
 export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
   model,
+  readOnly = false,
   onSelectPerson,
+  onEditRelation,
 }) => {
   const [collapsedBranches, setCollapsedBranches] = useState<
     Record<string, boolean>
@@ -667,7 +699,9 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
                 onToggleBranchCollapse={toggleBranchCollapse}
                 expandedOverflowBranches={expandedOverflowBranches}
                 onToggleOverflow={toggleOverflow}
+                readOnly={readOnly}
                 onSelectPerson={onSelectPerson}
+                onEditRelation={onEditRelation}
               />
             ))}
           </div>
@@ -691,7 +725,9 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
                 onToggleBranchCollapse={toggleBranchCollapse}
                 expandedOverflowBranches={expandedOverflowBranches}
                 onToggleOverflow={toggleOverflow}
+                readOnly={readOnly}
                 onSelectPerson={onSelectPerson}
+                onEditRelation={onEditRelation}
               />
             ))}
           </div>

@@ -2608,6 +2608,7 @@
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"rootPersonId","in":"query","required":false,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"lineageId","in":"query","required":false,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"mode","in":"query","required":false,"schema":{"type":"string","enum":["window","wufu"]}},
           {
             "name": "upDepth",
             "in": "query",
@@ -2739,148 +2740,6 @@
         "responses": {
           "200": {
             "description": "删除人物扩展属性",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/okOnlySchema"}}}
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/person/router.ts"
-      }
-    },
-    "/api/v1/projects/{projectId}/persons/{personId}/attributes/{attributeId}/reveal": {
-      "post": {
-        "operationId": "post_api_v1_projects_projectId_persons_personId_attributes_attributeId_reveal",
-        "summary": "编辑者按需解密查看敏感属性明文",
-        "parameters": [
-          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"personId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"attributeId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "编辑者按需解密查看敏感属性明文",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "id": {"$ref":"#/components/schemas/Uuid"},
-                        "kind": {"type":"string","enum":["id_card","passport","phone","wechat","email","ethnicity","religion","occupation","education_level","clan_code","custom"]},
-                        "value": {"type":"string"}
-                      },
-                      "required": ["id","kind","value"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/person/router.ts"
-      }
-    },
-    "/api/v1/projects/{projectId}/persons/{personId}/addresses": {
-      "post": {
-        "operationId": "post_api_v1_projects_projectId_persons_personId_addresses",
-        "summary": "添加人物地址记录",
-        "parameters": [
-          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"personId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "201": {
-            "description": "添加人物地址记录",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"address":{"$ref":"#/components/schemas/PersonAddressSchema"}},
-                      "required": ["address"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/person/router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CreatePersonAddressSchema"}}}
-        }
-      }
-    },
-    "/api/v1/projects/{projectId}/persons/{personId}/addresses/{addressId}": {
-      "patch": {
-        "operationId": "patch_api_v1_projects_projectId_persons_personId_addresses_addressId",
-        "summary": "更新人物地址记录",
-        "parameters": [
-          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"personId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"addressId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "更新人物地址记录",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"address":{"$ref":"#/components/schemas/PersonAddressSchema"}},
-                      "required": ["address"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/person/router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/UpdatePersonAddressSchema"}}}
-        }
-      },
-      "delete": {
-        "operationId": "delete_api_v1_projects_projectId_persons_personId_addresses_addressId",
-        "summary": "删除人物地址记录",
-        "parameters": [
-          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"personId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"addressId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "删除人物地址记录",
             "content": {"application/json":{"schema":{"$ref":"#/components/schemas/okOnlySchema"}}}
           },
           "400": {
@@ -5395,25 +5254,10 @@
         "required": ["assetId","targetType","targetId"],
         "additionalProperties": false
       },
-      "CreatePersonAddressSchema": {
-        "type": "object",
-        "properties": {
-          "kind": {"type":"string","enum":["current","hukou","ancestral","mailing","work","other"]},
-          "place": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
-          "streetLine": {"type":"string","maxLength":300},
-          "postalCode": {"type":"string","maxLength":32},
-          "isPrimary": {"type":"boolean"},
-          "visibility": {"type":"string","enum":["public","clan","editors_only"]},
-          "validFrom": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
-          "validTo": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
-          "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
-        },
-        "required": ["kind"]
-      },
       "CreatePersonAttributeSchema": {
         "type": "object",
         "properties": {
-          "kind": {"type":"string","enum":["id_card","passport","phone","wechat","email","ethnicity","religion","occupation","education_level","clan_code","custom"]},
+          "kind": {"type":"string","enum":["education_level","occupation","phone","wechat","email","address","custom"]},
           "label": {"type":"string","maxLength":80},
           "value": {"type":"string","minLength":1,"maxLength":500},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
@@ -5429,7 +5273,7 @@
       "CreatePersonEventSchema": {
         "type": "object",
         "properties": {
-          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","baptism","education","graduation","degree","career","military_service","retirement","residence","emigration","immigration","census","will","engagement","marriage","divorce","annulment","other"]},
+          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","annulment","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
           "subType": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
@@ -5452,9 +5296,6 @@
           "kind": {"type":"string","enum":["formal","courtesy","art","milk","genealogy","posthumous","former","other"]},
           "value": {"type":"string","minLength":1,"maxLength":120},
           "surname": {"type":"string","maxLength":50},
-          "romanizedSurname": {"type":"string","maxLength":120},
-          "romanizedName": {"type":"string","maxLength":120},
-          "romanizedSuffix": {"type":"string","maxLength":120},
           "label": {"type":"string","maxLength":50},
           "isPrimary": {"type":"boolean"}
         },
@@ -5525,7 +5366,7 @@
       "CreateRelativeEventSchema": {
         "type": "object",
         "properties": {
-          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","baptism","education","graduation","degree","career","military_service","retirement","residence","emigration","immigration","census","will","engagement","marriage","divorce","annulment","other"]},
+          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","annulment","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
           "subType": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
@@ -5907,7 +5748,12 @@
           "lineage": {"$ref":"#/components/schemas/LineageSchema"},
           "persons": {"type":"array","items":{"$ref":"#/components/schemas/PersonSchema"}},
           "relations": {"type":"array","items":{"$ref":"#/components/schemas/RelationSchema"}},
-          "projections": {"type":"array","items":{"$ref":"#/components/schemas/ProjectionSchema"}}
+          "projections": {"type":"array","items":{"$ref":"#/components/schemas/ProjectionSchema"}},
+          "parentCounts": {
+            "type": "object",
+            "propertyNames": {"type":"string"},
+            "additionalProperties": {"type":"integer","minimum":0,"maximum":9007199254740991}
+          }
         },
         "required": ["lineage","persons","relations","projections"]
       },
@@ -6255,40 +6101,26 @@
         "type": "object",
         "properties": {"cursor":{"type":"string","minLength":1},"limit":{"type":"integer","minimum":1,"maximum":200}}
       },
-      "PersonAddressIdParamsSchema": {
-        "type": "object",
-        "properties": {
-          "projectId": {"$ref":"#/components/schemas/Uuid"},
-          "personId": {"$ref":"#/components/schemas/Uuid"},
-          "addressId": {"$ref":"#/components/schemas/Uuid"}
-        },
-        "required": ["projectId","personId","addressId"]
-      },
-      "PersonAddressSchema": {
+      "PersonAggregateAttributeUpdateSchema": {
         "type": "object",
         "properties": {
           "id": {"$ref":"#/components/schemas/Uuid"},
-          "projectId": {"$ref":"#/components/schemas/Uuid"},
-          "personId": {"$ref":"#/components/schemas/Uuid"},
-          "kind": {"type":"string","enum":["current","hukou","ancestral","mailing","work","other"]},
-          "place": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
-          "streetLine": {"type":["string","null"]},
-          "postalCode": {"type":["string","null"]},
-          "isPrimary": {"type":"boolean"},
+          "label": {"anyOf":[{"type":"string","maxLength":80},{"type":"null"}]},
+          "value": {"type":"string","minLength":1,"maxLength":500},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
-          "validFrom": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
-          "validTo": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
-          "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991},
-          "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
-          "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
+          "validPeriod": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
+          "metadata": {
+            "anyOf": [{"type":"object","propertyNames":{"type":"string"},"additionalProperties":{}},{"type":"null"}]
+          },
+          "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["id","projectId","personId","kind","place","streetLine","postalCode","isPrimary","visibility","validFrom","validTo","sortOrder","createdAt","updatedAt"]
+        "required": ["id"]
       },
       "PersonAggregateEventUpdateSchema": {
         "type": "object",
         "properties": {
           "id": {"$ref":"#/components/schemas/Uuid"},
-          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","baptism","education","graduation","degree","career","military_service","retirement","residence","emigration","immigration","census","will","engagement","marriage","divorce","annulment","other"]},
+          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","annulment","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
           "subType": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
@@ -6312,9 +6144,6 @@
           "kind": {"type":"string","enum":["formal","courtesy","art","milk","genealogy","posthumous","former","other"]},
           "value": {"type":"string","minLength":1,"maxLength":120},
           "surname": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
-          "romanizedSurname": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
-          "romanizedName": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
-          "romanizedSuffix": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "label": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "isPrimary": {"type":"boolean"}
         },
@@ -6358,10 +6187,9 @@
           "id": {"$ref":"#/components/schemas/Uuid"},
           "projectId": {"$ref":"#/components/schemas/Uuid"},
           "personId": {"$ref":"#/components/schemas/Uuid"},
-          "kind": {"type":"string","enum":["id_card","passport","phone","wechat","email","ethnicity","religion","occupation","education_level","clan_code","custom"]},
+          "kind": {"type":"string","enum":["education_level","occupation","phone","wechat","email","address","custom"]},
           "label": {"type":["string","null"]},
           "valuePlain": {"type":["string","null"]},
-          "isEncrypted": {"type":"boolean"},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
           "origin": {"type":"string","enum":["asserted","imported","inferred"]},
           "validPeriod": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
@@ -6372,7 +6200,7 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","personId","kind","label","valuePlain","isEncrypted","visibility","origin","validPeriod","metadata","sortOrder","createdAt","updatedAt"]
+        "required": ["id","projectId","personId","kind","label","valuePlain","visibility","origin","validPeriod","metadata","sortOrder","createdAt","updatedAt"]
       },
       "PersonEventIdParamsSchema": {
         "type": "object",
@@ -6400,7 +6228,7 @@
           "projectId": {"$ref":"#/components/schemas/Uuid"},
           "personId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
-          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","baptism","education","graduation","degree","career","military_service","retirement","residence","emigration","immigration","census","will","engagement","marriage","divorce","annulment","other"]},
+          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","annulment","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
           "subType": {"type":["string","null"]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "sortDate": {"type":["string","null"]},
@@ -6441,16 +6269,13 @@
           "kind": {"type":"string","enum":["formal","courtesy","art","milk","genealogy","posthumous","former","other"]},
           "value": {"type":"string"},
           "surname": {"type":["string","null"]},
-          "romanizedSurname": {"type":["string","null"]},
-          "romanizedName": {"type":["string","null"]},
-          "romanizedSuffix": {"type":["string","null"]},
           "label": {"type":["string","null"]},
           "isPrimary": {"type":"boolean"},
           "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","personId","kind","value","surname","romanizedSurname","romanizedName","romanizedSuffix","label","isPrimary","createdAt","updatedAt"]
+        "required": ["id","projectId","personId","kind","value","surname","label","isPrimary","createdAt","updatedAt"]
       },
       "PersonPagePayloadSchema": {
         "type": "object",
@@ -6471,6 +6296,7 @@
           "generationWord": {"anyOf":[{"type":"string","maxLength":20},{"type":"null"}]},
           "relationTitle": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "biography": {"anyOf":[{"type":"string","maxLength":20000},{"type":"null"}]},
+          "biographyManual": {"type":"boolean"},
           "notes": {"anyOf":[{"type":"string","maxLength":10000},{"type":"null"}]},
           "extras": {
             "anyOf": [{"type":"object","propertyNames":{"type":"string"},"additionalProperties":{}},{"type":"null"}]
@@ -6497,6 +6323,7 @@
           "generationWord": {"type":["string","null"]},
           "relationTitle": {"type":["string","null"]},
           "biography": {"type":["string","null"]},
+          "biographyManual": {"type":"boolean"},
           "notes": {"type":["string","null"]},
           "avatarKey": {"type":["string","null"]},
           "avatarAssetId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
@@ -6510,8 +6337,7 @@
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "names": {"type":"array","items":{"$ref":"#/components/schemas/PersonNameSchema"}},
           "events": {"type":"array","items":{"$ref":"#/components/schemas/PersonEventSchema"}},
-          "attributes": {"type":"array","items":{"$ref":"#/components/schemas/PersonAttributeSchema"}},
-          "addresses": {"type":"array","items":{"$ref":"#/components/schemas/PersonAddressSchema"}}
+          "attributes": {"type":"array","items":{"$ref":"#/components/schemas/PersonAttributeSchema"}}
         },
         "required": ["id","projectId","lineageId","displayName","sex","surname","birthYear","deathYear","isLiving","generationWord","relationTitle","biography","notes","avatarKey","version","createdAt","updatedAt"]
       },
@@ -6752,6 +6578,11 @@
             "type": "object",
             "propertyNames": {"type":"string"},
             "additionalProperties": {"type":"integer","minimum":0,"maximum":9007199254740991}
+          },
+          "generations": {
+            "type": "object",
+            "propertyNames": {"type":"string"},
+            "additionalProperties": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991}
           }
         },
         "required": ["rootPersonId","persons","relations","hasMoreAncestors","hasMoreDescendants"]
@@ -6761,6 +6592,7 @@
         "properties": {
           "rootPersonId": {"$ref":"#/components/schemas/Uuid"},
           "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "mode": {"type":"string","enum":["window","wufu"]},
           "upDepth": {"type":"integer","minimum":0,"maximum":10},
           "downDepth": {"type":"integer","minimum":0,"maximum":20},
           "limit": {"type":"integer","minimum":1,"maximum":1000}
@@ -6860,20 +6692,6 @@
         "properties": {"role":{"$ref":"#/components/schemas/RoleSchema"}},
         "required": ["role"]
       },
-      "UpdatePersonAddressSchema": {
-        "type": "object",
-        "properties": {
-          "kind": {"type":"string","enum":["current","hukou","ancestral","mailing","work","other"]},
-          "place": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
-          "streetLine": {"anyOf":[{"type":"string","maxLength":300},{"type":"null"}]},
-          "postalCode": {"anyOf":[{"type":"string","maxLength":32},{"type":"null"}]},
-          "isPrimary": {"type":"boolean"},
-          "visibility": {"type":"string","enum":["public","clan","editors_only"]},
-          "validFrom": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
-          "validTo": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
-          "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
-        }
-      },
       "UpdatePersonAggregateSchema": {
         "type": "object",
         "properties": {
@@ -6905,6 +6723,15 @@
               "deleteIds": {"type":"array","items":{"$ref":"#/components/schemas/Uuid"}}
             },
             "additionalProperties": false
+          },
+          "attributes": {
+            "type": "object",
+            "properties": {
+              "create": {"type":"array","items":{"$ref":"#/components/schemas/CreatePersonAttributeSchema"}},
+              "update": {"type":"array","items":{"$ref":"#/components/schemas/PersonAggregateAttributeUpdateSchema"}},
+              "deleteIds": {"type":"array","items":{"$ref":"#/components/schemas/Uuid"}}
+            },
+            "additionalProperties": false
           }
         },
         "required": ["version"],
@@ -6926,7 +6753,7 @@
       "UpdatePersonEventSchema": {
         "type": "object",
         "properties": {
-          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","baptism","education","graduation","degree","career","military_service","retirement","residence","emigration","immigration","census","will","engagement","marriage","divorce","annulment","other"]},
+          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","annulment","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
           "subType": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
@@ -6948,9 +6775,6 @@
           "kind": {"type":"string","enum":["formal","courtesy","art","milk","genealogy","posthumous","former","other"]},
           "value": {"type":"string","minLength":1,"maxLength":120},
           "surname": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
-          "romanizedSurname": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
-          "romanizedName": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
-          "romanizedSuffix": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "label": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "isPrimary": {"type":"boolean"}
         }

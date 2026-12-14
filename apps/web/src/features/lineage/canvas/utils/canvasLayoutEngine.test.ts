@@ -829,6 +829,43 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(vRoot?.type === 'person' && vRoot.data.isFirstAncestor).toBe(true);
   });
 
+  it('五服子图顶层高祖父世次大于谱系 startGeneration 时不误标为「始祖」，且主根优先选择含后代的主干节点', () => {
+    const ancestor = makePerson({ id: 'p-11', displayName: '陈高祖', sex: 'male' });
+    const child = makePerson({ id: 'p-12', displayName: '陈曾祖', sex: 'male' });
+    const stray = makePerson({ id: 'a-stray', displayName: '游离节点', sex: 'female' });
+    const persons = [stray, ancestor, child];
+    const relations: IndexRelation[] = [
+      rel('r-11-12', 'p-11', 'p-12', 'biological_parent'),
+    ];
+    const graphIndex = buildLineageGraphIndex({
+      lineage: { startGeneration: 1 },
+      persons,
+      relations,
+      projections: [
+        { personId: 'a-stray', primaryPath: 'a-stray', generation: 10 },
+        { personId: 'p-11', primaryPath: 'p-11', generation: 10 },
+        { personId: 'p-12', primaryPath: 'p-11.p-12', generation: 11 },
+      ],
+    });
+
+    const horizontal = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      clanSurname: '陈',
+    });
+    const hAncestor = horizontal.nodes.find((n) => n.id === 'p-11');
+    expect(hAncestor?.type === 'horizontalPerson' && hAncestor.data.isFirstAncestor).toBe(false);
+    expect(hAncestor?.type === 'horizontalPerson' && hAncestor.data.rankBadge).not.toBe('始祖');
+
+    const vertical = buildCanvasGraph(persons, {
+      viewDirection: 'vertical',
+      graphIndex,
+      clanSurname: '陈',
+    });
+    const vAncestor = vertical.nodes.find((n) => n.id === 'p-11');
+    expect(vAncestor?.type === 'person' && vAncestor.data.isFirstAncestor).toBe(false);
+  });
+
   it('readOnly: true 时横向视图选中人物不生成任何添加亲属操作节点，竖向视图不透传写操作回调', () => {
     const root = makePerson({ id: 'p1', displayName: '张始祖', sex: 'male' });
     const child = makePerson({ id: 'p2', displayName: '张长子', sex: 'male' });

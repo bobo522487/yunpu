@@ -196,12 +196,22 @@ function buildCanvasTreeTopology(
     return total;
   };
 
-  const roots = persons.filter((p) => {
-    const anchorId = resolveAttachedSpouseAnchorId(graphIndex, p.id);
-    if (anchorId && personById.has(anchorId)) return false;
-    const primaryParent = getPrimaryParentId(graphIndex, p.id);
-    return !primaryParent || !personById.has(primaryParent);
-  });
+  const roots = persons
+    .filter((p) => {
+      const anchorId = resolveAttachedSpouseAnchorId(graphIndex, p.id);
+      if (anchorId && personById.has(anchorId)) return false;
+      const primaryParent = getPrimaryParentId(graphIndex, p.id);
+      return !primaryParent || !personById.has(primaryParent);
+    })
+    .sort((a, b) => {
+      const genDiff =
+        getPersonGeneration(a.id, graphIndex) -
+        getPersonGeneration(b.id, graphIndex);
+      if (genDiff !== 0) return genDiff;
+      const descDiff = count(b.id, new Set<string>()) - count(a.id, new Set<string>());
+      if (descDiff !== 0) return descDiff;
+      return a.id.localeCompare(b.id);
+    });
 
   return {
     personById,
@@ -583,6 +593,7 @@ function buildVerticalGraph(
     const isFirstAncestor =
       person.id === primaryRootId &&
       generation === minGeneration &&
+      generation === graphIndex.startGeneration &&
       !hasAnyParents &&
       !anchor;
 
@@ -816,7 +827,11 @@ function buildHorizontalGraph(
     const hasExpandable = hasChildren || hasSpouses;
     const descendantCount = hasChildren ? countDescendants(person.id) : 0;
     const hasParents = getParents(graphIndex, person.id).length > 0;
-    const isFirstAncestor = person.id === primaryRootId && effectiveGen === minGeneration && !hasParents;
+    const isFirstAncestor =
+      person.id === primaryRootId &&
+      effectiveGen === minGeneration &&
+      effectiveGen === graphIndex.startGeneration &&
+      !hasParents;
     const canCollapse = hasExpandable && !isFirstAncestor;
     const isCollapsed = canCollapse && collapsedNodeIds.has(person.id);
 

@@ -1,5 +1,6 @@
 {
-  "navigationBarTitleText": "世系",
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "谱系",
   "pageOrientation": "auto",
   "disableScroll": true
 }

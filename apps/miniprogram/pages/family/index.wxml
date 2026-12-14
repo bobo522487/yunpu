@@ -1,0 +1,148 @@
+<view class="family-page {{themeClass}}">
+  <!-- 未登录引导 -->
+  <view wx:if="{{authState === 'guest'}}" class="empty-state">
+    <view class="empty-title">欢迎来到云谱</view>
+    <view class="empty-desc">微信登录后即可查看所属家族、浏览五服谱系树与电子谱书。</view>
+    <button class="btn-primary empty-btn" bindtap="onGoToMe">前往「我的」微信登录</button>
+  </view>
+
+  <!-- 加载中 -->
+  <view wx:elif="{{authState === 'loading'}}" class="empty-state">
+    <view class="empty-desc">正在校验登录状态…</view>
+  </view>
+
+  <!-- 错误态 -->
+  <view wx:elif="{{errorMsg}}" class="empty-state">
+    <view class="empty-title">加载遇到问题</view>
+    <view class="empty-desc">{{errorMsg}}</view>
+    <button class="btn-secondary empty-btn" bindtap="bootstrap">重新加载</button>
+  </view>
+
+  <!-- 无家族 -->
+  <view wx:elif="{{!loading && projects.length === 0}}" class="empty-state">
+    <view class="empty-title">尚未加入任何家族</view>
+    <view class="empty-desc">请联系家族所有者或编辑者通过微信邀请链接将您加入家族。</view>
+  </view>
+
+  <!-- 家族门户主视图 -->
+  <scroll-view wx:else scroll-y class="family-scroll">
+    <view class="family-container">
+      <!-- 家族身份头卡 -->
+      <view class="family-hero card">
+        <view class="hero-top">
+          <view class="hero-seal">
+            <text>{{familySealChar}}</text>
+          </view>
+          <view class="hero-info">
+            <view class="hero-title-row">
+              <text class="hero-name">{{activeProject.name || '我的家族'}}</text>
+              <text class="role-badge">{{myRoleLabel}}</text>
+            </view>
+            <text wx:if="{{activeProject.hallName || activeProject.surname}}" class="hero-sub">
+              {{activeProject.surname ? activeProject.surname + '氏' : ''}}{{activeProject.surname && activeProject.hallName ? ' · ' : ''}}{{activeProject.hallName || ''}}
+            </text>
+          </view>
+
+          <picker
+            wx:if="{{projects.length > 1}}"
+            mode="selector"
+            range="{{projects}}"
+            range-key="name"
+            value="{{projectIndex}}"
+            bindchange="onProjectChange"
+          >
+            <view class="switch-pill">
+              <text>切换</text>
+              <text class="switch-caret">▾</text>
+            </view>
+          </picker>
+        </view>
+
+        <!-- 本人绑定状态条 -->
+        <view
+          wx:if="{{boundPerson}}"
+          class="bound-banner"
+          bindtap="onOpenMyWufu"
+        >
+          <view class="bound-left">
+            <text class="bound-dot"></text>
+            <text class="bound-text">已绑定本人：{{boundPerson.displayName}}</text>
+          </view>
+          <text class="bound-action">查看我的五服 ›</text>
+        </view>
+        <view wx:else class="bound-banner bound-banner-muted" bindtap="onOpenMyWufu">
+          <text class="bound-text-muted">尚未在谱系中绑定本人，点击进入谱系树选择本人绑定</text>
+          <text class="bound-action">去绑定 ›</text>
+        </view>
+
+        <!-- 概览统计（族人 / 谱系 / 谱书） -->
+        <view class="stats-row">
+          <view class="stat-item">
+            <text class="stat-value">{{activeProject.personCount || 0}}</text>
+            <text class="stat-label">族人</text>
+          </view>
+          <view class="stat-divider"></view>
+          <view class="stat-item">
+            <text class="stat-value">{{lineages.length}}</text>
+            <text class="stat-label">谱系</text>
+          </view>
+          <view class="stat-divider"></view>
+          <view class="stat-item" bindtap="onGoToBooks">
+            <text class="stat-value">{{bookCount}}</text>
+            <text class="stat-label">谱书</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 家族谱系列表 -->
+      <view class="section-header">
+        <text class="section-title">家族谱系</text>
+        <text class="section-hint">点击进入谱系树</text>
+      </view>
+
+      <view wx:if="{{loading}}" class="loading-box">
+        <text class="loading-text">正在加载家族谱系…</text>
+      </view>
+
+      <view wx:elif="{{lineages.length === 0}}" class="card empty-card">
+        <text class="empty-card-title">当前家族暂未创建谱系</text>
+        <text class="empty-card-desc">请前往云谱网页端创建首份谱系或导入家谱数据。</text>
+      </view>
+
+      <view wx:else class="lineage-list">
+        <view
+          wx:for="{{lineages}}"
+          wx:key="id"
+          class="lineage-card card {{item.id === activeLineageId ? 'lineage-card-active' : ''}}"
+          data-id="{{item.id}}"
+          bindtap="onOpenLineage"
+        >
+          <view class="lineage-card-main">
+            <view class="lineage-title-row">
+              <text class="lineage-name">{{item.name}}</text>
+              <text wx:if="{{item.isBoundLineage}}" class="tag-me">我在此支</text>
+            </view>
+            <view class="lineage-meta-row">
+              <text class="lineage-meta">始于{{item.startGenLabel || '第一世'}}</text>
+              <text wx:if="{{item.progenitor}}" class="lineage-meta"> · 始祖 {{item.progenitor}}</text>
+              <text wx:if="{{item.hallName}}" class="lineage-meta"> · {{item.hallName}}</text>
+            </view>
+          </view>
+          <text class="lineage-arrow">›</text>
+        </view>
+      </view>
+
+      <!-- 电子谱书快捷入口 -->
+      <view class="section-header">
+        <text class="section-title">家族典籍</text>
+      </view>
+      <view class="shortcut-card card" bindtap="onGoToBooks">
+        <view class="shortcut-main">
+          <text class="shortcut-title">电子谱书</text>
+          <text class="shortcut-desc">{{bookCount > 0 ? '共 ' + bookCount + ' 部已归档谱书，支持移动端阅读' : '查看家族已排版的电子家谱'}}</text>
+        </view>
+        <text class="lineage-arrow">›</text>
+      </view>
+    </view>
+  </scroll-view>
+</view>

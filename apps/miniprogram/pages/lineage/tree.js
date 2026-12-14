@@ -20,6 +20,12 @@ const {
   resolveOrientationViewMode,
   computeSimpleKinshipLabel,
   formatPersonBiography,
+  computeFloatingRulerItems,
+  canEditPerson,
+  canAddRelative,
+  buildEditPersonAggregatePayload,
+  buildCreateRelativePayload,
+  buildCreateProgenitorPayload,
 } = require("../../lib/tree-layout");
 const {
   applyPageTheme,
@@ -33,19 +39,40 @@ const SEX_LABELS = {
   unknown: "未知",
 };
 
+const RELATIVE_ROLES = [
+  { key: "father", label: "父亲", defaultSex: "male" },
+  { key: "mother", label: "母亲", defaultSex: "female" },
+  { key: "spouse", label: "配偶", defaultSex: "unknown" },
+  { key: "son", label: "儿子", defaultSex: "male" },
+  { key: "daughter", label: "女儿", defaultSex: "female" },
+];
+
+const SEX_OPTIONS = [
+  { key: "male", label: "男" },
+  { key: "female", label: "女" },
+  { key: "unknown", label: "未知" },
+];
+
 Page({
   data: {
     themePreset: "default",
     colorScheme: "light",
     themeClass: "theme-default theme-light",
 
+    // Custom navigation bar metrics (physical px aligned with capsule)
+    navTopPx: 24,
+    navHeightPx: 44,
+    navTotalHeightPx: 68,
+    navRightPadPx: 96,
+
     authState: "loading", // loading | guest | ready
     loadingTree: false,
     errorMsg: "",
 
     projects: [],
-    projectIndex: 0,
     activeProject: null,
+    myRole: "viewer",
+    canAddPerson: false,
 
     lineages: [],
     lineageIndex: 0,
@@ -62,7 +89,7 @@ Page({
     units: [],
     horizontalRows: [],
     connectors: [],
-    generationRuler: [],
+    floatingRuler: [],
     canvasWidth: 375,
     canvasHeight: 520,
     viewX: 0,
@@ -77,7 +104,7 @@ Page({
     searchResults: [],
     searching: false,
 
-    // Read-only person detail bottom sheet (Web PersonDetailPanel parity)
+    // Person detail bottom sheet
     detailVisible: false,
     detailPerson: null,
     detailTone: "unknown",
@@ -91,6 +118,9 @@ Page({
     detailFamily: { parents: [], spouses: [], children: [] },
     hasDetailFamily: false,
     canBindAsMe: false,
+    canEditDetail: false,
+    canAddDetailRelative: false,
+    isEditingSelfOnly: false,
     bindingSubmitting: false,
 
     // Viewer SMS self-binding (ADR-0077)
@@ -98,13 +128,53 @@ Page({
     bindSmsCode: "",
     bindSmsSending: false,
     bindSmsCooldown: 0,
+
+    // Edit person modal
+    editModalVisible: false,
+    editLoading: false,
+    editLoadFailed: false,
+    editSubmitting: false,
+    editForm: {
+      displayName: "",
+      surname: "",
+      sex: "unknown",
+      isLiving: true,
+      birthYear: "",
+      deathYear: "",
+      generationWord: "",
+      relationTitle: "",
+      biography: "",
+    },
+
+    // Add relative / progenitor modal
+    addModalVisible: false,
+    addModalMode: "relative", // relative | progenitor
+    addRelativeRole: "son",
+    addSubmitting: false,
+    addForm: {
+      displayName: "",
+      surname: "",
+      sex: "male",
+      isLiving: true,
+      birthYear: "",
+      deathYear: "",
+      generationWord: "",
+      relationTitle: "",
+      biography: "",
+    },
+
+    relativeRoles: RELATIVE_ROLES,
+    sexOptions: SEX_OPTIONS,
   },
 
   _rawPersons: [],
   _rawRelations: [],
+  _serverGenerations: null,
+  _generationRuler: [],
   _personMap: {},
   _generationMap: {},
   _personToUnitMap: {},
+  _editPersonDetail: null,
   _viewportWidth: 375,
   _viewportHeight: 520,
   _rawWindowHeight: 640,
@@ -116,8 +186,11 @@ Page({
   _bindSmsTimer: null,
   _bindSmsExpiresAt: 0,
   _unsubTheme: null,
+  _rulerTimer: null,
+  _lastRulerSig: "",
 
   onLoad() {
+    this._syncNavBarMetrics();
     this._syncViewportMetrics();
     this._unsubTheme = subscribeThemeChange(() => {
       applyPageTheme(this, { isTabPage: true });
@@ -126,6 +199,7 @@ Page({
 
   onShow() {
     applyPageTheme(this, { isTabPage: true });
+    this._syncNavBarMetrics();
     this._syncViewportMetrics();
     this._syncSmsCooldown();
     this.bootstrap();
@@ -137,9 +211,11 @@ Page({
     const h = (size && size.windowHeight) || this._rawWindowHeight;
     const nextMode = resolveOrientationViewMode(w, h);
     const isLandscape = nextMode === "horizontal";
+    this._syncNavBarMetrics();
     this._viewportWidth = w;
     this._rawWindowHeight = h;
-    this._viewportHeight = Math.max(240, h - (isLandscape ? 56 : 112));
+    const topChrome = this.data.navTotalHeightPx + (isLandscape ? 0 : 51);
+    this._viewportHeight = Math.max(220, h - topChrome);
 
     const orientationChanged = this.data.isLandscape !== isLandscape;
     if (!orientationChanged) return;
@@ -169,6 +245,43 @@ Page({
     }
   },
 
+  _syncNavBarMetrics() {
+    try {
+      const winInfo = wx.getWindowInfo
+        ? wx.getWindowInfo()
+        : wx.getSystemInfoSync();
+      const statusBarHeight = (winInfo && winInfo.statusBarHeight) || 24;
+      const winWidth = (winInfo && winInfo.windowWidth) || 375;
+      let navTopPx = statusBarHeight;
+      let navHeightPx = 44;
+      let navRightPadPx = 96;
+      if (wx.getMenuButtonBoundingClientRect) {
+        const menu = wx.getMenuButtonBoundingClientRect();
+        if (menu && menu.height > 0) {
+          const gap = Math.max(4, menu.top - statusBarHeight);
+          navTopPx = statusBarHeight;
+          navHeightPx = Math.max(38, menu.height + gap * 2);
+          navRightPadPx = Math.max(88, winWidth - menu.left + 8);
+        }
+      }
+      const navTotalHeightPx = navTopPx + navHeightPx;
+      if (
+        this.data.navTopPx !== navTopPx ||
+        this.data.navHeightPx !== navHeightPx ||
+        this.data.navRightPadPx !== navRightPadPx
+      ) {
+        this.setData({
+          navTopPx,
+          navHeightPx,
+          navTotalHeightPx,
+          navRightPadPx,
+        });
+      }
+    } catch (_) {
+      // keep safe defaults
+    }
+  },
+
   _syncViewportMetrics() {
     try {
       const info = wx.getWindowInfo
@@ -180,7 +293,8 @@ Page({
       const isLandscape = mode === "horizontal";
       this._viewportWidth = w;
       this._rawWindowHeight = h;
-      this._viewportHeight = Math.max(240, h - (isLandscape ? 56 : 112));
+      const topChrome = this.data.navTotalHeightPx + (isLandscape ? 0 : 51);
+      this._viewportHeight = Math.max(220, h - topChrome);
       if (this.data.isLandscape !== isLandscape) {
         this.setData({ isLandscape, viewMode: mode });
       }
@@ -194,9 +308,44 @@ Page({
   _resetTreeData() {
     this._rawPersons = [];
     this._rawRelations = [];
+    this._serverGenerations = null;
+    this._generationRuler = [];
     this._personMap = {};
     this._generationMap = {};
     this._personToUnitMap = {};
+  },
+
+  _syncFloatingRuler(immediate) {
+    const flush = () => {
+      this._rulerTimer = null;
+      if (this.data.viewMode !== "vertical" || this._generationRuler.length === 0) {
+        if (this.data.floatingRuler.length > 0) {
+          this._lastRulerSig = "";
+          this.setData({ floatingRuler: [] });
+        }
+        return;
+      }
+      const items = computeFloatingRulerItems(
+        this._generationRuler,
+        this._currentY,
+        this._currentScale,
+      );
+      const sig = items.map((it) => `${it.generation}:${it.topPx}:${it.heightPx}`).join("|");
+      if (sig === this._lastRulerSig) return;
+      this._lastRulerSig = sig;
+      this.setData({ floatingRuler: items });
+    };
+    if (immediate) {
+      if (this._rulerTimer) {
+        clearTimeout(this._rulerTimer);
+        this._rulerTimer = null;
+      }
+      flush();
+      return;
+    }
+    if (!this._rulerTimer) {
+      this._rulerTimer = setTimeout(flush, 32);
+    }
   },
 
   _syncSmsCooldown() {
@@ -233,13 +382,16 @@ Page({
       clearInterval(this._bindSmsTimer);
       this._bindSmsTimer = null;
     }
+    if (this._rulerTimer) {
+      clearTimeout(this._rulerTimer);
+      this._rulerTimer = null;
+    }
   },
 
   async bootstrap() {
     const session = await ensureMiniProgramSession();
     if (!session.authenticated) {
       this.setData({ authState: "guest", errorMsg: "" });
-      wx.setNavigationBarTitle({ title: "云谱" });
       return;
     }
 
@@ -252,15 +404,16 @@ Page({
         this.setData({
           projects: [],
           activeProject: null,
+          myRole: "viewer",
+          canAddPerson: false,
           lineages: [],
           activeLineage: null,
           canLocateSelf: false,
           units: [],
           horizontalRows: [],
           connectors: [],
-          generationRuler: [],
+          floatingRuler: [],
         });
-        wx.setNavigationBarTitle({ title: "云谱" });
         return;
       }
 
@@ -272,11 +425,12 @@ Page({
         setActiveProjectId(activeProject.id);
       }
 
-      wx.setNavigationBarTitle({ title: activeProject.name || "云谱" });
+      const myRole = activeProject.myRole || "viewer";
       this.setData({
         projects,
-        projectIndex: idx,
         activeProject,
+        myRole,
+        canAddPerson: canAddRelative(myRole),
       });
 
       await this.loadProjectContext(activeProject.id);
@@ -292,7 +446,15 @@ Page({
   },
 
   async loadProjectContext(projectId) {
-    this.setData({ loadingTree: true, errorMsg: "", searchResults: [] });
+    this.setData({
+      loadingTree: true,
+      errorMsg: "",
+      searchKeyword: "",
+      searchResults: [],
+      detailVisible: false,
+      editModalVisible: false,
+      addModalVisible: false,
+    });
     try {
       const [dirPayload, bindingPayload] = await Promise.all([
         authedGet(`/api/v1/projects/${projectId}/lineages`),
@@ -313,7 +475,7 @@ Page({
           units: [],
           horizontalRows: [],
           connectors: [],
-          generationRuler: [],
+          floatingRuler: [],
           loadingTree: false,
         });
         return;
@@ -328,22 +490,21 @@ Page({
       const activeLineage = lineages[lIdx];
       setActiveLineageId(activeLineage.id);
 
+      const canLocate = canLocateSelfInLineage(boundPerson, activeLineage);
       this.setData({
         lineages,
         lineageIndex: lIdx,
         activeLineage,
         boundPerson,
-        canLocateSelf: canLocateSelfInLineage(boundPerson, activeLineage),
+        canLocateSelf: canLocate,
       });
 
-      const preferredRootId =
-        boundPerson && boundPerson.lineageId === activeLineage.id
-          ? boundPerson.personId
-          : "";
+      const preferredRootId = canLocate ? boundPerson.personId : "";
       await this.loadSubtreeForLineage(
         projectId,
         activeLineage,
         preferredRootId,
+        canLocate ? "wufu" : "window",
       );
     } catch (err) {
       if (err && err.code === "UNAUTHORIZED") {
@@ -373,6 +534,7 @@ Page({
         (this.data.activeLineage && this.data.activeLineage.startGeneration) ||
         1,
       hasMoreAncestors,
+      serverGenerations: this._serverGenerations,
     };
 
     const isHorizontal = mode === "horizontal";
@@ -386,24 +548,32 @@ Page({
 
     this._generationMap = layout.generationMap;
     this._personToUnitMap = layout.personToUnitMap;
+    this._generationRuler = isHorizontal ? [] : layout.generationRuler || [];
 
     const viewX = isHorizontal
-      ? Math.min(0, Math.round(48 - layout.focusPoint.x + Math.round(H_CARD_WIDTH / 2)))
+      ? Math.min(
+          0,
+          Math.round(48 - layout.focusPoint.x + Math.round(H_CARD_WIDTH / 2)),
+        )
       : Math.min(0, Math.round(this._viewportWidth / 2 - layout.focusPoint.x));
     const viewY = Math.min(
       0,
-      Math.round(this._viewportHeight * 0.35 - layout.focusPoint.y),
+      Math.round(this._viewportHeight * 0.38 - layout.focusPoint.y),
     );
     this._currentX = viewX;
     this._currentY = viewY;
     this._currentScale = 1;
+
+    const floatingRuler = isHorizontal
+      ? []
+      : computeFloatingRulerItems(this._generationRuler, viewY, 1);
 
     this.setData({
       viewMode: mode,
       units: isHorizontal ? [] : layout.units,
       horizontalRows: isHorizontal ? layout.rows : [],
       connectors: layout.connectors,
-      generationRuler: isHorizontal ? [] : layout.generationRuler,
+      floatingRuler,
       canvasWidth: layout.width,
       canvasHeight: layout.height,
       viewX,
@@ -420,51 +590,52 @@ Page({
     });
   },
 
-  async loadSubtreeForLineage(projectId, lineage, rootPersonId) {
+  async loadSubtreeForLineage(projectId, lineage, rootPersonId, explicitMode) {
     this.setData({ loadingTree: true, errorMsg: "" });
     try {
-      let targetRootId = rootPersonId;
-      if (!targetRootId) {
-        const listPayload = await authedGet(
-          `/api/v1/projects/${projectId}/persons`,
-          { lineageId: lineage.id, limit: 1 },
-        );
-        const first =
-          listPayload &&
-          Array.isArray(listPayload.persons) &&
-          listPayload.persons[0];
-        if (!first) {
-          this._resetTreeData();
-          this.setData({
-            units: [],
-            horizontalRows: [],
-            connectors: [],
-            generationRuler: [],
-            loadingTree: false,
-          });
-          return;
-        }
-        targetRootId = first.id;
+      const bound = this.data.boundPerson;
+      const useWufu =
+        explicitMode === "wufu" ||
+        (explicitMode !== "window" &&
+          Boolean(rootPersonId && bound && bound.personId && rootPersonId === bound.personId));
+
+      const query = {
+        lineageId: lineage.id,
+        mode: useWufu ? "wufu" : "window",
+        upDepth: 4,
+        downDepth: 5,
+        limit: useWufu ? 250 : 200,
+      };
+      if (rootPersonId) {
+        query.rootPersonId = rootPersonId;
       }
 
-      const sub = await authedGet(`/api/v1/projects/${projectId}/subgraph`, {
-        rootPersonId: targetRootId,
-        upDepth: 3,
-        downDepth: 4,
-        limit: 150,
-      });
-
+      const sub = await authedGet(`/api/v1/projects/${projectId}/subgraph`, query);
       const persons = (sub && sub.persons) || [];
       const relations = (sub && sub.relations) || [];
+      if (persons.length === 0 || !(sub && sub.rootPersonId)) {
+        this._resetTreeData();
+        this.setData({
+          units: [],
+          horizontalRows: [],
+          connectors: [],
+          floatingRuler: [],
+          loadingTree: false,
+        });
+        return;
+      }
+
+      const resolvedRootId = rootPersonId || sub.rootPersonId;
       this._rawPersons = persons;
       this._rawRelations = relations;
+      this._serverGenerations = (sub && sub.generations) || null;
       this._personMap = {};
       for (const p of persons) {
         this._personMap[p.id] = p;
       }
 
       this._applyLayout(
-        targetRootId,
+        resolvedRootId,
         Boolean(sub && sub.hasMoreAncestors),
         Boolean(sub && sub.hasMoreDescendants),
       );
@@ -475,9 +646,13 @@ Page({
       }
       this.setData({
         loadingTree: false,
-        errorMsg: (err && err.message) || "加载世系树失败",
+        errorMsg: (err && err.message) || "加载谱系树失败",
       });
     }
+  },
+
+  onBackToFamily() {
+    wx.switchTab({ url: "/pages/family/index" });
   },
 
   onToggleViewMode() {
@@ -495,40 +670,28 @@ Page({
     );
   },
 
-  onProjectChange(e) {
-    const idx = Number(e.detail && e.detail.value);
-    const project = this.data.projects[idx];
-    if (!project) return;
-    setActiveProjectId(project.id);
-    wx.setNavigationBarTitle({ title: project.name || "云谱" });
-    this.setData({
-      projectIndex: idx,
-      activeProject: project,
-      searchKeyword: "",
-      searchResults: [],
-    });
-    this.loadProjectContext(project.id);
-  },
-
   onLineageChange(e) {
     const idx = Number(e.detail && e.detail.value);
     const lineage = this.data.lineages[idx];
     if (!lineage || !this.data.activeProject) return;
     setActiveLineageId(lineage.id);
+    const canLocate = canLocateSelfInLineage(this.data.boundPerson, lineage);
     this.setData({
       lineageIndex: idx,
       activeLineage: lineage,
-      canLocateSelf: canLocateSelfInLineage(this.data.boundPerson, lineage),
+      canLocateSelf: canLocate,
       searchKeyword: "",
       searchResults: [],
+      detailVisible: false,
+      editModalVisible: false,
+      addModalVisible: false,
     });
-    const bound = this.data.boundPerson;
-    const preferredRootId =
-      bound && bound.lineageId === lineage.id ? bound.personId : "";
+    const preferredRootId = canLocate ? this.data.boundPerson.personId : "";
     this.loadSubtreeForLineage(
       this.data.activeProject.id,
       lineage,
       preferredRootId,
+      canLocate ? "wufu" : "window",
     );
   },
 
@@ -607,6 +770,7 @@ Page({
       this.data.activeProject.id,
       lineage,
       personId,
+      "window",
     );
     this.openPersonDetail(personId);
   },
@@ -624,6 +788,7 @@ Page({
       this.data.activeProject.id,
       lineage,
       bound.personId,
+      "wufu",
     );
   },
 
@@ -631,6 +796,7 @@ Page({
     if (e && e.detail) {
       this._currentX = Number(e.detail.x) || 0;
       this._currentY = Number(e.detail.y) || 0;
+      this._syncFloatingRuler(false);
     }
   },
 
@@ -642,6 +808,7 @@ Page({
       if (Number.isFinite(s) && s > 0) {
         this._currentScale = s;
       }
+      this._syncFloatingRuler(false);
     }
   },
 
@@ -652,6 +819,7 @@ Page({
     );
     this._currentScale = next;
     this.setData({ scaleValue: next });
+    this._syncFloatingRuler(false);
   },
 
   onZoomOut() {
@@ -661,6 +829,7 @@ Page({
     );
     this._currentScale = next;
     this.setData({ scaleValue: next });
+    this._syncFloatingRuler(false);
   },
 
   _panToPerson(personId) {
@@ -672,7 +841,7 @@ Page({
       : Math.min(0, Math.round(this._viewportWidth / 2 - pos.x));
     const targetY = Math.min(
       0,
-      Math.round(this._viewportHeight * 0.35 - pos.y),
+      Math.round(this._viewportHeight * 0.38 - pos.y),
     );
     this.setData(
       {
@@ -689,6 +858,7 @@ Page({
           viewY: targetY,
           scaleValue: 1,
         });
+        this._syncFloatingRuler(true);
       },
     );
   },
@@ -705,7 +875,7 @@ Page({
       : Math.min(0, Math.round(this._viewportWidth / 2 - targetX));
     const resetY = Math.min(
       0,
-      Math.round(this._viewportHeight * 0.35 - targetY),
+      Math.round(this._viewportHeight * 0.38 - targetY),
     );
     this.setData(
       {
@@ -722,6 +892,7 @@ Page({
           viewY: resetY,
           scaleValue: 1,
         });
+        this._syncFloatingRuler(true);
       },
     );
   },
@@ -743,8 +914,7 @@ Page({
     const person = this._personMap[personId];
     if (!person) return;
     const gen = this._generationMap[personId];
-    const generationLabel =
-      !this.data.hasMoreAncestors && gen ? toChineseGeneration(gen) : "";
+    const generationLabel = gen ? toChineseGeneration(gen) : "";
     const boundId =
       (this.data.boundPerson && this.data.boundPerson.personId) || "";
     const kinship = boundId
@@ -771,6 +941,10 @@ Page({
       family.spouses.length > 0 ||
       family.children.length > 0;
 
+    const myRole = this.data.myRole;
+    const editable = canEditPerson(myRole, this.data.boundPerson, personId);
+    const addable = canAddRelative(myRole);
+
     this.setData({
       detailVisible: true,
       detailPerson: person,
@@ -785,6 +959,9 @@ Page({
       detailFamily: family,
       hasDetailFamily,
       canBindAsMe: !boundId && person.isLiving !== false,
+      canEditDetail: editable,
+      canAddDetailRelative: addable,
+      isEditingSelfOnly: myRole === "viewer" && editable,
       bindingSubmitting: false,
       bindSmsMode: false,
       bindSmsCode: "",
@@ -799,34 +976,321 @@ Page({
     const person = this.data.detailPerson;
     if (!person || !this.data.activeProject || !this.data.activeLineage) return;
     this.setData({ detailVisible: false });
+    const bound = this.data.boundPerson;
+    const isMe = Boolean(bound && bound.personId === person.id);
     await this.loadSubtreeForLineage(
       this.data.activeProject.id,
       this.data.activeLineage,
       person.id,
+      isMe ? "wufu" : "window",
     );
   },
 
-  _finishBinding(person, boundPerson) {
+  // ---- Edit Person Flow (owner/editor any person; viewer self-only) ----
+
+  async onOpenEditModal() {
+    const person = this.data.detailPerson;
+    const project = this.data.activeProject;
+    if (!person || !project || !this.data.canEditDetail) return;
+
+    this.setData({
+      editModalVisible: true,
+      editLoading: true,
+      editLoadFailed: false,
+      editSubmitting: false,
+      editForm: {
+        displayName: person.displayName || "",
+        surname: person.surname || "",
+        sex: person.sex || "unknown",
+        isLiving: person.isLiving !== false,
+        birthYear: person.birthYear != null ? String(person.birthYear) : "",
+        deathYear: person.deathYear != null ? String(person.deathYear) : "",
+        generationWord: person.generationWord || "",
+        relationTitle: person.relationTitle || "",
+        biography: person.biography || "",
+      },
+    });
+
+    try {
+      const res = await authedGet(
+        `/api/v1/projects/${project.id}/persons/${person.id}`,
+      );
+      const full = (res && res.person) || person;
+      this._editPersonDetail = full;
+      this.setData({
+        editLoading: false,
+        editForm: {
+          displayName: full.displayName || "",
+          surname: full.surname || "",
+          sex: full.sex || "unknown",
+          isLiving: full.isLiving !== false,
+          birthYear: full.birthYear != null ? String(full.birthYear) : "",
+          deathYear: full.deathYear != null ? String(full.deathYear) : "",
+          generationWord: full.generationWord || "",
+          relationTitle: full.relationTitle || "",
+          biography: full.biography || "",
+        },
+      });
+    } catch (err) {
+      this._editPersonDetail = null;
+      this.setData({ editLoading: false, editLoadFailed: true });
+      wx.showToast({
+        title: (err && err.message) || "加载最新资料失败，请关闭重试",
+        icon: "none",
+      });
+    }
+  },
+
+  onCloseEditModal() {
+    this.setData({ editModalVisible: false, editSubmitting: false });
+  },
+
+  onEditFieldInput(e) {
+    const field = e.currentTarget && e.currentTarget.dataset.field;
+    if (!field) return;
+    const val = (e.detail && e.detail.value) || "";
+    this.setData({ [`editForm.${field}`]: val });
+  },
+
+  onEditSexSelect(e) {
+    const sex = e.currentTarget && e.currentTarget.dataset.sex;
+    if (!sex) return;
+    this.setData({ "editForm.sex": sex });
+  },
+
+  onEditLivingChange(e) {
+    const isLiving = Boolean(e.detail && e.detail.value);
+    this.setData({
+      "editForm.isLiving": isLiving,
+      "editForm.deathYear": isLiving ? "" : this.data.editForm.deathYear,
+    });
+  },
+
+  async onSubmitEditPerson() {
+    const project = this.data.activeProject;
+    const lineage = this.data.activeLineage;
+    const detail = this._editPersonDetail || this.data.detailPerson;
+    if (!project || !lineage || !detail || this.data.editSubmitting || this.data.editLoadFailed) return;
+
+    const displayName = String(this.data.editForm.displayName || "").trim();
+    if (!displayName) {
+      wx.showToast({ title: "请输入姓名", icon: "none" });
+      return;
+    }
+
+    this.setData({ editSubmitting: true });
+    try {
+      const payload = buildEditPersonAggregatePayload(
+        detail,
+        this.data.editForm,
+      );
+      await authedMutate(
+        "PUT",
+        `/api/v1/projects/${project.id}/persons/${detail.id}/aggregate`,
+        payload,
+      );
+      this.setData({ editModalVisible: false, editSubmitting: false });
+      wx.showToast({ title: "资料已保存", icon: "success" });
+      await this.loadSubtreeForLineage(
+        project.id,
+        lineage,
+        this.data.focusPersonId || detail.id,
+      );
+      if (this._personMap[detail.id]) {
+        this.openPersonDetail(detail.id);
+      }
+    } catch (err) {
+      this.setData({ editSubmitting: false });
+      wx.showToast({
+        title: (err && err.message) || "保存失败，请重试",
+        icon: "none",
+      });
+    }
+  },
+
+  // ---- Add Relative / Progenitor Flow (owner/editor only) ----
+
+  onOpenAddRelativeModal() {
+    const person = this.data.detailPerson;
+    if (!person || !this.data.canAddDetailRelative) return;
+    const defaultSurname =
+      person.surname ||
+      (this.data.activeLineage && this.data.activeLineage.surname) ||
+      (this.data.activeProject && this.data.activeProject.surname) ||
+      "";
+    this.setData({
+      addModalVisible: true,
+      addModalMode: "relative",
+      addRelativeRole: "son",
+      addSubmitting: false,
+      addForm: {
+        displayName: "",
+        surname: defaultSurname,
+        sex: "male",
+        isLiving: true,
+        birthYear: "",
+        deathYear: "",
+        generationWord: "",
+        relationTitle: "",
+        biography: "",
+      },
+    });
+  },
+
+  onOpenAddProgenitorModal() {
+    if (!this.data.canAddPerson || !this.data.activeLineage) return;
+    const defaultSurname =
+      (this.data.activeLineage && this.data.activeLineage.surname) ||
+      (this.data.activeProject && this.data.activeProject.surname) ||
+      "";
+    this.setData({
+      addModalVisible: true,
+      addModalMode: "progenitor",
+      addSubmitting: false,
+      addForm: {
+        displayName: "",
+        surname: defaultSurname,
+        sex: "male",
+        isLiving: false,
+        birthYear: "",
+        deathYear: "",
+        generationWord: "",
+        relationTitle: "始祖",
+        biography: "",
+      },
+    });
+  },
+
+  onCloseAddModal() {
+    this.setData({ addModalVisible: false, addSubmitting: false });
+  },
+
+  onSelectRelativeRole(e) {
+    const role = e.currentTarget && e.currentTarget.dataset.role;
+    if (!role) return;
+    const found = RELATIVE_ROLES.find((r) => r.key === role);
+    const updates = { addRelativeRole: role };
+    if (found && found.defaultSex !== "unknown") {
+      updates["addForm.sex"] = found.defaultSex;
+    }
+    this.setData(updates);
+  },
+
+  onAddFieldInput(e) {
+    const field = e.currentTarget && e.currentTarget.dataset.field;
+    if (!field) return;
+    const val = (e.detail && e.detail.value) || "";
+    this.setData({ [`addForm.${field}`]: val });
+  },
+
+  onAddSexSelect(e) {
+    const sex = e.currentTarget && e.currentTarget.dataset.sex;
+    if (!sex) return;
+    this.setData({ "addForm.sex": sex });
+  },
+
+  onAddLivingChange(e) {
+    const isLiving = Boolean(e.detail && e.detail.value);
+    this.setData({
+      "addForm.isLiving": isLiving,
+      "addForm.deathYear": isLiving ? "" : this.data.addForm.deathYear,
+    });
+  },
+
+  async onSubmitAddPerson() {
+    const project = this.data.activeProject;
+    const lineage = this.data.activeLineage;
+    if (!project || !lineage || this.data.addSubmitting) return;
+
+    const displayName = String(this.data.addForm.displayName || "").trim();
+    if (!displayName) {
+      wx.showToast({ title: "请输入姓名", icon: "none" });
+      return;
+    }
+
+    this.setData({ addSubmitting: true });
+    try {
+      let focusId = this.data.focusPersonId;
+      if (this.data.addModalMode === "progenitor") {
+        const body = buildCreateProgenitorPayload(lineage.id, this.data.addForm);
+        const res = await authedMutate(
+          "POST",
+          `/api/v1/projects/${project.id}/persons`,
+          body,
+        );
+        focusId = (res && res.person && res.person.id) || focusId;
+      } else {
+        const anchor = this.data.detailPerson;
+        if (!anchor) {
+          this.setData({ addSubmitting: false });
+          return;
+        }
+        const payload = buildCreateRelativePayload(
+          anchor.id,
+          this.data.addRelativeRole,
+          this.data.addForm,
+          lineage.id,
+        );
+        await authedMutate(
+          "POST",
+          `/api/v1/projects/${project.id}/relatives`,
+          payload,
+        );
+        focusId = anchor.id;
+      }
+
+      this.setData({
+        addModalVisible: false,
+        addSubmitting: false,
+        detailVisible: false,
+      });
+      wx.showToast({ title: "添加成功", icon: "success" });
+      await this.loadSubtreeForLineage(project.id, lineage, focusId);
+    } catch (err) {
+      this.setData({ addSubmitting: false });
+      wx.showToast({
+        title: (err && err.message) || "添加失败，请重试",
+        icon: "none",
+      });
+    }
+  },
+
+  // ---- Self Binding Flow (ADR-0077) ----
+
+  async _finishBinding(person, boundPerson) {
     const resolved = boundPerson || {
       personId: person.id,
       lineageId: person.lineageId,
       displayName: person.displayName,
     };
+    const canLocate = canLocateSelfInLineage(resolved, this.data.activeLineage);
+    const editable = canEditPerson(this.data.myRole, resolved, person.id);
     this.setData({
       boundPerson: resolved,
-      canLocateSelf: canLocateSelfInLineage(resolved, this.data.activeLineage),
+      canLocateSelf: canLocate,
       canBindAsMe: false,
+      canEditDetail: editable,
+      isEditingSelfOnly: this.data.myRole === "viewer" && editable,
       detailKinship: "本人",
       bindingSubmitting: false,
       bindSmsMode: false,
       bindSmsCode: "",
     });
-    this._applyLayout(
-      this.data.focusPersonId || person.id,
-      this.data.hasMoreAncestors,
-      this.data.hasMoreDescendants,
-    );
     wx.showToast({ title: "已绑定为本人", icon: "success" });
+    if (this.data.activeProject && this.data.activeLineage && canLocate) {
+      await this.loadSubtreeForLineage(
+        this.data.activeProject.id,
+        this.data.activeLineage,
+        resolved.personId,
+        "wufu",
+      );
+    } else {
+      this._applyLayout(
+        this.data.focusPersonId || person.id,
+        this.data.hasMoreAncestors,
+        this.data.hasMoreDescendants,
+      );
+    }
   },
 
   async onBindAsMe() {
@@ -846,7 +1310,7 @@ Page({
         `/api/v1/projects/${project.id}/person-binding`,
         { personId: person.id },
       );
-      this._finishBinding(person, res && res.boundPerson);
+      await this._finishBinding(person, res && res.boundPerson);
     } catch (err) {
       this.setData({ bindingSubmitting: false });
       wx.showToast({
@@ -909,7 +1373,7 @@ Page({
         `/api/v1/projects/${project.id}/person-binding/sms/verify`,
         { personId: person.id, code: this.data.bindSmsCode },
       );
-      this._finishBinding(person, res && res.boundPerson);
+      await this._finishBinding(person, res && res.boundPerson);
     } catch (err) {
       this.setData({ bindingSubmitting: false });
       wx.showToast({

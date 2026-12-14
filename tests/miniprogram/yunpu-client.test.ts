@@ -82,7 +82,10 @@ describe("miniprogram route manifest parity", () => {
       ["GET", `/api/v1/projects/${pid}/subgraph?rootPersonId=1`, false],
       ["GET", `/api/v1/projects/${pid}/subgraph#frag`, false],
       ["GET", `/api/v1/projects/${pid}/../admin`, false],
-      ["POST", `/api/v1/projects/${pid}/persons`, false],
+      ["POST", `/api/v1/projects/${pid}/persons`, true],
+      ["POST", `/api/v1/projects/${pid}/relatives`, true],
+      ["PUT", `/api/v1/projects/${pid}/persons/${bid}/aggregate`, true],
+      ["DELETE", `/api/v1/projects/${pid}/persons/${bid}`, false],
       ["POST", `/api/v1/projects/${pid}/books/${bid}/export`, false],
     ];
     for (const [method, path, expected] of cases) {
@@ -127,9 +130,24 @@ describe("isAllowedMiniProgramApiPath", () => {
     );
   });
 
-  it("blocks write operations on persons/lineages/books, exports, and path traversal", () => {
+  it("allows permission-gated person create/aggregate edit while blocking person delete, book mutations, exports, and path traversal", () => {
     expect(
       isAllowedMiniProgramApiPath("POST", `/api/v1/projects/${pid}/persons`),
+    ).toBe(true);
+    expect(
+      isAllowedMiniProgramApiPath("POST", `/api/v1/projects/${pid}/relatives`),
+    ).toBe(true);
+    expect(
+      isAllowedMiniProgramApiPath(
+        "PUT",
+        `/api/v1/projects/${pid}/persons/${lid}/aggregate`,
+      ),
+    ).toBe(true);
+    expect(
+      isAllowedMiniProgramApiPath(
+        "DELETE",
+        `/api/v1/projects/${pid}/persons/${lid}`,
+      ),
     ).toBe(false);
     expect(
       isAllowedMiniProgramApiPath(
@@ -250,8 +268,8 @@ describe("createYunpuClient", () => {
 
     await expect(
       client.apiRequest({
-        method: "POST",
-        path: "/api/v1/projects/11111111-2222-3333-4444-555555555555/persons",
+        method: "DELETE",
+        path: "/api/v1/projects/11111111-2222-3333-4444-555555555555/persons/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
         token: "signed.tok",
       }),
     ).rejects.toThrow("disallowed_api_path");

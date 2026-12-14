@@ -18,6 +18,11 @@ import {
   type LineageTransportPort,
 } from './lineageSession.ts';
 import {
+  buildAttributeCreateMutation,
+  buildAttributeDeleteMutation,
+  buildAttributeUpdateMutation,
+} from '../utils/personAttributes';
+import {
   createPersonDetailSession,
   httpPersonDetailTransport,
   type PersonDetailTransportPort,
@@ -201,40 +206,6 @@ function createMemoryDetailTransport(
             ? [makeMediaItem(UUID_LINK_1, UUID_ASSET_1, 'projects/p/photo-1.jpg')]
             : [],
       };
-    },
-    async createAttribute(projectId, personId, payload) {
-      calls.push({ op: 'createAttribute', args: [projectId, personId, payload] });
-      return {
-        attribute: makeAttribute({
-          id: 'attr-new',
-          personId,
-          kind: payload.kind,
-          label: payload.label ?? null,
-          valuePlain: payload.value,
-        }),
-      };
-    },
-    async updateAttribute(projectId, personId, attributeId, payload) {
-      calls.push({
-        op: 'updateAttribute',
-        args: [projectId, personId, attributeId, payload],
-      });
-      return {
-        attribute: makeAttribute({
-          id: attributeId,
-          personId,
-          kind: 'phone',
-          valuePlain: payload.value ?? '13900009999',
-          visibility: payload.visibility ?? 'editors_only',
-        }),
-      };
-    },
-    async deleteAttribute(projectId, personId, attributeId) {
-      calls.push({
-        op: 'deleteAttribute',
-        args: [projectId, personId, attributeId],
-      });
-      return { ok: true };
     },
     async uploadMedia(projectId, blob, contentType) {
       calls.push({ op: 'uploadMedia', args: [projectId, blob, contentType] });
@@ -458,13 +429,19 @@ describe('PersonDetail — single-flight loading, layered four-states & race pro
     assert.equal(snap.mediaStatus, 'error');
     assert.equal(snap.mediaError, '图集加载超时');
 
-    // Editing attributes remains fully functional while media is in error state
-    const created = await detail.createAttribute({
-      kind: 'wechat',
-      value: 'wx-123',
-    });
-    assert.ok(created);
+    // External aggregate sync updates attributes cleanly while media is in error state
+    detail.syncExternalPerson(
+      makePerson(UUID_P1, '陈伯温', {
+        version: 2,
+        events: [],
+        attributes: [
+          ...snap.attributes,
+          makeAttribute({ id: 'attr-new', kind: 'wechat', valuePlain: 'wx-123' }),
+        ],
+      }),
+    );
     assert.equal(detail.getSnapshot().attributes.length, 3);
+    assert.equal(detail.getSnapshot().person?.version, 2);
 
     // Retry media only -> 0 extra detail requests
     shouldFailMedia = false;
@@ -736,37 +713,155 @@ describe('PersonDetail — attribute CRUD & explicit failure without unhandled r
     resetApiTransportForTests();
   });
 
-  test('updateAttribute and deleteAttribute update local attribute list cleanly', async () => {
-    const { transport } = createMemoryDetailTransport();
-    const detail = createPersonDetailSession({ transport });
-    detail.selectPerson(UUID_PROJECT, UUID_P1, makePerson(UUID_P1, '陈伯温'));
+  test('attribute create/update/delete flow through LineageSession.updatePersonAggregate and keep version in lockstep for subsequent biography edit', async () => {
+    let serverAttributes = [
+      makeAttribute({ id: UUID_ATTR_1, kind: 'occupation', valuePlain: '进士' }),
+      makeAttribute({ id: UUID_ATTR_PHONE, kind: 'phone', valuePlain: '13800001111' }),
+    ];
+    let serverVersion = 3;
+    let serverBiography: string | null = '耕读传家';
+    const seenVersions: number[] = [];
+
+    const graph: LineageGraphPayload = {
+      lineage: LINEAGE,
+      persons: [makePerson(UUID_P1, '陈伯温')],
+      relations: [],
+      projections: [{ personId: UUID_P1, primaryPath: '0', generation: 0 }],
+    };
+
+    const { transport: detailTransport, calls } = createMemoryDetailTransport();
+    const lineageTransport = createMemoryLineageTransport(
+      graph,
+      detailTransport,
+      calls,
+      async (personId, payload) => {
+        seenVersions.push(payload.version);
+        if (payload.version !== serverVersion) {
+          throw new ApiError('版本冲突', 'VERSION_CONFLICT', 409);
+        }
+        serverVersion += 1;
+        if (payload.attributes?.create) {
+          for (const item of payload.attributes.create) {
+            serverAttributes = [
+              ...serverAttributes,
+              makeAttribute({
+                id: 'attr-new',
+                personId,
+                kind: item.kind,
+                label: item.label ?? null,
+                valuePlain: item.value,
+              }),
+            ];
+          }
+        }
+        if (payload.attributes?.update) {
+          for (const patch of payload.attributes.update) {
+            serverAttributes = serverAttributes.map((attr) =>
+              attr.id === patch.id
+                ? {
+                    ...attr,
+                    ...(patch.label !== undefined ? { label: patch.label } : {}),
+                    ...(patch.value !== undefined ? { valuePlain: patch.value } : {}),
+                  }
+                : attr,
+            );
+          }
+        }
+        if (payload.attributes?.deleteIds) {
+          const toDelete = new Set(payload.attributes.deleteIds);
+          serverAttributes = serverAttributes.filter((a) => !toDelete.has(a.id));
+        }
+        if (payload.person?.biography !== undefined) {
+          serverBiography = payload.person.biography;
+        }
+        return {
+          person: makePerson(personId, '陈伯温', {
+            version: serverVersion,
+            biography: serverBiography,
+            biographyManual: payload.person?.biographyManual ?? true,
+            names: [],
+            events: [],
+            attributes: serverAttributes,
+          }),
+          relations: [],
+          projection: null,
+        };
+      },
+    );
+
+    const detail = createPersonDetailSession({ transport: detailTransport });
+    const session = createLineageSession({
+      projectId: UUID_PROJECT,
+      lineage: LINEAGE,
+      clanSurname: '陈',
+      selectedPersonId: UUID_P1,
+      transport: lineageTransport,
+      hydrateSelectedPerson: (personId, summary, opts) =>
+        detail.hydrateFromCanvas(UUID_PROJECT, personId, summary, opts),
+      onPersonUpdated: (updated) => detail.syncExternalPerson(updated),
+    });
+    detail.setCollaborators({
+      onPersonSynced: (p) => session.syncPersonDetail(p),
+    });
+
+    await session.loadCanvas();
+    detail.selectPerson(UUID_PROJECT, UUID_P1, session.getSnapshot().persons[0]!);
     await flushMicrotasks();
 
     assert.equal(detail.getSnapshot().attributes.length, 2);
-    const updated = await detail.updateAttribute(UUID_ATTR_PHONE, {
+
+    // 1. Create attribute via unified aggregate seam
+    const createdOk = await session.updatePersonAggregate(
+      UUID_P1,
+      buildAttributeCreateMutation({ kind: 'wechat', value: 'wx-123' }),
+    );
+    assert.equal(createdOk, true);
+    assert.equal(detail.getSnapshot().attributes.length, 3);
+    assert.equal(detail.getSnapshot().person?.version, 4);
+
+    // 2. Update attribute via unified aggregate seam
+    const updateMutation = buildAttributeUpdateMutation(UUID_ATTR_PHONE, {
       value: '13900009999',
     });
-    assert.ok(updated);
+    assert.ok(updateMutation);
+    const updatedOk = await session.updatePersonAggregate(UUID_P1, updateMutation);
+    assert.equal(updatedOk, true);
     assert.equal(
       detail.getSnapshot().attributes.find((a) => a.id === UUID_ATTR_PHONE)?.valuePlain,
       '13900009999',
     );
+    assert.equal(detail.getSnapshot().person?.version, 5);
 
-    const deleted = await detail.deleteAttribute(UUID_ATTR_PHONE);
-    assert.equal(deleted, true);
-    assert.equal(detail.getSnapshot().attributes.length, 1);
+    // 3. Delete attribute via unified aggregate seam
+    const deletedOk = await session.updatePersonAggregate(
+      UUID_P1,
+      buildAttributeDeleteMutation(UUID_ATTR_PHONE),
+    );
+    assert.equal(deletedOk, true);
+    assert.equal(detail.getSnapshot().attributes.length, 2);
+    assert.equal(detail.getSnapshot().person?.version, 6);
+
+    // 4. Subsequent biography edit carries version=4 -> zero VERSION_CONFLICT
+    const bioOk = await session.updatePersonAggregate(UUID_P1, {
+      person: { biography: '手工修订行传', biographyManual: true },
+    });
+    assert.equal(bioOk, true);
+    assert.equal(detail.getSnapshot().person?.biography, '手工修订行传');
+    assert.equal(detail.getSnapshot().person?.version, 7);
+    assert.deepEqual(seenVersions, [3, 4, 5, 6]);
+
     detail.dispose();
   });
 
-  test('deleteAttribute and setGalleryItemAsAvatar record actionError without throwing unhandled rejections', async () => {
+  test('deleteMediaLink and setGalleryItemAsAvatar record actionError without throwing unhandled rejections', async () => {
     const unhandled: unknown[] = [];
     const onUnhandled = (reason: unknown) => unhandled.push(reason);
     process.on('unhandledRejection', onUnhandled);
 
     try {
       const { transport } = createMemoryDetailTransport({
-        async deleteAttribute() {
-          throw new ApiError('无权删除属性', 'FORBIDDEN', 403);
+        async deleteMediaLink() {
+          throw new ApiError('无权删除照片', 'FORBIDDEN', 403);
         },
         async createMediaLink() {
           throw new ApiError('肖像设置失败', 'CONFLICT', 409);
@@ -776,10 +871,10 @@ describe('PersonDetail — attribute CRUD & explicit failure without unhandled r
       detail.selectPerson(UUID_PROJECT, UUID_P1, makePerson(UUID_P1, '陈伯温'));
       await flushMicrotasks();
 
-      const deleted = await detail.deleteAttribute(UUID_ATTR_1);
-      assert.equal(deleted, false);
-      assert.equal(detail.getSnapshot().actionError, '无权删除属性');
-      assert.equal(detail.getSnapshot().attributes.length, 2);
+      const deleted = await detail.deleteMediaLink(UUID_LINK_1);
+      assert.equal(deleted.ok, false);
+      assert.equal(detail.getSnapshot().actionError, '无权删除照片');
+      assert.equal(detail.getSnapshot().mediaItems.length, 1);
 
       const avatarResult = await detail.setGalleryItemAsAvatar(
         detail.getSnapshot().mediaItems[0]!,
@@ -808,7 +903,7 @@ describe('httpPersonDetailTransport — HTTP adapter seam', () => {
     resetApiTransportForTests();
   });
 
-  test('maps all 8 transport operations to expected REST endpoints and methods', async () => {
+  test('maps all 5 transport operations to expected REST endpoints and methods', async () => {
     const captured: Array<{ url: string; method: string }> = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       captured.push({ url: String(input), method: init?.method ?? 'GET' });
@@ -820,21 +915,6 @@ describe('httpPersonDetailTransport — HTTP adapter seam', () => {
 
     await httpPersonDetailTransport.fetchPersonDetail(UUID_PROJECT, UUID_P1);
     await httpPersonDetailTransport.fetchPersonMediaLinks(UUID_PROJECT, UUID_P1);
-    await httpPersonDetailTransport.createAttribute(UUID_PROJECT, UUID_P1, {
-      kind: 'phone',
-      value: '13800000000',
-    });
-    await httpPersonDetailTransport.updateAttribute(
-      UUID_PROJECT,
-      UUID_P1,
-      UUID_ATTR_1,
-      { value: '13900000000' },
-    );
-    await httpPersonDetailTransport.deleteAttribute(
-      UUID_PROJECT,
-      UUID_P1,
-      UUID_ATTR_1,
-    );
     await httpPersonDetailTransport.uploadMedia(
       UUID_PROJECT,
       new Blob(['x'], { type: 'image/png' }),
@@ -853,18 +933,6 @@ describe('httpPersonDetailTransport — HTTP adapter seam', () => {
       {
         url: `/api/v1/projects/${UUID_PROJECT}/persons/${UUID_P1}/media`,
         method: 'GET',
-      },
-      {
-        url: `/api/v1/projects/${UUID_PROJECT}/persons/${UUID_P1}/attributes`,
-        method: 'POST',
-      },
-      {
-        url: `/api/v1/projects/${UUID_PROJECT}/persons/${UUID_P1}/attributes/${UUID_ATTR_1}`,
-        method: 'PATCH',
-      },
-      {
-        url: `/api/v1/projects/${UUID_PROJECT}/persons/${UUID_P1}/attributes/${UUID_ATTR_1}`,
-        method: 'DELETE',
       },
       { url: `/api/v1/projects/${UUID_PROJECT}/media`, method: 'POST' },
       { url: `/api/v1/projects/${UUID_PROJECT}/media-links`, method: 'POST' },

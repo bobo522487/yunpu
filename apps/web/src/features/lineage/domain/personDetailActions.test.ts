@@ -12,6 +12,12 @@ import {
 } from '../utils/personAliases.ts';
 import { formatVitalGenderText } from '../utils/personDisplay.ts';
 import {
+  buildAttributeCreateMutation,
+  buildAttributeDeleteMutation,
+  buildAttributeUpdateMutation,
+} from '../utils/personAttributes.ts';
+import {
+  buildBiographySaveMutation,
   buildVitalGenderMutation,
   buildVitalNameMutation,
 } from './personVitalMutations.ts';
@@ -225,4 +231,102 @@ test('buildVitalNameMutation 支持在姓名快捷弹窗中同步提交 sex（#1
       sex: 'female',
     });
   }
+});
+
+test('buildAttribute*Mutation 构造规范的属性聚合写入', () => {
+  assert.deepEqual(
+    buildAttributeCreateMutation({
+      kind: 'phone',
+      value: '13800001111',
+    }),
+    {
+      attributes: {
+        create: [{ kind: 'phone', value: '13800001111' }],
+      },
+    },
+  );
+
+  assert.equal(buildAttributeUpdateMutation('attr-1', {}), null);
+  assert.deepEqual(
+    buildAttributeUpdateMutation('attr-1', {
+      label: '工作手机',
+      value: '13900009999',
+    }),
+    {
+      attributes: {
+        update: [
+          {
+            id: 'attr-1',
+            label: '工作手机',
+            value: '13900009999',
+          },
+        ],
+      },
+    },
+  );
+
+  assert.deepEqual(buildAttributeDeleteMutation('attr-1'), {
+    attributes: {
+      deleteIds: ['attr-1'],
+    },
+  });
+});
+
+test('buildBiographySaveMutation 正确判定无变化、手工修订与恢复自动行传', () => {
+  const autoText = '生于清嘉庆年间，配林氏。';
+
+  // 内容与标记均未变化 -> 返回 null
+  assert.equal(
+    buildBiographySaveMutation(
+      { biography: autoText, biographyManual: false },
+      `  ${autoText}  `,
+      autoText,
+    ),
+    null,
+  );
+
+  // 手工改写 -> biographyManual: true
+  assert.deepEqual(
+    buildBiographySaveMutation(
+      { biography: autoText, biographyManual: false },
+      '耕读传家，享年八十。',
+      autoText,
+    ),
+    {
+      person: {
+        biography: '耕读传家，享年八十。',
+        biographyManual: true,
+      },
+    },
+  );
+
+  // 恢复与自动行传一致 -> biographyManual: false
+  assert.deepEqual(
+    buildBiographySaveMutation(
+      { biography: '耕读传家', biographyManual: true },
+      autoText,
+      autoText,
+    ),
+    {
+      person: {
+        biography: autoText,
+        biographyManual: false,
+      },
+    },
+  );
+
+  // 清空行传 -> biography: null, biographyManual: false
+  assert.deepEqual(
+    buildBiographySaveMutation(
+      { biography: '耕读传家', biographyManual: true },
+      '   ',
+      autoText,
+    ),
+    {
+      person: {
+        biography: null,
+        biographyManual: false,
+      },
+    },
+  );
 });

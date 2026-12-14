@@ -3,6 +3,11 @@ import {
   resolveAttributeLabel,
 } from '@yunpu/genealogy-core';
 import type { PersonAttributeKind } from '@yunpu/shared';
+import type {
+  CreatePersonAttributeInput,
+  UpdatePersonAttributeInput,
+} from '../api';
+import type { PersonAggregateMutation } from '../domain/lineageSession';
 
 export type AttributeChoiceValue = PersonAttributeKind;
 
@@ -55,4 +60,39 @@ export function resolveAttributeDisplayLabel(
   label?: string | null,
 ): string {
   return resolveAttributeLabel(kind, label);
+}
+
+/** 构造新增属性的聚合写变更（ADR-0086：经 PUT /persons/:id/aggregate 统一乐观锁提交） */
+export function buildAttributeCreateMutation(
+  payload: CreatePersonAttributeInput,
+): PersonAggregateMutation {
+  return {
+    attributes: {
+      create: [payload],
+    },
+  };
+}
+
+/** 构造更新属性的聚合写变更；若无任何变更字段则返回 null */
+export function buildAttributeUpdateMutation(
+  attributeId: string,
+  payload: UpdatePersonAttributeInput,
+): PersonAggregateMutation | null {
+  if (Object.keys(payload).length === 0) return null;
+  return {
+    attributes: {
+      update: [{ id: attributeId, ...payload }],
+    },
+  };
+}
+
+/** 构造删除属性的聚合写变更 */
+export function buildAttributeDeleteMutation(
+  attributeId: string,
+): PersonAggregateMutation {
+  return {
+    attributes: {
+      deleteIds: [attributeId],
+    },
+  };
 }

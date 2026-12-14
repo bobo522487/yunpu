@@ -305,38 +305,7 @@ export async function exportLineageGedcomRequest(
   return { blob, fileName };
 }
 
-// ---- 人物扩展属性、地址与图片资产挂载 ----
-
-export const createPersonAttributeRequest = (
-  projectId: string,
-  personId: string,
-  payload: CreatePersonAttributeInput,
-) =>
-  apiRequest<{ attribute: PersonAttributeDto }>(
-    `/api/v1/projects/${projectId}/persons/${personId}/attributes`,
-    { method: 'POST', body: payload },
-  );
-
-export const updatePersonAttributeRequest = (
-  projectId: string,
-  personId: string,
-  attributeId: string,
-  payload: UpdatePersonAttributeInput,
-) =>
-  apiRequest<{ attribute: PersonAttributeDto }>(
-    `/api/v1/projects/${projectId}/persons/${personId}/attributes/${attributeId}`,
-    { method: 'PATCH', body: payload },
-  );
-
-export const deletePersonAttributeRequest = (
-  projectId: string,
-  personId: string,
-  attributeId: string,
-) =>
-  apiRequest<unknown>(
-    `/api/v1/projects/${projectId}/persons/${personId}/attributes/${attributeId}`,
-    { method: 'DELETE' },
-  );
+// ---- 人物图片资产挂载 ----
 
 export const fetchPersonMediaLinks = (projectId: string, personId: string) =>
   apiRequest<{ items: PersonMediaLinkItem[] }>(

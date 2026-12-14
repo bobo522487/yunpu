@@ -41,12 +41,14 @@ interface PersonAttributeModalProps {
     nextAlias: PersonAliasRecord,
   ) => Promise<boolean> | boolean | void;
   onDeleteAlias: (ctx: AliasEditContext) => Promise<boolean> | boolean | void;
-  onCreateAttribute?: (payload: CreatePersonAttributeInput) => Promise<unknown>;
+  onCreateAttribute?: (
+    payload: CreatePersonAttributeInput,
+  ) => Promise<boolean> | boolean | void;
   onUpdateAttribute?: (
     attributeId: string,
     payload: UpdatePersonAttributeInput,
-  ) => Promise<unknown>;
-  onDeleteAttribute?: (attributeId: string) => Promise<boolean>;
+  ) => Promise<boolean> | boolean | void;
+  onDeleteAttribute?: (attributeId: string) => Promise<boolean> | boolean | void;
 }
 
 const FLAT_ALIAS_OPTIONS = ALIAS_TYPE_OPTIONS.filter((opt) => opt.value !== '');
@@ -224,8 +226,8 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
             payload.value = trimmedAttrValue;
           }
           if (Object.keys(payload).length > 0) {
-            const updated = await onUpdateAttribute?.(editAttr.id, payload);
-            if (updated !== null && updated !== false) {
+            const ok = await onUpdateAttribute?.(editAttr.id, payload);
+            if (ok !== false) {
               onClose();
             }
             return;
@@ -233,12 +235,12 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
           onClose();
           return;
         }
-        const created = await onCreateAttribute?.({
+        const ok = await onCreateAttribute?.({
           kind,
           label: trimmedAttrLabel || undefined,
           value: trimmedAttrValue,
         });
-        if (created !== null && created !== false) {
+        if (ok !== false) {
           onClose();
         }
       }

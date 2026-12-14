@@ -8,6 +8,12 @@ const {
   setActiveProjectId,
   authedGet,
 } = require("../../lib/session");
+const {
+  THEME_PRESETS,
+  applyPageTheme,
+  setStoredThemePreset,
+  subscribeThemeChange,
+} = require("../../lib/theme");
 
 const ROLE_LABELS = {
   owner: "所有者",
@@ -17,6 +23,11 @@ const ROLE_LABELS = {
 
 Page({
   data: {
+    themePreset: "default",
+    colorScheme: "light",
+    themeClass: "theme-default theme-light",
+    themePresets: THEME_PRESETS,
+
     authState: "loading", // loading | guest | ready
     user: null,
     projects: [],
@@ -42,8 +53,16 @@ Page({
   },
 
   _cooldownTimer: null,
+  _unsubTheme: null,
+
+  onLoad() {
+    this._unsubTheme = subscribeThemeChange(() => {
+      applyPageTheme(this, { isTabPage: true });
+    });
+  },
 
   onShow() {
+    applyPageTheme(this, { isTabPage: true });
     this.refreshState();
   },
 
@@ -52,6 +71,17 @@ Page({
       clearInterval(this._cooldownTimer);
       this._cooldownTimer = null;
     }
+    if (this._unsubTheme) {
+      this._unsubTheme();
+      this._unsubTheme = null;
+    }
+  },
+
+  onSelectThemePreset(e) {
+    const preset = e.currentTarget && e.currentTarget.dataset.preset;
+    if (!preset || preset === this.data.themePreset) return;
+    setStoredThemePreset(preset);
+    applyPageTheme(this, { isTabPage: true });
   },
 
   async refreshState() {
@@ -245,7 +275,6 @@ Page({
     wx.showToast({ title: "已退出登录", icon: "none" });
   },
 
-  // 电脑端扫码 / 6 位口令登录（未登录也可直接使用）
   onShortCodeInput(e) {
     const val = String((e.detail && e.detail.value) || "")
       .replace(/\D/g, "")

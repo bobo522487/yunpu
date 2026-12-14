@@ -2,7 +2,21 @@
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background-color: #f6f1e7;
+  background-color: var(--bg);
+  color: var(--fg);
+}
+
+.empty-seal {
+  width: 96rpx;
+  height: 96rpx;
+  line-height: 96rpx;
+  border-radius: 22rpx;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 44rpx;
+  font-weight: 700;
+  text-align: center;
+  margin-bottom: 24rpx;
 }
 
 .page-header-bar {
@@ -10,42 +24,54 @@
   align-items: center;
   justify-content: space-between;
   padding: 16rpx 28rpx;
-  background-color: #faf6ef;
-  border-bottom: 1rpx solid #e7dcc8;
+  background-color: var(--card);
+  border-bottom: 1rpx solid var(--border);
 }
 
 .page-eyebrow {
   font-size: 24rpx;
-  color: #786a5e;
+  color: var(--muted-fg);
   font-weight: 500;
 }
 
 .page-section-pill {
   font-size: 22rpx;
-  color: #7c3f1c;
-  background-color: #efe5d3;
+  color: var(--accent-fg);
+  background-color: var(--accent);
   padding: 4rpx 16rpx;
   border-radius: 999rpx;
+  font-weight: 500;
 }
 
 .page-scroll {
   flex: 1;
   padding: 24rpx 24rpx 28rpx;
   overflow: hidden;
+  box-sizing: border-box;
 }
 
+/* 保留宣纸卷面阅读质感，深色模式下自动切换为柔和暗纸底色 */
 .paper-sheet {
   padding: 36rpx 32rpx 28rpx;
   min-height: 70vh;
   display: flex;
   flex-direction: column;
+  background-color: #fffdf8;
+  border: 1rpx solid #e7dcc8;
+  color: #2c1e16;
+}
+
+.theme-dark .paper-sheet {
+  background-color: var(--card);
+  border-color: var(--border);
+  color: var(--fg);
 }
 
 .sheet-heading {
   display: block;
   font-size: 36rpx;
   font-weight: 700;
-  color: #2c1e16;
+  color: inherit;
   text-align: center;
   margin-bottom: 24rpx;
   letter-spacing: 2rpx;
@@ -53,7 +79,7 @@
 
 .sheet-empty {
   text-align: center;
-  color: #8c7865;
+  color: var(--muted-fg);
   font-size: 26rpx;
   padding: 48rpx 0;
 }
@@ -70,7 +96,7 @@
 .cover-border {
   width: 100%;
   min-height: 560rpx;
-  border: 4rpx double #8b4720;
+  border: 4rpx double var(--primary);
   border-radius: 12rpx;
   padding: 64rpx 36rpx;
   display: flex;
@@ -78,11 +104,16 @@
   align-items: center;
   justify-content: center;
   background-color: #fcf7ec;
+  box-sizing: border-box;
+}
+
+.theme-dark .cover-border {
+  background-color: var(--muted);
 }
 
 .cover-hall {
   font-size: 28rpx;
-  color: #7c3f1c;
+  color: var(--primary);
   letter-spacing: 6rpx;
   margin-bottom: 24rpx;
 }
@@ -90,7 +121,7 @@
 .cover-title {
   font-size: 48rpx;
   font-weight: 700;
-  color: #2c1e16;
+  color: inherit;
   letter-spacing: 6rpx;
   text-align: center;
   margin-bottom: 24rpx;
@@ -98,13 +129,13 @@
 
 .cover-sub {
   font-size: 26rpx;
-  color: #786a5e;
+  color: var(--muted-fg);
   margin-bottom: 40rpx;
 }
 
 .cover-meta {
   font-size: 24rpx;
-  color: #8c7865;
+  color: var(--muted-fg);
 }
 
 /* 目录 */
@@ -112,7 +143,7 @@
   display: flex;
   align-items: baseline;
   padding: 16rpx 8rpx;
-  border-bottom: 1rpx dashed #e7dcc8;
+  border-bottom: 1rpx dashed var(--border);
 }
 
 .toc-row.level-2 {
@@ -121,7 +152,7 @@
 
 .toc-row-title {
   font-size: 28rpx;
-  color: #2c1e16;
+  color: inherit;
 }
 
 .toc-dots {
@@ -131,7 +162,7 @@
 
 .toc-row-page {
   font-size: 24rpx;
-  color: #7c3f1c;
+  color: var(--primary);
 }
 
 /* 谱文正文与三档字号 */
@@ -139,12 +170,12 @@
   display: block;
   text-align: center;
   font-size: 24rpx;
-  color: #8c7865;
+  color: var(--muted-fg);
   margin-bottom: 24rpx;
 }
 
 .article-para {
-  color: #2c1e16;
+  color: inherit;
   text-indent: 2em;
   margin-bottom: 22rpx;
   line-height: 1.85;
@@ -169,14 +200,14 @@
 .index-row {
   display: flex;
   padding: 14rpx 8rpx;
-  border-bottom: 1rpx solid #efe6d5;
+  border-bottom: 1rpx solid var(--border);
   font-size: 26rpx;
 }
 
 .index-head {
   font-weight: 700;
-  color: #7c3f1c;
-  background-color: #faf4e8;
+  color: var(--primary);
+  background-color: var(--muted);
 }
 
 .col-gen {
@@ -190,13 +221,13 @@
 
 .col-father {
   flex: 1;
-  color: #786a5e;
+  color: var(--muted-fg);
 }
 
 .col-ref {
   width: 88rpx;
   text-align: right;
-  color: #7c3f1c;
+  color: var(--primary);
 }
 
 /* 世系吊线与世系行传 */
@@ -205,14 +236,14 @@
   align-items: center;
   gap: 18rpx;
   padding: 16rpx 12rpx;
-  border-bottom: 1rpx solid #efe6d5;
+  border-bottom: 1rpx solid var(--border);
 }
 
 .tree-gen,
 .lineage-gen {
   font-size: 22rpx;
-  color: #7c3f1c;
-  background-color: #f3e6cf;
+  color: var(--accent-fg);
+  background-color: var(--accent);
   padding: 4rpx 14rpx;
   border-radius: 8rpx;
 }
@@ -221,18 +252,18 @@
 .lineage-name {
   font-size: 30rpx;
   font-weight: 700;
-  color: #2c1e16;
+  color: inherit;
 }
 
 .tree-rank,
 .lineage-father {
   font-size: 24rpx;
-  color: #8c7865;
+  color: var(--muted-fg);
 }
 
 .lineage-entry {
   padding: 20rpx 0;
-  border-bottom: 1rpx solid #efe6d5;
+  border-bottom: 1rpx solid var(--border);
 }
 
 .lineage-entry-head {
@@ -244,7 +275,7 @@
 
 .lineage-summary {
   display: block;
-  color: #3d2c20;
+  color: inherit;
   line-height: 1.75;
 }
 
@@ -253,13 +284,13 @@
   padding-top: 32rpx;
   text-align: center;
   font-size: 22rpx;
-  color: #9b8873;
+  color: var(--muted-fg);
 }
 
 /* 底部工具栏 */
 .reader-toolbar {
-  background-color: #fffdf8;
-  border-top: 1rpx solid #e7dcc8;
+  background-color: var(--card);
+  border-top: 1rpx solid var(--border);
   padding: 16rpx 24rpx calc(18rpx + env(safe-area-inset-bottom));
 }
 
@@ -273,8 +304,8 @@
 .toc-trigger {
   padding: 8rpx 22rpx;
   border-radius: 12rpx;
-  background-color: #efe5d3;
-  color: #7c3f1c;
+  background-color: var(--accent);
+  color: var(--accent-fg);
   font-size: 24rpx;
   font-weight: 600;
 }
@@ -287,21 +318,22 @@
 
 .font-label {
   font-size: 22rpx;
-  color: #8c7865;
+  color: var(--muted-fg);
 }
 
 .font-chip {
   padding: 6rpx 18rpx;
   border-radius: 10rpx;
-  border: 1rpx solid #e2d4bc;
+  border: 1rpx solid var(--border);
   font-size: 24rpx;
-  color: #574638;
+  color: var(--fg);
+  background: var(--muted);
 }
 
 .font-chip.active {
-  background-color: #7c3f1c;
-  border-color: #7c3f1c;
-  color: #fffdf8;
+  background-color: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-fg);
 }
 
 .pager-row {
@@ -316,11 +348,11 @@
   height: 74rpx;
   line-height: 74rpx;
   border-radius: 14rpx;
-  background-color: #f6efe2;
-  color: #7c3f1c;
+  background-color: var(--muted);
+  color: var(--fg);
   font-size: 26rpx;
   font-weight: 600;
-  border: 1rpx solid #dec8a4;
+  border: 1rpx solid var(--border);
 }
 
 .pager-btn::after {
@@ -336,7 +368,7 @@
   text-align: center;
   font-size: 26rpx;
   font-weight: 600;
-  color: #574638;
+  color: var(--muted-fg);
 }
 
 /* 目录抽屉 */
@@ -346,7 +378,7 @@
   right: 0;
   top: 0;
   bottom: 0;
-  background-color: rgba(34, 21, 12, 0.45);
+  background-color: var(--overlay);
   z-index: 100;
   display: flex;
 }
@@ -354,7 +386,7 @@
 .drawer-panel {
   width: 78%;
   height: 100%;
-  background-color: #faf6ef;
+  background-color: var(--card);
   display: flex;
   flex-direction: column;
 }
@@ -364,18 +396,18 @@
   align-items: center;
   justify-content: space-between;
   padding: 32rpx 28rpx 20rpx;
-  border-bottom: 1rpx solid #e7dcc8;
+  border-bottom: 1rpx solid var(--border);
 }
 
 .drawer-title {
   font-size: 32rpx;
   font-weight: 700;
-  color: #2c1e16;
+  color: var(--fg);
 }
 
 .drawer-close {
   font-size: 40rpx;
-  color: #7c3f1c;
+  color: var(--muted-fg);
   padding: 0 8rpx;
 }
 
@@ -389,21 +421,21 @@
   align-items: center;
   justify-content: space-between;
   padding: 22rpx 28rpx;
-  border-bottom: 1rpx solid #f0e6d5;
+  border-bottom: 1rpx solid var(--border);
 }
 
 .drawer-active {
-  background-color: #f3e4cc;
+  background-color: var(--accent);
 }
 
 .drawer-item-title {
   font-size: 28rpx;
-  color: #2c1e16;
+  color: var(--fg);
   flex: 1;
   padding-right: 16rpx;
 }
 
 .drawer-item-page {
   font-size: 22rpx;
-  color: #7c3f1c;
+  color: var(--primary);
 }

@@ -1,141 +1,139 @@
-<view class="tree-page">
-  <!-- 未登录空态 -->
+<view class="tree-page {{themeClass}} {{isLandscape ? 'is-landscape' : ''}}">
+  <!-- 未登录引导 -->
   <view wx:if="{{authState === 'guest'}}" class="empty-state">
-    <view class="empty-seal">谱</view>
-    <text class="empty-title">请先登录云谱账号</text>
-    <text class="empty-desc">登录后即可随时查阅家族世系树、人物行传与已排版谱书；如需电脑端扫码登录，也可前往「我」页面直接使用。</text>
-    <button class="btn-primary empty-btn" bindtap="onGoToMe">前往「我」登录</button>
+    <view class="empty-title">请先登录云谱账号</view>
+    <view class="empty-desc">登录后即可浏览您所属家族的世系树、查阅电子谱书与亲属称谓。</view>
+    <button class="btn-primary empty-btn" bindtap="onGoToMe">前往「我的」微信登录</button>
   </view>
 
   <!-- 加载中 -->
   <view wx:elif="{{authState === 'loading'}}" class="empty-state">
-    <text class="empty-desc">正在载入家族谱系…</text>
+    <view class="empty-desc">正在校验登录状态…</view>
   </view>
 
-  <!-- 已登录主视图 -->
+  <!-- 主界面 -->
   <block wx:else>
-    <!-- 顶部紧凑工具条：家族/谱系切换 + 全谱姓名搜索 + 定位到我 -->
-    <view class="toolbar">
-      <view class="toolbar-row">
+    <!-- 顶部栏（横屏自动紧凑折叠为单行） -->
+    <view class="top-bar {{isLandscape ? 'top-bar-compact' : ''}}">
+      <view class="picker-row">
         <picker
           wx:if="{{projects.length > 0}}"
-          class="picker-pill"
           mode="selector"
           range="{{projects}}"
           range-key="name"
           value="{{projectIndex}}"
           bindchange="onProjectChange"
         >
-          <view class="picker-pill-inner">
-            <text class="picker-label">家族</text>
-            <text class="picker-val">{{activeProject ? activeProject.name : '选择家族'}}</text>
-            <text class="picker-arrow">▾</text>
+          <view class="pill-picker">
+            <text class="pill-text">{{activeProject.name || '选择家族'}}</text>
+            <text class="pill-caret">▾</text>
           </view>
         </picker>
 
         <picker
-          wx:if="{{lineages.length > 1}}"
-          class="picker-pill"
+          wx:if="{{lineages.length > 0}}"
           mode="selector"
           range="{{lineages}}"
           range-key="name"
           value="{{lineageIndex}}"
           bindchange="onLineageChange"
         >
-          <view class="picker-pill-inner">
-            <text class="picker-label">谱系</text>
-            <text class="picker-val">{{activeLineage ? activeLineage.name : '切换谱系'}}</text>
-            <text class="picker-arrow">▾</text>
+          <view class="pill-picker pill-lineage">
+            <text class="pill-text">{{activeLineage.name || '选择谱系'}}</text>
+            <text class="pill-caret">▾</text>
           </view>
         </picker>
+
+        <view
+          wx:if="{{canLocateSelf}}"
+          class="locate-btn"
+          bindtap="onLocateMe"
+        >
+          <text>定位到我</text>
+        </view>
       </view>
 
       <view class="search-row">
-        <view class="search-box">
-          <text class="search-icon">⌕</text>
-          <input
-            class="search-input"
-            placeholder="输入姓名，定位到族人"
-            placeholder-class="search-placeholder"
-            value="{{searchKeyword}}"
-            bindinput="onSearchInput"
-            confirm-type="search"
-          />
-          <text wx:if="{{searchKeyword}}" class="search-clear" bindtap="onClearSearch">×</text>
-        </view>
-        <view class="locate-btn" bindtap="onLocateMe">定位到我</view>
-      </view>
-
-      <!-- 全谱搜索联想结果浮层 -->
-      <view wx:if="{{searchResults.length > 0}}" class="search-dropdown card-paper">
-        <view
-          wx:for="{{searchResults}}"
-          wx:key="id"
-          class="search-item"
-          data-id="{{item.id}}"
-          data-lineageid="{{item.lineageId}}"
-          bindtap="onSelectSearchResult"
-        >
-          <text class="search-item-name">{{item.displayName}}</text>
-          <text class="search-item-meta">{{item.generationWord ? item.generationWord + '字辈' : ''}} {{item.birthYear ? item.birthYear + '年生' : ''}}</text>
-        </view>
+        <input
+          class="search-input"
+          placeholder="搜索族人姓名或字辈…"
+          placeholder-class="search-placeholder"
+          value="{{searchKeyword}}"
+          bindinput="onSearchInput"
+          confirm-type="search"
+        />
+        <text wx:if="{{searchKeyword}}" class="search-clear" bindtap="onClearSearch">清空</text>
       </view>
     </view>
 
-    <!-- 错误或无数据空态 -->
+    <!-- 搜索下拉列表 -->
+    <scroll-view
+      wx:if="{{searchKeyword && (searchResults.length > 0 || searching)}}"
+      scroll-y
+      class="search-dropdown"
+    >
+      <view wx:if="{{searching}}" class="search-hint">正在搜索…</view>
+      <view
+        wx:for="{{searchResults}}"
+        wx:key="id"
+        class="search-item"
+        data-id="{{item.id}}"
+        data-lineageid="{{item.lineageId}}"
+        bindtap="onSelectSearchResult"
+      >
+        <text class="search-item-name">{{item.displayName}}</text>
+        <text class="search-item-meta">{{item.birthYear ? item.birthYear + '年生' : ''}}{{item.generationWord ? ' · ' + item.generationWord + '字辈' : ''}}</text>
+      </view>
+    </scroll-view>
+
+    <!-- 错误提示 -->
     <view wx:if="{{errorMsg}}" class="empty-state">
-      <text class="empty-desc">{{errorMsg}}</text>
-      <button class="btn-secondary" bindtap="bootstrap">重新加载</button>
-    </view>
-    <view wx:elif="{{projects.length === 0}}" class="empty-state">
-      <view class="empty-seal">族</view>
-      <text class="empty-title">暂未加入家族谱系</text>
-      <text class="empty-desc">请联系家族所有者邀请您加入，或在电脑端云谱工作台创建家族。</text>
-    </view>
-    <view wx:elif="{{!loadingTree && units.length === 0}}" class="empty-state">
-      <view class="empty-seal">世</view>
-      <text class="empty-title">当前谱系暂无族人</text>
-      <text class="empty-desc">谱系编修请在电脑端云谱工作台完成，此处为只读查阅视图。</text>
+      <view class="empty-title">加载遇到问题</view>
+      <view class="empty-desc">{{errorMsg}}</view>
+      <button class="btn-secondary empty-btn" bindtap="bootstrap">重新加载</button>
     </view>
 
-    <!-- 宣纸卷轴谱系画布 -->
+    <!-- 无家族 / 无族人 -->
+    <view wx:elif="{{!loadingTree && projects.length === 0}}" class="empty-state">
+      <view class="empty-title">尚未加入任何家族</view>
+      <view class="empty-desc">请联系族长或修谱管理员通过微信邀请链接将您加入家族。</view>
+    </view>
+
+    <view wx:elif="{{!loadingTree && units.length === 0 && horizontalRows.length === 0}}" class="empty-state">
+      <view class="empty-title">当前谱系暂无族人记录</view>
+      <view class="empty-desc">切换上方谱系或稍后再来查看。</view>
+    </view>
+
+    <!-- 世系画布（竖版树形 / 横版树形大纲） -->
     <view wx:else class="canvas-shell">
-      <movable-area class="tree-movable-area">
+      <movable-area class="canvas-area" scale-area>
         <movable-view
-          class="tree-movable-view"
+          class="canvas-view"
           style="width: {{canvasWidth}}px; height: {{canvasHeight}}px;"
           direction="all"
           x="{{viewX}}"
           y="{{viewY}}"
-          scale="{{true}}"
+          scale
           scale-min="0.45"
           scale-max="1.8"
           scale-value="{{scaleValue}}"
-          out-of-bounds="{{true}}"
+          out-of-bounds
+          inertia
           bindchange="onCanvasChange"
           bindscale="onCanvasScale"
         >
-          <!-- 顶部横卷轴标题 -->
-          <view class="scroll-banner" style="left: {{canvasWidth / 2}}px;">
-            <view class="scroll-roller"></view>
-            <view class="scroll-paper">
-              <text class="scroll-title">{{scrollTitle}}</text>
-            </view>
-            <view class="scroll-roller"></view>
-          </view>
-
-          <!-- 左侧竖排世代标尺 -->
+          <!-- 世次标尺（仅竖版视图） -->
           <view
+            wx:if="{{viewMode === 'vertical'}}"
             wx:for="{{generationRuler}}"
             wx:key="generation"
-            class="gen-ruler-item"
+            class="gen-ruler"
             style="top: {{item.y}}px; height: {{item.height}}px;"
           >
             <text class="gen-ruler-text">{{item.label}}</text>
-            <view class="gen-ruler-line"></view>
           </view>
 
-          <!-- 正交连接线 -->
+          <!-- 正交连线 -->
           <view
             wx:for="{{connectors}}"
             wx:key="index"
@@ -143,145 +141,232 @@
             style="left: {{item.x}}px; top: {{item.y}}px; width: {{item.width}}px; height: {{item.height}}px;"
           ></view>
 
-          <!-- 夫妻合框节点卡片 -->
-          <view
-            wx:for="{{units}}"
-            wx:key="id"
-            class="unit-card {{item.members.length > 1 ? 'unit-couple' : 'unit-single'}}"
-            style="left: {{item.x}}px; top: {{item.y}}px; width: {{item.width}}px; height: {{item.height}}px;"
-          >
+          <!-- 竖版视图：Web 风格顶部性别色条卡片 -->
+          <block wx:if="{{viewMode === 'vertical'}}">
             <view
-              wx:for="{{item.members}}"
-              wx:for-item="member"
+              wx:for="{{units}}"
               wx:key="id"
-              class="member-cell {{member.isFocused ? 'member-focused' : ''}} {{member.isBound ? 'member-bound' : ''}}"
-              data-id="{{member.id}}"
+              class="unit-box {{item.members.length > 1 ? 'unit-couple' : ''}}"
+              style="left: {{item.x}}px; top: {{item.y}}px; width: {{item.width}}px; height: {{item.height}}px;"
+            >
+              <view
+                wx:for="{{item.members}}"
+                wx:for-item="m"
+                wx:key="id"
+                class="person-card tone-{{m.tone}} {{m.isFocused ? 'is-focused' : ''}} {{m.isBound ? 'is-bound' : ''}}"
+                data-id="{{m.id}}"
+                bindtap="onTapPerson"
+              >
+                <view class="card-stripe-top stripe-{{m.tone}}"></view>
+                <view wx:if="{{m.isFirstAncestor}}" class="badge-progenitor">始祖</view>
+                <view wx:if="{{m.isBound}}" class="badge-me">我</view>
+                <view class="avatar-circle avatar-{{m.tone}}">
+                  <text>{{m.sealChar}}</text>
+                </view>
+                <text class="person-name">{{m.displayName}}</text>
+                <text wx:if="{{m.lifespan}}" class="person-sub">{{m.lifespan}}</text>
+              </view>
+            </view>
+          </block>
+
+          <!-- 横版视图：Web 风格左侧性别色条单行大纲卡片 -->
+          <block wx:else>
+            <view
+              wx:for="{{horizontalRows}}"
+              wx:key="id"
+              class="h-person-card tone-{{item.tone}} {{item.isFocused ? 'is-focused' : ''}} {{item.isBound ? 'is-bound' : ''}}"
+              style="left: {{item.x}}px; top: {{item.y}}px; width: {{item.width}}px; height: {{item.height}}px;"
+              data-id="{{item.id}}"
               bindtap="onTapPerson"
             >
-              <view class="member-avatar tone-{{member.tone}}">
-                <text class="member-avatar-char">{{member.sealChar}}</text>
+              <view class="card-stripe-left stripe-{{item.tone}}"></view>
+              <view class="h-avatar avatar-{{item.tone}}">
+                <text>{{item.sealChar}}</text>
               </view>
-              <text class="member-name">{{member.displayName}}</text>
-              <text class="member-sub">{{member.subtitle || (member.isBound ? '本人' : '')}}</text>
+              <view class="h-main">
+                <view class="h-name-line">
+                  <text class="h-name">{{item.displayName}}</text>
+                  <text wx:if="{{item.isFirstAncestor}}" class="h-tag h-tag-progenitor">始祖</text>
+                  <text wx:if="{{item.isBound}}" class="h-tag h-tag-me">我</text>
+                  <text wx:elif="{{item.isSpouse}}" class="h-tag h-tag-spouse">配</text>
+                  <text wx:elif="{{item.relationTitle}}" class="h-tag h-tag-rank">{{item.relationTitle}}</text>
+                </view>
+              </view>
+              <text wx:if="{{item.lifespan}}" class="h-lifespan">{{item.lifespan}}</text>
             </view>
-          </view>
+          </block>
         </movable-view>
       </movable-area>
 
-      <!-- 窗口化折叠提示 -->
-      <view wx:if="{{hasMoreAncestors || hasMoreDescendants}}" class="window-hint">
-        <text>当前为窗口化视图，点击任意族人可「以此人为中心」继续展开</text>
-      </view>
-
-      <!-- 右侧缩放与复位悬浮控件 -->
+      <!-- 右下悬浮控制栏（含竖/横手动切换兜底 + 缩放 + 复位） -->
       <view class="zoom-controls">
+        <view class="zoom-btn zoom-btn-mode" bindtap="onToggleViewMode">
+          {{viewMode === 'horizontal' ? '竖' : '横'}}
+        </view>
         <view class="zoom-btn" bindtap="onZoomIn">+</view>
         <view class="zoom-btn" bindtap="onZoomOut">−</view>
-        <view class="zoom-btn zoom-reset" bindtap="onResetView">复位</view>
+        <view class="zoom-btn zoom-btn-sm" bindtap="onResetView">复位</view>
       </view>
 
-      <!-- 底部居中三色图例 -->
-      <view class="legend-pill">
-        <view class="legend-item">
-          <view class="legend-dot tone-male"></view>
-          <text>男</text>
-        </view>
-        <view class="legend-item">
-          <view class="legend-dot tone-female"></view>
-          <text>女</text>
-        </view>
-        <view class="legend-item">
-          <view class="legend-dot tone-deceased"></view>
-          <text>已故</text>
-        </view>
+      <!-- 加载遮罩 -->
+      <view wx:if="{{loadingTree}}" class="canvas-loading">
+        <text>正在铺展世系…</text>
       </view>
     </view>
   </block>
 
-  <!-- 只读人物详情弹窗（ADR-0082 §3.1 / ADR-0077） -->
-  <view wx:if="{{detailVisible && detailPerson}}" class="sheet-mask" bindtap="onCloseDetail">
+  <!-- 只读族人详情抽屉（对齐 Web PersonDetailPanel 四段式结构） -->
+  <view wx:if="{{detailVisible}}" class="sheet-mask" bindtap="onCloseDetail">
     <view class="sheet-panel" catchtap="noop">
-      <view class="sheet-header">
-        <text class="sheet-title">人物详情</text>
-        <view class="sheet-close" bindtap="onCloseDetail">×</view>
+      <view class="sheet-handle"></view>
+
+      <!-- 1. 头部身份卡片 -->
+      <view class="detail-head">
+        <view class="detail-avatar avatar-{{detailTone}}">
+          <text>{{detailSealChar}}</text>
+        </view>
+        <view class="detail-title-col">
+          <view class="detail-name-row">
+            <text class="detail-name">{{detailPerson.displayName}}</text>
+            <text wx:if="{{detailGeneration}}" class="detail-tag">{{detailGeneration}}</text>
+            <text wx:if="{{detailKinship}}" class="detail-tag detail-tag-kin">{{detailKinship}}</text>
+          </view>
+          <text class="detail-life-line">{{detailLifespan ? detailLifespan + ' · ' : ''}}{{detailSexLabel}}{{detailPerson.isLiving === false ? ' · 已故' : ' · 健在'}}</text>
+        </view>
+        <text class="sheet-close" bindtap="onCloseDetail">✕</text>
       </view>
 
-      <scroll-view scroll-y class="sheet-body">
-        <view class="detail-hero card-paper">
-          <view class="detail-seal">{{detailSealChar}}</view>
-          <view class="detail-hero-info">
-            <view class="detail-name-row">
-              <text class="detail-name">{{detailPerson.displayName}}</text>
-              <text wx:if="{{detailGeneration}}" class="detail-gen">{{detailGeneration}}</text>
+      <scroll-view scroll-y class="detail-scroll">
+        <!-- 2. 家庭成员（可点击切换焦点与详情） -->
+        <view wx:if="{{hasDetailFamily}}" class="detail-section">
+          <text class="section-label">家庭成员</text>
+
+          <view wx:if="{{detailFamily.parents.length > 0}}" class="family-group">
+            <text class="family-group-title">父母</text>
+            <view class="family-list">
+              <view
+                wx:for="{{detailFamily.parents}}"
+                wx:key="id"
+                class="family-chip"
+                data-id="{{item.id}}"
+                bindtap="onTapFamilyMember"
+              >
+                <view class="family-dot dot-{{item.tone}}"></view>
+                <text class="family-chip-name">{{item.displayName}}</text>
+                <text class="family-chip-rel">{{item.relationLabel}}</text>
+              </view>
             </view>
-            <view wx:if="{{detailKinship}}" class="kinship-badge">与我关系：{{detailKinship}}</view>
+          </view>
+
+          <view wx:if="{{detailFamily.spouses.length > 0}}" class="family-group">
+            <text class="family-group-title">配偶</text>
+            <view class="family-list">
+              <view
+                wx:for="{{detailFamily.spouses}}"
+                wx:key="id"
+                class="family-chip"
+                data-id="{{item.id}}"
+                bindtap="onTapFamilyMember"
+              >
+                <view class="family-dot dot-{{item.tone}}"></view>
+                <text class="family-chip-name">{{item.displayName}}</text>
+                <text class="family-chip-rel">{{item.relationLabel}}</text>
+              </view>
+            </view>
+          </view>
+
+          <view wx:if="{{detailFamily.children.length > 0}}" class="family-group">
+            <text class="family-group-title">子女</text>
+            <view class="family-list">
+              <view
+                wx:for="{{detailFamily.children}}"
+                wx:key="id"
+                class="family-chip"
+                data-id="{{item.id}}"
+                bindtap="onTapFamilyMember"
+              >
+                <view class="family-dot dot-{{item.tone}}"></view>
+                <text class="family-chip-name">{{item.displayName}}</text>
+                <text class="family-chip-rel">{{item.relationLabel}}</text>
+              </view>
+            </view>
           </view>
         </view>
 
-        <view class="detail-card card-paper">
-          <text class="detail-section-title">基本资料</text>
-          <view class="detail-grid">
-            <view class="detail-field">
-              <text class="field-label">字辈</text>
-              <text class="field-val">{{detailPerson.generationWord || '-'}}</text>
-            </view>
-            <view class="detail-field">
-              <text class="field-label">性别</text>
-              <text class="field-val">{{detailSexLabel}}</text>
-            </view>
-            <view class="detail-field">
-              <text class="field-label">排行/称谓</text>
-              <text class="field-val">{{detailPerson.relationTitle || '-'}}</text>
-            </view>
-            <view class="detail-field">
-              <text class="field-label">生卒状态</text>
-              <text class="field-val">{{detailLifeText}}</text>
-            </view>
+        <!-- 3. 生平简介 -->
+        <view class="detail-section">
+          <text class="section-label">生平简介</text>
+          <view class="bio-box">
+            <text class="bio-text">{{detailBiography}}</text>
           </view>
         </view>
 
-        <view class="detail-card card-paper">
-          <text class="detail-section-title">行传</text>
-          <text class="detail-bio">{{detailBiography}}</text>
-        </view>
-
-        <!-- 查看者（viewer）短信核验绑定区（ADR-0077） -->
-        <view wx:if="{{bindSmsMode && canBindAsMe}}" class="detail-card card-paper">
-          <text class="detail-section-title">短信核验绑定为本人</text>
-          <text class="bind-sms-tip">将向谱中该人物预留的手机号发送 6 位验证码以确认本人身份。</text>
-          <view class="bind-sms-row">
-            <input
-              class="bind-sms-input"
-              type="number"
-              maxlength="6"
-              placeholder="输入 6 位验证码"
-              value="{{bindSmsCode}}"
-              bindinput="onBindSmsCodeInput"
-            />
-            <button
-              class="btn-secondary bind-sms-send"
-              disabled="{{bindSmsSending || bindSmsCooldown > 0}}"
-              bindtap="onSendBindSms"
-            >{{bindSmsCooldown > 0 ? bindSmsCooldown + 's' : '发送验证码'}}</button>
+        <!-- 4. 基本资料与生卒纪事 -->
+        <view class="detail-section">
+          <text class="section-label">基本资料</text>
+          <view class="meta-grid">
+            <view class="meta-cell">
+              <text class="meta-label">性别</text>
+              <text class="meta-val">{{detailSexLabel}}</text>
+            </view>
+            <view class="meta-cell">
+              <text class="meta-label">字辈</text>
+              <text class="meta-val">{{detailPerson.generationWord || '—'}}</text>
+            </view>
+            <view class="meta-cell">
+              <text class="meta-label">排行 / 称谓</text>
+              <text class="meta-val">{{detailPerson.relationTitle || '—'}}</text>
+            </view>
+            <view class="meta-cell">
+              <text class="meta-label">生卒纪事</text>
+              <text class="meta-val">{{detailLifeText}}</text>
+            </view>
           </view>
-          <button
-            class="btn-primary bind-sms-confirm"
-            loading="{{bindingSubmitting}}"
-            disabled="{{bindingSubmitting}}"
-            bindtap="onVerifyBindSms"
-          >确认绑定为我</button>
         </view>
       </scroll-view>
 
-      <view class="sheet-footer">
-        <button class="btn-secondary footer-btn" bindtap="onRecenterOnDetail">以此人为中心查看</button>
+      <!-- 查看者短信核验绑定（ADR-0077） -->
+      <view wx:if="{{bindSmsMode}}" class="sms-bind-box">
+        <text class="sms-bind-tip">向该族人谱中预留的手机号发送验证码以完成本人核验</text>
+        <view class="sms-bind-row">
+          <input
+            class="sms-input"
+            type="number"
+            maxlength="6"
+            placeholder="6 位短信验证码"
+            placeholder-class="search-placeholder"
+            value="{{bindSmsCode}}"
+            bindinput="onBindSmsCodeInput"
+          />
+          <button
+            class="btn-secondary sms-send-btn"
+            disabled="{{bindSmsSending || bindSmsCooldown > 0}}"
+            bindtap="onSendBindSms"
+          >
+            {{bindSmsCooldown > 0 ? bindSmsCooldown + 's' : (bindSmsSending ? '发送中' : '发验证码')}}
+          </button>
+        </view>
         <button
-          wx:if="{{canBindAsMe && !bindSmsMode}}"
-          class="btn-primary footer-btn"
+          class="btn-primary action-btn"
+          loading="{{bindingSubmitting}}"
+          disabled="{{bindingSubmitting}}"
+          bindtap="onVerifyBindSms"
+        >
+          验证并绑定为我
+        </button>
+      </view>
+
+      <view wx:else class="detail-actions">
+        <button class="btn-secondary action-btn" bindtap="onRecenterOnDetail">以此人为中心查看</button>
+        <button
+          wx:if="{{canBindAsMe}}"
+          class="btn-primary action-btn"
           loading="{{bindingSubmitting}}"
           disabled="{{bindingSubmitting}}"
           bindtap="onBindAsMe"
-        >绑定为我</button>
+        >
+          绑定为我
+        </button>
       </view>
     </view>
   </view>

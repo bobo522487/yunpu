@@ -1,8 +1,13 @@
 const { USE_CLOUD_RELAY } = require("../../config");
 const { callAction } = require("../../lib/yunpu-client");
+const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 
 Page({
   data: {
+    themePreset: "default",
+    colorScheme: "light",
+    themeClass: "theme-default theme-light",
+
     ticket: "",
     purpose: "login",
     status: "loading",
@@ -11,9 +16,18 @@ Page({
     errorMsg: "",
   },
 
+  _unsubTheme: null,
+
   onLoad(options) {
+    applyPageTheme(this, { isTabPage: false });
+    this._unsubTheme = subscribeThemeChange(() => {
+      applyPageTheme(this, { isTabPage: false });
+    });
+
     const rawShortCode = options && options.shortCode;
-    const shortCode = rawShortCode ? decodeURIComponent(rawShortCode).trim() : "";
+    const shortCode = rawShortCode
+      ? decodeURIComponent(rawShortCode).trim()
+      : "";
     const rawScene = options && (options.scene || options.ticket);
     const ticket = rawScene ? decodeURIComponent(rawScene).trim() : "";
     const lookup = shortCode || ticket;
@@ -23,6 +37,17 @@ Page({
     }
     this.setData({ ticket: lookup });
     this.reportScanned(lookup, Boolean(shortCode));
+  },
+
+  onShow() {
+    applyPageTheme(this, { isTabPage: false });
+  },
+
+  onUnload() {
+    if (this._unsubTheme) {
+      this._unsubTheme();
+      this._unsubTheme = null;
+    }
   },
 
   reportScanned(lookup, isShortCode) {

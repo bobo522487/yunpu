@@ -1,10 +1,12 @@
 /**
- * 云谱小程序谱系树纯逻辑模块（ADR-0082 / ADR-0081）。
+ * 云谱小程序谱系树纯逻辑模块（ADR-0082 / ADR-0081 / ADR-0077）。
  * 无 wx API 依赖，可直接被 Vitest 单测覆盖：
  * - 世次中文格式化
- * - 夫妻合框树形布局与正交连线（纯绝对定位块，适配小程序 movable-view）
+ * - 竖版夫妻合框树形布局（手机竖屏）与横版树形大纲布局（手机横屏）
+ * - 与 Web 端一致的性别语义色（无已故灰化）与公历生卒年格式化
+ * - 人物详情家庭成员分组（父母 / 配偶 / 子女）
  * - 简明亲属称谓推算（基于当前子图 BFS）
- * - 人物印章字、三色状态、行传兜底格式化
+ * - ADR-0077 同谱系「定位到我」可见性判定与横竖屏视图切换
  */
 
 const PARENT_KINDS = new Set([
@@ -16,15 +18,26 @@ const PARENT_KINDS = new Set([
 ]);
 const SPOUSE_KINDS = new Set(["spouse", "partner"]);
 
-const SINGLE_UNIT_WIDTH = 104;
-const COUPLE_UNIT_WIDTH = 204;
-const EXTRA_MEMBER_WIDTH = 96;
-const UNIT_HEIGHT = 112;
+// 竖版画布卡片尺寸（与 Web 端 PersonCard 比例对齐）
+const SINGLE_UNIT_WIDTH = 108;
+const COUPLE_UNIT_WIDTH = 212;
+const EXTRA_MEMBER_WIDTH = 100;
+const UNIT_HEIGHT = 114;
 const H_GAP = 24;
-const V_GAP = 56;
+const V_GAP = 54;
 const PAD_X = 88;
-const PAD_TOP = 96;
-const PAD_BOTTOM = 120;
+const PAD_TOP = 64;
+const PAD_BOTTOM = 112;
+
+// 横版树形大纲卡片尺寸（与 Web 端 LineageOutlineCanvas 比例对齐）
+const H_CARD_WIDTH = 224;
+const H_CARD_HEIGHT = 44;
+const H_LEVEL_INDENT = 42;
+const H_ROW_GAP = 10;
+const H_PAD_X = 24;
+const H_PAD_TOP = 24;
+const H_PAD_BOTTOM = 64;
+const H_PAD_RIGHT = 64;
 
 const CN_DIGITS = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
 
@@ -53,31 +66,46 @@ function getPersonSealChar(displayName) {
   return trimmed.slice(-1);
 }
 
+/**
+ * 与 Web 端一致的性别语义色：仅按 male / female / unknown 区分，不再因已故灰化。
+ */
 function getPersonTone(person) {
-  if (!person) return "male";
-  if (person.isLiving === false || Boolean(person.deathYear)) {
-    return "deceased";
-  }
-  if (person.sex === "female") {
-    return "female";
-  }
-  return "male";
+  if (!person) return "unknown";
+  if (person.sex === "male") return "male";
+  if (person.sex === "female") return "female";
+  return "unknown";
+}
+
+/**
+ * 与 Web 端 PersonCard 一致的公历生卒年格式化：1950–2020 / 1985– / –2010 / 歿。
+ */
+function formatGregorianLifespan(person) {
+  if (!person) return "";
+  const birth = person.birthYear ? String(person.birthYear).trim() : "";
+  const death = person.deathYear ? String(person.deathYear).trim() : "";
+  if (birth && death) return `${birth}–${death}`;
+  if (birth) return `${birth}–`;
+  if (death) return `–${death}`;
+  if (person.isLiving === false) return "歿";
+  return "";
 }
 
 function formatLifeSubtitle(person) {
   if (!person) return "";
-  const parts = [];
-  if (person.relationTitle) parts.push(person.relationTitle);
-  else if (person.birthYear) parts.push(`${person.birthYear}年`);
-  return parts.join(" · ");
+  const lifespan = formatGregorianLifespan(person);
+  if (lifespan) return lifespan;
+  if (person.relationTitle) return person.relationTitle;
+  return "";
 }
 
 function buildPersonDisplayCard(person) {
+  const lifespan = formatGregorianLifespan(person);
   return {
     id: person.id,
     displayName: person.displayName || "未命名",
     sealChar: getPersonSealChar(person.displayName),
     tone: getPersonTone(person),
+    lifespan,
     subtitle: formatLifeSubtitle(person),
     sex: person.sex || "unknown",
     isLiving: person.isLiving !== false,
@@ -119,7 +147,6 @@ function computeGenerations(persons, relations, startGeneration) {
   const roots = persons.filter((p) => parentsOf.get(p.id).length === 0);
   const queue = [];
 
-  // Prefer roots that have children or aren't merely married-in spouses of someone with parents
   for (const r of roots) {
     const spouseHasParent = spousesOf
       .get(r.id)
@@ -152,7 +179,6 @@ function computeGenerations(persons, relations, startGeneration) {
     }
   }
 
-  // Fallback for any disconnected components
   for (const p of persons) {
     if (!level.has(p.id)) {
       level.set(p.id, 0);
@@ -167,42 +193,25 @@ function computeGenerations(persons, relations, startGeneration) {
   return { generationOf, parentsOf, childrenOf, spousesOf };
 }
 
-function buildTreeLayout(persons, relations, options) {
+function buildUnitsGraph(persons, relations, options) {
   const opts = options || {};
-  const list = Array.isArray(persons) ? persons : [];
-  const rels = Array.isArray(relations) ? relations : [];
   const focusPersonId = opts.focusPersonId || "";
   const boundPersonId = opts.boundPersonId || "";
   const startGeneration = opts.startGeneration || 1;
   const hasMoreAncestors = Boolean(opts.hasMoreAncestors);
 
-  if (list.length === 0) {
-    return {
-      units: [],
-      connectors: [],
-      generationRuler: [],
-      width: 375,
-      height: 480,
-      focusPoint: { x: 0, y: 0 },
-      personToUnitMap: {},
-      generationMap: {},
-    };
-  }
-
-  const personMap = new Map(list.map((p) => [p.id, p]));
+  const personMap = new Map(persons.map((p) => [p.id, p]));
   const { generationOf, parentsOf, childrenOf, spousesOf } = computeGenerations(
-    list,
-    rels,
+    persons,
+    relations,
     startGeneration,
   );
 
-  // Build couple-grouped units
   const assigned = new Set();
   const units = [];
   const personToUnit = new Map();
 
-  // Sort persons deterministically: by generation asc, then parents exist first, then male first, then displayName
-  const sortedPersons = [...list].sort((a, b) => {
+  const sortedPersons = [...persons].sort((a, b) => {
     const ga = generationOf.get(a.id) || 1;
     const gb = generationOf.get(b.id) || 1;
     if (ga !== gb) return ga - gb;
@@ -228,6 +237,7 @@ function buildTreeLayout(persons, relations, options) {
         assigned.add(spId);
       }
     }
+    const gen = generationOf.get(p.id) || 1;
     const unitWidth =
       members.length === 1
         ? SINGLE_UNIT_WIDTH
@@ -236,11 +246,17 @@ function buildTreeLayout(persons, relations, options) {
           : COUPLE_UNIT_WIDTH + (members.length - 2) * EXTRA_MEMBER_WIDTH;
     const unit = {
       id: `u_${p.id}`,
-      generation: generationOf.get(p.id) || 1,
-      members: members.map((m) => ({
+      generation: gen,
+      members: members.map((m, idx) => ({
         ...buildPersonDisplayCard(m),
         isFocused: m.id === focusPersonId,
         isBound: m.id === boundPersonId,
+        isFirstAncestor:
+          !hasMoreAncestors &&
+          gen === 1 &&
+          (parentsOf.get(m.id) || []).length === 0 &&
+          (members.length === 1 || idx === 0),
+        isSpouse: idx > 0,
       })),
       memberIds: members.map((m) => m.id),
       width: unitWidth,
@@ -256,7 +272,6 @@ function buildTreeLayout(persons, relations, options) {
     }
   }
 
-  // Link parentUnit -> childUnit (deduplicated)
   const unitMap = new Map(units.map((u) => [u.id, u]));
   for (const unit of units) {
     for (const mid of unit.memberIds) {
@@ -272,8 +287,43 @@ function buildTreeLayout(persons, relations, options) {
     }
   }
 
-  // Compute subtree widths bottom-up
   const rootUnits = units.filter((u) => !u.parentUnitId);
+  return {
+    units,
+    unitMap,
+    rootUnits,
+    personToUnit,
+    generationOf,
+    parentsOf,
+    childrenOf,
+    spousesOf,
+  };
+}
+
+function buildTreeLayout(persons, relations, options) {
+  const opts = options || {};
+  const list = Array.isArray(persons) ? persons : [];
+  const rels = Array.isArray(relations) ? relations : [];
+  const focusPersonId = opts.focusPersonId || "";
+  const boundPersonId = opts.boundPersonId || "";
+  const hasMoreAncestors = Boolean(opts.hasMoreAncestors);
+
+  if (list.length === 0) {
+    return {
+      units: [],
+      connectors: [],
+      generationRuler: [],
+      width: 375,
+      height: 480,
+      focusPoint: { x: 0, y: 0 },
+      personToUnitMap: {},
+      generationMap: {},
+    };
+  }
+
+  const { units, unitMap, rootUnits, personToUnit, generationOf } =
+    buildUnitsGraph(list, rels, opts);
+
   const subtreeWidth = new Map();
   const visiting = new Set();
 
@@ -295,7 +345,6 @@ function buildTreeLayout(persons, relations, options) {
 
   for (const r of rootUnits) measure(r.id);
 
-  // Assign X and Y coordinates
   const minGen = Math.min(...units.map((u) => u.generation));
   const placed = new Set();
 
@@ -311,7 +360,8 @@ function buildTreeLayout(persons, relations, options) {
     if (unit.childUnitIds.length === 0) return;
     let childrenTotal = 0;
     for (let i = 0; i < unit.childUnitIds.length; i += 1) {
-      childrenTotal += subtreeWidth.get(unit.childUnitIds[i]) || SINGLE_UNIT_WIDTH;
+      childrenTotal +=
+        subtreeWidth.get(unit.childUnitIds[i]) || SINGLE_UNIT_WIDTH;
       if (i > 0) childrenTotal += H_GAP;
     }
     let cursor = leftX + Math.max(0, (subW - childrenTotal) / 2);
@@ -327,7 +377,6 @@ function buildTreeLayout(persons, relations, options) {
     rootCursor += (subtreeWidth.get(r.id) || r.width) + H_GAP * 2;
   }
 
-  // Place any unplaced units (in case of cycle in malformed data)
   for (const u of units) {
     if (!placed.has(u.id)) {
       place(u.id, rootCursor);
@@ -335,7 +384,6 @@ function buildTreeLayout(persons, relations, options) {
     }
   }
 
-  // Orthogonal connectors (parent bottom center -> midY -> children top center)
   const connectors = [];
   for (const unit of units) {
     if (unit.childUnitIds.length === 0) continue;
@@ -349,7 +397,6 @@ function buildTreeLayout(persons, relations, options) {
     const minChildTopY = Math.min(...childUnits.map((c) => c.y));
     const midY = Math.round(parentBottomY + (minChildTopY - parentBottomY) / 2);
 
-    // Stem down from parent
     connectors.push({
       x: parentCenterX - 1,
       y: parentBottomY,
@@ -380,7 +427,6 @@ function buildTreeLayout(persons, relations, options) {
     }
   }
 
-  // Bounds & generation ruler
   const maxX = Math.max(...units.map((u) => u.x + u.width));
   const maxY = Math.max(...units.map((u) => u.y + u.height));
   const width = Math.max(375, maxX + PAD_X);
@@ -437,6 +483,244 @@ function buildTreeLayout(persons, relations, options) {
 }
 
 /**
+ * 横版树形大纲布局（手机横屏 / 手动横版视图，与 Web 端 LineageOutlineCanvas 对齐）。
+ */
+function buildHorizontalTreeLayout(persons, relations, options) {
+  const opts = options || {};
+  const list = Array.isArray(persons) ? persons : [];
+  const rels = Array.isArray(relations) ? relations : [];
+  const focusPersonId = opts.focusPersonId || "";
+  const boundPersonId = opts.boundPersonId || "";
+  const hasMoreAncestors = Boolean(opts.hasMoreAncestors);
+
+  if (list.length === 0) {
+    return {
+      rows: [],
+      connectors: [],
+      width: 520,
+      height: 320,
+      focusPoint: { x: 0, y: 0 },
+      personToUnitMap: {},
+      generationMap: {},
+    };
+  }
+
+  const { units, unitMap, rootUnits, generationOf } = buildUnitsGraph(
+    list,
+    rels,
+    opts,
+  );
+
+  const rows = [];
+  const connectors = [];
+  const personRowMap = new Map();
+  const visitedUnits = new Set();
+
+  function walk(unitId, depth) {
+    if (visitedUnits.has(unitId)) return null;
+    visitedUnits.add(unitId);
+    const unit = unitMap.get(unitId);
+    if (!unit) return null;
+
+    const x = H_PAD_X + depth * H_LEVEL_INDENT;
+    const genLabel = hasMoreAncestors ? "" : toChineseGeneration(unit.generation);
+    let primaryRow = null;
+    let lastMemberRow = null;
+
+    for (let i = 0; i < unit.members.length; i += 1) {
+      const m = unit.members[i];
+      const y = H_PAD_TOP + rows.length * (H_CARD_HEIGHT + H_ROW_GAP);
+      const row = {
+        ...m,
+        unitId: unit.id,
+        generation: unit.generation,
+        generationLabel: genLabel,
+        depth,
+        isSpouse: i > 0,
+        x,
+        y,
+        width: H_CARD_WIDTH,
+        height: H_CARD_HEIGHT,
+      };
+      rows.push(row);
+      personRowMap.set(m.id, row);
+      if (i === 0) {
+        primaryRow = row;
+      } else if (lastMemberRow) {
+        // 夫妻之间竖向细连线
+        connectors.push({
+          x: x + 18,
+          y: lastMemberRow.y + H_CARD_HEIGHT,
+          width: 2,
+          height: Math.max(2, y - (lastMemberRow.y + H_CARD_HEIGHT)),
+        });
+      }
+      lastMemberRow = row;
+    }
+
+    const childPrimaryRows = [];
+    for (const cid of unit.childUnitIds) {
+      const childRow = walk(cid, depth + 1);
+      if (childRow) childPrimaryRows.push(childRow);
+    }
+
+    if (lastMemberRow && childPrimaryRows.length > 0) {
+      const trunkX = x + 18;
+      const trunkStartY = lastMemberRow.y + H_CARD_HEIGHT;
+      const lastChildMidY = Math.round(
+        childPrimaryRows[childPrimaryRows.length - 1].y + H_CARD_HEIGHT / 2,
+      );
+      if (lastChildMidY > trunkStartY) {
+        connectors.push({
+          x: trunkX,
+          y: trunkStartY,
+          width: 2,
+          height: lastChildMidY - trunkStartY,
+        });
+      }
+      for (const cRow of childPrimaryRows) {
+        const midY = Math.round(cRow.y + H_CARD_HEIGHT / 2);
+        connectors.push({
+          x: trunkX,
+          y: midY - 1,
+          width: Math.max(2, cRow.x - trunkX),
+          height: 2,
+        });
+      }
+    }
+
+    return primaryRow;
+  }
+
+  for (const r of rootUnits) {
+    walk(r.id, 0);
+  }
+  for (const u of units) {
+    if (!visitedUnits.has(u.id)) {
+      walk(u.id, 0);
+    }
+  }
+
+  const maxX = Math.max(...rows.map((r) => r.x + r.width));
+  const maxY = Math.max(...rows.map((r) => r.y + r.height));
+  const width = Math.max(520, maxX + H_PAD_RIGHT);
+  const height = Math.max(320, maxY + H_PAD_BOTTOM);
+
+  const focusRow =
+    (focusPersonId && personRowMap.get(focusPersonId)) ||
+    (boundPersonId && personRowMap.get(boundPersonId)) ||
+    rows[0];
+  const focusPoint = focusRow
+    ? {
+        x: Math.round(focusRow.x + focusRow.width / 2),
+        y: Math.round(focusRow.y + focusRow.height / 2),
+      }
+    : { x: H_PAD_X + Math.round(H_CARD_WIDTH / 2), y: H_PAD_TOP };
+
+  const personToUnitMap = {};
+  for (const [pid, r] of personRowMap.entries()) {
+    personToUnitMap[pid] = {
+      unitId: r.unitId,
+      x: Math.round(r.x + r.width / 2),
+      y: Math.round(r.y + r.height / 2),
+      generation: r.generation,
+    };
+  }
+
+  const generationMap = {};
+  for (const [pid, g] of generationOf.entries()) {
+    generationMap[pid] = g;
+  }
+
+  return {
+    rows,
+    connectors,
+    width,
+    height,
+    focusPoint,
+    personToUnitMap,
+    generationMap,
+  };
+}
+
+/**
+ * 提取人物详情抽屉的家庭成员分组（父母 / 配偶 / 子女），供点击联动跳转。
+ */
+function buildPersonFamilyGroups(personId, persons, relations) {
+  const empty = { parents: [], spouses: [], children: [] };
+  if (!personId || !Array.isArray(persons)) return empty;
+
+  const personMap = new Map(persons.map((p) => [p.id, p]));
+  if (!personMap.has(personId)) return empty;
+
+  const parentIds = new Set();
+  const spouseIds = new Set();
+  const childIds = new Set();
+
+  for (const rel of relations || []) {
+    if (PARENT_KINDS.has(rel.kind)) {
+      if (rel.toPersonId === personId && rel.fromPersonId !== personId) {
+        parentIds.add(rel.fromPersonId);
+      } else if (rel.fromPersonId === personId && rel.toPersonId !== personId) {
+        childIds.add(rel.toPersonId);
+      }
+    } else if (SPOUSE_KINDS.has(rel.kind)) {
+      if (rel.fromPersonId === personId && rel.toPersonId !== personId) {
+        spouseIds.add(rel.toPersonId);
+      } else if (rel.toPersonId === personId && rel.fromPersonId !== personId) {
+        spouseIds.add(rel.fromPersonId);
+      }
+    }
+  }
+
+  function toMemberItems(idSet, fallbackLabel) {
+    const items = [];
+    for (const id of idSet) {
+      const p = personMap.get(id);
+      if (!p) continue;
+      items.push({
+        id: p.id,
+        displayName: p.displayName || "未命名",
+        sealChar: getPersonSealChar(p.displayName),
+        tone: getPersonTone(p),
+        lifespan: formatGregorianLifespan(p),
+        relationLabel: fallbackLabel(p),
+      });
+    }
+    return items;
+  }
+
+  return {
+    parents: toMemberItems(parentIds, (p) =>
+      p.sex === "female" ? "母亲" : p.sex === "male" ? "父亲" : "父母",
+    ),
+    spouses: toMemberItems(spouseIds, (p) =>
+      p.sex === "female" ? "妻子" : p.sex === "male" ? "丈夫" : "配偶",
+    ),
+    children: toMemberItems(childIds, (p) =>
+      p.sex === "female" ? "女儿" : p.sex === "male" ? "儿子" : "子女",
+    ),
+  };
+}
+
+/**
+ * ADR-0077：仅当「我」位于当前激活谱系内时展示「定位到我」。
+ */
+function canLocateSelfInLineage(boundPerson, activeLineage) {
+  return Boolean(
+    boundPerson &&
+      boundPerson.personId &&
+      activeLineage &&
+      activeLineage.id &&
+      boundPerson.lineageId === activeLineage.id,
+  );
+}
+
+function resolveOrientationViewMode(windowWidth, windowHeight) {
+  return Number(windowWidth) > Number(windowHeight) ? "horizontal" : "vertical";
+}
+
+/**
  * 简明中文亲属称谓推算（在当前子图内做 BFS 最短路径）。
  */
 function computeSimpleKinshipLabel(fromPersonId, toPersonId, persons, relations) {
@@ -452,8 +736,8 @@ function computeSimpleKinshipLabel(fromPersonId, toPersonId, persons, relations)
   for (const rel of relations || []) {
     if (!adj.has(rel.fromPersonId) || !adj.has(rel.toPersonId)) continue;
     if (PARENT_KINDS.has(rel.kind)) {
-      adj.get(rel.fromPersonId).push({ to: rel.toPersonId, step: "D" }); // down to child
-      adj.get(rel.toPersonId).push({ to: rel.fromPersonId, step: "U" }); // up to parent
+      adj.get(rel.fromPersonId).push({ to: rel.toPersonId, step: "D" });
+      adj.get(rel.toPersonId).push({ to: rel.fromPersonId, step: "U" });
     } else if (SPOUSE_KINDS.has(rel.kind)) {
       adj.get(rel.fromPersonId).push({ to: rel.toPersonId, step: "S" });
       adj.get(rel.toPersonId).push({ to: rel.fromPersonId, step: "S" });
@@ -536,7 +820,12 @@ module.exports = {
   toChineseGeneration,
   getPersonSealChar,
   getPersonTone,
+  formatGregorianLifespan,
   buildTreeLayout,
+  buildHorizontalTreeLayout,
+  buildPersonFamilyGroups,
+  canLocateSelfInLineage,
+  resolveOrientationViewMode,
   computeSimpleKinshipLabel,
   formatPersonBiography,
 };

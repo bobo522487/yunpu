@@ -1,4 +1,9 @@
 const { authedGet } = require("../../lib/session");
+const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
+const {
+  extractBookToc,
+  normalizeCompiledPage,
+} = require("../../lib/book-reader");
 
 function safeDecode(value) {
   try {
@@ -7,13 +12,13 @@ function safeDecode(value) {
     return String(value || "");
   }
 }
-const {
-  extractBookToc,
-  normalizeCompiledPage,
-} = require("../../lib/book-reader");
 
 Page({
   data: {
+    themePreset: "default",
+    colorScheme: "light",
+    themeClass: "theme-default theme-light",
+
     loading: true,
     errorMsg: "",
     unauthorized: false,
@@ -29,8 +34,14 @@ Page({
   },
 
   _pages: [],
+  _unsubTheme: null,
 
   onLoad(options) {
+    applyPageTheme(this, { isTabPage: false });
+    this._unsubTheme = subscribeThemeChange(() => {
+      applyPageTheme(this, { isTabPage: false });
+    });
+
     const projectId = safeDecode(options && options.projectId);
     const bookId = safeDecode(options && options.bookId);
     const bookName = safeDecode(options && options.bookName) || "谱书阅读";
@@ -41,6 +52,17 @@ Page({
       return;
     }
     this.loadLatestEdition(projectId, bookId);
+  },
+
+  onShow() {
+    applyPageTheme(this, { isTabPage: false });
+  },
+
+  onUnload() {
+    if (this._unsubTheme) {
+      this._unsubTheme();
+      this._unsubTheme = null;
+    }
   },
 
   async loadLatestEdition(projectId, bookId) {
@@ -62,7 +84,6 @@ Page({
         return;
       }
 
-      // Editions are ordered newest first by backend; pick latest with pages
       const latest =
         editions.find((e) => Array.isArray(e.pages) && e.pages.length > 0) ||
         editions[0];

@@ -10,10 +10,20 @@ const {
 const {
   toChineseGeneration,
   getPersonSealChar,
+  getPersonTone,
+  formatGregorianLifespan,
   buildTreeLayout,
+  buildHorizontalTreeLayout,
+  buildPersonFamilyGroups,
+  canLocateSelfInLineage,
+  resolveOrientationViewMode,
   computeSimpleKinshipLabel,
   formatPersonBiography,
 } = require("../../lib/tree-layout");
+const {
+  applyPageTheme,
+  subscribeThemeChange,
+} = require("../../lib/theme");
 
 const SEX_LABELS = {
   male: "男",
@@ -22,18 +32,12 @@ const SEX_LABELS = {
   unknown: "未知",
 };
 
-function resolveScrollTitle(lineage, project) {
-  return (
-    (lineage && lineage.hallName) ||
-    (project && project.hallName) ||
-    (lineage && lineage.name) ||
-    (project && project.name) ||
-    "云谱"
-  );
-}
-
 Page({
   data: {
+    themePreset: "default",
+    colorScheme: "light",
+    themeClass: "theme-default theme-light",
+
     authState: "loading", // loading | guest | ready
     loadingTree: false,
     errorMsg: "",
@@ -47,10 +51,15 @@ Page({
     activeLineage: null,
 
     boundPerson: null,
-    scrollTitle: "",
+    canLocateSelf: false,
+
+    // Orientation & view mode (portrait -> vertical, landscape -> horizontal)
+    isLandscape: false,
+    viewMode: "vertical", // vertical | horizontal
 
     // Tree layout view model
     units: [],
+    horizontalRows: [],
     connectors: [],
     generationRuler: [],
     canvasWidth: 375,
@@ -67,15 +76,19 @@ Page({
     searchResults: [],
     searching: false,
 
-    // Read-only person detail bottom sheet
+    // Read-only person detail bottom sheet (Web PersonDetailPanel parity)
     detailVisible: false,
     detailPerson: null,
+    detailTone: "unknown",
     detailSealChar: "",
     detailGeneration: "",
+    detailLifespan: "",
     detailSexLabel: "",
     detailLifeText: "",
     detailBiography: "",
     detailKinship: "",
+    detailFamily: { parents: [], spouses: [], children: [] },
+    hasDetailFamily: false,
     canBindAsMe: false,
     bindingSubmitting: false,
 
@@ -99,25 +112,44 @@ Page({
   _searchTimer: null,
   _searchSeq: 0,
   _bindSmsTimer: null,
+  _unsubTheme: null,
 
   onLoad() {
-    try {
-      const info = wx.getWindowInfo
-        ? wx.getWindowInfo()
-        : wx.getSystemInfoSync();
-      this._viewportWidth = (info && info.windowWidth) || 375;
-      this._viewportHeight = Math.max(
-        360,
-        ((info && info.windowHeight) || 640) - 130,
-      );
-    } catch (_) {
-      this._viewportWidth = 375;
-      this._viewportHeight = 520;
-    }
+    this._syncViewportMetrics();
+    this._unsubTheme = subscribeThemeChange(() => {
+      applyPageTheme(this, { isTabPage: true });
+    });
   },
 
   onShow() {
+    applyPageTheme(this, { isTabPage: true });
+    this._syncViewportMetrics();
     this.bootstrap();
+  },
+
+  onResize(res) {
+    const size = res && res.size;
+    const w = (size && size.windowWidth) || this._viewportWidth;
+    const h = (size && size.windowHeight) || this._viewportHeight;
+    const nextMode = resolveOrientationViewMode(w, h);
+    const isLandscape = nextMode === "horizontal";
+    this._viewportWidth = w;
+    this._viewportHeight = Math.max(240, h - (isLandscape ? 56 : 112));
+
+    const modeChanged =
+      this.data.viewMode !== nextMode || this.data.isLandscape !== isLandscape;
+    this.setData({
+      isLandscape,
+      viewMode: nextMode,
+    });
+    if (modeChanged && this._rawPersons.length > 0) {
+      this._applyLayout(
+        this.data.focusPersonId,
+        this.data.hasMoreAncestors,
+        this.data.hasMoreDescendants,
+        nextMode,
+      );
+    }
   },
 
   onHide() {
@@ -126,6 +158,30 @@ Page({
 
   onUnload() {
     this._clearTimers();
+    if (this._unsubTheme) {
+      this._unsubTheme();
+      this._unsubTheme = null;
+    }
+  },
+
+  _syncViewportMetrics() {
+    try {
+      const info = wx.getWindowInfo
+        ? wx.getWindowInfo()
+        : wx.getSystemInfoSync();
+      const w = (info && info.windowWidth) || 375;
+      const h = (info && info.windowHeight) || 640;
+      const mode = resolveOrientationViewMode(w, h);
+      const isLandscape = mode === "horizontal";
+      this._viewportWidth = w;
+      this._viewportHeight = Math.max(240, h - (isLandscape ? 56 : 112));
+      if (this.data.isLandscape !== isLandscape) {
+        this.setData({ isLandscape, viewMode: mode });
+      }
+    } catch (_) {
+      this._viewportWidth = 375;
+      this._viewportHeight = 520;
+    }
   },
 
   _clearTimers() {
@@ -157,7 +213,9 @@ Page({
           activeProject: null,
           lineages: [],
           activeLineage: null,
+          canLocateSelf: false,
           units: [],
+          horizontalRows: [],
           connectors: [],
           generationRuler: [],
         });
@@ -178,7 +236,6 @@ Page({
         projects,
         projectIndex: idx,
         activeProject,
-        scrollTitle: resolveScrollTitle(null, activeProject),
       });
 
       await this.loadProjectContext(activeProject.id);
@@ -210,7 +267,9 @@ Page({
           lineages: [],
           activeLineage: null,
           boundPerson,
+          canLocateSelf: false,
           units: [],
+          horizontalRows: [],
           connectors: [],
           generationRuler: [],
           loadingTree: false,
@@ -232,7 +291,7 @@ Page({
         lineageIndex: lIdx,
         activeLineage,
         boundPerson,
-        scrollTitle: resolveScrollTitle(activeLineage, this.data.activeProject),
+        canLocateSelf: canLocateSelfInLineage(boundPerson, activeLineage),
       });
 
       const preferredRootId =
@@ -256,25 +315,39 @@ Page({
     }
   },
 
-  _applyLayout(targetRootId, hasMoreAncestors, hasMoreDescendants) {
+  _applyLayout(
+    targetRootId,
+    hasMoreAncestors,
+    hasMoreDescendants,
+    explicitViewMode,
+  ) {
+    const mode = explicitViewMode || this.data.viewMode || "vertical";
     const boundPersonId =
       (this.data.boundPerson && this.data.boundPerson.personId) || "";
-    const layout = buildTreeLayout(this._rawPersons, this._rawRelations, {
+    const layoutOptions = {
       focusPersonId: targetRootId,
       boundPersonId,
       startGeneration:
         (this.data.activeLineage && this.data.activeLineage.startGeneration) ||
         1,
       hasMoreAncestors,
-    });
+    };
+
+    const isHorizontal = mode === "horizontal";
+    const layout = isHorizontal
+      ? buildHorizontalTreeLayout(
+          this._rawPersons,
+          this._rawRelations,
+          layoutOptions,
+        )
+      : buildTreeLayout(this._rawPersons, this._rawRelations, layoutOptions);
 
     this._generationMap = layout.generationMap;
     this._personToUnitMap = layout.personToUnitMap;
 
-    const viewX = Math.min(
-      0,
-      Math.round(this._viewportWidth / 2 - layout.focusPoint.x),
-    );
+    const viewX = isHorizontal
+      ? Math.min(0, Math.round(48 - layout.focusPoint.x + 112))
+      : Math.min(0, Math.round(this._viewportWidth / 2 - layout.focusPoint.x));
     const viewY = Math.min(
       0,
       Math.round(this._viewportHeight * 0.35 - layout.focusPoint.y),
@@ -284,9 +357,11 @@ Page({
     this._currentScale = 1;
 
     this.setData({
-      units: layout.units,
+      viewMode: mode,
+      units: isHorizontal ? [] : layout.units,
+      horizontalRows: isHorizontal ? layout.rows : [],
       connectors: layout.connectors,
-      generationRuler: layout.generationRuler,
+      generationRuler: isHorizontal ? [] : layout.generationRuler,
       canvasWidth: layout.width,
       canvasHeight: layout.height,
       viewX,
@@ -295,6 +370,10 @@ Page({
       focusPersonId: targetRootId,
       hasMoreAncestors,
       hasMoreDescendants,
+      canLocateSelf: canLocateSelfInLineage(
+        this.data.boundPerson,
+        this.data.activeLineage,
+      ),
       loadingTree: false,
     });
   },
@@ -317,6 +396,7 @@ Page({
           this._rawRelations = [];
           this.setData({
             units: [],
+            horizontalRows: [],
             connectors: [],
             generationRuler: [],
             loadingTree: false,
@@ -359,6 +439,21 @@ Page({
     }
   },
 
+  onToggleViewMode() {
+    const nextMode =
+      this.data.viewMode === "horizontal" ? "vertical" : "horizontal";
+    if (this._rawPersons.length === 0) {
+      this.setData({ viewMode: nextMode });
+      return;
+    }
+    this._applyLayout(
+      this.data.focusPersonId,
+      this.data.hasMoreAncestors,
+      this.data.hasMoreDescendants,
+      nextMode,
+    );
+  },
+
   onProjectChange(e) {
     const idx = Number(e.detail && e.detail.value);
     const project = this.data.projects[idx];
@@ -382,7 +477,7 @@ Page({
     this.setData({
       lineageIndex: idx,
       activeLineage: lineage,
-      scrollTitle: resolveScrollTitle(lineage, this.data.activeProject),
+      canLocateSelf: canLocateSelfInLineage(this.data.boundPerson, lineage),
       searchKeyword: "",
       searchResults: [],
     });
@@ -419,7 +514,6 @@ Page({
     const seq = ++this._searchSeq;
     this.setData({ searching: true });
     try {
-      // 全谱搜索（不限于当前单一谱系，选中后自动切至目标谱系）
       const res = await authedGet(
         `/api/v1/projects/${this.data.activeProject.id}/persons`,
         { q: keyword, limit: 12 },
@@ -461,7 +555,7 @@ Page({
         this.setData({
           lineageIndex: lIdx,
           activeLineage: lineage,
-          scrollTitle: resolveScrollTitle(lineage, this.data.activeProject),
+          canLocateSelf: canLocateSelfInLineage(this.data.boundPerson, lineage),
         });
       }
     }
@@ -478,29 +572,13 @@ Page({
 
   async onLocateMe() {
     const bound = this.data.boundPerson;
-    if (!bound || !this.data.activeProject) {
-      wx.showToast({
-        title: "尚未绑定本人，点选族人后可绑定",
-        icon: "none",
-      });
+    const lineage = this.data.activeLineage;
+    if (
+      !canLocateSelfInLineage(bound, lineage) ||
+      !this.data.activeProject
+    ) {
       return;
     }
-    let lineage = this.data.activeLineage;
-    if (bound.lineageId && (!lineage || lineage.id !== bound.lineageId)) {
-      const lIdx = this.data.lineages.findIndex(
-        (l) => l.id === bound.lineageId,
-      );
-      if (lIdx >= 0) {
-        lineage = this.data.lineages[lIdx];
-        setActiveLineageId(lineage.id);
-        this.setData({
-          lineageIndex: lIdx,
-          activeLineage: lineage,
-          scrollTitle: resolveScrollTitle(lineage, this.data.activeProject),
-        });
-      }
-    }
-    if (!lineage) return;
     await this.loadSubtreeForLineage(
       this.data.activeProject.id,
       lineage,
@@ -544,16 +622,48 @@ Page({
     this.setData({ scaleValue: next });
   },
 
+  _panToPerson(personId) {
+    const pos = this._personToUnitMap[personId];
+    if (!pos) return;
+    const isHorizontal = this.data.viewMode === "horizontal";
+    const targetX = isHorizontal
+      ? Math.min(0, Math.round(48 - pos.x + 112))
+      : Math.min(0, Math.round(this._viewportWidth / 2 - pos.x));
+    const targetY = Math.min(
+      0,
+      Math.round(this._viewportHeight * 0.35 - pos.y),
+    );
+    this.setData(
+      {
+        viewX: this._currentX,
+        viewY: this._currentY,
+        scaleValue: this._currentScale,
+      },
+      () => {
+        this._currentX = targetX;
+        this._currentY = targetY;
+        this._currentScale = 1;
+        this.setData({
+          viewX: targetX,
+          viewY: targetY,
+          scaleValue: 1,
+        });
+      },
+    );
+  },
+
   onResetView() {
     const pos = this._personToUnitMap[this.data.focusPersonId];
     const targetX = pos ? pos.x : this.data.canvasWidth / 2;
     const targetY = pos ? pos.y : 160;
-    const resetX = Math.min(0, Math.round(this._viewportWidth / 2 - targetX));
+    const isHorizontal = this.data.viewMode === "horizontal";
+    const resetX = isHorizontal
+      ? Math.min(0, Math.round(48 - targetX + 112))
+      : Math.min(0, Math.round(this._viewportWidth / 2 - targetX));
     const resetY = Math.min(
       0,
       Math.round(this._viewportHeight * 0.35 - targetY),
     );
-    // 先同步当前原生偏移，再在下一帧复位，避免 movable-view 同值忽略
     this.setData(
       {
         viewX: this._currentX,
@@ -579,6 +689,13 @@ Page({
     this.openPersonDetail(personId);
   },
 
+  onTapFamilyMember(e) {
+    const memberId = e.currentTarget && e.currentTarget.dataset.id;
+    if (!memberId || !this._personMap[memberId]) return;
+    this.openPersonDetail(memberId);
+    this._panToPerson(memberId);
+  },
+
   openPersonDetail(personId) {
     const person = this._personMap[personId];
     if (!person) return;
@@ -601,15 +718,29 @@ Page({
     else if (person.isLiving === false) lifeParts.push("已故");
     else lifeParts.push("健在");
 
+    const family = buildPersonFamilyGroups(
+      personId,
+      this._rawPersons,
+      this._rawRelations,
+    );
+    const hasDetailFamily =
+      family.parents.length > 0 ||
+      family.spouses.length > 0 ||
+      family.children.length > 0;
+
     this.setData({
       detailVisible: true,
       detailPerson: person,
+      detailTone: getPersonTone(person),
       detailSealChar: getPersonSealChar(person.displayName),
       detailGeneration: generationLabel,
+      detailLifespan: formatGregorianLifespan(person),
       detailSexLabel: SEX_LABELS[person.sex] || "未知",
       detailLifeText: lifeParts.join(" · "),
       detailBiography: formatPersonBiography(person, generationLabel),
       detailKinship: kinship,
+      detailFamily: family,
+      hasDetailFamily,
       canBindAsMe: !boundId && person.isLiving !== false,
       bindingSubmitting: false,
       bindSmsMode: false,
@@ -640,13 +771,13 @@ Page({
     };
     this.setData({
       boundPerson: resolved,
+      canLocateSelf: canLocateSelfInLineage(resolved, this.data.activeLineage),
       canBindAsMe: false,
       detailKinship: "本人",
       bindingSubmitting: false,
       bindSmsMode: false,
       bindSmsCode: "",
     });
-    // 立即刷新画布以高亮「本人」卡片
     this._applyLayout(
       this.data.focusPersonId || person.id,
       this.data.hasMoreAncestors,
@@ -660,7 +791,6 @@ Page({
     const project = this.data.activeProject;
     if (!person || !project || this.data.bindingSubmitting) return;
 
-    // ADR-0077：查看者（viewer）需通过预留手机号短信验证码核验绑定
     if (project.myRole === "viewer") {
       this.setData({ bindSmsMode: true });
       return;

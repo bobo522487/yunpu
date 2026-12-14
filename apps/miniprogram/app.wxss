@@ -1,31 +1,204 @@
+/* 云谱小程序全局设计令牌与基础组件（与 Web 端双配色预设 × 浅/深色对齐） */
+
 page {
-  background-color: #f6f1e7;
-  color: #2c1e16;
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Songti SC", "Helvetica Neue", sans-serif;
+  --bg: #f7fbfc;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --fg: #041118;
+  --muted: #ebf3f5;
+  --muted-fg: #556a73;
+  --border: #dbe5e8;
+  --primary: #007a9c;
+  --primary-fg: #fbfdfd;
+  --accent: #d6eef7;
+  --accent-fg: #004159;
+  --destructive: #d94848;
+  --canvas-bg: #e6f0f3;
+  --edge: #9ba9b0;
+  --male: #0093b4;
+  --male-fg: #00688e;
+  --male-soft: rgba(0, 147, 180, 0.12);
+  --female: #e45276;
+  --female-fg: #b83254;
+  --female-soft: rgba(228, 82, 118, 0.12);
+  --unknown: #9ba9b0;
+  --unknown-fg: #556a73;
+  --unknown-soft: rgba(155, 169, 176, 0.16);
+  --progenitor-bg: #f5c431;
+  --progenitor-fg: #1e2430;
+  --living: #2ca870;
+  --living-soft: rgba(44, 168, 112, 0.14);
+  --shadow-sm: 0 4rpx 14rpx rgba(4, 17, 24, 0.05);
+  --shadow-md: 0 10rpx 28rpx rgba(4, 17, 24, 0.08);
+  --shadow-lg: 0 16rpx 40rpx rgba(4, 17, 24, 0.14);
+  --overlay: rgba(4, 17, 24, 0.44);
+
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  line-height: 1.5;
   box-sizing: border-box;
 }
 
-view, text, input, button, scroll-view {
+/* 默认冷色 · 浅色 */
+.theme-default.theme-light {
+  --bg: #f7fbfc;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --fg: #041118;
+  --muted: #ebf3f5;
+  --muted-fg: #556a73;
+  --border: #dbe5e8;
+  --primary: #007a9c;
+  --primary-fg: #fbfdfd;
+  --accent: #d6eef7;
+  --accent-fg: #004159;
+  --destructive: #d94848;
+  --canvas-bg: #e6f0f3;
+  --edge: #9ba9b0;
+  --male: #0093b4;
+  --male-fg: #00688e;
+  --male-soft: rgba(0, 147, 180, 0.12);
+  --female: #e45276;
+  --female-fg: #b83254;
+  --female-soft: rgba(228, 82, 118, 0.12);
+  --unknown: #9ba9b0;
+  --unknown-fg: #556a73;
+  --unknown-soft: rgba(155, 169, 176, 0.16);
+  --progenitor-bg: #f5c431;
+  --progenitor-fg: #1e2430;
+  --living: #2ca870;
+  --living-soft: rgba(44, 168, 112, 0.14);
+  --shadow-sm: 0 4rpx 14rpx rgba(4, 17, 24, 0.05);
+  --shadow-md: 0 10rpx 28rpx rgba(4, 17, 24, 0.08);
+  --shadow-lg: 0 16rpx 40rpx rgba(4, 17, 24, 0.14);
+  --overlay: rgba(4, 17, 24, 0.44);
+}
+
+/* 默认冷色 · 深色 */
+.theme-default.theme-dark {
+  --bg: #09141a;
+  --card: #0e1c21;
+  --popover: #142329;
+  --fg: #f5f8fa;
+  --muted: #1a2a31;
+  --muted-fg: #9daeb5;
+  --border: rgba(255, 255, 255, 0.1);
+  --primary: #3bb9d8;
+  --primary-fg: #04141a;
+  --accent: #0b333f;
+  --accent-fg: #b6e8f6;
+  --destructive: #e56b6b;
+  --canvas-bg: #050e13;
+  --edge: #5b6b73;
+  --male: #3aa1bb;
+  --male-fg: #67c3dd;
+  --male-soft: rgba(58, 161, 187, 0.18);
+  --female: #d9627e;
+  --female-fg: #f08ca3;
+  --female-soft: rgba(217, 98, 126, 0.18);
+  --unknown: #73828a;
+  --unknown-fg: #9daeb5;
+  --unknown-soft: rgba(115, 130, 138, 0.22);
+  --progenitor-bg: #deb028;
+  --progenitor-fg: #141b24;
+  --living: #42bd82;
+  --living-soft: rgba(66, 189, 130, 0.18);
+  --shadow-sm: 0 4rpx 14rpx rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 10rpx 28rpx rgba(0, 0, 0, 0.36);
+  --shadow-lg: 0 16rpx 40rpx rgba(0, 0, 0, 0.5);
+  --overlay: rgba(0, 0, 0, 0.62);
+}
+
+/* 暖阳暮色 · 浅色 */
+.theme-solar-dusk.theme-light {
+  --bg: #faf4ea;
+  --card: #fffdf9;
+  --popover: #fffdf9;
+  --fg: #2e1e12;
+  --muted: #f2e7d8;
+  --muted-fg: #6e5642;
+  --border: #e3d4be;
+  --primary: #c86d28;
+  --primary-fg: #fffdf9;
+  --accent: #f6e2c2;
+  --accent-fg: #7a3f12;
+  --destructive: #c44336;
+  --canvas-bg: #f2e7d6;
+  --edge: #b89f84;
+  --male: #b35c1e;
+  --male-fg: #874010;
+  --male-soft: rgba(179, 92, 30, 0.12);
+  --female: #c79d6b;
+  --female-fg: #8c673b;
+  --female-soft: rgba(199, 157, 107, 0.18);
+  --unknown: #9e9081;
+  --unknown-fg: #6e5642;
+  --unknown-soft: rgba(158, 144, 129, 0.16);
+  --progenitor-bg: #e6b83a;
+  --progenitor-fg: #2e1e12;
+  --living: #479c63;
+  --living-soft: rgba(71, 156, 99, 0.14);
+  --shadow-sm: 0 4rpx 14rpx rgba(46, 30, 18, 0.05);
+  --shadow-md: 0 10rpx 28rpx rgba(46, 30, 18, 0.08);
+  --shadow-lg: 0 16rpx 40rpx rgba(46, 30, 18, 0.14);
+  --overlay: rgba(46, 30, 18, 0.44);
+}
+
+/* 暖阳暮色 · 深色 */
+.theme-solar-dusk.theme-dark {
+  --bg: #1c140e;
+  --card: #261b13;
+  --popover: #2e2117;
+  --fg: #f7f0e6;
+  --muted: #38291e;
+  --muted-fg: #b8a28c;
+  --border: rgba(255, 255, 255, 0.12);
+  --primary: #e6a952;
+  --primary-fg: #24170d;
+  --accent: #4f3721;
+  --accent-fg: #fae4c3;
+  --destructive: #e26d5c;
+  --canvas-bg: #140e0a;
+  --edge: #7d6854;
+  --male: #d98943;
+  --male-fg: #f0b37a;
+  --male-soft: rgba(217, 137, 67, 0.18);
+  --female: #d9be9c;
+  --female-fg: #ebd6ba;
+  --female-soft: rgba(217, 190, 156, 0.16);
+  --unknown: #827568;
+  --unknown-fg: #b8a28c;
+  --unknown-soft: rgba(130, 117, 104, 0.22);
+  --progenitor-bg: #d4a835;
+  --progenitor-fg: #24170d;
+  --living: #61b57b;
+  --living-soft: rgba(97, 181, 123, 0.18);
+  --shadow-sm: 0 4rpx 14rpx rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 10rpx 28rpx rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 16rpx 40rpx rgba(0, 0, 0, 0.54);
+  --overlay: rgba(0, 0, 0, 0.64);
+}
+
+.page-root {
+  min-height: 100vh;
+  background-color: var(--bg);
+  color: var(--fg);
   box-sizing: border-box;
 }
 
 .card-paper {
-  background-color: #fffdf8;
-  border: 1rpx solid #e7dcc8;
+  background: var(--card);
+  border: 1rpx solid var(--border);
   border-radius: 20rpx;
-  box-shadow: 0 4rpx 16rpx rgba(124, 63, 28, 0.05);
+  box-shadow: var(--shadow-sm);
 }
 
 .btn-primary {
-  background-color: #7c3f1c;
-  color: #fffdf8;
-  border-radius: 16rpx;
-  font-size: 30rpx;
+  background: var(--primary);
+  color: var(--primary-fg);
+  border-radius: 14rpx;
   font-weight: 600;
-  line-height: 84rpx;
-  height: 84rpx;
-  padding: 0 32rpx;
-  text-align: center;
   border: none;
 }
 
@@ -34,16 +207,11 @@ view, text, input, button, scroll-view {
 }
 
 .btn-secondary {
-  background-color: #fffdf8;
-  color: #7c3f1c;
-  border: 1rpx solid #d4bfa0;
-  border-radius: 16rpx;
-  font-size: 28rpx;
+  background: var(--muted);
+  color: var(--fg);
+  border-radius: 14rpx;
   font-weight: 500;
-  line-height: 80rpx;
-  height: 80rpx;
-  padding: 0 28rpx;
-  text-align: center;
+  border: 1rpx solid var(--border);
 }
 
 .btn-secondary::after {
@@ -51,37 +219,24 @@ view, text, input, button, scroll-view {
 }
 
 .empty-state {
-  padding: 96rpx 48rpx;
-  text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-}
-
-.empty-seal {
-  width: 112rpx;
-  height: 112rpx;
-  border-radius: 28rpx;
-  background-color: #efe5d3;
-  border: 2rpx solid #d4bfa0;
-  color: #7c3f1c;
-  font-size: 52rpx;
-  font-weight: 700;
-  line-height: 108rpx;
+  justify-content: center;
+  padding: 120rpx 48rpx;
   text-align: center;
-  margin-bottom: 28rpx;
 }
 
 .empty-title {
   font-size: 32rpx;
   font-weight: 600;
-  color: #2c1e16;
-  margin-bottom: 12rpx;
+  color: var(--fg);
+  margin-bottom: 14rpx;
 }
 
 .empty-desc {
   font-size: 26rpx;
-  color: #786a5e;
+  color: var(--muted-fg);
   line-height: 1.6;
   margin-bottom: 32rpx;
 }

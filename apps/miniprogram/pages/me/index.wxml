@@ -1,5 +1,5 @@
-<view class="me-page">
-  <!-- 已登录：个人身份卡 + 家族管理 + 退出 -->
+<view class="me-page {{themeClass}}">
+  <!-- 已登录：个人身份卡 + 家族管理 -->
   <block wx:if="{{authState === 'ready'}}">
     <view class="identity-banner">
       <view class="identity-top">
@@ -11,7 +11,7 @@
           </view>
           <text class="identity-sub">{{activeProject ? (activeProject.hallName || activeProject.name) : '暂未加入家族'}}</text>
           <text class="identity-bind">
-            {{boundPersonName ? '已绑定谱中本人：' + boundPersonName : '尚未绑定谱中本人（可在谱系页点击本人绑定）'}}
+            {{boundPersonName ? '已绑定谱中本人：' + boundPersonName : '尚未绑定谱中本人（可在世系页点击本人绑定）'}}
           </text>
         </view>
       </view>
@@ -57,7 +57,7 @@
     </view>
   </block>
 
-  <!-- 未登录：手机号短信 / 账密登录（首次登录自动绑定微信静默免登） -->
+  <!-- 未登录：手机号短信 / 账密登录 -->
   <view wx:elif="{{authState === 'guest'}}" class="section-card card-paper">
     <text class="section-title">登录云谱账号</text>
     <text class="login-tip">首次登录将自动绑定当前微信，后续打开小程序免密静默进入家族谱系。</text>
@@ -81,6 +81,7 @@
         type="number"
         maxlength="11"
         placeholder="请输入 11 位手机号"
+        placeholder-class="input-placeholder"
         value="{{phone}}"
         bindinput="onPhoneInput"
       />
@@ -90,6 +91,7 @@
           type="number"
           maxlength="6"
           placeholder="6 位短信验证码"
+          placeholder-class="input-placeholder"
           value="{{smsCode}}"
           bindinput="onSmsCodeInput"
         />
@@ -106,6 +108,7 @@
         class="form-input"
         type="text"
         placeholder="请输入注册邮箱或手机号"
+        placeholder-class="input-placeholder"
         value="{{email}}"
         bindinput="onEmailInput"
       />
@@ -113,6 +116,7 @@
         class="form-input"
         password="{{true}}"
         placeholder="请输入登录密码"
+        placeholder-class="input-placeholder"
         value="{{password}}"
         bindinput="onPasswordInput"
       />
@@ -124,6 +128,33 @@
       disabled="{{loggingIn}}"
       bindtap="onSubmitLogin"
     >登录并绑定微信</button>
+  </view>
+
+  <!-- 外观与配色预设（与 Web 端保持一致，浅/深色跟随系统） -->
+  <view class="section-card card-paper">
+    <view class="section-head-row">
+      <text class="section-title">外观配色</text>
+      <text class="section-badge">{{colorScheme === 'dark' ? '深色模式（跟随系统）' : '浅色模式（跟随系统）'}}</text>
+    </view>
+    <view class="preset-grid">
+      <view
+        wx:for="{{themePresets}}"
+        wx:key="id"
+        class="preset-card {{themePreset === item.id ? 'preset-card-active' : ''}}"
+        data-preset="{{item.id}}"
+        bindtap="onSelectThemePreset"
+      >
+        <view class="preset-swatch swatch-{{item.id}}">
+          <view class="swatch-dot-primary"></view>
+          <view class="swatch-dot-accent"></view>
+        </view>
+        <view class="preset-info">
+          <text class="preset-name">{{item.label}}</text>
+          <text class="preset-desc">{{item.description}}</text>
+        </view>
+        <text wx:if="{{themePreset === item.id}}" class="preset-check">✓</text>
+      </view>
+    </view>
   </view>
 
   <!-- 电脑端扫码 / 6 位口令登录（未登录也可直接使用） -->
@@ -144,6 +175,7 @@
         type="number"
         maxlength="6"
         placeholder="输入电脑端 6 位口令"
+        placeholder-class="input-placeholder"
         value="{{shortCode}}"
         bindinput="onShortCodeInput"
       />

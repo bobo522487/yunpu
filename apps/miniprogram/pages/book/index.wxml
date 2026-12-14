@@ -1,9 +1,9 @@
-<view class="book-page">
+<view class="book-page {{themeClass}}">
   <view wx:if="{{authState === 'guest'}}" class="empty-state">
     <view class="empty-seal">书</view>
     <text class="empty-title">请先登录云谱账号</text>
     <text class="empty-desc">登录后即可在线翻阅当前家族已排版生成的宗谱谱书。</text>
-    <button class="btn-primary empty-btn" bindtap="onGoToMe">前往「我」登录</button>
+    <button class="btn-primary empty-btn" bindtap="onGoToMe">前往「我的」登录</button>
   </view>
 
   <view wx:elif="{{authState === 'loading' || loading}}" class="empty-state">

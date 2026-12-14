@@ -4,9 +4,14 @@ const {
   setActiveProjectId,
   authedGet,
 } = require("../../lib/session");
+const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 
 Page({
   data: {
+    themePreset: "default",
+    colorScheme: "light",
+    themeClass: "theme-default theme-light",
+
     authState: "loading", // loading | guest | ready
     loading: false,
     errorMsg: "",
@@ -14,8 +19,24 @@ Page({
     books: [],
   },
 
+  _unsubTheme: null,
+
+  onLoad() {
+    this._unsubTheme = subscribeThemeChange(() => {
+      applyPageTheme(this, { isTabPage: true });
+    });
+  },
+
   onShow() {
+    applyPageTheme(this, { isTabPage: true });
     this.loadBooks();
+  },
+
+  onUnload() {
+    if (this._unsubTheme) {
+      this._unsubTheme();
+      this._unsubTheme = null;
+    }
   },
 
   async loadBooks() {

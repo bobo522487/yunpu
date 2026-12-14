@@ -1,7 +1,22 @@
 .book-page {
   min-height: 100vh;
   padding: 24rpx 28rpx 48rpx;
-  background-color: #f6f1e7;
+  background-color: var(--bg);
+  color: var(--fg);
+  box-sizing: border-box;
+}
+
+.empty-seal {
+  width: 96rpx;
+  height: 96rpx;
+  line-height: 96rpx;
+  border-radius: 22rpx;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 44rpx;
+  font-weight: 700;
+  text-align: center;
+  margin-bottom: 24rpx;
 }
 
 .empty-btn {
@@ -17,14 +32,14 @@
   display: block;
   font-size: 36rpx;
   font-weight: 700;
-  color: #2c1e16;
+  color: var(--fg);
   margin-bottom: 6rpx;
 }
 
 .book-hint {
   display: block;
   font-size: 23rpx;
-  color: #8c7865;
+  color: var(--muted-fg);
 }
 
 .book-list {
@@ -41,7 +56,7 @@
 
 .book-spine {
   width: 112rpx;
-  background: linear-gradient(180deg, #8b4720, #663113);
+  background: var(--primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -50,7 +65,7 @@
 }
 
 .book-spine-text {
-  color: #f8ecd5;
+  color: var(--primary-fg);
   font-size: 24rpx;
   font-weight: 600;
   letter-spacing: 4rpx;
@@ -70,12 +85,12 @@
 .book-name {
   font-size: 32rpx;
   font-weight: 700;
-  color: #2c1e16;
+  color: var(--fg);
 }
 
 .book-meta {
   font-size: 24rpx;
-  color: #786a5e;
+  color: var(--muted-fg);
 }
 
 .book-action-row {
@@ -84,6 +99,6 @@
 
 .book-read-tag {
   font-size: 24rpx;
-  color: #7c3f1c;
+  color: var(--primary);
   font-weight: 600;
 }

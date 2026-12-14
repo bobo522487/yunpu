@@ -1,4 +1,5 @@
 {
-  "navigationBarTitleText": "谱系",
-  "enablePullDownRefresh": false
+  "navigationBarTitleText": "世系",
+  "pageOrientation": "auto",
+  "disableScroll": true
 }

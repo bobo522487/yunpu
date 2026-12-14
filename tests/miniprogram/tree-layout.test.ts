@@ -6,13 +6,19 @@ const {
   toChineseGeneration,
   getPersonSealChar,
   getPersonTone,
+  formatGregorianLifespan,
   buildTreeLayout,
+  buildHorizontalTreeLayout,
+  buildPersonFamilyGroups,
+  canLocateSelfInLineage,
+  resolveOrientationViewMode,
   computeSimpleKinshipLabel,
   formatPersonBiography,
 } = require("../../apps/miniprogram/lib/tree-layout.js") as {
   toChineseGeneration: (gen: number) => string;
   getPersonSealChar: (name: string) => string;
   getPersonTone: (person: Record<string, unknown>) => string;
+  formatGregorianLifespan: (person: Record<string, unknown>) => string;
   buildTreeLayout: (
     persons: Array<Record<string, unknown>>,
     relations: Array<Record<string, unknown>>,
@@ -21,7 +27,14 @@ const {
     units: Array<{
       id: string;
       generation: number;
-      members: Array<{ id: string; displayName: string; tone: string }>;
+      members: Array<{
+        id: string;
+        displayName: string;
+        tone: string;
+        lifespan: string;
+        isFirstAncestor: boolean;
+        isBound: boolean;
+      }>;
       x: number;
       y: number;
       width: number;
@@ -32,6 +45,46 @@ const {
     height: number;
     focusPoint: { x: number; y: number };
   };
+  buildHorizontalTreeLayout: (
+    persons: Array<Record<string, unknown>>,
+    relations: Array<Record<string, unknown>>,
+    options?: Record<string, unknown>,
+  ) => {
+    rows: Array<{
+      id: string;
+      displayName: string;
+      tone: string;
+      lifespan: string;
+      isSpouse: boolean;
+      isFirstAncestor: boolean;
+      isBound: boolean;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }>;
+    connectors: Array<{ x: number; y: number; width: number; height: number }>;
+    width: number;
+    height: number;
+    focusPoint: { x: number; y: number };
+  };
+  buildPersonFamilyGroups: (
+    personId: string,
+    persons: Array<Record<string, unknown>>,
+    relations: Array<Record<string, unknown>>,
+  ) => {
+    parents: Array<{ id: string; displayName: string; tone: string }>;
+    spouses: Array<{ id: string; displayName: string; tone: string }>;
+    children: Array<{ id: string; displayName: string; tone: string }>;
+  };
+  canLocateSelfInLineage: (
+    boundPerson: Record<string, unknown> | null,
+    activeLineage: Record<string, unknown> | null,
+  ) => boolean;
+  resolveOrientationViewMode: (
+    windowWidth: number,
+    windowHeight: number,
+  ) => "vertical" | "horizontal";
   computeSimpleKinshipLabel: (
     fromId: string,
     toId: string,
@@ -52,6 +105,7 @@ describe("miniprogram tree-layout", () => {
       sex: "male",
       isLiving: false,
       birthYear: 1373,
+      deathYear: 1458,
     },
     {
       id: "p2",
@@ -65,6 +119,7 @@ describe("miniprogram tree-layout", () => {
       displayName: "张翠山",
       sex: "male",
       isLiving: true,
+      birthYear: 1396,
       relationTitle: "次子",
     },
     {
@@ -81,36 +136,126 @@ describe("miniprogram tree-layout", () => {
     { fromPersonId: "p3", toPersonId: "p4", kind: "spouse" },
   ];
 
-  it("formats Chinese generation labels, seal char, and 3-color tones", () => {
+  it("formats Chinese generation labels, seal char, Web-aligned gender tones (no deceased greying), and Gregorian lifespan", () => {
     expect(toChineseGeneration(1)).toBe("第一世");
     expect(toChineseGeneration(10)).toBe("第十世");
     expect(toChineseGeneration(24)).toBe("第二十四世");
     expect(getPersonSealChar("张翠山")).toBe("山");
+
+    // Deceased clan members preserve their gender tone instead of greying out
     expect(getPersonTone({ sex: "male", isLiving: true })).toBe("male");
-    expect(getPersonTone({ sex: "female", isLiving: true })).toBe("female");
-    expect(getPersonTone({ sex: "male", isLiving: false })).toBe("deceased");
+    expect(getPersonTone({ sex: "male", isLiving: false })).toBe("male");
+    expect(getPersonTone({ sex: "female", isLiving: false })).toBe("female");
+    expect(getPersonTone({ sex: "unknown", isLiving: true })).toBe("unknown");
+
+    expect(formatGregorianLifespan({ birthYear: 1950, deathYear: 2020 })).toBe(
+      "1950–2020",
+    );
+    expect(formatGregorianLifespan({ birthYear: 1985, isLiving: true })).toBe(
+      "1985–",
+    );
+    expect(formatGregorianLifespan({ deathYear: 2010, isLiving: false })).toBe(
+      "–2010",
+    );
+    expect(formatGregorianLifespan({ isLiving: false })).toBe("歿");
+    expect(formatGregorianLifespan({ isLiving: true })).toBe("");
   });
 
-  it("groups spouses into a couple unit, computes generation ruler and orthogonal connectors", () => {
+  it("groups spouses into a couple unit, flags gen-1 progenitor, and computes orthogonal connectors", () => {
     const layout = buildTreeLayout(samplePersons, sampleRelations, {
-      startGeneration: 4,
+      startGeneration: 1,
       focusPersonId: "p3",
+      boundPersonId: "p3",
     });
 
     expect(layout.units).toHaveLength(3);
+    const rootUnit = layout.units.find((u) => u.generation === 1);
+    expect(rootUnit?.members[0]?.isFirstAncestor).toBe(true);
+    expect(rootUnit?.members[0]?.tone).toBe("male");
+    expect(rootUnit?.members[0]?.lifespan).toBe("1373–1458");
+
     const coupleUnit = layout.units.find((u) => u.members.length === 2);
     expect(coupleUnit).toBeDefined();
     expect(coupleUnit?.members.map((m) => m.displayName)).toEqual([
       "张翠山",
       "殷素素",
     ]);
-    expect(coupleUnit?.generation).toBe(5);
+    expect(coupleUnit?.generation).toBe(2);
+    expect(coupleUnit?.members.find((m) => m.id === "p3")?.isBound).toBe(true);
+    expect(coupleUnit?.members.find((m) => m.id === "p4")?.isBound).toBe(false);
+
+    const windowed = buildTreeLayout(samplePersons, sampleRelations, {
+      startGeneration: 1,
+      hasMoreAncestors: true,
+    });
+    expect(
+      windowed.units.every((u) => u.members.every((m) => !m.isFirstAncestor)),
+    ).toBe(true);
     expect(layout.generationRuler.map((r) => r.label)).toEqual([
-      "第四世",
-      "第五世",
+      "第一世",
+      "第二世",
     ]);
     expect(layout.connectors.length).toBeGreaterThanOrEqual(4);
     expect(layout.width).toBeGreaterThanOrEqual(375);
+  });
+
+  it("builds horizontal outline/tree layout for landscape orientation with indented rows and connectors", () => {
+    const hLayout = buildHorizontalTreeLayout(samplePersons, sampleRelations, {
+      startGeneration: 1,
+      focusPersonId: "p3",
+      boundPersonId: "p3",
+    });
+
+    expect(hLayout.rows).toHaveLength(4);
+    const rootRow = hLayout.rows.find((r) => r.id === "p1");
+    const childRow = hLayout.rows.find((r) => r.id === "p3");
+    const spouseRow = hLayout.rows.find((r) => r.id === "p4");
+
+    expect(rootRow?.isFirstAncestor).toBe(true);
+    expect(childRow && rootRow && childRow.x > rootRow.x).toBe(true);
+    expect(childRow?.isBound).toBe(true);
+    expect(spouseRow?.isSpouse).toBe(true);
+    expect(hLayout.connectors.length).toBeGreaterThanOrEqual(2);
+    expect(hLayout.width).toBeGreaterThan(240);
+    expect(hLayout.height).toBeGreaterThan(200);
+  });
+
+  it("extracts family groups (parents, spouses, children) for read-only person detail drawer", () => {
+    const groups = buildPersonFamilyGroups(
+      "p3",
+      samplePersons,
+      sampleRelations,
+    );
+    expect(groups.parents.map((p) => p.id)).toEqual(["p1"]);
+    expect(groups.spouses.map((p) => p.id)).toEqual(["p4"]);
+    expect(groups.children).toEqual([]);
+
+    const rootGroups = buildPersonFamilyGroups(
+      "p1",
+      samplePersons,
+      sampleRelations,
+    );
+    expect(rootGroups.parents).toEqual([]);
+    expect(rootGroups.children.map((p) => p.id)).toEqual(["p2", "p3"]);
+  });
+
+  it("enforces ADR-0077 same-lineage locate-self visibility and orientation view-mode resolution", () => {
+    expect(
+      canLocateSelfInLineage(
+        { personId: "p3", lineageId: "lin_1" },
+        { id: "lin_1" },
+      ),
+    ).toBe(true);
+    expect(
+      canLocateSelfInLineage(
+        { personId: "p3", lineageId: "lin_1" },
+        { id: "lin_2" },
+      ),
+    ).toBe(false);
+    expect(canLocateSelfInLineage(null, { id: "lin_1" })).toBe(false);
+
+    expect(resolveOrientationViewMode(390, 844)).toBe("vertical");
+    expect(resolveOrientationViewMode(844, 390)).toBe("horizontal");
   });
 
   it("computes simple Chinese kinship labels across parent, child, spouse, and sibling paths", () => {

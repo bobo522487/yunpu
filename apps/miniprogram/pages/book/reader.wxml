@@ -1,11 +1,11 @@
-<view class="reader-page font-{{fontSize}}">
+<view class="reader-page font-{{fontSize}} {{themeClass}}">
   <view wx:if="{{loading}}" class="empty-state">
     <text class="empty-desc">正在载入谱书版次…</text>
   </view>
 
   <view wx:elif="{{errorMsg}}" class="empty-state">
     <text class="empty-desc">{{errorMsg}}</text>
-    <button wx:if="{{unauthorized}}" class="btn-primary" bindtap="onGoToMe">前往「我」重新登录</button>
+    <button wx:if="{{unauthorized}}" class="btn-primary" bindtap="onGoToMe">前往「我的」重新登录</button>
   </view>
 
   <view wx:elif="{{!edition || totalPages === 0}}" class="empty-state">

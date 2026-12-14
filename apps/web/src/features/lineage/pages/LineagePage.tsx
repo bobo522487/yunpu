@@ -22,7 +22,11 @@ import {
   useLineageStore,
 } from '../../../store/useLineageStore';
 import { directoryToTreeItems } from '../domain/lineageDtoAdapters';
-import { createLineageRequest, type PersonDto } from '../api';
+import {
+  createLineageRequest,
+  fetchLineagePersonsPage,
+  type PersonDto,
+} from '../api';
 import {
   invalidateLineageDirectory,
   useLineageDirectoryQuery,
@@ -42,6 +46,9 @@ import {
 } from '../domain/addRelativeForm';
 import { LineageEditorModal } from '../../project/components/LineageEditorModal';
 import { BindPersonSmsModal } from '../../person-binding/BindPersonSmsModal';
+import { useMyPersonBinding } from '../../person-binding/useMyPersonBinding';
+import type { LineageViewScope } from '../canvas/components/CanvasToolbar';
+import { canLocateSelfInLineage } from '../domain/lineageSelfBinding';
 import { useLineageSelfBinding } from '../hooks/useLineageSelfBinding';
 
 const EMPTY_COLLAPSED: Record<string, boolean> = {};
@@ -132,12 +139,52 @@ const LineagePage: React.FC = () => {
   const personDetail = usePersonDetail();
   const { selectPerson: selectPersonDetail } = personDetail;
 
+  const bindingQuery = useMyPersonBinding(activeProjectId);
+  const resolvedBoundPerson =
+    bindingQuery.data?.boundPerson ?? activeProject?.myBoundPerson ?? null;
+  const canUseWufu = canLocateSelfInLineage({
+    myBoundPerson: resolvedBoundPerson,
+    currentLineageId: chartId,
+  });
+  const [viewScopeOverrideByLineage, setViewScopeOverrideByLineage] = useState<
+    Record<string, LineageViewScope>
+  >({});
+  const effectiveViewScope: LineageViewScope = canUseWufu
+    ? (viewScopeOverrideByLineage[chartId] ?? 'wufu')
+    : 'full';
+
+  const handleChangeViewScope = useCallback(
+    (nextScope: LineageViewScope) => {
+      if (!chartId) return;
+      setViewScopeOverrideByLineage((prev) => ({
+        ...prev,
+        [chartId]: nextScope,
+      }));
+    },
+    [chartId],
+  );
+
+  const handleAsyncSearchPersons = useCallback(
+    async (query: string) => {
+      if (!activeProjectId || !chartId) return [];
+      const page = await fetchLineagePersonsPage(activeProjectId, {
+        lineageId: chartId,
+        q: query,
+        limit: 20,
+      });
+      return page.items;
+    },
+    [activeProjectId, chartId],
+  );
+
   const session = useLineageSession({
     projectId: activeProjectId,
     lineage: activeLineage,
     clanSurname: effectiveSurname,
     selectedPersonId,
     personDetail: personDetail.session,
+    viewScope: effectiveViewScope,
+    wufuRootPersonId: canUseWufu ? resolvedBoundPerson?.personId ?? null : null,
   });
 
   const chartPersons = useMemo(
@@ -483,10 +530,26 @@ const LineagePage: React.FC = () => {
                   focusRequest={canvasFocusRequest}
                   clanSurname={effectiveSurname}
                   selfBoundPersonId={selfBinding.selfBoundPersonId}
+                  viewScope={canUseWufu ? effectiveViewScope : undefined}
+                  onChangeViewScope={canUseWufu ? handleChangeViewScope : undefined}
                   onLocateMe={selfBinding.onLocateMe}
                   onSearchPersons={chartPersons.length > 0 ? session.searchLineagePersons : undefined}
+                  onAsyncSearchPersons={
+                    effectiveViewScope === 'wufu'
+                      ? handleAsyncSearchPersons
+                      : undefined
+                  }
                   onSelectSearchResult={(person: PersonDto) => {
                     if (!activeProjectId || !chartId) return;
+                    const inCurrentView = chartPersons.some(
+                      (p) => p.id === person.id,
+                    );
+                    if (!inCurrentView && effectiveViewScope === 'wufu') {
+                      setViewScopeOverrideByLineage((prev) => ({
+                        ...prev,
+                        [chartId]: 'full',
+                      }));
+                    }
                     selectPersonStore(activeProjectId, chartId, person.id);
                     handleFocusBoundPerson(person.id);
                   }}

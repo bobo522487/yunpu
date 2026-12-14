@@ -210,6 +210,21 @@ function computeGenerations(
       generationOf.set(pid, baseGen + lvl);
     }
   }
+
+  // 外姓入嫁/入赘配偶（本支无父母）始终强制对齐到其有主干父母的伴侣世次，防止夫妻被拆框
+  for (const p of persons) {
+    if ((parentsOf.get(p.id) || []).length > 0) continue;
+    const spIds = spousesOf.get(p.id) || [];
+    for (const spId of spIds) {
+      if ((parentsOf.get(spId) || []).length > 0) {
+        const partnerGen = generationOf.get(spId);
+        if (partnerGen && partnerGen !== generationOf.get(p.id)) {
+          generationOf.set(p.id, partnerGen);
+        }
+        break;
+      }
+    }
+  }
   return { generationOf, parentsOf, childrenOf, spousesOf };
 }
 

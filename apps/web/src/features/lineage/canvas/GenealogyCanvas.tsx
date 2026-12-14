@@ -28,6 +28,7 @@ import { getPersonGeneration } from '../utils/personDisplay';
 import {
   CanvasToolbar,
   type LineageViewDirection,
+  type LineageViewScope,
 } from './components/CanvasToolbar';
 import { GenerationRuler } from './components/GenerationRuler';
 import { GenealogyEdge } from './edges/GenealogyEdge';
@@ -90,8 +91,11 @@ interface GenealogyCanvasProps {
   focusRequest?: CanvasFocusRequest | null;
   clanSurname?: string;
   selfBoundPersonId?: string | null;
+  viewScope?: LineageViewScope;
+  onChangeViewScope?: (scope: LineageViewScope) => void;
   onLocateMe?: () => void;
   onSearchPersons?: (query: string) => PersonDto[];
+  onAsyncSearchPersons?: (query: string) => Promise<PersonDto[]>;
   onSelectSearchResult?: (person: PersonDto) => void;
   onSelectPerson?: (id: string | null) => void;
   onAddChild?: (fatherId: string, gender?: 'male' | 'female') => void;
@@ -116,8 +120,12 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   selectedPersonId,
   focusRequest,
   clanSurname = '',
+  selfBoundPersonId = null,
+  viewScope,
+  onChangeViewScope,
   onLocateMe,
   onSearchPersons,
+  onAsyncSearchPersons,
   onSelectSearchResult,
   viewDirection,
   onChangeViewDirection,
@@ -394,19 +402,38 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     [reactFlow],
   );
 
-  // Only reset viewport to first ancestor on initial chart load or viewDirection switch,
+  // Smoothly focus newly added / searched person in viewport once its layout node is present
+  const lastHandledFocusNonceRef = useRef<number | null>(null);
+  const focusRequestRef = useRef<CanvasFocusRequest | null | undefined>(focusRequest);
+  useEffect(() => {
+    focusRequestRef.current = focusRequest;
+  }, [focusRequest]);
+
+  // Only reset viewport on initial chart load, viewScope switch, or viewDirection switch,
   // never when adding/editing persons inside the same chart (ADR-0072).
   const initializedViewportKeyRef = useRef<string | null>(null);
   const hasPersons = persons.length > 0;
   useEffect(() => {
     if (!hasPersons) return;
-    const nextKey = `${chartKey}::${viewDirection}`;
+    const nextKey = `${chartKey}::${viewScope ?? 'full'}::${viewDirection}`;
     if (initializedViewportKeyRef.current === nextKey) return;
     initializedViewportKeyRef.current = nextKey;
 
     let rafId = 0;
     const timer = setTimeout(() => {
       rafId = requestAnimationFrame(() => {
+        const pendingFocus = focusRequestRef.current;
+        if (
+          pendingFocus &&
+          lastHandledFocusNonceRef.current !== pendingFocus.nonce
+        ) {
+          return;
+        }
+        if (viewScope === 'wufu' && selfBoundPersonId) {
+          if (focusPersonInViewport(selfBoundPersonId, 350)) {
+            return;
+          }
+        }
         resetViewportToFirstAncestor(350);
       });
     }, 150);
@@ -414,10 +441,15 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       clearTimeout(timer);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [chartKey, hasPersons, viewDirection, resetViewportToFirstAncestor]);
-
-  // Smoothly focus newly added person in viewport once its layout node is present
-  const lastHandledFocusNonceRef = useRef<number | null>(null);
+  }, [
+    chartKey,
+    hasPersons,
+    viewScope,
+    viewDirection,
+    selfBoundPersonId,
+    focusPersonInViewport,
+    resetViewportToFirstAncestor,
+  ]);
   useEffect(() => {
     if (!focusRequest) return;
     if (lastHandledFocusNonceRef.current === focusRequest.nonce) return;
@@ -581,6 +613,8 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
             minZoom={MIN_ZOOM}
             maxZoom={MAX_ZOOM}
             viewDirection={viewDirection}
+            viewScope={viewScope}
+            onChangeViewScope={onChangeViewScope}
             onZoomIn={() => reactFlow.zoomIn({ duration: 150 })}
             onZoomOut={() => reactFlow.zoomOut({ duration: 150 })}
             onZoomReset={() => reactFlow.zoomTo(1, { duration: 150 })}
@@ -588,6 +622,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
             onLocateMe={onLocateMe}
             onPrint={readOnly ? undefined : () => window.print()}
             onSearchPersons={onSearchPersons}
+            onAsyncSearchPersons={onAsyncSearchPersons}
             onSelectSearchResult={onSelectSearchResult}
             onChangeViewDirection={onChangeViewDirection}
           />

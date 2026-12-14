@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { CreatePersonInput } from '@yunpu/shared';
-import type {
-  DerivedPersonAvatarDto,
-  LineageDto,
-  LineageGraphPayload,
-  PersonDto,
+import {
+  fetchSubgraph,
+  type DerivedPersonAvatarDto,
+  type LineageDto,
+  type LineageGraphPayload,
+  type PersonDto,
 } from '../api';
+import type { LineageViewScope } from '../canvas/components/CanvasToolbar';
+import { subgraphToLineageGraphPayload } from '../domain/lineageDtoAdapters';
 import type {
   AddRelativeContext,
   AddRelativeSubmitPayload,
@@ -16,7 +19,9 @@ import type { PersonDetailSession } from '../domain/personDetail';
 import {
   createLineageSession,
   EMPTY_LINEAGE_GRAPH_INDEX,
+  httpLineageTransport,
   type LineageSessionSnapshot,
+  type LineageTransportPort,
   type PersonAggregateMutation,
 } from '../domain/lineageSession';
 import { invalidateLineageGraph } from '../queries';
@@ -27,6 +32,8 @@ export interface UseLineageSessionParams {
   clanSurname: string;
   selectedPersonId: string | null;
   personDetail?: PersonDetailSession | null;
+  viewScope?: LineageViewScope;
+  wufuRootPersonId?: string | null;
 }
 
 export interface UseLineageSessionResult {
@@ -88,17 +95,37 @@ export function useLineageSession({
   clanSurname,
   selectedPersonId,
   personDetail = null,
+  viewScope = 'full',
+  wufuRootPersonId = null,
 }: UseLineageSessionParams): UseLineageSessionResult {
   const queryClient = useQueryClient();
   const lineageId = lineage?.id ?? '';
 
   const session = useMemo(() => {
     if (!projectId || !lineage) return null;
+    const transport: LineageTransportPort | undefined =
+      viewScope === 'wufu' && wufuRootPersonId
+        ? {
+            ...httpLineageTransport,
+            fetchGraph: async (projId, linId) => {
+              const sub = await fetchSubgraph(projId, {
+                lineageId: linId,
+                rootPersonId: wufuRootPersonId,
+                mode: 'wufu',
+                upDepth: 4,
+                downDepth: 5,
+                limit: 250,
+              });
+              return subgraphToLineageGraphPayload(lineage, sub);
+            },
+          }
+        : undefined;
     return createLineageSession({
       projectId,
       lineage,
       clanSurname,
       selectedPersonId,
+      transport,
       onMutated: async () => {
         await invalidateLineageGraph(queryClient, projectId, lineage.id);
       },
@@ -125,9 +152,9 @@ export function useLineageSession({
           }
         : undefined,
     });
-    // Recreate session only when switching project, lineage, or detail module.
+    // Recreate session when switching project, lineage, view scope, wufu anchor, or detail module.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, lineage?.id, queryClient, personDetail]);
+  }, [projectId, lineage?.id, queryClient, personDetail, viewScope, wufuRootPersonId]);
 
   useEffect(() => {
     if (!personDetail) return;

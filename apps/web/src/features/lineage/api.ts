@@ -70,6 +70,7 @@ export type {
 export interface SubgraphQueryOptions {
   rootPersonId?: string;
   lineageId?: string;
+  mode?: 'window' | 'wufu';
   upDepth?: number;
   downDepth?: number;
   limit?: number;
@@ -169,6 +170,9 @@ export const fetchSubgraph = (
   }
   if (options.lineageId) {
     search.set('lineageId', options.lineageId);
+  }
+  if (options.mode) {
+    search.set('mode', options.mode);
   }
   if (options.upDepth !== undefined) {
     search.set('upDepth', String(options.upDepth));

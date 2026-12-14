@@ -177,11 +177,35 @@ export function subgraphToLineageGraphPayload(
     }
   }
 
-  const projections: ProjectionDto[] = subgraph.persons.map((p) => ({
-    personId: p.id,
-    primaryPath: p.id,
-    generation: generationById.get(p.id) ?? 0,
-  }));
+  const baseStartGen = Math.max(1, lineage.startGeneration ?? 1);
+  const serverGenerations = subgraph.generations;
+  let anchorOffset: number | null = null;
+  if (serverGenerations) {
+    for (const p of subgraph.persons) {
+      const absGen = serverGenerations[p.id];
+      if (typeof absGen === 'number' && Number.isInteger(absGen) && absGen > 0) {
+        anchorOffset = absGen - baseStartGen - (generationById.get(p.id) ?? 0);
+        break;
+      }
+    }
+  }
+
+  const projections: ProjectionDto[] = subgraph.persons.map((p) => {
+    const absGen = serverGenerations?.[p.id];
+    let generation: number;
+    if (typeof absGen === 'number' && Number.isInteger(absGen) && absGen > 0) {
+      generation = Math.max(0, absGen - baseStartGen);
+    } else if (anchorOffset !== null) {
+      generation = Math.max(0, (generationById.get(p.id) ?? 0) + anchorOffset);
+    } else {
+      generation = generationById.get(p.id) ?? 0;
+    }
+    return {
+      personId: p.id,
+      primaryPath: p.id,
+      generation,
+    };
+  });
 
   return {
     lineage,
@@ -279,5 +303,6 @@ export function mergeSubgraphIntoPayload(
     relations: [...relationById.values()],
     hasMoreAncestors: incomingSubgraph.hasMoreAncestors,
     hasMoreDescendants: incomingSubgraph.hasMoreDescendants,
+    generations: incomingSubgraph.generations,
   });
 }

@@ -72,10 +72,15 @@ describe('人物详情六段式与交互规范（ADR-0087）', () => {
     }
   });
 
-  it('家庭段编辑态点击配偶/父母/子女弹窗修改关系，兄弟姐妹无 relationMeta 不可点击', () => {
-    expect(panelSrc).toContain('<PersonRelationModal');
-    expect(familySrc).toContain('const hasDirectRelation = Boolean(item.relationMeta && !item.isFocus);');
-    expect(familySrc).toContain('onEditRelation?.(item)');
+  it('家庭段改为四组紧凑表格（父母→兄妹→配偶→儿女），行内 Popover 仅改父母/儿女关系类型且移除重型关系弹窗', () => {
+    expect(panelSrc).not.toContain('PersonRelationModal');
+    expect(panelSrc).toContain('onUpdateRelationKind=');
+    expect(familySrc).toContain("title: '父母'");
+    expect(familySrc).toContain("title: '兄妹'");
+    expect(familySrc).toContain("title: '配偶'");
+    expect(familySrc).toContain("title: '儿女'");
+    expect(familySrc).toContain('PARENT_CHILD_RELATION_OPTIONS');
+    expect(familySrc).toContain('<Popover');
   });
 
   it('事件 / 名号 / 属性弹窗均已移除 FormSelect 下拉框改为平铺选择', () => {

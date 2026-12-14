@@ -613,68 +613,126 @@ function buildHorizontalTreeLayout(persons, relations, options) {
   };
 }
 
+const PARENT_CHILD_KIND_LABELS = {
+  biological_parent: "亲生",
+  adoptive_parent: "收养",
+  ritual_heir: "过继",
+  step_parent: "继父母",
+  foster_parent: "抚养",
+};
+
+function formatCompactFamilyLifespan(p) {
+  if (!p) return "";
+  const birth = p.birthYear ? String(p.birthYear) : "";
+  const death = p.deathYear ? String(p.deathYear) : "";
+  if (birth && death) return `${birth}–${death}`;
+  if (birth) return `${birth}–${p.isLiving === false ? "歿" : "存"}`;
+  if (death) return `–${death}`;
+  return "";
+}
+
+function resolveSiblingLabel(sibling, focus) {
+  const sibBirth = typeof sibling.birthYear === "number" ? sibling.birthYear : null;
+  const focusBirth = typeof focus.birthYear === "number" ? focus.birthYear : null;
+  if (sibBirth !== null && focusBirth !== null && sibBirth !== focusBirth) {
+    const elder = sibBirth < focusBirth;
+    if (sibling.sex === "male") return elder ? "兄" : "弟";
+    if (sibling.sex === "female") return elder ? "姐" : "妹";
+  }
+  return "同胞";
+}
+
 /**
- * 提取人物详情抽屉的直系亲属分组（父母 / 配偶 / 子女），供点击联动跳转。
- * 直接复用共享核心 `Topology` 与 `isAttachedSpouseNode`（ADR-0085 / PR #236）。
+ * 提取人物详情抽屉的四组家庭表格数据（父母 / 兄妹 / 配偶 / 儿女），与 Web ADR-0087 同序同口径。
+ * 直接复用共享核心 `Topology` 与 `isAttachedSpouseNode`（ADR-0085 / ADR-0087）。
  */
 function buildPersonFamilyGroups(personId, topology, clanSurname) {
-  const empty = { parents: [], spouses: [], children: [] };
+  const empty = { parents: [], siblings: [], spouses: [], children: [] };
   if (!personId || !topology || !topology.personById) return empty;
-  if (!topology.personById.has(personId)) return empty;
+  const focus = topology.personById.get(personId);
+  if (!focus) return empty;
 
-  const parentIds = new Set();
+  const parentEntries = [];
+  const seenParentIds = new Set();
   for (const edge of topology.parentsByChild.get(personId) || []) {
-    if (edge.parentId && edge.parentId !== personId) {
-      parentIds.add(edge.parentId);
-    }
-  }
-  const spouseIds = new Set();
-  for (const edge of topology.spousesByPerson.get(personId) || []) {
-    if (edge.spouseId && edge.spouseId !== personId) {
-      spouseIds.add(edge.spouseId);
-    }
-  }
-  const childIds = new Set();
-  for (const edge of topology.childrenByParent.get(personId) || []) {
-    if (edge.childId && edge.childId !== personId) {
-      childIds.add(edge.childId);
-    }
-  }
-
-  function toMemberItems(idSet, fallbackLabel) {
-    const items = [];
-    for (const id of idSet) {
-      const p = topology.personById.get(id);
-      if (!p) continue;
-      const isAttachedSpouse = isAttachedSpouseNode(topology, id);
-      const { displayName } = resolveCardName(
-        p,
-        isAttachedSpouse,
-        clanSurname || "",
-      );
-      items.push({
-        id: p.id,
-        displayName,
-        sealChar: getPersonSealChar(displayName),
-        tone: getPersonTone(p),
-        lifespan: formatGregorianLifespan(p),
-        relationLabel: fallbackLabel(p),
+    if (edge.parentId && edge.parentId !== personId && !seenParentIds.has(edge.parentId)) {
+      seenParentIds.add(edge.parentId);
+      parentEntries.push({
+        id: edge.parentId,
+        label: PARENT_CHILD_KIND_LABELS[edge.kind] || "亲生",
       });
     }
-    return items;
   }
 
-  return {
-    parents: toMemberItems(parentIds, (p) =>
-      p.sex === "female" ? "母亲" : p.sex === "male" ? "父亲" : "父母",
-    ),
-    spouses: toMemberItems(spouseIds, (p) =>
-      p.sex === "female" ? "妻子" : p.sex === "male" ? "丈夫" : "配偶",
-    ),
-    children: toMemberItems(childIds, (p) =>
-      p.sex === "female" ? "女儿" : p.sex === "male" ? "儿子" : "子女",
-    ),
-  };
+  const siblingIds = new Set();
+  for (const entry of parentEntries) {
+    for (const ce of topology.childrenByParent.get(entry.id) || []) {
+      if (ce.childId && ce.childId !== personId) {
+        siblingIds.add(ce.childId);
+      }
+    }
+  }
+
+  const spouseEntries = [];
+  const seenSpouseIds = new Set();
+  for (const edge of topology.spousesByPerson.get(personId) || []) {
+    if (edge.spouseId && edge.spouseId !== personId && !seenSpouseIds.has(edge.spouseId)) {
+      seenSpouseIds.add(edge.spouseId);
+      spouseEntries.push({
+        id: edge.spouseId,
+        label: edge.kind === "partner" ? "伴侣" : "配偶",
+      });
+    }
+  }
+
+  const childEntries = [];
+  const seenChildIds = new Set();
+  for (const edge of topology.childrenByParent.get(personId) || []) {
+    if (edge.childId && edge.childId !== personId && !seenChildIds.has(edge.childId)) {
+      seenChildIds.add(edge.childId);
+      childEntries.push({
+        id: edge.childId,
+        label: PARENT_CHILD_KIND_LABELS[edge.kind] || "亲生",
+      });
+    }
+  }
+
+  function toRow(id, relationLabel) {
+    const p = topology.personById.get(id);
+    if (!p) return null;
+    const isAttachedSpouse = isAttachedSpouseNode(topology, id);
+    const { displayName } = resolveCardName(
+      p,
+      isAttachedSpouse,
+      clanSurname || "",
+    );
+    return {
+      id: p.id,
+      displayName,
+      sealChar: getPersonSealChar(displayName),
+      tone: getPersonTone(p),
+      lifespan: formatCompactFamilyLifespan(p),
+      relationLabel,
+    };
+  }
+
+  const parents = parentEntries
+    .map((e) => toRow(e.id, e.label))
+    .filter(Boolean);
+  const siblings = [...siblingIds]
+    .map((id) => {
+      const p = topology.personById.get(id);
+      return p ? toRow(id, resolveSiblingLabel(p, focus)) : null;
+    })
+    .filter(Boolean);
+  const spouses = spouseEntries
+    .map((e) => toRow(e.id, e.label))
+    .filter(Boolean);
+  const children = childEntries
+    .map((e) => toRow(e.id, e.label))
+    .filter(Boolean);
+
+  return { parents, siblings, spouses, children };
 }
 
 function resolveOrientationViewMode(windowWidth, windowHeight) {

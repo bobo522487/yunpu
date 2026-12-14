@@ -352,56 +352,66 @@
           </view>
 
           <block wx:if="{{detailFamilyExpanded}}">
+            <view wx:if="{{detailFamily.parents.length > 0}}" class="family-group">
+              <text class="family-group-title">父母</text>
+              <view class="family-table">
+                <view class="family-tr family-thead">
+                  <text class="family-td-name">姓名</text>
+                  <text class="family-td-rel">关系</text>
+                  <text class="family-td-life">生卒</text>
+                </view>
+                <view wx:for="{{detailFamily.parents}}" wx:key="id" class="family-tr">
+                  <text class="family-td-name">{{item.displayName}}</text>
+                  <text class="family-td-rel">{{item.relationLabel}}</text>
+                  <text class="family-td-life">{{item.lifespan}}</text>
+                </view>
+              </view>
+            </view>
+
+            <view wx:if="{{detailFamily.siblings.length > 0}}" class="family-group">
+              <text class="family-group-title">兄妹</text>
+              <view class="family-table">
+                <view class="family-tr family-thead">
+                  <text class="family-td-name">姓名</text>
+                  <text class="family-td-rel">关系</text>
+                  <text class="family-td-life">生卒</text>
+                </view>
+                <view wx:for="{{detailFamily.siblings}}" wx:key="id" class="family-tr">
+                  <text class="family-td-name">{{item.displayName}}</text>
+                  <text class="family-td-rel">{{item.relationLabel}}</text>
+                  <text class="family-td-life">{{item.lifespan}}</text>
+                </view>
+              </view>
+            </view>
+
             <view wx:if="{{detailFamily.spouses.length > 0}}" class="family-group">
               <text class="family-group-title">配偶</text>
-              <view class="family-list">
-                <view
-                  wx:for="{{detailFamily.spouses}}"
-                  wx:key="id"
-                  class="family-chip"
-                  data-id="{{item.id}}"
-                  bindtap="onTapFamilyMember"
-                >
-                  <view class="family-dot dot-{{item.tone}}"></view>
-                  <text class="family-chip-name">{{item.displayName}}</text>
-                  <text wx:if="{{item.lifespan}}" class="family-chip-life">{{item.lifespan}}</text>
-                  <text class="family-chip-rel">{{item.relationLabel}}</text>
+              <view class="family-table">
+                <view class="family-tr family-thead">
+                  <text class="family-td-name">姓名</text>
+                  <text class="family-td-rel">关系</text>
+                  <text class="family-td-life">生卒</text>
+                </view>
+                <view wx:for="{{detailFamily.spouses}}" wx:key="id" class="family-tr">
+                  <text class="family-td-name">{{item.displayName}}</text>
+                  <text class="family-td-rel">{{item.relationLabel}}</text>
+                  <text class="family-td-life">{{item.lifespan}}</text>
                 </view>
               </view>
             </view>
 
             <view wx:if="{{detailFamily.children.length > 0}}" class="family-group">
               <text class="family-group-title">儿女</text>
-              <view class="family-list">
-                <view
-                  wx:for="{{detailFamily.children}}"
-                  wx:key="id"
-                  class="family-chip"
-                  data-id="{{item.id}}"
-                  bindtap="onTapFamilyMember"
-                >
-                  <view class="family-dot dot-{{item.tone}}"></view>
-                  <text class="family-chip-name">{{item.displayName}}</text>
-                  <text wx:if="{{item.lifespan}}" class="family-chip-life">{{item.lifespan}}</text>
-                  <text class="family-chip-rel">{{item.relationLabel}}</text>
+              <view class="family-table">
+                <view class="family-tr family-thead">
+                  <text class="family-td-name">姓名</text>
+                  <text class="family-td-rel">关系</text>
+                  <text class="family-td-life">生卒</text>
                 </view>
-              </view>
-            </view>
-
-            <view wx:if="{{detailFamily.parents.length > 0}}" class="family-group">
-              <text class="family-group-title">父母</text>
-              <view class="family-list">
-                <view
-                  wx:for="{{detailFamily.parents}}"
-                  wx:key="id"
-                  class="family-chip"
-                  data-id="{{item.id}}"
-                  bindtap="onTapFamilyMember"
-                >
-                  <view class="family-dot dot-{{item.tone}}"></view>
-                  <text class="family-chip-name">{{item.displayName}}</text>
-                  <text wx:if="{{item.lifespan}}" class="family-chip-life">{{item.lifespan}}</text>
-                  <text class="family-chip-rel">{{item.relationLabel}}</text>
+                <view wx:for="{{detailFamily.children}}" wx:key="id" class="family-tr">
+                  <text class="family-td-name">{{item.displayName}}</text>
+                  <text class="family-td-rel">{{item.relationLabel}}</text>
+                  <text class="family-td-life">{{item.lifespan}}</text>
                 </view>
               </view>
             </view>

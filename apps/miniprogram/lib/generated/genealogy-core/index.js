@@ -25,5 +25,6 @@ __exportStar(require("./display"), exports);
 __exportStar(require("./generation"), exports);
 __exportStar(require("./kinship"), exports);
 __exportStar(require("./layout"), exports);
+__exportStar(require("./projection"), exports);
 __exportStar(require("./topology"), exports);
 __exportStar(require("./types"), exports);

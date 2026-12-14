@@ -1,3 +1,4 @@
+import { toChineseNumber as coreToChineseNumber } from '@yunpu/genealogy-core';
 import type { PersonDto } from '../api';
 import type { PersonGender } from '../types';
 import { getBirthComparableRange } from '../utils/dateRange';
@@ -17,19 +18,9 @@ export interface ReadModelTopologyLookups {
   getChildren: (parentId: string) => PersonDto[];
 }
 
-const CHINESE_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
-
 export function toChineseNumber(num: number): string {
   if (num <= 0) return String(num);
-  if (num < 10) return CHINESE_DIGITS[num];
-  if (num === 10) return '十';
-  if (num < 20) return `十${CHINESE_DIGITS[num % 10]}`;
-  if (num < 100) {
-    const tens = Math.floor(num / 10);
-    const ones = num % 10;
-    return `${CHINESE_DIGITS[tens]}十${ones > 0 ? CHINESE_DIGITS[ones] : ''}`;
-  }
-  return String(num);
+  return coreToChineseNumber(num);
 }
 
 export function toChineseOrderPrefix(orderNum: number): string {

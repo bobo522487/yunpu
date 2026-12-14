@@ -13,14 +13,14 @@ const {
   getPersonSealChar,
   getPersonTone,
   resolveCardName,
-  isAttachedSpousePerson,
+  isAttachedSpouseNode,
   formatGregorianLifespan,
   buildTreeLayout,
   buildHorizontalTreeLayout,
   buildPersonFamilyGroups,
   canLocateSelfInLineage,
   resolveOrientationViewMode,
-  computeSimpleKinshipLabel,
+  computeKinshipTitle,
   formatPersonBiography,
   computeFloatingRulerItems,
   computeHorizontalRulerItems,
@@ -580,6 +580,7 @@ Page({
         )
       : buildTreeLayout(this._rawPersons, this._rawRelations, layoutOptions);
 
+    this._topology = layout.topology || null;
     this._generationMap = layout.generationMap;
     this._personToUnitMap = layout.personToUnitMap;
     this._generationRuler = layout.generationRuler || [];
@@ -989,10 +990,10 @@ Page({
       (this.data.activeLineage && this.data.activeLineage.surname) ||
       (this.data.activeProject && this.data.activeProject.surname) ||
       "";
-    const isAttachedSpouse = isAttachedSpousePerson(
-      personId,
-      this._rawRelations,
-    );
+    const topology = this._topology;
+    const isAttachedSpouse = topology
+      ? isAttachedSpouseNode(topology, personId)
+      : false;
     const { displayName: detailDisplayName } = resolveCardName(
       person,
       isAttachedSpouse,
@@ -1002,14 +1003,16 @@ Page({
     const generationLabel = gen ? toChineseGeneration(gen) : "";
     const boundId =
       (this.data.boundPerson && this.data.boundPerson.personId) || "";
-    const kinship = boundId
-      ? computeSimpleKinshipLabel(
-          boundId,
-          personId,
-          this._rawPersons,
-          this._rawRelations,
-        )
-      : "";
+    const kinshipResult =
+      boundId && topology
+        ? computeKinshipTitle({
+            graphIndex: topology,
+            personsById: topology.personById,
+            selfPersonId: boundId,
+            targetPersonId: personId,
+          })
+        : null;
+    const kinship = kinshipResult ? kinshipResult.title : "";
     const lifeParts = [];
     if (person.birthYear) lifeParts.push(`${person.birthYear}年生`);
     if (person.deathYear) lifeParts.push(`${person.deathYear}年卒`);
@@ -1027,12 +1030,7 @@ Page({
     const rankBadge =
       person.relationTitle || (isAttachedSpouse ? "配" : "");
 
-    const family = buildPersonFamilyGroups(
-      personId,
-      this._rawPersons,
-      this._rawRelations,
-      clanSurname,
-    );
+    const family = buildPersonFamilyGroups(personId, topology, clanSurname);
     const hasDetailFamily =
       family.parents.length > 0 ||
       family.spouses.length > 0 ||

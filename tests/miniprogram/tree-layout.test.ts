@@ -9,7 +9,7 @@ const {
   toChineseGeneration,
   getPersonSealChar,
   resolveCardName,
-  isAttachedSpousePerson,
+  isAttachedSpouseNode,
   getPersonTone,
   formatGregorianLifespan,
   buildTreeLayout,
@@ -17,7 +17,7 @@ const {
   buildPersonFamilyGroups,
   canLocateSelfInLineage,
   resolveOrientationViewMode,
-  computeSimpleKinshipLabel,
+  computeKinshipTitle,
   formatPersonBiography,
   computeFloatingRulerItems,
   computeHorizontalRulerItems,
@@ -34,9 +34,9 @@ const {
     isAttachedSpouse: boolean,
     clanSurname?: string,
   ) => { effectiveSurname: string; displayName: string };
-  isAttachedSpousePerson: (
+  isAttachedSpouseNode: (
+    topology: Record<string, unknown>,
     personId: string,
-    relations: Array<Record<string, unknown>>,
   ) => boolean;
   getPersonTone: (person: Record<string, unknown>) => string;
   formatGregorianLifespan: (person: Record<string, unknown>) => string;
@@ -65,6 +65,9 @@ const {
     width: number;
     height: number;
     focusPoint: { x: number; y: number };
+    topology: Record<string, unknown> & {
+      personById: ReadonlyMap<string, Record<string, unknown>>;
+    };
   };
   buildHorizontalTreeLayout: (
     persons: Array<Record<string, unknown>>,
@@ -100,8 +103,8 @@ const {
   };
   buildPersonFamilyGroups: (
     personId: string,
-    persons: Array<Record<string, unknown>>,
-    relations: Array<Record<string, unknown>>,
+    topology: Record<string, unknown> | null,
+    clanSurname?: string,
   ) => {
     parents: Array<{ id: string; displayName: string; tone: string }>;
     spouses: Array<{ id: string; displayName: string; tone: string }>;
@@ -115,12 +118,12 @@ const {
     windowWidth: number,
     windowHeight: number,
   ) => "vertical" | "horizontal";
-  computeSimpleKinshipLabel: (
-    fromId: string,
-    toId: string,
-    persons: Array<Record<string, unknown>>,
-    relations: Array<Record<string, unknown>>,
-  ) => string;
+  computeKinshipTitle: (params: {
+    graphIndex: Record<string, unknown>;
+    personsById: ReadonlyMap<string, Record<string, unknown>>;
+    selfPersonId: string;
+    targetPersonId: string;
+  }) => { title: string; isExact: boolean } | null;
   formatPersonBiography: (
     person: Record<string, unknown>,
     genLabel?: string,
@@ -298,8 +301,8 @@ describe("miniprogram tree-layout", () => {
       "殷素素",
     ]);
 
-    expect(isAttachedSpousePerson("p4", sampleRelations)).toBe(true);
-    expect(isAttachedSpousePerson("p3", sampleRelations)).toBe(false);
+    expect(isAttachedSpouseNode(vertical.topology, "p4")).toBe(true);
+    expect(isAttachedSpouseNode(vertical.topology, "p3")).toBe(false);
 
     const horizontal = buildHorizontalTreeLayout(
       samplePersons,
@@ -396,20 +399,15 @@ describe("miniprogram tree-layout", () => {
   });
 
   it("extracts family groups (parents, spouses, children) for read-only person detail drawer", () => {
-    const groups = buildPersonFamilyGroups(
-      "p3",
-      samplePersons,
-      sampleRelations,
-    );
+    const layout = buildTreeLayout(samplePersons, sampleRelations, {
+      startGeneration: 1,
+    });
+    const groups = buildPersonFamilyGroups("p3", layout.topology);
     expect(groups.parents.map((p) => p.id)).toEqual(["p1"]);
     expect(groups.spouses.map((p) => p.id)).toEqual(["p4"]);
     expect(groups.children).toEqual([]);
 
-    const rootGroups = buildPersonFamilyGroups(
-      "p1",
-      samplePersons,
-      sampleRelations,
-    );
+    const rootGroups = buildPersonFamilyGroups("p1", layout.topology);
     expect(rootGroups.parents).toEqual([]);
     expect(rootGroups.children.map((p) => p.id)).toEqual(["p2", "p3"]);
   });
@@ -433,22 +431,23 @@ describe("miniprogram tree-layout", () => {
     expect(resolveOrientationViewMode(844, 390)).toBe("horizontal");
   });
 
-  it("computes simple Chinese kinship labels across parent, child, spouse, and sibling paths", () => {
-    expect(
-      computeSimpleKinshipLabel("p3", "p3", samplePersons, sampleRelations),
-    ).toBe("本人");
-    expect(
-      computeSimpleKinshipLabel("p3", "p1", samplePersons, sampleRelations),
-    ).toBe("父亲");
-    expect(
-      computeSimpleKinshipLabel("p3", "p4", samplePersons, sampleRelations),
-    ).toBe("妻子");
-    expect(
-      computeSimpleKinshipLabel("p3", "p2", samplePersons, sampleRelations),
-    ).toBe("兄弟");
-    expect(
-      computeSimpleKinshipLabel("p1", "p3", samplePersons, sampleRelations),
-    ).toBe("儿子");
+  it("computes exact Chinese kinship titles via genealogy-core Topology across parent, child, spouse, and sibling paths", () => {
+    const layout = buildTreeLayout(samplePersons, sampleRelations, {
+      startGeneration: 1,
+    });
+    const ask = (selfPersonId: string, targetPersonId: string) =>
+      computeKinshipTitle({
+        graphIndex: layout.topology,
+        personsById: layout.topology.personById,
+        selfPersonId,
+        targetPersonId,
+      })?.title;
+
+    expect(ask("p3", "p3")).toBe("本人");
+    expect(ask("p3", "p1")).toBe("父亲");
+    expect(ask("p3", "p4")).toBe("妻子");
+    expect(ask("p3", "p2")).toBe("兄弟");
+    expect(ask("p1", "p3")).toBe("儿子");
   });
 
   it("prefers explicit biography and falls back to structured summary", () => {

@@ -190,7 +190,8 @@ function hasAggregateMutationContent(
     hasPerson ||
     hasCollectionOps(mutation.names) ||
     hasCollectionOps(mutation.events) ||
-    hasCollectionOps(mutation.relations)
+    hasCollectionOps(mutation.relations) ||
+    hasCollectionOps(mutation.attributes)
   );
 }
 

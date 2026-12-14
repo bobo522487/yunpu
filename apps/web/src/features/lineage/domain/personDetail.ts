@@ -1,23 +1,18 @@
 import { errorMessage } from '../../../lib/api';
 import {
   createMediaLinkRequest,
-  createPersonAttributeRequest,
   deleteMediaLinkRequest,
-  deletePersonAttributeRequest,
   fetchPersonDetail,
   fetchPersonMediaLinks,
   projectMediaUrl,
-  updatePersonAttributeRequest,
   uploadProjectMediaRequest,
   type CreateMediaLinkInput,
-  type CreatePersonAttributeInput,
   type DerivedPersonAvatarDto,
   type MediaLinkDto,
   type PersonAttributeDto,
   type PersonDto,
   type PersonMediaLinkItem,
   type ProjectMediaUploadPayload,
-  type UpdatePersonAttributeInput,
 } from '../api';
 
 export type PersonDetailLoadStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -31,22 +26,6 @@ export interface PersonDetailTransportPort {
     projectId: string,
     personId: string,
   ) => Promise<{ items: PersonMediaLinkItem[] }>;
-  createAttribute: (
-    projectId: string,
-    personId: string,
-    payload: CreatePersonAttributeInput,
-  ) => Promise<{ attribute: PersonAttributeDto }>;
-  updateAttribute: (
-    projectId: string,
-    personId: string,
-    attributeId: string,
-    payload: UpdatePersonAttributeInput,
-  ) => Promise<{ attribute: PersonAttributeDto }>;
-  deleteAttribute: (
-    projectId: string,
-    personId: string,
-    attributeId: string,
-  ) => Promise<unknown>;
   uploadMedia: (
     projectId: string,
     blob: Blob,
@@ -65,9 +44,6 @@ export interface PersonDetailTransportPort {
 export const httpPersonDetailTransport: PersonDetailTransportPort = {
   fetchPersonDetail,
   fetchPersonMediaLinks,
-  createAttribute: createPersonAttributeRequest,
-  updateAttribute: updatePersonAttributeRequest,
-  deleteAttribute: deletePersonAttributeRequest,
   uploadMedia: uploadProjectMediaRequest,
   createMediaLink: createMediaLinkRequest,
   deleteMediaLink: deleteMediaLinkRequest,
@@ -376,27 +352,6 @@ export function createPersonDetailSession(
     return loadMedia(snapshot.projectId, snapshot.personId);
   }
 
-  function commitAttributes(
-    reqContextSeq: number,
-    nextAttributes: PersonAttributeDto[],
-  ): void {
-    if (disposed || reqContextSeq !== contextSeq) return;
-    const nextPerson = snapshot.person
-      ? {
-          ...snapshot.person,
-          attributes: nextAttributes,
-        }
-      : null;
-    emit({
-      ...snapshot,
-      person: nextPerson,
-      attributes: nextAttributes,
-    });
-    if (nextPerson) {
-      collaborators.onPersonSynced?.(nextPerson);
-    }
-  }
-
   function applyAvatarChange(
     reqContextSeq: number,
     reqPersonId: string,
@@ -423,85 +378,6 @@ export function createPersonDetailSession(
       mediaItems: nextMediaItems,
     });
     collaborators.onAvatarChanged?.(reqPersonId, avatar);
-  }
-
-  async function createAttribute(
-    payload: CreatePersonAttributeInput,
-  ): Promise<PersonAttributeDto | null> {
-    if (disposed || !snapshot.projectId || !snapshot.personId) return null;
-    const reqProjectId = snapshot.projectId;
-    const reqPersonId = snapshot.personId;
-    const reqContextSeq = contextSeq;
-    emit({ ...snapshot, actionError: null });
-    try {
-      const { attribute } = await transport.createAttribute(
-        reqProjectId,
-        reqPersonId,
-        payload,
-      );
-      if (disposed || reqContextSeq !== contextSeq) return null;
-      commitAttributes(reqContextSeq, [...snapshot.attributes, attribute]);
-      return attribute;
-    } catch (err) {
-      if (!disposed && reqContextSeq === contextSeq) {
-        emit({ ...snapshot, actionError: errorMessage(err) });
-      }
-      return null;
-    }
-  }
-
-  async function updateAttribute(
-    attributeId: string,
-    payload: UpdatePersonAttributeInput,
-  ): Promise<PersonAttributeDto | null> {
-    if (disposed || !snapshot.projectId || !snapshot.personId) return null;
-    const reqProjectId = snapshot.projectId;
-    const reqPersonId = snapshot.personId;
-    const reqContextSeq = contextSeq;
-    emit({ ...snapshot, actionError: null });
-    try {
-      const { attribute } = await transport.updateAttribute(
-        reqProjectId,
-        reqPersonId,
-        attributeId,
-        payload,
-      );
-      if (disposed || reqContextSeq !== contextSeq) return null;
-      commitAttributes(
-        reqContextSeq,
-        snapshot.attributes.map((item) =>
-          item.id === attributeId ? attribute : item,
-        ),
-      );
-      return attribute;
-    } catch (err) {
-      if (!disposed && reqContextSeq === contextSeq) {
-        emit({ ...snapshot, actionError: errorMessage(err) });
-      }
-      return null;
-    }
-  }
-
-  async function deleteAttribute(attributeId: string): Promise<boolean> {
-    if (disposed || !snapshot.projectId || !snapshot.personId) return false;
-    const reqProjectId = snapshot.projectId;
-    const reqPersonId = snapshot.personId;
-    const reqContextSeq = contextSeq;
-    emit({ ...snapshot, actionError: null });
-    try {
-      await transport.deleteAttribute(reqProjectId, reqPersonId, attributeId);
-      if (disposed || reqContextSeq !== contextSeq) return false;
-      commitAttributes(
-        reqContextSeq,
-        snapshot.attributes.filter((item) => item.id !== attributeId),
-      );
-      return true;
-    } catch (err) {
-      if (!disposed && reqContextSeq === contextSeq) {
-        emit({ ...snapshot, actionError: errorMessage(err) });
-      }
-      return false;
-    }
   }
 
   async function uploadGalleryImage(
@@ -733,9 +609,6 @@ export function createPersonDetailSession(
     syncExternalPerson,
     retryDetail,
     retryMedia,
-    createAttribute,
-    updateAttribute,
-    deleteAttribute,
     uploadGalleryImage,
     uploadAndSetAvatar,
     setGalleryItemAsAvatar,

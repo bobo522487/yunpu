@@ -3,6 +3,7 @@ import type { PersonDto } from '../api';
 import type { PersonGender } from '../types';
 import { composeDisplayName } from '../utils/nameUtils';
 import { getPrimaryName } from '../utils/personDisplay';
+import { isBiographyManuallyEdited } from './personBiographyGenerator';
 
 export type VitalQuickEditField = 'name' | 'gender' | null;
 
@@ -79,5 +80,28 @@ export function buildVitalGenderMutation(
 ): PersonAggregateMutation {
   return {
     person: { sex },
+  };
+}
+
+/** 构造行传保存的聚合写变更；若内容与手工编辑标记均无变化则返回 null */
+export function buildBiographySaveMutation(
+  person: Pick<PersonDto, 'biography' | 'biographyManual'>,
+  draft: string,
+  autoBiography: string,
+): PersonAggregateMutation | null {
+  const trimmed = draft.trim();
+  const isManual = trimmed.length > 0 && trimmed !== autoBiography.trim();
+  const currentManual = isBiographyManuallyEdited(person);
+  if (
+    trimmed === (person.biography?.trim() ?? '') &&
+    isManual === currentManual
+  ) {
+    return null;
+  }
+  return {
+    person: {
+      biography: trimmed || null,
+      biographyManual: isManual,
+    },
   };
 }

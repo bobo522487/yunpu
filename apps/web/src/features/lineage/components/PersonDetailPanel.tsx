@@ -1,14 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Camera, ChevronDown, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { cn } from '../../../lib/utils';
 import type { PersonDto } from '../api';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import type { PersonAggregateMutation } from '../domain/lineageSession';
-import {
-  generatePersonBiography,
-  isBiographyManuallyEdited,
-} from '../domain/personBiographyGenerator';
 import {
   canBindPersonAsSelf,
   type PersonSelfBindingState,
@@ -25,13 +21,10 @@ import {
   getPersonGeneration,
   getPersonGivenName,
 } from '../utils/personDisplay';
-import {
-  PersonAttributeModal,
-  type AttributeModalContext,
-} from './PersonAttributeModal';
+import { PersonAttributeModal } from './PersonAttributeModal';
 import { PersonAttributesSection } from './PersonAttributesSection';
 import { PersonAvatarPortrait } from './PersonAvatarPortrait';
-import { PersonEventModal, type SpouseOption } from './PersonEventModal';
+import { PersonEventModal } from './PersonEventModal';
 import { PersonFactsSection } from './PersonFactsSection';
 import { PersonFamilySection } from './PersonFamilySection';
 import { PersonGallerySection } from './PersonGallerySection';
@@ -105,11 +98,14 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const {
     effectiveGraphIndex,
     header,
+    biography,
     vitals,
     events,
     aliases,
+    attributes,
     family,
     portrait,
+    deleteDialog,
   } = usePersonDetailController({
     projectId,
     person,
@@ -126,13 +122,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     boolean | null
   >(null);
 
-  const [attributeModalCtx, setAttributeModalCtx] =
-    useState<AttributeModalContext | null>(null);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
-  const [editingBio, setEditingBio] = useState(false);
-  const [bioDraft, setBioDraft] = useState('');
-  const [savingBio, setSavingBio] = useState(false);
 
   const isSectionCollapsed = (key: SectionKey): boolean => {
     if (key in collapsedMap) return Boolean(collapsedMap[key]);
@@ -153,39 +143,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   };
 
   useEffect(() => {
-    setAttributeModalCtx(null);
-    setDeleteDialogOpen(false);
-    setEditingBio(false);
-    setSavingBio(false);
     setAttributesManualCollapsed(null);
-    setBioDraft(person?.biography ?? '');
   }, [person?.id]);
-
-  useEffect(() => {
-    if (!editingBio) {
-      setBioDraft(person?.biography ?? '');
-    }
-  }, [person?.biography, editingBio]);
-
-  const autoBiography = useMemo(() => {
-    if (!person) return '';
-    return generatePersonBiography(person, allPersons, effectiveGraphIndex, {
-      clanSurname,
-    });
-  }, [person, allPersons, effectiveGraphIndex, clanSurname]);
-
-  const spouseOptions = useMemo<SpouseOption[]>(() => {
-    if (!family.model) return [];
-    const options: SpouseOption[] = [];
-    for (const spouse of family.model.spouses) {
-      if (!spouse.relationId || !spouse.displayName) continue;
-      options.push({
-        relationId: spouse.relationId,
-        spouseName: spouse.displayName,
-      });
-    }
-    return options;
-  }, [family.model]);
 
   if (!person) return null;
 
@@ -196,53 +155,11 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const generation = getPersonGeneration(person.id, effectiveGraphIndex);
   const givenName = getPersonGivenName(person);
 
-  const displayedBiography = person.biography?.trim() || autoBiography;
-
-  const startEditBio = () => {
-    setBioDraft(person.biography?.trim() || autoBiography);
-    setEditingBio(true);
+  const handleStartEditBio = () => {
+    biography.startEdit();
     if (isSectionCollapsed('biography')) {
       toggleSection('biography');
     }
-  };
-
-  const regenerateBioDraft = () => {
-    setBioDraft(autoBiography);
-  };
-
-  const commitBio = async () => {
-    if (savingBio) return;
-    const trimmed = bioDraft.trim();
-    const isManual =
-      trimmed.length > 0 && trimmed !== autoBiography.trim();
-    const currentManual = isBiographyManuallyEdited(person);
-    if (
-      trimmed === (person.biography?.trim() ?? '') &&
-      isManual === currentManual
-    ) {
-      setEditingBio(false);
-      return;
-    }
-    setSavingBio(true);
-    try {
-      const result = await onUpdatePersonAggregate(person.id, {
-        person: {
-          biography: trimmed || null,
-          biographyManual: isManual,
-        },
-      });
-      if (result !== false) {
-        setEditingBio(false);
-      }
-    } finally {
-      setSavingBio(false);
-    }
-  };
-
-  const cancelBio = () => {
-    if (savingBio) return;
-    setEditingBio(false);
-    setBioDraft(person.biography ?? '');
   };
 
   const bioCollapsed = isSectionCollapsed('biography');
@@ -280,7 +197,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 disabled={header.isRoot}
                 aria-label={header.isRoot ? '始祖不可删除' : '删除此人'}
                 title={header.isRoot ? '始祖不可删除' : '删除此人'}
-                onClick={() => setDeleteDialogOpen(true)}
+                onClick={() => deleteDialog.setOpen(true)}
                 className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Trash2 size={16} aria-hidden="true" />
@@ -482,11 +399,11 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               <span>行传</span>
             </button>
 
-            {!editingBio && !readOnly && (
+            {!biography.editing && !readOnly && (
               <button
                 type="button"
                 aria-label="编辑行传"
-                onClick={startEditBio}
+                onClick={handleStartEditBio}
                 className="inline-flex items-center px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
               >
                 编辑
@@ -500,20 +417,20 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           >
             <div className="yp-accordion-inner">
               <div className="mt-2.5">
-                {!readOnly && editingBio ? (
+                {!readOnly && biography.editing ? (
                   <div className="space-y-2">
                     <textarea
                       autoFocus
                       rows={4}
-                      value={bioDraft}
-                      onChange={(e) => setBioDraft(e.target.value)}
-                      disabled={savingBio}
+                      value={biography.draft}
+                      onChange={(e) => biography.setDraft(e.target.value)}
+                      disabled={biography.saving}
                       onKeyDown={(e) => {
                         if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                          void commitBio();
+                          void biography.commit();
                         }
                         if (e.key === 'Escape') {
-                          cancelBio();
+                          biography.cancel();
                         }
                       }}
                       className="w-full rounded-md border border-border bg-card px-3 py-2 text-[14px] text-foreground leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y disabled:opacity-60"
@@ -521,9 +438,9 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <button
                         type="button"
-                        disabled={savingBio || !autoBiography}
+                        disabled={biography.saving || !biography.auto}
                         onMouseDown={(e) => e.preventDefault()}
-                        onClick={regenerateBioDraft}
+                        onClick={biography.regenerateDraft}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border bg-card text-[13px] text-foreground hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
                       >
                         <RefreshCw size={13} aria-hidden="true" />
@@ -532,40 +449,40 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          disabled={savingBio}
+                          disabled={biography.saving}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={cancelBio}
+                          onClick={biography.cancel}
                           className="px-3 py-1 rounded-md border border-border bg-card text-[13px] text-foreground hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
                         >
                           取消
                         </button>
                         <button
                           type="button"
-                          disabled={savingBio}
+                          disabled={biography.saving}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => void commitBio()}
+                          onClick={() => void biography.commit()}
                           className="px-3 py-1 rounded-md bg-primary text-primary-foreground text-[13px] font-medium cursor-pointer disabled:opacity-50"
                         >
-                          {savingBio ? '保存中…' : '保存'}
+                          {biography.saving ? '保存中…' : '保存'}
                         </button>
                       </div>
                     </div>
                   </div>
                 ) : (
                   <div className="py-0.5">
-                    {displayedBiography ? (
+                    {biography.displayed ? (
                       readOnly ? (
                         <p className="text-[14px] text-foreground leading-6 whitespace-pre-wrap">
-                          {displayedBiography}
+                          {biography.displayed}
                         </p>
                       ) : (
                         <button
                           type="button"
-                          onClick={startEditBio}
+                          onClick={handleStartEditBio}
                           className="w-full text-left rounded-sm hover:text-primary/90 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <p className="text-[14px] text-foreground leading-6 whitespace-pre-wrap">
-                            {displayedBiography}
+                            {biography.displayed}
                           </p>
                         </button>
                       )
@@ -576,7 +493,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                     ) : (
                       <button
                         type="button"
-                        onClick={startEditBio}
+                        onClick={handleStartEditBio}
                         className="text-[14px] text-placeholder hover:text-primary transition-colors cursor-pointer"
                       >
                         添加行传
@@ -618,7 +535,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                   type="button"
                   aria-label="新增名号"
                   aria-haspopup="dialog"
-                  onClick={() => setAttributeModalCtx({ mode: 'create_alias' })}
+                  onClick={attributes.openCreateAlias}
                   className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[13px] font-medium text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
                 >
                   <Plus size={13} aria-hidden="true" />
@@ -720,13 +637,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                         type="button"
                         data-testid="basic-alias-item"
                         aria-haspopup="dialog"
-                        onClick={() =>
-                          setAttributeModalCtx({
-                            mode: 'edit_alias',
-                            index: idx,
-                            alias: item,
-                          })
-                        }
+                        onClick={() => attributes.openEditAlias(idx, item)}
                         className={cn(
                           'min-w-0 text-left rounded-md px-1.5 py-1 -mx-1.5 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                           isLongAlias && 'col-span-2',
@@ -750,10 +661,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           onToggleCollapse={() =>
             setAttributesManualCollapsed(!attributesCollapsed)
           }
-          onCreate={() => setAttributeModalCtx({ mode: 'create' })}
-          onEditAttribute={(attribute) =>
-            setAttributeModalCtx({ mode: 'edit_attribute', attribute })
-          }
+          onCreate={attributes.openCreate}
+          onEditAttribute={attributes.openEdit}
         />
 
         {/* 4. 家庭（默认折叠，四组紧凑表格：父母/儿女行内改关系类型，兄妹/配偶只读） */}
@@ -853,15 +762,15 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
       {!readOnly && (
         <>
           <ConfirmDialog
-            open={deleteDialogOpen}
-            onOpenChange={setDeleteDialogOpen}
+            open={deleteDialog.open}
+            onOpenChange={deleteDialog.setOpen}
             destructive
             title={`删除「${header.displayName}」`}
             desc="删除后将同时移除该人物的相关关系与档案记录，此操作无法撤销。"
             cancelBtnText="取消"
             confirmText="确认删除"
             handleConfirm={() => {
-              setDeleteDialogOpen(false);
+              deleteDialog.setOpen(false);
               onDeletePerson(person.id);
             }}
           />
@@ -883,7 +792,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             context={events.editContext}
             personDisplayName={events.targetDisplayName}
             allPersons={allPersons}
-            spouseOptions={spouseOptions}
+            spouseOptions={events.spouseOptions}
             errorMessage={mutationError}
             onClose={events.closeEdit}
             onSubmit={events.submit}
@@ -901,28 +810,20 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           />
 
           <PersonAttributeModal
-            context={attributeModalCtx}
+            context={attributes.modalContext}
             actionError={topErrorMessage}
-            onClose={() => setAttributeModalCtx(null)}
+            onClose={attributes.closeModal}
             onSaveAlias={aliases.save}
             onDeleteAlias={aliases.remove}
-            onCreateAttribute={
-              projectId
-                ? async (payload) => {
-                    const created = await personDetail.createAttribute(payload);
-                    if (created) {
-                      setAttributesManualCollapsed(false);
-                    }
-                    return created;
-                  }
-                : undefined
-            }
-            onUpdateAttribute={
-              projectId ? personDetail.updateAttribute : undefined
-            }
-            onDeleteAttribute={
-              projectId ? personDetail.deleteAttribute : undefined
-            }
+            onCreateAttribute={async (payload) => {
+              const ok = await attributes.create(payload);
+              if (ok) {
+                setAttributesManualCollapsed(false);
+              }
+              return ok;
+            }}
+            onUpdateAttribute={attributes.update}
+            onDeleteAttribute={attributes.remove}
           />
 
         </>

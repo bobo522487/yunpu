@@ -435,4 +435,38 @@ describe("miniprogram tree-layout", () => {
       "female",
     );
   });
+
+  it("keeps married-in mother with children grouped in couple unit even when serverGenerations has stale gen=1", () => {
+    const persons = [
+      { id: "g1", displayName: "高祖父", sex: "male", isLiving: false },
+      { id: "gm1", displayName: "高祖母", sex: "female", isLiving: false },
+      { id: "f1", displayName: "父亲", sex: "male", isLiving: true },
+      { id: "m1", displayName: "母亲", sex: "female", isLiving: true },
+      { id: "c1", displayName: "本人", sex: "male", isLiving: true },
+    ];
+    const relations = [
+      { fromPersonId: "g1", toPersonId: "gm1", kind: "spouse" },
+      { fromPersonId: "g1", toPersonId: "f1", kind: "biological_parent" },
+      { fromPersonId: "gm1", toPersonId: "f1", kind: "biological_parent" },
+      { fromPersonId: "f1", toPersonId: "m1", kind: "spouse" },
+      { fromPersonId: "f1", toPersonId: "c1", kind: "biological_parent" },
+      { fromPersonId: "m1", toPersonId: "c1", kind: "biological_parent" },
+    ];
+    const layout = buildTreeLayout(persons, relations, {
+      startGeneration: 1,
+      serverGenerations: { g1: 11, gm1: 1, f1: 12, m1: 1, c1: 13 },
+    });
+    const topCoupleUnit = layout.units.find((u) =>
+      u.members.some((m) => m.id === "g1"),
+    );
+    expect(topCoupleUnit?.generation).toBe(11);
+    expect(topCoupleUnit?.members.map((m) => m.id)).toEqual(["g1", "gm1"]);
+
+    const coupleUnit = layout.units.find((u) =>
+      u.members.some((m) => m.id === "f1"),
+    );
+    expect(coupleUnit).toBeDefined();
+    expect(coupleUnit?.generation).toBe(12);
+    expect(coupleUnit?.members.map((m) => m.id)).toEqual(["f1", "m1"]);
+  });
 });

@@ -184,4 +184,45 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037 / ADR-0081 §3.1)', () => {
     expect(html).not.toContain('aria-label="打印"');
     expect(html).not.toContain('data-testid="print-lineage-button"');
   });
+
+  it('传入 viewScope 与 onChangeViewScope 时渲染「五服 | 全谱」范围切换，未传入时不渲染', () => {
+    const withoutScope = renderToStaticMarkup(
+      React.createElement(CanvasToolbar, {
+        zoom: 1,
+        onZoomIn: () => {},
+        onZoomOut: () => {},
+        onResetView: () => {},
+      })
+    );
+    expect(withoutScope).not.toContain('data-testid="view-scope-wufu"');
+    expect(withoutScope).not.toContain('data-testid="view-scope-full"');
+
+    const withWufu = renderToStaticMarkup(
+      React.createElement(CanvasToolbar, {
+        zoom: 1,
+        viewScope: 'wufu',
+        onChangeViewScope: () => {},
+        onZoomIn: () => {},
+        onZoomOut: () => {},
+        onResetView: () => {},
+        onLocateMe: () => {},
+        onPrint: () => {},
+      })
+    );
+    expect(withWufu).toContain('aria-label="谱系范围"');
+    expect(withWufu).toContain('data-testid="view-scope-wufu"');
+    expect(withWufu).toContain('data-testid="view-scope-full"');
+    expect(withWufu).toMatch(
+      /data-testid="view-scope-wufu"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-testid="view-scope-wufu"/
+    );
+    expect(withWufu).toMatch(
+      /data-testid="view-scope-full"[^>]*aria-pressed="false"|aria-pressed="false"[^>]*data-testid="view-scope-full"/
+    );
+
+    const locateIdx = withWufu.indexOf('data-testid="locate-me-button"');
+    const wufuIdx = withWufu.indexOf('data-testid="view-scope-wufu"');
+    const printIdx = withWufu.indexOf('data-testid="print-lineage-button"');
+    expect(locateIdx).toBeLessThan(wufuIdx);
+    expect(wufuIdx).toBeLessThan(printIdx);
+  });
 });

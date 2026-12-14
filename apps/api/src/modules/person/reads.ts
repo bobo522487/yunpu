@@ -392,8 +392,58 @@ export async function querySubgraph(
        WHERE lp.project_id = ${projectId}::uuid
          AND lp.person_id = ${effectiveRootPersonId}::uuid
     ),
+    wufu_trunk AS (
+      SELECT person_id, primary_path, generation
+        FROM (
+          -- 若已绑定本人本身有主干祖先路径（generation > 0）或自身名下有直系后代，直接以本人主干上溯
+          SELECT rp.person_id, rp.primary_path, rp.generation, 0 AS prio
+            FROM root_path rp
+           WHERE rp.generation > 0
+              OR EXISTS (
+                SELECT 1
+                  FROM lineage_projection clp
+                 WHERE clp.project_id = ${projectId}::uuid
+                   AND clp.primary_path::text ~>=~ (rp.primary_path::text || '.')
+                   AND clp.primary_path::text ~<~ (rp.primary_path::text || '/')
+              )
+          UNION ALL
+          -- 若已绑定本人为外姓入嫁/入赘配偶（无本支父母与直系主干），借道其伴侣的 primary_path 上溯高祖父
+          SELECT slp.person_id, slp.primary_path, slp.generation, 1 AS prio
+            FROM person_relation sr
+            JOIN lineage_projection slp
+              ON slp.project_id = ${projectId}::uuid
+             AND slp.person_id = CASE
+                   WHEN sr.from_person_id = ${effectiveRootPersonId}::uuid THEN sr.to_person_id
+                   ELSE sr.from_person_id
+                 END
+           WHERE ${isWufu}
+             AND sr.project_id = ${projectId}::uuid
+             AND sr.kind IN ('spouse', 'partner')
+             AND ${effectiveRootPersonId}::uuid IN (sr.from_person_id, sr.to_person_id)
+             AND (
+               slp.generation > 0
+               OR EXISTS (
+                 SELECT 1
+                   FROM lineage_projection clp
+                  WHERE clp.project_id = ${projectId}::uuid
+                    AND clp.primary_path::text ~>=~ (slp.primary_path::text || '.')
+                    AND clp.primary_path::text ~<~ (slp.primary_path::text || '/')
+               )
+             )
+          UNION ALL
+          SELECT rp.person_id, rp.primary_path, rp.generation, 2 AS prio
+            FROM root_path rp
+        ) wt
+       ORDER BY prio ASC, generation DESC, person_id ASC
+       LIMIT 1
+    ),
     ancestors AS (
-      SELECT ${effectiveRootPersonId}::uuid AS person_id, 0 AS depth
+      SELECT seed.person_id, 0 AS depth
+        FROM (
+          SELECT ${effectiveRootPersonId}::uuid AS person_id
+          UNION
+          SELECT wt.person_id FROM wufu_trunk wt WHERE ${isWufu}
+        ) seed
       UNION ALL
       SELECT r.from_person_id, a.depth + 1
         FROM person_relation r
@@ -404,13 +454,13 @@ export async function querySubgraph(
     ),
     wufu_anchor AS (
       SELECT lp.person_id, lp.primary_path, lp.generation
-        FROM root_path rp
+        FROM wufu_trunk wt
         JOIN lineage_projection lp
           ON lp.project_id = ${projectId}::uuid
          AND lp.primary_path = subpath(
-               rp.primary_path,
+               wt.primary_path,
                0,
-               GREATEST(1, nlevel(rp.primary_path) - ${options.upDepth})
+               GREATEST(1, nlevel(wt.primary_path) - ${options.upDepth})
              )
        LIMIT 1
     ),
@@ -441,17 +491,35 @@ export async function querySubgraph(
          AND lp.primary_path::text ~<~ (dr.primary_path::text || '/')
          AND nlevel(lp.primary_path) <= nlevel(dr.primary_path) + ${effectiveDownDepth}
     ),
+    direct_descendant_ids AS (
+      SELECT lp.person_id
+        FROM lineage_projection lp
+        JOIN wufu_trunk wt ON true
+       WHERE ${isWufu}
+         AND lp.project_id = ${projectId}::uuid
+         AND (
+           lp.person_id = wt.person_id
+           OR (
+             lp.primary_path::text ~>=~ (wt.primary_path::text || '.')
+             AND lp.primary_path::text ~<~ (wt.primary_path::text || '/')
+             AND nlevel(lp.primary_path) <= nlevel(wt.primary_path) + ${effectiveDownDepth}
+           )
+         )
+    ),
     spouse_of_core AS (
       SELECT CASE
                WHEN r.from_person_id = c.person_id THEN r.to_person_id
                ELSE r.from_person_id
              END AS person_id,
-             c.depth AS depth
+             c.depth AS depth,
+             c.is_priority AS is_priority
         FROM person_relation r
         JOIN (
-          SELECT person_id, depth FROM ancestors
+          SELECT person_id, depth, true AS is_priority FROM ancestors
           UNION ALL
-          SELECT d.person_id, d.depth
+          SELECT d.person_id,
+                 d.depth,
+                 (d.person_id IN (SELECT person_id FROM direct_descendant_ids)) AS is_priority
             FROM descendants d
             JOIN lineage_projection dlp
               ON dlp.project_id = ${projectId}::uuid
@@ -473,39 +541,50 @@ export async function querySubgraph(
          AND r.kind IN ('spouse', 'partner')
     ),
     candidate AS (
-      SELECT person_id, min(depth) AS depth, 'up'::text AS direction
+      SELECT person_id, min(depth) AS depth, 'up'::text AS direction, 1 AS prio
         FROM ancestors
        GROUP BY person_id
       UNION ALL
-      SELECT person_id, min(depth) AS depth, 'down'::text AS direction
+      SELECT person_id,
+             min(depth) AS depth,
+             'down'::text AS direction,
+             CASE
+               WHEN ${isWufu} AND person_id IN (SELECT person_id FROM direct_descendant_ids) THEN 1
+               ELSE 2
+             END AS prio
         FROM descendants
        GROUP BY person_id
       UNION ALL
-      SELECT person_id, min(depth) AS depth, 'spouse'::text AS direction
+      SELECT person_id,
+             min(depth) AS depth,
+             'spouse'::text AS direction,
+             CASE WHEN ${isWufu} AND bool_or(is_priority) THEN 1 ELSE 2 END AS prio
         FROM spouse_of_core
        GROUP BY person_id
       UNION ALL
-      SELECT p.id AS person_id, 999 AS depth, 'disconnected'::text AS direction
+      SELECT p.id AS person_id, 999 AS depth, 'disconnected'::text AS direction, 3 AS prio
         FROM person p
         LEFT JOIN lineage_projection lp
           ON lp.project_id = p.project_id
          AND lp.person_id = p.id
-       WHERE ${options.lineageId ?? null}::uuid IS NOT NULL
+       WHERE NOT ${isWufu}
+         AND ${options.lineageId ?? null}::uuid IS NOT NULL
          AND p.project_id = ${projectId}::uuid
          AND p.lineage_id = ${options.lineageId ?? null}::uuid
          AND (
            lp.person_id IS NULL
            OR NOT EXISTS (
              SELECT 1
-               FROM root_path rp
-              WHERE subpath(lp.primary_path, 0, 1) = subpath(rp.primary_path, 0, 1)
+               FROM wufu_trunk wt
+              WHERE subpath(lp.primary_path, 0, 1) = subpath(wt.primary_path, 0, 1)
            )
          )
     ),
     ordered AS (
-      SELECT DISTINCT ON (person_id) person_id, depth, direction
+      SELECT DISTINCT ON (person_id) person_id, depth, direction, prio
         FROM candidate
        ORDER BY person_id,
+                prio ASC,
                 CASE direction WHEN 'up' THEN 0 WHEN 'down' THEN 1 WHEN 'spouse' THEN 2 ELSE 3 END,
                 depth
     ),
@@ -514,19 +593,7 @@ export async function querySubgraph(
         FROM ordered o
        ORDER BY
          CASE WHEN o.person_id = ${effectiveRootPersonId}::uuid THEN 0 ELSE 1 END,
-         CASE WHEN ${isWufu} AND o.direction = 'up' THEN 0 ELSE 1 END,
-         CASE
-           WHEN ${isWufu} AND EXISTS (
-             SELECT 1
-               FROM lineage_projection lp
-               JOIN root_path rp ON true
-              WHERE lp.project_id = ${projectId}::uuid
-                AND lp.person_id = o.person_id
-                AND lp.primary_path::text ~>=~ (rp.primary_path::text || '.')
-                AND lp.primary_path::text ~<~ (rp.primary_path::text || '/')
-           ) THEN 0
-           ELSE 1
-         END,
+         CASE WHEN ${isWufu} THEN o.prio ELSE 1 END,
          o.depth,
          o.person_id
        LIMIT ${options.limit}
@@ -621,12 +688,12 @@ export async function querySubgraph(
                coalesce(lin.start_generation, 1) +
                CASE
                  WHEN coalesce(lp.generation, 0) > 0 THEN lp.generation
-                 WHEN EXISTS (
+                 WHEN lp.primary_path IS NOT NULL AND EXISTS (
                    SELECT 1
-                     FROM person_relation pr
-                    WHERE pr.project_id = ${projectId}::uuid
-                      AND (pr.to_person_id = l.person_id OR pr.from_person_id = l.person_id)
-                      AND pr.kind IN ('biological_parent', 'adoptive_parent', 'ritual_heir')
+                     FROM lineage_projection clp
+                    WHERE clp.project_id = ${projectId}::uuid
+                      AND clp.primary_path::text ~>=~ (lp.primary_path::text || '.')
+                      AND clp.primary_path::text ~<~ (lp.primary_path::text || '/')
                  ) THEN coalesce(lp.generation, 0)
                  ELSE coalesce((
                    SELECT max(slp.generation)

@@ -177,11 +177,55 @@ export function subgraphToLineageGraphPayload(
     }
   }
 
-  const projections: ProjectionDto[] = subgraph.persons.map((p) => ({
-    personId: p.id,
-    primaryPath: p.id,
-    generation: generationById.get(p.id) ?? 0,
-  }));
+  // 对齐无本支父母的入嫁/入赘配偶相对世次，避免兜底 anchorOffset 被配偶偏移
+  for (const rel of subgraph.relations) {
+    if (rel.kind !== 'spouse' && rel.kind !== 'partner') continue;
+    if (!personIds.has(rel.fromPersonId) || !personIds.has(rel.toPersonId)) {
+      continue;
+    }
+    const gFrom = generationById.get(rel.fromPersonId) ?? 0;
+    const gTo = generationById.get(rel.toPersonId) ?? 0;
+    if (gFrom === 0 && gTo > 0) {
+      generationById.set(rel.fromPersonId, gTo);
+    } else if (gTo === 0 && gFrom > 0) {
+      generationById.set(rel.toPersonId, gFrom);
+    }
+  }
+
+  const baseStartGen = Math.max(1, lineage.startGeneration ?? 1);
+  const serverGenerations = subgraph.generations;
+  let anchorOffset: number | null = null;
+  if (serverGenerations) {
+    // 优先选择有亲子边（主干）的节点计算偏移，其次回退到首个有权威世次的节点
+    const orderedCandidates = [
+      ...subgraph.persons.filter((p) => (generationById.get(p.id) ?? 0) > 0),
+      ...subgraph.persons.filter((p) => (generationById.get(p.id) ?? 0) === 0),
+    ];
+    for (const p of orderedCandidates) {
+      const absGen = serverGenerations[p.id];
+      if (typeof absGen === 'number' && Number.isInteger(absGen) && absGen > 0) {
+        anchorOffset = absGen - baseStartGen - (generationById.get(p.id) ?? 0);
+        break;
+      }
+    }
+  }
+
+  const projections: ProjectionDto[] = subgraph.persons.map((p) => {
+    const absGen = serverGenerations?.[p.id];
+    let generation: number;
+    if (typeof absGen === 'number' && Number.isInteger(absGen) && absGen > 0) {
+      generation = Math.max(0, absGen - baseStartGen);
+    } else if (anchorOffset !== null) {
+      generation = Math.max(0, (generationById.get(p.id) ?? 0) + anchorOffset);
+    } else {
+      generation = generationById.get(p.id) ?? 0;
+    }
+    return {
+      personId: p.id,
+      primaryPath: p.id,
+      generation,
+    };
+  });
 
   return {
     lineage,
@@ -279,5 +323,6 @@ export function mergeSubgraphIntoPayload(
     relations: [...relationById.values()],
     hasMoreAncestors: incomingSubgraph.hasMoreAncestors,
     hasMoreDescendants: incomingSubgraph.hasMoreDescendants,
+    generations: incomingSubgraph.generations,
   });
 }

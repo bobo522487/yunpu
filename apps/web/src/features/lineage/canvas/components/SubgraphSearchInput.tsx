@@ -6,6 +6,7 @@ import { getPersonGivenName } from '../../utils/personDisplay';
 
 export interface SubgraphSearchInputProps {
   onSearch: (query: string) => PersonDto[];
+  onAsyncSearch?: (query: string) => Promise<PersonDto[]>;
   onSelectResult: (person: PersonDto) => void;
   buttonClassName?: string;
 }
@@ -19,14 +20,21 @@ const POPOVER_SURFACE_CLASS =
  */
 export const SubgraphSearchInput: React.FC<SubgraphSearchInputProps> = ({
   onSearch,
+  onAsyncSearch,
   onSelectResult,
   buttonClassName,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [asyncState, setAsyncState] = useState<{
+    query: string;
+    searchFn: (query: string) => Promise<PersonDto[]>;
+    items: PersonDto[] | null;
+  } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const requestSeqRef = useRef(0);
   const popoverId = useId();
 
   useEffect(() => {
@@ -59,10 +67,72 @@ export const SubgraphSearchInput: React.FC<SubgraphSearchInputProps> = ({
   }, [isOpen]);
 
   const trimmedQuery = query.trim();
-  const results = useMemo(
+
+  useEffect(() => {
+    if (!isOpen || !trimmedQuery || !onAsyncSearch) {
+      requestSeqRef.current += 1;
+      return;
+    }
+    const seq = ++requestSeqRef.current;
+    const timer = window.setTimeout(() => {
+      void onAsyncSearch(trimmedQuery)
+        .then((items) => {
+          if (requestSeqRef.current === seq) {
+            setAsyncState({ query: trimmedQuery, searchFn: onAsyncSearch, items });
+          }
+        })
+        .catch(() => {
+          if (requestSeqRef.current === seq) {
+            setAsyncState({
+              query: trimmedQuery,
+              searchFn: onAsyncSearch,
+              items: null,
+            });
+          }
+        });
+    }, 220);
+    return () => {
+      window.clearTimeout(timer);
+      requestSeqRef.current += 1;
+    };
+  }, [isOpen, trimmedQuery, onAsyncSearch]);
+
+  const hasFreshAsyncState = Boolean(
+    asyncState &&
+      asyncState.query === trimmedQuery &&
+      asyncState.searchFn === onAsyncSearch
+  );
+  const isSearching = Boolean(
+    isOpen && trimmedQuery && onAsyncSearch && !hasFreshAsyncState
+  );
+  const asyncResults =
+    isOpen && trimmedQuery && onAsyncSearch && hasFreshAsyncState
+      ? asyncState?.items ?? null
+      : null;
+
+  const localResults = useMemo(
     () => (isOpen && trimmedQuery ? onSearch(trimmedQuery) : []),
     [isOpen, trimmedQuery, onSearch]
   );
+
+  const results = useMemo(() => {
+    if (!asyncResults) return localResults;
+    const seen = new Set<string>();
+    const merged: PersonDto[] = [];
+    for (const item of localResults) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        merged.push(item);
+      }
+    }
+    for (const item of asyncResults) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        merged.push(item);
+      }
+    }
+    return merged;
+  }, [localResults, asyncResults]);
 
   const handleClear = () => {
     setQuery('');
@@ -135,7 +205,7 @@ export const SubgraphSearchInput: React.FC<SubgraphSearchInputProps> = ({
                 aria-live="polite"
                 className="mt-1.5 px-2 py-2 text-[12px] text-muted-foreground"
               >
-                未找到匹配族人
+                {isSearching ? '正在搜索全谱族人...' : '未找到匹配族人'}
               </div>
             ) : (
               <div

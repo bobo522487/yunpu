@@ -14,6 +14,7 @@ import type { PersonDto } from '../../api';
 import { SubgraphSearchInput } from './SubgraphSearchInput';
 
 export type LineageViewDirection = 'vertical' | 'horizontal';
+export type LineageViewScope = 'wufu' | 'full';
 
 export interface LineageViewOption {
   value: LineageViewDirection;
@@ -30,6 +31,8 @@ export interface CanvasToolbarProps {
   minZoom?: number;
   maxZoom?: number;
   viewDirection?: LineageViewDirection;
+  viewScope?: LineageViewScope;
+  onChangeViewScope?: (scope: LineageViewScope) => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onZoomReset?: () => void;
@@ -37,6 +40,7 @@ export interface CanvasToolbarProps {
   onLocateMe?: () => void;
   onPrint?: () => void;
   onSearchPersons?: (query: string) => PersonDto[];
+  onAsyncSearchPersons?: (query: string) => Promise<PersonDto[]>;
   onSelectSearchResult?: (person: PersonDto) => void;
   onChangeViewDirection?: (direction: LineageViewDirection) => void;
 }
@@ -52,6 +56,8 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   minZoom = 0.2,
   maxZoom = 2.8,
   viewDirection = 'horizontal',
+  viewScope,
+  onChangeViewScope,
   onZoomIn,
   onZoomOut,
   onZoomReset,
@@ -59,6 +65,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   onLocateMe,
   onPrint,
   onSearchPersons,
+  onAsyncSearchPersons,
   onSelectSearchResult,
   onChangeViewDirection,
 }) => {
@@ -181,6 +188,49 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         </button>
       )}
 
+      {/* 3.5 谱系范围切换（五服 | 全谱，仅当前谱系已绑定本人时展示） */}
+      {viewScope && onChangeViewScope && (
+        <div
+          role="group"
+          aria-label="谱系范围"
+          className={cn(
+            SURFACE_CLASS,
+            'h-10 inline-flex items-center overflow-hidden p-0.5 gap-0.5'
+          )}
+        >
+          <button
+            type="button"
+            data-testid="view-scope-wufu"
+            aria-pressed={viewScope === 'wufu'}
+            onClick={() => onChangeViewScope('wufu')}
+            title="仅显示以我为中心的五服完整谱系"
+            className={cn(
+              'h-full px-2.5 rounded-md text-[12px] whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              viewScope === 'wufu'
+                ? 'bg-[var(--surface-active)] text-primary font-medium'
+                : 'text-foreground/75 hover:text-foreground hover:bg-[var(--surface-hover)]'
+            )}
+          >
+            五服
+          </button>
+          <button
+            type="button"
+            data-testid="view-scope-full"
+            aria-pressed={viewScope === 'full'}
+            onClick={() => onChangeViewScope('full')}
+            title="显示本谱系完整全谱"
+            className={cn(
+              'h-full px-2.5 rounded-md text-[12px] whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              viewScope === 'full'
+                ? 'bg-[var(--surface-active)] text-primary font-medium'
+                : 'text-foreground/75 hover:text-foreground hover:bg-[var(--surface-hover)]'
+            )}
+          >
+            全谱
+          </button>
+        </div>
+      )}
+
       {/* 4. 打印 */}
       {onPrint && (
         <button
@@ -195,10 +245,11 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         </button>
       )}
 
-      {/* 5. 搜索族人（本地检索当前谱系族人并定位，ADR-0084） */}
+      {/* 5. 搜索族人（本地/全谱检索族人并定位，ADR-0084） */}
       {onSearchPersons && onSelectSearchResult && (
         <SubgraphSearchInput
           onSearch={onSearchPersons}
+          onAsyncSearch={onAsyncSearchPersons}
           onSelectResult={onSelectSearchResult}
           buttonClassName={cn(SURFACE_CLASS, ICON_BUTTON_BASE)}
         />

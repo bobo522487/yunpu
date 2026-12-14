@@ -57,8 +57,20 @@ export interface FamilyMemberRelationMeta {
   isPrimary: boolean;
   sortOrder: number | null;
   note: string | null;
-  fromPersonId: string;
-  toPersonId: string;
+}
+
+function toRelationMeta(
+  relation: ParentEdge['relation'],
+  role: FamilyMemberRelationRole,
+): FamilyMemberRelationMeta {
+  return {
+    relationId: relation.id,
+    kind: relation.kind,
+    role,
+    isPrimary: relation.isPrimary,
+    sortOrder: relation.sortOrder,
+    note: relation.note ?? null,
+  };
 }
 
 export interface FamilyMemberDisplayItem {
@@ -336,16 +348,7 @@ function deriveFromGraphIndex(
       key: `couple-${spEdge.relation.id}`,
       partnerId: spEdge.spouseId,
       relationId: spEdge.relation.id,
-      relationMeta: {
-        relationId: spEdge.relation.id,
-        kind: spEdge.relation.kind,
-        role: 'spouse',
-        isPrimary: spEdge.relation.isPrimary,
-        sortOrder: spEdge.relation.sortOrder,
-        note: spEdge.relation.note ?? null,
-        fromPersonId: spEdge.relation.fromPersonId,
-        toPersonId: spEdge.relation.toPersonId,
-      },
+      relationMeta: toRelationMeta(spEdge.relation, 'spouse'),
       partnerRoleLabel: spEdge.roleLabel,
       selfRoleLabel,
     });
@@ -399,16 +402,7 @@ function deriveFromGraphIndex(
           resolvedLookups,
           relBadge ? [relBadge] : [],
           projectId,
-          {
-            relationId: cEdge.relation.id,
-            kind: cEdge.relation.kind,
-            role: 'child',
-            isPrimary: cEdge.relation.isPrimary,
-            sortOrder: cEdge.relation.sortOrder,
-            note: cEdge.relation.note ?? null,
-            fromPersonId: cEdge.relation.fromPersonId,
-            toPersonId: cEdge.relation.toPersonId,
-          },
+          toRelationMeta(cEdge.relation, 'child'),
         ),
       );
     }
@@ -485,16 +479,7 @@ function deriveFromGraphIndex(
         resolvedLookups,
         relBadge ? [relBadge] : [],
         projectId,
-        {
-          relationId: cEdge.relation.id,
-          kind: cEdge.relation.kind,
-          role: 'child',
-          isPrimary: cEdge.relation.isPrimary,
-          sortOrder: cEdge.relation.sortOrder,
-          note: cEdge.relation.note ?? null,
-          fromPersonId: cEdge.relation.fromPersonId,
-          toPersonId: cEdge.relation.toPersonId,
-        },
+        toRelationMeta(cEdge.relation, 'child'),
       ),
     );
   }
@@ -582,16 +567,7 @@ function deriveFromGraphIndex(
       resolvedLookups,
       topEdge.roleLabel ? [topEdge.roleLabel] : [],
       projectId,
-      {
-        relationId: topEdge.relation.id,
-        kind: topEdge.relation.kind,
-        role: 'parent',
-        isPrimary: topEdge.relation.isPrimary,
-        sortOrder: topEdge.relation.sortOrder,
-        note: topEdge.relation.note ?? null,
-        fromPersonId: topEdge.relation.fromPersonId,
-        toPersonId: topEdge.relation.toPersonId,
-      },
+      toRelationMeta(topEdge.relation, 'parent'),
     );
     const bottomItem =
       bottomParent && bottomEdge
@@ -603,16 +579,7 @@ function deriveFromGraphIndex(
             resolvedLookups,
             bottomEdge.roleLabel ? [bottomEdge.roleLabel] : [],
             projectId,
-            {
-              relationId: bottomEdge.relation.id,
-              kind: bottomEdge.relation.kind,
-              role: 'parent',
-              isPrimary: bottomEdge.relation.isPrimary,
-              sortOrder: bottomEdge.relation.sortOrder,
-              note: bottomEdge.relation.note ?? null,
-              fromPersonId: bottomEdge.relation.fromPersonId,
-              toPersonId: bottomEdge.relation.toPersonId,
-            },
+            toRelationMeta(bottomEdge.relation, 'parent'),
           )
         : undefined;
 

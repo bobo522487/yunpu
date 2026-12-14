@@ -29,8 +29,8 @@ status: accepted
    - 切换人物时，若该人物 `attributes.length === 0` 则默认折叠，有数据时默认展开（用户在当前人物手动展开后保持展开）。
    - 标题栏右侧在折叠态下**常驻 `+ 新增` 按钮**，点击直接打开新增弹窗并在保存后自动展开该段落。
 4. **`[家庭]`**（默认折叠，交互重构）：
-   - 编辑模式下，点击 **配偶、子女、父母** 卡片不再直接切换人物，而是弹出 **「编辑人物关系」模态框**（调用 `PATCH/DELETE /projects/:projectId/relations/:relationId`）：
-     - 使用**平铺选择**修改关系类型（配偶组：`配偶 / 前配偶 / 伴侣`；亲子组：`亲生 / 收养 / 过继 / 继父母 / 抚养`）；
+   - 编辑模式下，点击 **配偶、子女、父母** 卡片不再直接切换人物，而是弹出 **「编辑人物关系」模态框**（复用人物聚合写接口 `PUT /projects/:projectId/persons/:personId/aggregate` 的 `relations.update / deleteIds` 通道，共享乐观锁并自动触发画布与行传刷新）：
+     - 使用**平铺选择**修改关系类型（配偶组：`配偶 / 伴侣`（离异按 ADR-0035 由夫妻离婚事件表达）；亲子组：`亲生 / 收养 / 过继 / 继父母 / 抚养`）；
      - 亲子关系提供「设为主脉关系（`isPrimary`）」开关；
      - 提供「排序（`sortOrder`）」与「备注（`note`）」输入框；
      - 左下角提供二次确认的「解除关系」按钮；
@@ -54,8 +54,8 @@ status: accepted
 ### 3. 折叠态摘要与只读态空段落收起
 
 - **折叠态轻量计数**：折叠的段落标题旁显示非零数量（如 `属性 3`、`家庭 4`、`事件 5`、`照片 2`），空段落不显示 `0`。
-- **只读态空段落隐藏**：在 `readOnly` 访客模式下，若 `[属性]` 或 `[照片]` 为空则直接隐藏该段落，减少空白折叠栏干扰。
-- **跨端同步**：微信小程序 `tree.wxml` 同步调整段落顺序为 `[行传] → [基本] → [属性] → [家庭] → [事件]`，并对齐 `[属性]` 空态折叠逻辑。
+- **只读态空段落隐藏**：在 `readOnly` 查看者只读模式下，若 `[属性]` 或 `[照片]` 为空则直接隐藏该段落，减少空白折叠栏干扰。
+- **跨端同步**：微信小程序 `tree.wxml` 同步调整段落顺序为 `[行传] → [基本] → [属性] → [家庭] → [事件]`，并在只读端对空 `[属性]` 直接收起隐藏（与 Web 查看者只读模式一致）。
 
 ## Consequences
 
@@ -65,5 +65,5 @@ status: accepted
   - 家庭卡片交互与画布解耦，补齐了谱系编辑中高频的「修改关系类型 / 改主脉 / 解除关系」闭环。
 - **实现与测试影响**：
   - `personFamilyModel.ts` 需在 `FamilyMemberDisplayItem` 上透传直连关系元信息（`relationId`、`relationKind`、`relationRole: 'spouse' | 'parent' | 'child' | 'sibling'`、`isPrimary`、`sortOrder`、`note`）。
-  - Web 端新增 `PersonRelationModal.tsx` 及 `updateRelation` / `deleteRelation` 客户端封装，并与 `lineageSession` / `usePersonDetail` 刷新联动。
+  - Web 端新增 `PersonRelationModal.tsx`，通过 `onUpdatePersonAggregate` 复用现有关系更新与删除链路并自动刷新画布与行传。
   - `PersonDetailPanel.sections.test.ts` 与小程序 `tree.wxml` 断言需同步更新为 `[行传] → [基本] → [属性] → [家庭] → [事件] → [照片]`。

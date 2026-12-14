@@ -126,7 +126,10 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     setSelectedGroupLabel(
       findGroupLabelForEventType(eventTypeGroups, init.type),
     );
-    setRelationId(init.relationId ?? spouseOptions[0]?.relationId ?? '');
+    setRelationId(
+      init.relationId ??
+        (spouseOptions.length === 1 ? spouseOptions[0].relationId : ''),
+    );
     setSubType(init.subType ?? '');
     setStructuredDate(init.structuredDate ?? null);
     setStructuredPlace(init.structuredPlace ?? null);

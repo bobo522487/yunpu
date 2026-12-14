@@ -95,7 +95,7 @@ status: accepted
    - Web 以 `@yunpu/genealogy-core` 为亲属称谓唯一实现，`features/lineage/domain/kinship.ts` 改为 re-export，调用点不变；
    - 设计令牌生成链路落地（见上文「落地形态」），生成物与手写时代逐项等值，CI 增加 `pnpm tokens:check` 门禁。
    - **小程序接线评估结论（留 PR3）**：小程序 `lib/tree-layout.js` 是像素与逻辑混写的 1071 行模块，直接吃本核心的逻辑节点等于重写布局层，应与「画布 UI 对齐」同批做；届时需为 `packages/genealogy-core` 增一条 CJS 产物（当前有 `@yunpu/shared` 运行时依赖，且源码为 ESM，需先去运行时依赖或用 `tsc --module commonjs` 单独产出并加漂移校验），不建议在 PR2 强行引入第二条构建链。
-3. **PR3**：画布 UI 对齐（竖版卡片、横版大纲、世次标尺、详情抽屉四段式），并完成小程序对共享核心的接线。**进行中**：
+3. **PR3**：画布 UI 对齐（竖版卡片、横版大纲、世次标尺、详情抽屉四段式），并完成小程序对共享核心的接线。**已完成**：
    - 已对齐（第一批，纯文案与段落结构）：Web 人物详情抽屉改为 `直系亲属 → 行传 → 基本资料与生卒纪事`（其后保留 Web 专属「属性」「照片」），「基本资料与生卒纪事」段补齐性别 / 字辈 / 排行·称谓；Web 世次标尺文案由 `X世` 改为 `第 X 世`，aria 名改为「世次标尺」；小程序「生平简介」改为「行传」、`基本资料` 段标题改为「基本资料与生卒纪事」；小程序谱书页型默认标题 `世系索引 / 世系吊线 / 世系行传` 改为 `谱系索引 / 吊线图 / 谱系行传`；采丁审核与 H5 表单的「生平简介 / 简介」改为「行传」。回归守护见 `apps/web/src/features/lineage/components/PersonDetailPanel.sections.test.ts`。
    - 已完成（第二批，画布卡片口径）：竖版卡片字段同构（世次 / 生卒 / 称谓 / 徽标取舍）、横版大纲与小程序横排的信息密度对齐、小程序接线 `layoutTree` 评估。
      - **卡片名**：Web `features/lineage/utils/nameUtils.ts` 的 `stripSurname / formatGivenName / composeDisplayName / resolvePersonCardName` 改为 `@yunpu/genealogy-core` 的 re-export；小程序 `lib/tree-layout.js` 通过 `pnpm core:cjs:gen` 产出的 CJS 直接调用 core `resolveCardName`，并由布局入口传入「谱系姓氏优先、否则家族姓氏」的 `clanSurname`；详情身份卡与「直系亲属」chip 同规则。依附配偶保留自身姓氏，主脉与宗族同姓时省略姓氏。
@@ -103,4 +103,8 @@ status: accepted
      - **徽标**：竖版「我 / 始祖」互斥（绑定本人时不再叠加始祖）；横版统一优先级 `我 > 始祖·称谓 > 配`，小程序改为单徽标渲染，不再同时出现「始祖」与「配」。世次仍只出现在左侧世次标尺与详情身份卡，统一 `第 X 世`。
      - **横版密度**：小程序横排对齐 Web `HorizontalPersonNode` 的单行字段（3px 性别色条 + 头像 + 姓名 + 单徽标 + 右对齐生卒）；列位置改按「绝对世次差」步进 180px（不再按递归深度），配偶右缩进 48px、干线偏移 24px、行高 44px + 行距 10px。像素常量仍留在端侧（ADR 决策 4）。
      - **回归守护**：`tests/miniprogram/tree-layout.test.ts` 直接 import core 源码，对 `resolveCardName / formatLifespan / formatGenerationLabel` 做逐例等值断言（同时可发现 CJS 产物漂移），并覆盖去姓、依附配偶徽标与横排几何；`pnpm core:cjs:check` 已加入 CI。
-   - **小程序接线 `layoutTree` 评估结论（结构接线仍留后续）**：CJS 产物与「显示规则单一源」已落地（见上），但 `layoutTree` 本身只产出结构与次序（`row / lane / order`），像素几何仍在端侧；Web 画布当前也仍由 `canvasLayoutEngine` 自行打包、未接 `layoutTree`。仅把小程序接到核心逻辑节点会制造「Web 一套、小程序一套」的新双源。剩余前置：`/subgraph.generations（绝对世次）→ projections（相对世次）` 适配层，以及两端画布的像素打包改为消费 `nodes / edges`。结论：与 Web 画布重排同批进行，单独批次不强行接线。
+   - **结构接线（第三批，已完成）**：两端画布改为消费共享核心的结构节点，像素打包仍留端侧。
+     - **Web**：`canvasLayoutEngine.buildVisibleFamilyTree` 先由 `lineageGraphIndex` 去重出 core 关系，再调 `buildTopology + buildVisibleTree + layoutTree`；可见集 / 折叠裁剪 / 主脉子女排序 / 依附配偶归组 / 根节点 / 绝对世次 / 始祖判定 / 夫妻组全部来自 core，本层只把结构节点映射回 `PersonDto`。竖版与横版像素引擎改用 `tree.getGeneration / getAttachedAnchorId / isFirstAncestor`，不再自行判定世次与始祖。
+     - **小程序**：`lib/tree-layout.js` 把 `serverGenerations`（缺失时以本地 BFS 层级兜底）转为相对世次 `projections`，调 `buildTopology + layoutTree` 后按 `spouseGroupId / isAttachedSpouse / isFirstAncestor` 组装夫妻单元；单元宽度、子树测量与连线等像素打包保持不变。`hasMoreAncestors` 仍是小程序窗口的展示门控，叠加在 core 的始祖判定之上。
+     - **跨端守护**：`tests/miniprogram/canvas-structure-parity.test.ts` 用同一合成族谱分别跑 core `layoutTree`、Web `buildCanvasGraph` 与小程序 `buildTreeLayout`，逐人断言节点集合、世次、`spouseGroupId`、`isAttachedSpouse`、`isFirstAncestor` 完全一致；`tests/miniprogram` 已纳入 `pnpm test:all`。
+     - **保留差异**：像素几何（卡片宽高、间距、连线曲率、横版行高）仍由两端各自打包，符合决策 4「像素与几何留在端侧」。

@@ -44,11 +44,13 @@ const H_TRUNK_OFFSET_X = 24;
 // 共享谱系核心（ADR-0085）：由 `pnpm core:cjs:gen` 从 packages/genealogy-core/src 产出，
 // 小程序只消费生成的零依赖 CJS，不再本地复制世次 / 姓名 / 生卒 / 色调规则。
 const {
+  buildTopology,
   composeDisplayName,
   formatGivenName,
   formatGenerationLabel,
   formatLifespan,
   formatYear,
+  layoutTree,
   resolveCardName,
   resolvePersonTone,
   resolveSealChar,
@@ -221,6 +223,51 @@ function computeGenerations(
   return { generationOf, parentsOf, childrenOf, spousesOf };
 }
 
+/**
+ * 本地 BFS / 服务端绝对世次 → 共享核心的相对世次投影。
+ * 服务端 `generations` 是权威值；缺失时用 BFS 层级兜底，核心再按依附配偶继承锚点世次。
+ */
+function buildCoreProjections(persons, generationOf, startGeneration) {
+  const base = Math.max(1, Number(startGeneration) || 1);
+  const projections = [];
+  for (const p of persons) {
+    const gen = generationOf.get(p.id);
+    if (typeof gen === "number" && Number.isFinite(gen)) {
+      projections.push({ personId: p.id, generation: gen - base });
+    }
+  }
+  return projections;
+}
+
+/** 构建共享核心拓扑：世次 / 依附配偶 / 根节点 / 夫妻组只由核心判定（ADR-0085）。 */
+function buildCoreTopologyForLayout(persons, relations, options, generationOf) {
+  const opts = options || {};
+  const startGeneration = Math.max(1, Number(opts.startGeneration) || 1);
+  const list = [];
+  for (const rel of relations || []) {
+    if (!PARENT_KINDS.has(rel.kind) && !SPOUSE_KINDS.has(rel.kind)) continue;
+    list.push({
+      id: rel.id,
+      fromPersonId: rel.fromPersonId,
+      toPersonId: rel.toPersonId,
+      kind: rel.kind,
+      isPrimary: rel.isPrimary,
+      sortOrder: rel.sortOrder,
+    });
+  }
+  return buildTopology({
+    persons,
+    relations: list,
+    projections: buildCoreProjections(
+      persons,
+      generationOf,
+      startGeneration,
+    ),
+    parentCounts: opts.parentCounts,
+    startGeneration,
+  });
+}
+
 function buildUnitsGraph(persons, relations, options) {
   const opts = options || {};
   const focusPersonId = opts.focusPersonId || "";
@@ -237,59 +284,49 @@ function buildUnitsGraph(persons, relations, options) {
     opts.serverGenerations,
   );
 
-  const assigned = new Set();
+  // 结构节点来自共享核心：lane 顺序即「主脉本人 → 各依附配偶 → 子女」的放置次序。
+  const topology = buildCoreTopologyForLayout(
+    persons,
+    relations,
+    opts,
+    generationOf,
+  );
+  const layout = layoutTree(topology, { direction: "vertical" });
+
+  const coreGenerationOf = new Map();
   const units = [];
+  const unitByPerson = new Map();
   const personToUnit = new Map();
 
-  const sortedPersons = [...persons].sort((a, b) => {
-    const ga = generationOf.get(a.id) || 1;
-    const gb = generationOf.get(b.id) || 1;
-    if (ga !== gb) return ga - gb;
-    const pa = parentsOf.get(a.id).length > 0 ? 0 : 1;
-    const pb = parentsOf.get(b.id).length > 0 ? 0 : 1;
-    if (pa !== pb) return pa - pb;
-    if (a.sex === "male" && b.sex !== "male") return -1;
-    if (b.sex === "male" && a.sex !== "male") return 1;
-    return String(a.displayName || "").localeCompare(
-      String(b.displayName || ""),
-    );
+  const toMember = (person, isAttachedSpouse, node) => ({
+    ...buildPersonDisplayCard(person, isAttachedSpouse, clanSurname),
+    isFocused: person.id === focusPersonId,
+    isBound: person.id === boundPersonId,
+    isFirstAncestor: !hasMoreAncestors && Boolean(node.isFirstAncestor),
+    isSpouse: isAttachedSpouse,
   });
 
-  for (const p of sortedPersons) {
-    if (assigned.has(p.id)) continue;
-    const members = [p];
-    assigned.add(p.id);
-    for (const spId of spousesOf.get(p.id)) {
-      if (assigned.has(spId)) continue;
-      const sp = personMap.get(spId);
-      if (sp && generationOf.get(spId) === generationOf.get(p.id)) {
-        members.push(sp);
-        assigned.add(spId);
+  for (const node of layout.nodes) {
+    coreGenerationOf.set(node.personId, node.generation);
+    const person = personMap.get(node.personId);
+    if (!person) continue;
+
+    if (node.isAttachedSpouse && node.spouseGroupId) {
+      const anchorUnit = unitByPerson.get(node.spouseGroupId);
+      if (anchorUnit) {
+        anchorUnit.members.push(toMember(person, true, node));
+        anchorUnit.memberIds.push(person.id);
+        personToUnit.set(person.id, anchorUnit);
+        continue;
       }
     }
-    const gen = generationOf.get(p.id) || 1;
-    const unitWidth =
-      members.length === 1
-        ? SINGLE_UNIT_WIDTH
-        : members.length === 2
-          ? COUPLE_UNIT_WIDTH
-          : COUPLE_UNIT_WIDTH + (members.length - 2) * EXTRA_MEMBER_WIDTH;
+
     const unit = {
-      id: `u_${p.id}`,
-      generation: gen,
-      members: members.map((m, idx) => ({
-        ...buildPersonDisplayCard(m, idx > 0, clanSurname),
-        isFocused: m.id === focusPersonId,
-        isBound: m.id === boundPersonId,
-        isFirstAncestor:
-          !hasMoreAncestors &&
-          gen === Math.max(1, Number(startGeneration) || 1) &&
-          (parentsOf.get(m.id) || []).length === 0 &&
-          (members.length === 1 || idx === 0),
-        isSpouse: idx > 0,
-      })),
-      memberIds: members.map((m) => m.id),
-      width: unitWidth,
+      id: `u_${person.id}`,
+      generation: node.generation,
+      members: [toMember(person, false, node)],
+      memberIds: [person.id],
+      width: SINGLE_UNIT_WIDTH,
       height: UNIT_HEIGHT,
       x: 0,
       y: 0,
@@ -297,9 +334,17 @@ function buildUnitsGraph(persons, relations, options) {
       childUnitIds: [],
     };
     units.push(unit);
-    for (const m of members) {
-      personToUnit.set(m.id, unit);
-    }
+    unitByPerson.set(person.id, unit);
+    personToUnit.set(person.id, unit);
+  }
+
+  for (const unit of units) {
+    unit.width =
+      unit.members.length === 1
+        ? SINGLE_UNIT_WIDTH
+        : unit.members.length === 2
+          ? COUPLE_UNIT_WIDTH
+          : COUPLE_UNIT_WIDTH + (unit.members.length - 2) * EXTRA_MEMBER_WIDTH;
   }
 
   const unitMap = new Map(units.map((u) => [u.id, u]));
@@ -323,7 +368,7 @@ function buildUnitsGraph(persons, relations, options) {
     unitMap,
     rootUnits,
     personToUnit,
-    generationOf,
+    generationOf: coreGenerationOf,
     parentsOf,
     childrenOf,
     spousesOf,

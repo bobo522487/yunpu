@@ -16,6 +16,12 @@ function loadEnvTest(): Record<string, string> {
 }
 
 export default defineConfig({
+  resolve: {
+    // 跨端 parity 测试直接从仓库根运行时，需要解析 Web 源码内部的 `@/` 别名
+    alias: {
+      "@": resolve(__dirname, "apps/web/src"),
+    },
+  },
   test: {
     include: [
       "tests/**/*.test.ts",

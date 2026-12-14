@@ -15,17 +15,12 @@ const {
   buildTreeLayout,
   buildHorizontalTreeLayout,
   buildPersonFamilyGroups,
-  canLocateSelfInLineage,
   resolveOrientationViewMode,
   computeKinshipTitle,
   formatPersonBiography,
   computeFloatingRulerItems,
   computeHorizontalRulerItems,
   computeZoomControlState,
-  canEditPerson,
-  canAddRelative,
-  buildEditPersonAggregatePayload,
-  buildCreateRelativePayload,
 } = require("../../apps/miniprogram/lib/tree-layout.js") as {
   toChineseGeneration: (gen: number) => string;
   getPersonSealChar: (name: string) => string;
@@ -190,6 +185,35 @@ const {
 };
 
 describe("miniprogram tree-layout", () => {
+  const {
+    canLocateSelfInLineage,
+    canEditPerson,
+    canAddRelative,
+    buildEditPersonAggregatePayload,
+    buildCreateRelativePayload,
+  } = require("../../apps/miniprogram/lib/lineage-session.js") as {
+    canLocateSelfInLineage: (
+      boundPerson: Record<string, unknown> | null,
+      activeLineage: Record<string, unknown> | null,
+    ) => boolean;
+    canEditPerson: (
+      myRole: string,
+      boundPerson: Record<string, unknown> | null,
+      personId: string,
+    ) => boolean;
+    canAddRelative: (myRole: string) => boolean;
+    buildEditPersonAggregatePayload: (
+      detail: Record<string, unknown>,
+      form: Record<string, unknown>,
+    ) => Record<string, unknown>;
+    buildCreateRelativePayload: (
+      anchorPersonId: string,
+      role: string,
+      form: Record<string, unknown>,
+      lineageId?: string,
+    ) => Record<string, unknown>;
+  };
+
   const samplePersons = [
     {
       id: "p1",

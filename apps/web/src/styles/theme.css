@@ -8,7 +8,7 @@
   --card-foreground: oklch(0.17 0.025 228);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.17 0.025 228);
-  --primary: oklch(0.535 0.124 220);
+  --primary: oklch(0.53 0.124 220);
   --primary-foreground: oklch(0.992 0.002 220);
   --secondary: oklch(0.958 0.009 222);
   --secondary-foreground: oklch(0.22 0.028 226);
@@ -21,10 +21,10 @@
   --destructive-foreground: oklch(0.992 0.002 220);
   --border: oklch(0.915 0.011 222);
   --input: oklch(0.905 0.012 222);
-  --ring: oklch(0.535 0.124 220);
+  --ring: oklch(0.53 0.124 220);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.535 0.124 220);
+  --chart-3: oklch(0.53 0.124 220);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
 
@@ -40,8 +40,8 @@
     0 1px 4px -1px rgb(8 35 46 / 0.05);
   --shadow-popover: 0 12px 28px -4px rgb(8 35 46 / 0.13),
     0 2px 8px -1px rgb(8 35 46 / 0.06);
-  --shadow-focus-halo: 0 0 0 2px rgb(0 124 158 / 0.14);
-  --shadow-field-focus: 0 0 0 2px rgb(0 124 158 / 0.14);
+  --shadow-focus-halo: 0 0 0 2px rgb(0 122 156 / 0.14);
+  --shadow-field-focus: 0 0 0 2px rgb(0 122 156 / 0.14);
   --shadow-field-focus-error: 0 0 0 2px rgb(220 38 38 / 0.14);
 
   /* 三层侧边栏 token（ADR-0026 / ADR-0029） */
@@ -71,7 +71,7 @@
   --lineage-edge: oklch(0.705 0.014 224);
   --lineage-minimap-node: oklch(0.705 0.014 224);
   --lineage-progenitor-bg: oklch(0.84 0.175 88);
-  --lineage-progenitor-fg: oklch(0.24 0.015 228);
+  --lineage-progenitor-fg: oklch(0.24 0.015 255);
   --lineage-male: oklch(0.61 0.118 220);
   --lineage-male-fg: oklch(0.475 0.118 226);
   --lineage-female: oklch(0.635 0.195 3);
@@ -153,7 +153,7 @@
   --lineage-edge: oklch(0.5 0.022 226);
   --lineage-minimap-node: oklch(0.55 0.028 226);
   --lineage-progenitor-bg: oklch(0.77 0.155 86);
-  --lineage-progenitor-fg: oklch(0.2 0.02 228);
+  --lineage-progenitor-fg: oklch(0.2 0.02 255);
   --lineage-male: oklch(0.66 0.1 218);
   --lineage-male-fg: oklch(0.77 0.095 218);
   --lineage-female: oklch(0.63 0.13 358);

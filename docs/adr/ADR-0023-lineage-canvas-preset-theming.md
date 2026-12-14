@@ -57,10 +57,10 @@ status: accepted
 为消除 `Default`（「默认冷色」）预设中全局品牌色（深冷蓝 `h ≈ 232°`）、中性灰阶（偏蓝紫 `h ≈ 248–265°`）与谱系男性识别色（清透青蓝 `h = 220°`）之间的色相割裂，在不改动 `data-preset="default"`、UI 文案「默认冷色」及 `Solar Dusk` 预设的前提下，对 `Default` 浅色/深色令牌做整体青蓝化重构：
 
 1. **主色锚定男性青蓝色相并校准 WCAG AA 对比度**：
-   - 浅色 `--primary` 从 `oklch(0.475 0.126 231.664)` 调整为同属 `h = 220°` 的 `oklch(0.535 0.124 220)`（约 `#007c9e`），搭配纯白 `--primary-foreground`（`oklch(0.99 0.002 220)`），满足 WCAG AA ≥ `4.7:1` 对比度要求，且避免直接使用原始 `--lineage-male`（`L = 0.61`，对白字仅 `3.46:1`）导致按钮与链接对比度不达标。
+   - 浅色 `--primary` 从 `oklch(0.475 0.126 231.664)` 调整为同属 `h = 220°` 的 `oklch(0.53 0.124 220)`（约 `#007a9c`），搭配纯白 `--primary-foreground`（`oklch(0.992 0.002 220)`），满足 WCAG AA ≥ `4.7:1` 对比度要求，且避免直接使用原始 `--lineage-male`（`L = 0.61`，对白字仅 `3.46:1`）导致按钮与链接对比度不达标。
    - 深色 `--primary` 对齐为明亮清透的青蓝 `oklch(0.73 0.115 218)`（深色底对比度 > `8:1`）。
 2. **浅色与深色全套中性色阶及交互态整体青蓝化**：
-   - 浅色 `:root` 将 `--background` 由纯白调整为极浅冷青灰白（`oklch(0.985 0.005 220)`），托起纯白 `--card`（`oklch(1 0 0)`）以建立与 `Solar Dusk` 对等的图底层次；`--surface-rail`、`--sidebar`、`--lineage-canvas-bg`、边框与弱化文字统一从蓝紫灰（`h = 248–265°`）迁至青蓝灰（`h = 220–230°`）；`--accent`、`--surface-hover`、`--surface-active`、`--ring`、`--shadow-focus-halo` 与 `--shadow-field-focus` 同步对齐青蓝体系。
+   - 浅色 `:root` 将 `--background` 由纯白调整为极浅冷青灰白（`oklch(0.985 0.005 220)`），托起纯白 `--card`（`oklch(1 0 0)`）以建立与 `Solar Dusk` 对等的图底层次；`--surface-rail`、`--sidebar`、`--lineage-canvas-bg`、边框与弱化文字统一从蓝紫灰（`h = 248–265°`）迁至青蓝灰（`h = 220–230°`）；`--accent`、`--surface-hover`、`--surface-active`、`--ring`、`--chart-3`、`--shadow-focus-halo`、`--shadow-field-focus` 以及卡片/浮层阴影基色同步对齐青蓝体系。
    - 深色 `.dark` 将暗色表面由偏靛紫（`h ≈ 264°`）切换为深青墨灰（`h ≈ 226–232°`），保持全站冷青质感一致。
 3. **保留 `--lineage-male` 与 `--primary` 令牌独立**：
-   - `--lineage-male` 仍独立维护（浅色 `oklch(0.61 0.118 220)` `#0093b4` / 深色 `oklch(0.66 0.1 218)`），与 `--primary` 通过明度阶差（`L = 0.61` vs `0.535`）及选中态聚焦环清晰区分；女性（玫红）与开基始祖（荣誉金）语义色保持不变。
+   - `--lineage-male` 仍独立维护（浅色 `oklch(0.61 0.118 220)` `#0093b4` / 深色 `oklch(0.66 0.1 218)`），与 `--primary` 通过明度阶差（`L = 0.61` vs `0.53`）及选中态聚焦环清晰区分；女性（玫红）与开基始祖（荣誉金）语义色保持不变。

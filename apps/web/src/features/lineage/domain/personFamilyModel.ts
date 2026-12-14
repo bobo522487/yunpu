@@ -35,24 +35,47 @@ export type ParentChildRelationKind =
   | 'foster_parent';
 
 export const PARENT_CHILD_RELATION_OPTIONS: ReadonlyArray<{
-  kind: ParentChildRelationKind;
   label: string;
+  kind: ParentChildRelationKind;
 }> = [
-  { kind: 'biological_parent', label: '亲生' },
-  { kind: 'adoptive_parent', label: '收养' },
-  { kind: 'ritual_heir', label: '过继' },
-  { kind: 'step_parent', label: '继父母' },
-  { kind: 'foster_parent', label: '抚养' },
+  { label: '生子', kind: 'biological_parent' },
+  { label: '出嗣', kind: 'ritual_heir' },
+  { label: '承嗣', kind: 'ritual_heir' },
+  { label: '出祧', kind: 'ritual_heir' },
+  { label: '兼祧', kind: 'ritual_heir' },
+  { label: '抚子', kind: 'foster_parent' },
+  { label: '养子', kind: 'adoptive_parent' },
+  { label: '继子', kind: 'step_parent' },
+  { label: '赘子', kind: 'biological_parent' },
+  { label: '义子', kind: 'adoptive_parent' },
+  { label: '抱子', kind: 'adoptive_parent' },
+  { label: '奉祀', kind: 'ritual_heir' },
+  { label: '无', kind: 'biological_parent' },
 ];
 
-export const PARENT_CHILD_RELATION_LABELS = Object.fromEntries(
-  PARENT_CHILD_RELATION_OPTIONS.map((opt) => [opt.kind, opt.label]),
-) as Record<ParentChildRelationKind, string>;
+export const PARENT_CHILD_RELATION_LABELS: Record<ParentChildRelationKind, string> = {
+  biological_parent: '生子',
+  adoptive_parent: '养子',
+  ritual_heir: '承嗣',
+  step_parent: '继子',
+  foster_parent: '抚子',
+};
 
 function isParentChildRelationKind(
   kind: ApiRelationKind,
 ): kind is ParentChildRelationKind {
   return kind in PARENT_CHILD_RELATION_LABELS;
+}
+
+export function resolveParentChildRelationLabel(
+  kind: ApiRelationKind,
+  toRoleLabel?: string | null,
+): string {
+  const trimmed = toRoleLabel?.trim();
+  if (trimmed) return trimmed;
+  return isParentChildRelationKind(kind)
+    ? PARENT_CHILD_RELATION_LABELS[kind]
+    : '生子';
 }
 
 export interface FamilyTableRow {
@@ -62,14 +85,15 @@ export interface FamilyTableRow {
   avatarUrl?: string;
   gender: PersonGender;
   genderLabel: string;
-  /** 表格「关系」列文案：父母/儿女为 5 档亲子关系类型，兄妹为 兄/弟/姐/妹/同胞，配偶为 配偶/伴侣 */
+  /** 表格「关系」列文案：父母/儿女为 13 项传统谱系词，兄妹为 兄长/弟弟/姐姐/妹妹/同胞，配偶仅离婚时显示「离婚」 */
   relationLabel: string;
-  /** 仅父母与儿女行携带，用于行内轻量 Popover 单字段修改关系类型 */
+  /** 仅父母与儿女行携带，用于悬停行内编辑关系类型 */
   editableRelation?: {
     relationId: string;
     kind: ParentChildRelationKind;
+    toRoleLabel: string;
   };
-  /** 表格「生卒」列紧凑年份文案，未知则为空字符串 */
+  /** 父母/兄妹/儿女为生卒年份，配偶为结婚日期，未知则为空字符串 */
   lifespan: string;
 }
 
@@ -257,10 +281,10 @@ function resolveSiblingRelationLabel(
 
   if (!relationToFocus) return '同胞';
   if (sibling.sex === 'male') {
-    return relationToFocus === 'elder' ? '兄' : '弟';
+    return relationToFocus === 'elder' ? '兄长' : '弟弟';
   }
   if (sibling.sex === 'female') {
-    return relationToFocus === 'elder' ? '姐' : '妹';
+    return relationToFocus === 'elder' ? '姐姐' : '妹妹';
   }
   return '同胞';
 }
@@ -324,6 +348,7 @@ function toTableRow(
   relationLabel: string,
   projectId?: string,
   editableRelation?: FamilyTableRow['editableRelation'],
+  lifespanOverride?: string,
 ): FamilyTableRow {
   const isSpouseNode = Boolean(resolveAttachedSpouseAnchorId(graphIndex, p.id));
   const gender = getPersonGender(p);
@@ -336,7 +361,66 @@ function toTableRow(
     genderLabel: formatGenderSrLabel(gender),
     relationLabel,
     ...(editableRelation ? { editableRelation } : {}),
-    lifespan: formatFamilyTableLifespan(p),
+    lifespan:
+      lifespanOverride !== undefined
+        ? lifespanOverride
+        : formatFamilyTableLifespan(p),
+  };
+}
+
+function resolveSpouseTableInfo(
+  graphIndex: LineageGraphIndex,
+  relationId: string | undefined,
+): { marriageDate: string; relationLabel: string } {
+  if (!relationId) return { marriageDate: '', relationLabel: '' };
+  const relEvents = graphIndex.eventsByRelation.get(relationId) ?? [];
+  if (relEvents.length === 0) return { marriageDate: '', relationLabel: '' };
+  const sorted = relEvents
+    .filter((e) => e.type === 'marriage' || e.type === 'divorce')
+    .map((ev, idx) => {
+      const sd = (ev.structuredDate as GenealogyDate | null) ?? null;
+      const year = extractGregorianYear(sd);
+      const parts = sd && sd.kind === 'date' ? sd.parts : undefined;
+      const sortKey =
+        year !== null
+          ? year * 10000 +
+            (parts && 'month' in parts ? (parts.month ?? 0) : 0) * 100 +
+            (parts && 'day' in parts ? (parts.day ?? 0) : 0)
+          : null;
+      return { ev, sortKey, idx };
+    })
+    .sort((a, b) => {
+      const aHas = a.sortKey !== null ? 0 : 1;
+      const bHas = b.sortKey !== null ? 0 : 1;
+      if (aHas !== bHas) return aHas - bHas;
+      if (a.sortKey !== null && b.sortKey !== null && a.sortKey !== b.sortKey) {
+        return a.sortKey - b.sortKey;
+      }
+      return (a.ev.sortOrder ?? a.idx) - (b.ev.sortOrder ?? b.idx);
+    });
+
+  let marriageDate = '';
+  let lastMarriageIdx = -1;
+  let lastDivorceIdx = -1;
+  sorted.forEach(({ ev }, idx) => {
+    if (ev.type === 'marriage') {
+      lastMarriageIdx = idx;
+      if (!marriageDate && ev.structuredDate) {
+        marriageDate = formatGenealogyDate(
+          ev.structuredDate as GenealogyDate,
+        ).trim();
+      }
+    } else if (ev.type === 'divorce') {
+      lastDivorceIdx = idx;
+    }
+  });
+
+  const isDivorced =
+    lastDivorceIdx !== -1 &&
+    (lastMarriageIdx === -1 || lastDivorceIdx > lastMarriageIdx);
+  return {
+    marriageDate,
+    relationLabel: isDivorced ? '离婚' : '',
   };
 }
 
@@ -793,14 +877,18 @@ function deriveFromGraphIndex(
     const kind: ParentChildRelationKind = isParentChildRelationKind(pEdge.kind)
       ? pEdge.kind
       : 'biological_parent';
+    const toRoleLabel = resolveParentChildRelationLabel(
+      kind,
+      pEdge.relation.toRoleLabel,
+    );
     parents.push(
       toTableRow(
         parentRecord,
         clanSurname,
         graphIndex,
-        PARENT_CHILD_RELATION_LABELS[kind],
+        toRoleLabel,
         projectId,
-        { relationId: pEdge.relation.id, kind },
+        { relationId: pEdge.relation.id, kind, toRoleLabel },
       ),
     );
   }
@@ -861,8 +949,18 @@ function deriveFromGraphIndex(
     const spRecord = recordById.get(spEdge.spouseId);
     if (!spRecord) continue;
     seenSpouseRowIds.add(spEdge.spouseId);
-    const label = spEdge.relation.kind === 'partner' ? '伴侣' : '配偶';
-    spouses.push(toTableRow(spRecord, clanSurname, graphIndex, label, projectId));
+    const spouseInfo = resolveSpouseTableInfo(graphIndex, spEdge.relation.id);
+    spouses.push(
+      toTableRow(
+        spRecord,
+        clanSurname,
+        graphIndex,
+        spouseInfo.relationLabel,
+        projectId,
+        undefined,
+        spouseInfo.marriageDate,
+      ),
+    );
   }
 
   const children: FamilyTableRow[] = [];
@@ -872,14 +970,18 @@ function deriveFromGraphIndex(
     const kind: ParentChildRelationKind = isParentChildRelationKind(cEdge.kind)
       ? cEdge.kind
       : 'biological_parent';
+    const toRoleLabel = resolveParentChildRelationLabel(
+      kind,
+      cEdge.relation.toRoleLabel,
+    );
     children.push(
       toTableRow(
         childRecord,
         clanSurname,
         graphIndex,
-        PARENT_CHILD_RELATION_LABELS[kind],
+        toRoleLabel,
         projectId,
-        { relationId: cEdge.relation.id, kind },
+        { relationId: cEdge.relation.id, kind, toRoleLabel },
       ),
     );
   }

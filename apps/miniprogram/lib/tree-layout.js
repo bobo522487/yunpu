@@ -614,11 +614,11 @@ function buildHorizontalTreeLayout(persons, relations, options) {
 }
 
 const PARENT_CHILD_KIND_LABELS = {
-  biological_parent: "亲生",
-  adoptive_parent: "收养",
-  ritual_heir: "过继",
-  step_parent: "继父母",
-  foster_parent: "抚养",
+  biological_parent: "生子",
+  adoptive_parent: "养子",
+  ritual_heir: "承嗣",
+  step_parent: "继子",
+  foster_parent: "抚子",
 };
 
 function formatCompactFamilyLifespan(p) {
@@ -645,8 +645,8 @@ function resolveSiblingLabel(sibling, focus, siblingSortOrder, focusSortOrder) {
     relationToFocus = siblingSortOrder < focusSortOrder ? "elder" : "younger";
   }
   if (!relationToFocus) return "同胞";
-  if (sibling.sex === "male") return relationToFocus === "elder" ? "兄" : "弟";
-  if (sibling.sex === "female") return relationToFocus === "elder" ? "姐" : "妹";
+  if (sibling.sex === "male") return relationToFocus === "elder" ? "兄长" : "弟弟";
+  if (sibling.sex === "female") return relationToFocus === "elder" ? "姐姐" : "妹妹";
   return "同胞";
 }
 
@@ -654,7 +654,83 @@ function resolveSiblingLabel(sibling, focus, siblingSortOrder, focusSortOrder) {
  * 提取人物详情抽屉的四组家庭表格数据（父母 / 兄妹 / 配偶 / 儿女），与 Web ADR-0087 同序同口径。
  * 直接复用共享核心 `Topology` 与 `isAttachedSpouseNode`（ADR-0085 / ADR-0087）。
  */
-function buildPersonFamilyGroups(personId, topology, clanSurname) {
+function resolveSpouseRowInfo(relationId, personEvents) {
+  if (!relationId || !Array.isArray(personEvents) || personEvents.length === 0) {
+    return { marriageDate: "", relationLabel: "" };
+  }
+  const relEvents = personEvents
+    .filter(
+      (ev) =>
+        ev &&
+        ev.relationId === relationId &&
+        (ev.type === "marriage" || ev.type === "divorce"),
+    )
+    .map((ev, idx) => ({
+      ev,
+      sortKey: getDetailDateSortKey(ev.structuredDate),
+      idx,
+    }))
+    .sort((a, b) => {
+      if (a.sortKey !== b.sortKey) return a.sortKey - b.sortKey;
+      return (a.ev.sortOrder ?? a.idx) - (b.ev.sortOrder ?? b.idx);
+    });
+
+  let marriageDate = "";
+  let lastMarriageIdx = -1;
+  let lastDivorceIdx = -1;
+  relEvents.forEach(({ ev }, idx) => {
+    if (ev.type === "marriage") {
+      lastMarriageIdx = idx;
+      if (!marriageDate && ev.structuredDate) {
+        marriageDate = formatDetailDateText(ev.structuredDate);
+      }
+    } else if (ev.type === "divorce") {
+      lastDivorceIdx = idx;
+    }
+  });
+  const isDivorced =
+    lastDivorceIdx !== -1 &&
+    (lastMarriageIdx === -1 || lastDivorceIdx > lastMarriageIdx);
+  return {
+    marriageDate,
+    relationLabel: isDivorced ? "离婚" : "",
+  };
+}
+
+function findSpouseRelationId(personId, spouseId, edge, relations) {
+  if (edge && edge.relationId) return edge.relationId;
+  if (!Array.isArray(relations)) return "";
+  const hit = relations.find(
+    (r) =>
+      r &&
+      (r.kind === "spouse" || r.kind === "partner") &&
+      ((r.fromPersonId === personId && r.toPersonId === spouseId) ||
+        (r.toPersonId === personId && r.fromPersonId === spouseId)),
+  );
+  return hit ? hit.id : "";
+}
+
+function findParentChildRoleLabel(parentId, childId, edge, relations) {
+  if (edge && edge.toRoleLabel && String(edge.toRoleLabel).trim()) {
+    return String(edge.toRoleLabel).trim();
+  }
+  if (Array.isArray(relations)) {
+    const hit = relations.find(
+      (r) =>
+        r &&
+        r.fromPersonId === parentId &&
+        r.toPersonId === childId &&
+        r.kind !== "spouse" &&
+        r.kind !== "partner",
+    );
+    if (hit && hit.toRoleLabel && String(hit.toRoleLabel).trim()) {
+      return String(hit.toRoleLabel).trim();
+    }
+  }
+  return PARENT_CHILD_KIND_LABELS[edge.kind] || "生子";
+}
+
+function buildPersonFamilyGroups(personId, topology, clanSurname, personEvents, relations) {
   const empty = { parents: [], siblings: [], spouses: [], children: [] };
   if (!personId || !topology || !topology.personById) return empty;
   const focus = topology.personById.get(personId);
@@ -667,7 +743,7 @@ function buildPersonFamilyGroups(personId, topology, clanSurname) {
       seenParentIds.add(edge.parentId);
       parentEntries.push({
         id: edge.parentId,
-        label: PARENT_CHILD_KIND_LABELS[edge.kind] || "亲生",
+        label: findParentChildRoleLabel(edge.parentId, personId, edge, relations),
       });
     }
   }
@@ -696,9 +772,12 @@ function buildPersonFamilyGroups(personId, topology, clanSurname) {
   for (const edge of topology.spousesByPerson.get(personId) || []) {
     if (edge.spouseId && edge.spouseId !== personId && !seenSpouseIds.has(edge.spouseId)) {
       seenSpouseIds.add(edge.spouseId);
+      const spRelId = findSpouseRelationId(personId, edge.spouseId, edge, relations);
+      const spInfo = resolveSpouseRowInfo(spRelId, personEvents);
       spouseEntries.push({
         id: edge.spouseId,
-        label: edge.kind === "partner" ? "伴侣" : "配偶",
+        label: spInfo.relationLabel,
+        marriageDate: spInfo.marriageDate,
       });
     }
   }
@@ -710,12 +789,12 @@ function buildPersonFamilyGroups(personId, topology, clanSurname) {
       seenChildIds.add(edge.childId);
       childEntries.push({
         id: edge.childId,
-        label: PARENT_CHILD_KIND_LABELS[edge.kind] || "亲生",
+        label: findParentChildRoleLabel(personId, edge.childId, edge, relations),
       });
     }
   }
 
-  function toRow(id, relationLabel) {
+  function toRow(id, relationLabel, lifespanOverride) {
     const p = topology.personById.get(id);
     if (!p) return null;
     const isAttachedSpouse = isAttachedSpouseNode(topology, id);
@@ -729,7 +808,10 @@ function buildPersonFamilyGroups(personId, topology, clanSurname) {
       displayName,
       sealChar: getPersonSealChar(displayName),
       tone: getPersonTone(p),
-      lifespan: formatCompactFamilyLifespan(p),
+      lifespan:
+        lifespanOverride !== undefined
+          ? lifespanOverride
+          : formatCompactFamilyLifespan(p),
       relationLabel,
     };
   }
@@ -766,7 +848,7 @@ function buildPersonFamilyGroups(personId, topology, clanSurname) {
     )
     .filter(Boolean);
   const spouses = spouseEntries
-    .map((e) => toRow(e.id, e.label))
+    .map((e) => toRow(e.id, e.label, e.marriageDate))
     .filter(Boolean);
   const children = childEntries
     .map((e) => toRow(e.id, e.label))

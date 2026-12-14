@@ -865,7 +865,7 @@ function createMiniProgramLineageSession(deps) {
       }
     }
     const rankBadge = person.relationTitle || (isAttachedSpouse ? "配" : "");
-    const family = buildPersonFamilyGroups(personId, topology, clanSurname);
+    const family = buildPersonFamilyGroups(personId, topology, clanSurname, [], rawRelations);
     const detailFamilyIds = new Set([
       ...family.parents.map((m) => m.id),
       ...family.siblings.map((m) => m.id),
@@ -947,8 +947,16 @@ function createMiniProgramLineageSession(deps) {
         topology,
       });
       const attributes = buildPersonDetailAttributes(full);
+      const updatedFamily = buildPersonFamilyGroups(
+        personId,
+        topology,
+        resolveClanSurname(),
+        full.events || [],
+        rawRelations,
+      );
       patchState({
         detailExtrasStatus: "ready",
+        detailFamily: updatedFamily,
         detailFacts: facts,
         hasDetailFacts: facts.length > 0,
         detailAttributes: attributes.rows,

@@ -9,7 +9,10 @@ import {
   type IndexPersonEvent,
   type IndexRelation,
 } from '../domain/lineageGraphIndex';
-import { derivePersonFamilyModel } from '../domain/personFamilyModel';
+import {
+  PARENT_CHILD_RELATION_OPTIONS,
+  derivePersonFamilyModel,
+} from '../domain/personFamilyModel';
 import type { PersonDto } from '../api';
 import { PersonFamilySection } from './PersonFamilySection';
 
@@ -43,6 +46,7 @@ function relation(
   toPersonId: string,
   kind: ApiRelationKind,
   sortOrder = 0,
+  toRoleLabel: string | null = null,
 ): IndexRelation {
   return {
     id,
@@ -51,7 +55,7 @@ function relation(
     kind,
     isPrimary: kind === 'biological_parent',
     fromRoleLabel: null,
-    toRoleLabel: null,
+    toRoleLabel,
     sortOrder,
   };
 }
@@ -68,8 +72,26 @@ function buildIndex(
   });
 }
 
-describe('PersonFamilySection headless avatar rows & inline relation picker (ADR-0087)', () => {
-  it('renders four groups in order 父母 → 兄妹 → 配偶 → 儿女 without table headers, with avatars and pill triggers only on parents/children', () => {
+describe('PersonFamilySection single-line avatar rows & hover inline relation edit (ADR-0087)', () => {
+  it('exposes the exact 13 parent/child relation options', () => {
+    expect(PARENT_CHILD_RELATION_OPTIONS.map((o) => o.label)).toEqual([
+      '生子',
+      '出嗣',
+      '承嗣',
+      '出祧',
+      '兼祧',
+      '抚子',
+      '养子',
+      '继子',
+      '赘子',
+      '义子',
+      '抱子',
+      '奉祀',
+      '无',
+    ]);
+  });
+
+  it('renders single-line name+date rows, plain text relations without capsules, 2-char siblings, marriage date on spouses, and hover edit buttons only on parents/children', () => {
     const father = makePerson({
       id: 'p-father',
       surname: '陈',
@@ -114,6 +136,13 @@ describe('PersonFamilySection headless avatar rows & inline relation picker (ADR
       sex: 'female',
       birthYear: 1972,
     });
+    const exWife = makePerson({
+      id: 'p-ex',
+      surname: '李',
+      displayName: '李氏',
+      sex: 'female',
+      birthYear: 1971,
+    });
     const child = makePerson({
       id: 'p-child',
       surname: '陈',
@@ -129,16 +158,79 @@ describe('PersonFamilySection headless avatar rows & inline relation picker (ADR
       youngerSister,
       focus,
       wife,
+      exWife,
       child,
     ];
-    const graphIndex = buildIndex(all, [
-      relation('r-f', father.id, focus.id, 'biological_parent', 0),
-      relation('r-a', adoptiveFather.id, focus.id, 'ritual_heir', 1),
-      relation('r-bro', father.id, elderBrother.id, 'biological_parent', 0),
-      relation('r-sis', father.id, youngerSister.id, 'biological_parent', 2),
-      relation('r-sp', focus.id, wife.id, 'spouse', 0),
-      relation('r-ch', focus.id, child.id, 'adoptive_parent', 0),
-    ]);
+    const events: IndexPersonEvent[] = [
+      {
+        id: 'ev-m1',
+        personId: focus.id,
+        relationId: 'r-sp',
+        type: 'marriage',
+        subType: null,
+        structuredDate: {
+          schemaVersion: 1,
+          kind: 'date',
+          calendar: 'gregorian',
+          qualifier: 'exact',
+          precision: 'day',
+          parts: { year: 1995, month: 5, day: 20 },
+        },
+        structuredPlace: null,
+        description: null,
+        sortOrder: 0,
+      },
+      {
+        id: 'ev-m2',
+        personId: focus.id,
+        relationId: 'r-ex',
+        type: 'marriage',
+        subType: null,
+        structuredDate: {
+          schemaVersion: 1,
+          kind: 'date',
+          calendar: 'gregorian',
+          qualifier: 'exact',
+          precision: 'year',
+          parts: { year: 1991 },
+        },
+        structuredPlace: null,
+        description: null,
+        sortOrder: 0,
+      },
+      {
+        id: 'ev-d2',
+        personId: focus.id,
+        relationId: 'r-ex',
+        type: 'divorce',
+        subType: null,
+        structuredDate: {
+          schemaVersion: 1,
+          kind: 'date',
+          calendar: 'gregorian',
+          qualifier: 'exact',
+          precision: 'year',
+          parts: { year: 1993 },
+        },
+        structuredPlace: null,
+        description: null,
+        sortOrder: 1,
+      },
+    ];
+
+    const graphIndex = buildIndex(
+      all,
+      [
+        relation('r-f', father.id, focus.id, 'biological_parent', 0, null),
+        relation('r-a', adoptiveFather.id, focus.id, 'ritual_heir', 1, '出嗣'),
+        relation('r-bro', father.id, elderBrother.id, 'biological_parent', 0),
+        relation('r-sis', father.id, youngerSister.id, 'biological_parent', 2),
+        relation('r-sp', focus.id, wife.id, 'spouse', 0),
+        relation('r-ex', focus.id, exWife.id, 'spouse', 1),
+        relation('r-ch', focus.id, child.id, 'adoptive_parent', 0, '抱子'),
+      ],
+      events,
+    );
 
     const model = derivePersonFamilyModel(
       focus,
@@ -166,39 +258,41 @@ describe('PersonFamilySection headless avatar rows & inline relation picker (ADR
     expect(idxSpouses).toBeGreaterThan(idxSiblings);
     expect(idxChildren).toBeGreaterThan(idxSpouses);
 
-    // 2. No table headers or <table> elements; minimalist eyebrow titles without counts
+    // 2. Single-line name + date layout without table headers or capsules
     expect(html).not.toContain('<table');
-    expect(html).not.toContain('<thead');
-    expect(html).not.toContain('>姓名<');
-    expect(html).not.toContain('>父母 2<');
+    expect(html).not.toContain('rounded-full px-2.5');
+    expect(html).toContain('flex items-baseline gap-2');
 
-    // 3. 32px avatars (image for father, initial seal for others)
-    expect(html).toContain('w-8 h-8');
-    expect(html).toContain('<img ');
-
-    // 4. Parents & children have interactive relation pills; siblings & spouses are read-only text
-    expect(html).toContain('data-testid="family-relation-trigger-p-father"');
-    expect(html).toContain('data-testid="family-relation-trigger-p-adopt"');
-    expect(html).toContain('data-testid="family-relation-trigger-p-child"');
+    // 3. Hover/focus edit button only on parents & children; siblings & spouses are readonly plain text
+    expect(html).toContain('data-testid="family-relation-edit-p-father"');
+    expect(html).toContain('data-testid="family-relation-edit-p-adopt"');
+    expect(html).toContain('data-testid="family-relation-edit-p-child"');
     expect(html).toContain('data-testid="family-relation-readonly-p-bro"');
     expect(html).toContain('data-testid="family-relation-readonly-p-sis"');
-    expect(html).toContain('data-testid="family-relation-readonly-p-wife"');
-    expect(html).not.toContain('data-testid="family-relation-trigger-p-bro"');
-    expect(html).not.toContain('data-testid="family-relation-trigger-p-wife"');
+    expect(html).toContain('data-testid="family-relation-readonly-p-ex"');
+    expect(html).not.toContain('data-testid="family-relation-readonly-p-wife"');
+    expect(html).not.toContain('data-testid="family-relation-edit-p-bro"');
+    expect(html).not.toContain('data-testid="family-relation-edit-p-wife"');
 
-    // 5. Relation labels & compact lifespan
-    expect(html).toContain('>亲生<');
-    expect(html).toContain('>过继<');
-    expect(html).toContain('>收养<');
-    expect(html).toContain('>兄<');
-    expect(html).toContain('>妹<');
-    expect(html).toContain('>配偶<');
+    // 4. Relation labels: 13-option toRoleLabel (with 生子 default), 2-char siblings, spouse divorce vs blank
+    expect(html).toContain('>生子<');
+    expect(html).toContain('>出嗣<');
+    expect(html).toContain('>抱子<');
+    expect(html).toContain('>兄长<');
+    expect(html).toContain('>妹妹<');
+    expect(html).toContain('>离婚<');
+    const spousesListHtml = html.slice(html.indexOf('<ul>', idxSpouses), idxChildren);
+    expect(spousesListHtml).not.toContain('>配偶<');
+
+    // 5. Spouse displays marriage date instead of birth/death lifespan
     expect(html).toContain('1943–2015');
-    expect(html).toContain('1998–存');
-    expect(html).toContain('tabular-nums');
+    expect(html).toContain('1995年5月20日');
+    expect(html).toContain('1991年');
+    expect(html).not.toContain('1972–存');
+    expect(html).not.toContain('1971–存');
   });
 
-  it('hides empty groups automatically and renders static text in readOnly mode', () => {
+  it('hides empty groups automatically, renders no text for remarried/partner spouses, and renders static text in readOnly mode', () => {
     const husband = makePerson({
       id: 'p-h',
       surname: '陈',
@@ -215,12 +309,37 @@ describe('PersonFamilySection headless avatar rows & inline relation picker (ADR
       surname: '陈',
       displayName: '陈安',
     });
+    const events: IndexPersonEvent[] = [
+      {
+        id: 'ev-1',
+        personId: husband.id,
+        relationId: 'r-s',
+        type: 'divorce',
+        subType: null,
+        structuredDate: { schemaVersion: 1, kind: 'date', calendar: 'gregorian', qualifier: 'exact', precision: 'year', parts: { year: 2000 } },
+        structuredPlace: null,
+        description: null,
+        sortOrder: 0,
+      },
+      {
+        id: 'ev-2',
+        personId: husband.id,
+        relationId: 'r-s',
+        type: 'marriage',
+        subType: null,
+        structuredDate: { schemaVersion: 1, kind: 'date', calendar: 'gregorian', qualifier: 'exact', precision: 'year', parts: { year: 2002 } },
+        structuredPlace: null,
+        description: null,
+        sortOrder: 1,
+      },
+    ];
     const graphIndex = buildIndex(
       [husband, wife, child],
       [
         relation('r-s', husband.id, wife.id, 'partner'),
-        relation('r-c', husband.id, child.id, 'biological_parent'),
+        relation('r-c', husband.id, child.id, 'biological_parent', 0, '无'),
       ],
+      events,
     );
     const model = derivePersonFamilyModel(
       husband,
@@ -241,8 +360,11 @@ describe('PersonFamilySection headless avatar rows & inline relation picker (ADR
     expect(html).not.toContain('data-testid="family-group-siblings"');
     expect(html).toContain('data-testid="family-group-spouses"');
     expect(html).toContain('data-testid="family-group-children"');
-    expect(html).toContain('>伴侣<');
-    expect(html).not.toContain('family-relation-trigger-');
+    expect(html).not.toContain('>伴侣<');
+    expect(html).not.toContain('>离婚<');
+    expect(html).toContain('2002年');
+    expect(html).toContain('>无<');
+    expect(html).not.toContain('family-relation-edit-');
     expect(html).toContain('data-testid="family-relation-readonly-p-c"');
   });
 
@@ -258,13 +380,13 @@ describe('PersonFamilySection headless avatar rows & inline relation picker (ADR
   });
 
   it('contains no hardcoded Tailwind palette classes or hex colors (ADR-0023)', () => {
-    const source = readFileSync(
-      resolve(import.meta.dirname, './PersonFamilySection.tsx'),
+    const src = readFileSync(
+      resolve(import.meta.dirname, 'PersonFamilySection.tsx'),
       'utf8',
     );
-    expect(source).not.toMatch(
-      /\b(sky|rose|slate|blue|pink|amber|stone)-\d{2,3}\b/,
+    expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(src).not.toMatch(
+      /\b(?:bg|text|border)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+/,
     );
-    expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 });

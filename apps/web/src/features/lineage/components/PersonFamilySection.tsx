@@ -1,11 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '../../../components/ui/popover';
-import { cn } from '../../../lib/utils';
+import { Pencil } from 'lucide-react';
 import {
   PARENT_CHILD_RELATION_OPTIONS,
   type FamilyTableRow,
@@ -20,6 +14,7 @@ export interface PersonFamilySectionProps {
   onUpdateRelationKind?: (
     relationId: string,
     kind: ParentChildRelationKind,
+    toRoleLabel: string,
   ) => Promise<boolean> | void;
 }
 
@@ -29,24 +24,27 @@ interface RelationKindCellProps {
   onUpdateRelationKind?: (
     relationId: string,
     kind: ParentChildRelationKind,
+    toRoleLabel: string,
   ) => Promise<boolean> | void;
 }
 
 /**
  * 右侧关系位（ADR-0087）：
- * - 仅编辑态下「父母」与「儿女」展示轻量可点击胶囊，就地弹出 5 档平铺 Popover 点选即保存；
- * - 「兄妹」「配偶」及只读态全部行均为无边框静默纯文本，避免误点预期。
+ * - 全部分组平时统一为无边框纯文本；
+ * - 仅编辑态下「父母」与「儿女」在悬停或键盘聚焦时浮出编辑按钮，点击进入行内 13 项选择器，点选即保存、Esc 取消；
+ * - 「兄妹」「配偶」及只读态全部行均为静态纯文本（配偶在婚时留空）。
  */
 const RelationKindCell: React.FC<RelationKindCellProps> = ({
   row,
   readOnly,
   onUpdateRelationKind,
 }) => {
-  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const editable = row.editableRelation;
 
   if (readOnly || !editable || !onUpdateRelationKind) {
+    if (!row.relationLabel) return null;
     return (
       <span
         data-testid={`family-relation-readonly-${row.personId}`}
@@ -57,76 +55,80 @@ const RelationKindCell: React.FC<RelationKindCellProps> = ({
     );
   }
 
-  const handleSelect = async (nextKind: ParentChildRelationKind) => {
-    if (saving) return;
-    if (nextKind === editable.kind) {
-      setOpen(false);
+  const handleSelectChange = async (
+    e: React.ChangeEvent<HTMLSelectElement>,
+  ) => {
+    const nextLabel = e.target.value;
+    const option = PARENT_CHILD_RELATION_OPTIONS.find(
+      (opt) => opt.label === nextLabel,
+    );
+    if (!option || saving) return;
+    if (option.label === editable.toRoleLabel && option.kind === editable.kind) {
+      setEditing(false);
       return;
     }
     setSaving(true);
     try {
-      const result = await onUpdateRelationKind(editable.relationId, nextKind);
+      const result = await onUpdateRelationKind(
+        editable.relationId,
+        option.kind,
+        option.label,
+      );
       if (result !== false) {
-        setOpen(false);
+        setEditing(false);
       }
     } finally {
       setSaving(false);
     }
   };
 
-  return (
-    <Popover open={open} onOpenChange={(next) => !saving && setOpen(next)}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          disabled={saving}
-          data-testid={`family-relation-trigger-${row.personId}`}
-          aria-label={`修改与${row.displayName}的关系类型`}
-          className="inline-flex items-center gap-0.5 rounded-full px-2.5 py-0.5 text-[12px] font-medium text-foreground border border-border/70 bg-transparent hover:border-primary/50 hover:bg-[var(--surface-hover)] hover:text-primary transition-colors cursor-pointer shrink-0 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span>{row.relationLabel}</span>
-          <ChevronDown
-            size={11}
-            aria-hidden="true"
-            className="text-muted-foreground shrink-0"
-          />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        sideOffset={4}
-        className="w-auto max-w-[260px] p-2"
+  if (editing) {
+    return (
+      <select
+        autoFocus
+        disabled={saving}
+        value={editable.toRoleLabel}
+        data-testid={`family-relation-select-${row.personId}`}
+        aria-label={`修改与${row.displayName}的关系类型`}
+        onChange={(e) => void handleSelectChange(e)}
+        onBlur={() => {
+          if (!saving) setEditing(false);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            setEditing(false);
+          }
+        }}
+        className="h-7 rounded-md border border-primary/50 bg-card px-2 text-[12.5px] text-foreground shrink-0 cursor-pointer disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-ring"
       >
-        <div
-          data-testid={`family-relation-popover-${row.personId}`}
-          role="listbox"
-          aria-label="选择关系类型"
-          className="flex flex-wrap gap-1.5"
-        >
-          {PARENT_CHILD_RELATION_OPTIONS.map((opt) => {
-            const active = editable.kind === opt.kind;
-            return (
-              <button
-                key={opt.kind}
-                type="button"
-                role="option"
-                aria-selected={active}
-                disabled={saving}
-                onClick={() => void handleSelect(opt.kind)}
-                className={cn(
-                  'px-2.5 py-1 rounded-md border text-[12.5px] leading-none transition-colors cursor-pointer disabled:opacity-50',
-                  active
-                    ? 'border-primary bg-primary/10 text-primary font-medium'
-                    : 'border-border bg-card text-foreground hover:bg-[var(--surface-hover)]',
-                )}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
-      </PopoverContent>
-    </Popover>
+        {PARENT_CHILD_RELATION_OPTIONS.map((opt) => (
+          <option key={opt.label} value={opt.label}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+    );
+  }
+
+  return (
+    <div className="relative flex items-center gap-0.5 shrink-0">
+      <button
+        type="button"
+        data-testid={`family-relation-edit-${row.personId}`}
+        aria-label={`编辑与${row.displayName}的关系类型`}
+        onClick={() => setEditing(true)}
+        className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -my-2 sm:my-0 sm:absolute sm:right-full sm:top-1/2 sm:-translate-y-1/2 sm:min-w-[32px] sm:min-h-[32px] sm:mr-0.5 rounded-md bg-card/90 text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] opacity-45 sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Pencil size={13} aria-hidden="true" />
+      </button>
+      <span
+        data-testid={`family-relation-text-${row.personId}`}
+        className="text-[12.5px] text-muted-foreground"
+      >
+        {row.relationLabel}
+      </span>
+    </div>
   );
 };
 
@@ -138,9 +140,9 @@ interface FamilyGroupSpec {
 
 /**
  * 人物详情「家庭」段落（ADR-0087）：
- * - 无表头、统一单列、无外框、无灰底的紧凑头像人物行（左：32px 头像；中：姓名 + 生卒；右：关系）；
+ * - 无表头、统一单列、无外框、无灰底的紧凑头像人物行（左：32px 头像；中：单行「姓名 + 日期」；右：纯文本关系）；
  * - 分组严格按「父母 → 兄妹 → 配偶 → 儿女」排列，采用极简眉标（不加人数），空组自动隐藏；
- * - 仅编辑态下「父母」与「儿女」右侧显示可点击关系胶囊，其余为静默纯文本；所有姓名不跳转切人。
+ * - 仅编辑态下「父母」与「儿女」悬停/聚焦浮出编辑按钮，点击进入行内 13 项选择器，其余为静默纯文本；所有姓名不跳转切人。
  */
 export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
   model,
@@ -182,7 +184,7 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
               <li
                 key={row.key}
                 data-testid={`family-row-${row.personId}`}
-                className="flex items-center gap-3 py-2 border-b border-border/35 last:border-b-0"
+                className="group flex items-center gap-3 py-2 border-b border-border/35 last:border-b-0"
               >
                 <PersonAvatarPortrait
                   avatarUrl={row.avatarUrl}
@@ -191,13 +193,13 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
                   sizeClass="w-8 h-8"
                   textClass="text-[12px]"
                 />
-                <div className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px] font-medium text-foreground leading-snug">
+                <div className="min-w-0 flex-1 flex items-baseline gap-2">
+                  <span className="truncate text-[14px] font-medium text-foreground leading-snug">
                     {row.displayName}
                   </span>
                   <span className="sr-only">{row.genderLabel}</span>
                   {row.lifespan && (
-                    <span className="block truncate text-[12px] text-muted-foreground tabular-nums leading-tight mt-0.5">
+                    <span className="shrink-0 text-[12px] text-muted-foreground tabular-nums leading-tight">
                       {row.lifespan}
                     </span>
                   )}

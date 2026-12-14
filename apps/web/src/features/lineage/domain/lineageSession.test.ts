@@ -972,4 +972,88 @@ describe('LineageSession — ADR-0080 auto-biography persistence & manual-edit g
     const afterSecondEdit = session.getSnapshot().persons.find((p) => p.id === UUID_CHILD);
     assert.equal(afterSecondEdit?.biography, '人工修订后的定制行传。');
   });
+
+  test('switches viewScope (wufu <-> full) in place without recreating session and delegates remote search', async () => {
+    const father = makePerson(UUID_FATHER_UNKNOWN_SEX, '陈父');
+    const child = makePerson(UUID_CHILD, '陈子');
+    const fullGraph: LineageGraphPayload = {
+      lineage: LINEAGE,
+      persons: [father, child],
+      relations: [],
+      projections: [
+        { personId: UUID_FATHER_UNKNOWN_SEX, primaryPath: 'a', generation: 0 },
+        { personId: UUID_CHILD, primaryPath: 'a.c', generation: 1 },
+      ],
+    };
+    const subgraphCalls: unknown[] = [];
+    const remoteSearchCalls: unknown[] = [];
+    let fullGraphCalls = 0;
+    let refreshHookCalls = 0;
+
+    const { transport } = createInMemoryTransport({ graph: fullGraph });
+    transport.fetchGraph = async () => {
+      fullGraphCalls += 1;
+      return fullGraph;
+    };
+    transport.fetchSubgraph = async (_projId, params) => {
+      subgraphCalls.push(params);
+      return {
+        rootPersonId: UUID_CHILD,
+        persons: [child],
+        relations: [],
+        hasMoreAncestors: true,
+        hasMoreDescendants: false,
+      };
+    };
+    transport.searchPersonsRemote = async (_projId, params) => {
+      remoteSearchCalls.push(params);
+      return { persons: [father] };
+    };
+
+    const session = createLineageSession({
+      projectId: UUID_PROJECT,
+      lineage: LINEAGE,
+      clanSurname: '陈',
+      wufuRootPersonId: UUID_CHILD,
+      transport,
+      onRefresh: () => {
+        refreshHookCalls += 1;
+      },
+    });
+
+    assert.equal(session.getSnapshot().viewScope, 'wufu');
+    await session.loadCanvas();
+    assert.equal(subgraphCalls.length, 1);
+    assert.equal(fullGraphCalls, 0);
+    assert.equal(session.getSnapshot().persons.length, 1);
+
+    // 远程搜索直走 LineageTransportPort.searchPersonsRemote
+    const found = await session.searchPersonsRemote(' 陈父 ', 15);
+    assert.deepEqual(
+      found.map((p) => p.id),
+      [UUID_FATHER_UNKNOWN_SEX],
+    );
+    assert.equal(remoteSearchCalls.length, 1);
+    assert.deepEqual(await session.searchPersonsRemote('   '), []);
+    assert.equal(remoteSearchCalls.length, 1);
+
+    // 原地切换到全谱视野
+    await session.setViewScope('full');
+    assert.equal(session.getSnapshot().viewScope, 'full');
+    assert.equal(fullGraphCalls, 1);
+    assert.equal(session.getSnapshot().persons.length, 2);
+
+    // 异步 syncWufuRoot 不应覆盖用户显式切换的 full 偏好
+    session.syncWufuRoot(UUID_FATHER_UNKNOWN_SEX);
+    assert.equal(session.getSnapshot().viewScope, 'full');
+    assert.equal(
+      session.getSnapshot().wufuRootPersonId,
+      UUID_FATHER_UNKNOWN_SEX,
+    );
+
+    // refresh 触发一次 onRefresh 钩子并重载
+    await session.refresh();
+    assert.equal(refreshHookCalls, 1);
+    assert.equal(fullGraphCalls, 2);
+  });
 });

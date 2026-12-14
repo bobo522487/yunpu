@@ -17,7 +17,9 @@ import {
   createRelativeRequest,
   deletePersonRequest,
   fetchLineageGraph,
+  fetchLineagePersonsPage,
   fetchPersonDetail,
+  fetchSubgraph,
   updatePersonAggregateRequest,
   type CreateRelativePayload,
   type DerivedPersonAvatarDto,
@@ -25,6 +27,7 @@ import {
   type LineageGraphPayload,
   type PersonAggregatePayload,
   type PersonDto,
+  type SubgraphPayload,
 } from '../api';
 import { composeDisplayName } from '../utils/nameUtils';
 import {
@@ -39,6 +42,7 @@ import type {
 import {
   mergePersonDetailIntoGraph,
   patchPersonAvatarInGraph,
+  subgraphToLineageGraphPayload,
 } from './lineageDtoAdapters';
 import {
   generatePersonBiography,
@@ -55,6 +59,8 @@ import {
   type ParentEdge,
 } from './lineageGraphIndex';
 
+export type LineageViewScope = 'wufu' | 'full';
+
 export type PersonAggregateMutation = Omit<UpdatePersonAggregateInput, 'version'>;
 
 export interface LineageTransportPort {
@@ -62,6 +68,14 @@ export interface LineageTransportPort {
     projectId: string,
     lineageId: string,
   ) => Promise<LineageGraphPayload>;
+  fetchSubgraph?: (
+    projectId: string,
+    params: Parameters<typeof fetchSubgraph>[1],
+  ) => Promise<SubgraphPayload>;
+  searchPersonsRemote?: (
+    projectId: string,
+    params: { lineageId: string; q: string; limit?: number },
+  ) => Promise<{ persons: PersonDto[] }>;
   fetchPersonDetail: (
     projectId: string,
     personId: string,
@@ -84,6 +98,9 @@ export interface LineageTransportPort {
 
 export const httpLineageTransport: LineageTransportPort = {
   fetchGraph: fetchLineageGraph,
+  fetchSubgraph,
+  searchPersonsRemote: (projectId, params) =>
+    fetchLineagePersonsPage(projectId, params),
   fetchPersonDetail,
   createPerson: createPersonRequest,
   updatePersonAggregate: updatePersonAggregateRequest,
@@ -95,6 +112,8 @@ export interface LineageSessionSnapshot {
   graph: LineageGraphPayload | null;
   graphIndex: LineageGraphIndex;
   persons: PersonDto[];
+  viewScope: LineageViewScope;
+  wufuRootPersonId: string | null;
   isPending: boolean;
   isDetailFetching: boolean;
   detailError: string | null;
@@ -108,7 +127,10 @@ export interface CreateLineageSessionOptions {
   clanSurname: string;
   transport?: LineageTransportPort;
   selectedPersonId?: string | null;
+  viewScope?: LineageViewScope;
+  wufuRootPersonId?: string | null;
   onMutated?: () => Promise<void> | void;
+  onRefresh?: () => Promise<void> | void;
   hydrateSelectedPerson?: (
     personId: string,
     summaryPerson: PersonDto,
@@ -131,6 +153,8 @@ export const EMPTY_LINEAGE_SESSION_SNAPSHOT: LineageSessionSnapshot = {
   graph: null,
   graphIndex: EMPTY_LINEAGE_GRAPH_INDEX,
   persons: [],
+  viewScope: 'full',
+  wufuRootPersonId: null,
   isPending: false,
   isDetailFetching: false,
   detailError: null,
@@ -257,12 +281,21 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
   let clanSurname = options.clanSurname;
   let startGeneration = Math.max(1, options.lineage.startGeneration ?? 1);
   let selectedPersonId = options.selectedPersonId ?? null;
+  let wufuRootPersonId = options.wufuRootPersonId ?? null;
+  let userOverrodeScope = options.viewScope !== undefined;
+  let viewScope: LineageViewScope =
+    wufuRootPersonId && (options.viewScope ?? 'wufu') === 'wufu'
+      ? 'wufu'
+      : 'full';
+  let hasLoadedOnce = false;
   let loadSeq = 0;
   let detailSeq = 0;
   const listeners = new Set<() => void>();
 
   let snapshot: LineageSessionSnapshot = {
     ...EMPTY_LINEAGE_SESSION_SNAPSHOT,
+    viewScope,
+    wufuRootPersonId,
   };
 
   function emit(next: LineageSessionSnapshot): LineageSessionSnapshot {
@@ -438,16 +471,29 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     }
   }
 
+  async function fetchCurrentGraph(): Promise<LineageGraphPayload> {
+    if (viewScope === 'wufu' && wufuRootPersonId && transport.fetchSubgraph) {
+      const sub = await transport.fetchSubgraph(options.projectId, {
+        lineageId: options.lineage.id,
+        rootPersonId: wufuRootPersonId,
+        mode: 'wufu',
+        upDepth: 4,
+        downDepth: 5,
+        limit: 250,
+      });
+      return subgraphToLineageGraphPayload(options.lineage, sub);
+    }
+    return transport.fetchGraph(options.projectId, options.lineage.id);
+  }
+
   async function loadCanvas(opts?: {
     reloadMedia?: boolean;
   }): Promise<LineageSessionSnapshot> {
+    hasLoadedOnce = true;
     const seq = ++loadSeq;
-    emit({ ...snapshot, isPending: true });
+    emit({ ...snapshot, viewScope, wufuRootPersonId, isPending: true });
     try {
-      const graph = await transport.fetchGraph(
-        options.projectId,
-        options.lineage.id,
-      );
+      const graph = await fetchCurrentGraph();
       if (seq !== loadSeq) return snapshot;
       // 同步回填当前选中人物的完整详情（events/names），避免图重载后个人事件与别名被摘要 DTO 覆盖且不刷新
       const { graph: hydratedGraph, detailError } =
@@ -468,8 +514,40 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     }
   }
 
+  async function setViewScope(
+    nextScope: LineageViewScope,
+  ): Promise<LineageSessionSnapshot> {
+    userOverrodeScope = true;
+    const resolved: LineageViewScope =
+      nextScope === 'wufu' && wufuRootPersonId ? 'wufu' : 'full';
+    if (resolved === viewScope && hasLoadedOnce) {
+      return snapshot;
+    }
+    viewScope = resolved;
+    emit({ ...snapshot, viewScope, wufuRootPersonId });
+    return loadCanvas();
+  }
+
+  function syncWufuRoot(nextRootPersonId: string | null): void {
+    const normalized = nextRootPersonId ?? null;
+    if (normalized === wufuRootPersonId) return;
+    wufuRootPersonId = normalized;
+    const nextScope: LineageViewScope = !normalized
+      ? 'full'
+      : userOverrodeScope
+        ? viewScope
+        : 'wufu';
+    const scopeChanged = nextScope !== viewScope;
+    viewScope = nextScope;
+    emit({ ...snapshot, viewScope, wufuRootPersonId });
+    if (hasLoadedOnce && (scopeChanged || viewScope === 'wufu')) {
+      void loadCanvas();
+    }
+  }
+
   async function refresh(): Promise<LineageSessionSnapshot> {
     clearError();
+    await options.onRefresh?.();
     return loadCanvas({ reloadMedia: true });
   }
 
@@ -956,6 +1034,8 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
       setGraphState(nextGraph, snapshot.isPending, snapshot.detailError);
     },
     setSelectedPersonId,
+    setViewScope,
+    syncWufuRoot,
     syncPersonDetail,
     hydrateSelectedPerson,
     patchPersonAvatar,
@@ -989,6 +1069,35 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
         }
       }
       return matches;
+    },
+    async searchPersonsRemote(
+      query: string,
+      limit = 20,
+    ): Promise<PersonDto[]> {
+      const trimmed = query.trim();
+      if (!trimmed) return [];
+      if (transport.searchPersonsRemote) {
+        const page = await transport.searchPersonsRemote(options.projectId, {
+          lineageId: options.lineage.id,
+          q: trimmed,
+          limit,
+        });
+        return page.persons;
+      }
+      return snapshot.persons
+        .filter((person) => {
+          const lower = trimmed.toLowerCase();
+          return [
+            person.displayName,
+            person.surname,
+            person.generationWord,
+            person.relationTitle,
+            ...(person.names?.map((n) => n.value) ?? []),
+          ].some(
+            (val) => typeof val === 'string' && val.toLowerCase().includes(lower),
+          );
+        })
+        .slice(0, limit);
     },
   };
 }

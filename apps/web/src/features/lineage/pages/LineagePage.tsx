@@ -24,7 +24,6 @@ import {
 import { directoryToTreeItems } from '../domain/lineageDtoAdapters';
 import {
   createLineageRequest,
-  fetchLineagePersonsPage,
   type PersonDto,
 } from '../api';
 import {
@@ -47,7 +46,6 @@ import {
 import { LineageEditorModal } from '../../project/components/LineageEditorModal';
 import { BindPersonSmsModal } from '../../person-binding/BindPersonSmsModal';
 import { useMyPersonBinding } from '../../person-binding/useMyPersonBinding';
-import type { LineageViewScope } from '../canvas/components/CanvasToolbar';
 import { canLocateSelfInLineage } from '../domain/lineageSelfBinding';
 import { useLineageSelfBinding } from '../hooks/useLineageSelfBinding';
 
@@ -146,44 +144,12 @@ const LineagePage: React.FC = () => {
     myBoundPerson: resolvedBoundPerson,
     currentLineageId: chartId,
   });
-  const [viewScopeOverrideByLineage, setViewScopeOverrideByLineage] = useState<
-    Record<string, LineageViewScope>
-  >({});
-  const effectiveViewScope: LineageViewScope = canUseWufu
-    ? (viewScopeOverrideByLineage[chartId] ?? 'wufu')
-    : 'full';
-
-  const handleChangeViewScope = useCallback(
-    (nextScope: LineageViewScope) => {
-      if (!chartId) return;
-      setViewScopeOverrideByLineage((prev) => ({
-        ...prev,
-        [chartId]: nextScope,
-      }));
-    },
-    [chartId],
-  );
-
-  const handleAsyncSearchPersons = useCallback(
-    async (query: string) => {
-      if (!activeProjectId || !chartId) return [];
-      const page = await fetchLineagePersonsPage(activeProjectId, {
-        lineageId: chartId,
-        q: query,
-        limit: 20,
-      });
-      return page.persons;
-    },
-    [activeProjectId, chartId],
-  );
-
   const session = useLineageSession({
     projectId: activeProjectId,
     lineage: activeLineage,
     clanSurname: effectiveSurname,
     selectedPersonId,
     personDetail: personDetail.session,
-    viewScope: effectiveViewScope,
     wufuRootPersonId: canUseWufu ? resolvedBoundPerson?.personId ?? null : null,
   });
 
@@ -530,13 +496,17 @@ const LineagePage: React.FC = () => {
                   focusRequest={canvasFocusRequest}
                   clanSurname={effectiveSurname}
                   selfBoundPersonId={selfBinding.selfBoundPersonId}
-                  viewScope={canUseWufu ? effectiveViewScope : undefined}
-                  onChangeViewScope={canUseWufu ? handleChangeViewScope : undefined}
+                  viewScope={canUseWufu ? session.viewScope : undefined}
+                  onChangeViewScope={
+                    canUseWufu
+                      ? (nextScope) => void session.setViewScope(nextScope)
+                      : undefined
+                  }
                   onLocateMe={selfBinding.onLocateMe}
                   onSearchPersons={chartPersons.length > 0 ? session.searchLineagePersons : undefined}
                   onAsyncSearchPersons={
-                    effectiveViewScope === 'wufu'
-                      ? handleAsyncSearchPersons
+                    session.viewScope === 'wufu'
+                      ? session.searchPersonsRemote
                       : undefined
                   }
                   onSelectSearchResult={(person: PersonDto) => {
@@ -544,11 +514,8 @@ const LineagePage: React.FC = () => {
                     const inCurrentView = chartPersons.some(
                       (p) => p.id === person.id,
                     );
-                    if (!inCurrentView && effectiveViewScope === 'wufu') {
-                      setViewScopeOverrideByLineage((prev) => ({
-                        ...prev,
-                        [chartId]: 'full',
-                      }));
+                    if (!inCurrentView && session.viewScope === 'wufu') {
+                      void session.setViewScope('full');
                     }
                     selectPersonStore(activeProjectId, chartId, person.id);
                     handleFocusBoundPerson(person.id);

@@ -172,7 +172,7 @@ const LineagePage: React.FC = () => {
         q: query,
         limit: 20,
       });
-      return page.items;
+      return page.persons;
     },
     [activeProjectId, chartId],
   );

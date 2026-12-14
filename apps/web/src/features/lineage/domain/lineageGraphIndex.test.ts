@@ -14,6 +14,7 @@ import {
   getPrimaryParent,
   getPrimaryParentId,
   getSpouses,
+  resolveAttachedSpouseAnchorId,
 } from './lineageGraphIndex.ts'
 
 const TS = '2026-01-01T00:00:00.000Z'
@@ -320,4 +321,59 @@ test('getPrimaryParentId prefers non-attached-spouse parent when isPrimary is om
   })
 
   assert.equal(getPrimaryParentId(index, 'child'), 'father')
+})
+
+test("wufu top couple with wife UUID < husband UUID keeps husband as root (isPrimary=false and isPrimary=true)", () => {
+  for (const isPrimary of [false, true]) {
+    const index = buildLineageGraphIndex({
+      persons: [
+        person("0000-wife", { sex: "female" }),
+        person("0001-husband", { sex: "male" }),
+        person("0002-child", { sex: "male" }),
+      ],
+      relations: [
+        // ck_person_relation_symmetric_order forces fromPersonId < toPersonId
+        relation("r-sp", "0000-wife", "0001-husband", "spouse"),
+        relation("r-dad", "0001-husband", "0002-child", "biological_parent", { isPrimary }),
+        relation("r-mom", "0000-wife", "0002-child", "biological_parent", { isPrimary: false }),
+      ],
+      projections: [
+        projection("0000-wife", "0000-wife", 11),
+        projection("0001-husband", "0001-husband", 11),
+        projection("0002-child", "0002-child", 12),
+      ],
+      parentCounts: { "0001-husband": 2, "0002-child": 2 },
+    })
+
+    assert.equal(resolveAttachedSpouseAnchorId(index, "0001-husband"), null)
+    assert.equal(resolveAttachedSpouseAnchorId(index, "0000-wife"), "0001-husband")
+    assert.equal(getPrimaryParentId(index, "0002-child"), "0001-husband")
+  }
+})
+
+test("root couple without parentCounts uses patrilineal male default over spouse UUID order", () => {
+  const index = buildLineageGraphIndex({
+    persons: [
+      person("0000-wife", { sex: "female" }),
+      person("0001-husband", { sex: "male" }),
+    ],
+    relations: [relation("r-sp", "0000-wife", "0001-husband", "spouse")],
+  })
+
+  assert.equal(resolveAttachedSpouseAnchorId(index, "0001-husband"), null)
+  assert.equal(resolveAttachedSpouseAnchorId(index, "0000-wife"), "0001-husband")
+})
+
+test("female trunk wufu_anchor with external parentCounts stays root over married-in male spouse", () => {
+  const index = buildLineageGraphIndex({
+    persons: [
+      person("0000-husband", { sex: "male" }),
+      person("0001-daughter-trunk", { sex: "female" }),
+    ],
+    relations: [relation("r-sp", "0000-husband", "0001-daughter-trunk", "spouse")],
+    parentCounts: { "0001-daughter-trunk": 2 },
+  })
+
+  assert.equal(resolveAttachedSpouseAnchorId(index, "0001-daughter-trunk"), null)
+  assert.equal(resolveAttachedSpouseAnchorId(index, "0000-husband"), "0001-daughter-trunk")
 })

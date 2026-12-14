@@ -10,6 +10,7 @@ import {
 
 /** Minimal structural view of a person required by the index. */
 export type IndexPerson = Pick<PersonDto, 'id'> & {
+  sex?: PersonDto['sex'] | undefined
   names?: readonly PersonNameDto[] | undefined
   events?: readonly IndexPersonEvent[] | undefined
 }
@@ -66,6 +67,7 @@ export interface LineageGraphIndexInput {
   persons: readonly IndexPerson[]
   relations: readonly IndexRelation[]
   projections?: readonly IndexProjection[] | undefined
+  parentCounts?: Readonly<Record<string, number>> | undefined
   events?: readonly IndexPersonEvent[] | undefined
   lineage?: { startGeneration?: number | null } | null | undefined
   startGeneration?: number | null | undefined
@@ -82,6 +84,7 @@ export interface LineageGraphIndex {
   readonly eventsByPerson: ReadonlyMap<string, readonly IndexPersonEvent[]>
   readonly eventsByRelation: ReadonlyMap<string, readonly IndexPersonEvent[]>
   readonly projectionByPerson: ReadonlyMap<string, IndexProjection>
+  readonly parentCountsByPerson: ReadonlyMap<string, number>
 }
 
 const PARENT_RELATION_KINDS = new Set<ApiRelationKind>([
@@ -123,6 +126,11 @@ export function buildLineageGraphIndex(
   const eventsByRelation = new Map<string, IndexPersonEvent[]>()
   const projectionByPerson = new Map(
     (input.projections ?? []).map((item) => [item.personId, item])
+  )
+  const parentCountsByPerson = new Map<string, number>(
+    Object.entries(input.parentCounts ?? {}).filter(
+      ([, count]) => typeof count === 'number' && count > 0
+    )
   )
 
   for (const relation of input.relations) {
@@ -203,6 +211,7 @@ export function buildLineageGraphIndex(
     eventsByPerson,
     eventsByRelation,
     projectionByPerson,
+    parentCountsByPerson,
   }
 }
 
@@ -267,9 +276,53 @@ export function getPrimaryParentId(
 }
 
 /**
+ * Strictly antisymmetric anchor rank between two spouses without in-graph parents:
+ * returns < 0 when `aId` is the main-line anchor, > 0 when `bId` is the main-line anchor.
+ * Guarantees mutual anchor cycles (anchor(A)=B && anchor(B)=A) are impossible.
+ */
+function compareRootSpouseAnchorPriority(
+  index: LineageGraphIndex,
+  aId: string,
+  bId: string,
+  relation: IndexRelation
+): number {
+  // 1. Has parents in the database outside this windowed subgraph (e.g., wufu_anchor)
+  const aExtParents = (index.parentCountsByPerson.get(aId) ?? 0) > 0 ? 1 : 0
+  const bExtParents = (index.parentCountsByPerson.get(bId) ?? 0) > 0 ? 1 : 0
+  if (aExtParents !== bExtParents) return bExtParents - aExtParents
+
+  // 2. Has an explicit lineage_projection while the spouse does not (full-graph mode)
+  const aHasProj = index.projectionByPerson.has(aId) ? 1 : 0
+  const bHasProj = index.projectionByPerson.has(bId) ? 1 : 0
+  if (aHasProj !== bHasProj) return bHasProj - aHasProj
+
+  // 3. Explicit isPrimary parent of any child
+  const aPrimary = getChildren(index, aId).some((c) => c.isPrimary) ? 1 : 0
+  const bPrimary = getChildren(index, bId).some((c) => c.isPrimary) ? 1 : 0
+  if (aPrimary !== bPrimary) return bPrimary - aPrimary
+
+  // 4. Has children while spouse does not
+  const aHasKids = getChildren(index, aId).length > 0 ? 1 : 0
+  const bHasKids = getChildren(index, bId).length > 0 ? 1 : 0
+  if (aHasKids !== bHasKids) return bHasKids - aHasKids
+
+  // 5. Patrilineal default matching DB app.lineage_primary_parent & Mini Program layout
+  const aSex = index.personById.get(aId)?.sex
+  const bSex = index.personById.get(bId)?.sex
+  const aMale = aSex === 'male' ? 1 : 0
+  const bMale = bSex === 'male' ? 1 : 0
+  if (aMale !== bMale) return bMale - aMale
+
+  // 6. Deterministic final tie-breaker for completely symmetric couples
+  if (relation.fromPersonId === aId && relation.toPersonId === bId) return -1
+  if (relation.fromPersonId === bId && relation.toPersonId === aId) return 1
+  return aId.localeCompare(bId)
+}
+
+/**
  * Determine if `personId` is an attached (married-in) spouse of another person in this graph:
- * a node with no parent edges in the graph whose spouse either has parent edges
- * or is the `fromPersonId` anchor of the spouse relation.
+ * a node with no parent edges in the graph whose spouse has in-graph parents
+ * or strictly wins the antisymmetric root-level anchor comparison.
  */
 export function resolveAttachedSpouseAnchorId(
   index: LineageGraphIndex,
@@ -284,28 +337,11 @@ export function resolveAttachedSpouseAnchorId(
       return edge.spouseId
     }
   }
-  // Topological tie-breaker 1: spouse has a lineage_projection while personId does not
-  const selfHasProjection = index.projectionByPerson.has(personId)
-  if (!selfHasProjection) {
-    for (const edge of spouses) {
-      if (index.projectionByPerson.has(edge.spouseId)) {
-        return edge.spouseId
-      }
+
+  for (const edge of spouses) {
+    if (compareRootSpouseAnchorPriority(index, personId, edge.spouseId, edge.relation) > 0) {
+      return edge.spouseId
     }
-  }
-  // Topological tie-breaker 2: spouse is primary parent of children while personId is not
-  const selfIsPrimaryParent = getChildren(index, personId).some((c) => c.isPrimary)
-  if (!selfIsPrimaryParent) {
-    for (const edge of spouses) {
-      if (getChildren(index, edge.spouseId).some((c) => c.isPrimary)) {
-        return edge.spouseId
-      }
-    }
-  }
-  // Fallback when both spouses are symmetric root-level nodes: anchor to `fromPersonId`
-  const first = spouses[0]
-  if (first && first.relation.toPersonId === personId) {
-    return first.relation.fromPersonId
   }
   return null
 }

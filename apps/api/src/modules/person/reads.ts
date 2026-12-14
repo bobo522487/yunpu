@@ -558,7 +558,10 @@ export async function querySubgraph(
          AND r.kind IN ('spouse', 'partner')
     ),
     candidate AS (
-      SELECT person_id, min(depth) AS depth, 'up'::text AS direction, 1 AS prio
+      SELECT person_id,
+             min(depth) AS depth,
+             'up'::text AS direction,
+             CASE WHEN ${isWufu} THEN 0 ELSE 1 END AS prio
         FROM effective_ancestors
        GROUP BY person_id
       UNION ALL
@@ -588,6 +591,13 @@ export async function querySubgraph(
          AND ${options.lineageId ?? null}::uuid IS NOT NULL
          AND p.project_id = ${projectId}::uuid
          AND p.lineage_id = ${options.lineageId ?? null}::uuid
+         AND NOT EXISTS (
+           SELECT 1
+             FROM person_relation sr
+            WHERE sr.project_id = p.project_id
+              AND sr.kind IN ('spouse', 'partner')
+              AND p.id IN (sr.from_person_id, sr.to_person_id)
+         )
          AND (
            lp.person_id IS NULL
            OR NOT EXISTS (

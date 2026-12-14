@@ -232,6 +232,7 @@ export function subgraphToLineageGraphPayload(
     persons: subgraph.persons,
     relations: subgraph.relations,
     projections,
+    ...(subgraph.parentCounts ? { parentCounts: subgraph.parentCounts } : {}),
   };
 }
 

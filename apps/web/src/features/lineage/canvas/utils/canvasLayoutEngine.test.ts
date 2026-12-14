@@ -1,3 +1,4 @@
+import { subgraphToLineageGraphPayload } from '../../domain/lineageDtoAdapters';
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildLineageGraphIndex,
@@ -955,4 +956,59 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(vHusband?.type === 'person' && vHusband.data.hasExpandable).toBe(true);
     expect(vWife?.type === 'person' && vWife.data.hasExpandable).toBe(false);
   });
+  it("五服子图顶层夫妻在配偶 UUID 小于丈夫 UUID 时（无论 isPrimary 真假），横竖视图均以丈夫为首节点且不出现互指空画布", () => {
+    for (const isPrimary of [false, true]) {
+      const wife12 = makePerson({ id: "00000000-0000-0000-0000-000000000001", displayName: "12世妻", sex: "female" });
+      const man12 = makePerson({ id: "00000000-0000-0000-0000-000000000002", displayName: "12世夫", sex: "male" });
+      const man13 = makePerson({ id: "00000000-0000-0000-0000-000000000003", displayName: "13世男", sex: "male" });
+      const wife13 = makePerson({ id: "00000000-0000-0000-0000-000000000004", displayName: "13世妻", sex: "female" });
+      const payload = subgraphToLineageGraphPayload(
+        {
+          id: "lin-1",
+          projectId: "proj-1",
+          folderId: null,
+          name: "主支",
+          surname: "陈",
+          hallName: null,
+          progenitor: null,
+          startGeneration: 1,
+          region: null,
+          seq: 0,
+          version: 1,
+          createdAt: "2026-01-01T00:00:00Z",
+          updatedAt: "2026-01-01T00:00:00Z",
+        },
+        {
+          rootPersonId: man13.id,
+          persons: [wife12, man12, man13, wife13],
+          relations: [
+            { ...rel("r-sp12", wife12.id, man12.id, "spouse"), projectId: "proj-1", note: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" },
+            { ...rel("r-dad12", man12.id, man13.id, "biological_parent"), isPrimary, projectId: "proj-1", note: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" },
+            { ...rel("r-mom12", wife12.id, man13.id, "biological_parent"), isPrimary: false, projectId: "proj-1", note: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" },
+            { ...rel("r-sp13", man13.id, wife13.id, "spouse"), projectId: "proj-1", note: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" },
+          ],
+          hasMoreAncestors: true,
+          hasMoreDescendants: false,
+          parentCounts: { [man12.id]: 2, [man13.id]: 2 },
+          childCounts: { [man12.id]: 1 },
+          generations: { [man12.id]: 12, [wife12.id]: 12, [man13.id]: 13, [wife13.id]: 13 },
+        },
+      );
+      const graphIndex = buildLineageGraphIndex(payload);
+
+      const vert = buildCanvasGraph(payload.persons, { viewDirection: "vertical", graphIndex, clanSurname: "陈" });
+      const vMan12 = vert.nodes.find((n) => n.id === man12.id);
+      const vWife12 = vert.nodes.find((n) => n.id === wife12.id);
+      expect(vMan12?.type === "person" && vMan12.data.isAttachedSpouse).toBe(false);
+      expect(vWife12?.type === "person" && vWife12.data.isAttachedSpouse).toBe(true);
+      expect(vMan12!.position.x).toBeLessThan(vWife12!.position.x);
+
+      const horiz = buildCanvasGraph(payload.persons, { viewDirection: "horizontal", graphIndex, clanSurname: "陈" });
+      const hMan12 = horiz.nodes.find((n) => n.id === man12.id);
+      const hWife12 = horiz.nodes.find((n) => n.id === wife12.id);
+      expect(hMan12?.type === "horizontalPerson" && hMan12.data.isAttachedSpouse).toBe(false);
+      expect(hWife12?.type === "horizontalPerson" && hWife12.data.isAttachedSpouse).toBe(true);
+    }
+  });
+
 });

@@ -261,14 +261,14 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
             )}
           />
           <span>事件</span>
-          {collapsed && (
+          {collapsed && facts.length > 0 && (
             <span className="text-[12px] font-mono font-normal text-muted-foreground tabular-nums">
               {facts.length}
             </span>
           )}
         </button>
 
-        {!collapsed && !readOnly && (
+        {!readOnly && (
           <button
             type="button"
             aria-label="新增事件"

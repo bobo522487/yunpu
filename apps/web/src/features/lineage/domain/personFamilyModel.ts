@@ -48,6 +48,19 @@ export interface CoupleLifecycleEvents {
   events?: CoupleLifecycleEventSummary[];
 }
 
+export type FamilyMemberRelationRole = 'spouse' | 'parent' | 'child';
+
+export interface FamilyMemberRelationMeta {
+  relationId: string;
+  kind: ApiRelationKind;
+  role: FamilyMemberRelationRole;
+  isPrimary: boolean;
+  sortOrder: number | null;
+  note: string | null;
+  fromPersonId: string;
+  toPersonId: string;
+}
+
 export interface FamilyMemberDisplayItem {
   key: string;
   personId: string;
@@ -58,6 +71,8 @@ export interface FamilyMemberDisplayItem {
   lifespan: string;
   badges: string[];
   isFocus: boolean;
+  /** 仅直连的配偶 / 父母 / 子女携带关系元信息；本人与兄弟姐妹不携带 */
+  relationMeta?: FamilyMemberRelationMeta;
 }
 
 export interface FamilyUnitModel {
@@ -78,6 +93,8 @@ export interface PersonFamilyModel {
   hasSpouseOrChildren: boolean;
   hasParentsOrSiblings: boolean;
   hasAnyFamily: boolean;
+  /** 去重后的非本人家庭成员总数，供折叠态摘要展示 */
+  totalMemberCount: number;
 }
 
 const PARENT_KIND_UNIT_LABELS: Partial<Record<ApiRelationKind, string>> = {
@@ -148,6 +165,7 @@ function toMemberDisplayItem(
   lookups: Pick<ReadModelTopologyLookups, 'getRankLabel'>,
   extraBadges: string[] = [],
   projectId?: string,
+  relationMeta?: FamilyMemberRelationMeta,
 ): FamilyMemberDisplayItem {
   const isSpouseNode = Boolean(resolveAttachedSpouseAnchorId(graphIndex, p.id));
   const rankLabel = isSpouseNode
@@ -172,6 +190,7 @@ function toMemberDisplayItem(
     lifespan: formatPersonLifespan(p),
     badges: [...badgeSet],
     isFocus: p.id === focusPersonId,
+    ...(relationMeta && p.id !== focusPersonId ? { relationMeta } : {}),
   };
 }
 
@@ -297,6 +316,7 @@ function deriveFromGraphIndex(
     key: string;
     partnerId: string;
     relationId?: string;
+    relationMeta?: FamilyMemberRelationMeta;
     partnerRoleLabel: string | null;
     selfRoleLabel: string | null;
   }
@@ -316,6 +336,16 @@ function deriveFromGraphIndex(
       key: `couple-${spEdge.relation.id}`,
       partnerId: spEdge.spouseId,
       relationId: spEdge.relation.id,
+      relationMeta: {
+        relationId: spEdge.relation.id,
+        kind: spEdge.relation.kind,
+        role: 'spouse',
+        isPrimary: spEdge.relation.isPrimary,
+        sortOrder: spEdge.relation.sortOrder,
+        note: spEdge.relation.note ?? null,
+        fromPersonId: spEdge.relation.fromPersonId,
+        toPersonId: spEdge.relation.toPersonId,
+      },
       partnerRoleLabel: spEdge.roleLabel,
       selfRoleLabel,
     });
@@ -369,6 +399,16 @@ function deriveFromGraphIndex(
           resolvedLookups,
           relBadge ? [relBadge] : [],
           projectId,
+          {
+            relationId: cEdge.relation.id,
+            kind: cEdge.relation.kind,
+            role: 'child',
+            isPrimary: cEdge.relation.isPrimary,
+            sortOrder: cEdge.relation.sortOrder,
+            note: cEdge.relation.note ?? null,
+            fromPersonId: cEdge.relation.fromPersonId,
+            toPersonId: cEdge.relation.toPersonId,
+          },
         ),
       );
     }
@@ -392,6 +432,7 @@ function deriveFromGraphIndex(
           resolvedLookups,
           [],
           projectId,
+          candidate.relationMeta,
         )
       : focusItem;
     const bottomItem = partnerIsTop
@@ -412,6 +453,7 @@ function deriveFromGraphIndex(
           resolvedLookups,
           candidate.partnerRoleLabel ? [candidate.partnerRoleLabel] : [],
           projectId,
+          candidate.relationMeta,
         );
 
     coupleUnits.push({
@@ -443,6 +485,16 @@ function deriveFromGraphIndex(
         resolvedLookups,
         relBadge ? [relBadge] : [],
         projectId,
+        {
+          relationId: cEdge.relation.id,
+          kind: cEdge.relation.kind,
+          role: 'child',
+          isPrimary: cEdge.relation.isPrimary,
+          sortOrder: cEdge.relation.sortOrder,
+          note: cEdge.relation.note ?? null,
+          fromPersonId: cEdge.relation.fromPersonId,
+          toPersonId: cEdge.relation.toPersonId,
+        },
       ),
     );
   }
@@ -530,18 +582,39 @@ function deriveFromGraphIndex(
       resolvedLookups,
       topEdge.roleLabel ? [topEdge.roleLabel] : [],
       projectId,
+      {
+        relationId: topEdge.relation.id,
+        kind: topEdge.relation.kind,
+        role: 'parent',
+        isPrimary: topEdge.relation.isPrimary,
+        sortOrder: topEdge.relation.sortOrder,
+        note: topEdge.relation.note ?? null,
+        fromPersonId: topEdge.relation.fromPersonId,
+        toPersonId: topEdge.relation.toPersonId,
+      },
     );
-    const bottomItem = bottomParent
-      ? toMemberDisplayItem(
-          bottomParent,
-          clanSurname,
-          person.id,
-          graphIndex,
-          resolvedLookups,
-          bottomEdge?.roleLabel ? [bottomEdge.roleLabel] : [],
-          projectId,
-        )
-      : undefined;
+    const bottomItem =
+      bottomParent && bottomEdge
+        ? toMemberDisplayItem(
+            bottomParent,
+            clanSurname,
+            person.id,
+            graphIndex,
+            resolvedLookups,
+            bottomEdge.roleLabel ? [bottomEdge.roleLabel] : [],
+            projectId,
+            {
+              relationId: bottomEdge.relation.id,
+              kind: bottomEdge.relation.kind,
+              role: 'parent',
+              isPrimary: bottomEdge.relation.isPrimary,
+              sortOrder: bottomEdge.relation.sortOrder,
+              note: bottomEdge.relation.note ?? null,
+              fromPersonId: bottomEdge.relation.fromPersonId,
+              toPersonId: bottomEdge.relation.toPersonId,
+            },
+          )
+        : undefined;
 
     // 兄弟姐妹：取该父母单元下的子女集合，按边 sortOrder 排序
     const siblingIds = new Set<string>();
@@ -610,6 +683,16 @@ function deriveFromGraphIndex(
 
   const hasSpouseOrChildren = coupleUnits.length > 0;
   const hasParentsOrSiblings = parentUnits.length > 0;
+  const memberIds = new Set<string>();
+  for (const unit of [...coupleUnits, ...parentUnits]) {
+    if (!unit.topItem.isFocus) memberIds.add(unit.topItem.personId);
+    if (unit.bottomItem && !unit.bottomItem.isFocus) {
+      memberIds.add(unit.bottomItem.personId);
+    }
+    for (const child of unit.children) {
+      if (!child.isFocus) memberIds.add(child.personId);
+    }
+  }
 
   return {
     coupleUnits,
@@ -618,6 +701,7 @@ function deriveFromGraphIndex(
     hasSpouseOrChildren,
     hasParentsOrSiblings,
     hasAnyFamily: hasSpouseOrChildren || hasParentsOrSiblings,
+    totalMemberCount: memberIds.size,
   };
 }
 

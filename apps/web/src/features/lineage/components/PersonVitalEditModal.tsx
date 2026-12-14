@@ -101,6 +101,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
   const [surname, setSurname] = useState('');
   const [name, setName] = useState('');
   const [gender, setGender] = useState<PersonGender>('male');
+  const [isLiving, setIsLiving] = useState(true);
   const [relationTitle, setRelationTitle] = useState('');
   const [generationWord, setGenerationWord] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
@@ -117,6 +118,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
     );
     setName(getPersonGivenName(person));
     setGender(getPersonGender(person));
+    setIsLiving(Boolean(person.isLiving));
     setRelationTitle(person.relationTitle ?? '');
     setGenerationWord(person.generationWord ?? '');
     setNameError(null);
@@ -134,6 +136,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
         surname,
         name,
         sex: gender,
+        isLiving,
         relationTitle,
         generationWord,
       });
@@ -234,30 +237,52 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                 </p>
               )}
 
-              <div>
-                <span className={labelClass}>性别</span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <VitalRadioOption
-                    name="vital-person-gender"
-                    value="male"
-                    checked={gender === 'male'}
-                    label="男"
-                    onChange={() => setGender('male')}
-                  />
-                  <VitalRadioOption
-                    name="vital-person-gender"
-                    value="female"
-                    checked={gender === 'female'}
-                    label="女"
-                    onChange={() => setGender('female')}
-                  />
-                  <VitalRadioOption
-                    name="vital-person-gender"
-                    value="unknown"
-                    checked={gender === 'unknown'}
-                    label="未知"
-                    onChange={() => setGender('unknown')}
-                  />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <span className={labelClass}>性别</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <VitalRadioOption
+                      name="vital-person-gender"
+                      value="male"
+                      checked={gender === 'male'}
+                      label="男"
+                      onChange={() => setGender('male')}
+                    />
+                    <VitalRadioOption
+                      name="vital-person-gender"
+                      value="female"
+                      checked={gender === 'female'}
+                      label="女"
+                      onChange={() => setGender('female')}
+                    />
+                    <VitalRadioOption
+                      name="vital-person-gender"
+                      value="unknown"
+                      checked={gender === 'unknown'}
+                      label="未知"
+                      onChange={() => setGender('unknown')}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <span className={labelClass}>状态</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <VitalRadioOption
+                      name="vital-person-living"
+                      value="living"
+                      checked={isLiving}
+                      label="在世"
+                      onChange={() => setIsLiving(true)}
+                    />
+                    <VitalRadioOption
+                      name="vital-person-living"
+                      value="deceased"
+                      checked={!isLiving}
+                      label="已故"
+                      onChange={() => setIsLiving(false)}
+                    />
+                  </div>
                 </div>
               </div>
 

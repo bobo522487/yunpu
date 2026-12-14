@@ -272,7 +272,7 @@
     </view>
   </block>
 
-  <!-- 族人详情抽屉（对齐 ADR-0086 六段式顺序：[基本] → [属性] → [家庭]（默认折叠） → [事件] → [行传]） -->
+  <!-- 族人详情抽屉（对齐 ADR-0087 六段式顺序：[行传] → [基本] → [属性]（空态隐藏） → [家庭]（默认折叠） → [事件]） -->
   <view wx:if="{{detailVisible}}" class="sheet-mask" bindtap="onCloseDetail">
     <view class="sheet-panel" catchtap="noop">
       <view class="sheet-handle"></view>
@@ -303,7 +303,15 @@
           <text class="detail-extras-retry" bindtap="onRetryDetailExtras">重试</text>
         </view>
 
-        <!-- 1. 基本 -->
+        <!-- 1. 行传 -->
+        <view class="detail-section">
+          <text class="section-label">行传</text>
+          <view class="bio-box">
+            <text class="bio-text">{{detailBiography}}</text>
+          </view>
+        </view>
+
+        <!-- 2. 基本 -->
         <view class="detail-section">
           <text class="section-label">基本</text>
           <view class="meta-grid">
@@ -326,11 +334,10 @@
           </view>
         </view>
 
-        <!-- 2. 属性（只读：名号在电脑端维护；敏感值由后端按角色脱敏） -->
-        <view wx:if="{{detailExtrasStatus === 'ready'}}" class="detail-section">
+        <!-- 3. 属性（只读：无内容时收起隐藏；敏感值由后端按角色脱敏） -->
+        <view wx:if="{{detailExtrasStatus === 'ready' && hasDetailAttributes}}" class="detail-section">
           <text class="section-label">属性</text>
-          <view wx:if="{{!hasDetailAttributes}}" class="attr-empty">暂无</view>
-          <view wx:else class="attr-list">
+          <view class="attr-list">
             <view wx:for="{{detailAttributes}}" wx:key="id" class="attr-row">
               <text class="attr-label">{{item.label}}</text>
               <text class="attr-value">{{item.value}}</text>
@@ -338,7 +345,7 @@
           </view>
         </view>
 
-        <!-- 3. 家庭（默认折叠，点击展开） -->
+        <!-- 4. 家庭（默认折叠，点击展开） -->
         <view wx:if="{{hasDetailFamily}}" class="detail-section">
           <view class="section-label" bindtap="onToggleDetailFamily">
             <text>家庭 {{detailFamilyExpanded ? '▾' : '▸'}}</text>
@@ -401,7 +408,7 @@
           </block>
         </view>
 
-        <!-- 4. 事件（时间线：出生 → 生平 / 夫妻事实 → 死亡 → 葬仪，与 Web 同序） -->
+        <!-- 5. 事件（时间线：出生 → 生平 / 夫妻事实 → 死亡 → 葬仪，与 Web 同序） -->
         <view wx:if="{{hasDetailFacts}}" class="detail-section">
           <text class="section-label">事件</text>
           <view class="fact-list">
@@ -421,13 +428,6 @@
           </view>
         </view>
 
-        <!-- 5. 行传 -->
-        <view class="detail-section">
-          <text class="section-label">行传</text>
-          <view class="bio-box">
-            <text class="bio-text">{{detailBiography}}</text>
-          </view>
-        </view>
       </scroll-view>
 
       <!-- 查看者短信核验绑定（ADR-0077） -->

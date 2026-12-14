@@ -46,7 +46,7 @@ export type IndexRelation = Pick<
   | 'fromRoleLabel'
   | 'toRoleLabel'
   | 'sortOrder'
->
+> & Partial<Pick<RelationDto, 'note'>>
 
 export type IndexProjection = Pick<
   ProjectionDto,

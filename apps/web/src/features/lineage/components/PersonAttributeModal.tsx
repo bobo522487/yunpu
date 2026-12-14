@@ -2,7 +2,6 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import type { PersonAttributeKind } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
-import { FormSelect } from '@/components/ui/form-select';
 import { Input } from '@/components/ui/input';
 import {
   ModalBody,
@@ -11,6 +10,7 @@ import {
   ModalShell,
 } from '@/components/ui/modal';
 import { createEntityId } from '../../../lib/id';
+import { cn } from '../../../lib/utils';
 import type {
   CreatePersonAttributeInput,
   PersonAttributeDto,
@@ -49,10 +49,13 @@ interface PersonAttributeModalProps {
   onDeleteAttribute?: (attributeId: string) => Promise<boolean>;
 }
 
+const FLAT_ALIAS_OPTIONS = ALIAS_TYPE_OPTIONS.filter((opt) => opt.value !== '');
+
 /**
- * 人物属性 / 名号名号弹窗（ADR-0086）：
- * - 属性模式严格限定 7 种标准属性（学历、职业、手机、微信、邮箱、地址、其他），纯明文编辑；
- * - 名号模式由 [基本] 段落触发，用于新增/编辑次要名号（字、号、乳名、曾用名等），无拼音字段。
+ * 人物属性 / 名号弹窗（ADR-0087）：
+ * 取消下拉框，统一采用一级平铺标签选择：
+ * - 名号模式：7 类平铺（字 / 号 / 曾用名 / 乳名 / 谱名 / 谥号 / 其他），默认选中「字」；
+ * - 属性模式：7 类平铺（学历 / 职业 / 手机 / 微信 / 邮箱 / 地址 / 其他），点击即聚焦输入框。
  */
 export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
   context,
@@ -65,26 +68,30 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
   onDeleteAttribute,
 }) => {
   const titleId = useId();
-  const mainTypeSelectId = useId();
   const attrLabelInputId = useId();
   const attrValueInputId = useId();
   const attrLabelInputRef = useRef<HTMLInputElement>(null);
   const attrValueInputRef = useRef<HTMLInputElement>(null);
 
-  const aliasTypeSelectId = useId();
   const aliasSurnameInputId = useId();
   const aliasGivenNameInputId = useId();
+  const aliasGivenNameInputRef = useRef<HTMLInputElement>(null);
 
   const [kind, setKind] = useState<PersonAttributeKind | ''>('');
   const [attrLabel, setAttrLabel] = useState('');
   const [attrValue, setAttrValue] = useState('');
 
-  const [aliasType, setAliasType] = useState('');
+  const [aliasType, setAliasType] = useState('字');
   const [aliasSurname, setAliasSurname] = useState('');
   const [aliasName, setAliasName] = useState('');
 
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const flatAttributeOptions = useMemo(
+    () => buildAttributeTypeGroups().flatMap((g) => g.options),
+    [],
+  );
 
   useEffect(() => {
     if (!context) return;
@@ -93,15 +100,11 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
     setKind('');
     setAttrLabel('');
     setAttrValue('');
-    setAliasType('');
+    setAliasType('字');
     setAliasSurname('');
     setAliasName('');
 
-    if (context.mode === 'create') {
-      requestAnimationFrame(() => {
-        document.getElementById(mainTypeSelectId)?.focus();
-      });
-    } else if (context.mode === 'edit_attribute') {
+    if (context.mode === 'edit_attribute') {
       const attr = context.attribute;
       setKind(attr.kind);
       setAttrLabel(attr.label ?? '');
@@ -110,18 +113,17 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
         attrValueInputRef.current?.focus();
       });
     } else if (context.mode === 'create_alias') {
+      setAliasType('字');
       requestAnimationFrame(() => {
-        document.getElementById(aliasGivenNameInputId)?.focus();
+        aliasGivenNameInputRef.current?.focus();
       });
     } else if (context.mode === 'edit_alias') {
       const a = context.alias;
-      setAliasType(a.type || '');
+      setAliasType(a.type || '其他');
       setAliasSurname(a.surname || '');
       setAliasName(a.name || '');
     }
-  }, [context, mainTypeSelectId, aliasGivenNameInputId]);
-
-  const groups = useMemo(() => buildAttributeTypeGroups(), []);
+  }, [context]);
 
   if (!context) return null;
 
@@ -158,8 +160,8 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
     return Boolean(trimmedAttrValue);
   })();
 
-  const handleMainTypeChange = (val: string) => {
-    const nextKind = val as PersonAttributeKind;
+  const handleSelectAttributeKind = (nextKind: PersonAttributeKind) => {
+    if (editAttr) return;
     setKind(nextKind);
     requestAnimationFrame(() => {
       if (nextKind === 'custom') {
@@ -167,6 +169,13 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
       } else {
         attrValueInputRef.current?.focus();
       }
+    });
+  };
+
+  const handleSelectAliasType = (nextType: string) => {
+    setAliasType(nextType);
+    requestAnimationFrame(() => {
+      aliasGivenNameInputRef.current?.focus();
     });
   };
 
@@ -286,22 +295,53 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
           {isAliasMode ? (
             <div className="space-y-4">
               <div>
-                <label htmlFor={aliasTypeSelectId} className={labelClass}>
-                  名号类型
-                </label>
-                <FormSelect
-                  id={aliasTypeSelectId}
-                  value={aliasType}
-                  onValueChange={setAliasType}
-                  placeholder="请选择类型（如：字、号、乳名）"
-                  options={ALIAS_TYPE_OPTIONS.map((opt) => ({
-                    value: opt.value,
-                    label: opt.label,
-                  }))}
-                />
+                <span className={labelClass}>名号类型</span>
+                <div
+                  role="radiogroup"
+                  aria-label="名号类型"
+                  data-testid="alias-type-tiles"
+                  className="flex flex-wrap gap-2"
+                >
+                  {FLAT_ALIAS_OPTIONS.map((opt) => {
+                    const selected = aliasType === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => handleSelectAliasType(opt.value)}
+                        className={cn(
+                          'px-3.5 py-1.5 rounded-md border text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          selected
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-border bg-card text-foreground hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)]',
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor={aliasGivenNameInputId} className={labelClass}>
+                    名称{' '}
+                    <span aria-hidden="true" className="text-destructive ml-0.5">
+                      *
+                    </span>
+                  </label>
+                  <Input
+                    ref={aliasGivenNameInputRef}
+                    id={aliasGivenNameInputId}
+                    autoComplete="off"
+                    maxLength={256}
+                    value={aliasName}
+                    onChange={(e) => setAliasName(e.target.value)}
+                  />
+                </div>
                 <div>
                   <label htmlFor={aliasSurnameInputId} className={labelClass}>
                     姓氏（选填）
@@ -314,98 +354,104 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
                     onChange={(e) => setAliasSurname(e.target.value)}
                   />
                 </div>
-                <div>
-                  <label htmlFor={aliasGivenNameInputId} className={labelClass}>
-                    名称{' '}
-                    <span aria-hidden="true" className="text-destructive ml-0.5">
-                      *
-                    </span>
-                  </label>
-                  <Input
-                    id={aliasGivenNameInputId}
-                    autoComplete="off"
-                    maxLength={256}
-                    value={aliasName}
-                    onChange={(e) => setAliasName(e.target.value)}
-                  />
-                </div>
               </div>
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor={mainTypeSelectId} className={labelClass}>
-                    属性类型{' '}
-                    <span aria-hidden="true" className="text-destructive ml-0.5">
-                      *
-                    </span>
-                  </label>
-                  <FormSelect
-                    id={mainTypeSelectId}
-                    value={kind}
-                    disabled={Boolean(editAttr)}
-                    onValueChange={handleMainTypeChange}
-                    placeholder="请选择属性类型"
-                    groups={groups.map((g) => ({
-                      label: g.label,
-                      options: g.options.map((o) => ({
-                        value: o.value,
-                        label: o.label,
-                      })),
-                    }))}
-                  />
-                </div>
-
-                {showAttrLabelField && (
-                  <div>
-                    <label htmlFor={attrLabelInputId} className={labelClass}>
-                      属性名称
-                      {isCustomAttr && (
-                        <span
-                          aria-hidden="true"
-                          className="text-destructive ml-0.5"
-                        >
-                          *
-                        </span>
-                      )}
-                    </label>
-                    <Input
-                      ref={attrLabelInputRef}
-                      id={attrLabelInputId}
-                      autoComplete="off"
-                      maxLength={80}
-                      placeholder="如：血型、籍贯、特长"
-                      value={attrLabel}
-                      onChange={(e) => setAttrLabel(e.target.value)}
-                    />
-                  </div>
-                )}
-              </div>
-
               <div>
-                <label htmlFor={attrValueInputId} className={labelClass}>
-                  内容{' '}
+                <span className={labelClass}>
+                  属性类型{' '}
                   <span aria-hidden="true" className="text-destructive ml-0.5">
                     *
                   </span>
-                </label>
-                <Input
-                  ref={attrValueInputRef}
-                  id={attrValueInputId}
-                  autoComplete="off"
-                  maxLength={512}
-                  placeholder={
-                    kind === 'address'
-                      ? '如：贵州省遵义市桐梓县…'
-                      : kind === 'phone'
-                        ? '如：13800138000'
-                        : '请输入内容'
-                  }
-                  value={attrValue}
-                  onChange={(e) => setAttrValue(e.target.value)}
-                />
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-label="属性类型"
+                  data-testid="attribute-kind-tiles"
+                  className="flex flex-wrap gap-2"
+                >
+                  {flatAttributeOptions.map((opt) => {
+                    const selected = kind === opt.value;
+                    const locked = Boolean(editAttr);
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        disabled={locked && !selected}
+                        onClick={() => handleSelectAttributeKind(opt.value)}
+                        className={cn(
+                          'px-3.5 py-1.5 rounded-md border text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          locked ? 'cursor-default' : 'cursor-pointer',
+                          selected
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-border bg-card text-foreground hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] disabled:opacity-40 disabled:hover:bg-card disabled:hover:border-border',
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+
+              {kind && (
+                <div className="space-y-4 pt-1 border-t border-border/50">
+                  {showAttrLabelField && (
+                    <div>
+                      <label htmlFor={attrLabelInputId} className={labelClass}>
+                        属性名称
+                        {isCustomAttr && (
+                          <span
+                            aria-hidden="true"
+                            className="text-destructive ml-0.5"
+                          >
+                            *
+                          </span>
+                        )}
+                      </label>
+                      <Input
+                        ref={attrLabelInputRef}
+                        id={attrLabelInputId}
+                        autoComplete="off"
+                        maxLength={80}
+                        placeholder="如：血型、籍贯、特长"
+                        value={attrLabel}
+                        onChange={(e) => setAttrLabel(e.target.value)}
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label htmlFor={attrValueInputId} className={labelClass}>
+                      内容{' '}
+                      <span
+                        aria-hidden="true"
+                        className="text-destructive ml-0.5"
+                      >
+                        *
+                      </span>
+                    </label>
+                    <Input
+                      ref={attrValueInputRef}
+                      id={attrValueInputId}
+                      autoComplete="off"
+                      maxLength={512}
+                      placeholder={
+                        kind === 'address'
+                          ? '如：贵州省遵义市桐梓县…'
+                          : kind === 'phone'
+                            ? '如：13800138000'
+                            : '请输入内容'
+                      }
+                      value={attrValue}
+                      onChange={(e) => setAttrValue(e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

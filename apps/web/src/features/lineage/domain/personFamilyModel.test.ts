@@ -384,4 +384,53 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
       '王明',
     ]);
   });
+
+  it('attaches relationMeta to spouse/parent/child but omits it on siblings and focus (ADR-0087)', () => {
+    const father = makePerson({ id: 'p-f', surname: '陈', displayName: '陈伯温', sex: 'male' });
+    const mother = makePerson({ id: 'p-m', surname: '王', displayName: '王氏', sex: 'female' });
+    const focus = makePerson({ id: 'p-me', surname: '陈', displayName: '陈文昭', sex: 'male' });
+    const sibling = makePerson({ id: 'p-sib', surname: '陈', displayName: '陈文远', sex: 'male' });
+    const wife = makePerson({ id: 'p-w', surname: '林', displayName: '林芳', sex: 'female' });
+    const child = makePerson({ id: 'p-c', surname: '陈', displayName: '陈明', sex: 'male' });
+    const all = [father, mother, focus, sibling, wife, child];
+    const graphIndex = makeIndex(all, [
+      makeRelation('rel-pm', father.id, mother.id, 'spouse', false, '夫', '妻'),
+      makeRelation('rel-f-me', father.id, focus.id, 'biological_parent', true, '父', '子', 1),
+      makeRelation('rel-m-me', mother.id, focus.id, 'biological_parent', false, '母', '子', 1),
+      makeRelation('rel-f-sib', father.id, sibling.id, 'biological_parent', true, '父', '子', 2),
+      makeRelation('rel-m-sib', mother.id, sibling.id, 'biological_parent', false, '母', '子', 2),
+      makeRelation('rel-sp', focus.id, wife.id, 'spouse', false, '夫', '妻', 0),
+      makeRelation('rel-me-c', focus.id, child.id, 'biological_parent', true, '父', '子', 1),
+      makeRelation('rel-w-c', wife.id, child.id, 'biological_parent', false, '母', '子', 1),
+    ]);
+
+    const model = derivePersonFamilyModel(focus, all, '陈', graphIndex);
+    expect(model.totalMemberCount).toBe(5);
+    expect(model.coupleUnits[0]?.topItem.relationMeta).toBeUndefined();
+    expect(model.coupleUnits[0]?.bottomItem?.relationMeta).toMatchObject({
+      relationId: 'rel-sp',
+      role: 'spouse',
+      kind: 'spouse',
+    });
+    expect(model.coupleUnits[0]?.children[0]?.relationMeta).toMatchObject({
+      relationId: 'rel-me-c',
+      role: 'child',
+      kind: 'biological_parent',
+      isPrimary: true,
+    });
+    expect(model.parentUnits[0]?.topItem.relationMeta).toMatchObject({
+      relationId: 'rel-f-me',
+      role: 'parent',
+      kind: 'biological_parent',
+      isPrimary: true,
+    });
+    expect(model.parentUnits[0]?.bottomItem?.relationMeta).toMatchObject({
+      relationId: 'rel-m-me',
+      role: 'parent',
+      kind: 'biological_parent',
+    });
+    const sibItem = model.parentUnits[0]?.children.find((c) => c.personId === sibling.id);
+    expect(sibItem).toBeDefined();
+    expect(sibItem?.relationMeta).toBeUndefined();
+  });
 });

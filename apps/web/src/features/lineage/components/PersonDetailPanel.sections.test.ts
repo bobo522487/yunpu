@@ -3,17 +3,28 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * 人物详情六段式与世次文案守护（ADR-0086 / GLOSSARY「界面用词规范」）：
- * ① 基本 → ② 属性 → ③ 家庭（默认折叠）→ ④ 事件 → ⑤ 行传 → ⑥ 照片。
- * 用源码断言替代浏览器快照，防止段落顺序、默认折叠状态与废弃用词回退。
+ * 人物详情六段式、平铺弹窗与世次文案守护（ADR-0087 / GLOSSARY「界面用词规范」）：
+ * ① 行传 → ② 基本（无灰底阴影、自适应 2 列）→ ③ 属性（空态默认折叠）→ ④ 家庭（默认折叠，关系编辑弹窗，兄弟姐妹不可点）→ ⑤ 事件 → ⑥ 照片。
  */
-describe('人物详情六段式（ADR-0086）', () => {
+describe('人物详情六段式与交互规范（ADR-0087）', () => {
   const panelSrc = readFileSync(
     path.resolve(import.meta.dirname, 'PersonDetailPanel.tsx'),
     'utf8',
   );
   const factsSrc = readFileSync(
     path.resolve(import.meta.dirname, 'PersonFactsSection.tsx'),
+    'utf8',
+  );
+  const familySrc = readFileSync(
+    path.resolve(import.meta.dirname, 'PersonFamilySection.tsx'),
+    'utf8',
+  );
+  const eventModalSrc = readFileSync(
+    path.resolve(import.meta.dirname, 'PersonEventModal.tsx'),
+    'utf8',
+  );
+  const attrModalSrc = readFileSync(
+    path.resolve(import.meta.dirname, 'PersonAttributeModal.tsx'),
     'utf8',
   );
   const rulerSrc = readFileSync(
@@ -24,31 +35,58 @@ describe('人物详情六段式（ADR-0086）', () => {
     'utf8',
   );
 
-  it('段落顺序为 基本 → 属性 → 家庭 → 事件 → 行传 → 照片', () => {
+  it('段落顺序为 行传 → 基本 → 属性 → 家庭 → 事件 → 照片', () => {
+    const biography = panelSrc.indexOf('<span>行传</span>');
     const basic = panelSrc.indexOf('<span>基本</span>');
     const attributes = panelSrc.indexOf('<PersonAttributesSection');
     const family = panelSrc.indexOf('<span>家庭</span>');
     const events = panelSrc.indexOf('<PersonFactsSection');
-    const biography = panelSrc.indexOf('<span>行传</span>');
     const gallery = panelSrc.indexOf('<PersonGallerySection');
 
-    expect(basic).toBeGreaterThan(-1);
+    expect(biography).toBeGreaterThan(-1);
+    expect(basic).toBeGreaterThan(biography);
     expect(attributes).toBeGreaterThan(basic);
     expect(family).toBeGreaterThan(attributes);
     expect(events).toBeGreaterThan(family);
-    expect(biography).toBeGreaterThan(events);
-    expect(gallery).toBeGreaterThan(biography);
+    expect(gallery).toBeGreaterThan(events);
     expect(factsSrc).toContain('<span>事件</span>');
   });
 
-  it('家庭段默认折叠', () => {
+  it('家庭段默认折叠，属性段在无内容时默认折叠', () => {
     expect(panelSrc).toContain("return key === 'family';");
+    expect(panelSrc).toContain('personDetail.attributes.length === 0');
   });
 
-  it('基本段包含 姓氏 / 名字 / 性别 / 状态 / 世代 / 排行 / 字辈', () => {
-    for (const label of ['姓氏', '名字', '性别', '状态', '世代', '排行', '字辈']) {
-      expect(panelSrc, label).toContain(label);
+  it('基本段去掉灰底阴影块并采用 2 列布局，世代移至头部徽章', () => {
+    const basicStart = panelSrc.indexOf('data-testid="section-card-basic"');
+    const basicEnd = panelSrc.indexOf('<PersonAttributesSection', basicStart);
+    const basicSlice = panelSrc.slice(basicStart, basicEnd);
+
+    expect(basicSlice).toContain('grid-cols-2');
+    expect(basicSlice).not.toContain('bg-[var(--surface-subtle)]');
+    expect(basicSlice).not.toContain('sm:grid-cols-3');
+    expect(basicSlice).not.toContain('>世代<');
+    expect(panelSrc).toContain('data-testid="header-generation-badge"');
+    for (const label of ['姓氏', '名字', '性别', '状态', '排行', '字辈']) {
+      expect(basicSlice, label).toContain(label);
     }
+  });
+
+  it('家庭段编辑态点击配偶/父母/子女弹窗修改关系，兄弟姐妹无 relationMeta 不可点击', () => {
+    expect(panelSrc).toContain('<PersonRelationModal');
+    expect(familySrc).toContain('const hasDirectRelation = Boolean(item.relationMeta && !item.isFocus);');
+    expect(familySrc).toContain('onEditRelation?.(item)');
+  });
+
+  it('事件 / 名号 / 属性弹窗均已移除 FormSelect 下拉框改为平铺选择', () => {
+    expect(eventModalSrc).not.toContain('FormSelect');
+    expect(eventModalSrc).toContain('data-testid="event-group-tiles"');
+    expect(eventModalSrc).toContain('data-testid="event-type-tiles"');
+    expect(eventModalSrc).toContain('data-testid="event-spouse-tiles"');
+
+    expect(attrModalSrc).not.toContain('FormSelect');
+    expect(attrModalSrc).toContain('data-testid="alias-type-tiles"');
+    expect(attrModalSrc).toContain('data-testid="attribute-kind-tiles"');
   });
 
   it('不再出现「传记」「直系亲属」「基本资料与生卒纪事」「事实」等旧段落名', () => {

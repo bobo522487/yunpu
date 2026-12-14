@@ -30,6 +30,10 @@ export const PersonAttributesSection: React.FC<
 }) => {
   const totalCount = attributes.length;
 
+  if (readOnly && totalCount === 0) {
+    return null;
+  }
+
   return (
     <section
       data-testid="section-card-attributes"
@@ -58,7 +62,7 @@ export const PersonAttributesSection: React.FC<
           )}
         </button>
 
-        {!collapsed && !readOnly && (
+        {!readOnly && (
           <button
             type="button"
             aria-label="新增属性"

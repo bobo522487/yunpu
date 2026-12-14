@@ -197,6 +197,19 @@
         </view>
       </view>
 
+      <!-- 顶部固定浮动横排世次标尺（与 Web GenerationRuler 同口径：列宽取单代步进，随横向平移/缩放同步） -->
+      <view wx:if="{{viewMode === 'horizontal' && horizontalRuler.length > 0}}" class="h-gen-rail">
+        <view
+          wx:for="{{horizontalRuler}}"
+          wx:key="generation"
+          class="h-gen-slot {{item.isActive ? 'is-active' : ''}}"
+          style="left: {{item.leftPx}}px; width: {{item.widthPx}}px;"
+        >
+          <text class="h-gen-label">{{item.label}}</text>
+          <text wx:if="{{item.count > 0 && item.widthPx >= 76}}" class="h-gen-count">· {{item.count}}人</text>
+        </view>
+      </view>
+
       <!-- 右下悬浮快捷工具栏（定位到我 + 横/竖切换 + 缩放 + 复位，与 Web 一致） -->
       <view class="zoom-controls">
         <view
@@ -235,9 +248,11 @@
           <view class="detail-name-row">
             <text class="detail-name">{{detailDisplayName}}</text>
             <text wx:if="{{detailGeneration}}" class="detail-tag">{{detailGeneration}}</text>
+            <text wx:if="{{detailRankBadge}}" class="detail-tag">{{detailRankBadge}}</text>
             <text wx:if="{{detailKinship}}" class="detail-tag detail-tag-kin">{{detailKinship}}</text>
+            <text wx:if="{{detailIsSelf}}" class="detail-tag detail-tag-self">我</text>
           </view>
-          <text class="detail-life-line">{{detailLifespan ? detailLifespan + ' · ' : ''}}{{detailSexLabel}}{{detailPerson.isLiving === false ? ' · 已故' : ' · 健在'}}</text>
+          <text class="detail-life-line">{{detailLifespan ? detailLifespan + ' · ' : ''}}{{detailSexLabel}}{{detailPerson.isLiving === false ? ' · 已故' : ' · 健在'}}{{detailAgeLabel ? ' · ' + detailAgeLabel : ''}}</text>
         </view>
         <text class="sheet-close" bindtap="onCloseDetail">✕</text>
       </view>
@@ -259,6 +274,7 @@
               >
                 <view class="family-dot dot-{{item.tone}}"></view>
                 <text class="family-chip-name">{{item.displayName}}</text>
+                <text wx:if="{{item.lifespan}}" class="family-chip-life">{{item.lifespan}}</text>
                 <text class="family-chip-rel">{{item.relationLabel}}</text>
               </view>
             </view>
@@ -276,6 +292,7 @@
               >
                 <view class="family-dot dot-{{item.tone}}"></view>
                 <text class="family-chip-name">{{item.displayName}}</text>
+                <text wx:if="{{item.lifespan}}" class="family-chip-life">{{item.lifespan}}</text>
                 <text class="family-chip-rel">{{item.relationLabel}}</text>
               </view>
             </view>
@@ -293,6 +310,7 @@
               >
                 <view class="family-dot dot-{{item.tone}}"></view>
                 <text class="family-chip-name">{{item.displayName}}</text>
+                <text wx:if="{{item.lifespan}}" class="family-chip-life">{{item.lifespan}}</text>
                 <text class="family-chip-rel">{{item.relationLabel}}</text>
               </view>
             </view>

@@ -223,6 +223,58 @@
   color: var(--muted-fg);
 }
 
+/* 顶部横排世次标尺（对齐 Web GenerationRuler：40px 高、单代列宽、边框分隔） */
+.h-gen-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 40px;
+  z-index: 14;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  opacity: 0.94;
+}
+
+.h-gen-slot {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 0 var(--space-sm) 0 var(--space-md);
+  border-left: 1px solid var(--border);
+  box-sizing: border-box;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted-fg);
+  transition:
+    background-color var(--motion-fast) var(--motion-ease-out),
+    color var(--motion-fast) var(--motion-ease-out);
+}
+
+.h-gen-slot.is-active {
+  color: var(--primary);
+  font-weight: 600;
+  background: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+
+.h-gen-label {
+  white-space: nowrap;
+}
+
+.h-gen-count {
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+
 .tree-connector {
   position: absolute;
   background: var(--edge);
@@ -259,6 +311,9 @@
   box-shadow: var(--shadow-sm);
   box-sizing: border-box;
   overflow: hidden;
+  transition:
+    border-color var(--motion-fast) var(--motion-ease-out),
+    box-shadow var(--motion-fast) var(--motion-ease-out);
 }
 
 .person-card.is-focused {
@@ -388,6 +443,9 @@
   box-shadow: var(--shadow-sm);
   box-sizing: border-box;
   overflow: hidden;
+  transition:
+    border-color var(--motion-fast) var(--motion-ease-out),
+    box-shadow var(--motion-fast) var(--motion-ease-out);
 }
 
 .h-person-card.is-focused {
@@ -536,7 +594,8 @@
   border-top-left-radius: 28rpx;
   border-top-right-radius: 28rpx;
   border-top: 1rpx solid var(--border);
-  padding: 16rpx 28rpx calc(28rpx + env(safe-area-inset-bottom));
+  padding: var(--space-sm) 28rpx
+    calc(28rpx + env(safe-area-inset-bottom));
   max-height: 82vh;
   display: flex;
   flex-direction: column;
@@ -602,6 +661,12 @@
   font-weight: 600;
 }
 
+.detail-tag-self {
+  background: var(--living-soft);
+  color: var(--living-text);
+  font-weight: 600;
+}
+
 .detail-life-line {
   display: block;
   margin-top: 6rpx;
@@ -621,7 +686,7 @@
 }
 
 .detail-section {
-  margin-bottom: 24rpx;
+  margin-bottom: var(--space-md);
 }
 
 .detail-section:last-child {
@@ -662,7 +727,7 @@
   display: flex;
   align-items: center;
   gap: 8rpx;
-  padding: 10rpx 16rpx;
+  padding: var(--space-xs) var(--space-sm);
   background: var(--muted);
   border: 1rpx solid var(--border);
   border-radius: 12rpx;
@@ -690,6 +755,12 @@
   font-size: 25rpx;
   font-weight: 600;
   color: var(--fg);
+}
+
+.family-chip-life {
+  font-size: 20rpx;
+  color: var(--muted-fg);
+  font-variant-numeric: tabular-nums;
 }
 
 .family-chip-rel {
@@ -720,10 +791,10 @@
   background: var(--muted);
   border: 1rpx solid var(--border);
   border-radius: 14rpx;
-  padding: 14rpx 16rpx;
+  padding: var(--space-sm);
   display: flex;
   flex-direction: column;
-  gap: 4rpx;
+  gap: var(--space-2xs);
 }
 
 .meta-label {
@@ -739,8 +810,8 @@
 
 .detail-actions {
   display: flex;
-  gap: 16rpx;
-  padding-top: 8rpx;
+  gap: var(--space-sm);
+  padding-top: var(--space-xs);
 }
 
 .action-btn {

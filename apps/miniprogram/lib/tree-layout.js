@@ -568,6 +568,7 @@ function buildHorizontalTreeLayout(persons, relations, options) {
     return {
       rows: [],
       connectors: [],
+      generationRuler: [],
       width: 520,
       height: 320,
       focusPoint: { x: 0, y: 0 },
@@ -724,9 +725,22 @@ function buildHorizontalTreeLayout(persons, relations, options) {
     generationMap[pid] = g;
   }
 
+  const generationRuler = [
+    ...new Set(rows.map((row) => row.generation)),
+  ]
+    .sort((a, b) => a - b)
+    .map((generation) => ({
+      generation,
+      label: `第 ${generation} 世`,
+      x: H_PAD_X + (generation - minGeneration) * H_LEVEL_INDENT,
+      width: H_LEVEL_INDENT,
+      count: rows.filter((row) => row.generation === generation).length,
+    }));
+
   return {
     rows,
     connectors,
+    generationRuler,
     width,
     height,
     focusPoint,
@@ -954,6 +968,30 @@ function computeFloatingRulerItems(generationRuler, viewY, scale) {
 }
 
 /**
+ * 计算横版顶部世次标尺的屏幕物理像素位置，与 Web `GenerationRuler` 同口径：
+ * 列宽取单代步进，文案为「第 X 世」，随画布横向平移与缩放实时同步。
+ */
+function computeHorizontalRulerItems(
+  generationRuler,
+  viewX,
+  scale,
+  activeGeneration,
+) {
+  const list = Array.isArray(generationRuler) ? generationRuler : [];
+  const xOffset = Number.isFinite(Number(viewX)) ? Number(viewX) : 0;
+  const s =
+    Number.isFinite(Number(scale)) && Number(scale) > 0 ? Number(scale) : 1;
+  return list.map((item) => ({
+    generation: item.generation,
+    label: `第 ${item.generation} 世`,
+    count: item.count || 0,
+    isActive: item.generation === activeGeneration,
+    leftPx: Math.round(item.x * s + xOffset),
+    widthPx: Math.max(40, Math.round(item.width * s)),
+  }));
+}
+
+/**
  * 权限判定：owner / editor 可编辑任意族人，viewer 仅可编辑已绑定的本人资料。
  */
 function canEditPerson(myRole, boundPerson, personId) {
@@ -1158,6 +1196,7 @@ module.exports = {
   computeSimpleKinshipLabel,
   formatPersonBiography,
   computeFloatingRulerItems,
+  computeHorizontalRulerItems,
   canEditPerson,
   canAddRelative,
   buildEditPersonAggregatePayload,

@@ -175,6 +175,139 @@ function renderMiniPresets(data: TokensFile): string {
   ].join("\n");
 }
 
+interface Rgba {
+  r: number;
+  g: number;
+  b: number;
+  alpha: number;
+}
+
+/** OKLCH → sRGB（CSS Color 4 参考算法），用于校验小程序同名色值。 */
+function parseOklch(value: string): Rgba | null {
+  const match = value.match(
+    /oklch\(\s*([\d.]+%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?\s*(?:\/\s*([\d.]+%?))?\s*\)/
+  );
+  if (!match) return null;
+  let lightness = parseFloat(match[1]);
+  if (match[1].endsWith("%")) lightness /= 100;
+  const chroma = parseFloat(match[2]);
+  const hue = (parseFloat(match[3]) * Math.PI) / 180;
+  const a = chroma * Math.cos(hue);
+  const b = chroma * Math.sin(hue);
+  const lPrime = lightness + 0.3963377774 * a + 0.2158037573 * b;
+  const mPrime = lightness - 0.1055613458 * a - 0.0638541728 * b;
+  const sPrime = lightness - 0.0894841775 * a - 1.291485548 * b;
+  const l = lPrime ** 3;
+  const m = mPrime ** 3;
+  const s = sPrime ** 3;
+  const encode = (channel: number) =>
+    channel <= 0.0031308
+      ? 12.92 * channel
+      : 1.055 * Math.pow(Math.max(channel, 0), 1 / 2.4) - 0.055;
+  const clamp = (channel: number) => Math.min(1, Math.max(0, encode(channel)));
+  const r = clamp(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s);
+  const g = clamp(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s);
+  const blue = clamp(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
+  let alpha = 1;
+  if (match[4] !== undefined) {
+    alpha = match[4].endsWith("%")
+      ? parseFloat(match[4]) / 100
+      : parseFloat(match[4]);
+  }
+  return {
+    r: Math.round(r * 255),
+    g: Math.round(g * 255),
+    b: Math.round(blue * 255),
+    alpha,
+  };
+}
+
+function parseColor(value: string): Rgba | null {
+  if (value.startsWith("oklch")) return parseOklch(value);
+  if (value.startsWith("#")) {
+    let hex = value.slice(1);
+    if (hex.length === 3) {
+      hex = hex
+        .split("")
+        .map((char) => char + char)
+        .join("");
+    }
+    if (hex.length !== 6) return null;
+    return {
+      r: parseInt(hex.slice(0, 2), 16),
+      g: parseInt(hex.slice(2, 4), 16),
+      b: parseInt(hex.slice(4, 6), 16),
+      alpha: 1,
+    };
+  }
+  const match = value.match(/rgba?\(([^)]+)\)/);
+  if (!match) return null;
+  const parts = match[1]
+    .split(/[ ,/]+/)
+    .filter(Boolean)
+    .map(Number);
+  if (parts.length < 3) return null;
+  return { r: parts[0], g: parts[1], b: parts[2], alpha: parts[3] ?? 1 };
+}
+
+/** 解析令牌值（含 `var(--x)` 引用），返回等价 sRGB。 */
+function resolveTokenColor(
+  tokens: TokenMap,
+  value: string,
+  depth = 0
+): Rgba | null {
+  if (depth > 4) return null;
+  const reference = value.match(/^var\(--([^)]+)\)$/);
+  if (reference) {
+    const next = tokens[reference[1]];
+    return next === undefined ? null : resolveTokenColor(tokens, next, depth + 1);
+  }
+  return parseColor(value);
+}
+
+function formatRgba(color: Rgba): string {
+  if (color.alpha < 1) {
+    return `rgba(${color.r}, ${color.g}, ${color.b}, ${Number(
+      color.alpha.toFixed(3)
+    )})`;
+  }
+  return `#${[color.r, color.g, color.b]
+    .map((channel) => channel.toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+/**
+ * 同名语义色一致性：小程序 `webTokenMap` 中的色值必须等于 Web 令牌换算后的
+ * sRGB 值，避免两端各自维护导致漂移（ADR-0085 第四批）。
+ */
+function assertColorParity(data: TokensFile): void {
+  for (const mode of MODES) {
+    const webTokens = data.web.modes[mode];
+    const miniTokens = data.miniprogram.modes[mode];
+    for (const [miniToken, webToken] of Object.entries(
+      data.miniprogram.webTokenMap
+    )) {
+      const expected = resolveTokenColor(webTokens, webTokens[webToken]);
+      const actual = parseColor(miniTokens[miniToken]);
+      if (!expected || !actual) {
+        throw new Error(
+          `无法比较色值：${mode} ${miniToken} -> ${webToken}（web=${webTokens[webToken]} mini=${miniTokens[miniToken]}）`
+        );
+      }
+      const channelDiff = Math.max(
+        Math.abs(expected.r - actual.r),
+        Math.abs(expected.g - actual.g),
+        Math.abs(expected.b - actual.b)
+      );
+      if (channelDiff > 1 || Math.abs(expected.alpha - actual.alpha) > 0.002) {
+        throw new Error(
+          `色值不一致：${mode} ${miniToken} 应为 ${formatRgba(expected)}（web ${webToken}=${webTokens[webToken]}），实际 ${formatRgba(actual)}。请修改 tokens.json 中的小程序色值。`
+        );
+      }
+    }
+  }
+}
+
 function assertTokens(data: TokensFile): void {
   for (const mode of MODES) {
     if (!data.web.modes[mode]) throw new Error(`tokens.json 缺少 web 模式：${mode}`);
@@ -192,6 +325,13 @@ function assertTokens(data: TokensFile): void {
       }
     }
   }
+  const miniKeySets = MODES.map((mode) =>
+    Object.keys(data.miniprogram.modes[mode]).sort().join(",")
+  );
+  if (new Set(miniKeySets).size > 1) {
+    throw new Error("miniprogram.modes 四套主题的令牌键集不一致");
+  }
+  assertColorParity(data);
   const presetIds = data.miniprogram.presets.map((preset) => preset.id);
   for (const mode of MODES) {
     const presetId = mode.slice(0, mode.lastIndexOf("-"));

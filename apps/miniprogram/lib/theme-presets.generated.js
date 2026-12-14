@@ -23,7 +23,7 @@ const CHROME_PALETTES = {
     "tabBg": "#ffffff",
     "tabBorder": "black",
     "tabColor": "#556a73",
-    "tabSelectedColor": "#007a9c"
+    "tabSelectedColor": "#007b9d"
   },
   "default:dark": {
     "bg": "#09141a",
@@ -35,22 +35,22 @@ const CHROME_PALETTES = {
     "tabSelectedColor": "#3bb9d8"
   },
   "solar-dusk:light": {
-    "bg": "#faf4ea",
-    "navBg": "#faf4ea",
+    "bg": "#fcf7ef",
+    "navBg": "#fcf7ef",
     "navFg": "#000000",
     "tabBg": "#fffdf9",
     "tabBorder": "black",
-    "tabColor": "#6e5642",
-    "tabSelectedColor": "#c86d28"
+    "tabColor": "#76553f",
+    "tabSelectedColor": "#d45e00"
   },
   "solar-dusk:dark": {
-    "bg": "#1c140e",
-    "navBg": "#1c140e",
+    "bg": "#1d1007",
+    "navBg": "#1d1007",
     "navFg": "#ffffff",
-    "tabBg": "#261b13",
+    "tabBg": "#2a1a0e",
     "tabBorder": "white",
-    "tabColor": "#b8a28c",
-    "tabSelectedColor": "#e6a952"
+    "tabColor": "#b6a08a",
+    "tabSelectedColor": "#f4a441"
   }
 };
 

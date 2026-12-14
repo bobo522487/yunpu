@@ -23,6 +23,7 @@ const {
   computeSimpleKinshipLabel,
   formatPersonBiography,
   computeFloatingRulerItems,
+  computeHorizontalRulerItems,
   canEditPerson,
   canAddRelative,
   buildEditPersonAggregatePayload,
@@ -37,7 +38,6 @@ const {
 const SEX_LABELS = {
   male: "男",
   female: "女",
-  other: "其他",
   unknown: "未知",
 };
 
@@ -92,6 +92,7 @@ Page({
     horizontalRows: [],
     connectors: [],
     floatingRuler: [],
+    horizontalRuler: [],
     canvasWidth: 375,
     canvasHeight: 520,
     viewX: 0,
@@ -321,22 +322,39 @@ Page({
   _syncFloatingRuler(immediate) {
     const flush = () => {
       this._rulerTimer = null;
-      if (this.data.viewMode !== "vertical" || this._generationRuler.length === 0) {
-        if (this.data.floatingRuler.length > 0) {
+      if (this._generationRuler.length === 0) {
+        if (this.data.floatingRuler.length > 0 || this.data.horizontalRuler.length > 0) {
           this._lastRulerSig = "";
-          this.setData({ floatingRuler: [] });
+          this.setData({ floatingRuler: [], horizontalRuler: [] });
         }
         return;
       }
-      const items = computeFloatingRulerItems(
-        this._generationRuler,
-        this._currentY,
-        this._currentScale,
-      );
-      const sig = items.map((it) => `${it.generation}:${it.topPx}:${it.heightPx}`).join("|");
+      const isHorizontal = this.data.viewMode === "horizontal";
+      const items = isHorizontal
+        ? computeHorizontalRulerItems(
+            this._generationRuler,
+            this._currentX,
+            this._currentScale,
+            this._generationMap[this.data.focusPersonId] || null,
+          )
+        : computeFloatingRulerItems(
+            this._generationRuler,
+            this._currentY,
+            this._currentScale,
+          );
+      const sig = isHorizontal
+        ? items
+            .map(
+              (it) =>
+                `${it.generation}:${it.leftPx}:${it.widthPx}:${it.count}:${it.isActive}`,
+            )
+            .join("|")
+        : items.map((it) => `${it.generation}:${it.topPx}:${it.heightPx}`).join("|");
       if (sig === this._lastRulerSig) return;
       this._lastRulerSig = sig;
-      this.setData({ floatingRuler: items });
+      this.setData(
+        isHorizontal ? { horizontalRuler: items } : { floatingRuler: items },
+      );
     };
     if (immediate) {
       if (this._rulerTimer) {
@@ -416,6 +434,7 @@ Page({
           horizontalRows: [],
           connectors: [],
           floatingRuler: [],
+          horizontalRuler: [],
         });
         return;
       }
@@ -479,6 +498,7 @@ Page({
           horizontalRows: [],
           connectors: [],
           floatingRuler: [],
+          horizontalRuler: [],
           loadingTree: false,
         });
         return;
@@ -556,7 +576,7 @@ Page({
 
     this._generationMap = layout.generationMap;
     this._personToUnitMap = layout.personToUnitMap;
-    this._generationRuler = isHorizontal ? [] : layout.generationRuler || [];
+    this._generationRuler = layout.generationRuler || [];
 
     const viewX = isHorizontal
       ? Math.min(
@@ -575,6 +595,14 @@ Page({
     const floatingRuler = isHorizontal
       ? []
       : computeFloatingRulerItems(this._generationRuler, viewY, 1);
+    const horizontalRuler = isHorizontal
+      ? computeHorizontalRulerItems(
+          this._generationRuler,
+          viewX,
+          1,
+          this._generationMap[targetRootId] || null,
+        )
+      : [];
 
     this.setData({
       viewMode: mode,
@@ -582,6 +610,7 @@ Page({
       horizontalRows: isHorizontal ? layout.rows : [],
       connectors: layout.connectors,
       floatingRuler,
+      horizontalRuler,
       canvasWidth: layout.width,
       canvasHeight: layout.height,
       viewX,
@@ -628,6 +657,7 @@ Page({
           horizontalRows: [],
           connectors: [],
           floatingRuler: [],
+          horizontalRuler: [],
           loadingTree: false,
         });
         return;
@@ -926,9 +956,13 @@ Page({
       (this.data.activeLineage && this.data.activeLineage.surname) ||
       (this.data.activeProject && this.data.activeProject.surname) ||
       "";
+    const isAttachedSpouse = isAttachedSpousePerson(
+      personId,
+      this._rawRelations,
+    );
     const { displayName: detailDisplayName } = resolveCardName(
       person,
-      isAttachedSpousePerson(personId, this._rawRelations),
+      isAttachedSpouse,
       clanSurname,
     );
     const gen = this._generationMap[personId];
@@ -948,6 +982,17 @@ Page({
     if (person.deathYear) lifeParts.push(`${person.deathYear}年卒`);
     else if (person.isLiving === false) lifeParts.push("已故");
     else lifeParts.push("健在");
+    // 与 Web 身份卡的年龄口径一致：仅当生卒年齐备时计算，异常年差（>130）不展示。
+    let detailAgeLabel = "";
+    if (person.birthYear && person.deathYear) {
+      const age = person.deathYear - person.birthYear;
+      if (age >= 0 && age <= 130) {
+        detailAgeLabel = `享年 ${age} 岁`;
+        lifeParts.push(detailAgeLabel);
+      }
+    }
+    const rankBadge =
+      person.relationTitle || (isAttachedSpouse ? "配" : "");
 
     const family = buildPersonFamilyGroups(
       personId,
@@ -974,8 +1019,11 @@ Page({
       detailLifespan: formatGregorianLifespan(person),
       detailSexLabel: SEX_LABELS[person.sex] || "未知",
       detailLifeText: lifeParts.join(" · "),
+      detailAgeLabel,
       detailBiography: formatPersonBiography(person, generationLabel),
       detailKinship: kinship,
+      detailRankBadge: rankBadge,
+      detailIsSelf: boundId === personId,
       detailFamily: family,
       hasDetailFamily,
       canBindAsMe: !boundId && person.isLiving !== false,

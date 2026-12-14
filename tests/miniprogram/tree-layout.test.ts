@@ -20,6 +20,7 @@ const {
   computeSimpleKinshipLabel,
   formatPersonBiography,
   computeFloatingRulerItems,
+  computeHorizontalRulerItems,
   canEditPerson,
   canAddRelative,
   buildEditPersonAggregatePayload,
@@ -85,6 +86,13 @@ const {
       height: number;
     }>;
     connectors: Array<{ x: number; y: number; width: number; height: number }>;
+    generationRuler: Array<{
+      generation: number;
+      label: string;
+      x: number;
+      width: number;
+      count: number;
+    }>;
     width: number;
     height: number;
     focusPoint: { x: number; y: number };
@@ -130,6 +138,25 @@ const {
     label: string;
     topPx: number;
     heightPx: number;
+  }>;
+  computeHorizontalRulerItems: (
+    generationRuler: Array<{
+      generation: number;
+      label: string;
+      x: number;
+      width: number;
+      count: number;
+    }>,
+    viewX: number,
+    scale: number,
+    activeGeneration?: number | null,
+  ) => Array<{
+    generation: number;
+    label: string;
+    count: number;
+    isActive: boolean;
+    leftPx: number;
+    widthPx: number;
   }>;
   canEditPerson: (
     myRole: string,
@@ -347,6 +374,15 @@ describe("miniprogram tree-layout", () => {
     expect(hLayout.connectors.length).toBeGreaterThanOrEqual(2);
     expect(hLayout.width).toBeGreaterThan(240);
     expect(hLayout.height).toBeGreaterThan(200);
+    // 横版世次标尺与 Web GenerationRuler 同口径：列宽取单代步进、起点 H_PAD_X、文案「第 X 世」
+    expect(hLayout.generationRuler.map((r) => r.generation)).toEqual([1, 2]);
+    expect(hLayout.generationRuler[0]).toMatchObject({
+      label: "第 1 世",
+      x: 56,
+      width: 180,
+    });
+    expect(hLayout.generationRuler[0]?.count).toBe(1);
+    expect(hLayout.generationRuler[1]?.count).toBe(3);
   });
 
   it("extracts family groups (parents, spouses, children) for read-only person detail drawer", () => {
@@ -451,6 +487,35 @@ describe("miniprogram tree-layout", () => {
       Math.round(layout.generationRuler[0].y * 1.2 - 40),
     );
     expect(floating[1]?.topPx).toBeGreaterThan(floating[0]?.topPx ?? 0);
+  });
+
+  it("computes horizontal ruler screen positions aligned with canvas pan/zoom and active generation", () => {
+    const hLayout = buildHorizontalTreeLayout(samplePersons, sampleRelations, {
+      startGeneration: 1,
+      boundPersonId: "p4",
+    });
+    const items = computeHorizontalRulerItems(
+      hLayout.generationRuler,
+      -40,
+      1.2,
+      2,
+    );
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({
+      generation: 1,
+      label: "第 1 世",
+      count: 1,
+      isActive: false,
+      leftPx: Math.round(56 * 1.2 - 40),
+      widthPx: 216,
+    });
+    expect(items[1]).toMatchObject({
+      generation: 2,
+      label: "第 2 世",
+      count: 3,
+      isActive: true,
+      leftPx: Math.round((56 + 180) * 1.2 - 40),
+    });
   });
 
   it("enforces role-based edit/add permissions and builds valid aggregate & relative payloads", () => {

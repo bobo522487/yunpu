@@ -91,7 +91,7 @@ describe("miniprogram theme system (Web dual-preset parity)", () => {
     const defLight = getChromePalette("default", "light");
     expect(defLight.navBg).toBe("#f7fbfc");
     expect(defLight.navFg).toBe("#000000");
-    expect(defLight.tabSelectedColor).toBe("#007a9c");
+    expect(defLight.tabSelectedColor).toBe("#007b9d");
 
     const defDark = getChromePalette("default", "dark");
     expect(defDark.navBg).toBe("#09141a");
@@ -99,14 +99,14 @@ describe("miniprogram theme system (Web dual-preset parity)", () => {
     expect(defDark.tabSelectedColor).toBe("#3bb9d8");
 
     const warmLight = getChromePalette("solar-dusk", "light");
-    expect(warmLight.navBg).toBe("#faf4ea");
+    expect(warmLight.navBg).toBe("#fcf7ef");
     expect(warmLight.navFg).toBe("#000000");
-    expect(warmLight.tabSelectedColor).toBe("#c86d28");
+    expect(warmLight.tabSelectedColor).toBe("#d45e00");
 
     const warmDark = getChromePalette("solar-dusk", "dark");
-    expect(warmDark.navBg).toBe("#1c140e");
+    expect(warmDark.navBg).toBe("#1d1007");
     expect(warmDark.navFg).toBe("#ffffff");
-    expect(warmDark.tabSelectedColor).toBe("#e6a952");
+    expect(warmDark.tabSelectedColor).toBe("#f4a441");
   });
 
   it("persists preset via wx storage, deduplicates notifications, and syncs native chrome on active pages", () => {
@@ -161,14 +161,14 @@ describe("miniprogram theme system (Web dual-preset parity)", () => {
     expect(setNavigationBarColor).toHaveBeenCalledWith(
       expect.objectContaining({
         frontColor: "#ffffff",
-        backgroundColor: "#1c140e",
+        backgroundColor: "#1d1007",
       }),
     );
     expect(setBackgroundColor).toHaveBeenCalledWith(
-      expect.objectContaining({ backgroundColor: "#1c140e" }),
+      expect.objectContaining({ backgroundColor: "#1d1007" }),
     );
     expect(setTabBarStyle).toHaveBeenCalledWith(
-      expect.objectContaining({ selectedColor: "#e6a952" }),
+      expect.objectContaining({ selectedColor: "#f4a441" }),
     );
 
     // Non-tab page skips setTabBarStyle

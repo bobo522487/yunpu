@@ -49,7 +49,7 @@ export const GenerationRuler: React.FC<GenerationRulerProps> = ({
               width: `${width}px`,
             }}
             className={cn(
-              'absolute top-0 bottom-0 flex items-center gap-1.5 pl-2.5 pr-2 overflow-hidden text-[12px] tabular-nums border-l border-border/50 transition-colors duration-[var(--motion-fast)]',
+              'absolute top-0 bottom-0 flex items-center gap-[var(--space-sm)] pl-[var(--space-md)] pr-[var(--space-sm)] overflow-hidden text-[12px] tabular-nums border-l border-border/50 transition-colors duration-[var(--motion-fast)]',
               isCurrent
                 ? 'text-primary font-semibold bg-[var(--surface-active)]/50'
                 : 'text-muted-foreground font-medium'

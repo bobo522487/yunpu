@@ -62,14 +62,16 @@ status: accepted
 
 ### 5. 共享设计令牌 `packages/design-tokens`
 
-以 `tokens.json` 为唯一源，生成 Web 的 `tokens.css`、小程序的 `tokens.wxss` 与主题变量映射，CI 校验生成物与源一致；先落地颜色 / 字体 / 圆角，间距后续批次。禁止在 `theme.css`、`theme.json`、`app.wxss`、`lib/theme.js` 中各自维护同一色值。
+以 `tokens.json` 为唯一源，生成 Web 的 `tokens.css`、小程序的 `tokens.wxss` 与主题变量映射，CI 校验生成物与源一致；颜色 / 字体 / 圆角 / 间距 / 动效均已纳入。禁止在 `theme.css`、`theme.json`、`app.wxss`、`lib/theme.js` 中各自维护同一色值。
 
 落地形态（PR2）：
 
 - 源文件 `packages/design-tokens/tokens.json`，分 `web`（四套预设的有序令牌表 + `@theme inline` 映射）与 `miniprogram`（四套主题类的有序令牌表、预设清单、`webTokenMap` 语义对应表）两段。
 - 生成器 `scripts/gen-design-tokens.ts`，产物四份：`apps/web/src/styles/theme.css`、`apps/miniprogram/styles/generated/tokens.wxss`、`apps/miniprogram/theme.json`、`apps/miniprogram/lib/theme-presets.generated.js`；`pnpm tokens:gen` 写入，`pnpm tokens:check` 只校验并作为 CI 门禁。
 - 原生导航栏 / TabBar 调色板不单独维护：`bg` 取 `--bg`、`tabBg` 取 `--card`、`tabColor` 取 `--muted-fg`、`tabSelectedColor` 取 `--primary`，仅黑白文字风格是常量。
-- **同一语义在两端的取值仍是两条字面量**（不做自动换算）：Web 用 `oklch()`（感知均匀、预留广色域），小程序 WXSS 需要 sRGB 十六进制，且暖阳暮色在两端是各自调校的；直接把 oklch 换算成 sRGB 会因超色域裁剪产生色相偏移（例如暖阳暮色浅色主色换算得 `#d45e00`，实际取 `#c86d28`）。因此由 `webTokenMap` 记录对应关系、生成器校验其指向存在，色值本身保留逐端字面量，统一色阶留待后续设计批次（属视觉变更，不在 PR2 范围）。
+- **同名色值由生成器换算校验（PR3 第四批）**：Web 保留 `oklch()`（感知均匀、预留广色域），小程序 WXSS 需要 sRGB；`gen-design-tokens.ts` 内置 OKLCH→sRGB 换算，逐模式校验 `webTokenMap` 中每个小程序色值必须等于 Web 令牌换算结果（容差 ±1/通道），不一致即 `tokens:check` 失败。小程序色值不再手工调校，改为由 Web 令牌换算后写入 `tokens.json`。
+- **语义例外**：小程序 `living-fg` 表示「`living` 实色底上的文字」（浅色白字 / 深色墨字），Web `lineage-living-fg` 表示 living 文字色，二者语义不同，故 `living-fg` 不纳入 `webTokenMap`；小程序新增 `living-text` 映射到 `lineage-living-fg`，用于 living 浅底上的绿色文字（如详情「我」徽标）。
+- **间距 / 动效令牌**：Web 为 px 阶梯（`space-2xs`…`space-2xl` = 2/4/8/12/16/24/32px），小程序为 rpx 阶梯（4/8/16/24/32/48/64rpx）与 `motion-*` / `ease-motion-*`；画布卡片过渡、详情抽屉间距、世次标尺列间距均消费令牌，不再散落魔法数。
 
 ### 6. 术语与代码标识符分离
 
@@ -108,3 +110,8 @@ status: accepted
      - **小程序**：`lib/tree-layout.js` 把 `serverGenerations`（缺失时以本地 BFS 层级兜底）转为相对世次 `projections`，调 `buildTopology + layoutTree` 后按 `spouseGroupId / isAttachedSpouse / isFirstAncestor` 组装夫妻单元；单元宽度、子树测量与连线等像素打包保持不变。`hasMoreAncestors` 仍是小程序窗口的展示门控，叠加在 core 的始祖判定之上。
      - **跨端守护**：`tests/miniprogram/canvas-structure-parity.test.ts` 用同一合成族谱分别跑 core `layoutTree`、Web `buildCanvasGraph` 与小程序 `buildTreeLayout`，逐人断言节点集合、世次、`spouseGroupId`、`isAttachedSpouse`、`isFirstAncestor` 完全一致；`tests/miniprogram` 已纳入 `pnpm test:all`。
      - **保留差异**：像素几何（卡片宽高、间距、连线曲率、横版行高）仍由两端各自打包，符合决策 4「像素与几何留在端侧」。
+   - **第四批（已完成）**：令牌补全、标尺跨端对齐、详情字段收敛、色阶统一。
+     - **令牌**：`tokens.json` 增加 `space-2xs/xs/sm/md/lg/xl/2xl`（Web px / 小程序 rpx 两套阶梯）与小程序 `motion-*` / `ease-motion-*`；Web `GenerationRuler` 列间距与小程序画布卡片过渡、详情抽屉间距改为消费令牌。
+     - **世次标尺**：小程序横版新增顶部标尺（`generationRuler` + `computeHorizontalRulerItems`），与 Web `GenerationRuler` 同口径——起点 `H_PAD_X=56`、单代步进 `H_LEVEL_INDENT=180`、`40px` 高、文案 `第 X 世`、`· N人` 在列宽 ≥76px 时展示、随画布平移/缩放与聚焦世代高亮实时联动；竖版左侧浮动标尺保持不变。`tests/miniprogram/tree-layout.test.ts` 覆盖列位、人数、选中态与像素换算。
+     - **详情抽屉**：小程序身份卡补齐`排行·称谓`徽标与「我」徽标；直系亲属 chip 补齐生卒；「生卒纪事」在生卒年齐备时补「享年 N 岁」；性别文案与 Web `formatVitalGenderText` 对齐（非男/女一律「未知」）。
+     - **色阶**：见上文「同名色值由生成器换算校验」，小程序 4 套主题的 23 个映射色值全部改为 Web 换算值，`tokens:check` 增加逐模式色值一致性与小程序四主题键集一致性校验。

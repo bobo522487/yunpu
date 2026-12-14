@@ -211,14 +211,16 @@ function computeGenerations(
     }
   }
 
-  // 外姓入嫁/入赘配偶（本支无父母）始终强制对齐到其有主干父母的伴侣世次，防止夫妻被拆框
+  // 外姓入嫁/入赘配偶（本支无父母）始终强制对齐到其伴侣世次（含子图顶层高祖父夫妻），防止夫妻被拆框
   for (const p of persons) {
     if ((parentsOf.get(p.id) || []).length > 0) continue;
     const spIds = spousesOf.get(p.id) || [];
+    const curGen = generationOf.get(p.id) || 0;
     for (const spId of spIds) {
-      if ((parentsOf.get(spId) || []).length > 0) {
-        const partnerGen = generationOf.get(spId);
-        if (partnerGen && partnerGen !== generationOf.get(p.id)) {
+      const partnerHasParents = (parentsOf.get(spId) || []).length > 0;
+      const partnerGen = generationOf.get(spId) || 0;
+      if (partnerHasParents || (partnerGen > curGen && partnerGen > 0)) {
+        if (partnerGen && partnerGen !== curGen) {
           generationOf.set(p.id, partnerGen);
         }
         break;

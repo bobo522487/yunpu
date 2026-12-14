@@ -28,6 +28,7 @@ export const SubgraphSearchInput: React.FC<SubgraphSearchInputProps> = ({
   const [query, setQuery] = useState('');
   const [asyncState, setAsyncState] = useState<{
     query: string;
+    searchFn: (query: string) => Promise<PersonDto[]>;
     items: PersonDto[] | null;
   } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -69,6 +70,7 @@ export const SubgraphSearchInput: React.FC<SubgraphSearchInputProps> = ({
 
   useEffect(() => {
     if (!isOpen || !trimmedQuery || !onAsyncSearch) {
+      requestSeqRef.current += 1;
       return;
     }
     const seq = ++requestSeqRef.current;
@@ -76,26 +78,36 @@ export const SubgraphSearchInput: React.FC<SubgraphSearchInputProps> = ({
       void onAsyncSearch(trimmedQuery)
         .then((items) => {
           if (requestSeqRef.current === seq) {
-            setAsyncState({ query: trimmedQuery, items });
+            setAsyncState({ query: trimmedQuery, searchFn: onAsyncSearch, items });
           }
         })
         .catch(() => {
           if (requestSeqRef.current === seq) {
-            setAsyncState({ query: trimmedQuery, items: null });
+            setAsyncState({
+              query: trimmedQuery,
+              searchFn: onAsyncSearch,
+              items: null,
+            });
           }
         });
     }, 220);
     return () => {
       window.clearTimeout(timer);
+      requestSeqRef.current += 1;
     };
   }, [isOpen, trimmedQuery, onAsyncSearch]);
 
+  const hasFreshAsyncState = Boolean(
+    asyncState &&
+      asyncState.query === trimmedQuery &&
+      asyncState.searchFn === onAsyncSearch
+  );
   const isSearching = Boolean(
-    isOpen && trimmedQuery && onAsyncSearch && asyncState?.query !== trimmedQuery
+    isOpen && trimmedQuery && onAsyncSearch && !hasFreshAsyncState
   );
   const asyncResults =
-    isOpen && trimmedQuery && onAsyncSearch && asyncState?.query === trimmedQuery
-      ? asyncState.items
+    isOpen && trimmedQuery && onAsyncSearch && hasFreshAsyncState
+      ? asyncState?.items ?? null
       : null;
 
   const localResults = useMemo(

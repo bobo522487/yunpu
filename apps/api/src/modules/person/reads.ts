@@ -392,16 +392,6 @@ export async function querySubgraph(
        WHERE lp.project_id = ${projectId}::uuid
          AND lp.person_id = ${effectiveRootPersonId}::uuid
     ),
-    ancestors AS (
-      SELECT ${effectiveRootPersonId}::uuid AS person_id, 0 AS depth
-      UNION ALL
-      SELECT r.from_person_id, a.depth + 1
-        FROM person_relation r
-        JOIN ancestors a ON r.to_person_id = a.person_id
-       WHERE r.project_id = ${projectId}::uuid
-         AND r.kind IN ('biological_parent', 'adoptive_parent', 'ritual_heir')
-         AND a.depth < ${options.upDepth}
-    ),
     wufu_trunk AS (
       SELECT person_id, primary_path, generation
         FROM (
@@ -446,6 +436,21 @@ export async function querySubgraph(
         ) wt
        ORDER BY prio ASC, generation DESC, person_id ASC
        LIMIT 1
+    ),
+    ancestors AS (
+      SELECT seed.person_id, 0 AS depth
+        FROM (
+          SELECT ${effectiveRootPersonId}::uuid AS person_id
+          UNION
+          SELECT wt.person_id FROM wufu_trunk wt WHERE ${isWufu}
+        ) seed
+      UNION ALL
+      SELECT r.from_person_id, a.depth + 1
+        FROM person_relation r
+        JOIN ancestors a ON r.to_person_id = a.person_id
+       WHERE r.project_id = ${projectId}::uuid
+         AND r.kind IN ('biological_parent', 'adoptive_parent', 'ritual_heir')
+         AND a.depth < ${options.upDepth}
     ),
     wufu_anchor AS (
       SELECT lp.person_id, lp.primary_path, lp.generation
@@ -497,6 +502,7 @@ export async function querySubgraph(
            OR (
              lp.primary_path::text ~>=~ (wt.primary_path::text || '.')
              AND lp.primary_path::text ~<~ (wt.primary_path::text || '/')
+             AND nlevel(lp.primary_path) <= nlevel(wt.primary_path) + ${effectiveDownDepth}
            )
          )
     ),
@@ -561,7 +567,8 @@ export async function querySubgraph(
         LEFT JOIN lineage_projection lp
           ON lp.project_id = p.project_id
          AND lp.person_id = p.id
-       WHERE ${options.lineageId ?? null}::uuid IS NOT NULL
+       WHERE NOT ${isWufu}
+         AND ${options.lineageId ?? null}::uuid IS NOT NULL
          AND p.project_id = ${projectId}::uuid
          AND p.lineage_id = ${options.lineageId ?? null}::uuid
          AND (

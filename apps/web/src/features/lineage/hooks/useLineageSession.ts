@@ -2,6 +2,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { CreatePersonInput } from '@yunpu/shared';
 import {
+  fetchLineageGraph,
   fetchSubgraph,
   type DerivedPersonAvatarDto,
   type LineageDto,
@@ -24,7 +25,7 @@ import {
   type LineageTransportPort,
   type PersonAggregateMutation,
 } from '../domain/lineageSession';
-import { invalidateLineageGraph } from '../queries';
+import { invalidateLineageGraph, lineageKeys } from '../queries';
 
 export interface UseLineageSessionParams {
   projectId: string;
@@ -103,7 +104,7 @@ export function useLineageSession({
 
   const session = useMemo(() => {
     if (!projectId || !lineage) return null;
-    const transport: LineageTransportPort | undefined =
+    const transport: LineageTransportPort =
       viewScope === 'wufu' && wufuRootPersonId
         ? {
             ...httpLineageTransport,
@@ -119,7 +120,15 @@ export function useLineageSession({
               return subgraphToLineageGraphPayload(lineage, sub);
             },
           }
-        : undefined;
+        : {
+            ...httpLineageTransport,
+            fetchGraph: (projId, linId) =>
+              queryClient.fetchQuery({
+                queryKey: lineageKeys.graph(projId, linId),
+                queryFn: () => fetchLineageGraph(projId, linId),
+                staleTime: 60_000,
+              }),
+          };
     return createLineageSession({
       projectId,
       lineage,
@@ -154,7 +163,7 @@ export function useLineageSession({
     });
     // Recreate session when switching project, lineage, view scope, wufu anchor, or detail module.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, lineage?.id, queryClient, personDetail, viewScope, wufuRootPersonId]);
+  }, [projectId, lineage?.id, lineage?.startGeneration, queryClient, personDetail, viewScope, wufuRootPersonId]);
 
   useEffect(() => {
     if (!personDetail) return;

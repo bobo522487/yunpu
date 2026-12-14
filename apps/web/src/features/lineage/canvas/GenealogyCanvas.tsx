@@ -403,7 +403,9 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   );
 
   // Smoothly focus newly added / searched person in viewport once its layout node is present
+  const viewportKey = `${chartKey}::${viewScope ?? 'full'}::${viewDirection}`;
   const lastHandledFocusNonceRef = useRef<number | null>(null);
+  const focusConsumedViewportKeyRef = useRef<string | null>(null);
   const focusRequestRef = useRef<CanvasFocusRequest | null | undefined>(focusRequest);
   useEffect(() => {
     focusRequestRef.current = focusRequest;
@@ -415,17 +417,17 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   const hasPersons = persons.length > 0;
   useEffect(() => {
     if (!hasPersons) return;
-    const nextKey = `${chartKey}::${viewScope ?? 'full'}::${viewDirection}`;
-    if (initializedViewportKeyRef.current === nextKey) return;
-    initializedViewportKeyRef.current = nextKey;
+    if (initializedViewportKeyRef.current === viewportKey) return;
+    initializedViewportKeyRef.current = viewportKey;
 
     let rafId = 0;
     const timer = setTimeout(() => {
       rafId = requestAnimationFrame(() => {
         const pendingFocus = focusRequestRef.current;
         if (
-          pendingFocus &&
-          lastHandledFocusNonceRef.current !== pendingFocus.nonce
+          focusConsumedViewportKeyRef.current === viewportKey ||
+          (pendingFocus &&
+            lastHandledFocusNonceRef.current !== pendingFocus.nonce)
         ) {
           return;
         }
@@ -442,10 +444,9 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       if (rafId) cancelAnimationFrame(rafId);
     };
   }, [
-    chartKey,
+    viewportKey,
     hasPersons,
     viewScope,
-    viewDirection,
     selfBoundPersonId,
     focusPersonInViewport,
     resetViewportToFirstAncestor,
@@ -494,12 +495,21 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     rafId = requestAnimationFrame(() => {
       if (focusPersonInViewport(focusRequest.personId, 350)) {
         lastHandledFocusNonceRef.current = focusRequest.nonce;
+        focusConsumedViewportKeyRef.current = viewportKey;
+        initializedViewportKeyRef.current = viewportKey;
       }
     });
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [focusRequest, nodes, focusPersonInViewport, collapsedNodeIds, graphIndex]);
+  }, [
+    focusRequest,
+    nodes,
+    viewportKey,
+    focusPersonInViewport,
+    collapsedNodeIds,
+    graphIndex,
+  ]);
 
   const handleResetView = useCallback(() => {
     resetViewportToFirstAncestor(350);

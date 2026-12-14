@@ -23,7 +23,6 @@ import {
   MEDIA_LINK_ROLES,
   MEDIA_LINK_TARGET_TYPES,
   MEMBER_ROLES,
-  PERSON_ADDRESS_KINDS,
   PERSON_ATTRIBUTE_KINDS,
   PERSON_EVENT_TYPES,
   PERSON_NAME_KINDS,
@@ -692,6 +691,7 @@ export const PersonScalarPatchSchema = z
     generationWord: optionalNonBlank(20).nullable().optional(),
     relationTitle: optionalNonBlank(50).nullable().optional(),
     biography: z.string().trim().max(20000).nullable().optional(),
+    biographyManual: z.boolean().optional(),
     notes: z.string().trim().max(10000).nullable().optional(),
     extras: z.record(z.string(), z.unknown()).nullable().optional(),
   })
@@ -705,9 +705,6 @@ export const CreatePersonNameSchema = z.object({
   kind: z.enum(PERSON_NAME_KINDS),
   value: z.string().trim().min(1, "名号不能为空").max(120),
   surname: optionalNonBlank(50),
-  romanizedSurname: optionalNonBlank(120),
-  romanizedName: optionalNonBlank(120),
-  romanizedSuffix: optionalNonBlank(120),
   label: optionalNonBlank(50),
   isPrimary: z.boolean().optional(),
 });
@@ -717,9 +714,6 @@ const personNameUpdateShape = {
   kind: z.enum(PERSON_NAME_KINDS).optional(),
   value: z.string().trim().min(1, "名号不能为空").max(120).optional(),
   surname: optionalNonBlank(50).nullable().optional(),
-  romanizedSurname: optionalNonBlank(120).nullable().optional(),
-  romanizedName: optionalNonBlank(120).nullable().optional(),
-  romanizedSuffix: optionalNonBlank(120).nullable().optional(),
   label: optionalNonBlank(50).nullable().optional(),
   isPrimary: z.boolean().optional(),
 };
@@ -870,38 +864,21 @@ export type UpdatePersonAttributeInput = z.infer<
   typeof UpdatePersonAttributeSchema
 >;
 
-export const CreatePersonAddressSchema = z.object({
-  kind: z.enum(PERSON_ADDRESS_KINDS),
-  place: GenealogyPlaceSchema.nullable().optional(),
-  streetLine: z.string().trim().max(300).optional(),
-  postalCode: z.string().trim().max(32).optional(),
-  isPrimary: z.boolean().optional(),
-  visibility: z.enum(VISIBILITY_LEVELS).optional(),
-  validFrom: GenealogyDateSchema.nullable().optional(),
-  validTo: GenealogyDateSchema.nullable().optional(),
-  sortOrder: z.coerce.number().int().min(0).optional(),
-});
-export type CreatePersonAddressInput = z.infer<
-  typeof CreatePersonAddressSchema
->;
-
-export const UpdatePersonAddressSchema = z
+export const PersonAggregateAttributeUpdateSchema = z
   .object({
-    kind: z.enum(PERSON_ADDRESS_KINDS).optional(),
-    place: GenealogyPlaceSchema.nullable().optional(),
-    streetLine: z.string().trim().max(300).nullable().optional(),
-    postalCode: z.string().trim().max(32).nullable().optional(),
-    isPrimary: z.boolean().optional(),
+    id: z.uuid(),
+    label: z.string().trim().max(80).nullable().optional(),
+    value: z.string().trim().min(1).max(500).optional(),
     visibility: z.enum(VISIBILITY_LEVELS).optional(),
-    validFrom: GenealogyDateSchema.nullable().optional(),
-    validTo: GenealogyDateSchema.nullable().optional(),
+    validPeriod: GenealogyDateSchema.nullable().optional(),
+    metadata: z.record(z.string(), z.unknown()).nullable().optional(),
     sortOrder: z.coerce.number().int().min(0).optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, {
+  .refine((value) => Object.keys(value).some((key) => key !== "id"), {
     message: "至少提供一个要修改的字段",
   });
-export type UpdatePersonAddressInput = z.infer<
-  typeof UpdatePersonAddressSchema
+export type PersonAggregateAttributeUpdateInput = z.infer<
+  typeof PersonAggregateAttributeUpdateSchema
 >;
 
 export const CreateMediaLinkSchema = z
@@ -1029,6 +1006,14 @@ export const UpdatePersonAggregateSchema = z
       })
       .strict()
       .optional(),
+    attributes: z
+      .object({
+        create: z.array(CreatePersonAttributeSchema).optional(),
+        update: z.array(PersonAggregateAttributeUpdateSchema).optional(),
+        deleteIds: z.array(z.uuid()).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .refine(
@@ -1036,7 +1021,8 @@ export const UpdatePersonAggregateSchema = z
       value.person !== undefined ||
       hasAggregateOps(value.names) ||
       hasAggregateOps(value.relations) ||
-      hasAggregateOps(value.events),
+      hasAggregateOps(value.events) ||
+      hasAggregateOps(value.attributes),
     {
       message: "至少提供一个要修改的字段或子项操作",
     },
@@ -1147,12 +1133,6 @@ export const PersonAttributeIdParamsSchema = z.object({
   projectId: z.uuid(),
   personId: z.uuid(),
   attributeId: z.uuid(),
-});
-
-export const PersonAddressIdParamsSchema = z.object({
-  projectId: z.uuid(),
-  personId: z.uuid(),
-  addressId: z.uuid(),
 });
 
 export const MediaLinkIdParamsSchema = z.object({

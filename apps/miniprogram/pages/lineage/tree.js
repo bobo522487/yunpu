@@ -503,6 +503,10 @@ Page({
     this._ensureSession().openPersonDetail(personId);
   },
 
+  onToggleDetailFamily() {
+    this.setData({ detailFamilyExpanded: !this.data.detailFamilyExpanded });
+  },
+
   onTapFamilyMember(e) {
     const memberId = e.currentTarget && e.currentTarget.dataset.id;
     if (!memberId) return;

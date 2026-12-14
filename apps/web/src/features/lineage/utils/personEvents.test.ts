@@ -143,7 +143,6 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
     assert.equal(editLifeValues.includes('birth'), false);
     assert.equal(editLifeValues.includes('death'), false);
     assert.equal(editLifeValues.includes('burial'), true);
-    assert.equal(editLifeValues.includes('baptism'), true);
 
     assert.deepEqual(
       PERSONAL_EVENT_TYPE_OPTIONS.map((o) => o.label),
@@ -160,7 +159,7 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
     assert.equal(resolveEventDisplayTitle('other', '  迁祠  '), '迁祠');
     assert.equal(resolveEventDisplayTitle('other', '   '), '其他');
     assert.equal(resolveEventDisplayTitle('other', null), '其他');
-    assert.equal(resolveEventDisplayTitle('baptism', '婴儿洗礼'), '洗礼');
+    assert.equal(resolveEventDisplayTitle('burial', null), '埋葬');
     assert.equal(resolveEventDisplayTitle('degree', null), '学位');
     assert.equal(resolveEventDisplayTitle('military_service', null), '兵役');
   });
@@ -182,7 +181,6 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
         makeEventDto({ id: 'e-birth', type: 'birth', structuredDate: gregorianYear(1950), description: '出生' }),
         makeEventDto({ id: 'e-death', type: 'death', structuredDate: gregorianYear(2020), description: '去世' }),
         makeEventDto({ id: 'e-burial', type: 'burial', structuredDate: gregorianYear(2020), description: '安葬于南山' }),
-        makeEventDto({ id: 'e-baptism', type: 'baptism', structuredDate: gregorianYear(1951), description: '受洗' }),
         makeEventDto({ id: 'e-degree', type: 'degree', structuredDate: gregorianYear(1972), description: '工学学士' }),
         makeEventDto({ id: 'e-military', type: 'military_service', structuredDate: gregorianYear(1973), description: '入伍服役' }),
         makeEventDto({ id: 'e-custom', type: 'other', subType: '修谱', description: '主修三修族谱', sortOrder: 5 }),
@@ -202,7 +200,6 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
         desc: e.detailText ?? null,
       })),
       [
-        { id: 'e-baptism', type: 'baptism', title: '洗礼', ageLabel: '年龄 1', desc: '受洗' },
         { id: 'e-edu', type: 'education', title: '求学', ageLabel: '年龄 18', desc: '毕业于贵州大学' },
         { id: 'e-degree', type: 'degree', title: '学位', ageLabel: '年龄 22', desc: '工学学士' },
         { id: 'e-military', type: 'military_service', title: '兵役', ageLabel: '年龄 23', desc: '入伍服役' },

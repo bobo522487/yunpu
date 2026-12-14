@@ -3,7 +3,6 @@ import {
   type ApiRelationKind,
   type CreatePersonEventInput,
   type CreatePersonInput,
-  type CreatePersonNameInput,
   type CreateRelationInput,
   type CreateRelativeInput,
   type CreateRelativeRelationInput,
@@ -767,22 +766,6 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
         isLiving,
       };
 
-      const romSurname = nonEmptyOrUndefined(payload.romanizedName?.surname);
-      const romName = nonEmptyOrUndefined(payload.romanizedName?.name);
-      const romSuffix = nonEmptyOrUndefined(payload.romanizedName?.suffix);
-      const hasRomanized = Boolean(romSurname || romName || romSuffix);
-      const primaryName: CreatePersonNameInput | undefined = hasRomanized
-        ? {
-            kind: 'formal',
-            value: displayName,
-            ...(surname ? { surname } : {}),
-            ...(romSurname ? { romanizedSurname: romSurname } : {}),
-            ...(romName ? { romanizedName: romName } : {}),
-            ...(romSuffix ? { romanizedSuffix: romSuffix } : {}),
-            isPrimary: true,
-          }
-        : undefined;
-
       const vitalEvents: CreatePersonEventInput[] = [];
       if (payload.birthDate || payload.birthPlace) {
         vitalEvents.push({
@@ -924,30 +907,13 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
 
       if (relations.length === 0) {
         const created = await transport.createPerson(options.projectId, person);
-        const primaryId = created.person.names?.find((n) => n.isPrimary)?.id;
-        if ((primaryName && primaryId) || vitalEvents.length > 0) {
+        if (vitalEvents.length > 0) {
           await transport.updatePersonAggregate(
             options.projectId,
             created.person.id,
             {
               version: created.person.version,
-              ...(primaryName && primaryId
-                ? {
-                    names: {
-                      update: [
-                        {
-                          id: primaryId,
-                          romanizedSurname: primaryName.romanizedSurname ?? null,
-                          romanizedName: primaryName.romanizedName ?? null,
-                          romanizedSuffix: primaryName.romanizedSuffix ?? null,
-                        },
-                      ],
-                    },
-                  }
-                : {}),
-              ...(vitalEvents.length > 0
-                ? { events: { create: vitalEvents } }
-                : {}),
+              events: { create: vitalEvents },
             },
           );
         }
@@ -962,7 +928,6 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
       const created = await transport.createRelative(options.projectId, {
         anchorPersonId: anchor.id,
         person,
-        ...(primaryName ? { names: [primaryName] } : {}),
         relations,
         ...(vitalEvents.length > 0 ? { events: vitalEvents } : {}),
       });

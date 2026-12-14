@@ -32,7 +32,6 @@ function makePerson(overrides: Partial<PersonDto> & { id: string; displayName: s
     names: [],
     events: [],
     attributes: [],
-    addresses: [],
     ...overrides,
   };
 }
@@ -55,9 +54,6 @@ describe('personBiographyGenerator', () => {
           value: '子敬',
           label: '字',
           surname: null,
-          romanizedSurname: null,
-          romanizedName: null,
-          romanizedSuffix: null,
           isPrimary: false,
           sortOrder: 0,
         },

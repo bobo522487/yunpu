@@ -50,9 +50,7 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
         update: [
           {
             id: primaryNameId,
-            romanizedSurname: "Lin",
-            romanizedName: "Yuanhang",
-            romanizedSuffix: "Sr.",
+            label: "正名",
           },
         ],
       },
@@ -104,8 +102,7 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
       deathYear: number | null;
       biography: string | null;
       names: Array<{
-        romanizedSurname: string | null;
-        romanizedSuffix: string | null;
+        label: string | null;
       }>;
       events: Array<{
         type: string;
@@ -115,8 +112,7 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
     expect(loaded.birthYear).toBe(1898);
     expect(loaded.deathYear).toBe(1966);
     expect(loaded.names.length).toBe(1);
-    expect(loaded.names[0]?.romanizedSurname).toBe("Lin");
-    expect(loaded.names[0]?.romanizedSuffix).toBe("Sr.");
+    expect(loaded.names[0]?.label).toBe("正名");
     expect(loaded.biography).toBe("幼习诗书，晚年编修乡里志。");
     expect(
       loaded.events.find((e) => e.type === "death")?.metadata?.manualAge,

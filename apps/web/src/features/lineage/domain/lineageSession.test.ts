@@ -92,9 +92,6 @@ function makeRichGraph(
               kind: 'courtesy',
               value: '旧字',
               surname: null,
-              romanizedSurname: null,
-              romanizedName: null,
-              romanizedSuffix: null,
               label: '字',
               isPrimary: false,
               createdAt: TS,
@@ -308,7 +305,6 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
             kind: 'former',
             value: '青峰',
             label: '曾用名',
-            romanizedSuffix: 'feng',
             isPrimary: false,
           },
         ],
@@ -354,7 +350,6 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
             kind: 'former',
             value: '青峰',
             label: '曾用名',
-            romanizedSuffix: 'feng',
             isPrimary: false,
           },
         ],
@@ -730,7 +725,6 @@ describe('LineageSession — reparent, addRelative (ADR-0035) & direct CRUD', ()
       {
         surname: '林',
         name: '氏',
-        romanizedName: { surname: 'Lin', name: 'Shi', suffix: 'furen' },
         gender: 'female',
         status: 'living',
         marriageDate: {
@@ -750,7 +744,6 @@ describe('LineageSession — reparent, addRelative (ADR-0035) & direct CRUD', ()
     const body = relCall.args[1] as CreateRelativeInput;
     assert.equal('givenName' in body.person, false);
     assert.equal('siblingOrder' in body.person, false);
-    assert.equal(body.names?.[0]?.romanizedSuffix, 'furen');
     assert.equal(body.relations[0]?.sortOrder, 0);
     assert.equal(body.events?.length, 1);
     assert.equal(body.events?.[0]?.type, 'marriage');

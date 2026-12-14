@@ -272,7 +272,7 @@
     </view>
   </block>
 
-  <!-- 族人详情抽屉（对齐 Web PersonDetailPanel 四段式结构 + 权限化编辑/添加亲属） -->
+  <!-- 族人详情抽屉（对齐 ADR-0086 六段式顺序：[基本] → [家庭]（默认折叠） → [行传]） -->
   <view wx:if="{{detailVisible}}" class="sheet-mask" bindtap="onCloseDetail">
     <view class="sheet-panel" catchtap="noop">
       <view class="sheet-handle"></view>
@@ -296,76 +296,9 @@
       </view>
 
       <scroll-view scroll-y class="detail-scroll">
-        <!-- 2. 直系亲属（可点击切换焦点与详情） -->
-        <view wx:if="{{hasDetailFamily}}" class="detail-section">
-          <text class="section-label">直系亲属</text>
-
-          <view wx:if="{{detailFamily.parents.length > 0}}" class="family-group">
-            <text class="family-group-title">父母</text>
-            <view class="family-list">
-              <view
-                wx:for="{{detailFamily.parents}}"
-                wx:key="id"
-                class="family-chip"
-                data-id="{{item.id}}"
-                bindtap="onTapFamilyMember"
-              >
-                <view class="family-dot dot-{{item.tone}}"></view>
-                <text class="family-chip-name">{{item.displayName}}</text>
-                <text wx:if="{{item.lifespan}}" class="family-chip-life">{{item.lifespan}}</text>
-                <text class="family-chip-rel">{{item.relationLabel}}</text>
-              </view>
-            </view>
-          </view>
-
-          <view wx:if="{{detailFamily.spouses.length > 0}}" class="family-group">
-            <text class="family-group-title">配偶</text>
-            <view class="family-list">
-              <view
-                wx:for="{{detailFamily.spouses}}"
-                wx:key="id"
-                class="family-chip"
-                data-id="{{item.id}}"
-                bindtap="onTapFamilyMember"
-              >
-                <view class="family-dot dot-{{item.tone}}"></view>
-                <text class="family-chip-name">{{item.displayName}}</text>
-                <text wx:if="{{item.lifespan}}" class="family-chip-life">{{item.lifespan}}</text>
-                <text class="family-chip-rel">{{item.relationLabel}}</text>
-              </view>
-            </view>
-          </view>
-
-          <view wx:if="{{detailFamily.children.length > 0}}" class="family-group">
-            <text class="family-group-title">子女</text>
-            <view class="family-list">
-              <view
-                wx:for="{{detailFamily.children}}"
-                wx:key="id"
-                class="family-chip"
-                data-id="{{item.id}}"
-                bindtap="onTapFamilyMember"
-              >
-                <view class="family-dot dot-{{item.tone}}"></view>
-                <text class="family-chip-name">{{item.displayName}}</text>
-                <text wx:if="{{item.lifespan}}" class="family-chip-life">{{item.lifespan}}</text>
-                <text class="family-chip-rel">{{item.relationLabel}}</text>
-              </view>
-            </view>
-          </view>
-        </view>
-
-        <!-- 3. 行传 -->
+        <!-- 1. 基本 -->
         <view class="detail-section">
-          <text class="section-label">行传</text>
-          <view class="bio-box">
-            <text class="bio-text">{{detailBiography}}</text>
-          </view>
-        </view>
-
-        <!-- 4. 基本资料与生卒纪事 -->
-        <view class="detail-section">
-          <text class="section-label">基本资料与生卒纪事</text>
+          <text class="section-label">基本</text>
           <view class="meta-grid">
             <view class="meta-cell">
               <text class="meta-label">性别</text>
@@ -376,13 +309,84 @@
               <text class="meta-val">{{detailPerson.generationWord || '—'}}</text>
             </view>
             <view class="meta-cell">
-              <text class="meta-label">排行 / 称谓</text>
+              <text class="meta-label">排行</text>
               <text class="meta-val">{{detailPerson.relationTitle || '—'}}</text>
             </view>
             <view class="meta-cell">
               <text class="meta-label">生卒纪事</text>
               <text class="meta-val">{{detailLifeText}}</text>
             </view>
+          </view>
+        </view>
+
+        <!-- 2. 家庭（默认折叠，点击展开） -->
+        <view wx:if="{{hasDetailFamily}}" class="detail-section">
+          <view class="section-label" bindtap="onToggleDetailFamily">
+            <text>家庭 {{detailFamilyExpanded ? '▾' : '▸'}}</text>
+          </view>
+
+          <block wx:if="{{detailFamilyExpanded}}">
+            <view wx:if="{{detailFamily.spouses.length > 0}}" class="family-group">
+              <text class="family-group-title">配偶</text>
+              <view class="family-list">
+                <view
+                  wx:for="{{detailFamily.spouses}}"
+                  wx:key="id"
+                  class="family-chip"
+                  data-id="{{item.id}}"
+                  bindtap="onTapFamilyMember"
+                >
+                  <view class="family-dot dot-{{item.tone}}"></view>
+                  <text class="family-chip-name">{{item.displayName}}</text>
+                  <text wx:if="{{item.lifespan}}" class="family-chip-life">{{item.lifespan}}</text>
+                  <text class="family-chip-rel">{{item.relationLabel}}</text>
+                </view>
+              </view>
+            </view>
+
+            <view wx:if="{{detailFamily.children.length > 0}}" class="family-group">
+              <text class="family-group-title">儿女</text>
+              <view class="family-list">
+                <view
+                  wx:for="{{detailFamily.children}}"
+                  wx:key="id"
+                  class="family-chip"
+                  data-id="{{item.id}}"
+                  bindtap="onTapFamilyMember"
+                >
+                  <view class="family-dot dot-{{item.tone}}"></view>
+                  <text class="family-chip-name">{{item.displayName}}</text>
+                  <text wx:if="{{item.lifespan}}" class="family-chip-life">{{item.lifespan}}</text>
+                  <text class="family-chip-rel">{{item.relationLabel}}</text>
+                </view>
+              </view>
+            </view>
+
+            <view wx:if="{{detailFamily.parents.length > 0}}" class="family-group">
+              <text class="family-group-title">父母</text>
+              <view class="family-list">
+                <view
+                  wx:for="{{detailFamily.parents}}"
+                  wx:key="id"
+                  class="family-chip"
+                  data-id="{{item.id}}"
+                  bindtap="onTapFamilyMember"
+                >
+                  <view class="family-dot dot-{{item.tone}}"></view>
+                  <text class="family-chip-name">{{item.displayName}}</text>
+                  <text wx:if="{{item.lifespan}}" class="family-chip-life">{{item.lifespan}}</text>
+                  <text class="family-chip-rel">{{item.relationLabel}}</text>
+                </view>
+              </view>
+            </view>
+          </block>
+        </view>
+
+        <!-- 3. 行传 -->
+        <view class="detail-section">
+          <text class="section-label">行传</text>
+          <view class="bio-box">
+            <text class="bio-text">{{detailBiography}}</text>
           </view>
         </view>
       </scroll-view>

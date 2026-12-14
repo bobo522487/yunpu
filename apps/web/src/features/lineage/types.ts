@@ -22,12 +22,6 @@ export type RelationKind =
   | '养女'
   | string;
 
-export interface PersonRomanizedName {
-  surname?: string;
-  name?: string;
-  suffix?: string;
-}
-
 export type PersonAliasType =
   | '字'
   | '号'
@@ -42,7 +36,6 @@ export interface PersonAliasRecord {
   type?: PersonAliasType | string;
   surname?: string;
   name: string;
-  romanizedName?: PersonRomanizedName;
 }
 
 export type { PersonEventType, VisibilityLevel };

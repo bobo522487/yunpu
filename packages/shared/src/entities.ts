@@ -19,7 +19,6 @@ import {
   MEDIA_LINK_TARGET_TYPES,
   MEDIA_NAMESPACES,
   MEMBER_ROLES,
-  PERSON_ADDRESS_KINDS,
   PERSON_ATTRIBUTE_KINDS,
   PERSON_BINDING_VERIFICATION_METHODS,
   PERSON_EVENT_TYPES,
@@ -408,9 +407,6 @@ export const PersonNameSchema = z.object({
   kind: z.enum(PERSON_NAME_KINDS),
   value: z.string(),
   surname: nullableText,
-  romanizedSurname: nullableText,
-  romanizedName: nullableText,
-  romanizedSuffix: nullableText,
   label: nullableText,
   isPrimary: z.boolean(),
   sortOrder: z.number().int().nonnegative().optional(),
@@ -447,7 +443,6 @@ export const PersonAttributeSchema = z.object({
   kind: z.enum(PERSON_ATTRIBUTE_KINDS),
   label: nullableText,
   valuePlain: nullableText,
-  isEncrypted: z.boolean(),
   visibility: z.enum(VISIBILITY_LEVELS),
   origin: z.enum(DATA_ORIGINS),
   validPeriod: GenealogyDateSchema.nullable(),
@@ -457,24 +452,6 @@ export const PersonAttributeSchema = z.object({
   updatedAt: timestamp,
 });
 export type PersonAttributeDto = z.infer<typeof PersonAttributeSchema>;
-
-export const PersonAddressSchema = z.object({
-  id,
-  projectId: id,
-  personId: id,
-  kind: z.enum(PERSON_ADDRESS_KINDS),
-  place: GenealogyPlaceSchema.nullable(),
-  streetLine: nullableText,
-  postalCode: nullableText,
-  isPrimary: z.boolean(),
-  visibility: z.enum(VISIBILITY_LEVELS),
-  validFrom: GenealogyDateSchema.nullable(),
-  validTo: GenealogyDateSchema.nullable(),
-  sortOrder: z.number().int().nonnegative(),
-  createdAt: timestamp,
-  updatedAt: timestamp,
-});
-export type PersonAddressDto = z.infer<typeof PersonAddressSchema>;
 
 export const MediaAssetSchema = z.object({
   id,
@@ -530,6 +507,7 @@ export const PersonSchema = z.object({
   generationWord: nullableText,
   relationTitle: nullableText,
   biography: nullableText,
+  biographyManual: z.boolean().optional(),
   notes: nullableText,
   avatarKey: nullableText,
   avatarAssetId: id.nullable().optional(),
@@ -542,7 +520,6 @@ export const PersonSchema = z.object({
   names: z.array(PersonNameSchema).optional(),
   events: z.array(PersonEventSchema).optional(),
   attributes: z.array(PersonAttributeSchema).optional(),
-  addresses: z.array(PersonAddressSchema).optional(),
 });
 export type PersonDto = z.infer<typeof PersonSchema>;
 

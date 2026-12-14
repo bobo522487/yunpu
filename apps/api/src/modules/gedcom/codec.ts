@@ -583,8 +583,6 @@ function mapEventTypeToGedcomTag(type: PersonEventType): string {
       return "CREM";
     case "adoption":
       return "ADOP";
-    case "baptism":
-      return "BAPM";
     case "education":
       return "EDUC";
     case "graduation":
@@ -599,10 +597,6 @@ function mapEventTypeToGedcomTag(type: PersonEventType): string {
       return "EMIG";
     case "immigration":
       return "IMMI";
-    case "census":
-      return "CENS";
-    case "will":
-      return "WILL";
     case "engagement":
       return "ENGA";
     case "marriage":
@@ -632,7 +626,7 @@ function mapGedcomTagToPersonEventType(
       return "adoption";
     case "BAPM":
     case "CHR":
-      return "baptism";
+      return "other";
     case "EDUC":
       return "education";
     case "GRAD":
@@ -648,9 +642,8 @@ function mapGedcomTagToPersonEventType(
     case "IMMI":
       return "immigration";
     case "CENS":
-      return "census";
     case "WILL":
-      return "will";
+      return "other";
     case "EVEN":
       return "other";
     default:
@@ -1567,6 +1560,15 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
       } else if (evType === "other" && parsed.subType === "兵役") {
         resolvedEvType = "military_service";
         resolvedSubType = undefined;
+      } else if (
+        evType === "other" &&
+        !resolvedSubType &&
+        (child.tag === "BAPM" ||
+          child.tag === "CHR" ||
+          child.tag === "CENS" ||
+          child.tag === "WILL")
+      ) {
+        resolvedSubType = child.tag;
       }
       if (hasContent) {
         events.push({

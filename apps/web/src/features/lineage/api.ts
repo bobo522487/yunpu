@@ -2,7 +2,6 @@ import type {
   CreateFolderInput,
   CreateLineageInput,
   CreateMediaLinkInput,
-  CreatePersonAddressInput,
   CreatePersonAttributeInput,
   CreatePersonInput,
   CreateRelativeInput,
@@ -19,7 +18,6 @@ import type {
   MediaLinkDto,
   MediaLinkItem,
   MediaUploadPayload,
-  PersonAddressDto,
   PersonAggregatePayload,
   PersonAttributeDto,
   PersonDto,
@@ -30,7 +28,6 @@ import type {
   SubgraphPayload,
   UpdateFolderInput,
   UpdateLineageInput,
-  UpdatePersonAddressInput,
   UpdatePersonAggregateInput,
   UpdatePersonAttributeInput,
 } from '@yunpu/shared';
@@ -42,7 +39,6 @@ export type PersonMediaLinkItem = MediaLinkItem;
 
 export type {
   CreateMediaLinkInput,
-  CreatePersonAddressInput,
   CreatePersonAttributeInput,
   CreateRelativePayload,
   FolderDto,
@@ -54,7 +50,6 @@ export type {
   LineageGraphPayload,
   MediaAssetDto,
   MediaLinkDto,
-  PersonAddressDto,
   PersonAggregatePayload,
   PersonAttributeDto,
   PersonDto,
@@ -63,7 +58,6 @@ export type {
   PersonPagePayload,
   ProjectionDto,
   SubgraphPayload,
-  UpdatePersonAddressInput,
   UpdatePersonAttributeInput,
 };
 
@@ -341,47 +335,6 @@ export const deletePersonAttributeRequest = (
 ) =>
   apiRequest<unknown>(
     `/api/v1/projects/${projectId}/persons/${personId}/attributes/${attributeId}`,
-    { method: 'DELETE' },
-  );
-
-export const revealPersonAttributeRequest = (
-  projectId: string,
-  personId: string,
-  attributeId: string,
-) =>
-  apiRequest<{ id: string; kind: PersonAttributeDto['kind']; value: string }>(
-    `/api/v1/projects/${projectId}/persons/${personId}/attributes/${attributeId}/reveal`,
-    { method: 'POST' },
-  );
-
-export const createPersonAddressRequest = (
-  projectId: string,
-  personId: string,
-  payload: CreatePersonAddressInput,
-) =>
-  apiRequest<{ address: PersonAddressDto }>(
-    `/api/v1/projects/${projectId}/persons/${personId}/addresses`,
-    { method: 'POST', body: payload },
-  );
-
-export const updatePersonAddressRequest = (
-  projectId: string,
-  personId: string,
-  addressId: string,
-  payload: UpdatePersonAddressInput,
-) =>
-  apiRequest<{ address: PersonAddressDto }>(
-    `/api/v1/projects/${projectId}/persons/${personId}/addresses/${addressId}`,
-    { method: 'PATCH', body: payload },
-  );
-
-export const deletePersonAddressRequest = (
-  projectId: string,
-  personId: string,
-  addressId: string,
-) =>
-  apiRequest<unknown>(
-    `/api/v1/projects/${projectId}/persons/${personId}/addresses/${addressId}`,
     { method: 'DELETE' },
   );
 

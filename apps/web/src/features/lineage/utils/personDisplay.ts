@@ -245,18 +245,6 @@ export function resolvePersonDisplayName(
   return baseName || '未命名';
 }
 
-export function resolveRomanizedDisplayName(
-  person: Pick<PersonDto, 'names'>,
-): string {
-  const primary = getPrimaryName(person);
-  const parts = [
-    primary?.romanizedSurname?.trim(),
-    primary?.romanizedName?.trim(),
-    primary?.romanizedSuffix?.trim(),
-  ].filter(Boolean);
-  return parts.join(' ');
-}
-
 function formatCanvasGregorianYear(year: number | null): string {
   if (year === null) return '';
   return year < 0 ? `前${Math.abs(year)}` : String(year);

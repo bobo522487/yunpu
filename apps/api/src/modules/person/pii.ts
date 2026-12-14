@@ -1,15 +1,8 @@
-import {
-  createCipheriv,
-  createDecipheriv,
-  createHmac,
-  randomBytes,
-} from "node:crypto";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import {
   type MemberRole,
   type PersonAttributeKind,
-  SENSITIVE_ATTRIBUTE_KINDS,
   SENSITIVE_FIELDS,
-  type SensitiveAttributeKind,
   type VisibilityLevel,
 } from "@yunpu/shared";
 
@@ -18,18 +11,11 @@ const IV_BYTES = 12;
 const AUTH_TAG_BYTES = 16;
 
 const EDITORS_ONLY_DEFAULT_KINDS = new Set<PersonAttributeKind>([
-  "id_card",
-  "passport",
   "phone",
   "wechat",
   "email",
+  "address",
 ]);
-
-export function isSensitiveAttributeKind(
-  kind: PersonAttributeKind,
-): kind is SensitiveAttributeKind {
-  return (SENSITIVE_ATTRIBUTE_KINDS as readonly string[]).includes(kind);
-}
 
 export function defaultVisibilityForAttributeKind(
   kind: PersonAttributeKind,
@@ -76,7 +62,7 @@ export function decryptSensitiveValue(payload: Buffer, key: Buffer): string {
 }
 
 export function maskSensitiveValue(
-  kind: PersonAttributeKind,
+  kind: PersonAttributeKind | "id_card",
   rawValue: string,
 ): string {
   const value = rawValue.trim();
@@ -91,18 +77,6 @@ export function maskSensitiveValue(
     return "*".repeat(value.length);
   }
   return `${value.slice(0, 2)}${"*".repeat(Math.max(2, value.length - 5))}${value.slice(-3)}`;
-}
-
-export function computeAttributeBlindIndex(
-  projectId: string,
-  kind: PersonAttributeKind,
-  rawValue: string,
-  pepper: Buffer,
-): string {
-  const normalized = rawValue.trim().toUpperCase();
-  return createHmac("sha256", pepper)
-    .update(`${projectId}:${kind}:${normalized}`, "utf8")
-    .digest("hex");
 }
 
 export function canViewVisibility(
@@ -145,7 +119,7 @@ export function redact<T extends Record<string, unknown>>(
   return out;
 }
 
-/** ADR-0076：viewer 读路径硬剔除的高敏属性类型（对应 SENSITIVE_FIELDS）。 */
+/** ADR-0076 / ADR-0086：viewer 读路径硬剔除的高敏属性类型（对应 SENSITIVE_FIELDS）。 */
 export function isViewerSensitiveAttributeKind(
   kind: PersonAttributeKind,
 ): boolean {
@@ -153,9 +127,9 @@ export function isViewerSensitiveAttributeKind(
 }
 
 /**
- * 按角色过滤人物扩展属性（ADR-0076 / ADR-0077）：
+ * 按角色过滤人物扩展属性（ADR-0076 / ADR-0077 / ADR-0086）：
  * - owner/editor 全量可见；
- * - viewer 仅当 isSelfBound=true（已核验绑定的本人节点）时全量可见，否则剔除全部高敏属性与 editors_only 项。
+ * - viewer 仅当 isSelfBound=true（已核验绑定的本人节点）时全量可见，否则剔除全部高敏属性（phone/wechat/email/address）与 editors_only 项。
  */
 export function filterAttributesForRole<
   T extends { kind: PersonAttributeKind; visibility?: VisibilityLevel | null },
@@ -172,21 +146,4 @@ export function filterAttributesForRole<
       !isViewerSensitiveAttributeKind(item.kind) &&
       canViewVisibility(role, item.visibility ?? "clan"),
   );
-}
-
-/**
- * 按角色过滤人物住址（ADR-0076 / ADR-0077）：
- * - owner/editor 或 viewer 本人已绑定节点全量可见；其余 viewer 一律剔除。
- */
-export function filterAddressesForRole<
-  T extends { visibility?: VisibilityLevel | null },
->(
-  items: readonly T[],
-  role: MemberRole,
-  options?: { isSelfBound?: boolean },
-): T[] {
-  if (role === "owner" || role === "editor" || options?.isSelfBound) {
-    return [...items];
-  }
-  return [];
 }

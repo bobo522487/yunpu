@@ -7,57 +7,7 @@
 const STORAGE_KEY = "yunpu_theme_preset";
 const DEFAULT_PRESET = "default";
 
-const THEME_PRESETS = [
-  {
-    id: "default",
-    label: "默认冷色",
-    description: "清冷青灰",
-  },
-  {
-    id: "solar-dusk",
-    label: "暖阳暮色",
-    description: "温润宣纸",
-  },
-];
-
-const CHROME_PALETTES = {
-  "default:light": {
-    bg: "#f7fbfc",
-    navBg: "#f7fbfc",
-    navFg: "#000000",
-    tabBg: "#ffffff",
-    tabBorder: "black",
-    tabColor: "#556a73",
-    tabSelectedColor: "#007a9c",
-  },
-  "default:dark": {
-    bg: "#09141a",
-    navBg: "#09141a",
-    navFg: "#ffffff",
-    tabBg: "#0e1c21",
-    tabBorder: "white",
-    tabColor: "#9daeb5",
-    tabSelectedColor: "#3bb9d8",
-  },
-  "solar-dusk:light": {
-    bg: "#faf4ea",
-    navBg: "#faf4ea",
-    navFg: "#000000",
-    tabBg: "#fffdf9",
-    tabBorder: "black",
-    tabColor: "#6e5642",
-    tabSelectedColor: "#c86d28",
-  },
-  "solar-dusk:dark": {
-    bg: "#1c140e",
-    navBg: "#1c140e",
-    navFg: "#ffffff",
-    tabBg: "#261b13",
-    tabBorder: "white",
-    tabColor: "#b8a28c",
-    tabSelectedColor: "#e6a952",
-  },
-};
+const { THEME_PRESETS, CHROME_PALETTES } = require("./theme-presets.generated");
 
 let currentSystemColorScheme = null;
 const listeners = new Set();

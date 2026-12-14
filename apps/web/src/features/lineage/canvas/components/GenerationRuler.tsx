@@ -28,7 +28,7 @@ export const GenerationRuler: React.FC<GenerationRulerProps> = ({
     <div
       data-no-print="true"
       data-testid="generation-ruler"
-      aria-label="世代标尺"
+      aria-label="世次标尺"
       className="absolute top-0 left-0 right-0 h-10 z-20 bg-card/92 backdrop-blur-md border-b border-border overflow-hidden pointer-events-none select-none print:hidden"
     >
       {Array.from({ length: count }, (_, idx) => {
@@ -55,7 +55,7 @@ export const GenerationRuler: React.FC<GenerationRulerProps> = ({
                 : 'text-muted-foreground font-medium'
             )}
           >
-            <span className="truncate">{gen}世</span>
+            <span className="truncate">第 {gen} 世</span>
             {memberCount > 0 && width >= 76 && (
               <span
                 className={cn(

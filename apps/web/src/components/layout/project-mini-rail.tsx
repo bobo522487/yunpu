@@ -31,14 +31,6 @@ export const railItems = [
     requiresProject: false,
   },
   {
-    key: 'census',
-    label: '采丁',
-    accessibleLabel: '采丁',
-    to: '/projects/:projectId/census',
-    icon: QrCode,
-    requiresProject: true,
-  },
-  {
     key: 'lineage',
     label: '谱系',
     accessibleLabel: '谱系',
@@ -60,6 +52,14 @@ export const railItems = [
     accessibleLabel: '谱书',
     to: '/projects/:projectId/books',
     icon: LibraryBig,
+    requiresProject: true,
+  },
+  {
+    key: 'census',
+    label: '采丁',
+    accessibleLabel: '采丁',
+    to: '/projects/:projectId/census',
+    icon: QrCode,
     requiresProject: true,
   },
   {

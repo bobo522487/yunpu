@@ -57,6 +57,9 @@ jobs:
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
 
+      - name: Design token drift
+        run: pnpm tokens:check
+
       - name: Lint and typecheck web
         run: pnpm run lint:web
 

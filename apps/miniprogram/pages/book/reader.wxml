@@ -61,9 +61,9 @@
           </view>
         </view>
 
-        <!-- 世系索引页 -->
+        <!-- 谱系索引页 -->
         <view wx:elif="{{currentPage.type === 'lineage_index'}}" class="table-page">
-          <text class="sheet-heading">{{currentPage.title || '世系索引'}}</text>
+          <text class="sheet-heading">{{currentPage.title || '谱系索引'}}</text>
           <view class="index-row index-head">
             <text class="col-gen">世次</text>
             <text class="col-name">姓名</text>
@@ -78,9 +78,9 @@
           </view>
         </view>
 
-        <!-- 世系树页 -->
+        <!-- 吊线图页 -->
         <view wx:elif="{{currentPage.type === 'lineage_tree'}}" class="tree-list-page">
-          <text class="sheet-heading">{{currentPage.title || '世系吊线'}}</text>
+          <text class="sheet-heading">{{currentPage.title || '吊线图'}}</text>
           <view wx:for="{{currentPage.treePersons}}" wx:key="key" class="tree-entry">
             <text class="tree-gen">第{{item.generation}}世</text>
             <text class="tree-name">{{item.name}}</text>
@@ -88,10 +88,10 @@
           </view>
         </view>
 
-        <!-- 世系表/行传页 -->
+        <!-- 谱系表/行传页 -->
         <view wx:else class="lineage-table-page">
-          <text class="sheet-heading">{{currentPage.title || currentPage.headerTitle || '世系行传'}}</text>
-          <view wx:if="{{currentPage.lineageEntries.length === 0}}" class="sheet-empty">本页暂无世系条目</view>
+          <text class="sheet-heading">{{currentPage.title || currentPage.headerTitle || '谱系行传'}}</text>
+          <view wx:if="{{currentPage.lineageEntries.length === 0}}" class="sheet-empty">本页暂无谱系条目</view>
           <view wx:for="{{currentPage.lineageEntries}}" wx:key="key" class="lineage-entry">
             <view class="lineage-entry-head">
               <text class="lineage-gen">第{{item.generation}}世</text>

@@ -1,10 +1,15 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
+import { resolveCardName as coreResolveCardName } from "../../packages/genealogy-core/src/display";
+import { formatLifespan as coreFormatLifespan } from "../../packages/genealogy-core/src/date";
+import { formatGenerationLabel as coreFormatGenerationLabel } from "../../packages/genealogy-core/src/generation";
 
 const require = createRequire(import.meta.url);
 const {
   toChineseGeneration,
   getPersonSealChar,
+  resolveCardName,
+  isAttachedSpousePerson,
   getPersonTone,
   formatGregorianLifespan,
   buildTreeLayout,
@@ -22,6 +27,15 @@ const {
 } = require("../../apps/miniprogram/lib/tree-layout.js") as {
   toChineseGeneration: (gen: number) => string;
   getPersonSealChar: (name: string) => string;
+  resolveCardName: (
+    person: Record<string, unknown>,
+    isAttachedSpouse: boolean,
+    clanSurname?: string,
+  ) => { effectiveSurname: string; displayName: string };
+  isAttachedSpousePerson: (
+    personId: string,
+    relations: Array<Record<string, unknown>>,
+  ) => boolean;
   getPersonTone: (person: Record<string, unknown>) => string;
   formatGregorianLifespan: (person: Record<string, unknown>) => string;
   buildTreeLayout: (
@@ -63,6 +77,8 @@ const {
       isSpouse: boolean;
       isFirstAncestor: boolean;
       isBound: boolean;
+      badge: string;
+      badgeKind: string;
       x: number;
       y: number;
       width: number;
@@ -195,6 +211,79 @@ describe("miniprogram tree-layout", () => {
     );
     expect(formatGregorianLifespan({ isLiving: false })).toBe("歿");
     expect(formatGregorianLifespan({ isLiving: true })).toBe("");
+  });
+
+  it("keeps card name / lifespan / generation copy byte-for-byte aligned with @yunpu/genealogy-core (drift guard)", () => {
+    const nameCases: Array<[Record<string, unknown>, boolean, string]> = [
+      [{ displayName: "陈元英", surname: "陈" }, false, "陈"],
+      [{ displayName: "元英" }, false, "陈"],
+      [{ displayName: "王明", surname: "王" }, false, "林"],
+      [{ displayName: "陈芳", surname: "陈" }, true, "林"],
+      [{ displayName: "王氏" }, true, "林"],
+      [{ displayName: "陈元英" }, false, ""],
+      [{ displayName: "" }, true, "林"],
+    ];
+    for (const [person, isSpouse, clan] of nameCases) {
+      expect(resolveCardName(person, isSpouse, clan)).toEqual(
+        coreResolveCardName(person as never, isSpouse, clan),
+      );
+    }
+
+    const lifespanCases: Array<Record<string, unknown>> = [
+      { birthYear: 1950, deathYear: 2020 },
+      { birthYear: 1985, isLiving: true },
+      { deathYear: 2010, isLiving: false },
+      { isLiving: false },
+      { isLiving: true },
+      { birthYear: -100, deathYear: 50 },
+    ];
+    for (const person of lifespanCases) {
+      expect(formatGregorianLifespan(person)).toBe(
+        coreFormatLifespan(person as never),
+      );
+    }
+
+    for (let gen = 1; gen <= 120; gen += 1) {
+      expect(toChineseGeneration(gen)).toBe(coreFormatGenerationLabel(gen));
+    }
+  });
+
+  it("strips clan surname on vertical/horizontal cards and applies Web badge priority", () => {
+    const vertical = buildTreeLayout(samplePersons, sampleRelations, {
+      startGeneration: 1,
+      clanSurname: "张",
+    });
+    const rootUnit = vertical.units.find((u) => u.generation === 1);
+    expect(rootUnit?.members[0]?.displayName).toBe("三丰");
+    const coupleUnit = vertical.units.find((u) => u.members.length === 2);
+    expect(coupleUnit?.members.map((m) => m.displayName)).toEqual([
+      "翠山",
+      "殷素素",
+    ]);
+
+    expect(isAttachedSpousePerson("p4", sampleRelations)).toBe(true);
+    expect(isAttachedSpousePerson("p3", sampleRelations)).toBe(false);
+
+    const horizontal = buildHorizontalTreeLayout(samplePersons, sampleRelations, {
+      startGeneration: 1,
+      clanSurname: "张",
+      boundPersonId: "p4",
+    });
+    const rootRow = horizontal.rows.find((r) => r.id === "p1");
+    const childRow = horizontal.rows.find((r) => r.id === "p3");
+    const spouseRow = horizontal.rows.find((r) => r.id === "p4");
+
+    expect(rootRow?.displayName).toBe("三丰");
+    expect(rootRow?.badge).toBe("始祖");
+    expect(rootRow?.badgeKind).toBe("progenitor");
+    expect(childRow?.badge).toBe("次子");
+    expect(childRow?.badgeKind).toBe("rank");
+    // 依附配偶「我」优先，且不再同时出现「始祖 / 配」
+    expect(spouseRow?.badge).toBe("我");
+    expect(spouseRow?.badgeKind).toBe("me");
+    // 横排列距按世次、配偶紧贴主脉右侧缩进 48px（与 Web 一致）
+    expect(childRow && rootRow && childRow.x - rootRow.x).toBe(180);
+    expect(spouseRow && childRow && spouseRow.x - childRow.x).toBe(48);
   });
 
   it("groups spouses into a couple unit, flags gen-1 progenitor, and computes orthogonal connectors", () => {

@@ -1,12 +1,12 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { Plus } from 'lucide-react';
+import { formatLifespan } from '@yunpu/genealogy-core';
 import { type PersonFlowNode } from '../types';
 import { useSelfBoundPersonId } from '../SelfBoundPersonContext';
 import { CollapseToggleButton } from './CollapseToggleButton';
 import { resolvePersonCardName } from '../../utils/nameUtils';
 import {
-  formatPersonGregorianLifespan,
   getPersonAvatarUrl,
   getPersonDateDisplay,
   getPersonGender,
@@ -104,7 +104,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
 
     const rawBirthText = getPersonDateDisplay(person, 'birth').trim();
     const rawDeathText = getPersonDateDisplay(person, 'death').trim();
-    const gregorianLifespan = formatPersonGregorianLifespan(person);
+    const gregorianLifespan = formatLifespan(person);
 
     const topStripeClass = getGenderTopStripeClass(gender);
 

@@ -1,3 +1,7 @@
+/* 由 packages/design-tokens/tokens.json 生成，禁止手改（ADR-0085）。
+ * 修改令牌请编辑 tokens.json 后运行 pnpm tokens:gen；CI 用 pnpm tokens:check 校验。
+ */
+
 :root,
 [data-preset='default'] {
   --radius: 0.625rem;
@@ -27,24 +31,18 @@
   --chart-3: oklch(0.53 0.124 220);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-
   --surface-subtle: oklch(0.962 0.008 222);
   --surface-hover: oklch(0.938 0.018 220);
   --surface-active: oklch(0.908 0.034 220);
   --border-subtle: oklch(0.945 0.007 222);
   --border-strong: oklch(0.75 0.022 224);
   --shadow-control: 0 1px 2px 0 rgb(8 35 46 / 0.05);
-  --shadow-card: 0 1px 3px 0 rgb(8 35 46 / 0.06),
-    0 1px 2px -1px rgb(8 35 46 / 0.04);
-  --shadow-card-hover: 0 4px 12px -2px rgb(8 35 46 / 0.09),
-    0 1px 4px -1px rgb(8 35 46 / 0.05);
-  --shadow-popover: 0 12px 28px -4px rgb(8 35 46 / 0.13),
-    0 2px 8px -1px rgb(8 35 46 / 0.06);
+  --shadow-card: 0 1px 3px 0 rgb(8 35 46 / 0.06), 0 1px 2px -1px rgb(8 35 46 / 0.04);
+  --shadow-card-hover: 0 4px 12px -2px rgb(8 35 46 / 0.09), 0 1px 4px -1px rgb(8 35 46 / 0.05);
+  --shadow-popover: 0 12px 28px -4px rgb(8 35 46 / 0.13), 0 2px 8px -1px rgb(8 35 46 / 0.06);
   --shadow-focus-halo: 0 0 0 2px rgb(0 122 156 / 0.14);
   --shadow-field-focus: 0 0 0 2px rgb(0 122 156 / 0.14);
   --shadow-field-focus-error: 0 0 0 2px rgb(220 38 38 / 0.14);
-
-  /* 三层侧边栏 token（ADR-0026 / ADR-0029） */
   --surface-rail: oklch(0.952 0.011 222);
   --sidebar: oklch(0.976 0.007 221);
   --sidebar-indicator: var(--primary);
@@ -57,7 +55,6 @@
   --ease-motion-out: var(--motion-ease-out);
   --ease-motion-in: var(--motion-ease-in);
   --ease-motion-spring: var(--motion-ease-spring);
-
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -65,8 +62,6 @@
   --sidebar-accent-foreground: var(--accent-foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
-
-  /* Lineage domain tokens (ADR-0023) */
   --lineage-canvas-bg: oklch(0.948 0.011 222);
   --lineage-edge: oklch(0.705 0.014 224);
   --lineage-minimap-node: oklch(0.705 0.014 224);
@@ -109,24 +104,18 @@
   --chart-3: oklch(0.73 0.115 218);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
-
   --surface-subtle: oklch(0.228 0.022 228);
   --surface-hover: oklch(0.268 0.028 226);
   --surface-active: oklch(0.305 0.048 222);
   --border-subtle: oklch(1 0 0 / 8%);
   --border-strong: oklch(1 0 0 / 24%);
   --shadow-control: 0 1px 2px 0 rgb(0 0 0 / 0.34);
-  --shadow-card: 0 2px 6px -1px rgb(0 0 0 / 0.36),
-    0 1px 2px 0 rgb(0 0 0 / 0.24);
-  --shadow-card-hover: 0 6px 16px -2px rgb(0 0 0 / 0.46),
-    0 2px 6px -1px rgb(0 0 0 / 0.3);
-  --shadow-popover: 0 14px 34px -4px rgb(0 0 0 / 0.64),
-    0 3px 10px -1px rgb(0 0 0 / 0.4);
+  --shadow-card: 0 2px 6px -1px rgb(0 0 0 / 0.36), 0 1px 2px 0 rgb(0 0 0 / 0.24);
+  --shadow-card-hover: 0 6px 16px -2px rgb(0 0 0 / 0.46), 0 2px 6px -1px rgb(0 0 0 / 0.3);
+  --shadow-popover: 0 14px 34px -4px rgb(0 0 0 / 0.64), 0 3px 10px -1px rgb(0 0 0 / 0.4);
   --shadow-focus-halo: 0 0 0 2px rgb(59 185 216 / 0.18);
   --shadow-field-focus: 0 0 0 2px rgb(59 185 216 / 0.18);
   --shadow-field-focus-error: 0 0 0 2px rgb(248 113 113 / 0.18);
-
-  /* 三层侧边栏 token（ADR-0026 / ADR-0029） */
   --surface-rail: oklch(0.198 0.021 228);
   --sidebar: oklch(0.192 0.02 228);
   --sidebar-indicator: var(--primary);
@@ -139,7 +128,6 @@
   --ease-motion-out: var(--motion-ease-out);
   --ease-motion-in: var(--motion-ease-in);
   --ease-motion-spring: var(--motion-ease-spring);
-
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -147,8 +135,6 @@
   --sidebar-accent-foreground: var(--accent-foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
-
-  /* Lineage domain tokens (ADR-0023) */
   --lineage-canvas-bg: oklch(0.158 0.018 228);
   --lineage-edge: oklch(0.5 0.022 226);
   --lineage-minimap-node: oklch(0.55 0.028 226);
@@ -192,24 +178,18 @@
   --chart-3: oklch(0.58 0.16 245);
   --chart-4: oklch(0.8 0.16 85);
   --chart-5: oklch(0.7 0.19 25);
-
   --surface-subtle: oklch(0.957 0.018 78);
   --surface-hover: oklch(0.915 0.045 70);
   --surface-active: oklch(0.89 0.075 62);
   --border-subtle: oklch(0.925 0.022 74);
   --border-strong: oklch(0.76 0.06 62);
   --shadow-control: 0 1px 2px 0 rgb(80 45 20 / 0.07);
-  --shadow-card: 0 1px 3px 0 rgb(80 45 20 / 0.08),
-    0 1px 2px -1px rgb(80 45 20 / 0.05);
-  --shadow-card-hover: 0 6px 16px -3px rgb(80 45 20 / 0.14),
-    0 2px 6px -1px rgb(80 45 20 / 0.07);
-  --shadow-popover: 0 14px 32px -5px rgb(80 45 20 / 0.18),
-    0 3px 10px -1px rgb(80 45 20 / 0.08);
+  --shadow-card: 0 1px 3px 0 rgb(80 45 20 / 0.08), 0 1px 2px -1px rgb(80 45 20 / 0.05);
+  --shadow-card-hover: 0 6px 16px -3px rgb(80 45 20 / 0.14), 0 2px 6px -1px rgb(80 45 20 / 0.07);
+  --shadow-popover: 0 14px 32px -5px rgb(80 45 20 / 0.18), 0 3px 10px -1px rgb(80 45 20 / 0.08);
   --shadow-focus-halo: 0 0 0 2px rgb(190 110 40 / 0.12);
   --shadow-field-focus: 0 0 0 2px rgb(190 110 40 / 0.12);
   --shadow-field-focus-error: 0 0 0 2px rgb(210 56 36 / 0.14);
-
-  /* 三层侧边栏 token（ADR-0026 / ADR-0029） */
   --surface-rail: oklch(0.948 0.021 77);
   --sidebar: oklch(0.968 0.016 78);
   --sidebar-indicator: var(--primary);
@@ -222,7 +202,6 @@
   --ease-motion-out: var(--motion-ease-out);
   --ease-motion-in: var(--motion-ease-in);
   --ease-motion-spring: var(--motion-ease-spring);
-
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -230,14 +209,11 @@
   --sidebar-accent-foreground: var(--accent-foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
-
-  /* Lineage domain tokens (ADR-0023) */
   --lineage-canvas-bg: oklch(0.946 0.02 76);
   --lineage-edge: oklch(0.71 0.048 64);
   --lineage-minimap-node: oklch(0.72 0.045 64);
   --lineage-progenitor-bg: oklch(0.8 0.145 86);
   --lineage-progenitor-fg: oklch(0.24 0.04 55);
-  /* Solar Dusk 性别色走暖调（男性深琥珀/赭、女性暖棕褐），与琥珀主色/鎏金徽章靠色相+明度双重区分（ADR-0023 修订） */
   --lineage-male: oklch(0.58 0.135 50);
   --lineage-male-fg: oklch(0.44 0.12 48);
   --lineage-female: oklch(0.74 0.085 68);
@@ -274,24 +250,18 @@
   --chart-3: oklch(0.68 0.12 245);
   --chart-4: oklch(0.82 0.13 85);
   --chart-5: oklch(0.72 0.17 30);
-
   --surface-subtle: oklch(0.255 0.035 55);
   --surface-hover: oklch(0.31 0.045 58);
   --surface-active: oklch(0.38 0.075 62);
   --border-subtle: oklch(1 0 0 / 10%);
   --border-strong: oklch(1 0 0 / 28%);
   --shadow-control: 0 1px 2px 0 rgb(0 0 0 / 0.38);
-  --shadow-card: 0 2px 6px -1px rgb(0 0 0 / 0.42),
-    0 1px 2px 0 rgb(0 0 0 / 0.26);
-  --shadow-card-hover: 0 8px 18px -3px rgb(0 0 0 / 0.52),
-    0 2px 6px -1px rgb(0 0 0 / 0.32);
-  --shadow-popover: 0 16px 36px -4px rgb(0 0 0 / 0.66),
-    0 3px 10px -1px rgb(0 0 0 / 0.42);
+  --shadow-card: 0 2px 6px -1px rgb(0 0 0 / 0.42), 0 1px 2px 0 rgb(0 0 0 / 0.26);
+  --shadow-card-hover: 0 8px 18px -3px rgb(0 0 0 / 0.52), 0 2px 6px -1px rgb(0 0 0 / 0.32);
+  --shadow-popover: 0 16px 36px -4px rgb(0 0 0 / 0.66), 0 3px 10px -1px rgb(0 0 0 / 0.42);
   --shadow-focus-halo: 0 0 0 2px rgb(205 140 70 / 0.16);
   --shadow-field-focus: 0 0 0 2px rgb(205 140 70 / 0.16);
   --shadow-field-focus-error: 0 0 0 2px rgb(235 100 80 / 0.18);
-
-  /* 三层侧边栏 token（ADR-0026 / ADR-0029） */
   --surface-rail: oklch(0.228 0.032 55);
   --sidebar: oklch(0.208 0.03 55);
   --sidebar-indicator: var(--primary);
@@ -304,7 +274,6 @@
   --ease-motion-out: var(--motion-ease-out);
   --ease-motion-in: var(--motion-ease-in);
   --ease-motion-spring: var(--motion-ease-spring);
-
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -312,14 +281,11 @@
   --sidebar-accent-foreground: var(--accent-foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
-
-  /* Lineage domain tokens (ADR-0023) */
   --lineage-canvas-bg: oklch(0.162 0.024 54);
   --lineage-edge: oklch(0.52 0.042 60);
   --lineage-minimap-node: oklch(0.56 0.045 60);
   --lineage-progenitor-bg: oklch(0.76 0.14 90);
   --lineage-progenitor-fg: oklch(0.2 0.04 55);
-  /* Solar Dusk 深色：暖调性别色整体提亮以在暗底可见（ADR-0023 修订） */
   --lineage-male: oklch(0.72 0.125 52);
   --lineage-male-fg: oklch(0.84 0.10 55);
   --lineage-female: oklch(0.82 0.065 70);
@@ -333,15 +299,10 @@
 @theme inline {
   --font-sans: var(--font-inter);
   --font-serif: 'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif;
-  --font-inter: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei',
-    sans-serif;
-  --font-manrope: 'Manrope', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei',
-    sans-serif;
-  --font-noto-sans-sc: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei',
-    sans-serif;
-  --font-system: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-    'Microsoft YaHei', sans-serif;
-
+  --font-inter: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-manrope: 'Manrope', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-noto-sans-sc: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-system: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

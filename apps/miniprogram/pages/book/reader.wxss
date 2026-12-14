@@ -230,7 +230,7 @@
   color: var(--primary);
 }
 
-/* 世系吊线与世系行传 */
+/* 谱系吊线与谱系行传 */
 .tree-entry {
   display: flex;
   align-items: center;

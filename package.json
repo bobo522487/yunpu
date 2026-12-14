@@ -20,6 +20,8 @@
     "test:web:browser": "pnpm --filter @yunpu/web run test:browser",
     "contract:export": "node --import ./scripts/ts-ext-register.mjs scripts/export-contract.ts",
     "contract:check": "pnpm contract:export && git diff --exit-code -- contracts/openapi.json",
+    "tokens:gen": "node --import ./scripts/ts-ext-register.mjs scripts/gen-design-tokens.ts",
+    "tokens:check": "node --import ./scripts/ts-ext-register.mjs scripts/gen-design-tokens.ts --check",
     "gc:media": "node --import ./scripts/ts-ext-register.mjs scripts/gc-media.ts",
     "seed:demo": "node --import ./scripts/ts-ext-register.mjs scripts/seed-demo.ts",
     "sms:check": "node --import ./scripts/ts-ext-register.mjs scripts/sms-check.ts",

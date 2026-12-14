@@ -72,8 +72,9 @@ interface PersonDetailPanelProps {
 }
 
 /**
- * 人物详情抽屉（ADR-0043 / ADR-0055）：
- * 单页 5 个可折叠段落（传记 → 关系 → 事实 → 属性 → 照片），
+ * 人物详情抽屉（ADR-0043 / ADR-0055 / ADR-0085）：
+ * 单页可折叠段落，顺序为四段式「身份卡 → 直系亲属 → 行传 → 基本资料与生卒纪事」，
+ * 之后是 Web 专属的「属性」「照片」两段；
  * 字号对齐 domain.css 全站排版阶梯，头部带性别色条、排行标签与生卒|年龄展示。
  */
 export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
@@ -385,7 +386,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         </div>
       </div>
 
-      {/* 2. 单页主内容流：传记 → 关系 → 事实 → 属性 → 照片 */}
+      {/* 主内容流：直系亲属 → 行传 → 基本资料与生卒纪事 → 属性 → 照片 */}
       <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] bg-card">
         {personDetail.detailError && (
           <div
@@ -424,7 +425,48 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           </div>
         )}
 
-        {/* 1. 传记 */}
+        {/* 2. 直系亲属 */}
+        {family.model?.hasAnyFamily && (
+          <section
+            data-testid="section-card-family"
+            className="px-6 py-4 border-b border-border/60"
+          >
+            <button
+              type="button"
+              aria-expanded={!familyCollapsed}
+              onClick={() => toggleSection('family')}
+              className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer"
+            >
+              <ChevronDown
+                size={15}
+                aria-hidden="true"
+                className={cn(
+                  'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
+                  familyCollapsed ? '-rotate-90' : '',
+                )}
+              />
+              <span>直系亲属</span>
+            </button>
+
+            <div
+              data-state={familyCollapsed ? 'closed' : 'open'}
+              className="yp-accordion-grid"
+            >
+              <div className="yp-accordion-inner">
+                <div className="mt-2.5">
+                  <PersonFamilySection
+                    key={person.id}
+                    model={family.model}
+                    isWide={width >= 520}
+                    onSelectPerson={(targetId) => onSelectPerson?.(targetId)}
+                  />
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* 3. 行传 */}
         <section
           data-testid="section-card-biography"
           className="px-6 py-4 border-b border-border/60"
@@ -444,13 +486,13 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                   bioCollapsed ? '-rotate-90' : '',
                 )}
               />
-              <span>传记</span>
+              <span>行传</span>
             </button>
 
             {!bioCollapsed && !editingBio && !readOnly && (
               <button
                 type="button"
-                aria-label="编辑传记"
+                aria-label="编辑行传"
                 onClick={startEditBio}
                 className="inline-flex items-center px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
               >
@@ -524,7 +566,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                       </p>
                     ) : (
                       <span className="text-[14px] text-placeholder">
-                        暂无传记
+                        暂无行传
                       </span>
                     )}
                   </div>
@@ -540,7 +582,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                       </p>
                     ) : (
                       <span className="text-[14px] text-placeholder">
-                        添加传记
+                        添加行传
                       </span>
                     )}
                   </button>
@@ -550,48 +592,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           </div>
         </section>
 
-        {/* 2. 关系 */}
-        {family.model?.hasAnyFamily && (
-          <section
-            data-testid="section-card-family"
-            className="px-6 py-4 border-b border-border/60"
-          >
-            <button
-              type="button"
-              aria-expanded={!familyCollapsed}
-              onClick={() => toggleSection('family')}
-              className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer"
-            >
-              <ChevronDown
-                size={15}
-                aria-hidden="true"
-                className={cn(
-                  'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
-                  familyCollapsed ? '-rotate-90' : '',
-                )}
-              />
-              <span>关系</span>
-            </button>
-
-            <div
-              data-state={familyCollapsed ? 'closed' : 'open'}
-              className="yp-accordion-grid"
-            >
-              <div className="yp-accordion-inner">
-                <div className="mt-2.5">
-                  <PersonFamilySection
-                    key={person.id}
-                    model={family.model}
-                    isWide={width >= 520}
-                    onSelectPerson={(targetId) => onSelectPerson?.(targetId)}
-                  />
-                </div>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* 3. 事实 */}
+        {/* 4. 基本资料与生卒纪事 */}
         <PersonFactsSection
           readOnly={readOnly}
           person={person}
@@ -606,7 +607,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           onCreateFact={events.openCreate}
         />
 
-        {/* 4. 属性 */}
+        {/* 5. 属性 */}
         <PersonAttributesSection
           readOnly={readOnly}
           isSelfBound={Boolean(selfBinding?.isSelfBound)}
@@ -636,7 +637,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           }
         />
 
-        {/* 5. 照片 */}
+        {/* 6. 照片 */}
         {projectId && (
           <PersonGallerySection
             readOnly={readOnly}

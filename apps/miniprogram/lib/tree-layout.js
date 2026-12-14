@@ -30,14 +30,16 @@ const PAD_TOP = 64;
 const PAD_BOTTOM = 112;
 
 // 横版树形大纲卡片尺寸（与 Web 端 LineageOutlineCanvas 比例对齐）
-const H_CARD_WIDTH = 224;
+const H_CARD_WIDTH = 260;
 const H_CARD_HEIGHT = 44;
-const H_LEVEL_INDENT = 42;
+const H_LEVEL_INDENT = 180;
 const H_ROW_GAP = 10;
-const H_PAD_X = 24;
-const H_PAD_TOP = 24;
+const H_PAD_X = 56;
+const H_PAD_TOP = 56;
 const H_PAD_BOTTOM = 64;
 const H_PAD_RIGHT = 64;
+const H_SPOUSE_INDENT_X = 48;
+const H_TRUNK_OFFSET_X = 24;
 
 const CN_DIGITS = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
 
@@ -67,6 +69,73 @@ function getPersonSealChar(displayName) {
 }
 
 /**
+ * 卡片姓名规则（ADR-0071 / ADR-0085），与 `@yunpu/genealogy-core` 的 `display.ts`
+ * 逐字一致；两端共用同一套「去宗族姓氏 / 依附配偶保留自身姓氏」口径。
+ */
+function stripSurname(name, clanSurname) {
+  if (!name) return "";
+  const trimmed = String(name).trim();
+  const clan = String(clanSurname || "");
+  if (clan && trimmed.startsWith(clan) && trimmed.length > clan.length) {
+    return trimmed.slice(clan.length);
+  }
+  return trimmed;
+}
+
+function formatGivenName(name, clanSurname) {
+  return stripSurname(name, clanSurname);
+}
+
+function composeDisplayName(surname, name) {
+  const cleanSurname = String(surname || "").trim();
+  const cleanName = String(name || "").trim();
+  if (cleanSurname && cleanName && !cleanName.startsWith(cleanSurname)) {
+    return `${cleanSurname}${cleanName}`;
+  }
+  return cleanName || cleanSurname || "未命名";
+}
+
+function resolveCardName(person, isAttachedSpouse, clanSurname) {
+  if (!person) return { effectiveSurname: "", displayName: "未命名" };
+  const ownSurname = String(person.surname || "").trim();
+  const cleanClanSurname = String(clanSurname || "").trim();
+  const rawDisplay = String(person.name || person.displayName || "").trim();
+  const cleanName =
+    String(person.name || "").trim() ||
+    formatGivenName(rawDisplay, ownSurname || cleanClanSurname);
+  const effectiveSurname = isAttachedSpouse
+    ? ownSurname
+    : ownSurname || cleanClanSurname;
+
+  if (isAttachedSpouse) {
+    const displayName =
+      [
+        effectiveSurname && !cleanName.startsWith(effectiveSurname)
+          ? effectiveSurname
+          : "",
+        cleanName,
+      ].join("") || "配偶";
+    return { effectiveSurname, displayName };
+  }
+
+  const isDifferentSurname = Boolean(
+    ownSurname && cleanClanSurname && ownSurname !== cleanClanSurname,
+  );
+  if (isDifferentSurname) {
+    return {
+      effectiveSurname,
+      displayName: composeDisplayName(ownSurname, cleanName),
+    };
+  }
+
+  const given = formatGivenName(cleanName, effectiveSurname);
+  return {
+    effectiveSurname,
+    displayName: given || effectiveSurname || "未命名",
+  };
+}
+
+/**
  * 与 Web 端一致的性别语义色：仅按 male / female / unknown 区分，不再因已故灰化。
  */
 function getPersonTone(person) {
@@ -76,13 +145,20 @@ function getPersonTone(person) {
   return "unknown";
 }
 
+/** 年份文案：负数按「公元前」展示（与 core `formatYear` 一致）。 */
+function formatYear(year) {
+  if (typeof year !== "number" || !Number.isFinite(year)) return "";
+  return year < 0 ? `公元前${Math.abs(year)}` : String(year);
+}
+
 /**
- * 与 Web 端 PersonCard 一致的公历生卒年格式化：1950–2020 / 1985– / –2010 / 歿。
+ * 与 Web 端一致的公历生卒年格式化（core `formatLifespan`）：
+ * 1950–2020 / 1985– / –2010 / 仅已故无年份时「歿」。
  */
 function formatGregorianLifespan(person) {
   if (!person) return "";
-  const birth = person.birthYear ? String(person.birthYear).trim() : "";
-  const death = person.deathYear ? String(person.deathYear).trim() : "";
+  const birth = formatYear(person.birthYear);
+  const death = formatYear(person.deathYear);
   if (birth && death) return `${birth}–${death}`;
   if (birth) return `${birth}–`;
   if (death) return `–${death}`;
@@ -90,12 +166,17 @@ function formatGregorianLifespan(person) {
   return "";
 }
 
-function buildPersonDisplayCard(person) {
+function buildPersonDisplayCard(person, isAttachedSpouse, clanSurname) {
+  const { displayName } = resolveCardName(
+    person,
+    Boolean(isAttachedSpouse),
+    clanSurname || "",
+  );
   const lifespan = formatGregorianLifespan(person);
   return {
     id: person.id,
-    displayName: person.displayName || "未命名",
-    sealChar: getPersonSealChar(person.displayName),
+    displayName,
+    sealChar: getPersonSealChar(displayName),
     tone: getPersonTone(person),
     lifespan,
     sex: person.sex || "unknown",
@@ -236,6 +317,7 @@ function buildUnitsGraph(persons, relations, options) {
   const boundPersonId = opts.boundPersonId || "";
   const startGeneration = opts.startGeneration || 1;
   const hasMoreAncestors = Boolean(opts.hasMoreAncestors);
+  const clanSurname = String(opts.clanSurname || "");
 
   const personMap = new Map(persons.map((p) => [p.id, p]));
   const { generationOf, parentsOf, childrenOf, spousesOf } = computeGenerations(
@@ -286,7 +368,7 @@ function buildUnitsGraph(persons, relations, options) {
       id: `u_${p.id}`,
       generation: gen,
       members: members.map((m, idx) => ({
-        ...buildPersonDisplayCard(m),
+        ...buildPersonDisplayCard(m, idx > 0, clanSurname),
         isFocused: m.id === focusPersonId,
         isBound: m.id === boundPersonId,
         isFirstAncestor:
@@ -549,29 +631,50 @@ function buildHorizontalTreeLayout(persons, relations, options) {
   const connectors = [];
   const personRowMap = new Map();
   const visitedUnits = new Set();
+  const minGeneration = Math.min(...units.map((u) => u.generation));
 
-  function walk(unitId, depth) {
+  function walk(unitId) {
     if (visitedUnits.has(unitId)) return null;
     visitedUnits.add(unitId);
     const unit = unitMap.get(unitId);
     if (!unit) return null;
 
-    const x = H_PAD_X + depth * H_LEVEL_INDENT;
+    // 与 Web 横版一致：列位置由「绝对世次差」决定，而不是递归深度。
+    const x = H_PAD_X + (unit.generation - minGeneration) * H_LEVEL_INDENT;
     const genLabel = toChineseGeneration(unit.generation);
     let primaryRow = null;
     let lastMemberRow = null;
 
     for (let i = 0; i < unit.members.length; i += 1) {
       const m = unit.members[i];
+      const isSpouse = i > 0;
+      const memberX = isSpouse ? x + H_SPOUSE_INDENT_X : x;
       const y = H_PAD_TOP + rows.length * (H_CARD_HEIGHT + H_ROW_GAP);
+      // 徽标优先级与 Web `HorizontalPersonNode.effectiveBadge` 一致：
+      // 我 > 始祖/称谓 > 配 > 普通称谓。
+      const badge = m.isBound
+        ? "我"
+        : m.isFirstAncestor
+          ? m.relationTitle || "始祖"
+          : isSpouse
+            ? "配"
+            : m.relationTitle || "";
+      const badgeKind = m.isBound
+        ? "me"
+        : m.isFirstAncestor
+          ? "progenitor"
+          : isSpouse
+            ? "spouse"
+            : "rank";
       const row = {
         ...m,
         unitId: unit.id,
         generation: unit.generation,
         generationLabel: genLabel,
-        depth,
-        isSpouse: i > 0,
-        x,
+        isSpouse,
+        badge,
+        badgeKind,
+        x: memberX,
         y,
         width: H_CARD_WIDTH,
         height: H_CARD_HEIGHT,
@@ -581,9 +684,9 @@ function buildHorizontalTreeLayout(persons, relations, options) {
       if (i === 0) {
         primaryRow = row;
       } else if (lastMemberRow) {
-        // 夫妻之间竖向细连线
+        // 夫妻之间竖向细连线（沿用主脉卡片左侧干线缩进口径）
         connectors.push({
-          x: x + 18,
+          x: x + H_TRUNK_OFFSET_X,
           y: lastMemberRow.y + H_CARD_HEIGHT,
           width: 2,
           height: Math.max(2, y - (lastMemberRow.y + H_CARD_HEIGHT)),
@@ -594,12 +697,12 @@ function buildHorizontalTreeLayout(persons, relations, options) {
 
     const childPrimaryRows = [];
     for (const cid of unit.childUnitIds) {
-      const childRow = walk(cid, depth + 1);
+      const childRow = walk(cid);
       if (childRow) childPrimaryRows.push(childRow);
     }
 
     if (lastMemberRow && childPrimaryRows.length > 0) {
-      const trunkX = x + 18;
+      const trunkX = x + H_TRUNK_OFFSET_X;
       const trunkStartY = lastMemberRow.y + H_CARD_HEIGHT;
       const lastChildMidY = Math.round(
         childPrimaryRows[childPrimaryRows.length - 1].y + H_CARD_HEIGHT / 2,
@@ -627,11 +730,11 @@ function buildHorizontalTreeLayout(persons, relations, options) {
   }
 
   for (const r of rootUnits) {
-    walk(r.id, 0);
+    walk(r.id);
   }
   for (const u of units) {
     if (!visitedUnits.has(u.id)) {
-      walk(u.id, 0);
+      walk(u.id);
     }
   }
 
@@ -678,9 +781,27 @@ function buildHorizontalTreeLayout(persons, relations, options) {
 }
 
 /**
+ * 子图内依附配偶判定（无父辈且有配偶），供详情身份卡的卡片名去姓口径使用。
+ */
+function isAttachedSpousePerson(personId, relations) {
+  let hasParent = false;
+  let hasSpouse = false;
+  for (const rel of relations || []) {
+    if (PARENT_KINDS.has(rel.kind)) {
+      if (rel.toPersonId === personId) hasParent = true;
+    } else if (SPOUSE_KINDS.has(rel.kind)) {
+      if (rel.fromPersonId === personId || rel.toPersonId === personId) {
+        hasSpouse = true;
+      }
+    }
+  }
+  return !hasParent && hasSpouse;
+}
+
+/**
  * 提取人物详情抽屉的直系亲属分组（父母 / 配偶 / 子女），供点击联动跳转。
  */
-function buildPersonFamilyGroups(personId, persons, relations) {
+function buildPersonFamilyGroups(personId, persons, relations, clanSurname) {
   const empty = { parents: [], spouses: [], children: [] };
   if (!personId || !Array.isArray(persons)) return empty;
 
@@ -690,15 +811,22 @@ function buildPersonFamilyGroups(personId, persons, relations) {
   const parentIds = new Set();
   const spouseIds = new Set();
   const childIds = new Set();
+  // 依附配偶判定所需的最小索引：子图内无父辈且有配偶（与 core 的
+  // `resolveAttachedSpouseAnchorId` 同向，用于卡片名去姓口径）。
+  const hasParent = new Set();
+  const hasSpouse = new Set();
 
   for (const rel of relations || []) {
     if (PARENT_KINDS.has(rel.kind)) {
+      hasParent.add(rel.toPersonId);
       if (rel.toPersonId === personId && rel.fromPersonId !== personId) {
         parentIds.add(rel.fromPersonId);
       } else if (rel.fromPersonId === personId && rel.toPersonId !== personId) {
         childIds.add(rel.toPersonId);
       }
     } else if (SPOUSE_KINDS.has(rel.kind)) {
+      hasSpouse.add(rel.fromPersonId);
+      hasSpouse.add(rel.toPersonId);
       if (rel.fromPersonId === personId && rel.toPersonId !== personId) {
         spouseIds.add(rel.toPersonId);
       } else if (rel.toPersonId === personId && rel.fromPersonId !== personId) {
@@ -712,10 +840,16 @@ function buildPersonFamilyGroups(personId, persons, relations) {
     for (const id of idSet) {
       const p = personMap.get(id);
       if (!p) continue;
+      const isAttachedSpouse = !hasParent.has(id) && hasSpouse.has(id);
+      const { displayName } = resolveCardName(
+        p,
+        isAttachedSpouse,
+        clanSurname || "",
+      );
       items.push({
         id: p.id,
-        displayName: p.displayName || "未命名",
-        sealChar: getPersonSealChar(p.displayName),
+        displayName,
+        sealChar: getPersonSealChar(displayName),
         tone: getPersonTone(p),
         lifespan: formatGregorianLifespan(p),
         relationLabel: fallbackLabel(p),
@@ -1053,7 +1187,13 @@ module.exports = {
   toChineseNumber,
   toChineseGeneration,
   getPersonSealChar,
+  stripSurname,
+  formatGivenName,
+  composeDisplayName,
+  resolveCardName,
+  isAttachedSpousePerson,
   getPersonTone,
+  formatYear,
   formatGregorianLifespan,
   buildTreeLayout,
   buildHorizontalTreeLayout,

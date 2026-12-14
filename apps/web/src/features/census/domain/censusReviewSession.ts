@@ -161,7 +161,7 @@ export const MERGE_FIELD_DEFS: readonly MergeFieldDefinition[] = [
   },
   {
     field: 'biography',
-    label: '生平简介',
+    label: '行传',
     getIncoming: (m) => m.biography,
     getExisting: (c) => c.biography,
   },

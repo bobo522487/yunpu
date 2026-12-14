@@ -1,0 +1,105 @@
+---
+status: accepted
+---
+
+# ADR-0085: 三端一致性——Web 工作台、微信小程序与后端 API 的统一信息架构与共享谱系核心
+
+2026-12-14，针对「小程序与 Web 差异过大、用户不觉得是同一套系统」的问题，确立三端一致性的优先级、命名与信息架构、能力边界、共享谱系核心包与共享设计令牌的治理方式（承接 `ADR-0077`、`ADR-0081`、`ADR-0082`、`ADR-0084`）。
+
+## Context
+
+1. **现状割裂**：Web 与小程序对同一批概念使用不同词汇与不同位置（Web「谱系 / 谱文 / 谱书 / 采丁 / 家族设置」，小程序「世系 / 谱书 / 我的」），同一人物在不同端展示不同卡片名与世次口径，用户无法建立「一套系统」的心理模型。
+2. **两端逻辑重复实现**：世次计算、依附配偶（入嫁 / 入赘）判定、折叠口径、亲属称谓、生卒年文案在 Web（`features/lineage/**`）与小程序（`lib/tree-layout.js`）各有一份，规则随 ADR-0081/0082/0084 演进时反复出现单边漂移（例如「窗口第 X 世」与真实「第 X 世」并存）。
+3. **两端定位不同**：小程序是**移动伴侣**（随时查谱、看谱书、本人资料轻修），Web 是**编修工作台**（谱文、采丁、批量导入、成书）。一致性不等于功能对等，而是**同一概念同一词汇、同一规则同一结果、能力边界清晰可预期**。
+4. **技术约束**：小程序为原生小程序（非跨端框架），无法直接复用 React 组件；但纯 TypeScript 逻辑与设计令牌可以共享。
+
+## Decision
+
+### 1. 一致性优先级
+
+视觉与信息架构 → 行为一致 → 单一事实源 → 功能对等。任何冲突按此顺序取舍：宁可不做某个功能，也不允许同一概念在两端有两种叫法或两套规则。
+
+### 2. 规范模块集与命名
+
+统一模块词：**家族 / 谱系 / 谱文 / 谱书 / 采丁 / 设置**，并严格区分：
+
+- **设置** = 家族设置（成员、角色、危险操作），仅 `owner` / `editor` 可见；
+- **我的** = 个人中心（身份卡、绑定、切换家族、登录），两端都有。
+
+落地差异（有意保留）：
+
+- Web 侧栏顺序调整为 `家族 / 谱系 / 谱文 / 谱书 / 采丁 / 设置`；
+- 小程序底部 Tab 保持 `家族 / 谱系 / 谱书 / 我的`，**不新增「更多（电脑端）」入口卡**——不向只读移动用户提示其无法使用的 Web 专属功能。
+
+废弃口径：`世系` → `谱系`；`窗口第 X 世` → `第 X 世`；`简介` → `行传`；已故人物置灰 → 取消（保持同等清晰度）。
+
+### 3. 两端能力边界
+
+| 能力 | Web | 小程序 |
+| :--- | :--- | :--- |
+| 家族切换、谱系浏览（五服 / 全谱）、人物详情、定位到我、搜索、绑定为我 | ✓ | ✓ |
+| 谱书只读阅读 | ✓ | ✓ |
+| 本人资料自编辑（`viewer` 安全字段白名单） | ✓ | ✓ |
+| `owner` / `editor` 轻修（编辑资料、添加亲属） | ✓ | ✓ |
+| 谱文编辑、采丁任务与审核、批量导入导出、谱书编排与导出、家族设置与成员管理、删除人物等高危操作 | ✓ | ✗ |
+| 微信扫码 / 6 位口令登录、系统深浅色跟随、移动手势与横竖屏 | ✗ | ✓ |
+
+能力矩阵的权威副本维护在 `docs/agents/parity-matrix.md`。
+
+### 4. 共享谱系核心包 `packages/genealogy-core`
+
+新建纯 TypeScript 包（禁 React / DOM / wx / 数据库类型），两端共用：
+
+- 文件职责：`types` / `topology` / `layout` / `generation` / `kinship` / `display` / `date`；
+- 入口签名：
+  - `buildTopology({ persons, relations, projections, parentCounts, startGeneration })`
+  - `layoutTree(topology, { direction: 'vertical' | 'horizontal', collapsedPersonIds, scope: 'wufu' | 'full' }) => { nodes, edges }`
+- `LayoutNode = { personId, generation, row, lane, order, spouseGroupId, isAttachedSpouse, isFirstAncestor }`；边只携带 `from / to / kind`（`bloodline` / `marriage`），**像素与几何留在端侧**（卡片宽高、间距、连线曲率由端侧按设计令牌决定）。
+- 折叠（`ADR-0084`）与横竖方向进入核心；`scope` 只作标注，五服 / 全谱的节点集合仍由后端 `/subgraph?mode=wufu` 决定，核心不重写窗口算法。
+- 世次（`ADR-0081/0082`）与亲属称谓（`ADR-0077`）以核心为唯一实现；Web 原有模块改为 re-export，避免调用点扩散改动。
+- 金样本测试（`test/fixtures/`）**只允许合成数据**（真实族谱含隐私，禁止入库），六类场景：顶层妻 UUID < 夫（#236）、多配偶、入赘 / 入嫁本人、同世次兄弟排序、`limit` 截断窗口、`viewer` 可见性降级；竖版与横版都断言 `generation / row / lane / order / spouseGroupId / isAttachedSpouse / isFirstAncestor`。
+
+### 5. 共享设计令牌 `packages/design-tokens`
+
+以 `tokens.json` 为唯一源，生成 Web 的 `tokens.css`、小程序的 `tokens.wxss` 与主题变量映射，CI 校验生成物与源一致；先落地颜色 / 字体 / 圆角，间距后续批次。禁止在 `theme.css`、`theme.json`、`app.wxss`、`lib/theme.js` 中各自维护同一色值。
+
+落地形态（PR2）：
+
+- 源文件 `packages/design-tokens/tokens.json`，分 `web`（四套预设的有序令牌表 + `@theme inline` 映射）与 `miniprogram`（四套主题类的有序令牌表、预设清单、`webTokenMap` 语义对应表）两段。
+- 生成器 `scripts/gen-design-tokens.ts`，产物四份：`apps/web/src/styles/theme.css`、`apps/miniprogram/styles/generated/tokens.wxss`、`apps/miniprogram/theme.json`、`apps/miniprogram/lib/theme-presets.generated.js`；`pnpm tokens:gen` 写入，`pnpm tokens:check` 只校验并作为 CI 门禁。
+- 原生导航栏 / TabBar 调色板不单独维护：`bg` 取 `--bg`、`tabBg` 取 `--card`、`tabColor` 取 `--muted-fg`、`tabSelectedColor` 取 `--primary`，仅黑白文字风格是常量。
+- **同一语义在两端的取值仍是两条字面量**（不做自动换算）：Web 用 `oklch()`（感知均匀、预留广色域），小程序 WXSS 需要 sRGB 十六进制，且暖阳暮色在两端是各自调校的；直接把 oklch 换算成 sRGB 会因超色域裁剪产生色相偏移（例如暖阳暮色浅色主色换算得 `#d45e00`，实际取 `#c86d28`）。因此由 `webTokenMap` 记录对应关系、生成器校验其指向存在，色值本身保留逐端字面量，统一色阶留待后续设计批次（属视觉变更，不在 PR2 范围）。
+
+### 6. 术语与代码标识符分离
+
+界面使用中文规范词，「界面词 ↔ 代码标识符」对照维护在 `GLOSSARY.md`：`project` = 家族、`lineage` = 谱系、`article` = 谱文、`book` = 谱书、`census` = 采丁、`person` = 谱系人物。API 与数据库标识符不因界面改词而重命名。
+
+### 7. 人物详情四段式（两端同构）
+
+① 身份卡 → ② 直系亲属 → ③ 行传 → ④ 基本资料与生卒纪事；动作按角色矩阵开放（`viewer` 仅本人安全字段自编辑；`owner` / `editor` 编辑资料与添加亲属；删除、改父、媒体管理等仅 Web）。
+
+## Consequences
+
+- **收益**：同一概念在两端同词同位；世次、折叠、称谓、生卒文案只维护一份，规则演进不再单边漂移；金样本可在两端复用，回归成本显著下降。
+- **代价与约束**：
+  - 核心包成为双端发布路径上的硬依赖，任何签名变更需同时验证 Web 与小程序；
+  - 小程序放弃「随手加个功能」的自由度，新增能力须先更新能力矩阵与 ADR；
+  - 设计令牌生成物必须入库并受 CI 校验，修改色值需改源文件而非直接改生成物。
+
+## 分期落地
+
+1. **PR1（本 ADR 范围，用户无感）**：本 ADR、`GLOSSARY.md` 术语、`docs/agents/parity-matrix.md` 能力矩阵、`packages/genealogy-core`（拓扑 / 布局 / 世次 / 称谓 / 文案 + 六类金样本）。**已完成**。
+2. **PR2**：Web 侧栏调序、小程序与 Web 接线共享核心、设计令牌生成链路（颜色 / 字体 / 圆角）。**已完成**：
+   - Web 侧栏顺序改为 `家族 / 谱系 / 谱文 / 谱书 / 采丁 / 设置`（`project-mini-rail.tsx` 的 `railItems`），`ADR-0079` 的采丁位置表述同步以本 ADR 为准；
+   - Web 以 `@yunpu/genealogy-core` 为亲属称谓唯一实现，`features/lineage/domain/kinship.ts` 改为 re-export，调用点不变；
+   - 设计令牌生成链路落地（见上文「落地形态」），生成物与手写时代逐项等值，CI 增加 `pnpm tokens:check` 门禁。
+   - **小程序接线评估结论（留 PR3）**：小程序 `lib/tree-layout.js` 是像素与逻辑混写的 1071 行模块，直接吃本核心的逻辑节点等于重写布局层，应与「画布 UI 对齐」同批做；届时需为 `packages/genealogy-core` 增一条 CJS 产物（当前有 `@yunpu/shared` 运行时依赖，且源码为 ESM，需先去运行时依赖或用 `tsc --module commonjs` 单独产出并加漂移校验），不建议在 PR2 强行引入第二条构建链。
+3. **PR3**：画布 UI 对齐（竖版卡片、横版大纲、世次标尺、详情抽屉四段式），并完成小程序对共享核心的接线。**进行中**：
+   - 已对齐（第一批，纯文案与段落结构）：Web 人物详情抽屉改为 `直系亲属 → 行传 → 基本资料与生卒纪事`（其后保留 Web 专属「属性」「照片」），「基本资料与生卒纪事」段补齐性别 / 字辈 / 排行·称谓；Web 世次标尺文案由 `X世` 改为 `第 X 世`，aria 名改为「世次标尺」；小程序「生平简介」改为「行传」、`基本资料` 段标题改为「基本资料与生卒纪事」；小程序谱书页型默认标题 `世系索引 / 世系吊线 / 世系行传` 改为 `谱系索引 / 吊线图 / 谱系行传`；采丁审核与 H5 表单的「生平简介 / 简介」改为「行传」。回归守护见 `apps/web/src/features/lineage/components/PersonDetailPanel.sections.test.ts`。
+   - 已完成（第二批，画布卡片口径）：竖版卡片字段同构（世次 / 生卒 / 称谓 / 徽标取舍）、横版大纲与小程序横排的信息密度对齐、小程序接线 `layoutTree` 评估。
+     - **卡片名**：Web `features/lineage/utils/nameUtils.ts` 的 `stripSurname / formatGivenName / composeDisplayName / resolvePersonCardName` 改为 `@yunpu/genealogy-core` 的 re-export；小程序 `lib/tree-layout.js` 因原生 CJS 不能直接 `require` TS，内联一份逐字一致的 `resolveCardName` 镜像，并由布局入口传入「谱系姓氏优先、否则家族姓氏」的 `clanSurname`；详情身份卡与「直系亲属」chip 同规则。依附配偶保留自身姓氏，主脉与宗族同姓时省略姓氏。
+     - **生卒**：两端卡片统一走 core `formatLifespan`（`1950–2020` / `1985–` / `–2010` / 仅已故无年份 `歿` / 负数 `公元前`）；Web 详情「基本资料与生卒纪事」仍保留带年龄的 `formatPersonGregorianLifespan`——详情与卡片是不同信息密度，见下文「已知差异」。
+     - **徽标**：竖版「我 / 始祖」互斥（绑定本人时不再叠加始祖）；横版统一优先级 `我 > 始祖·称谓 > 配`，小程序改为单徽标渲染，不再同时出现「始祖」与「配」。世次仍只出现在左侧世次标尺与详情身份卡，统一 `第 X 世`。
+     - **横版密度**：小程序横排对齐 Web `HorizontalPersonNode` 的单行字段（3px 性别色条 + 头像 + 姓名 + 单徽标 + 右对齐生卒）；列位置改按「绝对世次差」步进 180px（不再按递归深度），配偶右缩进 48px、干线偏移 24px、行高 44px + 行距 10px。像素常量仍留在端侧（ADR 决策 4）。
+     - **回归守护**：`tests/miniprogram/tree-layout.test.ts` 直接 import core 源码，对 `resolveCardName / formatLifespan / formatGenerationLabel` 做逐例等值断言，并覆盖去姓、依附配偶徽标与横排几何。
+   - **小程序接线 `layoutTree` 评估结论（本批不落地）**：`layoutTree` 只产出结构与次序（`row / lane / order`），像素几何仍在端侧；Web 画布当前也仍由 `canvasLayoutEngine` 自行打包、未接 `layoutTree`。仅把小程序接到核心逻辑节点，会制造「Web 一套、小程序一套」的新双源，与一致性优先级相悖。且小程序 `lib/tree-layout.js` 消费 `/subgraph` 的 `generations`（绝对世次），核心 `buildTopology` 需要 `projections`（相对世次）+ `parentCounts` + `startGeneration`，需适配层；核心还带 `@yunpu/shared` 运行时依赖且源码为 ESM，小程序为 CJS，须先消除运行时依赖并产出 `tsc --module commonjs` 的 `apps/miniprogram/lib/generated/genealogy-core/` 与漂移校验。结论：与 Web 画布重排同批进行，单独批次不强行接线。

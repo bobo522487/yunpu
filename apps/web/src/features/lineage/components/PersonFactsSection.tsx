@@ -9,6 +9,7 @@ import type {
 import type { PersonEventType } from '../types';
 import { extractGregorianYear } from '../utils/dateRange';
 import {
+  formatVitalGenderText,
   getPersonDateDisplay,
   getPersonPlaceDisplay,
   getPersonVitalEvent,
@@ -67,8 +68,9 @@ function dedupeYearOnlyDate(
 }
 
 /**
- * 统一「事实」时间线（ADR-0043）：
- * 生卒、婚离与全部个人生平事件统一按时间升序呈现；支持平滑折叠展开。
+ * 「基本资料与生卒纪事」段（ADR-0043 / ADR-0085 四段式第 ④ 段）：
+ * 顶部为性别 / 字辈 / 排行·称谓等基本资料，其下把生卒、婚离与全部个人生平事件
+ * 按时间升序统一呈现；支持平滑折叠展开。
  */
 export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
   person,
@@ -259,7 +261,7 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
               collapsed ? '-rotate-90' : '',
             )}
           />
-          <span>事实</span>
+          <span>基本资料与生卒纪事</span>
           {collapsed && (
             <span className="text-[12px] font-mono font-normal text-muted-foreground tabular-nums">
               {facts.length}
@@ -286,6 +288,28 @@ export const PersonFactsSection: React.FC<PersonFactsSectionProps> = ({
         className="yp-accordion-grid"
       >
         <div className="yp-accordion-inner">
+          <dl className="mt-2.5 grid grid-cols-2 gap-x-5 gap-y-1.5 rounded-md bg-[var(--surface-subtle)] px-3 py-2 sm:grid-cols-3">
+            <div className="min-w-0">
+              <dt className="text-[12px] text-muted-foreground">性别</dt>
+              <dd className="text-[13px] text-foreground">
+                {formatVitalGenderText(person.sex)}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-[12px] text-muted-foreground">字辈</dt>
+              <dd className="text-[13px] text-foreground">
+                {person.generationWord || '—'}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-[12px] text-muted-foreground">
+                排行 / 称谓
+              </dt>
+              <dd className="text-[13px] text-foreground">
+                {person.relationTitle || '—'}
+              </dd>
+            </div>
+          </dl>
           <ol className="relative mt-2.5">
             {facts.map((fact, idx) => {
               const isLast = idx === facts.length - 1;

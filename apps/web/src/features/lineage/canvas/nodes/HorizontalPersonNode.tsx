@@ -1,5 +1,6 @@
 import React, { memo, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { formatLifespan } from '@yunpu/genealogy-core';
 import { cn } from '../../../../lib/utils';
 import {
   getGenderAvatarToneClass,
@@ -7,7 +8,6 @@ import {
 } from '../../utils/lineageTheme';
 import { resolvePersonCardName } from '../../utils/nameUtils';
 import {
-  formatPersonGregorianLifespan,
   getPersonAvatarUrl,
   getPersonDateDisplay,
   getPersonGender,
@@ -47,8 +47,7 @@ export const HorizontalPersonNode: React.FC<
   const avatarToneClass = getGenderAvatarToneClass(gender);
   const genderSrText = isFemale ? '女' : isUnknownGender ? '性别不详' : '男';
 
-  const gregorianLifespan =
-    formatPersonGregorianLifespan(person) || (isDeceased ? '歿' : '存');
+  const gregorianLifespan = formatLifespan(person);
   const rawBirthText = getPersonDateDisplay(person, 'birth').trim();
   const rawDeathText = getPersonDateDisplay(person, 'death').trim();
   const tooltipLines = [

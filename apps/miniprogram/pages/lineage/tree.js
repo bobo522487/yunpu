@@ -12,6 +12,8 @@ const {
   toChineseGeneration,
   getPersonSealChar,
   getPersonTone,
+  resolveCardName,
+  isAttachedSpousePerson,
   formatGregorianLifespan,
   buildTreeLayout,
   buildHorizontalTreeLayout,
@@ -107,6 +109,7 @@ Page({
     // Person detail bottom sheet
     detailVisible: false,
     detailPerson: null,
+    detailDisplayName: "",
     detailTone: "unknown",
     detailSealChar: "",
     detailGeneration: "",
@@ -535,6 +538,11 @@ Page({
         1,
       hasMoreAncestors,
       serverGenerations: this._serverGenerations,
+      // 卡片名与 Web 同口径：谱系姓氏优先，其次家族姓氏（ADR-0071 / ADR-0085）。
+      clanSurname:
+        (this.data.activeLineage && this.data.activeLineage.surname) ||
+        (this.data.activeProject && this.data.activeProject.surname) ||
+        "",
     };
 
     const isHorizontal = mode === "horizontal";
@@ -913,6 +921,16 @@ Page({
   openPersonDetail(personId) {
     const person = this._personMap[personId];
     if (!person) return;
+    // 卡片名与 Web 同口径：谱系姓氏优先，其次家族姓氏（ADR-0071 / ADR-0085）。
+    const clanSurname =
+      (this.data.activeLineage && this.data.activeLineage.surname) ||
+      (this.data.activeProject && this.data.activeProject.surname) ||
+      "";
+    const { displayName: detailDisplayName } = resolveCardName(
+      person,
+      isAttachedSpousePerson(personId, this._rawRelations),
+      clanSurname,
+    );
     const gen = this._generationMap[personId];
     const generationLabel = gen ? toChineseGeneration(gen) : "";
     const boundId =
@@ -935,6 +953,7 @@ Page({
       personId,
       this._rawPersons,
       this._rawRelations,
+      clanSurname,
     );
     const hasDetailFamily =
       family.parents.length > 0 ||
@@ -948,8 +967,9 @@ Page({
     this.setData({
       detailVisible: true,
       detailPerson: person,
+      detailDisplayName,
       detailTone: getPersonTone(person),
-      detailSealChar: getPersonSealChar(person.displayName),
+      detailSealChar: getPersonSealChar(detailDisplayName),
       detailGeneration: generationLabel,
       detailLifespan: formatGregorianLifespan(person),
       detailSexLabel: SEX_LABELS[person.sex] || "未知",

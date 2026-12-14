@@ -63,6 +63,7 @@
     "@tiptap/starter-kit": "^2.11.5",
     "@tiptap/suggestion": "2.11.5",
     "@xyflow/react": "^12.12.1",
+    "@yunpu/genealogy-core": "workspace:*",
     "@yunpu/shared": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

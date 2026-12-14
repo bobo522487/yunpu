@@ -46,7 +46,7 @@ const SECTION_LABELS = {
   toc: "目录",
   preface: "序跋凡例",
   body: "族谱正文",
-  lineage: "世系吊线",
+  lineage: "吊线图",
   appendix: "附录",
 };
 

@@ -146,7 +146,7 @@
                 bindtap="onTapPerson"
               >
                 <view class="card-stripe-top stripe-{{m.tone}}"></view>
-                <view wx:if="{{m.isFirstAncestor}}" class="badge-progenitor">始祖</view>
+                <view wx:if="{{m.isFirstAncestor && !m.isBound}}" class="badge-progenitor">始祖</view>
                 <view wx:if="{{m.isBound}}" class="badge-me">我</view>
                 <view class="avatar-circle avatar-{{m.tone}}">
                   <text>{{m.sealChar}}</text>
@@ -174,10 +174,7 @@
               <view class="h-main">
                 <view class="h-name-line">
                   <text class="h-name">{{item.displayName}}</text>
-                  <text wx:if="{{item.isFirstAncestor}}" class="h-tag h-tag-progenitor">始祖</text>
-                  <text wx:if="{{item.isBound}}" class="h-tag h-tag-me">我</text>
-                  <text wx:elif="{{item.isSpouse}}" class="h-tag h-tag-spouse">配</text>
-                  <text wx:elif="{{item.relationTitle}}" class="h-tag h-tag-rank">{{item.relationTitle}}</text>
+                  <text wx:if="{{item.badge}}" class="h-tag h-tag-{{item.badgeKind}}">{{item.badge}}</text>
                 </view>
               </view>
               <text wx:if="{{item.lifespan}}" class="h-lifespan">{{item.lifespan}}</text>
@@ -236,7 +233,7 @@
         </view>
         <view class="detail-title-col">
           <view class="detail-name-row">
-            <text class="detail-name">{{detailPerson.displayName}}</text>
+            <text class="detail-name">{{detailDisplayName}}</text>
             <text wx:if="{{detailGeneration}}" class="detail-tag">{{detailGeneration}}</text>
             <text wx:if="{{detailKinship}}" class="detail-tag detail-tag-kin">{{detailKinship}}</text>
           </view>
@@ -302,9 +299,9 @@
           </view>
         </view>
 
-        <!-- 3. 生平简介 -->
+        <!-- 3. 行传 -->
         <view class="detail-section">
-          <text class="section-label">生平简介</text>
+          <text class="section-label">行传</text>
           <view class="bio-box">
             <text class="bio-text">{{detailBiography}}</text>
           </view>
@@ -312,7 +309,7 @@
 
         <!-- 4. 基本资料与生卒纪事 -->
         <view class="detail-section">
-          <text class="section-label">基本资料</text>
+          <text class="section-label">基本资料与生卒纪事</text>
           <view class="meta-grid">
             <view class="meta-cell">
               <text class="meta-label">性别</text>
@@ -511,7 +508,7 @@
           </view>
 
           <view class="form-field">
-            <text class="form-label">生平简介</text>
+            <text class="form-label">行传</text>
             <textarea
               class="form-textarea"
               placeholder="填写生平事迹、迁徙或备注…"
@@ -662,7 +659,7 @@
         </view>
 
         <view class="form-field">
-          <text class="form-label">生平简介</text>
+          <text class="form-label">行传</text>
           <textarea
             class="form-textarea"
             placeholder="填写生平事迹、迁徙或备注…"

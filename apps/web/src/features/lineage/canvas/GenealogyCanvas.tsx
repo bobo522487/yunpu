@@ -557,18 +557,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     return target ? getPersonGeneration(target.id, graphIndex) : null;
   }, [nodes, persons, selectedPersonId, viewDirection, graphIndex]);
 
-  const generationCounts = useMemo(() => {
-    const counts = new Map<number, number>();
-    if (viewDirection !== 'horizontal') return counts;
-    for (const node of nodes) {
-      if (node.type === 'horizontalPerson') {
-        const gen = node.data.generation;
-        counts.set(gen, (counts.get(gen) ?? 0) + 1);
-      }
-    }
-    return counts;
-  }, [nodes, viewDirection]);
-
   const { nodes: displayNodes, edges: displayEdges } = useMemo(
     () => applyLineageHighlight(nodes, edges, selectedPersonId, graphIndex),
     [nodes, edges, selectedPersonId, graphIndex]
@@ -612,13 +600,13 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
 
   return (
     <div ref={containerRef} className="w-full h-full relative border border-border">
-      {/* 横向谱系图顶部世代标尺（ADR-0037 / ADR-0048） */}
-      {viewDirection === 'horizontal' && (
+      {/* 统一世次悬浮标尺（横向顶部跟随 / 竖向左侧跟随） */}
+      {nodes.length > 0 && (
         <GenerationRuler
+          direction={viewDirection}
           minGeneration={minGeneration}
           maxGeneration={maxGeneration}
           activeGeneration={activeGeneration}
-          generationCounts={generationCounts}
         />
       )}
 

@@ -3,6 +3,7 @@ import {
   lineageProjection,
   mediaLink,
   person,
+  personAttribute,
   personEvent,
   personName,
   personRelation,
@@ -1359,4 +1360,364 @@ export async function replaceLineageGraphMutation(
     relationCount,
     eventCount,
   };
+}
+
+// ---- high-leverage transactional profile & idempotent relation entrypoints ----
+
+export interface CreatePersonProfileInput {
+  lineageId: string;
+  displayName: string;
+  sex: PersonSex;
+  generationWord?: string | null;
+  isLiving: boolean;
+  birthYear?: number | null;
+  deathYear?: number | null;
+  biography?: string | null;
+  courtesyName?: string | null;
+  artName?: string | null;
+  birthDateStructured?: GenealogyDateInput | null;
+  deathDateStructured?: GenealogyDateInput | null;
+  education?: string | null;
+  occupation?: string | null;
+  phone?: string | null;
+  currentResidence?: string | null;
+}
+
+export type MergeablePersonAttributeKind =
+  | "education_level"
+  | "occupation"
+  | "phone"
+  | "address"
+  | "id_card";
+
+export interface MergePersonProfilePatch {
+  corePatch: Pick<
+    UpdatePersonValues,
+    | "sex"
+    | "generationWord"
+    | "isLiving"
+    | "birthYear"
+    | "deathYear"
+    | "biography"
+  >;
+  primaryNameValue?: string | null;
+  courtesyName?: string | null;
+  artName?: string | null;
+  birthDateStructured?: GenealogyDateInput | null;
+  deathDateStructured?: GenealogyDateInput | null;
+  attributes?: ReadonlyArray<{
+    kind: MergeablePersonAttributeKind;
+    value: string;
+  }>;
+  currentResidence?: string | null;
+}
+
+async function upsertPersonAttributeInTx(
+  tx: ProjectTx,
+  personId: string,
+  kind: MergeablePersonAttributeKind,
+  value: string,
+): Promise<void> {
+  // ADR-0086：person_attribute 不再持久化明文证件号，身份证仅保留于采丁加密提交记录中
+  if (kind === "id_card") return;
+  const existingRows = await tx.db
+    .select({ id: personAttribute.id })
+    .from(personAttribute)
+    .where(
+      and(
+        eq(personAttribute.projectId, tx.projectId),
+        eq(personAttribute.personId, personId),
+        eq(personAttribute.kind, kind),
+      ),
+    )
+    .orderBy(asc(personAttribute.sortOrder), asc(personAttribute.createdAt))
+    .limit(1);
+
+  if (existingRows[0]) {
+    await updatePersonAttributeMutation(tx, personId, existingRows[0].id, {
+      value,
+    });
+  } else {
+    await createPersonAttributeMutation(tx, personId, {
+      kind,
+      value,
+      origin: "asserted",
+      sortOrder: 0,
+    });
+  }
+}
+
+async function upsertSecondaryNameInTx(
+  tx: ProjectTx,
+  personId: string,
+  kind: "courtesy" | "art",
+  value: string,
+): Promise<void> {
+  const existingRows = await tx.db
+    .select({ id: personName.id })
+    .from(personName)
+    .where(
+      and(
+        eq(personName.projectId, tx.projectId),
+        eq(personName.personId, personId),
+        eq(personName.kind, kind),
+      ),
+    )
+    .limit(1);
+
+  if (existingRows[0]) {
+    await updatePersonNameMutation(tx, personId, existingRows[0].id, { value });
+  } else {
+    await createPersonNameMutation(tx, personId, {
+      kind,
+      value,
+      isPrimary: false,
+    });
+  }
+}
+
+/** 事务内一次性创建人物及其字/号、生卒事件与扩展属性。 */
+export async function createPersonWithProfileInTx(
+  tx: ProjectTx,
+  input: CreatePersonProfileInput,
+): Promise<{ id: string }> {
+  const created = await createPersonMutation(tx, {
+    lineageId: input.lineageId,
+    displayName: input.displayName,
+    sex: input.sex,
+    generationWord: input.generationWord ?? undefined,
+    isLiving: input.isLiving,
+    birthYear: input.birthYear ?? undefined,
+    deathYear: input.deathYear ?? undefined,
+    biography: input.biography ?? undefined,
+  });
+
+  if (input.courtesyName) {
+    await createPersonNameMutation(tx, created.id, {
+      kind: "courtesy",
+      value: input.courtesyName,
+      isPrimary: false,
+    });
+  }
+  if (input.artName) {
+    await createPersonNameMutation(tx, created.id, {
+      kind: "art",
+      value: input.artName,
+      isPrimary: false,
+    });
+  }
+  if (input.birthDateStructured) {
+    await createPersonEventMutation(tx, created.id, {
+      type: "birth",
+      structuredDate: input.birthDateStructured,
+    });
+  }
+  if (input.deathDateStructured) {
+    await createPersonEventMutation(tx, created.id, {
+      type: "death",
+      structuredDate: input.deathDateStructured,
+    });
+  }
+  if (input.education) {
+    await createPersonAttributeMutation(tx, created.id, {
+      kind: "education_level",
+      value: input.education,
+      origin: "asserted",
+      sortOrder: 0,
+    });
+  }
+  if (input.occupation) {
+    await createPersonAttributeMutation(tx, created.id, {
+      kind: "occupation",
+      value: input.occupation,
+      origin: "asserted",
+      sortOrder: 0,
+    });
+  }
+  if (input.phone) {
+    await createPersonAttributeMutation(tx, created.id, {
+      kind: "phone",
+      value: input.phone,
+      origin: "asserted",
+      sortOrder: 0,
+    });
+  }
+  if (input.currentResidence) {
+    await createPersonAttributeMutation(tx, created.id, {
+      kind: "address",
+      value: input.currentResidence,
+      visibility: "editors_only",
+      origin: "asserted",
+      sortOrder: 0,
+    });
+  }
+
+  return { id: created.id };
+}
+
+/** 事务内按补丁合并既有档案：CAS 更新标量、upsert 主/副名号、补录生卒事件与属性（遵循 ADR-0086）。 */
+export async function mergePersonProfileInTx(
+  tx: ProjectTx,
+  targetPersonId: string,
+  patch: MergePersonProfilePatch,
+): Promise<void> {
+  const [existingRow] = await tx.db
+    .select({ version: person.version })
+    .from(person)
+    .where(
+      and(eq(person.projectId, tx.projectId), eq(person.id, targetPersonId)),
+    )
+    .limit(1);
+  if (!existingRow) throw notFound();
+
+  if (Object.keys(patch.corePatch).length > 0) {
+    await casUpdatePersonCore(
+      tx,
+      targetPersonId,
+      existingRow.version,
+      patch.corePatch,
+      { hydrate: false },
+    );
+  }
+
+  if (patch.primaryNameValue) {
+    const primaryRows = await tx.db
+      .select({ id: personName.id })
+      .from(personName)
+      .where(
+        and(
+          eq(personName.projectId, tx.projectId),
+          eq(personName.personId, targetPersonId),
+          eq(personName.isPrimary, true),
+        ),
+      )
+      .limit(1);
+    if (primaryRows[0]) {
+      await updatePersonNameMutation(tx, targetPersonId, primaryRows[0].id, {
+        value: patch.primaryNameValue,
+      });
+    } else {
+      await createPersonNameMutation(tx, targetPersonId, {
+        kind: "formal",
+        value: patch.primaryNameValue,
+        isPrimary: true,
+      });
+    }
+  }
+
+  if (patch.courtesyName) {
+    await upsertSecondaryNameInTx(
+      tx,
+      targetPersonId,
+      "courtesy",
+      patch.courtesyName,
+    );
+  }
+  if (patch.artName) {
+    await upsertSecondaryNameInTx(tx, targetPersonId, "art", patch.artName);
+  }
+  if (patch.birthDateStructured) {
+    await createPersonEventMutation(tx, targetPersonId, {
+      type: "birth",
+      structuredDate: patch.birthDateStructured,
+    });
+  }
+  if (patch.deathDateStructured) {
+    await createPersonEventMutation(tx, targetPersonId, {
+      type: "death",
+      structuredDate: patch.deathDateStructured,
+    });
+  }
+
+  for (const attr of patch.attributes ?? []) {
+    await upsertPersonAttributeInTx(tx, targetPersonId, attr.kind, attr.value);
+  }
+  if (patch.currentResidence) {
+    await upsertPersonAttributeInTx(
+      tx,
+      targetPersonId,
+      "address",
+      patch.currentResidence,
+    );
+  }
+}
+
+/** 事务内幂等建立亲子关系，若子辈已存在主父/主母则自动将 preferPrimary 回退为 false。 */
+export async function ensureParentRelationInTx(
+  tx: ProjectTx,
+  parentPersonId: string,
+  childPersonId: string,
+  kind: "biological_parent" | "adoptive_parent" | "ritual_heir",
+  preferPrimary: boolean,
+): Promise<boolean> {
+  if (parentPersonId === childPersonId) return false;
+  const existing = await tx.db
+    .select({ id: personRelation.id })
+    .from(personRelation)
+    .where(
+      and(
+        eq(personRelation.projectId, tx.projectId),
+        eq(personRelation.fromPersonId, parentPersonId),
+        eq(personRelation.toPersonId, childPersonId),
+      ),
+    )
+    .limit(1);
+  if (existing.length > 0) return false;
+
+  let isPrimary = preferPrimary;
+  if (preferPrimary) {
+    const existingPrimary = await tx.db
+      .select({ id: personRelation.id })
+      .from(personRelation)
+      .where(
+        and(
+          eq(personRelation.projectId, tx.projectId),
+          eq(personRelation.toPersonId, childPersonId),
+          eq(personRelation.isPrimary, true),
+        ),
+      )
+      .limit(1);
+    if (existingPrimary.length > 0) {
+      isPrimary = false;
+    }
+  }
+
+  await createRelationMutation(tx, {
+    fromPersonId: parentPersonId,
+    toPersonId: childPersonId,
+    kind,
+    isPrimary,
+  });
+  return true;
+}
+
+/** 事务内幂等建立对称配偶关系（自动归一化端点顺序）。 */
+export async function ensureSpouseRelationInTx(
+  tx: ProjectTx,
+  personAId: string,
+  personBId: string,
+): Promise<boolean> {
+  if (personAId === personBId) return false;
+  const pair = normalizeSymmetricPair(personAId, personBId);
+  const existing = await tx.db
+    .select({ id: personRelation.id })
+    .from(personRelation)
+    .where(
+      and(
+        eq(personRelation.projectId, tx.projectId),
+        eq(personRelation.fromPersonId, pair.fromPersonId),
+        eq(personRelation.toPersonId, pair.toPersonId),
+        eq(personRelation.kind, "spouse"),
+      ),
+    )
+    .limit(1);
+  if (existing.length > 0) return false;
+
+  await createRelationMutation(tx, {
+    fromPersonId: pair.fromPersonId,
+    toPersonId: pair.toPersonId,
+    kind: "spouse",
+    isPrimary: false,
+  });
+  return true;
 }

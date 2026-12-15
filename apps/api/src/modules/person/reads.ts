@@ -2,13 +2,16 @@ import {
   lineage,
   lineageProjection,
   person,
+  personAttribute,
   personEvent,
   personName,
   personRelation,
   projectPersonBinding,
 } from "@yunpu/db";
-import { and, asc, eq, gt, inArray, or, sql } from "drizzle-orm";
+import type { PersonSex } from "@yunpu/shared";
+import { and, asc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { parseUuidCursor, sliceCursorPage } from "../../lib/pagination";
+import { maskSensitiveValue } from "../../lib/pii-crypto";
 import { listPersonAttributes } from "./attributes";
 import {
   applyPrimaryDisplayNames,
@@ -496,4 +499,212 @@ export async function getProjectionForPerson(
     )
     .limit(1);
   return rows[0] ?? null;
+}
+
+export interface LineagePersonDirectoryEntry {
+  id: string;
+  displayName: string;
+  sex: PersonSex;
+  generationWord: string | null;
+  courtesyName: string | null;
+  artName: string | null;
+  isLiving: boolean;
+  birthYear: number | null;
+  deathYear: number | null;
+  education: string | null;
+  occupation: string | null;
+  currentResidence: string | null;
+  biography: string | null;
+  phoneMasked: string | null;
+  avatarAssetId: string | null;
+}
+
+/**
+ * 事务内读取单条世系下的未合并人物目录（含字/号、核心属性与脱敏手机号）。
+ * 供采丁审核查重、父辈下拉等跨模块只读场景复用，避免调用方直连 person* 表。
+ */
+export async function loadLineagePersonDirectoryInTx(
+  tx: ProjectTx,
+  lineageId: string,
+): Promise<LineagePersonDirectoryEntry[]> {
+  const personRows = await tx.db
+    .select({
+      id: person.id,
+      displayName: person.displayName,
+      sex: person.sex,
+      generationWord: person.generationWord,
+      isLiving: person.isLiving,
+      birthYear: person.birthYear,
+      deathYear: person.deathYear,
+      biography: person.biography,
+      avatarAssetId: person.avatarAssetId,
+    })
+    .from(person)
+    .where(
+      and(
+        eq(person.projectId, tx.projectId),
+        eq(person.lineageId, lineageId),
+        isNull(person.mergedIntoId),
+      ),
+    )
+    .orderBy(asc(person.displayName), asc(person.createdAt));
+
+  if (personRows.length === 0) return [];
+
+  const personIds = personRows.map((p) => p.id);
+  const [nameRows, attrRows] = await Promise.all([
+    tx.db
+      .select({
+        personId: personName.personId,
+        kind: personName.kind,
+        value: personName.value,
+      })
+      .from(personName)
+      .where(
+        and(
+          eq(personName.projectId, tx.projectId),
+          inArray(personName.personId, personIds),
+          inArray(personName.kind, ["courtesy", "art"]),
+        ),
+      ),
+    tx.db
+      .select({
+        personId: personAttribute.personId,
+        kind: personAttribute.kind,
+        valuePlain: personAttribute.valuePlain,
+      })
+      .from(personAttribute)
+      .where(
+        and(
+          eq(personAttribute.projectId, tx.projectId),
+          inArray(personAttribute.personId, personIds),
+          inArray(personAttribute.kind, [
+            "education_level",
+            "occupation",
+            "phone",
+            "address",
+          ]),
+        ),
+      )
+      .orderBy(asc(personAttribute.sortOrder), asc(personAttribute.createdAt)),
+  ]);
+
+  const courtesyMap = new Map<string, string>();
+  const artMap = new Map<string, string>();
+  for (const row of nameRows) {
+    if (row.kind === "courtesy" && !courtesyMap.has(row.personId)) {
+      courtesyMap.set(row.personId, row.value);
+    } else if (row.kind === "art" && !artMap.has(row.personId)) {
+      artMap.set(row.personId, row.value);
+    }
+  }
+
+  const eduMap = new Map<string, string>();
+  const occMap = new Map<string, string>();
+  const phoneMap = new Map<string, string>();
+  const addrMap = new Map<string, string>();
+  for (const row of attrRows) {
+    if (!row.valuePlain) continue;
+    if (row.kind === "education_level" && !eduMap.has(row.personId)) {
+      eduMap.set(row.personId, row.valuePlain);
+    } else if (row.kind === "occupation" && !occMap.has(row.personId)) {
+      occMap.set(row.personId, row.valuePlain);
+    } else if (row.kind === "phone" && !phoneMap.has(row.personId)) {
+      phoneMap.set(row.personId, maskSensitiveValue("phone", row.valuePlain));
+    } else if (row.kind === "address" && !addrMap.has(row.personId)) {
+      addrMap.set(row.personId, row.valuePlain);
+    }
+  }
+
+  return personRows.map((p) => ({
+    id: p.id,
+    displayName: p.displayName,
+    sex: p.sex,
+    generationWord: p.generationWord ?? null,
+    courtesyName: courtesyMap.get(p.id) ?? null,
+    artName: artMap.get(p.id) ?? null,
+    isLiving: p.isLiving,
+    birthYear: p.birthYear ?? null,
+    deathYear: p.deathYear ?? null,
+    education: eduMap.get(p.id) ?? null,
+    occupation: occMap.get(p.id) ?? null,
+    currentResidence: addrMap.get(p.id) ?? null,
+    biography: p.biography ?? null,
+    phoneMasked: phoneMap.get(p.id) ?? null,
+    avatarAssetId: p.avatarAssetId ?? null,
+  }));
+}
+
+/** 事务内返回某人物及其所有直接亲属邻接 ID 集合（不含其他跨表细节）。 */
+export async function loadPersonNeighborIdsInTx(
+  tx: ProjectTx,
+  anchorPersonId: string | null,
+): Promise<Set<string>> {
+  const set = new Set<string>();
+  if (!anchorPersonId) return set;
+  set.add(anchorPersonId);
+  const rels = await tx.db
+    .select({
+      fromPersonId: personRelation.fromPersonId,
+      toPersonId: personRelation.toPersonId,
+    })
+    .from(personRelation)
+    .where(
+      and(
+        eq(personRelation.projectId, tx.projectId),
+        or(
+          eq(personRelation.fromPersonId, anchorPersonId),
+          eq(personRelation.toPersonId, anchorPersonId),
+        ),
+      ),
+    );
+  for (const rel of rels) {
+    set.add(rel.fromPersonId);
+    set.add(rel.toPersonId);
+  }
+  return set;
+}
+
+/** 事务内校验人物是否存在于指定世系且未被合并。 */
+export async function personExistsInLineageInTx(
+  tx: ProjectTx,
+  lineageId: string,
+  personId: string,
+): Promise<boolean> {
+  const rows = await tx.db
+    .select({ id: person.id })
+    .from(person)
+    .where(
+      and(
+        eq(person.projectId, tx.projectId),
+        eq(person.lineageId, lineageId),
+        eq(person.id, personId),
+        isNull(person.mergedIntoId),
+      ),
+    )
+    .limit(1);
+  return Boolean(rows[0]);
+}
+
+/** 事务内批量读取人物 displayName 映射，避免其他模块直连 person 表做 LEFT JOIN。 */
+export async function loadPersonDisplayNamesInTx(
+  tx: ProjectTx,
+  personIds: readonly string[],
+): Promise<Map<string, string>> {
+  const uniqueIds = Array.from(new Set(personIds.filter(Boolean)));
+  const map = new Map<string, string>();
+  if (uniqueIds.length === 0) return map;
+  const rows = await tx.db
+    .select({
+      id: person.id,
+      displayName: person.displayName,
+    })
+    .from(person)
+    .where(
+      and(eq(person.projectId, tx.projectId), inArray(person.id, uniqueIds)),
+    );
+  for (const row of rows) {
+    map.set(row.id, row.displayName);
+  }
+  return map;
 }

@@ -311,16 +311,16 @@ describe("miniprogram tree.wxml detail section order (ADR-0091 / ADR-0093)", () 
     expect(wxml).not.toContain("onToggleViewScope");
 
     const gParents = wxml.indexOf(
-      '<text class="family-group-label">父母</text>',
+      '<text class="family-group-title">父母</text>',
     );
     const gSiblings = wxml.indexOf(
-      '<text class="family-group-label">兄妹</text>',
+      '<text class="family-group-title">兄妹</text>',
     );
     const gSpouses = wxml.indexOf(
-      '<text class="family-group-label">配偶</text>',
+      '<text class="family-group-title">配偶</text>',
     );
     const gChildren = wxml.indexOf(
-      '<text class="family-group-label">儿女</text>',
+      '<text class="family-group-title">儿女</text>',
     );
     expect(gParents).toBeGreaterThan(-1);
     expect(gSiblings).toBeGreaterThan(gParents);

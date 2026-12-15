@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { describe, expect, it, vi } from "vitest";
+import { UpdatePersonAggregateSchema } from "../../packages/shared/src/schemas.ts";
 
 const require = createRequire(import.meta.url);
 const {
@@ -655,7 +656,13 @@ describe("miniprogram lineage-session", () => {
     expect(closed.detailAvatarUrl).toBe("");
   });
 
-  it("ADR-0093 §6: buildDetailVitals 与 buildInlineAggregatePayload 对齐 Web 重要资料五项与全分区就地编辑", () => {
+  it("ADR-0093 §6: buildDetailVitals 与 buildInlineAggregatePayload 对齐 Web 重要资料五项与全分区就地编辑（全量通过 UpdatePersonAggregateSchema 校验）", () => {
+    const N1 = "11111111-1111-4111-8111-111111111111";
+    const EV_B = "22222222-2222-4222-8222-222222222222";
+    const EV_D = "33333333-3333-4333-8333-333333333333";
+    const EV_BUR = "44444444-4444-4444-8444-444444444444";
+    const ATTR_1 = "55555555-5555-4555-8555-555555555555";
+
     const deceased = {
       id: "p1",
       version: 3,
@@ -666,21 +673,28 @@ describe("miniprogram lineage-session", () => {
       birthYear: 1920,
       deathYear: 1998,
       generationWord: "守",
-      names: [{ id: "n1", kind: "formal", value: "陈守仁", isPrimary: true }],
+      names: [{ id: N1, kind: "formal", value: "陈守仁", isPrimary: true }],
       events: [
         {
-          id: "ev-b",
+          id: EV_B,
           type: "birth",
-          structuredDate: { originalText: "1920-03-08" },
+          structuredDate: {
+            schemaVersion: 1,
+            kind: "date",
+            qualifier: "exact",
+            calendar: "gregorian",
+            precision: "day",
+            parts: { year: 1920, month: 3, day: 8 },
+          },
           structuredPlace: { originalText: "贵州桐梓" },
         },
         {
-          id: "ev-d",
+          id: EV_D,
           type: "death",
           structuredDate: { originalText: "1998-11-02" },
         },
         {
-          id: "ev-bur",
+          id: EV_BUR,
           type: "burial",
           structuredPlace: { originalText: "毛台山" },
         },
@@ -696,89 +710,119 @@ describe("miniprogram lineage-session", () => {
       hasValue: true,
       dateText: "1920-03-08",
       placeText: "贵州桐梓",
-      eventId: "ev-b",
+      eventId: EV_B,
     });
     expect(vitals.death).toMatchObject({
       hasValue: true,
       dateText: "1998-11-02",
-      eventId: "ev-d",
+      eventId: EV_D,
     });
     expect(vitals.burial).toMatchObject({
       hasValue: true,
       placeText: "毛台山",
-      eventId: "ev-bur",
+      eventId: EV_BUR,
     });
 
     // 1. 改名 + 字辈 + 排行
-    expect(
-      buildInlineAggregatePayload(deceased, "name", {
-        displayName: "陈守义",
-        surname: "陈",
-        generationWord: "守",
-        relationTitle: "长子",
-      }),
-    ).toEqual({
+    const namePayload = buildInlineAggregatePayload(deceased, "name", {
+      displayName: "陈守义",
+      surname: "陈",
+      generationWord: "守",
+      relationTitle: "长子",
+    });
+    expect(() => UpdatePersonAggregateSchema.parse(namePayload)).not.toThrow();
+    expect(namePayload).toEqual({
       version: 3,
       person: { surname: "陈", generationWord: "守", relationTitle: "长子" },
-      names: { update: [{ id: "n1", value: "陈守义" }] },
+      names: { update: [{ id: N1, value: "陈守义" }] },
     });
 
     // 2. 切回在世应自动清空 deathYear 并删除 death + burial 事件
-    expect(
-      buildInlineAggregatePayload(deceased, "death", { isLiving: true }),
-    ).toEqual({
+    const livingPayload = buildInlineAggregatePayload(deceased, "death", {
+      isLiving: true,
+    });
+    expect(() =>
+      UpdatePersonAggregateSchema.parse(livingPayload),
+    ).not.toThrow();
+    expect(livingPayload).toEqual({
       version: 3,
       person: { isLiving: true, deathYear: null },
-      events: { deleteIds: ["ev-d", "ev-bur"] },
+      events: { deleteIds: [EV_D, EV_BUR] },
     });
 
     // 3. 查看者编辑本人出生仅更新 birthYear 标量（严守后端白名单）
-    expect(
-      buildInlineAggregatePayload(
-        deceased,
-        "birth",
-        { dateText: "1988-05-12", placeText: "贵阳" },
-        { isViewerSelf: true },
-      ),
-    ).toEqual({
+    const viewerBirthPayload = buildInlineAggregatePayload(
+      deceased,
+      "birth",
+      { dateText: "1988-05-12", placeText: "贵阳" },
+      { isViewerSelf: true },
+    );
+    expect(() =>
+      UpdatePersonAggregateSchema.parse(viewerBirthPayload),
+    ).not.toThrow();
+    expect(viewerBirthPayload).toEqual({
       version: 3,
       person: { birthYear: 1988 },
     });
 
-    // 4. 新增字号与自定义属性 & 删除
-    expect(
-      buildInlineAggregatePayload(deceased, "basicInfo", {
-        group: "name",
-        code: "courtesy",
-        value: "德明",
-      }),
-    ).toEqual({
+    // 4. 编者新建出生事件（空描述不得传 description: null，且精确日期必须走 kind:"date"+qualifier:"exact"+parts）
+    const editorBirthCreate = buildInlineAggregatePayload(deceased, "birth", {
+      dateText: "1988-05-12",
+      placeText: "贵阳",
+      descText: "",
+    });
+    expect(() =>
+      UpdatePersonAggregateSchema.parse(editorBirthCreate),
+    ).not.toThrow();
+    expect(editorBirthCreate.events.create[0]).not.toHaveProperty(
+      "description",
+    );
+    expect(editorBirthCreate.events.create[0].structuredDate).toEqual({
+      schemaVersion: 1,
+      kind: "date",
+      qualifier: "exact",
+      calendar: "gregorian",
+      precision: "day",
+      parts: { year: 1988, month: 5, day: 12 },
+      originalText: "1988-05-12",
+    });
+
+    // 5. 新增字号与自定义属性 & 删除
+    const nameCreate = buildInlineAggregatePayload(deceased, "basicInfo", {
+      group: "name",
+      code: "courtesy",
+      value: "德明",
+    });
+    expect(() => UpdatePersonAggregateSchema.parse(nameCreate)).not.toThrow();
+    expect(nameCreate).toEqual({
       version: 3,
       names: {
         create: [{ kind: "courtesy", value: "德明", isPrimary: false }],
       },
     });
-    expect(
-      buildInlineAggregatePayload(
-        deceased,
-        "basicInfo",
-        { group: "attribute", rawId: "attr-1" },
-        { isDelete: true },
-      ),
-    ).toEqual({
+    const attrDelete = buildInlineAggregatePayload(
+      deceased,
+      "basicInfo",
+      { group: "attribute", rawId: ATTR_1 },
+      { isDelete: true },
+    );
+    expect(() => UpdatePersonAggregateSchema.parse(attrDelete)).not.toThrow();
+    expect(attrDelete).toEqual({
       version: 3,
-      attributes: { deleteIds: ["attr-1"] },
+      attributes: { deleteIds: [ATTR_1] },
     });
 
-    // 5. 新增个人事件
-    expect(
-      buildInlineAggregatePayload(deceased, "event", {
-        eventType: "career",
-        dateText: "1952",
-        placeText: "遵义",
-        descText: "任教",
-      }),
-    ).toEqual({
+    // 6. 新增个人事件（含描述与空描述两种情况）
+    const eventWithDesc = buildInlineAggregatePayload(deceased, "event", {
+      eventType: "career",
+      dateText: "1952",
+      placeText: "遵义",
+      descText: "任教",
+    });
+    expect(() =>
+      UpdatePersonAggregateSchema.parse(eventWithDesc),
+    ).not.toThrow();
+    expect(eventWithDesc).toEqual({
       version: 3,
       events: {
         create: [
@@ -786,10 +830,11 @@ describe("miniprogram lineage-session", () => {
             type: "career",
             structuredDate: {
               schemaVersion: 1,
-              kind: "exact",
+              kind: "date",
+              qualifier: "exact",
               calendar: "gregorian",
-              year: 1952,
               precision: "year",
+              parts: { year: 1952 },
               originalText: "1952",
             },
             structuredPlace: {
@@ -802,5 +847,16 @@ describe("miniprogram lineage-session", () => {
         ],
       },
     });
+
+    const eventBlankDesc = buildInlineAggregatePayload(deceased, "event", {
+      eventType: "residence",
+      dateText: "清光绪年间",
+      placeText: "毛台村",
+      descText: "",
+    });
+    expect(() =>
+      UpdatePersonAggregateSchema.parse(eventBlankDesc),
+    ).not.toThrow();
+    expect(eventBlankDesc.events.create[0]).not.toHaveProperty("description");
   });
 });

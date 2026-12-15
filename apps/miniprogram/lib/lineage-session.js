@@ -95,10 +95,11 @@ function extractDateText(ev) {
     if (sd.originalText && String(sd.originalText).trim()) {
       return String(sd.originalText).trim();
     }
-    if (sd.year) {
-      const m = sd.month ? `-${String(sd.month).padStart(2, "0")}` : "";
-      const d = sd.day ? `-${String(sd.day).padStart(2, "0")}` : "";
-      return `${sd.year}${m}${d}`;
+    const parts = sd.parts && typeof sd.parts === "object" ? sd.parts : sd;
+    if (parts.year !== undefined && parts.year !== null) {
+      const m = parts.month ? `-${String(parts.month).padStart(2, "0")}` : "";
+      const d = parts.day ? `-${String(parts.day).padStart(2, "0")}` : "";
+      return `${parts.year}${m}${d}`;
     }
   }
   if (ev.sortDate) return String(ev.sortDate).trim();
@@ -134,17 +135,18 @@ function buildStructuredDateFromText(rawText) {
       (day === undefined || (day >= 1 && day <= 31))
     ) {
       const precision = day !== undefined ? "day" : month !== undefined ? "month" : "year";
-      const dateObj = {
+      const parts = { year };
+      if (month !== undefined) parts.month = month;
+      if (day !== undefined) parts.day = day;
+      return {
         schemaVersion: 1,
-        kind: "exact",
+        kind: "date",
+        qualifier: "exact",
         calendar: "gregorian",
-        year,
         precision,
+        parts,
         originalText: text,
       };
-      if (month !== undefined) dateObj.month = month;
-      if (day !== undefined) dateObj.day = day;
-      return dateObj;
     }
   }
   return {
@@ -323,22 +325,14 @@ function buildInlineAggregatePayload(fullPerson, mode, form, opts) {
     return { version, person: { biography: biography || null } };
   }
 
-  if (mode === "birth") {
-    const dateText = String(input.dateText || "").trim();
-    const placeText = String(input.placeText || "").trim();
-    const descText = String(input.descText || "").trim();
-    const parsedYear = extractYearFromDateText(dateText);
-    if (isViewerSelf) {
-      return { version, person: { birthYear: parsedYear } };
+  const buildVitalEventOps = (eventType, existingId, dateText, placeText, descText) => {
+    if (!dateText && !placeText && !descText) {
+      return existingId ? { deleteIds: [existingId] } : null;
     }
-    const existingId = String(input.eventId || "").trim();
     const structuredDate = buildStructuredDateFromText(dateText);
     const structuredPlace = buildStructuredPlaceFromText(placeText);
-    const payload = { version, person: { birthYear: parsedYear } };
-    if (!dateText && !placeText && !descText) {
-      if (existingId) payload.events = { deleteIds: [existingId] };
-    } else if (existingId) {
-      payload.events = {
+    if (existingId) {
+      return {
         update: [
           {
             id: existingId,
@@ -348,18 +342,28 @@ function buildInlineAggregatePayload(fullPerson, mode, form, opts) {
           },
         ],
       };
-    } else {
-      payload.events = {
-        create: [
-          {
-            type: "birth",
-            structuredDate,
-            structuredPlace,
-            description: descText || null,
-          },
-        ],
-      };
     }
+    const item = {
+      type: eventType,
+      structuredDate,
+      structuredPlace,
+    };
+    if (descText) item.description = descText;
+    return { create: [item] };
+  };
+
+  if (mode === "birth") {
+    const dateText = String(input.dateText || "").trim();
+    const placeText = String(input.placeText || "").trim();
+    const descText = String(input.descText || "").trim();
+    const parsedYear = extractYearFromDateText(dateText);
+    if (isViewerSelf) {
+      return { version, person: { birthYear: parsedYear } };
+    }
+    const existingId = String(input.eventId || "").trim();
+    const payload = { version, person: { birthYear: parsedYear } };
+    const eventOps = buildVitalEventOps("birth", existingId, dateText, placeText, descText);
+    if (eventOps) payload.events = eventOps;
     return payload;
   }
 
@@ -380,33 +384,8 @@ function buildInlineAggregatePayload(fullPerson, mode, form, opts) {
     const parsedYear = extractYearFromDateText(dateText);
     const payload = { version, person: { isLiving: false, deathYear: parsedYear } };
     const existingId = String(input.eventId || (deathEv && deathEv.id) || "").trim();
-    const structuredDate = buildStructuredDateFromText(dateText);
-    const structuredPlace = buildStructuredPlaceFromText(placeText);
-    if (!dateText && !placeText && !descText) {
-      if (existingId) payload.events = { deleteIds: [existingId] };
-    } else if (existingId) {
-      payload.events = {
-        update: [
-          {
-            id: existingId,
-            structuredDate,
-            structuredPlace,
-            description: descText || null,
-          },
-        ],
-      };
-    } else {
-      payload.events = {
-        create: [
-          {
-            type: "death",
-            structuredDate,
-            structuredPlace,
-            description: descText || null,
-          },
-        ],
-      };
-    }
+    const eventOps = buildVitalEventOps("death", existingId, dateText, placeText, descText);
+    if (eventOps) payload.events = eventOps;
     return payload;
   }
 
@@ -423,35 +402,9 @@ function buildInlineAggregatePayload(fullPerson, mode, form, opts) {
       if (existingId) return { version, events: { deleteIds: [existingId] } };
       throw new Error("请填写埋葬时间、地点或说明");
     }
-    const structuredDate = buildStructuredDateFromText(dateText);
-    const structuredPlace = buildStructuredPlaceFromText(placeText);
-    if (existingId) {
-      return {
-        version,
-        events: {
-          update: [
-            {
-              id: existingId,
-              structuredDate,
-              structuredPlace,
-              description: descText || null,
-            },
-          ],
-        },
-      };
-    }
     return {
       version,
-      events: {
-        create: [
-          {
-            type: "burial",
-            structuredDate,
-            structuredPlace,
-            description: descText || null,
-          },
-        ],
-      },
+      events: buildVitalEventOps("burial", existingId, dateText, placeText, descText),
     };
   }
 
@@ -523,17 +476,16 @@ function buildInlineAggregatePayload(fullPerson, mode, form, opts) {
         },
       };
     }
+    const createItem = {
+      type: eventType,
+      structuredDate,
+      structuredPlace,
+    };
+    if (descText) createItem.description = descText;
     return {
       version,
       events: {
-        create: [
-          {
-            type: eventType,
-            structuredDate,
-            structuredPlace,
-            description: descText || null,
-          },
-        ],
+        create: [createItem],
       },
     };
   }
@@ -1892,6 +1844,10 @@ function createMiniProgramLineageSession(deps) {
     });
   }
 
+  function closeBindSmsModal() {
+    patchState({ bindSmsMode: false, bindSmsCode: "" });
+  }
+
   function closeInlineEditor() {
     patchState({
       inlineEditorVisible: false,
@@ -2365,6 +2321,7 @@ function createMiniProgramLineageSession(deps) {
     recenterOnDetail,
 
     openInlineEditor,
+    closeBindSmsModal,
     closeInlineEditor,
     updateInlineEditorField,
     submitInlineEditor,

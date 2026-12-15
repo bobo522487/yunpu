@@ -636,74 +636,43 @@
               <yp-icon name="{{detailFamilyExpanded ? 'chevron-up' : 'chevron-down'}}" size="15" unit="px" color="var(--muted-fg)" />
             </view>
           </view>
+          <template name="familyMemberRow">
+            <view class="family-row family-row-clickable" data-id="{{id}}" bindtap="onTapFamilyMember">
+              <view class="family-avatar avatar-{{tone}}">
+                <text>{{sealChar}}</text>
+              </view>
+              <view class="family-row-main">
+                <text class="family-row-name">{{displayName}}</text>
+                <text wx:if="{{lifespan}}" class="family-row-life">{{lifespan}}</text>
+              </view>
+              <text wx:if="{{relationLabel}}" class="family-row-rel">{{relationLabel}}</text>
+              <yp-icon name="chevron-right" size="14" unit="px" color="var(--muted-fg)" />
+            </view>
+          </template>
           <block wx:if="{{detailFamilyExpanded}}">
             <block wx:if="{{hasDetailFamily}}">
               <view wx:if="{{detailFamily.parents.length > 0}}" class="family-group">
-                <text class="family-group-label">父母</text>
-                <view class="family-member-list">
-                  <view
-                    wx:for="{{detailFamily.parents}}"
-                    wx:key="id"
-                    class="family-member-row"
-                    data-id="{{item.id}}"
-                    bindtap="onTapFamilyMember"
-                  >
-                    <text class="family-member-role">{{item.roleLabel}}</text>
-                    <text class="family-member-name">{{item.name}}</text>
-                    <text wx:if="{{item.lifespan}}" class="family-member-life">{{item.lifespan}}</text>
-                    <yp-icon name="chevron-right" size="14" unit="px" color="var(--muted-fg)" />
-                  </view>
+                <text class="family-group-title">父母</text>
+                <view class="family-rows">
+                  <template wx:for="{{detailFamily.parents}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
                 </view>
               </view>
               <view wx:if="{{detailFamily.siblings.length > 0}}" class="family-group">
-                <text class="family-group-label">兄妹</text>
-                <view class="family-member-list">
-                  <view
-                    wx:for="{{detailFamily.siblings}}"
-                    wx:key="id"
-                    class="family-member-row"
-                    data-id="{{item.id}}"
-                    bindtap="onTapFamilyMember"
-                  >
-                    <text class="family-member-role">{{item.roleLabel}}</text>
-                    <text class="family-member-name">{{item.name}}</text>
-                    <text wx:if="{{item.lifespan}}" class="family-member-life">{{item.lifespan}}</text>
-                    <yp-icon name="chevron-right" size="14" unit="px" color="var(--muted-fg)" />
-                  </view>
+                <text class="family-group-title">兄妹</text>
+                <view class="family-rows">
+                  <template wx:for="{{detailFamily.siblings}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
                 </view>
               </view>
               <view wx:if="{{detailFamily.spouses.length > 0}}" class="family-group">
-                <text class="family-group-label">配偶</text>
-                <view class="family-member-list">
-                  <view
-                    wx:for="{{detailFamily.spouses}}"
-                    wx:key="id"
-                    class="family-member-row"
-                    data-id="{{item.id}}"
-                    bindtap="onTapFamilyMember"
-                  >
-                    <text class="family-member-role">{{item.roleLabel}}</text>
-                    <text class="family-member-name">{{item.name}}</text>
-                    <text wx:if="{{item.lifespan}}" class="family-member-life">{{item.lifespan}}</text>
-                    <yp-icon name="chevron-right" size="14" unit="px" color="var(--muted-fg)" />
-                  </view>
+                <text class="family-group-title">配偶</text>
+                <view class="family-rows">
+                  <template wx:for="{{detailFamily.spouses}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
                 </view>
               </view>
               <view wx:if="{{detailFamily.children.length > 0}}" class="family-group">
-                <text class="family-group-label">儿女</text>
-                <view class="family-member-list">
-                  <view
-                    wx:for="{{detailFamily.children}}"
-                    wx:key="id"
-                    class="family-member-row"
-                    data-id="{{item.id}}"
-                    bindtap="onTapFamilyMember"
-                  >
-                    <text class="family-member-role">{{item.roleLabel}}</text>
-                    <text class="family-member-name">{{item.name}}</text>
-                    <text wx:if="{{item.lifespan}}" class="family-member-life">{{item.lifespan}}</text>
-                    <yp-icon name="chevron-right" size="14" unit="px" color="var(--muted-fg)" />
-                  </view>
+                <text class="family-group-title">儿女</text>
+                <view class="family-rows">
+                  <template wx:for="{{detailFamily.children}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
                 </view>
               </view>
             </block>
@@ -840,11 +809,11 @@
         <block wx:elif="{{inlineEditorMode === 'gender'}}">
           <view class="form-field">
             <text class="form-label">性别</text>
-            <view class="chip-row">
+            <view class="pill-group">
               <view
                 wx:for="{{sexOptions}}"
                 wx:key="key"
-                class="choice-chip {{inlineEditorForm.sex === item.key ? 'is-active' : ''}}"
+                class="choice-pill {{inlineEditorForm.sex === item.key ? 'choice-pill-active' : ''}}"
                 data-sex="{{item.key}}"
                 bindtap="onInlineEditorSex"
               >
@@ -856,13 +825,24 @@
 
         <!-- mode: birth / death / burial -->
         <block wx:elif="{{inlineEditorMode === 'birth' || inlineEditorMode === 'death' || inlineEditorMode === 'burial'}}">
-          <view wx:if="{{inlineEditorMode === 'death'}}" class="form-switch-row">
-            <text class="form-label">目前在世</text>
-            <switch
-              checked="{{inlineEditorForm.isLiving}}"
-              color="var(--primary)"
-              bindchange="onInlineEditorLiving"
-            />
+          <view wx:if="{{inlineEditorMode === 'death'}}" class="form-field">
+            <text class="form-label">在世状态</text>
+            <view class="pill-group">
+              <view
+                class="choice-pill {{inlineEditorForm.isLiving ? 'choice-pill-active' : ''}}"
+                data-living="1"
+                bindtap="onInlineEditorLiving"
+              >
+                在世
+              </view>
+              <view
+                class="choice-pill {{!inlineEditorForm.isLiving ? 'choice-pill-active' : ''}}"
+                data-living="0"
+                bindtap="onInlineEditorLiving"
+              >
+                已故
+              </view>
+            </view>
           </view>
           <block wx:if="{{inlineEditorMode !== 'death' || !inlineEditorForm.isLiving}}">
             <view class="form-field">

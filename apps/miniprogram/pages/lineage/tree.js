@@ -650,10 +650,8 @@ onCloseDetail() {
   },
 
   onInlineEditorLiving(e) {
-    this._ensureSession().updateInlineEditorField(
-      "isLiving",
-      Boolean(e.detail && e.detail.value),
-    );
+    const val = e.currentTarget && e.currentTarget.dataset.living;
+    this._ensureSession().updateInlineEditorField("isLiving", val === "1");
   },
 
   onSubmitInlineEditor() {
@@ -665,7 +663,7 @@ onCloseDetail() {
   },
 
   onCloseBindSmsModal() {
-    this.setData({ bindSmsMode: false, bindSmsCode: "" });
+    this._ensureSession().closeBindSmsModal();
   },
 
   // ---- Edit Person ----

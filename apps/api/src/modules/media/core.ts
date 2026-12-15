@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { MediaImageMimeType } from "@yunpu/shared";
 import { notFound, validationError } from "../../lib/errors";
-import type { MediaStorageAdapter } from "./storage-adapter";
+import type { ObjectStorageAdapter } from "../../storage";
 
 export const MAX_MEDIA_BYTES = 5 * 1024 * 1024;
 
@@ -128,18 +128,27 @@ export function buildMediaResponseHeaders(
   };
 }
 
-export async function readBoundedImageBody(
+export type BoundedBodyReadResult =
+  | { ok: true; body: Uint8Array }
+  | { ok: false; reason: "exceeded" | "missing_body" };
+
+/**
+ * Stream-read a request body with a strict byte ceiling.
+ * Rejects oversized declared `content-length` immediately and cancels the
+ * stream reader as soon as actual received bytes exceed `maxBytes`.
+ */
+export async function readBoundedBody(
   request: Request,
-  maxBytes = MAX_MEDIA_BYTES,
-): Promise<{ body: Uint8Array } | { exceeded: true }> {
+  maxBytes: number,
+): Promise<BoundedBodyReadResult> {
   const declaredLength = Number(request.headers.get("content-length") ?? 0);
   if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-    return { exceeded: true };
+    return { ok: false, reason: "exceeded" };
   }
 
   const stream = request.body;
   if (!stream) {
-    throw validationError({ body: "图片内容不能为空" });
+    return { ok: false, reason: "missing_body" };
   }
 
   const reader = stream.getReader();
@@ -163,10 +172,7 @@ export async function readBoundedImageBody(
   }
 
   if (exceeded) {
-    return { exceeded: true };
-  }
-  if (total === 0) {
-    throw validationError({ body: "图片内容不能为空" });
+    return { ok: false, reason: "exceeded" };
   }
 
   const body = new Uint8Array(total);
@@ -175,7 +181,22 @@ export async function readBoundedImageBody(
     body.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return { body };
+  return { ok: true, body };
+}
+
+export async function readBoundedImageBody(
+  request: Request,
+  maxBytes = MAX_MEDIA_BYTES,
+): Promise<{ body: Uint8Array } | { exceeded: true }> {
+  const read = await readBoundedBody(request, maxBytes);
+  if (!read.ok) {
+    if (read.reason === "exceeded") return { exceeded: true };
+    throw validationError({ body: "图片内容不能为空" });
+  }
+  if (read.body.byteLength === 0) {
+    throw validationError({ body: "图片内容不能为空" });
+  }
+  return { body: read.body };
 }
 
 export function buildMediaObjectKey(
@@ -211,7 +232,7 @@ export async function uploadMediaWithAdapter(params: {
   namespace: MediaNamespace;
   projectId: string;
   request: Request;
-  storage: MediaStorageAdapter;
+  storage: Pick<ObjectStorageAdapter, "putObject">;
   maxBytes?: number;
   generateId?: () => string;
 }): Promise<MediaUploadResult> {
@@ -248,7 +269,7 @@ export async function downloadMediaWithAdapter(params: {
   namespace: MediaNamespace;
   projectId: string;
   fileName: string;
-  storage: MediaStorageAdapter;
+  storage: Pick<ObjectStorageAdapter, "getObject">;
 }): Promise<Response> {
   const objectKey = buildMediaObjectKey(
     params.namespace,

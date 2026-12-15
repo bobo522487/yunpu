@@ -1,20 +1,21 @@
 import { AppError } from "@yunpu/shared";
-import { describe, expect, test, vi } from "vitest";
-import {
-  collectReferencedProjectMediaKeys,
-  runMediaReconciliationGc,
-  toProjectMediaObjectKey,
-} from "../src/modules/project/media-gc";
+import { describe, expect, test } from "vitest";
+import { parseGcArgs } from "../../../scripts/gc-media";
 import {
   assertValidImageMagicBytes,
   buildMediaResponseHeaders,
   detectImageExtension,
   downloadMediaWithAdapter,
+  readBoundedBody,
   resolveDeclaredImageType,
   uploadMediaWithAdapter,
 } from "../src/modules/media/core";
-import { createInMemoryMediaStorageAdapter } from "../src/modules/media/storage-adapter";
-import { parseGcArgs } from "../../../scripts/gc-media";
+import {
+  collectReferencedProjectMediaKeys,
+  runMediaReconciliationGc,
+  toProjectMediaObjectKey,
+} from "../src/modules/project/media-gc";
+import { createInMemoryObjectStorageAdapter } from "../src/storage";
 
 describe("project media magic-byte & header guards", () => {
   test("detectImageExtension identifies PNG, JPEG, WEBP, GIF87a, GIF89a", () => {
@@ -104,6 +105,32 @@ describe("project media magic-byte & header guards", () => {
       'inline; filename="01900000-0000-7000-8000-000000000001.webp"',
     );
   });
+
+  test("readBoundedBody returns missing_body, exceeded, or exact bytes", async () => {
+    const empty = await readBoundedBody(
+      new Request("http://localhost/upload", { method: "POST" }),
+      16,
+    );
+    expect(empty).toEqual({ ok: false, reason: "missing_body" });
+
+    const ok = await readBoundedBody(
+      new Request("http://localhost/upload", {
+        method: "POST",
+        body: new Uint8Array([10, 20, 30]),
+      }),
+      16,
+    );
+    expect(ok).toEqual({ ok: true, body: new Uint8Array([10, 20, 30]) });
+
+    const exceeded = await readBoundedBody(
+      new Request("http://localhost/upload", {
+        method: "POST",
+        body: new Uint8Array(20),
+      }),
+      16,
+    );
+    expect(exceeded).toEqual({ ok: false, reason: "exceeded" });
+  });
 });
 
 describe("media reconciliation GC", () => {
@@ -125,9 +152,7 @@ describe("media reconciliation GC", () => {
 
   test("runMediaReconciliationGc respects grace period, active references, and dry-run", async () => {
     const now = new Date("2026-11-27T12:00:00.000Z");
-    const deleteObjects = vi.fn(async (keys: string[]) => keys);
-
-    const baseObjects = [
+    const storage = createInMemoryObjectStorageAdapter([
       {
         key: "projects/p1/active-old.png",
         lastModified: new Date("2026-11-20T00:00:00.000Z"),
@@ -143,7 +168,7 @@ describe("media reconciliation GC", () => {
         key: "projects/p1/orphan-expired.jpg",
         lastModified: new Date("2026-11-25T00:00:00.000Z"),
       },
-    ];
+    ]);
     const referenced = new Set(["projects/p1/active-old.png"]);
 
     const dryReport = await runMediaReconciliationGc({
@@ -151,9 +176,8 @@ describe("media reconciliation GC", () => {
       gracePeriodMs: 2 * 3_600_000,
       now,
       dryRun: true,
-      listObjects: async () => baseObjects,
+      storage,
       listReferencedKeys: async () => referenced,
-      deleteObjects,
     });
 
     expect(dryReport).toEqual({
@@ -167,33 +191,32 @@ describe("media reconciliation GC", () => {
       orphanCandidateKeys: ["projects/p1/orphan-expired.jpg"],
       deletedKeys: [],
     });
-    expect(deleteObjects).not.toHaveBeenCalled();
+    expect(storage.objects.has("projects/p1/orphan-expired.jpg")).toBe(true);
 
     const liveReport = await runMediaReconciliationGc({
       prefix: "projects/",
       gracePeriodMs: 2 * 3_600_000,
       now,
       dryRun: false,
-      listObjects: async () => baseObjects,
+      storage,
       listReferencedKeys: async () => referenced,
-      deleteObjects,
     });
 
     expect(liveReport.deletedKeys).toEqual(["projects/p1/orphan-expired.jpg"]);
-    expect(deleteObjects).toHaveBeenCalledWith([
-      "projects/p1/orphan-expired.jpg",
-    ]);
+    expect(storage.objects.has("projects/p1/orphan-expired.jpg")).toBe(false);
+    expect(storage.objects.has("projects/p1/active-old.png")).toBe(true);
   });
 
   test("runMediaReconciliationGc rejects unsafe prefix or negative gracePeriodMs", async () => {
+    const storage = createInMemoryObjectStorageAdapter();
+
     await expect(
       runMediaReconciliationGc({
         prefix: "media/",
         gracePeriodMs: 0,
         dryRun: true,
-        listObjects: async () => [],
+        storage,
         listReferencedKeys: async () => new Set(),
-        deleteObjects: async () => [],
       }),
     ).rejects.toThrow(/projects\//);
 
@@ -202,9 +225,8 @@ describe("media reconciliation GC", () => {
         prefix: "projects/",
         gracePeriodMs: -1,
         dryRun: true,
-        listObjects: async () => [],
+        storage,
         listReferencedKeys: async () => new Set(),
-        deleteObjects: async () => [],
       }),
     ).rejects.toThrow(/non-negative/);
   });
@@ -241,7 +263,7 @@ describe("media storage adapter seam (ADR-0019 prefix isolation & truncation)", 
   ]);
 
   test("isolates projects/ and article-assets/ namespaces via in-memory adapter", async () => {
-    const storage = createInMemoryMediaStorageAdapter();
+    const storage = createInMemoryObjectStorageAdapter();
 
     const projRes = await uploadMediaWithAdapter({
       namespace: "projects",
@@ -285,6 +307,11 @@ describe("media storage adapter seam (ADR-0019 prefix isolation & truncation)", 
     });
     expect(storage.objects.has("article-assets/proj-1/id-2.png")).toBe(true);
 
+    const listedProjects = await storage.listObjects("projects/");
+    expect(listedProjects.map((o) => o.key)).toEqual([
+      "projects/proj-1/id-1.png",
+    ]);
+
     const downloaded = await downloadMediaWithAdapter({
       namespace: "article-assets",
       projectId: "proj-1",
@@ -296,7 +323,7 @@ describe("media storage adapter seam (ADR-0019 prefix isolation & truncation)", 
   });
 
   test("returns exceeded when payload exceeds maxBytes without touching storage", async () => {
-    const storage = createInMemoryMediaStorageAdapter();
+    const storage = createInMemoryObjectStorageAdapter();
     const res = await uploadMediaWithAdapter({
       namespace: "projects",
       projectId: "proj-1",
@@ -318,7 +345,10 @@ describe("media_asset GC reference collection", () => {
     const keys = collectReferencedProjectMediaKeys([
       { projectId: "proj-1", mediaKey: "avatar.png" },
       { projectId: "proj-1", mediaKey: "projects/proj-1/asset-1.webp" },
-      { projectId: "proj-2", mediaKey: "/api/v1/projects/proj-2/media/icon.jpg" },
+      {
+        projectId: "proj-2",
+        mediaKey: "/api/v1/projects/proj-2/media/icon.jpg",
+      },
       { projectId: "proj-1", mediaKey: "   " },
     ]);
     expect(keys).toEqual(

@@ -1,7 +1,10 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { config } from "../../apps/api/src/config";
 import { OPENAPI_OPERATIONS } from "../../apps/api/src/openapi/operations";
-import * as storage from "../../apps/api/src/storage";
+import {
+  createInMemoryObjectStorageAdapter,
+  setActiveObjectStorage,
+} from "../../apps/api/src/storage";
 import { insertInvite, request, signUp, uniqueEmail } from "../auth/fixtures";
 import { call } from "../fixtures/http";
 
@@ -170,7 +173,8 @@ describe("OpenAPI contract conformance", () => {
       subgraph.json,
     );
 
-    const putSpy = vi.spyOn(storage, "putObject").mockResolvedValue(undefined);
+    const memoryStorage = createInMemoryObjectStorageAdapter();
+    setActiveObjectStorage(memoryStorage);
     try {
       const uploaded = await request("/api/media", {
         method: "POST",
@@ -181,8 +185,9 @@ describe("OpenAPI contract conformance", () => {
       });
       expect(uploaded.status).toBe(201);
       assertMatchesContract("post", "/api/media", await uploaded.json());
+      expect(memoryStorage.objects.size).toBe(1);
     } finally {
-      putSpy.mockRestore();
+      setActiveObjectStorage(undefined);
     }
   });
 });

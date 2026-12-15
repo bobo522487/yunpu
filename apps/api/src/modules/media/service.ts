@@ -6,7 +6,7 @@ import type {
   MediaLinkDto,
 } from "@yunpu/shared";
 import { withProjectAction } from "../../access";
-import { getObject, putObject } from "../../storage";
+import { defaultObjectStorage, type ObjectStorageAdapter } from "../../storage";
 import {
   createMediaLinkInTx,
   deleteMediaLinkInTx,
@@ -23,7 +23,6 @@ import {
   type MediaUploadResult,
   uploadMediaWithAdapter,
 } from "./core";
-import type { MediaStorageAdapter } from "./storage-adapter";
 
 export {
   assertValidImageMagicBytes,
@@ -39,11 +38,6 @@ export {
 export type ProjectMediaUploadResult =
   | (Extract<MediaUploadResult, { ok: true }> & { asset?: MediaAssetDto })
   | Extract<MediaUploadResult, { ok: false }>;
-
-const s3MediaStorageAdapter: MediaStorageAdapter = {
-  putObject,
-  getObject: async (key) => (await getObject(key)) ?? null,
-};
 
 export async function assertProjectMediaAccess(
   userId: string,
@@ -62,14 +56,14 @@ export async function uploadProjectMedia(params: {
   request: Request;
   folderId?: string | null;
   title?: string | null;
-  storage?: MediaStorageAdapter;
+  storage?: ObjectStorageAdapter;
 }): Promise<ProjectMediaUploadResult> {
   await assertProjectMediaAccess(params.userId, params.projectId, "write");
   const uploaded = await uploadMediaWithAdapter({
     namespace: params.namespace,
     projectId: params.projectId,
     request: params.request,
-    storage: params.storage ?? s3MediaStorageAdapter,
+    storage: params.storage ?? defaultObjectStorage,
   });
   if (!uploaded.ok) return uploaded;
 
@@ -133,14 +127,14 @@ export async function downloadProjectMedia(params: {
   projectId: string;
   namespace: MediaNamespace;
   fileName: string;
-  storage?: MediaStorageAdapter;
+  storage?: ObjectStorageAdapter;
 }): Promise<Response> {
   await assertProjectMediaAccess(params.userId, params.projectId, "read");
   return downloadMediaWithAdapter({
     namespace: params.namespace,
     projectId: params.projectId,
     fileName: params.fileName,
-    storage: params.storage ?? s3MediaStorageAdapter,
+    storage: params.storage ?? defaultObjectStorage,
   });
 }
 

@@ -46,7 +46,7 @@ import {
   assertLoginAllowed,
   createLoginRateLimiter,
 } from "../../middleware/login-rate-limit";
-import { deleteObjects, getObject, putObject } from "../../storage";
+import { defaultObjectStorage, type ObjectStorageAdapter } from "../../storage";
 import { authDb } from "../auth/better-auth";
 import { sendSmsCode, verifyAndConsumeSmsCode } from "../auth/sms-service";
 import {
@@ -772,9 +772,59 @@ export async function withdrawMyMpCensusSubmission(
   return result;
 }
 
+export type StagedCensusAvatarRecord = {
+  id: string;
+  object_key: string;
+  mime_type: string;
+  size_bytes: string | number;
+  deduplicated: boolean;
+};
+
+/**
+ * Upload a staging avatar object to storage, persist its DB record, and roll
+ * back (delete) the newly written object on error, missing project, or SHA-256
+ * deduplication onto an existing object key.
+ */
+export async function stageCensusAvatarObject(params: {
+  objectKey: string;
+  bytes: Uint8Array;
+  mimeType: string;
+  storage: Pick<ObjectStorageAdapter, "putObject" | "deleteObjects">;
+  persistRecord: () => Promise<StagedCensusAvatarRecord | undefined>;
+}): Promise<StagedCensusAvatarRecord> {
+  await params.storage.putObject(
+    params.objectKey,
+    params.bytes,
+    params.mimeType,
+  );
+
+  let upserted: StagedCensusAvatarRecord | undefined;
+  try {
+    upserted = await params.persistRecord();
+  } catch (error) {
+    await params.storage.deleteObjects([params.objectKey]).catch(() => {});
+    throw error;
+  }
+
+  if (!upserted) {
+    await params.storage.deleteObjects([params.objectKey]).catch(() => {});
+    throw new AppError("NOT_FOUND", "所属家族不存在或已删除", 404);
+  }
+
+  if (upserted.deduplicated && upserted.object_key !== params.objectKey) {
+    await params.storage.deleteObjects([params.objectKey]).catch(() => {});
+  }
+
+  return upserted;
+}
+
 export async function uploadMpCensusAvatar(
   input: MpCensusAvatarUploadInput,
   requestId?: string,
+  storage: Pick<
+    ObjectStorageAdapter,
+    "putObject" | "deleteObjects"
+  > = defaultObjectStorage,
 ): Promise<MpCensusAvatarUploadResult> {
   requireValidMpToken(input.mpToken);
 
@@ -821,50 +871,26 @@ export async function uploadMpCensusAvatar(
     randomUUID(),
     decoded.ext,
   );
-  await putObject(objectKey, decoded.bytes, decoded.mimeType);
-
-  let upserted:
-    | {
-        id: string;
-        object_key: string;
-        mime_type: string;
-        size_bytes: string | number;
-        deduplicated: boolean;
-      }
-    | undefined;
-  try {
-    upserted = await withTenantTransaction({ userId: "" }, async (db) => {
-      const res = await db.execute<{
-        id: string;
-        object_key: string;
-        mime_type: string;
-        size_bytes: string | number;
-        deduplicated: boolean;
-      }>(
-        sql`SELECT * FROM app.upsert_census_staging_media_asset(
-          ${task.project_id}::uuid,
-          ${objectKey}::text,
-          ${decoded.mimeType}::text,
-          ${decoded.sizeBytes}::bigint,
-          ${decoded.sha256}::text,
-          ${"采丁暂存头像"}::text
-        )`,
-      );
-      return res.rows[0];
-    });
-  } catch (error) {
-    await deleteObjects([objectKey]).catch(() => {});
-    throw error;
-  }
-
-  if (!upserted) {
-    await deleteObjects([objectKey]).catch(() => {});
-    throw new AppError("NOT_FOUND", "所属家族不存在或已删除", 404);
-  }
-
-  if (upserted.deduplicated && upserted.object_key !== objectKey) {
-    await deleteObjects([objectKey]).catch(() => {});
-  }
+  const upserted = await stageCensusAvatarObject({
+    objectKey,
+    bytes: decoded.bytes,
+    mimeType: decoded.mimeType,
+    storage,
+    persistRecord: () =>
+      withTenantTransaction({ userId: "" }, async (db) => {
+        const res = await db.execute<StagedCensusAvatarRecord>(
+          sql`SELECT * FROM app.upsert_census_staging_media_asset(
+            ${task.project_id}::uuid,
+            ${objectKey}::text,
+            ${decoded.mimeType}::text,
+            ${decoded.sizeBytes}::bigint,
+            ${decoded.sha256}::text,
+            ${"采丁暂存头像"}::text
+          )`,
+        );
+        return res.rows[0];
+      }),
+  });
 
   logEvent({
     event: "census.mp.avatar_uploaded",
@@ -882,6 +908,7 @@ export async function uploadMpCensusAvatar(
 
 export async function previewMpCensusAvatar(
   input: MpCensusAvatarPreviewInput,
+  storage: Pick<ObjectStorageAdapter, "getObject"> = defaultObjectStorage,
 ): Promise<MpCensusAvatarPreviewResult> {
   requireValidMpToken(input.mpToken);
 
@@ -920,7 +947,7 @@ export async function previewMpCensusAvatar(
     throw new AppError("NOT_FOUND", "暂存头像不存在或已回收", 404);
   }
 
-  const bytes = await getObject(asset.object_key);
+  const bytes = await storage.getObject(asset.object_key);
   if (!bytes) {
     throw new AppError("NOT_FOUND", "暂存头像文件不存在或已回收", 404);
   }

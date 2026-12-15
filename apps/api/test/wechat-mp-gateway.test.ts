@@ -11,7 +11,7 @@ function makeConfig(
 ): WechatMpGatewayConfig {
   return {
     YUNPU_ENV: "test",
-    BETTER_AUTH_URL: "https://yunpu-api.t-plus.com.cn",
+    BETTER_AUTH_URL: "https://api.example.com",
     PUBLIC_WEB_URL: "https://yunpu.t-plus.com.cn",
     CORS_ORIGINS: ["https://yunpu.t-plus.com.cn"],
     WECHAT_PROVIDER: "miniprogram",
@@ -45,7 +45,7 @@ describe("resolvePublicWebBaseUrl", () => {
       resolvePublicWebBaseUrl({
         PUBLIC_WEB_URL: "https://yunpu.t-plus.com.cn/",
         CORS_ORIGINS: ["http://127.0.0.1:3000"],
-        BETTER_AUTH_URL: "https://yunpu-api.t-plus.com.cn",
+        BETTER_AUTH_URL: "https://api.example.com",
       }),
     ).toBe("https://yunpu.t-plus.com.cn");
 
@@ -59,9 +59,9 @@ describe("resolvePublicWebBaseUrl", () => {
     expect(
       resolvePublicWebBaseUrl({
         CORS_ORIGINS: [],
-        BETTER_AUTH_URL: "https://yunpu-api.t-plus.com.cn/",
+        BETTER_AUTH_URL: "https://api.example.com/",
       }),
-    ).toBe("https://yunpu-api.t-plus.com.cn");
+    ).toBe("https://api.example.com");
   });
 });
 

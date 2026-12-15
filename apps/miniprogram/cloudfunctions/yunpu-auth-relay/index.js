@@ -157,21 +157,37 @@ function requestJson(urlString, options) {
   });
 }
 
+function resolveBaseUrl(eventEnv, envMap) {
+  const source = envMap || process.env;
+  const normalizedEnv = eventEnv === "dev" ? "dev" : "prod";
+  const envVarName =
+    normalizedEnv === "dev"
+      ? "YUNPU_API_BASE_URL_DEV"
+      : "YUNPU_API_BASE_URL_PROD";
+  const raw = source[envVarName] || source.YUNPU_API_BASE_URL || "";
+  return {
+    env: normalizedEnv,
+    envVarName,
+    baseUrl: String(raw).trim().replace(/\/+$/, ""),
+  };
+}
+
+exports.resolveBaseUrl = resolveBaseUrl;
+
 /**
- * 微信云开发中继云函数（ADR-0082）：
- * 严格按动作白名单与只读业务路径白名单转发请求并透传 Bearer 令牌，防止 SSRF 与越权写操作；
- * 需在云开发控制台配置环境变量 YUNPU_API_BASE_URL。
+ * 微信云开发中继云函数（ADR-0082 / ADR-0095）：
+ * 严格按动作白名单、业务路径白名单与环境白名单（prod / dev）转发请求并透传 Bearer 令牌，防止 SSRF 与串环境；
+ * 需在云开发控制台配置 YUNPU_API_BASE_URL_PROD / YUNPU_API_BASE_URL_DEV（或兼容配置 YUNPU_API_BASE_URL）。
  */
 exports.main = async (event) => {
-  const baseUrl = (process.env.YUNPU_API_BASE_URL || "")
-    .trim()
-    .replace(/\/+$/, "");
+  const target = resolveBaseUrl(event && event.env, process.env);
+  const baseUrl = target.baseUrl;
   if (!baseUrl) {
     return {
       statusCode: 500,
       data: {
         ok: false,
-        message: "云函数未配置环境变量 YUNPU_API_BASE_URL",
+        message: `云函数未配置环境变量 ${target.envVarName}（或 YUNPU_API_BASE_URL）`,
       },
     };
   }

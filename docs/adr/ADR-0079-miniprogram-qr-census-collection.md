@@ -43,6 +43,8 @@
 
 ## 修订记录（2026-12-12：外网域名解耦、太阳码降级诊断与小程序 HTTPS 直连）
 
+> **2026-12-15 修订提示**：本节中的开发/生产域名与小程序单域名配置已由 `ADR-0095` 替代——生产固定同源 `https://yunpu.t-plus.com.cn`，开发固定同源 `https://yunpu-dev.t-plus.com.cn`（`yunpu-api.t-plus.com.cn` 退役），小程序按 `envVersion` 自动分流。
+
 随着外网反代域名就绪（前端 `https://yunpu.t-plus.com.cn`、后端 `https://yunpu-api.t-plus.com.cn`），补充并确立以下部署与二维码约束：
 
 1. **前后端公网域名拆分**：后端新增 `PUBLIC_WEB_URL` 环境变量表示前端公网地址（未配时依次回退 `CORS_ORIGINS[0]`、`BETTER_AUTH_URL`），`BETTER_AUTH_URL` 专职后端公网地址，杜绝采丁降级二维码拼出内网 `127.0.0.1` 或后端 API 域名。

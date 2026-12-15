@@ -22,6 +22,18 @@ function buildQueryString(query) {
   return pairs.length > 0 ? `?${pairs.join("&")}` : "";
 }
 
+function resolveClientTarget(config, wxApi) {
+  if (config && typeof config.resolveRuntimeConfig === "function") {
+    const resolved = config.resolveRuntimeConfig(wxApi);
+    return { env: resolved.env, baseUrl: resolved.apiBaseUrl };
+  }
+  const env = config && config.API_ENV === "dev" ? "dev" : "prod";
+  const baseUrl = String((config && config.API_BASE_URL) || "")
+    .trim()
+    .replace(/\/+$/, "");
+  return { env, baseUrl };
+}
+
 /**
  * 统一解析小程序 wx.scanCode 的扫码结果：
  * 1) 微信太阳码：直接沿 res.path 跳转；
@@ -99,11 +111,13 @@ function createYunpuClient(deps) {
       return Promise.reject(new Error("wx_runtime_unavailable"));
     }
 
+    const target = resolveClientTarget(config, wxApi);
+
     return new Promise((resolve, reject) => {
       if (config.USE_CLOUD_RELAY && wxApi.cloud) {
         wxApi.cloud.callFunction({
           name: config.CLOUD_FUNCTION_NAME,
-          data: { action, body: body || {} },
+          data: { action, env: target.env, body: body || {} },
           success: (res) => {
             const result = (res && res.result) || {};
             resolve({
@@ -116,9 +130,8 @@ function createYunpuClient(deps) {
         return;
       }
 
-      const base = String(config.API_BASE_URL || "").replace(/\/+$/, "");
       wxApi.request({
-        url: `${base}${route}`,
+        url: `${target.baseUrl}${route}`,
         method: "POST",
         header: { "content-type": "application/json" },
         data: body || {},
@@ -145,11 +158,13 @@ function createYunpuClient(deps) {
       return Promise.reject(new Error("wx_runtime_unavailable"));
     }
 
+    const target = resolveClientTarget(config, wxApi);
+
     return new Promise((resolve, reject) => {
       if (config.USE_CLOUD_RELAY && wxApi.cloud) {
         wxApi.cloud.callFunction({
           name: config.CLOUD_FUNCTION_NAME,
-          data: { mode: "api", method, path, query, body, token },
+          data: { mode: "api", env: target.env, method, path, query, body, token },
           success: (res) => {
             const result = (res && res.result) || {};
             resolve({
@@ -162,7 +177,6 @@ function createYunpuClient(deps) {
         return;
       }
 
-      const base = String(config.API_BASE_URL || "").replace(/\/+$/, "");
       const header = {};
       if (token) {
         header.Authorization = `Bearer ${token}`;
@@ -172,7 +186,7 @@ function createYunpuClient(deps) {
       }
 
       wxApi.request({
-        url: `${base}${path}${buildQueryString(query)}`,
+        url: `${target.baseUrl}${path}${buildQueryString(query)}`,
         method,
         header,
         data: method === "GET" ? undefined : body || {},

@@ -303,3 +303,19 @@ GitHub Actions ──(docker buildx & push)──▶ 阿里云 ACR 个人版（�
 - 通过 `https://<domain>` 访问时 Caddy 自动签发证书，登录 `__Secure-` Cookie 正常保存，刷新不掉登录态。
 - 2C1G 宿主机上完成一次完整 `deploy.sh`（备份 → 停 API → 迁移 → 起 API → 更新 Web），全程无 OOM，`migrate` 重复执行 0 行变更。
 - 切回上一版本 `IMAGE_TAG` 回滚后应用读写正常。
+
+## 域名切换与迁移核对清单（ADR-0095）
+
+生产环境规范域名为 **`https://yunpu.t-plus.com.cn`**（同源部署），开发环境外网域名为 **`https://yunpu-dev.t-plus.com.cn`**。如需在 ECS 上修正或切换生产域名，执行：
+
+```bash
+# 1. 先在 DNS 控制台将 yunpu.t-plus.com.cn 的 A 记录指向生产 ECS 公网 IP
+# 2. 登录生产 ECS，在仓库目录执行一键切换（自动备份 env、更新配置、重建 api/web、重签 Caddy 证书并跑冒烟）
+bash scripts/prod/switch-domain.sh yunpu.t-plus.com.cn
+```
+
+零停机外部核对顺序：
+1. **DNS 与隧道**：`yunpu.t-plus.com.cn` → 生产 ECS 公网 IP；`yunpu-dev.t-plus.com.cn` → 开发隧道（指向本地 Vite `127.0.0.1:3000`）。
+2. **ECS 切换**：运行 `scripts/prod/switch-domain.sh yunpu.t-plus.com.cn`，确认 `/api/health` 与 `/api/ready` 返回 `200`。
+3. **微信公众平台**：在「开发管理 → 开发设置 → 服务器域名 → `request` 合法域名」添加 `https://yunpu.t-plus.com.cn` 与 `https://yunpu-dev.t-plus.com.cn`；若临时使用云函数中继，在 `yunpu-auth-relay` 配置 `YUNPU_API_BASE_URL_PROD` 与 `YUNPU_API_BASE_URL_DEV`。
+4. **小程序发版与旧域名下线**：上传并发布新版小程序；待正式版全量过审生效后，再删除历史遗留的 `yunpu-api.t-plus.com.cn` DNS 记录与隧道映射。

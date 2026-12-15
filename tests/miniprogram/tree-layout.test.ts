@@ -839,7 +839,7 @@ describe("miniprogram tree-layout", () => {
     const vertical = buildTreeLayout(persons, relations, {
       collapsedPersonIds: ["p2"],
       mediaBaseUrl:
-        "https://yunpu-api.t-plus.com.cn/api/v1/projects/proj1/media",
+        "https://yunpu.t-plus.com.cn/api/v1/projects/proj1/media",
     });
     const u1 = vertical.units.find((u) => u.members.some((m) => m.id === "p1"));
     const u2 = vertical.units.find((u) => u.members.some((m) => m.id === "p2"));
@@ -852,7 +852,7 @@ describe("miniprogram tree-layout", () => {
       unknown
     >;
     expect(m1.avatarUrl).toBe(
-      "https://yunpu-api.t-plus.com.cn/api/v1/projects/proj1/media/a1.webp",
+      "https://yunpu.t-plus.com.cn/api/v1/projects/proj1/media/a1.webp",
     );
     expect(m1.collapseBadgeText).toBe("−");
     expect(m1.hiddenDescendantCount).toBe(0);
@@ -865,7 +865,7 @@ describe("miniprogram tree-layout", () => {
     const horizontal = buildHorizontalTreeLayout(persons, relations, {
       collapsedPersonIds: ["p2"],
       mediaBaseUrl:
-        "https://yunpu-api.t-plus.com.cn/api/v1/projects/proj1/media",
+        "https://yunpu.t-plus.com.cn/api/v1/projects/proj1/media",
     });
     const r2 = horizontal.rows.find((r) => r.id === "p2") as Record<
       string,
@@ -876,15 +876,15 @@ describe("miniprogram tree-layout", () => {
   });
 
   it("resolveMediaUrl supports absolute, root-relative, nested objectKey, and rejects unsafe schemes", () => {
-    const base = "https://yunpu-api.t-plus.com.cn/api/v1/projects/proj1/media";
+    const base = "https://yunpu.t-plus.com.cn/api/v1/projects/proj1/media";
     expect(resolveMediaUrl("https://cdn.example.com/a.jpg", base)).toBe(
       "https://cdn.example.com/a.jpg",
     );
     expect(resolveMediaUrl("/api/v1/projects/proj1/media/b.webp", base)).toBe(
-      "https://yunpu-api.t-plus.com.cn/api/v1/projects/proj1/media/b.webp",
+      "https://yunpu.t-plus.com.cn/api/v1/projects/proj1/media/b.webp",
     );
     expect(resolveMediaUrl("projects/proj1/media/c.png", base)).toBe(
-      "https://yunpu-api.t-plus.com.cn/api/v1/projects/proj1/media/c.png",
+      "https://yunpu.t-plus.com.cn/api/v1/projects/proj1/media/c.png",
     );
     expect(resolveMediaUrl("javascript:alert(1)", base)).toBe("");
   });

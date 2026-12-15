@@ -222,11 +222,11 @@ export function formatPersonGregorianLifespan(
   if (birthStr && deathStr) {
     base = `${birthStr} - ${deathStr}`;
   } else if (birthStr) {
-    base = isDeceased ? `${birthStr} - 歿` : `${birthStr} - 存`;
+    base = isDeceased ? `${birthStr} - 歿` : birthStr;
   } else if (deathStr) {
     base = `卒 ${deathStr}`;
   } else {
-    base = isDeceased ? '歿' : '存';
+    base = isDeceased ? '已故' : '在世';
   }
 
   const age = calculateAgeDisplay(person);
@@ -258,8 +258,8 @@ export function calculateAgeDisplay(
       extractGregorianYear(getPersonVitalEvent(person, 'death')?.structuredDate) ??
       (typeof person.deathYear === 'number' ? person.deathYear : null);
     if (deathYear !== null) {
-      const diff = deathYear - birthYear;
-      return diff >= 0 && diff <= 130 ? diff : null;
+      const diff = deathYear - birthYear + 1;
+      return deathYear >= birthYear && diff <= 131 ? diff : null;
     }
     return null;
   }

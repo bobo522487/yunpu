@@ -284,7 +284,7 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
     expect(spousesListHtml).not.toContain('>配偶<');
 
     // 5. Spouse displays marriage date instead of birth/death lifespan
-    expect(html).toContain('1943–2015');
+    expect(html).toContain('1943 - 2015 | 73');
     expect(html).toContain('1995年5月20日');
     expect(html).toContain('1991年');
     expect(html).not.toContain('1972–存');

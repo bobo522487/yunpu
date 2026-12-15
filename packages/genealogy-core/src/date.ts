@@ -35,17 +35,65 @@ export type LifespanInput = Pick<
 >;
 
 /**
- * 卡片公历生卒年：`1950–2020` / `1985–` / `–2010` / 仅已故无年份时 `歿`，否则空串。
+ * 计算生卒年展示用年龄：
+ * - 已故且有生卒年：按传统谱学虚岁享年 `deathYear - birthYear + 1`（上限 131）
+ * - 在世且有生年：按周岁 `referenceYear - birthYear`（上限 120）
+ */
+function resolveCoreLifespanAge(
+  person: LifespanInput,
+  referenceYear: number,
+): number | null {
+  const birth =
+    typeof person.birthYear === "number" && Number.isFinite(person.birthYear)
+      ? person.birthYear
+      : null;
+  if (birth === null) return null;
+
+  const death =
+    typeof person.deathYear === "number" && Number.isFinite(person.deathYear)
+      ? person.deathYear
+      : null;
+
+  if (person.isLiving === false || death !== null) {
+    if (death === null) return null;
+    const age = death - birth + 1;
+    return death >= birth && age <= 131 ? age : null;
+  }
+
+  const age = referenceYear - birth;
+  return age >= 0 && age <= 120 ? age : null;
+}
+
+/**
+ * 卡片公历生卒年与年龄：
+ * - 已故双年：`1917 - 1997 | 81`（传统虚岁享年 `deathYear - birthYear + 1`）
+ * - 在世生年：`1973 | 53`（周岁，不带 `- 存`；超 120 岁省略年龄仅显 `1850`）
+ * - 已故仅生年：`1917 - 歿`；仅卒年：`卒 1997`；无年份已故：`歿`；无年份在世：空串。
  */
 export function formatLifespan(
   person: LifespanInput | null | undefined,
+  referenceYear: number = new Date().getFullYear(),
 ): string {
   if (!person) return "";
   const birth = formatYear(person.birthYear);
-  const death = formatYear(person.deathYear);
-  if (birth && death) return `${birth}–${death}`;
-  if (birth) return `${birth}–`;
-  if (death) return `–${death}`;
-  if (person.isLiving === false) return "歿";
-  return "";
+  const isDeceased =
+    person.isLiving === false ||
+    (typeof person.deathYear === "number" && Number.isFinite(person.deathYear));
+  const death = isDeceased ? formatYear(person.deathYear) : "";
+
+  let base = "";
+  if (birth && death) {
+    base = `${birth} - ${death}`;
+  } else if (birth) {
+    base = isDeceased ? `${birth} - 歿` : birth;
+  } else if (death) {
+    base = `卒 ${death}`;
+  } else if (isDeceased) {
+    base = "歿";
+  } else {
+    return "";
+  }
+
+  const age = resolveCoreLifespanAge(person, referenceYear);
+  return age !== null ? `${base} | ${age}` : base;
 }

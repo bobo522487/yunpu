@@ -187,7 +187,7 @@ test('formatPersonGregorianLifespan formats birthYear/deathYear summary with age
   });
   assert.equal(p.birthYear, 1920);
   assert.equal(p.deathYear, 1995);
-  assert.equal(formatPersonGregorianLifespan(p), '1920 - 1995 | 75');
+  assert.equal(formatPersonGregorianLifespan(p), '1920 - 1995 | 76');
 });
 
 test('patchPersonAvatarInGraph updates avatarKey/avatarAssetId immutably without incrementing version', () => {

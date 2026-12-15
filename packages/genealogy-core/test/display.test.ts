@@ -24,12 +24,16 @@ describe('世次文案', () => {
 })
 
 describe('公历生卒年文案', () => {
-  it('四种组合与已故兜底', () => {
-    expect(formatLifespan({ birthYear: 1950, deathYear: 2020 })).toBe('1950–2020')
-    expect(formatLifespan({ birthYear: 1985 })).toBe('1985–')
-    expect(formatLifespan({ deathYear: 2010 })).toBe('–2010')
-    expect(formatLifespan({ isLiving: false })).toBe('歿')
-    expect(formatLifespan({ isLiving: true })).toBe('')
+  it('四种组合与年龄显示（在世周岁、已故传统虚岁享年）', () => {
+    expect(formatLifespan({ birthYear: 1917, deathYear: 1997 }, 2026)).toBe(
+      '1917 - 1997 | 81',
+    )
+    expect(formatLifespan({ birthYear: 1973, isLiving: true }, 2026)).toBe('1973 | 53')
+    expect(formatLifespan({ birthYear: 1850, isLiving: true }, 2026)).toBe('1850')
+    expect(formatLifespan({ birthYear: 1917, isLiving: false }, 2026)).toBe('1917 - 歿')
+    expect(formatLifespan({ deathYear: 2010 }, 2026)).toBe('卒 2010')
+    expect(formatLifespan({ isLiving: false }, 2026)).toBe('歿')
+    expect(formatLifespan({ isLiving: true }, 2026)).toBe('')
   })
 
   it('公元前年份', () => {

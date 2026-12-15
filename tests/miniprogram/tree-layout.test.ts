@@ -269,13 +269,13 @@ describe("miniprogram tree-layout", () => {
     expect(getPersonTone({ sex: "unknown", isLiving: true })).toBe("unknown");
 
     expect(formatGregorianLifespan({ birthYear: 1950, deathYear: 2020 })).toBe(
-      "1950–2020",
+      "1950 - 2020 | 71",
     );
     expect(formatGregorianLifespan({ birthYear: 1985, isLiving: true })).toBe(
-      "1985–",
+      `1985 | ${new Date().getFullYear() - 1985}`,
     );
     expect(formatGregorianLifespan({ deathYear: 2010, isLiving: false })).toBe(
-      "–2010",
+      "卒 2010",
     );
     expect(formatGregorianLifespan({ isLiving: false })).toBe("歿");
     expect(formatGregorianLifespan({ isLiving: true })).toBe("");
@@ -369,7 +369,7 @@ describe("miniprogram tree-layout", () => {
     const rootUnit = layout.units.find((u) => u.generation === 1);
     expect(rootUnit?.members[0]?.isFirstAncestor).toBe(true);
     expect(rootUnit?.members[0]?.tone).toBe("male");
-    expect(rootUnit?.members[0]?.lifespan).toBe("1373–1458");
+    expect(rootUnit?.members[0]?.lifespan).toBe("1373 - 1458 | 86");
 
     const coupleUnit = layout.units.find((u) => u.members.length === 2);
     expect(coupleUnit).toBeDefined();

@@ -23,6 +23,10 @@ describe('人物详情五段式分区卡片与交互规范（ADR-0089）', () =>
     path.resolve(import.meta.dirname, 'PersonEditableItem.tsx'),
     'utf8',
   );
+  const vitalModalSrc = readFileSync(
+    path.resolve(import.meta.dirname, 'PersonVitalEditModal.tsx'),
+    'utf8',
+  );
   const familySrc = readFileSync(
     path.resolve(import.meta.dirname, 'PersonFamilySection.tsx'),
     'utf8',
@@ -100,10 +104,22 @@ describe('人物详情五段式分区卡片与交互规范（ADR-0089）', () =>
     expect(panelSrc).toContain('otherInfoGroups.totalCount === 0');
   });
 
-  it('PersonEditableItem 默认态透明无静态边框，悬停淡入编辑图标', () => {
+  it('PersonEditableItem 默认态透明无静态边框、不预留右侧占位，右侧垂直居中浮动自定义铅笔图标', () => {
     expect(editableItemSrc).toContain('hover:bg-[var(--surface-hover)]');
     expect(editableItemSrc).toContain('group-hover:opacity-100');
+    expect(editableItemSrc).toContain('top-1/2 -translate-y-1/2');
+    expect(editableItemSrc).toContain('viewBox="0 0 24 24"');
+    expect(editableItemSrc).not.toContain('pr-7');
     expect(editableItemSrc).not.toContain('hover:ring-1');
+  });
+
+  it('抽屉滚动区采用纯白底面 bg-card，基本资料弹窗仅含姓氏/名字/性别，状态移入去世弹窗', () => {
+    expect(panelSrc).not.toContain('bg-[var(--surface-subtle)]');
+    expect(vitalModalSrc).not.toContain('relationTitle');
+    expect(vitalModalSrc).not.toContain('generationWord');
+    expect(vitalModalSrc).not.toContain('vital-person-living');
+    expect(eventModalSrc).toContain('data-testid="death-status-toggle"');
+    expect(eventModalSrc).toContain('isDeathStatusModal');
   });
 
   it('家庭段保持四组单行头像人物行（父母→兄妹→配偶→儿女）与行内 13 项关系选择', () => {

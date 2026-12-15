@@ -92,6 +92,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   const [structuredPlace, setStructuredPlace] =
     useState<GenealogyPlace | null>(null);
   const [description, setDescription] = useState('');
+  const [isLivingStatus, setIsLivingStatus] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -134,6 +135,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     setStructuredDate(init.structuredDate ?? null);
     setStructuredPlace(init.structuredPlace ?? null);
     setDescription(init.description || '');
+    setIsLivingStatus(context.initialIsLiving ?? false);
     setConfirmDelete(false);
     setSaving(false);
   }, [context, eventTypeGroups, spouseOptions]);
@@ -146,18 +148,25 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   const isCoupleEvent = Boolean(eventType && COUPLE_TYPES.has(eventType));
   const isOtherType = eventType === 'other';
 
+  const isDeathStatusModal = isLockedVital && eventType === 'death';
   const typeLabel = eventType
     ? resolveEventDisplayTitle(eventType, subType)
     : '事件';
-  const modalTitle = isLockedVital
-    ? context.mode === 'create'
-      ? `记录${typeLabel}`
-      : `编辑${typeLabel}`
-    : context.mode === 'create'
-      ? '新增事件'
-      : `编辑${typeLabel}`;
+  const modalTitle = isDeathStatusModal
+    ? isLivingStatus
+      ? '编辑状态'
+      : '编辑去世信息'
+    : isLockedVital
+      ? context.mode === 'create'
+        ? `记录${typeLabel}`
+        : `编辑${typeLabel}`
+      : context.mode === 'create'
+        ? '新增事件'
+        : `编辑${typeLabel}`;
 
-  const showDetailFields = isLockedVital || Boolean(eventType);
+  const showDetailFields = isDeathStatusModal
+    ? !isLivingStatus
+    : isLockedVital || Boolean(eventType);
   const showSubTypeField = isOtherType || subType.trim().length > 0;
   const resolvedRelationId = isCoupleEvent
     ? (relationId || context.initialEvent.relationId) ?? ''
@@ -204,9 +213,10 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
       await onSubmit(context, {
         type: eventType,
         subType: subType.trim() || null,
-        structuredDate,
-        structuredPlace,
-        description,
+        structuredDate: isDeathStatusModal && isLivingStatus ? null : structuredDate,
+        structuredPlace: isDeathStatusModal && isLivingStatus ? null : structuredPlace,
+        description: isDeathStatusModal && isLivingStatus ? '' : description,
+        ...(isDeathStatusModal ? { isLiving: isLivingStatus } : {}),
         ...(resolvedRelationId ? { relationId: resolvedRelationId } : {}),
       });
     } catch {
@@ -247,6 +257,52 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
         className="flex flex-col flex-1 min-h-0"
       >
         <ModalBody className="space-y-4">
+          {isDeathStatusModal && (
+            <div className="space-y-2">
+              <span className={labelClass}>状态</span>
+              <div
+                role="radiogroup"
+                aria-label="在世状态"
+                data-testid="death-status-toggle"
+                className="flex flex-wrap gap-2"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={isLivingStatus}
+                  onClick={() => setIsLivingStatus(true)}
+                  className={cn(
+                    'px-4 py-1.5 rounded-md border text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    isLivingStatus
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-border bg-card text-foreground hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)]',
+                  )}
+                >
+                  在世
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!isLivingStatus}
+                  onClick={() => setIsLivingStatus(false)}
+                  className={cn(
+                    'px-4 py-1.5 rounded-md border text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    !isLivingStatus
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-border bg-card text-foreground hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)]',
+                  )}
+                >
+                  已故
+                </button>
+              </div>
+              {isLivingStatus && context.initialIsLiving === false && (
+                <p className="text-[12px] text-muted-foreground">
+                  保存后将标记为「在世」并清除已记录的去世信息。
+                </p>
+              )}
+            </div>
+          )}
+
           {!isLockedVital && (
             <div className="space-y-3.5">
               {/* 一级分类平铺 */}
@@ -444,7 +500,9 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
 
         <ModalFooter className="justify-between">
           <div>
-            {context.canDelete && onDelete &&
+            {context.canDelete &&
+              onDelete &&
+              (!isDeathStatusModal || !isLivingStatus) &&
               (confirmDelete ? (
                 <div className="flex items-center gap-2">
                   <Button

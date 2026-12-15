@@ -23,6 +23,7 @@ export IMAGE_TAG="$1"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 COMPOSE_FILE="${COMPOSE_FILE:-${REPO_ROOT}/compose.prod.yaml}"
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-yunpu}"
 export YUNPU_ENV_DIR="${YUNPU_ENV_DIR:-/opt/yunpu}"
 DEPLOY_ENV_FILE="${YUNPU_ENV_DIR}/deploy.env"
 CONTAINER_CLI="${CONTAINER_CLI:-podman}"
@@ -40,28 +41,33 @@ fi
 compose() {
   if [[ "${CONTAINER_CLI}" == "podman" ]]; then
     if podman compose version >/dev/null 2>&1; then
-      podman compose -f "${COMPOSE_FILE}" "$@"
+      podman compose -p "${COMPOSE_PROJECT_NAME}" -f "${COMPOSE_FILE}" "$@"
     elif command -v podman-compose >/dev/null 2>&1; then
-      podman-compose -f "${COMPOSE_FILE}" "$@"
+      podman-compose -p "${COMPOSE_PROJECT_NAME}" -f "${COMPOSE_FILE}" "$@"
     else
       echo "ERROR: neither 'podman compose' nor 'podman-compose' is available" >&2
       exit 1
     fi
   else
-    "${CONTAINER_CLI}" compose -f "${COMPOSE_FILE}" "$@"
+    "${CONTAINER_CLI}" compose -p "${COMPOSE_PROJECT_NAME}" -f "${COMPOSE_FILE}" "$@"
   fi
 }
 
 # podman-compose 1.0.x reuses existing containers instead of recreating them on
 # `up -d` when IMAGE_TAG or env files change; explicitly remove old service
 # containers before `up -d` so upgrades always pick up new images and env vars.
+find_service_containers() {
+  local service="$1"
+  "${CONTAINER_CLI}" ps -a \
+    --filter "label=com.docker.compose.service=${service}" \
+    --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}" \
+    --format '{{.ID}}' 2>/dev/null || true
+}
+
 remove_service_container() {
   local service="$1"
   local cids
-  cids="$("${CONTAINER_CLI}" ps -a \
-    --filter "label=com.docker.compose.service=${service}" \
-    --filter "label=com.docker.compose.project.working_dir=${REPO_ROOT}" \
-    --format '{{.ID}}' 2>/dev/null || true)"
+  cids="$(find_service_containers "${service}")"
   if [[ -n "${cids}" ]]; then
     # shellcheck disable=SC2086
     "${CONTAINER_CLI}" rm -f ${cids} >/dev/null 2>&1 || true
@@ -69,7 +75,15 @@ remove_service_container() {
 }
 
 echo "==> [1/7] Ensuring postgres is running and taking pre-deploy backup..."
-compose up -d postgres
+PG_CIDS="$(find_service_containers postgres)"
+if [[ -n "${PG_CIDS}" ]]; then
+  # Start existing postgres container directly so podman-compose 1.0.x does not
+  # attempt to recreate postgres when IMAGE_TAG changes the compose config-hash.
+  # shellcheck disable=SC2086
+  "${CONTAINER_CLI}" start ${PG_CIDS} >/dev/null
+else
+  compose up -d postgres
+fi
 
 PG_READY=0
 for i in $(seq 1 30); do
@@ -99,10 +113,12 @@ compose stop api || true
 remove_service_container api
 
 echo "==> [4/7] Running database migrations (--env production)..."
-compose run --rm migrate
+# --no-deps avoids podman-compose 1.0.6 calling compose_up/compose_down on
+# postgres (which crashes with AttributeError: remove_orphans on config-hash change).
+compose run --rm --no-deps migrate
 
 echo "==> [5/7] Starting new api container and waiting for /api/ready..."
-compose up -d api
+compose up -d --no-deps --no-recreate api
 
 READY=0
 for i in $(seq 1 30); do
@@ -122,7 +138,7 @@ fi
 
 echo "==> [6/7] Recreating web (Caddy 2 + SPA) container..."
 remove_service_container web
-compose up -d web
+compose up -d --no-deps --no-recreate web
 
 echo "==> [7/7] Pruning dangling images..."
 "${CONTAINER_CLI}" image prune -f >/dev/null 2>&1 || true

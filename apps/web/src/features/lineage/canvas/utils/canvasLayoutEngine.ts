@@ -41,7 +41,7 @@ const FS_SPOUSE_GAP = 16;
 export const FS_SPOUSE_STEP_X = FS_CARD_W + FS_SPOUSE_GAP; // 148px
 const FS_SIBLING_STEP_X = FS_CARD_W + 28; // 160px
 const FS_BRANCH_GAP = 48;
-const FS_GEN_STEP_Y = 296;
+export const FS_GEN_STEP_Y = 296;
 
 // 横向谱系图几何常量（供 GenerationRuler 与测试共享水平步距）
 export const H_CARD_W = 260;

@@ -121,6 +121,10 @@ function SelfBindWizardModalBody({
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchModeLabel, setSearchModeLabel] = useState<string>('');
+  const [lastSearchOpts, setLastSearchOpts] = useState<{
+    overrideQuery?: string;
+    label?: string;
+  }>({});
   const [candidates, setCandidates] = useState<PersonBindingCandidate[]>([]);
   const [lineageFacets, setLineageFacets] = useState<
     Array<{ id: string; name: string; count: number }>
@@ -173,6 +177,7 @@ function SelfBindWizardModalBody({
   const runCandidateSearch = async (opts?: {
     overrideQuery?: string;
     label?: string;
+    lineageId?: string;
   }) => {
     const nameQuery = (opts?.overrideQuery ?? draft.name).trim();
     if (!nameQuery) {
@@ -180,9 +185,14 @@ function SelfBindWizardModalBody({
       return;
     }
     saveSelfBindDraft(draft);
+    const nextLineageId = opts?.lineageId ?? '';
+    setLastSearchOpts({
+      overrideQuery: opts?.overrideQuery,
+      label: opts?.label,
+    });
     setSearching(true);
     setSearchError(null);
-    setActiveLineageId('');
+    setActiveLineageId(nextLineageId);
     setExpandedChildrenByParent({});
     try {
       const isElderLookup = Boolean(opts?.overrideQuery);
@@ -195,10 +205,13 @@ function SelfBindWizardModalBody({
         fatherName: !isElderLookup
           ? draft.fatherName.trim() || undefined
           : undefined,
+        lineageId: nextLineageId || undefined,
         limit: 20,
       });
       setCandidates(data.candidates);
-      setLineageFacets(data.lineages);
+      if (!nextLineageId) {
+        setLineageFacets(data.lineages);
+      }
       setSearchModeLabel(
         opts?.label ??
           `跨全家族检索「${nameQuery}」共找到 ${data.candidates.length} 位候选族人`,
@@ -226,7 +239,7 @@ function SelfBindWizardModalBody({
     try {
       const data = await fetchPersonBindingCandidates(projectId, {
         parentId,
-        limit: 30,
+        limit: 20,
       });
       setExpandedChildrenByParent((prev) => ({
         ...prev,
@@ -631,7 +644,7 @@ function SelfBindWizardModalBody({
               <div className="flex gap-1.5 overflow-x-auto pb-1">
                 <button
                   type="button"
-                  onClick={() => setActiveLineageId('')}
+                  onClick={() => void runCandidateSearch({ ...lastSearchOpts, lineageId: '' })}
                   className={cn(
                     'shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
                     !activeLineageId

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -228,11 +228,23 @@ const LineagePage: React.FC = () => {
     }
   }, [activeProjectId]);
 
+  const pendingCrossLineageFocusRef = useRef<{
+    lineageId: string;
+    personId: string;
+  } | null>(null);
+
   const handleLocateFromWizard = useCallback(
     (targetLineageId: string, targetPersonId: string) => {
       if (!activeProjectId) return;
       if (targetLineageId && targetLineageId !== chartId) {
+        if (targetPersonId) {
+          pendingCrossLineageFocusRef.current = {
+            lineageId: targetLineageId,
+            personId: targetPersonId,
+          };
+        }
         selectNode(activeProjectId, targetLineageId);
+        return;
       }
       if (targetLineageId && targetPersonId) {
         selectPersonStore(activeProjectId, targetLineageId, targetPersonId);
@@ -249,13 +261,20 @@ const LineagePage: React.FC = () => {
   );
 
   useEffect(() => {
+    setAddRelativeContext(null);
+    const pending = pendingCrossLineageFocusRef.current;
+    if (pending && activeProjectId && chartId === pending.lineageId) {
+      pendingCrossLineageFocusRef.current = null;
+      selectPersonStore(activeProjectId, chartId, pending.personId);
+      handleFocusBoundPerson(pending.personId);
+      return;
+    }
     setCanvasFocusRequest(null);
     setCanvasHighlightPersonId(null);
-    setAddRelativeContext(null);
     if (activeProjectId && chartId) {
       selectPersonStore(activeProjectId, chartId, null);
     }
-  }, [activeProjectId, chartId, selectPersonStore]);
+  }, [activeProjectId, chartId, selectPersonStore, handleFocusBoundPerson]);
 
   const handleSelectPerson = (personId: string | null) => {
     if (!chartId) return;

@@ -199,7 +199,7 @@ function maskPhone(phone) {
   return `${s.slice(0, 3)}****${s.slice(-4)}`;
 }
 
-function buildAdminContactCopyText(candidate, accountPhone) {
+function buildAdminContactCopyText(candidate) {
   if (!candidate) return "";
   const lines = [
     "您好，我在云谱家谱中找到了自己的族谱位置，请求协助核对或补录手机号以便绑定本人：",
@@ -211,9 +211,6 @@ function buildAdminContactCopyText(candidate, accountPhone) {
   }
   const rel = formatCandidateRelationsLine(candidate);
   if (rel) lines.push(`· 亲属关系：${rel}`);
-  if (accountPhone) {
-    lines.push(`· 我的登录手机号：${accountPhone}`);
-  }
   return lines.join("\n");
 }
 

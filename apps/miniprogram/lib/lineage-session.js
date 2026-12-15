@@ -871,6 +871,7 @@ function createInitialSessionState() {
     selfBindExpandedMap: {},
     selfBindSelected: null,
     selfBindCanDirectBind: false,
+    selfBindPhone: "",
     selfBindSmsCode: "",
     selfBindSmsSending: false,
     selfBindSmsSent: false,
@@ -2427,6 +2428,7 @@ function createMiniProgramLineageSession(deps) {
       selfBindSearchError: "",
       selfBindError: "",
       selfBindPhoneMismatch: false,
+      selfBindPhone: state.accountPhone || "",
       selfBindSmsCode: "",
       selfBindSmsSent: false,
     });
@@ -2521,18 +2523,23 @@ function createMiniProgramLineageSession(deps) {
         `/api/v1/projects/${project.id}/person-binding/candidates${qs}`,
       );
       if (seq !== candidateSearchSeq) return;
-      const items = Array.isArray(res && res.items)
-        ? res.items.map(decorateCandidateForView)
+      const rawCandidates = Array.isArray(res && res.candidates)
+        ? res.candidates
         : [];
-      const facets = Array.isArray(res && res.lineageFacets)
-        ? res.lineageFacets
-        : [];
+      const items = rawCandidates.map(decorateCandidateForView);
+      const facets = Array.isArray(res && res.lineages) ? res.lineages : [];
+      const totalMatched =
+        facets.reduce((sum, f) => sum + Number((f && f.count) || 0), 0) ||
+        items.length;
       patchState({
         selfBindSearching: false,
         selfBindCandidates: items,
-        selfBindTotalMatched: Number((res && res.totalMatched) || items.length),
-        // 仅在全谱系检索时更新分面计数，避免切换单谱系 tab 后其他谱系 tab 消失
-        ...(lineageId ? {} : { selfBindLineageFacets: facets }),
+        ...(lineageId
+          ? {}
+          : {
+              selfBindTotalMatched: totalMatched,
+              selfBindLineageFacets: facets,
+            }),
       });
     } catch (err) {
       if (seq !== candidateSearchSeq) return;
@@ -2586,8 +2593,8 @@ function createMiniProgramLineageSession(deps) {
       const res = await transport.get(
         `/api/v1/projects/${project.id}/person-binding/candidates${qs}`,
       );
-      const children = Array.isArray(res && res.items)
-        ? res.items.map(decorateCandidateForView)
+      const children = Array.isArray(res && res.candidates)
+        ? res.candidates.map(decorateCandidateForView)
         : [];
       patchState({
         selfBindExpandedMap: {
@@ -2672,6 +2679,13 @@ function createMiniProgramLineageSession(deps) {
     }
   }
 
+  function inputSelfBindPhone(raw) {
+    const phone = String(raw || "")
+      .replace(/\D/g, "")
+      .slice(0, 11);
+    patchState({ selfBindPhone: phone, selfBindError: "", selfBindPhoneMismatch: false });
+  }
+
   function inputSelfBindSmsCode(raw) {
     const code = String(raw || "")
       .replace(/\D/g, "")
@@ -2696,10 +2710,11 @@ function createMiniProgramLineageSession(deps) {
       selfBindPhoneMismatch: false,
     });
     try {
+      const phone = String(state.selfBindPhone || "").trim();
       await transport.mutate(
         "POST",
         `/api/v1/projects/${project.id}/person-binding/sms/send`,
-        { personId: selected.personId },
+        phone ? { personId: selected.personId, phone } : { personId: selected.personId },
       );
       patchState({ selfBindSmsSent: true });
       onToast({ title: "验证码已发送至预留手机", icon: "none" });
@@ -2709,8 +2724,8 @@ function createMiniProgramLineageSession(deps) {
       const msg = (err && err.message) || "发送验证码失败，请确认谱中已预留手机号";
       const code = (err && err.code) || "";
       const isMismatch =
-        code === "PHONE_MISMATCH" ||
-        code === "PHONE_NOT_FOUND" ||
+        code === "BAD_REQUEST" ||
+        code === "CONFLICT" ||
         /手机|预留|不一致|未留|匹配/.test(msg);
       patchState({
         selfBindError: msg,
@@ -2742,7 +2757,13 @@ function createMiniProgramLineageSession(deps) {
         : await transport.mutate(
             "POST",
             `/api/v1/projects/${project.id}/person-binding/sms/verify`,
-            { personId: selected.personId, code: state.selfBindSmsCode },
+            String(state.selfBindPhone || "").trim()
+              ? {
+                  personId: selected.personId,
+                  code: state.selfBindSmsCode,
+                  phone: String(state.selfBindPhone || "").trim(),
+                }
+              : { personId: selected.personId, code: state.selfBindSmsCode },
           );
 
       const resolved = (res && res.boundPerson) || {
@@ -2818,7 +2839,7 @@ function createMiniProgramLineageSession(deps) {
   }
 
   function getSelfBindAdminCopyText() {
-    return buildAdminContactCopyText(state.selfBindSelected, state.accountPhone);
+    return buildAdminContactCopyText(state.selfBindSelected);
   }
 
   function getSelfBindUnlistedCopyText() {
@@ -2890,6 +2911,7 @@ function createMiniProgramLineageSession(deps) {
     toggleSelfBindChildren,
     selectSelfBindCandidate,
     backSelfBindStep,
+    inputSelfBindPhone,
     inputSelfBindSmsCode,
     sendSelfBindSms,
     submitSelfBind,

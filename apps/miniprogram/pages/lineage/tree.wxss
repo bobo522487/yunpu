@@ -1093,3 +1093,37 @@
   min-height: 44px;
   font-size: 27rpx;
 }
+
+.sbw-child-wrap {
+  border-bottom: 1px solid var(--border);
+}
+.sbw-child-wrap:last-child {
+  border-bottom: none;
+}
+.sbw-child-btns {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+.sbw-child-drill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  min-height: 36px;
+  padding: 0 14rpx;
+  border-radius: 10rpx;
+  background: var(--accent);
+  color: var(--primary);
+  font-size: 22rpx;
+  font-weight: 500;
+}
+.sbw-grandchildren-box {
+  margin: 0 0 12rpx 20rpx;
+  padding: 8rpx 14rpx;
+  border-left: 2px solid var(--border);
+}
+.sbw-phone-field {
+  margin-top: 14rpx;
+  margin-bottom: 0;
+}

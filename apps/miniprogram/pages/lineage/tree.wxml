@@ -1364,12 +1364,12 @@
             </view>
             <view
               wx:for="{{selfBindLineageFacets}}"
-              wx:key="lineageId"
-              class="sbw-facet-chip {{selfBindActiveLineageId === item.lineageId ? 'is-active' : ''}}"
-              data-id="{{item.lineageId}}"
+              wx:key="id"
+              class="sbw-facet-chip {{selfBindActiveLineageId === item.id ? 'is-active' : ''}}"
+              data-id="{{item.id}}"
               bindtap="onFilterSelfBindLineage"
             >
-              {{item.lineageName}} ({{item.count}})
+              {{item.name}} ({{item.count}})
             </view>
           </view>
         </scroll-view>
@@ -1505,22 +1505,76 @@
                   wx:for="{{selfBindExpandedMap[item.personId].children}}"
                   wx:for-item="child"
                   wx:key="personId"
-                  class="sbw-child-row"
+                  class="sbw-child-wrap"
                 >
-                  <view class="sbw-child-info">
-                    <view class="sbw-child-name-row">
-                      <text class="sbw-child-name">{{child.displayName}}</text>
-                      <text wx:if="{{child.statusBadge}}" class="sbw-status-badge">{{child.statusBadge}}</text>
+                  <view class="sbw-child-row">
+                    <view class="sbw-child-info">
+                      <view class="sbw-child-name-row">
+                        <text class="sbw-child-name">{{child.displayName}}</text>
+                        <text wx:if="{{child.statusBadge}}" class="sbw-status-badge">{{child.statusBadge}}</text>
+                      </view>
+                      <text class="sbw-child-meta">{{child.metaLine}}</text>
                     </view>
-                    <text class="sbw-child-meta">{{child.metaLine}}</text>
+                    <view class="sbw-child-btns">
+                      <view
+                        wx:if="{{child.canExpandChildren}}"
+                        class="sbw-child-drill-btn"
+                        data-id="{{child.personId}}"
+                        bindtap="onToggleSelfBindChildren"
+                      >
+                        <text>子女({{child.childrenCount}})</text>
+                        <yp-icon
+                          name="{{selfBindExpandedMap[child.personId] && selfBindExpandedMap[child.personId].open ? 'chevron-up' : 'chevron-down'}}"
+                          size="12"
+                          unit="px"
+                          color="var(--primary)"
+                        />
+                      </view>
+                      <view
+                        wx:if="{{child.isLiving !== false && !child.isBound}}"
+                        class="sbw-child-pick-btn"
+                        data-id="{{child.personId}}"
+                        bindtap="onSelectSelfBindCandidate"
+                      >
+                        选为本人
+                      </view>
+                    </view>
                   </view>
+
+                  <!-- 二级顺藤摸瓜：支持「搜爷爷 → 展开父亲 → 点选自己」 -->
                   <view
-                    wx:if="{{child.isLiving !== false && !child.isBound}}"
-                    class="sbw-child-pick-btn"
-                    data-id="{{child.personId}}"
-                    bindtap="onSelectSelfBindCandidate"
+                    wx:if="{{selfBindExpandedMap[child.personId] && selfBindExpandedMap[child.personId].open}}"
+                    class="sbw-grandchildren-box"
                   >
-                    选为本人
+                    <view wx:if="{{selfBindExpandedMap[child.personId].loading}}" class="sbw-children-hint">
+                      正在加载子女…
+                    </view>
+                    <view wx:elif="{{selfBindExpandedMap[child.personId].children.length === 0}}" class="sbw-children-hint">
+                      暂无已录入的子女记录
+                    </view>
+                    <view
+                      wx:else
+                      wx:for="{{selfBindExpandedMap[child.personId].children}}"
+                      wx:for-item="gchild"
+                      wx:key="personId"
+                      class="sbw-child-row"
+                    >
+                      <view class="sbw-child-info">
+                        <view class="sbw-child-name-row">
+                          <text class="sbw-child-name">{{gchild.displayName}}</text>
+                          <text wx:if="{{gchild.statusBadge}}" class="sbw-status-badge">{{gchild.statusBadge}}</text>
+                        </view>
+                        <text class="sbw-child-meta">{{gchild.metaLine}}</text>
+                      </view>
+                      <view
+                        wx:if="{{gchild.isLiving !== false && !gchild.isBound}}"
+                        class="sbw-child-pick-btn"
+                        data-id="{{gchild.personId}}"
+                        bindtap="onSelectSelfBindCandidate"
+                      >
+                        选为本人
+                      </view>
+                    </view>
                   </view>
                 </view>
               </view>
@@ -1572,7 +1626,18 @@
           <view wx:else class="sbw-verify-box">
             <view class="sbw-verify-title">手机号短信验证</view>
             <view class="sbw-verify-desc">
-              系统将向该族人档案中预留的手机号发送 6 位验证码（需与当前登录手机号 {{accountPhoneMasked || '一致'}}）。
+              系统将向该族人档案中预留的手机号发送 6 位验证码{{accountPhoneMasked ? '（当前账号：' + accountPhoneMasked + '）' : ''}}。
+            </view>
+            <view class="form-field sbw-phone-field">
+              <input
+                class="form-input"
+                type="number"
+                maxlength="11"
+                placeholder="请输入谱中预留的 11 位手机号"
+                placeholder-class="search-placeholder"
+                value="{{selfBindPhone}}"
+                bindinput="onSelfBindPhoneInput"
+              />
             </view>
             <view class="sbw-sms-row">
               <input

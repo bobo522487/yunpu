@@ -1477,7 +1477,7 @@ export const PersonBindingCandidatesQuerySchema = z.object({
   fatherName: z.string().trim().max(80).optional(),
   lineageId: z.uuid().optional(),
   parentId: z.uuid().optional(),
-  limit: z.coerce.number().int().min(1).max(30).default(20),
+  limit: z.coerce.number().int().min(1).max(20).default(20),
 });
 export type PersonBindingCandidatesQuery = z.infer<
   typeof PersonBindingCandidatesQuerySchema

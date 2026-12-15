@@ -823,6 +823,10 @@ onCloseDetail() {
     this._ensureSession().backSelfBindStep();
   },
 
+  onSelfBindPhoneInput(e) {
+    this._ensureSession().inputSelfBindPhone(e.detail && e.detail.value);
+  },
+
   onSelfBindSmsCodeInput(e) {
     this._ensureSession().inputSelfBindSmsCode(e.detail && e.detail.value);
   },

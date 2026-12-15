@@ -102,11 +102,11 @@ describe("miniprogram self-bind-wizard helpers (ADR-0094)", () => {
     expect(decorated.canExpandChildren).toBe(true);
     expect(decorated.statusBadge).toBe("");
 
-    const adminCopy = wizard.buildAdminContactCopyText(decorated, "13800138000");
+    const adminCopy = wizard.buildAdminContactCopyText(decorated);
     expect(adminCopy).toContain("大房支谱");
     expect(adminCopy).toContain("第 18 世");
     expect(adminCopy).toContain("父：陈建国");
-    expect(adminCopy).toContain("13800138000");
+    expect(adminCopy).not.toContain("13800138000");
 
     const unlistedCopy = wizard.buildUnlistedProfileCopyText({
       name: "陈明",
@@ -171,9 +171,9 @@ describe("lineage-session ADR-0094 self-bind wizard integration", () => {
           }
           if (path.startsWith("/api/v1/projects/proj-1/person-binding/candidates")) {
             if (path.includes("parentId=")) {
-              return opts.childrenResponse || { items: [], totalMatched: 0, lineageFacets: [] };
+              return opts.childrenResponse || { candidates: [], lineages: [] };
             }
-            return opts.candidatesResponse || { items: [], totalMatched: 0, lineageFacets: [] };
+            return opts.candidatesResponse || { candidates: [], lineages: [] };
           }
           if (path.includes("/subtree")) {
             return { persons: [], relations: [], generations: {} };
@@ -249,7 +249,7 @@ describe("lineage-session ADR-0094 self-bind wizard integration", () => {
     const { session, mutates } = createMockSession({
       myRole: "editor",
       candidatesResponse: {
-        items: [
+        candidates: [
           {
             personId: "p-father",
             lineageId: "lin-2",
@@ -271,11 +271,10 @@ describe("lineage-session ADR-0094 self-bind wizard integration", () => {
             matchReasons: ["姓名精确匹配"],
           },
         ],
-        totalMatched: 1,
-        lineageFacets: [{ lineageId: "lin-2", lineageName: "二房支谱", count: 1 }],
+        lineages: [{ id: "lin-2", name: "二房支谱", count: 1 }],
       },
       childrenResponse: {
-        items: [
+        candidates: [
           {
             personId: "p-me",
             lineageId: "lin-2",
@@ -297,8 +296,7 @@ describe("lineage-session ADR-0094 self-bind wizard integration", () => {
             matchReasons: ["子女直查"],
           },
         ],
-        totalMatched: 1,
-        lineageFacets: [{ lineageId: "lin-2", lineageName: "二房支谱", count: 1 }],
+        lineages: [{ id: "lin-2", name: "二房支谱", count: 1 }],
       },
     });
 
@@ -333,7 +331,7 @@ describe("lineage-session ADR-0094 self-bind wizard integration", () => {
         displayName: "陈明",
       },
       smsSendError: {
-        code: "PHONE_MISMATCH",
+        code: "CONFLICT",
         message: "谱中预留手机号与当前账号不一致",
       },
     });

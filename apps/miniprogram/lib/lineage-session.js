@@ -33,6 +33,21 @@ const {
   resolveSealChar,
   revealPersonByMinimalPath,
 } = require("./generated/genealogy-core/index.js");
+const {
+  WIZARD_SEX_OPTIONS,
+  emptySelfBindDraft,
+  loadSelfBindDraft,
+  saveSelfBindDraft,
+  hasSkippedSelfBindWizard,
+  markSkippedSelfBindWizard,
+  consumePendingOpenSelfBindWizard,
+  parseOptionalBirthYear,
+  buildCandidatesQueryString,
+  decorateCandidateForView,
+  maskPhone,
+  buildAdminContactCopyText,
+  buildUnlistedProfileCopyText,
+} = require("./self-bind-wizard");
 
 const SEX_LABELS = {
   male: "男",
@@ -836,6 +851,33 @@ function createInitialSessionState() {
     addRelativeRole: "son",
     addSubmitting: false,
     addForm: emptyAddForm(),
+
+    // ADR-0094: 跨谱系三步找己与本人绑定向导
+    accountPhone: "",
+    accountPhoneMasked: "",
+    suggestedBindPerson: null,
+    showUnboundFindBanner: false,
+    selfBindWizardVisible: false,
+    selfBindWizardStep: "profile", // profile | candidates | confirm
+    selfBindWizardSexOptions: WIZARD_SEX_OPTIONS,
+    selfBindDraft: emptySelfBindDraft(),
+    selfBindSearching: false,
+    selfBindSearchError: "",
+    selfBindCandidates: [],
+    selfBindTotalMatched: 0,
+    selfBindLineageFacets: [],
+    selfBindActiveLineageId: "",
+    selfBindSearchMode: "self", // self | father
+    selfBindExpandedMap: {},
+    selfBindSelected: null,
+    selfBindCanDirectBind: false,
+    selfBindPhone: "",
+    selfBindSmsCode: "",
+    selfBindSmsSending: false,
+    selfBindSmsSent: false,
+    selfBindSubmitting: false,
+    selfBindError: "",
+    selfBindPhoneMismatch: false,
   };
 }
 
@@ -894,6 +936,17 @@ function createMiniProgramLineageSession(deps) {
   let searchSeq = 0;
   let bindSmsTimer = null;
   let bindSmsExpiresAt = 0;
+  let candidateSearchSeq = 0;
+  const autoOpenedProjects = new Set();
+
+  const readStorageKey =
+    storage && typeof storage.readKey === "function"
+      ? (k) => storage.readKey(k)
+      : null;
+  const writeStorageKey =
+    storage && typeof storage.writeKey === "function"
+      ? (k, v) => storage.writeKey(k, v)
+      : null;
 
   function patchState(patch) {
     Object.assign(state, patch);
@@ -1007,7 +1060,17 @@ function createMiniProgramLineageSession(deps) {
       return;
     }
 
-    patchState({ authState: "ready", errorMsg: "" });
+    const accountPhone =
+      (session &&
+        session.user &&
+        (session.user.phone || session.user.phoneNumber)) ||
+      "";
+    patchState({
+      authState: "ready",
+      errorMsg: "",
+      accountPhone,
+      accountPhoneMasked: maskPhone(accountPhone),
+    });
     try {
       const payload = await transport.get("/api/v1/projects");
       const projects = (payload && payload.items) || [];
@@ -1078,6 +1141,8 @@ function createMiniProgramLineageSession(deps) {
       const lineages = (dirPayload && dirPayload.lineages) || [];
       const boundPerson =
         (bindingPayload && bindingPayload.boundPerson) || null;
+      const suggestedBindPerson =
+        (bindingPayload && bindingPayload.suggestedBindPerson) || null;
 
       if (lineages.length === 0) {
         resetGraphCache();
@@ -1106,13 +1171,37 @@ function createMiniProgramLineageSession(deps) {
       storage.setActiveLineageId(activeLineage.id);
 
       const canLocate = canLocateSelfInLineage(boundPerson, activeLineage);
+      const canDirectBind =
+        state.myRole === "owner" ||
+        state.myRole === "admin" ||
+        state.myRole === "editor";
+      const pendingOpen = consumePendingOpenSelfBindWizard(
+        readStorageKey,
+        writeStorageKey,
+        projectId,
+      );
+      const skipped = hasSkippedSelfBindWizard(readStorageKey, projectId);
+      const shouldAutoOpen =
+        !boundPerson &&
+        lineages.length > 0 &&
+        (pendingOpen || (!skipped && !autoOpenedProjects.has(projectId)));
+
       patchState({
         lineages,
         lineageIndex: lIdx,
         activeLineage,
         boundPerson,
+        suggestedBindPerson,
+        selfBindCanDirectBind: canDirectBind,
         canLocateSelf: canLocate,
+        showUnboundFindBanner: !boundPerson && lineages.length > 0 && !shouldAutoOpen,
+        ...(boundPerson ? { selfBindWizardVisible: false } : {}),
       });
+
+      if (shouldAutoOpen) {
+        autoOpenedProjects.add(projectId);
+        openSelfBindWizard({ preferSuggested: true });
+      }
 
       const preferredRootId = canLocate ? boundPerson.personId : "";
       await loadSubtreeForLineage(
@@ -2290,6 +2379,473 @@ function createMiniProgramLineageSession(deps) {
     }
   }
 
+  // ---- ADR-0094: Multi-Lineage Self-Discovery & Binding Wizard ----
+
+  function buildSuggestedCandidateView(suggested) {
+    if (!suggested || !suggested.personId) return null;
+    const matchedLineage = (state.lineages || []).find(
+      (l) => l && l.id === suggested.lineageId,
+    );
+    return decorateCandidateForView({
+      personId: suggested.personId,
+      lineageId: suggested.lineageId || "",
+      lineageName: (matchedLineage && matchedLineage.name) || "已匹配谱系",
+      displayName: suggested.displayName || "未命名",
+      secondaryNames: [],
+      sex: "unknown",
+      isLiving: true,
+      birthYear: null,
+      deathYear: null,
+      generationWord: null,
+      generation: null,
+      fatherName: null,
+      motherName: null,
+      spouseNames: [],
+      childrenCount: 0,
+      isBound: false,
+      score: 200,
+      matchReasons: ["预留手机号唯一命中"],
+    });
+  }
+
+  function openSelfBindWizard(options) {
+    const opts = options || {};
+    const draft = loadSelfBindDraft(readStorageKey);
+    const suggested =
+      opts.preferSuggested !== false ? buildSuggestedCandidateView(state.suggestedBindPerson) : null;
+    const canDirectBind =
+      state.myRole === "owner" ||
+      state.myRole === "admin" ||
+      state.myRole === "editor";
+
+    patchState({
+      selfBindWizardVisible: true,
+      showUnboundFindBanner: false,
+      selfBindCanDirectBind: canDirectBind,
+      selfBindWizardStep: suggested ? "confirm" : "profile",
+      selfBindDraft: draft,
+      selfBindSelected: suggested,
+      selfBindSearchError: "",
+      selfBindError: "",
+      selfBindPhoneMismatch: false,
+      selfBindPhone: state.accountPhone || "",
+      selfBindSmsCode: "",
+      selfBindSmsSent: false,
+    });
+  }
+
+  function closeSelfBindWizard() {
+    const project = state.activeProject;
+    if (project && project.id && !state.boundPerson) {
+      markSkippedSelfBindWizard(writeStorageKey, project.id);
+    }
+    patchState({
+      selfBindWizardVisible: false,
+      showUnboundFindBanner:
+        !state.boundPerson &&
+        Array.isArray(state.lineages) &&
+        state.lineages.length > 0,
+      selfBindError: "",
+    });
+  }
+
+  function skipSelfBindWizard() {
+    closeSelfBindWizard();
+  }
+
+  function updateSelfBindDraft(field, value) {
+    const allowed = ["name", "sex", "birthYear", "fatherName"];
+    if (!allowed.includes(field)) return;
+    const nextVal =
+      field === "birthYear"
+        ? String(value || "").replace(/\D/g, "").slice(0, 4)
+        : String(value || "");
+    const nextDraft = {
+      ...state.selfBindDraft,
+      [field]: nextVal,
+    };
+    saveSelfBindDraft(writeStorageKey, nextDraft);
+    patchState({
+      selfBindDraft: nextDraft,
+      selfBindSearchError: "",
+    });
+  }
+
+  async function searchSelfBindCandidates(options) {
+    const opts = options || {};
+    const project = state.activeProject;
+    if (!project || !project.id) return;
+
+    const mode = opts.mode === "father" ? "father" : "self";
+    const draft = state.selfBindDraft || emptySelfBindDraft();
+    const q = mode === "father" ? draft.fatherName.trim() : draft.name.trim();
+    if (!q) {
+      patchState({
+        selfBindSearchError:
+          mode === "father" ? "请先填写父亲姓名" : "请输入您的姓名",
+      });
+      return;
+    }
+
+    const birthYear =
+      mode === "self" ? parseOptionalBirthYear(draft.birthYear) : null;
+    if (mode === "self" && draft.birthYear.trim() && birthYear === null) {
+      patchState({
+        selfBindSearchError: "出生年份请填写 4 位有效年份（如 1990）",
+      });
+      return;
+    }
+
+    const lineageId =
+      typeof opts.lineageId === "string" ? opts.lineageId : "";
+
+    saveSelfBindDraft(writeStorageKey, draft);
+    const seq = ++candidateSearchSeq;
+    patchState({
+      selfBindWizardStep: "candidates",
+      selfBindSearching: true,
+      selfBindSearchError: "",
+      selfBindSearchMode: mode,
+      selfBindActiveLineageId: lineageId,
+      selfBindExpandedMap: {},
+    });
+
+    try {
+      const qs = buildCandidatesQueryString({
+        q,
+        sex: mode === "self" ? draft.sex : "",
+        birthYear,
+        fatherName: mode === "self" ? draft.fatherName.trim() : "",
+        lineageId,
+        limit: 20,
+      });
+      const res = await transport.get(
+        `/api/v1/projects/${project.id}/person-binding/candidates${qs}`,
+      );
+      if (seq !== candidateSearchSeq) return;
+      const rawCandidates = Array.isArray(res && res.candidates)
+        ? res.candidates
+        : [];
+      const items = rawCandidates.map(decorateCandidateForView);
+      const facets = Array.isArray(res && res.lineages) ? res.lineages : [];
+      const totalMatched =
+        facets.reduce((sum, f) => sum + Number((f && f.count) || 0), 0) ||
+        items.length;
+      patchState({
+        selfBindSearching: false,
+        selfBindCandidates: items,
+        ...(lineageId
+          ? {}
+          : {
+              selfBindTotalMatched: totalMatched,
+              selfBindLineageFacets: facets,
+            }),
+      });
+    } catch (err) {
+      if (seq !== candidateSearchSeq) return;
+      patchState({
+        selfBindSearching: false,
+        selfBindCandidates: [],
+        selfBindSearchError: (err && err.message) || "检索族人失败，请稍后重试",
+      });
+    }
+  }
+
+  async function filterSelfBindLineage(lineageId) {
+    await searchSelfBindCandidates({
+      mode: state.selfBindSearchMode,
+      lineageId: lineageId || "",
+    });
+  }
+
+  async function toggleSelfBindChildren(personId) {
+    const project = state.activeProject;
+    if (!project || !project.id || !personId) return;
+    const prevMap = state.selfBindExpandedMap || {};
+    const existing = prevMap[personId];
+    if (existing && existing.open) {
+      patchState({
+        selfBindExpandedMap: {
+          ...prevMap,
+          [personId]: { ...existing, open: false },
+        },
+      });
+      return;
+    }
+    if (existing && Array.isArray(existing.children) && existing.children.length > 0) {
+      patchState({
+        selfBindExpandedMap: {
+          ...prevMap,
+          [personId]: { ...existing, open: true },
+        },
+      });
+      return;
+    }
+
+    patchState({
+      selfBindExpandedMap: {
+        ...prevMap,
+        [personId]: { loading: true, open: true, error: "", children: [] },
+      },
+    });
+    try {
+      const qs = buildCandidatesQueryString({ parentId: personId, limit: 20 });
+      const res = await transport.get(
+        `/api/v1/projects/${project.id}/person-binding/candidates${qs}`,
+      );
+      const children = Array.isArray(res && res.candidates)
+        ? res.candidates.map(decorateCandidateForView)
+        : [];
+      patchState({
+        selfBindExpandedMap: {
+          ...(state.selfBindExpandedMap || {}),
+          [personId]: { loading: false, open: true, error: "", children },
+        },
+      });
+    } catch (err) {
+      patchState({
+        selfBindExpandedMap: {
+          ...(state.selfBindExpandedMap || {}),
+          [personId]: {
+            loading: false,
+            open: true,
+            error: (err && err.message) || "加载子女失败",
+            children: [],
+          },
+        },
+      });
+    }
+  }
+
+  function findCandidateById(personId) {
+    const list = state.selfBindCandidates || [];
+    const direct = list.find((c) => c && c.personId === personId);
+    if (direct) return direct;
+    const exp = state.selfBindExpandedMap || {};
+    const keys = Object.keys(exp);
+    for (let i = 0; i < keys.length; i += 1) {
+      const entry = exp[keys[i]];
+      if (entry && Array.isArray(entry.children)) {
+        const hit = entry.children.find((c) => c && c.personId === personId);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  }
+
+  function selectSelfBindCandidate(personId) {
+    const cand = findCandidateById(personId);
+    if (!cand) return;
+    if (cand.isLiving === false) {
+      onToast({ title: "已故族人不可绑定为本人", icon: "none" });
+      return;
+    }
+    if (cand.isBound) {
+      onToast({ title: "该族人已被其他账号绑定", icon: "none" });
+      return;
+    }
+    patchState({
+      selfBindSelected: cand,
+      selfBindWizardStep: "confirm",
+      selfBindError: "",
+      selfBindPhoneMismatch: false,
+      selfBindSmsCode: "",
+      selfBindSmsSent: false,
+    });
+  }
+
+  function backSelfBindStep() {
+    if (state.selfBindWizardStep === "confirm") {
+      if (state.selfBindCandidates && state.selfBindCandidates.length > 0) {
+        patchState({
+          selfBindWizardStep: "candidates",
+          selfBindError: "",
+          selfBindPhoneMismatch: false,
+        });
+      } else {
+        patchState({
+          selfBindWizardStep: "profile",
+          selfBindError: "",
+          selfBindPhoneMismatch: false,
+        });
+      }
+      return;
+    }
+    if (state.selfBindWizardStep === "candidates") {
+      patchState({
+        selfBindWizardStep: "profile",
+        selfBindSearchError: "",
+      });
+    }
+  }
+
+  function inputSelfBindPhone(raw) {
+    const phone = String(raw || "")
+      .replace(/\D/g, "")
+      .slice(0, 11);
+    patchState({ selfBindPhone: phone, selfBindError: "", selfBindPhoneMismatch: false });
+  }
+
+  function inputSelfBindSmsCode(raw) {
+    const code = String(raw || "")
+      .replace(/\D/g, "")
+      .slice(0, 6);
+    patchState({ selfBindSmsCode: code, selfBindError: "" });
+  }
+
+  async function sendSelfBindSms() {
+    const project = state.activeProject;
+    const selected = state.selfBindSelected;
+    if (
+      !project ||
+      !selected ||
+      state.selfBindSmsSending ||
+      state.bindSmsCooldown > 0
+    ) {
+      return;
+    }
+    patchState({
+      selfBindSmsSending: true,
+      selfBindError: "",
+      selfBindPhoneMismatch: false,
+    });
+    try {
+      const phone = String(state.selfBindPhone || "").trim();
+      await transport.mutate(
+        "POST",
+        `/api/v1/projects/${project.id}/person-binding/sms/send`,
+        phone ? { personId: selected.personId, phone } : { personId: selected.personId },
+      );
+      patchState({ selfBindSmsSent: true });
+      onToast({ title: "验证码已发送至预留手机", icon: "none" });
+      bindSmsExpiresAt = clock.now() + 60 * 1000;
+      syncSmsCooldown();
+    } catch (err) {
+      const msg = (err && err.message) || "发送验证码失败，请确认谱中已预留手机号";
+      const code = (err && err.code) || "";
+      const isMismatch =
+        code === "BAD_REQUEST" ||
+        code === "CONFLICT" ||
+        /手机|预留|不一致|未留|匹配/.test(msg);
+      patchState({
+        selfBindError: msg,
+        selfBindPhoneMismatch: isMismatch,
+      });
+    } finally {
+      patchState({ selfBindSmsSending: false });
+    }
+  }
+
+  async function submitSelfBind() {
+    const project = state.activeProject;
+    const selected = state.selfBindSelected;
+    if (!project || !selected || state.selfBindSubmitting) return;
+
+    if (!state.selfBindCanDirectBind && !/^\d{6}$/.test(state.selfBindSmsCode)) {
+      patchState({ selfBindError: "请输入 6 位短信验证码" });
+      return;
+    }
+
+    patchState({ selfBindSubmitting: true, selfBindError: "" });
+    try {
+      const res = state.selfBindCanDirectBind
+        ? await transport.mutate(
+            "PUT",
+            `/api/v1/projects/${project.id}/person-binding`,
+            { personId: selected.personId },
+          )
+        : await transport.mutate(
+            "POST",
+            `/api/v1/projects/${project.id}/person-binding/sms/verify`,
+            String(state.selfBindPhone || "").trim()
+              ? {
+                  personId: selected.personId,
+                  code: state.selfBindSmsCode,
+                  phone: String(state.selfBindPhone || "").trim(),
+                }
+              : { personId: selected.personId, code: state.selfBindSmsCode },
+          );
+
+      const resolved = (res && res.boundPerson) || {
+        personId: selected.personId,
+        lineageId: selected.lineageId,
+        displayName: selected.displayName,
+      };
+      const targetIdx = (state.lineages || []).findIndex(
+        (l) => l && l.id === resolved.lineageId,
+      );
+      const targetLineage =
+        targetIdx >= 0 ? state.lineages[targetIdx] : state.activeLineage;
+      if (targetLineage && targetLineage.id) {
+        storage.setActiveLineageId(targetLineage.id);
+      }
+
+      patchState({
+        boundPerson: resolved,
+        suggestedBindPerson: null,
+        selfBindWizardVisible: false,
+        showUnboundFindBanner: false,
+        selfBindSubmitting: false,
+        selfBindError: "",
+        selfBindPhoneMismatch: false,
+        selfBindSmsCode: "",
+        ...(targetIdx >= 0
+          ? { lineageIndex: targetIdx, activeLineage: targetLineage }
+          : {}),
+        canLocateSelf: canLocateSelfInLineage(resolved, targetLineage),
+      });
+
+      onToast({
+        title: `已绑定「${resolved.displayName}」`,
+        icon: "success",
+      });
+
+      if (targetLineage && targetLineage.id) {
+        await loadSubtreeForLineage(
+          project.id,
+          targetLineage,
+          resolved.personId,
+          "wufu",
+        );
+      }
+    } catch (err) {
+      patchState({
+        selfBindSubmitting: false,
+        selfBindError: (err && err.message) || "绑定失败，请稍后重试",
+      });
+    }
+  }
+
+  async function locateSelfBindCandidate(lineageId, personId) {
+    const project = state.activeProject;
+    if (!project || !project.id || !personId) return;
+    const targetIdx = (state.lineages || []).findIndex(
+      (l) => l && l.id === lineageId,
+    );
+    const targetLineage =
+      targetIdx >= 0 ? state.lineages[targetIdx] : state.activeLineage;
+    if (!targetLineage) return;
+
+    storage.setActiveLineageId(targetLineage.id);
+    patchState({
+      selfBindWizardVisible: false,
+      showUnboundFindBanner: !state.boundPerson,
+      ...(targetIdx >= 0
+        ? { lineageIndex: targetIdx, activeLineage: targetLineage }
+        : {}),
+    });
+    await loadSubtreeForLineage(project.id, targetLineage, personId, "window");
+    onToast({ title: "已定位到该族人位置", icon: "none" });
+  }
+
+  function getSelfBindAdminCopyText() {
+    return buildAdminContactCopyText(state.selfBindSelected);
+  }
+
+  function getSelfBindUnlistedCopyText() {
+    return buildUnlistedProfileCopyText(state.selfBindDraft);
+  }
+
   return {
     getState: () => state,
     hasPerson: (personId) => Boolean(personMap[personId]),
@@ -2345,6 +2901,23 @@ function createMiniProgramLineageSession(deps) {
     sendBindSms,
     verifyBindSms,
     syncSmsCooldown,
+
+    openSelfBindWizard,
+    closeSelfBindWizard,
+    skipSelfBindWizard,
+    updateSelfBindDraft,
+    searchSelfBindCandidates,
+    filterSelfBindLineage,
+    toggleSelfBindChildren,
+    selectSelfBindCandidate,
+    backSelfBindStep,
+    inputSelfBindPhone,
+    inputSelfBindSmsCode,
+    sendSelfBindSms,
+    submitSelfBind,
+    locateSelfBindCandidate,
+    getSelfBindAdminCopyText,
+    getSelfBindUnlistedCopyText,
   };
 }
 

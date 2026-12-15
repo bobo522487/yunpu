@@ -92,6 +92,24 @@ Page({
         setActiveProjectId,
         getActiveLineageId,
         setActiveLineageId,
+        readKey: (key) => {
+          try {
+            return wx.getStorageSync(key) || "";
+          } catch (_) {
+            return "";
+          }
+        },
+        writeKey: (key, val) => {
+          try {
+            if (val === null || val === undefined || val === "") {
+              wx.removeStorageSync(key);
+            } else {
+              wx.setStorageSync(key, val);
+            }
+          } catch (_) {
+            // ignore storage errors
+          }
+        },
       },
       onChange: (patch) => {
         if (patch && Object.keys(patch).length > 0) {
@@ -747,6 +765,108 @@ onCloseDetail() {
 
   onVerifyBindSms() {
     this._ensureSession().verifyBindSms();
+  },
+
+  // ---- ADR-0094: Multi-Lineage Self-Discovery & Binding Wizard ----
+
+  onOpenSelfBindWizard() {
+    this._ensureSession().openSelfBindWizard({ preferSuggested: true });
+  },
+
+  onCloseSelfBindWizard() {
+    this._ensureSession().closeSelfBindWizard();
+  },
+
+  onSkipSelfBindWizard() {
+    this._ensureSession().skipSelfBindWizard();
+  },
+
+  onSelfBindDraftInput(e) {
+    const field = e.currentTarget && e.currentTarget.dataset.field;
+    this._ensureSession().updateSelfBindDraft(
+      field,
+      (e.detail && e.detail.value) || "",
+    );
+  },
+
+  onSelfBindSexSelect(e) {
+    const sex = (e.currentTarget && e.currentTarget.dataset.sex) || "";
+    this._ensureSession().updateSelfBindDraft("sex", sex);
+  },
+
+  onSearchSelfBindCandidates() {
+    this._ensureSession().searchSelfBindCandidates({ mode: "self" });
+  },
+
+  onSearchByFatherName() {
+    this._ensureSession().searchSelfBindCandidates({ mode: "father" });
+  },
+
+  onFilterSelfBindLineage(e) {
+    const lineageId = (e.currentTarget && e.currentTarget.dataset.id) || "";
+    this._ensureSession().filterSelfBindLineage(lineageId);
+  },
+
+  onToggleSelfBindChildren(e) {
+    const personId = e.currentTarget && e.currentTarget.dataset.id;
+    if (!personId) return;
+    this._ensureSession().toggleSelfBindChildren(personId);
+  },
+
+  onSelectSelfBindCandidate(e) {
+    const personId = e.currentTarget && e.currentTarget.dataset.id;
+    if (!personId) return;
+    this._ensureSession().selectSelfBindCandidate(personId);
+  },
+
+  onBackSelfBindStep() {
+    this._ensureSession().backSelfBindStep();
+  },
+
+  onSelfBindPhoneInput(e) {
+    this._ensureSession().inputSelfBindPhone(e.detail && e.detail.value);
+  },
+
+  onSelfBindSmsCodeInput(e) {
+    this._ensureSession().inputSelfBindSmsCode(e.detail && e.detail.value);
+  },
+
+  onSendSelfBindSms() {
+    this._ensureSession().sendSelfBindSms();
+  },
+
+  onSubmitSelfBind() {
+    this._ensureSession().submitSelfBind();
+  },
+
+  onLocateSelfBindCandidate(e) {
+    const ds = (e.currentTarget && e.currentTarget.dataset) || {};
+    const selected = this.data.selfBindSelected;
+    const lineageId = ds.lineageid || (selected && selected.lineageId) || "";
+    const personId = ds.id || (selected && selected.personId) || "";
+    this._ensureSession().locateSelfBindCandidate(lineageId, personId);
+  },
+
+  onCopySelfBindAdminInfo() {
+    const text = this._ensureSession().getSelfBindAdminCopyText();
+    if (!text) return;
+    wx.setClipboardData({
+      data: text,
+      success: () => {
+        wx.showToast({ title: "已复制，可发给管理员", icon: "success" });
+      },
+    });
+  },
+
+  onCopySelfBindUnlistedInfo() {
+    const text = this._ensureSession().getSelfBindUnlistedCopyText();
+    if (!text) return;
+    wx.setClipboardData({
+      data: text,
+      success: () => {
+        wx.showToast({ title: "已复制，可发给管理员", icon: "success" });
+      },
+    });
   },
 
   noop() {},

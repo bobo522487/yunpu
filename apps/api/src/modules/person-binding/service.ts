@@ -1,18 +1,26 @@
 import {
   authUser,
+  lineage,
+  lineageProjection,
   person,
   personAttribute,
+  personName,
+  personRelation,
   projectMember,
   projectPersonBinding,
 } from "@yunpu/db";
-import type {
-  BoundPersonSummary,
-  MyPersonBindingPayload,
-  SendPersonBindingSmsInput,
-  SmsSendResult,
-  VerifyPersonBindingSmsInput,
+import {
+  LINEAGE_PARENT_RELATION_KINDS,
+  type PersonSex,
+  type BoundPersonSummary,
+  type MyPersonBindingPayload,
+  type PersonBindingCandidatesPayload,
+  type PersonBindingCandidatesQuery,
+  type SendPersonBindingSmsInput,
+  type SmsSendResult,
+  type VerifyPersonBindingSmsInput,
 } from "@yunpu/shared";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { withProjectAction } from "../../access";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { recordAuditLog } from "../../lib/audit";
@@ -23,6 +31,10 @@ import {
 } from "../../middleware/login-rate-limit";
 import { authDb } from "../auth/better-auth";
 import { sendSmsCode, verifyAndConsumeSmsCode } from "../auth/sms-service";
+import {
+  type RawCandidateRecord,
+  rankBindingCandidates,
+} from "./candidate-matcher";
 import {
   canDirectBindSelf,
   findUniquePhoneMatchCandidate,
@@ -650,4 +662,408 @@ export async function verifyPersonBindingSms(
     },
     { readOnly: false },
   );
+}
+
+const PARENT_CHILD_KIND_SET = new Set<string>(LINEAGE_PARENT_RELATION_KINDS);
+const SPOUSE_KIND_SET = new Set<string>(["spouse", "partner"]);
+
+function escapeLikePattern(raw: string): string {
+  return raw.replace(/[%_\\]/g, (ch) => `\\${ch}`);
+}
+
+/**
+ * ADR-0094：跨全家族多谱系加权检索本人绑定候选人，或按 parentId 展开长辈的直接子女。
+ * 严格遵循最小非敏感字段原则，绝不返回手机号、住址、身份证或已绑定用户 ID。
+ */
+export async function listPersonBindingCandidatesForProject(
+  userId: string,
+  projectId: string,
+  query: PersonBindingCandidatesQuery,
+): Promise<PersonBindingCandidatesPayload> {
+  return withProjectAction(userId, projectId, "read", async ({ db }) => {
+    const q = (query.q ?? "").trim();
+    const fatherName = (query.fatherName ?? "").trim();
+    const limit = query.limit ?? 20;
+
+    type MatchedPersonRow = {
+      id: string;
+      lineageId: string;
+      displayName: string;
+      sex: PersonSex;
+      isLiving: boolean;
+      birthYear: number | null;
+      deathYear: number | null;
+      generationWord: string | null;
+    };
+
+    let matchedRows: MatchedPersonRow[] = [];
+
+    if (query.parentId) {
+      const childRels = await db
+        .select({ toPersonId: personRelation.toPersonId })
+        .from(personRelation)
+        .where(
+          and(
+            eq(personRelation.projectId, projectId),
+            eq(personRelation.fromPersonId, query.parentId),
+            inArray(personRelation.kind, [...LINEAGE_PARENT_RELATION_KINDS]),
+          ),
+        )
+        .limit(50);
+
+      const childIds = Array.from(new Set(childRels.map((r) => r.toPersonId)));
+      if (childIds.length > 0) {
+        matchedRows = await db
+          .select({
+            id: person.id,
+            lineageId: person.lineageId,
+            displayName: person.displayName,
+            sex: person.sex,
+            isLiving: person.isLiving,
+            birthYear: person.birthYear,
+            deathYear: person.deathYear,
+            generationWord: person.generationWord,
+          })
+          .from(person)
+          .where(
+            and(
+              eq(person.projectId, projectId),
+              isNull(person.mergedIntoId),
+              inArray(person.id, childIds),
+            ),
+          )
+          .limit(50);
+      }
+    } else if (q) {
+      const pattern = `%${escapeLikePattern(q)}%`;
+      const conditions = [
+        eq(person.projectId, projectId),
+        isNull(person.mergedIntoId),
+        or(
+          ilike(person.displayName, pattern),
+          sql`EXISTS (
+            SELECT 1
+            FROM ${personName} pn
+            WHERE pn.project_id = ${person.projectId}
+              AND pn.person_id = ${person.id}
+              AND pn.value ILIKE ${pattern}
+          )`,
+        ),
+      ];
+      if (query.lineageId) {
+        conditions.push(eq(person.lineageId, query.lineageId));
+      }
+      matchedRows = await db
+        .select({
+          id: person.id,
+          lineageId: person.lineageId,
+          displayName: person.displayName,
+          sex: person.sex,
+          isLiving: person.isLiving,
+          birthYear: person.birthYear,
+          deathYear: person.deathYear,
+          generationWord: person.generationWord,
+        })
+        .from(person)
+        .where(and(...conditions))
+        .limit(150);
+    } else if (fatherName) {
+      const pattern = `%${escapeLikePattern(fatherName)}%`;
+      const fatherConditions = [
+        eq(person.projectId, projectId),
+        isNull(person.mergedIntoId),
+        or(
+          ilike(person.displayName, pattern),
+          sql`EXISTS (
+            SELECT 1
+            FROM ${personName} pn
+            WHERE pn.project_id = ${person.projectId}
+              AND pn.person_id = ${person.id}
+              AND pn.value ILIKE ${pattern}
+          )`,
+        ),
+      ];
+      if (query.lineageId) {
+        fatherConditions.push(eq(person.lineageId, query.lineageId));
+      }
+      const fatherRows = await db
+        .select({ id: person.id })
+        .from(person)
+        .where(and(...fatherConditions))
+        .limit(50);
+      const fatherIds = fatherRows.map((r) => r.id);
+      if (fatherIds.length > 0) {
+        const childRels = await db
+          .select({ toPersonId: personRelation.toPersonId })
+          .from(personRelation)
+          .where(
+            and(
+              eq(personRelation.projectId, projectId),
+              inArray(personRelation.fromPersonId, fatherIds),
+              inArray(personRelation.kind, [...LINEAGE_PARENT_RELATION_KINDS]),
+            ),
+          )
+          .limit(150);
+        const childIds = Array.from(new Set(childRels.map((r) => r.toPersonId)));
+        if (childIds.length > 0) {
+          matchedRows = await db
+            .select({
+              id: person.id,
+              lineageId: person.lineageId,
+              displayName: person.displayName,
+              sex: person.sex,
+              isLiving: person.isLiving,
+              birthYear: person.birthYear,
+              deathYear: person.deathYear,
+              generationWord: person.generationWord,
+            })
+            .from(person)
+            .where(
+              and(
+                eq(person.projectId, projectId),
+                isNull(person.mergedIntoId),
+                inArray(person.id, childIds),
+              ),
+            )
+            .limit(150);
+        }
+      }
+    }
+
+    if (matchedRows.length === 0) {
+      return { candidates: [], lineages: [] };
+    }
+
+    const personIds = matchedRows.map((r) => r.id);
+    const lineageIds = Array.from(new Set(matchedRows.map((r) => r.lineageId)));
+
+    const [
+      lineageRows,
+      secondaryNameRows,
+      projectionRows,
+      bindingRows,
+      relationRows,
+    ] = await Promise.all([
+      db
+        .select({
+          id: lineage.id,
+          name: lineage.name,
+          startGeneration: lineage.startGeneration,
+        })
+        .from(lineage)
+        .where(
+          and(
+            eq(lineage.projectId, projectId),
+            inArray(lineage.id, lineageIds),
+          ),
+        ),
+      db
+        .select({
+          personId: personName.personId,
+          value: personName.value,
+        })
+        .from(personName)
+        .where(
+          and(
+            eq(personName.projectId, projectId),
+            inArray(personName.personId, personIds),
+            eq(personName.isPrimary, false),
+          ),
+        ),
+      db
+        .select({
+          personId: lineageProjection.personId,
+          generation: lineageProjection.generation,
+        })
+        .from(lineageProjection)
+        .where(
+          and(
+            eq(lineageProjection.projectId, projectId),
+            inArray(lineageProjection.personId, personIds),
+          ),
+        ),
+      db
+        .select({ personId: projectPersonBinding.personId })
+        .from(projectPersonBinding)
+        .where(
+          and(
+            eq(projectPersonBinding.projectId, projectId),
+            inArray(projectPersonBinding.personId, personIds),
+          ),
+        ),
+      db
+        .select({
+          fromPersonId: personRelation.fromPersonId,
+          toPersonId: personRelation.toPersonId,
+          kind: personRelation.kind,
+        })
+        .from(personRelation)
+        .where(
+          and(
+            eq(personRelation.projectId, projectId),
+            or(
+              inArray(personRelation.fromPersonId, personIds),
+              inArray(personRelation.toPersonId, personIds),
+            ),
+          ),
+        ),
+    ]);
+
+    const lineageById = new Map(lineageRows.map((l) => [l.id, l]));
+    const secondaryNamesByPerson = new Map<string, string[]>();
+    for (const row of secondaryNameRows) {
+      const list = secondaryNamesByPerson.get(row.personId) ?? [];
+      if (row.value && !list.includes(row.value)) list.push(row.value);
+      secondaryNamesByPerson.set(row.personId, list);
+    }
+    const projGenByPerson = new Map(
+      projectionRows.map((p) => [p.personId, p.generation]),
+    );
+    const boundPersonIds = new Set(bindingRows.map((b) => b.personId));
+
+    const personIdSet = new Set(personIds);
+    const parentIdsByPerson = new Map<string, string[]>();
+    const spouseIdsByPerson = new Map<string, string[]>();
+    const childrenCountByPerson = new Map<string, number>();
+    const relatedIds = new Set<string>();
+
+    for (const rel of relationRows) {
+      if (PARENT_CHILD_KIND_SET.has(rel.kind)) {
+        if (personIdSet.has(rel.toPersonId)) {
+          const list = parentIdsByPerson.get(rel.toPersonId) ?? [];
+          if (!list.includes(rel.fromPersonId)) list.push(rel.fromPersonId);
+          parentIdsByPerson.set(rel.toPersonId, list);
+          relatedIds.add(rel.fromPersonId);
+        }
+        if (personIdSet.has(rel.fromPersonId)) {
+          childrenCountByPerson.set(
+            rel.fromPersonId,
+            (childrenCountByPerson.get(rel.fromPersonId) ?? 0) + 1,
+          );
+        }
+      } else if (SPOUSE_KIND_SET.has(rel.kind)) {
+        if (personIdSet.has(rel.fromPersonId)) {
+          const list = spouseIdsByPerson.get(rel.fromPersonId) ?? [];
+          if (!list.includes(rel.toPersonId)) list.push(rel.toPersonId);
+          spouseIdsByPerson.set(rel.fromPersonId, list);
+          relatedIds.add(rel.toPersonId);
+        }
+        if (personIdSet.has(rel.toPersonId)) {
+          const list = spouseIdsByPerson.get(rel.toPersonId) ?? [];
+          if (!list.includes(rel.fromPersonId)) list.push(rel.fromPersonId);
+          spouseIdsByPerson.set(rel.toPersonId, list);
+          relatedIds.add(rel.fromPersonId);
+        }
+      }
+    }
+
+    const relatedIdList = Array.from(relatedIds);
+    const relatedById = new Map<
+      string,
+      { displayName: string; sex: PersonSex }
+    >();
+    const relatedProjGen = new Map<string, number>();
+
+    if (relatedIdList.length > 0) {
+      const [relPersons, relProjs] = await Promise.all([
+        db
+          .select({
+            id: person.id,
+            displayName: person.displayName,
+            sex: person.sex,
+          })
+          .from(person)
+          .where(
+            and(
+              eq(person.projectId, projectId),
+              isNull(person.mergedIntoId),
+              inArray(person.id, relatedIdList),
+            ),
+          ),
+        db
+          .select({
+            personId: lineageProjection.personId,
+            generation: lineageProjection.generation,
+          })
+          .from(lineageProjection)
+          .where(
+            and(
+              eq(lineageProjection.projectId, projectId),
+              inArray(lineageProjection.personId, relatedIdList),
+            ),
+          ),
+      ]);
+      for (const rp of relPersons) {
+        relatedById.set(rp.id, { displayName: rp.displayName, sex: rp.sex });
+      }
+      for (const rproj of relProjs) {
+        relatedProjGen.set(rproj.personId, rproj.generation);
+      }
+    }
+
+    const rawRecords: RawCandidateRecord[] = matchedRows.map((row) => {
+      const lin = lineageById.get(row.lineageId);
+      const startGen = lin?.startGeneration ?? 1;
+      const pIds = parentIdsByPerson.get(row.id) ?? [];
+      const sIds = spouseIdsByPerson.get(row.id) ?? [];
+
+      let fatherName: string | null = null;
+      let motherName: string | null = null;
+      for (const pid of pIds) {
+        const rel = relatedById.get(pid);
+        if (!rel) continue;
+        if (rel.sex === "female") {
+          if (!motherName) motherName = rel.displayName;
+        } else {
+          if (!fatherName) fatherName = rel.displayName;
+        }
+      }
+
+      const spouseNames: string[] = [];
+      let inheritedRelGen: number | null = null;
+      for (const sid of sIds) {
+        const rel = relatedById.get(sid);
+        if (rel && !spouseNames.includes(rel.displayName)) {
+          spouseNames.push(rel.displayName);
+        }
+        if (inheritedRelGen === null && relatedProjGen.has(sid)) {
+          inheritedRelGen = relatedProjGen.get(sid) ?? null;
+        }
+      }
+
+      const relGen = projGenByPerson.get(row.id) ?? inheritedRelGen;
+      const generation =
+        typeof relGen === "number" ? startGen + relGen - 1 : null;
+
+      return {
+        personId: row.id,
+        lineageId: row.lineageId,
+        lineageName: lin?.name ?? "主谱系",
+        displayName: row.displayName,
+        secondaryNames: secondaryNamesByPerson.get(row.id) ?? [],
+        sex: row.sex,
+        isLiving: row.isLiving,
+        birthYear: row.birthYear,
+        deathYear: row.deathYear,
+        generationWord: row.generationWord,
+        generation,
+        fatherName,
+        motherName,
+        spouseNames,
+        childrenCount: childrenCountByPerson.get(row.id) ?? 0,
+        isBound: boundPersonIds.has(row.id),
+      };
+    });
+
+    return rankBindingCandidates(
+      rawRecords,
+      {
+        q: query.parentId ? undefined : q,
+        sex: query.parentId ? undefined : query.sex,
+        birthYear: query.parentId ? undefined : query.birthYear,
+        fatherName: query.parentId ? undefined : fatherName,
+      },
+      limit,
+    );
+  });
 }

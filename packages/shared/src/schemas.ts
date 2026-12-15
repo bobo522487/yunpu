@@ -1470,6 +1470,19 @@ export type ImportGedcomInput = z.infer<typeof ImportGedcomSchema>;
 
 // ---- Person Binding (ADR-0077) ----
 
+export const PersonBindingCandidatesQuerySchema = z.object({
+  q: z.string().trim().max(80).optional(),
+  sex: z.enum(PERSON_SEXES).optional(),
+  birthYear: z.coerce.number().int().min(-3000).max(2200).optional(),
+  fatherName: z.string().trim().max(80).optional(),
+  lineageId: z.uuid().optional(),
+  parentId: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(20).default(20),
+});
+export type PersonBindingCandidatesQuery = z.infer<
+  typeof PersonBindingCandidatesQuerySchema
+>;
+
 export const BindSelfPersonSchema = z.object({
   personId: z.uuid(),
 });

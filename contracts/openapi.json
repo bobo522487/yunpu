@@ -1187,6 +1187,59 @@
         "x-source": "apps/api/src/modules/person-binding/router.ts"
       }
     },
+    "/api/v1/projects/{projectId}/person-binding/candidates": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_person_binding_candidates",
+        "summary": "跨全家族多谱系加权检索本人绑定候选人或展开长辈子女（ADR-0094）",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"q","in":"query","required":false,"schema":{"type":"string","maxLength":80}},
+          {
+            "name": "sex",
+            "in": "query",
+            "required": false,
+            "schema": {"type":"string","enum":["male","female","unknown","other"]}
+          },
+          {
+            "name": "birthYear",
+            "in": "query",
+            "required": false,
+            "schema": {"type":"integer","minimum":-3000,"maximum":2200}
+          },
+          {"name":"fatherName","in":"query","required":false,"schema":{"type":"string","maxLength":80}},
+          {"name":"lineageId","in":"query","required":false,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"parentId","in":"query","required":false,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {"default":20,"type":"integer","minimum":1,"maximum":20}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "跨全家族多谱系加权检索本人绑定候选人或展开长辈子女（ADR-0094）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/PersonBindingCandidatesPayloadSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/person-binding/router.ts"
+      }
+    },
     "/api/v1/projects/{projectId}/person-binding/sms/send": {
       "post": {
         "operationId": "post_api_v1_projects_projectId_person_binding_sms_send",
@@ -2630,7 +2683,7 @@
         ],
         "responses": {
           "200": {
-            "description": "读取人物关系子图",
+            "description": "[已废弃，见 ADR-0092] 读取人物关系子图（请改用 /lineages/{lineageId}/graph）",
             "content": {
               "application/json": {
                 "schema": {
@@ -6201,6 +6254,67 @@
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
         "required": ["id","projectId","personId","kind","label","valuePlain","visibility","origin","validPeriod","metadata","sortOrder","createdAt","updatedAt"]
+      },
+      "PersonBindingCandidateSchema": {
+        "type": "object",
+        "properties": {
+          "personId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageName": {"type":"string"},
+          "displayName": {"type":"string"},
+          "secondaryNames": {"type":"array","items":{"type":"string"}},
+          "sex": {"type":"string","enum":["male","female","unknown","other"]},
+          "isLiving": {"type":"boolean"},
+          "birthYear": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "deathYear": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "generationWord": {"type":["string","null"]},
+          "generation": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "fatherName": {"type":["string","null"]},
+          "motherName": {"type":["string","null"]},
+          "spouseNames": {"type":"array","items":{"type":"string"}},
+          "childrenCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "isBound": {"type":"boolean"},
+          "score": {"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},
+          "matchReasons": {"type":"array","items":{"type":"string"}}
+        },
+        "required": ["personId","lineageId","lineageName","displayName","secondaryNames","sex","isLiving","birthYear","deathYear","generationWord","generation","fatherName","motherName","spouseNames","childrenCount","isBound","score","matchReasons"]
+      },
+      "PersonBindingCandidatesPayloadSchema": {
+        "type": "object",
+        "properties": {
+          "candidates": {"type":"array","items":{"$ref":"#/components/schemas/PersonBindingCandidateSchema"}},
+          "lineages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"$ref":"#/components/schemas/Uuid"},
+                "name": {"type":"string"},
+                "count": {"type":"integer","minimum":0,"maximum":9007199254740991}
+              },
+              "required": ["id","name","count"]
+            }
+          }
+        },
+        "required": ["candidates","lineages"]
+      },
+      "PersonBindingCandidatesQuerySchema": {
+        "type": "object",
+        "properties": {
+          "q": {"type":"string","maxLength":80},
+          "sex": {"type":"string","enum":["male","female","unknown","other"]},
+          "birthYear": {"type":"integer","minimum":-3000,"maximum":2200},
+          "fatherName": {"type":"string","maxLength":80},
+          "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "parentId": {"$ref":"#/components/schemas/Uuid"},
+          "limit": {"default":20,"type":"integer","minimum":1,"maximum":20}
+        }
       },
       "PersonEventIdParamsSchema": {
         "type": "object",

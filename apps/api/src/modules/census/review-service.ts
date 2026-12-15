@@ -1,13 +1,4 @@
-import {
-  censusSubmission,
-  censusTask,
-  lineage,
-  mediaAsset,
-  person,
-  personAttribute,
-  personName,
-  personRelation,
-} from "@yunpu/db";
+import { censusSubmission, censusTask, lineage, mediaAsset } from "@yunpu/db";
 import type {
   ApproveCensusSubmissionInput,
   ApproveCensusSubmissionResult,
@@ -20,31 +11,25 @@ import type {
   ListCensusSubmissionsQuery,
   RejectCensusSubmissionInput,
 } from "@yunpu/shared";
-import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { withProjectAction } from "../../access";
 import { recordAuditLog } from "../../lib/audit";
 import { conflict, notFound } from "../../lib/errors";
-import {
-  decryptSensitiveValue,
-  derivePiiKeys,
-  maskSensitiveValue,
-} from "../../lib/pii-crypto";
+import { decryptSensitiveValue, derivePiiKeys } from "../../lib/pii-crypto";
 import { createMediaLinkInTx } from "../media/assets";
 import { buildMediaPublicUrl } from "../media/core";
 import {
-  createPersonAttributeMutation,
-  updatePersonAttributeMutation,
-} from "../person/attributes";
-import {
-  casUpdatePersonCore,
-  createPersonEventMutation,
-  createPersonMutation,
-  createPersonNameMutation,
-  createRelationMutation,
-  normalizeSymmetricPair,
-  updatePersonNameMutation,
-} from "../person/mutations";
-import type { ProjectTx } from "../person/person-views";
+  createPersonWithProfileInTx,
+  ensureParentRelationInTx,
+  ensureSpouseRelationInTx,
+  type LineagePersonDirectoryEntry,
+  loadLineagePersonDirectoryInTx,
+  loadPersonDisplayNamesInTx,
+  loadPersonNeighborIdsInTx,
+  mergePersonProfileInTx,
+  type ProjectTx,
+  personExistsInLineageInTx,
+} from "../person/service";
 import {
   type CensusApprovalPort,
   executeCensusApproval,
@@ -61,164 +46,24 @@ import {
   parseCensusPublicPayload,
 } from "./submission-codec";
 
-async function loadLineagePersonSnapshots(
-  tx: ProjectTx,
-  lineageId: string,
-): Promise<{
+function toCensusSnapshotsAndOptions(
+  entries: readonly LineagePersonDirectoryEntry[],
+): {
   snapshots: CensusExistingPersonSnapshot[];
   options: CensusLineagePersonOption[];
-}> {
-  const personRows = await tx.db
-    .select({
-      id: person.id,
-      displayName: person.displayName,
-      sex: person.sex,
-      generationWord: person.generationWord,
-      isLiving: person.isLiving,
-      birthYear: person.birthYear,
-      deathYear: person.deathYear,
-      biography: person.biography,
-      avatarAssetId: person.avatarAssetId,
-    })
-    .from(person)
-    .where(
-      and(
-        eq(person.projectId, tx.projectId),
-        eq(person.lineageId, lineageId),
-        isNull(person.mergedIntoId),
-      ),
-    )
-    .orderBy(asc(person.displayName), asc(person.createdAt));
-
-  if (personRows.length === 0) {
-    return { snapshots: [], options: [] };
-  }
-
-  const personIds = personRows.map((p) => p.id);
-
-  const [nameRows, attrRows] = await Promise.all([
-    tx.db
-      .select({
-        personId: personName.personId,
-        kind: personName.kind,
-        value: personName.value,
-      })
-      .from(personName)
-      .where(
-        and(
-          eq(personName.projectId, tx.projectId),
-          inArray(personName.personId, personIds),
-          inArray(personName.kind, ["courtesy", "art"]),
-        ),
-      ),
-    tx.db
-      .select({
-        personId: personAttribute.personId,
-        kind: personAttribute.kind,
-        label: personAttribute.label,
-        valuePlain: personAttribute.valuePlain,
-      })
-      .from(personAttribute)
-      .where(
-        and(
-          eq(personAttribute.projectId, tx.projectId),
-          inArray(personAttribute.personId, personIds),
-          inArray(personAttribute.kind, [
-            "education_level",
-            "occupation",
-            "phone",
-            "address",
-            "custom",
-          ]),
-        ),
-      )
-      .orderBy(asc(personAttribute.sortOrder), asc(personAttribute.createdAt)),
-  ]);
-
-  const courtesyMap = new Map<string, string>();
-  const artMap = new Map<string, string>();
-  for (const row of nameRows) {
-    if (row.kind === "courtesy" && !courtesyMap.has(row.personId)) {
-      courtesyMap.set(row.personId, row.value);
-    } else if (row.kind === "art" && !artMap.has(row.personId)) {
-      artMap.set(row.personId, row.value);
-    }
-  }
-
-  const eduMap = new Map<string, string>();
-  const occMap = new Map<string, string>();
-  const phoneMap = new Map<string, string>();
-  const addrMap = new Map<string, string>();
-  for (const row of attrRows) {
-    if (!row.valuePlain) continue;
-    if (row.kind === "education_level" && !eduMap.has(row.personId)) {
-      eduMap.set(row.personId, row.valuePlain);
-    } else if (row.kind === "occupation" && !occMap.has(row.personId)) {
-      occMap.set(row.personId, row.valuePlain);
-    } else if (row.kind === "phone" && !phoneMap.has(row.personId)) {
-      phoneMap.set(row.personId, maskSensitiveValue("phone", row.valuePlain));
-    } else if (row.kind === "address" && !addrMap.has(row.personId)) {
-      addrMap.set(row.personId, row.valuePlain);
-    }
-  }
-
-  const snapshots: CensusExistingPersonSnapshot[] = personRows.map((p) => ({
-    id: p.id,
-    displayName: p.displayName,
-    sex: p.sex,
-    generationWord: p.generationWord ?? null,
-    courtesyName: courtesyMap.get(p.id) ?? null,
-    artName: artMap.get(p.id) ?? null,
-    isLiving: p.isLiving,
-    birthYear: p.birthYear ?? null,
-    deathYear: p.deathYear ?? null,
-    education: eduMap.get(p.id) ?? null,
-    occupation: occMap.get(p.id) ?? null,
-    currentResidence: addrMap.get(p.id) ?? null,
-    biography: p.biography ?? null,
-    phoneMasked: phoneMap.get(p.id) ?? null,
+} {
+  const snapshots: CensusExistingPersonSnapshot[] = entries.map((p) => ({
+    ...p,
     idCardMasked: null,
-    avatarAssetId: p.avatarAssetId ?? null,
   }));
-
-  const options: CensusLineagePersonOption[] = personRows.map((p) => ({
+  const options: CensusLineagePersonOption[] = entries.map((p) => ({
     id: p.id,
     displayName: p.displayName,
     sex: p.sex,
-    generationWord: p.generationWord ?? null,
-    birthYear: p.birthYear ?? null,
+    generationWord: p.generationWord,
+    birthYear: p.birthYear,
   }));
-
   return { snapshots, options };
-}
-
-async function loadAnchorNeighborIds(
-  tx: ProjectTx,
-  anchorPersonId: string | null,
-): Promise<Set<string>> {
-  const set = new Set<string>();
-  if (!anchorPersonId) return set;
-  set.add(anchorPersonId);
-  const rels = await tx.db
-    .select({
-      fromPersonId: personRelation.fromPersonId,
-      toPersonId: personRelation.toPersonId,
-    })
-    .from(personRelation)
-    .where(
-      and(
-        eq(personRelation.projectId, tx.projectId),
-        or(
-          eq(personRelation.fromPersonId, anchorPersonId),
-          eq(personRelation.toPersonId, anchorPersonId),
-        ),
-      ),
-    );
-  for (const rel of rels) {
-    set.add(rel.fromPersonId);
-    set.add(rel.toPersonId);
-  }
-  return set;
 }
 
 export async function getCensusPendingCount(
@@ -259,7 +104,8 @@ export async function listCensusSubmissions(
     userId,
     projectId,
     "write",
-    async ({ db }) => {
+    async ({ db, role }) => {
+      const tx: ProjectTx = { db, projectId, userId, role };
       const conditions = [eq(censusSubmission.projectId, projectId)];
       if (query.taskId) {
         conditions.push(eq(censusSubmission.taskId, query.taskId));
@@ -278,7 +124,6 @@ export async function listCensusSubmissions(
             taskId: censusSubmission.taskId,
             taskTitle: censusTask.title,
             anchorPersonId: censusTask.anchorPersonId,
-            anchorPersonName: person.displayName,
             relationToAnchor: censusSubmission.relationToAnchor,
             relationNote: censusSubmission.relationNote,
             householdPayload: censusSubmission.householdPayload,
@@ -304,13 +149,6 @@ export async function listCensusSubmissions(
               eq(lineage.projectId, censusSubmission.projectId),
             ),
           )
-          .leftJoin(
-            person,
-            and(
-              eq(person.id, censusTask.anchorPersonId),
-              eq(person.projectId, censusSubmission.projectId),
-            ),
-          )
           .where(and(...conditions))
           .orderBy(desc(censusSubmission.createdAt)),
         db
@@ -323,6 +161,11 @@ export async function listCensusSubmissions(
             ),
           ),
       ]);
+
+      const anchorIds = rows
+        .map((row) => row.anchorPersonId)
+        .filter((id): id is string => Boolean(id));
+      const anchorNameMap = await loadPersonDisplayNamesInTx(tx, anchorIds);
 
       const submissions: CensusSubmissionSummaryDto[] = rows.map((row) => {
         const pub = parseCensusPublicPayload(row.householdPayload);
@@ -337,7 +180,9 @@ export async function listCensusSubmissions(
           taskId: row.taskId,
           taskTitle: row.taskTitle,
           anchorPersonId: row.anchorPersonId,
-          anchorPersonName: row.anchorPersonName ?? null,
+          anchorPersonName: row.anchorPersonId
+            ? (anchorNameMap.get(row.anchorPersonId) ?? null)
+            : null,
           mainPersonName: pub.mainPerson.displayName,
           mainPersonSex: pub.mainPerson.sex,
           hasSpouse,
@@ -383,7 +228,6 @@ export async function getCensusSubmissionDetail(
           taskId: censusSubmission.taskId,
           taskTitle: censusTask.title,
           anchorPersonId: censusTask.anchorPersonId,
-          anchorPersonName: person.displayName,
           relationToAnchor: censusSubmission.relationToAnchor,
           relationNote: censusSubmission.relationNote,
           submitterPhoneEnc: censusSubmission.submitterPhoneEnc,
@@ -411,13 +255,6 @@ export async function getCensusSubmissionDetail(
           and(
             eq(lineage.id, censusSubmission.lineageId),
             eq(lineage.projectId, censusSubmission.projectId),
-          ),
-        )
-        .leftJoin(
-          person,
-          and(
-            eq(person.id, censusTask.anchorPersonId),
-            eq(person.projectId, censusSubmission.projectId),
           ),
         )
         .where(
@@ -450,25 +287,35 @@ export async function getCensusSubmissionDetail(
         ),
       );
 
-      const [{ snapshots, options }, anchorNeighborIds, avatarAssetRows] =
-        await Promise.all([
-          loadLineagePersonSnapshots(tx, row.lineageId),
-          loadAnchorNeighborIds(tx, row.anchorPersonId),
-          avatarMediaIds.length > 0
-            ? db
-                .select({
-                  id: mediaAsset.id,
-                  objectKey: mediaAsset.objectKey,
-                })
-                .from(mediaAsset)
-                .where(
-                  and(
-                    eq(mediaAsset.projectId, projectId),
-                    inArray(mediaAsset.id, avatarMediaIds),
-                  ),
-                )
-            : Promise.resolve([]),
-        ]);
+      const [
+        directoryEntries,
+        anchorNeighborIds,
+        anchorNameMap,
+        avatarAssetRows,
+      ] = await Promise.all([
+        loadLineagePersonDirectoryInTx(tx, row.lineageId),
+        loadPersonNeighborIdsInTx(tx, row.anchorPersonId),
+        row.anchorPersonId
+          ? loadPersonDisplayNamesInTx(tx, [row.anchorPersonId])
+          : Promise.resolve(new Map<string, string>()),
+        avatarMediaIds.length > 0
+          ? db
+              .select({
+                id: mediaAsset.id,
+                objectKey: mediaAsset.objectKey,
+              })
+              .from(mediaAsset)
+              .where(
+                and(
+                  eq(mediaAsset.projectId, projectId),
+                  inArray(mediaAsset.id, avatarMediaIds),
+                ),
+              )
+          : Promise.resolve([]),
+      ]);
+
+      const { snapshots, options } =
+        toCensusSnapshotsAndOptions(directoryEntries);
 
       const avatarPreviewUrlMap = new Map<string, string>();
       for (const asset of avatarAssetRows) {
@@ -526,7 +373,9 @@ export async function getCensusSubmissionDetail(
         taskId: row.taskId,
         taskTitle: row.taskTitle,
         anchorPersonId: row.anchorPersonId,
-        anchorPersonName: row.anchorPersonName ?? null,
+        anchorPersonName: row.anchorPersonId
+          ? (anchorNameMap.get(row.anchorPersonId) ?? null)
+          : null,
         relationToAnchor: row.relationToAnchor,
         relationNote: row.relationNote ?? null,
         submitterPhone,
@@ -576,146 +425,6 @@ async function attachAvatarIfExists(
   );
 }
 
-async function ensureParentRelation(
-  tx: ProjectTx,
-  parentPersonId: string,
-  childPersonId: string,
-  kind: "biological_parent" | "adoptive_parent" | "ritual_heir",
-  preferPrimary: boolean,
-): Promise<void> {
-  if (parentPersonId === childPersonId) return;
-  const existing = await tx.db
-    .select({ id: personRelation.id })
-    .from(personRelation)
-    .where(
-      and(
-        eq(personRelation.projectId, tx.projectId),
-        eq(personRelation.fromPersonId, parentPersonId),
-        eq(personRelation.toPersonId, childPersonId),
-      ),
-    )
-    .limit(1);
-  if (existing.length > 0) return;
-
-  let isPrimary = preferPrimary;
-  if (preferPrimary) {
-    const existingPrimary = await tx.db
-      .select({ id: personRelation.id })
-      .from(personRelation)
-      .where(
-        and(
-          eq(personRelation.projectId, tx.projectId),
-          eq(personRelation.toPersonId, childPersonId),
-          eq(personRelation.isPrimary, true),
-        ),
-      )
-      .limit(1);
-    if (existingPrimary.length > 0) {
-      isPrimary = false;
-    }
-  }
-
-  await createRelationMutation(tx, {
-    fromPersonId: parentPersonId,
-    toPersonId: childPersonId,
-    kind,
-    isPrimary,
-  });
-}
-
-async function ensureSpouseRelation(
-  tx: ProjectTx,
-  personAId: string,
-  personBId: string,
-): Promise<void> {
-  if (personAId === personBId) return;
-  const pair = normalizeSymmetricPair(personAId, personBId);
-  const existing = await tx.db
-    .select({ id: personRelation.id })
-    .from(personRelation)
-    .where(
-      and(
-        eq(personRelation.projectId, tx.projectId),
-        eq(personRelation.fromPersonId, pair.fromPersonId),
-        eq(personRelation.toPersonId, pair.toPersonId),
-        eq(personRelation.kind, "spouse"),
-      ),
-    )
-    .limit(1);
-  if (existing.length > 0) return;
-
-  await createRelationMutation(tx, {
-    fromPersonId: pair.fromPersonId,
-    toPersonId: pair.toPersonId,
-    kind: "spouse",
-    isPrimary: false,
-  });
-}
-
-async function upsertPersonAttributeInTx(
-  tx: ProjectTx,
-  personId: string,
-  kind: "education_level" | "occupation" | "phone" | "address" | "id_card",
-  value: string,
-): Promise<void> {
-  // ADR-0086：person_attribute 不再持久化明文证件号，身份证仅保留于采丁加密提交记录中
-  if (kind === "id_card") return;
-  const existingRows = await tx.db
-    .select({ id: personAttribute.id })
-    .from(personAttribute)
-    .where(
-      and(
-        eq(personAttribute.projectId, tx.projectId),
-        eq(personAttribute.personId, personId),
-        eq(personAttribute.kind, kind),
-      ),
-    )
-    .orderBy(asc(personAttribute.sortOrder), asc(personAttribute.createdAt))
-    .limit(1);
-
-  if (existingRows[0]) {
-    await updatePersonAttributeMutation(tx, personId, existingRows[0].id, {
-      value,
-    });
-  } else {
-    await createPersonAttributeMutation(tx, personId, {
-      kind,
-      value,
-      origin: "asserted",
-      sortOrder: 0,
-    });
-  }
-}
-
-async function upsertSecondaryNameInTx(
-  tx: ProjectTx,
-  personId: string,
-  kind: "courtesy" | "art",
-  value: string,
-): Promise<void> {
-  const existingRows = await tx.db
-    .select({ id: personName.id })
-    .from(personName)
-    .where(
-      and(
-        eq(personName.projectId, tx.projectId),
-        eq(personName.personId, personId),
-        eq(personName.kind, kind),
-      ),
-    )
-    .limit(1);
-
-  if (existingRows[0]) {
-    await updatePersonNameMutation(tx, personId, existingRows[0].id, { value });
-  } else {
-    await createPersonNameMutation(tx, personId, {
-      kind,
-      value,
-      isPrimary: false,
-    });
-  }
-}
-
 function createDrizzleCensusApprovalPort(tx: ProjectTx): CensusApprovalPort {
   const { db, projectId } = tx;
   return {
@@ -740,221 +449,68 @@ function createDrizzleCensusApprovalPort(tx: ProjectTx): CensusApprovalPort {
       return rows[0] ?? null;
     },
 
-    async parentExistsInLineage(lineageId, personId) {
-      const parentCheck = await db
-        .select({ id: person.id })
-        .from(person)
-        .where(
-          and(
-            eq(person.projectId, projectId),
-            eq(person.lineageId, lineageId),
-            eq(person.id, personId),
-            isNull(person.mergedIntoId),
-          ),
-        )
-        .limit(1);
-      return Boolean(parentCheck[0]);
+    parentExistsInLineage(lineageId, personId) {
+      return personExistsInLineageInTx(tx, lineageId, personId);
     },
 
     async loadLineageSnapshots(lineageId) {
-      const { snapshots } = await loadLineagePersonSnapshots(tx, lineageId);
-      return snapshots;
+      const entries = await loadLineagePersonDirectoryInTx(tx, lineageId);
+      return toCensusSnapshotsAndOptions(entries).snapshots;
     },
 
     async createPersonFromMember(
       lineageId: string,
       member: NormalizedCreateMemberInput,
     ) {
-      const created = await createPersonMutation(tx, {
+      const created = await createPersonWithProfileInTx(tx, {
         lineageId,
         displayName: member.displayName,
         sex: member.sex,
-        generationWord: member.generationWord ?? undefined,
+        generationWord: member.generationWord,
         isLiving: member.isLiving,
-        birthYear: member.birthYear ?? undefined,
-        deathYear: member.deathYear ?? undefined,
-        biography: member.biography ?? undefined,
+        birthYear: member.birthYear,
+        deathYear: member.deathYear,
+        biography: member.biography,
+        courtesyName: member.courtesyName,
+        artName: member.artName,
+        birthDateStructured: member.birthDateStructured,
+        deathDateStructured: member.deathDateStructured,
+        education: member.education,
+        occupation: member.occupation,
+        phone: member.phone,
+        currentResidence: member.currentResidence,
       });
-
-      if (member.courtesyName) {
-        await createPersonNameMutation(tx, created.id, {
-          kind: "courtesy",
-          value: member.courtesyName,
-          isPrimary: false,
-        });
-      }
-      if (member.artName) {
-        await createPersonNameMutation(tx, created.id, {
-          kind: "art",
-          value: member.artName,
-          isPrimary: false,
-        });
-      }
-      if (member.birthDateStructured) {
-        await createPersonEventMutation(tx, created.id, {
-          type: "birth",
-          structuredDate: member.birthDateStructured,
-        });
-      }
-      if (member.deathDateStructured) {
-        await createPersonEventMutation(tx, created.id, {
-          type: "death",
-          structuredDate: member.deathDateStructured,
-        });
-      }
-      if (member.education) {
-        await createPersonAttributeMutation(tx, created.id, {
-          kind: "education_level",
-          value: member.education,
-          origin: "asserted",
-          sortOrder: 0,
-        });
-      }
-      if (member.occupation) {
-        await createPersonAttributeMutation(tx, created.id, {
-          kind: "occupation",
-          value: member.occupation,
-          origin: "asserted",
-          sortOrder: 0,
-        });
-      }
-      if (member.phone) {
-        await createPersonAttributeMutation(tx, created.id, {
-          kind: "phone",
-          value: member.phone,
-          origin: "asserted",
-          sortOrder: 0,
-        });
-      }
-      if (member.currentResidence) {
-        await createPersonAttributeMutation(tx, created.id, {
-          kind: "address",
-          value: member.currentResidence,
-          visibility: "editors_only",
-          origin: "asserted",
-          sortOrder: 0,
-        });
-      }
-
       await attachAvatarIfExists(tx, created.id, member.avatarMediaId);
       return { id: created.id };
     },
 
     async applyMemberMerge(targetPersonId: string, mergePlan: MemberMergePlan) {
-      const [existingRow] = await db
-        .select({ version: person.version })
-        .from(person)
-        .where(
-          and(eq(person.projectId, projectId), eq(person.id, targetPersonId)),
-        )
-        .limit(1);
-      if (!existingRow) throw notFound();
-
-      if (Object.keys(mergePlan.corePatch).length > 0) {
-        await casUpdatePersonCore(
-          tx,
-          targetPersonId,
-          existingRow.version,
-          mergePlan.corePatch,
-          { hydrate: false },
-        );
-      }
-
-      if (mergePlan.primaryNameValue) {
-        const primaryRows = await db
-          .select({ id: personName.id })
-          .from(personName)
-          .where(
-            and(
-              eq(personName.projectId, projectId),
-              eq(personName.personId, targetPersonId),
-              eq(personName.isPrimary, true),
-            ),
-          )
-          .limit(1);
-        if (primaryRows[0]) {
-          await updatePersonNameMutation(
-            tx,
-            targetPersonId,
-            primaryRows[0].id,
-            { value: mergePlan.primaryNameValue },
-          );
-        } else {
-          await createPersonNameMutation(tx, targetPersonId, {
-            kind: "formal",
-            value: mergePlan.primaryNameValue,
-            isPrimary: true,
-          });
-        }
-      }
-
-      if (mergePlan.courtesyName) {
-        await upsertSecondaryNameInTx(
-          tx,
-          targetPersonId,
-          "courtesy",
-          mergePlan.courtesyName,
-        );
-      }
-      if (mergePlan.artName) {
-        await upsertSecondaryNameInTx(
-          tx,
-          targetPersonId,
-          "art",
-          mergePlan.artName,
-        );
-      }
-      if (mergePlan.birthDateText) {
-        const structured = buildGenealogyDateFromCensusText(
-          mergePlan.birthDateText,
-        );
-        if (structured) {
-          await createPersonEventMutation(tx, targetPersonId, {
-            type: "birth",
-            structuredDate: structured,
-          });
-        }
-      }
-      if (mergePlan.deathDateText) {
-        const structured = buildGenealogyDateFromCensusText(
-          mergePlan.deathDateText,
-        );
-        if (structured) {
-          await createPersonEventMutation(tx, targetPersonId, {
-            type: "death",
-            structuredDate: structured,
-          });
-        }
-      }
-
-      for (const attr of mergePlan.attributes) {
-        await upsertPersonAttributeInTx(
-          tx,
-          targetPersonId,
-          attr.kind,
-          attr.value,
-        );
-      }
-      if (mergePlan.currentResidence) {
-        await upsertPersonAttributeInTx(
-          tx,
-          targetPersonId,
-          "address",
-          mergePlan.currentResidence,
-        );
-      }
+      await mergePersonProfileInTx(tx, targetPersonId, {
+        corePatch: mergePlan.corePatch,
+        primaryNameValue: mergePlan.primaryNameValue,
+        courtesyName: mergePlan.courtesyName,
+        artName: mergePlan.artName,
+        birthDateStructured: mergePlan.birthDateText
+          ? buildGenealogyDateFromCensusText(mergePlan.birthDateText)
+          : null,
+        deathDateStructured: mergePlan.deathDateText
+          ? buildGenealogyDateFromCensusText(mergePlan.deathDateText)
+          : null,
+        attributes: mergePlan.attributes,
+        currentResidence: mergePlan.currentResidence,
+      });
       if (mergePlan.avatarMediaId) {
         await attachAvatarIfExists(tx, targetPersonId, mergePlan.avatarMediaId);
       }
     },
 
-    ensureParentRelation(
+    async ensureParentRelation(
       parentPersonId,
       childPersonId,
       relationKind,
       isPrimary,
     ) {
-      return ensureParentRelation(
+      await ensureParentRelationInTx(
         tx,
         parentPersonId,
         childPersonId,
@@ -963,8 +519,8 @@ function createDrizzleCensusApprovalPort(tx: ProjectTx): CensusApprovalPort {
       );
     },
 
-    ensureSpouseRelation(personAId, personBId) {
-      return ensureSpouseRelation(tx, personAId, personBId);
+    async ensureSpouseRelation(personAId, personBId) {
+      await ensureSpouseRelationInTx(tx, personAId, personBId);
     },
 
     async markSubmissionApproved(submissionId, patch) {

@@ -373,3 +373,21 @@ export async function deletePersonAttributeForProject(
     deletePersonAttributeMutation(tx, personId, attributeId),
   );
 }
+
+export {
+  type CreatePersonProfileInput,
+  createPersonWithProfileInTx,
+  ensureParentRelationInTx,
+  ensureSpouseRelationInTx,
+  type MergeablePersonAttributeKind,
+  type MergePersonProfilePatch,
+  mergePersonProfileInTx,
+} from "./mutations";
+export type { ProjectTx } from "./person-views";
+export {
+  type LineagePersonDirectoryEntry,
+  loadLineagePersonDirectoryInTx,
+  loadPersonDisplayNamesInTx,
+  loadPersonNeighborIdsInTx,
+  personExistsInLineageInTx,
+} from "./reads";

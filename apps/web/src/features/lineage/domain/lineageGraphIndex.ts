@@ -94,6 +94,7 @@ export interface LineageGraphIndex {
   readonly eventsByRelation: ReadonlyMap<string, readonly IndexPersonEvent[]>
   readonly projectionByPerson: ReadonlyMap<string, IndexProjection>
   readonly parentCountsByPerson: ReadonlyMap<string, number>
+  readonly topology?: Topology
 }
 
 const PARENT_RELATION_KINDS = new Set<ApiRelationKind>([
@@ -209,6 +210,13 @@ export function buildLineageGraphIndex(
   const rawStart = input.startGeneration ?? input.lineage?.startGeneration ?? 1
   const startGeneration = Math.max(1, Math.trunc(rawStart || 1))
 
+  const topology = buildTopology({
+    persons: input.persons as readonly CorePerson[],
+    relations: input.relations as readonly CoreRelation[],
+    projections: input.projections,
+    parentCounts: input.parentCounts,
+    startGeneration,
+  })
   const index: LineageGraphIndex = {
     startGeneration,
     persons: input.persons,
@@ -221,17 +229,9 @@ export function buildLineageGraphIndex(
     eventsByRelation,
     projectionByPerson,
     parentCountsByPerson,
+    topology,
   }
-  coreTopologyCache.set(
-    index,
-    buildTopology({
-      persons: input.persons as readonly CorePerson[],
-      relations: input.relations as readonly CoreRelation[],
-      projections: input.projections,
-      parentCounts: input.parentCounts,
-      startGeneration,
-    })
-  )
+  coreTopologyCache.set(index, topology)
   return index
 }
 
@@ -286,7 +286,8 @@ const coreTopologyCache = new WeakMap<LineageGraphIndex, Topology>()
  * 桥接至 `@yunpu/genealogy-core` 的 `Topology`（ADR-0085）：
  * `buildLineageGraphIndex` 构造的索引直接命中缓存；手工构造的测试桩则惰性适配。
  */
-function toCoreTopology(index: LineageGraphIndex): Topology {
+export function getCoreTopology(index: LineageGraphIndex): Topology {
+  if (index.topology) return index.topology
   const cached = coreTopologyCache.get(index)
   if (cached) return cached
 
@@ -334,7 +335,7 @@ export function getPrimaryParentId(
   index: LineageGraphIndex,
   personId: string
 ): string | null {
-  return coreGetPrimaryParentId(toCoreTopology(index), personId)
+  return coreGetPrimaryParentId(getCoreTopology(index), personId)
 }
 
 /**
@@ -345,12 +346,12 @@ export function resolveAttachedSpouseAnchorId(
   index: LineageGraphIndex,
   personId: string
 ): string | null {
-  return coreResolveAttachedSpouseAnchorId(toCoreTopology(index), personId)
+  return coreResolveAttachedSpouseAnchorId(getCoreTopology(index), personId)
 }
 
 export function isAttachedSpouseNode(
   index: LineageGraphIndex,
   personId: string
 ): boolean {
-  return coreIsAttachedSpouseNode(toCoreTopology(index), personId)
+  return coreIsAttachedSpouseNode(getCoreTopology(index), personId)
 }

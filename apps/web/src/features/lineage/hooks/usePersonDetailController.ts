@@ -32,6 +32,9 @@ import {
   buildAttributeUpdateMutation,
 } from '../utils/personAttributes';
 import {
+  formatPersonLifespan,
+  getPersonAvatarUrl,
+  getPersonGender,
   getPersonGeneration,
   getPersonVitalEvent,
   normalizeEventType,
@@ -53,6 +56,7 @@ interface UsePersonDetailControllerParams {
   allPersons: PersonDto[];
   graphIndex?: LineageGraphIndex;
   clanSurname: string;
+  attributes?: readonly PersonAttributeDto[];
   onUpdatePersonAggregate: (
     id: string,
     mutation: PersonAggregateMutation,
@@ -65,6 +69,7 @@ export function usePersonDetailController({
   allPersons,
   graphIndex,
   clanSurname,
+  attributes: personAttributes = [],
   onUpdatePersonAggregate,
 }: UsePersonDetailControllerParams) {
   const [portraitModalOpen, setPortraitModalOpen] = useState(false);
@@ -458,6 +463,27 @@ export function usePersonDetailController({
     return result !== false;
   };
 
+  const detailSections = useMemo(
+    () =>
+      personId
+        ? readModel.getDetailSections(personId, personAttributes)
+        : {
+            aliases: [],
+            events: [],
+            attributes: [],
+            basicInfoCount: 0,
+            totalCount: 0,
+          },
+    [readModel, personId, personAttributes],
+  );
+
+  const gender = person ? getPersonGender(person) : 'unknown';
+  const avatarUrl = person ? getPersonAvatarUrl(projectId, person) : undefined;
+  const lifespanText = person ? formatPersonLifespan(person) : '';
+  const generation = person
+    ? getPersonGeneration(person.id, effectiveGraphIndex)
+    : 1;
+
   return {
     effectiveGraphIndex,
     header: {
@@ -465,7 +491,12 @@ export function usePersonDetailController({
       relationshipSubtitle,
       rankBadge,
       isRoot,
+      gender,
+      avatarUrl,
+      lifespanText,
+      generation,
     },
+    detailSections,
     biography: {
       displayed: displayedBiography,
       auto: autoBiography,

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Camera,
   Crosshair,
@@ -25,18 +25,9 @@ import {
   canBindPersonAsSelf,
   type PersonSelfBindingState,
 } from '../domain/lineageSelfBinding';
-import { buildOtherInfoGroups } from '../domain/personOtherInfo';
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
 import type { UsePersonDetailResult } from '../hooks/usePersonDetail';
-import { extractGregorianYear } from '../utils/dateRange';
 import { getGenderBarClass } from '../utils/lineageTheme';
-import {
-  formatPersonGregorianLifespan,
-  getPersonAvatarUrl,
-  getPersonGender,
-  getPersonGeneration,
-  getPersonVitalEvent,
-} from '../utils/personDisplay';
 import { PersonAttributeModal } from './PersonAttributeModal';
 import { PersonAvatarPortrait } from './PersonAvatarPortrait';
 import {
@@ -117,6 +108,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const {
     effectiveGraphIndex,
     header,
+    detailSections,
     biography,
     vitals,
     events,
@@ -131,6 +123,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     allPersons,
     graphIndex,
     clanSurname,
+    attributes: personDetail.attributes,
     onUpdatePersonAggregate,
   });
 
@@ -145,33 +138,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     personId: string;
     collapsed: boolean;
   } | null>(null);
-
-  const birthYear = useMemo(() => {
-    if (!person) return null;
-    const birthEv = getPersonVitalEvent(person, 'birth');
-    return (
-      extractGregorianYear(birthEv?.structuredDate) ??
-      (typeof person.birthYear === 'number' ? person.birthYear : null)
-    );
-  }, [person]);
-
-  const otherInfoGroups = useMemo(
-    () =>
-      buildOtherInfoGroups({
-        aliases: aliases.items,
-        personalEvents: events.items,
-        familyModel: family.model,
-        attributes: personDetail.attributes,
-        personBirthYear: birthYear,
-      }),
-    [
-      aliases.items,
-      events.items,
-      family.model,
-      personDetail.attributes,
-      birthYear,
-    ],
-  );
 
   const isSectionCollapsed = (key: SectionKey): boolean => {
     if (key in collapsedMap) return Boolean(collapsedMap[key]);
@@ -193,11 +159,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   if (!person) return null;
 
-  const gender = getPersonGender(person);
-  const avatarUrl = getPersonAvatarUrl(projectId, person);
-  const lifespanText = formatPersonGregorianLifespan(person);
+  const { gender, avatarUrl, lifespanText, generation } = header;
   const genderStripeClass = getGenderBarClass(gender);
-  const generation = getPersonGeneration(person.id, effectiveGraphIndex);
 
   const handleStartEditBio = () => {
     biography.startEdit();
@@ -207,8 +170,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   };
 
   const vitalsCollapsed = isSectionCollapsed('vitals');
-  const basicInfoCount =
-    otherInfoGroups.aliases.length + otherInfoGroups.attributes.length;
+  const basicInfoCount = detailSections.basicInfoCount;
   const basicInfoCollapsed =
     basicInfoCollapseOverride && basicInfoCollapseOverride.personId === person.id
       ? basicInfoCollapseOverride.collapsed
@@ -216,7 +178,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const eventsCollapsed =
     eventsCollapseOverride && eventsCollapseOverride.personId === person.id
       ? eventsCollapseOverride.collapsed
-      : otherInfoGroups.events.length === 0;
+      : detailSections.events.length === 0;
   const familyCollapsed = isSectionCollapsed('family');
   const bioCollapsed = isSectionCollapsed('biography');
   const galleryCollapsed = isSectionCollapsed('gallery');
@@ -486,8 +448,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         {/* 2. 基本资料（名号 + 属性平铺展示；空态默认折叠） */}
         <PersonBasicInfoSection
           readOnly={readOnly}
-          aliases={otherInfoGroups.aliases}
-          attributes={otherInfoGroups.attributes}
+          aliases={detailSections.aliases}
+          attributes={detailSections.attributes}
           collapsed={basicInfoCollapsed}
           onToggleCollapse={() =>
             setBasicInfoCollapseOverride({
@@ -503,7 +465,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         {/* 3. 事件（非生卒葬个人事件 + 夫妻事件；空态默认折叠） */}
         <PersonEventsSection
           readOnly={readOnly}
-          events={otherInfoGroups.events}
+          events={detailSections.events}
           collapsed={eventsCollapsed}
           onToggleCollapse={() =>
             setEventsCollapseOverride({

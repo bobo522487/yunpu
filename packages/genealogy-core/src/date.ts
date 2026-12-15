@@ -34,6 +34,54 @@ export type LifespanInput = Pick<
   "birthYear" | "deathYear" | "isLiving"
 >;
 
+export type LifespanEmptyFallback = "status" | "deceased-only" | "blank";
+
+export interface LifespanTextParts {
+  birthLabel: string;
+  deathLabel: string;
+  isDeceased: boolean;
+  age: number | null;
+  emptyFallback?: LifespanEmptyFallback;
+}
+
+/**
+ * 统一生卒年与年龄格式化核心（Web 与小程序共享）：
+ * - 双年：`1917 - 1997 | 81`
+ * - 仅生年：已故 `1917 - 歿`，在世 `1973 | 53`
+ * - 仅卒年：`卒 1997`
+ * - 无年份按 `emptyFallback` 决定回退：
+ *   - `'deceased-only'`（默认，卡片口径）：已故 `歿`，在世空串
+ *   - `'status'`（详情/弹窗口径）：已故 `已故`，在世 `在世`
+ *   - `'blank'`（家庭表格紧凑口径）：空串
+ */
+export function formatLifespanText({
+  birthLabel,
+  deathLabel,
+  isDeceased,
+  age,
+  emptyFallback = "deceased-only",
+}: LifespanTextParts): string {
+  const birth = birthLabel.trim();
+  const death = isDeceased ? deathLabel.trim() : "";
+
+  let base = "";
+  if (birth && death) {
+    base = `${birth} - ${death}`;
+  } else if (birth) {
+    base = isDeceased ? `${birth} - 歿` : birth;
+  } else if (death) {
+    base = `卒 ${death}`;
+  } else if (emptyFallback === "status") {
+    base = isDeceased ? "已故" : "在世";
+  } else if (emptyFallback === "deceased-only" && isDeceased) {
+    base = "歿";
+  } else {
+    return "";
+  }
+
+  return age !== null ? `${base} | ${age}` : base;
+}
+
 /**
  * 计算生卒年展示用年龄：
  * - 已故且有生卒年：按传统谱学虚岁享年 `deathYear - birthYear + 1`（上限 131）
@@ -75,25 +123,14 @@ export function formatLifespan(
   referenceYear: number = new Date().getFullYear(),
 ): string {
   if (!person) return "";
-  const birth = formatYear(person.birthYear);
   const isDeceased =
     person.isLiving === false ||
     (typeof person.deathYear === "number" && Number.isFinite(person.deathYear));
-  const death = isDeceased ? formatYear(person.deathYear) : "";
-
-  let base = "";
-  if (birth && death) {
-    base = `${birth} - ${death}`;
-  } else if (birth) {
-    base = isDeceased ? `${birth} - 歿` : birth;
-  } else if (death) {
-    base = `卒 ${death}`;
-  } else if (isDeceased) {
-    base = "歿";
-  } else {
-    return "";
-  }
-
-  const age = resolveCoreLifespanAge(person, referenceYear);
-  return age !== null ? `${base} | ${age}` : base;
+  return formatLifespanText({
+    birthLabel: formatYear(person.birthYear),
+    deathLabel: isDeceased ? formatYear(person.deathYear) : "",
+    isDeceased,
+    age: resolveCoreLifespanAge(person, referenceYear),
+    emptyFallback: "deceased-only",
+  });
 }

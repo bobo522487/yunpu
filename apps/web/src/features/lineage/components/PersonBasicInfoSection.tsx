@@ -2,16 +2,16 @@ import React from 'react';
 import { Plus } from 'lucide-react';
 import type { PersonAttributeDto } from '../api';
 import type {
-  OtherInfoAliasItem,
-  OtherInfoAttributeItem,
-} from '../domain/personOtherInfo';
+  BasicInfoAliasItem,
+  BasicInfoAttributeItem,
+} from '../domain/lineageReadModel';
 import type { PersonAliasRecord } from '../types';
 import { PersonEditableItem } from './PersonEditableItem';
 import { PersonSectionCard } from './PersonSectionCard';
 
 interface PersonBasicInfoSectionProps {
-  aliases: ReadonlyArray<OtherInfoAliasItem>;
-  attributes: ReadonlyArray<OtherInfoAttributeItem>;
+  aliases: ReadonlyArray<BasicInfoAliasItem>;
+  attributes: ReadonlyArray<BasicInfoAttributeItem>;
   collapsed: boolean;
   onToggleCollapse: () => void;
   onCreateBasicInfo: () => void;

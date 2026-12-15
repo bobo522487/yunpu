@@ -46,7 +46,7 @@
 
     <!-- 我的家族 -->
     <view class="section-card card-paper">
-      <text class="section-title">我的家族</text>
+      <view class="section-title-row"><yp-icon name="folder-kanban" size="15" unit="px" color="var(--primary)" /><text class="section-title">我的家族</text></view>
       <picker
         wx:if="{{projects.length > 0}}"
         mode="selector"
@@ -60,7 +60,7 @@
             <text class="menu-label">切换当前家族</text>
             <text class="menu-desc">{{activeProject ? activeProject.name : '请选择家族'}}（共 {{projects.length}} 个）</text>
           </view>
-          <text class="menu-arrow">›</text>
+          <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
         </view>
       </picker>
       <view wx:else class="menu-row">
@@ -145,7 +145,7 @@
   <!-- 外观与配色预设（与 Web 端保持一致，浅/深色跟随系统） -->
   <view class="section-card card-paper">
     <view class="section-head-row">
-      <text class="section-title">外观配色</text>
+      <view class="section-title-row"><yp-icon name="palette" size="15" unit="px" color="var(--primary)" /><text class="section-title">外观配色</text></view>
       <text class="section-badge">{{colorScheme === 'dark' ? '深色模式（跟随系统）' : '浅色模式（跟随系统）'}}</text>
     </view>
     <view class="preset-grid">
@@ -164,14 +164,14 @@
           <text class="preset-name">{{item.label}}</text>
           <text class="preset-desc">{{item.description}}</text>
         </view>
-        <text wx:if="{{themePreset === item.id}}" class="preset-check">✓</text>
+        <yp-icon wx:if="{{themePreset === item.id}}" name="check" size="16" unit="px" color="var(--primary)" />
       </view>
     </view>
   </view>
 
   <!-- 电脑端扫码 / 6 位口令登录（未登录也可直接使用） -->
   <view class="section-card card-paper">
-    <text class="section-title">电脑端工作台登录</text>
+    <view class="section-title-row"><yp-icon name="shield-check" size="15" unit="px" color="var(--primary)" /><text class="section-title">电脑端工作台登录</text></view>
     <text class="login-tip">在电脑浏览器打开云谱工作台，可扫码或输入 6 位数字口令快速授权登录。</text>
 
     <button
@@ -197,6 +197,6 @@
 
   <!-- 退出登录 -->
   <view wx:if="{{authState === 'ready'}}" class="signout-wrap">
-    <button class="btn-secondary signout-btn" bindtap="onSignOut">退出登录</button>
+    <button class="btn-secondary signout-btn icon-btn-row" bindtap="onSignOut"><yp-icon name="log-out" size="15" unit="px" /><text>退出登录</text></button>
   </view>
 </view>

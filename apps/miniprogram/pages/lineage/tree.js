@@ -1,3 +1,4 @@
+const config = require("../../config");
 const {
   ensureMiniProgramSession,
   getActiveProjectId,
@@ -54,6 +55,9 @@ Page({
     zoomPercent: 100,
     canZoomIn: true,
     canZoomOut: true,
+    searchOpen: false,
+    viewMenuOpen: false,
+    avatarErrors: {},
 
 ...createInitialSessionState(),
 
@@ -77,6 +81,7 @@ Page({
   _ensureSession() {
     if (this._session) return this._session;
     this._session = createMiniProgramLineageSession({
+      apiBaseUrl: config.API_BASE_URL || "",
       transport: {
         ensureSession: ensureMiniProgramSession,
         get: authedGet,
@@ -135,7 +140,7 @@ Page({
     this._syncNavBarMetrics();
     this._viewportWidth = w;
     this._rawWindowHeight = h;
-    const topChrome = this.data.navTotalHeightPx + (isLandscape ? 0 : 51);
+    const topChrome = this.data.navTotalHeightPx;
     this._viewportHeight = Math.max(220, h - topChrome);
 
     if (this.data.isLandscape === isLandscape) return;
@@ -212,7 +217,7 @@ Page({
       const isLandscape = mode === "horizontal";
       this._viewportWidth = w;
       this._rawWindowHeight = h;
-      const topChrome = this.data.navTotalHeightPx + (isLandscape ? 0 : 51);
+      const topChrome = this.data.navTotalHeightPx;
       this._viewportHeight = Math.max(220, h - topChrome);
       if (this.data.isLandscape !== isLandscape) {
         this.setData({ isLandscape });
@@ -379,8 +384,45 @@ Page({
     this._ensureSession().clearSearch();
   },
 
+  onOpenSearch() {
+    this.setData({ searchOpen: true, viewMenuOpen: false });
+  },
+
+  onCloseSearch() {
+    this.setData({ searchOpen: false });
+    this._ensureSession().clearSearch();
+  },
+
+  onToggleViewMenu() {
+    this.setData({ viewMenuOpen: !this.data.viewMenuOpen, searchOpen: false });
+  },
+
+  onCloseViewMenu() {
+    if (this.data.viewMenuOpen) this.setData({ viewMenuOpen: false });
+  },
+
+  onSelectViewMode(e) {
+    const mode = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.mode;
+    this.setData({ viewMenuOpen: false });
+    if (mode === "vertical" || mode === "horizontal") {
+      this._ensureSession().setViewMode(mode);
+    }
+  },
+
+  onExpandAll() {
+    this.setData({ viewMenuOpen: false });
+    this._ensureSession().expandAll();
+  },
+
+  onAvatarError(e) {
+    const id = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id;
+    if (!id || this.data.avatarErrors[id]) return;
+    this.setData({ [`avatarErrors.${id}`]: true });
+  },
+
   onSelectSearchResult(e) {
     const dataset = (e.currentTarget && e.currentTarget.dataset) || {};
+    this.setData({ searchOpen: false });
     this._ensureSession().selectSearchResult({
       personId: dataset.id,
       targetLineageId: dataset.lineageid,
@@ -388,6 +430,7 @@ Page({
   },
 
   onLocateMe() {
+    this.setData({ viewMenuOpen: false });
     this._ensureSession().locateSelf();
   },
 
@@ -400,11 +443,6 @@ Page({
 
   onExpandUpward() {
     this._ensureSession().expandUpward();
-  },
-
-  onToggleViewScope() {
-    const nextScope = this.data.viewScope === "wufu" ? "full" : "wufu";
-    this._ensureSession().setViewScope(nextScope);
   },
 
   onCanvasChange(e) {
@@ -491,6 +529,11 @@ Page({
   },
 
   onResetView() {
+    const prevX = this._currentX;
+    const prevY = this._currentY;
+    const prevScale = this._currentScale;
+    this.setData({ viewMenuOpen: false });
+    this._ensureSession().resetFoldState();
     const pos = this._personToUnitMap[this.data.focusPersonId];
     const isHorizontal = this.data.viewMode === "horizontal";
     const targetX = pos ? pos.x : this.data.canvasWidth / 2;
@@ -506,9 +549,9 @@ Page({
     );
     this.setData(
       {
-        viewX: this._currentX,
-        viewY: this._currentY,
-        scaleValue: this._currentScale,
+        viewX: prevX,
+        viewY: prevY,
+        scaleValue: prevScale,
       },
       () => {
         this._currentX = resetX;
@@ -531,6 +574,14 @@ Page({
     this._ensureSession().openPersonDetail(personId);
   },
 
+  onToggleDetailBasicInfo() {
+    this.setData({ detailBasicInfoExpanded: !this.data.detailBasicInfoExpanded });
+  },
+
+  onToggleDetailEvents() {
+    this.setData({ detailEventsExpanded: !this.data.detailEventsExpanded });
+  },
+
   onToggleDetailFamily() {
     this.setData({ detailFamilyExpanded: !this.data.detailFamilyExpanded });
   },
@@ -540,8 +591,15 @@ Page({
     if (!memberId) return;
     const session = this._ensureSession();
     if (!session.hasPerson(memberId)) return;
-    session.openPersonDetail(memberId);
-    this._panToPerson(memberId);
+    session.selectFamilyMember(memberId);
+  },
+
+  onPreviewDetailPhoto(e) {
+    const current = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.url;
+    const urls = (this.data.detailPhotos || []).map((item) => item.url).filter(Boolean);
+    if (current && urls.length > 0 && wx.previewImage) {
+      wx.previewImage({ current, urls });
+    }
   },
 
 onCloseDetail() {

@@ -2,7 +2,7 @@
   <!-- 未登录引导 -->
   <view wx:if="{{authState === 'guest'}}" class="empty-state">
     <view class="empty-title">请先登录云谱账号</view>
-    <view class="empty-desc">微信登录后即可查看所属家族、浏览五服谱系树与电子谱书。</view>
+    <view class="empty-desc">微信登录后即可查看所属家族、浏览谱系树与电子谱书。</view>
     <button class="btn-primary empty-btn" bindtap="onGoToMe">前往「我的」登录</button>
   </view>
 
@@ -53,7 +53,7 @@
           >
             <view class="switch-pill">
               <text>切换</text>
-              <text class="switch-caret">▾</text>
+              <yp-icon name="chevron-down" size="13" unit="px" />
             </view>
           </picker>
         </view>
@@ -68,11 +68,11 @@
             <text class="bound-dot"></text>
             <text class="bound-text">已绑定本人：{{boundPerson.displayName}}</text>
           </view>
-          <text class="bound-action">查看我的五服 ›</text>
+          <view class="bound-action-row"><text class="bound-action">进入我的谱系</text><yp-icon name="chevron-right" size="14" unit="px" color="var(--primary)" /></view>
         </view>
         <view wx:else class="bound-banner bound-banner-muted" bindtap="onOpenMyWufu">
           <text class="bound-text-muted">尚未在谱系中绑定本人，点击进入谱系树选择本人绑定</text>
-          <text class="bound-action">去绑定 ›</text>
+          <view class="bound-action-row"><text class="bound-action">去绑定</text><yp-icon name="chevron-right" size="14" unit="px" color="var(--primary)" /></view>
         </view>
 
         <!-- 概览统计（族人 / 谱系 / 谱书） -->
@@ -96,7 +96,7 @@
 
       <!-- 家族谱系列表 -->
       <view class="section-header">
-        <text class="section-title">家族谱系</text>
+        <view class="section-title-row"><yp-icon name="git-branch" size="15" unit="px" color="var(--primary)" /><text class="section-title">家族谱系</text></view>
         <text class="section-hint">点击进入谱系树</text>
       </view>
 
@@ -128,20 +128,20 @@
               <text wx:if="{{item.hallName}}" class="lineage-meta"> · {{item.hallName}}</text>
             </view>
           </view>
-          <text class="lineage-arrow">›</text>
+          <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
         </view>
       </view>
 
       <!-- 电子谱书快捷入口 -->
       <view class="section-header">
-        <text class="section-title">家族典籍</text>
+        <view class="section-title-row"><yp-icon name="library-big" size="15" unit="px" color="var(--primary)" /><text class="section-title">家族典籍</text></view>
       </view>
       <view class="shortcut-card card" bindtap="onGoToBooks">
         <view class="shortcut-main">
           <text class="shortcut-title">电子谱书</text>
           <text class="shortcut-desc">{{bookCount > 0 ? '共 ' + bookCount + ' 部已归档谱书，支持移动端阅读' : '查看家族已排版的电子家谱'}}</text>
         </view>
-        <text class="lineage-arrow">›</text>
+        <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
       </view>
     </view>
   </scroll-view>

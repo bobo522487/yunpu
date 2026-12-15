@@ -7,7 +7,15 @@
     "tabColor": "#556a73",
     "tabSelectedColor": "#007b9d",
     "tabBgColor": "#ffffff",
-    "tabBorderStyle": "black"
+    "tabBorderStyle": "black",
+    "tabIconFamily": "assets/icons/tab/family-light.png",
+    "tabIconFamilyActive": "assets/icons/tab/family-light-active.png",
+    "tabIconLineage": "assets/icons/tab/lineage-light.png",
+    "tabIconLineageActive": "assets/icons/tab/lineage-light-active.png",
+    "tabIconBook": "assets/icons/tab/book-light.png",
+    "tabIconBookActive": "assets/icons/tab/book-light-active.png",
+    "tabIconMe": "assets/icons/tab/me-light.png",
+    "tabIconMeActive": "assets/icons/tab/me-light-active.png"
   },
   "dark": {
     "navBgColor": "#09141a",
@@ -17,6 +25,14 @@
     "tabColor": "#9daeb5",
     "tabSelectedColor": "#3bb9d8",
     "tabBgColor": "#0e1c21",
-    "tabBorderStyle": "white"
+    "tabBorderStyle": "white",
+    "tabIconFamily": "assets/icons/tab/family-dark.png",
+    "tabIconFamilyActive": "assets/icons/tab/family-dark-active.png",
+    "tabIconLineage": "assets/icons/tab/lineage-dark.png",
+    "tabIconLineageActive": "assets/icons/tab/lineage-dark-active.png",
+    "tabIconBook": "assets/icons/tab/book-dark.png",
+    "tabIconBookActive": "assets/icons/tab/book-dark-active.png",
+    "tabIconMe": "assets/icons/tab/me-dark.png",
+    "tabIconMeActive": "assets/icons/tab/me-dark-active.png"
   }
 }

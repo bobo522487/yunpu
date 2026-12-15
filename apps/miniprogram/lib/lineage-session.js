@@ -10,6 +10,8 @@ const {
   buildTreeLayout,
   buildHorizontalTreeLayout,
   formatPersonBiography,
+  resolveMediaUrl,
+  resolvePersonAvatarUrl,
 } = require("./tree-layout");
 const {
   buildPersonFamilyGroups,
@@ -37,6 +39,73 @@ const SEX_LABELS = {
   female: "女",
   unknown: "未知",
 };
+
+const SECONDARY_NAME_LABELS = {
+  zi: "字",
+  hao: "号",
+  former: "曾用名",
+  milk: "乳名",
+  genealogy: "谱名",
+  posthumous: "谥号",
+  other: "其他",
+};
+
+function buildUnifiedBasicInfoRows(fullPerson, attributeRows) {
+  const rows = [];
+  const names = Array.isArray(fullPerson && fullPerson.names) ? fullPerson.names : [];
+  names.forEach((item, idx) => {
+    if (!item || item.isPrimary) return;
+    const val = String(item.value || "").trim();
+    if (!val) return;
+    const label = SECONDARY_NAME_LABELS[item.type] || "名号";
+    rows.push({
+      id: `name:${item.id || idx}`,
+      label,
+      value: val,
+      kind: "name",
+    });
+  });
+  const attrs = Array.isArray(attributeRows) ? attributeRows : [];
+  attrs.forEach((attr, idx) => {
+    if (!attr || !attr.value) return;
+    rows.push({
+      id: attr.id || `attr:${idx}`,
+      label: attr.label || "其他",
+      value: attr.value,
+      kind: "attribute",
+    });
+  });
+  return rows;
+}
+
+function buildDetailPhotoRows(fullPerson, mediaItems, mediaBaseUrl) {
+  const list = Array.isArray(mediaItems) && mediaItems.length > 0
+    ? mediaItems
+    : Array.isArray(fullPerson && fullPerson.media)
+      ? fullPerson.media
+      : Array.isArray(fullPerson && fullPerson.photos)
+        ? fullPerson.photos
+        : [];
+  return list
+    .map((item, idx) => {
+      if (!item) return null;
+      const asset = item.asset && typeof item.asset === "object" ? item.asset : item;
+      const link = item.link && typeof item.link === "object" ? item.link : null;
+      const url = resolveMediaUrl(
+        asset.url || asset.objectKey || asset.key || asset.fileName || "",
+        mediaBaseUrl,
+      );
+      if (!url) return null;
+      return {
+        id: (link && link.id) || asset.id || item.id || `photo:${idx}`,
+        url,
+        caption: String(
+          (link && link.caption) || asset.caption || asset.title || item.caption || item.title || "",
+        ).trim(),
+      };
+    })
+    .filter(Boolean);
+}
 
 const RELATIVE_ROLES = [
   { key: "father", label: "父亲", defaultSex: "male" },
@@ -302,16 +371,23 @@ function createInitialSessionState() {
     detailRankBadge: "",
     detailIsSelf: false,
     detailFamily: { parents: [], siblings: [], spouses: [], children: [] },
+    detailAvatarUrl: "",
     detailFamilyCount: 0,
     detailFamilyExpanded: false,
     hasDetailFamily: false,
-    // 完整档案（按需拉取 GET /persons/:personId）：只读属性与事件时间线
+    // 完整档案（按需拉取 GET /persons/:personId）：ADR-0091 六段式分区卡
     detailExtrasStatus: "idle", // idle | loading | ready | error
     detailExtrasError: "",
+    detailBasicInfo: [],
+    hasDetailBasicInfo: false,
+    detailBasicInfoExpanded: false,
     detailFacts: [],
     detailAttributes: [],
     hasDetailFacts: false,
+    detailEventsExpanded: false,
     hasDetailAttributes: false,
+    detailPhotos: [],
+    hasDetailPhotos: false,
     canBindAsMe: false,
     canEditDetail: false,
     canAddDetailRelative: false,
@@ -366,6 +442,7 @@ function createMiniProgramLineageSession(deps) {
     setInterval: (fn, ms) => setInterval(fn, ms),
     clearInterval: (id) => clearInterval(id),
   };
+  const apiBaseUrl = typeof deps.apiBaseUrl === "string" ? deps.apiBaseUrl : "";
   const onChange = deps.onChange || (() => {});
   const onLayout = deps.onLayout || (() => {});
   const onToast = deps.onToast || (() => {});
@@ -429,6 +506,11 @@ function createMiniProgramLineageSession(deps) {
     );
   }
 
+  function resolveMediaBaseUrl() {
+    if (!apiBaseUrl || !state.activeProject || !state.activeProject.id) return "";
+    return `${apiBaseUrl.replace(/\/+$/, "")}/api/v1/projects/${state.activeProject.id}/media`;
+  }
+
   function applyLayout(
     targetRootId,
     hasMoreAncestors,
@@ -449,6 +531,7 @@ function createMiniProgramLineageSession(deps) {
       collapsedPersonIds: foldState.collapsedPersonIds,
       // 卡片名与 Web 同口径：谱系姓氏优先，其次家族姓氏（ADR-0071 / ADR-0085）。
       clanSurname: resolveClanSurname(),
+      mediaBaseUrl: resolveMediaBaseUrl(),
     };
 
     const layout =
@@ -905,6 +988,38 @@ function createMiniProgramLineageSession(deps) {
     applyLayout(state.focusPersonId, false, false);
   }
 
+  function expandAll() {
+    if (!topology) return;
+    foldState = computeFullPreset(topology, { expandAll: true });
+    applyLayout(state.focusPersonId, false, false);
+  }
+
+  function resetFoldState() {
+    if (!topology) return;
+    const bound = state.boundPerson;
+    const selfInLineage =
+      canLocateSelfInLineage(bound, state.activeLineage) &&
+      bound &&
+      personMap[bound.personId]
+        ? bound.personId
+        : null;
+    foldState = computeInitialFoldState(topology, selfInLineage);
+    const focusTarget =
+      selfInLineage ||
+      (rawPersons[0] && rawPersons[0].id) ||
+      state.focusPersonId;
+    applyLayout(focusTarget, false, false);
+  }
+
+  function selectFamilyMember(memberId) {
+    if (!memberId || !personMap[memberId]) return false;
+    if (topology) {
+      foldState = revealPersonByMinimalPath(topology, foldState, memberId);
+      applyLayout(memberId, false, false);
+    }
+    return openPersonDetail(memberId);
+  }
+
   function openPersonDetail(personId) {
     const person = personMap[personId];
     if (!person) return false;
@@ -964,6 +1079,7 @@ function createMiniProgramLineageSession(deps) {
       detailDisplayName,
       detailTone: resolvePersonTone(person ? person.sex : null),
       detailSealChar: resolveSealChar(detailDisplayName),
+      detailAvatarUrl: resolvePersonAvatarUrl(person, resolveMediaBaseUrl()),
       detailGeneration: generationLabel,
       detailLifespan: formatLifespan(person),
       detailSexLabel: SEX_LABELS[person.sex] || "未知",
@@ -975,14 +1091,20 @@ function createMiniProgramLineageSession(deps) {
       detailIsSelf: boundId === personId,
       detailFamily: family,
       detailFamilyCount,
-      detailFamilyExpanded: false,
+      detailFamilyExpanded: hasDetailFamily,
       hasDetailFamily,
       detailExtrasStatus: "idle",
       detailExtrasError: "",
+      detailBasicInfo: [],
+      hasDetailBasicInfo: false,
+      detailBasicInfoExpanded: false,
       detailFacts: [],
       detailAttributes: [],
       hasDetailFacts: false,
+      detailEventsExpanded: false,
       hasDetailAttributes: false,
+      detailPhotos: [],
+      hasDetailPhotos: false,
       canBindAsMe: !boundId && person.isLiving !== false,
       canEditDetail: editable,
       canAddDetailRelative: addable,
@@ -1005,9 +1127,12 @@ function createMiniProgramLineageSession(deps) {
     const seq = ++detailExtrasSeq;
     patchState({ detailExtrasStatus: "loading", detailExtrasError: "" });
     try {
-      const res = await transport.get(
-        `/api/v1/projects/${project.id}/persons/${personId}`,
-      );
+      const [res, mediaRes] = await Promise.all([
+        transport.get(`/api/v1/projects/${project.id}/persons/${personId}`),
+        transport
+          .get(`/api/v1/projects/${project.id}/persons/${personId}/media`)
+          .catch(() => null),
+      ]);
       if (seq !== detailExtrasSeq) return;
       const full = (res && res.person) || null;
       if (!full) {
@@ -1034,13 +1159,24 @@ function createMiniProgramLineageSession(deps) {
         full.events || [],
         rawRelations,
       );
+      const basicInfo = buildUnifiedBasicInfoRows(full, attributes.rows);
+      const mediaItems = Array.isArray(mediaRes && mediaRes.items)
+        ? mediaRes.items
+        : [];
+      const photos = buildDetailPhotoRows(full, mediaItems, resolveMediaBaseUrl());
       patchState({
         detailExtrasStatus: "ready",
         detailFamily: updatedFamily,
+        detailBasicInfo: basicInfo,
+        hasDetailBasicInfo: basicInfo.length > 0,
+        detailBasicInfoExpanded: basicInfo.length > 0,
         detailFacts: facts,
         hasDetailFacts: facts.length > 0,
+        detailEventsExpanded: facts.length > 0,
         detailAttributes: attributes.rows,
         hasDetailAttributes: attributes.totalCount > 0,
+        detailPhotos: photos,
+        hasDetailPhotos: photos.length > 0,
       });
     } catch (err) {
       if (seq !== detailExtrasSeq) return;
@@ -1063,10 +1199,17 @@ function createMiniProgramLineageSession(deps) {
       detailVisible: false,
       detailExtrasStatus: "idle",
       detailExtrasError: "",
+      detailAvatarUrl: "",
+      detailBasicInfo: [],
+      hasDetailBasicInfo: false,
+      detailBasicInfoExpanded: false,
+      detailEventsExpanded: false,
       detailFacts: [],
       detailAttributes: [],
       hasDetailFacts: false,
       hasDetailAttributes: false,
+      detailPhotos: [],
+      hasDetailPhotos: false,
       bindSmsMode: false,
       bindSmsCode: "",
     });
@@ -1479,6 +1622,9 @@ function createMiniProgramLineageSession(deps) {
     setViewMode,
     toggleViewMode,
     setViewScope,
+    expandAll,
+    resetFoldState,
+    selectFamilyMember,
     toggleCollapse,
     expandUpward,
 

@@ -21,7 +21,6 @@ import '@xyflow/react/dist/style.css';
 import {
   computeFullPreset,
   computeInitialFoldState,
-  computeWufuPreset,
   expandUpwardOneGeneration,
   revealPersonByMinimalPath,
   type ProgressiveFoldState,
@@ -34,7 +33,6 @@ import { getPersonGeneration } from '../utils/personDisplay';
 import {
   CanvasToolbar,
   type LineageViewDirection,
-  type LineageViewScope,
 } from './components/CanvasToolbar';
 import { GenerationRuler } from './components/GenerationRuler';
 import { GenealogyEdge } from './edges/GenealogyEdge';
@@ -110,8 +108,6 @@ interface GenealogyCanvasProps {
   focusRequest?: CanvasFocusRequest | null;
   clanSurname?: string;
   selfBoundPersonId?: string | null;
-  viewScope?: LineageViewScope;
-  onChangeViewScope?: (scope: LineageViewScope) => void;
   onLocateMe?: () => void;
   onInitialLocateSelf?: (personId: string) => void;
   onSearchPersons?: (query: string) => PersonDto[];
@@ -141,8 +137,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   focusRequest,
   clanSurname = '',
   selfBoundPersonId = null,
-  viewScope,
-  onChangeViewScope,
   onLocateMe,
   onInitialLocateSelf,
   onSearchPersons,
@@ -162,25 +156,20 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   const reactFlow = useReactFlow();
   const { zoom } = useViewport();
   const [foldState, setFoldState] = useState<ProgressiveFoldState>(() =>
-    computeInitialFoldState(
-      graphIndex.topology,
-      viewScope === 'wufu' ? selfBoundPersonId : null,
-    ),
+    computeInitialFoldState(graphIndex.topology, selfBoundPersonId),
   );
   const collapsedNodeIds = foldState.collapsedPersonIds;
   const visibleRootId = foldState.visibleRootId;
   const [openMenuPersonId, setOpenMenuPersonId] = useState<string | null>(null);
 
-  // ADR-0092：当切换谱系图、图谱首次就绪或切换五服/全谱视角时，0ms 本地重算初始折叠预设
+  // ADR-0092 / ADR-0093：当切换谱系图、图谱首次就绪或本人绑定态变化时，0ms 本地重算初始折叠预设
   const foldPresetSyncRef = useRef<{
     chartKey: string;
     hasPersons: boolean;
-    viewScope: LineageViewScope | undefined;
     selfBoundPersonId: string | null;
   }>({
     chartKey,
     hasPersons: persons.length > 0,
-    viewScope,
     selfBoundPersonId,
   });
 
@@ -190,18 +179,12 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     const changed =
       prev.chartKey !== chartKey ||
       (!prev.hasPersons && hasData) ||
-      prev.viewScope !== viewScope ||
       prev.selfBoundPersonId !== selfBoundPersonId;
     if (!changed) return;
 
-    const switchedFromWufuToFull =
-      prev.chartKey === chartKey &&
-      prev.viewScope === 'wufu' &&
-      viewScope === 'full';
     foldPresetSyncRef.current = {
       chartKey,
       hasPersons: hasData,
-      viewScope,
       selfBoundPersonId,
     };
 
@@ -209,26 +192,15 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       setFoldState({
         visibleRootId: null,
         collapsedPersonIds: new Set(),
-        preset: viewScope === 'wufu' ? 'wufu' : 'full',
+        preset: selfBoundPersonId ? 'wufu' : 'full',
       });
       return;
     }
 
-    if (
-      viewScope === 'wufu' &&
-      selfBoundPersonId &&
-      graphIndex.topology.personById.has(selfBoundPersonId)
-    ) {
-      setFoldState(computeWufuPreset(graphIndex.topology, selfBoundPersonId));
-      return;
-    }
-
     setFoldState(
-      computeFullPreset(graphIndex.topology, {
-        expandAll: switchedFromWufuToFull,
-      }),
+      computeInitialFoldState(graphIndex.topology, selfBoundPersonId),
     );
-  }, [chartKey, persons.length, viewScope, selfBoundPersonId, graphIndex.topology]);
+  }, [chartKey, persons.length, selfBoundPersonId, graphIndex.topology]);
 
   const handleToggleCollapse = useCallback((personId: string) => {
     setFoldState((prev) => {
@@ -252,7 +224,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     );
   }, [graphIndex.topology]);
 
-  const viewportKey = `${chartKey}::${viewScope ?? 'full'}::${viewDirection}`;
+  const viewportKey = `${chartKey}::${viewDirection}`;
   const lastRevealedFocusNonceRef = useRef<number | null>(null);
   const viewportControllerRef = useRef(
     createLineageViewportController(viewportKey),
@@ -640,10 +612,40 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     graphIndex,
   ]);
 
+  const [resetNonce, setResetNonce] = useState(0);
+
   const handleResetView = useCallback(() => {
     markUserInteracted();
-    resetViewportToFirstAncestor(350);
-  }, [markUserInteracted, resetViewportToFirstAncestor]);
+    setFoldState(
+      computeInitialFoldState(graphIndex.topology, selfBoundPersonId),
+    );
+    setResetNonce((n) => n + 1);
+  }, [markUserInteracted, graphIndex.topology, selfBoundPersonId]);
+
+  useEffect(() => {
+    if (resetNonce === 0) return;
+    const rafId = requestAnimationFrame(() => {
+      if (selfBoundPersonId && hasPersonNode(nodes, selfBoundPersonId)) {
+        focusPersonInViewport(selfBoundPersonId, 350, 1);
+      } else {
+        resetViewportToFirstAncestor(350);
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [
+    resetNonce,
+    nodes,
+    selfBoundPersonId,
+    focusPersonInViewport,
+    resetViewportToFirstAncestor,
+  ]);
+
+  const handleExpandAll = useCallback(() => {
+    markUserInteracted();
+    setFoldState(
+      computeFullPreset(graphIndex.topology, { expandAll: true }),
+    );
+  }, [markUserInteracted, graphIndex.topology]);
 
   const activeGeneration = useMemo(() => {
     if (!selectedPersonId) return null;
@@ -744,8 +746,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
             minZoom={MIN_ZOOM}
             maxZoom={MAX_ZOOM}
             viewDirection={viewDirection}
-            viewScope={viewScope}
-            onChangeViewScope={onChangeViewScope}
+            onExpandAll={persons.length > 0 ? handleExpandAll : undefined}
             onZoomIn={() => {
               markUserInteracted();
               reactFlow.zoomIn({ duration: 150 });

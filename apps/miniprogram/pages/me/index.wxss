@@ -350,3 +350,21 @@
   color: var(--destructive);
   border-color: var(--border);
 }
+
+/* ADR-0093: 我的页线性图标与标题行对齐 */
+.section-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.section-title-row .section-title {
+  margin-bottom: 0;
+}
+
+.icon-btn-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+}

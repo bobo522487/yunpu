@@ -24,22 +24,33 @@
     "list": [
       {
         "pagePath": "pages/family/index",
-        "text": "家族"
+        "text": "家族",
+        "iconPath": "@tabIconFamily",
+        "selectedIconPath": "@tabIconFamilyActive"
       },
       {
         "pagePath": "pages/lineage/tree",
-        "text": "谱系"
+        "text": "谱系",
+        "iconPath": "@tabIconLineage",
+        "selectedIconPath": "@tabIconLineageActive"
       },
       {
         "pagePath": "pages/book/index",
-        "text": "谱书"
+        "text": "谱书",
+        "iconPath": "@tabIconBook",
+        "selectedIconPath": "@tabIconBookActive"
       },
       {
         "pagePath": "pages/me/index",
-        "text": "我的"
+        "text": "我的",
+        "iconPath": "@tabIconMe",
+        "selectedIconPath": "@tabIconMeActive"
       }
     ]
   },
   "style": "v2",
-  "sitemapLocation": "sitemap.json"
+  "sitemapLocation": "sitemap.json",
+  "usingComponents": {
+    "yp-icon": "/components/yp-icon/index"
+  }
 }

@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Home,
   LocateFixed,
+  Maximize2,
   Minus,
   Network,
   Plus,
@@ -15,7 +16,6 @@ import type { PersonDto } from '../../api';
 import { SubgraphSearchInput } from './SubgraphSearchInput';
 
 export type LineageViewDirection = 'vertical' | 'horizontal';
-export type LineageViewScope = 'wufu' | 'full';
 
 export interface LineageViewOption {
   value: LineageViewDirection;
@@ -32,8 +32,7 @@ export interface CanvasToolbarProps {
   minZoom?: number;
   maxZoom?: number;
   viewDirection?: LineageViewDirection;
-  viewScope?: LineageViewScope;
-  onChangeViewScope?: (scope: LineageViewScope) => void;
+  onExpandAll?: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onZoomReset?: () => void;
@@ -57,8 +56,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   minZoom = 0.2,
   maxZoom = 2.8,
   viewDirection = 'horizontal',
-  viewScope,
-  onChangeViewScope,
+  onExpandAll,
   onZoomIn,
   onZoomOut,
   onZoomReset,
@@ -161,12 +159,12 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         </button>
       </div>
 
-      {/* 2. 重置视图（恢复 100% 并将第一世锚定至初始阅读位置） */}
+      {/* 2. 重置视图（恢复初始折叠预设与 100% 缩放，ADR-0093） */}
       <button
         type="button"
         data-testid="reset-lineage-view-button"
         onClick={onResetView}
-        title="重置视图（100% 并定位第一世）"
+        title="重置视图（恢复初始预设与 100% 缩放）"
         aria-label="重置视图"
         className={cn(SURFACE_CLASS, ICON_BUTTON_BASE, 'h-10 w-10')}
       >
@@ -185,49 +183,6 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         >
           <LocateFixed size={16} strokeWidth={2} aria-hidden="true" />
         </button>
-      )}
-
-      {/* 3.5 谱系范围切换（五服 | 全谱，仅当前谱系已绑定本人时展示） */}
-      {viewScope && onChangeViewScope && (
-        <div
-          role="group"
-          aria-label="谱系视角"
-          className={cn(
-            SURFACE_CLASS,
-            'h-10 inline-flex items-center overflow-hidden p-0.5 gap-0.5'
-          )}
-        >
-          <button
-            type="button"
-            data-testid="view-scope-wufu"
-            aria-pressed={viewScope === 'wufu'}
-            onClick={() => onChangeViewScope('wufu')}
-            title="五服视角（可点击折叠按钮随时向外展开）"
-            className={cn(
-              'h-full px-2.5 rounded-md text-[12px] whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              viewScope === 'wufu'
-                ? 'bg-[var(--surface-active)] text-primary font-medium'
-                : 'text-foreground/75 hover:text-foreground hover:bg-[var(--surface-hover)]'
-            )}
-          >
-            五服
-          </button>
-          <button
-            type="button"
-            data-testid="view-scope-full"
-            aria-pressed={viewScope === 'full'}
-            onClick={() => onChangeViewScope('full')}
-            title="展开全谱视角"
-            className={cn(
-              'h-full px-2.5 rounded-md text-[12px] whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              viewScope === 'full'
-                ? 'bg-[var(--surface-active)] text-primary font-medium'
-                : 'text-foreground/75 hover:text-foreground hover:bg-[var(--surface-hover)]'
-            )}
-          >
-            全谱
-          </button>
-        </div>
       )}
 
       {/* 4. 打印 */}
@@ -328,6 +283,32 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
                 </button>
               );
             })}
+            {onExpandAll && (
+              <>
+                <div
+                  role="separator"
+                  className="my-1 h-px bg-border/80"
+                />
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="expand-all-lineage-button"
+                  onClick={() => {
+                    onExpandAll();
+                    setMenuOpen(false);
+                  }}
+                  className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-md text-[13px] text-left text-foreground hover:bg-[var(--surface-hover)] transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="truncate">展开全谱</span>
+                  <Maximize2
+                    size={13}
+                    strokeWidth={2}
+                    className="text-muted-foreground shrink-0"
+                    aria-hidden="true"
+                  />
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>

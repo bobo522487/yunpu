@@ -1,11 +1,11 @@
 <view class="tree-page {{themeClass}} {{isLandscape ? 'is-landscape' : ''}}">
-  <!-- 自定义顶栏：最左侧返回家族 + 谱系下拉切换（取代原家族标题） -->
+  <!-- 自定义顶栏：最左侧返回家族 + 谱系下拉切换（Lucide 线性图标对齐 Web） -->
   <view
     class="custom-nav"
     style="padding-top: {{navTopPx}}px; height: {{navHeightPx}}px; padding-right: {{navRightPadPx}}px;"
   >
     <view class="nav-back-btn" bindtap="onBackToFamily">
-      <text class="nav-back-icon">‹</text>
+      <yp-icon name="arrow-left" size="15" unit="px" />
       <text class="nav-back-text">家族</text>
     </view>
 
@@ -19,8 +19,9 @@
       bindchange="onLineageChange"
     >
       <view class="nav-lineage-trigger">
+        <yp-icon name="git-branch" size="14" unit="px" />
         <text class="nav-lineage-name">{{activeLineage.name || '选择谱系'}}</text>
-        <text class="nav-lineage-caret">▾</text>
+        <yp-icon name="chevron-down" size="13" unit="px" />
       </view>
     </picker>
     <view wx:else class="nav-title-fallback">
@@ -30,6 +31,9 @@
 
   <!-- 未登录引导 -->
   <view wx:if="{{authState === 'guest'}}" class="empty-state">
+    <view class="empty-icon-ring">
+      <yp-icon name="user" size="48" />
+    </view>
     <view class="empty-title">请先登录云谱账号</view>
     <view class="empty-desc">登录后即可浏览您所属家族的谱系树、查阅电子谱书与亲属称谓。</view>
     <button class="btn-primary empty-btn" bindtap="onGoToMe">前往「我的」登录</button>
@@ -42,44 +46,61 @@
 
   <!-- 主界面 -->
   <block wx:else>
-    <!-- 轻量搜索条（横屏自动隐藏以最大化画布视野） -->
-    <view wx:if="{{!isLandscape && projects.length > 0}}" class="search-strip">
-      <view class="search-row">
-        <input
-          class="search-input"
-          placeholder="搜索族人姓名或字辈…"
-          placeholder-class="search-placeholder"
-          value="{{searchKeyword}}"
-          bindinput="onSearchInput"
-          confirm-type="search"
-        />
-        <text wx:if="{{searchKeyword}}" class="search-clear" bindtap="onClearSearch">清空</text>
+    <!-- 顶部半透明搜索浮层（由底部悬浮工具栏搜索图标唤起，最大化画布留白，ADR-0093） -->
+    <view
+      wx:if="{{searchOpen}}"
+      class="search-overlay-mask"
+      style="top: {{navTotalHeightPx}}px;"
+      bindtap="onCloseSearch"
+    >
+      <view class="search-overlay-panel" catchtap="noop">
+        <view class="search-row">
+          <yp-icon name="search" size="16" unit="px" color="var(--muted-fg)" />
+          <input
+            class="search-input"
+            focus="{{searchOpen}}"
+            placeholder="搜索族人姓名或字辈…"
+            placeholder-class="search-placeholder"
+            value="{{searchKeyword}}"
+            bindinput="onSearchInput"
+            confirm-type="search"
+          />
+          <view wx:if="{{searchKeyword}}" class="search-clear-btn" bindtap="onClearSearch">
+            <yp-icon name="x" size="15" unit="px" color="var(--muted-fg)" />
+          </view>
+          <text class="search-cancel" bindtap="onCloseSearch">取消</text>
+        </view>
+
+        <scroll-view
+          wx:if="{{searchKeyword}}"
+          scroll-y
+          class="search-results-scroll"
+        >
+          <view wx:if="{{searching}}" class="search-hint">正在搜索…</view>
+          <view wx:elif="{{searchResults.length === 0}}" class="search-hint">未找到匹配的族人</view>
+          <view
+            wx:for="{{searchResults}}"
+            wx:key="id"
+            class="search-item"
+            data-id="{{item.id}}"
+            data-lineageid="{{item.lineageId}}"
+            bindtap="onSelectSearchResult"
+          >
+            <view class="search-item-left">
+              <text class="search-item-name">{{item.displayName}}</text>
+              <text class="search-item-meta">{{item.birthYear ? item.birthYear + '年生' : ''}}{{item.generationWord ? ' · ' + item.generationWord + '字辈' : ''}}</text>
+            </view>
+            <yp-icon name="chevron-right" size="15" unit="px" color="var(--muted-fg)" />
+          </view>
+        </scroll-view>
       </view>
     </view>
 
-    <!-- 搜索下拉列表 -->
-    <scroll-view
-      wx:if="{{searchKeyword && (searchResults.length > 0 || searching)}}"
-      scroll-y
-      class="search-dropdown"
-      style="top: {{navTotalHeightPx + 51}}px;"
-    >
-      <view wx:if="{{searching}}" class="search-hint">正在搜索…</view>
-      <view
-        wx:for="{{searchResults}}"
-        wx:key="id"
-        class="search-item"
-        data-id="{{item.id}}"
-        data-lineageid="{{item.lineageId}}"
-        bindtap="onSelectSearchResult"
-      >
-        <text class="search-item-name">{{item.displayName}}</text>
-        <text class="search-item-meta">{{item.birthYear ? item.birthYear + '年生' : ''}}{{item.generationWord ? ' · ' + item.generationWord + '字辈' : ''}}</text>
-      </view>
-    </scroll-view>
-
     <!-- 错误提示 -->
     <view wx:if="{{errorMsg}}" class="empty-state">
+      <view class="empty-icon-ring">
+        <yp-icon name="circle-alert" size="48" />
+      </view>
       <view class="empty-title">加载失败，请稍后重试</view>
       <view class="empty-desc">{{errorMsg}}</view>
       <button class="btn-secondary empty-btn" bindtap="bootstrap">重试</button>
@@ -87,11 +108,17 @@
 
     <!-- 无家族 / 无族人 -->
     <view wx:elif="{{!loadingTree && projects.length === 0}}" class="empty-state">
+      <view class="empty-icon-ring">
+        <yp-icon name="folder-kanban" size="48" />
+      </view>
       <view class="empty-title">尚未加入任何家族</view>
       <view class="empty-desc">请联系家族所有者或编辑者通过微信邀请链接将您加入家族。</view>
     </view>
 
     <view wx:elif="{{!loadingTree && units.length === 0 && horizontalRows.length === 0}}" class="empty-state">
+      <view class="empty-icon-ring">
+        <yp-icon name="git-branch" size="48" />
+      </view>
       <view class="empty-title">当前谱系暂无族人记录</view>
       <view class="empty-desc">{{canAddPerson ? '您可以立即添加本支始祖，开启家族谱系记录。' : '切换上方谱系或稍后再来查看。'}}</view>
       <button
@@ -104,7 +131,7 @@
     </view>
 
     <!-- 谱系画布（竖版树形 / 横版树形大纲） -->
-    <view wx:else class="canvas-shell">
+    <view wx:else class="canvas-shell" bindtap="onCloseViewMenu">
       <movable-area class="canvas-area" scale-area>
         <movable-view
           class="canvas-view"
@@ -129,7 +156,7 @@
             style="left: {{item.x}}px; top: {{item.y}}px; width: {{item.width}}px; height: {{item.height}}px;"
           ></view>
 
-          <!-- 竖版视图：Web 风格顶部性别色条卡片 -->
+          <!-- 竖版视图：Web 风格顶部性别色条卡片 + 真实头像 + +N 折叠胶囊（ADR-0093） -->
           <block wx:if="{{viewMode === 'vertical'}}">
             <view
               wx:for="{{units}}"
@@ -143,7 +170,10 @@
                 catchtap="onExpandUpward"
                 aria-role="button"
                 aria-label="向上展开上一代父辈"
-              >↑ 展开父辈</view>
+              >
+                <yp-icon name="arrow-up" size="12" unit="px" />
+                <text>展开父辈</text>
+              </view>
               <view
                 wx:for="{{item.members}}"
                 wx:for-item="m"
@@ -156,7 +186,16 @@
                 <view wx:if="{{m.isFirstAncestor && !m.isBound}}" class="badge-progenitor">始祖</view>
                 <view wx:if="{{m.isBound}}" class="badge-me">我</view>
                 <view class="avatar-circle avatar-{{m.tone}}">
-                  <text>{{m.sealChar}}</text>
+                  <image
+                    wx:if="{{m.avatarUrl && !avatarErrors[m.id]}}"
+                    class="avatar-photo"
+                    src="{{m.avatarUrl}}"
+                    mode="aspectFill"
+                    lazy-load
+                    data-id="{{m.id}}"
+                    binderror="onAvatarError"
+                  />
+                  <text wx:else>{{m.sealChar}}</text>
                 </view>
                 <text class="person-name">{{m.displayName}}</text>
                 <text wx:if="{{m.lifespan}}" class="person-sub">{{m.lifespan}}</text>
@@ -167,12 +206,12 @@
                   catchtap="onToggleCollapse"
                   aria-role="button"
                   aria-label="{{m.isCollapsed ? '展开后代' : '折叠后代'}}"
-                >{{m.isCollapsed ? '+' : '−'}}</view>
+                >{{m.collapseBadgeText || (m.isCollapsed ? '+' : '−')}}</view>
               </view>
             </view>
           </block>
 
-          <!-- 横版视图：Web 风格左侧性别色条单行大纲卡片 -->
+          <!-- 横版视图：Web 风格左侧性别色条单行大纲卡片 + 真实头像 + +N 折叠胶囊（ADR-0093） -->
           <block wx:else>
             <view
               wx:for="{{horizontalRows}}"
@@ -188,10 +227,22 @@
                 catchtap="onExpandUpward"
                 aria-role="button"
                 aria-label="向上展开上一代父辈"
-              >← 父辈</view>
+              >
+                <yp-icon name="arrow-left" size="11" unit="px" />
+                <text>父辈</text>
+              </view>
               <view class="card-stripe-left stripe-{{item.tone}}"></view>
               <view class="h-avatar avatar-{{item.tone}}">
-                <text>{{item.sealChar}}</text>
+                <image
+                  wx:if="{{item.avatarUrl && !avatarErrors[item.id]}}"
+                  class="avatar-photo"
+                  src="{{item.avatarUrl}}"
+                  mode="aspectFill"
+                  lazy-load
+                  data-id="{{item.id}}"
+                  binderror="onAvatarError"
+                />
+                <text wx:else>{{item.sealChar}}</text>
               </view>
               <view class="h-main">
                 <view class="h-name-line">
@@ -207,13 +258,13 @@
                 catchtap="onToggleCollapse"
                 aria-role="button"
                 aria-label="{{item.isCollapsed ? '展开后代' : '折叠后代'}}"
-              >{{item.isCollapsed ? '+' : '−'}}</view>
+              >{{item.collapseBadgeText || (item.isCollapsed ? '+' : '−')}}</view>
             </view>
           </block>
         </movable-view>
       </movable-area>
 
-      <!-- 左侧固定浮动竖排世次标尺（真实第X世，随画布纵向平移与缩放实时同步） -->
+      <!-- 左侧固定浮动竖排世次标尺 -->
       <view wx:if="{{viewMode === 'vertical' && floatingRuler.length > 0}}" class="floating-gen-rail">
         <view
           wx:for="{{floatingRuler}}"
@@ -227,7 +278,7 @@
         </view>
       </view>
 
-      <!-- 顶部固定浮动横排世次标尺（与 Web GenerationRuler 同口径：列宽取单代步进，随横向平移/缩放同步） -->
+      <!-- 顶部固定浮动横排世次标尺 -->
       <view wx:if="{{viewMode === 'horizontal' && horizontalRuler.length > 0}}" class="h-gen-rail">
         <view
           wx:for="{{horizontalRuler}}"
@@ -240,67 +291,70 @@
         </view>
       </view>
 
-      <!-- 右下悬浮快捷工具栏（顺序与 Web CanvasToolbar 对齐：缩放 − / % / + → 复位 → 定位到我 → 视图切换） -->
-      <view class="zoom-controls" aria-role="toolbar" aria-label="谱系画布工具栏">
-        <view
-          class="zoom-btn {{canZoomOut ? '' : 'is-disabled'}}"
-          bindtap="{{canZoomOut ? 'onZoomOut' : 'noop'}}"
-          aria-role="button"
-          aria-disabled="{{!canZoomOut}}"
-          aria-label="缩小"
-        >
-          −
+      <!-- 底部毛玻璃分组图标工具栏（ADR-0093：搜索 / 定位到我 / 视图与展开全谱菜单 / 复位，触控热区 ≥ 44px） -->
+      <view class="glass-toolbar-anchor" catchtap="noop" aria-role="toolbar" aria-label="谱系画布工具栏">
+        <!-- 视图与展开全谱上拉菜单 -->
+        <view wx:if="{{viewMenuOpen}}" class="view-menu-popover">
+          <view
+            class="view-menu-item {{viewMode === 'vertical' ? 'is-active' : ''}}"
+            data-mode="vertical"
+            bindtap="onSelectViewMode"
+          >
+            <text>竖向谱系图</text>
+            <yp-icon wx:if="{{viewMode === 'vertical'}}" name="check" size="15" unit="px" color="var(--primary)" />
+          </view>
+          <view
+            class="view-menu-item {{viewMode === 'horizontal' ? 'is-active' : ''}}"
+            data-mode="horizontal"
+            bindtap="onSelectViewMode"
+          >
+            <text>横向谱系图</text>
+            <yp-icon wx:if="{{viewMode === 'horizontal'}}" name="check" size="15" unit="px" color="var(--primary)" />
+          </view>
+          <view class="view-menu-divider"></view>
+          <view class="view-menu-item" bindtap="onExpandAll">
+            <text>展开全谱</text>
+            <yp-icon name="maximize-2" size="14" unit="px" color="var(--muted-fg)" />
+          </view>
         </view>
-        <view
-          class="zoom-btn zoom-btn-sm"
-          bindtap="onZoomReset"
-          aria-role="button"
-          aria-label="当前缩放 {{zoomPercent}}%，点击恢复 100%"
-        >
-          {{zoomPercent}}%
-        </view>
-        <view
-          class="zoom-btn {{canZoomIn ? '' : 'is-disabled'}}"
-          bindtap="{{canZoomIn ? 'onZoomIn' : 'noop'}}"
-          aria-role="button"
-          aria-disabled="{{!canZoomIn}}"
-          aria-label="放大"
-        >
-          +
-        </view>
-        <view
-          class="zoom-btn zoom-btn-sm"
-          bindtap="onResetView"
-          aria-role="button"
-          aria-label="重置视图"
-        >
-          复位
-        </view>
-        <view
-          wx:if="{{canLocateSelf}}"
-          class="zoom-btn zoom-btn-locate"
-          bindtap="onLocateMe"
-          aria-role="button"
-          aria-label="定位到我"
-        >
-          我
-        </view>
-        <view
-          wx:if="{{canLocateSelf}}"
-          class="zoom-btn zoom-btn-sm"
-          bindtap="onToggleViewScope"
-          aria-role="button"
-          aria-label="{{viewScope === 'wufu' ? '切换为全谱视角' : '切换为五服视角'}}"
-        >
-          {{viewScope === 'wufu' ? '全谱' : '五服'}}
-        </view>
-        <view
-          class="zoom-btn zoom-btn-mode"
-          bindtap="onToggleViewMode"
-          aria-role="button"
-          aria-label="{{viewMode === 'horizontal' ? '切换为竖向谱系图' : '切换为横向谱系图'}}"
-        >
-          {{viewMode === 'horizontal' ? '竖向' : '横向'}}
+
+        <view class="glass-toolbar">
+          <view
+            class="glass-tool-btn"
+            bindtap="onOpenSearch"
+            aria-role="button"
+            aria-label="搜索族人"
+          >
+            <yp-icon name="search" size="18" unit="px" />
+          </view>
+          <view wx:if="{{canLocateSelf}}" class="glass-tool-sep"></view>
+          <view
+            wx:if="{{canLocateSelf}}"
+            class="glass-tool-btn"
+            bindtap="onLocateMe"
+            aria-role="button"
+            aria-label="定位到我"
+          >
+            <yp-icon name="locate-fixed" size="18" unit="px" />
+          </view>
+          <view class="glass-tool-sep"></view>
+          <view
+            class="glass-tool-btn {{viewMenuOpen ? 'is-active' : ''}}"
+            bindtap="onToggleViewMenu"
+            aria-role="button"
+            aria-label="切换谱系视图与展开全谱"
+          >
+            <yp-icon name="network" size="18" unit="px" />
+          </view>
+          <view class="glass-tool-sep"></view>
+          <view
+            class="glass-tool-btn"
+            bindtap="onResetView"
+            aria-role="button"
+            aria-label="重置视图"
+          >
+            <yp-icon name="home" size="18" unit="px" />
+          </view>
         </view>
       </view>
 
@@ -311,15 +365,23 @@
     </view>
   </block>
 
-  <!-- 族人详情抽屉（对齐 ADR-0087 六段式顺序：[行传] → [基本] → [属性]（空态隐藏） → [家庭]（默认折叠） → [事件]） -->
+  <!-- 族人详情抽屉（ADR-0091 / ADR-0093 六段式圆角分区卡：重要资料 → 基本资料 → 事件 → 家庭成员 → 行传 → 照片） -->
   <view wx:if="{{detailVisible}}" class="sheet-mask" bindtap="onCloseDetail">
-    <view class="sheet-panel" catchtap="noop">
+    <view class="sheet-panel detail-sheet-panel" catchtap="noop">
       <view class="sheet-handle"></view>
 
-      <!-- 1. 头部身份卡片 -->
+      <!-- 顶部身份头 -->
       <view class="detail-head">
         <view class="detail-avatar avatar-{{detailTone}}">
-          <text>{{detailSealChar}}</text>
+          <image
+            wx:if="{{detailAvatarUrl && !avatarErrors[detailPerson.id]}}"
+            class="avatar-photo"
+            src="{{detailAvatarUrl}}"
+            mode="aspectFill"
+            data-id="{{detailPerson.id}}"
+            binderror="onAvatarError"
+          />
+          <text wx:else>{{detailSealChar}}</text>
         </view>
         <view class="detail-title-col">
           <view class="detail-name-row">
@@ -331,26 +393,27 @@
           </view>
           <text class="detail-life-line">{{detailLifespan ? detailLifespan + ' · ' : ''}}{{detailSexLabel}}{{detailPerson.isLiving === false ? ' · 已故' : ' · 健在'}}{{detailAgeLabel ? ' · ' + detailAgeLabel : ''}}</text>
         </view>
-        <text class="sheet-close" bindtap="onCloseDetail">✕</text>
+        <view class="sheet-close-btn" bindtap="onCloseDetail" aria-role="button" aria-label="关闭详情">
+          <yp-icon name="x" size="18" unit="px" color="var(--muted-fg)" />
+        </view>
       </view>
 
-      <scroll-view scroll-y class="detail-scroll">
-        <!-- 完整档案加载态（属性 / 事件时间线按需拉取） -->
+      <scroll-view scroll-y class="detail-scroll detail-cards-scroll">
+        <!-- 完整档案加载态 -->
         <view wx:if="{{detailExtrasStatus === 'loading'}}" class="detail-extras-hint">正在加载完整档案…</view>
         <view wx:elif="{{detailExtrasStatus === 'error'}}" class="detail-extras-hint detail-extras-error">
           <text>{{detailExtrasError || '加载失败，请稍后重试'}}</text>
           <text class="detail-extras-retry" bindtap="onRetryDetailExtras">重试</text>
         </view>
 
-        <!-- 1. 行传 -->
-        <view class="detail-section">
-          <text class="section-label">行传</text>
-          <text class="bio-text">{{detailBiography}}</text>
-        </view>
-
-        <!-- 2. 基本 -->
-        <view class="detail-section">
-          <text class="section-label">基本</text>
+        <!-- ① 重要资料 -->
+        <view class="detail-card">
+          <view class="detail-card-head">
+            <view class="detail-card-title-row">
+              <yp-icon name="user" size="14" unit="px" color="var(--primary)" />
+              <text class="detail-card-title">重要资料</text>
+            </view>
+          </view>
           <view class="meta-grid">
             <view class="meta-cell">
               <text class="meta-label">性别</text>
@@ -371,21 +434,61 @@
           </view>
         </view>
 
-        <!-- 3. 属性（只读：无内容时收起隐藏；敏感值由后端按角色脱敏） -->
-        <view wx:if="{{detailExtrasStatus === 'ready' && hasDetailAttributes}}" class="detail-section">
-          <text class="section-label">属性</text>
-          <view class="attr-list">
-            <view wx:for="{{detailAttributes}}" wx:key="id" class="attr-row">
-              <text class="attr-label">{{item.label}}</text>
-              <text class="attr-value">{{item.value}}</text>
+        <!-- ② 基本资料（名号 + 属性平铺单列，空态默认折叠） -->
+        <view class="detail-card">
+          <view class="detail-card-head" bindtap="onToggleDetailBasicInfo">
+            <view class="detail-card-title-row">
+              <yp-icon name="file-text" size="14" unit="px" color="var(--primary)" />
+              <text class="detail-card-title">基本资料</text>
+              <text wx:if="{{detailBasicInfo.length > 0}}" class="detail-card-count">{{detailBasicInfo.length}}</text>
             </view>
+            <yp-icon name="{{detailBasicInfoExpanded ? 'chevron-up' : 'chevron-down'}}" size="15" unit="px" color="var(--muted-fg)" />
           </view>
+          <block wx:if="{{detailBasicInfoExpanded}}">
+            <view wx:if="{{hasDetailBasicInfo}}" class="attr-list">
+              <view wx:for="{{detailBasicInfo}}" wx:key="id" class="attr-row">
+                <text class="attr-label">{{item.label}}</text>
+                <text class="attr-value">{{item.value}}</text>
+              </view>
+            </view>
+            <view wx:else class="detail-card-empty">暂无名号与扩展资料</view>
+          </block>
         </view>
 
-        <!-- 4. 家庭（默认折叠，点击展开） -->
-        <view wx:if="{{hasDetailFamily}}" class="detail-section">
+        <!-- ③ 事件（时间线，空态默认折叠） -->
+        <view class="detail-card">
+          <view class="detail-card-head" bindtap="onToggleDetailEvents">
+            <view class="detail-card-title-row">
+              <yp-icon name="calendar" size="14" unit="px" color="var(--primary)" />
+              <text class="detail-card-title">事件</text>
+              <text wx:if="{{detailFacts.length > 0}}" class="detail-card-count">{{detailFacts.length}}</text>
+            </view>
+            <yp-icon name="{{detailEventsExpanded ? 'chevron-up' : 'chevron-down'}}" size="15" unit="px" color="var(--muted-fg)" />
+          </view>
+          <block wx:if="{{detailEventsExpanded}}">
+            <view wx:if="{{hasDetailFacts}}" class="fact-list">
+              <view wx:for="{{detailFacts}}" wx:key="id" class="fact-row">
+                <text class="fact-year">{{item.yearText}}</text>
+                <view class="fact-rail"><view class="fact-dot"></view></view>
+                <view class="fact-body">
+                  <view class="fact-title-row">
+                    <text class="fact-title">{{item.title}}</text>
+                    <text wx:if="{{item.subLabel}}" class="fact-sub">{{item.subLabel}}</text>
+                    <text wx:if="{{item.ageLabel}}" class="fact-age">{{item.ageLabel}}</text>
+                  </view>
+                  <text wx:if="{{item.dateText || item.placeText}}" class="fact-meta">{{item.dateText}}{{item.dateText && item.placeText ? ' · ' : ''}}{{item.placeText}}</text>
+                  <text wx:if="{{item.detailText}}" class="fact-detail {{item.detailText === '未填写' ? 'is-placeholder' : ''}}">{{item.detailText}}</text>
+                </view>
+              </view>
+            </view>
+            <view wx:else class="detail-card-empty">暂无生平事件记录</view>
+          </block>
+        </view>
+
+        <!-- ④ 家庭成员（父母 / 兄妹 / 配偶 / 儿女，支持点击跳转切换并聚焦画布） -->
+        <view class="detail-card">
           <template name="familyMemberRow">
-            <view class="family-row">
+            <view class="family-row family-row-clickable" data-id="{{id}}" bindtap="onTapFamilyMember">
               <view class="family-avatar avatar-{{tone}}">
                 <text>{{sealChar}}</text>
               </view>
@@ -394,65 +497,86 @@
                 <text wx:if="{{lifespan}}" class="family-row-life">{{lifespan}}</text>
               </view>
               <text wx:if="{{relationLabel}}" class="family-row-rel">{{relationLabel}}</text>
+              <yp-icon name="chevron-right" size="14" unit="px" color="var(--muted-fg)" />
             </view>
           </template>
 
-          <view class="section-label section-label-row" bindtap="onToggleDetailFamily">
-            <text>家庭 {{detailFamilyExpanded ? '▾' : '▸'}}</text>
-            <text wx:if="{{!detailFamilyExpanded && detailFamilyCount > 0}}" class="section-count">{{detailFamilyCount}}</text>
+          <view class="detail-card-head" bindtap="onToggleDetailFamily">
+            <view class="detail-card-title-row">
+              <yp-icon name="users" size="14" unit="px" color="var(--primary)" />
+              <text class="detail-card-title">家庭成员</text>
+              <text wx:if="{{detailFamilyCount > 0}}" class="detail-card-count">{{detailFamilyCount}}</text>
+            </view>
+            <yp-icon name="{{detailFamilyExpanded ? 'chevron-up' : 'chevron-down'}}" size="15" unit="px" color="var(--muted-fg)" />
           </view>
 
           <block wx:if="{{detailFamilyExpanded}}">
-            <view wx:if="{{detailFamily.parents.length > 0}}" class="family-group">
-              <text class="family-group-title">父母</text>
-              <view class="family-rows">
-                <template wx:for="{{detailFamily.parents}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
+            <block wx:if="{{hasDetailFamily}}">
+              <view wx:if="{{detailFamily.parents.length > 0}}" class="family-group">
+                <text class="family-group-title">父母</text>
+                <view class="family-rows">
+                  <template wx:for="{{detailFamily.parents}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
+                </view>
               </view>
-            </view>
 
-            <view wx:if="{{detailFamily.siblings.length > 0}}" class="family-group">
-              <text class="family-group-title">兄妹</text>
-              <view class="family-rows">
-                <template wx:for="{{detailFamily.siblings}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
+              <view wx:if="{{detailFamily.siblings.length > 0}}" class="family-group">
+                <text class="family-group-title">兄妹</text>
+                <view class="family-rows">
+                  <template wx:for="{{detailFamily.siblings}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
+                </view>
               </view>
-            </view>
 
-            <view wx:if="{{detailFamily.spouses.length > 0}}" class="family-group">
-              <text class="family-group-title">配偶</text>
-              <view class="family-rows">
-                <template wx:for="{{detailFamily.spouses}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
+              <view wx:if="{{detailFamily.spouses.length > 0}}" class="family-group">
+                <text class="family-group-title">配偶</text>
+                <view class="family-rows">
+                  <template wx:for="{{detailFamily.spouses}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
+                </view>
               </view>
-            </view>
 
-            <view wx:if="{{detailFamily.children.length > 0}}" class="family-group">
-              <text class="family-group-title">儿女</text>
-              <view class="family-rows">
-                <template wx:for="{{detailFamily.children}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
+              <view wx:if="{{detailFamily.children.length > 0}}" class="family-group">
+                <text class="family-group-title">儿女</text>
+                <view class="family-rows">
+                  <template wx:for="{{detailFamily.children}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
+                </view>
               </view>
-            </view>
+            </block>
+            <view wx:else class="detail-card-empty">暂无已关联的家庭成员</view>
           </block>
         </view>
 
-        <!-- 5. 事件（时间线：出生 → 生平 / 夫妻事实 → 死亡 → 葬仪，与 Web 同序） -->
-        <view wx:if="{{hasDetailFacts}}" class="detail-section">
-          <text class="section-label">事件</text>
-          <view class="fact-list">
-            <view wx:for="{{detailFacts}}" wx:key="id" class="fact-row">
-              <text class="fact-year">{{item.yearText}}</text>
-              <view class="fact-rail"><view class="fact-dot"></view></view>
-              <view class="fact-body">
-                <view class="fact-title-row">
-                  <text class="fact-title">{{item.title}}</text>
-                  <text wx:if="{{item.subLabel}}" class="fact-sub">{{item.subLabel}}</text>
-                  <text wx:if="{{item.ageLabel}}" class="fact-age">{{item.ageLabel}}</text>
-                </view>
-                <text wx:if="{{item.dateText || item.placeText}}" class="fact-meta">{{item.dateText}}{{item.dateText && item.placeText ? ' · ' : ''}}{{item.placeText}}</text>
-                <text wx:if="{{item.detailText}}" class="fact-detail {{item.detailText === '未填写' ? 'is-placeholder' : ''}}">{{item.detailText}}</text>
-              </view>
+        <!-- ⑤ 行传 -->
+        <view class="detail-card">
+          <view class="detail-card-head">
+            <view class="detail-card-title-row">
+              <yp-icon name="book-open" size="14" unit="px" color="var(--primary)" />
+              <text class="detail-card-title">行传</text>
             </view>
           </view>
+          <text class="bio-text">{{detailBiography}}</text>
         </view>
 
+        <!-- ⑥ 照片 -->
+        <view class="detail-card">
+          <view class="detail-card-head">
+            <view class="detail-card-title-row">
+              <yp-icon name="image" size="14" unit="px" color="var(--primary)" />
+              <text class="detail-card-title">照片</text>
+              <text wx:if="{{detailPhotos.length > 0}}" class="detail-card-count">{{detailPhotos.length}}</text>
+            </view>
+          </view>
+          <view wx:if="{{hasDetailPhotos}}" class="photo-grid">
+            <view
+              wx:for="{{detailPhotos}}"
+              wx:key="id"
+              class="photo-tile"
+              data-url="{{item.url}}"
+              bindtap="onPreviewDetailPhoto"
+            >
+              <image class="photo-img" src="{{item.url}}" mode="aspectFill" lazy-load />
+            </view>
+          </view>
+          <view wx:else class="detail-card-empty">暂无影像照片</view>
+        </view>
       </scroll-view>
 
       <!-- 查看者短信核验绑定（ADR-0077） -->
@@ -487,27 +611,30 @@
       </view>
 
       <view wx:else class="detail-actions-wrap">
-        <!-- 权限化编辑 / 添加亲属行 -->
         <view wx:if="{{canEditDetail || canAddDetailRelative}}" class="detail-actions">
           <button
             wx:if="{{canEditDetail}}"
-            class="btn-primary action-btn"
+            class="btn-primary action-btn icon-action-btn"
             bindtap="onOpenEditModal"
           >
-            {{isEditingSelfOnly ? '编辑我的资料' : '编辑资料'}}
+            <yp-icon name="pencil" size="14" unit="px" color="var(--primary-fg)" />
+            <text>{{isEditingSelfOnly ? '编辑我的资料' : '编辑资料'}}</text>
           </button>
           <button
             wx:if="{{canAddDetailRelative}}"
-            class="btn-secondary action-btn"
+            class="btn-secondary action-btn icon-action-btn"
             bindtap="onOpenAddRelativeModal"
           >
-            添加亲属
+            <yp-icon name="user-plus" size="14" unit="px" />
+            <text>添加亲属</text>
           </button>
         </view>
 
-        <!-- 视图聚焦 / 本人绑定行 -->
         <view class="detail-actions">
-          <button class="btn-secondary action-btn" bindtap="onRecenterOnDetail">以此人为中心</button>
+          <button class="btn-secondary action-btn icon-action-btn" bindtap="onRecenterOnDetail">
+            <yp-icon name="crosshair" size="14" unit="px" />
+            <text>聚焦画布</text>
+          </button>
           <button
             wx:if="{{canBindAsMe}}"
             class="btn-primary action-btn"
@@ -528,7 +655,7 @@
       <view class="sheet-handle"></view>
       <view class="form-header">
         <text class="form-title">{{isEditingSelfOnly ? '编辑我的资料' : '编辑族人资料'}}</text>
-        <text class="sheet-close" bindtap="onCloseEditModal">✕</text>
+        <view class="sheet-close sheet-close-btn" bindtap="onCloseEditModal" aria-label="关闭"><yp-icon name="x" size="18" unit="px" /></view>
       </view>
 
       <scroll-view scroll-y class="form-scroll">
@@ -667,7 +794,7 @@
       <view class="sheet-handle"></view>
       <view class="form-header">
         <text class="form-title">{{addModalMode === 'progenitor' ? '添加始祖' : '为「' + (detailPerson.displayName || '') + '」添加亲属'}}</text>
-        <text class="sheet-close" bindtap="onCloseAddModal">✕</text>
+        <view class="sheet-close sheet-close-btn" bindtap="onCloseAddModal" aria-label="关闭"><yp-icon name="x" size="18" unit="px" /></view>
       </view>
 
       <scroll-view scroll-y class="form-scroll">

@@ -1329,3 +1329,330 @@
   color: var(--muted-fg);
   border: 1px solid var(--border);
 }
+
+/* =========================================================
+ * ADR-0093: 小程序谱系画布毛玻璃工具栏、真头像/+N 胶囊与六段式详情卡
+ * ========================================================= */
+
+.nav-back-btn {
+  gap: 4px;
+  padding: 5px 10px 5px 8px;
+}
+
+.nav-lineage-trigger {
+  gap: 6px;
+}
+
+.empty-icon-ring {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 999rpx;
+  background: var(--muted);
+  border: 1rpx solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--primary);
+  margin-bottom: 20rpx;
+}
+
+/* 顶部半透明搜索浮层（由工具栏搜索图标唤起） */
+.search-overlay-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--overlay);
+  z-index: 48;
+  padding: 10px 12px;
+  box-sizing: border-box;
+}
+
+.search-overlay-panel {
+  background: var(--card);
+  border: 1rpx solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-lg);
+  padding: 10px 12px;
+  overflow: hidden;
+}
+
+.search-row {
+  gap: 8px;
+  height: 40px;
+  border-radius: 12px;
+  padding: 0 12px;
+}
+
+.search-clear-btn {
+  width: 44px;
+  height: 44px;
+  margin: -10px -8px -10px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.search-cancel {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--primary);
+  padding-left: 8px;
+  flex-shrink: 0;
+}
+
+.search-results-scroll {
+  max-height: 260px;
+  margin-top: 8px;
+  border-top: 1rpx solid var(--border);
+}
+
+.search-item-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* 真实头像与印章无缝切换 */
+.avatar-circle,
+.h-avatar,
+.detail-avatar {
+  overflow: hidden;
+}
+
+.avatar-photo {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* +N / − 折叠胶囊与向上展开胶囊（对齐 Web CollapseToggleButton） */
+.collapse-toggle-btn {
+  min-width: 24px;
+  width: auto;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+
+.collapse-toggle-btn.is-collapsed,
+.h-collapse-toggle-btn.is-collapsed {
+  background: var(--primary);
+  color: var(--primary-fg);
+  border-color: var(--primary);
+}
+
+.h-collapse-toggle-btn {
+  min-width: 24px;
+  width: auto;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+
+.expand-upward-btn,
+.h-expand-upward-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+/* 底部毛玻璃分组图标工具栏（热区 ≥ 44px） */
+.glass-toolbar-anchor {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.is-landscape .glass-toolbar-anchor {
+  bottom: 10px;
+}
+
+.glass-toolbar {
+  display: inline-flex;
+  align-items: center;
+  background: var(--card);
+  opacity: 0.96;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-lg);
+  padding: 4px;
+}
+
+.glass-tool-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg);
+}
+
+.glass-tool-btn.is-active {
+  background: var(--accent);
+  color: var(--primary);
+}
+
+.glass-tool-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  flex-shrink: 0;
+}
+
+.view-menu-popover {
+  margin-bottom: 10px;
+  min-width: 176px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
+  padding: 6px;
+}
+
+.view-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--fg);
+}
+
+.view-menu-item.is-active {
+  background: var(--accent);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.view-menu-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 6px;
+}
+
+/* ADR-0091 六段式独立圆角分区卡 */
+.detail-sheet-panel {
+  background: var(--bg);
+}
+
+.sheet-close-btn {
+  width: 44px;
+  height: 44px;
+  margin: -4px -8px -4px 0;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.detail-cards-scroll {
+  max-height: 54vh;
+  margin: 16rpx 0;
+}
+
+.detail-card {
+  background: var(--card);
+  border: 1rpx solid var(--border);
+  border-radius: 20rpx;
+  padding: 20rpx 22rpx;
+  margin-bottom: 16rpx;
+}
+
+.detail-card:last-child {
+  margin-bottom: 4rpx;
+}
+
+.detail-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  margin: -8px 0 6rpx;
+}
+
+.detail-card-head:last-child {
+  margin-bottom: 0;
+}
+
+.detail-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.detail-card-title {
+  font-size: 25rpx;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.detail-card-count {
+  font-size: 20rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: var(--muted);
+  color: var(--muted-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-card-empty {
+  font-size: 24rpx;
+  color: var(--muted-fg);
+  padding: 6rpx 0 2rpx;
+}
+
+.family-row-clickable {
+  padding: 14rpx 6rpx;
+}
+
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12rpx;
+}
+
+.photo-tile {
+  aspect-ratio: 1 / 1;
+  border-radius: 14rpx;
+  overflow: hidden;
+  background: var(--muted);
+  border: 1rpx solid var(--border);
+}
+
+.photo-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.icon-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+}

@@ -1500,83 +1500,85 @@
                 <view wx:elif="{{selfBindExpandedMap[item.personId].children.length === 0}}" class="sbw-children-hint">
                   暂无已录入的子女记录
                 </view>
-                <view
-                  wx:else
-                  wx:for="{{selfBindExpandedMap[item.personId].children}}"
-                  wx:for-item="child"
-                  wx:key="personId"
-                  class="sbw-child-wrap"
-                >
-                  <view class="sbw-child-row">
-                    <view class="sbw-child-info">
-                      <view class="sbw-child-name-row">
-                        <text class="sbw-child-name">{{child.displayName}}</text>
-                        <text wx:if="{{child.statusBadge}}" class="sbw-status-badge">{{child.statusBadge}}</text>
-                      </view>
-                      <text class="sbw-child-meta">{{child.metaLine}}</text>
-                    </view>
-                    <view class="sbw-child-btns">
-                      <view
-                        wx:if="{{child.canExpandChildren}}"
-                        class="sbw-child-drill-btn"
-                        data-id="{{child.personId}}"
-                        bindtap="onToggleSelfBindChildren"
-                      >
-                        <text>子女({{child.childrenCount}})</text>
-                        <yp-icon
-                          name="{{selfBindExpandedMap[child.personId] && selfBindExpandedMap[child.personId].open ? 'chevron-up' : 'chevron-down'}}"
-                          size="12"
-                          unit="px"
-                          color="var(--primary)"
-                        />
-                      </view>
-                      <view
-                        wx:if="{{child.isLiving !== false && !child.isBound}}"
-                        class="sbw-child-pick-btn"
-                        data-id="{{child.personId}}"
-                        bindtap="onSelectSelfBindCandidate"
-                      >
-                        选为本人
-                      </view>
-                    </view>
-                  </view>
-
-                  <!-- 二级顺藤摸瓜：支持「搜爷爷 → 展开父亲 → 点选自己」 -->
+                <block wx:else>
                   <view
-                    wx:if="{{selfBindExpandedMap[child.personId] && selfBindExpandedMap[child.personId].open}}"
-                    class="sbw-grandchildren-box"
+                    wx:for="{{selfBindExpandedMap[item.personId].children}}"
+                    wx:for-item="child"
+                    wx:key="personId"
+                    class="sbw-child-wrap"
                   >
-                    <view wx:if="{{selfBindExpandedMap[child.personId].loading}}" class="sbw-children-hint">
-                      正在加载子女…
-                    </view>
-                    <view wx:elif="{{selfBindExpandedMap[child.personId].children.length === 0}}" class="sbw-children-hint">
-                      暂无已录入的子女记录
-                    </view>
-                    <view
-                      wx:else
-                      wx:for="{{selfBindExpandedMap[child.personId].children}}"
-                      wx:for-item="gchild"
-                      wx:key="personId"
-                      class="sbw-child-row"
-                    >
+                    <view class="sbw-child-row">
                       <view class="sbw-child-info">
                         <view class="sbw-child-name-row">
-                          <text class="sbw-child-name">{{gchild.displayName}}</text>
-                          <text wx:if="{{gchild.statusBadge}}" class="sbw-status-badge">{{gchild.statusBadge}}</text>
+                          <text class="sbw-child-name">{{child.displayName}}</text>
+                          <text wx:if="{{child.statusBadge}}" class="sbw-status-badge">{{child.statusBadge}}</text>
                         </view>
-                        <text class="sbw-child-meta">{{gchild.metaLine}}</text>
+                        <text class="sbw-child-meta">{{child.metaLine}}</text>
                       </view>
-                      <view
-                        wx:if="{{gchild.isLiving !== false && !gchild.isBound}}"
-                        class="sbw-child-pick-btn"
-                        data-id="{{gchild.personId}}"
-                        bindtap="onSelectSelfBindCandidate"
-                      >
-                        选为本人
+                      <view class="sbw-child-btns">
+                        <view
+                          wx:if="{{child.canExpandChildren}}"
+                          class="sbw-child-drill-btn"
+                          data-id="{{child.personId}}"
+                          bindtap="onToggleSelfBindChildren"
+                        >
+                          <text>子女({{child.childrenCount}})</text>
+                          <yp-icon
+                            name="{{selfBindExpandedMap[child.personId] && selfBindExpandedMap[child.personId].open ? 'chevron-up' : 'chevron-down'}}"
+                            size="12"
+                            unit="px"
+                            color="var(--primary)"
+                          />
+                        </view>
+                        <view
+                          wx:if="{{child.isLiving !== false && !child.isBound}}"
+                          class="sbw-child-pick-btn"
+                          data-id="{{child.personId}}"
+                          bindtap="onSelectSelfBindCandidate"
+                        >
+                          选为本人
+                        </view>
                       </view>
                     </view>
+
+                    <!-- 二级顺藤摸瓜：支持「搜爷爷 → 展开父亲 → 点选自己」 -->
+                    <view
+                      wx:if="{{selfBindExpandedMap[child.personId] && selfBindExpandedMap[child.personId].open}}"
+                      class="sbw-grandchildren-box"
+                    >
+                      <view wx:if="{{selfBindExpandedMap[child.personId].loading}}" class="sbw-children-hint">
+                        正在加载子女…
+                      </view>
+                      <view wx:elif="{{selfBindExpandedMap[child.personId].children.length === 0}}" class="sbw-children-hint">
+                        暂无已录入的子女记录
+                      </view>
+                      <block wx:else>
+                        <view
+                          wx:for="{{selfBindExpandedMap[child.personId].children}}"
+                          wx:for-item="gchild"
+                          wx:key="personId"
+                          class="sbw-child-row"
+                        >
+                          <view class="sbw-child-info">
+                            <view class="sbw-child-name-row">
+                              <text class="sbw-child-name">{{gchild.displayName}}</text>
+                              <text wx:if="{{gchild.statusBadge}}" class="sbw-status-badge">{{gchild.statusBadge}}</text>
+                            </view>
+                            <text class="sbw-child-meta">{{gchild.metaLine}}</text>
+                          </view>
+                          <view
+                            wx:if="{{gchild.isLiving !== false && !gchild.isBound}}"
+                            class="sbw-child-pick-btn"
+                            data-id="{{gchild.personId}}"
+                            bindtap="onSelectSelfBindCandidate"
+                          >
+                            选为本人
+                          </view>
+                        </view>
+                      </block>
+                    </view>
                   </view>
-                </view>
+                </block>
               </view>
             </view>
           </view>

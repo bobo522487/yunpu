@@ -246,15 +246,23 @@ Page({
     this._currentScale = 1;
 
     const session = this._ensureSession();
+    const activeGen = session.getGeneration(targetRootId);
     const floatingRuler = isHorizontal
       ? []
-      : computeFloatingRulerItems(this._generationRuler, viewY, 1);
+      : computeFloatingRulerItems(
+          this._generationRuler,
+          viewY,
+          1,
+          activeGen,
+          this._rawWindowHeight || 0,
+        );
     const horizontalRuler = isHorizontal
       ? computeHorizontalRulerItems(
           this._generationRuler,
           viewX,
           1,
-          session.getGeneration(targetRootId),
+          activeGen,
+          this._viewportWidth || 0,
         )
       : [];
 
@@ -288,17 +296,21 @@ Page({
       }
       const isHorizontal = this.data.viewMode === "horizontal";
       const session = this._ensureSession();
+      const activeGen = session.getGeneration(this.data.focusPersonId);
       const items = isHorizontal
         ? computeHorizontalRulerItems(
             this._generationRuler,
             this._currentX,
             this._currentScale,
-            session.getGeneration(this.data.focusPersonId),
+            activeGen,
+            this._viewportWidth || 0,
           )
         : computeFloatingRulerItems(
             this._generationRuler,
             this._currentY,
             this._currentScale,
+            activeGen,
+            this._rawWindowHeight || 0,
           );
       const sig = isHorizontal
         ? items

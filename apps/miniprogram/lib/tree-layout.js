@@ -49,42 +49,17 @@ const ZOOM_SCALE_MAX = 1.8;
 // 小程序只消费生成的零依赖 CJS，不再本地复制世次 / 姓名 / 生卒 / 色调规则。
 const {
   buildTopology,
-  composeDisplayName,
-  computeKinshipTitle,
-  formatGivenName,
+  computeGenerationRulerTicks,
+  computeZoomControlState: coreComputeZoomControlState,
   formatGenerationLabel,
   formatLifespan,
-  formatYear,
   getPrimaryParentId,
-  isAttachedSpouseNode,
   layoutTree,
   resolveCardName,
   resolvePersonTone,
   resolveSealChar,
   resolveSubgraphProjections,
-  stripSurname,
-  toChineseNumber,
 } = require("./generated/genealogy-core/index.js");
-
-/** 世次文案：核心 `formatGenerationLabel` 的小程序别名（`第 X 世`）。 */
-function toChineseGeneration(gen) {
-  return formatGenerationLabel(gen);
-}
-
-/** 印章字：核心 `resolveSealChar` 的小程序别名。 */
-function getPersonSealChar(displayName) {
-  return resolveSealChar(displayName);
-}
-
-/** 性别色调：核心 `resolvePersonTone` 的小程序别名（已故不灰化）。 */
-function getPersonTone(person) {
-  return resolvePersonTone(person ? person.sex : null);
-}
-
-/** 卡片公历生卒：核心 `formatLifespan` 的小程序别名。 */
-function formatGregorianLifespan(person) {
-  return formatLifespan(person);
-}
 
 function buildPersonDisplayCard(person, isAttachedSpouse, clanSurname) {
   const { displayName } = resolveCardName(
@@ -92,12 +67,12 @@ function buildPersonDisplayCard(person, isAttachedSpouse, clanSurname) {
     Boolean(isAttachedSpouse),
     clanSurname || "",
   );
-  const lifespan = formatGregorianLifespan(person);
+  const lifespan = formatLifespan(person);
   return {
     id: person.id,
     displayName,
-    sealChar: getPersonSealChar(displayName),
-    tone: getPersonTone(person),
+    sealChar: resolveSealChar(displayName),
+    tone: resolvePersonTone(person ? person.sex : null),
     lifespan,
     sex: person.sex || "unknown",
     isLiving: person.isLiving !== false,
@@ -372,7 +347,7 @@ function buildTreeLayout(persons, relations, options) {
   );
   const generationRuler = genSet.map((g) => ({
     generation: g,
-    label: toChineseGeneration(g),
+    label: formatGenerationLabel(g),
     y: PAD_TOP + (g - minGen) * (UNIT_HEIGHT + V_GAP),
     height: UNIT_HEIGHT,
   }));
@@ -460,7 +435,7 @@ function buildHorizontalTreeLayout(persons, relations, options) {
 
     // 与 Web 横版一致：列位置由「绝对世次差」决定，而不是递归深度。
     const x = H_PAD_X + (unit.generation - minGeneration) * H_LEVEL_INDENT;
-    const genLabel = toChineseGeneration(unit.generation);
+    const genLabel = formatGenerationLabel(unit.generation);
     let primaryRow = null;
     let lastMemberRow = null;
 
@@ -643,80 +618,112 @@ function formatPersonBiography(person, generationLabel) {
 }
 
 /**
- * 计算左侧浮动竖排世次标尺的屏幕物理像素位置，随画布 Y 偏移与缩放实时同步。
+ * 计算左侧浮动竖排世次标尺的屏幕物理像素位置，委托共享核心
+ * `computeGenerationRulerTicks` 完成屏幕投影、视口裁剪与低缩放抽稀。
  */
-function computeFloatingRulerItems(generationRuler, viewY, scale) {
+function computeFloatingRulerItems(
+  generationRuler,
+  viewY,
+  scale,
+  activeGeneration = null,
+  viewportExtentPx = 0,
+) {
   const list = Array.isArray(generationRuler) ? generationRuler : [];
-  const yOffset = Number.isFinite(Number(viewY)) ? Number(viewY) : 0;
-  const s = Number.isFinite(Number(scale)) && Number(scale) > 0 ? Number(scale) : 1;
-  return list.map((item) => ({
-    generation: item.generation,
-    label: item.label,
-    topPx: Math.round(item.y * s + yOffset),
-    heightPx: Math.max(28, Math.round(item.height * s)),
-  }));
+  if (list.length === 0) return [];
+  const s =
+    Number.isFinite(Number(scale)) && Number(scale) > 0 ? Number(scale) : 1;
+  const byGen = new Map(list.map((item) => [item.generation, item]));
+  const minGeneration = Math.min(...list.map((item) => item.generation));
+  const maxGeneration = Math.max(...list.map((item) => item.generation));
+  const ticks = computeGenerationRulerTicks({
+    minGeneration,
+    maxGeneration,
+    activeGeneration: activeGeneration ?? null,
+    viewportOffsetPx: Number.isFinite(Number(viewY)) ? Number(viewY) : 0,
+    zoom: s,
+    viewportExtentPx: Number(viewportExtentPx) || 0,
+    stepWorld: UNIT_HEIGHT + V_GAP,
+    originWorld: PAD_TOP,
+    minLabelSpacingPx: 44,
+  });
+  const items = [];
+  for (const tick of ticks) {
+    const src = byGen.get(tick.generation);
+    if (!src) continue;
+    items.push({
+      generation: tick.generation,
+      label: src.label,
+      topPx: Math.round(tick.positionPx),
+      heightPx: Math.max(28, Math.round(src.height * s)),
+      isActive: tick.isActive,
+      showLabel: tick.showLabel,
+    });
+  }
+  return items;
 }
 
 /**
- * 计算横版顶部世次标尺的屏幕物理像素位置，与 Web `GenerationRuler` 同口径：
- * 列宽取单代步进，文案为「第 X 世」，随画布横向平移与缩放实时同步。
+ * 计算横版顶部世次标尺的屏幕物理像素位置，与 Web `GenerationRuler` 共用
+ * `computeGenerationRulerTicks`：列宽取单代步进，含视口裁剪与低缩放标签抽稀。
  */
 function computeHorizontalRulerItems(
   generationRuler,
   viewX,
   scale,
-  activeGeneration,
+  activeGeneration = null,
+  viewportExtentPx = 0,
 ) {
   const list = Array.isArray(generationRuler) ? generationRuler : [];
-  const xOffset = Number.isFinite(Number(viewX)) ? Number(viewX) : 0;
+  if (list.length === 0) return [];
   const s =
     Number.isFinite(Number(scale)) && Number(scale) > 0 ? Number(scale) : 1;
-  return list.map((item) => ({
-    generation: item.generation,
-    label: `第 ${item.generation} 世`,
-    count: item.count || 0,
-    isActive: item.generation === activeGeneration,
-    leftPx: Math.round(item.x * s + xOffset),
-    widthPx: Math.max(40, Math.round(item.width * s)),
-  }));
+  const byGen = new Map(list.map((item) => [item.generation, item]));
+  const minGeneration = Math.min(...list.map((item) => item.generation));
+  const maxGeneration = Math.max(...list.map((item) => item.generation));
+  const ticks = computeGenerationRulerTicks({
+    minGeneration,
+    maxGeneration,
+    activeGeneration: activeGeneration ?? null,
+    viewportOffsetPx: Number.isFinite(Number(viewX)) ? Number(viewX) : 0,
+    zoom: s,
+    viewportExtentPx: Number(viewportExtentPx) || 0,
+    stepWorld: H_LEVEL_INDENT,
+    originWorld: H_PAD_X,
+    minLabelSpacingPx: 56,
+  });
+  const items = [];
+  for (const tick of ticks) {
+    const src = byGen.get(tick.generation);
+    if (!src) continue;
+    items.push({
+      generation: tick.generation,
+      label: formatGenerationLabel(tick.generation),
+      count: src.count || 0,
+      isActive: tick.isActive,
+      showLabel: tick.showLabel,
+      leftPx: Math.round(tick.positionPx),
+      widthPx: Math.max(40, Math.round(tick.sizePx)),
+    });
+  }
+  return items;
 }
 
 /**
- * 画布工具条的缩放状态：百分比与边界禁用态，公式与 Web `CanvasToolbar`
- * （`zoom < max - 0.001` / `zoom > min + 0.001`）一致。
+ * 画布工具条的缩放状态：注入小程序端缩放边界并委托共享核心计算。
  */
 function computeZoomControlState(
   scale,
   minScale = ZOOM_SCALE_MIN,
   maxScale = ZOOM_SCALE_MAX,
 ) {
-  const value =
-    Number.isFinite(Number(scale)) && Number(scale) > 0 ? Number(scale) : 1;
-  const epsilon = 0.001;
-  return {
-    zoomPercent: Math.round(value * 100),
-    canZoomIn: value < maxScale - epsilon,
-    canZoomOut: value > minScale + epsilon,
-  };
+  return coreComputeZoomControlState(scale, minScale, maxScale);
 }
 
 module.exports = {
   H_CARD_WIDTH,
-  toChineseNumber,
-  toChineseGeneration,
-  getPersonSealChar,
-  stripSurname,
-  formatGivenName,
-  composeDisplayName,
-  resolveCardName,
-  isAttachedSpouseNode,
-  getPersonTone,
-  formatYear,
-  formatGregorianLifespan,
   buildTreeLayout,
   buildHorizontalTreeLayout,
   resolveOrientationViewMode,
-  computeKinshipTitle,
   formatPersonBiography,
   computeFloatingRulerItems,
   computeHorizontalRulerItems,

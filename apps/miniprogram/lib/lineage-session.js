@@ -6,21 +6,24 @@
  */
 
 const {
-  toChineseGeneration,
-  getPersonSealChar,
-  getPersonTone,
-  resolveCardName,
-  isAttachedSpouseNode,
-  formatGregorianLifespan,
   buildTreeLayout,
   buildHorizontalTreeLayout,
-  computeKinshipTitle,
   formatPersonBiography,
 } = require("./tree-layout");
 const {
   buildPersonFamilyGroups,
   buildPersonTimelineFacts,
   buildPersonDetailAttributes,
+  canAddRelative,
+  canEditPerson,
+  canLocateSelfInLineage: coreCanLocateSelfInLineage,
+  computeKinshipTitle,
+  formatGenerationLabel,
+  formatLifespan,
+  isAttachedSpouseNode,
+  resolveCardName,
+  resolvePersonTone,
+  resolveSealChar,
 } = require("./generated/genealogy-core");
 
 const SEX_LABELS = {
@@ -44,40 +47,13 @@ const SEX_OPTIONS = [
 ];
 
 /**
- * ADR-0077：仅当「我」位于当前激活谱系内时展示「定位到我」。
+ * ADR-0077：委托共享核心判断「我」是否位于当前激活谱系内。
  */
 function canLocateSelfInLineage(boundPerson, activeLineage) {
-  return Boolean(
-    boundPerson &&
-      boundPerson.personId &&
-      activeLineage &&
-      activeLineage.id &&
-      boundPerson.lineageId === activeLineage.id,
+  return coreCanLocateSelfInLineage(
+    boundPerson,
+    activeLineage ? activeLineage.id : null,
   );
-}
-
-/**
- * 权限判定：owner / editor 可编辑任意族人，viewer 仅可编辑已绑定的本人资料。
- */
-function canEditPerson(myRole, boundPerson, personId) {
-  if (!personId) return false;
-  if (myRole === "owner" || myRole === "editor") return true;
-  if (
-    myRole === "viewer" &&
-    boundPerson &&
-    boundPerson.personId &&
-    boundPerson.personId === personId
-  ) {
-    return true;
-  }
-  return false;
-}
-
-/**
- * 权限判定：仅 owner / editor 可在小程序端添加亲属或始祖。
- */
-function canAddRelative(myRole) {
-  return myRole === "owner" || myRole === "editor";
 }
 
 function parseOptionalYear(raw) {
@@ -840,7 +816,7 @@ function createMiniProgramLineageSession(deps) {
       clanSurname,
     );
     const gen = generationMap[personId];
-    const generationLabel = gen ? toChineseGeneration(gen) : "";
+    const generationLabel = gen ? formatGenerationLabel(gen) : "";
     const boundId = (state.boundPerson && state.boundPerson.personId) || "";
     const kinshipResult =
       boundId && topology
@@ -884,10 +860,10 @@ function createMiniProgramLineageSession(deps) {
       detailVisible: true,
       detailPerson: person,
       detailDisplayName,
-      detailTone: getPersonTone(person),
-      detailSealChar: getPersonSealChar(detailDisplayName),
+      detailTone: resolvePersonTone(person ? person.sex : null),
+      detailSealChar: resolveSealChar(detailDisplayName),
       detailGeneration: generationLabel,
-      detailLifespan: formatGregorianLifespan(person),
+      detailLifespan: formatLifespan(person),
       detailSexLabel: SEX_LABELS[person.sex] || "未知",
       detailLifeText: lifeParts.join(" · "),
       detailAgeLabel,

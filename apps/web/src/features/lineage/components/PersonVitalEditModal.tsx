@@ -95,15 +95,10 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
   const titleId = useId();
   const surnameInputId = useId();
   const givenNameInputId = useId();
-  const relationTitleInputId = useId();
-  const generationWordInputId = useId();
 
   const [surname, setSurname] = useState('');
   const [name, setName] = useState('');
   const [gender, setGender] = useState<PersonGender>('male');
-  const [isLiving, setIsLiving] = useState(true);
-  const [relationTitle, setRelationTitle] = useState('');
-  const [generationWord, setGenerationWord] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -118,9 +113,6 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
     );
     setName(getPersonGivenName(person));
     setGender(getPersonGender(person));
-    setIsLiving(Boolean(person.isLiving));
-    setRelationTitle(person.relationTitle ?? '');
-    setGenerationWord(person.generationWord ?? '');
     setNameError(null);
     setSaving(false);
   }, [field, person, clanSurname, graphIndex]);
@@ -136,9 +128,6 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
         surname,
         name,
         sex: gender,
-        isLiving,
-        relationTitle,
-        generationWord,
       });
       if (!result.ok) {
         setNameError(result.error);
@@ -237,80 +226,29 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                 </p>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <span className={labelClass}>性别</span>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <VitalRadioOption
-                      name="vital-person-gender"
-                      value="male"
-                      checked={gender === 'male'}
-                      label="男"
-                      onChange={() => setGender('male')}
-                    />
-                    <VitalRadioOption
-                      name="vital-person-gender"
-                      value="female"
-                      checked={gender === 'female'}
-                      label="女"
-                      onChange={() => setGender('female')}
-                    />
-                    <VitalRadioOption
-                      name="vital-person-gender"
-                      value="unknown"
-                      checked={gender === 'unknown'}
-                      label="未知"
-                      onChange={() => setGender('unknown')}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <span className={labelClass}>状态</span>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <VitalRadioOption
-                      name="vital-person-living"
-                      value="living"
-                      checked={isLiving}
-                      label="在世"
-                      onChange={() => setIsLiving(true)}
-                    />
-                    <VitalRadioOption
-                      name="vital-person-living"
-                      value="deceased"
-                      checked={!isLiving}
-                      label="已故"
-                      onChange={() => setIsLiving(false)}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="min-w-0">
-                  <label htmlFor={relationTitleInputId} className={labelClass}>
-                    排行
-                  </label>
-                  <Input
-                    id={relationTitleInputId}
-                    autoComplete="off"
-                    maxLength={64}
-                    placeholder="如：长子、次女"
-                    value={relationTitle}
-                    onChange={(e) => setRelationTitle(e.target.value)}
+              <div>
+                <span className={labelClass}>性别</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <VitalRadioOption
+                    name="vital-person-gender"
+                    value="male"
+                    checked={gender === 'male'}
+                    label="男"
+                    onChange={() => setGender('male')}
                   />
-                </div>
-                <div className="min-w-0">
-                  <label htmlFor={generationWordInputId} className={labelClass}>
-                    字辈
-                  </label>
-                  <Input
-                    id={generationWordInputId}
-                    autoComplete="off"
-                    maxLength={32}
-                    placeholder="如：文、明"
-                    value={generationWord}
-                    onChange={(e) => setGenerationWord(e.target.value)}
+                  <VitalRadioOption
+                    name="vital-person-gender"
+                    value="female"
+                    checked={gender === 'female'}
+                    label="女"
+                    onChange={() => setGender('female')}
+                  />
+                  <VitalRadioOption
+                    name="vital-person-gender"
+                    value="unknown"
+                    checked={gender === 'unknown'}
+                    label="未知"
+                    onChange={() => setGender('unknown')}
                   />
                 </div>
               </div>

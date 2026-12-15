@@ -446,4 +446,74 @@ describe('sortUnifiedFacts (ADR-0072)', () => {
       ['fact-birth', 'pe-early', 'pe-late', 'fact-death', 'pe-burial'],
     );
   });
+
+  test('状态/去世弹窗切回在世时清除去世事件并置 isLiving=true；仅标记已故不创建空事件', () => {
+    const deceasedWithEvent = makePerson('p-deceased', '陈德明', {
+      isLiving: false,
+      events: [
+        makeEventDto({
+          id: 'ev-death-1',
+          type: 'death',
+          personId: 'p-deceased',
+          structuredDate: gregorianYear(1997),
+        }),
+      ],
+    });
+    const backToLiving = buildEventSaveMutation(
+      deceasedWithEvent,
+      {
+        type: 'death',
+        structuredDate: null,
+        structuredPlace: null,
+        description: '',
+        isLiving: true,
+      },
+      {
+        mode: 'edit',
+        scope: 'personal',
+        sourceKind: 'custom_event',
+        sourceId: 'ev-death-1',
+        targetPersonId: deceasedWithEvent.id,
+        initialIsLiving: false,
+        initialEvent: {
+          type: 'death',
+          structuredDate: null,
+          structuredPlace: null,
+          description: '',
+        },
+      },
+    );
+    assert.deepEqual(backToLiving, {
+      person: { isLiving: true, deathYear: null },
+      events: { deleteIds: ['ev-death-1'] },
+    });
+
+    const living = makePerson('p-living', '陈建国', { isLiving: true, events: [] });
+    const markDeceasedOnly = buildEventSaveMutation(
+      living,
+      {
+        type: 'death',
+        structuredDate: null,
+        structuredPlace: null,
+        description: '',
+        isLiving: false,
+      },
+      {
+        mode: 'create',
+        scope: 'personal',
+        sourceKind: 'custom_event',
+        targetPersonId: living.id,
+        initialIsLiving: true,
+        initialEvent: {
+          type: 'death',
+          structuredDate: null,
+          structuredPlace: null,
+          description: '',
+        },
+      },
+    );
+    assert.deepEqual(markDeceasedOnly, {
+      person: { isLiving: false },
+    });
+  });
 });

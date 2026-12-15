@@ -179,6 +179,8 @@ export interface UnifiedEventSubmitPayload {
   metadata?: Record<string, unknown> | null;
   visibility?: VisibilityLevel;
   relationId?: string | null;
+  /** 仅在「状态/去世」弹窗中提交：true 切回在世并清除去世事件，false 标记已故 */
+  isLiving?: boolean;
 }
 
 export type EventEditInitialPayload = Omit<UnifiedEventSubmitPayload, 'type'> & {
@@ -193,6 +195,8 @@ export interface EventEditContext {
   targetPersonId: string;
   spouseDisplayName?: string;
   initialEvent: EventEditInitialPayload;
+  /** 打开「状态/去世」弹窗时的初始在世状态 */
+  initialIsLiving?: boolean;
   canDelete?: boolean;
 }
 
@@ -342,8 +346,6 @@ export function buildEventSaveMutation(
   const relationId = nonEmptyOrUndefined(
     payload.relationId ?? context.initialEvent.relationId,
   );
-  const markDeceased = normalizedType === 'death' && targetPerson.isLiving;
-
   const existingByVital =
     normalizedType === 'birth' || normalizedType === 'death'
       ? getPersonVitalEvent(targetPerson, normalizedType)
@@ -352,6 +354,32 @@ export function buildEventSaveMutation(
     context.mode === 'edit'
       ? (context.sourceId ?? existingByVital?.id)
       : existingByVital?.id;
+
+  // 状态弹窗切回「在世」：原子置回 isLiving=true、清空 deathYear 并删除去世事件
+  if (normalizedType === 'death' && payload.isLiving === true) {
+    return {
+      person: { isLiving: true, deathYear: null },
+      ...(targetEventId ? { events: { deleteIds: [targetEventId] } } : {}),
+    };
+  }
+
+  const markDeceased =
+    normalizedType === 'death' &&
+    (targetPerson.isLiving || payload.isLiving === false);
+
+  // 仅标记「已故」但尚未填写任何去世时间/地点/备注，且原本无去世事件时，仅更新状态不创建空事件
+  if (
+    normalizedType === 'death' &&
+    !targetEventId &&
+    structuredDate === null &&
+    structuredPlace === null &&
+    !descOpt
+  ) {
+    return {
+      person: { isLiving: false },
+    };
+  }
+
   const existing = targetEventId
     ? targetPerson.events?.find((ev) => ev.id === targetEventId)
     : undefined;

@@ -268,6 +268,7 @@ export function usePersonDetailController({
       sourceKind: 'custom_event',
       sourceId: deathEv?.id,
       targetPersonId: person.id,
+      initialIsLiving: Boolean(person.isLiving),
       canDelete: isDeceased,
       initialEvent: {
         type: 'death',

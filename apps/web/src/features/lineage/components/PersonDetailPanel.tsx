@@ -419,8 +419,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         </div>
       </div>
 
-      {/* 微灰滚动底面 + 5 张圆角白卡：重要资料 → 其他资料 → 家庭成员 → 行传 → 照片 */}
-      <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] bg-[var(--surface-subtle)] p-3 space-y-2.5">
+      {/* 纯白底面与头部协调一致 + 5 张圆角细边框分区卡：重要资料 → 其他资料 → 家庭成员 → 行传 → 照片 */}
+      <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] bg-card p-3 space-y-2.5">
         {personDetail.detailError && (
           <div
             role="alert"

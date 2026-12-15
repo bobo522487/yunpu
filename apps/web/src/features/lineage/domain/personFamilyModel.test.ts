@@ -269,14 +269,14 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
       birthYear: 1920,
       deathYear: 1995,
     });
-    expect(formatPersonLifespan(deceased)).toBe('1920 – 1995 | 75');
+    expect(formatPersonLifespan(deceased)).toBe('1920 - 1995 | 76');
 
     const ancientLiving = makePerson({
       id: 'p-age-ancient-living',
       isLiving: true,
       birthYear: 1850,
     });
-    expect(formatPersonLifespan(ancientLiving)).toBe('1850 – 存');
+    expect(formatPersonLifespan(ancientLiving)).toBe('1850');
   });
 
   it('resolves marriage and divorce lifecycle events on spouse rows strictly by relationId', () => {

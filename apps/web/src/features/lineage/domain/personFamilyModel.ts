@@ -104,19 +104,20 @@ export function formatPersonLifespan(
   const birth =
     formatLifespanYear(birthEv?.structuredDate) ||
     (typeof p.birthYear === 'number' ? String(p.birthYear) : '');
-  const death = p.isLiving
-    ? '存'
-    : formatLifespanYear(deathEv?.structuredDate) ||
-      (typeof p.deathYear === 'number' ? String(p.deathYear) : '') ||
-      '歿';
+  const deathYear = !p.isLiving
+    ? formatLifespanYear(deathEv?.structuredDate) ||
+      (typeof p.deathYear === 'number' ? String(p.deathYear) : '')
+    : '';
 
   let base: string;
-  if (birth) {
-    base = `${birth} – ${death}`;
-  } else if (death !== '存' && death !== '歿') {
-    base = `– ${death}`;
+  if (birth && deathYear) {
+    base = `${birth} - ${deathYear}`;
+  } else if (birth) {
+    base = p.isLiving ? birth : `${birth} - 歿`;
+  } else if (deathYear) {
+    base = `卒 ${deathYear}`;
   } else {
-    base = death;
+    base = p.isLiving ? '在世' : '已故';
   }
 
   const age = calculateAgeDisplay(p);
@@ -124,7 +125,7 @@ export function formatPersonLifespan(
 }
 
 /**
- * 家庭表格「生卒」列紧凑年份文案：仅在至少具备生年或卒年时展示，未知则留空。
+ * 家庭表格「生卒」列紧凑年份文案（含年龄）：仅在至少具备生年或卒年时展示，未知则留空。
  */
 export function formatFamilyTableLifespan(
   p: Pick<PersonDto, 'isLiving' | 'birthYear' | 'deathYear' | 'events'>,
@@ -134,14 +135,24 @@ export function formatFamilyTableLifespan(
   const birth =
     formatLifespanYear(birthEv?.structuredDate) ||
     (typeof p.birthYear === 'number' ? String(p.birthYear) : '');
-  const deathYear =
-    formatLifespanYear(deathEv?.structuredDate) ||
-    (typeof p.deathYear === 'number' ? String(p.deathYear) : '');
+  const deathYear = !p.isLiving
+    ? formatLifespanYear(deathEv?.structuredDate) ||
+      (typeof p.deathYear === 'number' ? String(p.deathYear) : '')
+    : '';
 
-  if (birth && deathYear) return `${birth}–${deathYear}`;
-  if (birth) return `${birth}–${p.isLiving ? '存' : '歿'}`;
-  if (deathYear) return `–${deathYear}`;
-  return '';
+  let base: string;
+  if (birth && deathYear) {
+    base = `${birth} - ${deathYear}`;
+  } else if (birth) {
+    base = p.isLiving ? birth : `${birth} - 歿`;
+  } else if (deathYear) {
+    base = `卒 ${deathYear}`;
+  } else {
+    return '';
+  }
+
+  const age = calculateAgeDisplay(p);
+  return age !== null ? `${base} | ${age}` : base;
 }
 
 function resolveBirthYearNumber(

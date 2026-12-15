@@ -301,7 +301,7 @@ describe('personBiographyGenerator', () => {
     assert.ok(bio.includes('生于1943年3月15日（癸未年二月初十），出生地贵州省遵义市桐梓县。'), bio);
     assert.ok(!bio.includes('辰时'), 'should strip traditional hour for redaction');
     assert.ok(bio.includes('1965年毕业于贵阳师院；1980年任教于桐梓中学。'), bio);
-    assert.ok(bio.includes('卒于2018年6月1日，享年75岁，葬毛台老坟山。'), bio);
+    assert.ok(bio.includes('卒于2018年6月1日，享年76岁，葬毛台老坟山。'), bio);
     assert.ok(bio.includes('配王氏，与夫合葬。继配李秀英，生于1952年。'), bio);
     assert.ok(bio.includes('生二子：明礼、明义；一女：明兰。'), bio);
     assert.ok(!bio.includes('（）'), 'must never emit empty parens');

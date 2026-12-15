@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
 import {
-  canViewVisibility,
   decryptSensitiveValue,
-  defaultVisibilityForAttributeKind,
+  derivePiiKeys,
   encryptSensitiveValue,
+  maskSensitiveValue,
+} from "../src/lib/pii-crypto";
+import {
+  canViewVisibility,
+  defaultVisibilityForAttributeKind,
   filterVisibleItems,
   isViewerSensitiveAttributeKind,
-  maskSensitiveValue,
 } from "../src/modules/person/pii";
-import { derivePiiKeys } from "../src/modules/person/pii-keys";
 
 const TEST_KEY = Buffer.alloc(32, 0x42);
 

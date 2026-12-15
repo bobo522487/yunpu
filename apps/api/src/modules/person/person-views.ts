@@ -101,10 +101,65 @@ export const relationColumns = {
   updatedAt: timestamp(personRelation.updatedAt),
 };
 
-type PersonRawRow = Omit<PersonView, "names" | "events">;
+export type PersonRawRow = Omit<PersonView, "names" | "events">;
 
 export function mapPersonRow(row: PersonRawRow): PersonView {
   return { ...row };
+}
+
+/** Resolves person displayName with primary person_name taking precedence over stored person.displayName and surname. */
+export function resolvePersonDisplayName(
+  primaryNameValue: string | null | undefined,
+  storedDisplayName: string | null | undefined,
+  surname: string | null | undefined,
+): string {
+  const primary = primaryNameValue?.trim();
+  if (primary) return primary;
+  const stored = storedDisplayName?.trim();
+  if (stored) return stored;
+  return surname?.trim() ?? "";
+}
+
+/**
+ * Batch-fetches primary person_name values for the given person IDs without joining person_name
+ * inside person SELECTs (avoiding correlated subqueries and O(N^2) RLS nested-loop plans).
+ */
+export async function fetchPrimaryNameMap(
+  tx: Pick<ProjectTx, "db" | "projectId">,
+  personIds: readonly string[],
+): Promise<Map<string, string>> {
+  const primaryNames = new Map<string, string>();
+  if (personIds.length === 0) return primaryNames;
+  const nameRows = await tx.db
+    .select({ personId: personName.personId, value: personName.value })
+    .from(personName)
+    .where(
+      and(
+        eq(personName.projectId, tx.projectId),
+        eq(personName.isPrimary, true),
+        inArray(personName.personId, [...personIds]),
+      ),
+    );
+  for (const row of nameRows) {
+    primaryNames.set(row.personId, row.value);
+  }
+  return primaryNames;
+}
+
+export function applyPrimaryDisplayNames(
+  rows: readonly PersonRawRow[],
+  primaryNames: ReadonlyMap<string, string>,
+): PersonView[] {
+  return rows.map((row) =>
+    mapPersonRow({
+      ...row,
+      displayName: resolvePersonDisplayName(
+        primaryNames.get(row.id),
+        row.displayName,
+        row.surname,
+      ),
+    }),
+  );
 }
 
 export function mapEventRow(row: PersonEventView): PersonEventView {
@@ -240,7 +295,11 @@ export async function hydratePersonsDetails(
     const primary = names.find((name) => name.isPrimary);
     return {
       ...item,
-      displayName: primary?.value ?? item.displayName ?? item.surname ?? "",
+      displayName: resolvePersonDisplayName(
+        primary?.value,
+        item.displayName,
+        item.surname,
+      ),
       ...(includeNames ? { names } : {}),
       ...(includeEvents ? { events } : {}),
     };

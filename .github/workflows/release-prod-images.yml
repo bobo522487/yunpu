@@ -114,6 +114,8 @@ jobs:
           file: docker/api.Dockerfile
           platforms: linux/amd64
           push: true
+          provenance: false
+          sbom: false
           tags: ${{ steps.images.outputs.api }}
           cache-from: type=gha,scope=yunpu-api
           cache-to: type=gha,mode=max,scope=yunpu-api
@@ -125,6 +127,8 @@ jobs:
           file: docker/web.Dockerfile
           platforms: linux/amd64
           push: true
+          provenance: false
+          sbom: false
           tags: ${{ steps.images.outputs.web }}
           cache-from: type=gha,scope=yunpu-web
           cache-to: type=gha,mode=max,scope=yunpu-web

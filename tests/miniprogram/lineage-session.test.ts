@@ -170,6 +170,7 @@ function createHarness(
       : overrides.boundPerson;
 
   const session = createMiniProgramLineageSession({
+    apiBaseUrl: "https://api.example.com",
     transport: {
       ensureSession: async () => ({
         authenticated: overrides.authenticated !== false,
@@ -585,6 +586,19 @@ describe("miniprogram lineage-session", () => {
             },
           };
         }
+        if (path === "/api/v1/projects/proj-1/persons/p2/media") {
+          return {
+            items: [
+              {
+                link: { id: "link-1", caption: "武当合影" },
+                asset: {
+                  id: "asset-1",
+                  objectKey: "projects/proj-1/media/wudang.jpg",
+                },
+              },
+            ],
+          };
+        }
         return {};
       },
     });
@@ -600,11 +614,28 @@ describe("miniprogram lineage-session", () => {
       { id: "a1", label: "职业", value: "武当七侠", kind: "attribute" },
     ]);
     expect(st.detailEventsExpanded).toBe(true);
+    expect(st.hasDetailPhotos).toBe(true);
+    expect(st.detailPhotos).toEqual([
+      {
+        id: "link-1",
+        url: "https://api.example.com/api/v1/projects/proj-1/media/wudang.jpg",
+        caption: "武当合影",
+      },
+    ]);
 
     // 折叠 p1 后点击家庭成员 p1 跳转：应展开路径并切换详情至 p1
     h.session.toggleCollapse("p1");
     h.session.selectFamilyMember("p1");
     expect(h.session.getState().detailPerson).toMatchObject({ id: "p1" });
     expect(h.layouts.at(-1)?.focusPersonId).toBe("p1");
+
+    // closeDetail 应清空全部详情扩展状态
+    h.session.closeDetail();
+    const closed = h.session.getState();
+    expect(closed.detailVisible).toBe(false);
+    expect(closed.detailBasicInfo).toEqual([]);
+    expect(closed.detailPhotos).toEqual([]);
+    expect(closed.hasDetailPhotos).toBe(false);
+    expect(closed.detailAvatarUrl).toBe("");
   });
 });

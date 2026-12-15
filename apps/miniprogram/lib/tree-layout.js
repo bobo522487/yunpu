@@ -61,16 +61,27 @@ const {
   resolveSubgraphProjections,
 } = require("./generated/genealogy-core/index.js");
 
+function resolveMediaUrl(keyOrUrl, mediaBaseUrl) {
+  const raw = typeof keyOrUrl === "string" ? keyOrUrl.trim() : "";
+  if (!raw) return "";
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const base = typeof mediaBaseUrl === "string" ? mediaBaseUrl.replace(/\/+$/, "") : "";
+  if (raw.startsWith("/")) {
+    const originMatch = base.match(/^(https?:\/\/[^/]+)/i);
+    return originMatch ? `${originMatch[1]}${raw}` : "";
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return "";
+  if (!base) return "";
+  const fileName = raw.split("/").pop() || raw;
+  return `${base}/${encodeURIComponent(fileName)}`;
+}
+
 function resolvePersonAvatarUrl(person, mediaBaseUrl) {
   if (!person) return "";
   const direct = typeof person.avatarUrl === "string" ? person.avatarUrl.trim() : "";
-  if (direct) return direct;
+  if (direct) return resolveMediaUrl(direct, mediaBaseUrl);
   const key = typeof person.avatarKey === "string" ? person.avatarKey.trim() : "";
-  if (!key) return "";
-  if (/^https?:\/\//i.test(key)) return key;
-  const base = typeof mediaBaseUrl === "string" ? mediaBaseUrl.replace(/\/+$/, "") : "";
-  if (!base) return "";
-  return `${base}/${encodeURIComponent(key)}`;
+  return key ? resolveMediaUrl(key, mediaBaseUrl) : "";
 }
 
 function countHiddenDescendants(personId, topology, visiblePersonIds) {
@@ -820,4 +831,7 @@ module.exports = {
   computeZoomControlState,
   ZOOM_SCALE_MIN,
   ZOOM_SCALE_MAX,
+  resolveMediaUrl,
+  resolvePersonAvatarUrl,
+  countHiddenDescendants,
 };

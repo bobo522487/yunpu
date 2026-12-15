@@ -2,7 +2,7 @@
   <!-- 未登录引导 -->
   <view wx:if="{{authState === 'guest'}}" class="empty-state">
     <view class="empty-title">请先登录云谱账号</view>
-    <view class="empty-desc">微信登录后即可查看所属家族、浏览五服谱系树与电子谱书。</view>
+    <view class="empty-desc">微信登录后即可查看所属家族、浏览谱系树与电子谱书。</view>
     <button class="btn-primary empty-btn" bindtap="onGoToMe">前往「我的」登录</button>
   </view>
 

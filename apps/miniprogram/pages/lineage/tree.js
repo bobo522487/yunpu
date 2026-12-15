@@ -529,6 +529,9 @@ Page({
   },
 
   onResetView() {
+    const prevX = this._currentX;
+    const prevY = this._currentY;
+    const prevScale = this._currentScale;
     this.setData({ viewMenuOpen: false });
     this._ensureSession().resetFoldState();
     const pos = this._personToUnitMap[this.data.focusPersonId];
@@ -546,9 +549,9 @@ Page({
     );
     this.setData(
       {
-        viewX: this._currentX,
-        viewY: this._currentY,
-        scaleValue: this._currentScale,
+        viewX: prevX,
+        viewY: prevY,
+        scaleValue: prevScale,
       },
       () => {
         this._currentX = resetX;

@@ -33,8 +33,10 @@ Component({
   },
   methods: {
     _updateMask(name) {
-      const uri = ICONS[name] || "";
-      this.setData({ maskUrl: uri ? `url("${uri}")` : "" });
+      const uri = Object.prototype.hasOwnProperty.call(ICONS, name)
+        ? ICONS[name]
+        : "";
+      this.setData({ maskUrl: uri ? `url('${uri}')` : "" });
     },
   },
 });

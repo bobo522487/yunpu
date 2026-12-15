@@ -36,6 +36,9 @@ function isAllowedApiPath(method, path) {
       /^\/api\/v1\/projects\/[0-9a-f-]{36}\/persons\/[0-9a-f-]{36}$/i.test(
         rawPath,
       ) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/persons\/[0-9a-f-]{36}\/media$/i.test(
+        rawPath,
+      ) ||
       /^\/api\/v1\/projects\/[0-9a-f-]{36}\/person-binding$/i.test(rawPath) ||
       /^\/api\/v1\/projects\/[0-9a-f-]{36}\/books$/i.test(rawPath) ||
       /^\/api\/v1\/projects\/[0-9a-f-]{36}\/books\/[0-9a-f-]{36}$/i.test(

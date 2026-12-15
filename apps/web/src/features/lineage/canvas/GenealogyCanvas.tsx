@@ -612,34 +612,33 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     graphIndex,
   ]);
 
-  const pendingResetViewportRef = useRef(false);
+  const [resetNonce, setResetNonce] = useState(0);
 
   const handleResetView = useCallback(() => {
     markUserInteracted();
-    pendingResetViewportRef.current = true;
     setFoldState(
       computeInitialFoldState(graphIndex.topology, selfBoundPersonId),
     );
-    resetViewportToFirstAncestor(350);
-  }, [
-    markUserInteracted,
-    graphIndex.topology,
-    selfBoundPersonId,
-    resetViewportToFirstAncestor,
-  ]);
+    setResetNonce((n) => n + 1);
+  }, [markUserInteracted, graphIndex.topology, selfBoundPersonId]);
 
   useEffect(() => {
-    if (!pendingResetViewportRef.current) return;
-    pendingResetViewportRef.current = false;
+    if (resetNonce === 0) return;
     const rafId = requestAnimationFrame(() => {
       if (selfBoundPersonId && hasPersonNode(nodes, selfBoundPersonId)) {
-        focusPersonInViewport(selfBoundPersonId, 350);
+        focusPersonInViewport(selfBoundPersonId, 350, 1);
       } else {
         resetViewportToFirstAncestor(350);
       }
     });
     return () => cancelAnimationFrame(rafId);
-  }, [nodes, selfBoundPersonId, focusPersonInViewport, resetViewportToFirstAncestor]);
+  }, [
+    resetNonce,
+    nodes,
+    selfBoundPersonId,
+    focusPersonInViewport,
+    resetViewportToFirstAncestor,
+  ]);
 
   const handleExpandAll = useCallback(() => {
     markUserInteracted();

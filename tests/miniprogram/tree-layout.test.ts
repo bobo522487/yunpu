@@ -74,6 +74,7 @@ const treeLayoutModule =
   >;
 const {
   buildTreeLayout,
+  resolveMediaUrl,
   buildHorizontalTreeLayout,
   resolveOrientationViewMode,
   formatPersonBiography,
@@ -872,5 +873,19 @@ describe("miniprogram tree-layout", () => {
     >;
     expect(r2.avatarUrl).toBe("https://cdn.example.com/p2.jpg");
     expect(r2.collapseBadgeText).toBe("+2");
+  });
+
+  it("resolveMediaUrl supports absolute, root-relative, nested objectKey, and rejects unsafe schemes", () => {
+    const base = "https://yunpu-api.t-plus.com.cn/api/v1/projects/proj1/media";
+    expect(resolveMediaUrl("https://cdn.example.com/a.jpg", base)).toBe(
+      "https://cdn.example.com/a.jpg",
+    );
+    expect(resolveMediaUrl("/api/v1/projects/proj1/media/b.webp", base)).toBe(
+      "https://yunpu-api.t-plus.com.cn/api/v1/projects/proj1/media/b.webp",
+    );
+    expect(resolveMediaUrl("projects/proj1/media/c.png", base)).toBe(
+      "https://yunpu-api.t-plus.com.cn/api/v1/projects/proj1/media/c.png",
+    );
+    expect(resolveMediaUrl("javascript:alert(1)", base)).toBe("");
   });
 });

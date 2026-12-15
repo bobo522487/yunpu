@@ -10,6 +10,8 @@ const {
   buildTreeLayout,
   buildHorizontalTreeLayout,
   formatPersonBiography,
+  resolveMediaUrl,
+  resolvePersonAvatarUrl,
 } = require("./tree-layout");
 const {
   buildPersonFamilyGroups,
@@ -48,14 +50,6 @@ const SECONDARY_NAME_LABELS = {
   other: "其他",
 };
 
-function resolveMediaUrl(keyOrUrl, mediaBaseUrl) {
-  const raw = typeof keyOrUrl === "string" ? keyOrUrl.trim() : "";
-  if (!raw) return "";
-  if (/^https?:\/\//i.test(raw)) return raw;
-  const base = typeof mediaBaseUrl === "string" ? mediaBaseUrl.replace(/\/+$/, "") : "";
-  return base ? `${base}/${encodeURIComponent(raw)}` : "";
-}
-
 function buildUnifiedBasicInfoRows(fullPerson, attributeRows) {
   const rows = [];
   const names = Array.isArray(fullPerson && fullPerson.names) ? fullPerson.names : [];
@@ -84,24 +78,30 @@ function buildUnifiedBasicInfoRows(fullPerson, attributeRows) {
   return rows;
 }
 
-function buildDetailPhotoRows(fullPerson, mediaBaseUrl) {
-  const list = Array.isArray(fullPerson && fullPerson.media)
-    ? fullPerson.media
-    : Array.isArray(fullPerson && fullPerson.photos)
-      ? fullPerson.photos
-      : [];
+function buildDetailPhotoRows(fullPerson, mediaItems, mediaBaseUrl) {
+  const list = Array.isArray(mediaItems) && mediaItems.length > 0
+    ? mediaItems
+    : Array.isArray(fullPerson && fullPerson.media)
+      ? fullPerson.media
+      : Array.isArray(fullPerson && fullPerson.photos)
+        ? fullPerson.photos
+        : [];
   return list
     .map((item, idx) => {
       if (!item) return null;
+      const asset = item.asset && typeof item.asset === "object" ? item.asset : item;
+      const link = item.link && typeof item.link === "object" ? item.link : null;
       const url = resolveMediaUrl(
-        item.url || item.objectKey || item.key || item.fileName || "",
+        asset.url || asset.objectKey || asset.key || asset.fileName || "",
         mediaBaseUrl,
       );
       if (!url) return null;
       return {
-        id: item.id || `photo:${idx}`,
+        id: (link && link.id) || asset.id || item.id || `photo:${idx}`,
         url,
-        caption: String(item.caption || item.title || "").trim(),
+        caption: String(
+          (link && link.caption) || asset.caption || asset.title || item.caption || item.title || "",
+        ).trim(),
       };
     })
     .filter(Boolean);
@@ -1079,10 +1079,7 @@ function createMiniProgramLineageSession(deps) {
       detailDisplayName,
       detailTone: resolvePersonTone(person ? person.sex : null),
       detailSealChar: resolveSealChar(detailDisplayName),
-      detailAvatarUrl: resolveMediaUrl(
-        person.avatarUrl || person.avatarKey || "",
-        resolveMediaBaseUrl(),
-      ),
+      detailAvatarUrl: resolvePersonAvatarUrl(person, resolveMediaBaseUrl()),
       detailGeneration: generationLabel,
       detailLifespan: formatLifespan(person),
       detailSexLabel: SEX_LABELS[person.sex] || "未知",
@@ -1130,9 +1127,12 @@ function createMiniProgramLineageSession(deps) {
     const seq = ++detailExtrasSeq;
     patchState({ detailExtrasStatus: "loading", detailExtrasError: "" });
     try {
-      const res = await transport.get(
-        `/api/v1/projects/${project.id}/persons/${personId}`,
-      );
+      const [res, mediaRes] = await Promise.all([
+        transport.get(`/api/v1/projects/${project.id}/persons/${personId}`),
+        transport
+          .get(`/api/v1/projects/${project.id}/persons/${personId}/media`)
+          .catch(() => null),
+      ]);
       if (seq !== detailExtrasSeq) return;
       const full = (res && res.person) || null;
       if (!full) {
@@ -1160,7 +1160,10 @@ function createMiniProgramLineageSession(deps) {
         rawRelations,
       );
       const basicInfo = buildUnifiedBasicInfoRows(full, attributes.rows);
-      const photos = buildDetailPhotoRows(full, resolveMediaBaseUrl());
+      const mediaItems = Array.isArray(mediaRes && mediaRes.items)
+        ? mediaRes.items
+        : [];
+      const photos = buildDetailPhotoRows(full, mediaItems, resolveMediaBaseUrl());
       patchState({
         detailExtrasStatus: "ready",
         detailFamily: updatedFamily,
@@ -1196,10 +1199,17 @@ function createMiniProgramLineageSession(deps) {
       detailVisible: false,
       detailExtrasStatus: "idle",
       detailExtrasError: "",
+      detailAvatarUrl: "",
+      detailBasicInfo: [],
+      hasDetailBasicInfo: false,
+      detailBasicInfoExpanded: false,
+      detailEventsExpanded: false,
       detailFacts: [],
       detailAttributes: [],
       hasDetailFacts: false,
       hasDetailAttributes: false,
+      detailPhotos: [],
+      hasDetailPhotos: false,
       bindSmsMode: false,
       bindSmsCode: "",
     });

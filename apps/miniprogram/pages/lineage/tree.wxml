@@ -617,7 +617,7 @@
             class="btn-primary action-btn icon-action-btn"
             bindtap="onOpenEditModal"
           >
-            <yp-icon name="pencil" size="14" unit="px" color="#ffffff" />
+            <yp-icon name="pencil" size="14" unit="px" color="var(--primary-fg)" />
             <text>{{isEditingSelfOnly ? '编辑我的资料' : '编辑资料'}}</text>
           </button>
           <button
@@ -655,7 +655,7 @@
       <view class="sheet-handle"></view>
       <view class="form-header">
         <text class="form-title">{{isEditingSelfOnly ? '编辑我的资料' : '编辑族人资料'}}</text>
-        <text class="sheet-close" bindtap="onCloseEditModal">✕</text>
+        <view class="sheet-close sheet-close-btn" bindtap="onCloseEditModal" aria-label="关闭"><yp-icon name="x" size="18" unit="px" /></view>
       </view>
 
       <scroll-view scroll-y class="form-scroll">
@@ -794,7 +794,7 @@
       <view class="sheet-handle"></view>
       <view class="form-header">
         <text class="form-title">{{addModalMode === 'progenitor' ? '添加始祖' : '为「' + (detailPerson.displayName || '') + '」添加亲属'}}</text>
-        <text class="sheet-close" bindtap="onCloseAddModal">✕</text>
+        <view class="sheet-close sheet-close-btn" bindtap="onCloseAddModal" aria-label="关闭"><yp-icon name="x" size="18" unit="px" /></view>
       </view>
 
       <scroll-view scroll-y class="form-scroll">

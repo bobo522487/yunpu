@@ -1362,7 +1362,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(15, 23, 42, 0.28);
+  background: var(--overlay);
   z-index: 48;
   padding: 10px 12px;
   box-sizing: border-box;
@@ -1385,8 +1385,9 @@
 }
 
 .search-clear-btn {
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
+  margin: -10px -8px -10px 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1444,7 +1445,7 @@
 .collapse-toggle-btn.is-collapsed,
 .h-collapse-toggle-btn.is-collapsed {
   background: var(--primary);
-  color: #ffffff;
+  color: var(--primary-fg);
   border-color: var(--primary);
 }
 
@@ -1559,8 +1560,9 @@
 }
 
 .sheet-close-btn {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
+  margin: -4px -8px -4px 0;
   border-radius: 999px;
   display: flex;
   align-items: center;
@@ -1589,7 +1591,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14rpx;
+  min-height: 44px;
+  margin: -8px 0 6rpx;
 }
 
 .detail-card-head:last-child {

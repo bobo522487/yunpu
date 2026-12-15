@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { describe, test } from 'vitest';
 import type { PersonDto, PersonEventDto, PersonNameDto } from '../api.ts';
 import { buildLineageGraphIndex } from './lineageGraphIndex.ts';
-import { createLineageReadModel } from './lineageReadModel.ts';
+import { buildPersonDetailSections, createLineageReadModel } from './lineageReadModel.ts';
 
 function makePerson(
   partial: Partial<PersonDto> & Pick<PersonDto, 'id' | 'displayName'>,
@@ -304,5 +304,76 @@ describe('LineageReadModel — unified read interface over Person & LineageGraph
         `${filePath} must not import lineageReadModel`,
       );
     }
+  });
+});
+
+describe('buildPersonDetailSections (ADR-0091)', () => {
+  test('filters out birth/death/burial vital events and aggregates aliases, attributes, and non-vital events', () => {
+    const result = buildPersonDetailSections({
+      aliases: [{ id: 'a1', type: 'courtesy', surname: '陈', name: '子明' }],
+      personalEvents: [
+        {
+          id: 'e-birth',
+          eventType: 'birth',
+          sourceId: 'e-birth',
+          targetPersonId: 'per-1',
+          title: '出生',
+          yearLabel: '1920',
+          structuredDate: makeGregorianYear(1920),
+          structuredPlace: null,
+          sortOrder: 0,
+        },
+        {
+          id: 'e-edu',
+          eventType: 'education',
+          sourceId: 'e-edu',
+          targetPersonId: 'per-1',
+          title: '求学',
+          yearLabel: '1938',
+          structuredDate: makeGregorianYear(1938),
+          structuredPlace: null,
+          sortOrder: 1,
+        },
+        {
+          id: 'e-death',
+          eventType: 'death',
+          sourceId: 'e-death',
+          targetPersonId: 'per-1',
+          title: '去世',
+          yearLabel: '1995',
+          structuredDate: makeGregorianYear(1995),
+          structuredPlace: null,
+          sortOrder: 2,
+        },
+      ],
+      familyModel: null,
+      attributes: [
+        {
+          id: 'attr-1',
+          projectId: 'p1',
+          personId: 'per-1',
+          kind: 'occupation',
+          label: null,
+          valuePlain: '教师',
+          visibility: 'public',
+          origin: 'asserted',
+          validPeriod: null,
+          metadata: null,
+          sortOrder: 0,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+        },
+      ],
+      personBirthYear: 1920,
+    });
+
+    assert.equal(result.aliases.length, 1);
+    assert.equal(result.attributes.length, 1);
+    assert.equal(result.basicInfoCount, 2);
+    assert.deepEqual(
+      result.events.map((e) => e.id),
+      ['e-edu'],
+    );
+    assert.equal(result.totalCount, 3);
   });
 });

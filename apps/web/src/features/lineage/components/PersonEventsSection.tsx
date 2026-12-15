@@ -1,7 +1,7 @@
 import React from 'react';
 import { Plus } from 'lucide-react';
 import type { CoupleLifecycleEventSummary } from '../domain/personFamilyModel';
-import type { OtherInfoEventItem } from '../domain/personOtherInfo';
+import type { PersonDetailEventItem } from '../domain/lineageReadModel';
 import type { PersonalEventItem } from '../utils/personEvents';
 import {
   PersonEditableItem,
@@ -10,7 +10,7 @@ import {
 import { PersonSectionCard } from './PersonSectionCard';
 
 interface PersonEventsSectionProps {
-  events: ReadonlyArray<OtherInfoEventItem>;
+  events: ReadonlyArray<PersonDetailEventItem>;
   collapsed: boolean;
   onToggleCollapse: () => void;
   onCreateEvent: () => void;

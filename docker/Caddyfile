@@ -1,4 +1,9 @@
-{$PUBLIC_DOMAIN} {
+{
+  default_sni {$PUBLIC_DOMAIN}
+}
+
+{$PUBLIC_DOMAIN}, 127.0.0.1, localhost {
+  tls internal
   encode zstd gzip
 
   request_body {

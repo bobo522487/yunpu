@@ -70,14 +70,10 @@ describe('BookCatalogWorkbench', () => {
           },
         ],
         graphIndexByChart: {},
-        onToggleSectionCollapsed: vi.fn(),
-        onUpdateArticleRef: vi.fn(),
+        onCommand: vi.fn(),
         onRequestReplaceArticle: vi.fn(),
-        onUpdateLineageRef: vi.fn(),
         onRequestPickLineageStart: vi.fn(),
         onRequestPickLineageEnd: vi.fn(),
-        onMoveNode: vi.fn(),
-        onRemoveNode: vi.fn(),
       }),
     );
 

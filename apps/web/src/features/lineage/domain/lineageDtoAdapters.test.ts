@@ -187,7 +187,7 @@ test('formatPersonGregorianLifespan formats birthYear/deathYear summary with age
   });
   assert.equal(p.birthYear, 1920);
   assert.equal(p.deathYear, 1995);
-  assert.equal(formatPersonGregorianLifespan(p), '1920 - 1995 | 75');
+  assert.equal(formatPersonGregorianLifespan(p), '1920 - 1995 | 76');
 });
 
 test('patchPersonAvatarInGraph updates avatarKey/avatarAssetId immutably without incrementing version', () => {
@@ -375,4 +375,65 @@ test('getPersonGeneration shifts generations by lineage startGeneration', () => 
   assert.equal(getPersonGeneration('p-root', graphIndex), 15);
   assert.equal(getPersonGeneration('p-spouse', graphIndex), 15);
   assert.equal(getPersonGeneration('p-child', graphIndex), 16);
+});
+
+
+test('subgraphToLineageGraphPayload uses authoritative server generations so getPersonGeneration returns real absolute generations', () => {
+  const graph = subgraphToLineageGraphPayload(
+    { ...lineage, startGeneration: 5 },
+    {
+      rootPersonId: 'p-self',
+      persons: [
+        personDto('p-ancestor', { displayName: '陈高祖' }),
+        personDto('p-self', { displayName: '陈本人' }),
+        personDto('p-spouse', { displayName: '林氏', sex: 'female' }),
+      ],
+      relations: [
+        {
+          id: 'r-parent',
+          projectId: 'proj-1',
+          fromPersonId: 'p-ancestor',
+          toPersonId: 'p-self',
+          kind: 'biological_parent',
+          fromRoleLabel: null,
+          toRoleLabel: null,
+          sortOrder: 0,
+          isPrimary: false,
+          note: null,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+        },
+        {
+          id: 'r-spouse',
+          projectId: 'proj-1',
+          fromPersonId: 'p-self',
+          toPersonId: 'p-spouse',
+          kind: 'spouse',
+          fromRoleLabel: null,
+          toRoleLabel: null,
+          sortOrder: 0,
+          isPrimary: false,
+          note: null,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+        },
+      ],
+      hasMoreAncestors: true,
+      hasMoreDescendants: false,
+      generations: {
+        'p-ancestor': 14,
+        'p-self': 15,
+        'p-spouse': 15,
+      },
+    },
+  );
+
+  assert.equal(graph.projections.find((p) => p.personId === 'p-ancestor')?.generation, 9);
+  assert.equal(graph.projections.find((p) => p.personId === 'p-self')?.generation, 10);
+  assert.equal(graph.projections.find((p) => p.personId === 'p-spouse')?.generation, 10);
+
+  const graphIndex = buildLineageGraphIndex(graph);
+  assert.equal(getPersonGeneration('p-ancestor', graphIndex), 14);
+  assert.equal(getPersonGeneration('p-self', graphIndex), 15);
+  assert.equal(getPersonGeneration('p-spouse', graphIndex), 15);
 });

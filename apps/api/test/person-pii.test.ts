@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
 import {
-  canViewVisibility,
-  computeAttributeBlindIndex,
   decryptSensitiveValue,
-  defaultVisibilityForAttributeKind,
+  derivePiiKeys,
   encryptSensitiveValue,
-  filterVisibleItems,
-  isSensitiveAttributeKind,
   maskSensitiveValue,
+} from "../src/lib/pii-crypto";
+import {
+  canViewVisibility,
+  defaultVisibilityForAttributeKind,
+  filterVisibleItems,
+  isViewerSensitiveAttributeKind,
 } from "../src/modules/person/pii";
-import { derivePiiKeys } from "../src/modules/person/pii-keys";
 
 const TEST_KEY = Buffer.alloc(32, 0x42);
-const TEST_PEPPER = Buffer.alloc(32, 0x24);
 
 describe("person PII crypto, masking, blind index & visibility seam", () => {
   it("encrypts and decrypts sensitive values with AES-256-GCM and rejects tampered ciphertext", () => {
@@ -35,40 +35,18 @@ describe("person PII crypto, masking, blind index & visibility seam", () => {
       maskSensitiveValue("id_card", "511402199001011234"),
       "511402********1234",
     );
-    assert.equal(maskSensitiveValue("passport", "E12345678"), "E1****678");
+    assert.equal(maskSensitiveValue("wechat", "wxid_123456"), "wx******456");
     assert.equal(maskSensitiveValue("phone", "13812345678"), "138****5678");
   });
 
-  it("computes deterministic project-scoped HMAC blind index for deduplication", () => {
-    const h1 = computeAttributeBlindIndex(
-      "proj-1",
-      "id_card",
-      "51140219900101123x",
-      TEST_PEPPER,
-    );
-    const h2 = computeAttributeBlindIndex(
-      "proj-1",
-      "id_card",
-      " 51140219900101123X ",
-      TEST_PEPPER,
-    );
-    const hOtherProject = computeAttributeBlindIndex(
-      "proj-2",
-      "id_card",
-      "51140219900101123X",
-      TEST_PEPPER,
-    );
-
-    assert.equal(h1, h2);
-    assert.notEqual(h1, hOtherProject);
-  });
-
   it("enforces role-based visibility filtering and sensitive defaults", () => {
-    assert.equal(isSensitiveAttributeKind("id_card"), true);
-    assert.equal(isSensitiveAttributeKind("passport"), true);
-    assert.equal(isSensitiveAttributeKind("occupation"), false);
+    assert.equal(isViewerSensitiveAttributeKind("phone"), true);
+    assert.equal(isViewerSensitiveAttributeKind("wechat"), true);
+    assert.equal(isViewerSensitiveAttributeKind("email"), true);
+    assert.equal(isViewerSensitiveAttributeKind("address"), true);
+    assert.equal(isViewerSensitiveAttributeKind("occupation"), false);
 
-    assert.equal(defaultVisibilityForAttributeKind("id_card"), "editors_only");
+    assert.equal(defaultVisibilityForAttributeKind("address"), "editors_only");
     assert.equal(defaultVisibilityForAttributeKind("phone"), "editors_only");
     assert.equal(defaultVisibilityForAttributeKind("occupation"), "clan");
 

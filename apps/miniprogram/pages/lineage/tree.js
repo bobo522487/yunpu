@@ -1,0 +1,615 @@
+const {
+  ensureMiniProgramSession,
+  getActiveProjectId,
+  setActiveProjectId,
+  getActiveLineageId,
+  setActiveLineageId,
+  authedGet,
+  authedMutate,
+} = require("../../lib/session");
+const {
+  H_CARD_WIDTH,
+  resolveOrientationViewMode,
+  computeFloatingRulerItems,
+  computeHorizontalRulerItems,
+  computeZoomControlState,
+  ZOOM_SCALE_MIN,
+  ZOOM_SCALE_MAX,
+} = require("../../lib/tree-layout");
+const {
+  RELATIVE_ROLES,
+  SEX_OPTIONS,
+  createInitialSessionState,
+  createMiniProgramLineageSession,
+} = require("../../lib/lineage-session");
+const {
+  applyPageTheme,
+  subscribeThemeChange,
+} = require("../../lib/theme");
+
+Page({
+  data: {
+    themePreset: "default",
+    colorScheme: "light",
+    themeClass: "theme-default theme-light",
+
+    // Custom navigation bar metrics (physical px aligned with capsule)
+    navTopPx: 24,
+    navHeightPx: 44,
+    navTotalHeightPx: 68,
+    navRightPadPx: 96,
+
+    // Orientation & viewport-owned canvas state
+    isLandscape: false,
+    units: [],
+    horizontalRows: [],
+    connectors: [],
+    floatingRuler: [],
+    horizontalRuler: [],
+    canvasWidth: 375,
+    canvasHeight: 520,
+    viewX: 0,
+    viewY: 0,
+    scaleValue: 1,
+    zoomPercent: 100,
+    canZoomIn: true,
+    canZoomOut: true,
+
+...createInitialSessionState(),
+
+    relativeRoles: RELATIVE_ROLES,
+    sexOptions: SEX_OPTIONS,
+  },
+
+  _session: null,
+  _generationRuler: [],
+  _personToUnitMap: {},
+  _viewportWidth: 375,
+  _viewportHeight: 520,
+  _rawWindowHeight: 640,
+  _currentX: 0,
+  _currentY: 0,
+  _currentScale: 1,
+  _unsubTheme: null,
+  _rulerTimer: null,
+  _lastRulerSig: "",
+
+  _ensureSession() {
+    if (this._session) return this._session;
+    this._session = createMiniProgramLineageSession({
+      transport: {
+        ensureSession: ensureMiniProgramSession,
+        get: authedGet,
+        mutate: authedMutate,
+      },
+      storage: {
+        getActiveProjectId,
+        setActiveProjectId,
+        getActiveLineageId,
+        setActiveLineageId,
+      },
+      onChange: (patch) => {
+        if (patch && Object.keys(patch).length > 0) {
+          if (patch.units && patch.units.length === 0 && patch.horizontalRows && patch.horizontalRows.length === 0) {
+            this._generationRuler = [];
+            this._personToUnitMap = {};
+            this._lastRulerSig = "";
+          }
+          this.setData(patch);
+        }
+      },
+      onLayout: ({ layout, mode, focusPersonId }) => {
+        this._handleLayoutApplied(layout, mode, focusPersonId);
+      },
+      onToast: ({ title, icon }) => {
+        wx.showToast({ title, icon: icon || "none" });
+      },
+    });
+    return this._session;
+  },
+
+  onLoad() {
+    this._ensureSession();
+    this._syncNavBarMetrics();
+    this._syncViewportMetrics();
+    this._unsubTheme = subscribeThemeChange(() => {
+      applyPageTheme(this, { isTabPage: true });
+    });
+  },
+
+  onShow() {
+    const session = this._ensureSession();
+    applyPageTheme(this, { isTabPage: true });
+    this._syncNavBarMetrics();
+    this._syncViewportMetrics();
+    session.syncSmsCooldown();
+    session.bootstrap();
+  },
+
+  onResize(res) {
+    const size = res && res.size;
+    const w = (size && size.windowWidth) || this._viewportWidth;
+    const h = (size && size.windowHeight) || this._rawWindowHeight;
+    const nextMode = resolveOrientationViewMode(w, h);
+    const isLandscape = nextMode === "horizontal";
+    this._syncNavBarMetrics();
+    this._viewportWidth = w;
+    this._rawWindowHeight = h;
+    const topChrome = this.data.navTotalHeightPx + (isLandscape ? 0 : 51);
+    this._viewportHeight = Math.max(220, h - topChrome);
+
+    if (this.data.isLandscape === isLandscape) return;
+    this.setData({ isLandscape });
+    this._ensureSession().setViewMode(nextMode);
+  },
+
+  onHide() {
+    this._clearAdapterTimers();
+    if (this._session) this._session.dispose();
+  },
+
+  onUnload() {
+    this._clearAdapterTimers();
+    if (this._session) this._session.dispose();
+    if (this._unsubTheme) {
+      this._unsubTheme();
+      this._unsubTheme = null;
+    }
+  },
+
+  _clearAdapterTimers() {
+    if (this._rulerTimer) {
+      clearTimeout(this._rulerTimer);
+      this._rulerTimer = null;
+    }
+  },
+
+  _syncNavBarMetrics() {
+    try {
+      const winInfo = wx.getWindowInfo
+        ? wx.getWindowInfo()
+        : wx.getSystemInfoSync();
+      const statusBarHeight = (winInfo && winInfo.statusBarHeight) || 24;
+      const winWidth = (winInfo && winInfo.windowWidth) || 375;
+      let navTopPx = statusBarHeight;
+      let navHeightPx = 44;
+      let navRightPadPx = 96;
+      if (wx.getMenuButtonBoundingClientRect) {
+        const menu = wx.getMenuButtonBoundingClientRect();
+        if (menu && menu.height > 0) {
+          const gap = Math.max(4, menu.top - statusBarHeight);
+          navTopPx = statusBarHeight;
+          navHeightPx = Math.max(38, menu.height + gap * 2);
+          navRightPadPx = Math.max(88, winWidth - menu.left + 8);
+        }
+      }
+      const navTotalHeightPx = navTopPx + navHeightPx;
+      if (
+        this.data.navTopPx !== navTopPx ||
+        this.data.navHeightPx !== navHeightPx ||
+        this.data.navRightPadPx !== navRightPadPx
+      ) {
+        this.setData({
+          navTopPx,
+          navHeightPx,
+          navTotalHeightPx,
+          navRightPadPx,
+        });
+      }
+    } catch (_) {
+      // keep safe defaults
+    }
+  },
+
+  _syncViewportMetrics() {
+    try {
+      const info = wx.getWindowInfo
+        ? wx.getWindowInfo()
+        : wx.getSystemInfoSync();
+      const w = (info && info.windowWidth) || 375;
+      const h = (info && info.windowHeight) || 640;
+      const mode = resolveOrientationViewMode(w, h);
+      const isLandscape = mode === "horizontal";
+      this._viewportWidth = w;
+      this._rawWindowHeight = h;
+      const topChrome = this.data.navTotalHeightPx + (isLandscape ? 0 : 51);
+      this._viewportHeight = Math.max(220, h - topChrome);
+      if (this.data.isLandscape !== isLandscape) {
+        this.setData({ isLandscape });
+        this._ensureSession().setViewMode(mode);
+      }
+    } catch (_) {
+      this._viewportWidth = 375;
+      this._rawWindowHeight = 640;
+      this._viewportHeight = 520;
+    }
+  },
+
+  _handleLayoutApplied(layout, mode, targetRootId) {
+    const isHorizontal = mode === "horizontal";
+    this._personToUnitMap = layout.personToUnitMap || {};
+    this._generationRuler = layout.generationRuler || [];
+    this._lastRulerSig = "";
+
+    const viewX = isHorizontal
+      ? Math.min(
+          0,
+          Math.round(48 - layout.focusPoint.x + Math.round(H_CARD_WIDTH / 2)),
+        )
+      : Math.min(0, Math.round(this._viewportWidth / 2 - layout.focusPoint.x));
+    const viewY = Math.min(
+      0,
+      Math.round(this._viewportHeight * 0.38 - layout.focusPoint.y),
+    );
+    this._currentX = viewX;
+    this._currentY = viewY;
+    this._currentScale = 1;
+
+    const session = this._ensureSession();
+    const floatingRuler = isHorizontal
+      ? []
+      : computeFloatingRulerItems(this._generationRuler, viewY, 1);
+    const horizontalRuler = isHorizontal
+      ? computeHorizontalRulerItems(
+          this._generationRuler,
+          viewX,
+          1,
+          session.getGeneration(targetRootId),
+        )
+      : [];
+
+    this.setData({
+      units: isHorizontal ? [] : layout.units,
+      horizontalRows: isHorizontal ? layout.rows : [],
+      connectors: layout.connectors,
+      floatingRuler,
+      horizontalRuler,
+      canvasWidth: layout.width,
+      canvasHeight: layout.height,
+      viewX,
+      viewY,
+      scaleValue: 1,
+    });
+    this._syncZoomControls();
+  },
+
+  _syncFloatingRuler(immediate) {
+    const flush = () => {
+      this._rulerTimer = null;
+      if (this._generationRuler.length === 0) {
+        if (
+          this.data.floatingRuler.length > 0 ||
+          this.data.horizontalRuler.length > 0
+        ) {
+          this._lastRulerSig = "";
+          this.setData({ floatingRuler: [], horizontalRuler: [] });
+        }
+        return;
+      }
+      const isHorizontal = this.data.viewMode === "horizontal";
+      const session = this._ensureSession();
+      const items = isHorizontal
+        ? computeHorizontalRulerItems(
+            this._generationRuler,
+            this._currentX,
+            this._currentScale,
+            session.getGeneration(this.data.focusPersonId),
+          )
+        : computeFloatingRulerItems(
+            this._generationRuler,
+            this._currentY,
+            this._currentScale,
+          );
+      const sig = isHorizontal
+        ? items
+            .map(
+              (it) =>
+                `${it.generation}:${it.leftPx}:${it.widthPx}:${it.count}:${it.isActive}`,
+            )
+            .join("|")
+        : items
+            .map((it) => `${it.generation}:${it.topPx}:${it.heightPx}`)
+            .join("|");
+      if (sig === this._lastRulerSig) return;
+      this._lastRulerSig = sig;
+      this.setData(
+        isHorizontal ? { horizontalRuler: items } : { floatingRuler: items },
+      );
+    };
+    if (immediate) {
+      if (this._rulerTimer) {
+        clearTimeout(this._rulerTimer);
+        this._rulerTimer = null;
+      }
+      flush();
+      return;
+    }
+    if (!this._rulerTimer) {
+      this._rulerTimer = setTimeout(flush, 32);
+    }
+  },
+
+  /** 工具条缩放状态（百分比与边界禁用态），与 Web CanvasToolbar 同口径。 */
+  _syncZoomControls() {
+    const state = computeZoomControlState(this._currentScale);
+    if (
+      state.zoomPercent === this.data.zoomPercent &&
+      state.canZoomIn === this.data.canZoomIn &&
+      state.canZoomOut === this.data.canZoomOut
+    ) {
+      return;
+    }
+    this.setData(state);
+  },
+
+  onBackToFamily() {
+    wx.switchTab({ url: "/pages/family/index" });
+  },
+
+  onGoToMe() {
+    wx.switchTab({ url: "/pages/me/index" });
+  },
+
+  onToggleViewMode() {
+    this._ensureSession().toggleViewMode();
+  },
+
+  onLineageChange(e) {
+    const idx = Number(e.detail && e.detail.value);
+    this._ensureSession().selectLineageByIndex(idx);
+  },
+
+  onSearchInput(e) {
+    this._ensureSession().inputSearch(e.detail && e.detail.value);
+  },
+
+  onClearSearch() {
+    this._ensureSession().clearSearch();
+  },
+
+  onSelectSearchResult(e) {
+    const dataset = (e.currentTarget && e.currentTarget.dataset) || {};
+    this._ensureSession().selectSearchResult({
+      personId: dataset.id,
+      targetLineageId: dataset.lineageid,
+    });
+  },
+
+  onLocateMe() {
+    this._ensureSession().locateSelf();
+  },
+
+  onCanvasChange(e) {
+    if (e && e.detail) {
+      this._currentX = Number(e.detail.x) || 0;
+      this._currentY = Number(e.detail.y) || 0;
+      this._syncFloatingRuler(false);
+    }
+  },
+
+  onCanvasScale(e) {
+    if (e && e.detail) {
+      this._currentX = Number(e.detail.x) || 0;
+      this._currentY = Number(e.detail.y) || 0;
+      const s = Number(e.detail.scale);
+      if (Number.isFinite(s) && s > 0) {
+        this._currentScale = s;
+      }
+      this._syncZoomControls();
+      this._syncFloatingRuler(false);
+    }
+  },
+
+  onZoomIn() {
+    const next = Math.min(
+      ZOOM_SCALE_MAX,
+      Number((this._currentScale + 0.2).toFixed(2)),
+    );
+    this._currentScale = next;
+    this.setData({ scaleValue: next });
+    this._syncZoomControls();
+    this._syncFloatingRuler(false);
+  },
+
+  onZoomOut() {
+    const next = Math.max(
+      ZOOM_SCALE_MIN,
+      Number((this._currentScale - 0.2).toFixed(2)),
+    );
+    this._currentScale = next;
+    this.setData({ scaleValue: next });
+    this._syncZoomControls();
+    this._syncFloatingRuler(false);
+  },
+
+  /** 恢复 100% 缩放（对应 Web 点击缩放百分比按钮）。 */
+  onZoomReset() {
+    this._currentScale = 1;
+    this.setData({ scaleValue: 1 });
+    this._syncZoomControls();
+    this._syncFloatingRuler(false);
+  },
+
+  _panToPerson(personId) {
+    const pos = this._personToUnitMap[personId];
+    if (!pos) return;
+    const isHorizontal = this.data.viewMode === "horizontal";
+    const targetX = isHorizontal
+      ? Math.min(0, Math.round(48 - pos.x + Math.round(H_CARD_WIDTH / 2)))
+      : Math.min(0, Math.round(this._viewportWidth / 2 - pos.x));
+    const targetY = Math.min(
+      0,
+      Math.round(this._viewportHeight * 0.38 - pos.y),
+    );
+    this.setData(
+      {
+        viewX: this._currentX,
+        viewY: this._currentY,
+        scaleValue: this._currentScale,
+      },
+      () => {
+        this._currentX = targetX;
+        this._currentY = targetY;
+        this._currentScale = 1;
+        this.setData({
+          viewX: targetX,
+          viewY: targetY,
+          scaleValue: 1,
+        });
+        this._syncZoomControls();
+        this._syncFloatingRuler(true);
+      },
+    );
+  },
+
+  onResetView() {
+    const pos = this._personToUnitMap[this.data.focusPersonId];
+    const isHorizontal = this.data.viewMode === "horizontal";
+    const targetX = pos ? pos.x : this.data.canvasWidth / 2;
+    const targetY = pos ? pos.y : 160;
+    const resetX = isHorizontal
+      ? pos
+        ? Math.min(0, Math.round(48 - pos.x + Math.round(H_CARD_WIDTH / 2)))
+        : 0
+      : Math.min(0, Math.round(this._viewportWidth / 2 - targetX));
+    const resetY = Math.min(
+      0,
+      Math.round(this._viewportHeight * 0.38 - targetY),
+    );
+    this.setData(
+      {
+        viewX: this._currentX,
+        viewY: this._currentY,
+        scaleValue: this._currentScale,
+      },
+      () => {
+        this._currentX = resetX;
+        this._currentY = resetY;
+        this._currentScale = 1;
+        this.setData({
+          viewX: resetX,
+          viewY: resetY,
+          scaleValue: 1,
+        });
+        this._syncZoomControls();
+        this._syncFloatingRuler(true);
+      },
+    );
+  },
+
+  onTapPerson(e) {
+    const personId = e.currentTarget && e.currentTarget.dataset.id;
+    if (!personId) return;
+    this._ensureSession().openPersonDetail(personId);
+  },
+
+  onToggleDetailFamily() {
+    this.setData({ detailFamilyExpanded: !this.data.detailFamilyExpanded });
+  },
+
+  onTapFamilyMember(e) {
+    const memberId = e.currentTarget && e.currentTarget.dataset.id;
+    if (!memberId) return;
+    const session = this._ensureSession();
+    if (!session.hasPerson(memberId)) return;
+    session.openPersonDetail(memberId);
+    this._panToPerson(memberId);
+  },
+
+onCloseDetail() {
+    this._ensureSession().closeDetail();
+  },
+
+  onRetryDetailExtras() {
+    this._ensureSession().retryDetailExtras();
+  },
+
+  onRecenterOnDetail() {
+    this._ensureSession().recenterOnDetail();
+  },
+
+  // ---- Edit Person ----
+
+  onOpenEditModal() {
+    this._ensureSession().openEditModal();
+  },
+
+  onCloseEditModal() {
+    this._ensureSession().closeEditModal();
+  },
+
+  onEditFieldInput(e) {
+    const field = e.currentTarget && e.currentTarget.dataset.field;
+    this._ensureSession().updateEditField(field, (e.detail && e.detail.value) || "");
+  },
+
+  onEditSexSelect(e) {
+    const sex = e.currentTarget && e.currentTarget.dataset.sex;
+    this._ensureSession().updateEditField("sex", sex);
+  },
+
+  onEditLivingChange(e) {
+    this._ensureSession().setEditLiving(Boolean(e.detail && e.detail.value));
+  },
+
+  onSubmitEditPerson() {
+    this._ensureSession().submitEditPerson();
+  },
+
+  // ---- Add Relative / Progenitor ----
+
+  onOpenAddRelativeModal() {
+    this._ensureSession().openAddRelativeModal();
+  },
+
+  onOpenAddProgenitorModal() {
+    this._ensureSession().openAddProgenitorModal();
+  },
+
+  onCloseAddModal() {
+    this._ensureSession().closeAddModal();
+  },
+
+  onSelectRelativeRole(e) {
+    const role = e.currentTarget && e.currentTarget.dataset.role;
+    this._ensureSession().selectRelativeRole(role);
+  },
+
+  onAddFieldInput(e) {
+    const field = e.currentTarget && e.currentTarget.dataset.field;
+    this._ensureSession().updateAddField(field, (e.detail && e.detail.value) || "");
+  },
+
+  onAddSexSelect(e) {
+    const sex = e.currentTarget && e.currentTarget.dataset.sex;
+    this._ensureSession().updateAddField("sex", sex);
+  },
+
+  onAddLivingChange(e) {
+    this._ensureSession().setAddLiving(Boolean(e.detail && e.detail.value));
+  },
+
+  onSubmitAddPerson() {
+    this._ensureSession().submitAddPerson();
+  },
+
+  // ---- Self Binding ----
+
+  onBindAsMe() {
+    this._ensureSession().bindAsMe();
+  },
+
+  onBindSmsCodeInput(e) {
+    this._ensureSession().inputBindSmsCode(e.detail && e.detail.value);
+  },
+
+  onSendBindSms() {
+    this._ensureSession().sendBindSms();
+  },
+
+  onVerifyBindSms() {
+    this._ensureSession().verifyBindSms();
+  },
+
+  noop() {},
+});

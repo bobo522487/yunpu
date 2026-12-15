@@ -12,9 +12,6 @@ import type {
   LineageGraphPayload,
   PersonAggregatePayload,
   PersonDto,
-  PersonPagePayload,
-  SubgraphPayload,
-  SubgraphQueryOptions,
 } from '../api.ts';
 import {
   createLineageSession,
@@ -95,9 +92,6 @@ function makeRichGraph(
               kind: 'courtesy',
               value: '旧字',
               surname: null,
-              romanizedSurname: null,
-              romanizedName: null,
-              romanizedSuffix: null,
               label: '字',
               isPrimary: false,
               createdAt: TS,
@@ -179,9 +173,6 @@ interface RecordedCall {
 
 function createInMemoryTransport(seed: {
   graph: LineageGraphPayload;
-  probeNextCursor?: string | null;
-  probePersons?: PersonDto[];
-  subgraph?: SubgraphPayload;
   personDetails?: Record<string, PersonDto>;
   onUpdateAggregate?: (
     projectId: string,
@@ -191,26 +182,9 @@ function createInMemoryTransport(seed: {
 }): { transport: LineageTransportPort; calls: RecordedCall[] } {
   const calls: RecordedCall[] = [];
   const transport: LineageTransportPort = {
-    async fetchPersonsPage(projectId, options): Promise<PersonPagePayload> {
-      calls.push({ op: 'fetchPersonsPage', args: [projectId, options] });
-      return {
-        persons: seed.probePersons ?? seed.graph.persons,
-        nextCursor: seed.probeNextCursor ?? null,
-      };
-    },
     async fetchGraph(projectId, lineageId): Promise<LineageGraphPayload> {
       calls.push({ op: 'fetchGraph', args: [projectId, lineageId] });
       return seed.graph;
-    },
-    async fetchSubgraph(
-      projectId,
-      options: SubgraphQueryOptions,
-    ): Promise<SubgraphPayload> {
-      calls.push({ op: 'fetchSubgraph', args: [projectId, options] });
-      if (!seed.subgraph) {
-        throw new Error('Unexpected fetchSubgraph call');
-      }
-      return seed.subgraph;
     },
     async fetchPersonDetail(projectId, personId) {
       calls.push({ op: 'fetchPersonDetail', args: [projectId, personId] });
@@ -265,8 +239,8 @@ function createInMemoryTransport(seed: {
   return { transport, calls };
 }
 
-describe('LineageSession — canvas loading & windowing', () => {
-  test('loads full /graph when lineage size is within threshold and builds graphIndex once', async () => {
+describe('LineageSession — single full-graph loading & local search (ADR-0084)', () => {
+  test('loads full lineage directly via /graph and builds graphIndex once', async () => {
     const graph = makeRichGraph();
     const { transport, calls } = createInMemoryTransport({ graph });
     const session = createLineageSession({
@@ -274,63 +248,40 @@ describe('LineageSession — canvas loading & windowing', () => {
       lineage: LINEAGE,
       clanSurname: '陈',
       transport,
-      threshold: 10,
     });
 
     const snapshot = await session.loadCanvas();
 
-    assert.equal(snapshot.mode, 'graph');
-    assert.equal(snapshot.subgraphMeta, null);
     assert.equal(snapshot.persons.length, 4);
     assert.equal(snapshot.graphIndex.personById.has(UUID_FATHER_UNKNOWN_SEX), true);
     assert.deepEqual(
       calls.map((c) => c.op),
-      ['fetchPersonsPage', 'fetchGraph'],
+      ['fetchGraph'],
     );
+    assert.deepEqual(calls[0]?.args, [UUID_PROJECT, UUID_LINEAGE]);
   });
 
-  test('switches to /subgraph centered on progenitor when probe returns nextCursor and supports window expansion', async () => {
+  test('searchLineagePersons filters loaded persons locally without network calls', async () => {
     const graph = makeRichGraph();
-    const { transport, calls } = createInMemoryTransport({
-      graph,
-      probeNextCursor: 'cursor-1',
-      subgraph: {
-        rootPersonId: UUID_FATHER_UNKNOWN_SEX,
-        persons: graph.persons.slice(0, 2),
-        relations: [],
-        hasMoreAncestors: true,
-        hasMoreDescendants: true,
-      },
-    });
+    const { transport, calls } = createInMemoryTransport({ graph });
     const session = createLineageSession({
       projectId: UUID_PROJECT,
       lineage: LINEAGE,
       clanSurname: '陈',
       transport,
-      threshold: 2,
     });
 
-    const initial = await session.loadCanvas();
-    assert.equal(initial.mode, 'subgraph');
-    assert.equal(initial.subgraphMeta?.rootPersonId, UUID_FATHER_UNKNOWN_SEX);
-    assert.equal(initial.subgraphMeta?.hasMoreAncestors, true);
-    assert.deepEqual(
-      calls.map((c) => c.op),
-      ['fetchPersonsPage', 'fetchSubgraph'],
-    );
+    await session.loadCanvas();
+    const callsBeforeSearch = calls.length;
 
-    await session.recenterWindow(UUID_FATHER_NEW);
-    await session.expandAncestors();
-    await session.expandDescendants();
-    await session.expandLimit();
-
-    const subgraphCalls = calls
-      .filter((c) => c.op === 'fetchSubgraph')
-      .map((c) => c.args[1] as SubgraphQueryOptions);
-    assert.equal(subgraphCalls[1]?.rootPersonId, UUID_FATHER_NEW);
-    assert.equal(subgraphCalls[2]?.upDepth, 4);
-    assert.equal(subgraphCalls[3]?.downDepth, 6);
-    assert.equal(subgraphCalls[4]?.limit, 500);
+    const results = session.searchLineagePersons('旧字');
+    assert.equal(results.length, 1);
+    assert.equal(results[0]?.id, UUID_CHILD);
+    const motherResults = session.searchLineagePersons('林母');
+    assert.equal(motherResults.length, 1);
+    assert.equal(motherResults[0]?.id, UUID_MOTHER);
+    assert.equal(calls.length, callsBeforeSearch);
+    assert.deepEqual(session.searchLineagePersons('   '), []);
   });
 });
 
@@ -354,7 +305,6 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
             kind: 'former',
             value: '青峰',
             label: '曾用名',
-            romanizedSuffix: 'feng',
             isPrimary: false,
           },
         ],
@@ -400,7 +350,6 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
             kind: 'former',
             value: '青峰',
             label: '曾用名',
-            romanizedSuffix: 'feng',
             isPrimary: false,
           },
         ],
@@ -599,7 +548,7 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
     const afterAddPerson = session
       .getSnapshot()
       .persons.find((p) => p.id === UUID_CHILD);
-    assert.equal(afterAddPerson?.version, 4);
+    assert.equal(afterAddPerson?.version, 5);
     assert.deepEqual(
       afterAddPerson?.events?.map((e) => e.description),
       ['初学', '入职研究院', '辛亥完婚'],
@@ -735,7 +684,7 @@ describe('LineageSession — reparent, addRelative (ADR-0035) & direct CRUD', ()
       UUID_FATHER_UNKNOWN_SEX,
     );
 
-    const aggCalls = calls.filter((c) => c.op === 'updatePersonAggregate');
+    const aggCalls = calls.filter((c) => c.op === 'updatePersonAggregate' && Boolean((c.args[2] as { relations?: unknown }).relations));
     assert.equal(aggCalls.length, 2);
     assert.deepEqual(aggCalls[0]?.args[2], {
       version: 3,
@@ -776,7 +725,6 @@ describe('LineageSession — reparent, addRelative (ADR-0035) & direct CRUD', ()
       {
         surname: '林',
         name: '氏',
-        romanizedName: { surname: 'Lin', name: 'Shi', suffix: 'furen' },
         gender: 'female',
         status: 'living',
         marriageDate: {
@@ -796,7 +744,6 @@ describe('LineageSession — reparent, addRelative (ADR-0035) & direct CRUD', ()
     const body = relCall.args[1] as CreateRelativeInput;
     assert.equal('givenName' in body.person, false);
     assert.equal('siblingOrder' in body.person, false);
-    assert.equal(body.names?.[0]?.romanizedSuffix, 'furen');
     assert.equal(body.relations[0]?.sortOrder, 0);
     assert.equal(body.events?.length, 1);
     assert.equal(body.events?.[0]?.type, 'marriage');
@@ -869,7 +816,7 @@ describe('httpLineageTransport — HTTP adapter seam', () => {
     resetApiTransportForTests();
   });
 
-  test('maps all 8 transport operations to expected REST endpoints and HTTP methods', async () => {
+  test('maps all 6 transport operations to expected REST endpoints and HTTP methods', async () => {
     const captured: Array<{ url: string; method: string }> = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       captured.push({ url: String(input), method: init?.method ?? 'GET' });
@@ -879,17 +826,7 @@ describe('httpLineageTransport — HTTP adapter seam', () => {
       });
     }) as typeof fetch;
 
-    await httpLineageTransport.fetchPersonsPage(UUID_PROJECT, {
-      lineageId: UUID_LINEAGE,
-      limit: 50,
-    });
     await httpLineageTransport.fetchGraph(UUID_PROJECT, UUID_LINEAGE);
-    await httpLineageTransport.fetchSubgraph(UUID_PROJECT, {
-      rootPersonId: UUID_CHILD,
-      upDepth: 2,
-      downDepth: 4,
-      limit: 300,
-    });
     await httpLineageTransport.fetchPersonDetail(UUID_PROJECT, UUID_CHILD);
     await httpLineageTransport.createPerson(UUID_PROJECT, {
       lineageId: UUID_LINEAGE,
@@ -915,15 +852,7 @@ describe('httpLineageTransport — HTTP adapter seam', () => {
 
     assert.deepEqual(captured, [
       {
-        url: `/api/v1/projects/${UUID_PROJECT}/persons?lineageId=${UUID_LINEAGE}&limit=50`,
-        method: 'GET',
-      },
-      {
         url: `/api/v1/projects/${UUID_PROJECT}/lineages/${UUID_LINEAGE}/graph`,
-        method: 'GET',
-      },
-      {
-        url: `/api/v1/projects/${UUID_PROJECT}/subgraph?rootPersonId=${UUID_CHILD}&upDepth=2&downDepth=4&limit=300`,
         method: 'GET',
       },
       {
@@ -947,5 +876,177 @@ describe('httpLineageTransport — HTTP adapter seam', () => {
         method: 'DELETE',
       },
     ]);
+  });
+});
+
+describe('LineageSession — ADR-0080 auto-biography persistence & manual-edit guard', () => {
+  test('auto-updates person.biography on edit when not manually edited, and stops once manually edited', async () => {
+    const graph = makeRichGraph({ hydratedChild: true });
+    const { transport } = createInMemoryTransport({
+      graph,
+      onUpdateAggregate: async (_projectId, personId, payload) => {
+        const idx = graph.persons.findIndex((p) => p.id === personId);
+        const existing = graph.persons[idx]!;
+        const nextEvents = [
+          ...(existing.events ?? []),
+          ...(payload.events?.create ?? []).map((e, i) => ({
+            id: `ev-${existing.version}-${i}`,
+            projectId: UUID_PROJECT,
+            personId,
+            relationId: e.relationId ?? null,
+            type: e.type,
+            subType: e.subType ?? null,
+            structuredDate: e.structuredDate ?? null,
+            structuredPlace: e.structuredPlace ?? null,
+            description: e.description ?? null,
+            metadata: e.metadata ?? null,
+            sortOrder: e.sortOrder ?? 0,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+          })),
+        ];
+        const updated = {
+          ...existing,
+          ...(payload.person?.biography !== undefined
+            ? { biography: payload.person.biography }
+            : {}),
+          ...(payload.person?.extras !== undefined
+            ? { extras: payload.person.extras }
+            : {}),
+          events: nextEvents,
+          version: existing.version + 1,
+        };
+        graph.persons[idx] = updated;
+        return { person: updated, relations: [], projection: null };
+      },
+    });
+    const session = createLineageSession({
+      projectId: UUID_PROJECT,
+      lineage: LINEAGE,
+      clanSurname: '陈',
+      transport,
+    });
+    await session.loadCanvas();
+
+    // 1. 新增生平事件 -> 自动生成并持久化 biography，且 extras.biographyManual === false
+    const ok1 = await session.updatePersonAggregate(UUID_CHILD, {
+      events: {
+        create: [
+          { type: 'career', description: '任教于桐梓中学', sortOrder: 1 },
+        ],
+      },
+    });
+    assert.equal(ok1, true);
+    const afterAuto = session.getSnapshot().persons.find((p) => p.id === UUID_CHILD);
+    assert.ok(afterAuto?.biography?.includes('任教于桐梓中学'), afterAuto?.biography ?? '');
+    assert.equal(afterAuto?.extras?.biographyManual, false);
+
+    // 2. 人工编辑 biography -> 设置 extras.biographyManual = true
+    const ok2 = await session.updatePersonAggregate(UUID_CHILD, {
+      person: {
+        biography: '人工修订后的定制行传。',
+        extras: { ...(afterAuto?.extras ?? {}), biographyManual: true },
+      },
+    });
+    assert.equal(ok2, true);
+    const afterManual = session.getSnapshot().persons.find((p) => p.id === UUID_CHILD);
+    assert.equal(afterManual?.biography, '人工修订后的定制行传。');
+    assert.equal(afterManual?.extras?.biographyManual, true);
+
+    // 3. 再次编辑事件 -> 不再覆盖人工修订的 biography
+    const ok3 = await session.updatePersonAggregate(UUID_CHILD, {
+      events: {
+        create: [
+          { type: 'residence', description: '迁居贵阳', sortOrder: 2 },
+        ],
+      },
+    });
+    assert.equal(ok3, true);
+    const afterSecondEdit = session.getSnapshot().persons.find((p) => p.id === UUID_CHILD);
+    assert.equal(afterSecondEdit?.biography, '人工修订后的定制行传。');
+  });
+
+  test('switches viewScope (wufu <-> full) in place without recreating session and delegates remote search', async () => {
+    const father = makePerson(UUID_FATHER_UNKNOWN_SEX, '陈父');
+    const child = makePerson(UUID_CHILD, '陈子');
+    const fullGraph: LineageGraphPayload = {
+      lineage: LINEAGE,
+      persons: [father, child],
+      relations: [],
+      projections: [
+        { personId: UUID_FATHER_UNKNOWN_SEX, primaryPath: 'a', generation: 0 },
+        { personId: UUID_CHILD, primaryPath: 'a.c', generation: 1 },
+      ],
+    };
+    const subgraphCalls: unknown[] = [];
+    const remoteSearchCalls: unknown[] = [];
+    let fullGraphCalls = 0;
+    let refreshHookCalls = 0;
+
+    const { transport } = createInMemoryTransport({ graph: fullGraph });
+    transport.fetchGraph = async () => {
+      fullGraphCalls += 1;
+      return fullGraph;
+    };
+    transport.fetchSubgraph = async (_projId, params) => {
+      subgraphCalls.push(params);
+      return {
+        rootPersonId: UUID_CHILD,
+        persons: [child],
+        relations: [],
+        hasMoreAncestors: true,
+        hasMoreDescendants: false,
+      };
+    };
+    transport.searchPersonsRemote = async (_projId, params) => {
+      remoteSearchCalls.push(params);
+      return { persons: [father] };
+    };
+
+    const session = createLineageSession({
+      projectId: UUID_PROJECT,
+      lineage: LINEAGE,
+      clanSurname: '陈',
+      wufuRootPersonId: UUID_CHILD,
+      transport,
+      onRefresh: () => {
+        refreshHookCalls += 1;
+      },
+    });
+
+    assert.equal(session.getSnapshot().viewScope, 'wufu');
+    await session.loadCanvas();
+    assert.equal(subgraphCalls.length, 1);
+    assert.equal(fullGraphCalls, 0);
+    assert.equal(session.getSnapshot().persons.length, 1);
+
+    // 远程搜索直走 LineageTransportPort.searchPersonsRemote
+    const found = await session.searchPersonsRemote(' 陈父 ', 15);
+    assert.deepEqual(
+      found.map((p) => p.id),
+      [UUID_FATHER_UNKNOWN_SEX],
+    );
+    assert.equal(remoteSearchCalls.length, 1);
+    assert.deepEqual(await session.searchPersonsRemote('   '), []);
+    assert.equal(remoteSearchCalls.length, 1);
+
+    // 原地切换到全谱视野
+    await session.setViewScope('full');
+    assert.equal(session.getSnapshot().viewScope, 'full');
+    assert.equal(fullGraphCalls, 1);
+    assert.equal(session.getSnapshot().persons.length, 2);
+
+    // 异步 syncWufuRoot 不应覆盖用户显式切换的 full 偏好
+    session.syncWufuRoot(UUID_FATHER_UNKNOWN_SEX);
+    assert.equal(session.getSnapshot().viewScope, 'full');
+    assert.equal(
+      session.getSnapshot().wufuRootPersonId,
+      UUID_FATHER_UNKNOWN_SEX,
+    );
+
+    // refresh 触发一次 onRefresh 钩子并重载
+    await session.refresh();
+    assert.equal(refreshHookCalls, 1);
+    assert.equal(fullGraphCalls, 2);
   });
 });

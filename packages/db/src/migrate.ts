@@ -10,7 +10,9 @@ const migrationsDir = fileURLToPath(new URL("../migrations", import.meta.url));
 function requestedEnv(argv: string[]): string {
   const index = argv.indexOf("--env");
   const value = index >= 0 ? argv[index + 1] : undefined;
-  return value === "test" || value === "development" ? value : "test";
+  return value === "test" || value === "development" || value === "production"
+    ? value
+    : "test";
 }
 
 async function main(): Promise<void> {

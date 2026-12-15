@@ -2,7 +2,6 @@ import type {
   CreateFolderInput,
   CreateLineageInput,
   CreateMediaLinkInput,
-  CreatePersonAddressInput,
   CreatePersonAttributeInput,
   CreatePersonInput,
   CreateRelativeInput,
@@ -19,7 +18,6 @@ import type {
   MediaLinkDto,
   MediaLinkItem,
   MediaUploadPayload,
-  PersonAddressDto,
   PersonAggregatePayload,
   PersonAttributeDto,
   PersonDto,
@@ -30,7 +28,6 @@ import type {
   SubgraphPayload,
   UpdateFolderInput,
   UpdateLineageInput,
-  UpdatePersonAddressInput,
   UpdatePersonAggregateInput,
   UpdatePersonAttributeInput,
 } from '@yunpu/shared';
@@ -42,7 +39,6 @@ export type PersonMediaLinkItem = MediaLinkItem;
 
 export type {
   CreateMediaLinkInput,
-  CreatePersonAddressInput,
   CreatePersonAttributeInput,
   CreateRelativePayload,
   FolderDto,
@@ -54,7 +50,6 @@ export type {
   LineageGraphPayload,
   MediaAssetDto,
   MediaLinkDto,
-  PersonAddressDto,
   PersonAggregatePayload,
   PersonAttributeDto,
   PersonDto,
@@ -63,12 +58,13 @@ export type {
   PersonPagePayload,
   ProjectionDto,
   SubgraphPayload,
-  UpdatePersonAddressInput,
   UpdatePersonAttributeInput,
 };
 
 export interface SubgraphQueryOptions {
-  rootPersonId: string;
+  rootPersonId?: string;
+  lineageId?: string;
+  mode?: 'window' | 'wufu';
   upDepth?: number;
   downDepth?: number;
   limit?: number;
@@ -145,12 +141,13 @@ export const fetchPersonDetail = (projectId: string, personId: string) =>
 
 export const fetchLineagePersonsPage = (
   projectId: string,
-  options: { lineageId?: string; cursor?: string; limit?: number } = {},
+  options: { lineageId?: string; cursor?: string; limit?: number; q?: string } = {},
 ) => {
   const search = new URLSearchParams();
   if (options.lineageId) search.set('lineageId', options.lineageId);
   if (options.cursor) search.set('cursor', options.cursor);
   if (options.limit !== undefined) search.set('limit', String(options.limit));
+  if (options.q?.trim()) search.set('q', options.q.trim());
   const qs = search.toString();
   return apiRequest<PersonPagePayload>(
     `/api/v1/projects/${projectId}/persons${qs ? `?${qs}` : ''}`,
@@ -161,9 +158,16 @@ export const fetchSubgraph = (
   projectId: string,
   options: SubgraphQueryOptions,
 ) => {
-  const search = new URLSearchParams({
-    rootPersonId: options.rootPersonId,
-  });
+  const search = new URLSearchParams();
+  if (options.rootPersonId) {
+    search.set('rootPersonId', options.rootPersonId);
+  }
+  if (options.lineageId) {
+    search.set('lineageId', options.lineageId);
+  }
+  if (options.mode) {
+    search.set('mode', options.mode);
+  }
   if (options.upDepth !== undefined) {
     search.set('upDepth', String(options.upDepth));
   }
@@ -301,79 +305,7 @@ export async function exportLineageGedcomRequest(
   return { blob, fileName };
 }
 
-// ---- 人物扩展属性、地址与图片资产挂载 ----
-
-export const createPersonAttributeRequest = (
-  projectId: string,
-  personId: string,
-  payload: CreatePersonAttributeInput,
-) =>
-  apiRequest<{ attribute: PersonAttributeDto }>(
-    `/api/v1/projects/${projectId}/persons/${personId}/attributes`,
-    { method: 'POST', body: payload },
-  );
-
-export const updatePersonAttributeRequest = (
-  projectId: string,
-  personId: string,
-  attributeId: string,
-  payload: UpdatePersonAttributeInput,
-) =>
-  apiRequest<{ attribute: PersonAttributeDto }>(
-    `/api/v1/projects/${projectId}/persons/${personId}/attributes/${attributeId}`,
-    { method: 'PATCH', body: payload },
-  );
-
-export const deletePersonAttributeRequest = (
-  projectId: string,
-  personId: string,
-  attributeId: string,
-) =>
-  apiRequest<unknown>(
-    `/api/v1/projects/${projectId}/persons/${personId}/attributes/${attributeId}`,
-    { method: 'DELETE' },
-  );
-
-export const revealPersonAttributeRequest = (
-  projectId: string,
-  personId: string,
-  attributeId: string,
-) =>
-  apiRequest<{ id: string; kind: PersonAttributeDto['kind']; value: string }>(
-    `/api/v1/projects/${projectId}/persons/${personId}/attributes/${attributeId}/reveal`,
-    { method: 'POST' },
-  );
-
-export const createPersonAddressRequest = (
-  projectId: string,
-  personId: string,
-  payload: CreatePersonAddressInput,
-) =>
-  apiRequest<{ address: PersonAddressDto }>(
-    `/api/v1/projects/${projectId}/persons/${personId}/addresses`,
-    { method: 'POST', body: payload },
-  );
-
-export const updatePersonAddressRequest = (
-  projectId: string,
-  personId: string,
-  addressId: string,
-  payload: UpdatePersonAddressInput,
-) =>
-  apiRequest<{ address: PersonAddressDto }>(
-    `/api/v1/projects/${projectId}/persons/${personId}/addresses/${addressId}`,
-    { method: 'PATCH', body: payload },
-  );
-
-export const deletePersonAddressRequest = (
-  projectId: string,
-  personId: string,
-  addressId: string,
-) =>
-  apiRequest<unknown>(
-    `/api/v1/projects/${projectId}/persons/${personId}/addresses/${addressId}`,
-    { method: 'DELETE' },
-  );
+// ---- 人物图片资产挂载 ----
 
 export const fetchPersonMediaLinks = (projectId: string, personId: string) =>
   apiRequest<{ items: PersonMediaLinkItem[] }>(

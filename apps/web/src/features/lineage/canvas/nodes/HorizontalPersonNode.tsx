@@ -1,5 +1,6 @@
 import React, { memo, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { formatLifespan } from '@yunpu/genealogy-core';
 import { cn } from '../../../../lib/utils';
 import {
   getGenderAvatarToneClass,
@@ -7,7 +8,6 @@ import {
 } from '../../utils/lineageTheme';
 import { resolvePersonCardName } from '../../utils/nameUtils';
 import {
-  formatPersonGregorianLifespan,
   getPersonAvatarUrl,
   getPersonDateDisplay,
   getPersonGender,
@@ -47,8 +47,7 @@ export const HorizontalPersonNode: React.FC<
   const avatarToneClass = getGenderAvatarToneClass(gender);
   const genderSrText = isFemale ? '女' : isUnknownGender ? '性别不详' : '男';
 
-  const gregorianLifespan =
-    formatPersonGregorianLifespan(person) || (isDeceased ? '歿' : '存');
+  const gregorianLifespan = formatLifespan(person);
   const rawBirthText = getPersonDateDisplay(person, 'birth').trim();
   const rawDeathText = getPersonDateDisplay(person, 'death').trim();
   const tooltipLines = [
@@ -62,7 +61,9 @@ export const HorizontalPersonNode: React.FC<
   const selfBoundPersonId = useSelfBoundPersonId();
   const isSelfBound = selfBoundPersonId === person.id;
   const isActive = Boolean(selected || data.isSelected);
-  const effectiveBadge = isSelfBound ? '我' : rankBadge || (isAttachedSpouse ? '配' : undefined);
+  const effectiveBadge = isSelfBound
+    ? '我'
+    : rankBadge || (isAttachedSpouse ? '配' : undefined);
 
   return (
     <div
@@ -92,8 +93,8 @@ export const HorizontalPersonNode: React.FC<
           : isSelfBound
             ? 'ring-2 ring-emerald-500/80 shadow-[var(--shadow-card-hover)]'
             : isLineageHighlighted
-            ? 'ring-1 ring-primary/50 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
-            : 'ring-1 ring-border/75 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]',
+              ? 'ring-1 ring-primary/50 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
+              : 'ring-1 ring-border/75 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]',
         isDimmed && 'opacity-45 hover:opacity-90'
       )}
     >
@@ -184,6 +185,7 @@ export const HorizontalPersonNode: React.FC<
           {gregorianLifespan}
         </span>
       </div>
+
     </div>
   );
 });

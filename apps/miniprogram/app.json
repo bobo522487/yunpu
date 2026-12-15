@@ -1,14 +1,44 @@
 {
   "pages": [
-    "pages/index/index",
+    "pages/family/index",
+    "pages/lineage/tree",
+    "pages/book/index",
+    "pages/book/reader",
+    "pages/me/index",
     "pages/auth/confirm"
   ],
+  "darkmode": true,
+  "themeLocation": "theme.json",
   "window": {
-    "navigationBarBackgroundColor": "#f8f7f4",
     "navigationBarTitleText": "云谱",
-    "navigationBarTextStyle": "black",
-    "backgroundColor": "#f8f7f4",
-    "backgroundTextStyle": "dark"
+    "navigationBarBackgroundColor": "@navBgColor",
+    "navigationBarTextStyle": "@navTxtStyle",
+    "backgroundColor": "@bgColor",
+    "backgroundTextStyle": "@bgTxtStyle"
+  },
+  "tabBar": {
+    "color": "@tabColor",
+    "selectedColor": "@tabSelectedColor",
+    "backgroundColor": "@tabBgColor",
+    "borderStyle": "@tabBorderStyle",
+    "list": [
+      {
+        "pagePath": "pages/family/index",
+        "text": "家族"
+      },
+      {
+        "pagePath": "pages/lineage/tree",
+        "text": "谱系"
+      },
+      {
+        "pagePath": "pages/book/index",
+        "text": "谱书"
+      },
+      {
+        "pagePath": "pages/me/index",
+        "text": "我的"
+      }
+    ]
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json"

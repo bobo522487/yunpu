@@ -7,7 +7,6 @@ import {
   type PhoneMatchCandidate,
 } from "../src/modules/person-binding/helpers";
 import {
-  filterAddressesForRole,
   filterAttributesForRole,
 } from "../src/modules/person/pii";
 
@@ -86,26 +85,21 @@ describe("ADR-0077: 账号绑定谱系人物纯规则单测", () => {
     expect(canReadPersonSensitiveFields("viewer", "p1", "p1")).toBe(true);
   });
 
-  it("viewer 过滤属性与住址时：默认全剔除高敏项，isSelfBound=true 时放行本人敏感项", () => {
+  it("viewer 过滤属性时：默认全剔除高敏项（含地址），isSelfBound=true 时放行本人敏感项", () => {
     const attrs = [
       { kind: "phone" as const, visibility: "editors_only" as const },
-      { kind: "id_card" as const, visibility: "editors_only" as const },
+      { kind: "address" as const, visibility: "editors_only" as const },
       { kind: "occupation" as const, visibility: "clan" as const },
     ];
-    const addrs = [{ id: "a1", visibility: "clan" as const }];
 
     expect(filterAttributesForRole(attrs, "viewer").map((a) => a.kind)).toEqual(
       ["occupation"],
     );
-    expect(filterAddressesForRole(addrs, "viewer")).toEqual([]);
 
     expect(
       filterAttributesForRole(attrs, "viewer", { isSelfBound: true }).map(
         (a) => a.kind,
       ),
-    ).toEqual(["phone", "id_card", "occupation"]);
-    expect(
-      filterAddressesForRole(addrs, "viewer", { isSelfBound: true }),
-    ).toEqual(addrs);
+    ).toEqual(["phone", "address", "occupation"]);
   });
 });

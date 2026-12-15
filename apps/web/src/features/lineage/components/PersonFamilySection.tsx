@@ -1,702 +1,235 @@
-import React, { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, User } from 'lucide-react';
+import React, { useState } from 'react';
+import { Pencil } from 'lucide-react';
 import { cn } from '../../../lib/utils';
-import { CollapseToggleButton } from '../canvas/nodes/CollapseToggleButton';
-import type {
-  FamilyMemberDisplayItem,
-  FamilyUnitModel,
-  PersonFamilyModel,
-} from '../domain/personFamilyModel';
 import {
-  getGenderAvatarToneClass,
-  getGenderBarClass,
-} from '../utils/lineageTheme';
-
-const DEFAULT_VISIBLE_CHILDREN = 4;
-
-// 与横向谱系图完全一致的 44px 卡片 + 90° 直角折线 + 24px 折叠按钮几何常量（仅收紧水平缩进适配抽屉）
-const CARD_H = 44;
-const ROW_GAP = 8;
-const ROW_STEP = CARD_H + ROW_GAP; // 52px
-const INDENT_STEP = 32; // L0 = 0px, L1 = 32px, L2 = 64px
-const TRUNK_OFFSET = 14; // 垂直干线位于父卡片左缘右侧 14px，配偶折叠按钮居中于干线交叉点
-const COLLAPSE_SIZE = 24;
-const OVERFLOW_BTN_H = 30;
+  PARENT_CHILD_RELATION_OPTIONS,
+  type FamilyTableRow,
+  type ParentChildRelationKind,
+  type PersonFamilyModel,
+} from '../domain/personFamilyModel';
+import { PersonAvatarPortrait } from './PersonAvatarPortrait';
 
 export interface PersonFamilySectionProps {
   model: PersonFamilyModel;
-  isWide?: boolean;
-  onSelectPerson?: (personId: string) => void;
+  readOnly?: boolean;
+  onUpdateRelationKind?: (
+    relationId: string,
+    kind: ParentChildRelationKind,
+    toRoleLabel: string,
+  ) => Promise<boolean> | void;
 }
 
-interface MergedSpouseBranch {
-  key: string;
-  spouse: FamilyMemberDisplayItem;
-  children: FamilyMemberDisplayItem[];
-}
-
-interface MergedFamilyTree {
-  key: string;
-  unitLabel?: string;
-  rootItem: FamilyMemberDisplayItem;
-  spouseBranches: MergedSpouseBranch[];
-  unassignedChildren: FamilyMemberDisplayItem[];
+interface RelationKindCellProps {
+  row: FamilyTableRow;
+  readOnly: boolean;
+  onUpdateRelationKind?: (
+    relationId: string,
+    kind: ParentChildRelationKind,
+    toRoleLabel: string,
+  ) => Promise<boolean> | void;
 }
 
 /**
- * 将共享同一主脉父辈与同一家庭标签（unitLabel）的多个夫妻单元合并为单棵多配偶大纲树：
- * 主脉本人仅渲染 1 次，干线依次直连全部配偶与生母不详子女，不同家庭类型（如养父母）保持独立。
+ * 右侧关系位（ADR-0087 / ADR-0091）：
+ * - 全部分组平时统一为无边框纯文本；
+ * - 仅编辑态下「父母」与「儿女」在悬停或键盘聚焦时整行浮出圆角微底色与悬浮阴影，并显示编辑铅笔，点击铅笔或关系词进入行内 13 项选择器，点选即保存、Esc 取消；
+ * - 「兄妹」（排行）、「配偶」（结婚/离婚）及只读态全部行均为静态纯文本，无悬浮阴影。
  */
-function mergeFamilyUnitsToTrees(units: FamilyUnitModel[]): MergedFamilyTree[] {
-  const trees: MergedFamilyTree[] = [];
-  const treeMap = new Map<string, MergedFamilyTree>();
+const RelationKindCell: React.FC<RelationKindCellProps> = ({
+  row,
+  readOnly,
+  onUpdateRelationKind,
+}) => {
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const editable = row.editableRelation;
 
-  for (const unit of units) {
-    const mergeKey = `${unit.topItem.personId}::${unit.unitLabel ?? ''}`;
-    let tree = treeMap.get(mergeKey);
-    if (!tree) {
-      tree = {
-        key: unit.key,
-        unitLabel: unit.unitLabel,
-        rootItem: unit.topItem,
-        spouseBranches: [],
-        unassignedChildren: [],
-      };
-      treeMap.set(mergeKey, tree);
-      trees.push(tree);
-    }
-
-    if (unit.bottomItem) {
-      const existingSpouse = tree.spouseBranches.find(
-        (b) => b.spouse.personId === unit.bottomItem!.personId,
-      );
-      if (existingSpouse) {
-        const seenChildIds = new Set(
-          existingSpouse.children.map((c) => c.personId),
-        );
-        for (const child of unit.children) {
-          if (!seenChildIds.has(child.personId)) {
-            existingSpouse.children.push(child);
-            seenChildIds.add(child.personId);
-          }
-        }
-      } else {
-        tree.spouseBranches.push({
-          key: `${tree.key}::${unit.bottomItem.personId}`,
-          spouse: unit.bottomItem,
-          children: [...unit.children],
-        });
-      }
-    } else if (unit.children.length > 0) {
-      const seenChildIds = new Set(
-        tree.unassignedChildren.map((c) => c.personId),
-      );
-      for (const child of unit.children) {
-        if (!seenChildIds.has(child.personId)) {
-          tree.unassignedChildren.push(child);
-          seenChildIds.add(child.personId);
-        }
-      }
-    }
+  if (readOnly || !editable || !onUpdateRelationKind) {
+    if (!row.relationLabel) return null;
+    return (
+      <span
+        data-testid={`family-relation-readonly-${row.personId}`}
+        className="text-[12.5px] text-muted-foreground shrink-0"
+      >
+        {row.relationLabel}
+      </span>
+    );
   }
 
-  return trees;
-}
+  const handleSelectChange = async (
+    e: React.ChangeEvent<HTMLSelectElement>,
+  ) => {
+    const nextLabel = e.target.value;
+    const option = PARENT_CHILD_RELATION_OPTIONS.find(
+      (opt) => opt.label === nextLabel,
+    );
+    if (!option || saving) return;
+    if (option.label === editable.toRoleLabel && option.kind === editable.kind) {
+      setEditing(false);
+      return;
+    }
+    setSaving(true);
+    try {
+      const result = await onUpdateRelationKind(
+        editable.relationId,
+        option.kind,
+        option.label,
+      );
+      if (result !== false) {
+        setEditing(false);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
 
-const MemberAvatar: React.FC<{
-  avatarUrl?: string;
-  displayName: string;
-  gender: 'male' | 'female' | 'unknown';
-}> = ({ avatarUrl, displayName, gender }) => {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const toneClass = getGenderAvatarToneClass(gender);
-  const src = avatarUrl?.trim();
-  const hasAvatar = Boolean(src && failedSrc !== src);
-
-  return (
-    <div
-      aria-hidden="true"
-      className={cn(
-        'w-7 h-7 rounded-full overflow-hidden border flex items-center justify-center shrink-0 text-[12px] font-semibold select-none',
-        toneClass,
-      )}
-    >
-      {hasAvatar ? (
-        <img
-          src={src}
-          alt=""
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => setFailedSrc(src ?? null)}
-          className="w-full h-full object-cover"
-        />
-      ) : displayName ? (
-        <span>{displayName.slice(0, 1)}</span>
-      ) : (
-        <User size={14} />
-      )}
-    </div>
-  );
-};
-
-interface FamilyMemberCardProps {
-  item: FamilyMemberDisplayItem;
-  isAttachedSpouse?: boolean;
-  onSelect?: (personId: string) => void;
-}
-
-/**
- * 人物纤薄单行卡片（ADR-0051）：
- * 与横向谱系图 HorizontalPersonNode 视觉语言 100% 一致（44px 高、3px 左侧性别色条、28px 头像、右对齐生卒年）。
- */
-const FamilyMemberCard: React.FC<FamilyMemberCardProps> = ({
-  item,
-  isAttachedSpouse = false,
-  onSelect,
-}) => {
-  const canNavigate = Boolean(onSelect && !item.isFocus);
-  const genderBarClass = getGenderBarClass(item.gender);
-  const displayBadges =
-    item.badges.length > 0
-      ? item.badges
-      : isAttachedSpouse
-        ? ['配']
-        : [];
-
-  const cardInner = (
-    <>
-      <div
-        aria-hidden="true"
-        className={cn(
-          'w-[3px] shrink-0 rounded-l-[var(--radius-md)]',
-          genderBarClass,
-        )}
-      />
-      <div className="flex items-center gap-2 min-w-0 flex-1 px-2.5">
-        <MemberAvatar
-          avatarUrl={item.avatarUrl}
-          displayName={item.displayName}
-          gender={item.gender}
-        />
-        <div className="flex items-center gap-1.5 min-w-0 flex-1 text-left">
-          <span
-            className={cn(
-              'text-[13.5px] font-semibold leading-none truncate transition-colors duration-[var(--motion-fast)]',
-              item.isFocus
-                ? 'text-foreground'
-                : 'text-foreground group-hover:text-primary',
-            )}
-          >
-            {item.displayName}
-          </span>
-          <span className="sr-only">{item.genderLabel}</span>
-          {displayBadges.map((badge) => (
-            <span
-              key={badge}
-              className="inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-[10.5px] font-medium text-muted-foreground leading-none shrink-0"
-            >
-              {badge}
-            </span>
-          ))}
-        </div>
-        {item.lifespan && (
-          <span className="shrink-0 text-[11.5px] text-muted-foreground tabular-nums leading-none">
-            {item.lifespan}
-          </span>
-        )}
-      </div>
-    </>
-  );
-
-  if (canNavigate) {
+  if (editing) {
     return (
-      <button
-        type="button"
-        data-testid={`family-member-${item.personId}`}
-        onClick={() => onSelect?.(item.personId)}
-        className="group relative w-full h-[44px] rounded-[var(--radius-md)] bg-card text-card-foreground flex items-stretch select-none outline-none ring-1 ring-border/75 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:ring-primary/40 transition-[box-shadow,border-color] duration-[var(--motion-fast)] cursor-pointer focus-visible:ring-2 focus-visible:ring-ring"
+      <select
+        autoFocus
+        disabled={saving}
+        value={editable.toRoleLabel}
+        data-testid={`family-relation-select-${row.personId}`}
+        aria-label={`修改与${row.displayName}的关系类型`}
+        onChange={(e) => void handleSelectChange(e)}
+        onBlur={() => {
+          if (!saving) setEditing(false);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            setEditing(false);
+          }
+        }}
+        className="h-7 rounded-md border border-primary/50 bg-card px-2 text-[12.5px] text-foreground shrink-0 cursor-pointer disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-ring"
       >
-        {cardInner}
-      </button>
+        {PARENT_CHILD_RELATION_OPTIONS.map((opt) => (
+          <option key={opt.label} value={opt.label}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
     );
   }
 
   return (
-    <div
-      data-testid={item.isFocus ? 'focusPersonHighlight' : 'family-member'}
-      className={cn(
-        'relative w-full h-[44px] rounded-[var(--radius-md)] bg-card text-card-foreground flex items-stretch select-none',
-        item.isFocus
-          ? 'ring-[1.5px] ring-primary shadow-[var(--shadow-field-focus),var(--shadow-card-hover)]'
-          : 'ring-1 ring-border/75 shadow-[var(--shadow-card)]',
-      )}
-    >
-      {cardInner}
+    <div className="relative flex items-center gap-0.5 shrink-0">
+      <button
+        type="button"
+        data-testid={`family-relation-edit-${row.personId}`}
+        aria-label={`编辑与${row.displayName}的关系类型`}
+        onClick={() => setEditing(true)}
+        className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -my-2 sm:my-0 sm:absolute sm:right-full sm:top-1/2 sm:-translate-y-1/2 sm:min-w-[32px] sm:min-h-[32px] sm:mr-0.5 rounded-md bg-card/90 text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] opacity-45 sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Pencil size={13} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        data-testid={`family-relation-text-${row.personId}`}
+        onClick={() => setEditing(true)}
+        className="text-[12.5px] text-muted-foreground group-hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+      >
+        {row.relationLabel}
+      </button>
     </div>
   );
 };
 
-interface SvgLineSegment {
-  key: string;
-  d: string;
-  dashed?: boolean;
+interface FamilyGroupSpec {
+  key: 'parents' | 'siblings' | 'spouses' | 'children';
+  title: string;
+  rows: FamilyTableRow[];
 }
 
-interface TreeCollapseButtonSpec {
-  key: string;
-  personId: string;
-  personName: string;
-  isCollapsed: boolean;
-  count: number;
-  centerX: number;
-  centerY: number;
-  onToggle: () => void;
-}
-
-interface FamilyTreeBlockProps {
-  tree: MergedFamilyTree;
-  collapsedBranches: Record<string, boolean>;
-  onToggleBranchCollapse: (branchKey: string) => void;
-  expandedOverflowBranches: Record<string, boolean>;
-  onToggleOverflow: (branchKey: string) => void;
-  onSelectPerson?: (personId: string) => void;
-}
-
-const FamilyTreeBlock: React.FC<FamilyTreeBlockProps> = ({
-  tree,
-  collapsedBranches,
-  onToggleBranchCollapse,
-  expandedOverflowBranches,
-  onToggleOverflow,
-  onSelectPerson,
-}) => {
-  const l0X = 0;
-  const l1X = l0X + INDENT_STEP;
-  const l2X = l1X + INDENT_STEP;
-  const rootTrunkX = l0X + TRUNK_OFFSET;
-  const spouseTrunkX = l1X + TRUNK_OFFSET;
-
-  // 逐行计算每个可见节点的精确 Y 坐标、90° 直角连线路径与折叠按钮坐标
-  let cursorY = 0;
-  const lines: SvgLineSegment[] = [];
-  const collapseButtons: TreeCollapseButtonSpec[] = [];
-
-  // Row 0: 根节点（本人 / 父亲主节点不展示折叠按钮，左缘顶格对齐）
-  const rootY = cursorY;
-  cursorY += ROW_STEP;
-
-  interface RenderedSpouseSection {
-    branch: MergedSpouseBranch;
-    isCollapsed: boolean;
-    visibleChildren: FamilyMemberDisplayItem[];
-    hasOverflow: boolean;
-    showAll: boolean;
-    hiddenCount: number;
-  }
-
-  const renderedSpouses: RenderedSpouseSection[] = [];
-  let visibleUnassigned: FamilyMemberDisplayItem[] = [];
-  let unassignedHasOverflow = false;
-  let unassignedShowAll = false;
-  let unassignedHiddenCount = 0;
-
-  {
-    let lastRootTargetMidY: number | null = null;
-
-    // 1. 依附配偶分支（每位配偶缩进至 L1，其所出子女缩进至 L2）
-    for (const branch of tree.spouseBranches) {
-      const spY = cursorY;
-      const spMidY = spY + CARD_H / 2;
-      cursorY += ROW_STEP;
-      lastRootTargetMidY = spMidY;
-
-      lines.push({
-        key: `sp-arm-${branch.key}`,
-        d: `M ${rootTrunkX} ${spMidY} L ${l1X} ${spMidY}`,
-      });
-
-      const spHasChildren = branch.children.length > 0;
-      const spIsCollapsed =
-        spHasChildren && Boolean(collapsedBranches[branch.key]);
-
-      if (spHasChildren) {
-        collapseButtons.push({
-          key: branch.key,
-          personId: branch.spouse.personId,
-          personName: branch.spouse.displayName,
-          isCollapsed: spIsCollapsed,
-          count: branch.children.length,
-          centerX: rootTrunkX,
-          centerY: spMidY,
-          onToggle: () => onToggleBranchCollapse(branch.key),
-        });
-      }
-
-      const showAll = Boolean(expandedOverflowBranches[branch.key]);
-      const hasOverflow =
-        !spIsCollapsed && branch.children.length > DEFAULT_VISIBLE_CHILDREN;
-      const visibleChildren = spIsCollapsed
-        ? []
-        : hasOverflow && !showAll
-          ? branch.children.slice(0, DEFAULT_VISIBLE_CHILDREN)
-          : branch.children;
-      const hiddenCount = branch.children.length - visibleChildren.length;
-
-      if (visibleChildren.length > 0) {
-        let lastChildMidY = spY + CARD_H;
-        for (const child of visibleChildren) {
-          const cY = cursorY;
-          const cMidY = cY + CARD_H / 2;
-          cursorY += ROW_STEP;
-          lastChildMidY = cMidY;
-          lines.push({
-            key: `child-arm-${branch.key}-${child.key}`,
-            d: `M ${spouseTrunkX} ${cMidY} L ${l2X} ${cMidY}`,
-          });
-        }
-        lines.push({
-          key: `sp-trunk-${branch.key}`,
-          d: `M ${spouseTrunkX} ${spY + CARD_H} L ${spouseTrunkX} ${lastChildMidY}`,
-        });
-
-        if (hasOverflow) {
-          const btnY = cursorY;
-          const btnMidY = btnY + OVERFLOW_BTN_H / 2;
-          cursorY += OVERFLOW_BTN_H + ROW_GAP;
-          lines.push({
-            key: `sp-overflow-${branch.key}`,
-            d: `M ${spouseTrunkX} ${lastChildMidY} L ${spouseTrunkX} ${btnMidY} L ${l2X} ${btnMidY}`,
-            dashed: true,
-          });
-        }
-      }
-
-      renderedSpouses.push({
-        branch,
-        isCollapsed: spIsCollapsed,
-        visibleChildren,
-        hasOverflow,
-        showAll,
-        hiddenCount,
-      });
-    }
-
-    // 2. 生母不详子女（直接挂在主脉干线下，缩进至 L1）
-    if (tree.unassignedChildren.length > 0) {
-      const unassignedKey = `${tree.key}::unassigned`;
-      unassignedShowAll = Boolean(expandedOverflowBranches[unassignedKey]);
-      unassignedHasOverflow =
-        tree.unassignedChildren.length > DEFAULT_VISIBLE_CHILDREN;
-      visibleUnassigned =
-        unassignedHasOverflow && !unassignedShowAll
-          ? tree.unassignedChildren.slice(0, DEFAULT_VISIBLE_CHILDREN)
-          : tree.unassignedChildren;
-      unassignedHiddenCount =
-        tree.unassignedChildren.length - visibleUnassigned.length;
-
-      for (const child of visibleUnassigned) {
-        const cY = cursorY;
-        const cMidY = cY + CARD_H / 2;
-        cursorY += ROW_STEP;
-        lastRootTargetMidY = cMidY;
-        lines.push({
-          key: `unassigned-arm-${child.key}`,
-          d: `M ${rootTrunkX} ${cMidY} L ${l1X} ${cMidY}`,
-        });
-      }
-
-      if (unassignedHasOverflow && lastRootTargetMidY !== null) {
-        const btnY = cursorY;
-        const btnMidY = btnY + OVERFLOW_BTN_H / 2;
-        cursorY += OVERFLOW_BTN_H + ROW_GAP;
-        lines.push({
-          key: `unassigned-overflow-${tree.key}`,
-          d: `M ${rootTrunkX} ${lastRootTargetMidY} L ${rootTrunkX} ${btnMidY} L ${l1X} ${btnMidY}`,
-          dashed: true,
-        });
-      }
-    }
-
-    if (lastRootTargetMidY !== null) {
-      lines.unshift({
-        key: `root-trunk-${tree.key}`,
-        d: `M ${rootTrunkX} ${rootY + CARD_H} L ${rootTrunkX} ${lastRootTargetMidY}`,
-      });
-    }
-  }
-
-  const totalHeight = Math.max(CARD_H, cursorY - ROW_GAP);
-  const svgWidth = l2X + 2;
-
-  return (
-    <div data-testid="family-unit-card" className="min-w-0">
-      {tree.unitLabel && (
-        <div
-          data-testid="family-unit-label"
-          className="text-[12px] font-medium text-muted-foreground mb-1.5"
-        >
-          {tree.unitLabel}
-        </div>
-      )}
-
-      <div className="relative min-w-0">
-        {/* 与横向谱系图一致的 1.5px 90° 直角实线 */}
-        {lines.length > 0 && (
-          <svg
-            aria-hidden="true"
-            data-testid="family-tree-connectors"
-            width={svgWidth}
-            height={totalHeight}
-            viewBox={`0 0 ${svgWidth} ${totalHeight}`}
-            className="pointer-events-none absolute top-0 left-0 overflow-visible"
-          >
-            {lines.map((seg) => (
-              <path
-                key={seg.key}
-                d={seg.d}
-                fill="none"
-                stroke="var(--lineage-edge, var(--border-strong))"
-                strokeWidth={seg.dashed ? 1.25 : 1.5}
-                strokeDasharray={seg.dashed ? '3 3' : undefined}
-                opacity={seg.dashed ? 0.75 : undefined}
-              />
-            ))}
-          </svg>
-        )}
-
-        {/* 与横向谱系图完全一致的折叠/展开圆形箭头按钮 */}
-        {collapseButtons.map((btn) => (
-          <div
-            key={btn.key}
-            style={{
-              left: btn.centerX - COLLAPSE_SIZE / 2,
-              top: btn.centerY - COLLAPSE_SIZE / 2,
-            }}
-            className="absolute z-10 w-6 h-6 flex items-center justify-center"
-          >
-            <CollapseToggleButton
-              size="sm"
-              isCollapsed={btn.isCollapsed}
-              actionLabel={
-                btn.isCollapsed
-                  ? `显示${btn.personName}的后代`
-                  : `隐藏${btn.personName}的后代`
-              }
-              count={btn.count}
-              testId={`drawer-collapse-${btn.personId}`}
-              onToggle={btn.onToggle}
-            />
-          </div>
-        ))}
-
-        {/* 主脉根节点 */}
-        <ul data-testid="couple-persons" className="space-y-2">
-          <li style={{ paddingLeft: l0X }}>
-            <FamilyMemberCard item={tree.rootItem} onSelect={onSelectPerson} />
-          </li>
-
-          {/* 多个配偶依次挂在同一主脉干线下，各自连接其所出子女 */}
-          {renderedSpouses.map(
-              ({
-                branch,
-                visibleChildren,
-                hasOverflow,
-                showAll,
-                hiddenCount,
-              }) => (
-                <li key={branch.key} className="space-y-2">
-                  <div style={{ paddingLeft: l1X }}>
-                    <FamilyMemberCard
-                      item={branch.spouse}
-                      isAttachedSpouse
-                      onSelect={onSelectPerson}
-                    />
-                  </div>
-
-                  {visibleChildren.length > 0 && (
-                    <ol
-                      data-testid="children-person-list"
-                      className="space-y-2"
-                      style={{ paddingLeft: l2X }}
-                    >
-                      {visibleChildren.map((child) => (
-                        <li key={child.key} data-testid="child-person">
-                          <FamilyMemberCard
-                            item={child}
-                            onSelect={onSelectPerson}
-                          />
-                        </li>
-                      ))}
-                    </ol>
-                  )}
-
-                  {hasOverflow && (
-                    <div style={{ paddingLeft: l2X }}>
-                      <button
-                        type="button"
-                        data-testid="children-overflow-button"
-                        aria-expanded={showAll}
-                        onClick={() => onToggleOverflow(branch.key)}
-                        className="h-[30px] inline-flex items-center gap-1 rounded-[var(--radius-md)] border border-dashed border-border/80 bg-card/80 px-2.5 text-[12px] font-medium text-muted-foreground hover:text-primary hover:border-primary/50 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {showAll ? (
-                          <>
-                            <ChevronUp size={13} aria-hidden="true" />
-                            <span>收起</span>
-                          </>
-                        ) : (
-                          <>
-                            <ChevronDown size={13} aria-hidden="true" />
-                            <span>展开其余 {hiddenCount} 人</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  )}
-                </li>
-              ),
-            )}
-        </ul>
-
-        {/* 生母不详子女（直接挂在主脉干线下） */}
-        {visibleUnassigned.length > 0 && (
-          <ol
-            data-testid="children-person-list"
-            className="mt-2 space-y-2"
-            style={{ paddingLeft: l1X }}
-          >
-            {visibleUnassigned.map((child) => (
-              <li key={child.key} data-testid="child-person">
-                <FamilyMemberCard item={child} onSelect={onSelectPerson} />
-              </li>
-            ))}
-          </ol>
-        )}
-
-        {unassignedHasOverflow && (
-          <div className="mt-2" style={{ paddingLeft: l1X }}>
-            <button
-              type="button"
-              data-testid="children-overflow-button"
-              aria-expanded={unassignedShowAll}
-              onClick={() => onToggleOverflow(`${tree.key}::unassigned`)}
-              className="h-[30px] inline-flex items-center gap-1 rounded-[var(--radius-md)] border border-dashed border-border/80 bg-card/80 px-2.5 text-[12px] font-medium text-muted-foreground hover:text-primary hover:border-primary/50 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {unassignedShowAll ? (
-                <>
-                  <ChevronUp size={13} aria-hidden="true" />
-                  <span>收起</span>
-                </>
-              ) : (
-                <>
-                  <ChevronDown size={13} aria-hidden="true" />
-                  <span>展开其余 {unassignedHiddenCount} 人</span>
-                </>
-              )}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
+/**
+ * 人物详情「家庭」段落（ADR-0087 / ADR-0091）：
+ * - 无表头、统一三列对齐、无外框、无灰底的紧凑头像人物行（左：32px 头像+姓名；中：居中对齐年份；右：纯文本关系/排行/婚态）；
+ * - 分组严格按「父母 → 兄妹 → 配偶 → 儿女」排列，采用极简眉标（不加人数），空组自动隐藏；
+ * - 仅编辑态下「父母」与「儿女」悬停/聚焦呈现圆角微底色与悬浮阴影并浮出编辑按钮，点击进入行内 13 项选择器；其余为静默纯文本；所有姓名不跳转切人。
+ */
 export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
   model,
-  onSelectPerson,
+  readOnly = false,
+  onUpdateRelationKind,
 }) => {
-  const [collapsedBranches, setCollapsedBranches] = useState<
-    Record<string, boolean>
-  >({});
-  const [expandedOverflowBranches, setExpandedOverflowBranches] = useState<
-    Record<string, boolean>
-  >({});
+  const allGroups: FamilyGroupSpec[] = [
+    { key: 'parents', title: '父母', rows: model.parents },
+    { key: 'siblings', title: '兄妹', rows: model.siblings },
+    { key: 'spouses', title: '配偶', rows: model.spouses },
+    { key: 'children', title: '儿女', rows: model.children },
+  ];
+  const groups = allGroups.filter((g) => g.rows.length > 0);
 
-  const coupleTrees = useMemo(
-    () => mergeFamilyUnitsToTrees(model.coupleUnits),
-    [model.coupleUnits],
-  );
-
-  const parentTrees = useMemo(() => {
-    const rawParentUnits =
-      model.parentUnits.length > 0
-        ? model.parentUnits
-        : model.parentUnit
-          ? [model.parentUnit]
-          : [];
-    return mergeFamilyUnitsToTrees(rawParentUnits);
-  }, [model.parentUnits, model.parentUnit]);
-
-  if (!model.hasAnyFamily) {
-    return null;
+  if (groups.length === 0) {
+    return (
+      <p
+        data-testid="family-empty-state"
+        className="text-[13px] text-muted-foreground"
+      >
+        暂无家庭成员
+      </p>
+    );
   }
 
-  const toggleBranchCollapse = (branchKey: string) => {
-    setCollapsedBranches((prev) => ({
-      ...prev,
-      [branchKey]: !prev[branchKey],
-    }));
-  };
-
-  const toggleOverflow = (branchKey: string) => {
-    setExpandedOverflowBranches((prev) => ({
-      ...prev,
-      [branchKey]: !prev[branchKey],
-    }));
-  };
-
   return (
-    <div
-      data-testid="person-family-grid"
-      className="grid grid-cols-1 gap-5"
-    >
-      {model.hasSpouseOrChildren && (
+    <div data-testid="person-family-list" className="space-y-4">
+      {groups.map((group) => (
         <div
-          data-testid="family-group-spouses-children"
+          key={group.key}
+          data-testid={`family-group-${group.key}`}
           className="min-w-0"
         >
-          <div className="text-[14px] font-semibold text-foreground mb-2.5">
-            配偶与子女
+          <div className="text-[12px] font-medium text-muted-foreground mb-1.5">
+            {group.title}
           </div>
-          <div className="space-y-4">
-            {coupleTrees.map((tree) => (
-              <FamilyTreeBlock
-                key={tree.key}
-                tree={tree}
-                collapsedBranches={collapsedBranches}
-                onToggleBranchCollapse={toggleBranchCollapse}
-                expandedOverflowBranches={expandedOverflowBranches}
-                onToggleOverflow={toggleOverflow}
-                onSelectPerson={onSelectPerson}
-              />
-            ))}
-          </div>
+          <ul>
+            {group.rows.map((row) => {
+              const isEditableRow =
+                !readOnly &&
+                Boolean(row.editableRelation) &&
+                Boolean(onUpdateRelationKind);
+              return (
+                <li
+                  key={row.key}
+                  data-testid={`family-row-${row.personId}`}
+                  className={cn(
+                    'group grid grid-cols-[minmax(0,1fr)_132px_minmax(52px,auto)] items-center gap-x-2 py-2 border-b border-border/35 last:border-b-0',
+                    isEditableRow &&
+                      '-mx-2 px-2 rounded-md transition-[background-color,box-shadow] duration-[var(--motion-fast)] motion-reduce:transition-none hover:bg-[var(--surface-hover)] hover:shadow-[0_1px_3px_rgba(0,0,0,0.06)] focus-within:bg-[var(--surface-hover)]',
+                  )}
+                >
+                  <div className="min-w-0 flex items-center gap-2.5">
+                    <PersonAvatarPortrait
+                      avatarUrl={row.avatarUrl}
+                      displayName={row.displayName}
+                      gender={row.gender}
+                      sizeClass="w-8 h-8"
+                      textClass="text-[12px]"
+                    />
+                    <span className="truncate text-[14px] font-medium text-foreground leading-snug">
+                      {row.displayName}
+                    </span>
+                    <span className="sr-only">{row.genderLabel}</span>
+                  </div>
+                  <span
+                    data-testid={`family-date-${row.personId}`}
+                    className="text-center text-[12px] text-muted-foreground tabular-nums leading-tight truncate"
+                  >
+                    {row.lifespan}
+                  </span>
+                  <div className="flex justify-end">
+                    <RelationKindCell
+                      row={row}
+                      readOnly={readOnly}
+                      onUpdateRelationKind={onUpdateRelationKind}
+                    />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         </div>
-      )}
-
-      {model.hasParentsOrSiblings && (
-        <div
-          data-testid="family-group-parents-siblings"
-          className="min-w-0"
-        >
-          <div className="text-[14px] font-semibold text-foreground mb-2.5">
-            父母与兄弟姐妹
-          </div>
-          <div className="space-y-4">
-            {parentTrees.map((tree) => (
-              <FamilyTreeBlock
-                key={tree.key}
-                tree={tree}
-                collapsedBranches={collapsedBranches}
-                onToggleBranchCollapse={toggleBranchCollapse}
-                expandedOverflowBranches={expandedOverflowBranches}
-                onToggleOverflow={toggleOverflow}
-                onSelectPerson={onSelectPerson}
-              />
-            ))}
-          </div>
-        </div>
-      )}
+      ))}
     </div>
   );
 };

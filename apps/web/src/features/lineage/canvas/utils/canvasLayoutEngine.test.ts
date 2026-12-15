@@ -1,3 +1,4 @@
+import { subgraphToLineageGraphPayload } from '../../domain/lineageDtoAdapters';
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildLineageGraphIndex,
@@ -8,6 +9,8 @@ import {
   applyLineageHighlight,
   buildCanvasGraph,
   computeCanvasSignature,
+  FS_CARD_W,
+  FS_SIBLING_GAP,
   FS_SPOUSE_STEP_X,
   H_CARD_H,
   H_COLLAPSE_SIZE,
@@ -542,8 +545,8 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(vWife1.position.y).toBe(vFather.position.y);
     expect(vWife2.position.y).toBe(vFather.position.y);
 
-    // 展开态下，父亲与有子女的配偶均在卡片自身携带统一折叠属性与徽标计数（与横向图 100% 一致）
-    expect(vFather.type === 'person' && vFather.data.hasExpandable).toBe(true);
+    // 展开态下：始祖（father）横竖统一不提供本地收起（ADR-0083 §3），多配偶（>=2）各自保留纯本地分房折叠
+    expect(vFather.type === 'person' && vFather.data.hasExpandable).toBe(false);
     expect(vFather.type === 'person' && vFather.data.childrenCount).toBe(4);
     expect(vWife1.type === 'person' && vWife1.data.hasExpandable).toBe(true);
     expect(vWife1.type === 'person' && vWife1.data.childrenCount).toBe(2);
@@ -583,9 +586,6 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(vFColById.has(childC.id)).toBe(false);
     expect(vFColById.has(childUnknown.id)).toBe(false);
     const collapsedFatherNode = vFColById.get(father.id);
-    expect(
-      collapsedFatherNode?.type === 'person' && collapsedFatherNode.data.isCollapsed
-    ).toBe(true);
     expect(
       collapsedFatherNode?.type === 'person' && collapsedFatherNode.data.childrenCount
     ).toBe(4);
@@ -832,6 +832,43 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(vRoot?.type === 'person' && vRoot.data.isFirstAncestor).toBe(true);
   });
 
+  it('五服子图顶层高祖父世次大于谱系 startGeneration 时不误标为「始祖」，且主根优先选择含后代的主干节点', () => {
+    const ancestor = makePerson({ id: 'p-11', displayName: '陈高祖', sex: 'male' });
+    const child = makePerson({ id: 'p-12', displayName: '陈曾祖', sex: 'male' });
+    const stray = makePerson({ id: 'a-stray', displayName: '游离节点', sex: 'female' });
+    const persons = [stray, ancestor, child];
+    const relations: IndexRelation[] = [
+      rel('r-11-12', 'p-11', 'p-12', 'biological_parent'),
+    ];
+    const graphIndex = buildLineageGraphIndex({
+      lineage: { startGeneration: 1 },
+      persons,
+      relations,
+      projections: [
+        { personId: 'a-stray', primaryPath: 'a-stray', generation: 10 },
+        { personId: 'p-11', primaryPath: 'p-11', generation: 10 },
+        { personId: 'p-12', primaryPath: 'p-11.p-12', generation: 11 },
+      ],
+    });
+
+    const horizontal = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      clanSurname: '陈',
+    });
+    const hAncestor = horizontal.nodes.find((n) => n.id === 'p-11');
+    expect(hAncestor?.type === 'horizontalPerson' && hAncestor.data.isFirstAncestor).toBe(false);
+    expect(hAncestor?.type === 'horizontalPerson' && hAncestor.data.rankBadge).not.toBe('始祖');
+
+    const vertical = buildCanvasGraph(persons, {
+      viewDirection: 'vertical',
+      graphIndex,
+      clanSurname: '陈',
+    });
+    const vAncestor = vertical.nodes.find((n) => n.id === 'p-11');
+    expect(vAncestor?.type === 'person' && vAncestor.data.isFirstAncestor).toBe(false);
+  });
+
   it('readOnly: true 时横向视图选中人物不生成任何添加亲属操作节点，竖向视图不透传写操作回调', () => {
     const root = makePerson({ id: 'p1', displayName: '张始祖', sex: 'male' });
     const child = makePerson({ id: 'p2', displayName: '张长子', sex: 'male' });
@@ -877,4 +914,167 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
       expect(node.data.canAddParent).toBe(false);
     }
   });
+
+  it('ADR-0084：单配偶家庭移除配偶折叠按钮，仅由主脉族人统一控制展开与收起', () => {
+    const ancestor = makePerson({ id: 'p-anc', displayName: '陈祖' });
+    const husband = makePerson({ id: 'p-h', displayName: '陈夫' });
+    const wife = makePerson({ id: 'p-w', displayName: '李妻', surname: '李', sex: 'female' });
+    const child = makePerson({ id: 'p-c', displayName: '陈子' });
+    const persons = [ancestor, husband, wife, child];
+    const relations: IndexRelation[] = [
+      rel('r-0', 'p-anc', 'p-h', 'biological_parent'),
+      rel('r-s', 'p-h', 'p-w', 'spouse'),
+      rel('r-c1', 'p-h', 'p-c', 'biological_parent'),
+      { ...rel('r-c2', 'p-w', 'p-c', 'biological_parent'), isPrimary: false },
+    ];
+    const graphIndex = buildLineageGraphIndex({
+      persons: persons.map(({ id }) => ({ id })),
+      projections: [
+        { personId: 'p-anc', primaryPath: '0', generation: 0 },
+        { personId: 'p-h', primaryPath: '0.0', generation: 1 },
+        { personId: 'p-c', primaryPath: '0.0.0', generation: 2 },
+      ],
+      relations,
+    });
+
+    const horiz = buildCanvasGraph(persons, {
+      viewDirection: 'horizontal',
+      graphIndex,
+      actions: { onToggleCollapse: () => {} },
+    });
+    expect(horiz.nodes.find((n) => n.id === 'hcollapse-p-h')).toBeDefined();
+    expect(horiz.nodes.find((n) => n.id === 'hcollapse-p-w')).toBeUndefined();
+    expect(horiz.nodes.find((n) => n.id === 'hcollapse-p-anc')).toBeUndefined();
+
+    const vert = buildCanvasGraph(persons, {
+      viewDirection: 'vertical',
+      graphIndex,
+      actions: { onToggleCollapse: () => {} },
+    });
+    const vAncestor = vert.nodes.find((n) => n.id === 'p-anc');
+    const vHusband = vert.nodes.find((n) => n.id === 'p-h');
+    const vWife = vert.nodes.find((n) => n.id === 'p-w');
+    expect(vAncestor?.type === 'person' && vAncestor.data.hasExpandable).toBe(false);
+    expect(vHusband?.type === 'person' && vHusband.data.hasExpandable).toBe(true);
+    expect(vWife?.type === 'person' && vWife.data.hasExpandable).toBe(false);
+  });
+  it("五服子图顶层夫妻在配偶 UUID 小于丈夫 UUID 时（无论 isPrimary 真假），横竖视图均以丈夫为首节点且不出现互指空画布", () => {
+    for (const isPrimary of [false, true]) {
+      const wife12 = makePerson({ id: "00000000-0000-0000-0000-000000000001", displayName: "12世妻", sex: "female" });
+      const man12 = makePerson({ id: "00000000-0000-0000-0000-000000000002", displayName: "12世夫", sex: "male" });
+      const man13 = makePerson({ id: "00000000-0000-0000-0000-000000000003", displayName: "13世男", sex: "male" });
+      const wife13 = makePerson({ id: "00000000-0000-0000-0000-000000000004", displayName: "13世妻", sex: "female" });
+      const payload = subgraphToLineageGraphPayload(
+        {
+          id: "lin-1",
+          projectId: "proj-1",
+          folderId: null,
+          name: "主支",
+          surname: "陈",
+          hallName: null,
+          progenitor: null,
+          startGeneration: 1,
+          region: null,
+          seq: 0,
+          version: 1,
+          createdAt: "2026-01-01T00:00:00Z",
+          updatedAt: "2026-01-01T00:00:00Z",
+        },
+        {
+          rootPersonId: man13.id,
+          persons: [wife12, man12, man13, wife13],
+          relations: [
+            { ...rel("r-sp12", wife12.id, man12.id, "spouse"), projectId: "proj-1", note: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" },
+            { ...rel("r-dad12", man12.id, man13.id, "biological_parent"), isPrimary, projectId: "proj-1", note: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" },
+            { ...rel("r-mom12", wife12.id, man13.id, "biological_parent"), isPrimary: false, projectId: "proj-1", note: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" },
+            { ...rel("r-sp13", man13.id, wife13.id, "spouse"), projectId: "proj-1", note: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" },
+          ],
+          hasMoreAncestors: true,
+          hasMoreDescendants: false,
+          parentCounts: { [man12.id]: 2, [man13.id]: 2 },
+          childCounts: { [man12.id]: 1 },
+          generations: { [man12.id]: 12, [wife12.id]: 12, [man13.id]: 13, [wife13.id]: 13 },
+        },
+      );
+      const graphIndex = buildLineageGraphIndex(payload);
+
+      const vert = buildCanvasGraph(payload.persons, { viewDirection: "vertical", graphIndex, clanSurname: "陈" });
+      const vMan12 = vert.nodes.find((n) => n.id === man12.id);
+      const vWife12 = vert.nodes.find((n) => n.id === wife12.id);
+      expect(vMan12?.type === "person" && vMan12.data.isAttachedSpouse).toBe(false);
+      expect(vWife12?.type === "person" && vWife12.data.isAttachedSpouse).toBe(true);
+      expect(vMan12!.position.x).toBeLessThan(vWife12!.position.x);
+
+      const horiz = buildCanvasGraph(payload.persons, { viewDirection: "horizontal", graphIndex, clanSurname: "陈" });
+      const hMan12 = horiz.nodes.find((n) => n.id === man12.id);
+      const hWife12 = horiz.nodes.find((n) => n.id === wife12.id);
+      expect(hMan12?.type === "horizontalPerson" && hMan12.data.isAttachedSpouse).toBe(false);
+      expect(hWife12?.type === "horizontalPerson" && hWife12.data.isAttachedSpouse).toBe(true);
+    }
+  });
+
+  it("竖向按代轮廓紧凑排版：深层子树不撑远上层兄弟，且同代任意卡片零重叠", () => {
+    const ancestor = makePerson({ id: "p-g1", displayName: "一世祖" });
+    const bro1 = makePerson({ id: "p-g2-1", displayName: "二世长兄" });
+    const bro2 = makePerson({ id: "p-g2-2", displayName: "二世次弟" });
+    const son1 = makePerson({ id: "p-g3-1", displayName: "三世独子" });
+    const grandKids = Array.from({ length: 6 }, (_, i) =>
+      makePerson({ id: `p-g4-${i + 1}`, displayName: `四世孙${i + 1}` }),
+    );
+    const persons = [ancestor, bro1, bro2, son1, ...grandKids];
+    const relations: IndexRelation[] = [
+      rel("r-1", ancestor.id, bro1.id, "biological_parent", 0),
+      rel("r-2", ancestor.id, bro2.id, "biological_parent", 1),
+      rel("r-3", bro1.id, son1.id, "biological_parent", 0),
+      ...grandKids.map((gk, idx) =>
+        rel(`r-g4-${idx}`, son1.id, gk.id, "biological_parent", idx),
+      ),
+    ];
+
+    const graphIndex = buildLineageGraphIndex({
+      persons,
+      relations,
+      projections: [
+        { personId: ancestor.id, generation: 0, primaryPath: '1' },
+        { personId: bro1.id, generation: 1, primaryPath: '1.1' },
+        { personId: bro2.id, generation: 1, primaryPath: '1.2' },
+        { personId: son1.id, generation: 2, primaryPath: '1.1.1' },
+        ...grandKids.map((gk, idx) => ({
+          personId: gk.id,
+          generation: 3,
+          primaryPath: `1.1.1.${idx + 1}`,
+        })),
+      ],
+    });
+    const vert = buildCanvasGraph(persons, {
+      viewDirection: "vertical",
+      graphIndex,
+    });
+    const byId = new Map(vert.nodes.map((n) => [n.id, n]));
+    const nBro1 = byId.get(bro1.id)!;
+    const nBro2 = byId.get(bro2.id)!;
+
+    // 次弟无后代，按代轮廓压缩后应紧邻长兄（仅隔 FS_SIBLING_GAP），不再被长兄的 6 个四世孙撑开数百像素
+    expect(nBro2.position.x - (nBro1.position.x + FS_CARD_W)).toBeCloseTo(
+      FS_SIBLING_GAP,
+      5,
+    );
+
+    // 校验所有同代卡片彼此间距 >= FS_SIBLING_GAP（无任何重叠）
+    const byY = new Map<number, number[]>();
+    for (const node of vert.nodes) {
+      const list = byY.get(node.position.y) ?? [];
+      list.push(node.position.x);
+      byY.set(node.position.y, list);
+    }
+    for (const xs of byY.values()) {
+      xs.sort((a, b) => a - b);
+      for (let i = 1; i < xs.length; i += 1) {
+        expect(xs[i]! - (xs[i - 1]! + FS_CARD_W)).toBeGreaterThanOrEqual(
+          FS_SIBLING_GAP - 1e-6,
+        );
+      }
+    }
+  });
+
 });

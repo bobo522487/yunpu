@@ -1,79 +1,18 @@
 import { pinyin } from 'pinyin-pro';
 
 /**
- * Strip clan surname from person names to match traditional Chinese genealogy conventions
- * e.g., "陈元英" -> "元英", "刘邦" -> "邦", "元英" -> "元英"
+ * 谱系人物卡片姓名的解析规则（ADR-0071 / ADR-0085）。
+ *
+ * 实现已收敛到 `@yunpu/genealogy-core`：Web 与小程序的卡片名口径只此一份，
+ * 此文件仅做 re-export，保持既有调用点（`PersonNode`、`HorizontalPersonNode`、
+ * `canvasLayoutEngine`、`personFamilyModel`）不变。
  */
-export function stripSurname(name?: string, clanSurname: string = ''): string {
-  if (!name) return '';
-  const trimmed = name.trim();
-
-  if (clanSurname && trimmed.startsWith(clanSurname) && trimmed.length > clanSurname.length) {
-    return trimmed.slice(clanSurname.length);
-  }
-
-  return trimmed;
-}
-
-export function formatGivenName(name?: string, clanSurname: string = ''): string {
-  return stripSurname(name, clanSurname);
-}
-
-export function composeDisplayName(
-  surname?: string | null,
-  name?: string | null,
-): string {
-  const s = surname?.trim() ?? '';
-  const n = name?.trim() ?? '';
-  if (s && n && !n.startsWith(s)) {
-    return `${s}${n}`;
-  }
-  return n || s || '未命名';
-}
-
-/**
- * 解析谱系人物卡片（竖向/横向通用）的有效姓氏与画布展示名（ADR-0071）。
- * - 依附配偶：保留自身姓氏+名，不自动补宗族姓氏，无姓名时回退「配偶」。
- * - 主脉人物：与宗族同姓（或未单独填姓）时省略姓氏仅展示名；本人姓氏与宗族姓氏不同时保留其自身姓氏。
- */
-export function resolvePersonCardName(
-  person: { displayName?: string; name?: string; surname?: string | null },
-  isAttachedSpouse: boolean,
-  clanSurname: string = ''
-): { effectiveSurname: string; displayName: string } {
-  const ownSurname = person.surname?.trim() || '';
-  const cleanClanSurname = clanSurname.trim();
-  const rawDisplay = (person.name ?? person.displayName ?? '').trim();
-  const cleanName =
-    person.name?.trim() ||
-    formatGivenName(rawDisplay, ownSurname || cleanClanSurname);
-  const effectiveSurname = isAttachedSpouse
-    ? ownSurname
-    : ownSurname || cleanClanSurname;
-
-  if (isAttachedSpouse) {
-    const displayName =
-      [
-        effectiveSurname && !cleanName.startsWith(effectiveSurname)
-          ? effectiveSurname
-          : '',
-        cleanName,
-      ].join('') || '配偶';
-    return { effectiveSurname, displayName };
-  }
-
-  const isDifferentSurname = Boolean(
-    ownSurname && cleanClanSurname && ownSurname !== cleanClanSurname,
-  );
-  if (isDifferentSurname) {
-    const displayName = composeDisplayName(ownSurname, cleanName);
-    return { effectiveSurname, displayName };
-  }
-
-  const given = formatGivenName(cleanName, effectiveSurname);
-  const displayName = given || effectiveSurname || '未命名';
-  return { effectiveSurname, displayName };
-}
+export {
+  composeDisplayName,
+  formatGivenName,
+  resolveCardName as resolvePersonCardName,
+  stripSurname,
+} from '@yunpu/genealogy-core';
 
 /**
  * 常见中国姓氏（含单姓多音字、繁体异体及复姓）标准读音校正表（首字母大写、无声调）

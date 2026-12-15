@@ -1,6 +1,65 @@
+/* 云谱小程序全局设计令牌与基础组件（与 Web 端双配色预设 × 浅/深色对齐） */
+/* 设计令牌由 packages/design-tokens/tokens.json 生成（ADR-0085），勿在此重复声明色值 */
+@import "./styles/generated/tokens.wxss";
+
 page {
-  background-color: #f8f7f4;
-  color: #1c1917;
+  background-color: var(--bg);
+  color: var(--fg);
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  line-height: 1.5;
   box-sizing: border-box;
+}
+
+.card-paper {
+  background: var(--card);
+  border: 1rpx solid var(--border);
+  border-radius: 20rpx;
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: var(--primary-fg);
+  border-radius: 14rpx;
+  font-weight: 600;
+  border: none;
+}
+
+.btn-primary::after {
+  border: none;
+}
+
+.btn-secondary {
+  background: var(--muted);
+  color: var(--fg);
+  border-radius: 14rpx;
+  font-weight: 500;
+  border: 1rpx solid var(--border);
+}
+
+.btn-secondary::after {
+  border: none;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 120rpx var(--space-xl);
+  text-align: center;
+}
+
+.empty-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: var(--fg);
+  margin-bottom: var(--space-sm);
+}
+
+.empty-desc {
+  font-size: 26rpx;
+  color: var(--muted-fg);
+  line-height: 1.6;
+  margin-bottom: var(--space-lg);
 }

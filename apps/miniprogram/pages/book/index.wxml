@@ -1,0 +1,62 @@
+<view class="book-page {{themeClass}}">
+  <view wx:if="{{authState === 'guest'}}" class="empty-state">
+    <view class="empty-seal">书</view>
+    <text class="empty-title">请先登录云谱账号</text>
+    <text class="empty-desc">登录后即可在线翻阅当前家族已排版生成的宗谱谱书。</text>
+    <button class="btn-primary empty-btn" bindtap="onGoToMe">前往「我的」登录</button>
+  </view>
+
+  <view wx:elif="{{authState === 'loading' || loading}}" class="empty-state">
+    <text class="empty-desc">正在加载家族谱书…</text>
+  </view>
+
+  <view wx:elif="{{errorMsg}}" class="empty-state">
+    <text class="empty-title">加载失败，请稍后重试</text>
+    <text class="empty-desc">{{errorMsg}}</text>
+    <button class="btn-secondary empty-btn" bindtap="loadBooks">重试</button>
+  </view>
+
+  <view wx:elif="{{!activeProject}}" class="empty-state">
+    <view class="empty-seal">族</view>
+    <text class="empty-title">尚未加入任何家族</text>
+    <text class="empty-desc">加入家族后，已排版谱书将展示在此处。</text>
+  </view>
+
+  <block wx:else>
+    <view class="book-header">
+      <text class="book-family">{{activeProject.name}}</text>
+      <text class="book-hint">只读阅览 · 如需排版或导出请使用电脑端工作台</text>
+    </view>
+
+    <view wx:if="{{books.length === 0}}" class="empty-state">
+      <view class="empty-seal">卷</view>
+      <text class="empty-title">暂无谱书</text>
+      <text class="empty-desc">当前家族尚未创建谱书，待家族所有者或编辑者在电脑端编排生成版次后即可在此翻阅。</text>
+    </view>
+
+    <view wx:else class="book-list">
+      <view
+        wx:for="{{books}}"
+        wx:key="id"
+        class="book-card card-paper"
+        data-id="{{item.id}}"
+        data-name="{{item.bookName}}"
+        bindtap="onOpenBook"
+      >
+        <view class="book-spine">
+          <text class="book-spine-text">{{item.volumeNo || '全一册'}}</text>
+        </view>
+        <view class="book-info">
+          <text class="book-name">{{item.bookName}}</text>
+          <text wx:if="{{item.hallName}}" class="book-meta">堂号：{{item.hallName}}</text>
+          <text wx:if="{{item.editor || item.compilationDate}}" class="book-meta">
+            {{item.editor ? '主修：' + item.editor : ''}}{{item.editor && item.compilationDate ? ' · ' : ''}}{{item.compilationDate || ''}}
+          </text>
+          <view class="book-action-row">
+            <text class="book-read-tag">查阅最新已排版版次 ›</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>

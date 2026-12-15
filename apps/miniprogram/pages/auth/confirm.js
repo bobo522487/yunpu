@@ -1,42 +1,13 @@
-const {
-  USE_CLOUD_RELAY,
-  CLOUD_FUNCTION_NAME,
-  API_BASE_URL,
-} = require("../../config");
-
-function callAuthApi(action, body) {
-  return new Promise((resolve, reject) => {
-    if (USE_CLOUD_RELAY && wx.cloud) {
-      wx.cloud.callFunction({
-        name: CLOUD_FUNCTION_NAME,
-        data: { action, body },
-        success: (res) => {
-          const result = res.result || {};
-          resolve({
-            statusCode: result.statusCode || 500,
-            data: result.data || null,
-          });
-        },
-        fail: (err) => reject(err),
-      });
-      return;
-    }
-
-    const base = API_BASE_URL.replace(/\/+$/, "");
-    wx.request({
-      url: `${base}/api/v1/auth/wechat/miniprogram/${action}`,
-      method: "POST",
-      header: { "content-type": "application/json" },
-      data: body,
-      success: (res) =>
-        resolve({ statusCode: res.statusCode, data: res.data }),
-      fail: (err) => reject(err),
-    });
-  });
-}
+const { USE_CLOUD_RELAY } = require("../../config");
+const { callAction } = require("../../lib/yunpu-client");
+const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 
 Page({
   data: {
+    themePreset: "default",
+    colorScheme: "light",
+    themeClass: "theme-default theme-light",
+
     ticket: "",
     purpose: "login",
     status: "loading",
@@ -45,25 +16,53 @@ Page({
     errorMsg: "",
   },
 
+  _unsubTheme: null,
+
   onLoad(options) {
+    applyPageTheme(this, { isTabPage: false });
+    this._unsubTheme = subscribeThemeChange(() => {
+      applyPageTheme(this, { isTabPage: false });
+    });
+
+    const rawShortCode = options && options.shortCode;
+    const shortCode = rawShortCode
+      ? decodeURIComponent(rawShortCode).trim()
+      : "";
     const rawScene = options && (options.scene || options.ticket);
     const ticket = rawScene ? decodeURIComponent(rawScene).trim() : "";
-    if (!ticket) {
+    const lookup = shortCode || ticket;
+    if (!lookup) {
       this.setData({ status: "expired" });
       return;
     }
-    this.setData({ ticket });
-    this.reportScanned(ticket);
+    this.setData({ ticket: lookup });
+    this.reportScanned(lookup, Boolean(shortCode));
   },
 
-  reportScanned(ticket) {
-    callAuthApi("scan", { ticket })
+  onShow() {
+    applyPageTheme(this, { isTabPage: false });
+  },
+
+  onUnload() {
+    if (this._unsubTheme) {
+      this._unsubTheme();
+      this._unsubTheme = null;
+    }
+  },
+
+  reportScanned(lookup, isShortCode) {
+    const payloadBody =
+      isShortCode || /^\d{6}$/.test(lookup)
+        ? { shortCode: lookup }
+        : { ticket: lookup };
+    callAction("scan", payloadBody)
       .then((res) => {
         const payload = res.data && res.data.data;
         if (res.statusCode === 200 && payload && payload.status === "scanned") {
           this.setData({
             status: "ready",
             purpose: payload.purpose || "login",
+            ticket: payload.ticket || lookup,
           });
           return;
         }
@@ -101,7 +100,7 @@ Page({
         if (trimmedName) {
           body.nickname = trimmedName;
         }
-        callAuthApi("confirm", body)
+        callAction("confirm", body)
           .then((res) => {
             const payload = res.data && res.data.data;
             if (
@@ -134,6 +133,6 @@ Page({
   },
 
   onCancel() {
-    wx.reLaunch({ url: "/pages/index/index" });
+    wx.switchTab({ url: "/pages/lineage/tree" });
   },
 });

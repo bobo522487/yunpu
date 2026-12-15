@@ -404,7 +404,8 @@
                       "type": "object",
                       "properties": {
                         "status": {"type":"string","enum":["scanned","expired"]},
-                        "purpose": {"type":"string","enum":["login","bind"]}
+                        "purpose": {"type":"string","enum":["login","bind"]},
+                        "ticket": {"type":"string"}
                       },
                       "required": ["status"]
                     }
@@ -463,6 +464,72 @@
         "requestBody": {
           "required": true,
           "content": {"application/json":{"schema":{"$ref":"#/components/schemas/WechatMpConfirmSchema"}}}
+        }
+      }
+    },
+    "/api/v1/auth/wechat/miniprogram/session": {
+      "post": {
+        "operationId": "post_api_v1_auth_wechat_miniprogram_session",
+        "summary": "微信小程序静默换取 Bearer 会话",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "微信小程序静默换取 Bearer 会话",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/WechatMpSessionResultSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/WechatMpSessionInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/auth/wechat/miniprogram/login": {
+      "post": {
+        "operationId": "post_api_v1_auth_wechat_miniprogram_login",
+        "summary": "微信小程序短信或账密登录并绑定微信身份",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "微信小程序短信或账密登录并绑定微信身份",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/WechatMpLoginResultSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/auth/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/WechatMpLoginInputSchema"}}}
         }
       }
     },
@@ -2077,7 +2144,8 @@
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"cursor","in":"query","required":false,"schema":{"type":"string","minLength":1}},
           {"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":200}},
-          {"name":"lineageId","in":"query","required":false,"schema":{"$ref":"#/components/schemas/Uuid"}}
+          {"name":"lineageId","in":"query","required":false,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"q","in":"query","required":false,"schema":{"type":"string","maxLength":100}}
         ],
         "responses": {
           "200": {
@@ -2538,7 +2606,9 @@
         "summary": "读取人物关系子图",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"rootPersonId","in":"query","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"rootPersonId","in":"query","required":false,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"lineageId","in":"query","required":false,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"mode","in":"query","required":false,"schema":{"type":"string","enum":["window","wufu"]}},
           {
             "name": "upDepth",
             "in": "query",
@@ -2670,148 +2740,6 @@
         "responses": {
           "200": {
             "description": "删除人物扩展属性",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/okOnlySchema"}}}
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/person/router.ts"
-      }
-    },
-    "/api/v1/projects/{projectId}/persons/{personId}/attributes/{attributeId}/reveal": {
-      "post": {
-        "operationId": "post_api_v1_projects_projectId_persons_personId_attributes_attributeId_reveal",
-        "summary": "编辑者按需解密查看敏感属性明文",
-        "parameters": [
-          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"personId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"attributeId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "编辑者按需解密查看敏感属性明文",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "id": {"$ref":"#/components/schemas/Uuid"},
-                        "kind": {"type":"string","enum":["id_card","passport","phone","wechat","email","ethnicity","religion","occupation","education_level","clan_code","custom"]},
-                        "value": {"type":"string"}
-                      },
-                      "required": ["id","kind","value"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/person/router.ts"
-      }
-    },
-    "/api/v1/projects/{projectId}/persons/{personId}/addresses": {
-      "post": {
-        "operationId": "post_api_v1_projects_projectId_persons_personId_addresses",
-        "summary": "添加人物地址记录",
-        "parameters": [
-          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"personId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "201": {
-            "description": "添加人物地址记录",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"address":{"$ref":"#/components/schemas/PersonAddressSchema"}},
-                      "required": ["address"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/person/router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CreatePersonAddressSchema"}}}
-        }
-      }
-    },
-    "/api/v1/projects/{projectId}/persons/{personId}/addresses/{addressId}": {
-      "patch": {
-        "operationId": "patch_api_v1_projects_projectId_persons_personId_addresses_addressId",
-        "summary": "更新人物地址记录",
-        "parameters": [
-          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"personId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"addressId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "更新人物地址记录",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {"type":"boolean","const":true},
-                    "data": {
-                      "type": "object",
-                      "properties": {"address":{"$ref":"#/components/schemas/PersonAddressSchema"}},
-                      "required": ["address"]
-                    }
-                  },
-                  "required": ["ok","data"]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "校验或业务错误",
-            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
-          }
-        },
-        "x-source": "apps/api/src/modules/person/router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/UpdatePersonAddressSchema"}}}
-        }
-      },
-      "delete": {
-        "operationId": "delete_api_v1_projects_projectId_persons_personId_addresses_addressId",
-        "summary": "删除人物地址记录",
-        "parameters": [
-          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"personId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"addressId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
-        "responses": {
-          "200": {
-            "description": "删除人物地址记录",
             "content": {"application/json":{"schema":{"$ref":"#/components/schemas/okOnlySchema"}}}
           },
           "400": {
@@ -3793,6 +3721,726 @@
         },
         "x-source": "apps/api/src/media.ts"
       }
+    },
+    "/api/v1/projects/{projectId}/census/tasks": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_census_tasks",
+        "summary": "列出家族的采丁任务",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "列出家族的采丁任务",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"tasks":{"type":"array","items":{"$ref":"#/components/schemas/CensusTaskSchema"}}},
+                      "required": ["tasks"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts"
+      },
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_census_tasks",
+        "summary": "创建采丁任务并生成小程序码",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "201": {
+            "description": "创建采丁任务并生成小程序码",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "task": {"$ref":"#/components/schemas/CensusTaskSchema"},
+                        "qr": {"$ref":"#/components/schemas/CensusTaskQrSchema"}
+                      },
+                      "required": ["task","qr"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CreateCensusTaskSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/census/tasks/{taskId}": {
+      "patch": {
+        "operationId": "patch_api_v1_projects_projectId_census_tasks_taskId",
+        "summary": "更新采丁任务状态与配置",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"taskId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "更新采丁任务状态与配置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"task":{"$ref":"#/components/schemas/CensusTaskSchema"}},
+                      "required": ["task"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/UpdateCensusTaskSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/census/tasks/{taskId}/qr": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_census_tasks_taskId_qr",
+        "summary": "获取采丁任务小程序码",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"taskId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "获取采丁任务小程序码",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"qr":{"$ref":"#/components/schemas/CensusTaskQrSchema"}},
+                      "required": ["qr"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/census/pending-count": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_census_pending_count",
+        "summary": "获取当前家族待审核采丁申报数量",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "获取当前家族待审核采丁申报数量",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/CensusPendingCountSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/census/submissions": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_census_submissions",
+        "summary": "列出当前家族的采丁申报列表",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"taskId","in":"query","required":false,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {"type":"string","enum":["pending","approved","rejected","withdrawn"]}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "列出当前家族的采丁申报列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "submissions": {"type":"array","items":{"$ref":"#/components/schemas/CensusSubmissionSummarySchema"}},
+                        "pendingTotal": {"type":"integer","minimum":0,"maximum":9007199254740991}
+                      },
+                      "required": ["submissions","pendingTotal"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/census/submissions/{submissionId}": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_census_submissions_submissionId",
+        "summary": "获取采丁申报审核详情及同谱系图疑似重复候选",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"submissionId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "获取采丁申报审核详情及同谱系图疑似重复候选",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"submission":{"$ref":"#/components/schemas/CensusSubmissionDetailSchema"}},
+                      "required": ["submission"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/census/submissions/{submissionId}/approve": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_census_submissions_submissionId_approve",
+        "summary": "事务性审核通过采丁申报并写入/合并入谱",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"submissionId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "事务性审核通过采丁申报并写入/合并入谱",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/ApproveCensusSubmissionResultSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ApproveCensusSubmissionInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/census/submissions/{submissionId}/reject": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_census_submissions_submissionId_reject",
+        "summary": "驳回采丁申报并记录驳回原因",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"submissionId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "驳回采丁申报并记录驳回原因",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "submissionId": {"$ref":"#/components/schemas/Uuid"},
+                        "status": {"type":"string","const":"rejected"},
+                        "rejectReason": {"type":"string"},
+                        "reviewedAt": {"type":"string"}
+                      },
+                      "required": ["submissionId","status","rejectReason","reviewedAt"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/RejectCensusSubmissionInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/census/mp/session": {
+      "post": {
+        "operationId": "post_api_v1_census_mp_session",
+        "summary": "小程序静默登录兑换采丁会话令牌",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "小程序静默登录兑换采丁会话令牌",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/MpCensusSessionSchema"}},
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/MpCensusSessionInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/census/mp/inspect": {
+      "post": {
+        "operationId": "post_api_v1_census_mp_inspect",
+        "summary": "小程序扫码查询采丁任务脱敏摘要并校验口令",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "小程序扫码查询采丁任务脱敏摘要并校验口令",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"task":{"$ref":"#/components/schemas/MpCensusTaskPublicSummarySchema"}},
+                      "required": ["task"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/MpCensusInspectInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/census/mp/submissions": {
+      "post": {
+        "operationId": "post_api_v1_census_mp_submissions",
+        "summary": "小程序提交整户采丁申报暂存单",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "小程序提交整户采丁申报暂存单",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"submission":{"$ref":"#/components/schemas/MpCensusSubmissionReceiptSchema"}},
+                      "required": ["submission"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/MpCensusSubmitInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/census/mp/my-submissions": {
+      "post": {
+        "operationId": "post_api_v1_census_mp_my_submissions",
+        "summary": "小程序按 openid 查询本人采丁申报列表",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "小程序按 openid 查询本人采丁申报列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"submissions":{"type":"array","items":{"$ref":"#/components/schemas/MpCensusMySubmissionSchema"}}},
+                      "required": ["submissions"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/MpCensusMyListInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/census/mp/my-submissions/update": {
+      "post": {
+        "operationId": "post_api_v1_census_mp_my_submissions_update",
+        "summary": "小程序修改待审核申报或驳回重提",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "小程序修改待审核申报或驳回重提",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"submission":{"$ref":"#/components/schemas/MpCensusSubmissionReceiptSchema"}},
+                      "required": ["submission"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/MpCensusMyUpdateInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/census/mp/my-submissions/withdraw": {
+      "post": {
+        "operationId": "post_api_v1_census_mp_my_submissions_withdraw",
+        "summary": "小程序撤回待审核采丁申报",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "小程序撤回待审核采丁申报",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"submission":{"$ref":"#/components/schemas/MpCensusMyWithdrawResultSchema"}},
+                      "required": ["submission"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/MpCensusMyWithdrawInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/census/mp/avatar-upload": {
+      "post": {
+        "operationId": "post_api_v1_census_mp_avatar_upload",
+        "summary": "小程序上传采丁成员暂存头像图片",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "小程序上传采丁成员暂存头像图片",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"avatar":{"$ref":"#/components/schemas/MpCensusAvatarUploadResultSchema"}},
+                      "required": ["avatar"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/MpCensusAvatarUploadInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/census/mp/avatar-preview": {
+      "post": {
+        "operationId": "post_api_v1_census_mp_avatar_preview",
+        "summary": "小程序按会话与任务码预览已上传采丁暂存头像",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "小程序按会话与任务码预览已上传采丁暂存头像",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"avatar":{"$ref":"#/components/schemas/MpCensusAvatarPreviewResultSchema"}},
+                      "required": ["avatar"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/MpCensusAvatarPreviewInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/census/h5/session": {
+      "post": {
+        "operationId": "post_api_v1_census_h5_session",
+        "summary": "独立移动 H5 采丁签发/续期零摩擦提交者会话",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "独立移动 H5 采丁签发/续期零摩擦提交者会话",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/H5CensusSessionSchema"}},
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/H5CensusSessionInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/census/h5/recover/send-code": {
+      "post": {
+        "operationId": "post_api_v1_census_h5_recover_send_code",
+        "summary": "移动 H5 采丁跨设备找回本人申报：发送短信验证码",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "移动 H5 采丁跨设备找回本人申报：发送短信验证码",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/SmsSendResultSchema"}},
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/H5CensusRecoverSendCodeInputSchema"}}}
+        }
+      }
+    },
+    "/api/v1/census/h5/recover/verify": {
+      "post": {
+        "operationId": "post_api_v1_census_h5_recover_verify",
+        "summary": "移动 H5 采丁跨设备找回本人申报：校验短信验证码并恢复会话",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "移动 H5 采丁跨设备找回本人申报：校验短信验证码并恢复会话",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/H5CensusRecoverVerifyResultSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/census/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/H5CensusRecoverVerifyInputSchema"}}}
+        }
+      }
     }
   },
   "components": {
@@ -3826,6 +4474,36 @@
         "type": "object",
         "properties": {"personId":{"$ref":"#/components/schemas/Uuid"}},
         "required": ["personId"]
+      },
+      "ApproveCensusSubmissionInputSchema": {
+        "type": "object",
+        "properties": {
+          "attachParentPersonId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "attachRelationKind": {"default":"biological_parent","type":"string","enum":["biological_parent","adoptive_parent","ritual_heir"]},
+          "decisions": {
+            "minItems": 1,
+            "type": "array",
+            "items": {"$ref":"#/components/schemas/CensusMemberReviewDecisionSchema"}
+          }
+        },
+        "required": ["decisions"]
+      },
+      "ApproveCensusSubmissionResultSchema": {
+        "type": "object",
+        "properties": {
+          "submissionId": {"$ref":"#/components/schemas/Uuid"},
+          "status": {"$ref":"#/components/schemas/CensusSubmissionStatusSchema"},
+          "resolvedPersonMap": {
+            "type": "object",
+            "propertyNames": {"type":"string"},
+            "additionalProperties": {"$ref":"#/components/schemas/Uuid"}
+          },
+          "createdCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "mergedCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "skippedCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "reviewedAt": {"type":"string"}
+        },
+        "required": ["submissionId","status","resolvedPersonMap","createdCount","mergedCount","skippedCount","reviewedAt"]
       },
       "ArticleCitationSchema": {
         "type": "object",
@@ -4171,6 +4849,264 @@
         },
         "required": ["id","nodeType","kind","displayTitle"]
       },
+      "CensusAnchorRelationSchema": {"type":"string","enum":["child","grandchild","sibling","parent","self","other"]},
+      "CensusDuplicateCandidateSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "displayName": {"type":"string"},
+          "sex": {"type":"string","enum":["male","female","unknown","other"]},
+          "generationWord": {"type":["string","null"]},
+          "courtesyName": {"type":["string","null"]},
+          "artName": {"type":["string","null"]},
+          "isLiving": {"type":"boolean"},
+          "birthYear": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "deathYear": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "education": {"type":["string","null"]},
+          "occupation": {"type":["string","null"]},
+          "currentResidence": {"type":["string","null"]},
+          "biography": {"type":["string","null"]},
+          "phoneMasked": {"type":["string","null"]},
+          "idCardMasked": {"type":["string","null"]},
+          "avatarAssetId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "matchScore": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "matchReasons": {"type":"array","items":{"type":"string"}}
+        },
+        "required": ["id","displayName","sex","generationWord","courtesyName","artName","isLiving","birthYear","deathYear","education","occupation","currentResidence","biography","phoneMasked","idCardMasked","avatarAssetId","matchScore","matchReasons"]
+      },
+      "CensusExistingPersonSnapshotSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "displayName": {"type":"string"},
+          "sex": {"type":"string","enum":["male","female","unknown","other"]},
+          "generationWord": {"type":["string","null"]},
+          "courtesyName": {"type":["string","null"]},
+          "artName": {"type":["string","null"]},
+          "isLiving": {"type":"boolean"},
+          "birthYear": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "deathYear": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "education": {"type":["string","null"]},
+          "occupation": {"type":["string","null"]},
+          "currentResidence": {"type":["string","null"]},
+          "biography": {"type":["string","null"]},
+          "phoneMasked": {"type":["string","null"]},
+          "idCardMasked": {"type":["string","null"]},
+          "avatarAssetId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]}
+        },
+        "required": ["id","displayName","sex","generationWord","courtesyName","artName","isLiving","birthYear","deathYear","education","occupation","currentResidence","biography","phoneMasked","idCardMasked","avatarAssetId"]
+      },
+      "CensusHouseholdPayloadSchema": {
+        "type": "object",
+        "properties": {
+          "relationToAnchor": {"default":"child","$ref":"#/components/schemas/CensusAnchorRelationSchema"},
+          "relationNote": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
+          "mainPerson": {"$ref":"#/components/schemas/CensusMemberPayloadSchema"},
+          "spouse": {"anyOf":[{"$ref":"#/components/schemas/CensusMemberPayloadSchema"},{"type":"null"}]},
+          "children": {
+            "default": [],
+            "maxItems": 20,
+            "type": "array",
+            "items": {"$ref":"#/components/schemas/CensusMemberPayloadSchema"}
+          }
+        },
+        "required": ["mainPerson"]
+      },
+      "CensusLineagePersonOptionSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "displayName": {"type":"string"},
+          "sex": {"type":"string","enum":["male","female","unknown","other"]},
+          "generationWord": {"type":["string","null"]},
+          "birthYear": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          }
+        },
+        "required": ["id","displayName","sex","generationWord","birthYear"]
+      },
+      "CensusMemberPayloadSchema": {
+        "type": "object",
+        "properties": {
+          "displayName": {"type":"string","minLength":1,"maxLength":64},
+          "sex": {"type":"string","enum":["male","female","unknown","other"]},
+          "generationWord": {"anyOf":[{"type":"string","maxLength":8},{"type":"null"}]},
+          "courtesyName": {"anyOf":[{"type":"string","maxLength":32},{"type":"null"}]},
+          "artName": {"anyOf":[{"type":"string","maxLength":32},{"type":"null"}]},
+          "isLiving": {"default":true,"type":"boolean"},
+          "birthDate": {"anyOf":[{"type":"string","maxLength":32},{"type":"null"}]},
+          "deathDate": {"anyOf":[{"type":"string","maxLength":32},{"type":"null"}]},
+          "education": {"anyOf":[{"type":"string","maxLength":64},{"type":"null"}]},
+          "occupation": {"anyOf":[{"type":"string","maxLength":64},{"type":"null"}]},
+          "currentResidence": {"anyOf":[{"type":"string","maxLength":160},{"type":"null"}]},
+          "biography": {"anyOf":[{"type":"string","maxLength":2000},{"type":"null"}]},
+          "phone": {"anyOf":[{"type":"string","maxLength":32},{"type":"null"}]},
+          "idCard": {"anyOf":[{"type":"string","maxLength":32},{"type":"null"}]},
+          "avatarMediaId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]}
+        },
+        "required": ["displayName","sex"]
+      },
+      "CensusMemberReviewDecisionSchema": {
+        "type": "object",
+        "properties": {
+          "memberKey": {"type":"string","minLength":1,"maxLength":32},
+          "action": {"type":"string","enum":["create","merge","skip"]},
+          "targetPersonId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "overrideFields": {"default":[],"type":"array","items":{"$ref":"#/components/schemas/CensusMergeableFieldSchema"}}
+        },
+        "required": ["memberKey","action"]
+      },
+      "CensusMergeableFieldSchema": {"type":"string","enum":["displayName","sex","generationWord","courtesyName","artName","isLiving","birthDate","deathDate","education","occupation","currentResidence","biography","phone","idCard","avatarMediaId"]},
+      "CensusPendingCountSchema": {
+        "type": "object",
+        "properties": {"pendingCount":{"type":"integer","minimum":0,"maximum":9007199254740991}},
+        "required": ["pendingCount"]
+      },
+      "CensusReviewMemberSchema": {
+        "type": "object",
+        "properties": {
+          "memberKey": {"type":"string"},
+          "role": {"type":"string","enum":["main","spouse","child"]},
+          "roleLabel": {"type":"string"},
+          "displayName": {"type":"string"},
+          "sex": {"type":"string","enum":["male","female","unknown","other"]},
+          "generationWord": {"type":["string","null"]},
+          "courtesyName": {"type":["string","null"]},
+          "artName": {"type":["string","null"]},
+          "isLiving": {"type":"boolean"},
+          "birthDate": {"type":["string","null"]},
+          "deathDate": {"type":["string","null"]},
+          "education": {"type":["string","null"]},
+          "occupation": {"type":["string","null"]},
+          "currentResidence": {"type":["string","null"]},
+          "biography": {"type":["string","null"]},
+          "phone": {"type":["string","null"]},
+          "phoneMasked": {"type":["string","null"]},
+          "idCard": {"type":["string","null"]},
+          "idCardMasked": {"type":["string","null"]},
+          "avatarMediaId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "avatarPreviewUrl": {"type":["string","null"]},
+          "duplicateCandidates": {"type":"array","items":{"$ref":"#/components/schemas/CensusDuplicateCandidateSchema"}}
+        },
+        "required": ["memberKey","role","roleLabel","displayName","sex","generationWord","courtesyName","artName","isLiving","birthDate","deathDate","education","occupation","currentResidence","biography","phone","phoneMasked","idCard","idCardMasked","avatarMediaId","duplicateCandidates"]
+      },
+      "CensusSubmissionDetailSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "projectId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageName": {"type":"string"},
+          "taskId": {"$ref":"#/components/schemas/Uuid"},
+          "taskTitle": {"type":"string"},
+          "anchorPersonId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "anchorPersonName": {"type":["string","null"]},
+          "relationToAnchor": {"$ref":"#/components/schemas/CensusAnchorRelationSchema"},
+          "relationNote": {"type":["string","null"]},
+          "submitterPhone": {"type":["string","null"]},
+          "submitterPhoneMasked": {"type":["string","null"]},
+          "status": {"$ref":"#/components/schemas/CensusSubmissionStatusSchema"},
+          "rejectReason": {"type":["string","null"]},
+          "reviewedBy": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "reviewedAt": {"type":["string","null"]},
+          "resolvedPersonMap": {
+            "type": "object",
+            "propertyNames": {"type":"string"},
+            "additionalProperties": {"$ref":"#/components/schemas/Uuid"}
+          },
+          "members": {"type":"array","items":{"$ref":"#/components/schemas/CensusReviewMemberSchema"}},
+          "parentOptions": {"type":"array","items":{"$ref":"#/components/schemas/CensusLineagePersonOptionSchema"}},
+          "defaultAttachParentPersonId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "createdAt": {"type":"string"},
+          "updatedAt": {"type":"string"}
+        },
+        "required": ["id","projectId","lineageId","lineageName","taskId","taskTitle","anchorPersonId","anchorPersonName","relationToAnchor","relationNote","submitterPhone","submitterPhoneMasked","status","rejectReason","reviewedBy","reviewedAt","resolvedPersonMap","members","parentOptions","defaultAttachParentPersonId","createdAt","updatedAt"]
+      },
+      "CensusSubmissionIdParamsSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {"$ref":"#/components/schemas/Uuid"},
+          "submissionId": {"$ref":"#/components/schemas/Uuid"}
+        },
+        "required": ["projectId","submissionId"]
+      },
+      "CensusSubmissionStatusSchema": {"type":"string","enum":["pending","approved","rejected","withdrawn"]},
+      "CensusSubmissionSummarySchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "projectId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageName": {"type":"string"},
+          "taskId": {"$ref":"#/components/schemas/Uuid"},
+          "taskTitle": {"type":"string"},
+          "anchorPersonId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "anchorPersonName": {"type":["string","null"]},
+          "mainPersonName": {"type":"string"},
+          "mainPersonSex": {"type":"string","enum":["male","female","unknown","other"]},
+          "hasSpouse": {"type":"boolean"},
+          "childrenCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "memberCount": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+          "relationToAnchor": {"$ref":"#/components/schemas/CensusAnchorRelationSchema"},
+          "relationNote": {"type":["string","null"]},
+          "submitterPhoneMasked": {"type":["string","null"]},
+          "status": {"$ref":"#/components/schemas/CensusSubmissionStatusSchema"},
+          "rejectReason": {"type":["string","null"]},
+          "reviewedAt": {"type":["string","null"]},
+          "createdAt": {"type":"string"},
+          "updatedAt": {"type":"string"}
+        },
+        "required": ["id","projectId","lineageId","lineageName","taskId","taskTitle","anchorPersonId","anchorPersonName","mainPersonName","mainPersonSex","hasSpouse","childrenCount","memberCount","relationToAnchor","relationNote","submitterPhoneMasked","status","rejectReason","reviewedAt","createdAt","updatedAt"]
+      },
+      "CensusTaskFieldConfigSchema": {"type":"object","properties":{"collectIdCard":{"default":false,"type":"boolean"}}},
+      "CensusTaskIdParamsSchema": {
+        "type": "object",
+        "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"taskId":{"$ref":"#/components/schemas/Uuid"}},
+        "required": ["projectId","taskId"]
+      },
+      "CensusTaskQrSchema": {
+        "type": "object",
+        "properties": {
+          "code": {"type":"string"},
+          "qrUrl": {"type":"string"},
+          "qrImageDataUrl": {"type":"string"},
+          "mode": {"type":"string","enum":["h5","miniprogram","dev","fallback"]},
+          "fallbackReason": {"type":["string","null"]}
+        },
+        "required": ["code","qrUrl","mode"]
+      },
+      "CensusTaskSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "projectId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageName": {"type":"string"},
+          "anchorPersonId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "anchorPersonName": {"type":["string","null"]},
+          "code": {"type":"string"},
+          "title": {"type":"string"},
+          "status": {"$ref":"#/components/schemas/CensusTaskStatusSchema"},
+          "expiresAt": {"type":["string","null"]},
+          "hasPasscode": {"type":"boolean"},
+          "fieldConfig": {"$ref":"#/components/schemas/CensusTaskFieldConfigSchema"},
+          "pendingCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "approvedCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "createdBy": {"$ref":"#/components/schemas/Uuid"},
+          "createdAt": {"type":"string"},
+          "updatedAt": {"type":"string"}
+        },
+        "required": ["id","projectId","lineageId","lineageName","anchorPersonId","anchorPersonName","code","title","status","expiresAt","hasPasscode","fieldConfig","pendingCount","approvedCount","createdBy","createdAt","updatedAt"]
+      },
+      "CensusTaskStatusSchema": {"type":"string","enum":["active","paused","closed"]},
       "ChangePasswordSchema": {
         "type": "object",
         "properties": {
@@ -4241,6 +5177,23 @@
         },
         "required": ["bookName"]
       },
+      "CreateCensusTaskSchema": {
+        "type": "object",
+        "properties": {
+          "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "anchorPersonId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "title": {"type":"string","minLength":1,"maxLength":80},
+          "expiresAt": {
+            "anyOf": [
+              {"type":"string","format":"date-time","pattern":"^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"},
+              {"type":"null"}
+            ]
+          },
+          "passcode": {"anyOf":[{"type":"string","minLength":4,"maxLength":16},{"type":"null"}]},
+          "fieldConfig": {"type":"object","properties":{"collectIdCard":{"type":"boolean"}}}
+        },
+        "required": ["lineageId","title"]
+      },
       "CreateFolderSchema": {
         "type": "object",
         "properties": {
@@ -4301,25 +5254,10 @@
         "required": ["assetId","targetType","targetId"],
         "additionalProperties": false
       },
-      "CreatePersonAddressSchema": {
-        "type": "object",
-        "properties": {
-          "kind": {"type":"string","enum":["current","hukou","ancestral","mailing","work","other"]},
-          "place": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
-          "streetLine": {"type":"string","maxLength":300},
-          "postalCode": {"type":"string","maxLength":32},
-          "isPrimary": {"type":"boolean"},
-          "visibility": {"type":"string","enum":["public","clan","editors_only"]},
-          "validFrom": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
-          "validTo": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
-          "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
-        },
-        "required": ["kind"]
-      },
       "CreatePersonAttributeSchema": {
         "type": "object",
         "properties": {
-          "kind": {"type":"string","enum":["id_card","passport","phone","wechat","email","ethnicity","religion","occupation","education_level","clan_code","custom"]},
+          "kind": {"type":"string","enum":["education_level","occupation","phone","wechat","email","address","custom"]},
           "label": {"type":"string","maxLength":80},
           "value": {"type":"string","minLength":1,"maxLength":500},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
@@ -4335,7 +5273,7 @@
       "CreatePersonEventSchema": {
         "type": "object",
         "properties": {
-          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","baptism","education","graduation","degree","career","military_service","retirement","residence","emigration","immigration","census","will","engagement","marriage","divorce","annulment","other"]},
+          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","annulment","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
           "subType": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
@@ -4358,9 +5296,6 @@
           "kind": {"type":"string","enum":["formal","courtesy","art","milk","genealogy","posthumous","former","other"]},
           "value": {"type":"string","minLength":1,"maxLength":120},
           "surname": {"type":"string","maxLength":50},
-          "romanizedSurname": {"type":"string","maxLength":120},
-          "romanizedName": {"type":"string","maxLength":120},
-          "romanizedSuffix": {"type":"string","maxLength":120},
           "label": {"type":"string","maxLength":50},
           "isPrimary": {"type":"boolean"}
         },
@@ -4431,7 +5366,7 @@
       "CreateRelativeEventSchema": {
         "type": "object",
         "properties": {
-          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","baptism","education","graduation","degree","career","military_service","retirement","residence","emigration","immigration","census","will","engagement","marriage","divorce","annulment","other"]},
+          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","annulment","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
           "subType": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
@@ -4703,6 +5638,31 @@
         "required": ["year"],
         "additionalProperties": false
       },
+      "H5CensusRecoverSendCodeInputSchema": {
+        "type": "object",
+        "properties": {"phone":{"type":"string","pattern":"^1\\d{10}$"}},
+        "required": ["phone"]
+      },
+      "H5CensusRecoverVerifyInputSchema": {
+        "type": "object",
+        "properties": {"phone":{"type":"string","pattern":"^1\\d{10}$"},"code":{"type":"string","pattern":"^\\d{6}$"}},
+        "required": ["phone","code"]
+      },
+      "H5CensusRecoverVerifyResultSchema": {
+        "type": "object",
+        "properties": {
+          "mpToken": {"type":"string"},
+          "expiresAt": {"type":"string"},
+          "submitterToken": {"type":["string","null"]}
+        },
+        "required": ["mpToken","expiresAt"]
+      },
+      "H5CensusSessionInputSchema": {"type":"object","properties":{"submitterToken":{"type":"string","minLength":16,"maxLength":160}}},
+      "H5CensusSessionSchema": {
+        "type": "object",
+        "properties": {"mpToken":{"type":"string"},"expiresAt":{"type":"string"},"submitterToken":{"type":"string"}},
+        "required": ["mpToken","expiresAt","submitterToken"]
+      },
       "ImportGedcomPayloadSchema": {
         "type": "object",
         "properties": {
@@ -4788,7 +5748,12 @@
           "lineage": {"$ref":"#/components/schemas/LineageSchema"},
           "persons": {"type":"array","items":{"$ref":"#/components/schemas/PersonSchema"}},
           "relations": {"type":"array","items":{"$ref":"#/components/schemas/RelationSchema"}},
-          "projections": {"type":"array","items":{"$ref":"#/components/schemas/ProjectionSchema"}}
+          "projections": {"type":"array","items":{"$ref":"#/components/schemas/ProjectionSchema"}},
+          "parentCounts": {
+            "type": "object",
+            "propertyNames": {"type":"string"},
+            "additionalProperties": {"type":"integer","minimum":0,"maximum":9007199254740991}
+          }
         },
         "required": ["lineage","persons","relations","projections"]
       },
@@ -4829,6 +5794,13 @@
         "type": "object",
         "properties": {"personId":{"$ref":"#/components/schemas/Uuid"},"lineageId":{"$ref":"#/components/schemas/Uuid"}}
       },
+      "ListCensusSubmissionsQuerySchema": {
+        "type": "object",
+        "properties": {
+          "taskId": {"$ref":"#/components/schemas/Uuid"},
+          "status": {"$ref":"#/components/schemas/CensusSubmissionStatusSchema"}
+        }
+      },
       "ListFoldersQuerySchema": {
         "type": "object",
         "properties": {"kind":{"type":"string","enum":["lineage","article","book","media"]}}
@@ -4838,7 +5810,8 @@
         "properties": {
           "cursor": {"type":"string","minLength":1},
           "limit": {"type":"integer","minimum":1,"maximum":200},
-          "lineageId": {"$ref":"#/components/schemas/Uuid"}
+          "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "q": {"type":"string","maxLength":100}
         }
       },
       "ListProjectsQuerySchema": {
@@ -4922,6 +5895,168 @@
         },
         "required": ["key","url"]
       },
+      "MpCensusAnchorSummarySchema": {
+        "type": "object",
+        "properties": {"displayName":{"type":"string"},"generationWord":{"type":["string","null"]}},
+        "required": ["displayName","generationWord"]
+      },
+      "MpCensusAvatarPreviewInputSchema": {
+        "type": "object",
+        "properties": {
+          "mpToken": {"type":"string","minLength":10},
+          "code": {"type":"string","minLength":6,"maxLength":32},
+          "passcode": {"type":"string","maxLength":32},
+          "assetId": {"$ref":"#/components/schemas/Uuid"}
+        },
+        "required": ["mpToken","code","assetId"]
+      },
+      "MpCensusAvatarPreviewResultSchema": {
+        "type": "object",
+        "properties": {
+          "assetId": {"$ref":"#/components/schemas/Uuid"},
+          "mimeType": {"type":"string"},
+          "dataUrl": {"type":"string"}
+        },
+        "required": ["assetId","mimeType","dataUrl"]
+      },
+      "MpCensusAvatarUploadInputSchema": {
+        "type": "object",
+        "properties": {
+          "mpToken": {"type":"string","minLength":10},
+          "code": {"type":"string","minLength":6,"maxLength":32},
+          "passcode": {"type":"string","maxLength":32},
+          "contentType": {"type":"string","minLength":1,"maxLength":64},
+          "dataBase64": {"type":"string","minLength":16,"maxLength":3200000}
+        },
+        "required": ["mpToken","code","contentType","dataBase64"]
+      },
+      "MpCensusAvatarUploadResultSchema": {
+        "type": "object",
+        "properties": {
+          "assetId": {"$ref":"#/components/schemas/Uuid"},
+          "mimeType": {"type":"string"},
+          "sizeBytes": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+          "deduplicated": {"type":"boolean"}
+        },
+        "required": ["assetId","mimeType","sizeBytes","deduplicated"]
+      },
+      "MpCensusInspectInputSchema": {
+        "type": "object",
+        "properties": {"code":{"type":"string","minLength":6,"maxLength":32},"passcode":{"type":"string","maxLength":32}},
+        "required": ["code"]
+      },
+      "MpCensusMyListInputSchema": {
+        "type": "object",
+        "properties": {"mpToken":{"type":"string","minLength":10},"code":{"type":"string","minLength":6,"maxLength":32}},
+        "required": ["mpToken"]
+      },
+      "MpCensusMySubmissionSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "taskId": {"$ref":"#/components/schemas/Uuid"},
+          "taskCode": {"type":"string"},
+          "taskTitle": {"type":"string"},
+          "taskAccepting": {"type":"boolean"},
+          "familyName": {"type":"string"},
+          "hallName": {"type":["string","null"]},
+          "lineageName": {"type":"string"},
+          "anchorPersonName": {"type":["string","null"]},
+          "status": {"$ref":"#/components/schemas/CensusSubmissionStatusSchema"},
+          "rejectReason": {"type":["string","null"]},
+          "submitterPhone": {"type":["string","null"]},
+          "submitterPhoneMasked": {"type":["string","null"]},
+          "memberCount": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+          "household": {"$ref":"#/components/schemas/CensusHouseholdPayloadSchema"},
+          "collectIdCard": {"type":"boolean"},
+          "canEdit": {"type":"boolean"},
+          "canWithdraw": {"type":"boolean"},
+          "isLockedReadOnly": {"type":"boolean"},
+          "reviewedAt": {"type":["string","null"]},
+          "createdAt": {"type":"string"},
+          "updatedAt": {"type":"string"}
+        },
+        "required": ["id","taskId","taskCode","taskTitle","taskAccepting","familyName","hallName","lineageName","anchorPersonName","status","rejectReason","submitterPhone","submitterPhoneMasked","memberCount","household","collectIdCard","canEdit","canWithdraw","isLockedReadOnly","reviewedAt","createdAt","updatedAt"]
+      },
+      "MpCensusMyUpdateInputSchema": {
+        "type": "object",
+        "properties": {
+          "mpToken": {"type":"string","minLength":10},
+          "submissionId": {"$ref":"#/components/schemas/Uuid"},
+          "passcode": {"type":"string","maxLength":32},
+          "submitterPhone": {"anyOf":[{"type":"string","maxLength":32},{"type":"null"}]},
+          "household": {"$ref":"#/components/schemas/CensusHouseholdPayloadSchema"}
+        },
+        "required": ["mpToken","submissionId","household"]
+      },
+      "MpCensusMyWithdrawInputSchema": {
+        "type": "object",
+        "properties": {"mpToken":{"type":"string","minLength":10},"submissionId":{"$ref":"#/components/schemas/Uuid"}},
+        "required": ["mpToken","submissionId"]
+      },
+      "MpCensusMyWithdrawResultSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "taskId": {"$ref":"#/components/schemas/Uuid"},
+          "status": {"$ref":"#/components/schemas/CensusSubmissionStatusSchema"},
+          "updatedAt": {"type":"string"}
+        },
+        "required": ["id","taskId","status","updatedAt"]
+      },
+      "MpCensusSessionInputSchema": {
+        "type": "object",
+        "properties": {"jsCode":{"type":"string","minLength":1,"maxLength":128}},
+        "required": ["jsCode"]
+      },
+      "MpCensusSessionSchema": {
+        "type": "object",
+        "properties": {"mpToken":{"type":"string"},"expiresAt":{"type":"string"}},
+        "required": ["mpToken","expiresAt"]
+      },
+      "MpCensusSubmissionReceiptSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "taskId": {"$ref":"#/components/schemas/Uuid"},
+          "status": {"$ref":"#/components/schemas/CensusSubmissionStatusSchema"},
+          "memberCount": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+          "submitterPhoneMasked": {"type":["string","null"]},
+          "createdAt": {"type":"string"}
+        },
+        "required": ["id","taskId","status","memberCount","submitterPhoneMasked","createdAt"]
+      },
+      "MpCensusSubmitInputSchema": {
+        "type": "object",
+        "properties": {
+          "mpToken": {"type":"string","minLength":10},
+          "code": {"type":"string","minLength":6,"maxLength":32},
+          "passcode": {"type":"string","maxLength":32},
+          "submitterPhone": {"anyOf":[{"type":"string","maxLength":32},{"type":"null"}]},
+          "household": {"$ref":"#/components/schemas/CensusHouseholdPayloadSchema"}
+        },
+        "required": ["mpToken","code","household"]
+      },
+      "MpCensusTaskPublicSummarySchema": {
+        "type": "object",
+        "properties": {
+          "taskId": {"$ref":"#/components/schemas/Uuid"},
+          "code": {"type":"string"},
+          "title": {"type":"string"},
+          "status": {"$ref":"#/components/schemas/CensusTaskStatusSchema"},
+          "accepting": {"type":"boolean"},
+          "unavailableReason": {"anyOf":[{"type":"string","enum":["paused","closed","expired"]},{"type":"null"}]},
+          "requiresPasscode": {"type":"boolean"},
+          "passcodeVerified": {"type":"boolean"},
+          "familyName": {"type":"string"},
+          "hallName": {"type":["string","null"]},
+          "lineageName": {"type":"string"},
+          "anchorPersonSummary": {"anyOf":[{"$ref":"#/components/schemas/MpCensusAnchorSummarySchema"},{"type":"null"}]},
+          "fieldConfig": {"$ref":"#/components/schemas/CensusTaskFieldConfigSchema"},
+          "expiresAt": {"type":["string","null"]}
+        },
+        "required": ["taskId","code","title","status","accepting","unavailableReason","requiresPasscode","passcodeVerified","familyName","hallName","lineageName","anchorPersonSummary","fieldConfig","expiresAt"]
+      },
       "MyInviteParamsSchema": {
         "type": "object",
         "properties": {"inviteId":{"$ref":"#/components/schemas/Uuid"}},
@@ -4966,40 +6101,26 @@
         "type": "object",
         "properties": {"cursor":{"type":"string","minLength":1},"limit":{"type":"integer","minimum":1,"maximum":200}}
       },
-      "PersonAddressIdParamsSchema": {
-        "type": "object",
-        "properties": {
-          "projectId": {"$ref":"#/components/schemas/Uuid"},
-          "personId": {"$ref":"#/components/schemas/Uuid"},
-          "addressId": {"$ref":"#/components/schemas/Uuid"}
-        },
-        "required": ["projectId","personId","addressId"]
-      },
-      "PersonAddressSchema": {
+      "PersonAggregateAttributeUpdateSchema": {
         "type": "object",
         "properties": {
           "id": {"$ref":"#/components/schemas/Uuid"},
-          "projectId": {"$ref":"#/components/schemas/Uuid"},
-          "personId": {"$ref":"#/components/schemas/Uuid"},
-          "kind": {"type":"string","enum":["current","hukou","ancestral","mailing","work","other"]},
-          "place": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
-          "streetLine": {"type":["string","null"]},
-          "postalCode": {"type":["string","null"]},
-          "isPrimary": {"type":"boolean"},
+          "label": {"anyOf":[{"type":"string","maxLength":80},{"type":"null"}]},
+          "value": {"type":"string","minLength":1,"maxLength":500},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
-          "validFrom": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
-          "validTo": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
-          "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991},
-          "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
-          "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
+          "validPeriod": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
+          "metadata": {
+            "anyOf": [{"type":"object","propertyNames":{"type":"string"},"additionalProperties":{}},{"type":"null"}]
+          },
+          "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
-        "required": ["id","projectId","personId","kind","place","streetLine","postalCode","isPrimary","visibility","validFrom","validTo","sortOrder","createdAt","updatedAt"]
+        "required": ["id"]
       },
       "PersonAggregateEventUpdateSchema": {
         "type": "object",
         "properties": {
           "id": {"$ref":"#/components/schemas/Uuid"},
-          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","baptism","education","graduation","degree","career","military_service","retirement","residence","emigration","immigration","census","will","engagement","marriage","divorce","annulment","other"]},
+          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","annulment","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
           "subType": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
@@ -5023,9 +6144,6 @@
           "kind": {"type":"string","enum":["formal","courtesy","art","milk","genealogy","posthumous","former","other"]},
           "value": {"type":"string","minLength":1,"maxLength":120},
           "surname": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
-          "romanizedSurname": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
-          "romanizedName": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
-          "romanizedSuffix": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "label": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "isPrimary": {"type":"boolean"}
         },
@@ -5069,10 +6187,9 @@
           "id": {"$ref":"#/components/schemas/Uuid"},
           "projectId": {"$ref":"#/components/schemas/Uuid"},
           "personId": {"$ref":"#/components/schemas/Uuid"},
-          "kind": {"type":"string","enum":["id_card","passport","phone","wechat","email","ethnicity","religion","occupation","education_level","clan_code","custom"]},
+          "kind": {"type":"string","enum":["education_level","occupation","phone","wechat","email","address","custom"]},
           "label": {"type":["string","null"]},
           "valuePlain": {"type":["string","null"]},
-          "isEncrypted": {"type":"boolean"},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
           "origin": {"type":"string","enum":["asserted","imported","inferred"]},
           "validPeriod": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
@@ -5083,7 +6200,7 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","personId","kind","label","valuePlain","isEncrypted","visibility","origin","validPeriod","metadata","sortOrder","createdAt","updatedAt"]
+        "required": ["id","projectId","personId","kind","label","valuePlain","visibility","origin","validPeriod","metadata","sortOrder","createdAt","updatedAt"]
       },
       "PersonEventIdParamsSchema": {
         "type": "object",
@@ -5111,7 +6228,7 @@
           "projectId": {"$ref":"#/components/schemas/Uuid"},
           "personId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
-          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","baptism","education","graduation","degree","career","military_service","retirement","residence","emigration","immigration","census","will","engagement","marriage","divorce","annulment","other"]},
+          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","annulment","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
           "subType": {"type":["string","null"]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "sortDate": {"type":["string","null"]},
@@ -5152,16 +6269,13 @@
           "kind": {"type":"string","enum":["formal","courtesy","art","milk","genealogy","posthumous","former","other"]},
           "value": {"type":"string"},
           "surname": {"type":["string","null"]},
-          "romanizedSurname": {"type":["string","null"]},
-          "romanizedName": {"type":["string","null"]},
-          "romanizedSuffix": {"type":["string","null"]},
           "label": {"type":["string","null"]},
           "isPrimary": {"type":"boolean"},
           "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","personId","kind","value","surname","romanizedSurname","romanizedName","romanizedSuffix","label","isPrimary","createdAt","updatedAt"]
+        "required": ["id","projectId","personId","kind","value","surname","label","isPrimary","createdAt","updatedAt"]
       },
       "PersonPagePayloadSchema": {
         "type": "object",
@@ -5182,7 +6296,11 @@
           "generationWord": {"anyOf":[{"type":"string","maxLength":20},{"type":"null"}]},
           "relationTitle": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "biography": {"anyOf":[{"type":"string","maxLength":20000},{"type":"null"}]},
-          "notes": {"anyOf":[{"type":"string","maxLength":10000},{"type":"null"}]}
+          "biographyManual": {"type":"boolean"},
+          "notes": {"anyOf":[{"type":"string","maxLength":10000},{"type":"null"}]},
+          "extras": {
+            "anyOf": [{"type":"object","propertyNames":{"type":"string"},"additionalProperties":{}},{"type":"null"}]
+          }
         },
         "additionalProperties": false
       },
@@ -5205,6 +6323,7 @@
           "generationWord": {"type":["string","null"]},
           "relationTitle": {"type":["string","null"]},
           "biography": {"type":["string","null"]},
+          "biographyManual": {"type":"boolean"},
           "notes": {"type":["string","null"]},
           "avatarKey": {"type":["string","null"]},
           "avatarAssetId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
@@ -5218,8 +6337,7 @@
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "names": {"type":"array","items":{"$ref":"#/components/schemas/PersonNameSchema"}},
           "events": {"type":"array","items":{"$ref":"#/components/schemas/PersonEventSchema"}},
-          "attributes": {"type":"array","items":{"$ref":"#/components/schemas/PersonAttributeSchema"}},
-          "addresses": {"type":"array","items":{"$ref":"#/components/schemas/PersonAddressSchema"}}
+          "attributes": {"type":"array","items":{"$ref":"#/components/schemas/PersonAttributeSchema"}}
         },
         "required": ["id","projectId","lineageId","displayName","sex","surname","birthYear","deathYear","isLiving","generationWord","relationTitle","biography","notes","avatarKey","version","createdAt","updatedAt"]
       },
@@ -5316,6 +6434,11 @@
         },
         "required": ["eraName","yearInEra"],
         "additionalProperties": false
+      },
+      "RejectCensusSubmissionInputSchema": {
+        "type": "object",
+        "properties": {"reason":{"type":"string","minLength":1,"maxLength":500}},
+        "required": ["reason"]
       },
       "RelationIdParamsSchema": {
         "type": "object",
@@ -5418,7 +6541,7 @@
         },
         "required": ["email","password"]
       },
-      "SmsPurposeSchema": {"type":"string","enum":["login","reset_password","bind_phone","bind_person"]},
+      "SmsPurposeSchema": {"type":"string","enum":["login","reset_password","bind_phone","bind_person","census_recover"]},
       "SmsSendResultSchema": {
         "type": "object",
         "properties": {
@@ -5441,11 +6564,26 @@
       "SubgraphPayloadSchema": {
         "type": "object",
         "properties": {
-          "rootPersonId": {"$ref":"#/components/schemas/Uuid"},
+          "rootPersonId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "persons": {"type":"array","items":{"$ref":"#/components/schemas/PersonSchema"}},
           "relations": {"type":"array","items":{"$ref":"#/components/schemas/RelationSchema"}},
           "hasMoreAncestors": {"type":"boolean"},
-          "hasMoreDescendants": {"type":"boolean"}
+          "hasMoreDescendants": {"type":"boolean"},
+          "parentCounts": {
+            "type": "object",
+            "propertyNames": {"type":"string"},
+            "additionalProperties": {"type":"integer","minimum":0,"maximum":9007199254740991}
+          },
+          "childCounts": {
+            "type": "object",
+            "propertyNames": {"type":"string"},
+            "additionalProperties": {"type":"integer","minimum":0,"maximum":9007199254740991}
+          },
+          "generations": {
+            "type": "object",
+            "propertyNames": {"type":"string"},
+            "additionalProperties": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991}
+          }
         },
         "required": ["rootPersonId","persons","relations","hasMoreAncestors","hasMoreDescendants"]
       },
@@ -5453,11 +6591,12 @@
         "type": "object",
         "properties": {
           "rootPersonId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "mode": {"type":"string","enum":["window","wufu"]},
           "upDepth": {"type":"integer","minimum":0,"maximum":10},
           "downDepth": {"type":"integer","minimum":0,"maximum":20},
           "limit": {"type":"integer","minimum":1,"maximum":1000}
-        },
-        "required": ["rootPersonId"]
+        }
       },
       "TimeBranchSchema": {"type":"string","enum":["zi","chou","yin","mao","chen","si","wu","wei","shen","you","xu","hai"]},
       "TransferOwnerSchema": {
@@ -5511,6 +6650,21 @@
         },
         "required": ["version"]
       },
+      "UpdateCensusTaskSchema": {
+        "type": "object",
+        "properties": {
+          "title": {"type":"string","minLength":1,"maxLength":80},
+          "status": {"$ref":"#/components/schemas/CensusTaskStatusSchema"},
+          "expiresAt": {
+            "anyOf": [
+              {"type":"string","format":"date-time","pattern":"^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"},
+              {"type":"null"}
+            ]
+          },
+          "passcode": {"anyOf":[{"type":"string","minLength":4,"maxLength":16},{"type":"null"}]},
+          "fieldConfig": {"type":"object","properties":{"collectIdCard":{"type":"boolean"}}}
+        }
+      },
       "UpdateFolderSchema": {
         "type": "object",
         "properties": {
@@ -5537,20 +6691,6 @@
         "type": "object",
         "properties": {"role":{"$ref":"#/components/schemas/RoleSchema"}},
         "required": ["role"]
-      },
-      "UpdatePersonAddressSchema": {
-        "type": "object",
-        "properties": {
-          "kind": {"type":"string","enum":["current","hukou","ancestral","mailing","work","other"]},
-          "place": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
-          "streetLine": {"anyOf":[{"type":"string","maxLength":300},{"type":"null"}]},
-          "postalCode": {"anyOf":[{"type":"string","maxLength":32},{"type":"null"}]},
-          "isPrimary": {"type":"boolean"},
-          "visibility": {"type":"string","enum":["public","clan","editors_only"]},
-          "validFrom": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
-          "validTo": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
-          "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
-        }
       },
       "UpdatePersonAggregateSchema": {
         "type": "object",
@@ -5583,6 +6723,15 @@
               "deleteIds": {"type":"array","items":{"$ref":"#/components/schemas/Uuid"}}
             },
             "additionalProperties": false
+          },
+          "attributes": {
+            "type": "object",
+            "properties": {
+              "create": {"type":"array","items":{"$ref":"#/components/schemas/CreatePersonAttributeSchema"}},
+              "update": {"type":"array","items":{"$ref":"#/components/schemas/PersonAggregateAttributeUpdateSchema"}},
+              "deleteIds": {"type":"array","items":{"$ref":"#/components/schemas/Uuid"}}
+            },
+            "additionalProperties": false
           }
         },
         "required": ["version"],
@@ -5604,7 +6753,7 @@
       "UpdatePersonEventSchema": {
         "type": "object",
         "properties": {
-          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","baptism","education","graduation","degree","career","military_service","retirement","residence","emigration","immigration","census","will","engagement","marriage","divorce","annulment","other"]},
+          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","annulment","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
           "subType": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
@@ -5626,9 +6775,6 @@
           "kind": {"type":"string","enum":["formal","courtesy","art","milk","genealogy","posthumous","former","other"]},
           "value": {"type":"string","minLength":1,"maxLength":120},
           "surname": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
-          "romanizedSurname": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
-          "romanizedName": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
-          "romanizedSuffix": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "label": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "isPrimary": {"type":"boolean"}
         }
@@ -5698,16 +6844,68 @@
       "WechatMpConfirmSchema": {
         "type": "object",
         "properties": {
-          "ticket": {"type":"string","minLength":8,"maxLength":32},
+          "ticket": {"type":"string","minLength":6,"maxLength":32},
+          "shortCode": {"type":"string","pattern":"^\\d{6}$"},
           "jsCode": {"type":"string","minLength":1,"maxLength":256},
           "nickname": {"type":"string","minLength":1,"maxLength":40}
         },
-        "required": ["ticket","jsCode"]
+        "required": ["jsCode"]
+      },
+      "WechatMpLoginInputSchema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "mode": {"type":"string","const":"sms"},
+              "phone": {"type":"string","pattern":"^1[3-9]\\d{9}$"},
+              "code": {"type":"string","pattern":"^\\d{6}$"},
+              "jsCode": {"type":"string","minLength":1,"maxLength":256}
+            },
+            "required": ["mode","phone","code"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "mode": {"type":"string","const":"password"},
+              "email": {"type":"string","minLength":1,"maxLength":160},
+              "password": {"type":"string","minLength":1,"maxLength":128},
+              "jsCode": {"type":"string","minLength":1,"maxLength":256}
+            },
+            "required": ["mode","email","password"]
+          }
+        ]
+      },
+      "WechatMpLoginResultSchema": {
+        "type": "object",
+        "properties": {
+          "token": {"type":"string"},
+          "expiresAt": {"type":"string"},
+          "user": {"$ref":"#/components/schemas/AccountSchema"},
+          "boundWechat": {"type":"boolean"}
+        },
+        "required": ["token","expiresAt","user","boundWechat"]
       },
       "WechatMpScanSchema": {
         "type": "object",
-        "properties": {"ticket":{"type":"string","minLength":8,"maxLength":32}},
-        "required": ["ticket"]
+        "properties": {
+          "ticket": {"type":"string","minLength":6,"maxLength":32},
+          "shortCode": {"type":"string","pattern":"^\\d{6}$"}
+        }
+      },
+      "WechatMpSessionInputSchema": {
+        "type": "object",
+        "properties": {"jsCode":{"type":"string","minLength":1,"maxLength":256}},
+        "required": ["jsCode"]
+      },
+      "WechatMpSessionResultSchema": {
+        "type": "object",
+        "properties": {
+          "bound": {"type":"boolean"},
+          "token": {"type":["string","null"]},
+          "expiresAt": {"type":["string","null"]},
+          "user": {"anyOf":[{"$ref":"#/components/schemas/AccountSchema"},{"type":"null"}]}
+        },
+        "required": ["bound","token","expiresAt","user"]
       },
       "WechatQrInitSchema": {
         "type": "object",
@@ -5716,6 +6914,8 @@
           "mode": {"$ref":"#/components/schemas/WechatQrModeSchema"},
           "qrUrl": {"type":"string"},
           "qrImageDataUrl": {"type":"string"},
+          "shortCode": {"type":"string","pattern":"^\\d{6}$"},
+          "qrFallback": {"type":"boolean"},
           "expiresInSeconds": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991}
         },
         "required": ["ticket","mode","qrUrl","expiresInSeconds"]
@@ -5746,6 +6946,8 @@
       "ArticleRevision": {"$ref":"#/components/schemas/ArticleRevisionSchema"},
       "Book": {"$ref":"#/components/schemas/BookSchema"},
       "BookEdition": {"$ref":"#/components/schemas/BookEditionSchema"},
+      "CensusTask": {"$ref":"#/components/schemas/CensusTaskSchema"},
+      "CensusTaskQr": {"$ref":"#/components/schemas/CensusTaskQrSchema"},
       "PersonName": {"$ref":"#/components/schemas/PersonNameSchema"},
       "PersonEvent": {"$ref":"#/components/schemas/PersonEventSchema"},
       "Person": {"$ref":"#/components/schemas/PersonSchema"},
@@ -5765,7 +6967,8 @@
       "InviteParams": {"$ref":"#/components/schemas/ProjectInviteParamsSchema"},
       "PersonNameParams": {"$ref":"#/components/schemas/PersonNameIdParamsSchema"},
       "PersonEventParams": {"$ref":"#/components/schemas/PersonEventIdParamsSchema"},
-      "RelationParams": {"$ref":"#/components/schemas/RelationIdParamsSchema"}
+      "RelationParams": {"$ref":"#/components/schemas/RelationIdParamsSchema"},
+      "CensusTaskParams": {"$ref":"#/components/schemas/CensusTaskIdParamsSchema"}
     }
   }
 }

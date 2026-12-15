@@ -1,24 +1,33 @@
 import { afterEach, expect, test, vi } from "vitest";
+import {
+  createWechatMpGateway,
+  type WechatMpGatewayConfig,
+} from "../src/lib/wechat-mp-gateway";
+import { createWechatQrSession } from "../src/modules/auth/wechat-service";
 
 afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  vi.resetModules();
 });
 
-async function loadWechatService() {
-  vi.stubEnv("WECHAT_PROVIDER", "miniprogram");
-  vi.stubEnv("WECHAT_MP_APP_ID", "wx_test_app_id");
-  vi.stubEnv("WECHAT_MP_APP_SECRET", "secret_test");
-  vi.stubEnv("WECHAT_MP_ENV_VERSION", "trial");
-  vi.stubEnv("WECHAT_MP_PAGE", "pages/auth/confirm");
-  vi.resetModules();
-  return await import("../src/modules/auth/wechat-service");
+function makeMpConfig(): WechatMpGatewayConfig {
+  return {
+    YUNPU_ENV: "test",
+    BETTER_AUTH_URL: "http://127.0.0.1:3001",
+    PUBLIC_WEB_URL: "https://yunpu.t-plus.com.cn",
+    CORS_ORIGINS: ["https://yunpu.t-plus.com.cn"],
+    WECHAT_PROVIDER: "miniprogram",
+    WECHAT_APP_ID: undefined,
+    WECHAT_APP_SECRET: undefined,
+    WECHAT_MP_APP_ID: "wx_test_app_id",
+    WECHAT_MP_APP_SECRET: "secret_test",
+    WECHAT_MP_ENV_VERSION: "trial",
+    WECHAT_MP_PAGE: "pages/auth/confirm",
+    WECHAT_MP_QR_MODE: "wxacode",
+  };
 }
 
-function stubWechatFetch(errcode: number, errmsg: string) {
-  const fetchMock = vi
+function makeErrorGateway(errcode: number, errmsg: string) {
+  const fetchImpl = vi
     .fn()
     .mockResolvedValueOnce(
       new Response(
@@ -32,48 +41,47 @@ function stubWechatFetch(errcode: number, errmsg: string) {
         headers: { "content-type": "application/json" },
       }),
     );
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
+  const logs: Array<Record<string, unknown>> = [];
+  const gateway = createWechatMpGateway({
+    getConfig: makeMpConfig,
+    fetchImpl,
+    logEvent: (entry) => {
+      logs.push(entry as unknown as Record<string, unknown>);
+    },
+  });
+  return { gateway, logs };
 }
 
-test("85412 报出可操作的个人主体认证提示，而不是笼统的稍后重试", async () => {
-  const { createWechatQrSession } = await loadWechatService();
-  stubWechatFetch(85412, "personal entity not verified rid: test");
-  const lines: string[] = [];
-  vi.spyOn(console, "log").mockImplementation((line?: unknown) => {
-    lines.push(String(line));
-  });
+test("createWechatQrSession 透传 85412 个人主体认证提示并记录结构化日志", async () => {
+  const { gateway, logs } = makeErrorGateway(
+    85412,
+    "personal entity not verified rid: test",
+  );
 
   await expect(
-    createWechatQrSession({ purpose: "login" }, "rid-85412"),
+    createWechatQrSession({ purpose: "login" }, "rid-85412", gateway),
   ).rejects.toMatchObject({
     code: "INTERNAL",
-    message: "微信小程序个人主体尚未完成微信认证，请在公众平台或服务商处完成认证后再试",
+    message:
+      "微信小程序个人主体尚未完成微信认证，请在公众平台或服务商处完成认证后再试",
   });
 
-  const entry = lines
-    .map((line) => {
-      try {
-        return JSON.parse(line);
-      } catch {
-        return {};
-      }
-    })
-    .find((item) => item.event === "auth.wechat.mp_qr_failed");
-  expect(entry).toMatchObject({
+  expect(
+    logs.find((item) => item.event === "auth.wechat.mp_qr_failed"),
+  ).toMatchObject({
     result: "failed",
     reason: "85412:personal entity not verified rid: test",
     request_id: "rid-85412",
   });
 });
 
-test("未知 errcode 仍回退到通用提示", async () => {
-  const { createWechatQrSession } = await loadWechatService();
-  stubWechatFetch(41030, "invalid page");
+test("createWechatQrSession 透传 41030 页面未发布提示", async () => {
+  const { gateway } = makeErrorGateway(41030, "invalid page");
 
   await expect(
-    createWechatQrSession({ purpose: "login" }),
+    createWechatQrSession({ purpose: "login" }, undefined, gateway),
   ).rejects.toMatchObject({
-    message: "生成微信小程序码失败，请稍后重试",
+    message:
+      "微信小程序尚未发布目标页面，请将 WECHAT_MP_ENV_VERSION 设为 trial（体验版）或发布新版小程序后再试",
   });
 });

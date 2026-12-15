@@ -1,0 +1,506 @@
+import { createRequire } from "node:module";
+import { describe, expect, it, vi } from "vitest";
+
+const require = createRequire(import.meta.url);
+const {
+  canLocateSelfInLineage,
+  canEditPerson,
+  canAddRelative,
+  buildEditPersonAggregatePayload,
+  buildCreateRelativePayload,
+  buildCreateProgenitorPayload,
+  createMiniProgramLineageSession,
+} = require("../../apps/miniprogram/lib/lineage-session.js");
+
+function createFakeClock(startMs = 1_700_000_000_000) {
+  let nowMs = startMs;
+  let nextId = 1;
+  const timeouts = new Map<number, { fn: () => void; at: number }>();
+  const intervals = new Map<
+    number,
+    { fn: () => void; every: number; nextAt: number }
+  >();
+
+  return {
+    clock: {
+      now: () => nowMs,
+      setTimeout: (fn: () => void, ms: number) => {
+        const id = nextId++;
+        timeouts.set(id, { fn, at: nowMs + ms });
+        return id;
+      },
+      clearTimeout: (id: number) => {
+        timeouts.delete(id);
+      },
+      setInterval: (fn: () => void, ms: number) => {
+        const id = nextId++;
+        intervals.set(id, { fn, every: ms, nextAt: nowMs + ms });
+        return id;
+      },
+      clearInterval: (id: number) => {
+        intervals.delete(id);
+      },
+    },
+    advance(ms: number) {
+      const target = nowMs + ms;
+      while (true) {
+        let soonestTime = target + 1;
+        let kind: "timeout" | "interval" | null = null;
+        let soonestId = -1;
+
+        for (const [id, t] of timeouts.entries()) {
+          if (t.at <= target && t.at < soonestTime) {
+            soonestTime = t.at;
+            kind = "timeout";
+            soonestId = id;
+          }
+        }
+        for (const [id, iv] of intervals.entries()) {
+          if (iv.nextAt <= target && iv.nextAt < soonestTime) {
+            soonestTime = iv.nextAt;
+            kind = "interval";
+            soonestId = id;
+          }
+        }
+        if (!kind) break;
+        nowMs = soonestTime;
+        if (kind === "timeout") {
+          const item = timeouts.get(soonestId);
+          timeouts.delete(soonestId);
+          item?.fn();
+        } else {
+          const item = intervals.get(soonestId);
+          if (item) {
+            item.nextAt = nowMs + item.every;
+            item.fn();
+          }
+        }
+      }
+      nowMs = target;
+    },
+  };
+}
+
+const sampleSubgraph = {
+  rootPersonId: "p1",
+  hasMoreAncestors: false,
+  hasMoreDescendants: false,
+  generations: { p1: 1, p2: 2, p3: 2 },
+  persons: [
+    {
+      id: "p1",
+      lineageId: "lin-1",
+      displayName: "张三丰",
+      surname: "张",
+      sex: "male",
+      birthYear: 1373,
+      deathYear: 1458,
+      isLiving: false,
+    },
+    {
+      id: "p2",
+      lineageId: "lin-1",
+      displayName: "张翠山",
+      surname: "张",
+      sex: "male",
+      birthYear: 1400,
+      isLiving: true,
+    },
+    {
+      id: "p3",
+      lineageId: "lin-1",
+      displayName: "殷素素",
+      surname: "殷",
+      sex: "female",
+      birthYear: 1402,
+      isLiving: true,
+    },
+  ],
+  relations: [
+    {
+      id: "r1",
+      fromPersonId: "p1",
+      toPersonId: "p2",
+      kind: "biological_parent",
+      isPrimary: true,
+      sortOrder: 1,
+    },
+    {
+      id: "r2",
+      fromPersonId: "p2",
+      toPersonId: "p3",
+      kind: "spouse",
+      sortOrder: 1,
+    },
+  ],
+};
+
+function createHarness(
+  overrides: {
+    authenticated?: boolean;
+    myRole?: string;
+    boundPerson?: Record<string, unknown> | null;
+    getHandler?: (
+      path: string,
+      query?: Record<string, unknown>,
+    ) => Promise<unknown>;
+    mutateHandler?: (
+      method: string,
+      path: string,
+      body?: Record<string, unknown>,
+    ) => Promise<unknown>;
+  } = {},
+) {
+  let savedProjectId = "";
+  let savedLineageId = "";
+  const toasts: Array<{ title: string; icon?: string }> = [];
+  const layouts: Array<{ mode: string; focusPersonId: string }> = [];
+  const getCalls: Array<{ path: string; query?: Record<string, unknown> }> = [];
+  const mutateCalls: Array<{
+    method: string;
+    path: string;
+    body?: Record<string, unknown>;
+  }> = [];
+  const fakeClock = createFakeClock();
+
+  const myRole = overrides.myRole ?? "owner";
+  const boundPerson =
+    overrides.boundPerson === undefined
+      ? { personId: "p2", lineageId: "lin-1", displayName: "张翠山" }
+      : overrides.boundPerson;
+
+  const session = createMiniProgramLineageSession({
+    transport: {
+      ensureSession: async () => ({
+        authenticated: overrides.authenticated !== false,
+      }),
+      get: async (path: string, query?: Record<string, unknown>) => {
+        getCalls.push({ path, query });
+        if (overrides.getHandler) {
+          const custom = await overrides.getHandler(path, query);
+          if (custom !== undefined) return custom;
+        }
+        if (path === "/api/v1/projects") {
+          return {
+            items: [{ id: "proj-1", name: "张氏家族", surname: "张", myRole }],
+          };
+        }
+        if (path === "/api/v1/projects/proj-1/lineages") {
+          return {
+            lineages: [
+              {
+                id: "lin-1",
+                name: "主支世系",
+                surname: "张",
+                startGeneration: 1,
+              },
+              {
+                id: "lin-2",
+                name: "分支世系",
+                surname: "张",
+                startGeneration: 5,
+              },
+            ],
+          };
+        }
+        if (path === "/api/v1/projects/proj-1/person-binding") {
+          return { boundPerson };
+        }
+        if (path === "/api/v1/projects/proj-1/subgraph") {
+          return sampleSubgraph;
+        }
+        if (path === "/api/v1/projects/proj-1/persons/p2") {
+          return {
+            person: {
+              ...sampleSubgraph.persons[1],
+              version: 3,
+              names: [{ id: "n1", value: "张翠山", isPrimary: true }],
+            },
+          };
+        }
+        return {};
+      },
+      mutate: async (
+        method: string,
+        path: string,
+        body?: Record<string, unknown>,
+      ) => {
+        mutateCalls.push({ method, path, body });
+        if (overrides.mutateHandler) {
+          return overrides.mutateHandler(method, path, body);
+        }
+        return {};
+      },
+    },
+    storage: {
+      getActiveProjectId: () => savedProjectId,
+      setActiveProjectId: (id: string) => {
+        savedProjectId = id;
+      },
+      getActiveLineageId: () => savedLineageId,
+      setActiveLineageId: (id: string) => {
+        savedLineageId = id;
+      },
+    },
+    clock: fakeClock.clock,
+    onLayout: ({
+      mode,
+      focusPersonId,
+    }: {
+      mode: string;
+      focusPersonId: string;
+    }) => {
+      layouts.push({ mode, focusPersonId });
+    },
+    onToast: (t: { title: string; icon?: string }) => {
+      toasts.push(t);
+    },
+  });
+
+  return {
+    session,
+    fakeClock,
+    toasts,
+    layouts,
+    getCalls,
+    mutateCalls,
+    getSavedLineageId: () => savedLineageId,
+  };
+}
+
+describe("miniprogram lineage-session", () => {
+  it("enforces ADR-0077 same-lineage locate-self and role-based edit/add permissions & payload builders", () => {
+    expect(
+      canLocateSelfInLineage(
+        { personId: "p2", lineageId: "lin-1" },
+        { id: "lin-1" },
+      ),
+    ).toBe(true);
+    expect(
+      canLocateSelfInLineage(
+        { personId: "p2", lineageId: "lin-1" },
+        { id: "lin-2" },
+      ),
+    ).toBe(false);
+    expect(canEditPerson("viewer", { personId: "p2" }, "p2")).toBe(true);
+    expect(canEditPerson("viewer", { personId: "p2" }, "p1")).toBe(false);
+    expect(canEditPerson("editor", null, "p1")).toBe(true);
+    expect(canAddRelative("owner")).toBe(true);
+    expect(canAddRelative("viewer")).toBe(false);
+
+    const editPayload = buildEditPersonAggregatePayload(
+      {
+        id: "p2",
+        version: 3,
+        displayName: "张翠山",
+        sex: "male",
+        names: [{ id: "n1", isPrimary: true }],
+      },
+      {
+        displayName: "张五侠",
+        surname: "张",
+        sex: "male",
+        isLiving: true,
+        birthYear: "1400",
+      },
+    );
+    expect(editPayload.version).toBe(3);
+    expect(editPayload.names).toEqual({
+      update: [{ id: "n1", value: "张五侠" }],
+    });
+
+    const relPayload = buildCreateRelativePayload(
+      "p2",
+      "son",
+      { displayName: "张无忌", surname: "张" },
+      "lin-1",
+    );
+    expect(relPayload.relations).toEqual([
+      { direction: "other_to_new", kind: "biological_parent" },
+    ]);
+
+    const progPayload = buildCreateProgenitorPayload("lin-1", {
+      displayName: "张始祖",
+      isLiving: false,
+      birthYear: "1300",
+    });
+    expect(progPayload).toMatchObject({
+      displayName: "张始祖",
+      lineageId: "lin-1",
+      isLiving: false,
+      birthYear: 1300,
+    });
+  });
+
+  it("bootstraps authenticated project, prefers bound lineage in wufu mode, and switches lineages to window mode", async () => {
+    const h = createHarness();
+    await h.session.bootstrap();
+
+    const st = h.session.getState();
+    expect(st.authState).toBe("ready");
+    expect(st.activeLineage.id).toBe("lin-1");
+    expect(st.canLocateSelf).toBe(true);
+    expect(h.layouts).toHaveLength(1);
+    expect(h.layouts[0]).toEqual({ mode: "vertical", focusPersonId: "p2" });
+
+    const firstSub = h.getCalls.find((c) => c.path.endsWith("/subgraph"));
+    expect(firstSub?.query).toMatchObject({
+      lineageId: "lin-1",
+      mode: "wufu",
+      rootPersonId: "p2",
+    });
+
+    await h.session.selectLineageByIndex(1);
+    expect(h.getSavedLineageId()).toBe("lin-2");
+    expect(h.session.getState().canLocateSelf).toBe(false);
+    const secondSub = h.getCalls.filter((c) => c.path.endsWith("/subgraph"))[1];
+    expect(secondSub?.query).toMatchObject({
+      lineageId: "lin-2",
+      mode: "window",
+    });
+  });
+
+  it("handles debounced search race control by ignoring stale responses", async () => {
+    let resolveFirst!: (val: unknown) => void;
+    let resolveSecond!: (val: unknown) => void;
+    let callCount = 0;
+
+    const h = createHarness({
+      getHandler: async (path) => {
+        if (path === "/api/v1/projects/proj-1/persons") {
+          callCount += 1;
+          if (callCount === 1) {
+            return new Promise((r) => {
+              resolveFirst = r;
+            });
+          }
+          return new Promise((r) => {
+            resolveSecond = r;
+          });
+        }
+        return undefined;
+      },
+    });
+    await h.session.bootstrap();
+
+    h.session.inputSearch("张");
+    h.fakeClock.advance(280);
+    expect(callCount).toBe(1);
+
+    h.session.inputSearch("张三");
+    h.fakeClock.advance(280);
+    expect(callCount).toBe(2);
+
+    // Second resolves first, then stale first resolves later -> must keep second result
+    resolveSecond({ persons: [{ id: "p1", displayName: "张三丰" }] });
+    await new Promise((r) => setImmediate(r));
+    expect(h.session.getState().searchResults).toEqual([
+      { id: "p1", displayName: "张三丰" },
+    ]);
+
+    resolveFirst({ persons: [{ id: "p99", displayName: "旧结果" }] });
+    await new Promise((r) => setImmediate(r));
+    expect(h.session.getState().searchResults).toEqual([
+      { id: "p1", displayName: "张三丰" },
+    ]);
+  });
+
+  it("runs viewer SMS self-binding flow with 60s cooldown timer and switches to wufu mode", async () => {
+    const h = createHarness({ myRole: "viewer", boundPerson: null });
+    await h.session.bootstrap();
+
+    h.session.openPersonDetail("p2");
+    expect(h.session.getState().canBindAsMe).toBe(true);
+
+    // Viewer clicks bindAsMe -> enters SMS mode without direct PUT
+    await h.session.bindAsMe();
+    expect(h.session.getState().bindSmsMode).toBe(true);
+    expect(h.mutateCalls).toHaveLength(0);
+
+    // Send SMS -> starts 60s cooldown
+    await h.session.sendBindSms();
+    expect(h.mutateCalls[0]).toMatchObject({
+      method: "POST",
+      path: "/api/v1/projects/proj-1/person-binding/sms/send",
+      body: { personId: "p2" },
+    });
+    expect(h.session.getState().bindSmsCooldown).toBe(60);
+
+    h.fakeClock.advance(10_000);
+    expect(h.session.getState().bindSmsCooldown).toBe(50);
+
+    // Verify with 6-digit code
+    h.session.inputBindSmsCode("12ab3456");
+    expect(h.session.getState().bindSmsCode).toBe("123456");
+    await h.session.verifyBindSms();
+
+    expect(h.mutateCalls[1]).toMatchObject({
+      method: "POST",
+      path: "/api/v1/projects/proj-1/person-binding/sms/verify",
+      body: { personId: "p2", code: "123456" },
+    });
+    expect(h.session.getState().boundPerson).toMatchObject({ personId: "p2" });
+    expect(h.session.getState().canEditDetail).toBe(true);
+    expect(h.session.getState().isEditingSelfOnly).toBe(true);
+
+    h.fakeClock.advance(55_000);
+    expect(h.session.getState().bindSmsCooldown).toBe(0);
+    h.session.dispose();
+  });
+
+  it("opens edit modal, submits aggregate update, and reloads subgraph + detail", async () => {
+    const h = createHarness({ myRole: "owner" });
+    await h.session.bootstrap();
+    h.session.openPersonDetail("p2");
+
+    await h.session.openEditModal();
+    expect(h.session.getState().editModalVisible).toBe(true);
+    expect(h.session.getState().editLoading).toBe(false);
+
+    h.session.updateEditField("displayName", "张五侠");
+    await h.session.submitEditPerson();
+
+    expect(h.mutateCalls[0]).toMatchObject({
+      method: "PUT",
+      path: "/api/v1/projects/proj-1/persons/p2/aggregate",
+    });
+    expect(h.session.getState().editModalVisible).toBe(false);
+    expect(h.toasts.at(-1)).toEqual({ title: "资料已保存", icon: "success" });
+    expect(h.session.getState().detailVisible).toBe(true);
+  });
+
+  it("handles guest session without issuing project requests", async () => {
+    const onToast = vi.fn();
+    const h = createHarness({ authenticated: false });
+    await h.session.bootstrap();
+    expect(h.session.getState().authState).toBe("guest");
+    expect(h.getCalls).toHaveLength(0);
+    expect(onToast).not.toHaveBeenCalled();
+  });
+
+  it("resets detail drawer and focuses bound self or falls back to ancestor on entry and lineage switch (ADR-0088)", async () => {
+    const h = createHarness({
+      boundPerson: {
+        personId: "p2",
+        lineageId: "lin-1",
+        displayName: "张翠山",
+      },
+    });
+    await h.session.bootstrap();
+    expect(h.session.getState().detailVisible).toBe(false);
+    expect(h.layouts.at(-1)?.focusPersonId).toBe("p2");
+
+    // 打开详情后切换到未绑定本人的分支世系：关闭详情并回退始祖视角
+    h.session.openPersonDetail("p1");
+    expect(h.session.getState().detailVisible).toBe(true);
+
+    await h.session.selectLineageByIndex(1);
+    expect(h.session.getState().detailVisible).toBe(false);
+    expect(h.layouts.at(-1)?.focusPersonId).toBe("p1");
+
+    // 切回包含本人的主支世系：再次初始化定位到本人且不自动弹详情
+    await h.session.selectLineageByIndex(0);
+    expect(h.session.getState().detailVisible).toBe(false);
+    expect(h.layouts.at(-1)?.focusPersonId).toBe("p2");
+  });
+});

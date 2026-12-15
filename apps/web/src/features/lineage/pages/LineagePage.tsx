@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -9,7 +9,6 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
-import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { findItemDeep } from '../../../components/common/Tree/utilities';
 import { useActiveProject } from '../../../hooks/useActiveProject';
@@ -23,17 +22,14 @@ import {
   useLineageStore,
 } from '../../../store/useLineageStore';
 import { directoryToTreeItems } from '../domain/lineageDtoAdapters';
-import { createLineageRequest } from '../api';
-import { getPersonGivenName } from '../utils/personDisplay';
+import {
+  createLineageRequest,
+  type PersonDto,
+} from '../api';
 import {
   invalidateLineageDirectory,
   useLineageDirectoryQuery,
 } from '../queries';
-import {
-  MAX_SUBGRAPH_DOWN_DEPTH,
-  MAX_SUBGRAPH_LIMIT,
-  MAX_SUBGRAPH_UP_DEPTH,
-} from '../domain/lineageSession';
 import { useLineageSession } from '../hooks/useLineageSession';
 import { usePersonDetail } from '../hooks/usePersonDetail';
 import { GenealogyCanvas, type CanvasFocusRequest } from '../canvas/GenealogyCanvas';
@@ -48,16 +44,11 @@ import {
   buildAddSpouseContext,
 } from '../domain/addRelativeForm';
 import { LineageEditorModal } from '../../project/components/LineageEditorModal';
-import { useAuthStore } from '../../auth/useAuthStore';
-import { computeKinshipTitle, type KinshipPersonInfo } from '../domain/kinship';
+import { BindPersonSmsModal } from '../../person-binding/BindPersonSmsModal';
 import {
-  BindPersonSmsModal,
-  type BindPersonSmsTarget,
-} from '../../person-binding/BindPersonSmsModal';
-import {
-  useMyPersonBinding,
-  usePersonBindingMutations,
-} from '../../person-binding/useMyPersonBinding';
+  useLineageSelfBinding,
+  useResolvedSelfBinding,
+} from '../hooks/useLineageSelfBinding';
 
 const EMPTY_COLLAPSED: Record<string, boolean> = {};
 
@@ -88,9 +79,9 @@ const LineagePage: React.FC = () => {
   const [createError, setCreateError] = useState<string | null>(null);
 
   const { width: inspectorWidth, startResizing } = useResizable({
-    initialWidth: 560,
-    minWidth: 380,
-    maxWidth: 720,
+    initialWidth: 360,
+    minWidth: 340,
+    maxWidth: 480,
     edge: 'right',
   });
 
@@ -147,12 +138,19 @@ const LineagePage: React.FC = () => {
   const personDetail = usePersonDetail();
   const { selectPerson: selectPersonDetail } = personDetail;
 
+  const resolvedBinding = useResolvedSelfBinding({
+    projectId: activeProjectId,
+    chartId,
+    fallbackBoundPerson: activeProject?.myBoundPerson,
+    fallbackSuggestedPerson: activeProject?.suggestedBindPerson,
+  });
   const session = useLineageSession({
     projectId: activeProjectId,
     lineage: activeLineage,
     clanSurname: effectiveSurname,
     selectedPersonId,
     personDetail: personDetail.session,
+    wufuRootPersonId: resolvedBinding.wufuRootPersonId,
   });
 
   const chartPersons = useMemo(
@@ -197,99 +195,6 @@ const LineagePage: React.FC = () => {
       ? personDetail.person
       : selectedPerson;
 
-  const authUser = useAuthStore((s) => s.user);
-  const bindingQuery = useMyPersonBinding(activeProjectId);
-  const { bindSelfDirectMutation, unbindSelfMutation } =
-    usePersonBindingMutations(activeProjectId);
-  const [smsBindTarget, setSmsBindTarget] =
-    useState<BindPersonSmsTarget | null>(null);
-  const [dismissedSuggestionKey, setDismissedSuggestionKey] = useState<
-    string | null
-  >(null);
-
-  const myBoundPerson =
-    bindingQuery.data?.boundPerson ?? activeProject?.myBoundPerson ?? null;
-  const suggestedBindPerson =
-    bindingQuery.data?.suggestedBindPerson ??
-    activeProject?.suggestedBindPerson ??
-    null;
-  const canDirectBind =
-    activeProject?.myRole === 'owner' || activeProject?.myRole === 'editor';
-
-  const kinshipPersonsById = useMemo(() => {
-    const map = new Map<string, KinshipPersonInfo>();
-    for (const item of chartPersons) {
-      map.set(item.id, {
-        id: item.id,
-        sex: item.sex === 'male' ? 'male' : item.sex === 'female' ? 'female' : 'unknown',
-        birthYear: item.birthYear ?? null,
-        siblingOrder: null,
-      });
-    }
-    return map;
-  }, [chartPersons]);
-
-  const selectedKinship = useMemo(() => {
-    if (!myBoundPerson || !selectedPerson || !session.graphIndex) return null;
-    return computeKinshipTitle({
-      graphIndex: session.graphIndex,
-      personsById: kinshipPersonsById,
-      selfPersonId: myBoundPerson.personId,
-      targetPersonId: selectedPerson.id,
-    });
-  }, [myBoundPerson, selectedPerson, session.graphIndex, kinshipPersonsById]);
-
-  const handleLocateMe = () => {
-    if (!myBoundPerson || !activeProjectId) return;
-    if (myBoundPerson.lineageId !== chartId) {
-      selectNode(activeProjectId, myBoundPerson.lineageId);
-    }
-    selectPersonStore(
-      activeProjectId,
-      myBoundPerson.lineageId,
-      myBoundPerson.personId,
-    );
-    setCanvasHighlightPersonId(myBoundPerson.personId);
-    setCanvasFocusRequest((prev) => ({
-      personId: myBoundPerson.personId,
-      nonce: (prev?.nonce ?? 0) + 1,
-    }));
-  };
-
-  const handleBindSelf = async (targetPerson: {
-    id: string;
-    displayName: string;
-  }) => {
-    if (!activeProjectId || myBoundPerson) return;
-    if (canDirectBind) {
-      try {
-        await bindSelfDirectMutation.mutateAsync(targetPerson.id);
-        toast.success(`已将「${targetPerson.displayName}」绑定为我`);
-      } catch (err) {
-        toast.error(errorMessage(err));
-      }
-      return;
-    }
-    setSmsBindTarget({
-      personId: targetPerson.id,
-      displayName: targetPerson.displayName,
-      usesAccountPhone:
-        suggestedBindPerson?.personId === targetPerson.id &&
-        Boolean(authUser?.phoneNumber),
-    });
-  };
-
-  const handleUnbindSelf = async () => {
-    if (!activeProjectId) return;
-    try {
-      await unbindSelfMutation.mutateAsync();
-      setDismissedSuggestionKey(null);
-      toast.success('已解除本人绑定');
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
-  };
-
   const [addRelativeContext, setAddRelativeContext] =
     useState<AddRelativeContext | null>(null);
   const [canvasFocusRequest, setCanvasFocusRequest] =
@@ -297,14 +202,42 @@ const LineagePage: React.FC = () => {
   const [canvasHighlightPersonId, setCanvasHighlightPersonId] =
     useState<string | null>(null);
 
+  const handleFocusBoundPerson = useCallback((personId: string) => {
+    setCanvasHighlightPersonId(personId);
+    setCanvasFocusRequest((prev) => ({
+      personId,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+  }, []);
+
+  const handleSelectPersonForSelf = useCallback(
+    (personId: string) => {
+      if (activeProjectId && chartId) {
+        selectPersonStore(activeProjectId, chartId, personId);
+      }
+    },
+    [activeProjectId, chartId, selectPersonStore],
+  );
+
+  const selfBinding = useLineageSelfBinding({
+    projectId: activeProjectId,
+    myRole: activeProject?.myRole,
+    resolvedBinding,
+    chartPersons,
+    selectedPersonId: selectedPerson?.id ?? null,
+    graphIndex: session.graphIndex,
+    onSelectPerson: handleSelectPersonForSelf,
+    onFocusPerson: handleFocusBoundPerson,
+  });
+
   useEffect(() => {
     setCanvasFocusRequest(null);
     setCanvasHighlightPersonId(null);
-  }, [chartId]);
-
-  useEffect(() => {
     setAddRelativeContext(null);
-  }, [activeProjectId, chartId]);
+    if (activeProjectId && chartId) {
+      selectPersonStore(activeProjectId, chartId, null);
+    }
+  }, [activeProjectId, chartId, selectPersonStore]);
 
   const handleSelectPerson = (personId: string | null) => {
     if (!chartId) return;
@@ -462,20 +395,6 @@ const LineagePage: React.FC = () => {
           </div>
         </div>
 
-        {activeProjectId && (
-        <BindPersonSmsModal
-          projectId={activeProjectId}
-          target={smsBindTarget}
-          accountPhone={authUser?.phoneNumber ?? null}
-          onClose={() => setSmsBindTarget(null)}
-          onBound={(boundId) => {
-            toast.success('已验证手机号并绑定为我');
-            setCanvasHighlightPersonId(boundId);
-            setCanvasFocusRequest((prev) => ({ personId: boundId, nonce: (prev?.nonce ?? 0) + 1 }));
-          }}
-        />
-      )}
-
       <LineageEditorModal
           open={isCreateLineageOpen}
           mode="create"
@@ -528,103 +447,36 @@ const LineagePage: React.FC = () => {
 
         <div className="flex-1 flex min-h-0 overflow-hidden relative">
           <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden relative bg-muted/10">
-            {session.mode === 'subgraph' && (
-              <div
-                data-testid="windowed-subgraph-banner"
-                className="shrink-0 border-b border-border bg-card/95 px-4 py-1.5 text-[12px] text-muted-foreground flex flex-wrap items-center justify-between gap-2 z-10"
-              >
-                <span>
-                  大谱系窗口化模式：当前仅加载锚点附近 {chartPersons.length} 人
+            {selfBinding.suggestion && (
+              <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-2 bg-emerald-500/10 border-b border-emerald-500/20 text-[13px]">
+                <span className="text-foreground">
+                  检测到谱系中的「
+                  <strong className="font-semibold">
+                    {selfBinding.suggestion.displayName}
+                  </strong>
+                  」预留了您的手机号，绑定后可高亮「我」并自动计算亲属称谓。
                 </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  {selectedPerson &&
-                    selectedPerson.id !== session.subgraphMeta?.rootPersonId && (
-                      <button
-                        type="button"
-                        onClick={() => session.recenterWindow(selectedPerson.id)}
-                        className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-accent cursor-pointer"
-                      >
-                        以「{selectedPerson.surname ?? ''}
-                        {getPersonGivenName(selectedPerson)}」为中心展开
-                      </button>
-                    )}
-                  {session.subgraphMeta?.hasMoreAncestors &&
-                    session.windowUpDepth < MAX_SUBGRAPH_UP_DEPTH && (
-                      <button
-                        type="button"
-                        onClick={session.expandAncestors}
-                        className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-accent cursor-pointer"
-                      >
-                        向上扩展世代
-                      </button>
-                    )}
-                  {session.subgraphMeta?.hasMoreDescendants &&
-                    session.windowDownDepth < MAX_SUBGRAPH_DOWN_DEPTH && (
-                      <button
-                        type="button"
-                        onClick={session.expandDescendants}
-                        className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-accent cursor-pointer"
-                      >
-                        向下扩展世代
-                      </button>
-                    )}
-                  {(session.subgraphMeta?.hasMoreAncestors ||
-                    session.subgraphMeta?.hasMoreDescendants) &&
-                    session.windowLimit < MAX_SUBGRAPH_LIMIT && (
-                      <button
-                        type="button"
-                        onClick={session.expandLimit}
-                        className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-accent cursor-pointer"
-                      >
-                        加载更多节点
-                      </button>
-                    )}
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-7 px-2.5 text-xs"
+                    onClick={selfBinding.suggestion.onAccept}
+                  >
+                    验证绑定为我
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2 text-xs text-muted-foreground"
+                    onClick={selfBinding.suggestion.onDismiss}
+                  >
+                    暂不
+                  </Button>
                 </div>
               </div>
             )}
-            {!myBoundPerson &&
-              suggestedBindPerson &&
-              dismissedSuggestionKey !==
-                `${activeProjectId}:${suggestedBindPerson.personId}` && (
-                <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-2 bg-emerald-500/10 border-b border-emerald-500/20 text-[13px]">
-                  <span className="text-foreground">
-                    检测到谱系中的「
-                    <strong className="font-semibold">
-                      {suggestedBindPerson.displayName}
-                    </strong>
-                    」预留了您的手机号，绑定后可高亮「我」并自动计算亲属称谓。
-                  </span>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="h-7 px-2.5 text-xs"
-                      onClick={() =>
-                        setSmsBindTarget({
-                          personId: suggestedBindPerson.personId,
-                          displayName: suggestedBindPerson.displayName,
-                          usesAccountPhone: true,
-                        })
-                      }
-                    >
-                      验证绑定为我
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-xs text-muted-foreground"
-                      onClick={() =>
-                        setDismissedSuggestionKey(
-                          `${activeProjectId}:${suggestedBindPerson.personId}`,
-                        )
-                      }
-                    >
-                      暂不
-                    </Button>
-                  </div>
-                </div>
-              )}
             {session.isPending && !session.graphData ? (
               <div className="flex-1 flex items-center justify-center text-[13px] text-muted-foreground">
                 正在加载谱系图谱数据...
@@ -641,8 +493,34 @@ const LineagePage: React.FC = () => {
                   }
                   focusRequest={canvasFocusRequest}
                   clanSurname={effectiveSurname}
-                  selfBoundPersonId={myBoundPerson?.personId ?? null}
-                  onLocateMe={myBoundPerson ? handleLocateMe : undefined}
+                  selfBoundPersonId={
+                    resolvedBinding.canLocateMe ? selfBinding.selfBoundPersonId : null
+                  }
+                  onInitialLocateSelf={setCanvasHighlightPersonId}
+                  viewScope={resolvedBinding.canLocateMe ? session.viewScope : undefined}
+                  onChangeViewScope={
+                    resolvedBinding.canLocateMe
+                      ? (nextScope) => void session.setViewScope(nextScope)
+                      : undefined
+                  }
+                  onLocateMe={selfBinding.onLocateMe}
+                  onSearchPersons={chartPersons.length > 0 ? session.searchLineagePersons : undefined}
+                  onAsyncSearchPersons={
+                    session.viewScope === 'wufu'
+                      ? session.searchPersonsRemote
+                      : undefined
+                  }
+                  onSelectSearchResult={(person: PersonDto) => {
+                    if (!activeProjectId || !chartId) return;
+                    const inCurrentView = chartPersons.some(
+                      (p) => p.id === person.id,
+                    );
+                    if (!inCurrentView && session.viewScope === 'wufu') {
+                      void session.setViewScope('full');
+                    }
+                    selectPersonStore(activeProjectId, chartId, person.id);
+                    handleFocusBoundPerson(person.id);
+                  }}
                   readOnly={!canWrite}
                   onSelectPerson={handleSelectPerson}
                   onAddChild={canWrite ? handleOpenAddChild : undefined}
@@ -679,6 +557,7 @@ const LineagePage: React.FC = () => {
                 graphIndex={session.graphIndex}
                 clanSurname={effectiveSurname}
                 onSelectPerson={handleSelectPerson}
+                onFocusPerson={handleFocusBoundPerson}
                 onUpdatePersonAggregate={(id, mutation) =>
                   session.updatePersonAggregate(id, mutation)
                 }
@@ -687,34 +566,24 @@ const LineagePage: React.FC = () => {
                 onClearMutationError={session.clearError}
                 width={inspectorWidth}
                 onClose={() => handleSelectPerson(null)}
-                kinshipTitle={selectedKinship?.title ?? null}
-                isSelfBound={
-                  Boolean(myBoundPerson) &&
-                  myBoundPerson?.personId === selectedPerson.id
-                }
-                hasSelfBinding={Boolean(myBoundPerson)}
-                canDirectBind={canDirectBind}
-                bindingBusy={
-                  bindSelfDirectMutation.isPending ||
-                  unbindSelfMutation.isPending
-                }
-                onBindSelf={(personItem) => void handleBindSelf(personItem)}
-                onUnbindSelf={() => void handleUnbindSelf()}
+                selfBinding={selfBinding.panelBinding}
               />
             </>
           )}
         </div>
 
-{canWrite && (
-        <AddRelativeModal
-          projectId={activeProjectId}
-          context={addRelativeContext}
-          allPersons={chartPersons}
-          clanSurname={effectiveSurname}
-          graphIndex={session.graphIndex}
-          onClose={() => setAddRelativeContext(null)}
-          onSubmit={(ctx, payload) => void handleConfirmAddRelative(ctx, payload)}
-        />
+        {activeProjectId && <BindPersonSmsModal {...selfBinding.smsModal} />}
+
+        {canWrite && (
+          <AddRelativeModal
+            projectId={activeProjectId}
+            context={addRelativeContext}
+            allPersons={chartPersons}
+            clanSurname={effectiveSurname}
+            graphIndex={session.graphIndex}
+            onClose={() => setAddRelativeContext(null)}
+            onSubmit={(ctx, payload) => void handleConfirmAddRelative(ctx, payload)}
+          />
         )}
       </div>
     );

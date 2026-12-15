@@ -14,6 +14,8 @@ export interface StorageConfig {
   accessKeyId: string;
   secretAccessKey: string;
   region: string;
+  /** S3 path-style 开关：本地 pgsty/silo 为 true，阿里云 OSS S3 兼容端点必须为 false。 */
+  forcePathStyle?: boolean;
 }
 
 let s3Client: S3Client | undefined;
@@ -32,7 +34,7 @@ export async function initStorage(config: StorageConfig): Promise<void> {
   s3Client = new S3Client({
     endpoint: config.endpoint,
     region: config.region,
-    forcePathStyle: true,
+    forcePathStyle: config.forcePathStyle ?? true,
     credentials: {
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,
@@ -42,6 +44,14 @@ export async function initStorage(config: StorageConfig): Promise<void> {
   try {
     await s3Client.send(new HeadBucketCommand({ Bucket: config.bucket }));
   } catch (headError) {
+    const statusCode = (
+      headError as { $metadata?: { httpStatusCode?: number } } | undefined
+    )?.$metadata?.httpStatusCode;
+    if (statusCode === 403) {
+      throw new Error(
+        `storage init failed: HeadBucket HTTP 403 Forbidden for bucket "${config.bucket}" at ${config.endpoint} (verify RAM oss:GetBucketInfo permission on bucket resource and bucket region/owner)`,
+      );
+    }
     try {
       await s3Client.send(new CreateBucketCommand({ Bucket: config.bucket }));
     } catch (createError) {

@@ -12,11 +12,10 @@ import type {
   FolderDto,
 } from '@yunpu/shared';
 import type { TreeItem } from '../../components/common/Tree/types';
-import { createEntityId } from '../../lib/id';
 import { useBookStore } from '../../store/useBookStore';
 import type { ArticleDocument } from '../articles/types';
-import type { LineageGraphIndex } from '../lineage/domain/lineageGraphIndex';
 import type { PersonDto } from '../lineage/api';
+import type { LineageGraphIndex } from '../lineage/domain/lineageGraphIndex';
 import {
   createBookEditionRequest,
   createBookRequest,
@@ -30,26 +29,20 @@ import {
   updateBookRequest,
 } from './api';
 import { compileBookEdition } from './bookCompiler';
-import {
-  buildPresetBookSections,
-  SYSTEM_NODE_META,
-  type BookCatalogPreset,
-} from './domain/bookCatalogPresets';
-import { formatTimestampNow, sanitizeVolumeNo } from './bookFormat';
 import { createEmptySections, DEFAULT_BOOK_LAYOUT } from './bookDefaults';
+import { formatTimestampNow, sanitizeVolumeNo } from './bookFormat';
+import {
+  applyBookCatalogCommand,
+  normalizeBookCatalogSections,
+  type BookCatalogCommand,
+} from './domain/bookCatalog';
 import type {
   BookEdition,
   BookLayoutConfig,
   BookMetaInput,
   BookRecord,
-  CatalogChapterNode,
-  CatalogLeafNode,
-  CatalogLineageNode,
-  CatalogNode,
   CatalogSectionCode,
   CatalogSectionState,
-  CatalogSystemNode,
-  SystemBookNodeKind,
 } from './types';
 
 export const booksKeys = {
@@ -60,33 +53,8 @@ export const booksKeys = {
     ['books', 'editions', projectId, bookId] as const,
 };
 
-const SECTION_CODES: CatalogSectionCode[] = [
-  'preface',
-  'body',
-  'lineage',
-  'appendix',
-];
-
-export function normalizeLegacyBookSections(
-  sections: BookRecord['sections'],
-): BookRecord['sections'] {
-  const legacyLineageItems = sections.lineage?.items ?? [];
-  if (legacyLineageItems.length === 0) return sections;
-  return {
-    ...sections,
-    body: {
-      ...sections.body,
-      items: [...sections.body.items, ...legacyLineageItems],
-    },
-    lineage: {
-      ...sections.lineage,
-      items: [],
-    },
-  };
-}
-
 function normalizeBookRecord(book: BookRecord): BookRecord {
-  const normalizedSections = normalizeLegacyBookSections(book.sections);
+  const normalizedSections = normalizeBookCatalogSections(book.sections);
   if (normalizedSections === book.sections) return book;
   return {
     ...book,
@@ -202,7 +170,10 @@ export function useReorderBooksMutation(projectId: string) {
       return { snapshot };
     },
     onSuccess: ({ books }) => {
-      queryClient.setQueryData<BookRecord[]>(booksKeys.list(projectId), books);
+      queryClient.setQueryData<BookRecord[]>(
+        booksKeys.list(projectId),
+        books.map(normalizeBookRecord),
+      );
     },
     onError: (_error, _bookIds, context) => {
       if (context?.snapshot) {
@@ -225,105 +196,9 @@ export async function invalidateBookEditions(
   });
 }
 
-function mapBookSections(
-  sections: Record<CatalogSectionCode, CatalogSectionState>,
-  transform: (section: CatalogSectionState) => CatalogNode[],
-): Record<CatalogSectionCode, CatalogSectionState> {
-  const next = { ...sections };
-  for (const code of SECTION_CODES) {
-    next[code] = { ...next[code], items: transform(next[code]) };
-  }
-  return next;
-}
-
-function mapSectionLeafNodes(
-  nodes: CatalogNode[],
-  patchLeaf: (leaf: CatalogLeafNode) => CatalogLeafNode,
-): CatalogNode[] {
-  return nodes.map((node) =>
-    node.nodeType === 'chapter'
-      ? { ...node, children: node.children.map(patchLeaf) }
-      : patchLeaf(node),
-  );
-}
-
-function appendNodesToSection(
-  sections: Record<CatalogSectionCode, CatalogSectionState>,
-  sectionCode: CatalogSectionCode,
-  chapterId: string | undefined,
-  newNodes: CatalogNode[],
-): Record<CatalogSectionCode, CatalogSectionState> {
-  const sec = sections[sectionCode];
-  const nextItems = chapterId
-    ? sec.items.map((n) =>
-        n.id === chapterId && n.nodeType === 'chapter'
-          ? {
-              ...n,
-              collapsed: false,
-              children: [
-                ...n.children,
-                ...(newNodes.filter(
-                  (x) => x.nodeType !== 'chapter',
-                ) as CatalogLeafNode[]),
-              ],
-            }
-          : n,
-      )
-    : [...sec.items, ...newNodes];
-
-  return {
-    ...sections,
-    [sectionCode]: { ...sec, collapsed: false, items: nextItems },
-  };
-}
-
-function removeNodeFromList(
-  nodes: CatalogNode[],
-  nodeId: string,
-): { nextNodes: CatalogNode[]; removed: CatalogNode | null } {
-  let removed: CatalogNode | null = null;
-  const nextNodes: CatalogNode[] = [];
-
-  for (const node of nodes) {
-    if (node.id === nodeId) {
-      removed = node;
-      continue;
-    }
-    if (node.nodeType === 'chapter') {
-      const childIdx = node.children.findIndex((c) => c.id === nodeId);
-      if (childIdx >= 0) {
-        removed = node.children[childIdx];
-        const nextChildren = [...node.children];
-        nextChildren.splice(childIdx, 1);
-        nextNodes.push({ ...node, children: nextChildren });
-        continue;
-      }
-    }
-    nextNodes.push(node);
-  }
-
-  return { nextNodes, removed };
-}
-
-function reorderInList<T extends { id: string }>(
-  list: T[],
-  id: string,
-  direction: 'up' | 'down',
-): T[] {
-  const idx = list.findIndex((item) => item.id === id);
-  if (idx < 0) return list;
-  const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
-  if (targetIdx < 0 || targetIdx >= list.length) return list;
-  const copy = [...list];
-  const [moved] = copy.splice(idx, 1);
-  copy.splice(targetIdx, 0, moved);
-  return copy;
-}
-
 export function useBookActions(projectId: string) {
   const queryClient = useQueryClient();
   const selectBook = useBookStore((s) => s.selectBook);
-  const setActiveStep = useBookStore((s) => s.setActiveStep);
 
   const patchBook = useCallback(
     async (
@@ -384,11 +259,13 @@ export function useBookActions(projectId: string) {
               ? { layoutConfig: patch.layoutConfig as BookLayoutConfigInput }
               : {}),
           });
+          const normalized = normalizeBookRecord(book);
           queryClient.setQueryData<BookRecord[]>(
             booksKeys.list(projectId),
-            (prev) => (prev ?? []).map((b) => (b.id === bookId ? book : b)),
+            (prev) =>
+              (prev ?? []).map((b) => (b.id === bookId ? normalized : b)),
           );
-          return book;
+          return normalized;
         } catch (error) {
           await invalidateBooksList(queryClient, projectId);
           throw error;
@@ -422,10 +299,9 @@ export function useBookActions(projectId: string) {
       });
       await invalidateBooksList(queryClient, projectId);
       selectBook(projectId, book.id);
-      setActiveStep(book.id, 'catalog');
       return book.id;
     },
-    [projectId, queryClient, selectBook, setActiveStep],
+    [projectId, queryClient, selectBook],
   );
 
   const updateBookMeta = useCallback(
@@ -455,9 +331,8 @@ export function useBookActions(projectId: string) {
       const { book } = await duplicateBookRequest(projectId, bookId);
       await invalidateBooksList(queryClient, projectId);
       selectBook(projectId, book.id);
-      setActiveStep(book.id, 'catalog');
     },
-    [projectId, queryClient, selectBook, setActiveStep],
+    [projectId, queryClient, selectBook],
   );
 
   const deleteBook = useCallback(
@@ -479,247 +354,31 @@ export function useBookActions(projectId: string) {
     [projectId, queryClient, selectBook],
   );
 
-  const moveBook = useCallback(
-    async (bookId: string, direction: -1 | 1) => {
-      if (!projectId) return;
+  /**
+   * 谱书目录持久化接缝：所有目录编排命令经纯领域模块 `applyBookCatalogCommand` 校验与归约后再落库。
+   */
+  const dispatchCatalogCommand = useCallback(
+    (
+      bookId: string,
+      command: BookCatalogCommand,
+    ): { blockedReason?: string } => {
       const list =
         queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? [];
-      const idx = list.findIndex((b) => b.id === bookId);
-      if (idx < 0) return;
-      const targetIdx = idx + direction;
-      if (targetIdx < 0 || targetIdx >= list.length) return;
-      const nextList = [...list];
-      const [moved] = nextList.splice(idx, 1);
-      nextList.splice(targetIdx, 0, moved);
-      queryClient.setQueryData<BookRecord[]>(
-        booksKeys.list(projectId),
-        nextList,
-      );
-      try {
-        const { books } = await reorderBooksRequest(
-          projectId,
-          nextList.map((b) => b.id),
-        );
-        queryClient.setQueryData<BookRecord[]>(booksKeys.list(projectId), books);
-      } catch (error) {
-        queryClient.setQueryData<BookRecord[]>(booksKeys.list(projectId), list);
-        await invalidateBooksList(queryClient, projectId);
-        throw error;
+      const current = list.find((b) => b.id === bookId);
+      if (current) {
+        const preview = applyBookCatalogCommand(current.sections, command);
+        if (preview.blockedReason) {
+          return { blockedReason: preview.blockedReason };
+        }
+        if (!preview.changed) return {};
       }
+      void patchBook(bookId, (b) => {
+        const next = applyBookCatalogCommand(b.sections, command);
+        return next.changed ? { sections: next.sections } : {};
+      });
+      return {};
     },
-    [projectId, queryClient],
-  );
-
-  const toggleSectionCollapsed = useCallback(
-    (bookId: string, sectionCode: CatalogSectionCode) =>
-      patchBook(bookId, (b) => ({
-        sections: {
-          ...b.sections,
-          [sectionCode]: {
-            ...b.sections[sectionCode],
-            collapsed: !b.sections[sectionCode].collapsed,
-          },
-        },
-      })),
-    [patchBook],
-  );
-
-  const toggleChapterCollapsed = useCallback(
-    (bookId: string, sectionCode: CatalogSectionCode, chapterId: string) =>
-      patchBook(bookId, (b) => ({
-        sections: {
-          ...b.sections,
-          [sectionCode]: {
-            ...b.sections[sectionCode],
-            items: b.sections[sectionCode].items.map((n) =>
-              n.id === chapterId && n.nodeType === 'chapter'
-                ? { ...n, collapsed: !n.collapsed }
-                : n,
-            ),
-          },
-        },
-      })),
-    [patchBook],
-  );
-
-  const addChapter = useCallback(
-    async (
-      bookId: string,
-      sectionCode: CatalogSectionCode,
-      title: string,
-    ): Promise<string> => {
-      const chapterId = createEntityId('cat-ch');
-      const newChapter: CatalogChapterNode = {
-        id: chapterId,
-        nodeType: 'chapter',
-        title: title.trim() || '新建章节',
-        collapsed: false,
-        children: [],
-      };
-      await patchBook(bookId, (b) => ({
-        sections: appendNodesToSection(b.sections, sectionCode, undefined, [
-          newChapter,
-        ]),
-      }));
-      return chapterId;
-    },
-    [patchBook],
-  );
-
-  const renameChapter = useCallback(
-    (bookId: string, chapterId: string, title: string) => {
-      const clean = title.trim();
-      if (!clean) return Promise.resolve(null);
-      return patchBook(bookId, (b) => ({
-        sections: mapBookSections(b.sections, (sec) =>
-          sec.items.map((n) =>
-            n.id === chapterId && n.nodeType === 'chapter'
-              ? { ...n, title: clean }
-              : n,
-          ),
-        ),
-      }));
-    },
-    [patchBook],
-  );
-
-  const updateChapterMeta = useCallback(
-    (
-      bookId: string,
-      chapterId: string,
-      updates: { inToc?: boolean; pageBreakBefore?: boolean },
-    ) =>
-      patchBook(bookId, (b) => ({
-        sections: mapBookSections(b.sections, (sec) =>
-          sec.items.map((n) =>
-            n.id === chapterId && n.nodeType === 'chapter'
-              ? { ...n, ...updates }
-              : n,
-          ),
-        ),
-      })),
-    [patchBook],
-  );
-
-  const addSystemNode = useCallback(
-    (
-      bookId: string,
-      sectionCode: CatalogSectionCode,
-      chapterId: string | undefined,
-      kind: SystemBookNodeKind,
-      displayTitle?: string,
-    ) => {
-      const meta = SYSTEM_NODE_META[kind];
-      const newNode: CatalogSystemNode = {
-        id: createEntityId('cat-sys'),
-        nodeType: 'system',
-        kind,
-        displayTitle: displayTitle?.trim() || meta.defaultTitle,
-        inToc: meta.defaultInToc,
-        pageBreakBefore: true,
-      };
-      return patchBook(bookId, (b) => ({
-        sections: appendNodesToSection(b.sections, sectionCode, chapterId, [
-          newNode,
-        ]),
-      }));
-    },
-    [patchBook],
-  );
-
-  const updateSystemNode = useCallback(
-    (
-      bookId: string,
-      nodeId: string,
-      updates: Partial<Pick<CatalogSystemNode, 'displayTitle' | 'inToc' | 'pageBreakBefore'>>,
-    ) =>
-      patchBook(bookId, (b) => ({
-        sections: mapBookSections(b.sections, (sec) =>
-          mapSectionLeafNodes(sec.items, (node) =>
-            node.id === nodeId && node.nodeType === 'system'
-              ? {
-                  ...node,
-                  ...updates,
-                  displayTitle:
-                    updates.displayTitle !== undefined
-                      ? updates.displayTitle.trim() || node.displayTitle
-                      : node.displayTitle,
-                }
-              : node,
-          ),
-        ),
-      })),
-    [patchBook],
-  );
-
-  const applyCatalogPreset = useCallback(
-    (bookId: string, presetId: BookCatalogPreset['id']) =>
-      patchBook(bookId, (b) => ({
-        sections: buildPresetBookSections(presetId, b.sections),
-      })),
-    [patchBook],
-  );
-
-  const addArticleRefs = useCallback(
-    (
-      bookId: string,
-      sectionCode: CatalogSectionCode,
-      chapterId: string | undefined,
-      articles: Array<{ sourceArticleId: string; sourceTitle: string }>,
-    ) => {
-      if (!articles.length) return Promise.resolve(null);
-      const newNodes: CatalogLeafNode[] = articles.map((a) => ({
-        id: createEntityId('cat-art'),
-        nodeType: 'article',
-        sourceArticleId: a.sourceArticleId,
-        sourceTitle: a.sourceTitle,
-        displayTitle: a.sourceTitle,
-      }));
-      return patchBook(bookId, (b) => ({
-        sections: appendNodesToSection(
-          b.sections,
-          sectionCode,
-          chapterId,
-          newNodes,
-        ),
-      }));
-    },
-    [patchBook],
-  );
-
-  const addArticleFolderAsChapter = useCallback(
-    (
-      bookId: string,
-      sectionCode: CatalogSectionCode,
-      folderName: string,
-      articles: Array<{ sourceArticleId: string; sourceTitle: string }>,
-    ) => {
-      const chapter: CatalogChapterNode = {
-        id: createEntityId('cat-ch'),
-        nodeType: 'chapter',
-        title: folderName.trim() || '新建编章',
-        collapsed: false,
-        inToc: true,
-        children: articles.map((a) => ({
-          id: createEntityId('cat-art'),
-          nodeType: 'article',
-          sourceArticleId: a.sourceArticleId,
-          sourceTitle: a.sourceTitle,
-          displayTitle: a.sourceTitle,
-        })),
-      };
-      return patchBook(bookId, (b) => ({
-        sections: {
-          ...b.sections,
-          [sectionCode]: {
-            ...b.sections[sectionCode],
-            collapsed: false,
-            items: [...b.sections[sectionCode].items, chapter],
-          },
-        },
-      }));
-    },
-    [patchBook],
+    [patchBook, projectId, queryClient],
   );
 
   const toggleTitlePage = useCallback(
@@ -736,249 +395,8 @@ export function useBookActions(projectId: string) {
     [patchBook],
   );
 
-  const updateArticleRef = useCallback(
-    (
-      bookId: string,
-      nodeId: string,
-      updates: {
-        displayTitle?: string;
-        sourceArticleId?: string;
-        sourceTitle?: string;
-        inToc?: boolean;
-        pageBreakBefore?: boolean;
-      },
-    ) =>
-      patchBook(bookId, (b) => ({
-        sections: mapBookSections(b.sections, (sec) =>
-          mapSectionLeafNodes(sec.items, (node) =>
-            node.id === nodeId && node.nodeType === 'article'
-              ? {
-                  ...node,
-                  ...(updates.displayTitle !== undefined
-                    ? {
-                        displayTitle:
-                          updates.displayTitle.trim() || node.displayTitle,
-                      }
-                    : {}),
-                  ...(updates.sourceArticleId !== undefined
-                    ? { sourceArticleId: updates.sourceArticleId }
-                    : {}),
-                  ...(updates.sourceTitle !== undefined
-                    ? { sourceTitle: updates.sourceTitle }
-                    : {}),
-                  ...(updates.inToc !== undefined ? { inToc: updates.inToc } : {}),
-                  ...(updates.pageBreakBefore !== undefined
-                    ? { pageBreakBefore: updates.pageBreakBefore }
-                    : {}),
-                }
-              : node,
-          ),
-        ),
-      })),
-    [patchBook],
-  );
-
-  const addLineageRef = useCallback(
-    (
-      bookId: string,
-      sectionCode: CatalogSectionCode,
-      chapterId: string | undefined,
-      payload: Omit<CatalogLineageNode, 'id' | 'nodeType'>,
-    ) => {
-      const newNode: CatalogLineageNode = {
-        ...payload,
-        id: createEntityId('cat-lin'),
-        nodeType: 'lineage',
-      };
-      return patchBook(bookId, (b) => ({
-        sections: appendNodesToSection(b.sections, sectionCode, chapterId, [
-          newNode,
-        ]),
-      }));
-    },
-    [patchBook],
-  );
-
-  const updateLineageRef = useCallback(
-    (
-      bookId: string,
-      nodeId: string,
-      updates: Partial<Omit<CatalogLineageNode, 'id' | 'nodeType'>>,
-    ) =>
-      patchBook(bookId, (b) => ({
-        sections: mapBookSections(b.sections, (sec) =>
-          mapSectionLeafNodes(sec.items, (node) =>
-            node.id === nodeId && node.nodeType === 'lineage'
-              ? { ...node, ...updates }
-              : node,
-          ),
-        ),
-      })),
-    [patchBook],
-  );
-
-  const updateLineageRefSettings = useCallback(
-    (
-      bookId: string,
-      nodeId: string,
-      updates: Pick<
-        CatalogLineageNode,
-        'indexConfig' | 'diaoxianConfig' | 'shixiConfig'
-      >,
-    ) => updateLineageRef(bookId, nodeId, updates),
-    [updateLineageRef],
-  );
-
-  const removeCatalogNode = useCallback(
-    (
-      bookId: string,
-      nodeId: string,
-    ): { blocked: boolean; reason?: string } => {
-      const list =
-        queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? [];
-      const book = list.find((b) => b.id === bookId);
-      if (!book) return { blocked: false };
-
-      for (const code of SECTION_CODES) {
-        const hit = book.sections[code].items.find((n) => n.id === nodeId);
-        if (hit && hit.nodeType === 'chapter' && hit.children.length > 0) {
-          return {
-            blocked: true,
-            reason: '该目录下已有内容，请先迁出或删除内容后再删除目录。',
-          };
-        }
-      }
-
-      void patchBook(bookId, (b) => ({
-        sections: mapBookSections(
-          b.sections,
-          (sec) => removeNodeFromList(sec.items, nodeId).nextNodes,
-        ),
-      }));
-
-      return { blocked: false };
-    },
-    [patchBook, projectId, queryClient],
-  );
-
-  const moveCatalogNodeOrder = useCallback(
-    (
-      bookId: string,
-      sectionCode: CatalogSectionCode,
-      parentChapterId: string | undefined,
-      nodeId: string,
-      direction: 'up' | 'down',
-    ) =>
-      patchBook(bookId, (b) => {
-        const sec = b.sections[sectionCode];
-        const nextItems = parentChapterId
-          ? sec.items.map((n) =>
-              n.id === parentChapterId && n.nodeType === 'chapter'
-                ? {
-                    ...n,
-                    children: reorderInList(n.children, nodeId, direction),
-                  }
-                : n,
-            )
-          : reorderInList(sec.items, nodeId, direction);
-        return {
-          sections: {
-            ...b.sections,
-            [sectionCode]: { ...sec, items: nextItems },
-          },
-        };
-      }),
-    [patchBook],
-  );
-
-  const transferCatalogNode = useCallback(
-    (
-      bookId: string,
-      sourceNodeId: string,
-      targetSectionCode: CatalogSectionCode,
-      targetChapterId?: string,
-    ) =>
-      patchBook(bookId, (b) => {
-        let extracted: CatalogNode | null = null;
-        const nextSections = mapBookSections(b.sections, (sec) => {
-          if (extracted) return sec.items;
-          const { nextNodes, removed } = removeNodeFromList(
-            sec.items,
-            sourceNodeId,
-          );
-          if (removed) extracted = removed;
-          return nextNodes;
-        });
-
-        if (!extracted) return {};
-        const movedNode = extracted as CatalogNode;
-        return {
-          sections: appendNodesToSection(
-            nextSections,
-            targetSectionCode,
-            movedNode.nodeType !== 'chapter' ? targetChapterId : undefined,
-            [movedNode],
-          ),
-        };
-      }),
-    [patchBook],
-  );
-
-  const reorderCatalogNode = useCallback(
-    (
-      bookId: string,
-      sourceNodeId: string,
-      targetSectionCode: CatalogSectionCode,
-      targetChapterId: string | undefined,
-      targetIndex: number,
-    ) =>
-      patchBook(bookId, (b) => {
-        let extracted: CatalogNode | null = null;
-        const strippedSections = mapBookSections(b.sections, (sec) => {
-          if (extracted) return sec.items;
-          const { nextNodes, removed } = removeNodeFromList(
-            sec.items,
-            sourceNodeId,
-          );
-          if (removed) extracted = removed;
-          return nextNodes;
-        });
-        if (!extracted) return {};
-        const movedNode = extracted as CatalogNode;
-        const targetSec = strippedSections[targetSectionCode];
-        if (movedNode.nodeType !== 'chapter' && targetChapterId) {
-          const nextItems = targetSec.items.map((n) => {
-            if (n.id !== targetChapterId || n.nodeType !== 'chapter') return n;
-            const nextChildren = [...n.children];
-            const clamped = Math.max(0, Math.min(targetIndex, nextChildren.length));
-            nextChildren.splice(clamped, 0, movedNode);
-            return { ...n, collapsed: false, children: nextChildren };
-          });
-          return {
-            sections: {
-              ...strippedSections,
-              [targetSectionCode]: { ...targetSec, collapsed: false, items: nextItems },
-            },
-          };
-        }
-        const nextItems = [...targetSec.items];
-        const clamped = Math.max(0, Math.min(targetIndex, nextItems.length));
-        nextItems.splice(clamped, 0, movedNode);
-        return {
-          sections: {
-            ...strippedSections,
-            [targetSectionCode]: { ...targetSec, collapsed: false, items: nextItems },
-          },
-        };
-      }),
-    [patchBook],
-  );
-
   const touchBookSaved = useCallback(
-    (bookId: string) =>
-      patchBook(bookId, (b) => ({
-        bookName: b.bookName,
-      })),
+    (bookId: string) => patchBook(bookId, (b) => ({ bookName: b.bookName })),
     [patchBook],
   );
 
@@ -1055,26 +473,8 @@ export function useBookActions(projectId: string) {
     updateBookMeta,
     duplicateBook,
     deleteBook,
-    moveBook,
-    toggleSectionCollapsed,
-    toggleChapterCollapsed,
-    addChapter,
-    renameChapter,
-    updateChapterMeta,
-    addSystemNode,
-    updateSystemNode,
-    applyCatalogPreset,
-    addArticleRefs,
-    addArticleFolderAsChapter,
+    dispatchCatalogCommand,
     toggleTitlePage,
-    updateArticleRef,
-    addLineageRef,
-    updateLineageRef,
-    updateLineageRefSettings,
-    removeCatalogNode,
-    moveCatalogNodeOrder,
-    transferCatalogNode,
-    reorderCatalogNode,
     touchBookSaved,
     updateLayoutConfig,
     generateEdition,

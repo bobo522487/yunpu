@@ -1,18 +1,17 @@
+import { personName } from "@yunpu/db";
+import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { withProjectAction } from "../../access";
 import { createContractBinder } from "../../lib/contract";
-import { notFound } from "../../lib/errors";
+import { forbidden, notFound } from "../../lib/errors";
 import type { ApiEnv } from "../../types";
 import { listPersonMediaLinksForProject } from "../media/service";
+import { isUserBoundToPerson } from "../person-binding/service";
 import {
-  createPersonAddressMutation,
   createPersonAttributeMutation,
-  deletePersonAddressMutation,
   deletePersonAttributeMutation,
-  revealPersonAttributeMutation,
-  updatePersonAddressMutation,
   updatePersonAttributeMutation,
-} from "./attributes-addresses";
+} from "./attributes";
 import {
   createPersonEventMutation,
   createPersonMutation,
@@ -29,6 +28,7 @@ import {
   updateRelationMutation,
 } from "./mutations";
 import { getPerson, listPersons, querySubgraph } from "./reads";
+import { assertViewerSelfEditAllowed } from "./self-edit-policy";
 
 export const personRouter = new Hono<ApiEnv>();
 const route = createContractBinder(
@@ -63,6 +63,7 @@ route(
           lineageId: query.lineageId,
           cursor: query.cursor,
           limit: query.limit ?? 50,
+          q: query.q,
         }),
     );
     return c.json({ ok: true, data: page });
@@ -94,8 +95,41 @@ route(
     const data = await withProjectAction(
       user.id,
       params.projectId,
-      "write",
-      (tx) => updatePersonAggregateMutation(tx, params.personId, body),
+      "read",
+      async (tx) => {
+        if (tx.role === "viewer") {
+          const isSelf = await isUserBoundToPerson(
+            tx.db,
+            tx.projectId,
+            user.id,
+            params.personId,
+          );
+          if (!isSelf) {
+            throw forbidden("查看者仅可修改已绑定的本人资料");
+          }
+          assertViewerSelfEditAllowed(body);
+          const targetName = body.names?.update?.[0];
+          if (targetName) {
+            const matched = await tx.db
+              .select({ id: personName.id })
+              .from(personName)
+              .where(
+                and(
+                  eq(personName.projectId, tx.projectId),
+                  eq(personName.personId, params.personId),
+                  eq(personName.id, targetName.id),
+                  eq(personName.isPrimary, true),
+                ),
+              )
+              .limit(1);
+            if (matched.length === 0) {
+              throw forbidden("查看者仅可更新本人现有主姓名");
+            }
+          }
+        }
+        return updatePersonAggregateMutation(tx, params.personId, body);
+      },
+      { readOnly: false },
     );
     return c.json({ ok: true, data });
   },
@@ -256,9 +290,12 @@ route(
       async (tx) => {
         const graph = await querySubgraph(tx, {
           rootPersonId: query.rootPersonId,
-          upDepth: query.upDepth ?? 2,
-          downDepth: query.downDepth ?? 4,
-          limit: query.limit ?? 300,
+          lineageId: query.lineageId,
+          userId: user.id,
+          mode: query.mode ?? "window",
+          upDepth: query.upDepth ?? 4,
+          downDepth: query.downDepth ?? 5,
+          limit: query.limit ?? 200,
         });
         if (!graph) throw notFound();
         return graph;
@@ -308,66 +345,6 @@ route(
   async (c, { user, params }) => {
     await withProjectAction(user.id, params.projectId, "write", (tx) =>
       deletePersonAttributeMutation(tx, params.personId, params.attributeId),
-    );
-    return c.json({ ok: true });
-  },
-);
-
-route(
-  "post",
-  "/projects/:projectId/persons/:personId/attributes/:attributeId/reveal",
-  async (c, { user, params }) => {
-    const revealed = await withProjectAction(
-      user.id,
-      params.projectId,
-      "read",
-      (tx) =>
-        revealPersonAttributeMutation(tx, params.personId, params.attributeId),
-    );
-    return c.json({ ok: true, data: revealed });
-  },
-);
-
-route(
-  "post",
-  "/projects/:projectId/persons/:personId/addresses",
-  async (c, { user, params, body }) => {
-    const address = await withProjectAction(
-      user.id,
-      params.projectId,
-      "write",
-      (tx) => createPersonAddressMutation(tx, params.personId, body),
-    );
-    return c.json({ ok: true, data: { address } }, 201);
-  },
-);
-
-route(
-  "patch",
-  "/projects/:projectId/persons/:personId/addresses/:addressId",
-  async (c, { user, params, body }) => {
-    const address = await withProjectAction(
-      user.id,
-      params.projectId,
-      "write",
-      (tx) =>
-        updatePersonAddressMutation(
-          tx,
-          params.personId,
-          params.addressId,
-          body,
-        ),
-    );
-    return c.json({ ok: true, data: { address } });
-  },
-);
-
-route(
-  "delete",
-  "/projects/:projectId/persons/:personId/addresses/:addressId",
-  async (c, { user, params }) => {
-    await withProjectAction(user.id, params.projectId, "write", (tx) =>
-      deletePersonAddressMutation(tx, params.personId, params.addressId),
     );
     return c.json({ ok: true });
   },

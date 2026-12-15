@@ -1,3 +1,4 @@
+import { resolveProjectCapabilities } from '@yunpu/shared';
 import { useMemo } from 'react';
 import type { ProjectArticleSeedContext } from '../features/articles/types';
 import { useProjectQuery } from '../features/dashboard/queries';
@@ -29,16 +30,18 @@ export function useActiveProject() {
     ],
   );
 
-  const role = project?.myRole;
-  const canWrite = role === 'owner' || role === 'editor';
-  const isViewer = role === 'viewer';
+  const capabilities = useMemo(
+    () => resolveProjectCapabilities(project?.myRole),
+    [project?.myRole],
+  );
 
   return {
     projectId,
     project,
     surname,
     articleSeedContext,
-    canWrite,
-    isViewer,
+    capabilities,
+    canWrite: capabilities.canWrite,
+    isViewer: capabilities.isViewer,
   };
 }

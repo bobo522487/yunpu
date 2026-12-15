@@ -1,9 +1,19 @@
 import {
+  buildTopology,
+  buildVisibleTree,
+  getPersonGeneration as getCorePersonGeneration,
+  layoutTree,
+  resolveAttachedSpouseAnchorId as resolveCoreAttachedSpouseAnchorId,
+  type CorePerson,
+  type CoreRelation,
+  type Topology,
+} from '@yunpu/genealogy-core';
+import {
   getChildren,
   getParents,
-  getPrimaryParentId,
   getSpouses,
   resolveAttachedSpouseAnchorId,
+  type IndexRelation,
   type LineageGraphIndex,
 } from '../../domain/lineageGraphIndex';
 import { createLineageReadModel } from '../../domain/lineageReadModel';
@@ -24,14 +34,15 @@ import type {
   PersonFlowNode,
 } from '../types';
 
-// 竖向谱系图几何常量
-export const FS_CARD_W = 132;
-export const FS_CARD_H = 196;
-const FS_SPOUSE_GAP = 16;
-export const FS_SPOUSE_STEP_X = FS_CARD_W + FS_SPOUSE_GAP; // 148px
-const FS_SIBLING_STEP_X = FS_CARD_W + 28; // 160px
-const FS_BRANCH_GAP = 48;
-const FS_GEN_STEP_Y = 296;
+// 竖向谱系图几何常量（约 80% 紧凑卡片尺寸 + 紧凑间距）
+export const FS_CARD_W = 108;
+export const FS_CARD_H = 156;
+const FS_SPOUSE_GAP = 10;
+export const FS_SPOUSE_STEP_X = FS_CARD_W + FS_SPOUSE_GAP; // 118px
+export const FS_SIBLING_GAP = 16;
+const FS_SIBLING_STEP_X = FS_CARD_W + FS_SIBLING_GAP; // 124px
+const FS_BRANCH_GAP = 32;
+export const FS_GEN_STEP_Y = 236;
 
 // 横向谱系图几何常量（供 GenerationRuler 与测试共享水平步距）
 export const H_CARD_W = 260;
@@ -90,16 +101,16 @@ export interface CanvasGraphResult {
 
 function resolveMinGeneration(
   persons: readonly PersonDto[],
-  graphIndex: LineageGraphIndex
+  getGeneration: (personId: string) => number,
+  baseGeneration: number
 ): number {
-  const baseGen = Math.max(1, Math.trunc(graphIndex.startGeneration || 1));
-  if (persons.length === 0) return baseGen;
+  if (persons.length === 0) return baseGeneration;
   let min = Number.POSITIVE_INFINITY;
   for (const person of persons) {
-    const gen = Math.max(1, getPersonGeneration(person.id, graphIndex));
+    const gen = Math.max(1, getGeneration(person.id));
     if (gen < min) min = gen;
   }
-  return Number.isFinite(min) ? min : baseGen;
+  return Number.isFinite(min) ? min : baseGeneration;
 }
 
 export interface CanvasPatchOptions {
@@ -117,99 +128,52 @@ interface CanvasTreeTopology {
   spousesByPartner: Map<string, PersonDto[]>;
   roots: PersonDto[];
   countDescendants: (personId: string) => number;
+  getGeneration: (personId: string) => number;
+  getAttachedAnchorId: (personId: string) => string | null;
+  isFirstAncestor: (personId: string) => boolean;
 }
 
 /**
- * 构建竖向/横向谱系图共享的单一树拓扑真源：
- * 统一主脉子女排序、依附配偶排序、防环记忆化后代统计与根节点识别。
+ * 把图索引的亲子 / 配偶关系去重后交给共享核心（配偶关系在索引中按双向各存一份）。
+ * 世次、依附配偶、根节点、折叠口径全部由 `@yunpu/genealogy-core` 判定（ADR-0085）。
  */
-function buildCanvasTreeTopology(
+function collectCoreRelations(graphIndex: LineageGraphIndex): CoreRelation[] {
+  const relationById = new Map<string, CoreRelation>();
+  const collect = (relation: IndexRelation) => {
+    if (relationById.has(relation.id)) return;
+    relationById.set(relation.id, {
+      id: relation.id,
+      fromPersonId: relation.fromPersonId,
+      toPersonId: relation.toPersonId,
+      // 索引中进入树拓扑的只有亲子与配偶/伴侣关系，kind 必然落在核心集合内
+      kind: relation.kind as CoreRelation['kind'],
+      isPrimary: relation.isPrimary,
+      sortOrder: relation.sortOrder,
+    });
+  };
+  for (const edges of graphIndex.childrenByParent.values()) {
+    for (const edge of edges) collect(edge.relation);
+  }
+  for (const edges of graphIndex.spousesByPerson.values()) {
+    for (const edge of edges) collect(edge.relation);
+  }
+  return [...relationById.values()];
+}
+
+function buildCoreTopology(
   persons: PersonDto[],
   graphIndex: LineageGraphIndex
-): CanvasTreeTopology {
-  const personById = new Map(persons.map((p) => [p.id, p]));
-  const childrenByParent = new Map<string, PersonDto[]>();
-  const spousesByPartner = new Map<string, PersonDto[]>();
-
-  for (const p of persons) {
-    const primaryKids: Array<{ kid: PersonDto; order: number }> = [];
-    for (const edge of getChildren(graphIndex, p.id)) {
-      if (getPrimaryParentId(graphIndex, edge.childId) !== p.id) continue;
-      const kid = personById.get(edge.childId);
-      if (kid) {
-        primaryKids.push({
-          kid,
-          order: edge.sortOrder ?? Number.MAX_SAFE_INTEGER,
-        });
-      }
-    }
-    if (primaryKids.length > 0) {
-      primaryKids.sort((a, b) => {
-        if (a.order !== b.order) return a.order - b.order;
-        return a.kid.id.localeCompare(b.kid.id);
-      });
-      childrenByParent.set(
-        p.id,
-        primaryKids.map((entry) => entry.kid)
-      );
-    }
-
-    const attachedSpouses: Array<{ spouse: PersonDto; order: number }> = [];
-    for (const spEdge of getSpouses(graphIndex, p.id)) {
-      if (resolveAttachedSpouseAnchorId(graphIndex, spEdge.spouseId) === p.id) {
-        const sp = personById.get(spEdge.spouseId);
-        if (sp) {
-          attachedSpouses.push({
-            spouse: sp,
-            order: spEdge.sortOrder ?? 50,
-          });
-        }
-      }
-    }
-    if (attachedSpouses.length > 0) {
-      attachedSpouses.sort((a, b) => {
-        if (a.order !== b.order) return a.order - b.order;
-        return a.spouse.id.localeCompare(b.spouse.id);
-      });
-      spousesByPartner.set(
-        p.id,
-        attachedSpouses.map((entry) => entry.spouse)
-      );
-    }
-  }
-
-  // 防环 + 记忆化后代统计，竖向与横向视图共享
-  const memo = new Map<string, number>();
-  const count = (personId: string, stack: Set<string>): number => {
-    const cached = memo.get(personId);
-    if (cached !== undefined) return cached;
-    if (stack.has(personId)) return 0;
-
-    stack.add(personId);
-    let total = 0;
-    for (const kid of childrenByParent.get(personId) ?? []) {
-      if (stack.has(kid.id)) continue;
-      total += 1 + count(kid.id, stack);
-    }
-    stack.delete(personId);
-    memo.set(personId, total);
-    return total;
-  };
-
-  const roots = persons.filter((p) => {
-    const anchorId = resolveAttachedSpouseAnchorId(graphIndex, p.id);
-    if (anchorId && personById.has(anchorId)) return false;
-    const primaryParent = getPrimaryParentId(graphIndex, p.id);
-    return !primaryParent || !personById.has(primaryParent);
+): Topology {
+  return buildTopology({
+    persons,
+    relations: collectCoreRelations(graphIndex),
+    projections: [...graphIndex.projectionByPerson.values()].map((item) => ({
+      personId: item.personId,
+      generation: item.generation,
+    })),
+    parentCounts: Object.fromEntries(graphIndex.parentCountsByPerson),
+    startGeneration: graphIndex.startGeneration,
   });
-
-  return {
-    personById,
-    childrenByParent,
-    spousesByPartner,
-    roots,
-    countDescendants: (personId: string) => count(personId, new Set<string>()),
-  };
 }
 
 export interface VisibleFamilyTree extends CanvasTreeTopology {
@@ -224,102 +188,92 @@ export interface VisibleFamilyTree extends CanvasTreeTopology {
 }
 
 /**
- * 构建竖向/横向双引擎共享的规范化可见家族树（VisibleFamilyTree）：
- * 统一折叠裁剪、可见配偶归组、根节点筛选与世代边界计算，
- * 使横竖布局退化为纯二维坐标投影，从数据结构上锁死 ADR-0049 双视图一致。
+ * 构建竖向/横向双引擎共享的规范化可见家族树（VisibleFamilyTree）。
+ *
+ * 结构事实（可见集、折叠裁剪、主脉子女次序、依附配偶归组、根节点、绝对世次、
+ * 始祖判定、夫妻组）全部来自 `@yunpu/genealogy-core` 的 `buildTopology` +
+ * `buildVisibleTree` + `layoutTree`；本函数只把核心的结构节点映射回 `PersonDto`，
+ * 像素几何仍由端侧两套引擎打包（ADR-0085）。
  */
 export function buildVisibleFamilyTree(
   persons: PersonDto[],
   graphIndex: LineageGraphIndex,
   collapsedNodeIds: ReadonlySet<string> = new Set<string>()
 ): VisibleFamilyTree {
-  const topology = buildCanvasTreeTopology(persons, graphIndex);
-  const { childrenByParent, spousesByPartner } = topology;
-
-  const hiddenPersonIds = new Set<string>();
-  const markChildAndSubtreeHidden = (child: PersonDto, stack: Set<string>) => {
-    hiddenPersonIds.add(child.id);
-    for (const sp of spousesByPartner.get(child.id) ?? []) {
-      hiddenPersonIds.add(sp.id);
-      markDescendantsHidden(sp.id, stack);
-    }
-    markDescendantsHidden(child.id, stack);
-  };
-  const markDescendantsHidden = (personId: string, stack: Set<string>) => {
-    if (stack.has(personId)) return;
-    stack.add(personId);
-    const anchorId = resolveAttachedSpouseAnchorId(graphIndex, personId);
-    if (anchorId) {
-      // 1. 作为依附配偶：仅隐藏归属该配偶所出的子女，不影响其他未折叠配偶或主脉
-      for (const child of childrenByParent.get(anchorId) ?? []) {
-        const isThisSpouseChild = getParents(graphIndex, child.id).some(
-          (e) => e.parentId === personId
-        );
-        if (isThisSpouseChild) {
-          markChildAndSubtreeHidden(child, stack);
-        }
-      }
-    } else {
-      // 2. 作为主脉父辈：连带隐藏其名下全部依附配偶及全部后代（与横向图 100% 一致）
-      for (const sp of spousesByPartner.get(personId) ?? []) {
-        hiddenPersonIds.add(sp.id);
-      }
-      for (const child of childrenByParent.get(personId) ?? []) {
-        markChildAndSubtreeHidden(child, stack);
-      }
-    }
-    stack.delete(personId);
-  };
-  collapsedNodeIds.forEach((id) => markDescendantsHidden(id, new Set<string>()));
-
-  const visiblePersons = persons.filter((p) => !hiddenPersonIds.has(p.id));
-  const allVisibleIds = new Set(visiblePersons.map((p) => p.id));
-
-  const visibleSpousesByPartner = new Map<string, PersonDto[]>();
-  spousesByPartner.forEach((list, partnerId) => {
-    if (!allVisibleIds.has(partnerId)) return;
-    const visibleSpouses = list.filter((sp) => allVisibleIds.has(sp.id));
-    if (visibleSpouses.length > 0) {
-      visibleSpousesByPartner.set(partnerId, visibleSpouses);
-    }
+  const personById = new Map(persons.map((p) => [p.id, p]));
+  const topology = buildCoreTopology(persons, graphIndex);
+  const visible = buildVisibleTree(topology, collapsedNodeIds);
+  const layout = layoutTree(topology, {
+    direction: 'vertical',
+    collapsedPersonIds: collapsedNodeIds,
   });
 
-  const minGeneration = resolveMinGeneration(visiblePersons, graphIndex);
-  const maxGeneration = visiblePersons.reduce(
-    (max, p) => Math.max(max, getPersonGeneration(p.id, graphIndex)),
-    minGeneration
-  );
-
-  const filteredRoots = topology.roots.filter((r) => allVisibleIds.has(r.id));
-  const visibleRoots =
-    filteredRoots.length > 0
-      ? filteredRoots
-      : visiblePersons.filter((p) => {
-          const anchor = resolveAttachedSpouseAnchorId(graphIndex, p.id);
-          return (
-            getPersonGeneration(p.id, graphIndex) === minGeneration &&
-            !(anchor && allVisibleIds.has(anchor))
-          );
-        });
-
-  const getVisibleChildren = (personId: string): PersonDto[] => {
-    if (collapsedNodeIds.has(personId)) return [];
-    return (childrenByParent.get(personId) ?? []).filter((c) => {
-      const anchor = resolveAttachedSpouseAnchorId(graphIndex, c.id);
-      return !hiddenPersonIds.has(c.id) && !(anchor && allVisibleIds.has(anchor));
-    });
+  const toPerson = (person: CorePerson): PersonDto | undefined =>
+    personById.get(person.id);
+  const toPersons = (list: readonly CorePerson[]): PersonDto[] => {
+    const result: PersonDto[] = [];
+    for (const person of list) {
+      const dto = toPerson(person);
+      if (dto) result.push(dto);
+    }
+    return result;
   };
 
+  const childrenByParent = new Map<string, PersonDto[]>();
+  visible.childrenByParent.forEach((kids, parentId) => {
+    const mapped = toPersons(kids);
+    if (mapped.length > 0) childrenByParent.set(parentId, mapped);
+  });
+
+  const spousesByPartner = new Map<string, PersonDto[]>();
+  visible.spousesByPartner.forEach((spouses, partnerId) => {
+    const mapped = toPersons(spouses);
+    if (mapped.length > 0) spousesByPartner.set(partnerId, mapped);
+  });
+
+  const generationByPerson = new Map<string, number>();
+  const firstAncestorIds = new Set<string>();
+  for (const node of layout.nodes) {
+    generationByPerson.set(node.personId, node.generation);
+    if (node.isFirstAncestor) firstAncestorIds.add(node.personId);
+  }
+  const anchorByPerson = new Map<string, string | null>();
+  for (const person of persons) {
+    anchorByPerson.set(
+      person.id,
+      resolveCoreAttachedSpouseAnchorId(topology, person.id)
+    );
+  }
+
+  const visiblePersons = toPersons(visible.visiblePersons);
+  const allVisibleIds = new Set(visiblePersons.map((p) => p.id));
+  const visibleSpousesByPartner = new Map<string, PersonDto[]>();
+  visible.visibleSpousesByPartner.forEach((spouses, partnerId) => {
+    const mapped = toPersons(spouses);
+    if (mapped.length > 0) visibleSpousesByPartner.set(partnerId, mapped);
+  });
+
   return {
-    ...topology,
-    hiddenPersonIds,
+    personById,
+    childrenByParent,
+    spousesByPartner,
+    roots: toPersons(visible.roots),
+    countDescendants: visible.countDescendants,
+    getGeneration: (personId: string) =>
+      generationByPerson.get(personId) ??
+      getCorePersonGeneration(topology, personId),
+    getAttachedAnchorId: (personId: string) =>
+      anchorByPerson.get(personId) ?? null,
+    isFirstAncestor: (personId: string) => firstAncestorIds.has(personId),
+    hiddenPersonIds: new Set(visible.hiddenPersonIds),
     visiblePersons,
     allVisibleIds,
     visibleSpousesByPartner,
-    visibleRoots,
-    minGeneration,
-    maxGeneration,
-    getVisibleChildren,
+    visibleRoots: toPersons(visible.visibleRoots),
+    minGeneration: visible.minGeneration,
+    maxGeneration: visible.maxGeneration,
+    getVisibleChildren: (personId: string) =>
+      toPersons(visible.getVisibleChildren(personId)),
   };
 }
 
@@ -453,10 +407,17 @@ function buildVerticalGraph(
   const positions = new Map<string, { x: number; y: number }>();
   const subtreePlacedIds = new Map<string, string[]>();
   const placed = new Set<string>();
-  let currentLeafX = 0;
+
+  interface SubtreeContour {
+    rootId: string;
+    rootGen: number;
+    center: number;
+    leftByGen: Map<number, number>;
+    rightByGen: Map<number, number>;
+  }
 
   const shiftSubtree = (nodeId: string, deltaX: number, seen: Set<string>) => {
-    if (Math.abs(deltaX) < 0.1 || seen.has(nodeId)) return;
+    if (Math.abs(deltaX) < 0.01 || seen.has(nodeId)) return;
     seen.add(nodeId);
     const pos = positions.get(nodeId);
     if (pos) positions.set(nodeId, { x: pos.x + deltaX, y: pos.y });
@@ -469,19 +430,76 @@ function buildVerticalGraph(
     }
   };
 
-  const layoutPersonBlock = (person: PersonDto): number => {
+  const shiftContour = (contour: SubtreeContour, deltaX: number) => {
+    if (Math.abs(deltaX) < 0.01) return;
+    shiftSubtree(contour.rootId, deltaX, new Set<string>());
+    contour.center += deltaX;
+    for (const [g, val] of contour.leftByGen) {
+      contour.leftByGen.set(g, val + deltaX);
+    }
+    for (const [g, val] of contour.rightByGen) {
+      contour.rightByGen.set(g, val + deltaX);
+    }
+  };
+
+  /**
+   * 按代轮廓合并两棵子树（Reingold-Tilford 分层轮廓压缩）：
+   * 仅在同代存在卡片时施加最小间距约束，避免上层兄弟被深层后代子树撑得过远。
+   */
+  const computeRequiredShift = (
+    mergedRight: Map<number, number>,
+    next: SubtreeContour,
+    minGap: number,
+    fallbackRight: number,
+  ): number => {
+    let shift = Number.NEGATIVE_INFINITY;
+    for (const [g, nextLeft] of next.leftByGen) {
+      const prevRight = mergedRight.get(g);
+      if (prevRight !== undefined) {
+        shift = Math.max(shift, prevRight + minGap - nextLeft);
+      }
+    }
+    if (!Number.isFinite(shift)) {
+      const rootLeft = next.leftByGen.get(next.rootGen) ?? 0;
+      shift = fallbackRight + minGap - rootLeft;
+    }
+    return shift;
+  };
+
+  const mergeIntoBounds = (
+    mergedLeft: Map<number, number>,
+    mergedRight: Map<number, number>,
+    contour: SubtreeContour,
+  ) => {
+    for (const [g, left] of contour.leftByGen) {
+      const prev = mergedLeft.get(g);
+      mergedLeft.set(g, prev === undefined ? left : Math.min(prev, left));
+    }
+    for (const [g, right] of contour.rightByGen) {
+      const prev = mergedRight.get(g);
+      mergedRight.set(g, prev === undefined ? right : Math.max(prev, right));
+    }
+  };
+
+  const layoutPersonBlock = (person: PersonDto): SubtreeContour => {
+    const gen = tree.getGeneration(person.id);
     if (placed.has(person.id)) {
       const existing = positions.get(person.id);
-      return (existing?.x ?? currentLeafX) + FS_CARD_W / 2;
+      const x = existing?.x ?? 0;
+      return {
+        rootId: person.id,
+        rootGen: gen,
+        center: x + FS_CARD_W / 2,
+        leftByGen: new Map([[gen, x]]),
+        rightByGen: new Map([[gen, x + FS_CARD_W]]),
+      };
     }
     placed.add(person.id);
 
-    const y = (getPersonGeneration(person.id, graphIndex) - minGeneration) * FS_GEN_STEP_Y;
+    const y = (gen - minGeneration) * FS_GEN_STEP_Y;
     const attachedSpouses = visibleSpousesByPartner.get(person.id) ?? [];
     const spouseCount = attachedSpouses.length;
     const coupleWidth = FS_CARD_W + spouseCount * FS_SPOUSE_STEP_X;
-    const occupiedWidth =
-      spouseCount > 0 ? coupleWidth + 28 : FS_SIBLING_STEP_X;
 
     const visibleChildren = getVisibleChildren(person.id);
     const { childrenBySpouse, unassignedChildren } = groupChildrenBySpouse(
@@ -491,7 +509,7 @@ function buildVerticalGraph(
       graphIndex
     );
 
-    // 固定将父亲与所有依附配偶紧挨排成一排（固定 FS_SPOUSE_GAP = 16px）
+    // 固定将父亲与所有依附配偶紧挨排成一排（固定 FS_SPOUSE_GAP = 10px）
     const placeRowCards = (personX: number) => {
       positions.set(person.id, { x: personX, y });
       attachedSpouses.forEach((spouse, sIdx) => {
@@ -509,105 +527,156 @@ function buildVerticalGraph(
       ...attachedSpouses.flatMap((sp) => childrenBySpouse.get(sp.id) ?? []),
     ];
 
-    if (orderedChildren.length === 0) {
-      const x = currentLeafX;
-      placeRowCards(x);
-      currentLeafX += occupiedWidth;
-      return x + coupleWidth / 2;
-    }
-
-    const subtreeStartX = currentLeafX;
-    const childCenters: number[] = [];
+    const childContours: SubtreeContour[] = [];
     const childIds: string[] = [];
     for (const child of orderedChildren) {
       if (placed.has(child.id)) continue;
-      childCenters.push(layoutPersonBlock(child));
+      childContours.push(layoutPersonBlock(child));
       childIds.push(child.id);
     }
     subtreePlacedIds.set(person.id, childIds);
 
-    if (childCenters.length === 0) {
-      const x = currentLeafX;
-      placeRowCards(x);
-      currentLeafX += occupiedWidth;
-      return x + coupleWidth / 2;
+    if (childContours.length === 0) {
+      placeRowCards(0);
+      return {
+        rootId: person.id,
+        rootGen: gen,
+        center: coupleWidth / 2,
+        leftByGen: new Map([[gen, 0]]),
+        rightByGen: new Map([[gen, coupleWidth]]),
+      };
     }
 
-    const minChildCenter = Math.min(...childCenters);
-    const maxChildCenter = Math.max(...childCenters);
-    const childrenMidCenter = (minChildCenter + maxChildCenter) / 2;
+    const mergedLeft = new Map<number, number>();
+    const mergedRight = new Map<number, number>();
+    let lastChildRight = 0;
 
-    let personX = childrenMidCenter - coupleWidth / 2;
-    if (personX < subtreeStartX) {
-      const shift = subtreeStartX - personX;
-      childIds.forEach((cId) => shiftSubtree(cId, shift, new Set<string>()));
-      currentLeafX += shift;
-      personX = subtreeStartX;
-    }
+    childContours.forEach((childContour, idx) => {
+      if (idx > 0) {
+        const shift = computeRequiredShift(
+          mergedRight,
+          childContour,
+          FS_SIBLING_GAP,
+          lastChildRight,
+        );
+        shiftContour(childContour, shift);
+      }
+      mergeIntoBounds(mergedLeft, mergedRight, childContour);
+      lastChildRight =
+        childContour.rightByGen.get(childContour.rootGen) ?? lastChildRight;
+    });
+
+    const firstCenter = childContours[0]!.center;
+    const lastCenter = childContours[childContours.length - 1]!.center;
+    const childrenMidCenter = (firstCenter + lastCenter) / 2;
+    const personX = childrenMidCenter - coupleWidth / 2;
 
     placeRowCards(personX);
-    currentLeafX = Math.max(currentLeafX, personX + occupiedWidth);
-    return personX + coupleWidth / 2;
+
+    const prevGenLeft = mergedLeft.get(gen);
+    mergedLeft.set(
+      gen,
+      prevGenLeft === undefined ? personX : Math.min(prevGenLeft, personX),
+    );
+    const prevGenRight = mergedRight.get(gen);
+    mergedRight.set(
+      gen,
+      prevGenRight === undefined
+        ? personX + coupleWidth
+        : Math.max(prevGenRight, personX + coupleWidth),
+    );
+
+    return {
+      rootId: person.id,
+      rootGen: gen,
+      center: personX + coupleWidth / 2,
+      leftByGen: mergedLeft,
+      rightByGen: mergedRight,
+    };
   };
 
+  const forestLeft = new Map<number, number>();
+  const forestRight = new Map<number, number>();
+  let lastRootRight = 0;
+
   roots.forEach((root, idx) => {
-    if (idx > 0) currentLeafX += FS_BRANCH_GAP;
-    layoutPersonBlock(root);
+    const rootContour = layoutPersonBlock(root);
+    if (idx > 0) {
+      const shift = computeRequiredShift(
+        forestRight,
+        rootContour,
+        FS_BRANCH_GAP,
+        lastRootRight,
+      );
+      shiftContour(rootContour, shift);
+    }
+    mergeIntoBounds(forestLeft, forestRight, rootContour);
+    lastRootRight =
+      rootContour.rightByGen.get(rootContour.rootGen) ?? lastRootRight;
   });
 
   // 兜底放置未连通的孤立可见节点
+  let fallbackX =
+    forestRight.size > 0
+      ? Math.max(...forestRight.values()) + FS_SIBLING_GAP
+      : 0;
   visiblePersons.forEach((person) => {
     if (!positions.has(person.id)) {
-      const y = (getPersonGeneration(person.id, graphIndex) - minGeneration) * FS_GEN_STEP_Y;
-      positions.set(person.id, { x: currentLeafX, y });
-      currentLeafX += FS_SIBLING_STEP_X;
+      const y = (tree.getGeneration(person.id) - minGeneration) * FS_GEN_STEP_Y;
+      positions.set(person.id, { x: fallbackX, y });
+      fallbackX += FS_SIBLING_STEP_X;
     }
   });
 
+  // 归一化全图 X 坐标，确保最左端卡片从 x = 0 起算
+  if (positions.size > 0) {
+    let minX = Number.POSITIVE_INFINITY;
+    for (const pos of positions.values()) {
+      if (pos.x < minX) minX = pos.x;
+    }
+    if (Number.isFinite(minX) && Math.abs(minX) > 0.01) {
+      for (const [id, pos] of positions) {
+        positions.set(id, { x: pos.x - minX, y: pos.y });
+      }
+    }
+  }
+
   const nodes: GenealogyFlowNode[] = [];
   const edges: GenealogyFlowEdge[] = [];
-  const primaryRootId =
-    roots.find((r) => getPersonGeneration(r.id, graphIndex) === minGeneration)?.id ??
-    roots[0]?.id ??
-    null;
 
   visiblePersons.forEach((person) => {
-    const generation = getPersonGeneration(person.id, graphIndex);
+    const generation = tree.getGeneration(person.id);
     const pos = positions.get(person.id) || { x: 0, y: 0 };
     const allChildren = childrenByParent.get(person.id) ?? [];
     const allSpouses = spousesByPartner.get(person.id) ?? [];
-    const hasAnyParents = getParents(graphIndex, person.id).length > 0;
-    const anchor = resolveAttachedSpouseAnchorId(graphIndex, person.id);
+    const anchor = tree.getAttachedAnchorId(person.id);
     const isAttachedSpouse = Boolean(anchor && allVisibleIds.has(anchor));
+    const isFirstAncestor = tree.isFirstAncestor(person.id);
 
-    // 与横向图 100% 统一折叠口径（ADR-0049）：
-    // 主脉父辈有配偶或子女即可折叠（徽标数优先显示全部后代总数，无后代时显示配偶数）；
-    // 依附配偶有归属子女即可独立折叠（徽标数显示该配偶所出全部后代总数）。
+    // 统一折叠口径（ADR-0084）：
+    // 1. 主脉族人（非始祖）有配偶或子女即可折叠，一键收放配偶与全部后代；始祖横竖均不提供折叠按钮；
+    // 2. 单配偶家庭移除配偶折叠按钮；仅多配偶（>=2）且有归属子女时，配偶保留纯本地分房折叠。
     let hasExpandable: boolean;
     let collapseBadgeCount: number;
     if (isAttachedSpouse && anchor) {
+      const anchorSpouses = spousesByPartner.get(anchor) ?? [];
+      const isMultiSpouse = anchorSpouses.length >= 2;
       const anchorKids = childrenByParent.get(anchor) ?? [];
       const spAllKids = anchorKids.filter((kid) =>
         getParents(graphIndex, kid.id).some((e) => e.parentId === person.id)
       );
-      hasExpandable = spAllKids.length > 0;
-      collapseBadgeCount = spAllKids.reduce(
-        (acc, kid) => acc + 1 + countDescendants(kid.id),
-        0
-      );
+      hasExpandable = isMultiSpouse && spAllKids.length > 0;
+      collapseBadgeCount = hasExpandable
+        ? spAllKids.reduce((acc, kid) => acc + 1 + countDescendants(kid.id), 0)
+        : 0;
     } else {
       const descendantsCount = countDescendants(person.id);
-      hasExpandable = allChildren.length > 0 || allSpouses.length > 0;
+      hasExpandable =
+        !isFirstAncestor && (allChildren.length > 0 || allSpouses.length > 0);
       collapseBadgeCount =
         descendantsCount > 0 ? descendantsCount : allSpouses.length;
     }
     const isCollapsed = hasExpandable && collapsedNodeIds.has(person.id);
-
-    const isFirstAncestor =
-      person.id === primaryRootId &&
-      generation === minGeneration &&
-      !hasAnyParents &&
-      !anchor;
 
     const personNode: PersonFlowNode = {
       id: person.id,
@@ -688,9 +757,9 @@ function buildVerticalGraph(
 
     const laneCount = childLanes.length;
     const laneStep =
-      laneCount > 1 ? Math.min(14, Math.floor(36 / (laneCount - 1))) : 0;
+      laneCount > 1 ? Math.min(10, Math.floor(24 / (laneCount - 1))) : 0;
     const firstLaneOffset =
-      laneCount > 1 ? Math.round(58 - ((laneCount - 1) * laneStep) / 2) : 56;
+      laneCount > 1 ? Math.round(44 - ((laneCount - 1) * laneStep) / 2) : 42;
 
     childLanes.forEach((lane, laneIdx) => {
       const busOffsetY = firstLaneOffset + laneIdx * laneStep;
@@ -773,7 +842,11 @@ function buildHorizontalGraph(
   const nodes: GenealogyFlowNode[] = [];
   const edges: GenealogyFlowEdge[] = [];
   const visited = new Set<string>();
-  const minGeneration = resolveMinGeneration(persons, graphIndex);
+  const minGeneration = resolveMinGeneration(
+    persons,
+    topology.getGeneration,
+    Math.max(1, Math.trunc(graphIndex.startGeneration || 1))
+  );
   let maxGeneration = minGeneration;
   let cursorY = H_ORIGIN_Y;
 
@@ -787,7 +860,7 @@ function buildHorizontalGraph(
     visited.add(person.id);
 
     const effectiveGen = Math.max(
-      getPersonGeneration(person.id, graphIndex) || depth,
+      topology.getGeneration(person.id) || depth,
       minGeneration
     );
     if (effectiveGen > maxGeneration) maxGeneration = effectiveGen;
@@ -810,7 +883,7 @@ function buildHorizontalGraph(
     const hasExpandable = hasChildren || hasSpouses;
     const descendantCount = hasChildren ? countDescendants(person.id) : 0;
     const hasParents = getParents(graphIndex, person.id).length > 0;
-    const isFirstAncestor = effectiveGen === minGeneration && !hasParents;
+    const isFirstAncestor = topology.isFirstAncestor(person.id);
     const canCollapse = hasExpandable && !isFirstAncestor;
     const isCollapsed = canCollapse && collapsedNodeIds.has(person.id);
 
@@ -886,7 +959,10 @@ function buildHorizontalGraph(
     const isSelfSelected = selectedPersonId === person.id;
     const spouseX = x + H_SPOUSE_INDENT_X;
 
-    // 1. 依附配偶：父亲折叠时连带隐藏其下配偶与后代；展开时每位配偶独立成行且可单独折叠其所出子女
+    // 1. 依附配偶（ADR-0084）：
+    //    - 主脉折叠时隐藏依附配偶；
+    //    - 单配偶家庭不显示配偶折叠按钮；仅多配偶（>=2）且有归属子女时保留配偶分房折叠。
+    const isMultiSpouse = attachedSpouses.length >= 2;
     if (!isCollapsed) {
       attachedSpouses.forEach((sp) => {
         if (visited.has(sp.id)) return;
@@ -897,7 +973,8 @@ function buildHorizontalGraph(
 
         const spKids = childrenBySpouse.get(sp.id) ?? [];
         const spHasChildren = spKids.length > 0;
-        const spIsCollapsed = spHasChildren && collapsedNodeIds.has(sp.id);
+        const spCanCollapse = isMultiSpouse && spHasChildren;
+        const spIsCollapsed = spCanCollapse && collapsedNodeIds.has(sp.id);
         const spDescendantCount = spHasChildren
           ? spKids.reduce((acc, kid) => acc + 1 + countDescendants(kid.id), 0)
           : 0;
@@ -936,8 +1013,8 @@ function buildHorizontalGraph(
           data: { relationship: 'horizontal_spouse' },
         });
 
-        // 配偶节点前置折叠按钮（锚定在父亲干线与配偶入线交叉点），可独立折叠/展开该配偶名下子女
-        if (spHasChildren) {
+        // 多配偶分房折叠按钮（ADR-0084：单配偶不渲染）
+        if (spCanCollapse) {
           const spCollapseCenterX = x + H_TRUNK_OFFSET_X;
           const spCollapseCenterY = spY + H_CARD_H / 2;
           const spCollapseNode: HorizontalCollapseFlowNode = {
@@ -1062,7 +1139,7 @@ function buildHorizontalGraph(
   };
 
   for (const root of roots) {
-    traverse(root, getPersonGeneration(root.id, graphIndex), null, null);
+    traverse(root, topology.getGeneration(root.id), null, null);
   }
 
   return { nodes, edges, minGeneration, maxGeneration };
@@ -1204,7 +1281,13 @@ export function patchCanvasNodes(
     if (node.type === 'horizontalCollapse') {
       const person = personById.get(node.data.personId);
       if (!person) return node;
-      const nextPersonName = formatCanvasMemberName(person, false, clanSurname);
+      const anchorId = resolveAttachedSpouseAnchorId(graphIndex, person.id);
+      const nextIsAttachedSpouse = Boolean(anchorId && personById.has(anchorId));
+      const nextPersonName = formatCanvasMemberName(
+        person,
+        nextIsAttachedSpouse,
+        clanSurname
+      );
       if (node.data.personName === nextPersonName) {
         return node;
       }

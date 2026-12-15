@@ -1,4 +1,13 @@
-import type { ApiRelationKind } from '@yunpu/shared';
+import {
+  isParentChildRelationKind,
+  PARENT_CHILD_RELATION_LABELS,
+  PARENT_CHILD_RELATION_OPTIONS,
+  resolveParentChildRelationLabel,
+  resolveSiblingRankMap,
+  resolveSpouseRowInfo,
+  type CorePersonEvent,
+  type ParentChildRelationKind,
+} from '@yunpu/genealogy-core';
 import { formatGenealogyDate, type GenealogyDate } from '../../date-input';
 import { formatGenealogyPlace, type GenealogyPlace } from '../../place-input';
 import type { PersonDto } from '../api';
@@ -19,13 +28,14 @@ import {
   type IndexPersonEvent,
   type LineageGraphIndex,
   type ParentEdge,
-  type SpouseEdge,
 } from './lineageGraphIndex';
-import {
-  createTopologyLookups,
-  getExtraRelationBadge,
-  type ReadModelTopologyLookups,
-} from './lineageTopology';
+
+export {
+  PARENT_CHILD_RELATION_LABELS,
+  PARENT_CHILD_RELATION_OPTIONS,
+  resolveParentChildRelationLabel,
+  type ParentChildRelationKind,
+};
 
 export interface CoupleLifecycleEventSummary {
   id: string;
@@ -48,51 +58,39 @@ export interface CoupleLifecycleEvents {
   events?: CoupleLifecycleEventSummary[];
 }
 
-export interface FamilyMemberDisplayItem {
+export interface FamilyTableRow {
   key: string;
   personId: string;
   displayName: string;
   avatarUrl?: string;
   gender: PersonGender;
   genderLabel: string;
-  lifespan: string;
-  badges: string[];
-  isFocus: boolean;
-}
-
-export interface FamilyUnitModel {
-  key: string;
-  unitLabel?: string;
+  /** 表格「关系」列文案：父母/儿女为 13 项传统谱系词，兄妹为排行（长子/次子/长女…），配偶为「结婚」/「离婚」 */
+  relationLabel: string;
+  /** 仅父母与儿女行携带，用于悬停行内编辑关系类型 */
+  editableRelation?: {
+    relationId: string;
+    kind: ParentChildRelationKind;
+    toRoleLabel: string;
+  };
+  /** 仅配偶行携带：显式配偶关系 ID，供事件弹窗与夫妻时间线使用 */
   relationId?: string;
-  topItem: FamilyMemberDisplayItem;
-  bottomItem?: FamilyMemberDisplayItem;
-  lifecycleEvents: CoupleLifecycleEvents;
-  children: FamilyMemberDisplayItem[];
+  /** 仅配偶行携带：按时间顺序排列的婚离事件摘要 */
+  lifecycleEvents?: CoupleLifecycleEvents;
+  /** 父母/兄妹/儿女为生卒年份与年龄，配偶为婚离年份（YYYY / YYYY - YYYY），未知则为空字符串 */
+  lifespan: string;
 }
 
 export interface PersonFamilyModel {
-  coupleUnits: FamilyUnitModel[];
-  parentUnits: FamilyUnitModel[];
-  /** Primary parent unit kept for backward-compatible callers; equals parentUnits[0] ?? null. */
-  parentUnit: FamilyUnitModel | null;
-  hasSpouseOrChildren: boolean;
-  hasParentsOrSiblings: boolean;
+  /** ADR-0087 四组表格数据（顺序固定为：父母 → 兄妹 → 配偶 → 儿女） */
+  parents: FamilyTableRow[];
+  siblings: FamilyTableRow[];
+  spouses: FamilyTableRow[];
+  children: FamilyTableRow[];
   hasAnyFamily: boolean;
+  /** 去重后的非本人家庭成员总数，供折叠态摘要展示 */
+  totalMemberCount: number;
 }
-
-const PARENT_KIND_UNIT_LABELS: Partial<Record<ApiRelationKind, string>> = {
-  adoptive_parent: '过继 / 养父母家庭',
-  ritual_heir: '过继 / 嗣父母家庭',
-  step_parent: '继父母家庭',
-  foster_parent: '抚养家庭',
-};
-
-const CHILD_KIND_BADGES: Partial<Record<ApiRelationKind, string>> = {
-  adoptive_parent: '养子/女',
-  ritual_heir: '过继',
-  step_parent: '继子/女',
-  foster_parent: '抚养',
-};
 
 function formatLifespanYear(structuredDate?: GenealogyDate | null): string {
   return extractYearLabel(structuredDate).trim();
@@ -106,23 +104,64 @@ export function formatPersonLifespan(
   const birth =
     formatLifespanYear(birthEv?.structuredDate) ||
     (typeof p.birthYear === 'number' ? String(p.birthYear) : '');
-  const death = p.isLiving
-    ? '存'
-    : formatLifespanYear(deathEv?.structuredDate) ||
-      (typeof p.deathYear === 'number' ? String(p.deathYear) : '') ||
-      '歿';
+  const deathYear = !p.isLiving
+    ? formatLifespanYear(deathEv?.structuredDate) ||
+      (typeof p.deathYear === 'number' ? String(p.deathYear) : '')
+    : '';
 
   let base: string;
-  if (birth) {
-    base = `${birth} – ${death}`;
-  } else if (death !== '存' && death !== '歿') {
-    base = `– ${death}`;
+  if (birth && deathYear) {
+    base = `${birth} - ${deathYear}`;
+  } else if (birth) {
+    base = p.isLiving ? birth : `${birth} - 歿`;
+  } else if (deathYear) {
+    base = `卒 ${deathYear}`;
   } else {
-    base = death;
+    base = p.isLiving ? '在世' : '已故';
   }
 
   const age = calculateAgeDisplay(p);
   return age !== null ? `${base} | ${age}` : base;
+}
+
+/**
+ * 家庭表格「生卒」列紧凑年份文案（含年龄）：仅在至少具备生年或卒年时展示，未知则留空。
+ */
+export function formatFamilyTableLifespan(
+  p: Pick<PersonDto, 'isLiving' | 'birthYear' | 'deathYear' | 'events'>,
+): string {
+  const birthEv = getPersonVitalEvent(p, 'birth');
+  const deathEv = getPersonVitalEvent(p, 'death');
+  const birth =
+    formatLifespanYear(birthEv?.structuredDate) ||
+    (typeof p.birthYear === 'number' ? String(p.birthYear) : '');
+  const deathYear = !p.isLiving
+    ? formatLifespanYear(deathEv?.structuredDate) ||
+      (typeof p.deathYear === 'number' ? String(p.deathYear) : '')
+    : '';
+
+  let base: string;
+  if (birth && deathYear) {
+    base = `${birth} - ${deathYear}`;
+  } else if (birth) {
+    base = p.isLiving ? birth : `${birth} - 歿`;
+  } else if (deathYear) {
+    base = `卒 ${deathYear}`;
+  } else {
+    return '';
+  }
+
+  const age = calculateAgeDisplay(p);
+  return age !== null ? `${base} | ${age}` : base;
+}
+
+function resolveBirthYearNumber(
+  p: Pick<PersonDto, 'birthYear' | 'events'>,
+): number | null {
+  const birthEv = getPersonVitalEvent(p, 'birth');
+  const fromEvent = extractGregorianYear(birthEv?.structuredDate ?? null);
+  if (fromEvent !== null) return fromEvent;
+  return typeof p.birthYear === 'number' ? p.birthYear : null;
 }
 
 function formatGenderSrLabel(gender: PersonGender): string {
@@ -140,38 +179,43 @@ function formatFullDisplayName(
   return displayName || '未命名';
 }
 
-function toMemberDisplayItem(
+function toTableRow(
   p: PersonDto,
   clanSurname: string,
-  focusPersonId: string,
   graphIndex: LineageGraphIndex,
-  lookups: Pick<ReadModelTopologyLookups, 'getRankLabel'>,
-  extraBadges: string[] = [],
+  relationLabel: string,
   projectId?: string,
-): FamilyMemberDisplayItem {
+  options?: {
+    editableRelation?: FamilyTableRow['editableRelation'];
+    relationId?: string;
+    lifecycleEvents?: CoupleLifecycleEvents;
+    lifespanOverride?: string;
+  },
+): FamilyTableRow {
   const isSpouseNode = Boolean(resolveAttachedSpouseAnchorId(graphIndex, p.id));
-  const rankLabel = isSpouseNode
-    ? ''
-    : p.relationTitle?.trim() && getParents(graphIndex, p.id).length === 0
-      ? p.relationTitle.trim()
-      : lookups.getRankLabel(p.id);
-  const extraRel = getExtraRelationBadge(p, graphIndex);
-  const badgeSet = new Set<string>();
-  for (const b of [rankLabel, extraRel, ...extraBadges]) {
-    if (b) badgeSet.add(b);
-  }
   const gender = getPersonGender(p);
-
+  const editableRelation = options?.editableRelation;
   return {
-    key: p.id,
+    key: editableRelation
+      ? `${p.id}-${editableRelation.relationId}`
+      : options?.relationId
+        ? `${p.id}-${options.relationId}`
+        : p.id,
     personId: p.id,
     displayName: formatFullDisplayName(p, clanSurname, isSpouseNode),
     avatarUrl: getPersonAvatarUrl(projectId, p),
     gender,
     genderLabel: formatGenderSrLabel(gender),
-    lifespan: formatPersonLifespan(p),
-    badges: [...badgeSet],
-    isFocus: p.id === focusPersonId,
+    relationLabel,
+    ...(editableRelation ? { editableRelation } : {}),
+    ...(options?.relationId ? { relationId: options.relationId } : {}),
+    ...(options?.lifecycleEvents
+      ? { lifecycleEvents: options.lifecycleEvents }
+      : {}),
+    lifespan:
+      options?.lifespanOverride !== undefined
+        ? options.lifespanOverride
+        : formatFamilyTableLifespan(p),
   };
 }
 
@@ -260,22 +304,10 @@ function deriveFromGraphIndex(
   livePersons: PersonDto[],
   clanSurname: string,
   graphIndex: LineageGraphIndex,
-  lookups?: Pick<ReadModelTopologyLookups, 'getRankLabel'>,
   projectId?: string,
 ): PersonFamilyModel {
-  const resolvedLookups = lookups ?? createTopologyLookups(livePersons, graphIndex);
   const recordById = new Map(livePersons.map((p) => [p.id, p]));
-  const focusItem = toMemberDisplayItem(
-    person,
-    clanSurname,
-    person.id,
-    graphIndex,
-    resolvedLookups,
-    [],
-    projectId,
-  );
 
-  // 1. 配偶与子女（基于 LineageGraphIndex，无母亲/无共同配偶子女独立分组）
   const spouseEdges = sortBySortOrder(getSpouses(graphIndex, person.id));
   const childEdges = sortBySortOrder(getChildren(graphIndex, person.id));
 
@@ -289,179 +321,6 @@ function deriveFromGraphIndex(
     uniqueChildEdges.push(edge);
   }
 
-  const coupleUnits: FamilyUnitModel[] = [];
-  const assignedChildIds = new Set<string>();
-
-  // 合并显式配偶边 + 共同子女回退识别出的另一方父母（防止缺 spouse 边时选中妻子看不到男方）
-  interface PartnerCandidate {
-    key: string;
-    partnerId: string;
-    relationId?: string;
-    partnerRoleLabel: string | null;
-    selfRoleLabel: string | null;
-  }
-  const partnerCandidates: PartnerCandidate[] = [];
-  const seenPartnerIds = new Set<string>();
-
-  for (const spEdge of spouseEdges) {
-    if (!recordById.has(spEdge.spouseId) || seenPartnerIds.has(spEdge.spouseId)) {
-      continue;
-    }
-    seenPartnerIds.add(spEdge.spouseId);
-    const selfRoleLabel =
-      spEdge.relation.fromPersonId === person.id
-        ? spEdge.relation.fromRoleLabel
-        : spEdge.relation.toRoleLabel;
-    partnerCandidates.push({
-      key: `couple-${spEdge.relation.id}`,
-      partnerId: spEdge.spouseId,
-      relationId: spEdge.relation.id,
-      partnerRoleLabel: spEdge.roleLabel,
-      selfRoleLabel,
-    });
-  }
-
-  for (const cEdge of uniqueChildEdges) {
-    const childParents = getParents(graphIndex, cEdge.childId);
-    for (const pe of childParents) {
-      if (
-        pe.parentId === person.id ||
-        seenPartnerIds.has(pe.parentId) ||
-        !recordById.has(pe.parentId)
-      ) {
-        continue;
-      }
-      seenPartnerIds.add(pe.parentId);
-      partnerCandidates.push({
-        key: `couple-coparent-${pe.parentId}`,
-        partnerId: pe.parentId,
-        relationId: undefined,
-        partnerRoleLabel: null,
-        selfRoleLabel: null,
-      });
-    }
-  }
-
-  for (const candidate of partnerCandidates) {
-    const spRecord = recordById.get(candidate.partnerId);
-    if (!spRecord) continue;
-
-    const unitChildren: FamilyMemberDisplayItem[] = [];
-    for (const cEdge of uniqueChildEdges) {
-      const childParents = getParents(graphIndex, cEdge.childId);
-      const sharesSpouse = childParents.some(
-        (pe) => pe.parentId === candidate.partnerId,
-      );
-      if (!sharesSpouse) continue;
-      assignedChildIds.add(cEdge.childId);
-      const childRecord = recordById.get(cEdge.childId);
-      if (!childRecord) continue;
-      const relBadge =
-        cEdge.kind !== 'biological_parent'
-          ? CHILD_KIND_BADGES[cEdge.kind] ?? ''
-          : '';
-      unitChildren.push(
-        toMemberDisplayItem(
-          childRecord,
-          clanSurname,
-          person.id,
-          graphIndex,
-          resolvedLookups,
-          relBadge ? [relBadge] : [],
-          projectId,
-        ),
-      );
-    }
-
-    const lifecycleEvents = lifecycleEventsFromRelation(
-      graphIndex,
-      candidate.relationId,
-    );
-
-    // 与横向谱系图一致：选中依附配偶（妻子）时，男方主脉置于顶层 L0，选中妻子置于 L1（高亮焦点），共同子女在 L2
-    const partnerIsTop =
-      resolveAttachedSpouseAnchorId(graphIndex, person.id) === spRecord.id ||
-      (person.sex === 'female' && spRecord.sex === 'male');
-
-    const topItem = partnerIsTop
-      ? toMemberDisplayItem(
-          spRecord,
-          clanSurname,
-          person.id,
-          graphIndex,
-          resolvedLookups,
-          [],
-          projectId,
-        )
-      : focusItem;
-    const bottomItem = partnerIsTop
-      ? toMemberDisplayItem(
-          person,
-          clanSurname,
-          person.id,
-          graphIndex,
-          resolvedLookups,
-          candidate.selfRoleLabel ? [candidate.selfRoleLabel] : [],
-          projectId,
-        )
-      : toMemberDisplayItem(
-          spRecord,
-          clanSurname,
-          person.id,
-          graphIndex,
-          resolvedLookups,
-          candidate.partnerRoleLabel ? [candidate.partnerRoleLabel] : [],
-          projectId,
-        );
-
-    coupleUnits.push({
-      key: candidate.key,
-      relationId: candidate.relationId,
-      topItem,
-      bottomItem,
-      lifecycleEvents,
-      children: unitChildren,
-    });
-  }
-
-  // 无母亲 / 无共同配偶的子女独立成组，不再错误归入第一位配偶
-  const unassignedChildren: FamilyMemberDisplayItem[] = [];
-  for (const cEdge of uniqueChildEdges) {
-    if (assignedChildIds.has(cEdge.childId)) continue;
-    const childRecord = recordById.get(cEdge.childId);
-    if (!childRecord) continue;
-    const relBadge =
-      cEdge.kind !== 'biological_parent'
-        ? CHILD_KIND_BADGES[cEdge.kind] ?? ''
-        : '';
-    unassignedChildren.push(
-      toMemberDisplayItem(
-        childRecord,
-        clanSurname,
-        person.id,
-        graphIndex,
-        resolvedLookups,
-        relBadge ? [relBadge] : [],
-        projectId,
-      ),
-    );
-  }
-
-  if (unassignedChildren.length > 0) {
-    coupleUnits.push({
-      key:
-        partnerCandidates.length > 0
-          ? 'couple-unassigned-children'
-          : 'couple-primary-only',
-      unitLabel:
-        partnerCandidates.length > 0 ? '未关联另一方父母的子女' : undefined,
-      topItem: focusItem,
-      lifecycleEvents: {},
-      children: unassignedChildren,
-    });
-  }
-
-  // 2. 父母与兄弟姐妹（支持过继双父多卡片、配偶原生父母自然展示）
   const parentEdges = sortBySortOrder(getParents(graphIndex, person.id)).filter(
     (pe) => recordById.has(pe.parentId),
   );
@@ -472,152 +331,162 @@ function deriveFromGraphIndex(
     return aScore - bScore;
   });
 
-  const parentUnits: FamilyUnitModel[] = [];
-  const consumedParentIds = new Set<string>();
-
+  // 1. 父母
+  const parents: FamilyTableRow[] = [];
+  const seenParentIds = new Set<string>();
   for (const pEdge of parentEdges) {
-    if (consumedParentIds.has(pEdge.parentId)) continue;
-    consumedParentIds.add(pEdge.parentId);
-    const firstParent = recordById.get(pEdge.parentId);
-    if (!firstParent) continue;
-
-    // 查找另一位父母是否与 firstParent 存在配偶关系且同属相同关系类别
-    const firstSpouses: readonly SpouseEdge[] = getSpouses(
-      graphIndex,
-      firstParent.id,
+    if (seenParentIds.has(pEdge.parentId)) continue;
+    const parentRecord = recordById.get(pEdge.parentId);
+    if (!parentRecord) continue;
+    seenParentIds.add(pEdge.parentId);
+    const kind: ParentChildRelationKind = isParentChildRelationKind(pEdge.kind)
+      ? pEdge.kind
+      : 'biological_parent';
+    const toRoleLabel = resolveParentChildRelationLabel(
+      kind,
+      pEdge.relation.toRoleLabel,
     );
-    let pairedEdge: ParentEdge | undefined;
-    let spouseRelEdge: SpouseEdge | undefined;
-
-    for (const candidate of parentEdges) {
-      if (consumedParentIds.has(candidate.parentId)) continue;
-      const foundSpouse = firstSpouses.find(
-        (sp) => sp.spouseId === candidate.parentId,
-      );
-      if (foundSpouse) {
-        pairedEdge = candidate;
-        spouseRelEdge = foundSpouse;
-        consumedParentIds.add(candidate.parentId);
-        break;
-      }
-    }
-
-    const secondParent = pairedEdge
-      ? recordById.get(pairedEdge.parentId)
-      : undefined;
-
-    // 男性父母排上方（或主父母排上方）
-    let topParent = firstParent;
-    let topEdge = pEdge;
-    let bottomParent = secondParent;
-    let bottomEdge = pairedEdge;
-    if (
-      secondParent &&
-      firstParent.sex === 'female' &&
-      secondParent.sex === 'male'
-    ) {
-      topParent = secondParent;
-      topEdge = pairedEdge!;
-      bottomParent = firstParent;
-      bottomEdge = pEdge;
-    }
-
-    const topItem = toMemberDisplayItem(
-      topParent,
-      clanSurname,
-      person.id,
-      graphIndex,
-      resolvedLookups,
-      topEdge.roleLabel ? [topEdge.roleLabel] : [],
-      projectId,
+    parents.push(
+      toTableRow(parentRecord, clanSurname, graphIndex, toRoleLabel, projectId, {
+        editableRelation: {
+          relationId: pEdge.relation.id,
+          kind,
+          toRoleLabel,
+        },
+      }),
     );
-    const bottomItem = bottomParent
-      ? toMemberDisplayItem(
-          bottomParent,
-          clanSurname,
-          person.id,
-          graphIndex,
-          resolvedLookups,
-          bottomEdge?.roleLabel ? [bottomEdge.roleLabel] : [],
-          projectId,
-        )
-      : undefined;
-
-    // 兄弟姐妹：取该父母单元下的子女集合，按边 sortOrder 排序
-    const siblingIds = new Set<string>();
-    const siblingSortMap = new Map<string, number>();
-    for (const ce of getChildren(graphIndex, topParent.id)) {
-      if (recordById.has(ce.childId)) {
-        siblingIds.add(ce.childId);
-        if (!siblingSortMap.has(ce.childId) && ce.sortOrder !== null) {
-          siblingSortMap.set(ce.childId, ce.sortOrder);
-        }
-      }
-    }
-    if (bottomParent) {
-      for (const ce of getChildren(graphIndex, bottomParent.id)) {
-        if (recordById.has(ce.childId)) {
-          siblingIds.add(ce.childId);
-          if (!siblingSortMap.has(ce.childId) && ce.sortOrder !== null) {
-            siblingSortMap.set(ce.childId, ce.sortOrder);
-          }
-        }
-      }
-    }
-    siblingIds.add(person.id);
-
-    const siblingItems = [...siblingIds]
-      .map((id) => recordById.get(id))
-      .filter((p): p is PersonDto => Boolean(p))
-      .sort(
-        (a, b) =>
-          (siblingSortMap.get(a.id) ?? 0) - (siblingSortMap.get(b.id) ?? 0),
-      )
-      .map((sib) =>
-        toMemberDisplayItem(
-          sib,
-          clanSurname,
-          person.id,
-          graphIndex,
-          resolvedLookups,
-          [],
-          projectId,
-        ),
-      );
-
-    const lifecycleEvents = lifecycleEventsFromRelation(
-      graphIndex,
-      spouseRelEdge?.relation.id,
-    );
-
-    const unitLabel =
-      topEdge.kind !== 'biological_parent'
-        ? PARENT_KIND_UNIT_LABELS[topEdge.kind]
-        : parentEdges.some((pe) => pe.kind !== 'biological_parent')
-          ? '原生家庭'
-          : undefined;
-
-    parentUnits.push({
-      key: `parents-${topParent.id}-${bottomParent?.id ?? 'single'}-${topEdge.kind}`,
-      unitLabel,
-      relationId: spouseRelEdge?.relation.id,
-      topItem,
-      bottomItem,
-      lifecycleEvents,
-      children: siblingItems,
-    });
   }
 
-  const hasSpouseOrChildren = coupleUnits.length > 0;
-  const hasParentsOrSiblings = parentUnits.length > 0;
+  // 2. 兄妹
+  const allSiblingIds = new Set<string>();
+  const globalSiblingSortMap = new Map<string, number>();
+  let focusSiblingSortOrder: number | null = null;
+  for (const pEdge of parentEdges) {
+    for (const ce of getChildren(graphIndex, pEdge.parentId)) {
+      if (!recordById.has(ce.childId)) continue;
+      if (ce.childId === person.id) {
+        if (focusSiblingSortOrder === null && ce.sortOrder !== null) {
+          focusSiblingSortOrder = ce.sortOrder;
+        }
+        continue;
+      }
+      allSiblingIds.add(ce.childId);
+      if (!globalSiblingSortMap.has(ce.childId) && ce.sortOrder !== null) {
+        globalSiblingSortMap.set(ce.childId, ce.sortOrder);
+      }
+    }
+  }
+  const allSiblingGroupIds = new Set<string>(allSiblingIds);
+  if (allSiblingIds.size > 0) {
+    allSiblingGroupIds.add(person.id);
+  }
+  const orderedSiblingGroup = [...allSiblingGroupIds]
+    .map((id) => (id === person.id ? person : recordById.get(id)))
+    .filter((p): p is PersonDto => Boolean(p))
+    .sort((a, b) => {
+      const aOrder =
+        a.id === person.id
+          ? (focusSiblingSortOrder ?? undefined)
+          : globalSiblingSortMap.get(a.id);
+      const bOrder =
+        b.id === person.id
+          ? (focusSiblingSortOrder ?? undefined)
+          : globalSiblingSortMap.get(b.id);
+      if (aOrder !== undefined && bOrder !== undefined && aOrder !== bOrder) {
+        return aOrder - bOrder;
+      }
+      const aBirth = resolveBirthYearNumber(a);
+      const bBirth = resolveBirthYearNumber(b);
+      if (aBirth !== null && bBirth !== null && aBirth !== bBirth) {
+        return aBirth - bBirth;
+      }
+      return 0;
+    });
+  const siblingRankMap = resolveSiblingRankMap(orderedSiblingGroup);
+  const siblings: FamilyTableRow[] = orderedSiblingGroup
+    .filter((sib) => sib.id !== person.id)
+    .map((sib) =>
+      toTableRow(
+        sib,
+        clanSurname,
+        graphIndex,
+        siblingRankMap.get(sib.id) ?? '',
+        projectId,
+      ),
+    );
+
+  // 3. 配偶
+  const spouses: FamilyTableRow[] = [];
+  const seenSpouseRowIds = new Set<string>();
+  const formatWebYear = (date: unknown): string =>
+    date ? formatLifespanYear(date as GenealogyDate) : '';
+  for (const spEdge of spouseEdges) {
+    if (seenSpouseRowIds.has(spEdge.spouseId)) continue;
+    const spRecord = recordById.get(spEdge.spouseId);
+    if (!spRecord) continue;
+    seenSpouseRowIds.add(spEdge.spouseId);
+    const relEvents = (graphIndex.eventsByRelation.get(spEdge.relation.id) ??
+      []) as unknown as CorePersonEvent[];
+    const spouseInfo = resolveSpouseRowInfo(
+      spEdge.relation.id,
+      relEvents,
+      formatWebYear,
+    );
+    const lifecycleEvents = lifecycleEventsFromRelation(
+      graphIndex,
+      spEdge.relation.id,
+    );
+    spouses.push(
+      toTableRow(
+        spRecord,
+        clanSurname,
+        graphIndex,
+        spouseInfo.relationLabel,
+        projectId,
+        {
+          relationId: spEdge.relation.id,
+          lifecycleEvents,
+          lifespanOverride: spouseInfo.marriageDate,
+        },
+      ),
+    );
+  }
+
+  // 4. 儿女
+  const children: FamilyTableRow[] = [];
+  for (const cEdge of uniqueChildEdges) {
+    const childRecord = recordById.get(cEdge.childId);
+    if (!childRecord) continue;
+    const kind: ParentChildRelationKind = isParentChildRelationKind(cEdge.kind)
+      ? cEdge.kind
+      : 'biological_parent';
+    const toRoleLabel = resolveParentChildRelationLabel(
+      kind,
+      cEdge.relation.toRoleLabel,
+    );
+    children.push(
+      toTableRow(childRecord, clanSurname, graphIndex, toRoleLabel, projectId, {
+        editableRelation: {
+          relationId: cEdge.relation.id,
+          kind,
+          toRoleLabel,
+        },
+      }),
+    );
+  }
+
+  const memberIds = new Set<string>();
+  for (const row of [...parents, ...siblings, ...spouses, ...children]) {
+    memberIds.add(row.personId);
+  }
 
   return {
-    coupleUnits,
-    parentUnits,
-    parentUnit: parentUnits[0] ?? null,
-    hasSpouseOrChildren,
-    hasParentsOrSiblings,
-    hasAnyFamily: hasSpouseOrChildren || hasParentsOrSiblings,
+    parents,
+    siblings,
+    spouses,
+    children,
+    hasAnyFamily: memberIds.size > 0,
+    totalMemberCount: memberIds.size,
   };
 }
 
@@ -626,7 +495,6 @@ export function derivePersonFamilyModel(
   allPersons: PersonDto[],
   clanSurname: string,
   graphIndex: LineageGraphIndex,
-  lookups?: Pick<ReadModelTopologyLookups, 'getRankLabel'>,
   projectId?: string,
 ): PersonFamilyModel {
   const exists = allPersons.some((p) => p.id === person.id);
@@ -639,7 +507,6 @@ export function derivePersonFamilyModel(
     livePersons,
     clanSurname,
     graphIndex,
-    lookups,
     projectId,
   );
 }

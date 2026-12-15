@@ -1,4 +1,4 @@
-import type { ApiRelationKind } from '@yunpu/shared';
+import { resolveSubgraphProjections } from '@yunpu/genealogy-core';
 import type { TreeItem } from '../../../components/common/Tree/types';
 import type {
   DerivedPersonAvatarDto,
@@ -9,14 +9,6 @@ import type {
   ProjectionDto,
   SubgraphPayload,
 } from '../api';
-
-const PARENT_RELATION_KINDS: ReadonlySet<ApiRelationKind> = new Set([
-  'biological_parent',
-  'adoptive_parent',
-  'ritual_heir',
-  'step_parent',
-  'foster_parent',
-]);
 
 function lineageToTreeItem(item: LineageDto): TreeItem {
   return {
@@ -126,61 +118,22 @@ export function patchPersonAvatarInGraph(
 }
 
 /**
- * Adapts a windowed /subgraph response into a LineageGraphPayload by computing
- * relative 0-indexed generations across the visible parent-child DAG.
+ * Adapts a windowed /subgraph response into a LineageGraphPayload by delegating
+ * generation projection to `@yunpu/genealogy-core` (ADR-0085).
  */
 export function subgraphToLineageGraphPayload(
   lineage: LineageDto,
   subgraph: SubgraphPayload,
 ): LineageGraphPayload {
-  const personIds = new Set(subgraph.persons.map((p) => p.id));
-  const childrenByParent = new Map<string, string[]>();
-  const inDegree = new Map<string, number>();
-
-  for (const p of subgraph.persons) {
-    inDegree.set(p.id, 0);
-  }
-
-  for (const rel of subgraph.relations) {
-    if (!PARENT_RELATION_KINDS.has(rel.kind)) continue;
-    if (!personIds.has(rel.fromPersonId) || !personIds.has(rel.toPersonId)) {
-      continue;
-    }
-    const children = childrenByParent.get(rel.fromPersonId) ?? [];
-    children.push(rel.toPersonId);
-    childrenByParent.set(rel.fromPersonId, children);
-    inDegree.set(rel.toPersonId, (inDegree.get(rel.toPersonId) ?? 0) + 1);
-  }
-
-  const generationById = new Map<string, number>();
-  const queue: string[] = [];
-  for (const [id, deg] of inDegree.entries()) {
-    if (deg === 0) {
-      generationById.set(id, 0);
-      queue.push(id);
-    }
-  }
-
-  for (let head = 0; head < queue.length; head += 1) {
-    const currentId = queue[head]!;
-    const currentGen = generationById.get(currentId) ?? 0;
-    for (const childId of childrenByParent.get(currentId) ?? []) {
-      const prevGen = generationById.get(childId) ?? 0;
-      if (currentGen + 1 > prevGen) {
-        generationById.set(childId, currentGen + 1);
-      }
-      const nextDeg = (inDegree.get(childId) ?? 1) - 1;
-      inDegree.set(childId, nextDeg);
-      if (nextDeg === 0) {
-        queue.push(childId);
-      }
-    }
-  }
-
-  const projections: ProjectionDto[] = subgraph.persons.map((p) => ({
-    personId: p.id,
-    primaryPath: p.id,
-    generation: generationById.get(p.id) ?? 0,
+  const projections: ProjectionDto[] = resolveSubgraphProjections({
+    persons: subgraph.persons,
+    relations: subgraph.relations,
+    startGeneration: lineage.startGeneration ?? 1,
+    serverGenerations: subgraph.generations,
+  }).map((item) => ({
+    personId: item.personId,
+    primaryPath: item.personId,
+    generation: item.generation,
   }));
 
   return {
@@ -188,6 +141,7 @@ export function subgraphToLineageGraphPayload(
     persons: subgraph.persons,
     relations: subgraph.relations,
     projections,
+    ...(subgraph.parentCounts ? { parentCounts: subgraph.parentCounts } : {}),
   };
 }
 
@@ -241,3 +195,4 @@ export function mergePersonDetailIntoGraph(
   });
   return changed ? { ...graph, persons } : graph;
 }
+

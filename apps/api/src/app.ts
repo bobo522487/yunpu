@@ -18,6 +18,7 @@ import { accountRouter } from "./modules/account/router";
 import { articleRouter } from "./modules/article/router";
 import { authRouter } from "./modules/auth";
 import { bookRouter } from "./modules/book/router";
+import { censusRouter } from "./modules/census/router";
 import { folderRouter } from "./modules/folder/router";
 import { lineageRouter } from "./modules/lineage/router";
 import { personRouter } from "./modules/person/router";
@@ -202,7 +203,8 @@ const apiRoutes = new Hono<ApiEnv>()
   .route("/", accountRouter)
   .route("/", personRouter)
   .route("/", articleRouter)
-  .route("/", bookRouter);
+  .route("/", bookRouter)
+  .route("/", censusRouter);
 
 app.route("/api/v1", apiRoutes);
 app.route("/", media);

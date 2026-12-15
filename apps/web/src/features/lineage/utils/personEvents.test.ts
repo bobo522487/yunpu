@@ -143,7 +143,6 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
     assert.equal(editLifeValues.includes('birth'), false);
     assert.equal(editLifeValues.includes('death'), false);
     assert.equal(editLifeValues.includes('burial'), true);
-    assert.equal(editLifeValues.includes('baptism'), true);
 
     assert.deepEqual(
       PERSONAL_EVENT_TYPE_OPTIONS.map((o) => o.label),
@@ -160,7 +159,7 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
     assert.equal(resolveEventDisplayTitle('other', '  迁祠  '), '迁祠');
     assert.equal(resolveEventDisplayTitle('other', '   '), '其他');
     assert.equal(resolveEventDisplayTitle('other', null), '其他');
-    assert.equal(resolveEventDisplayTitle('baptism', '婴儿洗礼'), '洗礼');
+    assert.equal(resolveEventDisplayTitle('burial', null), '埋葬');
     assert.equal(resolveEventDisplayTitle('degree', null), '学位');
     assert.equal(resolveEventDisplayTitle('military_service', null), '兵役');
   });
@@ -182,7 +181,6 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
         makeEventDto({ id: 'e-birth', type: 'birth', structuredDate: gregorianYear(1950), description: '出生' }),
         makeEventDto({ id: 'e-death', type: 'death', structuredDate: gregorianYear(2020), description: '去世' }),
         makeEventDto({ id: 'e-burial', type: 'burial', structuredDate: gregorianYear(2020), description: '安葬于南山' }),
-        makeEventDto({ id: 'e-baptism', type: 'baptism', structuredDate: gregorianYear(1951), description: '受洗' }),
         makeEventDto({ id: 'e-degree', type: 'degree', structuredDate: gregorianYear(1972), description: '工学学士' }),
         makeEventDto({ id: 'e-military', type: 'military_service', structuredDate: gregorianYear(1973), description: '入伍服役' }),
         makeEventDto({ id: 'e-custom', type: 'other', subType: '修谱', description: '主修三修族谱', sortOrder: 5 }),
@@ -202,7 +200,6 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
         desc: e.detailText ?? null,
       })),
       [
-        { id: 'e-baptism', type: 'baptism', title: '洗礼', ageLabel: '年龄 1', desc: '受洗' },
         { id: 'e-edu', type: 'education', title: '求学', ageLabel: '年龄 18', desc: '毕业于贵州大学' },
         { id: 'e-degree', type: 'degree', title: '学位', ageLabel: '年龄 22', desc: '工学学士' },
         { id: 'e-military', type: 'military_service', title: '兵役', ageLabel: '年龄 23', desc: '入伍服役' },
@@ -448,5 +445,75 @@ describe('sortUnifiedFacts (ADR-0072)', () => {
       sorted.map((r) => r.id),
       ['fact-birth', 'pe-early', 'pe-late', 'fact-death', 'pe-burial'],
     );
+  });
+
+  test('状态/去世弹窗切回在世时清除去世事件并置 isLiving=true；仅标记已故不创建空事件', () => {
+    const deceasedWithEvent = makePerson('p-deceased', '陈德明', {
+      isLiving: false,
+      events: [
+        makeEventDto({
+          id: 'ev-death-1',
+          type: 'death',
+          personId: 'p-deceased',
+          structuredDate: gregorianYear(1997),
+        }),
+      ],
+    });
+    const backToLiving = buildEventSaveMutation(
+      deceasedWithEvent,
+      {
+        type: 'death',
+        structuredDate: null,
+        structuredPlace: null,
+        description: '',
+        isLiving: true,
+      },
+      {
+        mode: 'edit',
+        scope: 'personal',
+        sourceKind: 'custom_event',
+        sourceId: 'ev-death-1',
+        targetPersonId: deceasedWithEvent.id,
+        initialIsLiving: false,
+        initialEvent: {
+          type: 'death',
+          structuredDate: null,
+          structuredPlace: null,
+          description: '',
+        },
+      },
+    );
+    assert.deepEqual(backToLiving, {
+      person: { isLiving: true, deathYear: null },
+      events: { deleteIds: ['ev-death-1'] },
+    });
+
+    const living = makePerson('p-living', '陈建国', { isLiving: true, events: [] });
+    const markDeceasedOnly = buildEventSaveMutation(
+      living,
+      {
+        type: 'death',
+        structuredDate: null,
+        structuredPlace: null,
+        description: '',
+        isLiving: false,
+      },
+      {
+        mode: 'create',
+        scope: 'personal',
+        sourceKind: 'custom_event',
+        targetPersonId: living.id,
+        initialIsLiving: true,
+        initialEvent: {
+          type: 'death',
+          structuredDate: null,
+          structuredPlace: null,
+          description: '',
+        },
+      },
+    );
+    assert.deepEqual(markDeceasedOnly, {
+      person: { isLiving: false },
+    });
   });
 });

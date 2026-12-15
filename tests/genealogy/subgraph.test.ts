@@ -44,10 +44,16 @@ describe("controlled subgraph", () => {
     };
     expect(data.rootPersonId).toBe(root);
     expect(data.persons.length).toBeLessThanOrEqual(300);
-    // default up=2 → ancestors 2,1 ; down=4 → 4,5,6,7 ; plus root
-    expect(data.persons.length).toBe(7);
-    expect(data.hasMoreAncestors).toBe(true);
+    // default up=4 → ancestors 2,1,0 ; down=5 → 4,5,6,7 ; plus root
+    expect(data.persons.length).toBe(8);
+    expect(data.hasMoreAncestors).toBe(false);
     expect(data.hasMoreDescendants).toBe(false);
+    expect(
+      (data as { parentCounts?: Record<string, number> }).parentCounts?.[root],
+    ).toBe(1);
+    expect(
+      (data as { childCounts?: Record<string, number> }).childCounts?.[ids[5]],
+    ).toBe(1);
 
     const limited = await call(
       `/api/v1/projects/${projectId}/subgraph?rootPersonId=${root}&upDepth=10&downDepth=10&limit=3`,
@@ -136,5 +142,19 @@ describe("controlled subgraph", () => {
         }),
       ]),
     );
+  });
+
+  test("listPersons supports q keyword search across lineage", async () => {
+    const { cookie, projectId } = await seedOwnerProject("sub-search");
+    await createPerson(cookie, projectId, { displayName: "陈文远" });
+    await createPerson(cookie, projectId, { displayName: "陈志强" });
+    const res = await call(
+      `/api/v1/projects/${projectId}/persons?q=${encodeURIComponent("文远")}`,
+      cookie,
+    );
+    expect(res.status).toBe(200);
+    const persons = (res.data as { persons: Array<{ displayName: string }> })
+      .persons;
+    expect(persons.map((p) => p.displayName)).toEqual(["陈文远"]);
   });
 });

@@ -6,7 +6,7 @@ import { CollapseToggleButton } from './CollapseToggleButton';
 /**
  * 横向谱系图当前人物行左侧入线上的折叠/展开节点（24×24）。
  * - 锚定在当前人物自己这一行的左侧入线上（不压卡片，且展开/折叠原地不跳动）；
- * - 点击后递归折叠/展开当前人物的所有后序后代；
+ * - 纯本地折叠/展开（ADR-0084）；
  * - 打印态自动隐藏，避免纸面残留交互按钮。
  */
 export const HorizontalCollapseNode: React.FC<
@@ -20,7 +20,7 @@ export const HorizontalCollapseNode: React.FC<
     onToggleCollapse,
   } = data;
 
-  const targetLabel = personName || '该成员';
+  const targetLabel = personName || '该族人';
   const actionLabel = isCollapsed
     ? `显示${targetLabel}的后代`
     : `隐藏${targetLabel}的后代`;

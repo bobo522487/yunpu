@@ -12,6 +12,12 @@ import {
 } from '../utils/personAliases.ts';
 import { formatVitalGenderText } from '../utils/personDisplay.ts';
 import {
+  buildAttributeCreateMutation,
+  buildAttributeDeleteMutation,
+  buildAttributeUpdateMutation,
+} from '../utils/personAttributes.ts';
+import {
+  buildBiographySaveMutation,
   buildVitalGenderMutation,
   buildVitalNameMutation,
 } from './personVitalMutations.ts';
@@ -45,7 +51,7 @@ test('formatVitalGenderText 映射性别文案', () => {
   assert.equal(formatVitalGenderText('unknown'), '未知');
 });
 
-test('buildAliasSaveMutation / buildAliasDeleteMutation 与 曾用名<->former 及 romanizedSuffix 双向一致', () => {
+test('buildAliasSaveMutation / buildAliasDeleteMutation 与 曾用名<->former 双向一致', () => {
   assert.equal(aliasTypeToPersonNameKind('曾用名'), 'former');
   assert.equal(personNameKindToAliasType('former', null), '曾用名');
 
@@ -56,7 +62,6 @@ test('buildAliasSaveMutation / buildAliasDeleteMutation 与 曾用名<->former �
       type: '曾用名',
       surname: '陈',
       name: '文正',
-      romanizedName: { surname: 'Chen', name: 'Wenzheng', suffix: 'gong' },
     },
   );
   assert.deepEqual(created, {
@@ -67,9 +72,6 @@ test('buildAliasSaveMutation / buildAliasDeleteMutation 与 曾用名<->former �
           value: '文正',
           label: '曾用名',
           surname: '陈',
-          romanizedSurname: 'Chen',
-          romanizedName: 'Wenzheng',
-          romanizedSuffix: 'gong',
           isPrimary: false,
         },
       ],
@@ -87,7 +89,6 @@ test('buildAliasSaveMutation / buildAliasDeleteMutation 与 曾用名<->former �
       type: '号',
       surname: '陈',
       name: '青田',
-      romanizedName: { surname: 'Chen', name: 'Qingtian', suffix: 'jushi' },
     },
   );
   assert.deepEqual(edited, {
@@ -99,9 +100,6 @@ test('buildAliasSaveMutation / buildAliasDeleteMutation 与 曾用名<->former �
           value: '青田',
           label: '号',
           surname: '陈',
-          romanizedSurname: 'Chen',
-          romanizedName: 'Qingtian',
-          romanizedSuffix: 'jushi',
         },
       ],
     },
@@ -116,9 +114,6 @@ test('buildAliasSaveMutation / buildAliasDeleteMutation 与 曾用名<->former �
         kind: 'former',
         value: '文正',
         surname: '陈',
-        romanizedSurname: 'Chen',
-        romanizedName: 'Wenzheng',
-        romanizedSuffix: 'gong',
         label: null,
         isPrimary: false,
         createdAt: '2026-01-01T00:00:00Z',
@@ -128,7 +123,6 @@ test('buildAliasSaveMutation / buildAliasDeleteMutation 与 曾用名<->former �
   });
   const aliasItems = getPersonAliasItems(hydratedPerson);
   assert.equal(aliasItems[0]?.type, '曾用名');
-  assert.equal(aliasItems[0]?.romanizedName?.suffix, 'gong');
   assert.equal(formatPersonAliases(hydratedPerson), '陈文正');
 
   const del = buildAliasDeleteMutation({
@@ -139,14 +133,12 @@ test('buildAliasSaveMutation / buildAliasDeleteMutation 与 曾用名<->former �
   assert.deepEqual(del, { names: { deleteIds: ['name-uuid-1'] } });
 });
 
-test('buildVitalNameMutation 校验空姓名并保留或更新 romanizedSuffix', () => {
+test('buildVitalNameMutation 校验空姓名并生成主名变更', () => {
   const empty = buildVitalNameMutation(
     { names: [] },
     {
       surname: ' ',
       name: '',
-      romSurname: '',
-      romName: '',
     },
   );
   assert.equal(empty.ok, false);
@@ -156,9 +148,6 @@ test('buildVitalNameMutation 校验空姓名并保留或更新 romanizedSuffix',
     {
       surname: '苏',
       name: '轼',
-      romSurname: 'Su',
-      romName: 'Shi',
-      existingSuffix: 'gong',
     },
   );
   assert.deepEqual(createdPrimary, {
@@ -171,9 +160,6 @@ test('buildVitalNameMutation 校验空姓名并保留或更新 romanizedSuffix',
             kind: 'formal',
             value: '苏轼',
             surname: '苏',
-            romanizedSurname: 'Su',
-            romanizedName: 'Shi',
-            romanizedSuffix: 'gong',
             isPrimary: true,
           },
         ],
@@ -191,9 +177,6 @@ test('buildVitalNameMutation 校验空姓名并保留或更新 romanizedSuffix',
           kind: 'formal',
           value: '苏轼',
           surname: '苏',
-          romanizedSurname: 'Su',
-          romanizedName: 'Shi',
-          romanizedSuffix: 'old',
           label: null,
           isPrimary: true,
           createdAt: '2026-01-01T00:00:00Z',
@@ -204,9 +187,6 @@ test('buildVitalNameMutation 校验空姓名并保留或更新 romanizedSuffix',
     {
       surname: '苏',
       name: '子瞻',
-      romSurname: 'Su',
-      romName: 'Zizhan',
-      romSuffix: 'xiansheng',
     },
   );
   assert.deepEqual(updatedPrimary, {
@@ -219,9 +199,6 @@ test('buildVitalNameMutation 校验空姓名并保留或更新 romanizedSuffix',
             id: 'pn-1',
             value: '苏子瞻',
             surname: '苏',
-            romanizedSurname: 'Su',
-            romanizedName: 'Zizhan',
-            romanizedSuffix: 'xiansheng',
           },
         ],
       },
@@ -244,8 +221,6 @@ test('buildVitalNameMutation 支持在姓名快捷弹窗中同步提交 sex（#1
     {
       surname: '林',
       name: '徽因',
-      romSurname: 'Lin',
-      romName: 'Huiyin',
       sex: 'female',
     },
   );
@@ -256,4 +231,102 @@ test('buildVitalNameMutation 支持在姓名快捷弹窗中同步提交 sex（#1
       sex: 'female',
     });
   }
+});
+
+test('buildAttribute*Mutation 构造规范的属性聚合写入', () => {
+  assert.deepEqual(
+    buildAttributeCreateMutation({
+      kind: 'phone',
+      value: '13800001111',
+    }),
+    {
+      attributes: {
+        create: [{ kind: 'phone', value: '13800001111' }],
+      },
+    },
+  );
+
+  assert.equal(buildAttributeUpdateMutation('attr-1', {}), null);
+  assert.deepEqual(
+    buildAttributeUpdateMutation('attr-1', {
+      label: '工作手机',
+      value: '13900009999',
+    }),
+    {
+      attributes: {
+        update: [
+          {
+            id: 'attr-1',
+            label: '工作手机',
+            value: '13900009999',
+          },
+        ],
+      },
+    },
+  );
+
+  assert.deepEqual(buildAttributeDeleteMutation('attr-1'), {
+    attributes: {
+      deleteIds: ['attr-1'],
+    },
+  });
+});
+
+test('buildBiographySaveMutation 正确判定无变化、手工修订与恢复自动行传', () => {
+  const autoText = '生于清嘉庆年间，配林氏。';
+
+  // 内容与标记均未变化 -> 返回 null
+  assert.equal(
+    buildBiographySaveMutation(
+      { biography: autoText, biographyManual: false },
+      `  ${autoText}  `,
+      autoText,
+    ),
+    null,
+  );
+
+  // 手工改写 -> biographyManual: true
+  assert.deepEqual(
+    buildBiographySaveMutation(
+      { biography: autoText, biographyManual: false },
+      '耕读传家，享年八十。',
+      autoText,
+    ),
+    {
+      person: {
+        biography: '耕读传家，享年八十。',
+        biographyManual: true,
+      },
+    },
+  );
+
+  // 恢复与自动行传一致 -> biographyManual: false
+  assert.deepEqual(
+    buildBiographySaveMutation(
+      { biography: '耕读传家', biographyManual: true },
+      autoText,
+      autoText,
+    ),
+    {
+      person: {
+        biography: autoText,
+        biographyManual: false,
+      },
+    },
+  );
+
+  // 清空行传 -> biography: null, biographyManual: false
+  assert.deepEqual(
+    buildBiographySaveMutation(
+      { biography: '耕读传家', biographyManual: true },
+      '   ',
+      autoText,
+    ),
+    {
+      person: {
+        biography: null,
+        biographyManual: false,
+      },
+    },
+  );
 });

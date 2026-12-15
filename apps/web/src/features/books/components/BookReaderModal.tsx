@@ -2,23 +2,20 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BookOpen,
-  ChevronLeft,
-  ChevronRight,
   Columns2,
   List,
   Printer,
   Square,
   X,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LINEAGE_STYLE_LABELS } from '../bookFormat';
-import type { BookEdition, BookRecord, CompiledPage } from '../types';
+import type { BookEdition, BookRecord } from '../types';
 import {
-  CompiledPageRenderer,
-  getBookFontStack,
-} from './CompiledPageRenderer';
+  BookPageViewer,
+  clampPageIndex,
+  resolveJumpPageIndex,
+} from './BookPageViewer';
 
 interface BookReaderModalProps {
   open: boolean;
@@ -36,14 +33,12 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [spreadMode, setSpreadMode] = useState(false);
   const [showToc, setShowToc] = useState(true);
-  const [zoom, setZoom] = useState(1);
 
   const pages = useMemo(() => edition?.pages ?? [], [edition?.pages]);
 
   useEffect(() => {
     if (!open) return;
     setCurrentIndex(0);
-    setZoom(1);
   }, [open, edition?.id]);
 
   useEffect(() => {
@@ -51,17 +46,11 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
-      } else if (e.key === 'ArrowRight') {
-        setCurrentIndex((idx) =>
-          Math.min(pages.length - 1, idx + (spreadMode ? 2 : 1)),
-        );
-      } else if (e.key === 'ArrowLeft') {
-        setCurrentIndex((idx) => Math.max(0, idx - (spreadMode ? 2 : 1)));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, pages.length, spreadMode, onClose]);
+  }, [open, onClose]);
 
   const tocItems = useMemo(() => {
     const tocPage = pages.find((p) => p.type === 'toc');
@@ -71,14 +60,12 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
   if (!open || !edition) return null;
 
   const layout = edition.layoutSnapshot;
-  const visiblePages: CompiledPage[] = spreadMode
-    ? pages.slice(currentIndex, currentIndex + 2)
-    : pages.slice(currentIndex, currentIndex + 1);
+  const safeIndex = clampPageIndex(currentIndex, pages.length);
 
   const jumpToPageNumber = (pageNo: number) => {
-    const idx = pages.findIndex((p) => p.pageNo === pageNo);
+    const idx = resolveJumpPageIndex(pages, pageNo, spreadMode);
     if (idx >= 0) {
-      setCurrentIndex(spreadMode && idx % 2 === 1 ? idx - 1 : idx);
+      setCurrentIndex(idx);
     }
   };
 
@@ -135,32 +122,6 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
             <Columns2 size={14} />
           </Button>
 
-          <div className="w-px h-4 bg-border mx-1" />
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => setZoom((z) => Math.max(0.75, +(z - 0.1).toFixed(2)))}
-            title="缩小"
-          >
-            <ZoomOut size={14} />
-          </Button>
-          <span className="text-[12px] text-muted-foreground tabular-nums w-11 text-center">
-            {Math.round(zoom * 100)}%
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => setZoom((z) => Math.min(1.3, +(z + 0.1).toFixed(2)))}
-            title="放大"
-          >
-            <ZoomIn size={14} />
-          </Button>
-
           <Button
             type="button"
             variant="outline"
@@ -196,7 +157,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
               type="button"
               onClick={() => setCurrentIndex(0)}
               className={`w-full text-left px-2.5 py-1.5 rounded-md text-[12px] flex items-center justify-between transition-colors cursor-pointer ${
-                currentIndex === 0
+                safeIndex === 0
                   ? 'bg-primary/10 text-primary font-semibold'
                   : 'hover:bg-muted text-foreground/85'
               }`}
@@ -214,7 +175,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
                 className={`w-full text-left px-2.5 py-1.5 rounded-md text-[12px] flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                   item.level === 2 ? 'pl-5' : 'font-medium'
                 } ${
-                  pages[currentIndex]?.pageNo === item.pageNo
+                  pages[safeIndex]?.pageNo === item.pageNo
                     ? 'bg-primary/10 text-primary font-semibold'
                     : 'hover:bg-muted text-foreground/85'
                 }`}
@@ -228,67 +189,17 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
           </aside>
         )}
 
-        {/* Center Page Stage */}
-        <div className="flex-1 min-w-0 overflow-auto bg-[var(--surface-subtle)] p-4 md:p-8 flex flex-col items-center justify-center relative">
-          <div
-            className="flex items-stretch justify-center gap-4 transition-transform origin-center"
-            style={{
-              transform: `scale(${zoom})`,
-              fontFamily: getBookFontStack(layout.fontFamily),
-            }}
-          >
-            {visiblePages.map((page) => (
-              <article
-                key={page.pageNo}
-                className="w-[560px] min-h-[760px] bg-[#fffdf8] dark:bg-card text-[#1f1a14] dark:text-foreground rounded-sm border border-[#cfc8ba] dark:border-border shadow-xl p-6 flex flex-col overflow-hidden"
-              >
-                <CompiledPageRenderer
-                  page={page}
-                  book={book}
-                  layout={layout}
-                  resolvedHall={page.hallName || book.hallName}
-                  onJumpToPage={jumpToPageNumber}
-                />
-              </article>
-            ))}
-          </div>
-
-          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-card/95 border border-border rounded-full px-3 py-1.5 shadow-lg print:hidden">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={currentIndex <= 0}
-              onClick={() =>
-                setCurrentIndex((idx) =>
-                  Math.max(0, idx - (spreadMode ? 2 : 1)),
-                )
-              }
-              className="h-7 px-2 gap-1 text-[12px] rounded-full"
-            >
-              <ChevronLeft size={14} />
-              <span>上一页</span>
-            </Button>
-            <span className="text-[12px] text-muted-foreground tabular-nums px-1">
-              {currentIndex + 1} / {pages.length}
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={currentIndex >= pages.length - (spreadMode ? 2 : 1)}
-              onClick={() =>
-                setCurrentIndex((idx) =>
-                  Math.min(pages.length - 1, idx + (spreadMode ? 2 : 1)),
-                )
-              }
-              className="h-7 px-2 gap-1 text-[12px] rounded-full"
-            >
-              <span>下一页</span>
-              <ChevronRight size={14} />
-            </Button>
-          </div>
-        </div>
+        <BookPageViewer
+          book={book}
+          pages={pages}
+          layout={layout}
+          resolvedHall={book.hallName}
+          activePageIndex={safeIndex}
+          onPageIndexChange={setCurrentIndex}
+          resetKey={edition.id}
+          spreadMode={spreadMode}
+          keyboardNavigation={open}
+        />
       </div>
     </div>,
     document.body,

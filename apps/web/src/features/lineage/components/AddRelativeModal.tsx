@@ -19,7 +19,6 @@ import {
   getGenderAvatarToneClass,
   getGenderCardSurfaceClass,
 } from '../utils/lineageTheme';
-import { toGivenNamePinyin, toSurnamePinyin } from '../utils/nameUtils';
 import {
   getPersonAvatarUrl,
   resolvePersonDisplayName,
@@ -71,9 +70,9 @@ interface AddRelativeModalProps {
 }
 
 const RELATION_TITLES: Record<AddRelativeRelation, string> = {
-  child: '加入子女',
+  child: '加入儿女',
   spouse: '加入配偶',
-  sibling: '加入同胞',
+  sibling: '加入兄妹',
   parent: '加入父母',
 };
 
@@ -138,8 +137,6 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
   const motherRelationFieldId = useId();
   const surnameInputId = useId();
   const givenNameInputId = useId();
-  const surnamePinyinInputId = useId();
-  const givenNamePinyinInputId = useId();
   const birthDateId = useId();
   const birthPlaceId = useId();
   const deathDateId = useId();
@@ -149,13 +146,9 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
 
   const surnameRef = useRef<HTMLInputElement | null>(null);
   const givenNameRef = useRef<HTMLInputElement | null>(null);
-  const isSurnameComposingRef = useRef(false);
-  const isGivenNameComposingRef = useRef(false);
 
   const [surname, setSurname] = useState('');
   const [givenName, setGivenName] = useState('');
-  const [surnamePinyin, setSurnamePinyin] = useState('');
-  const [givenNamePinyin, setGivenNamePinyin] = useState('');
   const [gender, setGender] = useState<PersonGender>('male');
   const [status, setStatus] = useState<PersonStatus>('living');
   const [fatherRelationCategory, setFatherRelationCategory] =
@@ -204,12 +197,8 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
       projectId,
     );
 
-    isSurnameComposingRef.current = false;
-    isGivenNameComposingRef.current = false;
     setSurname(initialDraft.surname);
-    setSurnamePinyin(initialDraft.surnamePinyin);
     setGivenName('');
-    setGivenNamePinyin('');
     setGender(initialDraft.gender);
     setStatus(initialDraft.status);
     setFatherRelationCategory('biological');
@@ -270,14 +259,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
 
   const isChildMode = context.relation === 'child';
   const isSpouseMode = context.relation === 'spouse';
-  const titleText =
-    context.relation === 'sibling'
-      ? gender === 'female'
-        ? '加入姐妹'
-        : gender === 'male'
-          ? '加入兄弟'
-          : RELATION_TITLES.sibling
-      : RELATION_TITLES[context.relation];
+  const titleText = RELATION_TITLES[context.relation];
   const isDeceased = status === 'deceased';
   const childRelationOptions = getChildRelationSelectOptions(gender);
 
@@ -287,8 +269,6 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
       context,
       surname,
       givenName,
-      surnamePinyin,
-      givenNamePinyin,
       gender,
       status,
       fatherRelationCategory,
@@ -390,21 +370,8 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                     autoComplete="off"
                     maxLength={256}
                     value={surname}
-                    onCompositionStart={() => {
-                      isSurnameComposingRef.current = true;
-                    }}
-                    onCompositionEnd={(e) => {
-                      isSurnameComposingRef.current = false;
-                      const nextValue = e.currentTarget.value;
-                      setSurname(nextValue);
-                      setSurnamePinyin(toSurnamePinyin(nextValue));
-                    }}
                     onChange={(e) => {
-                      const nextValue = e.target.value;
-                      setSurname(nextValue);
-                      if (!isSurnameComposingRef.current) {
-                        setSurnamePinyin(toSurnamePinyin(nextValue));
-                      }
+                      setSurname(e.target.value);
                       if (nameError) setNameError(null);
                     }}
                   />
@@ -422,21 +389,8 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                     autoComplete="off"
                     maxLength={256}
                     value={givenName}
-                    onCompositionStart={() => {
-                      isGivenNameComposingRef.current = true;
-                    }}
-                    onCompositionEnd={(e) => {
-                      isGivenNameComposingRef.current = false;
-                      const nextValue = e.currentTarget.value;
-                      setGivenName(nextValue);
-                      setGivenNamePinyin(toGivenNamePinyin(nextValue));
-                    }}
                     onChange={(e) => {
-                      const nextValue = e.target.value;
-                      setGivenName(nextValue);
-                      if (!isGivenNameComposingRef.current) {
-                        setGivenNamePinyin(toGivenNamePinyin(nextValue));
-                      }
+                      setGivenName(e.target.value);
                       if (nameError) setNameError(null);
                     }}
                     className={cn(
@@ -455,43 +409,6 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
               )}
             </div>
 
-            <div data-testid="nameform:zh-Latn">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="min-w-0">
-                  <label htmlFor={surnamePinyinInputId} className={labelClass}>
-                    姓氏拼音
-                  </label>
-                  <Input
-                    id={surnamePinyinInputId}
-                    name="nameTemplate.zh-Latn.lastName"
-                    data-testid="zh-latn-last-name"
-                    data-lang="zh-Latn"
-                    autoComplete="off"
-                    maxLength={256}
-                    value={surnamePinyin}
-                    onChange={(e) => setSurnamePinyin(e.target.value)}
-                  />
-                </div>
-                <div className="min-w-0">
-                  <label
-                    htmlFor={givenNamePinyinInputId}
-                    className={labelClass}
-                  >
-                    名字拼音
-                  </label>
-                  <Input
-                    id={givenNamePinyinInputId}
-                    name="nameTemplate.zh-Latn.firstName"
-                    data-testid="zh-latn-first-name"
-                    data-lang="zh-Latn"
-                    autoComplete="off"
-                    maxLength={256}
-                    value={givenNamePinyin}
-                    onChange={(e) => setGivenNamePinyin(e.target.value)}
-                  />
-                </div>
-              </div>
-            </div>
           </div>
 
           {/* Row 2: 性别 */}

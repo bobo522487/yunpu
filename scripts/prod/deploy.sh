@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# 2C1G single-node Podman production release script (ADR-0090).
+# Uses a brief 10-30s stop-migrate-start sequence so `api` and `migrate` never
+# overlap in RAM on a 1 GiB host.
+#
+# Usage:
+#   scripts/prod/deploy.sh <IMAGE_TAG>
+#
+# Expected host env file: ${YUNPU_ENV_DIR:-/opt/yunpu}/deploy.env
+#   ACR_REGISTRY=registry-vpc.cn-hangzhou.aliyuncs.com/<namespace>
+#   PUBLIC_DOMAIN=yunpu.example.com
+#   POSTGRES_IMAGE=docker.io/library/postgres:18-alpine   # optional ACR mirror
+#   OSS_BACKUP_URI=oss://yunpu-prod-media/backups/postgres # optional
+
+set -euo pipefail
+
+if [[ $# -lt 1 || -z "${1:-}" ]]; then
+  echo "Usage: $0 <IMAGE_TAG>" >&2
+  exit 1
+fi
+
+export IMAGE_TAG="$1"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+COMPOSE_FILE="${COMPOSE_FILE:-${REPO_ROOT}/compose.prod.yaml}"
+export YUNPU_ENV_DIR="${YUNPU_ENV_DIR:-/opt/yunpu}"
+DEPLOY_ENV_FILE="${YUNPU_ENV_DIR}/deploy.env"
+CONTAINER_CLI="${CONTAINER_CLI:-podman}"
+
+if [[ -f "${DEPLOY_ENV_FILE}" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  source "${DEPLOY_ENV_FILE}"
+  set +a
+fi
+
+: "${ACR_REGISTRY:?ACR_REGISTRY must be set in ${DEPLOY_ENV_FILE} or environment}"
+: "${PUBLIC_DOMAIN:?PUBLIC_DOMAIN must be set in ${DEPLOY_ENV_FILE} or environment}"
+
+compose() {
+  if [[ "${CONTAINER_CLI}" == "podman" ]]; then
+    if podman compose version >/dev/null 2>&1; then
+      podman compose -f "${COMPOSE_FILE}" "$@"
+    elif command -v podman-compose >/dev/null 2>&1; then
+      podman-compose -f "${COMPOSE_FILE}" "$@"
+    else
+      echo "ERROR: neither 'podman compose' nor 'podman-compose' is available" >&2
+      exit 1
+    fi
+  else
+    "${CONTAINER_CLI}" compose -f "${COMPOSE_FILE}" "$@"
+  fi
+}
+
+# podman-compose 1.0.x reuses existing containers instead of recreating them on
+# `up -d` when IMAGE_TAG or env files change; explicitly remove old service
+# containers before `up -d` so upgrades always pick up new images and env vars.
+remove_service_container() {
+  local service="$1"
+  local cids
+  cids="$("${CONTAINER_CLI}" ps -a \
+    --filter "label=com.docker.compose.service=${service}" \
+    --filter "label=com.docker.compose.project.working_dir=${REPO_ROOT}" \
+    --format '{{.ID}}' 2>/dev/null || true)"
+  if [[ -n "${cids}" ]]; then
+    # shellcheck disable=SC2086
+    "${CONTAINER_CLI}" rm -f ${cids} >/dev/null 2>&1 || true
+  fi
+}
+
+echo "==> [1/7] Ensuring postgres is running and taking pre-deploy backup..."
+compose up -d postgres
+
+PG_READY=0
+for i in $(seq 1 30); do
+  if compose exec -T postgres sh -c 'pg_isready -h 127.0.0.1 -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-yunpu_prod}"' >/dev/null 2>&1; then
+    PG_READY=1
+    break
+  fi
+  echo "    waiting for postgres to accept connections (${i}/30)..."
+  sleep 2
+done
+
+if [[ "${PG_READY}" -ne 1 ]]; then
+  echo "ERROR: postgres did not become ready within 60s. Inspect logs with:" >&2
+  echo "  ${CONTAINER_CLI} logs --tail=100 yunpu_postgres_1" >&2
+  exit 1
+fi
+
+if [[ -x "${SCRIPT_DIR}/backup-postgres.sh" ]]; then
+  "${SCRIPT_DIR}/backup-postgres.sh" "pre-deploy-${IMAGE_TAG}"
+fi
+
+echo "==> [2/7] Pulling prebuilt images for tag: ${IMAGE_TAG}..."
+compose pull api web
+
+echo "==> [3/7] Stopping and removing old api container to free ~250 MiB RAM before migrate..."
+compose stop api || true
+remove_service_container api
+
+echo "==> [4/7] Running database migrations (--env production)..."
+compose run --rm migrate
+
+echo "==> [5/7] Starting new api container and waiting for /api/ready..."
+compose up -d api
+
+READY=0
+for i in $(seq 1 30); do
+  if compose exec -T api node -e "fetch('http://127.0.0.1:3001/api/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then
+    READY=1
+    break
+  fi
+  echo "    waiting for api /api/ready (${i}/30)..."
+  sleep 2
+done
+
+if [[ "${READY}" -ne 1 ]]; then
+  echo "ERROR: api did not become ready within 60s. Inspect logs with:" >&2
+  echo "  ${CONTAINER_CLI} logs --tail=100 yunpu_api_1" >&2
+  exit 1
+fi
+
+echo "==> [6/7] Recreating web (Caddy 2 + SPA) container..."
+remove_service_container web
+compose up -d web
+
+echo "==> [7/7] Pruning dangling images..."
+"${CONTAINER_CLI}" image prune -f >/dev/null 2>&1 || true
+
+echo "Deploy complete: IMAGE_TAG=${IMAGE_TAG} (https://${PUBLIC_DOMAIN})"

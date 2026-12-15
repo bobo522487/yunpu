@@ -3,7 +3,10 @@ import { z } from "zod";
 const pairedDatabaseName = {
   development: "yunpu_dev",
   test: "yunpu_test",
+  production: "yunpu_prod",
 } as const;
+
+type YunpuEnv = keyof typeof pairedDatabaseName;
 
 const appDatabaseUser = "genealogy_app";
 const authDatabaseUser = "auth_runtime";
@@ -13,14 +16,18 @@ const envFields = [
   "TRUST_PROXY",
   "DATABASE_URL",
   "AUTH_DATABASE_URL",
+  "DATABASE_POOL_MAX",
+  "AUTH_DATABASE_POOL_MAX",
   "BETTER_AUTH_SECRET",
   "BETTER_AUTH_URL",
+  "PUBLIC_WEB_URL",
   "PORT",
   "S3_ENDPOINT",
   "S3_REGION",
   "S3_BUCKET",
   "S3_ACCESS_KEY_ID",
   "S3_SECRET_ACCESS_KEY",
+  "S3_FORCE_PATH_STYLE",
   "YUNPU_CAPABILITY_TOKEN",
   "CORS_ORIGINS",
   "SMS_PROVIDER",
@@ -38,6 +45,7 @@ const envFields = [
   "WECHAT_MP_APP_SECRET",
   "WECHAT_MP_ENV_VERSION",
   "WECHAT_MP_PAGE",
+  "WECHAT_MP_QR_MODE",
 ] as const;
 
 function databaseTarget(
@@ -75,86 +83,130 @@ function databaseTarget(
 function databaseUrlAllowed(
   databaseUrl: string,
   expectedUser: string,
+  yunpuEnv: YunpuEnv,
 ): boolean {
   const target = databaseTarget(databaseUrl);
-  if (!target || target.name === "yunpu_prod" || target.user !== expectedUser) {
-    return false;
-  }
-
-  const yunpuEnv = process.env.YUNPU_ENV;
-  if (yunpuEnv !== "development" && yunpuEnv !== "test") {
+  if (!target || target.user !== expectedUser) {
     return false;
   }
 
   return target.name === pairedDatabaseName[yunpuEnv];
 }
 
-const envSchema = z.object({
-  YUNPU_ENV: z.enum(["development", "test"]),
-  TRUST_PROXY: z.enum(["true", "false"]).optional(),
-  DATABASE_URL: z
-    .string()
-    .min(1)
-    .superRefine((databaseUrl, ctx) => {
-      if (!databaseUrlAllowed(databaseUrl, appDatabaseUser)) {
+const envSchema = z
+  .object({
+    YUNPU_ENV: z.enum(["development", "test", "production"]),
+    TRUST_PROXY: z.enum(["true", "false"]).optional(),
+    DATABASE_URL: z.string().min(1),
+    AUTH_DATABASE_URL: z.string().min(1),
+    DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).optional(),
+    AUTH_DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).optional(),
+    BETTER_AUTH_SECRET: z.string().min(32),
+    BETTER_AUTH_URL: z.url(),
+    PUBLIC_WEB_URL: z.url().optional(),
+    PORT: z.coerce.number().int().min(1).max(65535),
+    S3_ENDPOINT: z.string().min(1),
+    S3_REGION: z.string().min(1).default("us-east-1"),
+    S3_BUCKET: z.string().min(1),
+    S3_ACCESS_KEY_ID: z.string().min(1),
+    S3_SECRET_ACCESS_KEY: z.string().min(1),
+    S3_FORCE_PATH_STYLE: z.enum(["true", "false"]).optional(),
+    YUNPU_CAPABILITY_TOKEN: z.string().min(1),
+    CORS_ORIGINS: z
+      .string()
+      .optional()
+      .transform((raw) =>
+        raw
+          ? raw
+              .split(",")
+              .map((item) => item.trim())
+              .filter((item) => item.length > 0)
+          : [],
+      ),
+    SMS_PROVIDER: z.enum(["console", "aliyun", "tencent"]).default("console"),
+    SMS_ALIYUN_ACCESS_KEY_ID: z.string().trim().min(1).optional(),
+    SMS_ALIYUN_ACCESS_KEY_SECRET: z.string().trim().min(1).optional(),
+    SMS_ALIYUN_SIGN_NAME: z.string().trim().min(1).optional(),
+    SMS_ALIYUN_TEMPLATE_CODE: z.string().trim().min(1).optional(),
+    // 赠送模板里的变量名，默认 code（验证码）与 min（有效期分钟）
+    SMS_ALIYUN_TEMPLATE_CODE_KEY: z.string().trim().min(1).default("code"),
+    SMS_ALIYUN_TEMPLATE_MIN_KEY: z.string().trim().min(1).default("min"),
+    WECHAT_PROVIDER: z.enum(["dev", "miniprogram", "open_platform"]).optional(),
+    WECHAT_APP_ID: z.string().trim().min(1).optional(),
+    WECHAT_APP_SECRET: z.string().trim().min(1).optional(),
+    WECHAT_REDIRECT_URI: z.url().optional(),
+    WECHAT_MP_APP_ID: z.string().trim().min(1).optional(),
+    WECHAT_MP_APP_SECRET: z.string().trim().min(1).optional(),
+    WECHAT_MP_ENV_VERSION: z
+      .enum(["develop", "trial", "release"])
+      .default("release"),
+    WECHAT_MP_PAGE: z.string().trim().min(1).default("pages/auth/confirm"),
+    WECHAT_MP_QR_MODE: z.enum(["auto", "wxacode", "fallback"]).default("auto"),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      !databaseUrlAllowed(data.DATABASE_URL, appDatabaseUser, data.YUNPU_ENV)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["DATABASE_URL"],
+        message:
+          "DATABASE_URL must use user genealogy_app and the database paired with YUNPU_ENV",
+      });
+    }
+    if (
+      !databaseUrlAllowed(
+        data.AUTH_DATABASE_URL,
+        authDatabaseUser,
+        data.YUNPU_ENV,
+      )
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["AUTH_DATABASE_URL"],
+        message:
+          "AUTH_DATABASE_URL must use user auth_runtime and the database paired with YUNPU_ENV",
+      });
+    }
+
+    if (data.YUNPU_ENV === "production") {
+      if (!data.BETTER_AUTH_URL.startsWith("https://")) {
         ctx.addIssue({
           code: "custom",
-          message:
-            "DATABASE_URL must use user genealogy_app and the database paired with YUNPU_ENV",
+          path: ["BETTER_AUTH_URL"],
+          message: "BETTER_AUTH_URL must use https:// in production",
         });
       }
-    }),
-  AUTH_DATABASE_URL: z
-    .string()
-    .min(1)
-    .superRefine((databaseUrl, ctx) => {
-      if (!databaseUrlAllowed(databaseUrl, authDatabaseUser)) {
+      if (!data.PUBLIC_WEB_URL || !data.PUBLIC_WEB_URL.startsWith("https://")) {
         ctx.addIssue({
           code: "custom",
-          message:
-            "AUTH_DATABASE_URL must use user auth_runtime and the database paired with YUNPU_ENV",
+          path: ["PUBLIC_WEB_URL"],
+          message: "PUBLIC_WEB_URL must be set and use https:// in production",
         });
       }
-    }),
-  BETTER_AUTH_SECRET: z.string().min(32),
-  BETTER_AUTH_URL: z.url(),
-  PORT: z.coerce.number().int().min(1).max(65535),
-  S3_ENDPOINT: z.string().min(1),
-  S3_REGION: z.string().min(1).default("us-east-1"),
-  S3_BUCKET: z.string().min(1),
-  S3_ACCESS_KEY_ID: z.string().min(1),
-  S3_SECRET_ACCESS_KEY: z.string().min(1),
-  YUNPU_CAPABILITY_TOKEN: z.string().min(1),
-  CORS_ORIGINS: z
-    .string()
-    .optional()
-    .transform((raw) =>
-      raw
-        ? raw
-            .split(",")
-            .map((item) => item.trim())
-            .filter((item) => item.length > 0)
-        : [],
-    ),
-  SMS_PROVIDER: z.enum(["console", "aliyun", "tencent"]).default("console"),
-  SMS_ALIYUN_ACCESS_KEY_ID: z.string().trim().min(1).optional(),
-  SMS_ALIYUN_ACCESS_KEY_SECRET: z.string().trim().min(1).optional(),
-  SMS_ALIYUN_SIGN_NAME: z.string().trim().min(1).optional(),
-  SMS_ALIYUN_TEMPLATE_CODE: z.string().trim().min(1).optional(),
-  // 赠送模板里的变量名，默认 code（验证码）与 min（有效期分钟）
-  SMS_ALIYUN_TEMPLATE_CODE_KEY: z.string().trim().min(1).default("code"),
-  SMS_ALIYUN_TEMPLATE_MIN_KEY: z.string().trim().min(1).default("min"),
-  WECHAT_PROVIDER: z.enum(["dev", "miniprogram", "open_platform"]).optional(),
-  WECHAT_APP_ID: z.string().trim().min(1).optional(),
-  WECHAT_APP_SECRET: z.string().trim().min(1).optional(),
-  WECHAT_REDIRECT_URI: z.url().optional(),
-  WECHAT_MP_APP_ID: z.string().trim().min(1).optional(),
-  WECHAT_MP_APP_SECRET: z.string().trim().min(1).optional(),
-  WECHAT_MP_ENV_VERSION: z
-    .enum(["develop", "trial", "release"])
-    .default("release"),
-  WECHAT_MP_PAGE: z.string().trim().min(1).default("pages/auth/confirm"),
-});
+      if (data.TRUST_PROXY !== "true") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["TRUST_PROXY"],
+          message: "TRUST_PROXY must be true in production",
+        });
+      }
+      if (data.SMS_PROVIDER === "console") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["SMS_PROVIDER"],
+          message: "SMS_PROVIDER cannot be console in production",
+        });
+      }
+      if (data.WECHAT_PROVIDER === "dev") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["WECHAT_PROVIDER"],
+          message: "WECHAT_PROVIDER cannot be dev in production",
+        });
+      }
+    }
+  });
 
 export type AppEnv = z.infer<typeof envSchema>;
 
@@ -184,25 +236,37 @@ function missingAliyunSmsFields(env: AppEnv): string[] {
   return required.filter((field) => !env[field]);
 }
 
-export function parseEnv(): AppEnv {
-  const parsed = envSchema.safeParse(process.env);
+export type EnvValidationResult =
+  | { ok: true; data: AppEnv }
+  | { ok: false; fields: string[] };
+
+export function validateEnv(
+  source: Record<string, string | undefined>,
+): EnvValidationResult {
+  const parsed = envSchema.safeParse(source);
   if (!parsed.success) {
-    console.error(failingFieldNames(parsed.error).join("\n"));
-    process.exit(1);
+    return { ok: false, fields: failingFieldNames(parsed.error) };
   }
   const missingSmsFields = missingAliyunSmsFields(parsed.data);
   if (missingSmsFields.length > 0) {
-    console.error(missingSmsFields.join("\n"));
-    process.exit(1);
+    return { ok: false, fields: missingSmsFields };
   }
   if (parsed.data.WECHAT_PROVIDER === "miniprogram") {
     const missingMp = (
       ["WECHAT_MP_APP_ID", "WECHAT_MP_APP_SECRET"] as const
     ).filter((field) => !parsed.data[field]);
     if (missingMp.length > 0) {
-      console.error(missingMp.join("\n"));
-      process.exit(1);
+      return { ok: false, fields: missingMp };
     }
   }
-  return parsed.data;
+  return { ok: true, data: parsed.data };
+}
+
+export function parseEnv(): AppEnv {
+  const result = validateEnv(process.env);
+  if (!result.ok) {
+    console.error(result.fields.join("\n"));
+    process.exit(1);
+  }
+  return result.data;
 }

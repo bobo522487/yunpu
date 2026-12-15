@@ -1,64 +1,64 @@
 .container {
   min-height: 100vh;
-  padding: 64rpx 36rpx;
   display: flex;
-  flex-direction: column;
+  align-items: center;
   justify-content: center;
+  padding: 40rpx;
+  box-sizing: border-box;
+  background-color: var(--bg);
+  color: var(--fg);
 }
 
 .card {
-  background: #ffffff;
-  border: 1rpx solid #e7e5e4;
-  border-radius: 24rpx;
+  width: 100%;
+  background: var(--card);
+  border: 1rpx solid var(--border);
+  border-radius: 28rpx;
   padding: 56rpx 40rpx;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  box-shadow: var(--shadow-md);
   text-align: center;
+  box-sizing: border-box;
 }
 
 .seal {
-  width: 96rpx;
-  height: 96rpx;
-  border-radius: 20rpx;
-  background: #0e6f8c;
-  color: #ffffff;
-  font-size: 44rpx;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 28rpx;
+  width: 108rpx;
+  height: 108rpx;
+  line-height: 108rpx;
+  margin: 0 auto 32rpx;
+  border-radius: 24rpx;
+  background: var(--primary);
+  color: var(--primary-fg);
+  font-size: 52rpx;
+  font-weight: 700;
 }
 
 .title {
   font-size: 36rpx;
-  font-weight: 600;
-  color: #1c1917;
-  margin-bottom: 14rpx;
+  font-weight: 700;
+  color: var(--fg);
+  margin-bottom: 16rpx;
 }
 
 .title.success {
-  color: #059669;
+  color: var(--living);
 }
 
 .title.warn {
-  color: #dc2626;
+  color: var(--destructive);
 }
 
 .desc {
-  font-size: 26rpx;
+  font-size: 28rpx;
+  color: var(--muted-fg);
   line-height: 1.6;
-  color: #57534e;
   margin-bottom: 36rpx;
 }
 
 .desc.warn {
-  color: #dc2626;
+  color: var(--destructive);
 }
 
 .nickname-field {
-  width: 100%;
   text-align: left;
   margin-bottom: 32rpx;
 }
@@ -66,30 +66,31 @@
 .label {
   display: block;
   font-size: 24rpx;
-  color: #57534e;
+  color: var(--muted-fg);
   margin-bottom: 10rpx;
 }
 
 .input {
   width: 100%;
-  height: 80rpx;
+  height: 82rpx;
   padding: 0 24rpx;
-  border: 1rpx solid #d6d3d1;
-  border-radius: 14rpx;
-  font-size: 28rpx;
-  background: #fafaf9;
   box-sizing: border-box;
+  border: 1rpx solid var(--border);
+  border-radius: 14rpx;
+  background: var(--muted);
+  font-size: 28rpx;
+  color: var(--fg);
+}
+
+.input-placeholder {
+  color: var(--muted-fg);
 }
 
 .confirm-btn {
   width: 100%;
   height: 88rpx;
   line-height: 88rpx;
-  border-radius: 16rpx;
-  background: #07c160;
-  color: #ffffff;
   font-size: 30rpx;
-  font-weight: 500;
   margin-bottom: 20rpx;
 }
 
@@ -97,8 +98,5 @@
   width: 100%;
   height: 84rpx;
   line-height: 84rpx;
-  border-radius: 16rpx;
-  background: #f5f5f4;
-  color: #44403c;
   font-size: 28rpx;
 }

@@ -1,12 +1,12 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { Plus } from 'lucide-react';
+import { formatLifespan } from '@yunpu/genealogy-core';
 import { type PersonFlowNode } from '../types';
 import { useSelfBoundPersonId } from '../SelfBoundPersonContext';
 import { CollapseToggleButton } from './CollapseToggleButton';
 import { resolvePersonCardName } from '../../utils/nameUtils';
 import {
-  formatPersonGregorianLifespan,
   getPersonAvatarUrl,
   getPersonDateDisplay,
   getPersonGender,
@@ -22,7 +22,7 @@ const ADD_MENU_ITEM_CLASS =
 const FirstAncestorBadgeIcon: React.FC = () => (
   <svg
     viewBox="0 0 20 20"
-    className="w-[14px] h-[14px] text-lineage-progenitor-fg"
+    className="w-[12px] h-[12px] text-lineage-progenitor-fg"
     fill="currentColor"
     aria-hidden="true"
   >
@@ -104,7 +104,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
 
     const rawBirthText = getPersonDateDisplay(person, 'birth').trim();
     const rawDeathText = getPersonDateDisplay(person, 'death').trim();
-    const gregorianLifespan = formatPersonGregorianLifespan(person);
+    const gregorianLifespan = formatLifespan(person);
 
     const topStripeClass = getGenderTopStripeClass(gender);
 
@@ -140,7 +140,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
         data-self-bound={isSelfBound ? 'true' : undefined}
         data-highlighted={isLineageHighlighted ? 'true' : undefined}
         data-dimmed={isDimmed ? 'true' : undefined}
-        className={`group relative w-[132px] h-[196px] rounded-[var(--radius-md)] border-t-[4px] ${topStripeClass} bg-card text-card-foreground flex flex-col items-center select-none outline-none transition-[box-shadow,opacity] duration-150 focus-visible:ring-[1.5px] focus-visible:ring-primary focus-visible:shadow-[var(--shadow-field-focus),var(--shadow-card-hover)] ${
+        className={`group relative w-[108px] h-[156px] rounded-[var(--radius-md)] border-t-[3px] ${topStripeClass} bg-card text-card-foreground flex flex-col items-center select-none outline-none transition-[box-shadow,opacity] duration-150 focus-visible:ring-[1.5px] focus-visible:ring-primary focus-visible:shadow-[var(--shadow-field-focus),var(--shadow-card-hover)] ${
           selected || data.isSelected
             ? 'ring-[1.5px] ring-primary shadow-[var(--shadow-field-focus),var(--shadow-card-hover)]'
             : isSelfBound
@@ -177,7 +177,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
         {/* Top-Left Self Bound Badge (ADR-0077) */}
         {isSelfBound && (
           <div
-            className="absolute top-[9px] left-[9px] px-1.5 h-[20px] rounded-full bg-emerald-600 text-white text-[11px] font-semibold flex items-center justify-center pointer-events-none z-20 shadow-sm"
+            className="absolute top-[6px] left-[6px] px-1 h-[17px] rounded-full bg-emerald-600 text-white text-[10px] font-semibold flex items-center justify-center pointer-events-none z-20 shadow-sm"
             title="已绑定为我"
           >
             我
@@ -187,7 +187,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
         {/* Top-Left First Ancestor Badge */}
         {isFirstAncestor && !isSelfBound && (
           <div
-            className="absolute top-[9px] left-[9px] w-[22.5px] h-[22.5px] rounded-full bg-lineage-progenitor-bg flex items-center justify-center pointer-events-none z-10"
+            className="absolute top-[6px] left-[6px] w-[19px] h-[19px] rounded-full bg-lineage-progenitor-bg flex items-center justify-center pointer-events-none z-10"
             title="开基始祖"
           >
             <FirstAncestorBadgeIcon />
@@ -198,7 +198,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
         {Boolean(onAddSpouse || onAddChild || onAddSibling) && (
         <div
           ref={menuContainerRef}
-          className="nodrag nopan nowheel absolute top-[3px] right-[3px] z-30"
+          className="nodrag nopan nowheel absolute top-[2px] right-[2px] z-30"
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
@@ -213,7 +213,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
               e.stopPropagation();
               onToggleAddMenu?.(isAddMenuOpen ? null : person.id);
             }}
-            className={`w-[32px] h-[32px] rounded-full flex items-center justify-center transition-[color,background-color,opacity] duration-150 cursor-pointer outline-none focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-primary focus-visible:shadow-[var(--shadow-field-focus)] ${
+            className={`w-[26px] h-[26px] rounded-full flex items-center justify-center transition-[color,background-color,opacity] duration-150 cursor-pointer outline-none focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-primary focus-visible:shadow-[var(--shadow-field-focus)] ${
               isAddMenuOpen
                 ? 'opacity-100 bg-[var(--surface-active)] text-primary'
                 : selected || data.isSelected
@@ -221,7 +221,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
                   : 'opacity-35 group-hover:opacity-100 text-muted-foreground hover:bg-[var(--surface-active)] hover:text-primary'
             }`}
           >
-            <Plus size={19} strokeWidth={2} />
+            <Plus size={15} strokeWidth={2} />
           </button>
 
           {isAddMenuOpen && (
@@ -229,7 +229,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
               role="dialog"
               aria-modal="false"
               aria-label={`为${displayName}加入亲属`}
-              className="absolute top-[38px] right-0 min-w-[112px] rounded-[var(--radius-lg)] overflow-hidden bg-popover border border-border shadow-[var(--shadow-popover)] z-50"
+              className="absolute top-[30px] right-0 min-w-[112px] rounded-[var(--radius-lg)] overflow-hidden bg-popover border border-border shadow-[var(--shadow-popover)] z-50"
             >
               <ul role="menu" className="py-1.5 m-0 list-none">
                 <li role="none">
@@ -257,21 +257,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
                     }}
                     className={ADD_MENU_ITEM_CLASS}
                   >
-                    加入儿子
-                  </button>
-                </li>
-                <li role="none">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    aria-disabled="false"
-                    onClick={() => {
-                      onToggleAddMenu?.(null);
-                      onAddChild?.(person.id, 'female');
-                    }}
-                    className={ADD_MENU_ITEM_CLASS}
-                  >
-                    加入女儿
+                    加入儿女
                   </button>
                 </li>
                 <li role="none">
@@ -285,21 +271,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
                     }}
                     className={ADD_MENU_ITEM_CLASS}
                   >
-                    加入兄弟
-                  </button>
-                </li>
-                <li role="none">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    aria-disabled="false"
-                    onClick={() => {
-                      onToggleAddMenu?.(null);
-                      onAddSibling?.(person.id, 'female');
-                    }}
-                    className={ADD_MENU_ITEM_CLASS}
-                  >
-                    加入姐妹
+                    加入兄妹
                   </button>
                 </li>
               </ul>
@@ -309,13 +281,13 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
         )}
 
         {/* 主体内容区：统一为圆形头像 + 横排姓名 */}
-        <div className="flex-1 w-full min-h-0 flex flex-col items-center justify-start overflow-hidden px-[10px] pt-[26px] pb-[4px] pointer-events-none">
+        <div className="flex-1 w-full min-h-0 flex flex-col items-center justify-start overflow-hidden px-[6px] pt-[20px] pb-[2px] pointer-events-none">
           <div
             aria-hidden="true"
-            className={`w-[64px] h-[64px] rounded-full overflow-hidden border flex items-center justify-center shrink-0 select-none ${
+            className={`w-[48px] h-[48px] rounded-full overflow-hidden border flex items-center justify-center shrink-0 select-none ${
               hasAvatar
                 ? 'border-border bg-[var(--surface-subtle)]'
-                : `${avatarToneClass} text-[22px] font-bold`
+                : `${avatarToneClass} text-[18px] font-bold`
             }`}
           >
             {hasAvatar ? (
@@ -331,23 +303,23 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
             )}
           </div>
 
-          <div className="mt-[8px] w-full text-[15px] leading-[1.25] font-medium text-card-foreground text-center line-clamp-2 break-words">
+          <div className="mt-[6px] w-full text-[13px] leading-[1.25] font-medium text-card-foreground text-center line-clamp-2 break-words">
             {displayName}
           </div>
         </div>
 
         {/* 底部统一对齐区：公历生殁年份（ADR-0071：竖排卡片不展示拼音行） */}
-        <div className="w-full shrink-0 px-[10px] pb-[18px] flex flex-col items-center pointer-events-none">
-          <div className="w-full text-[12px] leading-[1.3] text-muted-foreground tabular-nums text-center truncate">
+        <div className="w-full shrink-0 px-[6px] pb-[13px] flex flex-col items-center pointer-events-none">
+          <div className="w-full text-[10.5px] leading-[1.25] text-muted-foreground tabular-nums text-center truncate">
             {gregorianLifespan}
           </div>
         </div>
 
-        {/* 底部居中折叠/展开按钮（与横向图语义 100% 对齐，展开与折叠原地不动） */}
+        {/* 底部居中圆形折叠/展开按钮（ADR-0084：纯本地主脉单控折叠） */}
         {hasExpandable && (
           <div
             data-no-print="true"
-            className="nodrag nopan nowheel absolute -bottom-[12px] left-1/2 -translate-x-1/2 z-30 print:hidden"
+            className="nodrag nopan nowheel absolute -bottom-[11px] left-1/2 -translate-x-1/2 z-30 print:hidden"
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}

@@ -23,7 +23,6 @@ import {
   MEDIA_LINK_ROLES,
   MEDIA_LINK_TARGET_TYPES,
   MEMBER_ROLES,
-  PERSON_ADDRESS_KINDS,
   PERSON_ATTRIBUTE_KINDS,
   PERSON_EVENT_TYPES,
   PERSON_NAME_KINDS,
@@ -88,6 +87,7 @@ export const SmsPurposeSchema = z.enum([
   "reset_password",
   "bind_phone",
   "bind_person",
+  "census_recover",
 ]);
 export type SmsPurpose = z.infer<typeof SmsPurposeSchema>;
 
@@ -141,17 +141,62 @@ export const WechatCallbackQuerySchema = z.object({
 });
 export type WechatCallbackQuery = z.infer<typeof WechatCallbackQuerySchema>;
 
-export const WechatMpScanSchema = z.object({
-  ticket: z.string().trim().min(8).max(32),
-});
+export const WechatMpScanSchema = z
+  .object({
+    ticket: z.string().trim().min(6).max(32).optional(),
+    shortCode: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, "口令需为 6 位数字")
+      .optional(),
+  })
+  .refine((v) => Boolean(v.ticket || v.shortCode), {
+    message: "ticket 或 shortCode 至少提供一个",
+  });
 export type WechatMpScanInput = z.infer<typeof WechatMpScanSchema>;
 
-export const WechatMpConfirmSchema = z.object({
-  ticket: z.string().trim().min(8).max(32),
-  jsCode: z.string().trim().min(1).max(256),
-  nickname: z.string().trim().min(1).max(40).optional(),
-});
+export const WechatMpConfirmSchema = z
+  .object({
+    ticket: z.string().trim().min(6).max(32).optional(),
+    shortCode: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, "口令需为 6 位数字")
+      .optional(),
+    jsCode: z.string().trim().min(1).max(256),
+    nickname: z.string().trim().min(1).max(40).optional(),
+  })
+  .refine((v) => Boolean(v.ticket || v.shortCode), {
+    message: "ticket 或 shortCode 至少提供一个",
+  });
 export type WechatMpConfirmInput = z.infer<typeof WechatMpConfirmSchema>;
+
+export const WechatMpSessionInputSchema = z.object({
+  jsCode: z.string().trim().min(1, "缺少微信登录凭证").max(256),
+});
+export type WechatMpSessionInput = z.infer<typeof WechatMpSessionInputSchema>;
+
+export const WechatMpLoginInputSchema = z.discriminatedUnion("mode", [
+  z.object({
+    mode: z.literal("sms"),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^1[3-9]\d{9}$/, "请输入有效的 11 位中国大陆手机号"),
+    code: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, "请输入 6 位短信验证码"),
+    jsCode: z.string().trim().min(1).max(256).optional(),
+  }),
+  z.object({
+    mode: z.literal("password"),
+    email: z.string().trim().min(1, "请输入邮箱或手机号").max(160),
+    password: z.string().min(1, "请输入密码").max(128),
+    jsCode: z.string().trim().min(1).max(256).optional(),
+  }),
+]);
+export type WechatMpLoginInput = z.infer<typeof WechatMpLoginInputSchema>;
 
 export const AcceptInviteSchema = z.object({
   token: z.string().trim().min(1, "邀请 token 不能为空"),
@@ -646,7 +691,9 @@ export const PersonScalarPatchSchema = z
     generationWord: optionalNonBlank(20).nullable().optional(),
     relationTitle: optionalNonBlank(50).nullable().optional(),
     biography: z.string().trim().max(20000).nullable().optional(),
+    biographyManual: z.boolean().optional(),
     notes: z.string().trim().max(10000).nullable().optional(),
+    extras: z.record(z.string(), z.unknown()).nullable().optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, {
@@ -658,9 +705,6 @@ export const CreatePersonNameSchema = z.object({
   kind: z.enum(PERSON_NAME_KINDS),
   value: z.string().trim().min(1, "名号不能为空").max(120),
   surname: optionalNonBlank(50),
-  romanizedSurname: optionalNonBlank(120),
-  romanizedName: optionalNonBlank(120),
-  romanizedSuffix: optionalNonBlank(120),
   label: optionalNonBlank(50),
   isPrimary: z.boolean().optional(),
 });
@@ -670,9 +714,6 @@ const personNameUpdateShape = {
   kind: z.enum(PERSON_NAME_KINDS).optional(),
   value: z.string().trim().min(1, "名号不能为空").max(120).optional(),
   surname: optionalNonBlank(50).nullable().optional(),
-  romanizedSurname: optionalNonBlank(120).nullable().optional(),
-  romanizedName: optionalNonBlank(120).nullable().optional(),
-  romanizedSuffix: optionalNonBlank(120).nullable().optional(),
   label: optionalNonBlank(50).nullable().optional(),
   isPrimary: z.boolean().optional(),
 };
@@ -823,38 +864,21 @@ export type UpdatePersonAttributeInput = z.infer<
   typeof UpdatePersonAttributeSchema
 >;
 
-export const CreatePersonAddressSchema = z.object({
-  kind: z.enum(PERSON_ADDRESS_KINDS),
-  place: GenealogyPlaceSchema.nullable().optional(),
-  streetLine: z.string().trim().max(300).optional(),
-  postalCode: z.string().trim().max(32).optional(),
-  isPrimary: z.boolean().optional(),
-  visibility: z.enum(VISIBILITY_LEVELS).optional(),
-  validFrom: GenealogyDateSchema.nullable().optional(),
-  validTo: GenealogyDateSchema.nullable().optional(),
-  sortOrder: z.coerce.number().int().min(0).optional(),
-});
-export type CreatePersonAddressInput = z.infer<
-  typeof CreatePersonAddressSchema
->;
-
-export const UpdatePersonAddressSchema = z
+export const PersonAggregateAttributeUpdateSchema = z
   .object({
-    kind: z.enum(PERSON_ADDRESS_KINDS).optional(),
-    place: GenealogyPlaceSchema.nullable().optional(),
-    streetLine: z.string().trim().max(300).nullable().optional(),
-    postalCode: z.string().trim().max(32).nullable().optional(),
-    isPrimary: z.boolean().optional(),
+    id: z.uuid(),
+    label: z.string().trim().max(80).nullable().optional(),
+    value: z.string().trim().min(1).max(500).optional(),
     visibility: z.enum(VISIBILITY_LEVELS).optional(),
-    validFrom: GenealogyDateSchema.nullable().optional(),
-    validTo: GenealogyDateSchema.nullable().optional(),
+    validPeriod: GenealogyDateSchema.nullable().optional(),
+    metadata: z.record(z.string(), z.unknown()).nullable().optional(),
     sortOrder: z.coerce.number().int().min(0).optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, {
+  .refine((value) => Object.keys(value).some((key) => key !== "id"), {
     message: "至少提供一个要修改的字段",
   });
-export type UpdatePersonAddressInput = z.infer<
-  typeof UpdatePersonAddressSchema
+export type PersonAggregateAttributeUpdateInput = z.infer<
+  typeof PersonAggregateAttributeUpdateSchema
 >;
 
 export const CreateMediaLinkSchema = z
@@ -982,6 +1006,14 @@ export const UpdatePersonAggregateSchema = z
       })
       .strict()
       .optional(),
+    attributes: z
+      .object({
+        create: z.array(CreatePersonAttributeSchema).optional(),
+        update: z.array(PersonAggregateAttributeUpdateSchema).optional(),
+        deleteIds: z.array(z.uuid()).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .refine(
@@ -989,7 +1021,8 @@ export const UpdatePersonAggregateSchema = z
       value.person !== undefined ||
       hasAggregateOps(value.names) ||
       hasAggregateOps(value.relations) ||
-      hasAggregateOps(value.events),
+      hasAggregateOps(value.events) ||
+      hasAggregateOps(value.attributes),
     {
       message: "至少提供一个要修改的字段或子项操作",
     },
@@ -1039,12 +1072,18 @@ export const CreateRelativeSchema = z.object({
 });
 export type CreateRelativeInput = z.infer<typeof CreateRelativeSchema>;
 
-export const SubgraphQuerySchema = z.object({
-  rootPersonId: z.uuid(),
-  upDepth: z.coerce.number().int().min(0).max(10).optional(),
-  downDepth: z.coerce.number().int().min(0).max(20).optional(),
-  limit: z.coerce.number().int().min(1).max(1000).optional(),
-});
+export const SubgraphQuerySchema = z
+  .object({
+    rootPersonId: z.uuid().optional(),
+    lineageId: z.uuid().optional(),
+    mode: z.enum(["window", "wufu"]).optional(),
+    upDepth: z.coerce.number().int().min(0).max(10).optional(),
+    downDepth: z.coerce.number().int().min(0).max(20).optional(),
+    limit: z.coerce.number().int().min(1).max(1000).optional(),
+  })
+  .refine((v) => Boolean(v.rootPersonId || v.lineageId), {
+    message: "rootPersonId 或 lineageId 至少提供一项",
+  });
 export type SubgraphQueryInput = z.infer<typeof SubgraphQuerySchema>;
 
 export const ProjectIdParamsSchema = z.object({
@@ -1096,12 +1135,6 @@ export const PersonAttributeIdParamsSchema = z.object({
   attributeId: z.uuid(),
 });
 
-export const PersonAddressIdParamsSchema = z.object({
-  projectId: z.uuid(),
-  personId: z.uuid(),
-  addressId: z.uuid(),
-});
-
 export const MediaLinkIdParamsSchema = z.object({
   projectId: z.uuid(),
   linkId: z.uuid(),
@@ -1114,6 +1147,7 @@ export const PageQuerySchema = z.object({
 
 export const ListPersonsQuerySchema = PageQuerySchema.extend({
   lineageId: z.uuid().optional(),
+  q: optionalNonBlank(100),
 });
 
 export const ListProjectsQuerySchema = PageQuerySchema.extend({

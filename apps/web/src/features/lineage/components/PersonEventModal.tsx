@@ -7,8 +7,8 @@ import {
   ModalHeader,
   ModalShell,
 } from '@/components/ui/modal';
-import { FormSelect } from '@/components/ui/form-select';
 import { Textarea } from '@/components/ui/textarea';
+import { cn } from '../../../lib/utils';
 import { DateInput, type GenealogyDate } from '../../date-input';
 import { PlaceInput, type GenealogyPlace } from '../../place-input';
 import type { PersonDto } from '../api';
@@ -16,6 +16,7 @@ import { type PersonEventType } from '../types';
 import {
   buildEventTypeGroups,
   type EventEditContext,
+  type EventTypeGroup,
   resolveEventDisplayTitle,
   type UnifiedEventSubmitPayload,
 } from '../utils/personEvents';
@@ -48,9 +49,23 @@ interface PersonEventModalProps {
   onDelete?: (context: EventEditContext) => Promise<void> | void;
 }
 
+function findGroupLabelForEventType(
+  groups: ReadonlyArray<EventTypeGroup>,
+  type: PersonEventType | '',
+): string {
+  if (!type) return '';
+  for (const g of groups) {
+    if (g.options.some((opt) => opt.value === type)) {
+      return g.label;
+    }
+  }
+  return '';
+}
+
 /**
- * 统一事实输入/编辑弹窗（ADR-0043 / ADR-0052）：
- * 6 语义分组（人生/家庭/教育/职业/户籍/其他），支持自定义类型名称并在前端直接呈现。
+ * 统一事件录入/编辑弹窗（ADR-0087）：
+ * 取消下拉框，改为二级平铺选择：先选一级分类（人生/家庭/教育/职业/户籍/其他），
+ * 再选二级具体事件，选定后渐进展开日期、地点、备注表单；家庭事件的配偶选择同步平铺化。
  */
 export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   context,
@@ -61,14 +76,13 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   onDelete,
 }) => {
   const titleId = useId();
-  const typeSelectId = useId();
-  const spouseSelectId = useId();
   const subTypeInputId = useId();
   const dateInputId = useId();
   const placeInputId = useId();
   const descInputId = useId();
   const subTypeInputRef = useRef<HTMLInputElement>(null);
 
+  const [selectedGroupLabel, setSelectedGroupLabel] = useState('');
   const [eventType, setEventType] = useState<PersonEventType | ''>('');
   const [relationId, setRelationId] = useState<string>('');
   const [subType, setSubType] = useState('');
@@ -78,29 +92,14 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   const [structuredPlace, setStructuredPlace] =
     useState<GenealogyPlace | null>(null);
   const [description, setDescription] = useState('');
+  const [isLivingStatus, setIsLivingStatus] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (!context) return;
-    const init = context.initialEvent;
-    setEventType(init.type);
-    setRelationId(init.relationId ?? spouseOptions[0]?.relationId ?? '');
-    setSubType(init.subType ?? '');
-    setStructuredDate(init.structuredDate ?? null);
-    setStructuredPlace(init.structuredPlace ?? null);
-    setDescription(init.description || '');
-    setConfirmDelete(false);
-    setSaving(false);
-    if (context.mode === 'create' && !init.type) {
-      requestAnimationFrame(() => {
-        document.getElementById(typeSelectId)?.focus();
-      });
-    }
-  }, [context, spouseOptions, typeSelectId]);
-
   const isLockedVital = Boolean(
-    context && context.initialEvent.type && VITAL_TYPES.has(context.initialEvent.type),
+    context &&
+      context.initialEvent.type &&
+      VITAL_TYPES.has(context.initialEvent.type),
   );
   const isEditingCouple = Boolean(
     context &&
@@ -121,22 +120,53 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     [context, isEditingCouple, hasSpouses],
   );
 
+  useEffect(() => {
+    if (!context) return;
+    const init = context.initialEvent;
+    setEventType(init.type);
+    setSelectedGroupLabel(
+      findGroupLabelForEventType(eventTypeGroups, init.type),
+    );
+    setRelationId(
+      init.relationId ??
+        (spouseOptions.length === 1 ? spouseOptions[0].relationId : ''),
+    );
+    setSubType(init.subType ?? '');
+    setStructuredDate(init.structuredDate ?? null);
+    setStructuredPlace(init.structuredPlace ?? null);
+    setDescription(init.description || '');
+    setIsLivingStatus(context.initialIsLiving ?? false);
+    setConfirmDelete(false);
+    setSaving(false);
+  }, [context, eventTypeGroups, spouseOptions]);
+
   if (!context) return null;
+
+  const activeGroup =
+    eventTypeGroups.find((g) => g.label === selectedGroupLabel) ?? null;
 
   const isCoupleEvent = Boolean(eventType && COUPLE_TYPES.has(eventType));
   const isOtherType = eventType === 'other';
 
+  const isDeathStatusModal = isLockedVital && eventType === 'death';
   const typeLabel = eventType
     ? resolveEventDisplayTitle(eventType, subType)
-    : '事实';
-  const modalTitle = isLockedVital
-    ? context.mode === 'create'
-      ? `记录${typeLabel}`
-      : `编辑${typeLabel}`
-    : context.mode === 'create'
-      ? '新增事实'
-      : `编辑${typeLabel}`;
+    : '事件';
+  const modalTitle = isDeathStatusModal
+    ? isLivingStatus
+      ? '编辑状态'
+      : '编辑去世信息'
+    : isLockedVital
+      ? context.mode === 'create'
+        ? `记录${typeLabel}`
+        : `编辑${typeLabel}`
+      : context.mode === 'create'
+        ? '新增事件'
+        : `编辑${typeLabel}`;
 
+  const showDetailFields = isDeathStatusModal
+    ? !isLivingStatus
+    : isLockedVital || Boolean(eventType);
   const showSubTypeField = isOtherType || subType.trim().length > 0;
   const resolvedRelationId = isCoupleEvent
     ? (relationId || context.initialEvent.relationId) ?? ''
@@ -147,8 +177,25 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     (!isCoupleEvent || Boolean(resolvedRelationId)) &&
     (!isOtherType || subType.trim().length > 0);
 
-  const handleTypeChange = (val: string) => {
-    const nextType = val as PersonEventType;
+  const handleSelectGroup = (group: EventTypeGroup) => {
+    setSelectedGroupLabel(group.label);
+    const enabledOptions = group.options.filter((opt) => !opt.disabled);
+    if (enabledOptions.length === 1) {
+      const only = enabledOptions[0];
+      setEventType(only.value);
+      if (only.value === 'other') {
+        requestAnimationFrame(() => {
+          subTypeInputRef.current?.focus();
+        });
+      }
+      return;
+    }
+    if (!group.options.some((opt) => opt.value === eventType)) {
+      setEventType('');
+    }
+  };
+
+  const handleSelectEventType = (nextType: PersonEventType) => {
     setEventType(nextType);
     if (nextType === 'other') {
       requestAnimationFrame(() => {
@@ -166,9 +213,10 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
       await onSubmit(context, {
         type: eventType,
         subType: subType.trim() || null,
-        structuredDate,
-        structuredPlace,
-        description,
+        structuredDate: isDeathStatusModal && isLivingStatus ? null : structuredDate,
+        structuredPlace: isDeathStatusModal && isLivingStatus ? null : structuredPlace,
+        description: isDeathStatusModal && isLivingStatus ? '' : description,
+        ...(isDeathStatusModal ? { isLiving: isLivingStatus } : {}),
         ...(resolvedRelationId ? { relationId: resolvedRelationId } : {}),
       });
     } catch {
@@ -209,42 +257,159 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
         className="flex flex-col flex-1 min-h-0"
       >
         <ModalBody className="space-y-4">
+          {isDeathStatusModal && (
+            <div className="space-y-2">
+              <span className={labelClass}>状态</span>
+              <div
+                role="radiogroup"
+                aria-label="在世状态"
+                data-testid="death-status-toggle"
+                className="flex flex-wrap gap-2"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={isLivingStatus}
+                  onClick={() => setIsLivingStatus(true)}
+                  className={cn(
+                    'px-4 py-1.5 rounded-md border text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    isLivingStatus
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-border bg-card text-foreground hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)]',
+                  )}
+                >
+                  在世
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!isLivingStatus}
+                  onClick={() => setIsLivingStatus(false)}
+                  className={cn(
+                    'px-4 py-1.5 rounded-md border text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    !isLivingStatus
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-border bg-card text-foreground hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)]',
+                  )}
+                >
+                  已故
+                </button>
+              </div>
+              {isLivingStatus && context.initialIsLiving === false && (
+                <p className="text-[12px] text-muted-foreground">
+                  保存后将标记为「在世」并清除已记录的去世信息。
+                </p>
+              )}
+            </div>
+          )}
+
           {!isLockedVital && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="space-y-3.5">
+              {/* 一级分类平铺 */}
               <div>
-                <label htmlFor={typeSelectId} className={labelClass}>
-                  类型
-                </label>
-                <FormSelect
-                  id={typeSelectId}
-                  columns={4}
-                  value={eventType}
-                  placeholder="请选择"
-                  onValueChange={handleTypeChange}
-                  groups={eventTypeGroups}
-                />
+                <span className={labelClass}>事件分类</span>
+                <div
+                  role="radiogroup"
+                  aria-label="事件分类"
+                  data-testid="event-group-tiles"
+                  className="grid grid-cols-3 sm:grid-cols-6 gap-2"
+                >
+                  {eventTypeGroups.map((group) => {
+                    const selected = selectedGroupLabel === group.label;
+                    const groupDisabled = group.options.every((o) => o.disabled);
+                    return (
+                      <button
+                        key={group.label}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        disabled={groupDisabled}
+                        onClick={() => handleSelectGroup(group)}
+                        className={cn(
+                          'h-9 rounded-md border text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:cursor-not-allowed',
+                          selected
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-border bg-card text-foreground hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)]',
+                        )}
+                      >
+                        {group.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
+              {/* 二级具体事件平铺（选中一级后展现） */}
+              {activeGroup && activeGroup.options.length > 1 && (
+                <div>
+                  <span className={labelClass}>具体事件</span>
+                  <div
+                    role="radiogroup"
+                    aria-label="具体事件"
+                    data-testid="event-type-tiles"
+                    className="flex flex-wrap gap-2"
+                  >
+                    {activeGroup.options.map((opt) => {
+                      const selected = eventType === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          disabled={opt.disabled}
+                          onClick={() => handleSelectEventType(opt.value)}
+                          className={cn(
+                            'px-3.5 py-1.5 rounded-md border text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:cursor-not-allowed',
+                            selected
+                              ? 'border-primary bg-primary/10 text-primary'
+                              : 'border-border bg-card text-foreground hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)]',
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 家庭事件：配偶平铺胶囊 */}
               {isCoupleEvent && (
                 <div>
-                  <label htmlFor={spouseSelectId} className={labelClass}>
-                    配偶
-                  </label>
+                  <span className={labelClass}>配偶</span>
                   {spouseOptions.length > 0 ? (
-                    <FormSelect
-                      id={spouseSelectId}
-                      layout="list"
-                      value={resolvedRelationId}
-                      disabled={isEditingCouple && spouseOptions.length <= 1}
-                      onValueChange={setRelationId}
-                      options={spouseOptions.map((sp) => ({
-                        value: sp.relationId,
-                        label: sp.spouseName,
-                      }))}
-                    />
+                    <div
+                      role="radiogroup"
+                      aria-label="选择配偶"
+                      data-testid="event-spouse-tiles"
+                      className="flex flex-wrap gap-2"
+                    >
+                      {spouseOptions.map((sp) => {
+                        const selected = resolvedRelationId === sp.relationId;
+                        const locked = isEditingCouple && spouseOptions.length <= 1;
+                        return (
+                          <button
+                            key={sp.relationId}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            disabled={locked}
+                            onClick={() => setRelationId(sp.relationId)}
+                            className={cn(
+                              'px-3 py-1.5 rounded-md border text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-70 disabled:cursor-default',
+                              selected
+                                ? 'border-primary bg-primary/10 text-primary'
+                                : 'border-border bg-card text-foreground hover:bg-[var(--surface-hover)]',
+                            )}
+                          >
+                            {sp.spouseName}
+                          </button>
+                        );
+                      })}
+                    </div>
                   ) : (
                     <input
-                      id={spouseSelectId}
                       type="text"
                       readOnly
                       value={context.spouseDisplayName || '未关联配偶'}
@@ -254,12 +419,16 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                 </div>
               )}
 
+              {/* 其他自定义类型名称 */}
               {showSubTypeField && (
                 <div>
                   <label htmlFor={subTypeInputId} className={labelClass}>
                     {isOtherType ? '类型名称' : '子类型'}
                     {isOtherType && (
-                      <span className="text-destructive ml-0.5" aria-hidden="true">
+                      <span
+                        className="text-destructive ml-0.5"
+                        aria-hidden="true"
+                      >
                         *
                       </span>
                     )}
@@ -270,6 +439,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                     type="text"
                     required={isOtherType}
                     maxLength={80}
+                    placeholder="如：中举、建祠、迁祖"
                     value={subType}
                     onChange={(e) => setSubType(e.target.value)}
                     className={inputClass}
@@ -279,39 +449,44 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
             </div>
           )}
 
-          <div>
-            <label htmlFor={dateInputId} className={labelClass}>
-              日期
-            </label>
-            <DateInput
-              id={dateInputId}
-              value={structuredDate}
-              onChange={setStructuredDate}
-            />
-          </div>
+          {/* 选定二级事件后渐进展开日期、地点、备注 */}
+          {showDetailFields && (
+            <div className="space-y-4 pt-1 border-t border-border/50">
+              <div>
+                <label htmlFor={dateInputId} className={labelClass}>
+                  日期
+                </label>
+                <DateInput
+                  id={dateInputId}
+                  value={structuredDate}
+                  onChange={setStructuredDate}
+                />
+              </div>
 
-          <div>
-            <label htmlFor={placeInputId} className={labelClass}>
-              地点
-            </label>
-            <PlaceInput
-              id={placeInputId}
-              value={structuredPlace}
-              onChange={setStructuredPlace}
-            />
-          </div>
+              <div>
+                <label htmlFor={placeInputId} className={labelClass}>
+                  地点
+                </label>
+                <PlaceInput
+                  id={placeInputId}
+                  value={structuredPlace}
+                  onChange={setStructuredPlace}
+                />
+              </div>
 
-          <div>
-            <label htmlFor={descInputId} className={labelClass}>
-              备注
-            </label>
-            <Textarea
-              id={descInputId}
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
+              <div>
+                <label htmlFor={descInputId} className={labelClass}>
+                  备注
+                </label>
+                <Textarea
+                  id={descInputId}
+                  rows={2}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
 
           {errorMessage && (
             <div
@@ -325,8 +500,10 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
 
         <ModalFooter className="justify-between">
           <div>
-            {context.canDelete && onDelete && (
-              confirmDelete ? (
+            {context.canDelete &&
+              onDelete &&
+              (!isDeathStatusModal || !isLivingStatus) &&
+              (confirmDelete ? (
                 <div className="flex items-center gap-2">
                   <Button
                     type="button"
@@ -358,8 +535,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                   <Trash2 size={14} aria-hidden="true" />
                   <span>删除</span>
                 </Button>
-              )
-            )}
+              ))}
           </div>
 
           <div className="flex items-center gap-2">

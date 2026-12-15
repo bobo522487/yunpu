@@ -73,9 +73,6 @@ function makeName(
   return {
     projectId: 'proj-1',
     surname: null,
-    romanizedSurname: null,
-    romanizedName: null,
-    romanizedSuffix: null,
     label: null,
     isPrimary: false,
     createdAt: TS,
@@ -256,7 +253,7 @@ function runLineageSsotTests() {
     ],
   });
   assert.equal(getPersonPrimaryTitle(anc), '乡贤');
-  assert.equal(getPersonDateDisplay(anc, 'birth'), '1900年5月12日');
+  assert.equal(getPersonDateDisplay(anc, 'birth'), '1900年5月12日（庚子年四月十四）');
   assert.equal(getPersonPlaceDisplay(anc, 'burial'), '江西省九江市德安县');
   assert.equal(
     getParentsForAssert(baseIndex, child.id).some(
@@ -439,7 +436,7 @@ function runLineageSsotTests() {
     assert.equal(seed.graphIndex.personById.size, seed.persons.length);
   }
 
-  // 5. Structured aliases via PersonNameDto ('曾用名' <-> 'former' & romanizedSuffix)
+  // 5. Structured aliases via PersonNameDto ('曾用名' <-> 'former')
   const legacyAliasItems = getPersonAliasItems(anc);
   assert.equal(legacyAliasItems.length, 2);
   assert.equal(legacyAliasItems[0]?.type, '字');
@@ -456,11 +453,10 @@ function runLineageSsotTests() {
       type: '曾用名',
       surname: '陈',
       name: '明远',
-      romanizedName: { surname: 'Chen', name: 'Mingyuan', suffix: 'gong' },
     },
   );
   assert.equal(aliasMutation.names?.create?.[0]?.kind, 'former');
-  assert.equal(aliasMutation.names?.create?.[0]?.romanizedSuffix, 'gong');
+  assert.equal(aliasMutation.names?.create?.[0]?.value, '明远');
 
   // 6. Generic treeOps utilities
   const sampleTree: TreeItem[] = [

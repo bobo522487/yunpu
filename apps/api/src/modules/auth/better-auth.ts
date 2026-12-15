@@ -7,18 +7,21 @@ import {
 } from "@yunpu/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { bearer } from "better-auth/plugins";
 import { config } from "../../config";
 import { uuidv7 } from "../../lib/ids";
 
 const env = config();
-const authDatabase = createDb(env.AUTH_DATABASE_URL);
+const authDatabase = createDb(env.AUTH_DATABASE_URL, {
+  max: env.AUTH_DATABASE_POOL_MAX,
+});
 
 export const authDb = authDatabase.db;
 export const authPool = authDatabase.pool;
 
 /**
- * Better Auth 配置（ADR-0078）：
- * 仅负责用户认证与会话；ADR-0078 已移除中间组织层。
+ * Better Auth 配置（ADR-0078 / ADR-0082）：
+ * 仅负责用户认证与会话；启用 bearer({ requireSignature: true }) 支持微信小程序复用全部业务接口。
  */
 export const auth = betterAuth({
   appName: "yunpu",
@@ -37,6 +40,7 @@ export const auth = betterAuth({
       verification: authVerification,
     },
   }),
+  plugins: [bearer({ requireSignature: true })],
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,

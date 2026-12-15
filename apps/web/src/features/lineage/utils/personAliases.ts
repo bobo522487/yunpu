@@ -66,18 +66,6 @@ export function formatAliasItemDisplayName(
   return [item.surname?.trim(), item.name?.trim()].filter(Boolean).join('');
 }
 
-export function formatAliasItemRomanized(
-  item: Pick<PersonAliasRecord, 'romanizedName'>,
-): string {
-  return [
-    item.romanizedName?.surname?.trim(),
-    item.romanizedName?.name?.trim(),
-    item.romanizedName?.suffix?.trim(),
-  ]
-    .filter(Boolean)
-    .join(' ');
-}
-
 export function formatAliasItemToSummaryString(
   item: PersonAliasRecord,
 ): string {
@@ -100,23 +88,11 @@ export function normalizeAliasItems(
     const name = item.name?.trim() || '';
     if (!surname && !name) return;
     const type = item.type?.trim() || undefined;
-    const rSur = item.romanizedName?.surname?.trim() || undefined;
-    const rNam = item.romanizedName?.name?.trim() || undefined;
-    const rSuf = item.romanizedName?.suffix?.trim() || undefined;
-    const romanizedName =
-      rSur || rNam || rSuf
-        ? {
-            ...(rSur ? { surname: rSur } : {}),
-            ...(rNam ? { name: rNam } : {}),
-            ...(rSuf ? { suffix: rSuf } : {}),
-          }
-        : undefined;
     result.push({
       id: item.id?.trim() || `alias-${idx + 1}`,
       ...(type ? { type } : {}),
       ...(surname ? { surname } : {}),
       name: name || surname || '',
-      ...(romanizedName ? { romanizedName } : {}),
     });
   });
   return result;
@@ -128,26 +104,12 @@ export function getPersonAliasItems(
   if (!person?.names?.length) return [];
   return person.names
     .filter((n) => !n.isPrimary)
-    .map((n) => {
-      const rSur = n.romanizedSurname?.trim() || undefined;
-      const rNam = n.romanizedName?.trim() || undefined;
-      const rSuf = n.romanizedSuffix?.trim() || undefined;
-      return {
-        id: n.id,
-        type: personNameKindToAliasType(n.kind, n.label),
-        ...(n.surname?.trim() ? { surname: n.surname.trim() } : {}),
-        name: n.value,
-        ...(rSur || rNam || rSuf
-          ? {
-              romanizedName: {
-                ...(rSur ? { surname: rSur } : {}),
-                ...(rNam ? { name: rNam } : {}),
-                ...(rSuf ? { suffix: rSuf } : {}),
-              },
-            }
-          : {}),
-      };
-    });
+    .map((n) => ({
+      id: n.id,
+      type: personNameKindToAliasType(n.kind, n.label),
+      ...(n.surname?.trim() ? { surname: n.surname.trim() } : {}),
+      name: n.value,
+    }));
 }
 
 export function formatPersonAliases(
@@ -173,9 +135,6 @@ export function buildAliasSaveMutation(
   const kind = aliasTypeToPersonNameKind(nextAlias.type);
   const label = nextAlias.type?.trim() || null;
   const surname = nextAlias.surname?.trim() || null;
-  const romanizedSurname = nextAlias.romanizedName?.surname?.trim() || null;
-  const romanizedName = nextAlias.romanizedName?.name?.trim() || null;
-  const romanizedSuffix = nextAlias.romanizedName?.suffix?.trim() || null;
   const value = nextAlias.name.trim() || surname || '';
 
   if (ctx.mode === 'edit' && ctx.initialAlias.id) {
@@ -188,9 +147,6 @@ export function buildAliasSaveMutation(
             value,
             label,
             surname,
-            romanizedSurname,
-            romanizedName,
-            romanizedSuffix,
           },
         ],
       },
@@ -205,9 +161,6 @@ export function buildAliasSaveMutation(
           value,
           ...(label ? { label } : {}),
           ...(surname ? { surname } : {}),
-          ...(romanizedSurname ? { romanizedSurname } : {}),
-          ...(romanizedName ? { romanizedName } : {}),
-          ...(romanizedSuffix ? { romanizedSuffix } : {}),
           isPrimary: false,
         },
       ],

@@ -1,3 +1,4 @@
+import { resolveProjectCapabilities } from '@yunpu/shared'
 import { useRef } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import {
@@ -5,10 +6,12 @@ import {
   FolderKanban,
   GitBranch,
   LibraryBig,
+  QrCode,
   Settings2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useProjectQuery } from '@/features/dashboard/queries'
+import { useCensusPendingCountQuery } from '@/features/census/queries'
 import { FamilyIcon } from '@/components/common/FamilyIcon'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { useSlidingIndicator } from '@/hooks/useSlidingIndicator'
@@ -52,6 +55,14 @@ export const railItems = [
     requiresProject: true,
   },
   {
+    key: 'census',
+    label: '采丁',
+    accessibleLabel: '采丁',
+    to: '/projects/:projectId/census',
+    icon: QrCode,
+    requiresProject: true,
+  },
+  {
     key: 'settings',
     label: '设置',
     accessibleLabel: '家族设置',
@@ -82,14 +93,26 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
     activeKey,
   })
 
-  const primaryItems = railItems.slice(0, 4)
-  const settingsItem = railItems[4]
-  const showSettingsItem = activeProject?.myRole !== 'viewer'
+  const capabilities = resolveProjectCapabilities(activeProject?.myRole)
+  const showWriteEntries = !capabilities.isViewer
+  const { data: censusPending } = useCensusPendingCountQuery(
+    projectId,
+    Boolean(projectId) && Boolean(activeProject) && showWriteEntries
+  )
+  const censusPendingCount = censusPending?.pendingCount ?? 0
+
+  const primaryItems = railItems
+    .slice(0, -1)
+    .filter((item) => item.key !== 'census' || showWriteEntries)
+  const settingsItem = railItems[railItems.length - 1]
+  const showSettingsItem = showWriteEntries
 
   const renderNavItem = (item: (typeof railItems)[number]) => {
     const Icon = item.icon
     const active = activeKey === item.key
     const disabled = item.requiresProject && !projectId
+    const badgeCount = item.key === 'census' ? censusPendingCount : 0
+    const badgeText = badgeCount > 99 ? '99+' : String(badgeCount)
 
     if (disabled) {
       return (
@@ -124,13 +147,21 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
       <Link
         key={item.key}
         to={url}
-        title={item.accessibleLabel}
-        aria-label={item.accessibleLabel}
+        title={
+          badgeCount > 0
+            ? `${item.accessibleLabel}（${badgeCount} 条待审核）`
+            : item.accessibleLabel
+        }
+        aria-label={
+          badgeCount > 0
+            ? `${item.accessibleLabel}，${badgeCount} 条待审核`
+            : item.accessibleLabel
+        }
         aria-current={active ? 'page' : undefined}
         data-nav-key={item.key}
         data-testid={`nc-mini-sidebar-${item.key}`}
         className={cn(
-          'flex h-14 w-[58px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-lg border font-semibold transition-colors duration-[var(--motion-fast)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+          'relative flex h-14 w-[58px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-lg border font-semibold transition-colors duration-[var(--motion-fast)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
           active
             ? 'border-primary/20 bg-[var(--surface-active)] text-accent-foreground'
             : 'border-transparent text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground'
@@ -144,6 +175,14 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
         <span className='text-xs leading-none tracking-[0.02em]'>
           {item.label}
         </span>
+        {badgeCount > 0 && (
+          <span
+            data-testid='nc-mini-sidebar-census-badge'
+            className='absolute top-1 right-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-destructive-foreground shadow-xs'
+          >
+            {badgeText}
+          </span>
+        )}
       </Link>
     )
   }

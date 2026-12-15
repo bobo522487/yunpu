@@ -1,10 +1,6 @@
 import type { PersonDto } from '../api';
-import type { BiographyPreviewPreferences, PersonAliasRecord } from '../types';
+import type { PersonAliasRecord } from '../types';
 import { formatPersonAliases, getPersonAliasItems } from '../utils/personAliases';
-import {
-  buildBiographyPreviewData,
-  type LiveBiographySummary,
-} from '../utils/personBiography';
 import {
   getPersonDateDisplay,
   getPersonGivenName,
@@ -13,7 +9,6 @@ import {
   getPersonSiblingSortOrder,
   resolvePersonDisplayName,
   resolvePersonRelationshipHeader,
-  resolveRomanizedDisplayName,
 } from '../utils/personDisplay';
 import {
   buildPersonalEvents,
@@ -50,7 +45,6 @@ export {
 
 export interface PersonDisplayView {
   displayName: string;
-  romanizedDisplay: string;
   relationshipSubtitle: string;
   aliasItems: PersonAliasRecord[];
   aliasesText: string;
@@ -77,25 +71,11 @@ export interface LineageReadModel {
   getDisplay: (personId: string) => PersonDisplayView;
   getFamilyUnits: (personId: string) => PersonFamilyModel | null;
   getPersonalEvents: (personId: string) => PersonalEventItem[];
-  getBiography: (personId: string, prefs?: BiographyPreviewPreferences) => LiveBiographySummary | null;
   getSummary: (personId: string, options?: PersonSummaryOptions) => string;
 }
 
-const DEFAULT_BIOGRAPHY_PREFS: BiographyPreviewPreferences = {
-  showBirth: true,
-  showBirthDetail: true,
-  showLife: true,
-  showDeath: true,
-  showDeathDetail: true,
-  showBiography: true,
-  showChildren: true,
-  showRemarks: true,
-  showPrivateInfo: false,
-};
-
 const EMPTY_DISPLAY: PersonDisplayView = {
   displayName: '',
-  romanizedDisplay: '',
   relationshipSubtitle: '',
   aliasItems: [],
   aliasesText: '',
@@ -172,7 +152,6 @@ export function createLineageReadModel(
     if (!person) return EMPTY_DISPLAY;
     return {
       displayName: resolvePersonDisplayName(person, clanSurname, graphIndex),
-      romanizedDisplay: resolveRomanizedDisplayName(person),
       relationshipSubtitle: resolvePersonRelationshipHeader(
         person,
         persons,
@@ -192,7 +171,6 @@ export function createLineageReadModel(
       persons,
       clanSurname,
       graphIndex,
-      topologyLookups,
       projectId,
     );
   };
@@ -201,22 +179,6 @@ export function createLineageReadModel(
     const person = personById.get(personId);
     if (!person) return [];
     return buildPersonalEvents(person);
-  };
-
-  const getBiography = (
-    personId: string,
-    prefs: BiographyPreviewPreferences = DEFAULT_BIOGRAPHY_PREFS,
-  ): LiveBiographySummary | null => {
-    const person = personById.get(personId);
-    if (!person) return null;
-    return buildBiographyPreviewData(
-      person,
-      persons,
-      prefs,
-      clanSurname,
-      graphIndex,
-      topologyLookups,
-    );
   };
 
   const getSummary = (
@@ -287,7 +249,6 @@ export function createLineageReadModel(
     getDisplay,
     getFamilyUnits,
     getPersonalEvents,
-    getBiography,
     getSummary,
   };
 }

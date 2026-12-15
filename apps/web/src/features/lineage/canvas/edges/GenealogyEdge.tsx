@@ -9,8 +9,9 @@ interface GenealogyEdgeData {
   isDimmed?: boolean;
 }
 
-const DEFAULT_VERTICAL_BUS_OFFSET_Y = 56;
-const MARRIAGE_BAR_OFFSET_Y = 24;
+const DEFAULT_VERTICAL_BUS_OFFSET_Y = 42;
+const MARRIAGE_BAR_OFFSET_Y = 16;
+const VERTICAL_CORNER_RADIUS = 6;
 
 /**
  * 构建横向大纲树的标准 90° 直角折线路径（0px 圆角，干练清晰）。
@@ -28,7 +29,7 @@ function buildHorizontalOrthogonalPath(
 }
 
 /**
- * 构建竖向谱系图「父/配偶 → 子女」单条连续 90° 直角折线路径：
+ * 构建竖向谱系图「父/配偶 → 子女」单条连续 6px 微圆角正交折线路径：
  * 彻底消除中间 UnionNode 拼接断口，并按 busOffsetY 为不同配偶分层错开水平总线，防止多配偶连线重叠。
  */
 function buildVerticalBusPath(
@@ -38,22 +39,45 @@ function buildVerticalBusPath(
   targetY: number,
   busOffsetY: number
 ): string {
-  if (Math.abs(targetX - sourceX) < 1) {
+  const dx = targetX - sourceX;
+  if (Math.abs(dx) < 1) {
     return `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`;
   }
   const dy = targetY - sourceY;
-  const clampedOffset = Math.max(16, Math.min(busOffsetY, Math.max(16, dy - 16)));
+  const clampedOffset = Math.max(12, Math.min(busOffsetY, Math.max(12, dy - 12)));
   const busY = sourceY + clampedOffset;
+  const dir = dx > 0 ? 1 : -1;
+  const r = Math.max(
+    0,
+    Math.min(
+      VERTICAL_CORNER_RADIUS,
+      Math.abs(dx) / 2,
+      Math.abs(busY - sourceY),
+      Math.abs(targetY - busY),
+    ),
+  );
+
+  if (r < 0.5) {
+    return [
+      `M ${sourceX} ${sourceY}`,
+      `L ${sourceX} ${busY}`,
+      `L ${targetX} ${busY}`,
+      `L ${targetX} ${targetY}`,
+    ].join(' ');
+  }
+
   return [
     `M ${sourceX} ${sourceY}`,
-    `L ${sourceX} ${busY}`,
-    `L ${targetX} ${busY}`,
+    `L ${sourceX} ${busY - r}`,
+    `Q ${sourceX} ${busY} ${sourceX + dir * r} ${busY}`,
+    `L ${targetX - dir * r} ${busY}`,
+    `Q ${targetX} ${busY} ${targetX} ${busY + r}`,
     `L ${targetX} ${targetY}`,
   ].join(' ');
 }
 
 /**
- * 构建竖向谱系图「父 → 配偶」底部 90° 直角 U 型婚姻连线（走在卡片下方 24px 处，与下方子女总线严格分层）。
+ * 构建竖向谱系图「父 → 配偶」底部 6px 微圆角 U 型婚姻连线（走在卡片下方 16px 处，与下方子女总线严格分层）。
  */
 function buildMarriageBracketPath(
   sourceX: number,
@@ -61,11 +85,34 @@ function buildMarriageBracketPath(
   targetX: number,
   targetY: number
 ): string {
+  const dx = targetX - sourceX;
   const barY = Math.max(sourceY, targetY) + MARRIAGE_BAR_OFFSET_Y;
+  const dir = dx >= 0 ? 1 : -1;
+  const r = Math.max(
+    0,
+    Math.min(
+      VERTICAL_CORNER_RADIUS,
+      Math.abs(dx) / 2,
+      Math.abs(barY - sourceY),
+      Math.abs(barY - targetY),
+    ),
+  );
+
+  if (r < 0.5) {
+    return [
+      `M ${sourceX} ${sourceY}`,
+      `L ${sourceX} ${barY}`,
+      `L ${targetX} ${barY}`,
+      `L ${targetX} ${targetY}`,
+    ].join(' ');
+  }
+
   return [
     `M ${sourceX} ${sourceY}`,
-    `L ${sourceX} ${barY}`,
-    `L ${targetX} ${barY}`,
+    `L ${sourceX} ${barY - r}`,
+    `Q ${sourceX} ${barY} ${sourceX + dir * r} ${barY}`,
+    `L ${targetX - dir * r} ${barY}`,
+    `Q ${targetX} ${barY} ${targetX} ${barY - r}`,
     `L ${targetX} ${targetY}`,
   ].join(' ');
 }

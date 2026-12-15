@@ -1,3 +1,8 @@
+import {
+  EVENT_TYPE_LABELS as CORE_EVENT_TYPE_LABELS,
+  PERSONAL_TYPE_RANK as CORE_PERSONAL_TYPE_RANK,
+  resolveEventTitle,
+} from '@yunpu/genealogy-core';
 import type {
   GenealogyDateInput,
   PersonEventType,
@@ -39,8 +44,6 @@ export const LIFE_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
   { value: 'burial', label: '埋葬' },
   { value: 'cremation', label: '火葬' },
   { value: 'adoption', label: '收养' },
-  { value: 'baptism', label: '洗礼' },
-  { value: 'will', label: '遗嘱' },
 ];
 
 /** 家庭分组（夫妻共享事件） */
@@ -73,7 +76,6 @@ export const RESIDENCE_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
   { value: 'residence', label: '迁居' },
   { value: 'emigration', label: '迁出' },
   { value: 'immigration', label: '迁入' },
-  { value: 'census', label: '普查' },
 ];
 
 /** 其他分组（支持用户输入自定义类型名称） */
@@ -151,30 +153,8 @@ export function buildEventTypeGroups(params: {
   return groups;
 }
 
-export const EVENT_TYPE_LABELS: Record<PersonEventType, string> = {
-  birth: '出生',
-  death: '去世',
-  burial: '埋葬',
-  cremation: '火葬',
-  adoption: '收养',
-  baptism: '洗礼',
-  education: '求学',
-  graduation: '毕业',
-  degree: '学位',
-  career: '职业',
-  military_service: '兵役',
-  retirement: '退休',
-  residence: '迁居',
-  emigration: '迁出',
-  immigration: '迁入',
-  census: '普查',
-  will: '遗嘱',
-  engagement: '订婚',
-  marriage: '结婚',
-  divorce: '离婚',
-  annulment: '无效',
-  other: '其他',
-};
+export const EVENT_TYPE_LABELS: Readonly<Record<PersonEventType, string>> =
+  CORE_EVENT_TYPE_LABELS;
 
 /**
  * 解析事件的前端展示标题：
@@ -184,11 +164,7 @@ export function resolveEventDisplayTitle(
   type: PersonEventType,
   subType?: string | null,
 ): string {
-  if (type === 'other') {
-    const customLabel = subType?.trim();
-    if (customLabel) return customLabel;
-  }
-  return EVENT_TYPE_LABELS[type] || '其他';
+  return resolveEventTitle(type, subType);
 }
 
 export type EventModalScope = 'personal' | 'couple';
@@ -203,6 +179,8 @@ export interface UnifiedEventSubmitPayload {
   metadata?: Record<string, unknown> | null;
   visibility?: VisibilityLevel;
   relationId?: string | null;
+  /** 仅在「状态/去世」弹窗中提交：true 切回在世并清除去世事件，false 标记已故 */
+  isLiving?: boolean;
 }
 
 export type EventEditInitialPayload = Omit<UnifiedEventSubmitPayload, 'type'> & {
@@ -217,6 +195,8 @@ export interface EventEditContext {
   targetPersonId: string;
   spouseDisplayName?: string;
   initialEvent: EventEditInitialPayload;
+  /** 打开「状态/去世」弹窗时的初始在世状态 */
+  initialIsLiving?: boolean;
   canDelete?: boolean;
 }
 
@@ -241,7 +221,6 @@ export interface PersonalEventItem {
 }
 
 const PERSONAL_REPEATABLE_TYPES = new Set<PersonEventType>([
-  'baptism',
   'adoption',
   'education',
   'graduation',
@@ -252,37 +231,13 @@ const PERSONAL_REPEATABLE_TYPES = new Set<PersonEventType>([
   'residence',
   'emigration',
   'immigration',
-  'census',
-  'will',
   'burial',
   'cremation',
   'other',
 ]);
 
-export const PERSONAL_TYPE_RANK: Record<PersonEventType, number> = {
-  birth: 0,
-  baptism: 3,
-  adoption: 5,
-  education: 10,
-  graduation: 15,
-  degree: 17,
-  career: 20,
-  military_service: 23,
-  engagement: 26,
-  marriage: 30,
-  divorce: 35,
-  annulment: 38,
-  residence: 40,
-  emigration: 42,
-  immigration: 44,
-  census: 46,
-  retirement: 48,
-  will: 49,
-  other: 50,
-  death: 80,
-  burial: 90,
-  cremation: 95,
-};
+export const PERSONAL_TYPE_RANK: Readonly<Record<PersonEventType, number>> =
+  CORE_PERSONAL_TYPE_RANK;
 
 function computeAgeLabel(
   birthYear: number | null,
@@ -391,8 +346,6 @@ export function buildEventSaveMutation(
   const relationId = nonEmptyOrUndefined(
     payload.relationId ?? context.initialEvent.relationId,
   );
-  const markDeceased = normalizedType === 'death' && targetPerson.isLiving;
-
   const existingByVital =
     normalizedType === 'birth' || normalizedType === 'death'
       ? getPersonVitalEvent(targetPerson, normalizedType)
@@ -401,6 +354,32 @@ export function buildEventSaveMutation(
     context.mode === 'edit'
       ? (context.sourceId ?? existingByVital?.id)
       : existingByVital?.id;
+
+  // 状态弹窗切回「在世」：原子置回 isLiving=true、清空 deathYear 并删除去世事件
+  if (normalizedType === 'death' && payload.isLiving === true) {
+    return {
+      person: { isLiving: true, deathYear: null },
+      ...(targetEventId ? { events: { deleteIds: [targetEventId] } } : {}),
+    };
+  }
+
+  const markDeceased =
+    normalizedType === 'death' &&
+    (targetPerson.isLiving || payload.isLiving === false);
+
+  // 仅标记「已故」但尚未填写任何去世时间/地点/备注，且原本无去世事件时，仅更新状态不创建空事件
+  if (
+    normalizedType === 'death' &&
+    !targetEventId &&
+    structuredDate === null &&
+    structuredPlace === null &&
+    !descOpt
+  ) {
+    return {
+      person: { isLiving: false },
+    };
+  }
+
   const existing = targetEventId
     ? targetPerson.events?.find((ev) => ev.id === targetEventId)
     : undefined;

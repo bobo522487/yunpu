@@ -1,0 +1,469 @@
+.reader-page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg);
+  color: var(--fg);
+}
+
+.empty-seal {
+  width: 96rpx;
+  height: 96rpx;
+  line-height: 96rpx;
+  border-radius: 22rpx;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 44rpx;
+  font-weight: 700;
+  text-align: center;
+  margin-bottom: 24rpx;
+}
+
+.page-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16rpx 28rpx;
+  background-color: var(--card);
+  border-bottom: 1rpx solid var(--border);
+}
+
+.page-eyebrow {
+  font-size: 24rpx;
+  color: var(--muted-fg);
+  font-weight: 500;
+}
+
+.page-section-pill {
+  font-size: 22rpx;
+  color: var(--accent-fg);
+  background-color: var(--accent);
+  padding: 4rpx 16rpx;
+  border-radius: 999rpx;
+  font-weight: 500;
+}
+
+.page-scroll {
+  flex: 1;
+  padding: 24rpx 24rpx 28rpx;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+/* 保留宣纸卷面阅读质感，深色模式下自动切换为柔和暗纸底色 */
+.paper-sheet {
+  padding: 36rpx 32rpx 28rpx;
+  min-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #fffdf8;
+  border: 1rpx solid #e7dcc8;
+  color: #2c1e16;
+}
+
+.theme-dark .paper-sheet {
+  background-color: var(--card);
+  border-color: var(--border);
+  color: var(--fg);
+}
+
+.sheet-heading {
+  display: block;
+  font-size: 34rpx;
+  font-weight: 700;
+  color: inherit;
+  text-align: left;
+  margin-bottom: 24rpx;
+}
+
+/* 谱书总目与谱文标题为 18px 档（Web 17 / 18px 两档） */
+.sheet-heading-lg {
+  font-size: 36rpx;
+}
+
+.toc-page .sheet-heading {
+  padding-bottom: 16rpx;
+  margin-bottom: 32rpx;
+  border-bottom: 2rpx solid currentColor;
+  opacity: 0.9;
+}
+
+.sheet-empty {
+  text-align: center;
+  color: var(--muted-fg);
+  font-size: 26rpx;
+  padding: 48rpx 0;
+}
+
+/* 封面 */
+.cover-page {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32rpx 12rpx;
+}
+
+.cover-border {
+  width: 100%;
+  min-height: 560rpx;
+  border: 4rpx double var(--primary);
+  border-radius: 12rpx;
+  padding: 64rpx 36rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: #fcf7ec;
+  box-sizing: border-box;
+}
+
+.theme-dark .cover-border {
+  background-color: var(--muted);
+}
+
+.cover-hall {
+  font-size: 28rpx;
+  color: var(--primary);
+  letter-spacing: 6rpx;
+  margin-bottom: 24rpx;
+}
+
+.cover-title {
+  font-size: 48rpx;
+  font-weight: 700;
+  color: inherit;
+  letter-spacing: 6rpx;
+  text-align: center;
+  margin-bottom: 24rpx;
+}
+
+.cover-sub {
+  font-size: 26rpx;
+  color: var(--muted-fg);
+  margin-bottom: 40rpx;
+}
+
+.cover-meta {
+  font-size: 24rpx;
+  color: var(--muted-fg);
+}
+
+/* 目录 */
+.toc-row {
+  display: flex;
+  align-items: baseline;
+  padding: 16rpx 8rpx;
+  border-bottom: 1rpx dashed var(--border);
+}
+
+.toc-row.level-2 {
+  padding-left: 32rpx;
+}
+
+.toc-row-title {
+  font-size: 28rpx;
+  color: inherit;
+}
+
+.toc-dots {
+  flex: 1;
+  margin: 0 16rpx;
+}
+
+.toc-row-page {
+  font-size: 24rpx;
+  color: var(--primary);
+}
+
+/* 谱文正文与三档字号 */
+.article-author {
+  display: block;
+  text-align: center;
+  font-size: 24rpx;
+  color: var(--muted-fg);
+  margin-bottom: 24rpx;
+}
+
+.article-para {
+  color: inherit;
+  text-indent: 2em;
+  margin-bottom: 22rpx;
+  line-height: 1.85;
+}
+
+.font-sm .article-para,
+.font-sm .lineage-summary {
+  font-size: 26rpx;
+}
+
+.font-md .article-para,
+.font-md .lineage-summary {
+  font-size: 30rpx;
+}
+
+.font-lg .article-para,
+.font-lg .lineage-summary {
+  font-size: 36rpx;
+}
+
+/* 索引表（族丁检索表）：与 Web 同列序与文案 */
+.index-row {
+  display: flex;
+  align-items: baseline;
+  padding: 8rpx 0;
+  border-bottom: 1rpx solid var(--border);
+  font-size: 24rpx;
+}
+
+.index-head {
+  font-weight: 600;
+  border-bottom-width: 2rpx;
+}
+
+.col-gen {
+  width: 132rpx;
+  flex-shrink: 0;
+}
+
+.col-name {
+  flex: 1;
+  font-weight: 600;
+}
+
+.col-father {
+  flex: 1;
+  color: var(--muted-fg);
+}
+
+.col-ref {
+  width: 104rpx;
+  flex-shrink: 0;
+  text-align: right;
+  color: var(--primary);
+}
+
+/* 谱系吊线（[X世] 姓名（排行），按世次缩进）与谱系表（[第X世] 姓名（父之子）） */
+.tree-entry {
+  display: flex;
+  align-items: baseline;
+  gap: 8rpx;
+  padding: 8rpx 0;
+  font-size: 24rpx;
+}
+
+.tree-gen {
+  font-size: 24rpx;
+  color: var(--primary);
+}
+
+.tree-name {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: inherit;
+}
+
+.tree-rank {
+  font-size: 24rpx;
+  color: var(--muted-fg);
+}
+
+.lineage-entry {
+  padding-bottom: 16rpx;
+  margin-bottom: 16rpx;
+  border-bottom: 1rpx dashed var(--border);
+}
+
+.lineage-entry-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-bottom: 4rpx;
+}
+
+.lineage-gen {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: inherit;
+}
+
+.lineage-name {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: inherit;
+}
+
+.lineage-father {
+  font-size: 24rpx;
+  color: var(--muted-fg);
+}
+
+.lineage-summary {
+  display: block;
+  font-size: 24rpx;
+  color: inherit;
+  opacity: 0.85;
+  line-height: 1.6;
+}
+
+.paper-footer {
+  margin-top: auto;
+  padding-top: 32rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: var(--muted-fg);
+}
+
+/* 底部工具栏 */
+.reader-toolbar {
+  background-color: var(--card);
+  border-top: 1rpx solid var(--border);
+  padding: 16rpx 24rpx calc(18rpx + env(safe-area-inset-bottom));
+}
+
+.tool-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16rpx;
+}
+
+.toc-trigger {
+  padding: 8rpx 22rpx;
+  border-radius: 12rpx;
+  background-color: var(--accent);
+  color: var(--accent-fg);
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.font-switcher {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.font-label {
+  font-size: 22rpx;
+  color: var(--muted-fg);
+}
+
+.font-chip {
+  padding: 6rpx 18rpx;
+  border-radius: 10rpx;
+  border: 1rpx solid var(--border);
+  font-size: 24rpx;
+  color: var(--fg);
+  background: var(--muted);
+}
+
+.font-chip.active {
+  background-color: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-fg);
+}
+
+.pager-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+
+.pager-btn {
+  flex: 1;
+  height: 74rpx;
+  line-height: 74rpx;
+  border-radius: 14rpx;
+  background-color: var(--muted);
+  color: var(--fg);
+  font-size: 26rpx;
+  font-weight: 600;
+  border: 1rpx solid var(--border);
+}
+
+.pager-btn::after {
+  border: none;
+}
+
+.pager-btn.disabled {
+  opacity: 0.45;
+}
+
+.pager-status {
+  min-width: 140rpx;
+  text-align: center;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: var(--muted-fg);
+}
+
+/* 目录抽屉 */
+.drawer-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background-color: var(--overlay);
+  z-index: 100;
+  display: flex;
+}
+
+.drawer-panel {
+  width: 78%;
+  height: 100%;
+  background-color: var(--card);
+  display: flex;
+  flex-direction: column;
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 32rpx 28rpx 20rpx;
+  border-bottom: 1rpx solid var(--border);
+}
+
+.drawer-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.drawer-close {
+  font-size: 40rpx;
+  color: var(--muted-fg);
+  padding: 0 8rpx;
+}
+
+.drawer-list {
+  flex: 1;
+  padding: 12rpx 0;
+}
+
+.drawer-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22rpx 28rpx;
+  border-bottom: 1rpx solid var(--border);
+}
+
+.drawer-active {
+  background-color: var(--accent);
+}
+
+.drawer-item-title {
+  font-size: 28rpx;
+  color: var(--fg);
+  flex: 1;
+  padding-right: 16rpx;
+}
+
+.drawer-item-page {
+  font-size: 22rpx;
+  color: var(--primary);
+}

@@ -1,25 +1,127 @@
 const http = require("node:http");
 const https = require("node:https");
 
-const ALLOWED_ACTIONS = new Set(["scan", "confirm"]);
+const ACTION_ROUTE_MAP = Object.freeze({
+  scan: "/api/v1/auth/wechat/miniprogram/scan",
+  confirm: "/api/v1/auth/wechat/miniprogram/confirm",
+  mpSession: "/api/v1/auth/wechat/miniprogram/session",
+  mpLogin: "/api/v1/auth/wechat/miniprogram/login",
+  smsSend: "/api/v1/auth/sms/send",
+});
 const REQUEST_TIMEOUT_MS = 8000;
 
-function postJson(urlString, payload) {
+function isAllowedApiPath(method, path) {
+  const upper = String(method || "GET").toUpperCase();
+  const rawPath = String(path || "");
+  if (!rawPath.startsWith("/api/v1/")) return false;
+  if (
+    rawPath.includes("..") ||
+    rawPath.includes("?") ||
+    rawPath.includes("#")
+  ) {
+    return false;
+  }
+
+  if (upper === "GET") {
+    return (
+      rawPath === "/api/v1/auth/session" ||
+      rawPath === "/api/v1/projects" ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}$/i.test(rawPath) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/lineages$/i.test(rawPath) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/lineages\/[0-9a-f-]{36}\/graph$/i.test(
+        rawPath,
+      ) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/subgraph$/i.test(rawPath) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/persons$/i.test(rawPath) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/persons\/[0-9a-f-]{36}$/i.test(
+        rawPath,
+      ) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/person-binding$/i.test(rawPath) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/books$/i.test(rawPath) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/books\/[0-9a-f-]{36}$/i.test(
+        rawPath,
+      ) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/books\/[0-9a-f-]{36}\/editions$/i.test(
+        rawPath,
+      )
+    );
+  }
+
+  if (upper === "POST") {
+    return (
+      rawPath === "/api/v1/auth/sign-out" ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/person-binding\/sms\/send$/i.test(
+        rawPath,
+      ) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/person-binding\/sms\/verify$/i.test(
+        rawPath,
+      ) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/persons$/i.test(rawPath) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/relatives$/i.test(rawPath)
+    );
+  }
+
+  if (upper === "PUT") {
+    return (
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/person-binding$/i.test(
+        rawPath,
+      ) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/persons\/[0-9a-f-]{36}\/aggregate$/i.test(
+        rawPath,
+      )
+    );
+  }
+
+  if (upper === "DELETE") {
+    return /^\/api\/v1\/projects\/[0-9a-f-]{36}\/person-binding$/i.test(
+      rawPath,
+    );
+  }
+
+  return false;
+}
+
+function buildQueryString(query) {
+  if (!query || typeof query !== "object") return "";
+  const params = new URLSearchParams();
+  Object.keys(query).forEach((key) => {
+    const val = query[key];
+    if (val !== undefined && val !== null && val !== "") {
+      params.append(key, String(val));
+    }
+  });
+  const str = params.toString();
+  return str ? `?${str}` : "";
+}
+
+/**
+ * 以 JSON 方式请求云谱后端并原样透传状态码与响应体：
+ * 支持 GET/POST/PUT/DELETE，非 GET 请求序列化 body，携带 Bearer 令牌，超时抛 upstream_timeout。
+ */
+function requestJson(urlString, options) {
+  const opts = options || {};
   return new Promise((resolve, reject) => {
     const parsed = new URL(urlString);
     const transport = parsed.protocol === "https:" ? https : http;
-    const rawBody = JSON.stringify(payload || {});
+    const method = String(opts.method || "GET").toUpperCase();
+    const hasBody = method !== "GET" && method !== "HEAD";
+    const rawBody = hasBody ? JSON.stringify(opts.body || {}) : "";
+    const headers = {};
+    if (hasBody) {
+      headers["content-type"] = "application/json";
+      headers["content-length"] = Buffer.byteLength(rawBody);
+    }
+    if (typeof opts.token === "string" && opts.token) {
+      headers.authorization = `Bearer ${opts.token}`;
+    }
 
     const req = transport.request(
       {
         hostname: parsed.hostname,
         port: parsed.port || (parsed.protocol === "https:" ? 443 : 80),
         path: `${parsed.pathname}${parsed.search}`,
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "content-length": Buffer.byteLength(rawBody),
-        },
+        method,
+        headers,
         timeout: REQUEST_TIMEOUT_MS,
       },
       (res) => {
@@ -42,26 +144,22 @@ function postJson(urlString, payload) {
       req.destroy(new Error("upstream_timeout"));
     });
     req.on("error", reject);
-    req.write(rawBody);
+    if (hasBody) {
+      req.write(rawBody);
+    }
     req.end();
   });
 }
 
 /**
- * 微信云开发中继云函数：
- * 仅允许转发 scan / confirm 两个扫码认证动作，防止 SSRF；
- * 需在云开发控制台配置环境变量 YUNPU_API_BASE_URL（如 http://公网IP:3001 或 https://api.example.com）。
+ * 微信云开发中继云函数（ADR-0082）：
+ * 严格按动作白名单与只读业务路径白名单转发请求并透传 Bearer 令牌，防止 SSRF 与越权写操作；
+ * 需在云开发控制台配置环境变量 YUNPU_API_BASE_URL。
  */
 exports.main = async (event) => {
-  const action = event && event.action;
-  if (!ALLOWED_ACTIONS.has(action)) {
-    return {
-      statusCode: 400,
-      data: { ok: false, message: "不支持的操作类型" },
-    };
-  }
-
-  const baseUrl = (process.env.YUNPU_API_BASE_URL || "").trim().replace(/\/+$/, "");
+  const baseUrl = (process.env.YUNPU_API_BASE_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
   if (!baseUrl) {
     return {
       statusCode: 500,
@@ -72,9 +170,53 @@ exports.main = async (event) => {
     };
   }
 
-  const targetUrl = `${baseUrl}/api/v1/auth/wechat/miniprogram/${action}`;
+  if (event && event.mode === "api") {
+    const method = String(event.method || "GET").toUpperCase();
+    const path = String(event.path || "");
+    if (!isAllowedApiPath(method, path)) {
+      return {
+        statusCode: 403,
+        data: { ok: false, message: "不允许访问该接口路径或方法" },
+      };
+    }
+    const qs = buildQueryString(event.query);
+    const targetUrl = `${baseUrl}${path}${qs}`;
+    try {
+      return await requestJson(targetUrl, {
+        method,
+        body: event.body,
+        token: typeof event.token === "string" ? event.token : "",
+      });
+    } catch (error) {
+      return {
+        statusCode: 502,
+        data: {
+          ok: false,
+          message: `转发云谱后端失败: ${error && error.message ? error.message : "unknown"}`,
+        },
+      };
+    }
+  }
+
+  const action = event && event.action;
+  const routePath =
+    typeof action === "string" && Object.hasOwn(ACTION_ROUTE_MAP, action)
+      ? ACTION_ROUTE_MAP[action]
+      : null;
+
+  if (!routePath) {
+    return {
+      statusCode: 400,
+      data: { ok: false, message: "不支持的操作类型" },
+    };
+  }
+
+  const targetUrl = `${baseUrl}${routePath}`;
   try {
-    return await postJson(targetUrl, event.body || {});
+    return await requestJson(targetUrl, {
+      method: "POST",
+      body: event.body || {},
+    });
   } catch (error) {
     return {
       statusCode: 502,

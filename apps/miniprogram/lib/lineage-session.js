@@ -1,0 +1,1448 @@
+/**
+ * 云谱小程序谱系图深会话模块（ADR-0082 / ADR-0085）。
+ *
+ * 零 wx 全局依赖：通过注入 `transport / storage / clock` 接缝管理全部业务状态、
+ * 异步竞态与持久化编排，让 `pages/lineage/tree.js` 退化为极薄的 `wx` 视图与手势适配器。
+ */
+
+const {
+  toChineseGeneration,
+  getPersonSealChar,
+  getPersonTone,
+  resolveCardName,
+  isAttachedSpouseNode,
+  formatGregorianLifespan,
+  buildTreeLayout,
+  buildHorizontalTreeLayout,
+  computeKinshipTitle,
+  formatPersonBiography,
+} = require("./tree-layout");
+const {
+  buildPersonFamilyGroups,
+  buildPersonTimelineFacts,
+  buildPersonDetailAttributes,
+} = require("./generated/genealogy-core");
+
+const SEX_LABELS = {
+  male: "男",
+  female: "女",
+  unknown: "未知",
+};
+
+const RELATIVE_ROLES = [
+  { key: "father", label: "父亲", defaultSex: "male" },
+  { key: "mother", label: "母亲", defaultSex: "female" },
+  { key: "spouse", label: "配偶", defaultSex: "unknown" },
+  { key: "son", label: "儿子", defaultSex: "male" },
+  { key: "daughter", label: "女儿", defaultSex: "female" },
+];
+
+const SEX_OPTIONS = [
+  { key: "male", label: "男" },
+  { key: "female", label: "女" },
+  { key: "unknown", label: "未知" },
+];
+
+/**
+ * ADR-0077：仅当「我」位于当前激活谱系内时展示「定位到我」。
+ */
+function canLocateSelfInLineage(boundPerson, activeLineage) {
+  return Boolean(
+    boundPerson &&
+      boundPerson.personId &&
+      activeLineage &&
+      activeLineage.id &&
+      boundPerson.lineageId === activeLineage.id,
+  );
+}
+
+/**
+ * 权限判定：owner / editor 可编辑任意族人，viewer 仅可编辑已绑定的本人资料。
+ */
+function canEditPerson(myRole, boundPerson, personId) {
+  if (!personId) return false;
+  if (myRole === "owner" || myRole === "editor") return true;
+  if (
+    myRole === "viewer" &&
+    boundPerson &&
+    boundPerson.personId &&
+    boundPerson.personId === personId
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 权限判定：仅 owner / editor 可在小程序端添加亲属或始祖。
+ */
+function canAddRelative(myRole) {
+  return myRole === "owner" || myRole === "editor";
+}
+
+function parseOptionalYear(raw) {
+  if (raw === undefined || raw === null) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  const num = Number(trimmed);
+  if (!Number.isInteger(num) || num < -5000 || num > 9999) return null;
+  return num;
+}
+
+/**
+ * 构造 PUT /api/v1/projects/:projectId/persons/:personId/aggregate 请求体。
+ * 兼容 viewer 本人编辑白名单（仅更新标量基础资料 + 现有主姓名）。
+ */
+function buildEditPersonAggregatePayload(personDetail, form) {
+  const detail = personDetail || {};
+  const input = form || {};
+  const version = Math.max(1, Number(detail.version) || 1);
+  const displayName = String(input.displayName || "").trim();
+  const surname = String(input.surname || "").trim();
+  const generationWord = String(input.generationWord || "").trim();
+  const relationTitle = String(input.relationTitle || "").trim();
+  const biography = String(input.biography || "").trim();
+  const sex =
+    input.sex === "male" || input.sex === "female" || input.sex === "unknown"
+      ? input.sex
+      : detail.sex || "unknown";
+  const isLiving = input.isLiving !== false;
+  const birthYear = parseOptionalYear(input.birthYear);
+  const deathYear = isLiving ? null : parseOptionalYear(input.deathYear);
+
+  const payload = {
+    version,
+    person: {
+      sex,
+      surname: surname || null,
+      birthYear,
+      deathYear,
+      isLiving,
+      generationWord: generationWord || null,
+      relationTitle: relationTitle || null,
+      biography: biography || null,
+    },
+  };
+
+  const namesList = Array.isArray(detail.names) ? detail.names : [];
+  const primaryName = namesList.find((n) => n && n.isPrimary) || namesList[0];
+  if (
+    displayName &&
+    primaryName &&
+    primaryName.id &&
+    displayName !== detail.displayName
+  ) {
+    payload.names = {
+      update: [{ id: primaryName.id, value: displayName }],
+    };
+  }
+  return payload;
+}
+
+/**
+ * 构造 POST /api/v1/projects/:projectId/relatives 请求体。
+ */
+function buildCreateRelativePayload(
+  anchorPersonId,
+  relationRole,
+  form,
+  lineageId,
+) {
+  const input = form || {};
+  const displayName = String(input.displayName || "").trim();
+  if (!anchorPersonId) {
+    throw new Error("missing_anchor_person_id");
+  }
+  if (!displayName) {
+    throw new Error("missing_display_name");
+  }
+
+  let direction = "other_to_new";
+  let kind = "biological_parent";
+  let defaultSex = "unknown";
+  if (relationRole === "father") {
+    direction = "new_to_other";
+    kind = "biological_parent";
+    defaultSex = "male";
+  } else if (relationRole === "mother") {
+    direction = "new_to_other";
+    kind = "biological_parent";
+    defaultSex = "female";
+  } else if (relationRole === "spouse") {
+    direction = "new_to_other";
+    kind = "spouse";
+    defaultSex = "unknown";
+  } else if (relationRole === "son") {
+    direction = "other_to_new";
+    kind = "biological_parent";
+    defaultSex = "male";
+  } else if (relationRole === "daughter") {
+    direction = "other_to_new";
+    kind = "biological_parent";
+    defaultSex = "female";
+  } else {
+    throw new Error(`unsupported_relation_role:${relationRole}`);
+  }
+
+  const sex =
+    input.sex === "male" || input.sex === "female" || input.sex === "unknown"
+      ? input.sex
+      : defaultSex;
+  const isLiving = input.isLiving !== false;
+  const person = {
+    displayName,
+    sex,
+    isLiving,
+  };
+  if (lineageId) person.lineageId = lineageId;
+  const surname = String(input.surname || "").trim();
+  if (surname) person.surname = surname;
+  const generationWord = String(input.generationWord || "").trim();
+  if (generationWord) person.generationWord = generationWord;
+  const relationTitle = String(input.relationTitle || "").trim();
+  if (relationTitle) person.relationTitle = relationTitle;
+  const biography = String(input.biography || "").trim();
+  if (biography) person.biography = biography;
+  const birthYear = parseOptionalYear(input.birthYear);
+  if (birthYear !== null) person.birthYear = birthYear;
+  const deathYear = isLiving ? null : parseOptionalYear(input.deathYear);
+  if (deathYear !== null) person.deathYear = deathYear;
+
+  return {
+    anchorPersonId,
+    person,
+    relations: [{ direction, kind }],
+  };
+}
+
+/**
+ * 构造空谱系添加始祖（POST /api/v1/projects/:projectId/persons）请求体，统一复用年份区间校验。
+ */
+function buildCreateProgenitorPayload(lineageId, form) {
+  const input = form || {};
+  const displayName = String(input.displayName || "").trim();
+  if (!displayName) {
+    throw new Error("missing_display_name");
+  }
+  const sex =
+    input.sex === "male" || input.sex === "female" || input.sex === "unknown"
+      ? input.sex
+      : "male";
+  const isLiving = input.isLiving !== false;
+  const body = {
+    displayName,
+    sex,
+    isLiving,
+  };
+  if (lineageId) body.lineageId = lineageId;
+  const surname = String(input.surname || "").trim();
+  if (surname) body.surname = surname;
+  const generationWord = String(input.generationWord || "").trim();
+  if (generationWord) body.generationWord = generationWord;
+  const relationTitle = String(input.relationTitle || "").trim();
+  if (relationTitle) body.relationTitle = relationTitle;
+  const biography = String(input.biography || "").trim();
+  if (biography) body.biography = biography;
+  const birthYear = parseOptionalYear(input.birthYear);
+  if (birthYear !== null) body.birthYear = birthYear;
+  const deathYear = isLiving ? null : parseOptionalYear(input.deathYear);
+  if (deathYear !== null) body.deathYear = deathYear;
+  return body;
+}
+
+function emptyEditForm() {
+  return {
+    displayName: "",
+    surname: "",
+    sex: "unknown",
+    isLiving: true,
+    birthYear: "",
+    deathYear: "",
+    generationWord: "",
+    relationTitle: "",
+    biography: "",
+  };
+}
+
+function emptyAddForm() {
+  return {
+    displayName: "",
+    surname: "",
+    sex: "male",
+    isLiving: true,
+    birthYear: "",
+    deathYear: "",
+    generationWord: "",
+    relationTitle: "",
+    biography: "",
+  };
+}
+
+function createInitialSessionState() {
+  return {
+    authState: "loading",
+    loadingTree: false,
+    errorMsg: "",
+
+    projects: [],
+    activeProject: null,
+    myRole: "viewer",
+    canAddPerson: false,
+
+    lineages: [],
+    lineageIndex: 0,
+    activeLineage: null,
+
+    boundPerson: null,
+    canLocateSelf: false,
+
+    viewMode: "vertical",
+    hasMoreAncestors: false,
+    hasMoreDescendants: false,
+    focusPersonId: "",
+
+    searchKeyword: "",
+    searchResults: [],
+    searching: false,
+
+    detailVisible: false,
+    detailPerson: null,
+    detailDisplayName: "",
+    detailTone: "unknown",
+    detailSealChar: "",
+    detailGeneration: "",
+    detailLifespan: "",
+    detailSexLabel: "",
+    detailLifeText: "",
+    detailAgeLabel: "",
+    detailBiography: "",
+    detailKinship: "",
+    detailRankBadge: "",
+    detailIsSelf: false,
+    detailFamily: { parents: [], siblings: [], spouses: [], children: [] },
+    detailFamilyCount: 0,
+    detailFamilyExpanded: false,
+    hasDetailFamily: false,
+    // 完整档案（按需拉取 GET /persons/:personId）：只读属性与事件时间线
+    detailExtrasStatus: "idle", // idle | loading | ready | error
+    detailExtrasError: "",
+    detailFacts: [],
+    detailAttributes: [],
+    hasDetailFacts: false,
+    hasDetailAttributes: false,
+    canBindAsMe: false,
+    canEditDetail: false,
+    canAddDetailRelative: false,
+    isEditingSelfOnly: false,
+    bindingSubmitting: false,
+
+    bindSmsMode: false,
+    bindSmsCode: "",
+    bindSmsSending: false,
+    bindSmsCooldown: 0,
+
+    editModalVisible: false,
+    editLoading: false,
+    editLoadFailed: false,
+    editSubmitting: false,
+    editForm: emptyEditForm(),
+
+    addModalVisible: false,
+    addModalMode: "relative",
+    addRelativeRole: "son",
+    addSubmitting: false,
+    addForm: emptyAddForm(),
+  };
+}
+
+function toEditForm(person) {
+  return {
+    displayName: (person && person.displayName) || "",
+    surname: (person && person.surname) || "",
+    sex: (person && person.sex) || "unknown",
+    isLiving: !person || person.isLiving !== false,
+    birthYear:
+      person && person.birthYear != null ? String(person.birthYear) : "",
+    deathYear:
+      person && person.deathYear != null ? String(person.deathYear) : "",
+    generationWord: (person && person.generationWord) || "",
+    relationTitle: (person && person.relationTitle) || "",
+    biography: (person && person.biography) || "",
+  };
+}
+
+/**
+ * 创建小程序谱系图深会话实例。
+ */
+function createMiniProgramLineageSession(deps) {
+  const transport = deps.transport;
+  const storage = deps.storage;
+  const clock = deps.clock || {
+    now: () => Date.now(),
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (id) => clearTimeout(id),
+    setInterval: (fn, ms) => setInterval(fn, ms),
+    clearInterval: (id) => clearInterval(id),
+  };
+  const onChange = deps.onChange || (() => {});
+  const onLayout = deps.onLayout || (() => {});
+  const onToast = deps.onToast || (() => {});
+
+  const state = createInitialSessionState();
+
+  let rawPersons = [];
+  let rawRelations = [];
+  let serverGenerations = null;
+  let personMap = {};
+  let topology = null;
+  let generationMap = {};
+  let editPersonDetail = null;
+  let detailExtrasSeq = 0;
+
+  let searchTimer = null;
+  let searchSeq = 0;
+  let bindSmsTimer = null;
+  let bindSmsExpiresAt = 0;
+
+  function patchState(patch) {
+    Object.assign(state, patch);
+    onChange(patch);
+  }
+
+  function resetGraphCache() {
+    rawPersons = [];
+    rawRelations = [];
+    serverGenerations = null;
+    personMap = {};
+    topology = null;
+    generationMap = {};
+  }
+
+  function clearTimers() {
+    if (searchTimer !== null) {
+      clock.clearTimeout(searchTimer);
+      searchTimer = null;
+    }
+    if (bindSmsTimer !== null) {
+      clock.clearInterval(bindSmsTimer);
+      bindSmsTimer = null;
+    }
+  }
+
+  function resolveClanSurname() {
+    return (
+      (state.activeLineage && state.activeLineage.surname) ||
+      (state.activeProject && state.activeProject.surname) ||
+      ""
+    );
+  }
+
+  function applyLayout(
+    targetRootId,
+    hasMoreAncestors,
+    hasMoreDescendants,
+    explicitViewMode,
+  ) {
+    const mode = explicitViewMode || state.viewMode || "vertical";
+    const boundPersonId =
+      (state.boundPerson && state.boundPerson.personId) || "";
+    const layoutOptions = {
+      focusPersonId: targetRootId,
+      boundPersonId,
+      startGeneration:
+        (state.activeLineage && state.activeLineage.startGeneration) || 1,
+      hasMoreAncestors,
+      serverGenerations,
+      // 卡片名与 Web 同口径：谱系姓氏优先，其次家族姓氏（ADR-0071 / ADR-0085）。
+      clanSurname: resolveClanSurname(),
+    };
+
+    const layout =
+      mode === "horizontal"
+        ? buildHorizontalTreeLayout(rawPersons, rawRelations, layoutOptions)
+        : buildTreeLayout(rawPersons, rawRelations, layoutOptions);
+
+    topology = layout.topology || null;
+    generationMap = layout.generationMap || {};
+
+    patchState({
+      viewMode: mode,
+      focusPersonId: targetRootId,
+      hasMoreAncestors,
+      hasMoreDescendants,
+      canLocateSelf: canLocateSelfInLineage(
+        state.boundPerson,
+        state.activeLineage,
+      ),
+      loadingTree: false,
+    });
+
+    onLayout({
+      layout,
+      mode,
+      focusPersonId: targetRootId,
+      hasMoreAncestors,
+      hasMoreDescendants,
+    });
+    return layout;
+  }
+
+  async function bootstrap() {
+    const session = await transport.ensureSession();
+    if (!session || !session.authenticated) {
+      patchState({ authState: "guest", errorMsg: "" });
+      return;
+    }
+
+    patchState({ authState: "ready", errorMsg: "" });
+    try {
+      const payload = await transport.get("/api/v1/projects");
+      const projects = (payload && payload.items) || [];
+      if (projects.length === 0) {
+        resetGraphCache();
+        patchState({
+          projects: [],
+          activeProject: null,
+          myRole: "viewer",
+          canAddPerson: false,
+          lineages: [],
+          activeLineage: null,
+          canLocateSelf: false,
+          units: [],
+          horizontalRows: [],
+          connectors: [],
+          floatingRuler: [],
+          horizontalRuler: [],
+        });
+        return;
+      }
+
+      const savedProjectId = storage.getActiveProjectId();
+      let idx = projects.findIndex((p) => p.id === savedProjectId);
+      if (idx < 0) idx = 0;
+      const activeProject = projects[idx];
+      if (activeProject.id !== savedProjectId) {
+        storage.setActiveProjectId(activeProject.id);
+      }
+
+      const myRole = activeProject.myRole || "viewer";
+      patchState({
+        projects,
+        activeProject,
+        myRole,
+        canAddPerson: canAddRelative(myRole),
+      });
+
+      await loadProjectContext(activeProject.id);
+    } catch (err) {
+      if (err && err.code === "UNAUTHORIZED") {
+        patchState({ authState: "guest" });
+        return;
+      }
+      patchState({
+        errorMsg: (err && err.message) || "加载家族列表失败",
+      });
+    }
+  }
+
+  async function loadProjectContext(projectId) {
+    patchState({
+      loadingTree: true,
+      errorMsg: "",
+      searchKeyword: "",
+      searchResults: [],
+      detailVisible: false,
+      editModalVisible: false,
+      addModalVisible: false,
+    });
+    try {
+      const [dirPayload, bindingPayload] = await Promise.all([
+        transport.get(`/api/v1/projects/${projectId}/lineages`),
+        transport
+          .get(`/api/v1/projects/${projectId}/person-binding`)
+          .catch(() => ({ boundPerson: null })),
+      ]);
+      const lineages = (dirPayload && dirPayload.lineages) || [];
+      const boundPerson =
+        (bindingPayload && bindingPayload.boundPerson) || null;
+
+      if (lineages.length === 0) {
+        resetGraphCache();
+        patchState({
+          lineages: [],
+          activeLineage: null,
+          boundPerson,
+          canLocateSelf: false,
+          units: [],
+          horizontalRows: [],
+          connectors: [],
+          floatingRuler: [],
+          horizontalRuler: [],
+          loadingTree: false,
+        });
+        return;
+      }
+
+      const savedLineageId = storage.getActiveLineageId();
+      let lIdx = lineages.findIndex((l) => l.id === savedLineageId);
+      if (lIdx < 0 && boundPerson && boundPerson.lineageId) {
+        lIdx = lineages.findIndex((l) => l.id === boundPerson.lineageId);
+      }
+      if (lIdx < 0) lIdx = 0;
+      const activeLineage = lineages[lIdx];
+      storage.setActiveLineageId(activeLineage.id);
+
+      const canLocate = canLocateSelfInLineage(boundPerson, activeLineage);
+      patchState({
+        lineages,
+        lineageIndex: lIdx,
+        activeLineage,
+        boundPerson,
+        canLocateSelf: canLocate,
+      });
+
+      const preferredRootId = canLocate ? boundPerson.personId : "";
+      await loadSubtreeForLineage(
+        projectId,
+        activeLineage,
+        preferredRootId,
+        canLocate ? "wufu" : "window",
+      );
+    } catch (err) {
+      if (err && err.code === "UNAUTHORIZED") {
+        patchState({ authState: "guest", loadingTree: false });
+        return;
+      }
+      patchState({
+        loadingTree: false,
+        errorMsg: (err && err.message) || "加载谱系失败",
+      });
+    }
+  }
+
+  async function loadSubtreeForLineage(
+    projectId,
+    lineage,
+    rootPersonId,
+    explicitMode,
+  ) {
+    patchState({ loadingTree: true, errorMsg: "" });
+    try {
+      const bound = state.boundPerson;
+      const useWufu =
+        explicitMode === "wufu" ||
+        (explicitMode !== "window" &&
+          Boolean(
+            rootPersonId &&
+              bound &&
+              bound.personId &&
+              rootPersonId === bound.personId,
+          ));
+
+      const query = {
+        lineageId: lineage.id,
+        mode: useWufu ? "wufu" : "window",
+        upDepth: 4,
+        downDepth: 5,
+        limit: useWufu ? 250 : 200,
+      };
+      if (rootPersonId) {
+        query.rootPersonId = rootPersonId;
+      }
+
+      const sub = await transport.get(
+        `/api/v1/projects/${projectId}/subgraph`,
+        query,
+      );
+      const persons = (sub && sub.persons) || [];
+      const relations = (sub && sub.relations) || [];
+      if (persons.length === 0 || !(sub && sub.rootPersonId)) {
+        resetGraphCache();
+        patchState({
+          units: [],
+          horizontalRows: [],
+          connectors: [],
+          floatingRuler: [],
+          horizontalRuler: [],
+          loadingTree: false,
+        });
+        return;
+      }
+
+      const resolvedRootId = rootPersonId || sub.rootPersonId;
+      rawPersons = persons;
+      rawRelations = relations;
+      serverGenerations = (sub && sub.generations) || null;
+      personMap = {};
+      for (const p of persons) {
+        personMap[p.id] = p;
+      }
+
+      applyLayout(
+        resolvedRootId,
+        Boolean(sub && sub.hasMoreAncestors),
+        Boolean(sub && sub.hasMoreDescendants),
+      );
+    } catch (err) {
+      if (err && err.code === "UNAUTHORIZED") {
+        patchState({ authState: "guest", loadingTree: false });
+        return;
+      }
+      patchState({
+        loadingTree: false,
+        errorMsg: (err && err.message) || "加载谱系树失败",
+      });
+    }
+  }
+
+  function setViewMode(nextMode) {
+    if (rawPersons.length === 0) {
+      patchState({ viewMode: nextMode });
+      return;
+    }
+    applyLayout(
+      state.focusPersonId,
+      state.hasMoreAncestors,
+      state.hasMoreDescendants,
+      nextMode,
+    );
+  }
+
+  function toggleViewMode() {
+    const nextMode =
+      state.viewMode === "horizontal" ? "vertical" : "horizontal";
+    setViewMode(nextMode);
+  }
+
+  async function selectLineageByIndex(idx) {
+    const lineage = state.lineages[idx];
+    if (!lineage || !state.activeProject) return;
+    storage.setActiveLineageId(lineage.id);
+    const canLocate = canLocateSelfInLineage(state.boundPerson, lineage);
+    patchState({
+      lineageIndex: idx,
+      activeLineage: lineage,
+      canLocateSelf: canLocate,
+      searchKeyword: "",
+      searchResults: [],
+      detailVisible: false,
+      editModalVisible: false,
+      addModalVisible: false,
+    });
+    const preferredRootId = canLocate ? state.boundPerson.personId : "";
+    await loadSubtreeForLineage(
+      state.activeProject.id,
+      lineage,
+      preferredRootId,
+      canLocate ? "wufu" : "window",
+    );
+  }
+
+  async function runSearch(keyword) {
+    if (!state.activeProject) return;
+    const seq = ++searchSeq;
+    patchState({ searching: true });
+    try {
+      const res = await transport.get(
+        `/api/v1/projects/${state.activeProject.id}/persons`,
+        { q: keyword, limit: 12 },
+      );
+      if (seq !== searchSeq) return;
+      patchState({
+        searchResults: (res && res.persons) || [],
+        searching: false,
+      });
+    } catch (_) {
+      if (seq !== searchSeq) return;
+      patchState({ searchResults: [], searching: false });
+    }
+  }
+
+  function inputSearch(rawKeyword) {
+    const keyword = String(rawKeyword || "").trim();
+    patchState({ searchKeyword: keyword });
+    if (searchTimer !== null) {
+      clock.clearTimeout(searchTimer);
+      searchTimer = null;
+    }
+    if (!keyword) {
+      searchSeq += 1;
+      patchState({ searchResults: [], searching: false });
+      return;
+    }
+    searchTimer = clock.setTimeout(() => {
+      searchTimer = null;
+      runSearch(keyword);
+    }, 280);
+  }
+
+  function clearSearch() {
+    if (searchTimer !== null) {
+      clock.clearTimeout(searchTimer);
+      searchTimer = null;
+    }
+    searchSeq += 1;
+    patchState({ searchKeyword: "", searchResults: [], searching: false });
+  }
+
+  async function selectSearchResult({ personId, targetLineageId }) {
+    if (!personId || !state.activeProject) return;
+
+    let lineage = state.activeLineage;
+    if (targetLineageId && (!lineage || lineage.id !== targetLineageId)) {
+      const lIdx = state.lineages.findIndex((l) => l.id === targetLineageId);
+      if (lIdx >= 0) {
+        lineage = state.lineages[lIdx];
+        storage.setActiveLineageId(lineage.id);
+        patchState({
+          lineageIndex: lIdx,
+          activeLineage: lineage,
+          canLocateSelf: canLocateSelfInLineage(state.boundPerson, lineage),
+        });
+      }
+    }
+    if (!lineage) return;
+
+    patchState({ searchResults: [] });
+    await loadSubtreeForLineage(
+      state.activeProject.id,
+      lineage,
+      personId,
+      "window",
+    );
+    openPersonDetail(personId);
+  }
+
+  async function locateSelf() {
+    const bound = state.boundPerson;
+    const lineage = state.activeLineage;
+    if (!canLocateSelfInLineage(bound, lineage) || !state.activeProject) {
+      return;
+    }
+    await loadSubtreeForLineage(
+      state.activeProject.id,
+      lineage,
+      bound.personId,
+      "wufu",
+    );
+  }
+
+  function openPersonDetail(personId) {
+    const person = personMap[personId];
+    if (!person) return false;
+    const clanSurname = resolveClanSurname();
+    const isAttachedSpouse = topology
+      ? isAttachedSpouseNode(topology, personId)
+      : false;
+    const { displayName: detailDisplayName } = resolveCardName(
+      person,
+      isAttachedSpouse,
+      clanSurname,
+    );
+    const gen = generationMap[personId];
+    const generationLabel = gen ? toChineseGeneration(gen) : "";
+    const boundId = (state.boundPerson && state.boundPerson.personId) || "";
+    const kinshipResult =
+      boundId && topology
+        ? computeKinshipTitle({
+            graphIndex: topology,
+            personsById: topology.personById,
+            selfPersonId: boundId,
+            targetPersonId: personId,
+          })
+        : null;
+    const kinship = kinshipResult ? kinshipResult.title : "";
+    const lifeParts = [];
+    if (person.birthYear) lifeParts.push(`${person.birthYear}年生`);
+    if (person.deathYear) lifeParts.push(`${person.deathYear}年卒`);
+    else if (person.isLiving === false) lifeParts.push("已故");
+    else lifeParts.push("健在");
+    // 与 Web 身份卡的年龄口径一致：仅当生卒年齐备时计算，异常年差（>130）不展示。
+    let detailAgeLabel = "";
+    if (person.birthYear && person.deathYear) {
+      const age = person.deathYear - person.birthYear;
+      if (age >= 0 && age <= 130) {
+        detailAgeLabel = `享年 ${age} 岁`;
+        lifeParts.push(detailAgeLabel);
+      }
+    }
+    const rankBadge = person.relationTitle || (isAttachedSpouse ? "配" : "");
+    const family = buildPersonFamilyGroups(personId, topology, clanSurname, [], rawRelations);
+    const detailFamilyIds = new Set([
+      ...family.parents.map((m) => m.id),
+      ...family.siblings.map((m) => m.id),
+      ...family.spouses.map((m) => m.id),
+      ...family.children.map((m) => m.id),
+    ]);
+    const detailFamilyCount = detailFamilyIds.size;
+    const hasDetailFamily = detailFamilyCount > 0;
+
+    const editable = canEditPerson(state.myRole, state.boundPerson, personId);
+    const addable = canAddRelative(state.myRole);
+
+    patchState({
+      detailVisible: true,
+      detailPerson: person,
+      detailDisplayName,
+      detailTone: getPersonTone(person),
+      detailSealChar: getPersonSealChar(detailDisplayName),
+      detailGeneration: generationLabel,
+      detailLifespan: formatGregorianLifespan(person),
+      detailSexLabel: SEX_LABELS[person.sex] || "未知",
+      detailLifeText: lifeParts.join(" · "),
+      detailAgeLabel,
+      detailBiography: formatPersonBiography(person, generationLabel),
+      detailKinship: kinship,
+      detailRankBadge: rankBadge,
+      detailIsSelf: boundId === personId,
+      detailFamily: family,
+      detailFamilyCount,
+      detailFamilyExpanded: false,
+      hasDetailFamily,
+      detailExtrasStatus: "idle",
+      detailExtrasError: "",
+      detailFacts: [],
+      detailAttributes: [],
+      hasDetailFacts: false,
+      hasDetailAttributes: false,
+      canBindAsMe: !boundId && person.isLiving !== false,
+      canEditDetail: editable,
+      canAddDetailRelative: addable,
+      isEditingSelfOnly: state.myRole === "viewer" && editable,
+      bindingSubmitting: false,
+      bindSmsMode: false,
+      bindSmsCode: "",
+    });
+    void loadDetailExtras(personId);
+    return true;
+  }
+
+  /**
+   * 按需拉取完整人物档案：子图只含卡片字段，属性 / 地址 / 事件时间线
+   * 需 GET /persons/:personId（后端已按角色过滤敏感字段）。
+   */
+  async function loadDetailExtras(personId) {
+    const project = state.activeProject;
+    if (!project || !personId) return;
+    const seq = ++detailExtrasSeq;
+    patchState({ detailExtrasStatus: "loading", detailExtrasError: "" });
+    try {
+      const res = await transport.get(
+        `/api/v1/projects/${project.id}/persons/${personId}`,
+      );
+      if (seq !== detailExtrasSeq) return;
+      const full = (res && res.person) || null;
+      if (!full) {
+        throw new Error("加载失败，请稍后重试");
+      }
+      if (
+        !state.detailVisible ||
+        !state.detailPerson ||
+        state.detailPerson.id !== personId
+      ) {
+        return;
+      }
+      const facts = buildPersonTimelineFacts(full, {
+        persons: rawPersons,
+        relations: rawRelations,
+        clanSurname: resolveClanSurname(),
+        topology,
+      });
+      const attributes = buildPersonDetailAttributes(full);
+      const updatedFamily = buildPersonFamilyGroups(
+        personId,
+        topology,
+        resolveClanSurname(),
+        full.events || [],
+        rawRelations,
+      );
+      patchState({
+        detailExtrasStatus: "ready",
+        detailFamily: updatedFamily,
+        detailFacts: facts,
+        hasDetailFacts: facts.length > 0,
+        detailAttributes: attributes.rows,
+        hasDetailAttributes: attributes.totalCount > 0,
+      });
+    } catch (err) {
+      if (seq !== detailExtrasSeq) return;
+      patchState({
+        detailExtrasStatus: "error",
+        detailExtrasError: (err && err.message) || "加载失败，请稍后重试",
+      });
+    }
+  }
+
+  function retryDetailExtras() {
+    const person = state.detailPerson;
+    if (!person || !person.id) return;
+    void loadDetailExtras(person.id);
+  }
+
+  function closeDetail() {
+    detailExtrasSeq += 1;
+    patchState({
+      detailVisible: false,
+      detailExtrasStatus: "idle",
+      detailExtrasError: "",
+      detailFacts: [],
+      detailAttributes: [],
+      hasDetailFacts: false,
+      hasDetailAttributes: false,
+      bindSmsMode: false,
+      bindSmsCode: "",
+    });
+  }
+
+  async function recenterOnDetail() {
+    const person = state.detailPerson;
+    if (!person || !state.activeProject || !state.activeLineage) return;
+    patchState({ detailVisible: false });
+    const bound = state.boundPerson;
+    const isMe = Boolean(bound && bound.personId === person.id);
+    await loadSubtreeForLineage(
+      state.activeProject.id,
+      state.activeLineage,
+      person.id,
+      isMe ? "wufu" : "window",
+    );
+  }
+
+  // ---- Edit Person Flow ----
+
+  async function openEditModal() {
+    const person = state.detailPerson;
+    const project = state.activeProject;
+    if (!person || !project || !state.canEditDetail) return;
+
+    patchState({
+      editModalVisible: true,
+      editLoading: true,
+      editLoadFailed: false,
+      editSubmitting: false,
+      editForm: toEditForm(person),
+    });
+
+    try {
+      const res = await transport.get(
+        `/api/v1/projects/${project.id}/persons/${person.id}`,
+      );
+      const full = (res && res.person) || person;
+      editPersonDetail = full;
+      patchState({
+        editLoading: false,
+        editForm: toEditForm(full),
+      });
+    } catch (err) {
+      editPersonDetail = null;
+      patchState({ editLoading: false, editLoadFailed: true });
+      onToast({
+        title: (err && err.message) || "加载最新资料失败，请关闭重试",
+        icon: "none",
+      });
+    }
+  }
+
+  function closeEditModal() {
+    patchState({ editModalVisible: false, editSubmitting: false });
+  }
+
+  function updateEditField(field, value) {
+    if (!field) return;
+    const nextForm = { ...state.editForm, [field]: value };
+    patchState({ editForm: nextForm });
+  }
+
+  function setEditLiving(isLiving) {
+    const living = Boolean(isLiving);
+    const nextForm = {
+      ...state.editForm,
+      isLiving: living,
+      deathYear: living ? "" : state.editForm.deathYear,
+    };
+    patchState({ editForm: nextForm });
+  }
+
+  async function submitEditPerson() {
+    const project = state.activeProject;
+    const lineage = state.activeLineage;
+    const detail = editPersonDetail || state.detailPerson;
+    if (
+      !project ||
+      !lineage ||
+      !detail ||
+      state.editSubmitting ||
+      state.editLoadFailed
+    ) {
+      return;
+    }
+
+    const displayName = String(state.editForm.displayName || "").trim();
+    if (!displayName) {
+      onToast({ title: "请输入姓名", icon: "none" });
+      return;
+    }
+
+    patchState({ editSubmitting: true });
+    try {
+      const payload = buildEditPersonAggregatePayload(detail, state.editForm);
+      await transport.mutate(
+        "PUT",
+        `/api/v1/projects/${project.id}/persons/${detail.id}/aggregate`,
+        payload,
+      );
+      patchState({ editModalVisible: false, editSubmitting: false });
+      onToast({ title: "资料已保存", icon: "success" });
+      await loadSubtreeForLineage(
+        project.id,
+        lineage,
+        state.focusPersonId || detail.id,
+      );
+      if (personMap[detail.id]) {
+        openPersonDetail(detail.id);
+      }
+    } catch (err) {
+      patchState({ editSubmitting: false });
+      onToast({
+        title: (err && err.message) || "保存失败，请重试",
+        icon: "none",
+      });
+    }
+  }
+
+  // ---- Add Relative / Progenitor Flow ----
+
+  function openAddRelativeModal() {
+    const person = state.detailPerson;
+    if (!person || !state.canAddDetailRelative) return;
+    const defaultSurname = person.surname || resolveClanSurname();
+    patchState({
+      addModalVisible: true,
+      addModalMode: "relative",
+      addRelativeRole: "son",
+      addSubmitting: false,
+      addForm: {
+        ...emptyAddForm(),
+        surname: defaultSurname,
+      },
+    });
+  }
+
+  function openAddProgenitorModal() {
+    if (!state.canAddPerson || !state.activeLineage) return;
+    patchState({
+      addModalVisible: true,
+      addModalMode: "progenitor",
+      addSubmitting: false,
+      addForm: {
+        ...emptyAddForm(),
+        surname: resolveClanSurname(),
+        isLiving: false,
+        relationTitle: "始祖",
+      },
+    });
+  }
+
+  function closeAddModal() {
+    patchState({ addModalVisible: false, addSubmitting: false });
+  }
+
+  function selectRelativeRole(role) {
+    if (!role) return;
+    const found = RELATIVE_ROLES.find((r) => r.key === role);
+    const patch = { addRelativeRole: role };
+    if (found && found.defaultSex !== "unknown") {
+      patch.addForm = { ...state.addForm, sex: found.defaultSex };
+    }
+    patchState(patch);
+  }
+
+  function updateAddField(field, value) {
+    if (!field) return;
+    patchState({ addForm: { ...state.addForm, [field]: value } });
+  }
+
+  function setAddLiving(isLiving) {
+    const living = Boolean(isLiving);
+    patchState({
+      addForm: {
+        ...state.addForm,
+        isLiving: living,
+        deathYear: living ? "" : state.addForm.deathYear,
+      },
+    });
+  }
+
+  async function submitAddPerson() {
+    const project = state.activeProject;
+    const lineage = state.activeLineage;
+    if (!project || !lineage || state.addSubmitting) return;
+
+    const displayName = String(state.addForm.displayName || "").trim();
+    if (!displayName) {
+      onToast({ title: "请输入姓名", icon: "none" });
+      return;
+    }
+
+    patchState({ addSubmitting: true });
+    try {
+      let focusId = state.focusPersonId;
+      if (state.addModalMode === "progenitor") {
+        const body = buildCreateProgenitorPayload(lineage.id, state.addForm);
+        const res = await transport.mutate(
+          "POST",
+          `/api/v1/projects/${project.id}/persons`,
+          body,
+        );
+        focusId = (res && res.person && res.person.id) || focusId;
+      } else {
+        const anchor = state.detailPerson;
+        if (!anchor) {
+          patchState({ addSubmitting: false });
+          return;
+        }
+        const payload = buildCreateRelativePayload(
+          anchor.id,
+          state.addRelativeRole,
+          state.addForm,
+          lineage.id,
+        );
+        await transport.mutate(
+          "POST",
+          `/api/v1/projects/${project.id}/relatives`,
+          payload,
+        );
+        focusId = anchor.id;
+      }
+
+      patchState({
+        addModalVisible: false,
+        addSubmitting: false,
+        detailVisible: false,
+      });
+      onToast({ title: "添加成功", icon: "success" });
+      await loadSubtreeForLineage(project.id, lineage, focusId);
+    } catch (err) {
+      patchState({ addSubmitting: false });
+      onToast({
+        title: (err && err.message) || "添加失败，请重试",
+        icon: "none",
+      });
+    }
+  }
+
+  // ---- Self Binding & SMS Cooldown Flow (ADR-0077) ----
+
+  function syncSmsCooldown() {
+    if (bindSmsTimer !== null) {
+      clock.clearInterval(bindSmsTimer);
+      bindSmsTimer = null;
+    }
+    const remaining = Math.ceil((bindSmsExpiresAt - clock.now()) / 1000);
+    if (remaining <= 0) {
+      bindSmsExpiresAt = 0;
+      if (state.bindSmsCooldown !== 0) {
+        patchState({ bindSmsCooldown: 0 });
+      }
+      return;
+    }
+    patchState({ bindSmsCooldown: remaining });
+    bindSmsTimer = clock.setInterval(() => {
+      const left = Math.ceil((bindSmsExpiresAt - clock.now()) / 1000);
+      if (left <= 0) {
+        clock.clearInterval(bindSmsTimer);
+        bindSmsTimer = null;
+        bindSmsExpiresAt = 0;
+        patchState({ bindSmsCooldown: 0 });
+      } else {
+        patchState({ bindSmsCooldown: left });
+      }
+    }, 1000);
+  }
+
+  async function finishBinding(person, boundPerson) {
+    const resolved = boundPerson || {
+      personId: person.id,
+      lineageId: person.lineageId,
+      displayName: person.displayName,
+    };
+    const canLocate = canLocateSelfInLineage(resolved, state.activeLineage);
+    const editable = canEditPerson(state.myRole, resolved, person.id);
+    patchState({
+      boundPerson: resolved,
+      canLocateSelf: canLocate,
+      canBindAsMe: false,
+      canEditDetail: editable,
+      isEditingSelfOnly: state.myRole === "viewer" && editable,
+      detailKinship: "本人",
+      detailIsSelf: true,
+      bindingSubmitting: false,
+      bindSmsMode: false,
+      bindSmsCode: "",
+    });
+    onToast({ title: "已绑定为本人", icon: "success" });
+    if (state.activeProject && state.activeLineage && canLocate) {
+      await loadSubtreeForLineage(
+        state.activeProject.id,
+        state.activeLineage,
+        resolved.personId,
+        "wufu",
+      );
+    } else {
+      applyLayout(
+        state.focusPersonId || person.id,
+        state.hasMoreAncestors,
+        state.hasMoreDescendants,
+      );
+    }
+  }
+
+  async function bindAsMe() {
+    const person = state.detailPerson;
+    const project = state.activeProject;
+    if (!person || !project || state.bindingSubmitting) return;
+
+    if (project.myRole === "viewer") {
+      patchState({ bindSmsMode: true });
+      return;
+    }
+
+    patchState({ bindingSubmitting: true });
+    try {
+      const res = await transport.mutate(
+        "PUT",
+        `/api/v1/projects/${project.id}/person-binding`,
+        { personId: person.id },
+      );
+      await finishBinding(person, res && res.boundPerson);
+    } catch (err) {
+      patchState({ bindingSubmitting: false });
+      onToast({
+        title: (err && err.message) || "绑定失败，请重试",
+        icon: "none",
+      });
+    }
+  }
+
+  function inputBindSmsCode(raw) {
+    const code = String(raw || "")
+      .replace(/\D/g, "")
+      .slice(0, 6);
+    patchState({ bindSmsCode: code });
+  }
+
+  async function sendBindSms() {
+    const person = state.detailPerson;
+    const project = state.activeProject;
+    if (
+      !person ||
+      !project ||
+      state.bindSmsSending ||
+      state.bindSmsCooldown > 0
+    ) {
+      return;
+    }
+    patchState({ bindSmsSending: true });
+    try {
+      await transport.mutate(
+        "POST",
+        `/api/v1/projects/${project.id}/person-binding/sms/send`,
+        { personId: person.id },
+      );
+      onToast({ title: "验证码已发送至预留手机", icon: "none" });
+      bindSmsExpiresAt = clock.now() + 60 * 1000;
+      syncSmsCooldown();
+    } catch (err) {
+      onToast({
+        title: (err && err.message) || "发送失败，请确认谱中已预留手机号",
+        icon: "none",
+      });
+    } finally {
+      patchState({ bindSmsSending: false });
+    }
+  }
+
+  async function verifyBindSms() {
+    const person = state.detailPerson;
+    const project = state.activeProject;
+    if (!person || !project || state.bindingSubmitting) return;
+    if (!/^\d{6}$/.test(state.bindSmsCode)) {
+      onToast({ title: "请输入 6 位短信验证码", icon: "none" });
+      return;
+    }
+    patchState({ bindingSubmitting: true });
+    try {
+      const res = await transport.mutate(
+        "POST",
+        `/api/v1/projects/${project.id}/person-binding/sms/verify`,
+        { personId: person.id, code: state.bindSmsCode },
+      );
+      await finishBinding(person, res && res.boundPerson);
+    } catch (err) {
+      patchState({ bindingSubmitting: false });
+      onToast({
+        title: (err && err.message) || "验证失败，请重试",
+        icon: "none",
+      });
+    }
+  }
+
+  return {
+    getState: () => state,
+    hasPerson: (personId) => Boolean(personMap[personId]),
+    hasGraph: () => rawPersons.length > 0,
+    getGeneration: (personId) => generationMap[personId] || null,
+    dispose: clearTimers,
+
+    bootstrap,
+    loadProjectContext,
+    loadSubtreeForLineage,
+    selectLineageByIndex,
+    setViewMode,
+    toggleViewMode,
+
+    inputSearch,
+    clearSearch,
+    selectSearchResult,
+    locateSelf,
+
+    openPersonDetail,
+    closeDetail,
+    retryDetailExtras,
+    recenterOnDetail,
+
+    openEditModal,
+    closeEditModal,
+    updateEditField,
+    setEditLiving,
+    submitEditPerson,
+
+    openAddRelativeModal,
+    openAddProgenitorModal,
+    closeAddModal,
+    selectRelativeRole,
+    updateAddField,
+    setAddLiving,
+    submitAddPerson,
+
+    bindAsMe,
+    inputBindSmsCode,
+    sendBindSms,
+    verifyBindSms,
+    syncSmsCooldown,
+  };
+}
+
+module.exports = {
+  SEX_LABELS,
+  RELATIVE_ROLES,
+  SEX_OPTIONS,
+  canLocateSelfInLineage,
+  canEditPerson,
+  canAddRelative,
+  buildEditPersonAggregatePayload,
+  buildCreateRelativePayload,
+  buildCreateProgenitorPayload,
+  createInitialSessionState,
+  createMiniProgramLineageSession,
+};

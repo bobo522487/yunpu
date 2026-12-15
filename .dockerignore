@@ -1,0 +1,15 @@
+node_modules
+**/node_modules
+**/dist
+.git
+.env
+.env.*
+!.env.example
+.local
+.worktrees
+.scratch
+coverage
+docs/research
+apps/miniprogram
+tests
+*.log

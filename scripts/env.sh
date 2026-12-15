@@ -37,9 +37,13 @@ esac
 # See docs/aistudio-dev-tunnel.md for the full runbook.
 dev_cors_origins=""
 dev_trust_proxy="false"
+dev_public_web_url=""
+dev_better_auth_url=""
 if [ "$name" = development ]; then
   dev_cors_origins=${YUNPU_DEV_CORS_ORIGINS:-}
   dev_trust_proxy=${YUNPU_DEV_TRUST_PROXY:-false}
+  dev_public_web_url=${YUNPU_DEV_PUBLIC_WEB_URL:-}
+  dev_better_auth_url=${YUNPU_DEV_BETTER_AUTH_URL:-}
   # Only guard the commands that write the env file. `down` and `ready` must
   # stay usable even when a shell still carries a stale/mistyped override.
   case $action in
@@ -51,6 +55,15 @@ if [ "$name" = development ]; then
           exit 1
           ;;
       esac
+      for url_value in "$dev_public_web_url" "$dev_better_auth_url"; do
+        case $url_value in
+          ""|http://*|https://*) ;;
+          *)
+            printf '%s\n' "YUNPU_DEV_PUBLIC_WEB_URL / YUNPU_DEV_BETTER_AUTH_URL must start with http:// or https://" >&2
+            exit 1
+            ;;
+        esac
+      done
       ;;
   esac
 fi
@@ -260,6 +273,35 @@ wait_containers_healthy() {
   return 1
 }
 
+# Read one KEY=VALUE entry from the repo-root .env without sourcing the file
+# (a value may contain shell metacharacters). Used only as a development-only
+# fallback for optional WeChat credentials: an explicitly exported shell value
+# still wins, and a missing/unreadable file yields an empty string. Keeping
+# this source in the root .env means a `verify` run (which calls `env.sh up`)
+# refreshes the runtime env without wiping local credentials.
+root_env_value() {
+  [ -f "$repo_root/.env" ] || return 0
+  awk -v key="$1" '
+    /^[[:space:]]*#/ { next }
+    /^[[:space:]]*$/ { next }
+    {
+      line = $0
+      sub(/^[[:space:]]*export[[:space:]]+/, "", line)
+      eq = index(line, "=")
+      if (!eq) next
+      k = substr(line, 1, eq - 1)
+      gsub(/[[:space:]]/, "", k)
+      if (k != key) next
+      v = substr(line, eq + 1)
+      sub(/^[[:space:]]+/, "", v)
+      sub(/[[:space:]]+$/, "", v)
+      if (v ~ /^".*"$/ || v ~ /^\047.*\047$/) v = substr(v, 2, length(v) - 2)
+      print v
+      exit
+    }
+  ' "$repo_root/.env"
+}
+
 write_env_file() {
   cat > "$runtime_dir/.env" <<EOF
 YUNPU_ENV=$name
@@ -267,7 +309,7 @@ DATABASE_URL=postgres://genealogy_app:example@127.0.0.1:$database_host_port/$dat
 AUTH_DATABASE_URL=postgres://auth_runtime:example@127.0.0.1:$database_host_port/$database_name
 MIGRATE_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:$database_host_port/$database_name
 BETTER_AUTH_SECRET=example-$name-better-auth-secret-0123456789
-BETTER_AUTH_URL=http://127.0.0.1:$app_port
+BETTER_AUTH_URL=${dev_better_auth_url:-http://127.0.0.1:$app_port}
 PORT=$app_port
 TRUST_PROXY=$dev_trust_proxy
 S3_ENDPOINT=http://127.0.0.1:$storage_host_port
@@ -281,17 +323,30 @@ EOF
   # template, so existing env/auth tests keep their exact baseline.
   if [ "$name" = development ]; then
     printf 'CORS_ORIGINS=%s\n' "$dev_cors_origins" >> "$runtime_dir/.env"
+    # 公网前端基址（登录回跳、太阳码降级链接等）；未配置时应用退回
+    # BETTER_AUTH_URL，保持原有本地行为。
+    if [ -n "$dev_public_web_url" ]; then
+      printf 'PUBLIC_WEB_URL=%s\n' "$dev_public_web_url" >> "$runtime_dir/.env"
+    fi
   fi
   # 可选的短信通道凭证：只有 shell 里显式提供时才写入，否则保持默认 console，
   # 保证未配置短信的本地环境与既有测试基线完全一致。
+  # 微信凭证例外：development 下若 shell 未显式提供，则从仓库根 .env 读取兜底，
+  # 这样 `verify` 里的 `env.sh up` 不会抹掉已配置的小程序凭证；shell 值仍优先，
+  # test 环境完全不读根 .env，保持逐字节不变。
   for sms_var in SMS_PROVIDER SMS_ALIYUN_ACCESS_KEY_ID \
     SMS_ALIYUN_ACCESS_KEY_SECRET SMS_ALIYUN_SIGN_NAME \
     SMS_ALIYUN_TEMPLATE_CODE SMS_ALIYUN_TEMPLATE_CODE_KEY \
     SMS_ALIYUN_TEMPLATE_MIN_KEY \
     WECHAT_PROVIDER WECHAT_MP_APP_ID WECHAT_MP_APP_SECRET \
-    WECHAT_MP_ENV_VERSION WECHAT_MP_PAGE \
+    WECHAT_MP_ENV_VERSION WECHAT_MP_PAGE WECHAT_MP_QR_MODE \
     WECHAT_APP_ID WECHAT_APP_SECRET WECHAT_REDIRECT_URI; do
     eval "sms_value=\${$sms_var:-}"
+    if [ -z "$sms_value" ] && [ "$name" = development ]; then
+      case $sms_var in
+        WECHAT_*) sms_value=$(root_env_value "$sms_var") ;;
+      esac
+    fi
     if [ -n "$sms_value" ]; then
       printf '%s=%s\n' "$sms_var" "$sms_value" >> "$runtime_dir/.env"
     fi

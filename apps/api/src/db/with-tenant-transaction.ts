@@ -3,7 +3,9 @@ import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { config } from "../config";
 import { extractDatabaseError, hasErrorMessagePattern } from "../lib/errors";
 
-const business = createDb(config().DATABASE_URL);
+const business = createDb(config().DATABASE_URL, {
+  max: config().DATABASE_POOL_MAX,
+});
 
 export const businessPool = business.pool;
 

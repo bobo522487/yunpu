@@ -35,6 +35,11 @@ import {
   versionConflict,
 } from "../../lib/errors";
 import {
+  createPersonAttributeMutation,
+  deletePersonAttributeMutation,
+  updatePersonAttributeMutation,
+} from "./attributes";
+import {
   hydratePersonsDetails,
   mapEventRow,
   mapPersonRow,
@@ -299,9 +304,6 @@ export async function createPersonMutation(
   const primaryValue = primaryName?.value ?? input.displayName;
   const primarySurname =
     primaryName?.surname !== undefined ? primaryName.surname : surname;
-  const primaryRomSurname = primaryName?.romanizedSurname ?? null;
-  const primaryRomName = primaryName?.romanizedName ?? null;
-  const primaryRomSuffix = primaryName?.romanizedSuffix ?? null;
   const primaryLabel = primaryName?.label ?? null;
 
   const { db, projectId } = tx;
@@ -328,13 +330,13 @@ export async function createPersonMutation(
       RETURNING
         id, project_id, lineage_id, sex, surname, display_name,
         birth_year, death_year, is_living,
-        generation_word, relation_title, biography, notes,
+        generation_word, relation_title, biography, biography_manual, notes,
         avatar_key, avatar_asset_id, version, created_at, updated_at
     ),
     inserted_name AS (
       INSERT INTO person_name (
         project_id, person_id, kind, value,
-        surname, romanized_surname, romanized_name, romanized_suffix, label, is_primary
+        surname, label, is_primary
       )
       SELECT
         ${projectId}::uuid,
@@ -342,15 +344,11 @@ export async function createPersonMutation(
         ${primaryKind},
         ${primaryValue},
         ${primarySurname},
-        ${primaryRomSurname},
-        ${primaryRomName},
-        ${primaryRomSuffix},
         ${primaryLabel},
         true
       FROM inserted_person ip
       RETURNING id, project_id, person_id, kind, value,
-                surname, romanized_surname, romanized_name, romanized_suffix,
-                label, is_primary, created_at, updated_at
+                surname, label, is_primary, created_at, updated_at
     )
     SELECT
       ip.id,
@@ -365,6 +363,7 @@ export async function createPersonMutation(
       ip.generation_word AS "generationWord",
       ip.relation_title AS "relationTitle",
       ip.biography,
+      ip.biography_manual AS "biographyManual",
       ip.notes,
       ip.avatar_key AS "avatarKey",
       ip.avatar_asset_id AS "avatarAssetId",
@@ -390,7 +389,9 @@ export type UpdatePersonValues = {
   generationWord?: string | null;
   relationTitle?: string | null;
   biography?: string | null;
+  biographyManual?: boolean;
   notes?: string | null;
+  extras?: Record<string, unknown> | null;
 };
 
 /**
@@ -434,7 +435,9 @@ export async function casUpdatePersonCore(
     "generationWord",
     "relationTitle",
     "biography",
+    "biographyManual",
     "notes",
+    "extras",
   ] as const) {
     if (effectiveValues[key] !== undefined) set[key] = effectiveValues[key];
   }
@@ -507,9 +510,6 @@ export async function createPersonNameMutation(
       kind: input.kind,
       value: input.value,
       surname: input.surname ?? null,
-      romanizedSurname: input.romanizedSurname ?? null,
-      romanizedName: input.romanizedName ?? null,
-      romanizedSuffix: input.romanizedSuffix ?? null,
       label: input.label ?? null,
       isPrimary: input.isPrimary ?? false,
     })
@@ -539,12 +539,6 @@ export async function updatePersonNameMutation(
   if (input.kind !== undefined) set.kind = input.kind;
   if (input.value !== undefined) set.value = input.value;
   if (input.surname !== undefined) set.surname = input.surname;
-  if (input.romanizedSurname !== undefined)
-    set.romanizedSurname = input.romanizedSurname;
-  if (input.romanizedName !== undefined)
-    set.romanizedName = input.romanizedName;
-  if (input.romanizedSuffix !== undefined)
-    set.romanizedSuffix = input.romanizedSuffix;
   if (input.label !== undefined) set.label = input.label;
   if (input.isPrimary !== undefined) set.isPrimary = input.isPrimary;
 
@@ -969,6 +963,24 @@ export async function updatePersonAggregateMutation(
     }
     for (const item of input.names.create ?? []) {
       await createPersonNameMutation(tx, personId, item);
+    }
+  }
+
+  if (input.attributes) {
+    for (const attributeId of input.attributes.deleteIds ?? []) {
+      await deletePersonAttributeMutation(tx, personId, attributeId, {
+        bumpPersonVersion: false,
+      });
+    }
+    for (const { id, ...patch } of input.attributes.update ?? []) {
+      await updatePersonAttributeMutation(tx, personId, id, patch, {
+        bumpPersonVersion: false,
+      });
+    }
+    for (const item of input.attributes.create ?? []) {
+      await createPersonAttributeMutation(tx, personId, item, {
+        bumpPersonVersion: false,
+      });
     }
   }
 

@@ -22,7 +22,7 @@ import {
 } from '../../dashboard/queries';
 import { uploadProjectMediaRequest } from '../../lineage/api';
 import { ApiError, errorMessage } from '../../../lib/api';
-import { resolveProjectSettingsAccess } from '../projectSettingsAccess';
+import { resolveProjectCapabilities } from '@yunpu/shared';
 import {
   FamilyProfileFields,
   validateFamilyProfile,
@@ -66,15 +66,15 @@ const ProjectSettingsPage: React.FC = () => {
   const memberCount = membersQuery.data?.items?.length;
 
   const access = useMemo(
-    () => resolveProjectSettingsAccess(activeProject?.myRole),
+    () => resolveProjectCapabilities(activeProject?.myRole),
     [activeProject?.myRole],
   );
   const {
     canAccessSettings,
     canEdit,
-    canDelete,
+    canDeleteProject: canDelete,
     canManageMembers,
-    readonlyReason,
+    settingsReadonlyReason: readonlyReason,
   } = access;
   const redirectedRef = useRef(false);
 

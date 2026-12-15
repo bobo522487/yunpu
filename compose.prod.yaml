@@ -1,0 +1,131 @@
+# Production single-node Compose for 2C1G Alibaba Cloud ECS running Podman (ADR-0090).
+# - Fully-qualified image names satisfy Podman short-name-mode=enforcing.
+# - Object storage uses external Aliyun OSS (S3_FORCE_PATH_STYLE=false); no local silo container.
+# - Images are prebuilt in GitHub Actions and pulled from Aliyun ACR Personal Edition.
+# - Enable `systemctl enable --now podman-restart.service` on the host so `restart: unless-stopped` survives reboots.
+# - Secret env files live outside the repo under /opt/yunpu/ (chmod 600).
+#
+# Release sequence (run via scripts/prod/deploy.sh <IMAGE_TAG>):
+#   1. Backup DB (pg_dump -Fc -> Aliyun OSS)
+#   2. podman compose -f compose.prod.yaml pull api web
+#   3. podman compose -f compose.prod.yaml stop api
+#   4. podman compose -f compose.prod.yaml run --rm migrate
+#   5. podman compose -f compose.prod.yaml up -d api web
+
+x-podman-logging: &podman-logging
+  driver: k8s-file
+  options:
+    max-size: "10m"
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-docker.io/library/postgres:18-alpine}
+    restart: unless-stopped
+    mem_limit: 300m
+    logging: *podman-logging
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - effective_cache_size=256MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - max_connections=35
+      - -c
+      - wal_buffers=4MB
+      - -c
+      - checkpoint_completion_target=0.9
+    env_file:
+      - ${YUNPU_ENV_DIR:-/opt/yunpu}/postgres.env
+    environment:
+      POSTGRES_DB: yunpu_prod
+      TZ: Asia/Shanghai
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./docker/postgres/init-prod:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d yunpu_prod"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - internal
+
+  migrate:
+    image: ${ACR_REGISTRY:?ACR_REGISTRY is required}/yunpu-api:${IMAGE_TAG:?IMAGE_TAG is required}
+    profiles: ["tools"]
+    mem_limit: 256m
+    logging: *podman-logging
+    env_file:
+      - ${YUNPU_ENV_DIR:-/opt/yunpu}/migrate.env
+    environment:
+      TZ: Asia/Shanghai
+      NODE_OPTIONS: --max-old-space-size=192
+    command:
+      - node
+      - --import
+      - ./scripts/ts-ext-register.mjs
+      - packages/db/src/migrate.ts
+      - --env
+      - production
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+
+  api:
+    image: ${ACR_REGISTRY:?ACR_REGISTRY is required}/yunpu-api:${IMAGE_TAG:?IMAGE_TAG is required}
+    restart: unless-stopped
+    mem_limit: 384m
+    logging: *podman-logging
+    deploy:
+      replicas: 1
+    env_file:
+      - ${YUNPU_ENV_DIR:-/opt/yunpu}/api.env
+    environment:
+      YUNPU_ENV: production
+      TRUST_PROXY: "true"
+      HOST: 0.0.0.0
+      PORT: "3001"
+      TZ: Asia/Shanghai
+      NODE_OPTIONS: --max-old-space-size=256
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+
+  web:
+    image: ${ACR_REGISTRY:?ACR_REGISTRY is required}/yunpu-web:${IMAGE_TAG:?IMAGE_TAG is required}
+    restart: unless-stopped
+    mem_limit: 64m
+    logging: *podman-logging
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?PUBLIC_DOMAIN is required}
+      TZ: Asia/Shanghai
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - internal
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal:
+    driver: bridge

@@ -1,4 +1,13 @@
 import {
+  buildTopology,
+  getPrimaryParentId as coreGetPrimaryParentId,
+  isAttachedSpouseNode as coreIsAttachedSpouseNode,
+  resolveAttachedSpouseAnchorId as coreResolveAttachedSpouseAnchorId,
+  type CorePerson,
+  type CoreRelation,
+  type Topology,
+} from '@yunpu/genealogy-core'
+import {
   LINEAGE_PARENT_RELATION_KINDS,
   type ApiRelationKind,
   type PersonDto,
@@ -10,6 +19,7 @@ import {
 
 /** Minimal structural view of a person required by the index. */
 export type IndexPerson = Pick<PersonDto, 'id'> & {
+  sex?: PersonDto['sex'] | undefined
   names?: readonly PersonNameDto[] | undefined
   events?: readonly IndexPersonEvent[] | undefined
 }
@@ -36,7 +46,7 @@ export type IndexRelation = Pick<
   | 'fromRoleLabel'
   | 'toRoleLabel'
   | 'sortOrder'
->
+> & Partial<Pick<RelationDto, 'note'>>
 
 export type IndexProjection = Pick<
   ProjectionDto,
@@ -66,6 +76,7 @@ export interface LineageGraphIndexInput {
   persons: readonly IndexPerson[]
   relations: readonly IndexRelation[]
   projections?: readonly IndexProjection[] | undefined
+  parentCounts?: Readonly<Record<string, number>> | undefined
   events?: readonly IndexPersonEvent[] | undefined
   lineage?: { startGeneration?: number | null } | null | undefined
   startGeneration?: number | null | undefined
@@ -82,6 +93,7 @@ export interface LineageGraphIndex {
   readonly eventsByPerson: ReadonlyMap<string, readonly IndexPersonEvent[]>
   readonly eventsByRelation: ReadonlyMap<string, readonly IndexPersonEvent[]>
   readonly projectionByPerson: ReadonlyMap<string, IndexProjection>
+  readonly parentCountsByPerson: ReadonlyMap<string, number>
 }
 
 const PARENT_RELATION_KINDS = new Set<ApiRelationKind>([
@@ -123,6 +135,11 @@ export function buildLineageGraphIndex(
   const eventsByRelation = new Map<string, IndexPersonEvent[]>()
   const projectionByPerson = new Map(
     (input.projections ?? []).map((item) => [item.personId, item])
+  )
+  const parentCountsByPerson = new Map<string, number>(
+    Object.entries(input.parentCounts ?? {}).filter(
+      ([, count]) => typeof count === 'number' && count > 0
+    )
   )
 
   for (const relation of input.relations) {
@@ -192,7 +209,7 @@ export function buildLineageGraphIndex(
   const rawStart = input.startGeneration ?? input.lineage?.startGeneration ?? 1
   const startGeneration = Math.max(1, Math.trunc(rawStart || 1))
 
-  return {
+  const index: LineageGraphIndex = {
     startGeneration,
     persons: input.persons,
     personById,
@@ -203,7 +220,19 @@ export function buildLineageGraphIndex(
     eventsByPerson,
     eventsByRelation,
     projectionByPerson,
+    parentCountsByPerson,
   }
+  coreTopologyCache.set(
+    index,
+    buildTopology({
+      persons: input.persons as readonly CorePerson[],
+      relations: input.relations as readonly CoreRelation[],
+      projections: input.projections,
+      parentCounts: input.parentCounts,
+      startGeneration,
+    })
+  )
+  return index
 }
 
 export function getPrimaryParent(
@@ -251,68 +280,77 @@ export function collectAncestorIds(
   return visited
 }
 
-/** Return the primary parent ID (falling back to a non-attached-spouse parent before any first parent edge). */
+const coreTopologyCache = new WeakMap<LineageGraphIndex, Topology>()
+
+/**
+ * 桥接至 `@yunpu/genealogy-core` 的 `Topology`（ADR-0085）：
+ * `buildLineageGraphIndex` 构造的索引直接命中缓存；手工构造的测试桩则惰性适配。
+ */
+function toCoreTopology(index: LineageGraphIndex): Topology {
+  const cached = coreTopologyCache.get(index)
+  if (cached) return cached
+
+  const spousesByPerson = new Map<
+    string,
+    {
+      personId: string
+      spouseId: string
+      kind: 'spouse' | 'partner'
+      sortOrder: number | null
+      fromPersonId: string
+      toPersonId: string
+    }[]
+  >()
+  for (const [pid, edges] of index.spousesByPerson.entries()) {
+    spousesByPerson.set(
+      pid,
+      edges.map((edge) => ({
+        personId: edge.personId,
+        spouseId: edge.spouseId,
+        kind: edge.kind,
+        sortOrder: edge.sortOrder,
+        fromPersonId: edge.relation.fromPersonId,
+        toPersonId: edge.relation.toPersonId,
+      }))
+    )
+  }
+
+  const adapted: Topology = {
+    startGeneration: index.startGeneration,
+    personById: index.personById as ReadonlyMap<string, CorePerson>,
+    parentsByChild: index.parentsByChild,
+    primaryParentByChild: index.primaryParentByChild,
+    childrenByParent: index.childrenByParent,
+    spousesByPerson,
+    projectionByPerson: index.projectionByPerson,
+    parentCountsByPerson: index.parentCountsByPerson,
+  }
+  coreTopologyCache.set(index, adapted)
+  return adapted
+}
+
+/** Return the primary parent ID (delegated to `@yunpu/genealogy-core`). */
 export function getPrimaryParentId(
   index: LineageGraphIndex,
   personId: string
 ): string | null {
-  const explicit = getPrimaryParent(index, personId)?.parentId
-  if (explicit) return explicit
-  const parents = getParents(index, personId)
-  if (parents.length === 0) return null
-  const mainLineParent = parents.find(
-    (edge) => !resolveAttachedSpouseAnchorId(index, edge.parentId)
-  )
-  return (mainLineParent ?? parents[0]).parentId
+  return coreGetPrimaryParentId(toCoreTopology(index), personId)
 }
 
 /**
- * Determine if `personId` is an attached (married-in) spouse of another person in this graph:
- * a node with no parent edges in the graph whose spouse either has parent edges
- * or is the `fromPersonId` anchor of the spouse relation.
+ * Determine if `personId` is an attached (married-in) spouse of another person
+ * in this graph (delegated to `@yunpu/genealogy-core`).
  */
 export function resolveAttachedSpouseAnchorId(
   index: LineageGraphIndex,
   personId: string
 ): string | null {
-  if (getParents(index, personId).length > 0) return null
-  const spouses = getSpouses(index, personId)
-  if (spouses.length === 0) return null
-
-  for (const edge of spouses) {
-    if (getParents(index, edge.spouseId).length > 0) {
-      return edge.spouseId
-    }
-  }
-  // Topological tie-breaker 1: spouse has a lineage_projection while personId does not
-  const selfHasProjection = index.projectionByPerson.has(personId)
-  if (!selfHasProjection) {
-    for (const edge of spouses) {
-      if (index.projectionByPerson.has(edge.spouseId)) {
-        return edge.spouseId
-      }
-    }
-  }
-  // Topological tie-breaker 2: spouse is primary parent of children while personId is not
-  const selfIsPrimaryParent = getChildren(index, personId).some((c) => c.isPrimary)
-  if (!selfIsPrimaryParent) {
-    for (const edge of spouses) {
-      if (getChildren(index, edge.spouseId).some((c) => c.isPrimary)) {
-        return edge.spouseId
-      }
-    }
-  }
-  // Fallback when both spouses are symmetric root-level nodes: anchor to `fromPersonId`
-  const first = spouses[0]
-  if (first && first.relation.toPersonId === personId) {
-    return first.relation.fromPersonId
-  }
-  return null
+  return coreResolveAttachedSpouseAnchorId(toCoreTopology(index), personId)
 }
 
 export function isAttachedSpouseNode(
   index: LineageGraphIndex,
   personId: string
 ): boolean {
-  return Boolean(resolveAttachedSpouseAnchorId(index, personId))
+  return coreIsAttachedSpouseNode(toCoreTopology(index), personId)
 }

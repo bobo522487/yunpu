@@ -10,8 +10,11 @@ import {
   Printer,
 } from 'lucide-react';
 import { cn } from '../../../../lib/utils';
+import type { PersonDto } from '../../api';
+import { SubgraphSearchInput } from './SubgraphSearchInput';
 
 export type LineageViewDirection = 'vertical' | 'horizontal';
+export type LineageViewScope = 'wufu' | 'full';
 
 export interface LineageViewOption {
   value: LineageViewDirection;
@@ -28,12 +31,17 @@ export interface CanvasToolbarProps {
   minZoom?: number;
   maxZoom?: number;
   viewDirection?: LineageViewDirection;
+  viewScope?: LineageViewScope;
+  onChangeViewScope?: (scope: LineageViewScope) => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onZoomReset?: () => void;
   onResetView: () => void;
   onLocateMe?: () => void;
   onPrint?: () => void;
+  onSearchPersons?: (query: string) => PersonDto[];
+  onAsyncSearchPersons?: (query: string) => Promise<PersonDto[]>;
+  onSelectSearchResult?: (person: PersonDto) => void;
   onChangeViewDirection?: (direction: LineageViewDirection) => void;
 }
 
@@ -48,12 +56,17 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   minZoom = 0.2,
   maxZoom = 2.8,
   viewDirection = 'horizontal',
+  viewScope,
+  onChangeViewScope,
   onZoomIn,
   onZoomOut,
   onZoomReset,
   onResetView,
   onLocateMe,
   onPrint,
+  onSearchPersons,
+  onAsyncSearchPersons,
+  onSelectSearchResult,
   onChangeViewDirection,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -103,7 +116,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       aria-label="谱系画布工具栏"
       className="flex items-center gap-2 select-none"
     >
-      {/* 1. 缩放组合卡（- | 100% | +），外层 h-10 与其余 3 单元严格等高 40px */}
+      {/* 1. 缩放组合卡（- | 100% | +），外层 h-10 与其余单元严格等高 40px */}
       <div
         role="group"
         aria-label="缩放控制"
@@ -161,7 +174,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         <Home size={16} strokeWidth={2} aria-hidden="true" />
       </button>
 
-      {/* 3. 定位到我（仅当前用户已绑定谱系人物时展示，与其余图标按钮严格等高统一） */}
+      {/* 3. 定位到我（仅当前谱系包含已绑定本人时展示，与其余图标按钮严格等高统一） */}
       {onLocateMe && (
         <button
           type="button"
@@ -173,6 +186,49 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         >
           <LocateFixed size={16} strokeWidth={2} aria-hidden="true" />
         </button>
+      )}
+
+      {/* 3.5 谱系范围切换（五服 | 全谱，仅当前谱系已绑定本人时展示） */}
+      {viewScope && onChangeViewScope && (
+        <div
+          role="group"
+          aria-label="谱系范围"
+          className={cn(
+            SURFACE_CLASS,
+            'h-10 inline-flex items-center overflow-hidden p-0.5 gap-0.5'
+          )}
+        >
+          <button
+            type="button"
+            data-testid="view-scope-wufu"
+            aria-pressed={viewScope === 'wufu'}
+            onClick={() => onChangeViewScope('wufu')}
+            title="仅显示以我为中心的五服完整谱系"
+            className={cn(
+              'h-full px-2.5 rounded-md text-[12px] whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              viewScope === 'wufu'
+                ? 'bg-[var(--surface-active)] text-primary font-medium'
+                : 'text-foreground/75 hover:text-foreground hover:bg-[var(--surface-hover)]'
+            )}
+          >
+            五服
+          </button>
+          <button
+            type="button"
+            data-testid="view-scope-full"
+            aria-pressed={viewScope === 'full'}
+            onClick={() => onChangeViewScope('full')}
+            title="显示本谱系完整全谱"
+            className={cn(
+              'h-full px-2.5 rounded-md text-[12px] whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              viewScope === 'full'
+                ? 'bg-[var(--surface-active)] text-primary font-medium'
+                : 'text-foreground/75 hover:text-foreground hover:bg-[var(--surface-hover)]'
+            )}
+          >
+            全谱
+          </button>
+        </div>
       )}
 
       {/* 4. 打印 */}
@@ -189,7 +245,17 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         </button>
       )}
 
-      {/* 4. 谱系视图切换菜单（竖向谱系图 / 横向谱系图） */}
+      {/* 5. 搜索族人（本地/全谱检索族人并定位，ADR-0084） */}
+      {onSearchPersons && onSelectSearchResult && (
+        <SubgraphSearchInput
+          onSearch={onSearchPersons}
+          onAsyncSearch={onAsyncSearchPersons}
+          onSelectResult={onSelectSearchResult}
+          buttonClassName={cn(SURFACE_CLASS, ICON_BUTTON_BASE)}
+        />
+      )}
+
+      {/* 6. 谱系视图切换菜单（竖向谱系图 / 横向谱系图） */}
       <div ref={menuContainerRef} className="relative">
         <button
           ref={triggerRef}

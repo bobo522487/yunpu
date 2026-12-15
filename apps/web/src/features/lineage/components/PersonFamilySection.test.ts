@@ -3,17 +3,21 @@ import { resolve } from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import type { ApiRelationKind } from '@yunpu/shared';
 import {
   buildLineageGraphIndex,
   type IndexPersonEvent,
   type IndexRelation,
 } from '../domain/lineageGraphIndex';
-import { derivePersonFamilyModel } from '../domain/personFamilyModel';
+import {
+  PARENT_CHILD_RELATION_OPTIONS,
+  derivePersonFamilyModel,
+} from '../domain/personFamilyModel';
 import type { PersonDto } from '../api';
 import { PersonFamilySection } from './PersonFamilySection';
 
 function makePerson(
-  overrides: Partial<PersonDto> & { id: string }
+  overrides: Partial<PersonDto> & { id: string },
 ): PersonDto {
   return {
     projectId: 'proj-1',
@@ -40,17 +44,18 @@ function relation(
   id: string,
   fromPersonId: string,
   toPersonId: string,
-  kind: 'spouse' | 'biological_parent',
-  sortOrder = 0
+  kind: ApiRelationKind,
+  sortOrder = 0,
+  toRoleLabel: string | null = null,
 ): IndexRelation {
   return {
     id,
     fromPersonId,
     toPersonId,
     kind,
-    isPrimary: true,
+    isPrimary: kind === 'biological_parent',
     fromRoleLabel: null,
-    toRoleLabel: null,
+    toRoleLabel,
     sortOrder,
   };
 }
@@ -58,7 +63,7 @@ function relation(
 function buildIndex(
   persons: PersonDto[],
   relations: IndexRelation[],
-  events: IndexPersonEvent[] = []
+  events: IndexPersonEvent[] = [],
 ) {
   return buildLineageGraphIndex({
     persons: persons.map(({ id }) => ({ id })),
@@ -67,297 +72,325 @@ function buildIndex(
   });
 }
 
-describe('PersonFamilySection read-only unified rendering (T4)', () => {
-  it('renders unified family unit card with read-only marriage/divorce strip, accordion grid, and zero write/edit controls', () => {
+describe('PersonFamilySection single-line avatar rows & hover inline relation edit (ADR-0087)', () => {
+  it('exposes the exact 13 parent/child relation options', () => {
+    expect(PARENT_CHILD_RELATION_OPTIONS.map((o) => o.label)).toEqual([
+      '生子',
+      '出嗣',
+      '承嗣',
+      '出祧',
+      '兼祧',
+      '抚子',
+      '养子',
+      '继子',
+      '赘子',
+      '义子',
+      '抱子',
+      '奉祀',
+      '无',
+    ]);
+  });
+
+  it('renders single-line name+date rows, plain text relations without capsules, 2-char siblings, marriage date on spouses, and hover edit buttons only on parents/children', () => {
     const father = makePerson({
-      id: 'p-f',
+      id: 'p-father',
       surname: '陈',
       displayName: '陈兴恕',
       birthYear: 1943,
-      events: [
-        {
-          id: 'ev-b-f',
-          projectId: 'proj-1',
-          personId: 'p-f',
-          relationId: null,
-          type: 'birth',
-          structuredDate: {
-            schemaVersion: 1,
-            kind: 'date',
-            calendar: 'gregorian',
-            qualifier: 'exact',
-            precision: 'year',
-            parts: { year: 1943 },
-          },
-          structuredPlace: null,
-          description: null,
-          metadata: null,
-          sortOrder: 0,
-          createdAt: '2026-01-01T00:00:00Z',
-          updatedAt: '2026-01-01T00:00:00Z',
-        },
-      ],
+      deathYear: 2015,
+      isLiving: false,
+      avatarKey: 'avatars/father.jpg',
     });
-    const mother = makePerson({
-      id: 'p-w',
+    const adoptiveFather = makePerson({
+      id: 'p-adopt',
+      surname: '陈',
+      displayName: '陈兴义',
+      birthYear: 1940,
+      isLiving: true,
+    });
+    const elderBrother = makePerson({
+      id: 'p-bro',
+      surname: '陈',
+      displayName: '陈洪涛',
+      sex: 'male',
+      birthYear: 1968,
+    });
+    const youngerSister = makePerson({
+      id: 'p-sis',
+      surname: '陈',
+      displayName: '陈洪梅',
+      sex: 'female',
+      birthYear: 1974,
+    });
+    const focus = makePerson({
+      id: 'p-focus',
+      surname: '陈',
+      displayName: '陈洪',
+      sex: 'male',
+      birthYear: 1970,
+    });
+    const wife = makePerson({
+      id: 'p-wife',
       surname: '张',
       displayName: '张宗仙',
+      sex: 'female',
+      birthYear: 1972,
+    });
+    const exWife = makePerson({
+      id: 'p-ex',
+      surname: '李',
+      displayName: '李氏',
+      sex: 'female',
+      birthYear: 1971,
+    });
+    const child = makePerson({
+      id: 'p-child',
+      surname: '陈',
+      displayName: '陈明',
+      sex: 'male',
+      birthYear: 1998,
+    });
+
+    const all = [
+      father,
+      adoptiveFather,
+      elderBrother,
+      youngerSister,
+      focus,
+      wife,
+      exWife,
+      child,
+    ];
+    const events: IndexPersonEvent[] = [
+      {
+        id: 'ev-m1',
+        personId: focus.id,
+        relationId: 'r-sp',
+        type: 'marriage',
+        subType: null,
+        structuredDate: {
+          schemaVersion: 1,
+          kind: 'date',
+          calendar: 'gregorian',
+          qualifier: 'exact',
+          precision: 'day',
+          parts: { year: 1995, month: 5, day: 20 },
+        },
+        structuredPlace: null,
+        description: null,
+        sortOrder: 0,
+      },
+      {
+        id: 'ev-m2',
+        personId: focus.id,
+        relationId: 'r-ex',
+        type: 'marriage',
+        subType: null,
+        structuredDate: {
+          schemaVersion: 1,
+          kind: 'date',
+          calendar: 'gregorian',
+          qualifier: 'exact',
+          precision: 'year',
+          parts: { year: 1991 },
+        },
+        structuredPlace: null,
+        description: null,
+        sortOrder: 0,
+      },
+      {
+        id: 'ev-d2',
+        personId: focus.id,
+        relationId: 'r-ex',
+        type: 'divorce',
+        subType: null,
+        structuredDate: {
+          schemaVersion: 1,
+          kind: 'date',
+          calendar: 'gregorian',
+          qualifier: 'exact',
+          precision: 'year',
+          parts: { year: 1993 },
+        },
+        structuredPlace: null,
+        description: null,
+        sortOrder: 1,
+      },
+    ];
+
+    const graphIndex = buildIndex(
+      all,
+      [
+        relation('r-f', father.id, focus.id, 'biological_parent', 0, null),
+        relation('r-a', adoptiveFather.id, focus.id, 'ritual_heir', 1, '出嗣'),
+        relation('r-bro', father.id, elderBrother.id, 'biological_parent', 0),
+        relation('r-sis', father.id, youngerSister.id, 'biological_parent', 2),
+        relation('r-sp', focus.id, wife.id, 'spouse', 0),
+        relation('r-ex', focus.id, exWife.id, 'spouse', 1),
+        relation('r-ch', focus.id, child.id, 'adoptive_parent', 0, '抱子'),
+      ],
+      events,
+    );
+
+    const model = derivePersonFamilyModel(
+      focus,
+      all,
+      '陈',
+      graphIndex,
+      'proj-1',
+    );
+    const html = renderToStaticMarkup(
+      React.createElement(PersonFamilySection, {
+        model,
+        readOnly: false,
+        onUpdateRelationKind: () => {},
+      }),
+    );
+
+    // 1. Strict 4-group order: 父母 → 兄妹 → 配偶 → 儿女
+    const idxParents = html.indexOf('data-testid="family-group-parents"');
+    const idxSiblings = html.indexOf('data-testid="family-group-siblings"');
+    const idxSpouses = html.indexOf('data-testid="family-group-spouses"');
+    const idxChildren = html.indexOf('data-testid="family-group-children"');
+    expect(idxParents).toBeGreaterThan(-1);
+    expect(idxSiblings).toBeGreaterThan(idxParents);
+    expect(idxSpouses).toBeGreaterThan(idxSiblings);
+    expect(idxChildren).toBeGreaterThan(idxSpouses);
+
+    // 2. 3-column aligned grid layout (avatar+name | centered date | right-aligned relation) without table headers or capsules
+    expect(html).not.toContain('<table');
+    expect(html).not.toContain('rounded-full px-2.5');
+    expect(html).toContain('grid-cols-[minmax(0,1fr)_132px_minmax(52px,auto)]');
+    expect(html).toContain('data-testid="family-date-p-father"');
+    expect(html).toContain('data-testid="family-date-p-wife"');
+    expect(html).toContain('data-testid="family-date-p-ex"');
+
+    // 3. Hover/focus edit button only on parents & children; siblings & spouses are readonly plain text
+    expect(html).toContain('data-testid="family-relation-edit-p-father"');
+    expect(html).toContain('data-testid="family-relation-edit-p-adopt"');
+    expect(html).toContain('data-testid="family-relation-edit-p-child"');
+    expect(html).toContain('data-testid="family-relation-readonly-p-bro"');
+    expect(html).toContain('data-testid="family-relation-readonly-p-sis"');
+    expect(html).toContain('data-testid="family-relation-readonly-p-wife"');
+    expect(html).toContain('data-testid="family-relation-readonly-p-ex"');
+    expect(html).not.toContain('data-testid="family-relation-edit-p-bro"');
+    expect(html).not.toContain('data-testid="family-relation-edit-p-wife"');
+
+    // 4. Relation labels: 13-option toRoleLabel (with 生子 default), sibling birth-order rank, spouse 结婚/离婚
+    expect(html).toContain('>生子<');
+    expect(html).toContain('>出嗣<');
+    expect(html).toContain('>抱子<');
+    expect(html).toContain('>长子<');
+    expect(html).toContain('>长女<');
+    expect(html).toContain('>结婚<');
+    expect(html).toContain('>离婚<');
+    const spousesListHtml = html.slice(html.indexOf('<ul>', idxSpouses), idxChildren);
+    expect(spousesListHtml).not.toContain('>配偶<');
+
+    // 5. Spouse displays marriage/divorce year range instead of birth/death lifespan
+    expect(html).toContain('1943 - 2015 | 73');
+    expect(html).toContain('>1995<');
+    expect(html).toContain('>1991 - 1993<');
+    expect(html).not.toContain('1972–存');
+    expect(html).not.toContain('1971–存');
+  });
+
+  it('hides empty groups automatically, renders 结婚 + year for remarried/partner spouses, and renders static text in readOnly mode', () => {
+    const husband = makePerson({
+      id: 'p-h',
+      surname: '陈',
+      displayName: '陈明远',
+    });
+    const wife = makePerson({
+      id: 'p-w',
+      surname: '林',
+      displayName: '林氏',
       sex: 'female',
     });
     const child = makePerson({
       id: 'p-c',
       surname: '陈',
-      displayName: '陈洪',
+      displayName: '陈安',
     });
+    const events: IndexPersonEvent[] = [
+      {
+        id: 'ev-1',
+        personId: husband.id,
+        relationId: 'r-s',
+        type: 'divorce',
+        subType: null,
+        structuredDate: { schemaVersion: 1, kind: 'date', calendar: 'gregorian', qualifier: 'exact', precision: 'year', parts: { year: 2000 } },
+        structuredPlace: null,
+        description: null,
+        sortOrder: 0,
+      },
+      {
+        id: 'ev-2',
+        personId: husband.id,
+        relationId: 'r-s',
+        type: 'marriage',
+        subType: null,
+        structuredDate: { schemaVersion: 1, kind: 'date', calendar: 'gregorian', qualifier: 'exact', precision: 'year', parts: { year: 2002 } },
+        structuredPlace: null,
+        description: null,
+        sortOrder: 1,
+      },
+    ];
     const graphIndex = buildIndex(
-      [father, mother, child],
+      [husband, wife, child],
       [
-        relation('rel-spouse', father.id, mother.id, 'spouse'),
-        relation('rel-parent-f', father.id, child.id, 'biological_parent'),
-        relation('rel-parent-m', mother.id, child.id, 'biological_parent'),
+        relation('r-s', husband.id, wife.id, 'partner'),
+        relation('r-c', husband.id, child.id, 'biological_parent', 0, '无'),
       ],
-      [
-        {
-          id: 'ev-marriage-real',
-          personId: father.id,
-          relationId: 'rel-spouse',
-          type: 'marriage',
-          structuredDate: {
-            schemaVersion: 1,
-            kind: 'date',
-            calendar: 'gregorian',
-            qualifier: 'exact',
-            precision: 'year',
-            parts: { year: 1970 },
-          },
-          structuredPlace: {
-            schemaVersion: 1,
-            kind: 'phrase',
-            originalText: '贵州贵阳',
-          },
-        },
-        {
-          id: 'ev-divorce-real',
-          personId: father.id,
-          relationId: 'rel-spouse',
-          type: 'divorce',
-          structuredDate: {
-            schemaVersion: 1,
-            kind: 'date',
-            calendar: 'gregorian',
-            qualifier: 'exact',
-            precision: 'year',
-            parts: { year: 1985 },
-          },
-        },
-      ]
+      events,
+    );
+    const model = derivePersonFamilyModel(
+      husband,
+      [husband, wife, child],
+      '陈',
+      graphIndex,
     );
 
-    const model = derivePersonFamilyModel(
-      father,
-      [father, mother, child],
-      '陈',
-      graphIndex
-    );
     const html = renderToStaticMarkup(
       React.createElement(PersonFamilySection, {
         model,
-        isWide: true,
-        onSelectPerson: () => {},
-      })
+        readOnly: true,
+        onUpdateRelationKind: () => {},
+      }),
     );
 
-    // Unified container, focus highlight, sr-only gender, accordion grid
-    expect(html).toContain('data-testid="family-unit-card"');
-    expect(html).toContain('data-testid="focusPersonHighlight"');
-    expect(html).toContain('class="sr-only">男</span>');
-    expect(html).toContain('class="sr-only">女</span>');
-    expect(html).toContain('data-testid="children-person-list"');
-    expect(html).toContain('data-testid="family-tree-connectors"');
-    expect(html).toContain('h-[44px]');
-    expect(html).toContain('padding-left:0');
-    expect(html).toContain('padding-left:32px');
-    expect(html).toContain('padding-left:64px');
-    expect(html).not.toContain('data-testid="drawer-collapse-p-f"');
-    expect(html).toContain('data-testid="drawer-collapse-p-w"');
-    expect(html).not.toContain('>子女<');
-    expect(html).not.toContain('divide-y');
-
-    // Marriage & divorce events are unified into the Fact timeline (ADR-0043), not rendered in family cards
-    expect(html).not.toContain('data-testid="couple-lifecycle-events"');
-    expect(html).not.toContain('data-testid="couple-event-marriage"');
-    expect(html).not.toContain('data-testid="couple-event-divorce"');
-
-    // Only spouse/children group exists -> forces single column even when isWide=true
-    expect(html).toContain('grid-cols-1');
-    expect(html).not.toContain('grid-cols-2');
-    expect(html).not.toContain('family-group-parents-siblings');
-
-    // Zero write / edit controls
-    expect(html).not.toContain('加入配偶');
-    expect(html).not.toContain('加入子女');
-    expect(html).not.toContain('加入父亲');
-    expect(html).not.toContain('加入母亲');
-    expect(html).not.toContain('parent-child-relationship-view-button');
-    expect(html).not.toContain('couple-relationship-view-button');
+    expect(html).not.toContain('data-testid="family-group-parents"');
+    expect(html).not.toContain('data-testid="family-group-siblings"');
+    expect(html).toContain('data-testid="family-group-spouses"');
+    expect(html).toContain('data-testid="family-group-children"');
+    expect(html).not.toContain('>伴侣<');
+    expect(html).not.toContain('>离婚<');
+    expect(html).toContain('>结婚<');
+    expect(html).toContain('>2002<');
+    expect(html).toContain('>无<');
+    expect(html).not.toContain('family-relation-edit-');
+    expect(html).toContain('data-testid="family-relation-readonly-p-c"');
   });
 
-  it('keeps single-column layout even in wide drawer so horizontal-tree cards have ample width', () => {
-    const grandpa = makePerson({ id: 'p-g', surname: '陈', displayName: '陈祖' });
-    const father = makePerson({
-      id: 'p-f',
-      surname: '陈',
-      displayName: '陈兴恕',
-    });
-    const wife = makePerson({
-      id: 'p-w',
-      surname: '张',
-      displayName: '张宗仙',
-      sex: 'female',
-    });
-    const graphIndex = buildIndex(
-      [grandpa, father, wife],
-      [
-        relation('rel-parent-g', grandpa.id, father.id, 'biological_parent'),
-        relation('rel-spouse', father.id, wife.id, 'spouse'),
-      ]
-    );
-
-    const model = derivePersonFamilyModel(
-      father,
-      [grandpa, father, wife],
-      '陈',
-      graphIndex
-    );
-    const html = renderToStaticMarkup(
-      React.createElement(PersonFamilySection, {
-        model,
-        isWide: true,
-        onSelectPerson: () => {},
-      })
-    );
-
-    expect(html).toContain('grid-cols-1');
-    expect(html).not.toContain('grid-cols-2');
-    expect(html).toContain('family-group-spouses-children');
-    expect(html).toContain('family-group-parents-siblings');
-    // No marriage/divorce events recorded -> omitted
-    expect(html).not.toContain('couple-lifecycle-events');
-    // Spouse couple has 0 children -> no 子女（0）
-    expect(html).not.toContain('子女（0）');
-  });
-
-  it('renders nothing for an isolated person with no family relations', () => {
+  it('renders a light empty state for an isolated person with no family members', () => {
     const solo = makePerson({ id: 'p-solo', surname: '陈', displayName: '陈独' });
     const graphIndex = buildIndex([solo], []);
     const model = derivePersonFamilyModel(solo, [solo], '陈', graphIndex);
     const html = renderToStaticMarkup(
-      React.createElement(PersonFamilySection, { model, isWide: true })
+      React.createElement(PersonFamilySection, { model }),
     );
-    expect(html).toBe('');
+    expect(html).toContain('data-testid="family-empty-state"');
+    expect(html).toContain('暂无家庭成员');
   });
 
   it('contains no hardcoded Tailwind palette classes or hex colors (ADR-0023)', () => {
-    const source = readFileSync(
-      resolve(import.meta.dirname, './PersonFamilySection.tsx'),
-      'utf8'
+    const src = readFileSync(
+      resolve(import.meta.dirname, 'PersonFamilySection.tsx'),
+      'utf8',
     );
-    expect(source).not.toMatch(/\b(sky|rose|slate|blue|pink|amber|stone)-\d{2,3}\b/);
-    expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-  });
-
-  it('omits marriage/divorce events from compact family cards even when couple events exist (ADR-0043)', () => {
-    const husband = makePerson({ id: 'p-h2', surname: '陈', displayName: '陈明远' });
-    const wife = makePerson({ id: 'p-w2', surname: '林', displayName: '林氏', sex: 'female' });
-    const graphIndex = buildIndex(
-      [husband, wife],
-      [relation('rel-remarry', husband.id, wife.id, 'spouse')],
-      [
-        {
-          id: 'ev-m1',
-          personId: null,
-          relationId: 'rel-remarry',
-          type: 'marriage',
-          structuredDate: {
-            schemaVersion: 1,
-            kind: 'date',
-            calendar: 'gregorian',
-            qualifier: 'exact',
-            precision: 'year',
-            parts: { year: 1990 },
-          },
-        },
-      ]
+    expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(src).not.toMatch(
+      /\b(?:bg|text|border)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+/,
     );
-    const model = derivePersonFamilyModel(husband, [husband, wife], '陈', graphIndex);
-    const html = renderToStaticMarkup(
-      React.createElement(PersonFamilySection, {
-        model,
-        onSelectPerson: () => {},
-      })
-    );
-    expect(html).toContain('明远');
-    expect(html).toContain('林氏');
-    expect(html).not.toContain('couple-lifecycle-events');
-    expect(html).not.toContain('添加婚离事件');
-  });
-
-  it('shows overflow toggle only when a family unit has more than 4 children', () => {
-    const father = makePerson({ id: 'p-f5', surname: '陈', displayName: '陈多子' });
-    const children = [1, 2, 3, 4, 5, 6].map((n) =>
-      makePerson({ id: `p-c${n}`, surname: '陈', displayName: `陈子${n}` }),
-    );
-    const graphIndex = buildIndex(
-      [father, ...children],
-      children.map((c, i) => relation(`rel-p-${i}`, father.id, c.id, 'biological_parent', i)),
-    );
-    const model = derivePersonFamilyModel(father, [father, ...children], '陈', graphIndex);
-    const html = renderToStaticMarkup(
-      React.createElement(PersonFamilySection, { model, onSelectPerson: () => {} }),
-    );
-    expect(html).toContain('data-testid="children-overflow-button"');
-    expect(html).toContain('展开其余 2 人');
-    expect(html).not.toContain('子5');
-  });
-
-  it('merges multiple spouses under a single primary root tree without repeating the root person', () => {
-    const father = makePerson({ id: 'p-su', surname: '苏', displayName: '苏轼' });
-    const wife1 = makePerson({ id: 'p-w1', surname: '王', displayName: '王弗', sex: 'female' });
-    const wife2 = makePerson({ id: 'p-w2', surname: '王', displayName: '王闰之', sex: 'female' });
-    const child1 = makePerson({ id: 'p-c1', surname: '苏', displayName: '苏迈' });
-    const child2 = makePerson({ id: 'p-c2', surname: '苏', displayName: '苏迨' });
-    const graphIndex = buildIndex(
-      [father, wife1, wife2, child1, child2],
-      [
-        relation('rel-s1', father.id, wife1.id, 'spouse', 0),
-        relation('rel-s2', father.id, wife2.id, 'spouse', 1),
-        relation('rel-f1', father.id, child1.id, 'biological_parent', 0),
-        relation('rel-w1', wife1.id, child1.id, 'biological_parent', 0),
-        relation('rel-f2', father.id, child2.id, 'biological_parent', 1),
-        relation('rel-w2', wife2.id, child2.id, 'biological_parent', 1),
-      ]
-    );
-    const model = derivePersonFamilyModel(
-      father,
-      [father, wife1, wife2, child1, child2],
-      '苏',
-      graphIndex
-    );
-    const html = renderToStaticMarkup(
-      React.createElement(PersonFamilySection, { model, isWide: true, onSelectPerson: () => {} })
-    );
-
-    // 仅生成一个统一树块，苏轼只出现 1 次
-    expect(html.match(/data-testid="family-unit-card"/g)).toHaveLength(1);
-    expect(html.match(/data-testid="focusPersonHighlight"/g)).toHaveLength(1);
-    expect(html).toContain('王弗');
-    expect(html).toContain('王闰之');
-    expect(html).toContain('>迈<');
-    expect(html).toContain('>迨<');
-    expect(html).not.toContain('苏迈');
-    expect(html).not.toContain('苏迨');
-    expect(html).not.toContain('data-testid="drawer-collapse-p-su"');
-    expect(html).toContain('data-testid="drawer-collapse-p-w1"');
-    expect(html).toContain('data-testid="drawer-collapse-p-w2"');
   });
 });

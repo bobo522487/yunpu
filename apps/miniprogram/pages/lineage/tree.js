@@ -391,6 +391,22 @@ Page({
     this._ensureSession().locateSelf();
   },
 
+  onToggleCollapse(e) {
+    const personId = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id;
+    if (personId) {
+      this._ensureSession().toggleCollapse(personId);
+    }
+  },
+
+  onExpandUpward() {
+    this._ensureSession().expandUpward();
+  },
+
+  onToggleViewScope() {
+    const nextScope = this.data.viewScope === "wufu" ? "full" : "wufu";
+    this._ensureSession().setViewScope(nextScope);
+  },
+
   onCanvasChange(e) {
     if (e && e.detail) {
       this._currentX = Number(e.detail.x) || 0;

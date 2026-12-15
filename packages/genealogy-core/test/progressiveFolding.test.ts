@@ -216,6 +216,57 @@ describe("progressiveFolding (ADR-0092)", () => {
     expect(visibleBelow.allVisibleIds.has("g12")).toBe(true);
   });
 
+  it("revealPersonByMinimalPath collapses newly revealed collateral siblings along targetChain and disconnected roots", () => {
+    // Tree A: a1 -> a2 -> a3 (a2 also has sibling a2b -> a2b-c; a1 has branch a1b -> a1b-1 -> a1b-1-c and a1b-2 -> a1b-2-c)
+    // Tree B (disconnected): t2 -> t2-1 -> t2-1-c, t2-2 -> t2-2-c
+    // Tree C (unrelated disconnected): t3 -> t3-1
+    const persons = [
+      "a1", "a2", "a3", "a2b", "a2b-c",
+      "a1b", "a1b-1", "a1b-1-c", "a1b-2", "a1b-2-c",
+      "t2", "t2-1", "t2-1-c", "t2-2", "t2-2-c",
+      "t3", "t3-1",
+    ].map((id) => makePerson(id));
+    const relations = [
+      makeParentEdge("a1", "a2"),
+      makeParentEdge("a2", "a3"),
+      makeParentEdge("a2", "a2b"),
+      makeParentEdge("a2b", "a2b-c"),
+      makeParentEdge("a1", "a1b"),
+      makeParentEdge("a1b", "a1b-1"),
+      makeParentEdge("a1b-1", "a1b-1-c"),
+      makeParentEdge("a1b", "a1b-2"),
+      makeParentEdge("a1b-2", "a1b-2-c"),
+      makeParentEdge("t2", "t2-1"),
+      makeParentEdge("t2-1", "t2-1-c"),
+      makeParentEdge("t2", "t2-2"),
+      makeParentEdge("t2-2", "t2-2-c"),
+      makeParentEdge("t3", "t3-1"),
+    ];
+    const topology = buildTopology({ persons, relations, startGeneration: 1 });
+
+    // Case 1: Deep collateral under LCA (visibleRoot = a3, target = a1b-1-c)
+    const state1 = {
+      visibleRootId: "a3",
+      collapsedPersonIds: new Set<string>(),
+      preset: "wufu" as const,
+    };
+    const revealed1 = revealPersonByMinimalPath(topology, state1, "a1b-1-c");
+    expect(revealed1.visibleRootId).toBeNull(); // a1 is top root
+    // Unrelated sibling on rootChain (a2b) and on targetChain (a1b-2) must be collapsed
+    expect(revealed1.collapsedPersonIds.has("a2b")).toBe(true);
+    expect(revealed1.collapsedPersonIds.has("a1b-2")).toBe(true);
+    expect(revealed1.collapsedPersonIds.has("a1b-1")).toBe(false);
+
+    // Case 2: Disconnected tree (visibleRoot = a3, target = t2-1-c)
+    const revealed2 = revealPersonByMinimalPath(topology, state1, "t2-1-c");
+    expect(revealed2.visibleRootId).toBeNull();
+    expect(revealed2.collapsedPersonIds.has("a2b")).toBe(true);
+    expect(revealed2.collapsedPersonIds.has("a1b")).toBe(true);
+    expect(revealed2.collapsedPersonIds.has("t2-2")).toBe(true);
+    expect(revealed2.collapsedPersonIds.has("t3")).toBe(true);
+    expect(revealed2.collapsedPersonIds.has("t2-1")).toBe(false);
+  });
+
   it("computeInitialFoldState picks wufu when bound person exists in topology, else full", () => {
     const topology = buildDeepLineageTopology();
     const withBound = computeInitialFoldState(topology, "g6");

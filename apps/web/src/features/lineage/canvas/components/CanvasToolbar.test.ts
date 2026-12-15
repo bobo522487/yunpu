@@ -209,7 +209,7 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037 / ADR-0081 §3.1)', () => {
         onPrint: () => {},
       })
     );
-    expect(withWufu).toContain('aria-label="谱系范围"');
+    expect(withWufu).toContain('aria-label="谱系视角"');
     expect(withWufu).toContain('data-testid="view-scope-wufu"');
     expect(withWufu).toContain('data-testid="view-scope-full"');
     expect(withWufu).toMatch(

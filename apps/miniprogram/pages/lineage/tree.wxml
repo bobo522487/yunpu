@@ -138,6 +138,13 @@
               style="left: {{item.x}}px; top: {{item.y}}px; width: {{item.width}}px; height: {{item.height}}px;"
             >
               <view
+                wx:if="{{item.isVisibleRoot && hasMoreAncestors}}"
+                class="expand-upward-btn"
+                catchtap="onExpandUpward"
+                aria-role="button"
+                aria-label="向上展开上一代父辈"
+              >↑ 展开父辈</view>
+              <view
                 wx:for="{{item.members}}"
                 wx:for-item="m"
                 wx:key="id"
@@ -153,6 +160,14 @@
                 </view>
                 <text class="person-name">{{m.displayName}}</text>
                 <text wx:if="{{m.lifespan}}" class="person-sub">{{m.lifespan}}</text>
+                <view
+                  wx:if="{{m.canCollapse}}"
+                  class="collapse-toggle-btn {{m.isCollapsed ? 'is-collapsed' : ''}}"
+                  data-id="{{m.id}}"
+                  catchtap="onToggleCollapse"
+                  aria-role="button"
+                  aria-label="{{m.isCollapsed ? '展开后代' : '折叠后代'}}"
+                >{{m.isCollapsed ? '+' : '−'}}</view>
               </view>
             </view>
           </block>
@@ -167,6 +182,13 @@
               data-id="{{item.id}}"
               bindtap="onTapPerson"
             >
+              <view
+                wx:if="{{item.isVisibleRoot && hasMoreAncestors}}"
+                class="h-expand-upward-btn"
+                catchtap="onExpandUpward"
+                aria-role="button"
+                aria-label="向上展开上一代父辈"
+              >← 父辈</view>
               <view class="card-stripe-left stripe-{{item.tone}}"></view>
               <view class="h-avatar avatar-{{item.tone}}">
                 <text>{{item.sealChar}}</text>
@@ -178,6 +200,14 @@
                 </view>
               </view>
               <text wx:if="{{item.lifespan}}" class="h-lifespan">{{item.lifespan}}</text>
+              <view
+                wx:if="{{item.canCollapse}}"
+                class="h-collapse-toggle-btn {{item.isCollapsed ? 'is-collapsed' : ''}}"
+                data-id="{{item.id}}"
+                catchtap="onToggleCollapse"
+                aria-role="button"
+                aria-label="{{item.isCollapsed ? '展开后代' : '折叠后代'}}"
+              >{{item.isCollapsed ? '+' : '−'}}</view>
             </view>
           </block>
         </movable-view>
@@ -254,6 +284,15 @@
           aria-label="定位到我"
         >
           我
+        </view>
+        <view
+          wx:if="{{canLocateSelf}}"
+          class="zoom-btn zoom-btn-sm"
+          bindtap="onToggleViewScope"
+          aria-role="button"
+          aria-label="{{viewScope === 'wufu' ? '切换为全谱视角' : '切换为五服视角'}}"
+        >
+          {{viewScope === 'wufu' ? '全谱' : '五服'}}
         </view>
         <view
           class="zoom-btn zoom-btn-mode"

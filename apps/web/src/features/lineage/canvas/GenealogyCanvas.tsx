@@ -253,6 +253,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   }, [graphIndex.topology]);
 
   const viewportKey = `${chartKey}::${viewScope ?? 'full'}::${viewDirection}`;
+  const lastRevealedFocusNonceRef = useRef<number | null>(null);
   const viewportControllerRef = useRef(
     createLineageViewportController(viewportKey),
   );
@@ -594,12 +595,15 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     const hasTargetNode = Boolean(
       focusRequest && hasPersonNode(nodes, focusRequest.personId),
     );
-    // ADR-0092：目标人物若被折叠或位于当前可见树顶之上，先按最小路径自动展开
+    // ADR-0092：仅针对尚未消费的新 focusRequest.nonce 执行一次最小路径展开，
+    // 防止用户后续手动折叠或切回五服视角时被旧 focusRequest 强制重展开。
     if (
       focusRequest &&
       !hasTargetNode &&
+      lastRevealedFocusNonceRef.current !== focusRequest.nonce &&
       graphIndex.topology.personById.has(focusRequest.personId)
     ) {
+      lastRevealedFocusNonceRef.current = focusRequest.nonce;
       setFoldState((prev) =>
         revealPersonByMinimalPath(
           graphIndex.topology,
@@ -616,22 +620,11 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       collapsedNodeIds,
       graphIndex,
     });
-    if (resolution.type === 'skip') return;
-    if (resolution.type === 'expand_ancestors') {
-      setFoldState((prev) => {
-        const next = new Set(prev.collapsedPersonIds);
-        for (const id of resolution.ancestorIds) next.delete(id);
-        return {
-          visibleRootId: prev.visibleRootId,
-          collapsedPersonIds: next,
-          preset: 'custom',
-        };
-      });
-      return;
-    }
+    if (resolution.type !== 'focus_person') return;
 
     const rafId = requestAnimationFrame(() => {
       if (focusPersonInViewport(resolution.personId, 350)) {
+        lastRevealedFocusNonceRef.current = resolution.nonce;
         ctrl.markExplicitFocusApplied(resolution.nonce);
       }
     });

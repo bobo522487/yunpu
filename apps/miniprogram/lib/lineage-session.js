@@ -6,6 +6,7 @@
  */
 
 const {
+  buildCoreTopologyForLayout,
   buildTreeLayout,
   buildHorizontalTreeLayout,
   formatPersonBiography,
@@ -633,7 +634,8 @@ function createMiniProgramLineageSession(deps) {
       const bound = state.boundPerson;
       const useWufu =
         explicitMode === "wufu" ||
-        (explicitMode !== "window" &&
+        (explicitMode !== "full" &&
+          explicitMode !== "window" &&
           Boolean(
             rootPersonId &&
               bound &&
@@ -684,15 +686,11 @@ function createMiniProgramLineageSession(deps) {
         (persons[0] && persons[0].id) ||
         "";
 
-      // 先构建一次拓扑以计算初始渐进折叠预设（五服视角 / 全谱视角）
-      const preview = buildTreeLayout(rawPersons, rawRelations, {
-        focusPersonId: resolvedRootId,
-        boundPersonId: (bound && bound.personId) || "",
+      // 仅构建轻量拓扑（不做双次全谱布局）以计算初始渐进折叠预设（五服视角 / 全谱视角）
+      const previewTopology = buildCoreTopologyForLayout(rawPersons, rawRelations, {
         startGeneration: startGen,
         serverGenerations,
-        clanSurname: resolveClanSurname(),
       });
-      const previewTopology = preview.topology;
       if (previewTopology) {
         if (useWufu && resolvedRootId) {
           foldState = computeWufuPreset(previewTopology, resolvedRootId);
@@ -862,9 +860,9 @@ function createMiniProgramLineageSession(deps) {
     if (!canLocateSelfInLineage(bound, lineage) || !state.activeProject) {
       return;
     }
-    // ADR-0092：同谱系内 0ms 纯本地切回五服视角并聚焦本人
+    // ADR-0092：同谱系内 0ms 按最小路径展开并聚焦本人，保留用户已展开的分支
     if (personMap[bound.personId] && topology) {
-      foldState = computeWufuPreset(topology, bound.personId);
+      foldState = revealPersonByMinimalPath(topology, foldState, bound.personId);
       applyLayout(bound.personId, false, false);
       return;
     }

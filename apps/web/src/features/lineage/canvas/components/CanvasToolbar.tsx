@@ -191,7 +191,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       {viewScope && onChangeViewScope && (
         <div
           role="group"
-          aria-label="谱系范围"
+          aria-label="谱系视角"
           className={cn(
             SURFACE_CLASS,
             'h-10 inline-flex items-center overflow-hidden p-0.5 gap-0.5'

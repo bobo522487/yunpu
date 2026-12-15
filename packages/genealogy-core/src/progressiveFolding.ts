@@ -230,6 +230,26 @@ export function computeInitialFoldState(
  * - 若新树顶已无父辈，则 `visibleRootId` 收口为 `null`（进入全谱顶层）；
  * - 将新露出的其余旁系兄弟房支默认折叠，保持当前正在浏览的主线展开。
  */
+function collapseCollateralSiblings(
+  tree: ReturnType<typeof buildFamilyTree>,
+  parentId: string,
+  excludeIds: ReadonlySet<string>,
+  nextCollapsed: Set<string>,
+): void {
+  for (const sibling of tree.childrenByParent.get(parentId) ?? []) {
+    if (excludeIds.has(sibling.id)) continue;
+    if (
+      hasCollapsibleContent(
+        tree.childrenByParent,
+        tree.spousesByPartner,
+        sibling.id,
+      )
+    ) {
+      nextCollapsed.add(sibling.id);
+    }
+  }
+}
+
 export function expandUpwardOneGeneration(
   topology: Topology,
   state: ProgressiveFoldState,
@@ -258,18 +278,12 @@ export function expandUpwardOneGeneration(
   }
 
   // 新露出的旁系兄弟（非 oldRootId）若有后代或配偶，默认折叠
-  for (const sibling of tree.childrenByParent.get(parentId) ?? []) {
-    if (sibling.id === oldRootId) continue;
-    if (
-      hasCollapsibleContent(
-        tree.childrenByParent,
-        tree.spousesByPartner,
-        sibling.id,
-      )
-    ) {
-      nextCollapsed.add(sibling.id);
-    }
-  }
+  collapseCollateralSiblings(
+    tree,
+    parentId,
+    new Set([oldRootId]),
+    nextCollapsed,
+  );
 
   const parentHasParent = Boolean(getPrimaryParentId(topology, parentId));
   return {
@@ -285,7 +299,7 @@ export function expandUpwardOneGeneration(
  * - 若目标已在当前可见树内，直接返回原状态；
  * - 若目标位于 `visibleRootId` 之上/旁系，将 `visibleRootId` 上移到两者的最近公共祖先
  *   （跨孤立树时退回 `null`），沿途新露出的无关旁系保持折叠；
- * - 仅移除通往目标人物路径上的折叠标记（含主脉祖先及对应依附配偶）。
+ * - 仅移除通往目标人物路径上的折叠标记（含主脉祖先及对应依附配偶），并对新打开路径上的无关旁系保持折叠。
  */
 export function revealPersonByMinimalPath(
   topology: Topology,
@@ -308,35 +322,46 @@ export function revealPersonByMinimalPath(
 
   const nextCollapsed = new Set(state.collapsedPersonIds);
   let nextVisibleRootId: string | null = state.visibleRootId;
+  const rootChain = nextVisibleRootId
+    ? collectAncestorChain(topology, nextVisibleRootId)
+    : [];
+  const rootChainSet = new Set(rootChain);
 
   if (nextVisibleRootId && !targetAncestorSet.has(nextVisibleRootId)) {
     // 从当前 visibleRootId 向上寻找与 targetChain 的最近公共祖先（LCA）
-    const rootChain = collectAncestorChain(topology, nextVisibleRootId);
     const lcaIndex = rootChain.findIndex((id) => targetAncestorSet.has(id));
+    const climbLimit = lcaIndex === -1 ? rootChain.length - 1 : lcaIndex;
+
+    // 沿 rootChain[0 -> climbLimit] 逐步上移，对沿途新露出的无关旁系自动折叠
+    for (let i = 0; i < climbLimit; i++) {
+      const childOnRootPath = rootChain[i];
+      const stepParent = rootChain[i + 1];
+      if (!childOnRootPath || !stepParent) continue;
+      const exclude = new Set<string>([childOnRootPath, ...targetAncestorSet]);
+      collapseCollateralSiblings(tree, stepParent, exclude, nextCollapsed);
+    }
 
     if (lcaIndex === -1) {
-      // 跨孤立树，退回全谱顶层
+      // 跨孤立树，退回全谱顶层，并折叠其他无关顶层根子树
       nextVisibleRootId = null;
-    } else {
-      // 沿 rootChain[0 -> lcaIndex] 逐步上移，对沿途新露出的无关旁系自动折叠
-      for (let i = 0; i < lcaIndex; i++) {
-        const childOnRootPath = rootChain[i];
-        const stepParent = rootChain[i + 1];
-        if (!childOnRootPath || !stepParent) continue;
-        for (const sibling of tree.childrenByParent.get(stepParent) ?? []) {
-          if (sibling.id === childOnRootPath) continue;
-          if (targetAncestorSet.has(sibling.id)) continue;
-          if (
-            hasCollapsibleContent(
-              tree.childrenByParent,
-              tree.spousesByPartner,
-              sibling.id,
-            )
-          ) {
-            nextCollapsed.add(sibling.id);
-          }
+      const keepTopRoots = new Set<string>();
+      const oldTopRoot = rootChain[rootChain.length - 1];
+      const targetTopRoot = targetChain[targetChain.length - 1];
+      if (oldTopRoot) keepTopRoots.add(oldTopRoot);
+      if (targetTopRoot) keepTopRoots.add(targetTopRoot);
+      for (const topRoot of tree.roots) {
+        if (keepTopRoots.has(topRoot.id)) continue;
+        if (
+          hasCollapsibleContent(
+            tree.childrenByParent,
+            tree.spousesByPartner,
+            topRoot.id,
+          )
+        ) {
+          nextCollapsed.add(topRoot.id);
         }
       }
+    } else {
       const lcaId = rootChain[lcaIndex];
       nextVisibleRootId =
         lcaId && getPrimaryParentId(topology, lcaId) ? lcaId : null;
@@ -344,7 +369,7 @@ export function revealPersonByMinimalPath(
   }
 
   // 展开从目标锚点到新树顶路径上的所有主脉祖先（以及该路径上对应的依附配偶）
-  // 注意：若 targetPersonId 是依附配偶，其锚点 targetAnchorId 也必须处于未折叠状态
+  // 同时对沿途新露出的（此前不可见的）旁系兄弟保持折叠，避免无关深层分支一次性全展开
   if (targetAnchorId !== targetPersonId) {
     nextCollapsed.delete(targetAnchorId);
   }
@@ -356,6 +381,12 @@ export function revealPersonByMinimalPath(
     for (const edge of getParents(topology, childOnPath)) {
       nextCollapsed.delete(edge.parentId);
     }
+    const exclude = new Set<string>([
+      childOnPath,
+      ...rootChainSet,
+      ...currentVisible.allVisibleIds,
+    ]);
+    collapseCollateralSiblings(tree, ancestorId, exclude, nextCollapsed);
     if (ancestorId === nextVisibleRootId) break;
   }
 

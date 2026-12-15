@@ -358,6 +358,10 @@ describe("miniprogram lineage-session", () => {
     h.session.setViewScope("full");
     expect(h.session.getState().viewScope).toBe("full");
     await h.session.locateSelf();
+    // ADR-0092：定位到我保留已展开分支（按最小路径展开），仅聚焦本人
+    expect(h.session.getState().viewScope).toBe("full");
+    expect(h.session.getState().focusPersonId).toBe("p2");
+    h.session.setViewScope("wufu");
     expect(h.session.getState().viewScope).toBe("wufu");
     expect(h.getCalls.filter((c) => c.path.endsWith("/graph"))).toHaveLength(1);
 

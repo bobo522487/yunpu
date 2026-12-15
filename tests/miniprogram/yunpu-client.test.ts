@@ -187,7 +187,7 @@ describe("createYunpuClient", () => {
     const client = createYunpuClient({
       config: {
         USE_CLOUD_RELAY: false,
-        API_BASE_URL: "https://yunpu-api.t-plus.com.cn/",
+        API_BASE_URL: "https://yunpu.t-plus.com.cn/",
         CLOUD_FUNCTION_NAME: "yunpu-auth-relay",
       },
       wxApi: { request },
@@ -197,7 +197,7 @@ describe("createYunpuClient", () => {
     expect(res.statusCode).toBe(200);
     expect(request).toHaveBeenCalledWith(
       expect.objectContaining({
-        url: "https://yunpu-api.t-plus.com.cn/api/v1/auth/wechat/miniprogram/scan",
+        url: "https://yunpu.t-plus.com.cn/api/v1/auth/wechat/miniprogram/scan",
         method: "POST",
         data: { ticket: "t_1" },
       }),
@@ -215,7 +215,7 @@ describe("createYunpuClient", () => {
     const client = createYunpuClient({
       config: {
         USE_CLOUD_RELAY: true,
-        API_BASE_URL: "https://yunpu-api.t-plus.com.cn",
+        API_BASE_URL: "https://yunpu.t-plus.com.cn",
         CLOUD_FUNCTION_NAME: "yunpu-auth-relay",
       },
       wxApi: { cloud: { callFunction }, request: vi.fn() },
@@ -229,7 +229,7 @@ describe("createYunpuClient", () => {
     expect(callFunction).toHaveBeenCalledWith(
       expect.objectContaining({
         name: "yunpu-auth-relay",
-        data: { action: "confirm", body: { ticket: "t_1", jsCode: "c_1" } },
+        data: { action: "confirm", env: "prod", body: { ticket: "t_1", jsCode: "c_1" } },
       }),
     );
   });
@@ -244,7 +244,7 @@ describe("createYunpuClient", () => {
     const client = createYunpuClient({
       config: {
         USE_CLOUD_RELAY: false,
-        API_BASE_URL: "https://yunpu-api.t-plus.com.cn",
+        API_BASE_URL: "https://yunpu.t-plus.com.cn",
         CLOUD_FUNCTION_NAME: "yunpu-auth-relay",
       },
       wxApi: { request },
@@ -258,7 +258,7 @@ describe("createYunpuClient", () => {
     });
     expect(request).toHaveBeenCalledWith(
       expect.objectContaining({
-        url: "https://yunpu-api.t-plus.com.cn/api/v1/projects/11111111-2222-3333-4444-555555555555/subgraph?rootPersonId=abc&upDepth=3",
+        url: "https://yunpu.t-plus.com.cn/api/v1/projects/11111111-2222-3333-4444-555555555555/subgraph?rootPersonId=abc&upDepth=3",
         method: "GET",
         header: expect.objectContaining({
           Authorization: "Bearer signed.tok",
@@ -282,7 +282,7 @@ describe("createYunpuClient", () => {
     const client = createYunpuClient({
       config: {
         USE_CLOUD_RELAY: true,
-        API_BASE_URL: "https://yunpu-api.t-plus.com.cn",
+        API_BASE_URL: "https://yunpu.t-plus.com.cn",
         CLOUD_FUNCTION_NAME: "yunpu-auth-relay",
       },
       wxApi: { cloud: { callFunction }, request: vi.fn() },
@@ -298,6 +298,7 @@ describe("createYunpuClient", () => {
         name: "yunpu-auth-relay",
         data: expect.objectContaining({
           mode: "api",
+          env: "prod",
           method: "GET",
           path: "/api/v1/projects",
           token: "signed.tok",
@@ -338,6 +339,164 @@ describe("parseScanResult", () => {
     ).toEqual({
       type: "unknown",
       url: "",
+    });
+  });
+});
+
+describe("ADR-0095 miniprogram config envVersion routing and relay isolation", () => {
+  const mpConfig = require("../../apps/miniprogram/config.js") as {
+    USE_CLOUD_RELAY: boolean;
+    API_BASE_URLS: { prod: string; dev: string };
+    resolveRuntimeConfig: (
+      wxApi?: unknown,
+      overrides?: { envOverride?: string; baseUrlOverride?: string },
+    ) => { env: string; envVersion: string; apiBaseUrl: string };
+  };
+  const relay = require("../../apps/miniprogram/cloudfunctions/yunpu-auth-relay/index.js") as {
+    resolveBaseUrl: (
+      eventEnv?: unknown,
+      envMap?: Record<string, string | undefined>,
+    ) => { env: string; envVarName: string; baseUrl: string };
+  };
+
+  it("defaults to direct HTTPS mode and routes release/trial to prod and develop to dev", () => {
+    expect(mpConfig.USE_CLOUD_RELAY).toBe(false);
+    expect(mpConfig.API_BASE_URLS).toEqual({
+      prod: "https://yunpu.t-plus.com.cn",
+      dev: "https://yunpu-dev.t-plus.com.cn",
+    });
+
+    const mkWx = (envVersion: string) => ({
+      getAccountInfoSync: () => ({ miniProgram: { envVersion } }),
+    });
+
+    expect(mpConfig.resolveRuntimeConfig(mkWx("release"))).toEqual({
+      env: "prod",
+      envVersion: "release",
+      apiBaseUrl: "https://yunpu.t-plus.com.cn",
+    });
+    expect(mpConfig.resolveRuntimeConfig(mkWx("trial"))).toEqual({
+      env: "prod",
+      envVersion: "trial",
+      apiBaseUrl: "https://yunpu.t-plus.com.cn",
+    });
+    expect(mpConfig.resolveRuntimeConfig(mkWx("develop"))).toEqual({
+      env: "dev",
+      envVersion: "develop",
+      apiBaseUrl: "https://yunpu-dev.t-plus.com.cn",
+    });
+    // Fallback when runtime info is missing or throws
+    expect(mpConfig.resolveRuntimeConfig(null)).toEqual({
+      env: "prod",
+      envVersion: "unknown",
+      apiBaseUrl: "https://yunpu.t-plus.com.cn",
+    });
+    expect(
+      mpConfig.resolveRuntimeConfig({
+        getAccountInfoSync: () => {
+          throw new Error("unavailable");
+        },
+      }),
+    ).toEqual({
+      env: "prod",
+      envVersion: "unknown",
+      apiBaseUrl: "https://yunpu.t-plus.com.cn",
+    });
+  });
+
+  it("honors explicit envOverride and baseUrlOverride for local device debugging", () => {
+    const mkWx = (envVersion: string) => ({
+      getAccountInfoSync: () => ({ miniProgram: { envVersion } }),
+    });
+    expect(
+      mpConfig.resolveRuntimeConfig(mkWx("develop"), { envOverride: "prod" }),
+    ).toEqual({
+      env: "prod",
+      envVersion: "develop",
+      apiBaseUrl: "https://yunpu.t-plus.com.cn",
+    });
+    expect(
+      mpConfig.resolveRuntimeConfig(mkWx("release"), {
+        baseUrlOverride: "https://custom.t-plus.com.cn/",
+      }),
+    ).toEqual({
+      env: "prod",
+      envVersion: "release",
+      apiBaseUrl: "https://custom.t-plus.com.cn",
+    });
+  });
+
+  it("dynamically routes createYunpuClient requests by wx envVersion in both direct and relay modes", async () => {
+    const request = vi.fn(({ success }) => {
+      success({ statusCode: 200, data: { ok: true, data: {} } });
+    });
+    const devClient = createYunpuClient({
+      config: mpConfig,
+      wxApi: {
+        getAccountInfoSync: () => ({ miniProgram: { envVersion: "develop" } }),
+        request,
+      },
+    });
+    await devClient.apiRequest({ method: "GET", path: "/api/v1/projects" });
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: "https://yunpu-dev.t-plus.com.cn/api/v1/projects",
+      }),
+    );
+
+    const callFunction = vi.fn(({ success }) => {
+      success({ result: { statusCode: 200, data: { ok: true } } });
+    });
+    const relayDevClient = createYunpuClient({
+      config: {
+        ...mpConfig,
+        USE_CLOUD_RELAY: true,
+        resolveRuntimeConfig: mpConfig.resolveRuntimeConfig,
+      },
+      wxApi: {
+        getAccountInfoSync: () => ({ miniProgram: { envVersion: "develop" } }),
+        cloud: { callFunction },
+      },
+    });
+    await relayDevClient.callAction("scan", { ticket: "t_dev" });
+    expect(callFunction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "yunpu-auth-relay",
+        data: { action: "scan", env: "dev", body: { ticket: "t_dev" } },
+      }),
+    );
+  });
+
+  it("isolates cloud relay target URLs by whitelisted env and falls back to YUNPU_API_BASE_URL", () => {
+    const splitEnv = {
+      YUNPU_API_BASE_URL_PROD: "https://yunpu.t-plus.com.cn/",
+      YUNPU_API_BASE_URL_DEV: "https://yunpu-dev.t-plus.com.cn/",
+    };
+    expect(relay.resolveBaseUrl("prod", splitEnv)).toEqual({
+      env: "prod",
+      envVarName: "YUNPU_API_BASE_URL_PROD",
+      baseUrl: "https://yunpu.t-plus.com.cn",
+    });
+    expect(relay.resolveBaseUrl("dev", splitEnv)).toEqual({
+      env: "dev",
+      envVarName: "YUNPU_API_BASE_URL_DEV",
+      baseUrl: "https://yunpu-dev.t-plus.com.cn",
+    });
+    // Untrusted/unknown env values must default to prod (anti-SSRF)
+    expect(relay.resolveBaseUrl("http://evil.example", splitEnv)).toEqual({
+      env: "prod",
+      envVarName: "YUNPU_API_BASE_URL_PROD",
+      baseUrl: "https://yunpu.t-plus.com.cn",
+    });
+    // Legacy single-var fallback
+    expect(
+      relay.resolveBaseUrl("dev", {
+        YUNPU_API_BASE_URL: "https://yunpu-dev.t-plus.com.cn/",
+      }),
+    ).toEqual({
+      env: "dev",
+      envVarName: "YUNPU_API_BASE_URL_DEV",
+      baseUrl: "https://yunpu-dev.t-plus.com.cn",
     });
   });
 });

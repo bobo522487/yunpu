@@ -409,7 +409,15 @@ export function buildFamilyTree(topology: Topology): FamilyTree {
   };
 }
 
+export interface VisibleTreeOptions {
+  /** 可选局部可见树顶（ADR-0092）：仅展示该节点及其下属子树，上方祖先隐藏并可逐级向上展开。 */
+  visibleRootId?: string | null;
+}
+
 export interface VisibleTree extends FamilyTree {
+  readonly visibleRootId: string | null;
+  readonly hasHiddenAncestors: boolean;
+  readonly hiddenParentId: string | null;
   readonly hiddenPersonIds: ReadonlySet<string>;
   readonly visiblePersons: readonly CorePerson[];
   readonly allVisibleIds: ReadonlySet<string>;
@@ -443,6 +451,7 @@ function resolveMinGeneration(
 export function buildVisibleTree(
   topology: Topology,
   collapsedPersonIds: Iterable<string> = [],
+  options: VisibleTreeOptions = {},
 ): VisibleTree {
   const tree = buildFamilyTree(topology);
   const collapsed =
@@ -490,6 +499,32 @@ export function buildVisibleTree(
     markDescendantsHidden(child.id, stack);
   };
 
+  const rawVisibleRootId = options.visibleRootId ?? null;
+  const effectiveVisibleRootId =
+    rawVisibleRootId && topology.personById.has(rawVisibleRootId)
+      ? rawVisibleRootId
+      : null;
+
+  if (effectiveVisibleRootId) {
+    const subtreeIds = new Set<string>();
+    const collectSubtree = (personId: string): void => {
+      if (subtreeIds.has(personId)) return;
+      subtreeIds.add(personId);
+      for (const spouse of spousesByPartner.get(personId) ?? []) {
+        subtreeIds.add(spouse.id);
+      }
+      for (const child of childrenByParent.get(personId) ?? []) {
+        collectSubtree(child.id);
+      }
+    };
+    collectSubtree(effectiveVisibleRootId);
+    for (const personId of topology.personById.keys()) {
+      if (!subtreeIds.has(personId)) {
+        hiddenPersonIds.add(personId);
+      }
+    }
+  }
+
   for (const personId of collapsed)
     markDescendantsHidden(personId, new Set<string>());
 
@@ -514,7 +549,12 @@ export function buildVisibleTree(
     minGeneration,
   );
 
-  const filteredRoots = tree.roots.filter((root) => allVisibleIds.has(root.id));
+  const effectiveRootPerson = effectiveVisibleRootId
+    ? topology.personById.get(effectiveVisibleRootId)
+    : undefined;
+  const filteredRoots = effectiveRootPerson
+    ? [effectiveRootPerson].filter((root) => allVisibleIds.has(root.id))
+    : tree.roots.filter((root) => allVisibleIds.has(root.id));
   const visibleRoots =
     filteredRoots.length > 0
       ? filteredRoots
@@ -525,6 +565,15 @@ export function buildVisibleTree(
             !(anchor && allVisibleIds.has(anchor))
           );
         });
+
+  const rawHiddenParentId = effectiveVisibleRootId
+    ? getPrimaryParentId(topology, effectiveVisibleRootId)
+    : null;
+  const hiddenParentId =
+    rawHiddenParentId && topology.personById.has(rawHiddenParentId)
+      ? rawHiddenParentId
+      : null;
+  const hasHiddenAncestors = Boolean(hiddenParentId);
 
   const getVisibleChildren = (personId: string): readonly CorePerson[] => {
     if (collapsed.has(personId)) return [];
@@ -564,6 +613,9 @@ export function buildVisibleTree(
     spousesByPartner,
     roots: tree.roots,
     countDescendants: tree.countDescendants,
+    visibleRootId: effectiveVisibleRootId,
+    hasHiddenAncestors,
+    hiddenParentId,
     hiddenPersonIds,
     visiblePersons,
     allVisibleIds,

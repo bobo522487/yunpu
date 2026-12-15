@@ -19,7 +19,9 @@ import type { CorePerson, LayoutDirection, LineageScope } from "./types";
 export interface LayoutOptions {
   direction?: LayoutDirection;
   collapsedPersonIds?: Iterable<string>;
-  /** 视图范围仅作标注：五服 / 全谱的节点集合由后端 `/subgraph` 决定。 */
+  /** 可选局部可见树顶（ADR-0092）。 */
+  visibleRootId?: string | null;
+  /** 视图视角标注（五服视角 / 全谱视角）。 */
   scope?: LineageScope;
 }
 
@@ -53,6 +55,9 @@ export interface LayoutResult {
   columns: number;
   direction: LayoutDirection;
   scope: LineageScope;
+  visibleRootId: string | null;
+  hasHiddenAncestors: boolean;
+  hiddenParentId: string | null;
 }
 
 interface DraftNode {
@@ -271,7 +276,9 @@ export function layoutTree(
       ? (options.collapsedPersonIds as ReadonlySet<string>)
       : new Set(options.collapsedPersonIds ?? []);
 
-  const visible = buildVisibleTree(topology, collapsedPersonIds);
+  const visible = buildVisibleTree(topology, collapsedPersonIds, {
+    visibleRootId: options.visibleRootId ?? null,
+  });
   const result =
     direction === "horizontal"
       ? layoutHorizontal(visible, collapsedPersonIds)
@@ -283,5 +290,8 @@ export function layoutTree(
     scope,
     minGeneration: visible.minGeneration,
     maxGeneration: visible.maxGeneration,
+    visibleRootId: visible.visibleRootId,
+    hasHiddenAncestors: visible.hasHiddenAncestors,
+    hiddenParentId: visible.hiddenParentId,
   };
 }

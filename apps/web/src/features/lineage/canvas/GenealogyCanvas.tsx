@@ -19,6 +19,14 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
+  computeFullPreset,
+  computeInitialFoldState,
+  computeWufuPreset,
+  expandUpwardOneGeneration,
+  revealPersonByMinimalPath,
+  type ProgressiveFoldState,
+} from '@yunpu/genealogy-core';
+import {
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
 import type { PersonDto } from '../api';
@@ -153,22 +161,96 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
 }) => {
   const reactFlow = useReactFlow();
   const { zoom } = useViewport();
-  const [collapsedNodeIds, setCollapsedNodeIds] = useState<Set<string>>(
-    new Set()
+  const [foldState, setFoldState] = useState<ProgressiveFoldState>(() =>
+    computeInitialFoldState(
+      graphIndex.topology,
+      viewScope === 'wufu' ? selfBoundPersonId : null,
+    ),
   );
+  const collapsedNodeIds = foldState.collapsedPersonIds;
+  const visibleRootId = foldState.visibleRootId;
   const [openMenuPersonId, setOpenMenuPersonId] = useState<string | null>(null);
 
+  // ADR-0092：当切换谱系图、图谱首次就绪或切换五服/全谱视角时，0ms 本地重算初始折叠预设
+  const foldPresetSyncRef = useRef<{
+    chartKey: string;
+    hasPersons: boolean;
+    viewScope: LineageViewScope | undefined;
+    selfBoundPersonId: string | null;
+  }>({
+    chartKey,
+    hasPersons: persons.length > 0,
+    viewScope,
+    selfBoundPersonId,
+  });
+
+  useEffect(() => {
+    const hasData = persons.length > 0;
+    const prev = foldPresetSyncRef.current;
+    const changed =
+      prev.chartKey !== chartKey ||
+      (!prev.hasPersons && hasData) ||
+      prev.viewScope !== viewScope ||
+      prev.selfBoundPersonId !== selfBoundPersonId;
+    if (!changed) return;
+
+    const switchedFromWufuToFull =
+      prev.chartKey === chartKey &&
+      prev.viewScope === 'wufu' &&
+      viewScope === 'full';
+    foldPresetSyncRef.current = {
+      chartKey,
+      hasPersons: hasData,
+      viewScope,
+      selfBoundPersonId,
+    };
+
+    if (!hasData) {
+      setFoldState({
+        visibleRootId: null,
+        collapsedPersonIds: new Set(),
+        preset: viewScope === 'wufu' ? 'wufu' : 'full',
+      });
+      return;
+    }
+
+    if (
+      viewScope === 'wufu' &&
+      selfBoundPersonId &&
+      graphIndex.topology.personById.has(selfBoundPersonId)
+    ) {
+      setFoldState(computeWufuPreset(graphIndex.topology, selfBoundPersonId));
+      return;
+    }
+
+    setFoldState(
+      computeFullPreset(graphIndex.topology, {
+        expandAll: switchedFromWufuToFull,
+      }),
+    );
+  }, [chartKey, persons.length, viewScope, selfBoundPersonId, graphIndex.topology]);
+
   const handleToggleCollapse = useCallback((personId: string) => {
-    setCollapsedNodeIds((prev) => {
-      const next = new Set(prev);
+    setFoldState((prev) => {
+      const next = new Set(prev.collapsedPersonIds);
       if (next.has(personId)) {
         next.delete(personId);
       } else {
         next.add(personId);
       }
-      return next;
+      return {
+        visibleRootId: prev.visibleRootId,
+        collapsedPersonIds: next,
+        preset: 'custom',
+      };
     });
   }, []);
+
+  const handleExpandUpward = useCallback(() => {
+    setFoldState((prev) =>
+      expandUpwardOneGeneration(graphIndex.topology, prev),
+    );
+  }, [graphIndex.topology]);
 
   const viewportKey = `${chartKey}::${viewScope ?? 'full'}::${viewDirection}`;
   const viewportControllerRef = useRef(
@@ -195,6 +277,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     onAddParent,
     onDeletePerson,
     onToggleCollapse: handleToggleCollapse,
+    onExpandUpward: handleExpandUpward,
     onToggleAddMenu: setOpenMenuPersonId,
   });
   useEffect(() => {
@@ -206,6 +289,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       onAddParent,
       onDeletePerson,
       onToggleCollapse: handleToggleCollapse,
+      onExpandUpward: handleExpandUpward,
       onToggleAddMenu: setOpenMenuPersonId,
     };
   }, [
@@ -216,6 +300,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     onAddParent,
     onDeletePerson,
     handleToggleCollapse,
+    handleExpandUpward,
   ]);
 
   const stableActions = useMemo<CanvasActions>(
@@ -230,6 +315,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       onDeletePerson: (id) => actionsRef.current.onDeletePerson?.(id),
       onToggleCollapse: (personId) =>
         actionsRef.current.onToggleCollapse?.(personId),
+      onExpandUpward: () => actionsRef.current.onExpandUpward?.(),
       onToggleAddMenu: (personId) =>
         actionsRef.current.onToggleAddMenu?.(personId),
     }),
@@ -241,6 +327,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       computeCanvasSignature(persons, {
         viewDirection,
         collapsedNodeIds,
+        visibleRootId,
         selectedPersonId,
         clanSurname,
         graphIndex,
@@ -251,6 +338,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       selectedPersonId,
       persons,
       collapsedNodeIds,
+      visibleRootId,
       clanSurname,
       graphIndex,
       readOnly,
@@ -267,6 +355,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         openMenuPersonId,
         clanSurname,
         collapsedNodeIds,
+        visibleRootId,
         actions: stableActions,
         readOnly,
       }),
@@ -278,6 +367,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
       openMenuPersonId,
       clanSurname,
       collapsedNodeIds,
+      visibleRootId,
       graphIndex,
       stableActions,
       readOnly,
@@ -442,10 +532,9 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     onInitialLocateSelfRef.current = onInitialLocateSelf;
   }, [onInitialLocateSelf]);
 
-  // 进入/切换谱系、视角或方向时重置临时折叠态、浮层菜单与视口状态机（ADR-0088）
+  // 进入/切换谱系、视角或方向时重置浮层菜单与视口状态机（ADR-0088 / ADR-0092）
   useEffect(() => {
     viewportControllerRef.current.enterViewport(viewportKey);
-    setCollapsedNodeIds((prev) => (prev.size > 0 ? new Set() : prev));
     setOpenMenuPersonId(null);
   }, [viewportKey]);
 
@@ -505,6 +594,22 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     const hasTargetNode = Boolean(
       focusRequest && hasPersonNode(nodes, focusRequest.personId),
     );
+    // ADR-0092：目标人物若被折叠或位于当前可见树顶之上，先按最小路径自动展开
+    if (
+      focusRequest &&
+      !hasTargetNode &&
+      graphIndex.topology.personById.has(focusRequest.personId)
+    ) {
+      setFoldState((prev) =>
+        revealPersonByMinimalPath(
+          graphIndex.topology,
+          prev,
+          focusRequest.personId,
+        ),
+      );
+      return;
+    }
+
     const resolution = ctrl.resolveExplicitFocus({
       focusRequest,
       hasTargetNode,
@@ -513,10 +618,14 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     });
     if (resolution.type === 'skip') return;
     if (resolution.type === 'expand_ancestors') {
-      setCollapsedNodeIds((prev) => {
-        const next = new Set(prev);
+      setFoldState((prev) => {
+        const next = new Set(prev.collapsedPersonIds);
         for (const id of resolution.ancestorIds) next.delete(id);
-        return next;
+        return {
+          visibleRootId: prev.visibleRootId,
+          collapsedPersonIds: next,
+          preset: 'custom',
+        };
       });
       return;
     }

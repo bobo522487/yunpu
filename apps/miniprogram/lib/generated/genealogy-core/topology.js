@@ -320,9 +320,9 @@ function resolveMinGeneration(persons, topology) {
  * - 主脉父辈折叠：隐藏其全部依附配偶与全部后代；
  * - 依附配偶折叠：只隐藏「该配偶所出」的子女分支，不影响其他配偶与主脉。
  */
-function buildVisibleTree(topology, collapsedPersonIds = []) {
+function buildVisibleTree(topology, collapsedPersonIds = [], options = {}) {
     var _a, _b;
-    var _c, _d, _e;
+    var _c, _d, _e, _f;
     const tree = buildFamilyTree(topology);
     const collapsed = collapsedPersonIds instanceof Set
         ? collapsedPersonIds
@@ -361,6 +361,31 @@ function buildVisibleTree(topology, collapsedPersonIds = []) {
         }
         markDescendantsHidden(child.id, stack);
     };
+    const rawVisibleRootId = (_c = options.visibleRootId) !== null && _c !== void 0 ? _c : null;
+    const effectiveVisibleRootId = rawVisibleRootId && topology.personById.has(rawVisibleRootId)
+        ? rawVisibleRootId
+        : null;
+    if (effectiveVisibleRootId) {
+        const subtreeIds = new Set();
+        const collectSubtree = (personId) => {
+            var _a, _b;
+            if (subtreeIds.has(personId))
+                return;
+            subtreeIds.add(personId);
+            for (const spouse of (_a = spousesByPartner.get(personId)) !== null && _a !== void 0 ? _a : []) {
+                subtreeIds.add(spouse.id);
+            }
+            for (const child of (_b = childrenByParent.get(personId)) !== null && _b !== void 0 ? _b : []) {
+                collectSubtree(child.id);
+            }
+        };
+        collectSubtree(effectiveVisibleRootId);
+        for (const personId of topology.personById.keys()) {
+            if (!subtreeIds.has(personId)) {
+                hiddenPersonIds.add(personId);
+            }
+        }
+    }
     for (const personId of collapsed)
         markDescendantsHidden(personId, new Set());
     const visiblePersons = [...topology.personById.values()].filter((person) => !hiddenPersonIds.has(person.id));
@@ -375,7 +400,12 @@ function buildVisibleTree(topology, collapsedPersonIds = []) {
     }
     const minGeneration = resolveMinGeneration(visiblePersons, topology);
     const maxGeneration = visiblePersons.reduce((max, person) => Math.max(max, getPersonGeneration(topology, person.id)), minGeneration);
-    const filteredRoots = tree.roots.filter((root) => allVisibleIds.has(root.id));
+    const effectiveRootPerson = effectiveVisibleRootId
+        ? topology.personById.get(effectiveVisibleRootId)
+        : undefined;
+    const filteredRoots = effectiveRootPerson
+        ? [effectiveRootPerson].filter((root) => allVisibleIds.has(root.id))
+        : tree.roots.filter((root) => allVisibleIds.has(root.id));
     const visibleRoots = filteredRoots.length > 0
         ? filteredRoots
         : visiblePersons.filter((person) => {
@@ -383,6 +413,13 @@ function buildVisibleTree(topology, collapsedPersonIds = []) {
             return (getPersonGeneration(topology, person.id) === minGeneration &&
                 !(anchor && allVisibleIds.has(anchor)));
         });
+    const rawHiddenParentId = effectiveVisibleRootId
+        ? getPrimaryParentId(topology, effectiveVisibleRootId)
+        : null;
+    const hiddenParentId = rawHiddenParentId && topology.personById.has(rawHiddenParentId)
+        ? rawHiddenParentId
+        : null;
+    const hasHiddenAncestors = Boolean(hiddenParentId);
     const getVisibleChildren = (personId) => {
         var _a;
         if (collapsed.has(personId))
@@ -392,7 +429,7 @@ function buildVisibleTree(topology, collapsedPersonIds = []) {
             return (!hiddenPersonIds.has(child.id) && !(anchor && allVisibleIds.has(anchor)));
         });
     };
-    const primaryRootId = (_d = (_c = (_a = visibleRoots.find((root) => getPersonGeneration(topology, root.id) === minGeneration)) === null || _a === void 0 ? void 0 : _a.id) !== null && _c !== void 0 ? _c : (_b = visibleRoots[0]) === null || _b === void 0 ? void 0 : _b.id) !== null && _d !== void 0 ? _d : null;
+    const primaryRootId = (_e = (_d = (_a = visibleRoots.find((root) => getPersonGeneration(topology, root.id) === minGeneration)) === null || _a === void 0 ? void 0 : _a.id) !== null && _d !== void 0 ? _d : (_b = visibleRoots[0]) === null || _b === void 0 ? void 0 : _b.id) !== null && _e !== void 0 ? _e : null;
     const firstAncestorIds = new Set();
     if (primaryRootId) {
         const rootGen = getPersonGeneration(topology, primaryRootId);
@@ -400,7 +437,7 @@ function buildVisibleTree(topology, collapsedPersonIds = []) {
             rootGen === topology.startGeneration &&
             getParents(topology, primaryRootId).length === 0 &&
             // 窗口化子图（limit 截断）中仍有图谱外父辈的节点不是真始祖
-            ((_e = topology.parentCountsByPerson.get(primaryRootId)) !== null && _e !== void 0 ? _e : 0) === 0 &&
+            ((_f = topology.parentCountsByPerson.get(primaryRootId)) !== null && _f !== void 0 ? _f : 0) === 0 &&
             !resolveAttachedSpouseAnchorId(topology, primaryRootId)) {
             firstAncestorIds.add(primaryRootId);
         }
@@ -411,6 +448,9 @@ function buildVisibleTree(topology, collapsedPersonIds = []) {
         spousesByPartner,
         roots: tree.roots,
         countDescendants: tree.countDescendants,
+        visibleRootId: effectiveVisibleRootId,
+        hasHiddenAncestors,
+        hiddenParentId,
         hiddenPersonIds,
         visiblePersons,
         allVisibleIds,

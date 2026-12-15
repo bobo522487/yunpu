@@ -206,7 +206,10 @@ function createHarness(
         if (path === "/api/v1/projects/proj-1/person-binding") {
           return { boundPerson };
         }
-        if (path === "/api/v1/projects/proj-1/subgraph") {
+        if (
+          path === "/api/v1/projects/proj-1/lineages/lin-1/graph" ||
+          path === "/api/v1/projects/proj-1/lineages/lin-2/graph"
+        ) {
           return sampleSubgraph;
         }
         if (path === "/api/v1/projects/proj-1/persons/p2") {
@@ -343,21 +346,30 @@ describe("miniprogram lineage-session", () => {
     expect(h.layouts).toHaveLength(1);
     expect(h.layouts[0]).toEqual({ mode: "vertical", focusPersonId: "p2" });
 
-    const firstSub = h.getCalls.find((c) => c.path.endsWith("/subgraph"));
-    expect(firstSub?.query).toMatchObject({
-      lineageId: "lin-1",
-      mode: "wufu",
-      rootPersonId: "p2",
-    });
+    // ADR-0092：小程序统一走 `/lineages/:id/graph`，不再请求 `/subgraph`
+    expect(h.getCalls.some((c) => c.path.endsWith("/subgraph"))).toBe(false);
+    const graphCalls = h.getCalls.filter((c) => c.path.endsWith("/graph"));
+    expect(graphCalls[0]?.path).toBe(
+      "/api/v1/projects/proj-1/lineages/lin-1/graph",
+    );
+    expect(st.viewScope).toBe("wufu");
+
+    // 0ms 本地视角切换与定位到我不触发额外网络请求
+    h.session.setViewScope("full");
+    expect(h.session.getState().viewScope).toBe("full");
+    await h.session.locateSelf();
+    expect(h.session.getState().viewScope).toBe("wufu");
+    expect(h.getCalls.filter((c) => c.path.endsWith("/graph"))).toHaveLength(1);
 
     await h.session.selectLineageByIndex(1);
     expect(h.getSavedLineageId()).toBe("lin-2");
     expect(h.session.getState().canLocateSelf).toBe(false);
-    const secondSub = h.getCalls.filter((c) => c.path.endsWith("/subgraph"))[1];
-    expect(secondSub?.query).toMatchObject({
-      lineageId: "lin-2",
-      mode: "window",
-    });
+    const afterSwitchGraphCalls = h.getCalls.filter((c) =>
+      c.path.endsWith("/graph"),
+    );
+    expect(afterSwitchGraphCalls[1]?.path).toBe(
+      "/api/v1/projects/proj-1/lineages/lin-2/graph",
+    );
   });
 
   it("handles debounced search race control by ignoring stale responses", async () => {

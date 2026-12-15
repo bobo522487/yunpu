@@ -126,7 +126,14 @@ function buildUnitsGraph(persons, relations, options) {
 
   // 结构节点来自共享核心：lane 顺序即「主脉本人 → 各依附配偶 → 子女」的放置次序。
   const topology = buildCoreTopologyForLayout(persons, relations, opts);
-  const layout = layoutTree(topology, { direction: "vertical" });
+  const layout = layoutTree(topology, {
+    direction: "vertical",
+    visibleRootId: opts.visibleRootId || null,
+    collapsedPersonIds: opts.collapsedPersonIds || [],
+  });
+  const effectiveHasMoreAncestors = Boolean(
+    hasMoreAncestors || layout.hasHiddenAncestors,
+  );
 
   const coreGenerationOf = new Map();
   const units = [];
@@ -137,7 +144,7 @@ function buildUnitsGraph(persons, relations, options) {
     ...buildPersonDisplayCard(person, isAttachedSpouse, clanSurname),
     isFocused: person.id === focusPersonId,
     isBound: person.id === boundPersonId,
-    isFirstAncestor: !hasMoreAncestors && Boolean(node.isFirstAncestor),
+    isFirstAncestor: !effectiveHasMoreAncestors && Boolean(node.isFirstAncestor),
     isSpouse: isAttachedSpouse,
   });
 

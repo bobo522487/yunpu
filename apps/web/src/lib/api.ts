@@ -41,7 +41,9 @@ export function resetApiTransportForTests(): void {
 function isAuthEstablishPath(path: string): boolean {
   return (
     path.startsWith('/api/v1/auth/sign-in') ||
-    path.startsWith('/api/v1/auth/sign-up')
+    path.startsWith('/api/v1/auth/sign-up') ||
+    path.startsWith('/api/v1/auth/sms/sign-in') ||
+    path.startsWith('/api/v1/auth/wechat/qr')
   );
 }
 

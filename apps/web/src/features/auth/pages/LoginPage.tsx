@@ -128,7 +128,7 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
           </div>
         )}
 
-        {storeError && activeTab === 'wechat' && (
+        {storeError && (
           <div
             role="alert"
             className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive"

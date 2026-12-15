@@ -278,8 +278,8 @@ describe("miniprogram person detail extras", () => {
   });
 });
 
-describe("miniprogram tree.wxml detail section order (ADR-0087)", () => {
-  it("renders 行传 → 基本 → 属性（空态隐藏） → 家庭 → 事件", () => {
+describe("miniprogram tree.wxml detail section order (ADR-0091 / ADR-0093)", () => {
+  it("renders 重要资料 → 基本资料 → 事件 → 家庭成员 → 行传 → 照片 并支持亲属点击跳转与移除五服/全谱开关", () => {
     const wxml = readFileSync(
       path.resolve(
         import.meta.dirname,
@@ -287,22 +287,28 @@ describe("miniprogram tree.wxml detail section order (ADR-0087)", () => {
       ),
       "utf8",
     );
-    const bio = wxml.indexOf('<text class="section-label">行传</text>');
-    const basic = wxml.indexOf('<text class="section-label">基本</text>');
-    const attr = wxml.indexOf('<text class="section-label">属性</text>');
+    const keyInfo = wxml.indexOf(
+      '<text class="detail-card-title">重要资料</text>',
+    );
+    const basicInfo = wxml.indexOf(
+      '<text class="detail-card-title">基本资料</text>',
+    );
+    const events = wxml.indexOf('<text class="detail-card-title">事件</text>');
     const family = wxml.indexOf(
-      "<text>家庭 {{detailFamilyExpanded ? '▾' : '▸'}}</text>",
+      '<text class="detail-card-title">家庭成员</text>',
     );
-    const events = wxml.indexOf('<text class="section-label">事件</text>');
+    const bio = wxml.indexOf('<text class="detail-card-title">行传</text>');
+    const photos = wxml.indexOf('<text class="detail-card-title">照片</text>');
 
-    expect(bio).toBeGreaterThan(-1);
-    expect(basic).toBeGreaterThan(bio);
-    expect(attr).toBeGreaterThan(basic);
-    expect(family).toBeGreaterThan(attr);
-    expect(events).toBeGreaterThan(family);
-    expect(wxml).toContain(
-      `wx:if="{{detailExtrasStatus === 'ready' && hasDetailAttributes}}"`,
-    );
+    expect(keyInfo).toBeGreaterThan(-1);
+    expect(basicInfo).toBeGreaterThan(keyInfo);
+    expect(events).toBeGreaterThan(basicInfo);
+    expect(family).toBeGreaterThan(events);
+    expect(bio).toBeGreaterThan(family);
+    expect(photos).toBeGreaterThan(bio);
+    expect(wxml).toContain('bindtap="onTapFamilyMember"');
+    expect(wxml).toContain('bindtap="onExpandAll"');
+    expect(wxml).not.toContain("onToggleViewScope");
 
     const gParents = wxml.indexOf(
       '<text class="family-group-title">父母</text>',

@@ -324,3 +324,23 @@
   font-size: 23rpx;
   color: var(--muted-fg);
 }
+
+/* ADR-0093: 线性图标对齐与标题行排版 */
+.section-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.bound-action-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  flex-shrink: 0;
+}
+
+.switch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+}

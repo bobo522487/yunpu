@@ -102,3 +102,16 @@
   color: var(--primary);
   font-weight: 600;
 }
+
+/* ADR-0093: 谱书页线性图标与阅读操作行对齐 */
+.book-family-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.book-read-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+}

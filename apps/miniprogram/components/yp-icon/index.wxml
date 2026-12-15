@@ -1,0 +1,5 @@
+<view
+  wx:if="{{maskUrl}}"
+  class="yp-icon"
+  style="width: {{size}}{{unit}}; height: {{size}}{{unit}}; background-color: {{color}}; -webkit-mask-image: {{maskUrl}}; mask-image: {{maskUrl}};"
+/>

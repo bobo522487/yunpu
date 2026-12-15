@@ -24,6 +24,8 @@
     "tokens:check": "node --import ./scripts/ts-ext-register.mjs scripts/gen-design-tokens.ts --check",
     "core:cjs:gen": "node scripts/gen-genealogy-core-cjs.mjs",
     "core:cjs:check": "node scripts/gen-genealogy-core-cjs.mjs --check",
+    "icons:gen": "node scripts/gen-miniprogram-icons.mjs",
+    "icons:check": "node scripts/gen-miniprogram-icons.mjs --check",
     "gc:media": "node --import ./scripts/ts-ext-register.mjs scripts/gc-media.ts",
     "seed:demo": "node --import ./scripts/ts-ext-register.mjs scripts/seed-demo.ts",
     "sms:check": "node --import ./scripts/ts-ext-register.mjs scripts/sms-check.ts",

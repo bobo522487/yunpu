@@ -817,4 +817,60 @@ describe("miniprogram tree-layout", () => {
       expect(treeLayoutModule[removed]).toBeUndefined();
     }
   });
+
+  it("ADR-0093: 竖向与横向卡片解析真实 avatarUrl 并在折叠态输出 +N 后代计数徽标", () => {
+    const persons = [
+      { id: "p1", displayName: "林一", sex: "male", avatarKey: "a1.webp" },
+      {
+        id: "p2",
+        displayName: "林二",
+        sex: "male",
+        avatarUrl: "https://cdn.example.com/p2.jpg",
+      },
+      { id: "p3", displayName: "林三", sex: "female" },
+      { id: "p4", displayName: "林四", sex: "male" },
+    ];
+    const relations = [
+      { fromPersonId: "p1", toPersonId: "p2", kind: "biological_parent" },
+      { fromPersonId: "p2", toPersonId: "p3", kind: "biological_parent" },
+      { fromPersonId: "p2", toPersonId: "p4", kind: "biological_parent" },
+    ];
+    const vertical = buildTreeLayout(persons, relations, {
+      collapsedPersonIds: ["p2"],
+      mediaBaseUrl:
+        "https://yunpu-api.t-plus.com.cn/api/v1/projects/proj1/media",
+    });
+    const u1 = vertical.units.find((u) => u.members.some((m) => m.id === "p1"));
+    const u2 = vertical.units.find((u) => u.members.some((m) => m.id === "p2"));
+    const m1 = u1?.members.find((m) => m.id === "p1") as Record<
+      string,
+      unknown
+    >;
+    const m2 = u2?.members.find((m) => m.id === "p2") as Record<
+      string,
+      unknown
+    >;
+    expect(m1.avatarUrl).toBe(
+      "https://yunpu-api.t-plus.com.cn/api/v1/projects/proj1/media/a1.webp",
+    );
+    expect(m1.collapseBadgeText).toBe("−");
+    expect(m1.hiddenDescendantCount).toBe(0);
+
+    expect(m2.avatarUrl).toBe("https://cdn.example.com/p2.jpg");
+    expect(m2.isCollapsed).toBe(true);
+    expect(m2.hiddenDescendantCount).toBe(2);
+    expect(m2.collapseBadgeText).toBe("+2");
+
+    const horizontal = buildHorizontalTreeLayout(persons, relations, {
+      collapsedPersonIds: ["p2"],
+      mediaBaseUrl:
+        "https://yunpu-api.t-plus.com.cn/api/v1/projects/proj1/media",
+    });
+    const r2 = horizontal.rows.find((r) => r.id === "p2") as Record<
+      string,
+      unknown
+    >;
+    expect(r2.avatarUrl).toBe("https://cdn.example.com/p2.jpg");
+    expect(r2.collapseBadgeText).toBe("+2");
+  });
 });

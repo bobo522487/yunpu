@@ -61,7 +61,38 @@ const {
   resolveSubgraphProjections,
 } = require("./generated/genealogy-core/index.js");
 
-function buildPersonDisplayCard(person, isAttachedSpouse, clanSurname) {
+function resolvePersonAvatarUrl(person, mediaBaseUrl) {
+  if (!person) return "";
+  const direct = typeof person.avatarUrl === "string" ? person.avatarUrl.trim() : "";
+  if (direct) return direct;
+  const key = typeof person.avatarKey === "string" ? person.avatarKey.trim() : "";
+  if (!key) return "";
+  if (/^https?:\/\//i.test(key)) return key;
+  const base = typeof mediaBaseUrl === "string" ? mediaBaseUrl.replace(/\/+$/, "") : "";
+  if (!base) return "";
+  return `${base}/${encodeURIComponent(key)}`;
+}
+
+function countHiddenDescendants(personId, topology, visiblePersonIds) {
+  if (!personId || !topology || !topology.childrenByParent) return 0;
+  const visited = new Set([personId]);
+  const queue = [personId];
+  let hidden = 0;
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    const children = topology.childrenByParent.get(cur) || [];
+    for (const edge of children) {
+      const cid = edge && edge.childId;
+      if (!cid || visited.has(cid)) continue;
+      visited.add(cid);
+      if (!visiblePersonIds.has(cid)) hidden += 1;
+      queue.push(cid);
+    }
+  }
+  return hidden;
+}
+
+function buildPersonDisplayCard(person, isAttachedSpouse, clanSurname, mediaBaseUrl) {
   const { displayName } = resolveCardName(
     person,
     Boolean(isAttachedSpouse),
@@ -72,6 +103,7 @@ function buildPersonDisplayCard(person, isAttachedSpouse, clanSurname) {
     id: person.id,
     displayName,
     sealChar: resolveSealChar(displayName),
+    avatarUrl: resolvePersonAvatarUrl(person, mediaBaseUrl),
     tone: resolvePersonTone(person ? person.sex : null),
     lifespan,
     sex: person.sex || "unknown",
@@ -140,12 +172,24 @@ function buildUnitsGraph(persons, relations, options) {
   const unitByPerson = new Map();
   const personToUnit = new Map();
 
+  const mediaBaseUrl = typeof opts.mediaBaseUrl === "string" ? opts.mediaBaseUrl : "";
   const collapsedSet = new Set(opts.collapsedPersonIds || []);
+  const visiblePersonIds = new Set(layout.nodes.map((n) => n.personId));
   const toMember = (person, isAttachedSpouse, node) => {
     const childCount = (topology.childrenByParent.get(person.id) || []).length;
     const isCollapsed = collapsedSet.has(person.id);
+    const canCollapse = !isAttachedSpouse && childCount > 0;
+    const hiddenDescendantCount =
+      canCollapse && isCollapsed
+        ? countHiddenDescendants(person.id, topology, visiblePersonIds)
+        : 0;
+    const collapseBadgeText = isCollapsed
+      ? hiddenDescendantCount > 0
+        ? `+${hiddenDescendantCount}`
+        : "+"
+      : "−";
     return {
-      ...buildPersonDisplayCard(person, isAttachedSpouse, clanSurname),
+      ...buildPersonDisplayCard(person, isAttachedSpouse, clanSurname, mediaBaseUrl),
       isFocused: person.id === focusPersonId,
       isBound: person.id === boundPersonId,
       isFirstAncestor: !effectiveHasMoreAncestors && Boolean(node.isFirstAncestor),
@@ -156,7 +200,9 @@ function buildUnitsGraph(persons, relations, options) {
           person.id === layout.visibleRootId,
       ),
       isCollapsed,
-      canCollapse: !isAttachedSpouse && childCount > 0,
+      canCollapse,
+      hiddenDescendantCount,
+      collapseBadgeText,
     };
   };
 

@@ -461,12 +461,6 @@ const LineagePage: React.FC = () => {
                     resolvedBinding.canLocateMe ? selfBinding.selfBoundPersonId : null
                   }
                   onInitialLocateSelf={setCanvasHighlightPersonId}
-                  viewScope={resolvedBinding.canLocateMe ? session.viewScope : undefined}
-                  onChangeViewScope={
-                    resolvedBinding.canLocateMe
-                      ? (nextScope) => void session.setViewScope(nextScope)
-                      : undefined
-                  }
                   onLocateMe={selfBinding.onLocateMe}
                   onSearchPersons={chartPersons.length > 0 ? session.searchLineagePersons : undefined}
                   onSelectSearchResult={(person: PersonDto) => {

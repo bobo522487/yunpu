@@ -519,4 +519,92 @@ describe("miniprogram lineage-session", () => {
     expect(h.session.getState().detailVisible).toBe(false);
     expect(h.layouts.at(-1)?.focusPersonId).toBe("p2");
   });
+
+  it("ADR-0093: expandAll 与 resetFoldState 正确展开全谱并复位回初始预设", async () => {
+    const h = createHarness({
+      boundPerson: {
+        personId: "p2",
+        lineageId: "lin-1",
+        displayName: "张翠山",
+      },
+    });
+    await h.session.bootstrap();
+    h.session.toggleCollapse("p1");
+    expect(h.session.getState().viewScope).toBe("custom");
+
+    h.session.expandAll();
+    expect(h.session.getState().viewScope).toBe("full");
+
+    h.session.resetFoldState();
+    expect(h.session.getState().viewScope).toBe("wufu");
+    expect(h.layouts.at(-1)?.focusPersonId).toBe("p2");
+  });
+
+  it("ADR-0093: 人物详情合并名号与属性为 detailBasicInfo（空态折叠），并支持点击亲属跳转且展开最小路径", async () => {
+    const h = createHarness({
+      getHandler: async (path) => {
+        if (path === "/api/v1/projects") {
+          return {
+            items: [
+              {
+                id: "proj-1",
+                name: "张氏家族",
+                surname: "张",
+                myRole: "viewer",
+              },
+            ],
+          };
+        }
+        if (path === "/api/v1/projects/proj-1/person-binding") {
+          return { boundPerson: null };
+        }
+        if (path === "/api/v1/projects/proj-1/lineages") {
+          return {
+            lineages: [
+              { id: "lin-1", name: "主支", surname: "张", startGeneration: 1 },
+            ],
+          };
+        }
+        if (path === "/api/v1/projects/proj-1/lineages/lin-1/graph") {
+          return sampleSubgraph;
+        }
+        if (path === "/api/v1/projects/proj-1/persons/p2") {
+          return {
+            person: {
+              id: "p2",
+              displayName: "张翠山",
+              sex: "male",
+              names: [
+                { id: "n1", type: "given", value: "张翠山", isPrimary: true },
+                { id: "n2", type: "zi", value: "五侠", isPrimary: false },
+              ],
+              attributes: [
+                { id: "a1", kind: "occupation", valuePlain: "武当七侠" },
+              ],
+              events: [{ id: "e1", type: "career", description: "拜入武当" }],
+            },
+          };
+        }
+        return {};
+      },
+    });
+    await h.session.bootstrap();
+    h.session.openPersonDetail("p2");
+    await new Promise((r) => setTimeout(r, 10));
+
+    const st = h.session.getState();
+    expect(st.hasDetailBasicInfo).toBe(true);
+    expect(st.detailBasicInfoExpanded).toBe(true);
+    expect(st.detailBasicInfo).toEqual([
+      { id: "name:n2", label: "字", value: "五侠", kind: "name" },
+      { id: "a1", label: "职业", value: "武当七侠", kind: "attribute" },
+    ]);
+    expect(st.detailEventsExpanded).toBe(true);
+
+    // 折叠 p1 后点击家庭成员 p1 跳转：应展开路径并切换详情至 p1
+    h.session.toggleCollapse("p1");
+    h.session.selectFamilyMember("p1");
+    expect(h.session.getState().detailPerson).toMatchObject({ id: "p1" });
+    expect(h.layouts.at(-1)?.focusPersonId).toBe("p1");
+  });
 });

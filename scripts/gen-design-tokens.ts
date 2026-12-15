@@ -143,6 +143,14 @@ function renderMiniThemeJson(data: TokensFile): string {
       tabSelectedColor: chrome.tabSelectedColor,
       tabBgColor: chrome.tabBg,
       tabBorderStyle: chrome.tabBorder,
+      tabIconFamily: `assets/icons/tab/family-${dark ? "dark" : "light"}.png`,
+      tabIconFamilyActive: `assets/icons/tab/family-${dark ? "dark" : "light"}-active.png`,
+      tabIconLineage: `assets/icons/tab/lineage-${dark ? "dark" : "light"}.png`,
+      tabIconLineageActive: `assets/icons/tab/lineage-${dark ? "dark" : "light"}-active.png`,
+      tabIconBook: `assets/icons/tab/book-${dark ? "dark" : "light"}.png`,
+      tabIconBookActive: `assets/icons/tab/book-${dark ? "dark" : "light"}-active.png`,
+      tabIconMe: `assets/icons/tab/me-${dark ? "dark" : "light"}.png`,
+      tabIconMeActive: `assets/icons/tab/me-${dark ? "dark" : "light"}-active.png`,
     };
   };
   return `${JSON.stringify(

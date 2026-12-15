@@ -24,7 +24,7 @@
 
   <block wx:else>
     <view class="book-header">
-      <text class="book-family">{{activeProject.name}}</text>
+      <view class="book-family-row"><yp-icon name="library-big" size="18" unit="px" color="var(--primary)" /><text class="book-family">{{activeProject.name}}</text></view>
       <text class="book-hint">只读阅览 · 如需排版或导出请使用电脑端工作台</text>
     </view>
 
@@ -53,7 +53,7 @@
             {{item.editor ? '主修：' + item.editor : ''}}{{item.editor && item.compilationDate ? ' · ' : ''}}{{item.compilationDate || ''}}
           </text>
           <view class="book-action-row">
-            <text class="book-read-tag">查阅最新已排版版次 ›</text>
+            <view class="book-read-row"><yp-icon name="book-open" size="13" unit="px" color="var(--primary)" /><text class="book-read-tag">查阅最新已排版版次</text><yp-icon name="chevron-right" size="13" unit="px" color="var(--primary)" /></view>
           </view>
         </view>
       </view>

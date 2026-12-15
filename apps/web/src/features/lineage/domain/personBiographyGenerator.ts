@@ -17,13 +17,11 @@ import {
 import {
   getParents,
   isAttachedSpouseNode,
-  type LineageGraphIndex,
-} from './lineageGraphIndex';
-import {
   createTopologyLookups,
   toChineseNumber,
+  type LineageGraphIndex,
   type ReadModelTopologyLookups,
-} from './lineageTopology';
+} from './lineageGraphIndex';
 
 /** Person.extras 中用于标记行传是否已由人工编辑的布尔键。 */
 export const BIOGRAPHY_MANUAL_KEY = 'biographyManual';

@@ -15,12 +15,10 @@ import {
 import {
   isAttachedSpouseNode,
   resolveAttachedSpouseAnchorId,
-  type LineageGraphIndex,
-} from '../domain/lineageGraphIndex';
-import {
   createTopologyLookups,
+  type LineageGraphIndex,
   type ReadModelTopologyLookups,
-} from '../domain/lineageTopology';
+} from '../domain/lineageGraphIndex';
 import type { PersonGender, PersonStatus } from '../types';
 import { extractGregorianYear, extractYearLabel } from './dateRange';
 import { formatGivenName } from './nameUtils';

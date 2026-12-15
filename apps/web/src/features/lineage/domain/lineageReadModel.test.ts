@@ -294,7 +294,7 @@ describe('LineageReadModel — unified read interface over Person & LineageGraph
       resolve(__dirname, '../utils/personDisplay.ts'),
       resolve(__dirname, './personFamilyModel.ts'),
       resolve(__dirname, './addRelativeForm.ts'),
-      resolve(__dirname, './lineageTopology.ts'),
+      resolve(__dirname, './lineageGraphIndex.ts'),
     ];
     for (const filePath of downstreamFiles) {
       const content = readFileSync(filePath, 'utf8');

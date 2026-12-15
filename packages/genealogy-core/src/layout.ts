@@ -9,9 +9,8 @@
 
 import {
   buildVisibleTree,
-  getParents,
   getPersonGeneration,
-  resolveAttachedSpouseAnchorId,
+  groupChildrenBySpouse,
   type Topology,
   type VisibleTree,
 } from "./topology";
@@ -65,59 +64,6 @@ interface DraftNode {
   isAttachedSpouse: boolean;
 }
 
-/**
- * 按子女实际记录的另一位父辈，把主脉子女拆成「各依附配偶所出」与「生母/生父不详」两组，
- * 与 Web 端 `groupChildrenBySpouse` 完全一致。
- */
-function groupChildrenBySpouse(
-  personId: string,
-  children: readonly CorePerson[],
-  attachedSpouses: readonly CorePerson[],
-  topology: Topology,
-): {
-  childrenBySpouse: Map<string, CorePerson[]>;
-  unassignedChildren: CorePerson[];
-} {
-  const childrenBySpouse = new Map<string, CorePerson[]>();
-  const spouseIdSet = new Set(attachedSpouses.map((spouse) => spouse.id));
-  for (const spouse of attachedSpouses) childrenBySpouse.set(spouse.id, []);
-
-  const unassignedChildren: CorePerson[] = [];
-  for (const child of children) {
-    const matchedSpouseEdge = getParents(topology, child.id).find(
-      (edge) => edge.parentId !== personId && spouseIdSet.has(edge.parentId),
-    );
-    if (matchedSpouseEdge)
-      childrenBySpouse.get(matchedSpouseEdge.parentId)?.push(child);
-    else unassignedChildren.push(child);
-  }
-  return { childrenBySpouse, unassignedChildren };
-}
-
-function resolvePrimaryRootId(visible: VisibleTree): string | null {
-  const found = visible.visibleRoots.find(
-    (root) =>
-      getPersonGeneration(visible.topology, root.id) === visible.minGeneration,
-  );
-  return found?.id ?? visible.visibleRoots[0]?.id ?? null;
-}
-
-function isFirstAncestorPerson(
-  visible: VisibleTree,
-  personId: string,
-  primaryRootId: string | null,
-  generation: number,
-): boolean {
-  if (personId !== primaryRootId) return false;
-  if (generation !== visible.minGeneration) return false;
-  if (generation !== visible.topology.startGeneration) return false;
-  if (getParents(visible.topology, personId).length > 0) return false;
-  // 窗口化子图（limit 截断）中仍有图谱外父辈的节点不是真始祖
-  if ((visible.topology.parentCountsByPerson.get(personId) ?? 0) > 0)
-    return false;
-  return !resolveAttachedSpouseAnchorId(visible.topology, personId);
-}
-
 function assignOrder(nodes: DraftNode[]): Array<DraftNode & { order: number }> {
   const byRow = new Map<number, DraftNode[]>();
   for (const node of nodes) {
@@ -153,8 +99,6 @@ function layoutVertical(visible: VisibleTree): {
     minGeneration,
     maxGeneration,
   } = visible;
-  const primaryRootId = resolvePrimaryRootId(visible);
-
   const drafts: DraftNode[] = [];
   const edges: LayoutEdge[] = [];
   const placed = new Set<string>();
@@ -222,12 +166,7 @@ function layoutVertical(visible: VisibleTree): {
 
   const nodes = assignOrder(drafts).map((node) => ({
     ...node,
-    isFirstAncestor: isFirstAncestorPerson(
-      visible,
-      node.personId,
-      primaryRootId,
-      node.generation,
-    ),
+    isFirstAncestor: visible.firstAncestorIds.has(node.personId),
   }));
 
   const columns = nodes.reduce((max, node) => Math.max(max, node.lane + 1), 0);
@@ -244,8 +183,6 @@ function layoutHorizontal(
   collapsedPersonIds: ReadonlySet<string>,
 ): { nodes: LayoutNode[]; edges: LayoutEdge[]; rows: number; columns: number } {
   const { topology, visibleRoots, minGeneration, maxGeneration } = visible;
-  const primaryRootId = resolvePrimaryRootId(visible);
-
   const drafts: DraftNode[] = [];
   const edges: LayoutEdge[] = [];
   const visited = new Set<string>();
@@ -310,12 +247,7 @@ function layoutHorizontal(
 
   const nodes = assignOrder(drafts).map((node) => ({
     ...node,
-    isFirstAncestor: isFirstAncestorPerson(
-      visible,
-      node.personId,
-      primaryRootId,
-      node.generation,
-    ),
+    isFirstAncestor: visible.firstAncestorIds.has(node.personId),
   }));
 
   const columns = nodes.reduce((max, node) => Math.max(max, node.lane + 1), 0);

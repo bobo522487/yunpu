@@ -1,19 +1,15 @@
 import {
-  buildTopology,
   buildVisibleTree,
   getPersonGeneration as getCorePersonGeneration,
-  layoutTree,
+  groupChildrenBySpouse,
   resolveAttachedSpouseAnchorId as resolveCoreAttachedSpouseAnchorId,
   type CorePerson,
-  type CoreRelation,
-  type Topology,
 } from '@yunpu/genealogy-core';
 import {
   getChildren,
   getParents,
   getSpouses,
   resolveAttachedSpouseAnchorId,
-  type IndexRelation,
   type LineageGraphIndex,
 } from '../../domain/lineageGraphIndex';
 import { createLineageReadModel } from '../../domain/lineageReadModel';
@@ -133,49 +129,6 @@ interface CanvasTreeTopology {
   isFirstAncestor: (personId: string) => boolean;
 }
 
-/**
- * 把图索引的亲子 / 配偶关系去重后交给共享核心（配偶关系在索引中按双向各存一份）。
- * 世次、依附配偶、根节点、折叠口径全部由 `@yunpu/genealogy-core` 判定（ADR-0085）。
- */
-function collectCoreRelations(graphIndex: LineageGraphIndex): CoreRelation[] {
-  const relationById = new Map<string, CoreRelation>();
-  const collect = (relation: IndexRelation) => {
-    if (relationById.has(relation.id)) return;
-    relationById.set(relation.id, {
-      id: relation.id,
-      fromPersonId: relation.fromPersonId,
-      toPersonId: relation.toPersonId,
-      // 索引中进入树拓扑的只有亲子与配偶/伴侣关系，kind 必然落在核心集合内
-      kind: relation.kind as CoreRelation['kind'],
-      isPrimary: relation.isPrimary,
-      sortOrder: relation.sortOrder,
-    });
-  };
-  for (const edges of graphIndex.childrenByParent.values()) {
-    for (const edge of edges) collect(edge.relation);
-  }
-  for (const edges of graphIndex.spousesByPerson.values()) {
-    for (const edge of edges) collect(edge.relation);
-  }
-  return [...relationById.values()];
-}
-
-function buildCoreTopology(
-  persons: PersonDto[],
-  graphIndex: LineageGraphIndex
-): Topology {
-  return buildTopology({
-    persons,
-    relations: collectCoreRelations(graphIndex),
-    projections: [...graphIndex.projectionByPerson.values()].map((item) => ({
-      personId: item.personId,
-      generation: item.generation,
-    })),
-    parentCounts: Object.fromEntries(graphIndex.parentCountsByPerson),
-    startGeneration: graphIndex.startGeneration,
-  });
-}
-
 export interface VisibleFamilyTree extends CanvasTreeTopology {
   hiddenPersonIds: Set<string>;
   visiblePersons: PersonDto[];
@@ -191,8 +144,8 @@ export interface VisibleFamilyTree extends CanvasTreeTopology {
  * 构建竖向/横向双引擎共享的规范化可见家族树（VisibleFamilyTree）。
  *
  * 结构事实（可见集、折叠裁剪、主脉子女次序、依附配偶归组、根节点、绝对世次、
- * 始祖判定、夫妻组）全部来自 `@yunpu/genealogy-core` 的 `buildTopology` +
- * `buildVisibleTree` + `layoutTree`；本函数只把核心的结构节点映射回 `PersonDto`，
+ * 始祖判定、夫妻组）全部直接复用 `graphIndex.topology` + `@yunpu/genealogy-core` 的
+ * `buildVisibleTree`；本函数只把核心的结构节点映射回 `PersonDto`，
  * 像素几何仍由端侧两套引擎打包（ADR-0085）。
  */
 export function buildVisibleFamilyTree(
@@ -201,12 +154,8 @@ export function buildVisibleFamilyTree(
   collapsedNodeIds: ReadonlySet<string> = new Set<string>()
 ): VisibleFamilyTree {
   const personById = new Map(persons.map((p) => [p.id, p]));
-  const topology = buildCoreTopology(persons, graphIndex);
+  const topology = graphIndex.topology;
   const visible = buildVisibleTree(topology, collapsedNodeIds);
-  const layout = layoutTree(topology, {
-    direction: 'vertical',
-    collapsedPersonIds: collapsedNodeIds,
-  });
 
   const toPerson = (person: CorePerson): PersonDto | undefined =>
     personById.get(person.id);
@@ -231,12 +180,7 @@ export function buildVisibleFamilyTree(
     if (mapped.length > 0) spousesByPartner.set(partnerId, mapped);
   });
 
-  const generationByPerson = new Map<string, number>();
-  const firstAncestorIds = new Set<string>();
-  for (const node of layout.nodes) {
-    generationByPerson.set(node.personId, node.generation);
-    if (node.isFirstAncestor) firstAncestorIds.add(node.personId);
-  }
+
   const anchorByPerson = new Map<string, string | null>();
   for (const person of persons) {
     anchorByPerson.set(
@@ -257,19 +201,32 @@ export function buildVisibleFamilyTree(
     personById,
     childrenByParent,
     spousesByPartner,
-    roots: toPersons(visible.roots),
+    roots: (() => {
+      const mapped = toPersons(visible.roots);
+      if (mapped.length > 0) return mapped;
+      return persons.filter((person) => {
+        const anchor = anchorByPerson.get(person.id);
+        return !(anchor && personById.has(anchor));
+      });
+    })(),
     countDescendants: visible.countDescendants,
     getGeneration: (personId: string) =>
-      generationByPerson.get(personId) ??
       getCorePersonGeneration(topology, personId),
     getAttachedAnchorId: (personId: string) =>
       anchorByPerson.get(personId) ?? null,
-    isFirstAncestor: (personId: string) => firstAncestorIds.has(personId),
+    isFirstAncestor: (personId: string) => visible.firstAncestorIds.has(personId),
     hiddenPersonIds: new Set(visible.hiddenPersonIds),
     visiblePersons,
     allVisibleIds,
     visibleSpousesByPartner,
-    visibleRoots: toPersons(visible.visibleRoots),
+    visibleRoots: (() => {
+      const mapped = toPersons(visible.visibleRoots);
+      if (mapped.length > 0) return mapped;
+      return visiblePersons.filter((person) => {
+        const anchor = anchorByPerson.get(person.id);
+        return !(anchor && allVisibleIds.has(anchor));
+      });
+    })(),
     minGeneration: visible.minGeneration,
     maxGeneration: visible.maxGeneration,
     getVisibleChildren: (personId: string) =>
@@ -339,42 +296,6 @@ export function computeCanvasSignature(
   return viewDirection === 'horizontal'
     ? `H|${modeTag}|${selectedPersonId ?? ''}|${base}`
     : `V|${modeTag}|${base}`;
-}
-
-/**
- * 按子女实际记录的生母/另一位父辈，将主脉本人的子女拆分为：
- * - 归属各依附配偶的子女列表（用于「主脉本人 → 配偶 → 各自所出子女」连线）
- * - 未指定配偶/无配偶记录的子女列表（直接从主脉本人连出）
- */
-function groupChildrenBySpouse(
-  personId: string,
-  children: PersonDto[],
-  attachedSpouses: PersonDto[],
-  graphIndex: LineageGraphIndex
-): {
-  childrenBySpouse: Map<string, PersonDto[]>;
-  unassignedChildren: PersonDto[];
-} {
-  const childrenBySpouse = new Map<string, PersonDto[]>();
-  const spouseIdSet = new Set(attachedSpouses.map((s) => s.id));
-  for (const sp of attachedSpouses) {
-    childrenBySpouse.set(sp.id, []);
-  }
-  const unassignedChildren: PersonDto[] = [];
-
-  for (const child of children) {
-    const parents = getParents(graphIndex, child.id);
-    const matchedSpouseEdge = parents.find(
-      (e) => e.parentId !== personId && spouseIdSet.has(e.parentId)
-    );
-    if (matchedSpouseEdge) {
-      childrenBySpouse.get(matchedSpouseEdge.parentId)?.push(child);
-    } else {
-      unassignedChildren.push(child);
-    }
-  }
-
-  return { childrenBySpouse, unassignedChildren };
 }
 
 function buildVerticalGraph(
@@ -506,7 +427,7 @@ function buildVerticalGraph(
       person.id,
       visibleChildren,
       attachedSpouses,
-      graphIndex
+      graphIndex.topology
     );
 
     // 固定将父亲与所有依附配偶紧挨排成一排（固定 FS_SPOUSE_GAP = 10px）
@@ -720,7 +641,7 @@ function buildVerticalGraph(
       person.id,
       visibleChildren,
       attachedSpouses,
-      graphIndex
+      graphIndex.topology
     );
 
     // 1. 父亲分别直连每位依附配偶（底部微圆角 U 型婚姻连线，走卡片下方 24px 处）
@@ -875,7 +796,7 @@ function buildHorizontalGraph(
       person.id,
       children,
       attachedSpouses,
-      graphIndex
+      graphIndex.topology
     );
 
     const hasChildren = children.length > 0;

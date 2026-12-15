@@ -6,7 +6,7 @@ const {
   setActiveLineageId,
   authedGet,
 } = require("../../lib/session");
-const { formatGenerationLabel } = require("../../lib/generated/genealogy-core");
+const { formatGenerationLabel } = require("../../lib/generated/genealogy-core/index.js");
 const {
   applyPageTheme,
   subscribeThemeChange,

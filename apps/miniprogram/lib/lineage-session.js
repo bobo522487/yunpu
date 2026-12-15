@@ -32,7 +32,7 @@ const {
   resolvePersonTone,
   resolveSealChar,
   revealPersonByMinimalPath,
-} = require("./generated/genealogy-core");
+} = require("./generated/genealogy-core/index.js");
 
 const SEX_LABELS = {
   male: "男",

@@ -614,6 +614,60 @@ onCloseDetail() {
     this._ensureSession().recenterOnDetail();
   },
 
+  // ---- Web-Parity In-Place Section Editing (ADR-0093 §6) ----
+
+  onOpenInlineEditor(e) {
+    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {};
+    const mode = ds.mode || "";
+    const itemId = ds.id || "";
+    if (!mode) return;
+    this._ensureSession().openInlineEditor(mode, itemId);
+  },
+
+  onCloseInlineEditor() {
+    this._ensureSession().closeInlineEditor();
+  },
+
+  onInlineEditorInput(e) {
+    const field = e.currentTarget && e.currentTarget.dataset.field;
+    this._ensureSession().updateInlineEditorField(
+      field,
+      (e.detail && e.detail.value) || "",
+    );
+  },
+
+  onInlineEditorPick(e) {
+    const field = e.currentTarget && e.currentTarget.dataset.field;
+    this._ensureSession().updateInlineEditorField(
+      field,
+      Number((e.detail && e.detail.value) || 0),
+    );
+  },
+
+  onInlineEditorSex(e) {
+    const sex = e.currentTarget && e.currentTarget.dataset.sex;
+    this._ensureSession().updateInlineEditorField("sex", sex);
+  },
+
+  onInlineEditorLiving(e) {
+    this._ensureSession().updateInlineEditorField(
+      "isLiving",
+      Boolean(e.detail && e.detail.value),
+    );
+  },
+
+  onSubmitInlineEditor() {
+    this._ensureSession().submitInlineEditor(false);
+  },
+
+  onDeleteInlineEditor() {
+    this._ensureSession().submitInlineEditor(true);
+  },
+
+  onCloseBindSmsModal() {
+    this.setData({ bindSmsMode: false, bindSmsCode: "" });
+  },
+
   // ---- Edit Person ----
 
   onOpenEditModal() {

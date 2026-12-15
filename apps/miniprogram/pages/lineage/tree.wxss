@@ -1656,3 +1656,285 @@
   justify-content: center;
   gap: 8rpx;
 }
+
+/* ==========================================================================
+   ADR-0093 §6: Web 1:1 GenerationRuler + Bottom-Right Vertical FABs + In-Place Detail
+   ========================================================================== */
+
+/* 1. 左侧连贯通栏竖排世次标尺（1:1 对齐 Web GenerationRuler.tsx） */
+.floating-gen-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 36px;
+  z-index: 20;
+  pointer-events: none;
+  overflow: hidden;
+  background: var(--card);
+  opacity: 0.94;
+  border-right: 1px solid var(--border);
+}
+
+.floating-gen-slot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--muted-fg);
+  font-weight: 500;
+  box-sizing: border-box;
+}
+
+.floating-gen-slot.is-active {
+  background: var(--surface-active);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.floating-gen-vlabel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.floating-gen-char {
+  display: block;
+  line-height: 1.15;
+}
+
+.floating-gen-num {
+  display: block;
+  margin: 2px 0;
+  line-height: 1;
+  font-weight: 600;
+}
+
+.floating-gen-active-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 2px;
+  background: var(--primary);
+}
+
+/* 横向顶部连贯通栏世次标尺 */
+.h-gen-rail {
+  height: 36px;
+  background: var(--card);
+  opacity: 0.94;
+  border-bottom: 1px solid var(--border);
+}
+
+.h-gen-slot {
+  border-left: 1px solid var(--border-subtle);
+}
+
+.h-gen-slot.is-active {
+  background: var(--surface-active);
+  color: var(--primary);
+}
+
+.h-gen-active-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--primary);
+}
+
+/* 2. 右下侧 4 颗独立毛玻璃竖排快捷按钮（方案 B） */
+.canvas-fab-stack {
+  position: fixed;
+  right: 12px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 36;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.canvas-fab-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  color: var(--fg);
+  box-sizing: border-box;
+}
+
+.canvas-fab-btn.is-active {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--surface-active);
+}
+
+.canvas-fab-stack .view-menu-popover {
+  position: absolute;
+  right: 52px;
+  bottom: 0;
+  margin-bottom: 0;
+  min-width: 148px;
+}
+
+/* 3. 详情头部次行与内联“绑定为我” */
+.detail-name.is-editable {
+  border-radius: 6px;
+}
+
+.detail-sub-row {
+  margin-top: 6rpx;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16rpx;
+}
+
+.detail-inline-bind {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: var(--primary);
+  padding: 6rpx 12rpx;
+  margin: -6rpx 0;
+  border-radius: 8rpx;
+  background: var(--surface-active);
+}
+
+/* 4. ① 重要资料（1:1 对齐 Web PersonVitalsSection） */
+.vitals-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8rpx;
+}
+
+.vital-cell {
+  display: flex;
+  flex-direction: column;
+  padding: 14rpx 16rpx;
+  border-radius: 12rpx;
+  background: var(--surface-1);
+  box-sizing: border-box;
+  min-height: 44px;
+}
+
+.vital-cell-full {
+  grid-column: span 2;
+}
+
+.vital-cell.is-editable:active {
+  background: var(--surface-active);
+}
+
+.vital-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+}
+
+.vital-label {
+  font-size: 22rpx;
+  color: var(--muted-fg);
+}
+
+.vital-val {
+  margin-top: 6rpx;
+  font-size: 28rpx;
+  font-weight: 500;
+  color: var(--fg);
+  word-break: break-all;
+}
+
+.vital-sub {
+  margin-top: 4rpx;
+  font-size: 24rpx;
+  color: var(--muted-fg);
+  word-break: break-all;
+}
+
+.vital-empty {
+  margin-top: 6rpx;
+  font-size: 28rpx;
+  color: var(--muted-fg);
+}
+
+.inline-add-chip {
+  margin-top: 8rpx;
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  font-size: 24rpx;
+  font-weight: 500;
+  color: var(--primary);
+}
+
+/* 5. 分区卡右上角 + 添加 / + 添加亲属 / 编辑 按钮 */
+.detail-card-head-right {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  flex-shrink: 0;
+}
+
+.card-head-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  min-height: 44px;
+  padding: 0 12rpx;
+  margin: -8px 0;
+  font-size: 24rpx;
+  font-weight: 500;
+  color: var(--primary);
+}
+
+.attr-row.is-editable:active,
+.fact-row.is-editable:active,
+.bio-touch-area.is-editable:active {
+  background: var(--surface-active);
+  border-radius: 10rpx;
+}
+
+.bio-touch-area {
+  padding: 8rpx 4rpx;
+  min-height: 44px;
+}
+
+/* 6. 就地编辑浮层补充控件 */
+.form-picker-val {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.form-textarea-tall {
+  min-height: 220rpx;
+}
+
+.btn-danger {
+  background: var(--destructive);
+  color: var(--destructive-fg);
+  border: none;
+  border-radius: 12rpx;
+  font-size: 28rpx;
+  font-weight: 500;
+}
+
+.detail-cards-scroll {
+  padding-bottom: calc(28rpx + env(safe-area-inset-bottom));
+}

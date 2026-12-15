@@ -6,6 +6,8 @@ const {
   canLocateSelfInLineage,
   canEditPerson,
   canAddRelative,
+  buildDetailVitals,
+  buildInlineAggregatePayload,
   buildEditPersonAggregatePayload,
   buildCreateRelativePayload,
   buildCreateProgenitorPayload,
@@ -609,9 +611,23 @@ describe("miniprogram lineage-session", () => {
     const st = h.session.getState();
     expect(st.hasDetailBasicInfo).toBe(true);
     expect(st.detailBasicInfoExpanded).toBe(true);
-    expect(st.detailBasicInfo).toEqual([
-      { id: "name:n2", label: "字", value: "五侠", kind: "name" },
-      { id: "a1", label: "职业", value: "武当七侠", kind: "attribute" },
+    expect(st.detailBasicInfo).toMatchObject([
+      {
+        id: "name:n2",
+        rawId: "n2",
+        rawKind: "zi",
+        label: "字",
+        value: "五侠",
+        kind: "name",
+      },
+      {
+        id: "a1",
+        rawId: "a1",
+        rawKind: "occupation",
+        label: "职业",
+        value: "武当七侠",
+        kind: "attribute",
+      },
     ]);
     expect(st.detailEventsExpanded).toBe(true);
     expect(st.hasDetailPhotos).toBe(true);
@@ -637,5 +653,154 @@ describe("miniprogram lineage-session", () => {
     expect(closed.detailPhotos).toEqual([]);
     expect(closed.hasDetailPhotos).toBe(false);
     expect(closed.detailAvatarUrl).toBe("");
+  });
+
+  it("ADR-0093 §6: buildDetailVitals 与 buildInlineAggregatePayload 对齐 Web 重要资料五项与全分区就地编辑", () => {
+    const deceased = {
+      id: "p1",
+      version: 3,
+      displayName: "陈守仁",
+      surname: "陈",
+      sex: "male",
+      isLiving: false,
+      birthYear: 1920,
+      deathYear: 1998,
+      generationWord: "守",
+      names: [{ id: "n1", kind: "formal", value: "陈守仁", isPrimary: true }],
+      events: [
+        {
+          id: "ev-b",
+          type: "birth",
+          structuredDate: { originalText: "1920-03-08" },
+          structuredPlace: { originalText: "贵州桐梓" },
+        },
+        {
+          id: "ev-d",
+          type: "death",
+          structuredDate: { originalText: "1998-11-02" },
+        },
+        {
+          id: "ev-bur",
+          type: "burial",
+          structuredPlace: { originalText: "毛台山" },
+        },
+      ],
+    };
+
+    const vitals = buildDetailVitals(deceased, deceased);
+    expect(vitals.displayName).toBe("陈守仁");
+    expect(vitals.generationWordText).toBe("守字辈");
+    expect(vitals.sexLabel).toBe("男");
+    expect(vitals.isLiving).toBe(false);
+    expect(vitals.birth).toMatchObject({
+      hasValue: true,
+      dateText: "1920-03-08",
+      placeText: "贵州桐梓",
+      eventId: "ev-b",
+    });
+    expect(vitals.death).toMatchObject({
+      hasValue: true,
+      dateText: "1998-11-02",
+      eventId: "ev-d",
+    });
+    expect(vitals.burial).toMatchObject({
+      hasValue: true,
+      placeText: "毛台山",
+      eventId: "ev-bur",
+    });
+
+    // 1. 改名 + 字辈 + 排行
+    expect(
+      buildInlineAggregatePayload(deceased, "name", {
+        displayName: "陈守义",
+        surname: "陈",
+        generationWord: "守",
+        relationTitle: "长子",
+      }),
+    ).toEqual({
+      version: 3,
+      person: { surname: "陈", generationWord: "守", relationTitle: "长子" },
+      names: { update: [{ id: "n1", value: "陈守义" }] },
+    });
+
+    // 2. 切回在世应自动清空 deathYear 并删除 death + burial 事件
+    expect(
+      buildInlineAggregatePayload(deceased, "death", { isLiving: true }),
+    ).toEqual({
+      version: 3,
+      person: { isLiving: true, deathYear: null },
+      events: { deleteIds: ["ev-d", "ev-bur"] },
+    });
+
+    // 3. 查看者编辑本人出生仅更新 birthYear 标量（严守后端白名单）
+    expect(
+      buildInlineAggregatePayload(
+        deceased,
+        "birth",
+        { dateText: "1988-05-12", placeText: "贵阳" },
+        { isViewerSelf: true },
+      ),
+    ).toEqual({
+      version: 3,
+      person: { birthYear: 1988 },
+    });
+
+    // 4. 新增字号与自定义属性 & 删除
+    expect(
+      buildInlineAggregatePayload(deceased, "basicInfo", {
+        group: "name",
+        code: "courtesy",
+        value: "德明",
+      }),
+    ).toEqual({
+      version: 3,
+      names: {
+        create: [{ kind: "courtesy", value: "德明", isPrimary: false }],
+      },
+    });
+    expect(
+      buildInlineAggregatePayload(
+        deceased,
+        "basicInfo",
+        { group: "attribute", rawId: "attr-1" },
+        { isDelete: true },
+      ),
+    ).toEqual({
+      version: 3,
+      attributes: { deleteIds: ["attr-1"] },
+    });
+
+    // 5. 新增个人事件
+    expect(
+      buildInlineAggregatePayload(deceased, "event", {
+        eventType: "career",
+        dateText: "1952",
+        placeText: "遵义",
+        descText: "任教",
+      }),
+    ).toEqual({
+      version: 3,
+      events: {
+        create: [
+          {
+            type: "career",
+            structuredDate: {
+              schemaVersion: 1,
+              kind: "exact",
+              calendar: "gregorian",
+              year: 1952,
+              precision: "year",
+              originalText: "1952",
+            },
+            structuredPlace: {
+              schemaVersion: 1,
+              kind: "phrase",
+              originalText: "遵义",
+            },
+            description: "任教",
+          },
+        ],
+      },
+    });
   });
 });

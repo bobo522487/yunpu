@@ -264,36 +264,39 @@
         </movable-view>
       </movable-area>
 
-      <!-- 左侧固定浮动竖排世次标尺 -->
-      <view wx:if="{{viewMode === 'vertical' && floatingRuler.length > 0}}" class="floating-gen-rail">
+      <!-- 左侧连贯通栏竖排世次标尺（1:1 对齐 Web GenerationRuler.tsx） -->
+      <view wx:if="{{viewMode === 'vertical' && floatingRuler.length > 0}}" class="floating-gen-rail" aria-label="世次标尺">
         <view
           wx:for="{{floatingRuler}}"
           wx:key="generation"
-          class="floating-gen-slot"
+          class="floating-gen-slot {{item.isActive ? 'is-active' : ''}}"
           style="top: {{item.topPx}}px; height: {{item.heightPx}}px;"
         >
-          <view class="floating-gen-pill">
-            <text class="floating-gen-text">{{item.label}}</text>
+          <view wx:if="{{item.showLabel !== false}}" class="floating-gen-vlabel">
+            <text class="floating-gen-char">第</text>
+            <text class="floating-gen-num">{{item.generation}}</text>
+            <text class="floating-gen-char">世</text>
           </view>
+          <view wx:if="{{item.isActive}}" class="floating-gen-active-bar"></view>
         </view>
       </view>
 
-      <!-- 顶部固定浮动横排世次标尺 -->
-      <view wx:if="{{viewMode === 'horizontal' && horizontalRuler.length > 0}}" class="h-gen-rail">
+      <!-- 顶部连贯通栏横排世次标尺（1:1 对齐 Web GenerationRuler.tsx，无人数统计） -->
+      <view wx:if="{{viewMode === 'horizontal' && horizontalRuler.length > 0}}" class="h-gen-rail" aria-label="世次标尺">
         <view
           wx:for="{{horizontalRuler}}"
           wx:key="generation"
           class="h-gen-slot {{item.isActive ? 'is-active' : ''}}"
           style="left: {{item.leftPx}}px; width: {{item.widthPx}}px;"
         >
-          <text class="h-gen-label">{{item.label}}</text>
-          <text wx:if="{{item.count > 0 && item.widthPx >= 76}}" class="h-gen-count">· {{item.count}}人</text>
+          <text wx:if="{{item.showLabel !== false}}" class="h-gen-label">{{item.label}}</text>
+          <view wx:if="{{item.isActive}}" class="h-gen-active-bar"></view>
         </view>
       </view>
 
-      <!-- 底部毛玻璃分组图标工具栏（ADR-0093：搜索 / 定位到我 / 视图与展开全谱菜单 / 复位，触控热区 ≥ 44px） -->
-      <view class="glass-toolbar-anchor" catchtap="noop" aria-role="toolbar" aria-label="谱系画布工具栏">
-        <!-- 视图与展开全谱上拉菜单 -->
+      <!-- 右下侧 4 颗独立毛玻璃竖排快捷按钮（ADR-0093 §6 方案 B，触控热区 44px×44px） -->
+      <view class="canvas-fab-stack" catchtap="noop" aria-role="toolbar" aria-label="谱系画布快捷操作">
+        <!-- 视图与展开全谱菜单（向左上方弹出，不遮挡按钮本身） -->
         <view wx:if="{{viewMenuOpen}}" class="view-menu-popover">
           <view
             class="view-menu-item {{viewMode === 'vertical' ? 'is-active' : ''}}"
@@ -318,43 +321,38 @@
           </view>
         </view>
 
-        <view class="glass-toolbar">
-          <view
-            class="glass-tool-btn"
-            bindtap="onOpenSearch"
-            aria-role="button"
-            aria-label="搜索族人"
-          >
-            <yp-icon name="search" size="18" unit="px" />
-          </view>
-          <view wx:if="{{canLocateSelf}}" class="glass-tool-sep"></view>
-          <view
-            wx:if="{{canLocateSelf}}"
-            class="glass-tool-btn"
-            bindtap="onLocateMe"
-            aria-role="button"
-            aria-label="定位到我"
-          >
-            <yp-icon name="locate-fixed" size="18" unit="px" />
-          </view>
-          <view class="glass-tool-sep"></view>
-          <view
-            class="glass-tool-btn {{viewMenuOpen ? 'is-active' : ''}}"
-            bindtap="onToggleViewMenu"
-            aria-role="button"
-            aria-label="切换谱系视图与展开全谱"
-          >
-            <yp-icon name="network" size="18" unit="px" />
-          </view>
-          <view class="glass-tool-sep"></view>
-          <view
-            class="glass-tool-btn"
-            bindtap="onResetView"
-            aria-role="button"
-            aria-label="重置视图"
-          >
-            <yp-icon name="home" size="18" unit="px" />
-          </view>
+        <view
+          class="canvas-fab-btn {{searchOverlayVisible ? 'is-active' : ''}}"
+          bindtap="onOpenSearch"
+          aria-role="button"
+          aria-label="搜索族人"
+        >
+          <yp-icon name="search" size="18" unit="px" />
+        </view>
+        <view
+          wx:if="{{canLocateSelf}}"
+          class="canvas-fab-btn"
+          bindtap="onLocateMe"
+          aria-role="button"
+          aria-label="定位本人"
+        >
+          <yp-icon name="locate-fixed" size="18" unit="px" />
+        </view>
+        <view
+          class="canvas-fab-btn {{viewMenuOpen ? 'is-active' : ''}}"
+          bindtap="onToggleViewMenu"
+          aria-role="button"
+          aria-label="切换谱系视图与展开全谱"
+        >
+          <yp-icon name="network" size="18" unit="px" />
+        </view>
+        <view
+          class="canvas-fab-btn"
+          bindtap="onResetView"
+          aria-role="button"
+          aria-label="复位画布与折叠态"
+        >
+          <yp-icon name="home" size="18" unit="px" />
         </view>
       </view>
 
@@ -365,12 +363,12 @@
     </view>
   </block>
 
-  <!-- 族人详情抽屉（ADR-0091 / ADR-0093 六段式圆角分区卡：重要资料 → 基本资料 → 事件 → 家庭成员 → 行传 → 照片） -->
+  <!-- 族人详情抽屉（ADR-0091 / ADR-0093 §6 1:1 对齐 Web：无底栏 + 全分区就地编辑） -->
   <view wx:if="{{detailVisible}}" class="sheet-mask" bindtap="onCloseDetail">
     <view class="sheet-panel detail-sheet-panel" catchtap="noop">
       <view class="sheet-handle"></view>
 
-      <!-- 顶部身份头 -->
+      <!-- 顶部身份头（1:1 对齐 Web PersonDetailPanel Header） -->
       <view class="detail-head">
         <view class="detail-avatar avatar-{{detailTone}}">
           <image
@@ -385,13 +383,24 @@
         </view>
         <view class="detail-title-col">
           <view class="detail-name-row">
-            <text class="detail-name">{{detailDisplayName}}</text>
+            <text
+              class="detail-name {{canEditDetail ? 'is-editable' : ''}}"
+              data-mode="name"
+              bindtap="{{canEditDetail ? 'onOpenInlineEditor' : ''}}"
+            >{{detailDisplayName}}</text>
             <text wx:if="{{detailGeneration}}" class="detail-tag">{{detailGeneration}}</text>
             <text wx:if="{{detailRankBadge}}" class="detail-tag">{{detailRankBadge}}</text>
-            <text wx:if="{{detailKinship}}" class="detail-tag detail-tag-kin">{{detailKinship}}</text>
             <text wx:if="{{detailIsSelf}}" class="detail-tag detail-tag-self">我</text>
+            <text wx:elif="{{detailKinship}}" class="detail-tag detail-tag-kin">{{detailKinship}}</text>
           </view>
-          <text class="detail-life-line">{{detailLifespan ? detailLifespan + ' · ' : ''}}{{detailSexLabel}}{{detailPerson.isLiving === false ? ' · 已故' : ' · 健在'}}{{detailAgeLabel ? ' · ' + detailAgeLabel : ''}}</text>
+          <view class="detail-sub-row">
+            <text class="detail-life-line">{{detailLifespan || (detailVitals.isLiving ? '在世' : '已故')}}</text>
+            <text
+              wx:if="{{canBindAsMe}}"
+              class="detail-inline-bind"
+              bindtap="onBindAsMe"
+            >{{bindingSubmitting ? '绑定中…' : '绑定为我'}}</text>
+          </view>
         </view>
         <view class="sheet-close-btn" bindtap="onCloseDetail" aria-role="button" aria-label="关闭详情">
           <yp-icon name="x" size="18" unit="px" color="var(--muted-fg)" />
@@ -406,7 +415,7 @@
           <text class="detail-extras-retry" bindtap="onRetryDetailExtras">重试</text>
         </view>
 
-        <!-- ① 重要资料 -->
+        <!-- ① 重要资料（1:1 对齐 Web PersonVitalsSection：姓名/性别 2列 + 出生/状态·死亡/埋葬 通栏） -->
         <view class="detail-card">
           <view class="detail-card-head">
             <view class="detail-card-title-row">
@@ -414,27 +423,105 @@
               <text class="detail-card-title">重要资料</text>
             </view>
           </view>
-          <view class="meta-grid">
-            <view class="meta-cell">
-              <text class="meta-label">性别</text>
-              <text class="meta-val">{{detailSexLabel}}</text>
+          <view class="vitals-grid">
+            <!-- 1. 姓名（含可选字辈次行） -->
+            <view
+              class="vital-cell {{canEditDetail ? 'is-editable' : ''}}"
+              data-mode="name"
+              bindtap="{{canEditDetail ? 'onOpenInlineEditor' : ''}}"
+            >
+              <view class="vital-label-row">
+                <text class="vital-label">姓名</text>
+                <yp-icon wx:if="{{canEditDetail}}" name="pencil" size="12" unit="px" color="var(--muted-fg)" />
+              </view>
+              <text class="vital-val">{{detailVitals.displayName || detailDisplayName}}</text>
+              <text wx:if="{{detailVitals.generationWordText}}" class="vital-sub">{{detailVitals.generationWordText}}</text>
             </view>
-            <view class="meta-cell">
-              <text class="meta-label">字辈</text>
-              <text class="meta-val">{{detailPerson.generationWord || '—'}}</text>
+
+            <!-- 2. 性别 -->
+            <view
+              class="vital-cell {{canEditDetail ? 'is-editable' : ''}}"
+              data-mode="gender"
+              bindtap="{{canEditDetail ? 'onOpenInlineEditor' : ''}}"
+            >
+              <view class="vital-label-row">
+                <text class="vital-label">性别</text>
+                <yp-icon wx:if="{{canEditDetail}}" name="pencil" size="12" unit="px" color="var(--muted-fg)" />
+              </view>
+              <text class="vital-val">{{detailVitals.sexLabel || detailSexLabel}}</text>
             </view>
-            <view class="meta-cell">
-              <text class="meta-label">排行</text>
-              <text class="meta-val">{{detailPerson.relationTitle || '—'}}</text>
+
+            <!-- 3. 出生（通栏跨 2 列） -->
+            <view
+              class="vital-cell vital-cell-full {{canEditDetail ? 'is-editable' : ''}}"
+              data-mode="birth"
+              bindtap="{{canEditDetail ? 'onOpenInlineEditor' : ''}}"
+            >
+              <view class="vital-label-row">
+                <text class="vital-label">出生</text>
+                <yp-icon wx:if="{{canEditDetail && detailVitals.birth.hasValue}}" name="pencil" size="12" unit="px" color="var(--muted-fg)" />
+              </view>
+              <block wx:if="{{detailVitals.birth.hasValue}}">
+                <text wx:if="{{detailVitals.birth.dateText}}" class="vital-val">{{detailVitals.birth.dateText}}</text>
+                <text wx:if="{{detailVitals.birth.placeText}}" class="{{detailVitals.birth.dateText ? 'vital-sub' : 'vital-val'}}">{{detailVitals.birth.placeText}}</text>
+                <text wx:if="{{!detailVitals.birth.dateText && !detailVitals.birth.placeText && detailVitals.birth.descText}}" class="vital-val">{{detailVitals.birth.descText}}</text>
+              </block>
+              <view wx:elif="{{canEditDetail}}" class="inline-add-chip">
+                <yp-icon name="plus" size="13" unit="px" color="var(--primary)" />
+                <text>添加</text>
+              </view>
+              <text wx:else class="vital-empty">—</text>
             </view>
-            <view class="meta-cell">
-              <text class="meta-label">生卒纪事</text>
-              <text class="meta-val">{{detailLifeText}}</text>
+
+            <!-- 4. 状态（在世）/ 死亡（已故），通栏跨 2 列 -->
+            <view
+              class="vital-cell vital-cell-full {{canEditFullDetail ? 'is-editable' : ''}}"
+              data-mode="death"
+              bindtap="{{canEditFullDetail ? 'onOpenInlineEditor' : ''}}"
+            >
+              <view class="vital-label-row">
+                <text class="vital-label">{{detailVitals.isLiving ? '状态' : '死亡'}}</text>
+                <yp-icon wx:if="{{canEditFullDetail && (detailVitals.isLiving || detailVitals.death.hasValue)}}" name="pencil" size="12" unit="px" color="var(--muted-fg)" />
+              </view>
+              <text wx:if="{{detailVitals.isLiving}}" class="vital-val">在世</text>
+              <block wx:elif="{{detailVitals.death.hasValue}}">
+                <text wx:if="{{detailVitals.death.dateText}}" class="vital-val">{{detailVitals.death.dateText}}</text>
+                <text wx:if="{{detailVitals.death.placeText}}" class="{{detailVitals.death.dateText ? 'vital-sub' : 'vital-val'}}">{{detailVitals.death.placeText}}</text>
+                <text wx:if="{{!detailVitals.death.dateText && !detailVitals.death.placeText && detailVitals.death.descText}}" class="vital-val">{{detailVitals.death.descText}}</text>
+              </block>
+              <view wx:elif="{{canEditFullDetail}}" class="inline-add-chip">
+                <yp-icon name="plus" size="13" unit="px" color="var(--primary)" />
+                <text>添加</text>
+              </view>
+              <text wx:else class="vital-empty">—</text>
+            </view>
+
+            <!-- 5. 埋葬（仅已故人物展示，通栏跨 2 列） -->
+            <view
+              wx:if="{{!detailVitals.isLiving}}"
+              class="vital-cell vital-cell-full {{canEditFullDetail ? 'is-editable' : ''}}"
+              data-mode="burial"
+              bindtap="{{canEditFullDetail ? 'onOpenInlineEditor' : ''}}"
+            >
+              <view class="vital-label-row">
+                <text class="vital-label">埋葬</text>
+                <yp-icon wx:if="{{canEditFullDetail && detailVitals.burial.hasValue}}" name="pencil" size="12" unit="px" color="var(--muted-fg)" />
+              </view>
+              <block wx:if="{{detailVitals.burial.hasValue}}">
+                <text wx:if="{{detailVitals.burial.dateText}}" class="vital-val">{{detailVitals.burial.dateText}}</text>
+                <text wx:if="{{detailVitals.burial.placeText}}" class="{{detailVitals.burial.dateText ? 'vital-sub' : 'vital-val'}}">{{detailVitals.burial.placeText}}</text>
+                <text wx:if="{{!detailVitals.burial.dateText && !detailVitals.burial.placeText && detailVitals.burial.descText}}" class="vital-val">{{detailVitals.burial.descText}}</text>
+              </block>
+              <view wx:elif="{{canEditFullDetail}}" class="inline-add-chip">
+                <yp-icon name="plus" size="13" unit="px" color="var(--primary)" />
+                <text>添加</text>
+              </view>
+              <text wx:else class="vital-empty">—</text>
             </view>
           </view>
         </view>
 
-        <!-- ② 基本资料（名号 + 属性平铺单列，空态默认折叠） -->
+        <!-- ② 基本资料（名号 + 属性平铺单列，空态默认折叠，支持就地添加与点击编辑） -->
         <view class="detail-card">
           <view class="detail-card-head" bindtap="onToggleDetailBasicInfo">
             <view class="detail-card-title-row">
@@ -442,20 +529,41 @@
               <text class="detail-card-title">基本资料</text>
               <text wx:if="{{detailBasicInfo.length > 0}}" class="detail-card-count">{{detailBasicInfo.length}}</text>
             </view>
-            <yp-icon name="{{detailBasicInfoExpanded ? 'chevron-up' : 'chevron-down'}}" size="15" unit="px" color="var(--muted-fg)" />
+            <view class="detail-card-head-right">
+              <view
+                wx:if="{{canEditFullDetail}}"
+                class="card-head-add-btn"
+                data-mode="basicInfo"
+                catchtap="onOpenInlineEditor"
+                aria-role="button"
+                aria-label="添加基本资料"
+              >
+                <yp-icon name="plus" size="14" unit="px" color="var(--primary)" />
+                <text>添加</text>
+              </view>
+              <yp-icon name="{{detailBasicInfoExpanded ? 'chevron-up' : 'chevron-down'}}" size="15" unit="px" color="var(--muted-fg)" />
+            </view>
           </view>
           <block wx:if="{{detailBasicInfoExpanded}}">
             <view wx:if="{{hasDetailBasicInfo}}" class="attr-list">
-              <view wx:for="{{detailBasicInfo}}" wx:key="id" class="attr-row">
+              <view
+                wx:for="{{detailBasicInfo}}"
+                wx:key="id"
+                class="attr-row {{canEditFullDetail ? 'is-editable' : ''}}"
+                data-mode="basicInfo"
+                data-id="{{item.id}}"
+                bindtap="{{canEditFullDetail ? 'onOpenInlineEditor' : ''}}"
+              >
                 <text class="attr-label">{{item.label}}</text>
                 <text class="attr-value">{{item.value}}</text>
+                <yp-icon wx:if="{{canEditFullDetail}}" name="pencil" size="12" unit="px" color="var(--muted-fg)" />
               </view>
             </view>
             <view wx:else class="detail-card-empty">暂无名号与扩展资料</view>
           </block>
         </view>
 
-        <!-- ③ 事件（时间线，空态默认折叠） -->
+        <!-- ③ 事件（时间线，空态默认折叠，支持就地添加与点击编辑） -->
         <view class="detail-card">
           <view class="detail-card-head" bindtap="onToggleDetailEvents">
             <view class="detail-card-title-row">
@@ -463,11 +571,31 @@
               <text class="detail-card-title">事件</text>
               <text wx:if="{{detailFacts.length > 0}}" class="detail-card-count">{{detailFacts.length}}</text>
             </view>
-            <yp-icon name="{{detailEventsExpanded ? 'chevron-up' : 'chevron-down'}}" size="15" unit="px" color="var(--muted-fg)" />
+            <view class="detail-card-head-right">
+              <view
+                wx:if="{{canEditFullDetail}}"
+                class="card-head-add-btn"
+                data-mode="event"
+                catchtap="onOpenInlineEditor"
+                aria-role="button"
+                aria-label="添加事件"
+              >
+                <yp-icon name="plus" size="14" unit="px" color="var(--primary)" />
+                <text>添加</text>
+              </view>
+              <yp-icon name="{{detailEventsExpanded ? 'chevron-up' : 'chevron-down'}}" size="15" unit="px" color="var(--muted-fg)" />
+            </view>
           </view>
           <block wx:if="{{detailEventsExpanded}}">
             <view wx:if="{{hasDetailFacts}}" class="fact-list">
-              <view wx:for="{{detailFacts}}" wx:key="id" class="fact-row">
+              <view
+                wx:for="{{detailFacts}}"
+                wx:key="id"
+                class="fact-row {{canEditFullDetail && item.editable ? 'is-editable' : ''}}"
+                data-mode="event"
+                data-id="{{item.id}}"
+                bindtap="{{canEditFullDetail && item.editable ? 'onOpenInlineEditor' : ''}}"
+              >
                 <text class="fact-year">{{item.yearText}}</text>
                 <view class="fact-rail"><view class="fact-dot"></view></view>
                 <view class="fact-body">
@@ -479,64 +607,103 @@
                   <text wx:if="{{item.dateText || item.placeText}}" class="fact-meta">{{item.dateText}}{{item.dateText && item.placeText ? ' · ' : ''}}{{item.placeText}}</text>
                   <text wx:if="{{item.detailText}}" class="fact-detail {{item.detailText === '未填写' ? 'is-placeholder' : ''}}">{{item.detailText}}</text>
                 </view>
+                <yp-icon wx:if="{{canEditFullDetail && item.editable}}" name="pencil" size="12" unit="px" color="var(--muted-fg)" />
               </view>
             </view>
-            <view wx:else class="detail-card-empty">暂无生平事件记录</view>
+            <view wx:else class="detail-card-empty">暂无事件记录</view>
           </block>
         </view>
 
-        <!-- ④ 家庭成员（父母 / 兄妹 / 配偶 / 儿女，支持点击跳转切换并聚焦画布） -->
+        <!-- ④ 家庭成员（可点击切换并聚焦画布；右上角 + 添加亲属） -->
         <view class="detail-card">
-          <template name="familyMemberRow">
-            <view class="family-row family-row-clickable" data-id="{{id}}" bindtap="onTapFamilyMember">
-              <view class="family-avatar avatar-{{tone}}">
-                <text>{{sealChar}}</text>
-              </view>
-              <view class="family-row-main">
-                <text class="family-row-name">{{displayName}}</text>
-                <text wx:if="{{lifespan}}" class="family-row-life">{{lifespan}}</text>
-              </view>
-              <text wx:if="{{relationLabel}}" class="family-row-rel">{{relationLabel}}</text>
-              <yp-icon name="chevron-right" size="14" unit="px" color="var(--muted-fg)" />
-            </view>
-          </template>
-
           <view class="detail-card-head" bindtap="onToggleDetailFamily">
             <view class="detail-card-title-row">
               <yp-icon name="users" size="14" unit="px" color="var(--primary)" />
               <text class="detail-card-title">家庭成员</text>
               <text wx:if="{{detailFamilyCount > 0}}" class="detail-card-count">{{detailFamilyCount}}</text>
             </view>
-            <yp-icon name="{{detailFamilyExpanded ? 'chevron-up' : 'chevron-down'}}" size="15" unit="px" color="var(--muted-fg)" />
+            <view class="detail-card-head-right">
+              <view
+                wx:if="{{canAddDetailRelative}}"
+                class="card-head-add-btn"
+                catchtap="onOpenAddRelativeModal"
+                aria-role="button"
+                aria-label="添加亲属"
+              >
+                <yp-icon name="user-plus" size="14" unit="px" color="var(--primary)" />
+                <text>添加亲属</text>
+              </view>
+              <yp-icon name="{{detailFamilyExpanded ? 'chevron-up' : 'chevron-down'}}" size="15" unit="px" color="var(--muted-fg)" />
+            </view>
           </view>
-
           <block wx:if="{{detailFamilyExpanded}}">
             <block wx:if="{{hasDetailFamily}}">
               <view wx:if="{{detailFamily.parents.length > 0}}" class="family-group">
-                <text class="family-group-title">父母</text>
-                <view class="family-rows">
-                  <template wx:for="{{detailFamily.parents}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
+                <text class="family-group-label">父母</text>
+                <view class="family-member-list">
+                  <view
+                    wx:for="{{detailFamily.parents}}"
+                    wx:key="id"
+                    class="family-member-row"
+                    data-id="{{item.id}}"
+                    bindtap="onTapFamilyMember"
+                  >
+                    <text class="family-member-role">{{item.roleLabel}}</text>
+                    <text class="family-member-name">{{item.name}}</text>
+                    <text wx:if="{{item.lifespan}}" class="family-member-life">{{item.lifespan}}</text>
+                    <yp-icon name="chevron-right" size="14" unit="px" color="var(--muted-fg)" />
+                  </view>
                 </view>
               </view>
-
               <view wx:if="{{detailFamily.siblings.length > 0}}" class="family-group">
-                <text class="family-group-title">兄妹</text>
-                <view class="family-rows">
-                  <template wx:for="{{detailFamily.siblings}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
+                <text class="family-group-label">兄妹</text>
+                <view class="family-member-list">
+                  <view
+                    wx:for="{{detailFamily.siblings}}"
+                    wx:key="id"
+                    class="family-member-row"
+                    data-id="{{item.id}}"
+                    bindtap="onTapFamilyMember"
+                  >
+                    <text class="family-member-role">{{item.roleLabel}}</text>
+                    <text class="family-member-name">{{item.name}}</text>
+                    <text wx:if="{{item.lifespan}}" class="family-member-life">{{item.lifespan}}</text>
+                    <yp-icon name="chevron-right" size="14" unit="px" color="var(--muted-fg)" />
+                  </view>
                 </view>
               </view>
-
               <view wx:if="{{detailFamily.spouses.length > 0}}" class="family-group">
-                <text class="family-group-title">配偶</text>
-                <view class="family-rows">
-                  <template wx:for="{{detailFamily.spouses}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
+                <text class="family-group-label">配偶</text>
+                <view class="family-member-list">
+                  <view
+                    wx:for="{{detailFamily.spouses}}"
+                    wx:key="id"
+                    class="family-member-row"
+                    data-id="{{item.id}}"
+                    bindtap="onTapFamilyMember"
+                  >
+                    <text class="family-member-role">{{item.roleLabel}}</text>
+                    <text class="family-member-name">{{item.name}}</text>
+                    <text wx:if="{{item.lifespan}}" class="family-member-life">{{item.lifespan}}</text>
+                    <yp-icon name="chevron-right" size="14" unit="px" color="var(--muted-fg)" />
+                  </view>
                 </view>
               </view>
-
               <view wx:if="{{detailFamily.children.length > 0}}" class="family-group">
-                <text class="family-group-title">儿女</text>
-                <view class="family-rows">
-                  <template wx:for="{{detailFamily.children}}" wx:key="id" is="familyMemberRow" data="{{...item}}" />
+                <text class="family-group-label">儿女</text>
+                <view class="family-member-list">
+                  <view
+                    wx:for="{{detailFamily.children}}"
+                    wx:key="id"
+                    class="family-member-row"
+                    data-id="{{item.id}}"
+                    bindtap="onTapFamilyMember"
+                  >
+                    <text class="family-member-role">{{item.roleLabel}}</text>
+                    <text class="family-member-name">{{item.name}}</text>
+                    <text wx:if="{{item.lifespan}}" class="family-member-life">{{item.lifespan}}</text>
+                    <yp-icon name="chevron-right" size="14" unit="px" color="var(--muted-fg)" />
+                  </view>
                 </view>
               </view>
             </block>
@@ -544,18 +711,40 @@
           </block>
         </view>
 
-        <!-- ⑤ 行传 -->
+        <!-- ⑤ 行传（点击直接编辑） -->
         <view class="detail-card">
           <view class="detail-card-head">
             <view class="detail-card-title-row">
               <yp-icon name="book-open" size="14" unit="px" color="var(--primary)" />
               <text class="detail-card-title">行传</text>
             </view>
+            <view
+              wx:if="{{canEditDetail}}"
+              class="card-head-add-btn"
+              data-mode="biography"
+              bindtap="onOpenInlineEditor"
+              aria-role="button"
+              aria-label="编辑行传"
+            >
+              <yp-icon name="pencil" size="13" unit="px" color="var(--primary)" />
+              <text>编辑</text>
+            </view>
           </view>
-          <text class="bio-text">{{detailBiography}}</text>
+          <view
+            class="bio-touch-area {{canEditDetail ? 'is-editable' : ''}}"
+            data-mode="biography"
+            bindtap="{{canEditDetail ? 'onOpenInlineEditor' : ''}}"
+          >
+            <text wx:if="{{detailBiography}}" class="bio-text">{{detailBiography}}</text>
+            <view wx:elif="{{canEditDetail}}" class="inline-add-chip">
+              <yp-icon name="plus" size="13" unit="px" color="var(--primary)" />
+              <text>添加行传</text>
+            </view>
+            <view wx:else class="detail-card-empty">暂无行传记录</view>
+          </view>
         </view>
 
-        <!-- ⑥ 照片 -->
+        <!-- ⑥ 照片（3 列网格 + 大图预览，本轮只读） -->
         <view class="detail-card">
           <view class="detail-card-head">
             <view class="detail-card-title-row">
@@ -578,9 +767,295 @@
           <view wx:else class="detail-card-empty">暂无影像照片</view>
         </view>
       </scroll-view>
+    </view>
+  </view>
 
-      <!-- 查看者短信核验绑定（ADR-0077） -->
-      <view wx:if="{{bindSmsMode}}" class="sms-bind-box">
+  <!-- 轻量单项就地编辑浮层（对齐 Web 分区编辑交互） -->
+  <view wx:if="{{inlineEditorVisible}}" class="sheet-mask modal-mask-top" bindtap="onCloseInlineEditor">
+    <view class="sheet-panel form-panel" catchtap="noop">
+      <view class="sheet-handle"></view>
+      <view class="form-header">
+        <text class="form-title">{{inlineEditorTitle}}</text>
+        <view class="sheet-close sheet-close-btn" bindtap="onCloseInlineEditor" aria-label="关闭">
+          <yp-icon name="x" size="18" unit="px" />
+        </view>
+      </view>
+
+      <scroll-view scroll-y class="form-scroll">
+        <!-- mode: name -->
+        <block wx:if="{{inlineEditorMode === 'name'}}">
+          <view class="form-field">
+            <text class="form-label">姓名 *</text>
+            <input
+              class="form-input"
+              maxlength="40"
+              placeholder="如：陈守仁"
+              placeholder-class="search-placeholder"
+              value="{{inlineEditorForm.displayName}}"
+              data-field="displayName"
+              bindinput="onInlineEditorInput"
+            />
+          </view>
+          <view class="form-row-2">
+            <view class="form-field">
+              <text class="form-label">姓氏</text>
+              <input
+                class="form-input"
+                maxlength="16"
+                placeholder="如：陈"
+                placeholder-class="search-placeholder"
+                value="{{inlineEditorForm.surname}}"
+                data-field="surname"
+                bindinput="onInlineEditorInput"
+              />
+            </view>
+            <view class="form-field">
+              <text class="form-label">字辈</text>
+              <input
+                class="form-input"
+                maxlength="12"
+                placeholder="如：守"
+                placeholder-class="search-placeholder"
+                value="{{inlineEditorForm.generationWord}}"
+                data-field="generationWord"
+                bindinput="onInlineEditorInput"
+              />
+            </view>
+          </view>
+          <view class="form-field">
+            <text class="form-label">排行 / 称谓</text>
+            <input
+              class="form-input"
+              maxlength="24"
+              placeholder="如：长子、次女"
+              placeholder-class="search-placeholder"
+              value="{{inlineEditorForm.relationTitle}}"
+              data-field="relationTitle"
+              bindinput="onInlineEditorInput"
+            />
+          </view>
+        </block>
+
+        <!-- mode: gender -->
+        <block wx:elif="{{inlineEditorMode === 'gender'}}">
+          <view class="form-field">
+            <text class="form-label">性别</text>
+            <view class="chip-row">
+              <view
+                wx:for="{{sexOptions}}"
+                wx:key="key"
+                class="choice-chip {{inlineEditorForm.sex === item.key ? 'is-active' : ''}}"
+                data-sex="{{item.key}}"
+                bindtap="onInlineEditorSex"
+              >
+                {{item.label}}
+              </view>
+            </view>
+          </view>
+        </block>
+
+        <!-- mode: birth / death / burial -->
+        <block wx:elif="{{inlineEditorMode === 'birth' || inlineEditorMode === 'death' || inlineEditorMode === 'burial'}}">
+          <view wx:if="{{inlineEditorMode === 'death'}}" class="form-switch-row">
+            <text class="form-label">目前在世</text>
+            <switch
+              checked="{{inlineEditorForm.isLiving}}"
+              color="var(--primary)"
+              bindchange="onInlineEditorLiving"
+            />
+          </view>
+          <block wx:if="{{inlineEditorMode !== 'death' || !inlineEditorForm.isLiving}}">
+            <view class="form-field">
+              <text class="form-label">{{isEditingSelfOnly ? '出生年份（如 1988）' : '时间（如 1988、1988-05-12 或清光绪年间）'}}</text>
+              <input
+                class="form-input"
+                maxlength="60"
+                placeholder="如：1988-05-12"
+                placeholder-class="search-placeholder"
+                value="{{inlineEditorForm.dateText}}"
+                data-field="dateText"
+                bindinput="onInlineEditorInput"
+              />
+            </view>
+            <block wx:if="{{!isEditingSelfOnly}}">
+              <view class="form-field">
+                <text class="form-label">地点</text>
+                <input
+                  class="form-input"
+                  maxlength="120"
+                  placeholder="如：贵州省桐梓县"
+                  placeholder-class="search-placeholder"
+                  value="{{inlineEditorForm.placeText}}"
+                  data-field="placeText"
+                  bindinput="onInlineEditorInput"
+                />
+              </view>
+              <view class="form-field">
+                <text class="form-label">补充说明</text>
+                <textarea
+                  class="form-textarea"
+                  maxlength="500"
+                  placeholder="可选：补充生平或葬地细节"
+                  placeholder-class="search-placeholder"
+                  value="{{inlineEditorForm.descText}}"
+                  data-field="descText"
+                  bindinput="onInlineEditorInput"
+                />
+              </view>
+            </block>
+          </block>
+        </block>
+
+        <!-- mode: basicInfo -->
+        <block wx:elif="{{inlineEditorMode === 'basicInfo'}}">
+          <view wx:if="{{!inlineEditorForm.rawId}}" class="form-field">
+            <text class="form-label">资料类别</text>
+            <picker
+              mode="selector"
+              range="{{inlineBasicInfoCategories}}"
+              range-key="label"
+              value="{{inlineEditorForm.categoryIndex || 0}}"
+              data-field="categoryIndex"
+              bindchange="onInlineEditorPick"
+            >
+              <view class="form-input form-picker-val">
+                <text>{{inlineBasicInfoCategories[inlineEditorForm.categoryIndex || 0].label}}</text>
+                <yp-icon name="chevron-down" size="14" unit="px" color="var(--muted-fg)" />
+              </view>
+            </picker>
+          </view>
+          <view wx:if="{{inlineEditorForm.code === 'custom'}}" class="form-field">
+            <text class="form-label">自定义名称 *</text>
+            <input
+              class="form-input"
+              maxlength="40"
+              placeholder="如：籍贯、堂号"
+              placeholder-class="search-placeholder"
+              value="{{inlineEditorForm.customLabel}}"
+              data-field="customLabel"
+              bindinput="onInlineEditorInput"
+            />
+          </view>
+          <view class="form-field">
+            <text class="form-label">内容 *</text>
+            <input
+              class="form-input"
+              maxlength="200"
+              placeholder="请输入内容"
+              placeholder-class="search-placeholder"
+              value="{{inlineEditorForm.value}}"
+              data-field="value"
+              bindinput="onInlineEditorInput"
+            />
+          </view>
+        </block>
+
+        <!-- mode: event -->
+        <block wx:elif="{{inlineEditorMode === 'event'}}">
+          <view class="form-field">
+            <text class="form-label">事件类型</text>
+            <picker
+              mode="selector"
+              range="{{inlineEventTypeOptions}}"
+              range-key="label"
+              value="{{inlineEditorForm.eventTypeIndex || 0}}"
+              data-field="eventTypeIndex"
+              bindchange="onInlineEditorPick"
+            >
+              <view class="form-input form-picker-val">
+                <text>{{inlineEventTypeOptions[inlineEditorForm.eventTypeIndex || 0].label}}</text>
+                <yp-icon name="chevron-down" size="14" unit="px" color="var(--muted-fg)" />
+              </view>
+            </picker>
+          </view>
+          <view class="form-field">
+            <text class="form-label">时间</text>
+            <input
+              class="form-input"
+              maxlength="60"
+              placeholder="如：1995 或 1995-09"
+              placeholder-class="search-placeholder"
+              value="{{inlineEditorForm.dateText}}"
+              data-field="dateText"
+              bindinput="onInlineEditorInput"
+            />
+          </view>
+          <view class="form-field">
+            <text class="form-label">地点</text>
+            <input
+              class="form-input"
+              maxlength="120"
+              placeholder="可选：事件发生地点"
+              placeholder-class="search-placeholder"
+              value="{{inlineEditorForm.placeText}}"
+              data-field="placeText"
+              bindinput="onInlineEditorInput"
+            />
+          </view>
+          <view class="form-field">
+            <text class="form-label">描述</text>
+            <textarea
+              class="form-textarea"
+              maxlength="1000"
+              placeholder="如：考入某校、任职某地"
+              placeholder-class="search-placeholder"
+              value="{{inlineEditorForm.descText}}"
+              data-field="descText"
+              bindinput="onInlineEditorInput"
+            />
+          </view>
+        </block>
+
+        <!-- mode: biography -->
+        <block wx:elif="{{inlineEditorMode === 'biography'}}">
+          <view class="form-field">
+            <text class="form-label">生平行传</text>
+            <textarea
+              class="form-textarea form-textarea-tall"
+              maxlength="1000"
+              placeholder="简要记述生平事迹…"
+              placeholder-class="search-placeholder"
+              value="{{inlineEditorForm.biography}}"
+              data-field="biography"
+              bindinput="onInlineEditorInput"
+            />
+          </view>
+        </block>
+      </scroll-view>
+
+      <view class="form-actions">
+        <button
+          wx:if="{{inlineEditorCanDelete}}"
+          class="btn-danger action-btn"
+          disabled="{{inlineEditorSubmitting}}"
+          bindtap="onDeleteInlineEditor"
+        >
+          删除
+        </button>
+        <button wx:else class="btn-secondary action-btn" bindtap="onCloseInlineEditor">取消</button>
+        <button
+          class="btn-primary action-btn"
+          loading="{{inlineEditorSubmitting}}"
+          disabled="{{inlineEditorSubmitting}}"
+          bindtap="onSubmitInlineEditor"
+        >
+          保存
+        </button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 短信核验绑定浮层（从详情头部“绑定为我”触发） -->
+  <view wx:if="{{bindSmsMode}}" class="sheet-mask modal-mask-top" bindtap="onCloseBindSmsModal">
+    <view class="sheet-panel form-panel" catchtap="noop">
+      <view class="sheet-handle"></view>
+      <view class="form-header">
+        <text class="form-title">短信核验并绑定为我</text>
+        <view class="sheet-close sheet-close-btn" bindtap="onCloseBindSmsModal" aria-label="关闭">
+          <yp-icon name="x" size="18" unit="px" />
+        </view>
+      </view>
+      <view class="sms-bind-box">
         <text class="sms-bind-tip">向该族人谱中预留的手机号发送验证码以完成本人核验</text>
         <view class="sms-bind-row">
           <input
@@ -607,182 +1082,6 @@
           bindtap="onVerifyBindSms"
         >
           验证并绑定为我
-        </button>
-      </view>
-
-      <view wx:else class="detail-actions-wrap">
-        <view wx:if="{{canEditDetail || canAddDetailRelative}}" class="detail-actions">
-          <button
-            wx:if="{{canEditDetail}}"
-            class="btn-primary action-btn icon-action-btn"
-            bindtap="onOpenEditModal"
-          >
-            <yp-icon name="pencil" size="14" unit="px" color="var(--primary-fg)" />
-            <text>{{isEditingSelfOnly ? '编辑我的资料' : '编辑资料'}}</text>
-          </button>
-          <button
-            wx:if="{{canAddDetailRelative}}"
-            class="btn-secondary action-btn icon-action-btn"
-            bindtap="onOpenAddRelativeModal"
-          >
-            <yp-icon name="user-plus" size="14" unit="px" />
-            <text>添加亲属</text>
-          </button>
-        </view>
-
-        <view class="detail-actions">
-          <button class="btn-secondary action-btn icon-action-btn" bindtap="onRecenterOnDetail">
-            <yp-icon name="crosshair" size="14" unit="px" />
-            <text>聚焦画布</text>
-          </button>
-          <button
-            wx:if="{{canBindAsMe}}"
-            class="btn-primary action-btn"
-            loading="{{bindingSubmitting}}"
-            disabled="{{bindingSubmitting}}"
-            bindtap="onBindAsMe"
-          >
-            绑定为我
-          </button>
-        </view>
-      </view>
-    </view>
-  </view>
-
-  <!-- 编辑资料弹窗（owner/editor 可改任意族人；viewer 仅可改本人资料） -->
-  <view wx:if="{{editModalVisible}}" class="sheet-mask modal-mask-top" bindtap="onCloseEditModal">
-    <view class="sheet-panel form-panel" catchtap="noop">
-      <view class="sheet-handle"></view>
-      <view class="form-header">
-        <text class="form-title">{{isEditingSelfOnly ? '编辑我的资料' : '编辑族人资料'}}</text>
-        <view class="sheet-close sheet-close-btn" bindtap="onCloseEditModal" aria-label="关闭"><yp-icon name="x" size="18" unit="px" /></view>
-      </view>
-
-      <scroll-view scroll-y class="form-scroll">
-        <view wx:if="{{editLoading}}" class="form-loading">正在读取最新资料…</view>
-        <view wx:elif="{{editLoadFailed}}" class="form-loading">加载最新资料失败，请关闭弹窗后重试。</view>
-        <block wx:else>
-          <view class="form-field">
-            <text class="form-label">姓名 *</text>
-            <input
-              class="form-input"
-              placeholder="请输入姓名"
-              placeholder-class="search-placeholder"
-              value="{{editForm.displayName}}"
-              data-field="displayName"
-              bindinput="onEditFieldInput"
-            />
-          </view>
-
-          <view class="form-row-2">
-            <view class="form-field form-col">
-              <text class="form-label">姓氏</text>
-              <input
-                class="form-input"
-                placeholder="如：陈"
-                placeholder-class="search-placeholder"
-                value="{{editForm.surname}}"
-                data-field="surname"
-                bindinput="onEditFieldInput"
-              />
-            </view>
-            <view class="form-field form-col">
-              <text class="form-label">字辈</text>
-              <input
-                class="form-input"
-                placeholder="如：明"
-                placeholder-class="search-placeholder"
-                value="{{editForm.generationWord}}"
-                data-field="generationWord"
-                bindinput="onEditFieldInput"
-              />
-            </view>
-          </view>
-
-          <view class="form-field">
-            <text class="form-label">性别</text>
-            <view class="pill-group">
-              <view
-                wx:for="{{sexOptions}}"
-                wx:key="key"
-                class="choice-pill {{editForm.sex === item.key ? 'choice-pill-active' : ''}}"
-                data-sex="{{item.key}}"
-                bindtap="onEditSexSelect"
-              >
-                {{item.label}}
-              </view>
-            </view>
-          </view>
-
-          <view class="form-field form-switch-row">
-            <text class="form-label">是否健在</text>
-            <switch checked="{{editForm.isLiving}}" bindchange="onEditLivingChange" />
-          </view>
-
-          <view class="form-row-2">
-            <view class="form-field form-col">
-              <text class="form-label">出生年份</text>
-              <input
-                class="form-input"
-                type="number"
-                placeholder="如：1988"
-                placeholder-class="search-placeholder"
-                value="{{editForm.birthYear}}"
-                data-field="birthYear"
-                bindinput="onEditFieldInput"
-              />
-            </view>
-            <view wx:if="{{!editForm.isLiving}}" class="form-field form-col">
-              <text class="form-label">逝世年份</text>
-              <input
-                class="form-input"
-                type="number"
-                placeholder="如：2020"
-                placeholder-class="search-placeholder"
-                value="{{editForm.deathYear}}"
-                data-field="deathYear"
-                bindinput="onEditFieldInput"
-              />
-            </view>
-          </view>
-
-          <view class="form-field">
-            <text class="form-label">排行 / 称谓</text>
-            <input
-              class="form-input"
-              placeholder="如：长子、次女"
-              placeholder-class="search-placeholder"
-              value="{{editForm.relationTitle}}"
-              data-field="relationTitle"
-              bindinput="onEditFieldInput"
-            />
-          </view>
-
-          <view class="form-field">
-            <text class="form-label">行传</text>
-            <textarea
-              class="form-textarea"
-              placeholder="填写生平事迹、迁徙或备注…"
-              placeholder-class="search-placeholder"
-              value="{{editForm.biography}}"
-              data-field="biography"
-              bindinput="onEditFieldInput"
-              maxlength="2000"
-              cursor-spacing="80"
-            />
-          </view>
-        </block>
-      </scroll-view>
-
-      <view class="detail-actions">
-        <button class="btn-secondary action-btn" bindtap="onCloseEditModal">取消</button>
-        <button
-          class="btn-primary action-btn"
-          loading="{{editSubmitting}}"
-          disabled="{{editSubmitting || editLoading || editLoadFailed}}"
-          bindtap="onSubmitEditPerson"
-        >
-          保存修改
         </button>
       </view>
     </view>

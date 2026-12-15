@@ -311,25 +311,47 @@ describe("miniprogram tree.wxml detail section order (ADR-0091 / ADR-0093)", () 
     expect(wxml).not.toContain("onToggleViewScope");
 
     const gParents = wxml.indexOf(
-      '<text class="family-group-title">父母</text>',
+      '<text class="family-group-label">父母</text>',
     );
     const gSiblings = wxml.indexOf(
-      '<text class="family-group-title">兄妹</text>',
+      '<text class="family-group-label">兄妹</text>',
     );
     const gSpouses = wxml.indexOf(
-      '<text class="family-group-title">配偶</text>',
+      '<text class="family-group-label">配偶</text>',
     );
     const gChildren = wxml.indexOf(
-      '<text class="family-group-title">儿女</text>',
+      '<text class="family-group-label">儿女</text>',
     );
     expect(gParents).toBeGreaterThan(-1);
     expect(gSiblings).toBeGreaterThan(gParents);
     expect(gSpouses).toBeGreaterThan(gSiblings);
     expect(gChildren).toBeGreaterThan(gSpouses);
     expect(wxml).toContain("detailFamilyCount");
-    expect(wxml).toContain('<template name="familyMemberRow">');
     expect(wxml).not.toContain("family-thead");
     expect(wxml).not.toContain("bio-box");
-    expect(wxml).toContain('wx:if="{{relationLabel}}"');
+
+    // ADR-0093 §6: 世次标尺 1:1 对齐 Web（无散落胶囊、无人数统计）+ 右下侧 4 颗独立竖排按钮
+    expect(wxml).toContain("floating-gen-vlabel");
+    expect(wxml).toContain("floating-gen-active-bar");
+    expect(wxml).not.toContain("floating-gen-pill");
+    expect(wxml).not.toContain("h-gen-count");
+    expect(wxml).toContain("canvas-fab-stack");
+    expect(wxml).toContain("canvas-fab-btn");
+
+    // ADR-0093 §6: ① 重要资料 1:1 Web 5 项（姓名/性别/出生/状态·死亡/埋葬）+ 彻底移除底部按钮栏 + 全分区就地编辑
+    expect(wxml).toContain("vitals-grid");
+    expect(wxml).toContain('data-mode="name"');
+    expect(wxml).toContain('data-mode="gender"');
+    expect(wxml).toContain('data-mode="birth"');
+    expect(wxml).toContain('data-mode="death"');
+    expect(wxml).toContain('data-mode="burial"');
+    expect(wxml).toContain('data-mode="basicInfo"');
+    expect(wxml).toContain('data-mode="event"');
+    expect(wxml).toContain('data-mode="biography"');
+    expect(wxml).toContain("detail-inline-bind");
+    expect(wxml).not.toContain("detail-actions-wrap");
+    expect(wxml).not.toContain("onOpenEditModal");
+    expect(wxml).not.toContain("onRecenterOnDetail");
+    expect(wxml).not.toContain("生卒纪事");
   });
 });

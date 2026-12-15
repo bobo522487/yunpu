@@ -1,0 +1,135 @@
+name: release-prod-images
+
+# 构建并推送生产 OCI 镜像（yunpu-api / yunpu-web）至阿里云 ACR 个人版（ADR-0090）。
+# 触发方式：打发布标签 v*（如 v1.0.0）或手动 workflow_dispatch。
+# 需在 GitHub Repository Secrets 配置：
+#   ACR_REGISTRY  — 例如 registry.cn-hangzhou.aliyuncs.com
+#   ACR_NAMESPACE — ACR 命名空间，例如 yunpu
+#   ACR_USERNAME  — ACR 登录用户名
+#   ACR_PASSWORD  — ACR 登录密码
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "可选自定义镜像标签（默认 sha-<short>）"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Shared core & token drift checks
+        run: |
+          pnpm run tokens:check
+          pnpm run core:cjs:check
+
+      - name: API typecheck & production env unit tests
+        run: |
+          pnpm exec tsc --noEmit -p apps/api/tsconfig.json
+          pnpm exec vitest run --config vitest.config.ts apps/api/test/env-production.test.ts apps/api/test/connection-options.test.ts
+
+      - name: Web lint, typecheck & unit tests
+        run: |
+          pnpm run lint:web
+          pnpm run test:web
+
+  build-and-push:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve immutable image tags
+        id: meta
+        shell: bash
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          SHA_TAG="sha-${SHORT_SHA}"
+          TAGS="${SHA_TAG}"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAGS="${GITHUB_REF_NAME},${SHA_TAG}"
+          elif [[ -n "${{ inputs.image_tag }}" ]]; then
+            TAGS="${{ inputs.image_tag }},${SHA_TAG}"
+          fi
+          echo "primary_tag=${TAGS%%,*}" >> "$GITHUB_OUTPUT"
+          echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Aliyun ACR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ secrets.ACR_REGISTRY }}
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+
+      - name: Compute full image tag lists
+        id: images
+        shell: bash
+        env:
+          ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
+          ACR_NAMESPACE: ${{ secrets.ACR_NAMESPACE }}
+          RAW_TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          IFS=',' read -r -a TAG_ARR <<< "$RAW_TAGS"
+          API_TAGS=""
+          WEB_TAGS=""
+          for t in "${TAG_ARR[@]}"; do
+            API_TAGS+="${ACR_REGISTRY}/${ACR_NAMESPACE}/yunpu-api:${t}"$'\n'
+            WEB_TAGS+="${ACR_REGISTRY}/${ACR_NAMESPACE}/yunpu-web:${t}"$'\n'
+          done
+          {
+            echo "api<<EOF"
+            printf "%s" "$API_TAGS"
+            echo "EOF"
+            echo "web<<EOF"
+            printf "%s" "$WEB_TAGS"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build and push yunpu-api (linux/amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/api.Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.images.outputs.api }}
+          cache-from: type=gha,scope=yunpu-api
+          cache-to: type=gha,mode=max,scope=yunpu-api
+
+      - name: Build and push yunpu-web (linux/amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/web.Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.images.outputs.web }}
+          cache-from: type=gha,scope=yunpu-web
+          cache-to: type=gha,mode=max,scope=yunpu-web
+
+      - name: Print ECS Podman deploy command
+        run: |
+          echo "Published tag: ${{ steps.meta.outputs.primary_tag }}"
+          echo "Run on 2C1G ECS: /opt/yunpu/repo/scripts/prod/deploy.sh ${{ steps.meta.outputs.primary_tag }}"

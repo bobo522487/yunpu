@@ -33,7 +33,7 @@ status: accepted
 - 证书目录挂入 `caddy_data` 命名卷，避免容器重建触发 ACME 频控。
 
 ### 4. 防 OOM 内存契约与短停机发布流
-- 宿主机强制配置 **2 GiB Swap**（`vm.swappiness=10`）与 Docker 日志轮转（`10m × 3`）。
+- 宿主机采用 **Podman**（无常驻守护进程，相比 Dockerd 额外节省 ~60–100 MiB 内存），启用 `podman-restart.service` 保证重启自恢复、强制配置 **2 GiB Swap**（`vm.swappiness=10`）、全限定镜像名与 `k8s-file` `10m` 日志限额（rootless 模式需放开 `net.ipv4.ip_unprivileged_port_start=80`）。
 - 容器显式限额：`postgres 300m`、`api 384m`（`NODE_OPTIONS=--max-old-space-size=256`，`replicas: 1`）、`web 64m`。
 - 接受 **10–30 秒短停机窗口**：发布脚本按「`pg_dump` 备到 OSS → `pull` 新镜像 → `stop api` 释放 ~250 MiB → `run --rm migrate` → `up -d api` 等待 `/api/ready` → `up -d web`」串行执行，禁止新旧 `api` 或 `api + migrate` 并发重叠。
 

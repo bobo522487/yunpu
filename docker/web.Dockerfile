@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:26-slim AS builder
+FROM docker.io/library/node:26-slim AS builder
 
 WORKDIR /app
 
@@ -19,7 +19,7 @@ COPY packages ./packages
 
 RUN pnpm --filter @yunpu/web run build
 
-FROM caddy:2-alpine AS runtime
+FROM docker.io/library/caddy:2-alpine AS runtime
 
 ENV TZ=Asia/Shanghai
 

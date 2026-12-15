@@ -2,7 +2,7 @@
 
 - **状态**：已确认（对应 `ADR-0090`）
 - **目标宿主机**：阿里云 ECS **2 vCPU / 1 GiB RAM**（Linux x86_64，建议 40 GiB+ ESSD 系统盘）
-- **范围**：`apps/api`、`apps/web`、`packages/*`、PostgreSQL 18（单机容器）、阿里云 OSS（对象存储）、阿里云 ACR 个人版（镜像仓库）、Caddy 2（自动 HTTPS + SPA + 反代）
+- **范围**：`apps/api`、`apps/web`、`packages/*`、**Podman**（单机无守护进程容器运行时）、PostgreSQL 18（单机容器）、阿里云 OSS（对象存储）、阿里云 ACR 个人版（镜像仓库）、Caddy 2（自动 HTTPS + SPA + 反代）
 - **非目标**：多租户改造、API 多副本横向扩容、Kubernetes 编排、托管 RDS 迁移
 
 ---
@@ -83,7 +83,7 @@ GitHub Actions ──(docker buildx & push)──▶ 阿里云 ACR 个人版（�
 
 | 组件 | 常驻预期 | 容器 `mem_limit` | 关键调优参数 |
 | --- | --- | --- | --- |
-| Linux OS + systemd + Dockerd | ~160–200 MiB | — | 关闭非必要服务；日志限制 `max-size: 10m`, `max-file: 3` |
+| Linux OS + systemd（Podman 无守护进程） | ~110–150 MiB | — | 相比 Dockerd 省 ~60–100 MiB；容器日志采用 `k8s-file` + `max-size: 10m` |
 | `postgres:18-alpine` | ~120–220 MiB | `300m` | `shared_buffers=128MB`, `effective_cache_size=256MB`, `work_mem=4MB`, `maintenance_work_mem=32MB`, `max_connections=35` |
 | `api`（`node:26-slim`） | ~160–260 MiB | `384m` | `NODE_OPTIONS=--max-old-space-size=256`，业务池 `6` + 认证池 `4` |
 | `web`（`caddy:2-alpine`） | ~20–35 MiB | `64m` | 静态文件 gzip/zstd，请求体上限 `25MB` |
@@ -102,16 +102,21 @@ GitHub Actions ──(docker buildx & push)──▶ 阿里云 ACR 个人版（�
    sudo sysctl -w vm.swappiness=10
    echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-yunpu-swap.conf
    ```
-2. **Docker 守护进程日志限额**（`/etc/docker/daemon.json`，防止 JSON 日志打爆 40G 系统盘）：
-   ```json
-   {
-     "log-driver": "json-file",
-     "log-opts": {
-       "max-size": "10m",
-       "max-file": "3"
-     }
-   }
-   ```
+2. **Podman 宿主机基线配置**（开机自启 + 80/443 端口 + 日志限额）：
+   - 开启重启恢复服务（Podman 无常驻守护进程，必须启用此服务，`restart: unless-stopped` 才会在 ECS 重启后生效）：
+     ```bash
+     sudo systemctl enable --now podman-restart.service
+     ```
+   - 若以 **rootless Podman** 运行并监听 80/443，放开非特权端口起点：
+     ```bash
+     sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80
+     echo 'net.ipv4.ip_unprivileged_port_start=80' | sudo tee /etc/sysctl.d/99-yunpu-podman.conf
+     ```
+   - 登录阿里云 ACR 个人版（使用同地域 VPC 内网地址）：
+     ```bash
+     podman login registry-vpc.<region>.aliyuncs.com
+     ```
+   - 所有镜像名均采用全限定名称（如 `docker.io/library/postgres:18-alpine`，可通过 `POSTGRES_IMAGE` 覆盖为 ACR 镜像），避免 Podman `short-name-mode=enforcing` 报错；`compose.prod.yaml` 已为各服务统一配置 `k8s-file` `max-size: 10m` 日志限额。
 3. **阿里云安全组**：仅放行入方向 `22`（建议限制个人出口 IP）、`80`（ACME 验证 + HTTP→HTTPS 跳转）、`443`（HTTPS）；**严禁放行 `5432`、`3001`**。
 4. **域名与备案前提**：若 ECS 位于中国大陆地域，域名须已完成阿里云 ICP 备案并添加 `A` 记录指向 ECS 公网 IP，否则 80/443 会被拦截且 Let's Encrypt 无法签发证书。
 
@@ -232,7 +237,7 @@ GitHub Actions ──(docker buildx & push)──▶ 阿里云 ACR 个人版（�
 
 ### 8.1 常规发布流程（10–30 秒短停机窗口，防 2C1G OOM）
 
-固化为宿主机脚本 `/opt/yunpu/deploy.sh <IMAGE_TAG>`：
+已固化为仓库脚本 `scripts/prod/deploy.sh <IMAGE_TAG>`（默认 `CONTAINER_CLI=podman`，自动兼容 `podman compose` / `podman-compose`）及 `scripts/prod/backup-postgres.sh`：
 
 1. **发布前备份**：在 `postgres` 容器内执行 `pg_dump -Fc` 并上传至 OSS `backups/postgres/pre-deploy-<timestamp>.dump`。
 2. **拉取新镜像**：`IMAGE_TAG=<tag> docker compose -f compose.prod.yaml pull api web`。
@@ -279,9 +284,9 @@ GitHub Actions ──(docker buildx & push)──▶ 阿里云 ACR 个人版（�
 3. 新增 `docker/api.Dockerfile`、`docker/web.Dockerfile`、`docker/Caddyfile`、`.dockerignore`、`docker/postgres/init-prod/01-role.sh`、`compose.prod.yaml`。
 4. 本地用模拟生产配置完整跑通：构建 → 迁移 → 启动 → `/api/health` & `/api/ready` → 登录 → 上传。
 
-### P1（自动化交付与运维闭环）
-5. 新增 GitHub Actions 工作流：门禁校验 → 构建多阶段镜像 → 推送阿里云 ACR 个人版。
-6. 固化 `/opt/yunpu/deploy.sh` 发布脚本、每日 `pg_dump → OSS` 备份脚本与每周 `gc:media` 定时任务。
+### P1（自动化交付与运维闭环 — 已落盘）
+5. `.github/workflows/release-prod-images.yml`：门禁校验 → 构建多阶段 OCI 镜像 → 推送阿里云 ACR 个人版（触发方式：打 `v*` tag 或手动 `workflow_dispatch`）。
+6. `scripts/prod/deploy.sh`（Podman 原生防 OOM 发布脚本）与 `scripts/prod/backup-postgres.sh`（每日 / 发布前 `pg_dump -Fc` + `ossutil` 上传）。
 7. 完成阿里云 OSS 私有桶、RAM 最小权限策略、ACR 命名空间与云监控告警配置。
 
 ### P2（后续按需演进）

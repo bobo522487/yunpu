@@ -26,7 +26,7 @@ import {
   type PersonSelfBindingState,
 } from '../domain/lineageSelfBinding';
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
-import type { UsePersonDetailResult } from '../hooks/usePersonDetail';
+import type { LineageFocusedPersonDetail } from '../hooks/useLineageSession';
 import { getGenderBarClass } from '../utils/lineageTheme';
 import { PersonAttributeModal } from './PersonAttributeModal';
 import { PersonAvatarPortrait } from './PersonAvatarPortrait';
@@ -62,7 +62,7 @@ function loadCollapsedSections(): Partial<Record<SectionKey, boolean>> {
 interface PersonDetailPanelProps {
   projectId?: string;
   person: PersonDto | null;
-  personDetail: UsePersonDetailResult;
+  personDetail: LineageFocusedPersonDetail;
   allPersons: PersonDto[];
   graphIndex?: LineageGraphIndex;
   clanSurname?: string;
@@ -599,14 +599,11 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             collapsed={galleryCollapsed}
             onToggleCollapse={() => toggleSection('gallery')}
             onUploadFile={async (file) => {
-              const entry = await personDetail.uploadGalleryImage(file);
-              if (!entry) {
-                throw new Error(
-                  personDetail.session.getSnapshot().actionError ||
-                    '上传图片失败，请重试',
-                );
+              const result = await personDetail.uploadGalleryImage(file);
+              if (!result.item) {
+                throw new Error(result.error || '上传图片失败，请重试');
               }
-              return entry;
+              return result.item;
             }}
             onSetAsAvatar={personDetail.setGalleryItemAsAvatar}
             onDeleteLink={personDetail.deleteMediaLink}

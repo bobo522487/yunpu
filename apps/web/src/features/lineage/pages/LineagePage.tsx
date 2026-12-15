@@ -31,7 +31,6 @@ import {
   useLineageDirectoryQuery,
 } from '../queries';
 import { useLineageSession } from '../hooks/useLineageSession';
-import { usePersonDetail } from '../hooks/usePersonDetail';
 import { GenealogyCanvas, type CanvasFocusRequest } from '../canvas/GenealogyCanvas';
 import { PersonDetailPanel } from '../components/PersonDetailPanel';
 import { AddRelativeModal } from '../components/AddRelativeModal';
@@ -135,21 +134,19 @@ const LineagePage: React.FC = () => {
     [selectedLineageNode, projectSurname],
   );
 
-  const personDetail = usePersonDetail();
-  const { selectPerson: selectPersonDetail } = personDetail;
-
   const resolvedBinding = useResolvedSelfBinding({
     projectId: activeProjectId,
     chartId,
     fallbackBoundPerson: activeProject?.myBoundPerson,
     fallbackSuggestedPerson: activeProject?.suggestedBindPerson,
   });
+  const effectiveSelectedPersonId =
+    !activeProjectId || !chartId || isFolderSelected ? null : selectedPersonId;
   const session = useLineageSession({
     projectId: activeProjectId,
     lineage: activeLineage,
     clanSurname: effectiveSurname,
-    selectedPersonId,
-    personDetail: personDetail.session,
+    selectedPersonId: effectiveSelectedPersonId,
     wufuRootPersonId: resolvedBinding.wufuRootPersonId,
   });
 
@@ -158,42 +155,9 @@ const LineagePage: React.FC = () => {
     [chartId, isFolderSelected, session.persons],
   );
 
-  const selectedPerson = useMemo(
-    () =>
-      selectedPersonId
-        ? chartPersons.find((p) => p.id === selectedPersonId) ?? null
-        : null,
-    [chartPersons, selectedPersonId],
-  );
-
-  useEffect(() => {
-    if (!activeProjectId || !chartId || isFolderSelected || !selectedPersonId) {
-      selectPersonDetail(null, null, null);
-      return;
-    }
-    if (selectedPerson) {
-      selectPersonDetail(activeProjectId, selectedPerson.id, selectedPerson);
-      return;
-    }
-    if (!session.isPending) {
-      selectPersonDetail(null, null, null);
-    }
-  }, [
-    activeProjectId,
-    chartId,
-    isFolderSelected,
-    selectedPersonId,
-    selectedPerson,
-    session.isPending,
-    selectPersonDetail,
-  ]);
-
-  const panelPerson =
-    selectedPerson &&
-    personDetail.person &&
-    personDetail.person.id === selectedPerson.id
-      ? personDetail.person
-      : selectedPerson;
+  const selectedPerson =
+    !chartId || isFolderSelected ? null : session.selectedPerson;
+  const panelPerson = selectedPerson;
 
   const [addRelativeContext, setAddRelativeContext] =
     useState<AddRelativeContext | null>(null);
@@ -552,7 +516,7 @@ const LineagePage: React.FC = () => {
                 readOnly={!canWrite}
                 projectId={activeProjectId}
                 person={panelPerson}
-                personDetail={personDetail}
+                personDetail={session.focusedDetail}
                 allPersons={chartPersons}
                 graphIndex={session.graphIndex}
                 clanSurname={effectiveSurname}

@@ -8,7 +8,7 @@ import {
   runMediaReconciliationGc,
   toProjectMediaObjectKey,
 } from "../apps/api/src/modules/project/media-gc";
-import { deleteObjects, initStorage, listObjects } from "../apps/api/src/storage";
+import { defaultObjectStorage, initStorage } from "../apps/api/src/storage";
 import { PG_OPTIONS } from "../packages/db/src/client";
 import { loadEnvFileIntoProcess } from "../packages/db/src/load-env";
 
@@ -244,10 +244,9 @@ export async function executeMediaGc(
     gracePeriodMs: options.gracePeriodMs,
     now: options.now,
     dryRun: options.dryRun,
-    listObjects,
+    storage: defaultObjectStorage,
     listReferencedKeys: () =>
       queryAllReferencedMediaKeys(connectionString, options.now),
-    deleteObjects,
   });
 }
 

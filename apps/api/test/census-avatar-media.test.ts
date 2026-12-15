@@ -1,5 +1,5 @@
 import { AppError } from "@yunpu/shared";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
   buildCensusStagingObjectKey,
   collectActiveCensusStagingMediaKeys,
@@ -15,6 +15,7 @@ import {
   verifyMpCensusToken,
 } from "../src/modules/census/submission-codec";
 import { runMediaReconciliationGc } from "../src/modules/project/media-gc";
+import { createInMemoryObjectStorageAdapter } from "../src/storage";
 
 const VALID_PNG_BYTES = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
@@ -287,40 +288,39 @@ describe("census staging avatar lifecycle & media GC reconciliation (Issue #207)
       "projects/p1/census-approved-linked.jpg",
     ]);
 
-    const deleteObjects = vi.fn(async (keys: string[]) => keys);
+    const storage = createInMemoryObjectStorageAdapter([
+      {
+        key: "projects/p1/census-pending-active.jpg",
+        lastModified: fiveDaysAgo,
+      },
+      {
+        key: "projects/p1/census-approved-linked.jpg",
+        lastModified: fiveDaysAgo,
+      },
+      {
+        key: "projects/p1/census-rejected.jpg",
+        lastModified: fiveDaysAgo,
+      },
+      {
+        key: "projects/p1/census-withdrawn.jpg",
+        lastModified: fiveDaysAgo,
+      },
+      {
+        key: "projects/p1/census-pending-expired.jpg",
+        lastModified: fortyDaysAgo,
+      },
+      {
+        key: "projects/p1/census-unsubmitted-orphan.jpg",
+        lastModified: fiveDaysAgo,
+      },
+    ]);
     const report = await runMediaReconciliationGc({
       prefix: "projects/",
       gracePeriodMs: 24 * 3_600_000,
       now,
       dryRun: false,
-      listObjects: async () => [
-        {
-          key: "projects/p1/census-pending-active.jpg",
-          lastModified: fiveDaysAgo,
-        },
-        {
-          key: "projects/p1/census-approved-linked.jpg",
-          lastModified: fiveDaysAgo,
-        },
-        {
-          key: "projects/p1/census-rejected.jpg",
-          lastModified: fiveDaysAgo,
-        },
-        {
-          key: "projects/p1/census-withdrawn.jpg",
-          lastModified: fiveDaysAgo,
-        },
-        {
-          key: "projects/p1/census-pending-expired.jpg",
-          lastModified: fortyDaysAgo,
-        },
-        {
-          key: "projects/p1/census-unsubmitted-orphan.jpg",
-          lastModified: fiveDaysAgo,
-        },
-      ],
+      storage,
       listReferencedKeys: async () => allReferencedKeys,
-      deleteObjects,
     });
 
     expect(report.activeCount).toBe(2);
@@ -330,6 +330,9 @@ describe("census staging avatar lifecycle & media GC reconciliation (Issue #207)
       "projects/p1/census-pending-expired.jpg",
       "projects/p1/census-unsubmitted-orphan.jpg",
     ]);
-    expect(deleteObjects).toHaveBeenCalledTimes(1);
+    expect([...storage.objects.keys()].sort()).toEqual([
+      "projects/p1/census-approved-linked.jpg",
+      "projects/p1/census-pending-active.jpg",
+    ]);
   });
 });

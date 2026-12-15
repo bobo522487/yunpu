@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { config } from "../../apps/api/src/config";
 import { runMediaReconciliationGc } from "../../apps/api/src/modules/project/media-gc";
 import {
-  deleteObjects,
+  defaultObjectStorage,
   getObject,
   initStorage,
   listObjects,
@@ -299,9 +299,8 @@ describe("project media magic-byte guard, nosniff headers & reconciliation GC", 
         gracePeriodMs,
         now: effectiveNow,
         dryRun: true,
-        listObjects,
+        storage: defaultObjectStorage,
         listReferencedKeys: () => queryAllReferencedMediaKeys(adminDbUrl),
-        deleteObjects,
       });
       expect(dryRunReport.deletedKeys).toEqual([]);
       expect(dryRunReport.orphanCandidateKeys).toEqual([
@@ -317,9 +316,8 @@ describe("project media magic-byte guard, nosniff headers & reconciliation GC", 
         gracePeriodMs,
         now: effectiveNow,
         dryRun: false,
-        listObjects,
+        storage: defaultObjectStorage,
         listReferencedKeys: () => queryAllReferencedMediaKeys(adminDbUrl),
-        deleteObjects,
       });
       expect(liveReport.deletedKeys).toEqual([`${prefix}${orphanOldKey}`]);
       expect(await getObject(`${prefix}${orphanOldKey}`)).toBeUndefined();
@@ -334,9 +332,8 @@ describe("project media magic-byte guard, nosniff headers & reconciliation GC", 
         gracePeriodMs,
         now: new Date(oldMs + 1000),
         dryRun: false,
-        listObjects,
+        storage: defaultObjectStorage,
         listReferencedKeys: () => queryAllReferencedMediaKeys(adminDbUrl),
-        deleteObjects,
       });
       expect(withinGrace.deletedKeys).toEqual([]);
       expect(withinGrace.withinGraceCount).toBe(2);
@@ -346,9 +343,8 @@ describe("project media magic-byte guard, nosniff headers & reconciliation GC", 
         gracePeriodMs,
         now: new Date(freshMs + gracePeriodMs),
         dryRun: false,
-        listObjects,
+        storage: defaultObjectStorage,
         listReferencedKeys: () => queryAllReferencedMediaKeys(adminDbUrl),
-        deleteObjects,
       });
       expect(expired.deletedKeys.sort()).toEqual(
         [`${prefix}${orphanFreshKey}`, `${prefix}${orphanOldKey}`].sort(),

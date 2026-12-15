@@ -1,17 +1,14 @@
-export interface MediaObjectSummary {
-  key: string;
-  lastModified?: Date;
-  size?: number;
-}
+import type { ObjectStorageAdapter, StoredObjectSummary } from "../../storage";
+
+export type { StoredObjectSummary };
 
 export interface MediaGcOptions {
   prefix?: string;
   gracePeriodMs: number;
   now?: Date;
   dryRun: boolean;
-  listObjects: (prefix: string) => Promise<MediaObjectSummary[]>;
+  storage: Pick<ObjectStorageAdapter, "listObjects" | "deleteObjects">;
   listReferencedKeys: () => Promise<Set<string>>;
-  deleteObjects: (keys: string[]) => Promise<string[]>;
 }
 
 export interface MediaGcReport {
@@ -88,7 +85,7 @@ export async function runMediaReconciliationGc(
   const nowMs = (options.now ?? new Date()).getTime();
   // List S3 before querying DB so objects uploaded concurrently during the run
   // are either outside the snapshot or protected by the grace period.
-  const objects = await options.listObjects(prefix);
+  const objects = await options.storage.listObjects(prefix);
   const referencedKeys = await options.listReferencedKeys();
 
   let activeCount = 0;
@@ -114,7 +111,7 @@ export async function runMediaReconciliationGc(
 
   const deletedKeys =
     !options.dryRun && orphanCandidateKeys.length > 0
-      ? await options.deleteObjects(orphanCandidateKeys)
+      ? await options.storage.deleteObjects(orphanCandidateKeys)
       : [];
 
   return {

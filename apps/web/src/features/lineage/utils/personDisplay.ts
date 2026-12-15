@@ -1,3 +1,8 @@
+import {
+  formatLifespanText,
+  formatYear,
+  type LifespanEmptyFallback,
+} from '@yunpu/genealogy-core';
 import { PERSON_EVENT_TYPES, type PersonEventType } from '@yunpu/shared';
 import { formatGenealogyDate } from '../../date-input';
 import { formatGenealogyPlace } from '../../place-input';
@@ -17,7 +22,7 @@ import {
   type ReadModelTopologyLookups,
 } from '../domain/lineageTopology';
 import type { PersonGender, PersonStatus } from '../types';
-import { extractGregorianYear } from './dateRange';
+import { extractGregorianYear, extractYearLabel } from './dateRange';
 import { formatGivenName } from './nameUtils';
 
 export type VitalDateOrPlaceField = 'birth' | 'death' | 'burial';
@@ -198,39 +203,33 @@ export function resolvePersonDisplayName(
   return baseName || '未命名';
 }
 
-function formatCanvasGregorianYear(year: number | null): string {
-  if (year === null) return '';
-  return year < 0 ? `前${Math.abs(year)}` : String(year);
-}
-
-export function formatPersonGregorianLifespan(
+/**
+ * Web 端统一生卒年份与年龄文案（底层委托 `@yunpu/genealogy-core` `formatLifespanText`）：
+ * - 优先取生卒事件的结构化年份标签（兼容农历/年号），否则回退 `birthYear` / `deathYear`；
+ * - 默认空态回退为 `'status'`（`在世` / `已故`），家庭表格传 `'blank'` 留空。
+ */
+export function formatPersonLifespan(
   person: Pick<PersonDto, 'isLiving' | 'birthYear' | 'deathYear' | 'events'>,
+  options?: { emptyFallback?: Exclude<LifespanEmptyFallback, 'deceased-only'> },
 ): string {
-  const birthYear =
-    extractGregorianYear(getPersonVitalEvent(person, 'birth')?.structuredDate) ??
-    (typeof person.birthYear === 'number' ? person.birthYear : null);
+  const birthEv = getPersonVitalEvent(person, 'birth');
+  const deathEv = getPersonVitalEvent(person, 'death');
+  const birthLabel =
+    extractYearLabel(birthEv?.structuredDate).trim() ||
+    formatYear(person.birthYear);
   const isDeceased = !person.isLiving;
-  const deathYear = isDeceased
-    ? (extractGregorianYear(getPersonVitalEvent(person, 'death')?.structuredDate) ??
-      (typeof person.deathYear === 'number' ? person.deathYear : null))
-    : null;
+  const deathLabel = isDeceased
+    ? extractYearLabel(deathEv?.structuredDate).trim() ||
+      formatYear(person.deathYear)
+    : '';
 
-  const birthStr = formatCanvasGregorianYear(birthYear);
-  const deathStr = formatCanvasGregorianYear(deathYear);
-
-  let base: string;
-  if (birthStr && deathStr) {
-    base = `${birthStr} - ${deathStr}`;
-  } else if (birthStr) {
-    base = isDeceased ? `${birthStr} - 歿` : birthStr;
-  } else if (deathStr) {
-    base = `卒 ${deathStr}`;
-  } else {
-    base = isDeceased ? '已故' : '在世';
-  }
-
-  const age = calculateAgeDisplay(person);
-  return age !== null ? `${base} | ${age}` : base;
+  return formatLifespanText({
+    birthLabel,
+    deathLabel,
+    isDeceased,
+    age: calculateAgeDisplay(person),
+    emptyFallback: options?.emptyFallback ?? 'status',
+  });
 }
 
 export function calculateAgeDisplay(
@@ -279,38 +278,6 @@ export function calculateAgeDisplay(
     }
   }
   return age >= 0 && age <= 120 ? age : null;
-}
-
-export function formatPersonYearsSummary(
-  person: Pick<PersonDto, 'isLiving' | 'birthYear' | 'deathYear' | 'events'>,
-): string {
-  const birthYear =
-    extractGregorianYear(getPersonVitalEvent(person, 'birth')?.structuredDate) ??
-    (typeof person.birthYear === 'number' ? person.birthYear : null);
-  const deathYear = !person.isLiving
-    ? (extractGregorianYear(getPersonVitalEvent(person, 'death')?.structuredDate) ??
-      (typeof person.deathYear === 'number' ? person.deathYear : null))
-    : null;
-
-  if (birthYear !== null && deathYear !== null) {
-    return `${birthYear} - ${deathYear}`;
-  }
-  if (birthYear !== null) {
-    return person.isLiving ? `出生：${birthYear}` : `${birthYear} - 歿`;
-  }
-  if (deathYear !== null) {
-    return `卒于：${deathYear}`;
-  }
-
-  const rawBirth = getPersonDateDisplay(person, 'birth').trim();
-  const rawDeath = !person.isLiving
-    ? getPersonDateDisplay(person, 'death').trim()
-    : '';
-
-  if (rawBirth && rawDeath) return `${rawBirth} - ${rawDeath}`;
-  if (rawBirth) return `出生：${rawBirth}`;
-  if (rawDeath) return `卒于：${rawDeath}`;
-  return person.isLiving ? '健在' : '已故';
 }
 
 export function resolvePersonRelationshipHeader(

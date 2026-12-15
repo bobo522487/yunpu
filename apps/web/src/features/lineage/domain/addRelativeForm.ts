@@ -7,6 +7,7 @@ import type {
   RelationKind,
 } from '../types';
 import {
+  formatPersonLifespan,
   getPersonAvatarUrl,
   getPersonGender,
   getPersonGivenName,
@@ -20,9 +21,6 @@ import {
   resolveAttachedSpouseAnchorId,
 } from './lineageGraphIndex';
 import { resolveOrderedSpouses } from './lineageTopology';
-import { formatPersonLifespan } from './personFamilyModel';
-
-export { formatPersonLifespan };
 
 export type AddRelativeRelation = 'child' | 'spouse' | 'sibling' | 'parent';
 

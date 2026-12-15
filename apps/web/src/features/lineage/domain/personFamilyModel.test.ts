@@ -7,10 +7,10 @@ import {
 } from './lineageGraphIndex';
 import {
   derivePersonFamilyModel,
-  formatPersonLifespan,
   lifecycleEventsFromRelation,
 } from './personFamilyModel';
 import type { PersonDto } from '../api';
+import { formatPersonLifespan } from '../utils/personDisplay';
 
 function makePerson(overrides: Partial<PersonDto> & { id: string }): PersonDto {
   return {

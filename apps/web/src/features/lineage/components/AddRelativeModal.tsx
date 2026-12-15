@@ -20,6 +20,7 @@ import {
   getGenderCardSurfaceClass,
 } from '../utils/lineageTheme';
 import {
+  formatPersonLifespan,
   getPersonAvatarUrl,
   resolvePersonDisplayName,
 } from '../utils/personDisplay';
@@ -38,7 +39,6 @@ import {
   buildAddRelativeSubmitPayload,
   buildMotherOptionsForFather,
   type ChildRelationCategory,
-  formatPersonLifespan,
   getChildRelationSelectOptions,
   initAddRelativeDraft,
   type MotherOption,

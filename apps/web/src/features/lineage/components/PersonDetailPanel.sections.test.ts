@@ -122,7 +122,7 @@ describe('人物详情六段式分区卡片与交互规范（ADR-0091）', () =>
     expect(eventsSrc).not.toContain('DropdownMenu');
 
     expect(panelSrc).toContain('basicInfoCount === 0');
-    expect(panelSrc).toContain('otherInfoGroups.events.length === 0');
+    expect(panelSrc).toContain('detailSections.events.length === 0');
   });
 
   it('PersonEditableItem 默认态透明无静态边框、不预留右侧占位，右侧垂直居中浮动自定义铅笔图标', () => {

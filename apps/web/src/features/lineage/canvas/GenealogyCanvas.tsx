@@ -19,8 +19,6 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
-  getParents,
-  resolveAttachedSpouseAnchorId,
   type LineageGraphIndex,
 } from '../domain/lineageGraphIndex';
 import type { PersonDto } from '../api';
@@ -44,7 +42,7 @@ import {
   computeCanvasSignature,
   patchCanvasNodes,
 } from './utils/canvasLayoutEngine';
-import { resolveInitialViewportAction } from './utils/initialViewport';
+import { createLineageViewportController } from './utils/initialViewport';
 
 const nodeTypes = {
   person: PersonNode,
@@ -173,10 +171,12 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   }, []);
 
   const viewportKey = `${chartKey}::${viewScope ?? 'full'}::${viewDirection}`;
-  const userInteractedViewportKeyRef = useRef<string | null>(null);
+  const viewportControllerRef = useRef(
+    createLineageViewportController(viewportKey),
+  );
   const markUserInteracted = useCallback(() => {
-    userInteractedViewportKeyRef.current = viewportKey;
-  }, [viewportKey]);
+    viewportControllerRef.current.markUserInteracted();
+  }, []);
 
   const handleSelectPersonFromNode = useCallback(
     (id: string | null) => {
@@ -432,8 +432,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   );
 
   // Smoothly focus newly added / searched person in viewport once its layout node is present
-  const lastHandledFocusNonceRef = useRef<number | null>(null);
-  const focusConsumedViewportKeyRef = useRef<string | null>(null);
   const focusRequestRef = useRef<CanvasFocusRequest | null | undefined>(focusRequest);
   useEffect(() => {
     focusRequestRef.current = focusRequest;
@@ -444,17 +442,9 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     onInitialLocateSelfRef.current = onInitialLocateSelf;
   }, [onInitialLocateSelf]);
 
-  // Only reset viewport on initial chart load, viewScope switch, or viewDirection switch,
-  // never when adding/editing persons inside the same chart (ADR-0072 / ADR-0088).
-  const initializedViewportKeyRef = useRef<string | null>(null);
-  const selfFocusAppliedKeyRef = useRef<string | null>(null);
-
-  // 进入/切换谱系、视角或方向时重置临时折叠态、浮层菜单与视口周期状态，避免 A→B→A 切回时残留状态跳过重置（ADR-0088）
+  // 进入/切换谱系、视角或方向时重置临时折叠态、浮层菜单与视口状态机（ADR-0088）
   useEffect(() => {
-    initializedViewportKeyRef.current = null;
-    selfFocusAppliedKeyRef.current = null;
-    userInteractedViewportKeyRef.current = null;
-    focusConsumedViewportKeyRef.current = null;
+    viewportControllerRef.current.enterViewport(viewportKey);
     setCollapsedNodeIds((prev) => (prev.size > 0 ? new Set() : prev));
     setOpenMenuPersonId(null);
   }, [viewportKey]);
@@ -466,16 +456,11 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   );
 
   useEffect(() => {
+    const ctrl = viewportControllerRef.current;
     const getAction = (hasTargetSelfNode: boolean) =>
-      resolveInitialViewportAction({
+      ctrl.resolveInitialAction({
         hasPersons,
-        viewportKey,
-        initializedViewportKey: initializedViewportKeyRef.current,
-        selfFocusAppliedKey: selfFocusAppliedKeyRef.current,
-        userInteractedViewportKey: userInteractedViewportKeyRef.current,
-        focusConsumedViewportKey: focusConsumedViewportKeyRef.current,
         pendingFocusNonce: focusRequestRef.current?.nonce ?? null,
-        lastHandledFocusNonce: lastHandledFocusNonceRef.current,
         selfBoundPersonId,
         hasTargetSelfNode,
       });
@@ -492,14 +477,13 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
 
         if (liveAction.type === 'focus_self') {
           if (focusPersonInViewport(liveAction.personId, 350, liveAction.zoom)) {
-            initializedViewportKeyRef.current = viewportKey;
-            selfFocusAppliedKeyRef.current = viewportKey;
+            ctrl.markInitialActionApplied(liveAction);
             onInitialLocateSelfRef.current?.(liveAction.personId);
             return;
           }
         }
         resetViewportToFirstAncestor(350);
-        initializedViewportKeyRef.current = viewportKey;
+        ctrl.markInitialActionApplied({ type: 'reset_ancestor' });
       });
     }, 150);
     return () => {
@@ -515,56 +499,35 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     focusPersonInViewport,
     resetViewportToFirstAncestor,
   ]);
+
   useEffect(() => {
-    if (!focusRequest) return;
-    if (lastHandledFocusNonceRef.current === focusRequest.nonce) return;
-    const hasTargetNode = nodes.some(
-      (n) =>
-        (n.type === 'person' || n.type === 'horizontalPerson') &&
-        n.id === focusRequest.personId,
+    const ctrl = viewportControllerRef.current;
+    const hasTargetNode = Boolean(
+      focusRequest && hasPersonNode(nodes, focusRequest.personId),
     );
-    if (!hasTargetNode) {
-      if (collapsedNodeIds.size > 0) {
-        const ancestorIds = new Set<string>();
-        const queue: string[] = [focusRequest.personId];
-        while (queue.length > 0) {
-          const cur = queue.shift()!;
-          const anchorId = resolveAttachedSpouseAnchorId(graphIndex, cur);
-          if (anchorId && !ancestorIds.has(anchorId)) {
-            ancestorIds.add(anchorId);
-            queue.push(anchorId);
-          }
-          for (const edge of getParents(graphIndex, cur)) {
-            if (!ancestorIds.has(edge.parentId)) {
-              ancestorIds.add(edge.parentId);
-              queue.push(edge.parentId);
-            }
-          }
-        }
-        const toExpand = Array.from(ancestorIds).filter((id) =>
-          collapsedNodeIds.has(id)
-        );
-        if (toExpand.length > 0) {
-          setCollapsedNodeIds((prev) => {
-            const next = new Set(prev);
-            for (const id of toExpand) next.delete(id);
-            return next;
-          });
-        }
-      }
+    const resolution = ctrl.resolveExplicitFocus({
+      focusRequest,
+      hasTargetNode,
+      collapsedNodeIds,
+      graphIndex,
+    });
+    if (resolution.type === 'skip') return;
+    if (resolution.type === 'expand_ancestors') {
+      setCollapsedNodeIds((prev) => {
+        const next = new Set(prev);
+        for (const id of resolution.ancestorIds) next.delete(id);
+        return next;
+      });
       return;
     }
 
-    let rafId = 0;
-    rafId = requestAnimationFrame(() => {
-      if (focusPersonInViewport(focusRequest.personId, 350)) {
-        lastHandledFocusNonceRef.current = focusRequest.nonce;
-        focusConsumedViewportKeyRef.current = viewportKey;
-        initializedViewportKeyRef.current = viewportKey;
+    const rafId = requestAnimationFrame(() => {
+      if (focusPersonInViewport(resolution.personId, 350)) {
+        ctrl.markExplicitFocusApplied(resolution.nonce);
       }
     });
     return () => {
-      if (rafId) cancelAnimationFrame(rafId);
+      cancelAnimationFrame(rafId);
     };
   }, [
     focusRequest,

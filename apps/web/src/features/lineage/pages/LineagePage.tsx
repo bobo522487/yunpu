@@ -45,9 +45,10 @@ import {
 } from '../domain/addRelativeForm';
 import { LineageEditorModal } from '../../project/components/LineageEditorModal';
 import { BindPersonSmsModal } from '../../person-binding/BindPersonSmsModal';
-import { useMyPersonBinding } from '../../person-binding/useMyPersonBinding';
-import { canLocateSelfInLineage } from '../domain/lineageSelfBinding';
-import { useLineageSelfBinding } from '../hooks/useLineageSelfBinding';
+import {
+  useLineageSelfBinding,
+  useResolvedSelfBinding,
+} from '../hooks/useLineageSelfBinding';
 
 const EMPTY_COLLAPSED: Record<string, boolean> = {};
 
@@ -137,12 +138,11 @@ const LineagePage: React.FC = () => {
   const personDetail = usePersonDetail();
   const { selectPerson: selectPersonDetail } = personDetail;
 
-  const bindingQuery = useMyPersonBinding(activeProjectId);
-  const resolvedBoundPerson =
-    bindingQuery.data?.boundPerson ?? activeProject?.myBoundPerson ?? null;
-  const canUseWufu = canLocateSelfInLineage({
-    myBoundPerson: resolvedBoundPerson,
-    currentLineageId: chartId,
+  const resolvedBinding = useResolvedSelfBinding({
+    projectId: activeProjectId,
+    chartId,
+    fallbackBoundPerson: activeProject?.myBoundPerson,
+    fallbackSuggestedPerson: activeProject?.suggestedBindPerson,
   });
   const session = useLineageSession({
     projectId: activeProjectId,
@@ -150,7 +150,7 @@ const LineagePage: React.FC = () => {
     clanSurname: effectiveSurname,
     selectedPersonId,
     personDetail: personDetail.session,
-    wufuRootPersonId: canUseWufu ? resolvedBoundPerson?.personId ?? null : null,
+    wufuRootPersonId: resolvedBinding.wufuRootPersonId,
   });
 
   const chartPersons = useMemo(
@@ -222,9 +222,7 @@ const LineagePage: React.FC = () => {
   const selfBinding = useLineageSelfBinding({
     projectId: activeProjectId,
     myRole: activeProject?.myRole,
-    fallbackBoundPerson: activeProject?.myBoundPerson,
-    fallbackSuggestedPerson: activeProject?.suggestedBindPerson,
-    chartId,
+    resolvedBinding,
     chartPersons,
     selectedPersonId: selectedPerson?.id ?? null,
     graphIndex: session.graphIndex,
@@ -496,12 +494,12 @@ const LineagePage: React.FC = () => {
                   focusRequest={canvasFocusRequest}
                   clanSurname={effectiveSurname}
                   selfBoundPersonId={
-                    canUseWufu ? selfBinding.selfBoundPersonId : null
+                    resolvedBinding.canLocateMe ? selfBinding.selfBoundPersonId : null
                   }
                   onInitialLocateSelf={setCanvasHighlightPersonId}
-                  viewScope={canUseWufu ? session.viewScope : undefined}
+                  viewScope={resolvedBinding.canLocateMe ? session.viewScope : undefined}
                   onChangeViewScope={
-                    canUseWufu
+                    resolvedBinding.canLocateMe
                       ? (nextScope) => void session.setViewScope(nextScope)
                       : undefined
                   }

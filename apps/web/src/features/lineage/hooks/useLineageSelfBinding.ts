@@ -23,12 +23,45 @@ import {
   type SuggestedBindPersonSummary,
 } from '../domain/lineageSelfBinding';
 
+export interface ResolvedSelfBinding {
+  myBoundPerson: BoundPersonSummary | null;
+  suggestedBindPerson: SuggestedBindPersonSummary | null;
+  canLocateMe: boolean;
+  wufuRootPersonId: string | null;
+}
+
+export function useResolvedSelfBinding({
+  projectId,
+  chartId,
+  fallbackBoundPerson,
+  fallbackSuggestedPerson,
+}: {
+  projectId: string;
+  chartId: string;
+  fallbackBoundPerson: BoundPersonSummary | null | undefined;
+  fallbackSuggestedPerson: SuggestedBindPersonSummary | null | undefined;
+}): ResolvedSelfBinding {
+  const bindingQuery = useMyPersonBinding(projectId);
+  const myBoundPerson: BoundPersonSummary | null =
+    bindingQuery.data?.boundPerson ?? fallbackBoundPerson ?? null;
+  const suggestedBindPerson: SuggestedBindPersonSummary | null =
+    bindingQuery.data?.suggestedBindPerson ?? fallbackSuggestedPerson ?? null;
+  const canLocateMe = canLocateSelfInLineage({
+    myBoundPerson,
+    currentLineageId: chartId,
+  });
+  return {
+    myBoundPerson,
+    suggestedBindPerson,
+    canLocateMe,
+    wufuRootPersonId: canLocateMe ? myBoundPerson?.personId ?? null : null,
+  };
+}
+
 interface UseLineageSelfBindingParams {
   projectId: string;
   myRole: string | null | undefined;
-  fallbackBoundPerson: BoundPersonSummary | null | undefined;
-  fallbackSuggestedPerson: SuggestedBindPersonSummary | null | undefined;
-  chartId: string;
+  resolvedBinding: ResolvedSelfBinding;
   chartPersons: readonly PersonDto[];
   selectedPersonId: string | null;
   graphIndex: LineageGraphIndex | undefined;
@@ -62,9 +95,7 @@ export interface UseLineageSelfBindingResult {
 export function useLineageSelfBinding({
   projectId,
   myRole,
-  fallbackBoundPerson,
-  fallbackSuggestedPerson,
-  chartId,
+  resolvedBinding,
   chartPersons,
   selectedPersonId,
   graphIndex,
@@ -72,7 +103,6 @@ export function useLineageSelfBinding({
   onFocusPerson,
 }: UseLineageSelfBindingParams): UseLineageSelfBindingResult {
   const authUser = useAuthStore((s) => s.user);
-  const bindingQuery = useMyPersonBinding(projectId);
   const { bindSelfDirectMutation, unbindSelfMutation } =
     usePersonBindingMutations(projectId);
 
@@ -82,10 +112,7 @@ export function useLineageSelfBinding({
     string | null
   >(null);
 
-  const myBoundPerson: BoundPersonSummary | null =
-    bindingQuery.data?.boundPerson ?? fallbackBoundPerson ?? null;
-  const suggestedBindPerson: SuggestedBindPersonSummary | null =
-    bindingQuery.data?.suggestedBindPerson ?? fallbackSuggestedPerson ?? null;
+  const { myBoundPerson, suggestedBindPerson, canLocateMe } = resolvedBinding;
   const { canDirectBind } = resolveProjectCapabilities(myRole);
 
   const kinshipPersonsById = useMemo(
@@ -103,11 +130,6 @@ export function useLineageSelfBinding({
       }),
     [myBoundPerson?.personId, selectedPersonId, graphIndex, kinshipPersonsById],
   );
-
-  const canLocateMe = canLocateSelfInLineage({
-    myBoundPerson,
-    currentLineageId: chartId,
-  });
 
   const handleLocateMe = useCallback(() => {
     if (!myBoundPerson || !projectId || !canLocateMe) return;

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:26-slim
+FROM docker.io/library/node:26-slim
 
 WORKDIR /app
 

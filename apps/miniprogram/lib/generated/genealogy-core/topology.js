@@ -11,6 +11,7 @@ exports.getPersonGeneration = getPersonGeneration;
 exports.resolveDefaultScope = resolveDefaultScope;
 exports.buildFamilyTree = buildFamilyTree;
 exports.buildVisibleTree = buildVisibleTree;
+exports.groupChildrenBySpouse = groupChildrenBySpouse;
 const PARENT_RELATION_KINDS = new Set([
     "biological_parent",
     "adoptive_parent",
@@ -320,6 +321,8 @@ function resolveMinGeneration(persons, topology) {
  * - 依附配偶折叠：只隐藏「该配偶所出」的子女分支，不影响其他配偶与主脉。
  */
 function buildVisibleTree(topology, collapsedPersonIds = []) {
+    var _a, _b;
+    var _c, _d, _e;
     const tree = buildFamilyTree(topology);
     const collapsed = collapsedPersonIds instanceof Set
         ? collapsedPersonIds
@@ -389,6 +392,19 @@ function buildVisibleTree(topology, collapsedPersonIds = []) {
             return (!hiddenPersonIds.has(child.id) && !(anchor && allVisibleIds.has(anchor)));
         });
     };
+    const primaryRootId = (_d = (_c = (_a = visibleRoots.find((root) => getPersonGeneration(topology, root.id) === minGeneration)) === null || _a === void 0 ? void 0 : _a.id) !== null && _c !== void 0 ? _c : (_b = visibleRoots[0]) === null || _b === void 0 ? void 0 : _b.id) !== null && _d !== void 0 ? _d : null;
+    const firstAncestorIds = new Set();
+    if (primaryRootId) {
+        const rootGen = getPersonGeneration(topology, primaryRootId);
+        if (rootGen === minGeneration &&
+            rootGen === topology.startGeneration &&
+            getParents(topology, primaryRootId).length === 0 &&
+            // 窗口化子图（limit 截断）中仍有图谱外父辈的节点不是真始祖
+            ((_e = topology.parentCountsByPerson.get(primaryRootId)) !== null && _e !== void 0 ? _e : 0) === 0 &&
+            !resolveAttachedSpouseAnchorId(topology, primaryRootId)) {
+            firstAncestorIds.add(primaryRootId);
+        }
+    }
     return {
         topology,
         childrenByParent,
@@ -400,8 +416,29 @@ function buildVisibleTree(topology, collapsedPersonIds = []) {
         allVisibleIds,
         visibleSpousesByPartner,
         visibleRoots,
+        firstAncestorIds,
         minGeneration,
         maxGeneration,
         getVisibleChildren,
     };
+}
+/**
+ * 按子女实际记录的另一位父辈，把主脉子女拆成「各依附配偶所出」与「生母/生父不详」两组。
+ * Web 画布引擎与核心结构布局共享同一实现（ADR-0085）。
+ */
+function groupChildrenBySpouse(personId, children, attachedSpouses, topology) {
+    var _a;
+    const childrenBySpouse = new Map();
+    const spouseIdSet = new Set(attachedSpouses.map((spouse) => spouse.id));
+    for (const spouse of attachedSpouses)
+        childrenBySpouse.set(spouse.id, []);
+    const unassignedChildren = [];
+    for (const child of children) {
+        const matchedSpouseEdge = getParents(topology, child.id).find((edge) => edge.parentId !== personId && spouseIdSet.has(edge.parentId));
+        if (matchedSpouseEdge)
+            (_a = childrenBySpouse.get(matchedSpouseEdge.parentId)) === null || _a === void 0 ? void 0 : _a.push(child);
+        else
+            unassignedChildren.push(child);
+    }
+    return { childrenBySpouse, unassignedChildren };
 }

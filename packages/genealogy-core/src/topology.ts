@@ -415,6 +415,7 @@ export interface VisibleTree extends FamilyTree {
   readonly allVisibleIds: ReadonlySet<string>;
   readonly visibleSpousesByPartner: ReadonlyMap<string, readonly CorePerson[]>;
   readonly visibleRoots: readonly CorePerson[];
+  readonly firstAncestorIds: ReadonlySet<string>;
   readonly minGeneration: number;
   readonly maxGeneration: number;
   getVisibleChildren(personId: string): readonly CorePerson[];
@@ -535,6 +536,28 @@ export function buildVisibleTree(
     });
   };
 
+  const primaryRootId =
+    visibleRoots.find(
+      (root) => getPersonGeneration(topology, root.id) === minGeneration,
+    )?.id ??
+    visibleRoots[0]?.id ??
+    null;
+
+  const firstAncestorIds = new Set<string>();
+  if (primaryRootId) {
+    const rootGen = getPersonGeneration(topology, primaryRootId);
+    if (
+      rootGen === minGeneration &&
+      rootGen === topology.startGeneration &&
+      getParents(topology, primaryRootId).length === 0 &&
+      // 窗口化子图（limit 截断）中仍有图谱外父辈的节点不是真始祖
+      (topology.parentCountsByPerson.get(primaryRootId) ?? 0) === 0 &&
+      !resolveAttachedSpouseAnchorId(topology, primaryRootId)
+    ) {
+      firstAncestorIds.add(primaryRootId);
+    }
+  }
+
   return {
     topology,
     childrenByParent,
@@ -546,8 +569,38 @@ export function buildVisibleTree(
     allVisibleIds,
     visibleSpousesByPartner,
     visibleRoots,
+    firstAncestorIds,
     minGeneration,
     maxGeneration,
     getVisibleChildren,
   };
+}
+
+/**
+ * 按子女实际记录的另一位父辈，把主脉子女拆成「各依附配偶所出」与「生母/生父不详」两组。
+ * Web 画布引擎与核心结构布局共享同一实现（ADR-0085）。
+ */
+export function groupChildrenBySpouse<T extends { id: string }>(
+  personId: string,
+  children: readonly T[],
+  attachedSpouses: readonly { id: string }[],
+  topology: Topology,
+): {
+  childrenBySpouse: Map<string, T[]>;
+  unassignedChildren: T[];
+} {
+  const childrenBySpouse = new Map<string, T[]>();
+  const spouseIdSet = new Set(attachedSpouses.map((spouse) => spouse.id));
+  for (const spouse of attachedSpouses) childrenBySpouse.set(spouse.id, []);
+
+  const unassignedChildren: T[] = [];
+  for (const child of children) {
+    const matchedSpouseEdge = getParents(topology, child.id).find(
+      (edge) => edge.parentId !== personId && spouseIdSet.has(edge.parentId),
+    );
+    if (matchedSpouseEdge)
+      childrenBySpouse.get(matchedSpouseEdge.parentId)?.push(child);
+    else unassignedChildren.push(child);
+  }
+  return { childrenBySpouse, unassignedChildren };
 }

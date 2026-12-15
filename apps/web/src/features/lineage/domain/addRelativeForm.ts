@@ -19,8 +19,8 @@ import {
   isAttachedSpouseNode,
   type LineageGraphIndex,
   resolveAttachedSpouseAnchorId,
+  resolveOrderedSpouses,
 } from './lineageGraphIndex';
-import { resolveOrderedSpouses } from './lineageTopology';
 
 export type AddRelativeRelation = 'child' | 'spouse' | 'sibling' | 'parent';
 

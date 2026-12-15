@@ -25,34 +25,17 @@ import {
   type PersonalEventItem,
 } from '../utils/personEvents';
 import {
+  createTopologyLookups,
   getChildren,
   resolveAttachedSpouseAnchorId,
   type LineageGraphIndex,
-} from './lineageGraphIndex';
-import {
-  createTopologyLookups,
-  getExtraRelationBadge,
-  getFallbackOrderScore,
-  getSpouseSortScore,
   type ReadModelTopologyLookups,
-  sortChildrenChronologically,
-  toChineseNumber,
-  toChineseOrderPrefix,
-} from './lineageTopology';
+} from './lineageGraphIndex';
 import {
   derivePersonFamilyModel,
   type CoupleLifecycleEventSummary,
   type PersonFamilyModel,
 } from './personFamilyModel';
-
-export {
-  getExtraRelationBadge,
-  getFallbackOrderScore,
-  getSpouseSortScore,
-  sortChildrenChronologically,
-  toChineseNumber,
-  toChineseOrderPrefix,
-};
 
 export interface PersonDisplayView {
   displayName: string;

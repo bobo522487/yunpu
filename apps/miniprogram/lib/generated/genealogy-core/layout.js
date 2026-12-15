@@ -10,47 +10,6 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.layoutTree = layoutTree;
 const topology_1 = require("./topology");
-/**
- * 按子女实际记录的另一位父辈，把主脉子女拆成「各依附配偶所出」与「生母/生父不详」两组，
- * 与 Web 端 `groupChildrenBySpouse` 完全一致。
- */
-function groupChildrenBySpouse(personId, children, attachedSpouses, topology) {
-    var _a;
-    const childrenBySpouse = new Map();
-    const spouseIdSet = new Set(attachedSpouses.map((spouse) => spouse.id));
-    for (const spouse of attachedSpouses)
-        childrenBySpouse.set(spouse.id, []);
-    const unassignedChildren = [];
-    for (const child of children) {
-        const matchedSpouseEdge = (0, topology_1.getParents)(topology, child.id).find((edge) => edge.parentId !== personId && spouseIdSet.has(edge.parentId));
-        if (matchedSpouseEdge)
-            (_a = childrenBySpouse.get(matchedSpouseEdge.parentId)) === null || _a === void 0 ? void 0 : _a.push(child);
-        else
-            unassignedChildren.push(child);
-    }
-    return { childrenBySpouse, unassignedChildren };
-}
-function resolvePrimaryRootId(visible) {
-    var _a;
-    var _b, _c;
-    const found = visible.visibleRoots.find((root) => (0, topology_1.getPersonGeneration)(visible.topology, root.id) === visible.minGeneration);
-    return (_c = (_b = found === null || found === void 0 ? void 0 : found.id) !== null && _b !== void 0 ? _b : (_a = visible.visibleRoots[0]) === null || _a === void 0 ? void 0 : _a.id) !== null && _c !== void 0 ? _c : null;
-}
-function isFirstAncestorPerson(visible, personId, primaryRootId, generation) {
-    var _a;
-    if (personId !== primaryRootId)
-        return false;
-    if (generation !== visible.minGeneration)
-        return false;
-    if (generation !== visible.topology.startGeneration)
-        return false;
-    if ((0, topology_1.getParents)(visible.topology, personId).length > 0)
-        return false;
-    // 窗口化子图（limit 截断）中仍有图谱外父辈的节点不是真始祖
-    if (((_a = visible.topology.parentCountsByPerson.get(personId)) !== null && _a !== void 0 ? _a : 0) > 0)
-        return false;
-    return !(0, topology_1.resolveAttachedSpouseAnchorId)(visible.topology, personId);
-}
 function assignOrder(nodes) {
     const byRow = new Map();
     for (const node of nodes) {
@@ -76,7 +35,6 @@ function assignOrder(nodes) {
 }
 function layoutVertical(visible) {
     const { topology, visiblePersons, visibleRoots, minGeneration, maxGeneration, } = visible;
-    const primaryRootId = resolvePrimaryRootId(visible);
     const drafts = [];
     const edges = [];
     const placed = new Set();
@@ -108,7 +66,7 @@ function layoutVertical(visible) {
             edges.push({ from: person.id, to: spouse.id, kind: "marriage" });
         }
         const visibleChildren = visible.getVisibleChildren(person.id);
-        const { childrenBySpouse, unassignedChildren } = groupChildrenBySpouse(person.id, visibleChildren, attachedSpouses, topology);
+        const { childrenBySpouse, unassignedChildren } = (0, topology_1.groupChildrenBySpouse)(person.id, visibleChildren, attachedSpouses, topology);
         for (const child of unassignedChildren) {
             edges.push({ from: person.id, to: child.id, kind: "bloodline" });
             layoutBlock(child);
@@ -131,7 +89,7 @@ function layoutVertical(visible) {
     }
     const nodes = assignOrder(drafts).map((node) => ({
         ...node,
-        isFirstAncestor: isFirstAncestorPerson(visible, node.personId, primaryRootId, node.generation),
+        isFirstAncestor: visible.firstAncestorIds.has(node.personId),
     }));
     const columns = nodes.reduce((max, node) => Math.max(max, node.lane + 1), 0);
     return {
@@ -143,7 +101,6 @@ function layoutVertical(visible) {
 }
 function layoutHorizontal(visible, collapsedPersonIds) {
     const { topology, visibleRoots, minGeneration, maxGeneration } = visible;
-    const primaryRootId = resolvePrimaryRootId(visible);
     const drafts = [];
     const edges = [];
     const visited = new Set();
@@ -168,7 +125,7 @@ function layoutHorizontal(visible, collapsedPersonIds) {
             edges.push({ from: parentId, to: person.id, kind: "bloodline" });
         const attachedSpouses = (_a = visible.visibleSpousesByPartner.get(person.id)) !== null && _a !== void 0 ? _a : [];
         const visibleChildren = visible.getVisibleChildren(person.id);
-        const { childrenBySpouse, unassignedChildren } = groupChildrenBySpouse(person.id, visibleChildren, attachedSpouses, topology);
+        const { childrenBySpouse, unassignedChildren } = (0, topology_1.groupChildrenBySpouse)(person.id, visibleChildren, attachedSpouses, topology);
         for (const spouse of attachedSpouses) {
             if (visited.has(spouse.id))
                 continue;
@@ -199,7 +156,7 @@ function layoutHorizontal(visible, collapsedPersonIds) {
         traverse(root, null);
     const nodes = assignOrder(drafts).map((node) => ({
         ...node,
-        isFirstAncestor: isFirstAncestorPerson(visible, node.personId, primaryRootId, node.generation),
+        isFirstAncestor: visible.firstAncestorIds.has(node.personId),
     }));
     const columns = nodes.reduce((max, node) => Math.max(max, node.lane + 1), 0);
     return {

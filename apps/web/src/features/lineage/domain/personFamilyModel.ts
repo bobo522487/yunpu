@@ -22,7 +22,6 @@ import {
 } from '../utils/personDisplay';
 import {
   getChildren,
-  getCoreTopology,
   getParents,
   getSpouses,
   type IndexPersonEvent,
@@ -263,7 +262,7 @@ export function derivePersonFamilyModel(
   const formatWebYear = (date: unknown): string =>
     date ? extractYearLabel(date as GenealogyDate).trim() : '';
 
-  const baseTopology = getCoreTopology(graphIndex);
+  const baseTopology = graphIndex.topology;
   const enrichedPersonById = new Map<string, CorePerson>(
     baseTopology.personById,
   );

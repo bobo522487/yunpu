@@ -11,6 +11,7 @@ import {
   resolveParentChildRelationLabel,
   resolveRelationKindFromChineseLabel,
   resolveSiblingLabel,
+  resolveSiblingRankMap,
   resolveSpouseRowInfo,
 } from "../src/index";
 
@@ -61,30 +62,57 @@ describe("genealogy-core personDetail", () => {
 
     const groups = buildPersonFamilyGroups("p-me", topology, "张", events, relations);
     expect(groups.parents[0]?.relationLabel).toBe("出嗣");
-    expect(groups.siblings[0]?.relationLabel).toBe("兄长");
+    expect(groups.siblings[0]?.relationLabel).toBe("长子");
     expect(groups.spouses[0]).toMatchObject({
       id: "p-wife",
-      lifespan: "1988年5月1日",
+      lifespan: "1988 - 1999",
       relationLabel: "离婚",
       relationId: "r3",
     });
     expect(groups.children[0]?.relationLabel).toBe("抱子");
 
-    // Verify custom formatDate adapter seam (e.g., Web's formatGenealogyDate)
+    // Verify custom formatDate adapter seam
     const customGroups = buildPersonFamilyGroups(
       "p-me",
       topology,
       "张",
       events,
       relations,
-      { formatDate: () => "CUSTOM-1988" },
+      { formatDate: (d) => `Y${d?.kind === "date" ? d.parts?.year : ""}` },
     );
-    expect(customGroups.spouses[0]?.lifespan).toBe("CUSTOM-1988");
+    expect(customGroups.spouses[0]?.lifespan).toBe("Y1988 - Y1999");
 
-    // Current marriage leaves relationLabel empty
+    // Current marriage returns year + 「结婚」, divorce without marriage returns divorce year + 「离婚」, no events returns 「结婚」
+    expect(resolveSpouseRowInfo("r3", [events[0]])).toEqual({
+      marriageDate: "1988",
+      relationLabel: "结婚",
+    });
+    expect(resolveSpouseRowInfo("r3", [events[1]])).toEqual({
+      marriageDate: "1999",
+      relationLabel: "离婚",
+    });
+    expect(resolveSpouseRowInfo("r3", [])).toEqual({
+      marriageDate: "",
+      relationLabel: "结婚",
+    });
     expect(
       resolveSpouseRowInfo("r3", [events[0]], formatDetailDateText),
-    ).toEqual({ marriageDate: "1988年5月1日", relationLabel: "" });
+    ).toEqual({ marriageDate: "1988年5月1日", relationLabel: "结婚" });
+
+    // Sibling rank map counts all children including focus by gender and respects explicit relationTitle
+    const rankMap = resolveSiblingRankMap([
+      { id: "c1", sex: "male", relationTitle: null },
+      { id: "c2", sex: "male", relationTitle: null },
+      { id: "c3", sex: "female", relationTitle: null },
+      { id: "c4", sex: "male", relationTitle: "三房嗣子" },
+      { id: "c5", sex: "unknown", relationTitle: null },
+    ]);
+    expect(rankMap.get("c1")).toBe("长子");
+    expect(rankMap.get("c2")).toBe("次子");
+    expect(rankMap.get("c3")).toBe("长女");
+    expect(rankMap.get("c4")).toBe("三房嗣子");
+    expect(rankMap.get("c5")).toBe("第1");
+
     expect(
       resolveSiblingLabel({ birthYear: 1965, sex: "female" }, { birthYear: 1962 }, null, null),
     ).toBe("妹妹");

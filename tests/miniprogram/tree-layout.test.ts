@@ -436,7 +436,7 @@ describe("miniprogram tree-layout", () => {
     expect(groups.spouses.map((p) => p.id)).toEqual(["p4"]);
     expect(groups.children).toEqual([]);
 
-    expect(groups.siblings[0]?.relationLabel).toBe("同胞");
+    expect(groups.siblings[0]?.relationLabel).toBe("长子");
     const datedLayout = buildTreeLayout(
       samplePersons.map((sp) =>
         sp.id === "p2"
@@ -451,13 +451,13 @@ describe("miniprogram tree-layout", () => {
     expect(
       buildPersonFamilyGroups("p3", datedLayout.topology).siblings[0]
         ?.relationLabel,
-    ).toBe("兄长");
+    ).toBe("长子");
     expect(
       buildPersonFamilyGroups("p2", datedLayout.topology).siblings[0]
         ?.relationLabel,
-    ).toBe("弟弟");
+    ).toBe("次子");
     expect(groups.spouses[0]?.lifespan).toBe("");
-    expect(groups.spouses[0]?.relationLabel).toBe("");
+    expect(groups.spouses[0]?.relationLabel).toBe("结婚");
 
     const spouseGroups = buildPersonFamilyGroups(
       "p3",
@@ -502,7 +502,7 @@ describe("miniprogram tree-layout", () => {
         },
       ],
     );
-    expect(spouseGroups.spouses[0]?.lifespan).toBe("1996年");
+    expect(spouseGroups.spouses[0]?.lifespan).toBe("1996 - 2001");
     expect(spouseGroups.spouses[0]?.relationLabel).toBe("离婚");
 
     const rootGroups = buildPersonFamilyGroups("p1", layout.topology);

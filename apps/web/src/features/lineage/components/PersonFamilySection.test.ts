@@ -257,10 +257,13 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
     expect(idxSpouses).toBeGreaterThan(idxSiblings);
     expect(idxChildren).toBeGreaterThan(idxSpouses);
 
-    // 2. Single-line name + date layout without table headers or capsules
+    // 2. 3-column aligned grid layout (avatar+name | centered date | right-aligned relation) without table headers or capsules
     expect(html).not.toContain('<table');
     expect(html).not.toContain('rounded-full px-2.5');
-    expect(html).toContain('flex items-baseline gap-2');
+    expect(html).toContain('grid-cols-[minmax(0,1fr)_132px_minmax(52px,auto)]');
+    expect(html).toContain('data-testid="family-date-p-father"');
+    expect(html).toContain('data-testid="family-date-p-wife"');
+    expect(html).toContain('data-testid="family-date-p-ex"');
 
     // 3. Hover/focus edit button only on parents & children; siblings & spouses are readonly plain text
     expect(html).toContain('data-testid="family-relation-edit-p-father"');
@@ -268,30 +271,31 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
     expect(html).toContain('data-testid="family-relation-edit-p-child"');
     expect(html).toContain('data-testid="family-relation-readonly-p-bro"');
     expect(html).toContain('data-testid="family-relation-readonly-p-sis"');
+    expect(html).toContain('data-testid="family-relation-readonly-p-wife"');
     expect(html).toContain('data-testid="family-relation-readonly-p-ex"');
-    expect(html).not.toContain('data-testid="family-relation-readonly-p-wife"');
     expect(html).not.toContain('data-testid="family-relation-edit-p-bro"');
     expect(html).not.toContain('data-testid="family-relation-edit-p-wife"');
 
-    // 4. Relation labels: 13-option toRoleLabel (with 生子 default), 2-char siblings, spouse divorce vs blank
+    // 4. Relation labels: 13-option toRoleLabel (with 生子 default), sibling birth-order rank, spouse 结婚/离婚
     expect(html).toContain('>生子<');
     expect(html).toContain('>出嗣<');
     expect(html).toContain('>抱子<');
-    expect(html).toContain('>兄长<');
-    expect(html).toContain('>妹妹<');
+    expect(html).toContain('>长子<');
+    expect(html).toContain('>长女<');
+    expect(html).toContain('>结婚<');
     expect(html).toContain('>离婚<');
     const spousesListHtml = html.slice(html.indexOf('<ul>', idxSpouses), idxChildren);
     expect(spousesListHtml).not.toContain('>配偶<');
 
-    // 5. Spouse displays marriage date instead of birth/death lifespan
+    // 5. Spouse displays marriage/divorce year range instead of birth/death lifespan
     expect(html).toContain('1943 - 2015 | 73');
-    expect(html).toContain('1995年5月20日');
-    expect(html).toContain('1991年');
+    expect(html).toContain('>1995<');
+    expect(html).toContain('>1991 - 1993<');
     expect(html).not.toContain('1972–存');
     expect(html).not.toContain('1971–存');
   });
 
-  it('hides empty groups automatically, renders no text for remarried/partner spouses, and renders static text in readOnly mode', () => {
+  it('hides empty groups automatically, renders 结婚 + year for remarried/partner spouses, and renders static text in readOnly mode', () => {
     const husband = makePerson({
       id: 'p-h',
       surname: '陈',
@@ -361,7 +365,8 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
     expect(html).toContain('data-testid="family-group-children"');
     expect(html).not.toContain('>伴侣<');
     expect(html).not.toContain('>离婚<');
-    expect(html).toContain('2002年');
+    expect(html).toContain('>结婚<');
+    expect(html).toContain('>2002<');
     expect(html).toContain('>无<');
     expect(html).not.toContain('family-relation-edit-');
     expect(html).toContain('data-testid="family-relation-readonly-p-c"');

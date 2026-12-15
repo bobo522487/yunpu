@@ -8,10 +8,12 @@ exports.resolveEventTitle = resolveEventTitle;
 exports.resolveAttributeLabel = resolveAttributeLabel;
 exports.extractDetailDateYear = extractDetailDateYear;
 exports.formatDetailDateText = formatDetailDateText;
+exports.formatDetailDateYear = formatDetailDateYear;
 exports.formatDetailPlaceText = formatDetailPlaceText;
 exports.getDetailDateSortKey = getDetailDateSortKey;
 exports.formatCompactFamilyLifespan = formatCompactFamilyLifespan;
 exports.resolveSiblingLabel = resolveSiblingLabel;
+exports.resolveSiblingRankMap = resolveSiblingRankMap;
 exports.resolveSpouseRowInfo = resolveSpouseRowInfo;
 exports.buildPersonFamilyGroups = buildPersonFamilyGroups;
 exports.buildPersonTimelineFacts = buildPersonTimelineFacts;
@@ -254,6 +256,44 @@ function formatDetailDateText(date) {
     }
     return formatSingleDatePoint(date);
 }
+function formatSingleDatePointYear(point) {
+    if (!point || !point.parts)
+        return "";
+    const parts = point.parts;
+    if (point.calendar === "gregorian") {
+        const year = Number(parts.year);
+        if (!Number.isFinite(year))
+            return "";
+        return year < 0 ? `公元前${-year}` : String(year);
+    }
+    if (point.calendar === "chinese_lunisolar") {
+        const year = Number(parts.year);
+        return Number.isFinite(year) ? String(year) : "";
+    }
+    if (point.calendar === "regnal") {
+        const era = String(parts.eraName || "").trim();
+        const yearInEra = Number(parts.yearInEra);
+        if (!era || !Number.isFinite(yearInEra))
+            return "";
+        return `${era}${yearInEra}年`;
+    }
+    if (point.calendar === "sexagenary") {
+        return String(parts.cycleYear || "").trim();
+    }
+    return "";
+}
+/** 结构化日期 → 紧凑年份文案（用于配偶婚离列与生卒年份列对齐）。 */
+function formatDetailDateYear(date) {
+    if (!date)
+        return "";
+    if (date.kind === "phrase")
+        return String(date.originalText || "").trim();
+    if (date.kind === "range") {
+        return (formatSingleDatePointYear(date.start) ||
+            formatSingleDatePointYear(date.end));
+    }
+    return formatSingleDatePointYear(date);
+}
 /** 结构化地点 → 展示文案（行政区自上而下拼接，语句式原样）。 */
 function formatDetailPlaceText(place) {
     if (!place)
@@ -323,10 +363,62 @@ function resolveSiblingLabel(sibling, focus, siblingSortOrder, focusSortOrder) {
     }
     return "同胞";
 }
-/** 解析配偶行的结婚日期与离异状态：仅末次事件为离婚时返回「离婚」，当前婚姻留空。 */
-function resolveSpouseRowInfo(relationId, personEvents, formatDate = formatDetailDateText) {
+const CN_RANK_DIGITS = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+function formatGenderedSiblingRank(order, suffix) {
+    if (order <= 1)
+        return `长${suffix}`;
+    if (order === 2)
+        return `次${suffix}`;
+    if (order <= 9)
+        return `${CN_RANK_DIGITS[order]}${suffix}`;
+    if (order === 10)
+        return `十${suffix}`;
+    if (order < 20)
+        return `十${CN_RANK_DIGITS[order - 10]}${suffix}`;
+    if (order < 100) {
+        const tens = Math.floor(order / 10);
+        const ones = order % 10;
+        return `${CN_RANK_DIGITS[tens]}十${CN_RANK_DIGITS[ones]}${suffix}`;
+    }
+    return `第${order}${suffix}`;
+}
+/**
+ * 为同父母全部子女（需包含当前焦点人物自身）计算排行标签：
+ * - 优先使用显式 `relationTitle`；
+ * - 否则按已排好序的子女列表分别按男/女计数生成「长子/次子/三子…」「长女/次女/三女…」，未知性别回退「第N」。
+ */
+function resolveSiblingRankMap(orderedAllChildren) {
+    const result = new Map();
+    let maleCount = 0;
+    let femaleCount = 0;
+    let unknownCount = 0;
+    for (const child of orderedAllChildren) {
+        let derived;
+        if (child.sex === "male") {
+            maleCount += 1;
+            derived = formatGenderedSiblingRank(maleCount, "子");
+        }
+        else if (child.sex === "female") {
+            femaleCount += 1;
+            derived = formatGenderedSiblingRank(femaleCount, "女");
+        }
+        else {
+            unknownCount += 1;
+            derived = `第${unknownCount}`;
+        }
+        const explicit = typeof child.relationTitle === "string" ? child.relationTitle.trim() : "";
+        result.set(child.id, explicit || derived);
+    }
+    return result;
+}
+/**
+ * 解析配偶行的婚离年份与状态：
+ * - 末次事件为离婚：返回 `离婚`，日期为 `婚年 - 离年`（缺婚年则仅 `离年`，均缺为空）；
+ * - 其余（在婚 / 复婚 / 无婚离事件）：返回 `结婚`，日期为最近一次结婚年份（无则为空）。
+ */
+function resolveSpouseRowInfo(relationId, personEvents, formatDate = formatDetailDateYear) {
     if (!relationId || !Array.isArray(personEvents) || personEvents.length === 0) {
-        return { marriageDate: "", relationLabel: "" };
+        return { marriageDate: "", relationLabel: "结婚" };
     }
     const relEvents = personEvents
         .filter((ev) => ev &&
@@ -348,25 +440,42 @@ function resolveSpouseRowInfo(relationId, personEvents, formatDate = formatDetai
             return 1;
         return ((_a = a.ev.sortOrder) !== null && _a !== void 0 ? _a : a.idx) - ((_b = b.ev.sortOrder) !== null && _b !== void 0 ? _b : b.idx);
     });
-    let marriageDate = "";
+    let lastMarriageDate = "";
+    let lastDivorceDate = "";
     let lastMarriageIdx = -1;
     let lastDivorceIdx = -1;
     relEvents.forEach(({ ev }, idx) => {
         if (ev.type === "marriage") {
             lastMarriageIdx = idx;
-            if (!marriageDate && ev.structuredDate) {
-                marriageDate = formatDate(ev.structuredDate);
-            }
+            const formatted = ev.structuredDate
+                ? formatDate(ev.structuredDate).trim()
+                : "";
+            if (formatted)
+                lastMarriageDate = formatted;
         }
         else if (ev.type === "divorce") {
             lastDivorceIdx = idx;
+            const formatted = ev.structuredDate
+                ? formatDate(ev.structuredDate).trim()
+                : "";
+            if (formatted)
+                lastDivorceDate = formatted;
         }
     });
     const isDivorced = lastDivorceIdx !== -1 &&
         (lastMarriageIdx === -1 || lastDivorceIdx > lastMarriageIdx);
+    if (isDivorced) {
+        const rangeDate = lastMarriageDate && lastDivorceDate
+            ? `${lastMarriageDate} - ${lastDivorceDate}`
+            : lastDivorceDate || lastMarriageDate;
+        return {
+            marriageDate: rangeDate,
+            relationLabel: "离婚",
+        };
+    }
     return {
-        marriageDate,
-        relationLabel: isDivorced ? "离婚" : "",
+        marriageDate: lastMarriageDate,
+        relationLabel: "结婚",
     };
 }
 function findSpouseRelationId(personId, spouseId, edge, relations) {
@@ -412,7 +521,7 @@ function buildPersonFamilyGroups(personId, topology, clanSurname = "", personEve
     const focus = topology.personById.get(personId);
     if (!focus)
         return empty;
-    const formatDate = (_a = options === null || options === void 0 ? void 0 : options.formatDate) !== null && _a !== void 0 ? _a : formatDetailDateText;
+    const formatDate = (_a = options === null || options === void 0 ? void 0 : options.formatDate) !== null && _a !== void 0 ? _a : formatDetailDateYear;
     const parentEntries = [];
     const seenParentIds = new Set();
     const sortedParentEdges = [...(topology.parentsByChild.get(personId) || [])]
@@ -517,12 +626,16 @@ function buildPersonFamilyGroups(personId, topology, clanSurname = "", personEve
     const parents = parentEntries
         .map((e) => toRow(e.id, e.label, { relationId: e.relationId, kind: e.kind }))
         .filter((r) => r !== null);
-    const siblings = [...siblingIds]
+    const allSiblingGroupIds = new Set(siblingIds);
+    if (siblingIds.size > 0) {
+        allSiblingGroupIds.add(personId);
+    }
+    const orderedSiblingGroup = [...allSiblingGroupIds]
         .map((id) => topology.personById.get(id))
         .filter((p) => Boolean(p))
         .sort((a, b) => {
-        const aOrder = siblingSortMap.get(a.id);
-        const bOrder = siblingSortMap.get(b.id);
+        const aOrder = a.id === personId ? (focusSortOrder !== null && focusSortOrder !== void 0 ? focusSortOrder : undefined) : siblingSortMap.get(a.id);
+        const bOrder = b.id === personId ? (focusSortOrder !== null && focusSortOrder !== void 0 ? focusSortOrder : undefined) : siblingSortMap.get(b.id);
         if (aOrder !== undefined && bOrder !== undefined && aOrder !== bOrder) {
             return aOrder - bOrder;
         }
@@ -532,8 +645,11 @@ function buildPersonFamilyGroups(personId, topology, clanSurname = "", personEve
             return aBirth - bBirth;
         }
         return 0;
-    })
-        .map((p) => { var _a; return toRow(p.id, resolveSiblingLabel(p, focus, siblingSortMap.has(p.id) ? ((_a = siblingSortMap.get(p.id)) !== null && _a !== void 0 ? _a : null) : null, focusSortOrder)); })
+    });
+    const siblingRankMap = resolveSiblingRankMap(orderedSiblingGroup);
+    const siblings = orderedSiblingGroup
+        .filter((p) => p.id !== personId)
+        .map((p) => toRow(p.id, siblingRankMap.get(p.id) || ""))
         .filter((r) => r !== null);
     const spouses = spouseEntries
         .map((e) => toRow(e.id, e.label, {

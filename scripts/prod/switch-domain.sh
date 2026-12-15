@@ -210,6 +210,8 @@ update_api_env_atomic "${API_ENV_FILE}" "${OLD_DOMAIN}" "${NEW_DOMAIN}"
 export PUBLIC_DOMAIN="${NEW_DOMAIN}"
 
 echo "==> [3/4] Recreating api and web (Caddy) containers..."
+# Remove web first because podman-compose wires web --requires=api
+remove_service_container web
 remove_service_container api
 compose up -d --no-deps --no-recreate api
 
@@ -231,7 +233,7 @@ fi
 remove_service_container web
 compose up -d --no-deps --no-recreate web
 
-echo "==> [4/4] Verifying public HTTPS endpoints (Caddy ACME cert issuance may take a few seconds)..."
+echo "==> [4/4] Verifying public HTTPS endpoints..."
 HTTPS_OK=0
 for i in $(seq 1 20); do
   if curl -fsS --max-time 10 "https://${NEW_DOMAIN}/api/health" >/dev/null 2>&1 \

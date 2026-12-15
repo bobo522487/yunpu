@@ -315,7 +315,7 @@ bash scripts/prod/switch-domain.sh yunpu.t-plus.com.cn
 ```
 
 零停机外部核对顺序：
-1. **DNS 与隧道**：`yunpu.t-plus.com.cn` → 生产 ECS 公网 IP；`yunpu-dev.t-plus.com.cn` → 开发隧道（指向本地 Vite `127.0.0.1:3000`）。
+1. **DNS 与隧道**：`yunpu.t-plus.com.cn` → 生产隧道（指向 `https://127.0.0.1:443`，开启 `noTLSVerify`；`docker/Caddyfile` 已配置 `tls internal` + `default_sni` 并通过 `compose.prod.yaml` 只读挂载）；`yunpu-dev.t-plus.com.cn` → 开发隧道（指向本地 Vite `127.0.0.1:3000`）。
 2. **ECS 切换**：运行 `scripts/prod/switch-domain.sh yunpu.t-plus.com.cn`，确认 `/api/health` 与 `/api/ready` 返回 `200`。
 3. **微信公众平台**：在「开发管理 → 开发设置 → 服务器域名 → `request` 合法域名」添加 `https://yunpu.t-plus.com.cn` 与 `https://yunpu-dev.t-plus.com.cn`；若临时使用云函数中继，在 `yunpu-auth-relay` 配置 `YUNPU_API_BASE_URL_PROD` 与 `YUNPU_API_BASE_URL_DEV`。
 4. **小程序发版与旧域名下线**：上传并发布新版小程序；待正式版全量过审生效后，再删除历史遗留的 `yunpu-api.t-plus.com.cn` DNS 记录与隧道映射。

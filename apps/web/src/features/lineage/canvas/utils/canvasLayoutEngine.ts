@@ -34,14 +34,15 @@ import type {
   PersonFlowNode,
 } from '../types';
 
-// 竖向谱系图几何常量
-export const FS_CARD_W = 132;
-export const FS_CARD_H = 196;
-const FS_SPOUSE_GAP = 16;
-export const FS_SPOUSE_STEP_X = FS_CARD_W + FS_SPOUSE_GAP; // 148px
-const FS_SIBLING_STEP_X = FS_CARD_W + 28; // 160px
-const FS_BRANCH_GAP = 48;
-export const FS_GEN_STEP_Y = 296;
+// 竖向谱系图几何常量（约 80% 紧凑卡片尺寸 + 紧凑间距）
+export const FS_CARD_W = 108;
+export const FS_CARD_H = 156;
+const FS_SPOUSE_GAP = 10;
+export const FS_SPOUSE_STEP_X = FS_CARD_W + FS_SPOUSE_GAP; // 118px
+export const FS_SIBLING_GAP = 16;
+const FS_SIBLING_STEP_X = FS_CARD_W + FS_SIBLING_GAP; // 124px
+const FS_BRANCH_GAP = 32;
+export const FS_GEN_STEP_Y = 236;
 
 // 横向谱系图几何常量（供 GenerationRuler 与测试共享水平步距）
 export const H_CARD_W = 260;
@@ -406,10 +407,17 @@ function buildVerticalGraph(
   const positions = new Map<string, { x: number; y: number }>();
   const subtreePlacedIds = new Map<string, string[]>();
   const placed = new Set<string>();
-  let currentLeafX = 0;
+
+  interface SubtreeContour {
+    rootId: string;
+    rootGen: number;
+    center: number;
+    leftByGen: Map<number, number>;
+    rightByGen: Map<number, number>;
+  }
 
   const shiftSubtree = (nodeId: string, deltaX: number, seen: Set<string>) => {
-    if (Math.abs(deltaX) < 0.1 || seen.has(nodeId)) return;
+    if (Math.abs(deltaX) < 0.01 || seen.has(nodeId)) return;
     seen.add(nodeId);
     const pos = positions.get(nodeId);
     if (pos) positions.set(nodeId, { x: pos.x + deltaX, y: pos.y });
@@ -422,19 +430,76 @@ function buildVerticalGraph(
     }
   };
 
-  const layoutPersonBlock = (person: PersonDto): number => {
+  const shiftContour = (contour: SubtreeContour, deltaX: number) => {
+    if (Math.abs(deltaX) < 0.01) return;
+    shiftSubtree(contour.rootId, deltaX, new Set<string>());
+    contour.center += deltaX;
+    for (const [g, val] of contour.leftByGen) {
+      contour.leftByGen.set(g, val + deltaX);
+    }
+    for (const [g, val] of contour.rightByGen) {
+      contour.rightByGen.set(g, val + deltaX);
+    }
+  };
+
+  /**
+   * 按代轮廓合并两棵子树（Reingold-Tilford 分层轮廓压缩）：
+   * 仅在同代存在卡片时施加最小间距约束，避免上层兄弟被深层后代子树撑得过远。
+   */
+  const computeRequiredShift = (
+    mergedRight: Map<number, number>,
+    next: SubtreeContour,
+    minGap: number,
+    fallbackRight: number,
+  ): number => {
+    let shift = Number.NEGATIVE_INFINITY;
+    for (const [g, nextLeft] of next.leftByGen) {
+      const prevRight = mergedRight.get(g);
+      if (prevRight !== undefined) {
+        shift = Math.max(shift, prevRight + minGap - nextLeft);
+      }
+    }
+    if (!Number.isFinite(shift)) {
+      const rootLeft = next.leftByGen.get(next.rootGen) ?? 0;
+      shift = fallbackRight + minGap - rootLeft;
+    }
+    return shift;
+  };
+
+  const mergeIntoBounds = (
+    mergedLeft: Map<number, number>,
+    mergedRight: Map<number, number>,
+    contour: SubtreeContour,
+  ) => {
+    for (const [g, left] of contour.leftByGen) {
+      const prev = mergedLeft.get(g);
+      mergedLeft.set(g, prev === undefined ? left : Math.min(prev, left));
+    }
+    for (const [g, right] of contour.rightByGen) {
+      const prev = mergedRight.get(g);
+      mergedRight.set(g, prev === undefined ? right : Math.max(prev, right));
+    }
+  };
+
+  const layoutPersonBlock = (person: PersonDto): SubtreeContour => {
+    const gen = tree.getGeneration(person.id);
     if (placed.has(person.id)) {
       const existing = positions.get(person.id);
-      return (existing?.x ?? currentLeafX) + FS_CARD_W / 2;
+      const x = existing?.x ?? 0;
+      return {
+        rootId: person.id,
+        rootGen: gen,
+        center: x + FS_CARD_W / 2,
+        leftByGen: new Map([[gen, x]]),
+        rightByGen: new Map([[gen, x + FS_CARD_W]]),
+      };
     }
     placed.add(person.id);
 
-    const y = (tree.getGeneration(person.id) - minGeneration) * FS_GEN_STEP_Y;
+    const y = (gen - minGeneration) * FS_GEN_STEP_Y;
     const attachedSpouses = visibleSpousesByPartner.get(person.id) ?? [];
     const spouseCount = attachedSpouses.length;
     const coupleWidth = FS_CARD_W + spouseCount * FS_SPOUSE_STEP_X;
-    const occupiedWidth =
-      spouseCount > 0 ? coupleWidth + 28 : FS_SIBLING_STEP_X;
 
     const visibleChildren = getVisibleChildren(person.id);
     const { childrenBySpouse, unassignedChildren } = groupChildrenBySpouse(
@@ -444,7 +509,7 @@ function buildVerticalGraph(
       graphIndex
     );
 
-    // 固定将父亲与所有依附配偶紧挨排成一排（固定 FS_SPOUSE_GAP = 16px）
+    // 固定将父亲与所有依附配偶紧挨排成一排（固定 FS_SPOUSE_GAP = 10px）
     const placeRowCards = (personX: number) => {
       positions.set(person.id, { x: personX, y });
       attachedSpouses.forEach((spouse, sIdx) => {
@@ -462,60 +527,119 @@ function buildVerticalGraph(
       ...attachedSpouses.flatMap((sp) => childrenBySpouse.get(sp.id) ?? []),
     ];
 
-    if (orderedChildren.length === 0) {
-      const x = currentLeafX;
-      placeRowCards(x);
-      currentLeafX += occupiedWidth;
-      return x + coupleWidth / 2;
-    }
-
-    const subtreeStartX = currentLeafX;
-    const childCenters: number[] = [];
+    const childContours: SubtreeContour[] = [];
     const childIds: string[] = [];
     for (const child of orderedChildren) {
       if (placed.has(child.id)) continue;
-      childCenters.push(layoutPersonBlock(child));
+      childContours.push(layoutPersonBlock(child));
       childIds.push(child.id);
     }
     subtreePlacedIds.set(person.id, childIds);
 
-    if (childCenters.length === 0) {
-      const x = currentLeafX;
-      placeRowCards(x);
-      currentLeafX += occupiedWidth;
-      return x + coupleWidth / 2;
+    if (childContours.length === 0) {
+      placeRowCards(0);
+      return {
+        rootId: person.id,
+        rootGen: gen,
+        center: coupleWidth / 2,
+        leftByGen: new Map([[gen, 0]]),
+        rightByGen: new Map([[gen, coupleWidth]]),
+      };
     }
 
-    const minChildCenter = Math.min(...childCenters);
-    const maxChildCenter = Math.max(...childCenters);
-    const childrenMidCenter = (minChildCenter + maxChildCenter) / 2;
+    const mergedLeft = new Map<number, number>();
+    const mergedRight = new Map<number, number>();
+    let lastChildRight = 0;
 
-    let personX = childrenMidCenter - coupleWidth / 2;
-    if (personX < subtreeStartX) {
-      const shift = subtreeStartX - personX;
-      childIds.forEach((cId) => shiftSubtree(cId, shift, new Set<string>()));
-      currentLeafX += shift;
-      personX = subtreeStartX;
-    }
+    childContours.forEach((childContour, idx) => {
+      if (idx > 0) {
+        const shift = computeRequiredShift(
+          mergedRight,
+          childContour,
+          FS_SIBLING_GAP,
+          lastChildRight,
+        );
+        shiftContour(childContour, shift);
+      }
+      mergeIntoBounds(mergedLeft, mergedRight, childContour);
+      lastChildRight =
+        childContour.rightByGen.get(childContour.rootGen) ?? lastChildRight;
+    });
+
+    const firstCenter = childContours[0]!.center;
+    const lastCenter = childContours[childContours.length - 1]!.center;
+    const childrenMidCenter = (firstCenter + lastCenter) / 2;
+    const personX = childrenMidCenter - coupleWidth / 2;
 
     placeRowCards(personX);
-    currentLeafX = Math.max(currentLeafX, personX + occupiedWidth);
-    return personX + coupleWidth / 2;
+
+    const prevGenLeft = mergedLeft.get(gen);
+    mergedLeft.set(
+      gen,
+      prevGenLeft === undefined ? personX : Math.min(prevGenLeft, personX),
+    );
+    const prevGenRight = mergedRight.get(gen);
+    mergedRight.set(
+      gen,
+      prevGenRight === undefined
+        ? personX + coupleWidth
+        : Math.max(prevGenRight, personX + coupleWidth),
+    );
+
+    return {
+      rootId: person.id,
+      rootGen: gen,
+      center: personX + coupleWidth / 2,
+      leftByGen: mergedLeft,
+      rightByGen: mergedRight,
+    };
   };
 
+  const forestLeft = new Map<number, number>();
+  const forestRight = new Map<number, number>();
+  let lastRootRight = 0;
+
   roots.forEach((root, idx) => {
-    if (idx > 0) currentLeafX += FS_BRANCH_GAP;
-    layoutPersonBlock(root);
+    const rootContour = layoutPersonBlock(root);
+    if (idx > 0) {
+      const shift = computeRequiredShift(
+        forestRight,
+        rootContour,
+        FS_BRANCH_GAP,
+        lastRootRight,
+      );
+      shiftContour(rootContour, shift);
+    }
+    mergeIntoBounds(forestLeft, forestRight, rootContour);
+    lastRootRight =
+      rootContour.rightByGen.get(rootContour.rootGen) ?? lastRootRight;
   });
 
   // 兜底放置未连通的孤立可见节点
+  let fallbackX =
+    forestRight.size > 0
+      ? Math.max(...forestRight.values()) + FS_SIBLING_GAP
+      : 0;
   visiblePersons.forEach((person) => {
     if (!positions.has(person.id)) {
       const y = (tree.getGeneration(person.id) - minGeneration) * FS_GEN_STEP_Y;
-      positions.set(person.id, { x: currentLeafX, y });
-      currentLeafX += FS_SIBLING_STEP_X;
+      positions.set(person.id, { x: fallbackX, y });
+      fallbackX += FS_SIBLING_STEP_X;
     }
   });
+
+  // 归一化全图 X 坐标，确保最左端卡片从 x = 0 起算
+  if (positions.size > 0) {
+    let minX = Number.POSITIVE_INFINITY;
+    for (const pos of positions.values()) {
+      if (pos.x < minX) minX = pos.x;
+    }
+    if (Number.isFinite(minX) && Math.abs(minX) > 0.01) {
+      for (const [id, pos] of positions) {
+        positions.set(id, { x: pos.x - minX, y: pos.y });
+      }
+    }
+  }
 
   const nodes: GenealogyFlowNode[] = [];
   const edges: GenealogyFlowEdge[] = [];
@@ -633,9 +757,9 @@ function buildVerticalGraph(
 
     const laneCount = childLanes.length;
     const laneStep =
-      laneCount > 1 ? Math.min(14, Math.floor(36 / (laneCount - 1))) : 0;
+      laneCount > 1 ? Math.min(10, Math.floor(24 / (laneCount - 1))) : 0;
     const firstLaneOffset =
-      laneCount > 1 ? Math.round(58 - ((laneCount - 1) * laneStep) / 2) : 56;
+      laneCount > 1 ? Math.round(44 - ((laneCount - 1) * laneStep) / 2) : 42;
 
     childLanes.forEach((lane, laneIdx) => {
       const busOffsetY = firstLaneOffset + laneIdx * laneStep;

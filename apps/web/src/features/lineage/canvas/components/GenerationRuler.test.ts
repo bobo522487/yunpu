@@ -7,19 +7,22 @@ const canvasPath = path.resolve(import.meta.dirname, '../GenealogyCanvas.tsx');
 const rulerSrc = readFileSync(rulerPath, 'utf8');
 const canvasSrc = readFileSync(canvasPath, 'utf8');
 
-describe('GenerationRuler 统一世次悬浮标尺回归守护', () => {
+describe('GenerationRuler 统一连贯世次标尺回归守护', () => {
   it('画布不应为偶数列渲染覆盖全画布的灰色交替蒙版', () => {
     expect(rulerSrc).not.toContain('bg-foreground/[0.018]');
     expect(rulerSrc).not.toContain('GenerationColumnsBackdrop');
     expect(canvasSrc).not.toContain('GenerationColumnsBackdrop');
   });
 
-  it('横向与竖向共用统一悬浮胶囊标尺，无通栏底条且采用 translate3d 定位', () => {
+  it('横向顶部与竖向左侧共用连贯通栏标尺，竖向采用竖排直立数字并支持 translate3d 定位', () => {
     expect(rulerSrc).toContain('direction: LineageViewDirection');
     expect(rulerSrc).toContain('translate3d(');
     expect(rulerSrc).toContain('pointer-events-none');
     expect(rulerSrc).toContain('print:hidden');
-    expect(rulerSrc).not.toMatch(/\bborder-b\b/);
+    expect(rulerSrc).toContain('border-b border-border');
+    expect(rulerSrc).toContain('border-r border-border');
+    expect(rulerSrc).toContain('[writing-mode:vertical-rl]');
+    expect(rulerSrc).toContain('[text-combine-upright:all]');
     expect(canvasSrc).toContain('<GenerationRuler');
     expect(canvasSrc).toContain('direction={viewDirection}');
   });

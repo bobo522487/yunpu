@@ -9,7 +9,7 @@
 #   1. Backup DB (pg_dump -Fc -> Aliyun OSS)
 #   2. podman compose -f compose.prod.yaml pull api web
 #   3. podman compose -f compose.prod.yaml stop api
-#   4. podman compose -f compose.prod.yaml --profile tools run --rm migrate
+#   4. podman compose -f compose.prod.yaml run --rm migrate
 #   5. podman compose -f compose.prod.yaml up -d api web
 
 x-podman-logging: &podman-logging

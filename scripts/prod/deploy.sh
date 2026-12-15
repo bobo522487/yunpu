@@ -82,7 +82,7 @@ echo "==> [3/7] Stopping old api container to free ~250 MiB RAM before migrate..
 compose stop api || true
 
 echo "==> [4/7] Running database migrations (--env production)..."
-compose --profile tools run --rm migrate
+compose run --rm migrate
 
 echo "==> [5/7] Starting new api container and waiting for /api/ready..."
 compose up -d api

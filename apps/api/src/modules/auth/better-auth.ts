@@ -12,7 +12,9 @@ import { config } from "../../config";
 import { uuidv7 } from "../../lib/ids";
 
 const env = config();
-const authDatabase = createDb(env.AUTH_DATABASE_URL);
+const authDatabase = createDb(env.AUTH_DATABASE_URL, {
+  max: env.AUTH_DATABASE_POOL_MAX,
+});
 
 export const authDb = authDatabase.db;
 export const authPool = authDatabase.pool;

@@ -26,7 +26,9 @@ import {
   type LineageDto,
   type LineageGraphPayload,
   type PersonAggregatePayload,
+  type PersonAttributeDto,
   type PersonDto,
+  type PersonMediaLinkItem,
   type SubgraphPayload,
 } from '../api';
 import { composeDisplayName } from '../utils/nameUtils';
@@ -58,12 +60,24 @@ import {
   type LineageGraphIndex,
   type ParentEdge,
 } from './lineageGraphIndex';
+import {
+  deletePersonMediaLink,
+  httpPersonMediaTransport,
+  removePersonActiveAvatar,
+  resolvePersonMediaUrl,
+  setPersonGalleryItemAsAvatar,
+  uploadAndSetPersonAvatar,
+  uploadPersonGalleryImage,
+  type PersonMediaTransportPort,
+} from './personMediaActions';
 
 export type LineageViewScope = 'wufu' | 'full';
 
 export type PersonAggregateMutation = Omit<UpdatePersonAggregateInput, 'version'>;
 
-export interface LineageTransportPort {
+export type PersonDetailLoadStatus = 'idle' | 'loading' | 'ready' | 'error';
+
+export interface LineageTransportPort extends Partial<PersonMediaTransportPort> {
   fetchGraph: (
     projectId: string,
     lineageId: string,
@@ -106,12 +120,42 @@ export const httpLineageTransport: LineageTransportPort = {
   updatePersonAggregate: updatePersonAggregateRequest,
   createRelative: createRelativeRequest,
   deletePerson: deletePersonRequest,
+  ...httpPersonMediaTransport,
+};
+
+export interface FocusedPersonDetailSnapshot {
+  personId: string | null;
+  person: PersonDto | null;
+  isDetailHydrated: boolean;
+  detailStatus: PersonDetailLoadStatus;
+  detailError: string | null;
+  mediaStatus: PersonDetailLoadStatus;
+  mediaError: string | null;
+  actionError: string | null;
+  attributes: PersonAttributeDto[];
+  mediaItems: PersonMediaLinkItem[];
+}
+
+export const EMPTY_FOCUSED_PERSON_DETAIL_SNAPSHOT: FocusedPersonDetailSnapshot = {
+  personId: null,
+  person: null,
+  isDetailHydrated: false,
+  detailStatus: 'idle',
+  detailError: null,
+  mediaStatus: 'idle',
+  mediaError: null,
+  actionError: null,
+  attributes: [],
+  mediaItems: [],
 };
 
 export interface LineageSessionSnapshot {
   graph: LineageGraphPayload | null;
   graphIndex: LineageGraphIndex;
   persons: PersonDto[];
+  selectedPersonId: string | null;
+  selectedPerson: PersonDto | null;
+  focusedDetail: FocusedPersonDetailSnapshot;
   viewScope: LineageViewScope;
   wufuRootPersonId: string | null;
   isPending: boolean;
@@ -131,15 +175,6 @@ export interface CreateLineageSessionOptions {
   wufuRootPersonId?: string | null;
   onMutated?: () => Promise<void> | void;
   onRefresh?: () => Promise<void> | void;
-  hydrateSelectedPerson?: (
-    personId: string,
-    summaryPerson: PersonDto,
-    options?: { reloadMedia?: boolean },
-  ) => Promise<PersonDto | null>;
-  onPersonUpdated?: (
-    updatedPerson: PersonDto,
-    mergedGraph: LineageGraphPayload,
-  ) => void;
 }
 
 export type LineageSession = ReturnType<typeof createLineageSession>;
@@ -153,6 +188,9 @@ export const EMPTY_LINEAGE_SESSION_SNAPSHOT: LineageSessionSnapshot = {
   graph: null,
   graphIndex: EMPTY_LINEAGE_GRAPH_INDEX,
   persons: [],
+  selectedPersonId: null,
+  selectedPerson: null,
+  focusedDetail: EMPTY_FOCUSED_PERSON_DETAIL_SNAPSHOT,
   viewScope: 'full',
   wufuRootPersonId: null,
   isPending: false,
@@ -161,6 +199,49 @@ export const EMPTY_LINEAGE_SESSION_SNAPSHOT: LineageSessionSnapshot = {
   mutationError: null,
   isVersionConflict: false,
 };
+
+function normalizeId(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
+function syncFocusedDetailFromGraph(
+  currentDetail: FocusedPersonDetailSnapshot,
+  graph: LineageGraphPayload,
+): FocusedPersonDetailSnapshot {
+  if (!currentDetail.personId) return currentDetail;
+  const latest = graph.persons.find((p) => p.id === currentDetail.personId);
+  if (!latest) return currentDetail;
+  const nextAttributes = latest.attributes ?? currentDetail.attributes;
+  const hasEvents = latest.events !== undefined;
+  return {
+    ...currentDetail,
+    person: {
+      ...latest,
+      attributes: nextAttributes,
+    },
+    attributes: nextAttributes,
+    ...(hasEvents
+      ? {
+          isDetailHydrated: true,
+          detailStatus: 'ready' as const,
+          detailError: null,
+        }
+      : {}),
+  };
+}
+
+function resolveSelectedPerson(
+  graph: LineageGraphPayload | null,
+  focusedDetail: FocusedPersonDetailSnapshot,
+  selectedId: string | null,
+): PersonDto | null {
+  if (!selectedId) return null;
+  if (focusedDetail.personId === selectedId && focusedDetail.person) {
+    return focusedDetail.person;
+  }
+  return graph?.persons.find((p) => p.id === selectedId) ?? null;
+}
 
 const nonEmptyOps = <C, U>(create: C[], update: U[], deleteIds: string[]) =>
   create.length || update.length || deleteIds.length
@@ -258,9 +339,20 @@ const spouseEdge = (
 
 export function createLineageSession(options: CreateLineageSessionOptions) {
   const transport = options.transport ?? httpLineageTransport;
+  const mediaTransport: PersonMediaTransportPort = {
+    fetchPersonMediaLinks:
+      transport.fetchPersonMediaLinks ??
+      (async () => ({ items: [] })),
+    uploadMedia:
+      transport.uploadMedia ?? httpPersonMediaTransport.uploadMedia,
+    createMediaLink:
+      transport.createMediaLink ?? httpPersonMediaTransport.createMediaLink,
+    deleteMediaLink:
+      transport.deleteMediaLink ?? httpPersonMediaTransport.deleteMediaLink,
+  };
   let clanSurname = options.clanSurname;
   let startGeneration = Math.max(1, options.lineage.startGeneration ?? 1);
-  let selectedPersonId = options.selectedPersonId ?? null;
+  let selectedPersonId = normalizeId(options.selectedPersonId);
   let wufuRootPersonId = options.wufuRootPersonId ?? null;
   let userOverrodeScope = options.viewScope !== undefined;
   let viewScope: LineageViewScope =
@@ -268,18 +360,30 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
       ? 'wufu'
       : 'full';
   let hasLoadedOnce = false;
+  let disposed = false;
   let loadSeq = 0;
+  let focusContextSeq = 0;
   let detailSeq = 0;
+  let mediaSeq = 0;
   const listeners = new Set<() => void>();
 
   let snapshot: LineageSessionSnapshot = {
     ...EMPTY_LINEAGE_SESSION_SNAPSHOT,
+    selectedPersonId,
     viewScope,
     wufuRootPersonId,
   };
 
   function emit(next: LineageSessionSnapshot): LineageSessionSnapshot {
-    snapshot = next;
+    const selectedPerson = resolveSelectedPerson(
+      next.graph,
+      next.focusedDetail,
+      next.selectedPersonId,
+    );
+    snapshot =
+      selectedPerson === next.selectedPerson
+        ? next
+        : { ...next, selectedPerson };
     for (const listener of listeners) {
       listener();
     }
@@ -290,6 +394,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     graph: LineageGraphPayload,
     isPending = false,
     detailError: string | null = null,
+    focusedDetailOverride?: FocusedPersonDetailSnapshot,
   ): LineageSessionSnapshot {
     const resolvedStartGeneration = Math.max(
       1,
@@ -300,11 +405,15 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
       ...graph,
       startGeneration: resolvedStartGeneration,
     });
+    const focusedDetail =
+      focusedDetailOverride ??
+      syncFocusedDetailFromGraph(snapshot.focusedDetail, graph);
     return emit({
       ...snapshot,
       graph,
       graphIndex,
       persons: graph.persons,
+      focusedDetail,
       isPending,
       detailError,
     });
@@ -323,6 +432,17 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
       detailError: null,
       mutationError: null,
       isVersionConflict: false,
+    });
+  }
+
+  function clearDetailActionError() {
+    if (snapshot.focusedDetail.actionError === null) return;
+    emit({
+      ...snapshot,
+      focusedDetail: {
+        ...snapshot.focusedDetail,
+        actionError: null,
+      },
     });
   }
 
@@ -350,105 +470,338 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     }
   }
 
-  function setSelectedPersonId(personId: string | null): void {
-    selectedPersonId = personId;
-    if (!personId && snapshot.detailError) {
-      emit({ ...snapshot, detailError: null });
+  function resetFocusedDetail(): void {
+    focusContextSeq += 1;
+    detailSeq += 1;
+    mediaSeq += 1;
+    if (
+      snapshot.selectedPersonId === null &&
+      snapshot.focusedDetail.personId === null &&
+      !snapshot.detailError &&
+      !snapshot.isDetailFetching
+    ) {
+      return;
     }
-  }
-
-  function syncPersonDetail(person: PersonDto): void {
-    if (!snapshot.graph) return;
-    const merged = mergePersonDetailIntoGraph(snapshot.graph, person);
-    if (merged === snapshot.graph) return;
-    const graphIndex = buildLineageGraphIndex(merged);
     emit({
       ...snapshot,
-      graph: merged,
-      graphIndex,
-      persons: merged.persons,
+      selectedPersonId: null,
+      selectedPerson: null,
+      focusedDetail: { ...EMPTY_FOCUSED_PERSON_DETAIL_SNAPSHOT },
+      isDetailFetching: false,
       detailError: null,
     });
   }
 
-  async function hydrateSelectedPerson(personId: string | null): Promise<void> {
-    selectedPersonId = personId;
+  function beginFocusedContext(
+    personId: string,
+    summaryPerson: PersonDto | null,
+  ): number {
+    focusContextSeq += 1;
+    detailSeq += 1;
+    mediaSeq += 1;
+    emit({
+      ...snapshot,
+      selectedPersonId: personId,
+      isDetailFetching: true,
+      detailError: null,
+      focusedDetail: {
+        personId,
+        person: summaryPerson,
+        isDetailHydrated: false,
+        detailStatus: 'loading',
+        detailError: null,
+        mediaStatus: transport.fetchPersonMediaLinks ? 'loading' : 'ready',
+        mediaError: null,
+        actionError: null,
+        attributes: summaryPerson?.attributes ?? [],
+        mediaItems: [],
+      },
+    });
+    return focusContextSeq;
+  }
+
+  async function loadFocusedMedia(
+    personId: string,
+    expectedContextSeq = focusContextSeq,
+  ): Promise<PersonMediaLinkItem[] | null> {
+    if (!transport.fetchPersonMediaLinks) {
+      if (!disposed && expectedContextSeq === focusContextSeq) {
+        emit({
+          ...snapshot,
+          focusedDetail: {
+            ...snapshot.focusedDetail,
+            mediaStatus: 'ready',
+            mediaError: null,
+            mediaItems: [],
+          },
+        });
+      }
+      return [];
+    }
+    const reqMediaSeq = ++mediaSeq;
+    emit({
+      ...snapshot,
+      focusedDetail: {
+        ...snapshot.focusedDetail,
+        mediaStatus: 'loading',
+        mediaError: null,
+      },
+    });
+    try {
+      const { items } = await mediaTransport.fetchPersonMediaLinks(
+        options.projectId,
+        personId,
+      );
+      if (
+        disposed ||
+        expectedContextSeq !== focusContextSeq ||
+        reqMediaSeq !== mediaSeq
+      ) {
+        return null;
+      }
+      const nextItems = items ?? [];
+      emit({
+        ...snapshot,
+        focusedDetail: {
+          ...snapshot.focusedDetail,
+          mediaStatus: 'ready',
+          mediaError: null,
+          mediaItems: nextItems,
+        },
+      });
+      return nextItems;
+    } catch (err) {
+      if (
+        disposed ||
+        expectedContextSeq !== focusContextSeq ||
+        reqMediaSeq !== mediaSeq
+      ) {
+        return null;
+      }
+      emit({
+        ...snapshot,
+        focusedDetail: {
+          ...snapshot.focusedDetail,
+          mediaStatus: 'error',
+          mediaError: errorMessage(err),
+        },
+      });
+      return null;
+    }
+  }
+
+  async function loadFocusedDetail(
+    personId: string,
+    summaryFallback: PersonDto | null,
+    loadOpts: { mergeIntoSnapshotGraph?: boolean } = {},
+  ): Promise<PersonDto | null> {
+    const reqContextSeq = focusContextSeq;
+    const reqDetailSeq = ++detailSeq;
+    const mergeIntoGraph = loadOpts.mergeIntoSnapshotGraph ?? true;
+
+    emit({
+      ...snapshot,
+      isDetailFetching: true,
+      detailError: null,
+      focusedDetail: {
+        ...snapshot.focusedDetail,
+        personId,
+        person: snapshot.focusedDetail.person ?? summaryFallback,
+        detailStatus: 'loading',
+        detailError: null,
+      },
+    });
+
+    try {
+      const { person } = await transport.fetchPersonDetail(
+        options.projectId,
+        personId,
+      );
+      if (
+        disposed ||
+        reqContextSeq !== focusContextSeq ||
+        reqDetailSeq !== detailSeq
+      ) {
+        return null;
+      }
+      const nextPerson: PersonDto = {
+        ...person,
+        attributes: person.attributes ?? [],
+      };
+      const nextFocusedDetail: FocusedPersonDetailSnapshot = {
+        ...snapshot.focusedDetail,
+        personId,
+        person: nextPerson,
+        isDetailHydrated: true,
+        detailStatus: 'ready',
+        detailError: null,
+        attributes: nextPerson.attributes ?? [],
+      };
+      if (mergeIntoGraph && snapshot.graph) {
+        const merged = mergePersonDetailIntoGraph(snapshot.graph, nextPerson);
+        const graphIndex = buildLineageGraphIndex(merged);
+        emit({
+          ...snapshot,
+          graph: merged,
+          graphIndex,
+          persons: merged.persons,
+          focusedDetail: nextFocusedDetail,
+          isDetailFetching: false,
+          detailError: null,
+        });
+      } else {
+        emit({
+          ...snapshot,
+          focusedDetail: nextFocusedDetail,
+          isDetailFetching: false,
+          detailError: null,
+        });
+      }
+      return nextPerson;
+    } catch (err) {
+      if (
+        disposed ||
+        reqContextSeq !== focusContextSeq ||
+        reqDetailSeq !== detailSeq
+      ) {
+        return null;
+      }
+      const errMsg = errorMessage(err);
+      emit({
+        ...snapshot,
+        isDetailFetching: false,
+        detailError: errMsg,
+        focusedDetail: {
+          ...snapshot.focusedDetail,
+          person: snapshot.focusedDetail.person ?? summaryFallback,
+          detailStatus: 'error',
+          detailError: errMsg,
+        },
+      });
+      return null;
+    }
+  }
+
+  function setSelectedPersonId(rawPersonId: string | null): void {
+    if (disposed) return;
+    const personId = normalizeId(rawPersonId);
     if (!personId) {
-      if (snapshot.detailError || snapshot.isDetailFetching) {
-        emit({ ...snapshot, isDetailFetching: false, detailError: null });
+      selectedPersonId = null;
+      resetFocusedDetail();
+      return;
+    }
+
+    if (
+      personId === selectedPersonId &&
+      (snapshot.focusedDetail.personId === personId || !hasLoadedOnce)
+    ) {
+      const summary =
+        snapshot.graph?.persons.find((p) => p.id === personId) ?? null;
+      if (
+        !snapshot.focusedDetail.isDetailHydrated &&
+        summary &&
+        summary !== snapshot.focusedDetail.person &&
+        snapshot.focusedDetail.personId === personId
+      ) {
+        emit({
+          ...snapshot,
+          focusedDetail: { ...snapshot.focusedDetail, person: summary },
+        });
       }
       return;
     }
-    if (!snapshot.graph) return;
-    const dto = snapshot.graph.persons.find((p) => p.id === personId);
-    if (!dto) return;
-    const seq = ++detailSeq;
-    emit({ ...snapshot, isDetailFetching: true, detailError: null });
-    try {
-      const person = options.hydrateSelectedPerson
-        ? await options.hydrateSelectedPerson(personId, dto)
-        : (await transport.fetchPersonDetail(options.projectId, personId))
-            .person;
-      if (seq !== detailSeq || !snapshot.graph) return;
-      if (!person) {
-        emit({ ...snapshot, isDetailFetching: false });
-        return;
-      }
-      const merged = mergePersonDetailIntoGraph(snapshot.graph, person);
-      const graphIndex = buildLineageGraphIndex(merged);
-      emit({
-        ...snapshot,
-        graph: merged,
-        graphIndex,
-        persons: merged.persons,
-        isDetailFetching: false,
-        detailError: null,
-      });
-    } catch (err) {
-      if (seq === detailSeq) {
-        emit({
-          ...snapshot,
-          isDetailFetching: false,
-          detailError: errorMessage(err),
-        });
-      }
+
+    selectedPersonId = personId;
+    if (!hasLoadedOnce) {
+      emit({ ...snapshot, selectedPersonId: personId });
+      return;
     }
+
+    const summary =
+      snapshot.graph?.persons.find((p) => p.id === personId) ?? null;
+    if (snapshot.graph && !summary) {
+      resetFocusedDetail();
+      return;
+    }
+    const ctxSeq = beginFocusedContext(personId, summary);
+    void loadFocusedDetail(personId, summary);
+    void loadFocusedMedia(personId, ctxSeq);
+  }
+
+  async function hydrateSelectedPerson(
+    rawPersonId: string | null,
+  ): Promise<void> {
+    if (disposed) return;
+    const personId = normalizeId(rawPersonId);
+    if (!personId) {
+      selectedPersonId = null;
+      resetFocusedDetail();
+      return;
+    }
+    selectedPersonId = personId;
+    if (!snapshot.graph) return;
+    const summary = snapshot.graph.persons.find((p) => p.id === personId);
+    if (!summary) return;
+    const sameContext = snapshot.focusedDetail.personId === personId;
+    if (!sameContext) {
+      const ctxSeq = beginFocusedContext(personId, summary);
+      void loadFocusedMedia(personId, ctxSeq);
+    }
+    await loadFocusedDetail(personId, summary);
   }
 
   async function mergeSelectedDetailIfPresent(
     graph: LineageGraphPayload,
     opts?: { reloadMedia?: boolean },
-  ): Promise<{ graph: LineageGraphPayload; detailError: string | null }> {
+  ): Promise<{
+    graph: LineageGraphPayload;
+    detailError: string | null;
+    focusedDetail: FocusedPersonDetailSnapshot;
+  }> {
     const targetId = selectedPersonId;
-    if (!targetId) return { graph, detailError: null };
-    const summary = graph.persons.find((p) => p.id === targetId);
-    if (!summary) return { graph, detailError: null };
-    if (options.hydrateSelectedPerson) {
-      const hydrated = await options.hydrateSelectedPerson(
-        targetId,
-        summary,
-        opts,
-      );
-      return {
-        graph: hydrated ? mergePersonDetailIntoGraph(graph, hydrated) : graph,
-        detailError: null,
-      };
-    }
-    try {
-      const { person } = await transport.fetchPersonDetail(
-        options.projectId,
-        targetId,
-      );
-      return {
-        graph: mergePersonDetailIntoGraph(graph, person),
-        detailError: null,
-      };
-    } catch (err) {
+    if (!targetId) {
       return {
         graph,
-        detailError: errorMessage(err),
+        detailError: null,
+        focusedDetail: { ...EMPTY_FOCUSED_PERSON_DETAIL_SNAPSHOT },
       };
     }
+    const summary = graph.persons.find((p) => p.id === targetId);
+    if (!summary) {
+      focusContextSeq += 1;
+      detailSeq += 1;
+      mediaSeq += 1;
+      return {
+        graph,
+        detailError: null,
+        focusedDetail: { ...EMPTY_FOCUSED_PERSON_DETAIL_SNAPSHOT },
+      };
+    }
+
+    const sameContext = snapshot.focusedDetail.personId === targetId;
+    let ctxSeq = focusContextSeq;
+    if (!sameContext) {
+      ctxSeq = beginFocusedContext(targetId, summary);
+      void loadFocusedMedia(targetId, ctxSeq);
+    } else if (
+      opts?.reloadMedia ||
+      snapshot.focusedDetail.mediaStatus === 'idle' ||
+      snapshot.focusedDetail.mediaStatus === 'error'
+    ) {
+      void loadFocusedMedia(targetId, ctxSeq);
+    }
+
+    const hydrated = await loadFocusedDetail(targetId, summary, {
+      mergeIntoSnapshotGraph: false,
+    });
+    const mergedGraph = hydrated
+      ? mergePersonDetailIntoGraph(graph, hydrated)
+      : graph;
+    return {
+      graph: mergedGraph,
+      detailError: snapshot.focusedDetail.detailError,
+      focusedDetail: snapshot.focusedDetail,
+    };
   }
 
   async function fetchCurrentGraph(): Promise<LineageGraphPayload> {
@@ -474,14 +827,17 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     emit({ ...snapshot, viewScope, wufuRootPersonId, isPending: true });
     try {
       const graph = await fetchCurrentGraph();
-      if (seq !== loadSeq) return snapshot;
-      // 同步回填当前选中人物的完整详情（events/names），避免图重载后个人事件与别名被摘要 DTO 覆盖且不刷新
-      const { graph: hydratedGraph, detailError } =
-        await mergeSelectedDetailIfPresent(graph, opts);
-      if (seq !== loadSeq) return snapshot;
-      return setGraphState(hydratedGraph, false, detailError);
+      if (seq !== loadSeq || disposed) return snapshot;
+      // 同步回填当前选中人物的完整详情（events/names/attributes），避免图重载后被摘要 DTO 覆盖
+      const {
+        graph: hydratedGraph,
+        detailError,
+        focusedDetail,
+      } = await mergeSelectedDetailIfPresent(graph, opts);
+      if (seq !== loadSeq || disposed) return snapshot;
+      return setGraphState(hydratedGraph, false, detailError, focusedDetail);
     } catch (err) {
-      if (seq === loadSeq) {
+      if (seq === loadSeq && !disposed) {
         emit({
           ...snapshot,
           isPending: false,
@@ -535,16 +891,233 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
   function patchPersonAvatar(
     personId: string,
     avatar: DerivedPersonAvatarDto,
+    nextMediaItems?: PersonMediaLinkItem[],
   ): void {
-    if (!snapshot.graph) return;
-    const patched = patchPersonAvatarInGraph(snapshot.graph, personId, avatar);
-    if (patched === snapshot.graph) return;
+    const nextGraph = snapshot.graph
+      ? patchPersonAvatarInGraph(snapshot.graph, personId, avatar)
+      : null;
+    const isFocused = snapshot.focusedDetail.personId === personId;
+    const nextFocusedDetail: FocusedPersonDetailSnapshot = isFocused
+      ? {
+          ...snapshot.focusedDetail,
+          person: snapshot.focusedDetail.person
+            ? {
+                ...snapshot.focusedDetail.person,
+                avatarKey: avatar.avatarKey,
+                avatarAssetId: avatar.avatarAssetId,
+              }
+            : null,
+          ...(nextMediaItems !== undefined ? { mediaItems: nextMediaItems } : {}),
+        }
+      : snapshot.focusedDetail;
+    if (nextGraph === snapshot.graph && nextFocusedDetail === snapshot.focusedDetail) {
+      return;
+    }
     emit({
       ...snapshot,
-      graph: patched,
-      persons: patched.persons,
+      ...(nextGraph
+        ? { graph: nextGraph, persons: nextGraph.persons }
+        : {}),
+      focusedDetail: nextFocusedDetail,
     });
     void options.onMutated?.();
+  }
+
+  async function retryDetail(): Promise<PersonDto | null> {
+    if (disposed || !snapshot.focusedDetail.personId) return null;
+    return loadFocusedDetail(
+      snapshot.focusedDetail.personId,
+      snapshot.focusedDetail.person,
+    );
+  }
+
+  async function retryMedia(): Promise<PersonMediaLinkItem[] | null> {
+    if (disposed || !snapshot.focusedDetail.personId) return null;
+    return loadFocusedMedia(snapshot.focusedDetail.personId, focusContextSeq);
+  }
+
+  async function uploadGalleryImage(
+    file: File,
+  ): Promise<
+    | { item: PersonMediaLinkItem; error: null }
+    | { item: null; error: string }
+  > {
+    const reqPersonId = snapshot.focusedDetail.personId;
+    if (disposed || !reqPersonId) {
+      return { item: null, error: '未选中人物' };
+    }
+    const reqContextSeq = focusContextSeq;
+    clearDetailActionError();
+    try {
+      const { entry, nextMediaItems } = await uploadPersonGalleryImage(
+        mediaTransport,
+        options.projectId,
+        reqPersonId,
+        snapshot.focusedDetail.mediaItems,
+        file,
+      );
+      if (disposed || reqContextSeq !== focusContextSeq) {
+        return { item: null, error: '当前人物已切换' };
+      }
+      emit({
+        ...snapshot,
+        focusedDetail: {
+          ...snapshot.focusedDetail,
+          mediaStatus: 'ready',
+          mediaError: null,
+          mediaItems: nextMediaItems,
+        },
+      });
+      return { item: entry, error: null };
+    } catch (err) {
+      const msg = errorMessage(err);
+      if (!disposed && reqContextSeq === focusContextSeq) {
+        emit({
+          ...snapshot,
+          focusedDetail: { ...snapshot.focusedDetail, actionError: msg },
+        });
+      }
+      return { item: null, error: msg };
+    }
+  }
+
+  async function uploadAndSetAvatar(
+    blob: Blob,
+    contentType: string,
+  ): Promise<DerivedPersonAvatarDto | null> {
+    const reqPersonId = snapshot.focusedDetail.personId;
+    if (disposed || !reqPersonId) return null;
+    const reqContextSeq = focusContextSeq;
+    clearDetailActionError();
+    try {
+      const { derivedAvatar, nextMediaItems } = await uploadAndSetPersonAvatar(
+        mediaTransport,
+        options.projectId,
+        reqPersonId,
+        snapshot.focusedDetail.mediaItems,
+        blob,
+        contentType,
+      );
+      if (disposed || reqContextSeq !== focusContextSeq) return null;
+      patchPersonAvatar(reqPersonId, derivedAvatar, nextMediaItems);
+      return derivedAvatar;
+    } catch (err) {
+      if (!disposed && reqContextSeq === focusContextSeq) {
+        emit({
+          ...snapshot,
+          focusedDetail: {
+            ...snapshot.focusedDetail,
+            actionError: errorMessage(err),
+          },
+        });
+      }
+      return null;
+    }
+  }
+
+  async function setGalleryItemAsAvatar(
+    item: PersonMediaLinkItem,
+  ): Promise<DerivedPersonAvatarDto | null> {
+    const reqPersonId = snapshot.focusedDetail.personId;
+    if (disposed || !reqPersonId) return null;
+    const reqContextSeq = focusContextSeq;
+    clearDetailActionError();
+    try {
+      const { derivedAvatar, nextMediaItems } =
+        await setPersonGalleryItemAsAvatar(
+          mediaTransport,
+          options.projectId,
+          reqPersonId,
+          snapshot.focusedDetail.mediaItems,
+          item,
+        );
+      if (disposed || reqContextSeq !== focusContextSeq) return null;
+      patchPersonAvatar(reqPersonId, derivedAvatar, nextMediaItems);
+      return derivedAvatar;
+    } catch (err) {
+      if (!disposed && reqContextSeq === focusContextSeq) {
+        emit({
+          ...snapshot,
+          focusedDetail: {
+            ...snapshot.focusedDetail,
+            actionError: errorMessage(err),
+          },
+        });
+      }
+      return null;
+    }
+  }
+
+  async function deleteMediaLink(
+    linkId: string,
+  ): Promise<{ ok: boolean; avatar: DerivedPersonAvatarDto | null }> {
+    const reqPersonId = snapshot.focusedDetail.personId;
+    if (disposed || !reqPersonId) return { ok: false, avatar: null };
+    const reqContextSeq = focusContextSeq;
+    clearDetailActionError();
+    try {
+      const { nextMediaItems, derivedAvatar } = await deletePersonMediaLink(
+        mediaTransport,
+        options.projectId,
+        snapshot.focusedDetail.mediaItems,
+        linkId,
+      );
+      if (disposed || reqContextSeq !== focusContextSeq) {
+        return { ok: false, avatar: null };
+      }
+      if (derivedAvatar) {
+        patchPersonAvatar(reqPersonId, derivedAvatar, nextMediaItems);
+        return { ok: true, avatar: derivedAvatar };
+      }
+      emit({
+        ...snapshot,
+        focusedDetail: {
+          ...snapshot.focusedDetail,
+          mediaItems: nextMediaItems,
+        },
+      });
+      return { ok: true, avatar: null };
+    } catch (err) {
+      if (!disposed && reqContextSeq === focusContextSeq) {
+        emit({
+          ...snapshot,
+          focusedDetail: {
+            ...snapshot.focusedDetail,
+            actionError: errorMessage(err),
+          },
+        });
+      }
+      return { ok: false, avatar: null };
+    }
+  }
+
+  async function removeActiveAvatar(): Promise<DerivedPersonAvatarDto | null> {
+    const reqPersonId = snapshot.focusedDetail.personId;
+    if (disposed || !reqPersonId) return null;
+    const reqContextSeq = focusContextSeq;
+    clearDetailActionError();
+    try {
+      const { derivedAvatar, nextMediaItems } = await removePersonActiveAvatar(
+        mediaTransport,
+        options.projectId,
+        reqPersonId,
+        snapshot.focusedDetail.mediaItems,
+      );
+      if (disposed || reqContextSeq !== focusContextSeq) return null;
+      patchPersonAvatar(reqPersonId, derivedAvatar, nextMediaItems);
+      return derivedAvatar;
+    } catch (err) {
+      if (!disposed && reqContextSeq === focusContextSeq) {
+        emit({
+          ...snapshot,
+          focusedDetail: {
+            ...snapshot.focusedDetail,
+            actionError: errorMessage(err),
+          },
+        });
+      }
+      return null;
+    }
   }
 
   /**
@@ -586,6 +1159,10 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
             graph: merged,
             graphIndex,
             persons: merged.persons,
+            focusedDetail: syncFocusedDetailFromGraph(
+              snapshot.focusedDetail,
+              merged,
+            ),
           });
         }
       } catch {
@@ -655,16 +1232,15 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
           graph: merged,
           graphIndex,
           persons: merged.persons,
+          focusedDetail: syncFocusedDetailFromGraph(
+            snapshot.focusedDetail,
+            merged,
+          ),
           detailError: null,
         });
       }
       if (relatedIds.length > 0) {
         await syncAutoBiographies(relatedIds);
-      }
-      if (snapshot.graph) {
-        const latestPerson =
-          snapshot.graph.persons.find((p) => p.id === personId) ?? result.person;
-        options.onPersonUpdated?.(latestPerson, snapshot.graph);
       }
       return true;
     }, false);
@@ -982,10 +1558,29 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     setSelectedPersonId,
     setViewScope,
     syncWufuRoot,
-    syncPersonDetail,
     hydrateSelectedPerson,
     patchPersonAvatar,
     clearError,
+    clearDetailActionError,
+    retryDetail,
+    retryMedia,
+    uploadGalleryImage,
+    uploadAndSetAvatar,
+    setGalleryItemAsAvatar,
+    deleteMediaLink,
+    removeActiveAvatar,
+    resolveMediaUrl: (key: string) =>
+      resolvePersonMediaUrl(options.projectId, key),
+    reactivate() {
+      disposed = false;
+    },
+    dispose() {
+      disposed = true;
+      loadSeq += 1;
+      focusContextSeq += 1;
+      detailSeq += 1;
+      mediaSeq += 1;
+    },
     loadCanvas,
     refresh,
     updatePersonAggregate,

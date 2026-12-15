@@ -7,17 +7,18 @@ import {
   type LineageDto,
   type LineageGraphPayload,
   type PersonDto,
+  type PersonMediaLinkItem,
 } from '../api';
 import type {
   AddRelativeContext,
   AddRelativeSubmitPayload,
 } from '../domain/addRelativeForm';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
-import type { PersonDetailSession } from '../domain/personDetail';
 import {
   createLineageSession,
   EMPTY_LINEAGE_SESSION_SNAPSHOT,
   httpLineageTransport,
+  type FocusedPersonDetailSnapshot,
   type LineageSessionSnapshot,
   type LineageTransportPort,
   type LineageViewScope,
@@ -25,12 +26,35 @@ import {
 } from '../domain/lineageSession';
 import { invalidateLineageGraph, lineageKeys } from '../queries';
 
+export interface LineageFocusedPersonDetail extends FocusedPersonDetailSnapshot {
+  clearActionError: () => void;
+  retryDetail: () => Promise<PersonDto | null>;
+  retryMedia: () => Promise<PersonMediaLinkItem[] | null>;
+  uploadGalleryImage: (
+    file: File,
+  ) => Promise<
+    | { item: PersonMediaLinkItem; error: null }
+    | { item: null; error: string }
+  >;
+  uploadAndSetAvatar: (
+    blob: Blob,
+    contentType: string,
+  ) => Promise<DerivedPersonAvatarDto | null>;
+  setGalleryItemAsAvatar: (
+    item: PersonMediaLinkItem,
+  ) => Promise<DerivedPersonAvatarDto | null>;
+  deleteMediaLink: (
+    linkId: string,
+  ) => Promise<{ ok: boolean; avatar: DerivedPersonAvatarDto | null }>;
+  removeActiveAvatar: () => Promise<DerivedPersonAvatarDto | null>;
+  resolveMediaUrl: (key: string) => string | undefined;
+}
+
 export interface UseLineageSessionParams {
   projectId: string;
   lineage: LineageDto | null;
   clanSurname: string;
   selectedPersonId: string | null;
-  personDetail?: PersonDetailSession | null;
   wufuRootPersonId?: string | null;
 }
 
@@ -38,6 +62,8 @@ export interface UseLineageSessionResult {
   graphData: LineageGraphPayload | undefined;
   graphIndex: LineageGraphIndex;
   persons: PersonDto[];
+  selectedPerson: PersonDto | null;
+  focusedDetail: LineageFocusedPersonDetail;
   viewScope: LineageViewScope;
   isPending: boolean;
   isDetailFetching: boolean;
@@ -77,15 +103,14 @@ const NOOP_SUBSCRIBE = () => () => {};
 
 /**
  * Thin React binding over LineageSession: keeps session identity stable across
- * viewScope/wufuRoot transitions and delegates all reads, remote search,
- * selected-person hydration, mutations, and VERSION_CONFLICT state to LineageSession.
+ * viewScope/wufuRoot/selection transitions and exposes unified graph + focused-person
+ * detail/media state via a single useSyncExternalStore subscription.
  */
 export function useLineageSession({
   projectId,
   lineage,
   clanSurname,
   selectedPersonId,
-  personDetail = null,
   wufuRootPersonId = null,
 }: UseLineageSessionParams): UseLineageSessionResult {
   const queryClient = useQueryClient();
@@ -113,51 +138,19 @@ export function useLineageSession({
       transport,
       onMutated: invalidateGraph,
       onRefresh: invalidateGraph,
-      hydrateSelectedPerson: personDetail
-        ? (personId, summaryPerson, opts) =>
-            personDetail.hydrateFromCanvas(
-              projectId,
-              personId,
-              summaryPerson,
-              opts,
-            )
-        : undefined,
-      onPersonUpdated: personDetail
-        ? (updatedPerson, mergedGraph) => {
-            const focusedId = personDetail.getSnapshot().personId;
-            if (!focusedId) return;
-            const latestFocused =
-              focusedId === updatedPerson.id
-                ? updatedPerson
-                : mergedGraph.persons.find((p) => p.id === focusedId) ?? null;
-            if (latestFocused) {
-              personDetail.syncExternalPerson(latestFocused);
-            }
-          }
-        : undefined,
     });
-    // Recreate session only when switching project, lineage, queryClient, or detail module.
+    // Recreate session only when switching project, lineage, or queryClient.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, lineage?.id, queryClient, personDetail]);
+  }, [projectId, lineage?.id, queryClient]);
 
   useEffect(() => {
-    if (!personDetail) return;
-    if (!session) {
-      personDetail.setCollaborators({});
-      return;
-    }
-    personDetail.setCollaborators({
-      onPersonSynced: (person) => {
-        session.syncPersonDetail(person);
-      },
-      onAvatarChanged: (personId, avatar) => {
-        session.patchPersonAvatar(personId, avatar);
-      },
-    });
+    if (!session) return;
+    session.reactivate();
+    void session.loadCanvas();
     return () => {
-      personDetail.setCollaborators({});
+      session.dispose();
     };
-  }, [session, personDetail]);
+  }, [session]);
 
   useEffect(() => {
     session?.setClanSurname(clanSurname);
@@ -172,11 +165,6 @@ export function useLineageSession({
   }, [session, wufuRootPersonId]);
 
   useEffect(() => {
-    if (!session) return;
-    void session.loadCanvas();
-  }, [session]);
-
-  useEffect(() => {
     session?.setSelectedPersonId(selectedPersonId);
   }, [session, selectedPersonId]);
 
@@ -186,10 +174,34 @@ export function useLineageSession({
     () => EMPTY_LINEAGE_SESSION_SNAPSHOT,
   );
 
+  const focusedDetail: LineageFocusedPersonDetail = {
+    ...snapshot.focusedDetail,
+    clearActionError: () => session?.clearDetailActionError(),
+    retryDetail: async () => (session ? session.retryDetail() : null),
+    retryMedia: async () => (session ? session.retryMedia() : null),
+    uploadGalleryImage: async (file) =>
+      session
+        ? session.uploadGalleryImage(file)
+        : { item: null, error: '当前谱系未就绪' },
+    uploadAndSetAvatar: async (blob, contentType) =>
+      session ? session.uploadAndSetAvatar(blob, contentType) : null,
+    setGalleryItemAsAvatar: async (item) =>
+      session ? session.setGalleryItemAsAvatar(item) : null,
+    deleteMediaLink: async (linkId) =>
+      session
+        ? session.deleteMediaLink(linkId)
+        : { ok: false, avatar: null },
+    removeActiveAvatar: async () =>
+      session ? session.removeActiveAvatar() : null,
+    resolveMediaUrl: (key) => session?.resolveMediaUrl(key),
+  };
+
   return {
     graphData: snapshot.graph ?? undefined,
     graphIndex: snapshot.graphIndex,
     persons: snapshot.persons,
+    selectedPerson: snapshot.selectedPerson,
+    focusedDetail,
     viewScope: snapshot.viewScope,
     isPending: snapshot.isPending,
     isDetailFetching: snapshot.isDetailFetching,

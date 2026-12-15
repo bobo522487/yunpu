@@ -457,7 +457,6 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
       makeEventDto(UUID_EVENT_1, 'education', '初学', 0),
     ];
     let serverVersion = 3;
-    const syncedUpdates: PersonDto[] = [];
 
     const { transport, calls } = createInMemoryTransport({
       graph,
@@ -511,7 +510,6 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
       clanSurname: '陈',
       selectedPersonId: UUID_CHILD,
       transport,
-      onPersonUpdated: (updated) => syncedUpdates.push(updated),
     });
 
     await session.loadCanvas();
@@ -543,7 +541,7 @@ describe('LineageSession — explicit aggregate updates, portrait decoupling & c
       calls.filter((c) => c.op === 'fetchPersonDetail').length,
       detailCallsAfterLoad,
     );
-    assert.equal(syncedUpdates.length, 1);
+    assert.equal(session.getSnapshot().focusedDetail.person?.version, 5);
 
     const afterAddPerson = session
       .getSnapshot()

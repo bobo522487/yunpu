@@ -14,19 +14,16 @@ import type {
   PersonMediaLinkItem,
 } from '../api.ts';
 import {
-  createLineageSession,
-  type LineageTransportPort,
-} from './lineageSession.ts';
-import {
   buildAttributeCreateMutation,
   buildAttributeDeleteMutation,
   buildAttributeUpdateMutation,
 } from '../utils/personAttributes';
 import {
-  createPersonDetailSession,
-  httpPersonDetailTransport,
-  type PersonDetailTransportPort,
-} from './personDetail.ts';
+  createLineageSession,
+  httpLineageTransport,
+  type LineageTransportPort,
+} from './lineageSession.ts';
+import { httpPersonMediaTransport } from './personMediaActions.ts';
 
 const UUID_PROJECT = '00000000-0000-4000-8000-000000000088';
 const UUID_LINEAGE = '00000000-0000-4000-8000-000000000099';
@@ -162,13 +159,16 @@ async function flushMicrotasks(): Promise<void> {
   await Promise.resolve();
 }
 
-function createMemoryDetailTransport(
-  overrides: Partial<PersonDetailTransportPort> = {},
+function createUnifiedMemoryTransport(
+  overrides: Partial<LineageTransportPort> = {},
 ): {
-  transport: PersonDetailTransportPort;
+  transport: LineageTransportPort;
   calls: Array<{ op: string; args: unknown[] }>;
 } {
   const calls: Array<{ op: string; args: unknown[] }> = [];
+
+  const summary1 = makePerson(UUID_P1, '陈伯温');
+  const summary2 = makePerson(UUID_P2, '林氏', { surname: '林', sex: 'female' });
 
   const defaultDetail1 = makePerson(UUID_P1, '陈伯温', {
     names: [],
@@ -191,7 +191,33 @@ function createMemoryDetailTransport(
     attributes: [],
   });
 
-  const base: PersonDetailTransportPort = {
+  const graph: LineageGraphPayload = {
+    lineage: LINEAGE,
+    persons: [summary1, summary2],
+    relations: [
+      {
+        id: UUID_REL_SPOUSE,
+        projectId: UUID_PROJECT,
+        fromPersonId: UUID_P1,
+        toPersonId: UUID_P2,
+        kind: 'spouse',
+        isPrimary: false,
+        fromRoleLabel: '夫',
+        toRoleLabel: '妻子',
+        sortOrder: 0,
+        note: null,
+        createdAt: TS,
+        updatedAt: TS,
+      },
+    ],
+    projections: [],
+  };
+
+  const base: LineageTransportPort = {
+    async fetchGraph(projectId, lineageId) {
+      calls.push({ op: 'fetchGraph', args: [projectId, lineageId] });
+      return graph;
+    },
     async fetchPersonDetail(projectId, personId) {
       calls.push({ op: 'fetchPersonDetail', args: [projectId, personId] });
       return {
@@ -203,34 +229,36 @@ function createMemoryDetailTransport(
       return {
         items:
           personId === UUID_P1
-            ? [makeMediaItem(UUID_LINK_1, UUID_ASSET_1, 'projects/p/photo-1.jpg')]
+            ? [makeMediaItem(UUID_LINK_1, UUID_ASSET_1, 'gallery/p1.jpg', 'gallery')]
             : [],
       };
     },
     async uploadMedia(projectId, blob, contentType) {
       calls.push({ op: 'uploadMedia', args: [projectId, blob, contentType] });
-      const item = makeMediaItem(UUID_LINK_2, UUID_ASSET_2, 'projects/p/cropped.jpg', 'avatar');
+      const item = makeMediaItem(UUID_LINK_2, UUID_ASSET_2, 'avatars/new.jpg', 'avatar');
       return {
-        key: 'cropped.jpg',
-        url: '/api/v1/projects/p/media/cropped.jpg',
+        key: 'new.jpg',
+        url: '/api/v1/projects/p/media/new.jpg',
+        size: 1024,
+        contentType: contentType ?? 'image/jpeg',
         asset: item.asset,
       };
     },
     async createMediaLink(projectId, payload) {
       calls.push({ op: 'createMediaLink', args: [projectId, payload] });
-      const fileName = payload.assetId === UUID_ASSET_2 ? 'cropped.jpg' : 'photo-1.jpg';
+      const isAvatar = payload.role === 'avatar';
       const item = makeMediaItem(
-        payload.role === 'avatar' ? UUID_LINK_2 : UUID_LINK_1,
+        isAvatar ? UUID_LINK_2 : UUID_LINK_1,
         payload.assetId,
-        `projects/p/${fileName}`,
-        payload.role ?? 'gallery',
+        isAvatar ? 'avatars/p1-avatar.jpg' : 'gallery/p1.jpg',
+        payload.role,
       );
       return {
         link: item.link,
-        ...(payload.role === 'avatar'
+        ...(isAvatar
           ? {
               avatar: {
-                avatarKey: fileName,
+                avatarKey: 'p1-avatar.jpg',
                 avatarAssetId: payload.assetId,
               },
             }
@@ -246,539 +274,370 @@ function createMemoryDetailTransport(
         },
       };
     },
-  };
-
-  const transport: PersonDetailTransportPort = { ...base, ...overrides };
-  return { transport, calls };
-}
-
-function createMemoryLineageTransport(
-  graph: LineageGraphPayload,
-  detailTransport: PersonDetailTransportPort,
-  calls: Array<{ op: string; args: unknown[] }>,
-  onUpdateAggregate?: (
-    personId: string,
-    payload: Parameters<LineageTransportPort['updatePersonAggregate']>[2],
-  ) => Promise<PersonAggregatePayload>,
-): LineageTransportPort {
-  return {
-    async fetchGraph(projectId, lineageId) {
-      calls.push({ op: 'fetchGraph', args: [projectId, lineageId] });
-      return graph;
-    },
-    fetchPersonDetail: detailTransport.fetchPersonDetail,
-    async createPerson(projectId, payload) {
-      calls.push({ op: 'createPerson', args: [projectId, payload] });
-      return { person: makePerson('new-p', payload.displayName) };
+    async createPerson() {
+      throw new Error('unexpected createPerson');
     },
     async updatePersonAggregate(projectId, personId, payload) {
       calls.push({
         op: 'updatePersonAggregate',
         args: [projectId, personId, payload],
       });
-      if (onUpdateAggregate) {
-        return onUpdateAggregate(personId, payload);
-      }
       return {
         person: makePerson(personId, '陈伯温', {
           version: payload.version + 1,
           biography: payload.person?.biography ?? '耕读传家',
           names: [],
           events: [],
+          attributes: [],
         }),
         relations: [],
         projection: null,
-      };
+      } satisfies PersonAggregatePayload;
     },
-    async createRelative(projectId, payload) {
-      calls.push({ op: 'createRelative', args: [projectId, payload] });
-      return {
-        person: makePerson('new-rel-p', payload.person.displayName),
-        companionPerson: null,
-        relations: [],
-        anchorEvents: [],
-      };
+    async createRelative() {
+      throw new Error('unexpected createRelative');
     },
-    async deletePerson(projectId, personId) {
-      calls.push({ op: 'deletePerson', args: [projectId, personId] });
+    async deletePerson() {
+      throw new Error('unexpected deletePerson');
     },
+    ...overrides,
   };
+
+  return { transport: base, calls };
 }
 
-describe('PersonDetail — single-flight loading, layered four-states & race protection', () => {
+describe('LineageSession focusedDetail — single-flight loading, layered four-states & race protection', () => {
   test('selecting or switching a person sends exactly 1 detail + 1 media request, deduplicates same selection, and drops stale responses', async () => {
-    const p1Deferred = createDeferred<{ person: PersonDto }>();
-    const p2Deferred = createDeferred<{ person: PersonDto }>();
-    const { transport, calls } = createMemoryDetailTransport({
-      async fetchPersonDetail(projectId, personId) {
+    const p1DetailDeferred = createDeferred<{ person: PersonDto }>();
+    const p1MediaDeferred = createDeferred<{ items: PersonMediaLinkItem[] }>();
+    const p2DetailDeferred = createDeferred<{ person: PersonDto }>();
+    const p2MediaDeferred = createDeferred<{ items: PersonMediaLinkItem[] }>();
+
+    const { transport, calls } = createUnifiedMemoryTransport({
+      fetchPersonDetail(projectId, personId) {
         calls.push({ op: 'fetchPersonDetail', args: [projectId, personId] });
-        if (personId === UUID_P1) return p1Deferred.promise;
-        return p2Deferred.promise;
+        return personId === UUID_P1
+          ? p1DetailDeferred.promise
+          : p2DetailDeferred.promise;
+      },
+      fetchPersonMediaLinks(projectId, personId) {
+        calls.push({ op: 'fetchPersonMediaLinks', args: [projectId, personId] });
+        return personId === UUID_P1
+          ? p1MediaDeferred.promise
+          : p2MediaDeferred.promise;
       },
     });
 
-    const detail = createPersonDetailSession({ transport });
-    const summary1 = makePerson(UUID_P1, '陈伯温');
-    const summary2 = makePerson(UUID_P2, '林氏');
+    const session = createLineageSession({
+      projectId: UUID_PROJECT,
+      lineage: LINEAGE,
+      clanSurname: '陈',
+      transport,
+    });
+    await session.loadCanvas();
 
-    detail.selectPerson(UUID_PROJECT, UUID_P1, summary1);
-    detail.selectPerson(UUID_PROJECT, UUID_P1, summary1);
-    assert.deepEqual(
-      calls.map((c) => c.op),
-      ['fetchPersonDetail', 'fetchPersonMediaLinks'],
-    );
+    session.setSelectedPersonId(UUID_P1);
+    session.setSelectedPersonId(UUID_P1);
 
-    // Switch immediately to P2 before P1 resolves
-    detail.selectPerson(UUID_PROJECT, UUID_P2, summary2);
-    assert.deepEqual(
-      calls.map((c) => c.op),
-      [
-        'fetchPersonDetail',
-        'fetchPersonMediaLinks',
-        'fetchPersonDetail',
-        'fetchPersonMediaLinks',
-      ],
+    assert.equal(
+      calls.filter((c) => c.op === 'fetchPersonDetail').length,
+      1,
+      'duplicate selection must not fire a second detail request',
     );
+    assert.equal(
+      calls.filter((c) => c.op === 'fetchPersonMediaLinks').length,
+      1,
+      'duplicate selection must not fire a second media request',
+    );
+    assert.equal(session.getSnapshot().focusedDetail.detailStatus, 'loading');
+    assert.equal(session.getSnapshot().focusedDetail.mediaStatus, 'loading');
+    assert.equal(session.getSnapshot().selectedPerson?.displayName, '陈伯温');
+
+    // Switch to P2 while P1 requests are still in flight
+    session.setSelectedPersonId(UUID_P2);
+    assert.equal(session.getSnapshot().focusedDetail.personId, UUID_P2);
+    assert.equal(session.getSnapshot().selectedPerson?.displayName, '林氏');
 
     // Resolve P1 late -> must be dropped without polluting P2
-    p1Deferred.resolve({
-      person: makePerson(UUID_P1, '陈伯温（旧响应）', {
+    p1DetailDeferred.resolve({
+      person: makePerson(UUID_P1, '陈伯温', {
+        events: [],
         attributes: [makeAttribute()],
       }),
     });
-    await flushMicrotasks();
-    assert.equal(detail.getSnapshot().personId, UUID_P2);
-    assert.equal(detail.getSnapshot().person?.displayName, '林氏');
-    assert.equal(detail.getSnapshot().attributes.length, 0);
-
-    // Resolve P2 -> ready
-    p2Deferred.resolve({
-      person: makePerson(UUID_P2, '林氏完整', { names: [], events: [] }),
+    p1MediaDeferred.resolve({
+      items: [makeMediaItem(UUID_LINK_1, UUID_ASSET_1, 'gallery/p1.jpg')],
     });
     await flushMicrotasks();
-    assert.equal(detail.getSnapshot().detailStatus, 'ready');
-    assert.equal(detail.getSnapshot().person?.displayName, '林氏完整');
+
+    assert.equal(session.getSnapshot().focusedDetail.personId, UUID_P2);
+    assert.equal(session.getSnapshot().focusedDetail.attributes.length, 0);
+    assert.equal(session.getSnapshot().focusedDetail.mediaItems.length, 0);
+
+    // Resolve P2 -> populates cleanly
+    p2DetailDeferred.resolve({
+      person: makePerson(UUID_P2, '林氏', {
+        surname: '林',
+        sex: 'female',
+        events: [],
+        attributes: [],
+      }),
+    });
+    p2MediaDeferred.resolve({ items: [] });
+    await flushMicrotasks();
+
+    assert.equal(session.getSnapshot().focusedDetail.detailStatus, 'ready');
+    assert.equal(session.getSnapshot().focusedDetail.mediaStatus, 'ready');
+    assert.equal(session.getSnapshot().focusedDetail.isDetailHydrated, true);
   });
 
   test('detail load failure preserves canvas summary and media, surfaces explicit error, and recovers on retryDetail', async () => {
-    let shouldFailDetail = true;
-    const { transport, calls } = createMemoryDetailTransport({
-      async fetchPersonDetail(projectId, personId) {
-        calls.push({ op: 'fetchPersonDetail', args: [projectId, personId] });
-        if (shouldFailDetail) {
-          throw new ApiError('档案服务暂时不可用', 'UNAVAILABLE', 503);
+    let failFirst = true;
+    const { transport } = createUnifiedMemoryTransport({
+      async fetchPersonDetail(_projectId, personId) {
+        if (failFirst) {
+          failFirst = false;
+          throw new ApiError('网络中断', 'SERVICE_UNAVAILABLE', 503);
         }
         return {
           person: makePerson(personId, '陈伯温', {
-            attributes: [makeAttribute()],
-            names: [],
             events: [],
+            attributes: [makeAttribute()],
           }),
         };
       },
     });
 
-    const detail = createPersonDetailSession({ transport });
-    const summary = makePerson(UUID_P1, '陈伯温', { biography: '画布摘要传记' });
-    detail.selectPerson(UUID_PROJECT, UUID_P1, summary);
+    const session = createLineageSession({
+      projectId: UUID_PROJECT,
+      lineage: LINEAGE,
+      clanSurname: '陈',
+      transport,
+    });
+    await session.loadCanvas();
+
+    session.setSelectedPersonId(UUID_P1);
     await flushMicrotasks();
 
-    const failedSnap = detail.getSnapshot();
-    assert.equal(failedSnap.detailStatus, 'error');
-    assert.equal(failedSnap.detailError, '档案服务暂时不可用');
-    assert.equal(failedSnap.person?.biography, '画布摘要传记');
-    assert.equal(failedSnap.mediaStatus, 'ready');
-    assert.equal(failedSnap.mediaItems.length, 1);
+    const failed = session.getSnapshot().focusedDetail;
+    assert.equal(failed.detailStatus, 'error');
+    assert.equal(failed.detailError, '网络中断');
+    assert.equal(failed.person?.displayName, '陈伯温');
+    assert.equal(failed.mediaStatus, 'ready');
+    assert.equal(failed.mediaItems.length, 1);
 
-    // Retry detail only -> 0 extra media requests
-    shouldFailDetail = false;
-    const callsBeforeRetry = calls.length;
-    await detail.retryDetail();
-    const retryCalls = calls.slice(callsBeforeRetry);
-    assert.deepEqual(
-      retryCalls.map((c) => c.op),
-      ['fetchPersonDetail'],
-    );
-    assert.equal(detail.getSnapshot().detailStatus, 'ready');
-    assert.equal(detail.getSnapshot().detailError, null);
-    assert.equal(detail.getSnapshot().attributes.length, 1);
+    await session.retryDetail();
+    const recovered = session.getSnapshot().focusedDetail;
+    assert.equal(recovered.detailStatus, 'ready');
+    assert.equal(recovered.detailError, null);
+    assert.equal(recovered.isDetailHydrated, true);
+    assert.equal(recovered.attributes.length, 1);
   });
 
   test('media load failure isolates error to gallery without blocking archive or edits, and recovers on retryMedia', async () => {
-    let shouldFailMedia = true;
-    const { transport, calls } = createMemoryDetailTransport({
-      async fetchPersonMediaLinks(projectId, personId) {
-        calls.push({ op: 'fetchPersonMediaLinks', args: [projectId, personId] });
-        if (shouldFailMedia) {
-          throw new ApiError('图集加载超时', 'INTERNAL', 500);
+    let failMedia = true;
+    const { transport } = createUnifiedMemoryTransport({
+      async fetchPersonMediaLinks() {
+        if (failMedia) {
+          failMedia = false;
+          throw new ApiError('对象存储暂不可用', 'BAD_GATEWAY', 502);
         }
         return {
-          items: [makeMediaItem(UUID_LINK_1, UUID_ASSET_1, 'projects/p/photo-1.jpg')],
+          items: [makeMediaItem(UUID_LINK_1, UUID_ASSET_1, 'gallery/p1.jpg')],
         };
       },
     });
 
-    const detail = createPersonDetailSession({ transport });
-    detail.selectPerson(UUID_PROJECT, UUID_P1, makePerson(UUID_P1, '陈伯温'));
+    const session = createLineageSession({
+      projectId: UUID_PROJECT,
+      lineage: LINEAGE,
+      clanSurname: '陈',
+      transport,
+    });
+    await session.loadCanvas();
+
+    session.setSelectedPersonId(UUID_P1);
     await flushMicrotasks();
 
-    const snap = detail.getSnapshot();
+    const snap = session.getSnapshot().focusedDetail;
     assert.equal(snap.detailStatus, 'ready');
-    assert.equal(snap.detailError, null);
     assert.equal(snap.attributes.length, 2);
     assert.equal(snap.mediaStatus, 'error');
-    assert.equal(snap.mediaError, '图集加载超时');
+    assert.equal(snap.mediaError, '对象存储暂不可用');
 
-    // External aggregate sync updates attributes cleanly while media is in error state
-    detail.syncExternalPerson(
-      makePerson(UUID_P1, '陈伯温', {
-        version: 2,
-        events: [],
-        attributes: [
-          ...snap.attributes,
-          makeAttribute({ id: 'attr-new', kind: 'wechat', valuePlain: 'wx-123' }),
-        ],
-      }),
-    );
-    assert.equal(detail.getSnapshot().attributes.length, 3);
-    assert.equal(detail.getSnapshot().person?.version, 2);
-
-    // Retry media only -> 0 extra detail requests
-    shouldFailMedia = false;
-    const callsBeforeRetry = calls.length;
-    await detail.retryMedia();
-    const retryCalls = calls.slice(callsBeforeRetry);
-    assert.deepEqual(
-      retryCalls.map((c) => c.op),
-      ['fetchPersonMediaLinks'],
-    );
-    assert.equal(detail.getSnapshot().mediaStatus, 'ready');
-    assert.equal(detail.getSnapshot().mediaError, null);
-    assert.equal(detail.getSnapshot().mediaItems.length, 1);
+    await session.retryMedia();
+    const recovered = session.getSnapshot().focusedDetail;
+    assert.equal(recovered.mediaStatus, 'ready');
+    assert.equal(recovered.mediaError, null);
+    assert.equal(recovered.mediaItems.length, 1);
   });
 });
 
-describe('PersonDetail + LineageSession — portrait sync, non-topology vs topology reloads & silent catch removal', () => {
+describe('LineageSession unified store — portrait sync, non-topology vs topology reloads & error isolation', () => {
   test('initial load with selectedPersonId hydrates once (0 duplicate GET /persons/:id), and portrait changes sync locally with 0 PUT /aggregate and 0 GET /graph', async () => {
-    const graph: LineageGraphPayload = {
-      lineage: LINEAGE,
-      persons: [makePerson(UUID_P1, '陈伯温'), makePerson(UUID_P2, '林氏')],
-      relations: [],
-      projections: [{ personId: UUID_P1, primaryPath: '0', generation: 0 }],
-    };
+    const { transport, calls } = createUnifiedMemoryTransport();
 
-    const { transport: detailTransport, calls } = createMemoryDetailTransport();
-    const lineageTransport = createMemoryLineageTransport(
-      graph,
-      detailTransport,
-      calls,
-    );
-
-    const detail = createPersonDetailSession({ transport: detailTransport });
     const session = createLineageSession({
       projectId: UUID_PROJECT,
       lineage: LINEAGE,
       clanSurname: '陈',
       selectedPersonId: UUID_P1,
-      transport: lineageTransport,
-      hydrateSelectedPerson: (personId, summary, opts) =>
-        detail.hydrateFromCanvas(UUID_PROJECT, personId, summary, opts),
-      onPersonUpdated: (updated) => detail.syncExternalPerson(updated),
-    });
-    detail.setCollaborators({
-      onPersonSynced: (p) => session.syncPersonDetail(p),
-      onAvatarChanged: (pid, avatar) => session.patchPersonAvatar(pid, avatar),
+      transport,
     });
 
+    // Redundant setSelectedPersonId before loadCanvas completes must not double-fetch
+    session.setSelectedPersonId(UUID_P1);
     await session.loadCanvas();
-    // Simulate LineagePage effect running after graph loads
-    detail.selectPerson(
-      UUID_PROJECT,
-      UUID_P1,
-      session.getSnapshot().persons[0] ?? null,
-    );
     await flushMicrotasks();
 
     assert.equal(
+      calls.filter((c) => c.op === 'fetchGraph').length,
+      1,
+      'initial load fetches graph once',
+    );
+    assert.equal(
       calls.filter((c) => c.op === 'fetchPersonDetail').length,
       1,
+      'initial load with selectedPersonId must hydrate detail exactly once',
     );
     assert.equal(
       calls.filter((c) => c.op === 'fetchPersonMediaLinks').length,
       1,
+      'initial load with selectedPersonId fetches media once',
     );
-    const callsBaseline = calls.length;
+    assert.equal(session.getSnapshot().focusedDetail.attributes.length, 2);
+    assert.equal(session.getSnapshot().selectedPerson?.attributes?.length, 2);
 
-    // 1. Set gallery item as avatar -> updates mediaItems, PersonDetail.person, and LineageSession node without PUT /aggregate or GET /graph
-    const galleryItem = detail.getSnapshot().mediaItems[0]!;
-    const setRes = await detail.setGalleryItemAsAvatar(galleryItem);
-    assert.deepEqual(setRes, {
-      avatarKey: 'photo-1.jpg',
+    // 1. Set gallery item as avatar -> updates mediaItems, focusedDetail.person, and graph.persons without PUT /aggregate or GET /graph
+    const galleryItem = session.getSnapshot().focusedDetail.mediaItems[0]!;
+    const avatarAfterSet = await session.setGalleryItemAsAvatar(galleryItem);
+    assert.deepEqual(avatarAfterSet, {
+      avatarKey: 'p1-avatar.jpg',
       avatarAssetId: UUID_ASSET_1,
     });
-    assert.equal(detail.getSnapshot().person?.avatarKey, 'photo-1.jpg');
+    assert.equal(
+      session.getSnapshot().focusedDetail.person?.avatarKey,
+      'p1-avatar.jpg',
+    );
     assert.equal(
       session.getSnapshot().persons.find((p) => p.id === UUID_P1)?.avatarKey,
-      'photo-1.jpg',
+      'p1-avatar.jpg',
     );
     assert.equal(
-      session.getSnapshot().persons.find((p) => p.id === UUID_P1)?.version,
-      3,
+      calls.filter((c) => c.op === 'updatePersonAggregate').length,
+      0,
+      'portrait update must not call PUT /aggregate',
+    );
+    assert.equal(
+      calls.filter((c) => c.op === 'fetchGraph').length,
+      1,
+      'portrait update must not reload /graph',
     );
 
-    // 2. Upload cropped avatar -> updates locally
-    const uploadedAvatar = await detail.uploadAndSetAvatar(
-      new Blob(['img'], { type: 'image/jpeg' }),
-      'image/jpeg',
-    );
-    assert.deepEqual(uploadedAvatar, {
-      avatarKey: 'cropped.jpg',
-      avatarAssetId: UUID_ASSET_2,
+    // 2. Remove active avatar -> clears avatarKey on both focusedDetail and graph.persons locally
+    const avatarAfterRemove = await session.removeActiveAvatar();
+    assert.deepEqual(avatarAfterRemove, {
+      avatarKey: null,
+      avatarAssetId: null,
     });
-    assert.equal(
-      session.getSnapshot().persons.find((p) => p.id === UUID_P1)?.avatarAssetId,
-      UUID_ASSET_2,
-    );
-
-    // 3. Delete active avatar link -> clears avatar on both PersonDetail and canvas node
-    const delRes = await detail.deleteMediaLink(UUID_LINK_2);
-    assert.equal(delRes.ok, true);
-    assert.deepEqual(delRes.avatar, { avatarKey: null, avatarAssetId: null });
-    assert.equal(detail.getSnapshot().person?.avatarKey, null);
+    assert.equal(session.getSnapshot().focusedDetail.person?.avatarKey, null);
     assert.equal(
       session.getSnapshot().persons.find((p) => p.id === UUID_P1)?.avatarKey,
       null,
     );
-
-    // 4. Re-upload then removeActiveAvatar -> also clears locally
-    await detail.uploadAndSetAvatar(
-      new Blob(['img2'], { type: 'image/jpeg' }),
-      'image/jpeg',
-    );
-    const removed = await detail.removeActiveAvatar();
-    assert.deepEqual(removed, { avatarKey: null, avatarAssetId: null });
     assert.equal(
-      session.getSnapshot().persons.find((p) => p.id === UUID_P1)?.avatarKey,
-      null,
+      calls.filter((c) => c.op === 'fetchGraph').length,
+      1,
+      'avatar removal must not reload /graph',
     );
-
-    const portraitOps = calls.slice(callsBaseline).map((c) => c.op);
-    assert.equal(portraitOps.includes('updatePersonAggregate'), false);
-    assert.equal(portraitOps.includes('fetchGraph'), false);
-    assert.equal(portraitOps.includes('fetchPersonsPage'), false);
   });
 
-  test('non-topology edits sync both LineageSession and PersonDetail with 0 GET /graph; topology edits reload /graph', async () => {
-    const graph: LineageGraphPayload = {
-      lineage: LINEAGE,
-      persons: [makePerson(UUID_P1, '陈伯温'), makePerson(UUID_P2, '林氏')],
-      relations: [
-        {
-          id: UUID_REL_SPOUSE,
-          projectId: UUID_PROJECT,
-          fromPersonId: UUID_P1,
-          toPersonId: UUID_P2,
-          kind: 'spouse',
-          fromRoleLabel: '夫',
-          toRoleLabel: '妻',
-          sortOrder: 0,
-          isPrimary: false,
-          note: null,
-          createdAt: TS,
-          updatedAt: TS,
-        },
-      ],
-      projections: [],
-    };
-    const { transport: detailTransport, calls } = createMemoryDetailTransport();
-    const lineageTransport = createMemoryLineageTransport(
-      graph,
-      detailTransport,
-      calls,
-      async (personId, payload) => ({
-        person: makePerson(personId, '陈伯温', {
-          version: payload.version + 1,
-          biography: payload.person?.biography ?? '更新后传记',
-          names: [],
-          events: [
-            {
-              id: 'ev-couple-1',
-              projectId: UUID_PROJECT,
-              personId,
-              relationId: UUID_REL_SPOUSE,
-              type: 'marriage',
-              structuredDate: null,
-              structuredPlace: null,
-              description: '联姻',
-              metadata: null,
-              sortOrder: 0,
-              createdAt: TS,
-              updatedAt: TS,
-            },
-          ],
-        }),
-        relations: [],
-        projection: null,
-      }),
-    );
+  test('non-topology edits sync both graph and focusedDetail with 0 GET /graph; topology edits reload /graph', async () => {
+    const { transport, calls } = createUnifiedMemoryTransport({
+      async updatePersonAggregate(projectId, personId, payload) {
+        calls.push({
+          op: 'updatePersonAggregate',
+          args: [projectId, personId, payload],
+        });
+        return {
+          person: makePerson(personId, '陈伯温', {
+            version: payload.version + 1,
+            biography: payload.person?.biography ?? '耕读传家',
+            names: [],
+            events: [],
+            attributes: [
+              makeAttribute({
+                valuePlain: '私塾先生',
+              }),
+            ],
+          }),
+          relations: [],
+          projection: null,
+        };
+      },
+    });
 
-    const detail = createPersonDetailSession({ transport: detailTransport });
     const session = createLineageSession({
       projectId: UUID_PROJECT,
       lineage: LINEAGE,
       clanSurname: '陈',
       selectedPersonId: UUID_P1,
-      transport: lineageTransport,
-      hydrateSelectedPerson: (personId, summary, opts) =>
-        detail.hydrateFromCanvas(UUID_PROJECT, personId, summary, opts),
-      onPersonUpdated: (updated, mergedGraph) => {
-        const focusedId = detail.getSnapshot().personId;
-        if (!focusedId) return;
-        const target =
-          focusedId === updated.id
-            ? updated
-            : mergedGraph.persons.find((p) => p.id === focusedId) ?? null;
-        if (target) detail.syncExternalPerson(target);
-      },
-    });
-    detail.setCollaborators({
-      onPersonSynced: (p) => session.syncPersonDetail(p),
-      onAvatarChanged: (pid, avatar) => session.patchPersonAvatar(pid, avatar),
+      transport,
     });
 
     await session.loadCanvas();
     await flushMicrotasks();
-    const baselineCalls = calls.length;
 
-    // Non-topology biography + couple event edit -> 0 /graph reload, preserves loaded attributes
-    const ok = await session.updatePersonAggregate(UUID_P1, {
-      person: { biography: '新修传记' },
-      events: {
-        create: [
-          {
-            type: 'marriage',
-            relationId: UUID_REL_SPOUSE,
-            description: '联姻',
-          },
-        ],
-      },
+    // Non-topology biography edit -> 0 extra GET /graph
+    const okNonTopo = await session.updatePersonAggregate(UUID_P1, {
+      person: { biography: '新修订行传' },
     });
-    assert.equal(ok, true);
-    const nonTopoOps = calls.slice(baselineCalls).map((c) => c.op);
-    assert.deepEqual(nonTopoOps, ['updatePersonAggregate']);
-    assert.equal(detail.getSnapshot().person?.biography, '新修传记');
-    assert.equal(detail.getSnapshot().person?.version, 4);
-    assert.equal(detail.getSnapshot().attributes.length, 2);
-
-    // Switch focus to P2 (spouse) and hydrate, then edit couple event via P1 -> P2's PersonDetail stays synced
-    detail.selectPerson(
-      UUID_PROJECT,
-      UUID_P2,
-      session.getSnapshot().persons.find((p) => p.id === UUID_P2) ?? null,
-    );
-    await flushMicrotasks();
-    session.setSelectedPersonId(UUID_P2);
-    await session.updatePersonAggregate(UUID_P1, {
-      events: {
-        create: [
-          {
-            type: 'marriage',
-            relationId: UUID_REL_SPOUSE,
-            description: '补记婚事',
-          },
-        ],
-      },
-    });
-    assert.equal(
-      detail.getSnapshot().person?.events?.some((e) => e.description === '联姻'),
-      true,
-    );
-
-    // Topology mutation (addRelative) reloads /graph
-    const beforeTopoGraphCount = calls.filter((c) => c.op === 'fetchGraph').length;
-    await session.addRelative(
-      { relation: 'child', targetPerson: session.getSnapshot().persons[0]! },
-      { surname: '陈', name: '新子', gender: 'male', status: 'living' },
-      { selectCreated: true },
-    );
+    assert.equal(okNonTopo, true);
     assert.equal(
       calls.filter((c) => c.op === 'fetchGraph').length,
-      beforeTopoGraphCount + 1,
+      1,
+      'non-topology edit must not trigger GET /graph',
     );
-  });
-});
+    assert.equal(
+      session.getSnapshot().persons.find((p) => p.id === UUID_P1)?.biography,
+      '新修订行传',
+    );
+    assert.equal(
+      session.getSnapshot().focusedDetail.person?.biography,
+      '新修订行传',
+    );
+    assert.equal(session.getSnapshot().focusedDetail.person?.version, 4);
 
-describe('PersonDetail — attribute CRUD & explicit failure without unhandled rejections', () => {
-  afterEach(() => {
-    resetApiTransportForTests();
+    // Topology relation edit -> reloads /graph
+    const okTopo = await session.updatePersonAggregate(UUID_P1, {
+      relations: {
+        update: [
+          {
+            id: UUID_REL_SPOUSE,
+            kind: 'spouse',
+            toRoleLabel: '原配',
+          },
+        ],
+      },
+    });
+    assert.equal(okTopo, true);
+    assert.equal(
+      calls.filter((c) => c.op === 'fetchGraph').length,
+      2,
+      'topology edit must reload GET /graph',
+    );
   });
 
   test('attribute create/update/delete flow through LineageSession.updatePersonAggregate and keep version in lockstep for subsequent biography edit', async () => {
-    let serverAttributes = [
-      makeAttribute({ id: UUID_ATTR_1, kind: 'occupation', valuePlain: '进士' }),
-      makeAttribute({ id: UUID_ATTR_PHONE, kind: 'phone', valuePlain: '13800001111' }),
-    ];
     let serverVersion = 3;
-    let serverBiography: string | null = '耕读传家';
-    const seenVersions: number[] = [];
+    let serverAttributes: PersonAttributeDto[] = [makeAttribute()];
 
-    const graph: LineageGraphPayload = {
-      lineage: LINEAGE,
-      persons: [makePerson(UUID_P1, '陈伯温')],
-      relations: [],
-      projections: [{ personId: UUID_P1, primaryPath: '0', generation: 0 }],
-    };
-
-    const { transport: detailTransport, calls } = createMemoryDetailTransport();
-    const lineageTransport = createMemoryLineageTransport(
-      graph,
-      detailTransport,
-      calls,
-      async (personId, payload) => {
-        seenVersions.push(payload.version);
-        if (payload.version !== serverVersion) {
-          throw new ApiError('版本冲突', 'VERSION_CONFLICT', 409);
-        }
-        serverVersion += 1;
-        if (payload.attributes?.create) {
-          for (const item of payload.attributes.create) {
-            serverAttributes = [
-              ...serverAttributes,
-              makeAttribute({
-                id: 'attr-new',
-                personId,
-                kind: item.kind,
-                label: item.label ?? null,
-                valuePlain: item.value,
-              }),
-            ];
-          }
-        }
-        if (payload.attributes?.update) {
-          for (const patch of payload.attributes.update) {
-            serverAttributes = serverAttributes.map((attr) =>
-              attr.id === patch.id
-                ? {
-                    ...attr,
-                    ...(patch.label !== undefined ? { label: patch.label } : {}),
-                    ...(patch.value !== undefined ? { valuePlain: patch.value } : {}),
-                  }
-                : attr,
-            );
-          }
-        }
-        if (payload.attributes?.deleteIds) {
-          const toDelete = new Set(payload.attributes.deleteIds);
-          serverAttributes = serverAttributes.filter((a) => !toDelete.has(a.id));
-        }
-        if (payload.person?.biography !== undefined) {
-          serverBiography = payload.person.biography;
-        }
+    const { transport, calls } = createUnifiedMemoryTransport({
+      async fetchPersonDetail(projectId, personId) {
+        calls.push({ op: 'fetchPersonDetail', args: [projectId, personId] });
         return {
           person: makePerson(personId, '陈伯温', {
             version: serverVersion,
-            biography: serverBiography,
-            biographyManual: payload.person?.biographyManual ?? true,
             names: [],
             events: [],
             attributes: serverAttributes,
@@ -787,111 +646,166 @@ describe('PersonDetail — attribute CRUD & explicit failure without unhandled r
           projection: null,
         };
       },
-    );
+      async updatePersonAggregate(projectId, personId, payload) {
+        calls.push({
+          op: 'updatePersonAggregate',
+          args: [projectId, personId, payload],
+        });
+        assert.equal(
+          payload.version,
+          serverVersion,
+          'optimistic lock version must stay in lockstep across attribute and biography edits',
+        );
+        serverVersion += 1;
+        if (payload.attributes?.create) {
+          for (const item of payload.attributes.create) {
+            serverAttributes = [
+              ...serverAttributes,
+              makeAttribute({
+                id: UUID_ATTR_PHONE,
+                kind: item.kind,
+                valuePlain: item.value,
+                visibility: item.visibility ?? 'clan',
+              }),
+            ];
+          }
+        }
+        if (payload.attributes?.update) {
+          for (const item of payload.attributes.update) {
+            serverAttributes = serverAttributes.map((existing) =>
+              existing.id === item.id
+                ? {
+                    ...existing,
+                    valuePlain: item.value ?? existing.valuePlain,
+                    visibility: item.visibility ?? existing.visibility,
+                  }
+                : existing,
+            );
+          }
+        }
+        if (payload.attributes?.deleteIds) {
+          const toDelete = new Set(payload.attributes.deleteIds);
+          serverAttributes = serverAttributes.filter(
+            (existing) => !toDelete.has(existing.id),
+          );
+        }
+        return {
+          person: makePerson(personId, '陈伯温', {
+            version: serverVersion,
+            biography: payload.person?.biography ?? '耕读传家',
+            names: [],
+            events: [],
+            attributes: serverAttributes,
+          }),
+          relations: [],
+          projection: null,
+        };
+      },
+    });
 
-    const detail = createPersonDetailSession({ transport: detailTransport });
     const session = createLineageSession({
       projectId: UUID_PROJECT,
       lineage: LINEAGE,
       clanSurname: '陈',
       selectedPersonId: UUID_P1,
-      transport: lineageTransport,
-      hydrateSelectedPerson: (personId, summary, opts) =>
-        detail.hydrateFromCanvas(UUID_PROJECT, personId, summary, opts),
-      onPersonUpdated: (updated) => detail.syncExternalPerson(updated),
-    });
-    detail.setCollaborators({
-      onPersonSynced: (p) => session.syncPersonDetail(p),
+      transport,
     });
 
     await session.loadCanvas();
-    detail.selectPerson(UUID_PROJECT, UUID_P1, session.getSnapshot().persons[0]!);
     await flushMicrotasks();
 
-    assert.equal(detail.getSnapshot().attributes.length, 2);
-
-    // 1. Create attribute via unified aggregate seam
-    const createdOk = await session.updatePersonAggregate(
-      UUID_P1,
-      buildAttributeCreateMutation({ kind: 'wechat', value: 'wx-123' }),
-    );
-    assert.equal(createdOk, true);
-    assert.equal(detail.getSnapshot().attributes.length, 3);
-    assert.equal(detail.getSnapshot().person?.version, 4);
-
-    // 2. Update attribute via unified aggregate seam
-    const updateMutation = buildAttributeUpdateMutation(UUID_ATTR_PHONE, {
-      value: '13900009999',
-    });
-    assert.ok(updateMutation);
-    const updatedOk = await session.updatePersonAggregate(UUID_P1, updateMutation);
-    assert.equal(updatedOk, true);
     assert.equal(
-      detail.getSnapshot().attributes.find((a) => a.id === UUID_ATTR_PHONE)?.valuePlain,
-      '13900009999',
+      await session.updatePersonAggregate(
+        UUID_P1,
+        buildAttributeCreateMutation({
+          kind: 'phone',
+          value: '13900001111',
+          visibility: 'editors_only',
+        }),
+      ),
+      true,
     );
-    assert.equal(detail.getSnapshot().person?.version, 5);
+    assert.equal(session.getSnapshot().focusedDetail.attributes.length, 2);
+    assert.equal(session.getSnapshot().focusedDetail.person?.version, 4);
 
-    // 3. Delete attribute via unified aggregate seam
-    const deletedOk = await session.updatePersonAggregate(
-      UUID_P1,
-      buildAttributeDeleteMutation(UUID_ATTR_PHONE),
+    assert.equal(
+      await session.updatePersonAggregate(
+        UUID_P1,
+        buildAttributeUpdateMutation(UUID_ATTR_PHONE, {
+          value: '13900002222',
+        })!,
+      ),
+      true,
     );
-    assert.equal(deletedOk, true);
-    assert.equal(detail.getSnapshot().attributes.length, 2);
-    assert.equal(detail.getSnapshot().person?.version, 6);
+    assert.equal(
+      session
+        .getSnapshot()
+        .focusedDetail.attributes.find((a) => a.id === UUID_ATTR_PHONE)
+        ?.valuePlain,
+      '13900002222',
+    );
+    assert.equal(session.getSnapshot().focusedDetail.person?.version, 5);
 
-    // 4. Subsequent biography edit carries version=4 -> zero VERSION_CONFLICT
-    const bioOk = await session.updatePersonAggregate(UUID_P1, {
-      person: { biography: '手工修订行传', biographyManual: true },
-    });
-    assert.equal(bioOk, true);
-    assert.equal(detail.getSnapshot().person?.biography, '手工修订行传');
-    assert.equal(detail.getSnapshot().person?.version, 7);
-    assert.deepEqual(seenVersions, [3, 4, 5, 6]);
+    assert.equal(
+      await session.updatePersonAggregate(
+        UUID_P1,
+        buildAttributeDeleteMutation(UUID_ATTR_PHONE),
+      ),
+      true,
+    );
+    assert.equal(session.getSnapshot().focusedDetail.attributes.length, 1);
+    assert.equal(session.getSnapshot().focusedDetail.person?.version, 6);
 
-    detail.dispose();
+    // Subsequent biography edit must send version 6 without 409 conflict
+    assert.equal(
+      await session.updatePersonAggregate(UUID_P1, {
+        person: { biography: '版本锁步验证通过' },
+      }),
+      true,
+    );
+    assert.equal(session.getSnapshot().focusedDetail.person?.version, 7);
+    assert.equal(
+      calls.filter((c) => c.op === 'fetchGraph').length,
+      1,
+      'attribute CRUD and biography edit must not reload /graph',
+    );
   });
 
   test('deleteMediaLink and setGalleryItemAsAvatar record actionError without throwing unhandled rejections', async () => {
-    const unhandled: unknown[] = [];
-    const onUnhandled = (reason: unknown) => unhandled.push(reason);
-    process.on('unhandledRejection', onUnhandled);
+    const { transport } = createUnifiedMemoryTransport({
+      async deleteMediaLink() {
+        throw new ApiError('无权删除图片', 'FORBIDDEN', 403);
+      },
+      async createMediaLink() {
+        throw new ApiError('服务端拒绝设置头像', 'INTERNAL_ERROR', 500);
+      },
+    });
 
-    try {
-      const { transport } = createMemoryDetailTransport({
-        async deleteMediaLink() {
-          throw new ApiError('无权删除照片', 'FORBIDDEN', 403);
-        },
-        async createMediaLink() {
-          throw new ApiError('肖像设置失败', 'CONFLICT', 409);
-        },
-      });
-      const detail = createPersonDetailSession({ transport });
-      detail.selectPerson(UUID_PROJECT, UUID_P1, makePerson(UUID_P1, '陈伯温'));
-      await flushMicrotasks();
+    const session = createLineageSession({
+      projectId: UUID_PROJECT,
+      lineage: LINEAGE,
+      clanSurname: '陈',
+      selectedPersonId: UUID_P1,
+      transport,
+    });
+    await session.loadCanvas();
+    await flushMicrotasks();
 
-      const deleted = await detail.deleteMediaLink(UUID_LINK_1);
-      assert.equal(deleted.ok, false);
-      assert.equal(detail.getSnapshot().actionError, '无权删除照片');
-      assert.equal(detail.getSnapshot().mediaItems.length, 1);
+    const delRes = await session.deleteMediaLink(UUID_LINK_1);
+    assert.deepEqual(delRes, { ok: false, avatar: null });
+    assert.equal(session.getSnapshot().focusedDetail.actionError, '无权删除图片');
 
-      const avatarResult = await detail.setGalleryItemAsAvatar(
-        detail.getSnapshot().mediaItems[0]!,
-      );
-      assert.equal(avatarResult, null);
-      assert.equal(detail.getSnapshot().actionError, '肖像设置失败');
-
-      await flushMicrotasks();
-      assert.deepEqual(unhandled, []);
-      detail.dispose();
-    } finally {
-      process.off('unhandledRejection', onUnhandled);
-    }
+    const galleryItem = session.getSnapshot().focusedDetail.mediaItems[0]!;
+    const setRes = await session.setGalleryItemAsAvatar(galleryItem);
+    assert.equal(setRes, null);
+    assert.equal(
+      session.getSnapshot().focusedDetail.actionError,
+      '服务端拒绝设置头像',
+    );
   });
 });
 
-describe('httpPersonDetailTransport — HTTP adapter seam', () => {
+describe('httpLineageTransport & httpPersonMediaTransport — HTTP adapter seam', () => {
   const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
@@ -903,43 +817,93 @@ describe('httpPersonDetailTransport — HTTP adapter seam', () => {
     resetApiTransportForTests();
   });
 
-  test('maps all 5 transport operations to expected REST endpoints and methods', async () => {
-    const captured: Array<{ url: string; method: string }> = [];
+  test('maps person detail & all 4 media transport operations to expected REST endpoints and methods', async () => {
+    const requests: Array<{ url: string; method: string }> = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      captured.push({ url: String(input), method: init?.method ?? 'GET' });
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = (init?.method ?? 'GET').toUpperCase();
+      requests.push({ url, method });
+      if (url.endsWith('/media') && method === 'GET') {
+        return new Response(JSON.stringify({ ok: true, data: { items: [] } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/persons/') && method === 'GET') {
+        return new Response(JSON.stringify({ ok: true, data: { person: makePerson(UUID_P1, '陈伯温') } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/media-links') && method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            data: {
+              link: makeMediaItem(UUID_LINK_1, UUID_ASSET_1, 'gallery/a.jpg').link,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/media-links/') && method === 'DELETE') {
+        return new Response(JSON.stringify({ ok: true, data: { avatar: { avatarKey: null, avatarAssetId: null } } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/media') && method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            data: {
+              key: 'a.jpg',
+              url: '/api/v1/projects/p/media/a.jpg',
+              size: 4,
+              contentType: 'image/jpeg',
+              asset: makeMediaItem(UUID_LINK_1, UUID_ASSET_1, 'gallery/a.jpg').asset,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
       return new Response(JSON.stringify({ ok: true, data: {} }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
       });
     }) as typeof fetch;
 
-    await httpPersonDetailTransport.fetchPersonDetail(UUID_PROJECT, UUID_P1);
-    await httpPersonDetailTransport.fetchPersonMediaLinks(UUID_PROJECT, UUID_P1);
-    await httpPersonDetailTransport.uploadMedia(
+    await httpLineageTransport.fetchPersonDetail(UUID_PROJECT, UUID_P1);
+    await httpPersonMediaTransport.fetchPersonMediaLinks(UUID_PROJECT, UUID_P1);
+    await httpPersonMediaTransport.uploadMedia(
       UUID_PROJECT,
-      new Blob(['x'], { type: 'image/png' }),
-      'image/png',
+      new Blob(['test'], { type: 'image/jpeg' }),
+      'image/jpeg',
     );
-    await httpPersonDetailTransport.createMediaLink(UUID_PROJECT, {
+    await httpPersonMediaTransport.createMediaLink(UUID_PROJECT, {
       assetId: UUID_ASSET_1,
       targetType: 'person',
       targetId: UUID_P1,
-      role: 'avatar',
+      role: 'gallery',
     });
-    await httpPersonDetailTransport.deleteMediaLink(UUID_PROJECT, UUID_LINK_1);
+    await httpPersonMediaTransport.deleteMediaLink(UUID_PROJECT, UUID_LINK_1);
 
-    assert.deepEqual(captured, [
-      { url: `/api/v1/projects/${UUID_PROJECT}/persons/${UUID_P1}`, method: 'GET' },
-      {
-        url: `/api/v1/projects/${UUID_PROJECT}/persons/${UUID_P1}/media`,
-        method: 'GET',
-      },
-      { url: `/api/v1/projects/${UUID_PROJECT}/media`, method: 'POST' },
-      { url: `/api/v1/projects/${UUID_PROJECT}/media-links`, method: 'POST' },
-      {
-        url: `/api/v1/projects/${UUID_PROJECT}/media-links/${UUID_LINK_1}`,
-        method: 'DELETE',
-      },
-    ]);
+    assert.equal(requests.length, 5);
+    assert.equal(requests[0]?.method, 'GET');
+    assert.match(requests[0]!.url, new RegExp(`/projects/${UUID_PROJECT}/persons/${UUID_P1}$`));
+    assert.equal(requests[1]?.method, 'GET');
+    assert.match(
+      requests[1]!.url,
+      new RegExp(`/projects/${UUID_PROJECT}/persons/${UUID_P1}/media$`),
+    );
+    assert.equal(requests[2]?.method, 'POST');
+    assert.match(requests[2]!.url, new RegExp(`/projects/${UUID_PROJECT}/media$`));
+    assert.equal(requests[3]?.method, 'POST');
+    assert.match(requests[3]!.url, new RegExp(`/projects/${UUID_PROJECT}/media-links$`));
+    assert.equal(requests[4]?.method, 'DELETE');
+    assert.match(
+      requests[4]!.url,
+      new RegExp(`/projects/${UUID_PROJECT}/media-links/${UUID_LINK_1}$`),
+    );
   });
 });

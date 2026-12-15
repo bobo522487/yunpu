@@ -52,6 +52,22 @@ compose() {
   fi
 }
 
+# podman-compose 1.0.x reuses existing containers instead of recreating them on
+# `up -d` when IMAGE_TAG or env files change; explicitly remove old service
+# containers before `up -d` so upgrades always pick up new images and env vars.
+remove_service_container() {
+  local service="$1"
+  local cids
+  cids="$("${CONTAINER_CLI}" ps -a \
+    --filter "label=com.docker.compose.service=${service}" \
+    --filter "label=com.docker.compose.project.working_dir=${REPO_ROOT}" \
+    --format '{{.ID}}' 2>/dev/null || true)"
+  if [[ -n "${cids}" ]]; then
+    # shellcheck disable=SC2086
+    "${CONTAINER_CLI}" rm -f ${cids} >/dev/null 2>&1 || true
+  fi
+}
+
 echo "==> [1/7] Ensuring postgres is running and taking pre-deploy backup..."
 compose up -d postgres
 
@@ -67,7 +83,7 @@ done
 
 if [[ "${PG_READY}" -ne 1 ]]; then
   echo "ERROR: postgres did not become ready within 60s. Inspect logs with:" >&2
-  echo "  ${CONTAINER_CLI} compose -f ${COMPOSE_FILE} logs --tail=100 postgres" >&2
+  echo "  ${CONTAINER_CLI} logs --tail=100 yunpu_postgres_1" >&2
   exit 1
 fi
 
@@ -78,8 +94,9 @@ fi
 echo "==> [2/7] Pulling prebuilt images for tag: ${IMAGE_TAG}..."
 compose pull api web
 
-echo "==> [3/7] Stopping old api container to free ~250 MiB RAM before migrate..."
+echo "==> [3/7] Stopping and removing old api container to free ~250 MiB RAM before migrate..."
 compose stop api || true
+remove_service_container api
 
 echo "==> [4/7] Running database migrations (--env production)..."
 compose run --rm migrate
@@ -99,11 +116,12 @@ done
 
 if [[ "${READY}" -ne 1 ]]; then
   echo "ERROR: api did not become ready within 60s. Inspect logs with:" >&2
-  echo "  ${CONTAINER_CLI} compose -f ${COMPOSE_FILE} logs --tail=100 api" >&2
+  echo "  ${CONTAINER_CLI} logs --tail=100 yunpu_api_1" >&2
   exit 1
 fi
 
-echo "==> [6/7] Updating web (Caddy 2 + SPA) container..."
+echo "==> [6/7] Recreating web (Caddy 2 + SPA) container..."
+remove_service_container web
 compose up -d web
 
 echo "==> [7/7] Pruning dangling images..."

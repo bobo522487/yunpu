@@ -44,6 +44,14 @@ export async function initStorage(config: StorageConfig): Promise<void> {
   try {
     await s3Client.send(new HeadBucketCommand({ Bucket: config.bucket }));
   } catch (headError) {
+    const statusCode = (
+      headError as { $metadata?: { httpStatusCode?: number } } | undefined
+    )?.$metadata?.httpStatusCode;
+    if (statusCode === 403) {
+      throw new Error(
+        `storage init failed: HeadBucket HTTP 403 Forbidden for bucket "${config.bucket}" at ${config.endpoint} (verify RAM oss:GetBucketInfo permission on bucket resource and bucket region/owner)`,
+      );
+    }
     try {
       await s3Client.send(new CreateBucketCommand({ Bucket: config.bucket }));
     } catch (createError) {

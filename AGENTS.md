@@ -15,3 +15,7 @@
 ### Domain docs
 
 Single-context 布局：统一术语表位于仓库根目录 `GLOSSARY.md`，架构决策位于 `docs/adr/`。详见 `docs/agents/domain.md`。
+
+### Production deployment
+
+修改生产部署编排（`compose.prod.yaml`、`docker/`）、Podman 脚本（`scripts/prod/`）、ACR 镜像发布或数据库角色迁移时，先读 `docs/production-docker-deployment.md`。

@@ -8,10 +8,14 @@ import * as schema from "./schema";
 export const PG_OPTIONS =
   "-c lock_timeout=3000 -c statement_timeout=30000 -c idle_in_transaction_session_timeout=60000";
 
-export function createDb(connectionString: string) {
+export interface CreateDbOptions {
+  max?: number;
+}
+
+export function createDb(connectionString: string, options?: CreateDbOptions) {
   const pool = new Pool({
     connectionString,
-    max: 10,
+    max: options?.max ?? 10,
     connectionTimeoutMillis: 5000,
     options: PG_OPTIONS,
   });

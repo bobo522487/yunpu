@@ -9,6 +9,8 @@ import {
   applyLineageHighlight,
   buildCanvasGraph,
   computeCanvasSignature,
+  FS_CARD_W,
+  FS_SIBLING_GAP,
   FS_SPOUSE_STEP_X,
   H_CARD_H,
   H_COLLAPSE_SIZE,
@@ -1008,6 +1010,70 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
       const hWife12 = horiz.nodes.find((n) => n.id === wife12.id);
       expect(hMan12?.type === "horizontalPerson" && hMan12.data.isAttachedSpouse).toBe(false);
       expect(hWife12?.type === "horizontalPerson" && hWife12.data.isAttachedSpouse).toBe(true);
+    }
+  });
+
+  it("竖向按代轮廓紧凑排版：深层子树不撑远上层兄弟，且同代任意卡片零重叠", () => {
+    const ancestor = makePerson({ id: "p-g1", displayName: "一世祖" });
+    const bro1 = makePerson({ id: "p-g2-1", displayName: "二世长兄" });
+    const bro2 = makePerson({ id: "p-g2-2", displayName: "二世次弟" });
+    const son1 = makePerson({ id: "p-g3-1", displayName: "三世独子" });
+    const grandKids = Array.from({ length: 6 }, (_, i) =>
+      makePerson({ id: `p-g4-${i + 1}`, displayName: `四世孙${i + 1}` }),
+    );
+    const persons = [ancestor, bro1, bro2, son1, ...grandKids];
+    const relations: IndexRelation[] = [
+      rel("r-1", ancestor.id, bro1.id, "biological_parent", 0),
+      rel("r-2", ancestor.id, bro2.id, "biological_parent", 1),
+      rel("r-3", bro1.id, son1.id, "biological_parent", 0),
+      ...grandKids.map((gk, idx) =>
+        rel(`r-g4-${idx}`, son1.id, gk.id, "biological_parent", idx),
+      ),
+    ];
+
+    const graphIndex = buildLineageGraphIndex({
+      persons,
+      relations,
+      projections: [
+        { personId: ancestor.id, generation: 0, primaryPath: '1' },
+        { personId: bro1.id, generation: 1, primaryPath: '1.1' },
+        { personId: bro2.id, generation: 1, primaryPath: '1.2' },
+        { personId: son1.id, generation: 2, primaryPath: '1.1.1' },
+        ...grandKids.map((gk, idx) => ({
+          personId: gk.id,
+          generation: 3,
+          primaryPath: `1.1.1.${idx + 1}`,
+        })),
+      ],
+    });
+    const vert = buildCanvasGraph(persons, {
+      viewDirection: "vertical",
+      graphIndex,
+    });
+    const byId = new Map(vert.nodes.map((n) => [n.id, n]));
+    const nBro1 = byId.get(bro1.id)!;
+    const nBro2 = byId.get(bro2.id)!;
+
+    // 次弟无后代，按代轮廓压缩后应紧邻长兄（仅隔 FS_SIBLING_GAP），不再被长兄的 6 个四世孙撑开数百像素
+    expect(nBro2.position.x - (nBro1.position.x + FS_CARD_W)).toBeCloseTo(
+      FS_SIBLING_GAP,
+      5,
+    );
+
+    // 校验所有同代卡片彼此间距 >= FS_SIBLING_GAP（无任何重叠）
+    const byY = new Map<number, number[]>();
+    for (const node of vert.nodes) {
+      const list = byY.get(node.position.y) ?? [];
+      list.push(node.position.x);
+      byY.set(node.position.y, list);
+    }
+    for (const xs of byY.values()) {
+      xs.sort((a, b) => a - b);
+      for (let i = 1; i < xs.length; i += 1) {
+        expect(xs[i]! - (xs[i - 1]! + FS_CARD_W)).toBeGreaterThanOrEqual(
+          FS_SIBLING_GAP - 1e-6,
+        );
+      }
     }
   });
 

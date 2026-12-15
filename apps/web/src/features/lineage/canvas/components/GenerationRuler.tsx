@@ -12,8 +12,9 @@ export interface GenerationRulerProps {
 }
 
 /**
- * 统一世次悬浮标尺（横向顶部跟随 / 竖向左侧跟随）：
- * 无通栏底条、无人数统计，仅以轻量胶囊实时贴合每代卡片并高亮当前选中世次。
+ * 统一连贯通栏世次标尺（横向顶部 / 竖向左侧）：
+ * 简洁无人数统计；横向横排「第 X 世」，竖向竖排「第 X 世」（数字直立横排组合），
+ * 每格首尾无缝衔接并高亮当前选中世次。
  */
 export const GenerationRuler: React.FC<GenerationRulerProps> = ({
   direction,
@@ -59,15 +60,23 @@ export const GenerationRuler: React.FC<GenerationRulerProps> = ({
       data-direction={direction}
       aria-label="世次标尺"
       className={cn(
-        'absolute top-0 left-0 z-20 overflow-hidden pointer-events-none select-none print:hidden',
-        isVertical ? 'bottom-0 w-24' : 'right-0 h-12',
+        'absolute top-0 left-0 z-20 bg-card/92 backdrop-blur-md overflow-hidden pointer-events-none select-none print:hidden',
+        isVertical
+          ? 'bottom-0 w-9 border-r border-border'
+          : 'right-0 h-9 border-b border-border',
       )}
     >
       {ticks.map((tick) => {
         const gen = tick.generation;
-        const transform = isVertical
-          ? `translate3d(12px, ${tick.positionPx}px, 0) translateY(-50%)`
-          : `translate3d(${tick.positionPx}px, 12px, 0)`;
+        const style: React.CSSProperties = isVertical
+          ? {
+              transform: `translate3d(0, ${tick.positionPx}px, 0)`,
+              height: `${tick.sizePx}px`,
+            }
+          : {
+              transform: `translate3d(${tick.positionPx}px, 0, 0)`,
+              width: `${tick.sizePx}px`,
+            };
 
         return (
           <div
@@ -75,15 +84,44 @@ export const GenerationRuler: React.FC<GenerationRulerProps> = ({
             data-testid={`generation-ruler-item-${gen}`}
             data-generation={gen}
             data-active={tick.isActive ? 'true' : undefined}
-            style={{ transform }}
+            style={style}
             className={cn(
-              'absolute top-0 left-0 inline-flex items-center justify-center h-7 px-2.5 rounded-full text-[12px] leading-none whitespace-nowrap tabular-nums border backdrop-blur-sm transition-colors duration-[var(--motion-fast)] will-change-transform',
+              'absolute top-0 left-0 flex items-center text-[12px] tabular-nums transition-colors duration-[var(--motion-fast)] will-change-transform',
+              isVertical
+                ? 'right-0 justify-center border-t border-border/50'
+                : 'bottom-0 pl-2.5 pr-1.5 border-l border-border/50 overflow-hidden',
               tick.isActive
-                ? 'bg-[var(--surface-active)] border-primary/45 text-primary font-semibold shadow-[0_1px_3px_rgba(0,0,0,0.06)]'
-                : 'bg-card/88 border-border/75 text-muted-foreground font-medium shadow-[0_1px_2px_rgba(0,0,0,0.04)]',
+                ? 'text-primary font-semibold bg-[var(--surface-active)]/55'
+                : 'text-muted-foreground font-medium',
             )}
           >
-            <span>第 {gen} 世</span>
+            {tick.showLabel &&
+              (isVertical ? (
+                <span
+                  className="inline-flex items-center justify-center whitespace-nowrap leading-none tracking-[0.08em] [writing-mode:vertical-rl]"
+                  aria-label={`第 ${gen} 世`}
+                >
+                  <span>第</span>
+                  <span className="my-[2px] leading-none [text-combine-upright:all] [text-orientation:upright]">
+                    {gen}
+                  </span>
+                  <span>世</span>
+                </span>
+              ) : (
+                <span className="truncate whitespace-nowrap">第 {gen} 世</span>
+              ))}
+
+            {tick.isActive && (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'absolute bg-primary',
+                  isVertical
+                    ? 'top-0 bottom-0 right-0 w-[2px]'
+                    : 'bottom-0 left-0 right-0 h-[2px]',
+                )}
+              />
+            )}
           </div>
         );
       })}

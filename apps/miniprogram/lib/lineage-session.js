@@ -6,6 +6,7 @@
  */
 
 const {
+  buildCoreTopologyForLayout,
   buildTreeLayout,
   buildHorizontalTreeLayout,
   formatPersonBiography,
@@ -17,13 +18,18 @@ const {
   canAddRelative,
   canEditPerson,
   canLocateSelfInLineage: coreCanLocateSelfInLineage,
+  computeFullPreset,
+  computeInitialFoldState,
   computeKinshipTitle,
+  computeWufuPreset,
+  expandUpwardOneGeneration,
   formatGenerationLabel,
   formatLifespan,
   isAttachedSpouseNode,
   resolveCardName,
   resolvePersonTone,
   resolveSealChar,
+  revealPersonByMinimalPath,
 } = require("./generated/genealogy-core");
 
 const SEX_LABELS = {
@@ -372,6 +378,11 @@ function createMiniProgramLineageSession(deps) {
   let personMap = {};
   let topology = null;
   let generationMap = {};
+  let foldState = {
+    visibleRootId: null,
+    collapsedPersonIds: new Set(),
+    preset: "full",
+  };
   let editPersonDetail = null;
   let detailExtrasSeq = 0;
 
@@ -392,6 +403,11 @@ function createMiniProgramLineageSession(deps) {
     personMap = {};
     topology = null;
     generationMap = {};
+    foldState = {
+      visibleRootId: null,
+      collapsedPersonIds: new Set(),
+      preset: "full",
+    };
   }
 
   function clearTimers() {
@@ -429,6 +445,8 @@ function createMiniProgramLineageSession(deps) {
         (state.activeLineage && state.activeLineage.startGeneration) || 1,
       hasMoreAncestors,
       serverGenerations,
+      visibleRootId: foldState.visibleRootId,
+      collapsedPersonIds: foldState.collapsedPersonIds,
       // 卡片名与 Web 同口径：谱系姓氏优先，其次家族姓氏（ADR-0071 / ADR-0085）。
       clanSurname: resolveClanSurname(),
     };
@@ -440,12 +458,21 @@ function createMiniProgramLineageSession(deps) {
 
     topology = layout.topology || null;
     generationMap = layout.generationMap || {};
+    const effectiveHasMoreAncestors = Boolean(
+      hasMoreAncestors || layout.hasHiddenAncestors,
+    );
+    const effectiveHasMoreDescendants = Boolean(
+      hasMoreDescendants ||
+        (foldState.collapsedPersonIds && foldState.collapsedPersonIds.size > 0),
+    );
 
     patchState({
       viewMode: mode,
+      viewScope: foldState.preset,
+      visibleRootId: foldState.visibleRootId,
       focusPersonId: targetRootId,
-      hasMoreAncestors,
-      hasMoreDescendants,
+      hasMoreAncestors: effectiveHasMoreAncestors,
+      hasMoreDescendants: effectiveHasMoreDescendants,
       canLocateSelf: canLocateSelfInLineage(
         state.boundPerson,
         state.activeLineage,
@@ -607,7 +634,8 @@ function createMiniProgramLineageSession(deps) {
       const bound = state.boundPerson;
       const useWufu =
         explicitMode === "wufu" ||
-        (explicitMode !== "window" &&
+        (explicitMode !== "full" &&
+          explicitMode !== "window" &&
           Boolean(
             rootPersonId &&
               bound &&
@@ -615,24 +643,13 @@ function createMiniProgramLineageSession(deps) {
               rootPersonId === bound.personId,
           ));
 
-      const query = {
-        lineageId: lineage.id,
-        mode: useWufu ? "wufu" : "window",
-        upDepth: 4,
-        downDepth: 5,
-        limit: useWufu ? 250 : 200,
-      };
-      if (rootPersonId) {
-        query.rootPersonId = rootPersonId;
-      }
-
-      const sub = await transport.get(
-        `/api/v1/projects/${projectId}/subgraph`,
-        query,
+      // ADR-0092：统一只请求单一轻量全量 `/graph`，五服与展开全部在本地 0ms 渐进折叠完成
+      const graph = await transport.get(
+        `/api/v1/projects/${projectId}/lineages/${lineage.id}/graph`,
       );
-      const persons = (sub && sub.persons) || [];
-      const relations = (sub && sub.relations) || [];
-      if (persons.length === 0 || !(sub && sub.rootPersonId)) {
+      const persons = (graph && graph.persons) || [];
+      const relations = (graph && graph.relations) || [];
+      if (persons.length === 0) {
         resetGraphCache();
         patchState({
           units: [],
@@ -645,20 +662,56 @@ function createMiniProgramLineageSession(deps) {
         return;
       }
 
-      const resolvedRootId = rootPersonId || sub.rootPersonId;
+      const startGen = Math.max(1, Number(lineage && lineage.startGeneration) || 1);
+      let derivedServerGenerations = null;
+      if (Array.isArray(graph && graph.projections) && graph.projections.length > 0) {
+        derivedServerGenerations = {};
+        for (const proj of graph.projections) {
+          if (proj && proj.personId && typeof proj.generation === "number") {
+            derivedServerGenerations[proj.personId] = proj.generation + startGen;
+          }
+        }
+      }
+
       rawPersons = persons;
       rawRelations = relations;
-      serverGenerations = (sub && sub.generations) || null;
+      serverGenerations = derivedServerGenerations;
       personMap = {};
       for (const p of persons) {
         personMap[p.id] = p;
       }
 
-      applyLayout(
-        resolvedRootId,
-        Boolean(sub && sub.hasMoreAncestors),
-        Boolean(sub && sub.hasMoreDescendants),
-      );
+      const resolvedRootId =
+        (rootPersonId && personMap[rootPersonId] ? rootPersonId : "") ||
+        (persons[0] && persons[0].id) ||
+        "";
+
+      // 仅构建轻量拓扑（不做双次全谱布局）以计算初始渐进折叠预设（五服视角 / 全谱视角）
+      const previewTopology = buildCoreTopologyForLayout(rawPersons, rawRelations, {
+        startGeneration: startGen,
+        serverGenerations,
+      });
+      if (previewTopology) {
+        if (useWufu && resolvedRootId) {
+          foldState = computeWufuPreset(previewTopology, resolvedRootId);
+        } else if (explicitMode === "full") {
+          foldState = computeFullPreset(previewTopology, { expandAll: true });
+        } else {
+          foldState = computeInitialFoldState(
+            previewTopology,
+            canLocateSelfInLineage(bound, lineage) ? bound.personId : null,
+          );
+          if (resolvedRootId && !useWufu) {
+            foldState = revealPersonByMinimalPath(
+              previewTopology,
+              foldState,
+              resolvedRootId,
+            );
+          }
+        }
+      }
+
+      applyLayout(resolvedRootId, false, false);
     } catch (err) {
       if (err && err.code === "UNAUTHORIZED") {
         patchState({ authState: "guest", loadingTree: false });
@@ -780,6 +833,18 @@ function createMiniProgramLineageSession(deps) {
     if (!lineage) return;
 
     patchState({ searchResults: [] });
+    // ADR-0092：同谱系内命中人物直接按最小路径本地 0ms 展开定位，不重拉网络
+    if (
+      state.activeLineage &&
+      state.activeLineage.id === lineage.id &&
+      personMap[personId] &&
+      topology
+    ) {
+      foldState = revealPersonByMinimalPath(topology, foldState, personId);
+      applyLayout(personId, false, false);
+      openPersonDetail(personId);
+      return;
+    }
     await loadSubtreeForLineage(
       state.activeProject.id,
       lineage,
@@ -795,12 +860,49 @@ function createMiniProgramLineageSession(deps) {
     if (!canLocateSelfInLineage(bound, lineage) || !state.activeProject) {
       return;
     }
+    // ADR-0092：同谱系内 0ms 按最小路径展开并聚焦本人，保留用户已展开的分支
+    if (personMap[bound.personId] && topology) {
+      foldState = revealPersonByMinimalPath(topology, foldState, bound.personId);
+      applyLayout(bound.personId, false, false);
+      return;
+    }
     await loadSubtreeForLineage(
       state.activeProject.id,
       lineage,
       bound.personId,
       "wufu",
     );
+  }
+
+  function toggleCollapse(personId) {
+    if (!personId || !topology) return;
+    const next = new Set(foldState.collapsedPersonIds);
+    if (next.has(personId)) next.delete(personId);
+    else next.add(personId);
+    foldState = {
+      visibleRootId: foldState.visibleRootId,
+      collapsedPersonIds: next,
+      preset: "custom",
+    };
+    applyLayout(state.focusPersonId, false, false);
+  }
+
+  function expandUpward() {
+    if (!topology) return;
+    foldState = expandUpwardOneGeneration(topology, foldState);
+    applyLayout(state.focusPersonId, false, false);
+  }
+
+  function setViewScope(nextScope) {
+    if (!topology) return;
+    const bound = state.boundPerson;
+    if (nextScope === "wufu" && bound && personMap[bound.personId]) {
+      foldState = computeWufuPreset(topology, bound.personId);
+      applyLayout(bound.personId, false, false);
+      return;
+    }
+    foldState = computeFullPreset(topology, { expandAll: true });
+    applyLayout(state.focusPersonId, false, false);
   }
 
   function openPersonDetail(personId) {
@@ -1376,6 +1478,9 @@ function createMiniProgramLineageSession(deps) {
     selectLineageByIndex,
     setViewMode,
     toggleViewMode,
+    setViewScope,
+    toggleCollapse,
+    expandUpward,
 
     inputSearch,
     clearSearch,

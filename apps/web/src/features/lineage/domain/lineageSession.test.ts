@@ -1014,9 +1014,10 @@ describe('LineageSession — ADR-0080 auto-biography persistence & manual-edit g
 
     assert.equal(session.getSnapshot().viewScope, 'wufu');
     await session.loadCanvas();
-    assert.equal(subgraphCalls.length, 1);
-    assert.equal(fullGraphCalls, 0);
-    assert.equal(session.getSnapshot().persons.length, 1);
+    // ADR-0092：五服视角统一走单次 `/graph`，不再调用 `/subgraph`
+    assert.equal(subgraphCalls.length, 0);
+    assert.equal(fullGraphCalls, 1);
+    assert.equal(session.getSnapshot().persons.length, 2);
 
     // 远程搜索直走 LineageTransportPort.searchPersonsRemote
     const found = await session.searchPersonsRemote(' 陈父 ', 15);
@@ -1028,15 +1029,16 @@ describe('LineageSession — ADR-0080 auto-biography persistence & manual-edit g
     assert.deepEqual(await session.searchPersonsRemote('   '), []);
     assert.equal(remoteSearchCalls.length, 1);
 
-    // 原地切换到全谱视野
+    // 原地切换到全谱视角（0ms 纯本地，不触发额外网络请求）
     await session.setViewScope('full');
     assert.equal(session.getSnapshot().viewScope, 'full');
     assert.equal(fullGraphCalls, 1);
     assert.equal(session.getSnapshot().persons.length, 2);
 
-    // 异步 syncWufuRoot 不应覆盖用户显式切换的 full 偏好
+    // 异步 syncWufuRoot 不应覆盖用户显式切换的 full 偏好，也不触发二次请求
     session.syncWufuRoot(UUID_FATHER_UNKNOWN_SEX);
     assert.equal(session.getSnapshot().viewScope, 'full');
+    assert.equal(fullGraphCalls, 1);
     assert.equal(
       session.getSnapshot().wufuRootPersonId,
       UUID_FATHER_UNKNOWN_SEX,

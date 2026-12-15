@@ -168,13 +168,15 @@ function layoutHorizontal(visible, collapsedPersonIds) {
 }
 /** 计算给定拓扑（及其折叠状态）下的结构与次序布局。 */
 function layoutTree(topology, options = {}) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d;
     const direction = (_a = options.direction) !== null && _a !== void 0 ? _a : "vertical";
     const scope = (_b = options.scope) !== null && _b !== void 0 ? _b : "full";
     const collapsedPersonIds = options.collapsedPersonIds instanceof Set
         ? options.collapsedPersonIds
         : new Set((_c = options.collapsedPersonIds) !== null && _c !== void 0 ? _c : []);
-    const visible = (0, topology_1.buildVisibleTree)(topology, collapsedPersonIds);
+    const visible = (0, topology_1.buildVisibleTree)(topology, collapsedPersonIds, {
+        visibleRootId: (_d = options.visibleRootId) !== null && _d !== void 0 ? _d : null,
+    });
     const result = direction === "horizontal"
         ? layoutHorizontal(visible, collapsedPersonIds)
         : layoutVertical(visible);
@@ -184,5 +186,8 @@ function layoutTree(topology, options = {}) {
         scope,
         minGeneration: visible.minGeneration,
         maxGeneration: visible.maxGeneration,
+        visibleRootId: visible.visibleRootId,
+        hasHiddenAncestors: visible.hasHiddenAncestors,
+        hiddenParentId: visible.hiddenParentId,
     };
 }

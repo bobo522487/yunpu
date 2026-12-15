@@ -20,6 +20,9 @@ export interface PersonNodeData extends Record<string, unknown> {
   hasExpandable?: boolean;
   isCollapsed?: boolean;
   childrenCount?: number;
+  /** True when this node is the local visible root and has hidden ancestors above it (ADR-0092) */
+  hasHiddenAncestors?: boolean;
+  onExpandUpward?: () => void;
   onSelect?: (personId: string) => void;
   onAddChild?: (personId: string, gender?: 'male' | 'female') => void;
   onAddSibling?: (personId: string, gender?: 'male' | 'female') => void;

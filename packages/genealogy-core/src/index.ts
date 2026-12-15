@@ -13,6 +13,7 @@ export * from "./kinship";
 export * from "./layout";
 export * from "./permissions";
 export * from "./personDetail";
+export * from "./progressiveFolding";
 export * from "./projection";
 export * from "./topology";
 export * from "./types";

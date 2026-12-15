@@ -64,12 +64,14 @@ export interface CanvasActions {
   onAddParent?: (personId: string) => void;
   onDeletePerson?: (id: string) => void;
   onToggleCollapse?: (personId: string) => void;
+  onExpandUpward?: () => void;
   onToggleAddMenu?: (personId: string | null) => void;
 }
 
 export interface CanvasSignatureOptions {
   viewDirection: LineageViewDirection;
-  collapsedNodeIds: Set<string>;
+  collapsedNodeIds: ReadonlySet<string>;
+  visibleRootId?: string | null;
   selectedPersonId?: string | null;
   clanSurname?: string;
   graphIndex: LineageGraphIndex;
@@ -80,7 +82,8 @@ export interface CanvasBuildOptions {
   projectId?: string;
   viewDirection: LineageViewDirection;
   graphIndex: LineageGraphIndex;
-  collapsedNodeIds?: Set<string>;
+  collapsedNodeIds?: ReadonlySet<string>;
+  visibleRootId?: string | null;
   selectedPersonId?: string | null;
   openMenuPersonId?: string | null;
   clanSurname?: string;
@@ -130,6 +133,8 @@ interface CanvasTreeTopology {
 }
 
 export interface VisibleFamilyTree extends CanvasTreeTopology {
+  visibleRootId: string | null;
+  hasHiddenAncestors: boolean;
   hiddenPersonIds: Set<string>;
   visiblePersons: PersonDto[];
   allVisibleIds: Set<string>;
@@ -151,11 +156,14 @@ export interface VisibleFamilyTree extends CanvasTreeTopology {
 export function buildVisibleFamilyTree(
   persons: PersonDto[],
   graphIndex: LineageGraphIndex,
-  collapsedNodeIds: ReadonlySet<string> = new Set<string>()
+  collapsedNodeIds: ReadonlySet<string> = new Set<string>(),
+  options?: { visibleRootId?: string | null }
 ): VisibleFamilyTree {
   const personById = new Map(persons.map((p) => [p.id, p]));
   const topology = graphIndex.topology;
-  const visible = buildVisibleTree(topology, collapsedNodeIds);
+  const visible = buildVisibleTree(topology, collapsedNodeIds, {
+    visibleRootId: options?.visibleRootId ?? null,
+  });
 
   const toPerson = (person: CorePerson): PersonDto | undefined =>
     personById.get(person.id);
@@ -215,6 +223,8 @@ export function buildVisibleFamilyTree(
     getAttachedAnchorId: (personId: string) =>
       anchorByPerson.get(personId) ?? null,
     isFirstAncestor: (personId: string) => visible.firstAncestorIds.has(personId),
+    visibleRootId: visible.visibleRootId,
+    hasHiddenAncestors: visible.hasHiddenAncestors,
     hiddenPersonIds: new Set(visible.hiddenPersonIds),
     visiblePersons,
     allVisibleIds,
@@ -254,6 +264,7 @@ export function computeCanvasSignature(
   const {
     viewDirection,
     collapsedNodeIds,
+    visibleRootId = null,
     selectedPersonId = null,
     clanSurname = '',
     graphIndex,
@@ -293,9 +304,10 @@ export function computeCanvasSignature(
   const base = `${hasClanSurname}::${collapsedKey}::${personEntries.join(';')}`;
 
   const modeTag = readOnly ? 'ro' : 'rw';
+  const rootTag = visibleRootId ?? '';
   return viewDirection === 'horizontal'
-    ? `H|${modeTag}|${selectedPersonId ?? ''}|${base}`
-    : `V|${modeTag}|${base}`;
+    ? `H|${modeTag}|${rootTag}|${selectedPersonId ?? ''}|${base}`
+    : `V|${modeTag}|${rootTag}|${base}`;
 }
 
 function buildVerticalGraph(
@@ -620,6 +632,11 @@ function buildVerticalGraph(
         hasExpandable,
         isCollapsed,
         childrenCount: collapseBadgeCount,
+        hasHiddenAncestors:
+          !isAttachedSpouse &&
+          tree.hasHiddenAncestors &&
+          person.id === tree.visibleRootId,
+        onExpandUpward: actions.onExpandUpward,
         onSelect: actions.onSelectPerson,
         onAddChild: options.readOnly ? undefined : actions.onAddChild,
         onAddSibling: options.readOnly ? undefined : actions.onAddSibling,
@@ -830,6 +847,9 @@ function buildHorizontalGraph(
         isCollapsed,
         childrenCount: children.length,
         descendantCount,
+        hasHiddenAncestors:
+          topology.hasHiddenAncestors && person.id === topology.visibleRootId,
+        onExpandUpward: actions.onExpandUpward,
         onSelect: actions.onSelectPerson,
         onToggleCollapse: actions.onToggleCollapse,
       },
@@ -1080,7 +1100,8 @@ export function buildCanvasGraph(
   const tree = buildVisibleFamilyTree(
     persons,
     options.graphIndex,
-    options.collapsedNodeIds
+    options.collapsedNodeIds,
+    { visibleRootId: options.visibleRootId ?? null }
   );
   return options.viewDirection === 'horizontal'
     ? buildHorizontalGraph(persons, tree, options)

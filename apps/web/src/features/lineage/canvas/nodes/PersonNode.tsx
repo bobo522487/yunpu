@@ -47,6 +47,8 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
       hasExpandable = false,
       isCollapsed = false,
       childrenCount = 0,
+      hasHiddenAncestors = false,
+      onExpandUpward,
       onSelect,
       onAddChild,
       onAddSibling,
@@ -314,6 +316,28 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
             {gregorianLifespan}
           </div>
         </div>
+
+        {/* 顶部居中向上展开父辈按钮（ADR-0092：渐进式本地折叠向上扩展 1 代） */}
+        {hasHiddenAncestors && onExpandUpward && (
+          <div
+            data-no-print="true"
+            className="nodrag nopan nowheel absolute -top-[30px] left-1/2 -translate-x-1/2 z-30 print:hidden"
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              data-testid={`expand-up-arrow-${person.id}`}
+              aria-label={`向上展开${displayName}的父辈`}
+              title="向上展开父辈（+1 代）"
+              onClick={() => onExpandUpward()}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-border bg-card/95 text-[11px] font-medium text-foreground shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <span>↑ 展开父辈</span>
+            </button>
+          </div>
+        )}
 
         {/* 底部居中圆形折叠/展开按钮（ADR-0084：纯本地主脉单控折叠） */}
         {hasExpandable && (

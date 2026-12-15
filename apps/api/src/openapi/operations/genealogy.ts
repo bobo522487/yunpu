@@ -374,7 +374,8 @@ export const GENEALOGY_OPERATIONS = [
     route: "/projects/:projectId/subgraph",
     path: "/api/v1/projects/{projectId}/subgraph",
     source: person,
-    summary: "读取人物关系子图",
+    summary:
+      "[已废弃，见 ADR-0092] 读取人物关系子图（请改用 /lineages/{lineageId}/graph）",
     params: ProjectIdParamsSchema,
     query: SubgraphQuerySchema,
     successStatus: 200,

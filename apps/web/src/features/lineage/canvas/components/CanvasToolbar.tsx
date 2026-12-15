@@ -191,7 +191,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       {viewScope && onChangeViewScope && (
         <div
           role="group"
-          aria-label="谱系范围"
+          aria-label="谱系视角"
           className={cn(
             SURFACE_CLASS,
             'h-10 inline-flex items-center overflow-hidden p-0.5 gap-0.5'
@@ -202,7 +202,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
             data-testid="view-scope-wufu"
             aria-pressed={viewScope === 'wufu'}
             onClick={() => onChangeViewScope('wufu')}
-            title="仅显示以我为中心的五服完整谱系"
+            title="五服视角（可点击折叠按钮随时向外展开）"
             className={cn(
               'h-full px-2.5 rounded-md text-[12px] whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               viewScope === 'wufu'
@@ -217,7 +217,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
             data-testid="view-scope-full"
             aria-pressed={viewScope === 'full'}
             onClick={() => onChangeViewScope('full')}
-            title="显示本谱系完整全谱"
+            title="展开全谱视角"
             className={cn(
               'h-full px-2.5 rounded-md text-[12px] whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               viewScope === 'full'

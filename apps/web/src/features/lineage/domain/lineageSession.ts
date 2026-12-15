@@ -44,7 +44,6 @@ import type {
 import {
   mergePersonDetailIntoGraph,
   patchPersonAvatarInGraph,
-  subgraphToLineageGraphPayload,
 } from './lineageDtoAdapters';
 import {
   generatePersonBiography,
@@ -805,17 +804,8 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
   }
 
   async function fetchCurrentGraph(): Promise<LineageGraphPayload> {
-    if (viewScope === 'wufu' && wufuRootPersonId && transport.fetchSubgraph) {
-      const sub = await transport.fetchSubgraph(options.projectId, {
-        lineageId: options.lineage.id,
-        rootPersonId: wufuRootPersonId,
-        mode: 'wufu',
-        upDepth: 4,
-        downDepth: 5,
-        limit: 250,
-      });
-      return subgraphToLineageGraphPayload(options.lineage, sub);
-    }
+    // ADR-0092：无论五服视角还是全谱视角，统一只请求单一轻量全量 `/graph`，
+    // 彻底避开 `/subgraph` 6 轮 SQL 瀑布，视角切换与折叠展开全部 0ms 纯本地完成。
     return transport.fetchGraph(options.projectId, options.lineage.id);
   }
 
@@ -828,7 +818,17 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     try {
       const graph = await fetchCurrentGraph();
       if (seq !== loadSeq || disposed) return snapshot;
-      // 同步回填当前选中人物的完整详情（events/names/attributes），避免图重载后被摘要 DTO 覆盖
+      // ADR-0092：先立刻推送画布图谱数据实现首绘，避免被选中人物详情网络往返阻塞首屏
+      const paintedSnapshot = setGraphState(
+        graph,
+        false,
+        snapshot.focusedDetail.detailError,
+        snapshot.focusedDetail,
+      );
+      if (!selectedPersonId) {
+        return paintedSnapshot;
+      }
+      // 随后回填当前选中人物的完整详情（events/names/attributes），避免图重载后被摘要 DTO 覆盖
       const {
         graph: hydratedGraph,
         detailError,
@@ -860,8 +860,12 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
       return snapshot;
     }
     viewScope = resolved;
+    // ADR-0092：五服/全谱共享同一份 `/graph` 内存图谱，视角切换纯本地 0ms 完成，不重拉网络
     emit({ ...snapshot, viewScope, wufuRootPersonId });
-    return loadCanvas();
+    if (!hasLoadedOnce) {
+      return loadCanvas();
+    }
+    return snapshot;
   }
 
   function syncWufuRoot(nextRootPersonId: string | null): void {
@@ -873,12 +877,9 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
       : userOverrodeScope
         ? viewScope
         : 'wufu';
-    const scopeChanged = nextScope !== viewScope;
     viewScope = nextScope;
+    // ADR-0092：绑定态异步就绪后仅原地更新视角预设，彻底消除「先全谱、再五服」双请求
     emit({ ...snapshot, viewScope, wufuRootPersonId });
-    if (hasLoadedOnce && (scopeChanged || viewScope === 'wufu')) {
-      void loadCanvas();
-    }
   }
 
   async function refresh(): Promise<LineageSessionSnapshot> {

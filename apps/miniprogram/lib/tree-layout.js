@@ -126,20 +126,39 @@ function buildUnitsGraph(persons, relations, options) {
 
   // 结构节点来自共享核心：lane 顺序即「主脉本人 → 各依附配偶 → 子女」的放置次序。
   const topology = buildCoreTopologyForLayout(persons, relations, opts);
-  const layout = layoutTree(topology, { direction: "vertical" });
+  const layout = layoutTree(topology, {
+    direction: "vertical",
+    visibleRootId: opts.visibleRootId || null,
+    collapsedPersonIds: opts.collapsedPersonIds || [],
+  });
+  const effectiveHasMoreAncestors = Boolean(
+    hasMoreAncestors || layout.hasHiddenAncestors,
+  );
 
   const coreGenerationOf = new Map();
   const units = [];
   const unitByPerson = new Map();
   const personToUnit = new Map();
 
-  const toMember = (person, isAttachedSpouse, node) => ({
-    ...buildPersonDisplayCard(person, isAttachedSpouse, clanSurname),
-    isFocused: person.id === focusPersonId,
-    isBound: person.id === boundPersonId,
-    isFirstAncestor: !hasMoreAncestors && Boolean(node.isFirstAncestor),
-    isSpouse: isAttachedSpouse,
-  });
+  const collapsedSet = new Set(opts.collapsedPersonIds || []);
+  const toMember = (person, isAttachedSpouse, node) => {
+    const childCount = (topology.childrenByParent.get(person.id) || []).length;
+    const isCollapsed = collapsedSet.has(person.id);
+    return {
+      ...buildPersonDisplayCard(person, isAttachedSpouse, clanSurname),
+      isFocused: person.id === focusPersonId,
+      isBound: person.id === boundPersonId,
+      isFirstAncestor: !effectiveHasMoreAncestors && Boolean(node.isFirstAncestor),
+      isSpouse: isAttachedSpouse,
+      isVisibleRoot: Boolean(
+        layout.hasHiddenAncestors &&
+          layout.visibleRootId &&
+          person.id === layout.visibleRootId,
+      ),
+      isCollapsed,
+      canCollapse: !isAttachedSpouse && childCount > 0,
+    };
+  };
 
   for (const node of layout.nodes) {
     coreGenerationOf.set(node.personId, node.generation);
@@ -156,10 +175,12 @@ function buildUnitsGraph(persons, relations, options) {
       }
     }
 
+    const primaryMember = toMember(person, false, node);
     const unit = {
       id: `u_${person.id}`,
       generation: node.generation,
-      members: [toMember(person, false, node)],
+      isVisibleRoot: primaryMember.isVisibleRoot,
+      members: [primaryMember],
       memberIds: [person.id],
       width: SINGLE_UNIT_WIDTH,
       height: UNIT_HEIGHT,
@@ -207,6 +228,8 @@ function buildUnitsGraph(persons, relations, options) {
     personToUnit,
     generationOf: coreGenerationOf,
     topology,
+    visibleRootId: layout.visibleRootId || null,
+    hasHiddenAncestors: Boolean(layout.hasHiddenAncestors),
   };
 }
 
@@ -231,8 +254,16 @@ function buildTreeLayout(persons, relations, options) {
     };
   }
 
-  const { units, unitMap, rootUnits, personToUnit, generationOf, topology } =
-    buildUnitsGraph(list, rels, opts);
+  const {
+    units,
+    unitMap,
+    rootUnits,
+    personToUnit,
+    generationOf,
+    topology,
+    visibleRootId,
+    hasHiddenAncestors,
+  } = buildUnitsGraph(list, rels, opts);
 
   const subtreeWidth = new Map();
   const visiting = new Set();
@@ -388,6 +419,8 @@ function buildTreeLayout(persons, relations, options) {
     personToUnitMap,
     generationMap,
     topology,
+    visibleRootId,
+    hasHiddenAncestors,
   };
 }
 
@@ -415,7 +448,15 @@ function buildHorizontalTreeLayout(persons, relations, options) {
     };
   }
 
-  const { units, unitMap, rootUnits, generationOf, topology } = buildUnitsGraph(
+  const {
+    units,
+    unitMap,
+    rootUnits,
+    generationOf,
+    topology,
+    visibleRootId,
+    hasHiddenAncestors,
+  } = buildUnitsGraph(
     list,
     rels,
     opts,
@@ -585,6 +626,8 @@ function buildHorizontalTreeLayout(persons, relations, options) {
     personToUnitMap,
     generationMap,
     topology,
+    visibleRootId,
+    hasHiddenAncestors,
   };
 }
 
@@ -720,6 +763,7 @@ function computeZoomControlState(
 }
 
 module.exports = {
+  buildCoreTopologyForLayout,
   H_CARD_WIDTH,
   buildTreeLayout,
   buildHorizontalTreeLayout,

@@ -2603,7 +2603,7 @@
     "/api/v1/projects/{projectId}/subgraph": {
       "get": {
         "operationId": "get_api_v1_projects_projectId_subgraph",
-        "summary": "读取人物关系子图",
+        "summary": "[已废弃，见 ADR-0092] 读取人物关系子图（请改用 /lineages/{lineageId}/graph）",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"rootPersonId","in":"query","required":false,"schema":{"$ref":"#/components/schemas/Uuid"}},

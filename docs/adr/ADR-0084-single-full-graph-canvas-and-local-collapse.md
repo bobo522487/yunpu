@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0092
 ---
 
 # ADR-0084: 谱系画布回归单一全量加载模式与纯本地主脉单控折叠

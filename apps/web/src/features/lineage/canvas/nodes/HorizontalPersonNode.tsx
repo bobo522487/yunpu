@@ -24,6 +24,8 @@ export const HorizontalPersonNode: React.FC<
     isAttachedSpouse = false,
     clanSurname = '',
     isFirstAncestor = false,
+    hasHiddenAncestors = false,
+    onExpandUpward,
     rankBadge,
     isLineageHighlighted = false,
     isDimmed = false,
@@ -186,6 +188,26 @@ export const HorizontalPersonNode: React.FC<
         </span>
       </div>
 
+      {hasHiddenAncestors && onExpandUpward && (
+        <div
+          data-no-print="true"
+          className="nodrag nopan nowheel absolute -left-[74px] top-1/2 -translate-y-1/2 z-30 print:hidden"
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            data-testid={`expand-up-arrow-${person.id}`}
+            aria-label={`向上展开${displayName}的父辈`}
+            title="向上展开父辈（+1 代）"
+            onClick={() => onExpandUpward()}
+            className="inline-flex items-center px-1.5 py-0.5 rounded-full border border-border bg-card/95 text-[10.5px] font-medium text-foreground shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors whitespace-nowrap cursor-pointer"
+          >
+            ← 父辈
+          </button>
+        </div>
+      )}
     </div>
   );
 });

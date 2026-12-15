@@ -469,19 +469,9 @@ const LineagePage: React.FC = () => {
                   }
                   onLocateMe={selfBinding.onLocateMe}
                   onSearchPersons={chartPersons.length > 0 ? session.searchLineagePersons : undefined}
-                  onAsyncSearchPersons={
-                    session.viewScope === 'wufu'
-                      ? session.searchPersonsRemote
-                      : undefined
-                  }
                   onSelectSearchResult={(person: PersonDto) => {
                     if (!activeProjectId || !chartId) return;
-                    const inCurrentView = chartPersons.some(
-                      (p) => p.id === person.id,
-                    );
-                    if (!inCurrentView && session.viewScope === 'wufu') {
-                      void session.setViewScope('full');
-                    }
+                    // ADR-0092：全谱骨架已在本地，点击搜索结果直接由画布按最小路径自动展开并聚焦
                     selectPersonStore(activeProjectId, chartId, person.id);
                     handleFocusBoundPerson(person.id);
                   }}

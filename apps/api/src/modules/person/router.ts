@@ -232,10 +232,12 @@ route(
   },
 );
 
+/** @deprecated ADR-0092：Web 与小程序已统一收口至 `/lineages/:lineageId/graph`，短期保留只读兼容。 */
 route(
   "get",
   "/projects/:projectId/subgraph",
   async (c, { user, params, query }) => {
+    c.header("Deprecation", "true");
     const data = await querySubgraphForProject(user.id, params.projectId, {
       rootPersonId: query.rootPersonId,
       lineageId: query.lineageId,

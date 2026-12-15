@@ -38,7 +38,7 @@ import {
   createPersonAttributeMutation,
   deletePersonAttributeMutation,
   updatePersonAttributeMutation,
-} from "./attributes-addresses";
+} from "./attributes";
 import {
   hydratePersonsDetails,
   mapEventRow,

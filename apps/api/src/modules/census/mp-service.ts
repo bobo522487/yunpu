@@ -35,6 +35,12 @@ import {
 import { AppError } from "../../lib/errors";
 import { uuidv7 } from "../../lib/ids";
 import { logEvent } from "../../lib/logger";
+import {
+  decryptSensitiveValue,
+  derivePiiKeys,
+  encryptSensitiveValue,
+  maskSensitiveValue,
+} from "../../lib/pii-crypto";
 import { defaultWechatMpGateway } from "../../lib/wechat-mp-gateway";
 import {
   assertLoginAllowed,
@@ -43,12 +49,6 @@ import {
 import { deleteObjects, getObject, putObject } from "../../storage";
 import { authDb } from "../auth/better-auth";
 import { sendSmsCode, verifyAndConsumeSmsCode } from "../auth/sms-service";
-import {
-  decryptSensitiveValue,
-  encryptSensitiveValue,
-  maskSensitiveValue,
-} from "../person/pii";
-import { derivePiiKeys } from "../person/pii-keys";
 import {
   buildCensusStagingObjectKey,
   decodeAndValidateCensusAvatar,

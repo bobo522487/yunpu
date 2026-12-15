@@ -5,7 +5,7 @@ import {
   signMpCensusToken,
   verifyMpCensusToken,
 } from "../src/modules/census/submission-codec";
-import { derivePiiKeys } from "../src/modules/person/pii-keys";
+import { derivePiiKeys } from "../src/lib/pii-crypto";
 
 describe("census mp session token & household PII codec", () => {
   it("signs, verifies, and rejects tampered or expired mp tokens", () => {

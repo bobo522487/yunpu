@@ -9,8 +9,10 @@ import {
 } from "@yunpu/db";
 import { and, asc, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { parseUuidCursor, sliceCursorPage } from "../../lib/pagination";
-import { listPersonAttributes } from "./attributes-addresses";
+import { listPersonAttributes } from "./attributes";
 import {
+  applyPrimaryDisplayNames,
+  fetchPrimaryNameMap,
   hydratePersonsDetails,
   mapEventRow,
   mapPersonRow,
@@ -41,19 +43,8 @@ export async function getPerson(
   personId: string,
 ): Promise<PersonView | null> {
   const rows = await tx.db
-    .select({
-      ...personBaseColumns,
-      displayName: sql<string>`coalesce(${personName.value}, ${person.surname}, '')`,
-    })
+    .select(personBaseColumns)
     .from(person)
-    .leftJoin(
-      personName,
-      and(
-        eq(personName.projectId, person.projectId),
-        eq(personName.personId, person.id),
-        eq(personName.isPrimary, true),
-      ),
-    )
     .where(and(eq(person.projectId, tx.projectId), eq(person.id, personId)))
     .limit(1);
   const row = rows[0];
@@ -99,39 +90,18 @@ export async function listPersons(
     );
   }
   const rows = await tx.db
-    .select({
-      ...personBaseColumns,
-      displayName: sql<string>`coalesce(${person.surname}, '')`,
-    })
+    .select(personBaseColumns)
     .from(person)
     .where(and(...conditions))
     .orderBy(person.id)
     .limit(options.limit + 1);
   const page = sliceCursorPage(rows, options.limit, (last) => last.id);
-  const pageIds = page.items.map((item) => item.id);
-  const primaryNames = new Map<string, string>();
-  if (pageIds.length > 0) {
-    const nameRows = await tx.db
-      .select({ personId: personName.personId, value: personName.value })
-      .from(personName)
-      .where(
-        and(
-          eq(personName.projectId, tx.projectId),
-          eq(personName.isPrimary, true),
-          inArray(personName.personId, pageIds),
-        ),
-      );
-    for (const row of nameRows) {
-      primaryNames.set(row.personId, row.value);
-    }
-  }
+  const primaryNames = await fetchPrimaryNameMap(
+    tx,
+    page.items.map((item) => item.id),
+  );
   return {
-    persons: page.items.map((row) =>
-      mapPersonRow({
-        ...row,
-        displayName: primaryNames.get(row.id) ?? row.surname ?? "",
-      }),
-    ),
+    persons: applyPrimaryDisplayNames(page.items, primaryNames),
     nextCursor: page.nextCursor,
   };
 }
@@ -150,10 +120,7 @@ export async function queryLineageGraphData(
   // Query person rows without joining person_name in SQL to avoid O(N^2) RLS nested-loop
   // plans on un-analyzed tables; hydratePersonsDetails resolves primary displayName & names.
   const personRows = await tx.db
-    .select({
-      ...personBaseColumns,
-      displayName: sql<string>`coalesce(${person.surname}, '')`,
-    })
+    .select(personBaseColumns)
     .from(person)
     .where(
       and(eq(person.projectId, tx.projectId), eq(person.lineageId, lineageId)),

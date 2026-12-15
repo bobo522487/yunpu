@@ -8,7 +8,7 @@ import {
   decryptSensitiveValue,
   encryptSensitiveValue,
   maskSensitiveValue,
-} from "../person/pii";
+} from "../../lib/pii-crypto";
 
 const MP_TOKEN_VERSION = "v1";
 const DEFAULT_MP_TOKEN_TTL_SECONDS = 2 * 60 * 60; // 2 hours

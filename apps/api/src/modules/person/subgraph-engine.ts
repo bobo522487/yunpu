@@ -1,14 +1,18 @@
-import { person, personName, personRelation } from "@yunpu/db";
+import { person, personRelation } from "@yunpu/db";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import {
-  mapPersonRow,
+  applyPrimaryDisplayNames,
+  fetchPrimaryNameMap,
   type PersonView,
   type ProjectTx,
   personBaseColumns,
   type RelationView,
   relationColumns,
+  resolvePersonDisplayName,
   type SubgraphResult,
 } from "./person-views";
+
+export { resolvePersonDisplayName as resolveSubgraphDisplayName };
 
 export type SubgraphMode = "window" | "wufu";
 export type SubgraphDirection = "up" | "down" | "spouse" | "disconnected";
@@ -743,19 +747,6 @@ async function fetchDisconnectedPersonIds(
   );
 }
 
-/** Resolves subgraph person displayName with primary person_name taking precedence over person.displayName and surname. */
-export function resolveSubgraphDisplayName(
-  primaryNameValue: string | null | undefined,
-  storedDisplayName: string | null | undefined,
-  surname: string | null | undefined,
-): string {
-  const primary = primaryNameValue?.trim();
-  if (primary) return primary;
-  const stored = storedDisplayName?.trim();
-  if (stored) return stored;
-  return surname?.trim() ?? "";
-}
-
 async function hydrateSubgraphPayload(
   tx: ProjectTx,
   selectedPersonIds: string[],
@@ -781,7 +772,7 @@ async function hydrateSubgraphPayload(
 
   const [
     personRows,
-    primaryNameRows,
+    primaryNameByPersonId,
     relationRows,
     parentCountRows,
     childCountExecuted,
@@ -797,22 +788,7 @@ async function hydrateSubgraphPayload(
         ),
       )
       .orderBy(asc(person.id)),
-    // Batch-fetch primary names instead of a correlated subquery inside .select(),
-    // because Drizzle strips table qualifiers in single-table SELECT expressions
-    // (turning `person.id` into unqualified `"id"`, which resolves to `pn.id`).
-    db
-      .select({
-        personId: personName.personId,
-        value: personName.value,
-      })
-      .from(personName)
-      .where(
-        and(
-          eq(personName.projectId, projectId),
-          eq(personName.isPrimary, true),
-          inArray(personName.personId, selectedPersonIds),
-        ),
-      ),
+    fetchPrimaryNameMap(tx, selectedPersonIds),
     db
       .select(relationColumns)
       .from(personRelation)
@@ -923,22 +899,8 @@ async function hydrateSubgraphPayload(
     })),
   );
 
-  const primaryNameByPersonId = new Map<string, string>();
-  for (const row of primaryNameRows) {
-    primaryNameByPersonId.set(row.personId, row.value);
-  }
-
   return {
-    persons: personRows.map((row) =>
-      mapPersonRow({
-        ...row,
-        displayName: resolveSubgraphDisplayName(
-          primaryNameByPersonId.get(row.id),
-          row.displayName,
-          row.surname,
-        ),
-      }),
-    ),
+    persons: applyPrimaryDisplayNames(personRows, primaryNameByPersonId),
     relations: relationRows,
     parentCounts,
     childCounts,

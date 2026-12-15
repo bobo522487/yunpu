@@ -24,12 +24,17 @@ import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { withProjectAction } from "../../access";
 import { recordAuditLog } from "../../lib/audit";
 import { conflict, notFound } from "../../lib/errors";
+import {
+  decryptSensitiveValue,
+  derivePiiKeys,
+  maskSensitiveValue,
+} from "../../lib/pii-crypto";
 import { createMediaLinkInTx } from "../media/assets";
 import { buildMediaPublicUrl } from "../media/core";
 import {
   createPersonAttributeMutation,
   updatePersonAttributeMutation,
-} from "../person/attributes-addresses";
+} from "../person/attributes";
 import {
   casUpdatePersonCore,
   createPersonEventMutation,
@@ -40,8 +45,6 @@ import {
   updatePersonNameMutation,
 } from "../person/mutations";
 import type { ProjectTx } from "../person/person-views";
-import { decryptSensitiveValue, maskSensitiveValue } from "../person/pii";
-import { derivePiiKeys } from "../person/pii-keys";
 import {
   type CensusApprovalPort,
   executeCensusApproval,

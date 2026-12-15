@@ -32,7 +32,7 @@ interface RelationKindCellProps {
  * 右侧关系位（ADR-0087）：
  * - 全部分组平时统一为无边框纯文本；
  * - 仅编辑态下「父母」与「儿女」在悬停或键盘聚焦时浮出编辑按钮，点击进入行内 13 项选择器，点选即保存、Esc 取消；
- * - 「兄妹」「配偶」及只读态全部行均为静态纯文本（配偶在婚时留空）。
+ * - 「兄妹」（排行）、「配偶」（结婚/离婚）及只读态全部行均为静态纯文本。
  */
 const RelationKindCell: React.FC<RelationKindCellProps> = ({
   row,
@@ -140,7 +140,7 @@ interface FamilyGroupSpec {
 
 /**
  * 人物详情「家庭」段落（ADR-0087）：
- * - 无表头、统一单列、无外框、无灰底的紧凑头像人物行（左：32px 头像；中：单行「姓名 + 日期」；右：纯文本关系）；
+ * - 无表头、统一三列对齐、无外框、无灰底的紧凑头像人物行（左：32px 头像+姓名；中：居中对齐年份；右：纯文本关系/排行/婚态）；
  * - 分组严格按「父母 → 兄妹 → 配偶 → 儿女」排列，采用极简眉标（不加人数），空组自动隐藏；
  * - 仅编辑态下「父母」与「儿女」悬停/聚焦浮出编辑按钮，点击进入行内 13 项选择器，其余为静默纯文本；所有姓名不跳转切人。
  */
@@ -184,31 +184,34 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
               <li
                 key={row.key}
                 data-testid={`family-row-${row.personId}`}
-                className="group flex items-center gap-3 py-2 border-b border-border/35 last:border-b-0"
+                className="group grid grid-cols-[minmax(0,1fr)_132px_minmax(52px,auto)] items-center gap-x-2 py-2 border-b border-border/35 last:border-b-0"
               >
-                <PersonAvatarPortrait
-                  avatarUrl={row.avatarUrl}
-                  displayName={row.displayName}
-                  gender={row.gender}
-                  sizeClass="w-8 h-8"
-                  textClass="text-[12px]"
-                />
-                <div className="min-w-0 flex-1 flex items-baseline gap-2">
+                <div className="min-w-0 flex items-center gap-2.5">
+                  <PersonAvatarPortrait
+                    avatarUrl={row.avatarUrl}
+                    displayName={row.displayName}
+                    gender={row.gender}
+                    sizeClass="w-8 h-8"
+                    textClass="text-[12px]"
+                  />
                   <span className="truncate text-[14px] font-medium text-foreground leading-snug">
                     {row.displayName}
                   </span>
                   <span className="sr-only">{row.genderLabel}</span>
-                  {row.lifespan && (
-                    <span className="shrink-0 text-[12px] text-muted-foreground tabular-nums leading-tight">
-                      {row.lifespan}
-                    </span>
-                  )}
                 </div>
-                <RelationKindCell
-                  row={row}
-                  readOnly={readOnly}
-                  onUpdateRelationKind={onUpdateRelationKind}
-                />
+                <span
+                  data-testid={`family-date-${row.personId}`}
+                  className="text-center text-[12px] text-muted-foreground tabular-nums leading-tight truncate"
+                >
+                  {row.lifespan}
+                </span>
+                <div className="flex justify-end">
+                  <RelationKindCell
+                    row={row}
+                    readOnly={readOnly}
+                    onUpdateRelationKind={onUpdateRelationKind}
+                  />
+                </div>
               </li>
             ))}
           </ul>

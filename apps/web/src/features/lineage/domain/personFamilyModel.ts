@@ -3,7 +3,7 @@ import {
   PARENT_CHILD_RELATION_LABELS,
   PARENT_CHILD_RELATION_OPTIONS,
   resolveParentChildRelationLabel,
-  resolveSiblingLabel,
+  resolveSiblingRankMap,
   resolveSpouseRowInfo,
   type CorePersonEvent,
   type ParentChildRelationKind,
@@ -65,7 +65,7 @@ export interface FamilyTableRow {
   avatarUrl?: string;
   gender: PersonGender;
   genderLabel: string;
-  /** 表格「关系」列文案：父母/儿女为 13 项传统谱系词，兄妹为 兄长/弟弟/姐姐/妹妹/同胞，配偶仅离婚时显示「离婚」 */
+  /** 表格「关系」列文案：父母/儿女为 13 项传统谱系词，兄妹为排行（长子/次子/长女…），配偶为「结婚」/「离婚」 */
   relationLabel: string;
   /** 仅父母与儿女行携带，用于悬停行内编辑关系类型 */
   editableRelation?: {
@@ -77,7 +77,7 @@ export interface FamilyTableRow {
   relationId?: string;
   /** 仅配偶行携带：按时间顺序排列的婚离事件摘要 */
   lifecycleEvents?: CoupleLifecycleEvents;
-  /** 父母/兄妹/儿女为生卒年份，配偶为结婚日期，未知则为空字符串 */
+  /** 父母/兄妹/儿女为生卒年份与年龄，配偶为婚离年份（YYYY / YYYY - YYYY），未知则为空字符串 */
   lifespan: string;
 }
 
@@ -376,13 +376,22 @@ function deriveFromGraphIndex(
       }
     }
   }
-  const focusBirthYear = resolveBirthYearNumber(person);
-  const siblings: FamilyTableRow[] = [...allSiblingIds]
-    .map((id) => recordById.get(id))
+  const allSiblingGroupIds = new Set<string>(allSiblingIds);
+  if (allSiblingIds.size > 0) {
+    allSiblingGroupIds.add(person.id);
+  }
+  const orderedSiblingGroup = [...allSiblingGroupIds]
+    .map((id) => (id === person.id ? person : recordById.get(id)))
     .filter((p): p is PersonDto => Boolean(p))
     .sort((a, b) => {
-      const aOrder = globalSiblingSortMap.get(a.id);
-      const bOrder = globalSiblingSortMap.get(b.id);
+      const aOrder =
+        a.id === person.id
+          ? (focusSiblingSortOrder ?? undefined)
+          : globalSiblingSortMap.get(a.id);
+      const bOrder =
+        b.id === person.id
+          ? (focusSiblingSortOrder ?? undefined)
+          : globalSiblingSortMap.get(b.id);
       if (aOrder !== undefined && bOrder !== undefined && aOrder !== bOrder) {
         return aOrder - bOrder;
       }
@@ -392,18 +401,16 @@ function deriveFromGraphIndex(
         return aBirth - bBirth;
       }
       return 0;
-    })
+    });
+  const siblingRankMap = resolveSiblingRankMap(orderedSiblingGroup);
+  const siblings: FamilyTableRow[] = orderedSiblingGroup
+    .filter((sib) => sib.id !== person.id)
     .map((sib) =>
       toTableRow(
         sib,
         clanSurname,
         graphIndex,
-        resolveSiblingLabel(
-          { birthYear: resolveBirthYearNumber(sib), sex: sib.sex },
-          { birthYear: focusBirthYear },
-          globalSiblingSortMap.get(sib.id) ?? null,
-          focusSiblingSortOrder,
-        ),
+        siblingRankMap.get(sib.id) ?? '',
         projectId,
       ),
     );
@@ -411,8 +418,8 @@ function deriveFromGraphIndex(
   // 3. 配偶
   const spouses: FamilyTableRow[] = [];
   const seenSpouseRowIds = new Set<string>();
-  const formatWebDate = (date: unknown): string =>
-    date ? formatGenealogyDate(date as GenealogyDate).trim() : '';
+  const formatWebYear = (date: unknown): string =>
+    date ? formatLifespanYear(date as GenealogyDate) : '';
   for (const spEdge of spouseEdges) {
     if (seenSpouseRowIds.has(spEdge.spouseId)) continue;
     const spRecord = recordById.get(spEdge.spouseId);
@@ -423,7 +430,7 @@ function deriveFromGraphIndex(
     const spouseInfo = resolveSpouseRowInfo(
       spEdge.relation.id,
       relEvents,
-      formatWebDate,
+      formatWebYear,
     );
     const lifecycleEvents = lifecycleEventsFromRelation(
       graphIndex,

@@ -1,5 +1,5 @@
 import React, { useId, useRef, useState } from 'react';
-import { ChevronDown, ImagePlus, Trash2, Upload, UserCheck } from 'lucide-react';
+import { ImagePlus, Trash2, Upload, UserCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ImageUploadModal } from '@/components/ui/image-upload-modal';
 import {
@@ -8,8 +8,8 @@ import {
   ModalHeader,
   ModalShell,
 } from '@/components/ui/modal';
-import { cn } from '../../../lib/utils';
 import { projectMediaUrl, type PersonMediaLinkItem } from '../api';
+import { PersonSectionCard } from './PersonSectionCard';
 
 interface PersonGallerySectionProps {
   projectId: string;
@@ -108,148 +108,139 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
     return null;
   }
 
-  return (
-    <section
-      data-testid="section-card-gallery"
-      onDragEnter={readOnly ? undefined : (e) => {
-        e.preventDefault();
-        dragDepthRef.current += 1;
-        setDragging(true);
-      }}
-      onDragOver={readOnly ? undefined : (e) => {
-        e.preventDefault();
-      }}
-      onDragLeave={readOnly ? undefined : (e) => {
-        e.preventDefault();
-        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
-        if (dragDepthRef.current === 0) setDragging(false);
-      }}
-      onDrop={readOnly ? undefined : (e) => {
-        e.preventDefault();
-        dragDepthRef.current = 0;
-        setDragging(false);
-        const dropped = Array.from(e.dataTransfer.files);
-        if (dropped.length > 0) {
-          openUploadModal(dropped);
-        }
-      }}
-      className="px-6 py-4 relative"
+  const uploadAction = !readOnly ? (
+    <button
+      type="button"
+      onClick={() => openUploadModal()}
+      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          aria-expanded={!collapsed}
-          onClick={onToggleCollapse}
-          className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-        >
-          <ChevronDown
-            size={15}
-            aria-hidden="true"
-            className={cn(
-              'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
-              collapsed ? '-rotate-90' : '',
-            )}
-          />
-          <span>照片</span>
-          {collapsed && items.length > 0 && (
-            <span className="text-[12px] font-mono font-normal text-muted-foreground tabular-nums">
-              {items.length}
-            </span>
-          )}
-        </button>
+      <ImagePlus size={13} aria-hidden="true" />
+      <span>上传</span>
+    </button>
+  ) : undefined;
 
-        {!readOnly && (
-          <button
-            type="button"
-            onClick={() => openUploadModal()}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ImagePlus size={13} aria-hidden="true" />
-            <span>上传</span>
-          </button>
-        )}
-      </div>
-
-      <div
-        data-state={collapsed ? 'closed' : 'open'}
-        className="yp-accordion-grid"
+  return (
+    <>
+      <PersonSectionCard
+        testId="section-card-gallery"
+        title="照片"
+        collapsed={collapsed}
+        onToggleCollapse={onToggleCollapse}
+        collapsedCount={items.length}
+        actions={uploadAction}
+        onDragEnter={
+          readOnly
+            ? undefined
+            : (e) => {
+                e.preventDefault();
+                dragDepthRef.current += 1;
+                setDragging(true);
+              }
+        }
+        onDragOver={
+          readOnly
+            ? undefined
+            : (e) => {
+                e.preventDefault();
+              }
+        }
+        onDragLeave={
+          readOnly
+            ? undefined
+            : (e) => {
+                e.preventDefault();
+                dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+                if (dragDepthRef.current === 0) setDragging(false);
+              }
+        }
+        onDrop={
+          readOnly
+            ? undefined
+            : (e) => {
+                e.preventDefault();
+                dragDepthRef.current = 0;
+                setDragging(false);
+                const dropped = Array.from(e.dataTransfer.files);
+                if (dropped.length > 0) {
+                  openUploadModal(dropped);
+                }
+              }
+        }
       >
-        <div className="yp-accordion-inner">
-          <div className="mt-2.5 relative">
-            {dragging && (
-              <div className="absolute inset-0 z-10 rounded-lg border-2 border-dashed border-primary bg-card/90 backdrop-blur-[1px] flex items-center justify-center gap-1.5 text-[13px] font-medium text-primary pointer-events-none">
-                <Upload size={15} aria-hidden="true" />
-                <span>松开上传</span>
-              </div>
-            )}
+        <div className="relative">
+          {dragging && (
+            <div className="absolute inset-0 z-10 rounded-lg border-2 border-dashed border-primary bg-card/90 backdrop-blur-[1px] flex items-center justify-center gap-1.5 text-[13px] font-medium text-primary pointer-events-none">
+              <Upload size={15} aria-hidden="true" />
+              <span>松开上传</span>
+            </div>
+          )}
 
-            {errorMessage && (
-              <div
-                role="alert"
-                className="mb-2.5 rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-[12px] text-destructive flex items-center justify-between gap-2"
-              >
-                <span>照片加载失败：{errorMessage}</span>
-                {onRetry && (
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={onRetry}
-                    className="shrink-0 font-medium underline hover:no-underline cursor-pointer disabled:opacity-50"
-                  >
-                    {loading ? '重试中…' : '重试'}
-                  </button>
-                )}
-              </div>
-            )}
-
-            {items.length === 0 ? (
-              loading ? (
-                <div className="grid grid-cols-4 gap-2" aria-label="正在加载照片">
-                  <div className="aspect-square rounded-md bg-[var(--surface-subtle)] animate-pulse" />
-                  <div className="aspect-square rounded-md bg-[var(--surface-subtle)] animate-pulse" />
-                </div>
-              ) : errorMessage ? null : readOnly ? (
-                <div className="text-[14px] text-placeholder py-0.5">暂无照片</div>
-              ) : (
+          {errorMessage && (
+            <div
+              role="alert"
+              className="mb-2.5 rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-[12px] text-destructive flex items-center justify-between gap-2"
+            >
+              <span>照片加载失败：{errorMessage}</span>
+              {onRetry && (
                 <button
                   type="button"
-                  onClick={() => openUploadModal()}
-                  className="w-full py-4 px-3 rounded-lg border border-dashed border-border/80 hover:border-primary/60 hover:bg-[var(--surface-subtle)] text-[13px] text-muted-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  disabled={loading}
+                  onClick={onRetry}
+                  className="shrink-0 font-medium underline hover:no-underline cursor-pointer disabled:opacity-50"
                 >
-                  拖拽或点击上传图片
+                  {loading ? '重试中…' : '重试'}
                 </button>
-              )
-            ) : (
-              <div className="grid grid-cols-4 gap-2">
-                {items.map((item) => {
-                  const src = resolveSrc(item);
-                  return (
-                    <button
-                      key={item.link.id}
-                      type="button"
-                      onClick={() => setActiveItem(item)}
-                      aria-label="预览照片"
-                      className="group relative aspect-square rounded-md overflow-hidden border border-border bg-[var(--surface-subtle)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <img
-                        src={src}
-                        alt={item.asset.title || ''}
-                        loading="lazy"
-                        className="w-full h-full object-cover"
-                      />
-                      {item.link.role === 'avatar' && (
-                        <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/65 text-white text-[12px] leading-none">
-                          肖像
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+              )}
+            </div>
+          )}
+
+          {items.length === 0 ? (
+            loading ? (
+              <div className="grid grid-cols-4 gap-2" aria-label="正在加载照片">
+                <div className="aspect-square rounded-md bg-[var(--surface-subtle)] animate-pulse" />
+                <div className="aspect-square rounded-md bg-[var(--surface-subtle)] animate-pulse" />
               </div>
-            )}
-          </div>
+            ) : errorMessage ? null : readOnly ? (
+              <div className="text-[14px] text-placeholder py-0.5">暂无照片</div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openUploadModal()}
+                className="w-full py-4 px-3 rounded-lg border border-dashed border-border/80 hover:border-primary/60 hover:bg-[var(--surface-subtle)] text-[13px] text-muted-foreground transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                拖拽或点击上传图片
+              </button>
+            )
+          ) : (
+            <div className="grid grid-cols-4 gap-2">
+              {items.map((item) => {
+                const src = resolveSrc(item);
+                return (
+                  <button
+                    key={item.link.id}
+                    type="button"
+                    onClick={() => setActiveItem(item)}
+                    aria-label="预览照片"
+                    className="group relative aspect-square rounded-md overflow-hidden border border-border bg-[var(--surface-subtle)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <img
+                      src={src}
+                      alt={item.asset.title || ''}
+                      loading="lazy"
+                      className="w-full h-full object-cover"
+                    />
+                    {item.link.role === 'avatar' && (
+                      <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/65 text-white text-[12px] leading-none">
+                        肖像
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
-      </div>
+      </PersonSectionCard>
 
       <ImageUploadModal
         open={uploadModalOpen}
@@ -288,7 +279,9 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
                 </div>
               )}
             </ModalBody>
-            <ModalFooter className={readOnly ? 'justify-end' : 'justify-between'}>
+            <ModalFooter
+              className={readOnly ? 'justify-end' : 'justify-between'}
+            >
               {!readOnly && (
                 <Button
                   type="button"
@@ -327,6 +320,6 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
           </>
         )}
       </ModalShell>
-    </section>
+    </>
   );
 };

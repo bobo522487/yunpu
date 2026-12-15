@@ -278,6 +278,30 @@ export function usePersonDetailController({
     });
   };
 
+  const openVitalBurialEventModal = () => {
+    if (!person) return;
+    const burialEv = getPersonVitalEvent(person, 'burial');
+    const hasBurial = Boolean(
+      burialEv?.structuredDate ||
+        burialEv?.structuredPlace ||
+        burialEv?.description,
+    );
+    setEventEditContext({
+      mode: hasBurial ? 'edit' : 'create',
+      scope: 'personal',
+      sourceKind: 'custom_event',
+      sourceId: burialEv?.id,
+      targetPersonId: person.id,
+      canDelete: hasBurial,
+      initialEvent: {
+        type: 'burial',
+        structuredDate: burialEv?.structuredDate ?? null,
+        structuredPlace: burialEv?.structuredPlace ?? null,
+        description: burialEv?.description ?? '',
+      },
+    });
+  };
+
   const openCreateEventModal = () => {
     if (!person) return;
     setEventEditContext({
@@ -459,6 +483,7 @@ export function usePersonDetailController({
       closeEdit: () => setVitalQuickEditField(null),
       openBirthEvent: openVitalBirthEventModal,
       openDeathEvent: openVitalDeathEventModal,
+      openBurialEvent: openVitalBurialEventModal,
     },
     events: {
       items: personalEvents,

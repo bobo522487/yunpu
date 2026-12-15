@@ -1,6 +1,22 @@
-import React, { useEffect, useState } from 'react';
-import { Camera, ChevronDown, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  Camera,
+  Crosshair,
+  Link2,
+  MoreHorizontal,
+  RefreshCw,
+  Trash2,
+  Unlink,
+  X,
+} from 'lucide-react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { cn } from '../../../lib/utils';
 import type { PersonDto } from '../api';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
@@ -9,37 +25,36 @@ import {
   canBindPersonAsSelf,
   type PersonSelfBindingState,
 } from '../domain/lineageSelfBinding';
+import { buildOtherInfoGroups } from '../domain/personOtherInfo';
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
 import type { UsePersonDetailResult } from '../hooks/usePersonDetail';
+import { extractGregorianYear } from '../utils/dateRange';
 import { getGenderBarClass } from '../utils/lineageTheme';
-import { formatAliasItemDisplayName } from '../utils/personAliases';
 import {
   formatPersonGregorianLifespan,
-  formatVitalGenderText,
   getPersonAvatarUrl,
   getPersonGender,
   getPersonGeneration,
-  getPersonGivenName,
+  getPersonVitalEvent,
 } from '../utils/personDisplay';
 import { PersonAttributeModal } from './PersonAttributeModal';
-import { PersonAttributesSection } from './PersonAttributesSection';
 import { PersonAvatarPortrait } from './PersonAvatarPortrait';
+import {
+  PersonEditableItem,
+  PersonInlineAddButton,
+} from './PersonEditableItem';
 import { PersonEventModal } from './PersonEventModal';
-import { PersonFactsSection } from './PersonFactsSection';
 import { PersonFamilySection } from './PersonFamilySection';
 import { PersonGallerySection } from './PersonGallerySection';
+import { PersonOtherInfoSection } from './PersonOtherInfoSection';
 import { PersonPortraitModal } from './PersonPortraitModal';
+import { PersonSectionCard } from './PersonSectionCard';
 import { PersonVitalEditModal } from './PersonVitalEditModal';
+import { PersonVitalsSection } from './PersonVitalsSection';
 
-type SectionKey =
-  | 'biography'
-  | 'basic'
-  | 'attributes'
-  | 'family'
-  | 'events'
-  | 'gallery';
+type SectionKey = 'vitals' | 'other' | 'family' | 'biography' | 'gallery';
 
-const COLLAPSE_STORAGE_KEY = 'yunpu:person-drawer:collapsed:v3';
+const COLLAPSE_STORAGE_KEY = 'yunpu:person-drawer:collapsed:v4';
 
 function loadCollapsedSections(): Partial<Record<SectionKey, boolean>> {
   if (typeof window === 'undefined') return {};
@@ -60,6 +75,7 @@ interface PersonDetailPanelProps {
   graphIndex?: LineageGraphIndex;
   clanSurname?: string;
   onSelectPerson?: (personId: string) => void;
+  onFocusPerson?: (personId: string) => void;
   onUpdatePersonAggregate: (
     id: string,
     mutation: PersonAggregateMutation,
@@ -74,9 +90,10 @@ interface PersonDetailPanelProps {
 }
 
 /**
- * 人物详情抽屉（ADR-0087 六段式）：
- * 顺序为「[行传] → [基本] → [属性]（空态默认折叠）→ [家庭]（默认折叠，四组表格 + 行内改关系类型）→ [事件] → [照片]」；
- * 头部带性别色条、肖像、姓名/世代/排行/称谓徽章与生卒|年龄展示。
+ * 人物详情抽屉（ADR-0089 5 段式分区卡片）：
+ * 头部 2 行高密度布局 + 条件「···」更多菜单；
+ * 微灰底面上依次渲染 5 张圆角细边框白卡：
+ * ① [重要资料] → ② [其他资料]（空态默认折叠）→ ③ [家庭成员]（默认折叠）→ ④ [行传] → ⑤ [照片]。
  */
 export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   projectId,
@@ -86,6 +103,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   graphIndex,
   clanSurname = '',
   onSelectPerson: _onSelectPerson,
+  onFocusPerson,
   onUpdatePersonAggregate,
   onDeletePerson,
   mutationError,
@@ -118,11 +136,37 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const [collapsedMap, setCollapsedMap] = useState<
     Partial<Record<SectionKey, boolean>>
   >(loadCollapsedSections);
-  const [attributesManualCollapsed, setAttributesManualCollapsed] = useState<
-    boolean | null
-  >(null);
+  const [otherCollapseOverride, setOtherCollapseOverride] = useState<{
+    personId: string;
+    collapsed: boolean;
+  } | null>(null);
 
+  const birthYear = useMemo(() => {
+    if (!person) return null;
+    const birthEv = getPersonVitalEvent(person, 'birth');
+    return (
+      extractGregorianYear(birthEv?.structuredDate) ??
+      (typeof person.birthYear === 'number' ? person.birthYear : null)
+    );
+  }, [person]);
 
+  const otherInfoGroups = useMemo(
+    () =>
+      buildOtherInfoGroups({
+        aliases: aliases.items,
+        personalEvents: events.items,
+        familyModel: family.model,
+        attributes: personDetail.attributes,
+        personBirthYear: birthYear,
+      }),
+    [
+      aliases.items,
+      events.items,
+      family.model,
+      personDetail.attributes,
+      birthYear,
+    ],
+  );
 
   const isSectionCollapsed = (key: SectionKey): boolean => {
     if (key in collapsedMap) return Boolean(collapsedMap[key]);
@@ -142,10 +186,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     });
   };
 
-  useEffect(() => {
-    setAttributesManualCollapsed(null);
-  }, [person?.id]);
-
   if (!person) return null;
 
   const gender = getPersonGender(person);
@@ -153,7 +193,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const lifespanText = formatPersonGregorianLifespan(person);
   const genderStripeClass = getGenderBarClass(gender);
   const generation = getPersonGeneration(person.id, effectiveGraphIndex);
-  const givenName = getPersonGivenName(person);
 
   const handleStartEditBio = () => {
     biography.startEdit();
@@ -162,46 +201,103 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     }
   };
 
-  const bioCollapsed = isSectionCollapsed('biography');
-  const basicCollapsed = isSectionCollapsed('basic');
-  const attributesCollapsed =
-    attributesManualCollapsed !== null
-      ? attributesManualCollapsed
-      : personDetail.attributes.length === 0;
+  const vitalsCollapsed = isSectionCollapsed('vitals');
+  const otherCollapsed =
+    otherCollapseOverride && otherCollapseOverride.personId === person.id
+      ? otherCollapseOverride.collapsed
+      : otherInfoGroups.totalCount === 0;
   const familyCollapsed = isSectionCollapsed('family');
-  const eventsCollapsed = isSectionCollapsed('events');
+  const bioCollapsed = isSectionCollapsed('biography');
   const galleryCollapsed = isSectionCollapsed('gallery');
 
   const topErrorMessage = mutationError || personDetail.actionError;
 
-  const hasRelationTitle = Boolean(person.relationTitle?.trim());
-  const hasGenerationWord = Boolean(person.generationWord?.trim());
+  const canBindCurrentPerson = Boolean(
+    selfBinding &&
+      canBindPersonAsSelf({
+        hasSelfBinding: selfBinding.hasSelfBinding,
+        isSelfBound: selfBinding.isSelfBound,
+        isLiving: person.isLiving,
+      }),
+  );
+  const isSelfBound = Boolean(selfBinding?.isSelfBound);
+  const hasMoreMenuActions = !readOnly || isSelfBound || canBindCurrentPerson;
 
   return (
     <aside
       style={{ width }}
       aria-label="人物详情抽屉"
-      className="h-full max-w-[calc(100%-48px)] bg-card text-foreground border-l border-border flex flex-col overflow-hidden shrink-0 relative z-20"
+      className="h-full max-w-[calc(100vw-20px)] bg-card text-foreground border-l border-border flex flex-col overflow-hidden shrink-0 relative z-20"
     >
-      {/* 头部：顶部性别色条 + 肖像 + 姓名/世代/排行/称谓徽章 + 生卒|年龄 + 右上角删除与关闭 */}
-      <div className="shrink-0 bg-[var(--surface-subtle)] border-b border-border relative">
+      {/* 紧凑 2 行头部：3px 性别色条 + 44px 肖像 + 姓名/徽章/生卒摘要 + 右上角定位/更多/关闭 */}
+      <div className="shrink-0 bg-card border-b border-border relative">
         <div
           aria-hidden="true"
           className={cn('h-[3px] w-full', genderStripeClass)}
         />
-        <div className="px-6 py-4 relative">
-          <div className="absolute top-3.5 right-3.5 flex items-center gap-1">
-            {!readOnly && (
+        <div className="px-4 py-3 relative">
+          <div className="absolute top-2.5 right-2.5 flex items-center gap-0.5">
+            {onFocusPerson && (
               <button
                 type="button"
-                disabled={header.isRoot}
-                aria-label={header.isRoot ? '始祖不可删除' : '删除此人'}
-                title={header.isRoot ? '始祖不可删除' : '删除此人'}
-                onClick={() => deleteDialog.setOpen(true)}
-                className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label="画布定位此人"
+                title="画布定位"
+                onClick={() => onFocusPerson(person.id)}
+                className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <Trash2 size={16} aria-hidden="true" />
+                <Crosshair size={15} aria-hidden="true" />
               </button>
+            )}
+
+            {hasMoreMenuActions && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    data-testid="person-drawer-more-trigger"
+                    aria-label="更多操作"
+                    title="更多操作"
+                    className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <MoreHorizontal size={16} aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-40">
+                  {isSelfBound && selfBinding && (
+                    <DropdownMenuItem
+                      disabled={selfBinding.busy}
+                      onSelect={selfBinding.onUnbindSelf}
+                    >
+                      <Unlink size={14} aria-hidden="true" />
+                      <span>解除本人绑定</span>
+                    </DropdownMenuItem>
+                  )}
+                  {canBindCurrentPerson && selfBinding && (
+                    <DropdownMenuItem
+                      disabled={selfBinding.busy}
+                      onSelect={() => selfBinding.onBindSelf(person)}
+                    >
+                      <Link2 size={14} aria-hidden="true" />
+                      <span>绑定为我</span>
+                    </DropdownMenuItem>
+                  )}
+                  {(isSelfBound || canBindCurrentPerson) && !readOnly && (
+                    <DropdownMenuSeparator />
+                  )}
+                  {!readOnly && (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      disabled={header.isRoot}
+                      onSelect={() => deleteDialog.setOpen(true)}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                      <span>
+                        {header.isRoot ? '始祖不可删除' : '删除此人'}
+                      </span>
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
 
             {onClose && (
@@ -209,22 +305,22 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 type="button"
                 aria-label="关闭人物抽屉"
                 onClick={onClose}
-                className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <X size={17} strokeWidth={2} aria-hidden="true" />
+                <X size={16} strokeWidth={2} aria-hidden="true" />
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-3.5 pr-16">
+          <div className="flex items-center gap-3 pr-24">
             {readOnly ? (
               <div className="relative rounded-full shrink-0">
                 <PersonAvatarPortrait
                   avatarUrl={avatarUrl}
                   displayName={header.displayName}
                   gender={gender}
-                  sizeClass="w-14 h-14"
-                  textClass="text-[20px]"
+                  sizeClass="w-11 h-11"
+                  textClass="text-[17px]"
                 />
               </div>
             ) : (
@@ -239,18 +335,18 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                   avatarUrl={avatarUrl}
                   displayName={header.displayName}
                   gender={gender}
-                  sizeClass="w-14 h-14"
-                  textClass="text-[20px]"
+                  sizeClass="w-11 h-11"
+                  textClass="text-[17px]"
                 />
                 <span
                   className={cn(
-                    'absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-card border border-border text-muted-foreground group-hover:text-primary flex items-center justify-center transition-opacity',
+                    'absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-card border border-border text-muted-foreground group-hover:text-primary flex items-center justify-center transition-opacity',
                     avatarUrl
                       ? 'opacity-0 group-hover:opacity-100'
                       : 'opacity-100',
                   )}
                 >
-                  <Camera size={11} aria-hidden="true" />
+                  <Camera size={10} aria-hidden="true" />
                 </span>
               </button>
             )}
@@ -258,7 +354,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                 {readOnly ? (
-                  <span className="yp-h2 truncate text-left px-1 -mx-1">
+                  <span className="yp-h2 truncate text-left px-0.5 -mx-0.5">
                     {header.displayName}
                   </span>
                 ) : (
@@ -266,7 +362,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                     type="button"
                     aria-haspopup="dialog"
                     onClick={() => vitals.openEdit('name')}
-                    className="yp-h2 truncate text-left rounded px-1 -mx-1 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="yp-h2 truncate text-left rounded px-0.5 -mx-0.5 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {header.displayName}
                   </button>
@@ -284,7 +380,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                     {header.rankBadge}
                   </span>
                 )}
-                {selfBinding?.isSelfBound ? (
+                {isSelfBound ? (
                   <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-600/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold leading-none shrink-0">
                     我
                   </span>
@@ -299,24 +395,10 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               </div>
 
               <div className="mt-1 flex items-center gap-2 flex-wrap">
-                <span className="text-[13px] text-muted-foreground tabular-nums leading-none">
+                <span className="text-[12px] text-muted-foreground tabular-nums leading-none">
                   {lifespanText}
                 </span>
-                {selfBinding?.isSelfBound ? (
-                  <button
-                    type="button"
-                    disabled={selfBinding.busy}
-                    onClick={selfBinding.onUnbindSelf}
-                    className="text-[11px] text-muted-foreground hover:text-destructive underline underline-offset-2 cursor-pointer disabled:opacity-50"
-                  >
-                    解除本人绑定
-                  </button>
-                ) : selfBinding &&
-                  canBindPersonAsSelf({
-                    hasSelfBinding: selfBinding.hasSelfBinding,
-                    isSelfBound: selfBinding.isSelfBound,
-                    isLiving: person.isLiving,
-                  }) ? (
+                {canBindCurrentPerson && selfBinding && (
                   <button
                     type="button"
                     disabled={selfBinding.busy}
@@ -326,23 +408,23 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                         ? '直接将此人物绑定为我'
                         : '通过预留手机号短信验证码绑定为我'
                     }
-                    className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 hover:underline underline-offset-2 cursor-pointer disabled:opacity-50"
+                    className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 hover:underline underline-offset-2 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
                   >
                     绑定为我
                   </button>
-                ) : null}
+                )}
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* 主内容流（ADR-0087 六段式）：行传 → 基本 → 属性（空态默认折叠）→ 家庭（默认折叠）→ 事件 → 照片 */}
-      <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] bg-card">
+      {/* 微灰滚动底面 + 5 张圆角白卡：重要资料 → 其他资料 → 家庭成员 → 行传 → 照片 */}
+      <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] bg-[var(--surface-subtle)] p-3 space-y-2.5">
         {personDetail.detailError && (
           <div
             role="alert"
-            className="mx-6 mt-3 rounded-md bg-destructive/10 text-destructive px-3 py-2 text-[13px] flex items-center justify-between gap-2"
+            className="rounded-lg border border-destructive/25 bg-destructive/10 text-destructive px-3 py-2 text-[13px] flex items-center justify-between gap-2"
           >
             <span>完整档案加载失败：{personDetail.detailError}</span>
             <button
@@ -359,7 +441,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         {topErrorMessage && (
           <div
             role="alert"
-            className="mx-6 mt-3 rounded-md bg-destructive/10 text-destructive px-3 py-2 text-[13px] flex items-center justify-between gap-2"
+            className="rounded-lg border border-destructive/25 bg-destructive/10 text-destructive px-3 py-2 text-[13px] flex items-center justify-between gap-2"
           >
             <span>{topErrorMessage}</span>
             <button
@@ -376,361 +458,143 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           </div>
         )}
 
-        {/* 1. 行传（置顶导语） */}
-        <section
-          data-testid="section-card-biography"
-          className="px-6 py-4 border-b border-border/60"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              aria-expanded={!bioCollapsed}
-              onClick={() => toggleSection('biography')}
-              className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer"
-            >
-              <ChevronDown
-                size={15}
-                aria-hidden="true"
-                className={cn(
-                  'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
-                  bioCollapsed ? '-rotate-90' : '',
-                )}
-              />
-              <span>行传</span>
-            </button>
-
-            {!biography.editing && !readOnly && (
-              <button
-                type="button"
-                aria-label="编辑行传"
-                onClick={handleStartEditBio}
-                className="inline-flex items-center px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
-              >
-                编辑
-              </button>
-            )}
-          </div>
-
-          <div
-            data-state={bioCollapsed ? 'closed' : 'open'}
-            className="yp-accordion-grid"
-          >
-            <div className="yp-accordion-inner">
-              <div className="mt-2.5">
-                {!readOnly && biography.editing ? (
-                  <div className="space-y-2">
-                    <textarea
-                      autoFocus
-                      rows={4}
-                      value={biography.draft}
-                      onChange={(e) => biography.setDraft(e.target.value)}
-                      disabled={biography.saving}
-                      onKeyDown={(e) => {
-                        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                          void biography.commit();
-                        }
-                        if (e.key === 'Escape') {
-                          biography.cancel();
-                        }
-                      }}
-                      className="w-full rounded-md border border-border bg-card px-3 py-2 text-[14px] text-foreground leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y disabled:opacity-60"
-                    />
-                    <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        disabled={biography.saving || !biography.auto}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={biography.regenerateDraft}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border bg-card text-[13px] text-foreground hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
-                      >
-                        <RefreshCw size={13} aria-hidden="true" />
-                        <span>重新自动生成</span>
-                      </button>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={biography.saving}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={biography.cancel}
-                          className="px-3 py-1 rounded-md border border-border bg-card text-[13px] text-foreground hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
-                        >
-                          取消
-                        </button>
-                        <button
-                          type="button"
-                          disabled={biography.saving}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => void biography.commit()}
-                          className="px-3 py-1 rounded-md bg-primary text-primary-foreground text-[13px] font-medium cursor-pointer disabled:opacity-50"
-                        >
-                          {biography.saving ? '保存中…' : '保存'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="py-0.5">
-                    {biography.displayed ? (
-                      readOnly ? (
-                        <p className="text-[14px] text-foreground leading-6 whitespace-pre-wrap">
-                          {biography.displayed}
-                        </p>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleStartEditBio}
-                          className="w-full text-left rounded-sm hover:text-primary/90 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <p className="text-[14px] text-foreground leading-6 whitespace-pre-wrap">
-                            {biography.displayed}
-                          </p>
-                        </button>
-                      )
-                    ) : readOnly ? (
-                      <span className="text-[14px] text-placeholder">
-                        暂无行传
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleStartEditBio}
-                        className="text-[14px] text-placeholder hover:text-primary transition-colors cursor-pointer"
-                      >
-                        添加行传
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* 2. 基本（无背景无阴影、自适应 2 列、仅展示可编辑核心字段 + 非空排行/字辈） */}
-        <section
-          data-testid="section-card-basic"
-          className="px-6 py-4 border-b border-border/60"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              aria-expanded={!basicCollapsed}
-              onClick={() => toggleSection('basic')}
-              className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer"
-            >
-              <ChevronDown
-                size={15}
-                aria-hidden="true"
-                className={cn(
-                  'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
-                  basicCollapsed ? '-rotate-90' : '',
-                )}
-              />
-              <span>基本</span>
-            </button>
-
-            {!readOnly && (
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  aria-label="新增名号"
-                  aria-haspopup="dialog"
-                  onClick={attributes.openCreateAlias}
-                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[13px] font-medium text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-                >
-                  <Plus size={13} aria-hidden="true" />
-                  <span>名号</span>
-                </button>
-                <button
-                  type="button"
-                  aria-label="编辑基本资料"
-                  aria-haspopup="dialog"
-                  onClick={() => vitals.openEdit('name')}
-                  className="inline-flex items-center px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
-                >
-                  编辑
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div
-            data-state={basicCollapsed ? 'closed' : 'open'}
-            className="yp-accordion-grid"
-          >
-            <div className="yp-accordion-inner">
-              <dl className="mt-2.5 grid grid-cols-2 gap-x-6 gap-y-3">
-                <div className="min-w-0">
-                  <dt className="text-[12px] text-muted-foreground">姓氏</dt>
-                  <dd className="mt-0.5 text-[14px] font-medium text-foreground truncate">
-                    {person.surname || '—'}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-[12px] text-muted-foreground">名字</dt>
-                  <dd className="mt-0.5 text-[14px] font-medium text-foreground truncate">
-                    {givenName || '—'}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-[12px] text-muted-foreground">性别</dt>
-                  <dd className="mt-0.5 text-[14px] font-medium text-foreground">
-                    {formatVitalGenderText(person.sex)}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-[12px] text-muted-foreground">状态</dt>
-                  <dd className="mt-0.5 text-[14px] font-medium text-foreground">
-                    {person.isLiving ? '在世' : '已故'}
-                  </dd>
-                </div>
-                {hasRelationTitle && (
-                  <div className="min-w-0">
-                    <dt className="text-[12px] text-muted-foreground">排行</dt>
-                    <dd className="mt-0.5 text-[14px] font-medium text-foreground truncate">
-                      {person.relationTitle}
-                    </dd>
-                  </div>
-                )}
-                {hasGenerationWord && (
-                  <div className="min-w-0">
-                    <dt className="text-[12px] text-muted-foreground">字辈</dt>
-                    <dd className="mt-0.5 text-[14px] font-medium text-foreground truncate">
-                      {person.generationWord}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-
-              {aliases.items.length > 0 && (
-                <div className="mt-3 pt-2.5 border-t border-border/40 grid grid-cols-2 gap-x-6 gap-y-2">
-                  {aliases.items.map((item, idx) => {
-                    const aliasName = formatAliasItemDisplayName(item);
-                    const isLongAlias = aliasName.length > 10;
-                    const inner = (
-                      <>
-                        <span className="block text-[12px] text-muted-foreground truncate">
-                          {item.type || '名号'}
-                        </span>
-                        <span className="mt-0.5 block text-[14px] font-medium text-foreground break-words">
-                          {aliasName}
-                        </span>
-                      </>
-                    );
-                    if (readOnly) {
-                      return (
-                        <div
-                          key={item.id || `alias-${idx}`}
-                          data-testid="basic-alias-item"
-                          className={cn(
-                            'min-w-0 text-left',
-                            isLongAlias && 'col-span-2',
-                          )}
-                        >
-                          {inner}
-                        </div>
-                      );
-                    }
-                    return (
-                      <button
-                        key={item.id || `alias-${idx}`}
-                        type="button"
-                        data-testid="basic-alias-item"
-                        aria-haspopup="dialog"
-                        onClick={() => attributes.openEditAlias(idx, item)}
-                        className={cn(
-                          'min-w-0 text-left rounded-md px-1.5 py-1 -mx-1.5 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          isLongAlias && 'col-span-2',
-                        )}
-                      >
-                        {inner}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* 3. 属性（无内容时默认折叠，标题栏常驻 + 新增） */}
-        <PersonAttributesSection
+        {/* 1. 重要资料 */}
+        <PersonVitalsSection
           readOnly={readOnly}
-          attributes={personDetail.attributes}
-          collapsed={attributesCollapsed}
-          onToggleCollapse={() =>
-            setAttributesManualCollapsed(!attributesCollapsed)
-          }
-          onCreate={attributes.openCreate}
+          person={person}
+          displayName={header.displayName}
+          collapsed={vitalsCollapsed}
+          onToggleCollapse={() => toggleSection('vitals')}
+          onEditName={() => vitals.openEdit('name')}
+          onEditGender={() => vitals.openEdit('gender')}
+          onEditBirth={vitals.openBirthEvent}
+          onEditDeath={vitals.openDeathEvent}
+          onEditBurial={vitals.openBurialEvent}
+        />
+
+        {/* 2. 其他资料（名号 / 非生卒葬事件 / 属性；空态默认折叠） */}
+        <PersonOtherInfoSection
+          readOnly={readOnly}
+          groups={otherInfoGroups}
+          collapsed={otherCollapsed}
+          onToggleCollapse={() => setOtherCollapseOverride({ personId: person.id, collapsed: !otherCollapsed })}
+          onCreateAlias={attributes.openCreateAlias}
+          onEditAlias={attributes.openEditAlias}
+          onCreateEvent={events.openCreate}
+          onEditPersonalEvent={events.openEditPersonal}
+          onEditCoupleEvent={events.openEditCouple}
+          onCreateAttribute={attributes.openCreate}
           onEditAttribute={attributes.openEdit}
         />
 
-        {/* 4. 家庭（默认折叠，四组紧凑表格：父母/儿女行内改关系类型，兄妹/配偶只读） */}
+        {/* 3. 家庭成员（默认折叠） */}
         {family.model && (!readOnly || family.model.hasAnyFamily) && (
-          <section
-            data-testid="section-card-family"
-            className="px-6 py-4 border-b border-border/60"
+          <PersonSectionCard
+            testId="section-card-family"
+            title="家庭成员"
+            collapsed={familyCollapsed}
+            onToggleCollapse={() => toggleSection('family')}
+            collapsedCount={family.model.totalMemberCount}
           >
-            <button
-              type="button"
-              aria-expanded={!familyCollapsed}
-              onClick={() => toggleSection('family')}
-              className="inline-flex items-center gap-1.5 yp-h3 text-foreground hover:text-primary transition-colors cursor-pointer"
-            >
-              <ChevronDown
-                size={15}
-                aria-hidden="true"
-                className={cn(
-                  'text-muted-foreground transition-transform duration-[var(--motion-fast)]',
-                  familyCollapsed ? '-rotate-90' : '',
-                )}
-              />
-              <span>家庭</span>
-              {familyCollapsed && family.model.totalMemberCount > 0 && (
-                <span className="text-[12px] font-mono font-normal text-muted-foreground tabular-nums">
-                  {family.model.totalMemberCount}
-                </span>
-              )}
-            </button>
+            <PersonFamilySection
+              key={person.id}
+              model={family.model}
+              readOnly={readOnly}
+              onUpdateRelationKind={(relationId, kind, toRoleLabel) =>
+                onUpdatePersonAggregate(person.id, {
+                  relations: { update: [{ id: relationId, kind, toRoleLabel }] },
+                })
+              }
+            />
+          </PersonSectionCard>
+        )}
 
-            <div
-              data-state={familyCollapsed ? 'closed' : 'open'}
-              className="yp-accordion-grid"
-            >
-              <div className="yp-accordion-inner">
-                <div className="mt-2.5">
-                  <PersonFamilySection
-                    key={person.id}
-                    model={family.model}
-                    readOnly={readOnly}
-                    onUpdateRelationKind={(relationId, kind, toRoleLabel) =>
-                      onUpdatePersonAggregate(person.id, {
-                        relations: { update: [{ id: relationId, kind, toRoleLabel }] },
-                      })
-                    }
-                  />
+        {/* 4. 行传（纯净全文 + 统一悬停编辑交互） */}
+        <PersonSectionCard
+          testId="section-card-biography"
+          title="行传"
+          collapsed={bioCollapsed}
+          onToggleCollapse={() => toggleSection('biography')}
+        >
+          {!readOnly && biography.editing ? (
+            <div className="space-y-2">
+              <textarea
+                autoFocus
+                rows={4}
+                value={biography.draft}
+                onChange={(e) => biography.setDraft(e.target.value)}
+                disabled={biography.saving}
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                    void biography.commit();
+                  }
+                  if (e.key === 'Escape') {
+                    biography.cancel();
+                  }
+                }}
+                className="w-full rounded-md border border-border bg-card px-3 py-2 text-[14px] text-foreground leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y disabled:opacity-60"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  disabled={biography.saving || !biography.auto}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={biography.regenerateDraft}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border bg-card text-[12px] text-foreground hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw size={12} aria-hidden="true" />
+                  <span>重新自动生成</span>
+                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={biography.saving}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={biography.cancel}
+                    className="px-2.5 py-1 rounded-md border border-border bg-card text-[12px] text-foreground hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    disabled={biography.saving}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => void biography.commit()}
+                    className="px-2.5 py-1 rounded-md bg-primary text-primary-foreground text-[12px] font-medium cursor-pointer disabled:opacity-50"
+                  >
+                    {biography.saving ? '保存中…' : '保存'}
+                  </button>
                 </div>
               </div>
             </div>
-          </section>
-        )}
+          ) : biography.displayed ? (
+            <PersonEditableItem
+              testId="biography-editable-content"
+              readOnly={readOnly}
+              ariaHasPopup={undefined}
+              ariaLabel="编辑行传"
+              onClick={handleStartEditBio}
+            >
+              <p className="text-[14px] text-foreground leading-6 whitespace-pre-wrap break-words">
+                {biography.displayed}
+              </p>
+            </PersonEditableItem>
+          ) : readOnly ? (
+            <div className="px-2 py-1 text-[13px] text-muted-foreground">
+              暂无行传
+            </div>
+          ) : (
+            <div className="px-2 py-1">
+              <PersonInlineAddButton
+                label="添加行传"
+                testId="biography-add-button"
+                onClick={handleStartEditBio}
+              />
+            </div>
+          )}
+        </PersonSectionCard>
 
-        {/* 5. 事件 */}
-        <PersonFactsSection
-          readOnly={readOnly}
-          person={person}
-          personalEvents={events.items}
-          familyModel={family.model}
-          collapsed={eventsCollapsed}
-          onToggleCollapse={() => toggleSection('events')}
-          onEditBirth={vitals.openBirthEvent}
-          onEditDeath={vitals.openDeathEvent}
-          onEditPersonalEvent={events.openEditPersonal}
-          onEditCoupleEvent={events.openEditCouple}
-          onCreateFact={events.openCreate}
-        />
-
-        {/* 6. 照片 */}
+        {/* 5. 照片 */}
         {projectId && (
           <PersonGallerySection
             readOnly={readOnly}
@@ -795,7 +659,16 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             spouseOptions={events.spouseOptions}
             errorMessage={mutationError}
             onClose={events.closeEdit}
-            onSubmit={events.submit}
+            onSubmit={async (ctx, payload) => {
+              await events.submit(ctx, payload);
+              if (
+                payload.type !== 'birth' &&
+                payload.type !== 'death' &&
+                payload.type !== 'burial'
+              ) {
+                setOtherCollapseOverride({ personId: person.id, collapsed: false });
+              }
+            }}
             onDelete={events.remove}
           />
 
@@ -813,19 +686,24 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             context={attributes.modalContext}
             actionError={topErrorMessage}
             onClose={attributes.closeModal}
-            onSaveAlias={aliases.save}
+            onSaveAlias={async (ctx, nextAlias) => {
+              const ok = await aliases.save(ctx, nextAlias);
+              if (ok) {
+                setOtherCollapseOverride({ personId: person.id, collapsed: false });
+              }
+              return ok;
+            }}
             onDeleteAlias={aliases.remove}
             onCreateAttribute={async (payload) => {
               const ok = await attributes.create(payload);
               if (ok) {
-                setAttributesManualCollapsed(false);
+                setOtherCollapseOverride({ personId: person.id, collapsed: false });
               }
               return ok;
             }}
             onUpdateAttribute={attributes.update}
             onDeleteAttribute={attributes.remove}
           />
-
         </>
       )}
     </aside>

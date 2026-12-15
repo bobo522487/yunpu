@@ -79,9 +79,9 @@ const LineagePage: React.FC = () => {
   const [createError, setCreateError] = useState<string | null>(null);
 
   const { width: inspectorWidth, startResizing } = useResizable({
-    initialWidth: 560,
-    minWidth: 380,
-    maxWidth: 720,
+    initialWidth: 360,
+    minWidth: 340,
+    maxWidth: 480,
     edge: 'right',
   });
 
@@ -557,6 +557,7 @@ const LineagePage: React.FC = () => {
                 graphIndex={session.graphIndex}
                 clanSurname={effectiveSurname}
                 onSelectPerson={handleSelectPerson}
+                onFocusPerson={handleFocusBoundPerson}
                 onUpdatePersonAggregate={(id, mutation) =>
                   session.updatePersonAggregate(id, mutation)
                 }

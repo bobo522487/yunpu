@@ -3,20 +3,32 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * 人物详情六段式、平铺弹窗与世次文案守护（ADR-0087 / GLOSSARY「界面用词规范」）：
- * ① 行传 → ② 基本（无灰底阴影、自适应 2 列）→ ③ 属性（空态默认折叠）→ ④ 家庭（默认折叠，关系编辑弹窗，兄弟姐妹不可点）→ ⑤ 事件 → ⑥ 照片。
+ * 人物详情 5 段式分区卡片、极简悬停反馈与术语规范守护（ADR-0089 / GLOSSARY「界面用词规范」）：
+ * ① 重要资料 → ② 其他资料（空态默认折叠，名号/事件/属性）→ ③ 家庭成员（默认折叠）→ ④ 行传 → ⑤ 照片。
  */
-describe('人物详情六段式与交互规范（ADR-0087）', () => {
+describe('人物详情五段式分区卡片与交互规范（ADR-0089）', () => {
   const panelSrc = readFileSync(
     path.resolve(import.meta.dirname, 'PersonDetailPanel.tsx'),
     'utf8',
   );
-  const factsSrc = readFileSync(
-    path.resolve(import.meta.dirname, 'PersonFactsSection.tsx'),
+  const vitalsSrc = readFileSync(
+    path.resolve(import.meta.dirname, 'PersonVitalsSection.tsx'),
+    'utf8',
+  );
+  const otherInfoSrc = readFileSync(
+    path.resolve(import.meta.dirname, 'PersonOtherInfoSection.tsx'),
+    'utf8',
+  );
+  const editableItemSrc = readFileSync(
+    path.resolve(import.meta.dirname, 'PersonEditableItem.tsx'),
     'utf8',
   );
   const familySrc = readFileSync(
     path.resolve(import.meta.dirname, 'PersonFamilySection.tsx'),
+    'utf8',
+  );
+  const gallerySrc = readFileSync(
+    path.resolve(import.meta.dirname, 'PersonGallerySection.tsx'),
     'utf8',
   );
   const eventModalSrc = readFileSync(
@@ -35,54 +47,66 @@ describe('人物详情六段式与交互规范（ADR-0087）', () => {
     'utf8',
   );
 
-  it('段落顺序为 行传 → 基本 → 属性 → 家庭 → 事件 → 照片', () => {
-    const biography = panelSrc.indexOf('<span>行传</span>');
-    const basic = panelSrc.indexOf('<span>基本</span>');
-    const attributes = panelSrc.indexOf('<PersonAttributesSection');
-    const family = panelSrc.indexOf('<span>家庭</span>');
-    const events = panelSrc.indexOf('<PersonFactsSection');
+  it('段落顺序为 重要资料 → 其他资料 → 家庭成员 → 行传 → 照片，并使用 v4 折叠键', () => {
+    const vitals = panelSrc.indexOf('<PersonVitalsSection');
+    const other = panelSrc.indexOf('<PersonOtherInfoSection');
+    const family = panelSrc.indexOf('testId="section-card-family"');
+    const biography = panelSrc.indexOf('testId="section-card-biography"');
     const gallery = panelSrc.indexOf('<PersonGallerySection');
 
-    expect(biography).toBeGreaterThan(-1);
-    expect(basic).toBeGreaterThan(biography);
-    expect(attributes).toBeGreaterThan(basic);
-    expect(family).toBeGreaterThan(attributes);
-    expect(events).toBeGreaterThan(family);
-    expect(gallery).toBeGreaterThan(events);
-    expect(factsSrc).toContain('<span>事件</span>');
+    expect(vitals).toBeGreaterThan(-1);
+    expect(other).toBeGreaterThan(vitals);
+    expect(family).toBeGreaterThan(other);
+    expect(biography).toBeGreaterThan(family);
+    expect(gallery).toBeGreaterThan(biography);
+
+    expect(panelSrc).toContain('yunpu:person-drawer:collapsed:v4');
+    expect(panelSrc).toContain('title="家庭成员"');
+    expect(panelSrc).toContain('title="行传"');
+    expect(gallerySrc).toContain('PersonSectionCard');
+    expect(gallerySrc).toContain('title="照片"');
   });
 
-  it('家庭段默认折叠，属性段在无内容时默认折叠', () => {
-    expect(panelSrc).toContain("return key === 'family';");
-    expect(panelSrc).toContain('personDetail.attributes.length === 0');
-  });
-
-  it('基本段去掉灰底阴影块并采用 2 列布局，世代移至头部徽章', () => {
-    const basicStart = panelSrc.indexOf('data-testid="section-card-basic"');
-    const basicEnd = panelSrc.indexOf('<PersonAttributesSection', basicStart);
-    const basicSlice = panelSrc.slice(basicStart, basicEnd);
-
-    expect(basicSlice).toContain('grid-cols-2');
-    expect(basicSlice).not.toContain('bg-[var(--surface-subtle)]');
-    expect(basicSlice).not.toContain('sm:grid-cols-3');
-    expect(basicSlice).not.toContain('>世代<');
+  it('抽屉头部精简为 2 行，删除操作收拢到「···」更多菜单且无 5 项锚点条', () => {
+    expect(panelSrc).toContain('MoreHorizontal');
+    expect(panelSrc).toContain('Crosshair');
     expect(panelSrc).toContain('data-testid="header-generation-badge"');
-    for (const label of ['姓氏', '名字', '性别', '状态', '排行', '字辈']) {
-      expect(basicSlice, label).toContain(label);
-    }
+    expect(panelSrc).toContain('删除此人');
+    expect(panelSrc).not.toContain('PersonAttributesSection');
+    expect(panelSrc).not.toContain('PersonFactsSection');
   });
 
-  it('行传去掉左侧竖线与展开全文折叠', () => {
-    const bioStart = panelSrc.indexOf('data-testid="section-card-biography"');
-    const bioEnd = panelSrc.indexOf('data-testid="section-card-basic"', bioStart);
-    const bioSlice = panelSrc.slice(bioStart, bioEnd);
-    expect(bioSlice).not.toContain('border-l-2');
-    expect(bioSlice).not.toContain('line-clamp-4');
-    expect(bioSlice).not.toContain('展开全文');
-    expect(bioSlice).not.toContain('bioExpanded');
+  it('[重要资料] 涵盖 5 项核心事实，在世人物隐藏埋葬，时间地点项独占整行', () => {
+    expect(vitalsSrc).toContain('title="重要资料"');
+    expect(vitalsSrc).toContain('>姓名<');
+    expect(vitalsSrc).toContain('>性别<');
+    expect(vitalsSrc).toContain('>出生<');
+    expect(vitalsSrc).toContain('>状态<');
+    expect(vitalsSrc).toContain('>死亡<');
+    expect(vitalsSrc).toContain('{!person.isLiving && (');
+    expect(vitalsSrc).toContain('>埋葬<');
+    expect(vitalsSrc).toContain('col-span-2');
+    expect(vitalsSrc).toContain('PersonInlineAddButton');
   });
 
-  it('家庭段改为无表头四组单行头像人物行（父母→兄妹→配偶→儿女），悬停浮出编辑按钮进入行内 13 项选择且移除重型关系弹窗', () => {
+  it('[其他资料] 严格使用「名号」术语（不用「别名」），采用统一「+ 新增」下拉菜单', () => {
+    expect(otherInfoSrc).toContain('title="其他资料"');
+    expect(otherInfoSrc).toContain('名号');
+    expect(otherInfoSrc).toContain('添加名号');
+    expect(otherInfoSrc).toContain('添加事件');
+    expect(otherInfoSrc).toContain('添加属性');
+    expect(otherInfoSrc).toContain('DropdownMenu');
+    expect(otherInfoSrc).not.toContain('别名');
+    expect(panelSrc).toContain('otherInfoGroups.totalCount === 0');
+  });
+
+  it('PersonEditableItem 默认态透明无静态边框，悬停淡入编辑图标', () => {
+    expect(editableItemSrc).toContain('hover:bg-[var(--surface-hover)]');
+    expect(editableItemSrc).toContain('group-hover:opacity-100');
+    expect(editableItemSrc).not.toContain('hover:ring-1');
+  });
+
+  it('家庭段保持四组单行头像人物行（父母→兄妹→配偶→儿女）与行内 13 项关系选择', () => {
     expect(familySrc).toContain('PersonAvatarPortrait');
     expect(familySrc).not.toContain('<table');
     expect(panelSrc).not.toContain('PersonRelationModal');
@@ -97,7 +121,7 @@ describe('人物详情六段式与交互规范（ADR-0087）', () => {
     expect(familySrc).not.toContain('<Popover');
   });
 
-  it('事件 / 名号 / 属性弹窗均已移除 FormSelect 下拉框改为平铺选择', () => {
+  it('事件 / 名号 / 属性弹窗均保持平铺选择而非 FormSelect 下拉框', () => {
     expect(eventModalSrc).not.toContain('FormSelect');
     expect(eventModalSrc).toContain('data-testid="event-group-tiles"');
     expect(eventModalSrc).toContain('data-testid="event-type-tiles"');
@@ -115,11 +139,10 @@ describe('人物详情六段式与交互规范（ADR-0087）', () => {
       '暂无传记',
       '添加传记',
       '编辑传记',
+      '基本资料与生卒纪事',
     ]) {
       expect(panelSrc, legacy).not.toContain(legacy);
     }
-    expect(factsSrc).not.toContain('<span>基本资料与生卒纪事</span>');
-    expect(factsSrc).not.toContain('<span>事实</span>');
   });
 
   it('世次标尺文案统一为「第 X 世」而非「X世」', () => {

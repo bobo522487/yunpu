@@ -338,11 +338,17 @@ pause "应用基础密钥已写入，按 Enter 继续"
 
 # ── Stage 5: 阿里云 OSS 私有桶与 RAM 凭证 ────────────────────────────────
 stage "阿里云 OSS 对象存储（同地域内网 + S3_FORCE_PATH_STYLE=false）"
-say "请在与 ECS 相同地域创建私有读写 Bucket，并为 RAM 子账号授予对象读写 + oss:GetBucketInfo。"
+say "请在与 ECS 相同地域创建私有读写 Bucket，并为 RAM 子账号同时授予 Bucket 级（oss:GetBucketInfo、oss:ListObjects）与对象级（Get/Put/DeleteObject）权限。"
 open_url "https://oss.console.aliyun.com/"
-step "在 Bucket 概览页复制「ECS 的经典网络/VPC 访问（内网）」Endpoint，补上 https:// 前缀。"
+step "在 Bucket 概览页复制「ECS 的经典网络/VPC 访问（内网）」Endpoint（脚本会自动补齐 https:// 前缀）。"
 ENV_FILE="${API_ENV}"
 ask S3_ENDPOINT "OSS 内网 Endpoint（如 https://oss-cn-hangzhou-internal.aliyuncs.com）："
+S3_ENDPOINT="${S3_ENDPOINT#"${S3_ENDPOINT%%[![:space:]]*}"}"
+S3_ENDPOINT="${S3_ENDPOINT%"${S3_ENDPOINT##*[![:space:]]}"}"
+S3_ENDPOINT="${S3_ENDPOINT%/}"
+if [[ -n "${S3_ENDPOINT}" && "${S3_ENDPOINT}" != http://* && "${S3_ENDPOINT}" != https://* ]]; then
+  S3_ENDPOINT="https://${S3_ENDPOINT}"
+fi
 ask S3_REGION "OSS Region（如 oss-cn-hangzhou）："
 ask S3_BUCKET "OSS Bucket 名称："
 ask S3_ACCESS_KEY_ID "RAM 子账号 AccessKey ID："

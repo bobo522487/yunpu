@@ -80,3 +80,32 @@ jobs:
         run: pnpm run test:web:browser
         env:
           PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome
+
+  verify-prod-scripts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bash syntax check for production scripts
+        run: bash -n scripts/prod/*.sh
+
+      - name: Guardrail — migrations must not overwrite production role passwords
+        run: |
+          if grep -rnE 'ALTER[[:space:]]+ROLE[[:space:]]+[^;]+PASSWORD' packages/db/migrations/; then
+            echo "ERROR: migrations must not unconditionally ALTER ROLE ... PASSWORD (breaks production random passwords)" >&2
+            exit 1
+          fi
+
+      - name: Guardrail — init-wizard write_env emits unquoted KEY=VALUE for Podman --env-file
+        run: |
+          if grep -nE "printf ['"]%s='%s'" scripts/prod/init-wizard.sh; then
+            echo "ERROR: init-wizard.sh write_env must emit unquoted KEY=VALUE for Podman --env-file" >&2
+            exit 1
+          fi
+
+      - name: Validate compose.prod.yaml syntax
+        env:
+          ACR_REGISTRY: example.com/ns
+          PUBLIC_DOMAIN: example.com
+          IMAGE_TAG: verify
+        run: docker compose -f compose.prod.yaml config -q

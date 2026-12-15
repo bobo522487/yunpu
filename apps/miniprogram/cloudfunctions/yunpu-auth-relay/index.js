@@ -40,6 +40,9 @@ function isAllowedApiPath(method, path) {
         rawPath,
       ) ||
       /^\/api\/v1\/projects\/[0-9a-f-]{36}\/person-binding$/i.test(rawPath) ||
+      /^\/api\/v1\/projects\/[0-9a-f-]{36}\/person-binding\/candidates$/i.test(
+        rawPath,
+      ) ||
       /^\/api\/v1\/projects\/[0-9a-f-]{36}\/books$/i.test(rawPath) ||
       /^\/api\/v1\/projects\/[0-9a-f-]{36}\/books\/[0-9a-f-]{36}$/i.test(
         rawPath,

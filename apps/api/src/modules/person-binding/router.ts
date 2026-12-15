@@ -6,6 +6,7 @@ import {
   adminUnbindMemberPerson,
   bindSelfPersonDirect,
   getMyPersonBinding,
+  listPersonBindingCandidatesForProject,
   sendPersonBindingSms,
   unbindSelfPerson,
   verifyPersonBindingSms,
@@ -22,6 +23,19 @@ route(
   "/projects/:projectId/person-binding",
   async (c, { user, params }) => {
     const data = await getMyPersonBinding(user.id, params.projectId);
+    return c.json({ ok: true, data });
+  },
+);
+
+route(
+  "get",
+  "/projects/:projectId/person-binding/candidates",
+  async (c, { user, params, query }) => {
+    const data = await listPersonBindingCandidatesForProject(
+      user.id,
+      params.projectId,
+      query,
+    );
     return c.json({ ok: true, data });
   },
 );

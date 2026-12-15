@@ -71,8 +71,8 @@
           <view class="bound-action-row"><text class="bound-action">进入我的谱系</text><yp-icon name="chevron-right" size="14" unit="px" color="var(--primary)" /></view>
         </view>
         <view wx:else class="bound-banner bound-banner-muted" bindtap="onOpenMyWufu">
-          <text class="bound-text-muted">尚未在谱系中绑定本人，点击进入谱系树选择本人绑定</text>
-          <view class="bound-action-row"><text class="bound-action">去绑定</text><yp-icon name="chevron-right" size="14" unit="px" color="var(--primary)" /></view>
+          <text class="bound-text-muted">尚未绑定本人，30 秒跨谱系快速找己并解锁亲属称谓</text>
+          <view class="bound-action-row"><text class="bound-action">快速找己</text><yp-icon name="chevron-right" size="14" unit="px" color="var(--primary)" /></view>
         </view>
 
         <!-- 概览统计（族人 / 谱系 / 谱书） -->

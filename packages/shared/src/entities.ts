@@ -96,6 +96,44 @@ export type MyPersonBindingPayload = z.infer<
   typeof MyPersonBindingPayloadSchema
 >;
 
+export const PersonBindingCandidateSchema = z.object({
+  personId: id,
+  lineageId: id,
+  lineageName: z.string(),
+  displayName: z.string(),
+  secondaryNames: z.array(z.string()),
+  sex: z.enum(PERSON_SEXES),
+  isLiving: z.boolean(),
+  birthYear: z.number().int().nullable(),
+  deathYear: z.number().int().nullable(),
+  generationWord: z.string().nullable(),
+  generation: z.number().int().nullable(),
+  fatherName: z.string().nullable(),
+  motherName: z.string().nullable(),
+  spouseNames: z.array(z.string()),
+  childrenCount: z.number().int().nonnegative(),
+  isBound: z.boolean(),
+  score: z.number().int(),
+  matchReasons: z.array(z.string()),
+});
+export type PersonBindingCandidate = z.infer<
+  typeof PersonBindingCandidateSchema
+>;
+
+export const PersonBindingCandidatesPayloadSchema = z.object({
+  candidates: z.array(PersonBindingCandidateSchema),
+  lineages: z.array(
+    z.object({
+      id,
+      name: z.string(),
+      count: z.number().int().nonnegative(),
+    }),
+  ),
+});
+export type PersonBindingCandidatesPayload = z.infer<
+  typeof PersonBindingCandidatesPayloadSchema
+>;
+
 export const ProjectMemberSchema = z.object({
   userId: id,
   name: z.string(),

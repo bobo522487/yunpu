@@ -43,7 +43,12 @@ import {
   buildAddSpouseContext,
 } from '../domain/addRelativeForm';
 import { LineageEditorModal } from '../../project/components/LineageEditorModal';
+import { resolveProjectCapabilities } from '@yunpu/shared';
+import { toast } from 'sonner';
+import { useAuthStore } from '../../auth/useAuthStore';
 import { BindPersonSmsModal } from '../../person-binding/BindPersonSmsModal';
+import { SelfBindWizardModal } from '../../person-binding/SelfBindWizardModal';
+import { hasSkippedSelfBindWizard } from '../../person-binding/selfBindWizard';
 import {
   useLineageSelfBinding,
   useResolvedSelfBinding,
@@ -193,6 +198,55 @@ const LineagePage: React.FC = () => {
     onSelectPerson: handleSelectPersonForSelf,
     onFocusPerson: handleFocusBoundPerson,
   });
+
+  const authUser = useAuthStore((s) => s.user);
+  const { canDirectBind } = resolveProjectCapabilities(activeProject?.myRole);
+  const [manualWizardOpen, setManualWizardOpen] = useState(false);
+  const [dismissedAutoWizardIds, setDismissedAutoWizardIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [dismissedFindBannerIds, setDismissedFindBannerIds] = useState<
+    Record<string, boolean>
+  >({});
+
+  const autoWizardOpen = Boolean(
+    activeProjectId &&
+      activeProject &&
+      !resolvedBinding.myBoundPerson &&
+      !dismissedAutoWizardIds[activeProjectId] &&
+      !hasSkippedSelfBindWizard(activeProjectId),
+  );
+  const selfBindWizardOpen = manualWizardOpen || autoWizardOpen;
+
+  const handleCloseSelfBindWizard = useCallback(() => {
+    setManualWizardOpen(false);
+    if (activeProjectId) {
+      setDismissedAutoWizardIds((prev) => ({
+        ...prev,
+        [activeProjectId]: true,
+      }));
+    }
+  }, [activeProjectId]);
+
+  const handleLocateFromWizard = useCallback(
+    (targetLineageId: string, targetPersonId: string) => {
+      if (!activeProjectId) return;
+      if (targetLineageId && targetLineageId !== chartId) {
+        selectNode(activeProjectId, targetLineageId);
+      }
+      if (targetLineageId && targetPersonId) {
+        selectPersonStore(activeProjectId, targetLineageId, targetPersonId);
+        handleFocusBoundPerson(targetPersonId);
+      }
+    },
+    [
+      activeProjectId,
+      chartId,
+      selectNode,
+      selectPersonStore,
+      handleFocusBoundPerson,
+    ],
+  );
 
   useEffect(() => {
     setCanvasFocusRequest(null);
@@ -411,6 +465,40 @@ const LineagePage: React.FC = () => {
 
         <div className="flex-1 flex min-h-0 overflow-hidden relative">
           <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden relative bg-muted/10">
+            {!selfBinding.suggestion &&
+              activeProjectId &&
+              !resolvedBinding.myBoundPerson &&
+              !dismissedFindBannerIds[activeProjectId] && (
+                <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-2 bg-primary/5 border-b border-primary/15 text-[13px]">
+                  <span className="text-foreground">
+                    还未绑定自己在谱系中的位置？填写基本资料，跨全家族谱系快速查找并绑定。
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-7 px-2.5 text-xs"
+                      onClick={() => setManualWizardOpen(true)}
+                    >
+                      找到并绑定自己
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-xs text-muted-foreground"
+                      onClick={() =>
+                        setDismissedFindBannerIds((prev) => ({
+                          ...prev,
+                          [activeProjectId]: true,
+                        }))
+                      }
+                    >
+                      收起
+                    </Button>
+                  </div>
+                </div>
+              )}
             {selfBinding.suggestion && (
               <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-2 bg-emerald-500/10 border-b border-emerald-500/20 text-[13px]">
                 <span className="text-foreground">
@@ -521,6 +609,25 @@ const LineagePage: React.FC = () => {
         </div>
 
         {activeProjectId && <BindPersonSmsModal {...selfBinding.smsModal} />}
+
+        {activeProjectId && (
+          <SelfBindWizardModal
+            open={selfBindWizardOpen}
+            projectId={activeProjectId}
+            canDirectBind={canDirectBind}
+            accountPhone={authUser?.phoneNumber ?? null}
+            suggestedBindPerson={resolvedBinding.suggestedBindPerson}
+            onClose={handleCloseSelfBindWizard}
+            onLocateInLineage={handleLocateFromWizard}
+            onBound={(bound) => {
+              handleCloseSelfBindWizard();
+              handleLocateFromWizard(bound.lineageId, bound.personId);
+              toast.success(
+                `已绑定为 ${bound.displayName}，已为您定位到所在谱系，点击任意族人可查看亲属称谓`,
+              );
+            }}
+          />
+        )}
 
         {canWrite && (
           <AddRelativeModal

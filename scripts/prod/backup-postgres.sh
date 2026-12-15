@@ -14,6 +14,7 @@ LABEL="${1:-daily}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 COMPOSE_FILE="${COMPOSE_FILE:-${REPO_ROOT}/compose.prod.yaml}"
+COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-yunpu}"
 export YUNPU_ENV_DIR="${YUNPU_ENV_DIR:-/opt/yunpu}"
 BACKUP_DIR="${BACKUP_DIR:-${YUNPU_ENV_DIR}/backups}"
 CONTAINER_CLI="${CONTAINER_CLI:-podman}"
@@ -49,7 +50,7 @@ find_postgres_container() {
   local cid
   cid="$("${CONTAINER_CLI}" ps \
     --filter "label=com.docker.compose.service=postgres" \
-    --filter "label=com.docker.compose.project.working_dir=${REPO_ROOT}" \
+    --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}" \
     --format '{{.ID}}' | head -n 1)"
   if [[ -z "${cid}" ]]; then
     cid="$("${CONTAINER_CLI}" ps \

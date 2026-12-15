@@ -9,8 +9,10 @@
 #   1. Backup DB (pg_dump -Fc -> Aliyun OSS)
 #   2. podman compose -f compose.prod.yaml pull api web
 #   3. podman compose -f compose.prod.yaml stop api
-#   4. podman compose -f compose.prod.yaml run --rm migrate
-#   5. podman compose -f compose.prod.yaml up -d api web
+#   4. podman compose -p yunpu -f compose.prod.yaml run --rm --no-deps migrate
+#   5. podman compose -p yunpu -f compose.prod.yaml up -d --no-deps --no-recreate api web
+
+name: yunpu
 
 x-podman-logging: &podman-logging
   driver: k8s-file

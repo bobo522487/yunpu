@@ -28,7 +28,7 @@
 - **自动环境映射**（`apps/miniprogram/config.js`）：读取 `wx.getAccountInfoSync().miniProgram.envVersion`：
   - `release`（正式版）→ `prod` → `https://yunpu.t-plus.com.cn`
   - `trial`（体验版）→ `prod` → `https://yunpu.t-plus.com.cn`（发版前用体验版验证生产配置与数据，避免微信审核或族人扫体验码落到开发库）
-  - `develop`（开发版）→ `dev` → `https://yunpu-dev.t-plus.com.cn`
+  - `develop`（开发版）→ `prod` → `https://yunpu.t-plus.com.cn`（2026-12-16 修订：开发隧道未常驻，开发版同样直连生产环境）
   - 无法获取 `envVersion`（如异常运行时）→ 默认回退 `prod`（宁可走生产只读也不把线上流量误导开发）；同时保留本地显式覆盖开关供真机调试。
 - **默认切为 HTTPS 直连**：`USE_CLOUD_RELAY: false`。微信公众平台「开发管理 → 开发设置 → 服务器域名 → `request` 合法域名」配置两个域名：
   - `https://yunpu.t-plus.com.cn`

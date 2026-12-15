@@ -359,7 +359,7 @@ describe("ADR-0095 miniprogram config envVersion routing and relay isolation", (
     ) => { env: string; envVarName: string; baseUrl: string };
   };
 
-  it("defaults to direct HTTPS mode and routes release/trial to prod and develop to dev", () => {
+  it("defaults to direct HTTPS mode and routes all envVersions to prod", () => {
     expect(mpConfig.USE_CLOUD_RELAY).toBe(false);
     expect(mpConfig.API_BASE_URLS).toEqual({
       prod: "https://yunpu.t-plus.com.cn",
@@ -381,9 +381,9 @@ describe("ADR-0095 miniprogram config envVersion routing and relay isolation", (
       apiBaseUrl: "https://yunpu.t-plus.com.cn",
     });
     expect(mpConfig.resolveRuntimeConfig(mkWx("develop"))).toEqual({
-      env: "dev",
+      env: "prod",
       envVersion: "develop",
-      apiBaseUrl: "https://yunpu-dev.t-plus.com.cn",
+      apiBaseUrl: "https://yunpu.t-plus.com.cn",
     });
     // Fallback when runtime info is missing or throws
     expect(mpConfig.resolveRuntimeConfig(null)).toEqual({
@@ -440,7 +440,7 @@ describe("ADR-0095 miniprogram config envVersion routing and relay isolation", (
     await devClient.apiRequest({ method: "GET", path: "/api/v1/projects" });
     expect(request).toHaveBeenCalledWith(
       expect.objectContaining({
-        url: "https://yunpu-dev.t-plus.com.cn/api/v1/projects",
+        url: "https://yunpu.t-plus.com.cn/api/v1/projects",
       }),
     );
 
@@ -462,7 +462,7 @@ describe("ADR-0095 miniprogram config envVersion routing and relay isolation", (
     expect(callFunction).toHaveBeenCalledWith(
       expect.objectContaining({
         name: "yunpu-auth-relay",
-        data: { action: "scan", env: "dev", body: { ticket: "t_dev" } },
+        data: { action: "scan", env: "prod", body: { ticket: "t_dev" } },
       }),
     );
   });

@@ -1,8 +1,8 @@
 // 通信模式与多环境自动路由配置（ADR-0095）：
 // - 默认 HTTPS 直连公网后端（USE_CLOUD_RELAY: false）
+//   全部版本（含开发版 develop）均直连生产 https://yunpu.t-plus.com.cn；
 //   需在微信公众平台「开发管理 -> 开发设置 -> 服务器域名 -> request 合法域名」添加：
-//   1) https://yunpu.t-plus.com.cn       （正式版 release / 体验版 trial）
-//   2) https://yunpu-dev.t-plus.com.cn   （开发版 develop）
+//   https://yunpu.t-plus.com.cn
 // - 若需临时切回微信云开发中继，可将 USE_CLOUD_RELAY 改为 true，
 //   并在云函数 yunpu-auth-relay 配置 YUNPU_API_BASE_URL_PROD 与 YUNPU_API_BASE_URL_DEV。
 
@@ -14,7 +14,7 @@ const API_BASE_URLS = Object.freeze({
 const ENV_VERSION_MAP = Object.freeze({
   release: "prod",
   trial: "prod",
-  develop: "dev",
+  develop: "prod",
 });
 
 // 本地真机联调可选覆盖项（留空则按微信 envVersion 自动分流；提交前请保持为空）

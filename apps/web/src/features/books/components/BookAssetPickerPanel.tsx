@@ -25,6 +25,7 @@ import {
 import { getPersonGeneration } from '../../lineage/utils/personDisplay';
 import {
   applyArticleFolderCollapsed,
+  setCollapsedFolder,
   toggleCollapsedFolder,
 } from '../domain/articlePickerCollapse';
 import { collectReferencedArticleIds } from '../domain/bookCatalog';
@@ -412,7 +413,12 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
   };
 
   const toggleArticleFolder = (folderId: string) => {
-    setCollapsedArticleFolders((prev) => toggleCollapsedFolder(prev, folderId));
+    const isSearching = deferredArticleKeyword.trim().length > 0;
+    setCollapsedArticleFolders((prev) =>
+      isSearching
+        ? setCollapsedFolder(prev, folderId, true)
+        : toggleCollapsedFolder(prev, folderId),
+    );
   };
 
   const toggleExpand = (personId: string) => {

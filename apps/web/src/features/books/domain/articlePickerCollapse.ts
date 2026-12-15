@@ -29,3 +29,15 @@ export function toggleCollapsedFolder(
     [folderId]: !prev[folderId],
   };
 }
+
+/** 显式写入折叠记忆：搜索态视觉恒展开，点击“折叠”应记住 collapsed=true。 */
+export function setCollapsedFolder(
+  prev: Record<string, boolean>,
+  folderId: string,
+  collapsed: boolean,
+): Record<string, boolean> {
+  return {
+    ...prev,
+    [folderId]: collapsed,
+  };
+}

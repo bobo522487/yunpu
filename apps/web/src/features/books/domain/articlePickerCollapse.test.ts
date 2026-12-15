@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TreeItem } from '../../../components/common/Tree/types';
 import {
   applyArticleFolderCollapsed,
+  setCollapsedFolder,
   toggleCollapsedFolder,
 } from './articlePickerCollapse';
 
@@ -18,6 +19,16 @@ function folder(
     children,
   };
 }
+
+describe('setCollapsedFolder', () => {
+  it('remembers collapsed=true when collapsing a search-expanded folder', () => {
+    const prev = { 'folder-a': true, 'folder-b': false };
+    expect(setCollapsedFolder(prev, 'folder-a', true)).toEqual({
+      'folder-a': true,
+      'folder-b': false,
+    });
+  });
+});
 
 describe('toggleCollapsedFolder', () => {
   it('toggles a single folder without touching others', () => {

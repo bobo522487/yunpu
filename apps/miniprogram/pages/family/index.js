@@ -6,7 +6,7 @@ const {
   setActiveLineageId,
   authedGet,
 } = require("../../lib/session");
-const { toChineseGeneration } = require("../../lib/tree-layout");
+const { formatGenerationLabel } = require("../../lib/generated/genealogy-core");
 const {
   applyPageTheme,
   subscribeThemeChange,
@@ -150,7 +150,7 @@ Page({
 
       const lineages = rawLineages.map((l) => ({
         ...l,
-        startGenLabel: toChineseGeneration(l.startGeneration || 1),
+        startGenLabel: formatGenerationLabel(l.startGeneration || 1),
         isBoundLineage: Boolean(boundPerson && boundPerson.lineageId === l.id),
       }));
 

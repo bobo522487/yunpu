@@ -5,7 +5,16 @@ import { resolveCardName as coreResolveCardName } from "../../packages/genealogy
 import { formatGenerationLabel as coreFormatGenerationLabel } from "../../packages/genealogy-core/src/generation";
 
 const require = createRequire(import.meta.url);
-const { buildPersonFamilyGroups } = require("../../apps/miniprogram/lib/generated/genealogy-core") as {
+const {
+  buildPersonFamilyGroups,
+  computeKinshipTitle,
+  formatGenerationLabel: toChineseGeneration,
+  formatLifespan: formatGregorianLifespan,
+  isAttachedSpouseNode,
+  resolveCardName,
+  resolvePersonTone,
+  resolveSealChar: getPersonSealChar,
+} = require("../../apps/miniprogram/lib/generated/genealogy-core") as {
   buildPersonFamilyGroups: (
     personId: string,
     topology: Record<string, unknown> | null,
@@ -13,41 +22,65 @@ const { buildPersonFamilyGroups } = require("../../apps/miniprogram/lib/generate
     personEvents?: Array<Record<string, unknown>>,
     relations?: Array<Record<string, unknown>>,
   ) => {
-    parents: Array<{ id: string; displayName: string; tone: string; lifespan: string; relationLabel: string }>;
-    siblings: Array<{ id: string; displayName: string; tone: string; lifespan: string; relationLabel: string }>;
-    spouses: Array<{ id: string; displayName: string; tone: string; lifespan: string; relationLabel: string }>;
-    children: Array<{ id: string; displayName: string; tone: string; lifespan: string; relationLabel: string }>;
+    parents: Array<{
+      id: string;
+      displayName: string;
+      tone: string;
+      lifespan: string;
+      relationLabel: string;
+    }>;
+    siblings: Array<{
+      id: string;
+      displayName: string;
+      tone: string;
+      lifespan: string;
+      relationLabel: string;
+    }>;
+    spouses: Array<{
+      id: string;
+      displayName: string;
+      tone: string;
+      lifespan: string;
+      relationLabel: string;
+    }>;
+    children: Array<{
+      id: string;
+      displayName: string;
+      tone: string;
+      lifespan: string;
+      relationLabel: string;
+    }>;
   };
-};
-const {
-  toChineseGeneration,
-  getPersonSealChar,
-  resolveCardName,
-  isAttachedSpouseNode,
-  getPersonTone,
-  formatGregorianLifespan,
-  buildTreeLayout,
-  buildHorizontalTreeLayout,
-  resolveOrientationViewMode,
-  computeKinshipTitle,
-  formatPersonBiography,
-  computeFloatingRulerItems,
-  computeHorizontalRulerItems,
-  computeZoomControlState,
-} = require("../../apps/miniprogram/lib/tree-layout.js") as {
-  toChineseGeneration: (gen: number) => string;
-  getPersonSealChar: (name: string) => string;
+  formatGenerationLabel: (gen: number) => string;
+  formatLifespan: (person: Record<string, unknown>) => string;
+  isAttachedSpouseNode: (
+    topology: Record<string, unknown>,
+    personId: string,
+  ) => boolean;
   resolveCardName: (
     person: Record<string, unknown>,
     isAttachedSpouse: boolean,
     clanSurname?: string,
   ) => { effectiveSurname: string; displayName: string };
-  isAttachedSpouseNode: (
-    topology: Record<string, unknown>,
-    personId: string,
-  ) => boolean;
-  getPersonTone: (person: Record<string, unknown>) => string;
-  formatGregorianLifespan: (person: Record<string, unknown>) => string;
+  resolvePersonTone: (sex: unknown) => string;
+  resolveSealChar: (name: string) => string;
+};
+const getPersonTone = (person: Record<string, unknown>): string =>
+  resolvePersonTone(person ? person.sex : null);
+const treeLayoutModule =
+  require("../../apps/miniprogram/lib/tree-layout.js") as Record<
+    string,
+    unknown
+  >;
+const {
+  buildTreeLayout,
+  buildHorizontalTreeLayout,
+  resolveOrientationViewMode,
+  formatPersonBiography,
+  computeFloatingRulerItems,
+  computeHorizontalRulerItems,
+  computeZoomControlState,
+} = treeLayoutModule as unknown as {
   buildTreeLayout: (
     persons: Array<Record<string, unknown>>,
     relations: Array<Record<string, unknown>>,
@@ -153,6 +186,7 @@ const {
     viewX: number,
     scale: number,
     activeGeneration?: number | null,
+    viewportExtentPx?: number,
   ) => Array<{
     generation: number;
     label: string;
@@ -756,5 +790,31 @@ describe("miniprogram tree-layout", () => {
     expect(coupleUnit).toBeDefined();
     expect(coupleUnit?.generation).toBe(12);
     expect(coupleUnit?.members.map((m) => m.id)).toEqual(["f1", "m1"]);
+  });
+
+  it("clips ruler ticks to viewport and removes legacy core passthrough exports from tree-layout.js", () => {
+    const manyGens = Array.from({ length: 15 }, (_, idx) => ({
+      generation: idx + 1,
+      label: `第 ${idx + 1} 世`,
+      x: 56 + idx * 180,
+      width: 180,
+      count: 1,
+    }));
+    const clipped = computeHorizontalRulerItems(manyGens, -900, 1, 6, 375);
+    expect(clipped.length).toBeLessThan(manyGens.length);
+    expect(clipped.some((it) => it.generation === 6 && it.isActive)).toBe(true);
+
+    for (const removed of [
+      "toChineseNumber",
+      "toChineseGeneration",
+      "getPersonSealChar",
+      "getPersonTone",
+      "formatGregorianLifespan",
+      "resolveCardName",
+      "isAttachedSpouseNode",
+      "computeKinshipTitle",
+    ]) {
+      expect(treeLayoutModule[removed]).toBeUndefined();
+    }
   });
 });

@@ -9,6 +9,7 @@ import {
   Plus,
   Printer,
 } from 'lucide-react';
+import { computeZoomControlState } from '@yunpu/genealogy-core';
 import { cn } from '../../../../lib/utils';
 import type { PersonDto } from '../../api';
 import { SubgraphSearchInput } from './SubgraphSearchInput';
@@ -105,9 +106,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
     LINEAGE_VIEW_OPTIONS.find((opt) => opt.value === viewDirection) ??
     LINEAGE_VIEW_OPTIONS[0];
 
-  const canZoomIn = zoom < maxZoom - 0.001;
-  const canZoomOut = zoom > minZoom + 0.001;
-  const zoomPercent = Math.round(zoom * 100);
+  const { canZoomIn, canZoomOut, zoomPercent } = computeZoomControlState(zoom, minZoom, maxZoom);
 
   return (
     <div

@@ -1,3 +1,4 @@
+import { canLocateSelfInLineage as coreCanLocateSelfInLineage } from '@yunpu/genealogy-core';
 import type { PersonDto } from '../api';
 import type { BindPersonSmsTarget } from '../../person-binding/BindPersonSmsModal';
 import { computeKinshipTitle, type KinshipPersonInfo } from './kinship';
@@ -70,11 +71,9 @@ export function canLocateSelfInLineage(params: {
   myBoundPerson: BoundPersonSummary | null | undefined;
   currentLineageId: string | null | undefined;
 }): boolean {
-  const { myBoundPerson, currentLineageId } = params;
-  return Boolean(
-    myBoundPerson &&
-      currentLineageId &&
-      myBoundPerson.lineageId === currentLineageId,
+  return coreCanLocateSelfInLineage(
+    params.myBoundPerson,
+    params.currentLineageId,
   );
 }
 

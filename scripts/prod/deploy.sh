@@ -54,6 +54,23 @@ compose() {
 
 echo "==> [1/7] Ensuring postgres is running and taking pre-deploy backup..."
 compose up -d postgres
+
+PG_READY=0
+for i in $(seq 1 30); do
+  if compose exec -T postgres sh -c 'pg_isready -h 127.0.0.1 -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-yunpu_prod}"' >/dev/null 2>&1; then
+    PG_READY=1
+    break
+  fi
+  echo "    waiting for postgres to accept connections (${i}/30)..."
+  sleep 2
+done
+
+if [[ "${PG_READY}" -ne 1 ]]; then
+  echo "ERROR: postgres did not become ready within 60s. Inspect logs with:" >&2
+  echo "  ${CONTAINER_CLI} compose -f ${COMPOSE_FILE} logs --tail=100 postgres" >&2
+  exit 1
+fi
+
 if [[ -x "${SCRIPT_DIR}/backup-postgres.sh" ]]; then
   "${SCRIPT_DIR}/backup-postgres.sh" "pre-deploy-${IMAGE_TAG}"
 fi

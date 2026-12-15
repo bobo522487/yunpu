@@ -42,22 +42,35 @@ chmod 700 "${BACKUP_DIR}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 SAFE_LABEL="$(printf '%s' "${LABEL}" | tr -c 'A-Za-z0-9._-' '_')"
 DUMP_FILE="${BACKUP_DIR}/${POSTGRES_DB}_${SAFE_LABEL}_${STAMP}.dump"
+TMP_DUMP_FILE="${DUMP_FILE}.tmp"
+trap 'rm -f "${TMP_DUMP_FILE}"' EXIT
 
-compose() {
-  if [[ "${CONTAINER_CLI}" == "podman" ]]; then
-    if podman compose version >/dev/null 2>&1; then
-      podman compose -f "${COMPOSE_FILE}" "$@"
-    else
-      podman-compose -f "${COMPOSE_FILE}" "$@"
-    fi
-  else
-    "${CONTAINER_CLI}" compose -f "${COMPOSE_FILE}" "$@"
+find_postgres_container() {
+  local cid
+  cid="$("${CONTAINER_CLI}" ps \
+    --filter "label=com.docker.compose.service=postgres" \
+    --filter "label=com.docker.compose.project.working_dir=${REPO_ROOT}" \
+    --format '{{.ID}}' | head -n 1)"
+  if [[ -z "${cid}" ]]; then
+    cid="$("${CONTAINER_CLI}" ps \
+      --filter "label=com.docker.compose.service=postgres" \
+      --format '{{.ID}}' | head -n 1)"
   fi
+  printf '%s' "${cid}"
 }
 
+PG_CONTAINER="$(find_postgres_container)"
+if [[ -z "${PG_CONTAINER}" ]]; then
+  echo "[backup] ERROR: no running postgres container found via ${CONTAINER_CLI}" >&2
+  exit 1
+fi
+
 echo "[backup] Dumping ${POSTGRES_DB} -> ${DUMP_FILE}"
-compose exec -T postgres pg_dump -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -Fc > "${DUMP_FILE}"
-chmod 600 "${DUMP_FILE}"
+# Use direct container exec instead of `podman-compose exec` because podman-compose 1.x
+# prints debug/version lines to stdout, which would corrupt the binary pg_dump stream.
+"${CONTAINER_CLI}" exec "${PG_CONTAINER}" pg_dump -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -Fc > "${TMP_DUMP_FILE}"
+chmod 600 "${TMP_DUMP_FILE}"
+mv "${TMP_DUMP_FILE}" "${DUMP_FILE}"
 
 if [[ -n "${OSS_BACKUP_URI:-}" ]]; then
   if command -v ossutil >/dev/null 2>&1; then

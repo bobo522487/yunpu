@@ -43,12 +43,200 @@ const SEX_LABELS = {
 const SECONDARY_NAME_LABELS = {
   zi: "字",
   hao: "号",
+  courtesy: "字",
+  art: "号",
   former: "曾用名",
   milk: "乳名",
   genealogy: "谱名",
   posthumous: "谥号",
   other: "其他",
 };
+
+const INLINE_BASIC_INFO_CATEGORIES = [
+  { key: "name:courtesy", label: "字", group: "name", code: "courtesy" },
+  { key: "name:art", label: "号", group: "name", code: "art" },
+  { key: "name:milk", label: "乳名", group: "name", code: "milk" },
+  { key: "name:genealogy", label: "谱名", group: "name", code: "genealogy" },
+  { key: "name:posthumous", label: "谥号", group: "name", code: "posthumous" },
+  { key: "name:former", label: "曾用名", group: "name", code: "former" },
+  { key: "attr:occupation", label: "职业", group: "attribute", code: "occupation" },
+  { key: "attr:education_level", label: "学历", group: "attribute", code: "education_level" },
+  { key: "attr:address", label: "现居地", group: "attribute", code: "address" },
+  { key: "attr:phone", label: "电话", group: "attribute", code: "phone" },
+  { key: "attr:wechat", label: "微信", group: "attribute", code: "wechat" },
+  { key: "attr:email", label: "邮箱", group: "attribute", code: "email" },
+  { key: "attr:custom", label: "自定义资料", group: "attribute", code: "custom" },
+];
+
+const INLINE_EVENT_TYPE_OPTIONS = [
+  { code: "education", label: "求学" },
+  { code: "degree", label: "学位" },
+  { code: "graduation", label: "毕业" },
+  { code: "career", label: "任职/事业" },
+  { code: "military_service", label: "从军" },
+  { code: "retirement", label: "退休" },
+  { code: "residence", label: "迁居" },
+  { code: "emigration", label: "迁出" },
+  { code: "immigration", label: "迁入" },
+  { code: "other", label: "其他大事" },
+];
+
+const COUPLE_EVENT_TYPE_SET = new Set([
+  "engagement",
+  "marriage",
+  "divorce",
+  "annulment",
+]);
+
+function extractDateText(ev) {
+  if (!ev) return "";
+  const sd = ev.structuredDate;
+  if (sd && typeof sd === "object") {
+    if (sd.originalText && String(sd.originalText).trim()) {
+      return String(sd.originalText).trim();
+    }
+    const parts = sd.parts && typeof sd.parts === "object" ? sd.parts : sd;
+    if (parts.year !== undefined && parts.year !== null) {
+      const m = parts.month ? `-${String(parts.month).padStart(2, "0")}` : "";
+      const d = parts.day ? `-${String(parts.day).padStart(2, "0")}` : "";
+      return `${parts.year}${m}${d}`;
+    }
+  }
+  if (ev.sortDate) return String(ev.sortDate).trim();
+  return "";
+}
+
+function extractPlaceText(ev) {
+  if (!ev) return "";
+  const sp = ev.structuredPlace;
+  if (sp && typeof sp === "object") {
+    if (sp.originalText && String(sp.originalText).trim()) {
+      return String(sp.originalText).trim();
+    }
+    const parts = [sp.province, sp.city, sp.district].filter(Boolean);
+    if (parts.length > 0) return parts.join("");
+  }
+  return "";
+}
+
+function buildStructuredDateFromText(rawText) {
+  const text = String(rawText || "").trim();
+  if (!text) return null;
+  const isoMatch = text.match(/^(-?\d{1,4})(?:[-/.](\d{1,2})(?:[-/.](\d{1,2}))?)?$/);
+  if (isoMatch) {
+    const year = Number(isoMatch[1]);
+    const month = isoMatch[2] ? Number(isoMatch[2]) : undefined;
+    const day = isoMatch[3] ? Number(isoMatch[3]) : undefined;
+    if (
+      Number.isInteger(year) &&
+      year >= -3000 &&
+      year <= 2200 &&
+      (month === undefined || (month >= 1 && month <= 12)) &&
+      (day === undefined || (day >= 1 && day <= 31))
+    ) {
+      const precision = day !== undefined ? "day" : month !== undefined ? "month" : "year";
+      const parts = { year };
+      if (month !== undefined) parts.month = month;
+      if (day !== undefined) parts.day = day;
+      return {
+        schemaVersion: 1,
+        kind: "date",
+        qualifier: "exact",
+        calendar: "gregorian",
+        precision,
+        parts,
+        originalText: text,
+      };
+    }
+  }
+  return {
+    schemaVersion: 1,
+    kind: "phrase",
+    originalText: text,
+  };
+}
+
+function extractYearFromDateText(rawText) {
+  const text = String(rawText || "").trim();
+  if (!text) return null;
+  const m = text.match(/^(-?\d{1,4})(?:\D|$)/);
+  if (!m) return null;
+  const y = Number(m[1]);
+  return Number.isInteger(y) && y >= -3000 && y <= 2200 ? y : null;
+}
+
+function buildStructuredPlaceFromText(rawText) {
+  const text = String(rawText || "").trim();
+  if (!text) return null;
+  return {
+    schemaVersion: 1,
+    kind: "phrase",
+    originalText: text,
+  };
+}
+
+function emptyDetailVitals() {
+  const emptySlot = {
+    hasValue: false,
+    dateText: "",
+    placeText: "",
+    descText: "",
+    eventId: "",
+    rawDate: "",
+    rawPlace: "",
+    rawDesc: "",
+  };
+  return {
+    displayName: "",
+    generationWordText: "",
+    sexLabel: "未知",
+    isLiving: true,
+    birth: { ...emptySlot },
+    death: { ...emptySlot },
+    burial: { ...emptySlot },
+  };
+}
+
+function buildDetailVitals(person, fullPerson) {
+  const base = fullPerson || person || {};
+  const events = Array.isArray(base.events) ? base.events : [];
+  const findVital = (type) => events.find((e) => e && e.type === type) || null;
+
+  const formatVitalSlot = (ev, fallbackYear) => {
+    const dateText = extractDateText(ev) || (fallbackYear ? `${fallbackYear}年` : "");
+    const placeText = extractPlaceText(ev);
+    const descText = String((ev && ev.description) || "").trim();
+    return {
+      hasValue: Boolean(dateText || placeText || descText),
+      dateText,
+      placeText,
+      descText,
+      eventId: (ev && ev.id) || "",
+      rawDate: extractDateText(ev) || (fallbackYear ? String(fallbackYear) : ""),
+      rawPlace: placeText,
+      rawDesc: descText,
+    };
+  };
+
+  const gw = String(base.generationWord || "").trim();
+  const generationWordText = gw ? (gw.endsWith("字辈") ? gw : `${gw}字辈`) : "";
+  const isLiving = base.isLiving !== false;
+  const birthEv = findVital("birth");
+  const deathEv = findVital("death");
+  const burialEv = findVital("burial");
+
+  return {
+    displayName:
+      String(base.displayName || (person && person.displayName) || "").trim() ||
+      "未命名",
+    generationWordText,
+    sexLabel: SEX_LABELS[base.sex] || "未知",
+    isLiving,
+    birth: formatVitalSlot(birthEv, base.birthYear),
+    death: formatVitalSlot(deathEv, isLiving ? null : base.deathYear),
+    burial: formatVitalSlot(burialEv, null),
+  };
+}
 
 function buildUnifiedBasicInfoRows(fullPerson, attributeRows) {
   const rows = [];
@@ -57,25 +245,252 @@ function buildUnifiedBasicInfoRows(fullPerson, attributeRows) {
     if (!item || item.isPrimary) return;
     const val = String(item.value || "").trim();
     if (!val) return;
-    const label = SECONDARY_NAME_LABELS[item.type] || "名号";
+    const nameKind = item.kind || item.type || "other";
+    const label = SECONDARY_NAME_LABELS[nameKind] || "名号";
     rows.push({
       id: `name:${item.id || idx}`,
+      rawId: item.id || "",
+      rawKind: nameKind,
+      rawLabel: item.label || "",
       label,
       value: val,
       kind: "name",
     });
   });
+  const rawAttrs = Array.isArray(fullPerson && fullPerson.attributes)
+    ? fullPerson.attributes
+    : [];
+  const rawAttrById = new Map(
+    rawAttrs.filter((a) => a && a.id).map((a) => [a.id, a]),
+  );
   const attrs = Array.isArray(attributeRows) ? attributeRows : [];
   attrs.forEach((attr, idx) => {
     if (!attr || !attr.value) return;
+    const raw = rawAttrById.get(attr.id) || null;
     rows.push({
       id: attr.id || `attr:${idx}`,
+      rawId: (raw && raw.id) || attr.id || "",
+      rawKind: (raw && raw.kind) || "custom",
+      rawLabel: (raw && raw.label) || attr.label || "",
       label: attr.label || "其他",
       value: attr.value,
       kind: "attribute",
     });
   });
   return rows;
+}
+
+/**
+ * 构造 Web 对齐的就地编辑 PUT /persons/:id/aggregate 请求体（ADR-0093 §6）。
+ */
+function buildInlineAggregatePayload(fullPerson, mode, form, opts) {
+  const detail = fullPerson || {};
+  const input = form || {};
+  const options = opts || {};
+  const version = Math.max(1, Number(detail.version) || 1);
+  const isViewerSelf = Boolean(options.isViewerSelf);
+
+  if (mode === "name") {
+    const displayName = String(input.displayName || "").trim();
+    if (!displayName) throw new Error("请输入姓名");
+    const surname = String(input.surname || "").trim();
+    const generationWord = String(input.generationWord || "").trim();
+    const relationTitle = String(input.relationTitle || "").trim();
+    const payload = {
+      version,
+      person: {
+        surname: surname || null,
+        generationWord: generationWord || null,
+        relationTitle: relationTitle || null,
+      },
+    };
+    const namesList = Array.isArray(detail.names) ? detail.names : [];
+    const primaryName = namesList.find((n) => n && n.isPrimary) || namesList[0];
+    if (primaryName && primaryName.id && displayName !== detail.displayName) {
+      payload.names = { update: [{ id: primaryName.id, value: displayName }] };
+    }
+    return payload;
+  }
+
+  if (mode === "gender") {
+    const sex =
+      input.sex === "male" || input.sex === "female" || input.sex === "unknown"
+        ? input.sex
+        : "unknown";
+    return { version, person: { sex } };
+  }
+
+  if (mode === "biography") {
+    const biography = String(input.biography || "").trim();
+    return { version, person: { biography: biography || null } };
+  }
+
+  const buildVitalEventOps = (eventType, existingId, dateText, placeText, descText) => {
+    if (!dateText && !placeText && !descText) {
+      return existingId ? { deleteIds: [existingId] } : null;
+    }
+    const structuredDate = buildStructuredDateFromText(dateText);
+    const structuredPlace = buildStructuredPlaceFromText(placeText);
+    if (existingId) {
+      return {
+        update: [
+          {
+            id: existingId,
+            structuredDate,
+            structuredPlace,
+            description: descText || null,
+          },
+        ],
+      };
+    }
+    const item = {
+      type: eventType,
+      structuredDate,
+      structuredPlace,
+    };
+    if (descText) item.description = descText;
+    return { create: [item] };
+  };
+
+  if (mode === "birth") {
+    const dateText = String(input.dateText || "").trim();
+    const placeText = String(input.placeText || "").trim();
+    const descText = String(input.descText || "").trim();
+    const parsedYear = extractYearFromDateText(dateText);
+    if (isViewerSelf) {
+      return { version, person: { birthYear: parsedYear } };
+    }
+    const existingId = String(input.eventId || "").trim();
+    const payload = { version, person: { birthYear: parsedYear } };
+    const eventOps = buildVitalEventOps("birth", existingId, dateText, placeText, descText);
+    if (eventOps) payload.events = eventOps;
+    return payload;
+  }
+
+  if (mode === "death") {
+    const isLiving = input.isLiving !== false;
+    const events = Array.isArray(detail.events) ? detail.events : [];
+    const deathEv = events.find((e) => e && e.type === "death");
+    const burialEv = events.find((e) => e && e.type === "burial");
+    if (isLiving) {
+      const deleteIds = [deathEv && deathEv.id, burialEv && burialEv.id].filter(Boolean);
+      const payload = { version, person: { isLiving: true, deathYear: null } };
+      if (deleteIds.length > 0) payload.events = { deleteIds };
+      return payload;
+    }
+    const dateText = String(input.dateText || "").trim();
+    const placeText = String(input.placeText || "").trim();
+    const descText = String(input.descText || "").trim();
+    const parsedYear = extractYearFromDateText(dateText);
+    const payload = { version, person: { isLiving: false, deathYear: parsedYear } };
+    const existingId = String(input.eventId || (deathEv && deathEv.id) || "").trim();
+    const eventOps = buildVitalEventOps("death", existingId, dateText, placeText, descText);
+    if (eventOps) payload.events = eventOps;
+    return payload;
+  }
+
+  if (mode === "burial") {
+    const existingId = String(input.eventId || "").trim();
+    if (options.isDelete) {
+      if (!existingId) throw new Error("无可删除的埋葬记录");
+      return { version, events: { deleteIds: [existingId] } };
+    }
+    const dateText = String(input.dateText || "").trim();
+    const placeText = String(input.placeText || "").trim();
+    const descText = String(input.descText || "").trim();
+    if (!dateText && !placeText && !descText) {
+      if (existingId) return { version, events: { deleteIds: [existingId] } };
+      throw new Error("请填写埋葬时间、地点或说明");
+    }
+    return {
+      version,
+      events: buildVitalEventOps("burial", existingId, dateText, placeText, descText),
+    };
+  }
+
+  if (mode === "basicInfo") {
+    const group = input.group === "name" ? "name" : "attribute";
+    const rawId = String(input.rawId || "").trim();
+    if (options.isDelete) {
+      if (!rawId) throw new Error("无可删除的记录");
+      return group === "name"
+        ? { version, names: { deleteIds: [rawId] } }
+        : { version, attributes: { deleteIds: [rawId] } };
+    }
+    const value = String(input.value || "").trim();
+    if (!value) throw new Error("请填写内容");
+    const code = String(
+      input.code || (group === "name" ? "courtesy" : "occupation"),
+    ).trim();
+    const customLabel = String(input.customLabel || "").trim();
+    if (group === "name") {
+      if (rawId) {
+        return { version, names: { update: [{ id: rawId, kind: code, value }] } };
+      }
+      return {
+        version,
+        names: { create: [{ kind: code, value, isPrimary: false }] },
+      };
+    }
+    if (code === "custom" && !customLabel) {
+      throw new Error("请填写自定义资料名称");
+    }
+    if (rawId) {
+      const patch = { id: rawId, value };
+      if (code === "custom") patch.label = customLabel;
+      return { version, attributes: { update: [patch] } };
+    }
+    const createItem = { kind: code, value };
+    if (code === "custom") createItem.label = customLabel;
+    return { version, attributes: { create: [createItem] } };
+  }
+
+  if (mode === "event") {
+    const eventId = String(input.eventId || "").trim();
+    if (options.isDelete) {
+      if (!eventId) throw new Error("无可删除的事件");
+      return { version, events: { deleteIds: [eventId] } };
+    }
+    const eventType = String(input.eventType || "career").trim();
+    const dateText = String(input.dateText || "").trim();
+    const placeText = String(input.placeText || "").trim();
+    const descText = String(input.descText || "").trim();
+    if (!dateText && !placeText && !descText) {
+      throw new Error("请至少填写时间、地点或事件描述之一");
+    }
+    const structuredDate = buildStructuredDateFromText(dateText);
+    const structuredPlace = buildStructuredPlaceFromText(placeText);
+    if (eventId) {
+      return {
+        version,
+        events: {
+          update: [
+            {
+              id: eventId,
+              type: eventType,
+              structuredDate,
+              structuredPlace,
+              description: descText || null,
+            },
+          ],
+        },
+      };
+    }
+    const createItem = {
+      type: eventType,
+      structuredDate,
+      structuredPlace,
+    };
+    if (descText) createItem.description = descText;
+    return {
+      version,
+      events: {
+        create: [createItem],
+      },
+    };
+  }
+
+  throw new Error("不支持的编辑模式");
 }
 
 function buildDetailPhotoRows(fullPerson, mediaItems, mediaBaseUrl) {
@@ -386,13 +801,24 @@ function createInitialSessionState() {
     hasDetailFacts: false,
     detailEventsExpanded: false,
     hasDetailAttributes: false,
+    detailVitals: emptyDetailVitals(),
     detailPhotos: [],
     hasDetailPhotos: false,
     canBindAsMe: false,
     canEditDetail: false,
+    canEditFullDetail: false,
     canAddDetailRelative: false,
     isEditingSelfOnly: false,
     bindingSubmitting: false,
+
+    inlineEditorVisible: false,
+    inlineEditorMode: "",
+    inlineEditorTitle: "",
+    inlineEditorCanDelete: false,
+    inlineEditorSubmitting: false,
+    inlineEditorForm: {},
+    inlineBasicInfoCategories: INLINE_BASIC_INFO_CATEGORIES,
+    inlineEventTypeOptions: INLINE_EVENT_TYPE_OPTIONS,
 
     bindSmsMode: false,
     bindSmsCode: "",
@@ -461,6 +887,7 @@ function createMiniProgramLineageSession(deps) {
     preset: "full",
   };
   let editPersonDetail = null;
+  let detailFullPerson = null;
   let detailExtrasSeq = 0;
 
   let searchTimer = null;
@@ -1072,10 +1499,13 @@ function createMiniProgramLineageSession(deps) {
 
     const editable = canEditPerson(state.myRole, state.boundPerson, personId);
     const addable = canAddRelative(state.myRole);
+    const isSelfOnly = state.myRole === "viewer" && editable;
+    detailFullPerson = null;
 
     patchState({
       detailVisible: true,
       detailPerson: person,
+      detailVitals: buildDetailVitals(person, null),
       detailDisplayName,
       detailTone: resolvePersonTone(person ? person.sex : null),
       detailSealChar: resolveSealChar(detailDisplayName),
@@ -1107,8 +1537,9 @@ function createMiniProgramLineageSession(deps) {
       hasDetailPhotos: false,
       canBindAsMe: !boundId && person.isLiving !== false,
       canEditDetail: editable,
+      canEditFullDetail: editable && !isSelfOnly,
       canAddDetailRelative: addable,
-      isEditingSelfOnly: state.myRole === "viewer" && editable,
+      isEditingSelfOnly: isSelfOnly,
       bindingSubmitting: false,
       bindSmsMode: false,
       bindSmsCode: "",
@@ -1159,6 +1590,21 @@ function createMiniProgramLineageSession(deps) {
         full.events || [],
         rawRelations,
       );
+      detailFullPerson = full;
+      const rawEvents = Array.isArray(full.events) ? full.events : [];
+      const rawEventById = new Map(
+        rawEvents.filter((e) => e && e.id).map((e) => [e.id, e]),
+      );
+      const enrichedFacts = facts.map((f) => {
+        const rawEv = rawEventById.get(f.id) || null;
+        const evType = (rawEv && rawEv.type) || "";
+        const isCouple = COUPLE_EVENT_TYPE_SET.has(evType);
+        return {
+          ...f,
+          editable: Boolean(rawEv && !isCouple),
+          rawType: evType,
+        };
+      });
       const basicInfo = buildUnifiedBasicInfoRows(full, attributes.rows);
       const mediaItems = Array.isArray(mediaRes && mediaRes.items)
         ? mediaRes.items
@@ -1166,13 +1612,14 @@ function createMiniProgramLineageSession(deps) {
       const photos = buildDetailPhotoRows(full, mediaItems, resolveMediaBaseUrl());
       patchState({
         detailExtrasStatus: "ready",
+        detailVitals: buildDetailVitals(state.detailPerson, full),
         detailFamily: updatedFamily,
         detailBasicInfo: basicInfo,
         hasDetailBasicInfo: basicInfo.length > 0,
         detailBasicInfoExpanded: basicInfo.length > 0,
-        detailFacts: facts,
-        hasDetailFacts: facts.length > 0,
-        detailEventsExpanded: facts.length > 0,
+        detailFacts: enrichedFacts,
+        hasDetailFacts: enrichedFacts.length > 0,
+        detailEventsExpanded: enrichedFacts.length > 0,
         detailAttributes: attributes.rows,
         hasDetailAttributes: attributes.totalCount > 0,
         detailPhotos: photos,
@@ -1195,10 +1642,12 @@ function createMiniProgramLineageSession(deps) {
 
   function closeDetail() {
     detailExtrasSeq += 1;
+    detailFullPerson = null;
     patchState({
       detailVisible: false,
       detailExtrasStatus: "idle",
       detailExtrasError: "",
+      detailVitals: emptyDetailVitals(),
       detailAvatarUrl: "",
       detailBasicInfo: [],
       hasDetailBasicInfo: false,
@@ -1210,6 +1659,12 @@ function createMiniProgramLineageSession(deps) {
       hasDetailAttributes: false,
       detailPhotos: [],
       hasDetailPhotos: false,
+      inlineEditorVisible: false,
+      inlineEditorMode: "",
+      inlineEditorTitle: "",
+      inlineEditorCanDelete: false,
+      inlineEditorSubmitting: false,
+      inlineEditorForm: {},
       bindSmsMode: false,
       bindSmsCode: "",
     });
@@ -1227,6 +1682,233 @@ function createMiniProgramLineageSession(deps) {
       person.id,
       isMe ? "wufu" : "window",
     );
+  }
+
+  // ---- Web-Parity In-Place Section Editing Flow (ADR-0093 §6) ----
+
+  async function ensureDetailFullPerson() {
+    const person = state.detailPerson;
+    const project = state.activeProject;
+    if (!person || !project) return null;
+    if (detailFullPerson && detailFullPerson.id === person.id) {
+      return detailFullPerson;
+    }
+    try {
+      const res = await transport.get(
+        `/api/v1/projects/${project.id}/persons/${person.id}`,
+      );
+      if (res && res.person && res.person.id === person.id) {
+        detailFullPerson = res.person;
+        return detailFullPerson;
+      }
+    } catch (_) {
+      // ignore
+    }
+    return person;
+  }
+
+  async function openInlineEditor(mode, itemId) {
+    if (!state.detailPerson || !state.canEditDetail) return;
+    if (
+      state.isEditingSelfOnly &&
+      !["name", "gender", "birth", "biography"].includes(mode)
+    ) {
+      return;
+    }
+    const full = (await ensureDetailFullPerson()) || state.detailPerson;
+    const vitals = buildDetailVitals(state.detailPerson, full);
+    let title = "编辑资料";
+    let canDelete = false;
+    let form = {};
+
+    if (mode === "name") {
+      title = "编辑姓名";
+      form = {
+        displayName: full.displayName || "",
+        surname: full.surname || "",
+        generationWord: full.generationWord || "",
+        relationTitle: full.relationTitle || "",
+      };
+    } else if (mode === "gender") {
+      title = "编辑性别";
+      form = { sex: full.sex || "unknown" };
+    } else if (mode === "birth") {
+      title = vitals.birth.hasValue ? "编辑出生信息" : "添加出生信息";
+      form = {
+        eventId: vitals.birth.eventId,
+        dateText: vitals.birth.rawDate,
+        placeText: vitals.birth.rawPlace,
+        descText: vitals.birth.rawDesc,
+      };
+    } else if (mode === "death") {
+      title = vitals.isLiving ? "编辑在世状态" : "编辑死亡信息";
+      form = {
+        isLiving: vitals.isLiving,
+        eventId: vitals.death.eventId,
+        dateText: vitals.death.rawDate,
+        placeText: vitals.death.rawPlace,
+        descText: vitals.death.rawDesc,
+      };
+    } else if (mode === "burial") {
+      title = vitals.burial.hasValue ? "编辑埋葬信息" : "添加埋葬信息";
+      canDelete = Boolean(vitals.burial.eventId);
+      form = {
+        eventId: vitals.burial.eventId,
+        dateText: vitals.burial.rawDate,
+        placeText: vitals.burial.rawPlace,
+        descText: vitals.burial.rawDesc,
+      };
+    } else if (mode === "basicInfo") {
+      const existing = itemId
+        ? (state.detailBasicInfo || []).find((r) => r.id === itemId)
+        : null;
+      if (existing) {
+        title = `编辑${existing.label}`;
+        canDelete = Boolean(existing.rawId);
+        const catKey =
+          existing.kind === "name"
+            ? `name:${existing.rawKind}`
+            : `attr:${existing.rawKind}`;
+        const catIdx = Math.max(
+          0,
+          INLINE_BASIC_INFO_CATEGORIES.findIndex((c) => c.key === catKey),
+        );
+        form = {
+          rawId: existing.rawId,
+          group: existing.kind,
+          code: existing.rawKind,
+          categoryIndex: catIdx,
+          customLabel: existing.rawKind === "custom" ? existing.rawLabel : "",
+          value: existing.value || "",
+        };
+      } else {
+        title = "添加基本资料";
+        const first = INLINE_BASIC_INFO_CATEGORIES[0];
+        form = {
+          rawId: "",
+          group: first.group,
+          code: first.code,
+          categoryIndex: 0,
+          customLabel: "",
+          value: "",
+        };
+      }
+    } else if (mode === "event") {
+      const rawEvents = Array.isArray(full.events) ? full.events : [];
+      const existing = itemId
+        ? rawEvents.find((e) => e && e.id === itemId)
+        : null;
+      if (existing) {
+        title = "编辑事件";
+        canDelete = true;
+        const typeIdx = Math.max(
+          0,
+          INLINE_EVENT_TYPE_OPTIONS.findIndex((o) => o.code === existing.type),
+        );
+        form = {
+          eventId: existing.id,
+          eventType: existing.type || "other",
+          eventTypeIndex: typeIdx,
+          dateText: extractDateText(existing),
+          placeText: extractPlaceText(existing),
+          descText: String(existing.description || "").trim(),
+        };
+      } else {
+        title = "添加事件";
+        form = {
+          eventId: "",
+          eventType: "career",
+          eventTypeIndex: Math.max(
+            0,
+            INLINE_EVENT_TYPE_OPTIONS.findIndex((o) => o.code === "career"),
+          ),
+          dateText: "",
+          placeText: "",
+          descText: "",
+        };
+      }
+    } else if (mode === "biography") {
+      title = "编辑行传";
+      form = { biography: full.biography || "" };
+    } else {
+      return;
+    }
+
+    patchState({
+      inlineEditorVisible: true,
+      inlineEditorMode: mode,
+      inlineEditorTitle: title,
+      inlineEditorCanDelete: canDelete,
+      inlineEditorSubmitting: false,
+      inlineEditorForm: form,
+    });
+  }
+
+  function closeBindSmsModal() {
+    patchState({ bindSmsMode: false, bindSmsCode: "" });
+  }
+
+  function closeInlineEditor() {
+    patchState({
+      inlineEditorVisible: false,
+      inlineEditorMode: "",
+      inlineEditorTitle: "",
+      inlineEditorCanDelete: false,
+      inlineEditorSubmitting: false,
+      inlineEditorForm: {},
+    });
+  }
+
+  function updateInlineEditorField(field, value) {
+    if (!field) return;
+    const next = { ...state.inlineEditorForm, [field]: value };
+    if (field === "categoryIndex") {
+      const cat = INLINE_BASIC_INFO_CATEGORIES[Number(value)] || INLINE_BASIC_INFO_CATEGORIES[0];
+      next.group = cat.group;
+      next.code = cat.code;
+    } else if (field === "eventTypeIndex") {
+      const opt = INLINE_EVENT_TYPE_OPTIONS[Number(value)] || INLINE_EVENT_TYPE_OPTIONS[0];
+      next.eventType = opt.code;
+    }
+    patchState({ inlineEditorForm: next });
+  }
+
+  async function submitInlineEditor(isDelete) {
+    const project = state.activeProject;
+    const lineage = state.activeLineage;
+    const person = state.detailPerson;
+    if (!project || !lineage || !person || state.inlineEditorSubmitting) return;
+    const full = (await ensureDetailFullPerson()) || person;
+    patchState({ inlineEditorSubmitting: true });
+    try {
+      const payload = buildInlineAggregatePayload(
+        full,
+        state.inlineEditorMode,
+        state.inlineEditorForm,
+        { isViewerSelf: state.isEditingSelfOnly, isDelete: Boolean(isDelete) },
+      );
+      await transport.mutate(
+        "PUT",
+        `/api/v1/projects/${project.id}/persons/${person.id}/aggregate`,
+        payload,
+      );
+      closeInlineEditor();
+      onToast({ title: isDelete ? "已删除" : "已保存", icon: "success" });
+      await loadSubtreeForLineage(
+        project.id,
+        lineage,
+        state.focusPersonId || person.id,
+      );
+      if (personMap[person.id]) {
+        openPersonDetail(person.id);
+      }
+    } catch (err) {
+      patchState({ inlineEditorSubmitting: false });
+      onToast({
+        title: (err && err.message) || "操作失败，请重试",
+        icon: "none",
+      });
+    }
   }
 
   // ---- Edit Person Flow ----
@@ -1638,6 +2320,12 @@ function createMiniProgramLineageSession(deps) {
     retryDetailExtras,
     recenterOnDetail,
 
+    openInlineEditor,
+    closeBindSmsModal,
+    closeInlineEditor,
+    updateInlineEditorField,
+    submitInlineEditor,
+
     openEditModal,
     closeEditModal,
     updateEditField,
@@ -1667,6 +2355,10 @@ module.exports = {
   canLocateSelfInLineage,
   canEditPerson,
   canAddRelative,
+  INLINE_BASIC_INFO_CATEGORIES,
+  INLINE_EVENT_TYPE_OPTIONS,
+  buildDetailVitals,
+  buildInlineAggregatePayload,
   buildEditPersonAggregatePayload,
   buildCreateRelativePayload,
   buildCreateProgenitorPayload,

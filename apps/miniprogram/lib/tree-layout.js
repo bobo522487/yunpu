@@ -754,7 +754,7 @@ function computeFloatingRulerItems(
       generation: tick.generation,
       label: src.label,
       topPx: Math.round(tick.positionPx),
-      heightPx: Math.max(28, Math.round(src.height * s)),
+      heightPx: Math.max(28, Math.round(tick.sizePx)),
       isActive: tick.isActive,
       showLabel: tick.showLabel,
     });

@@ -70,9 +70,9 @@ interface AddRelativeModalProps {
 }
 
 const RELATION_TITLES: Record<AddRelativeRelation, string> = {
-  child: '加入子女',
+  child: '加入儿女',
   spouse: '加入配偶',
-  sibling: '加入同胞',
+  sibling: '加入兄妹',
   parent: '加入父母',
 };
 
@@ -259,14 +259,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
 
   const isChildMode = context.relation === 'child';
   const isSpouseMode = context.relation === 'spouse';
-  const titleText =
-    context.relation === 'sibling'
-      ? gender === 'female'
-        ? '加入姐妹'
-        : gender === 'male'
-          ? '加入兄弟'
-          : RELATION_TITLES.sibling
-      : RELATION_TITLES[context.relation];
+  const titleText = RELATION_TITLES[context.relation];
   const isDeceased = status === 'deceased';
   const childRelationOptions = getChildRelationSelectOptions(gender);
 

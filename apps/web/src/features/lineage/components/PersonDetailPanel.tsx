@@ -46,15 +46,16 @@ import {
 import { PersonEventModal } from './PersonEventModal';
 import { PersonFamilySection } from './PersonFamilySection';
 import { PersonGallerySection } from './PersonGallerySection';
-import { PersonOtherInfoSection } from './PersonOtherInfoSection';
+import { PersonBasicInfoSection } from './PersonBasicInfoSection';
+import { PersonEventsSection } from './PersonEventsSection';
 import { PersonPortraitModal } from './PersonPortraitModal';
 import { PersonSectionCard } from './PersonSectionCard';
 import { PersonVitalEditModal } from './PersonVitalEditModal';
 import { PersonVitalsSection } from './PersonVitalsSection';
 
-type SectionKey = 'vitals' | 'other' | 'family' | 'biography' | 'gallery';
+type SectionKey = 'vitals' | 'basicInfo' | 'events' | 'family' | 'biography' | 'gallery';
 
-const COLLAPSE_STORAGE_KEY = 'yunpu:person-drawer:collapsed:v4';
+const COLLAPSE_STORAGE_KEY = 'yunpu:person-drawer:collapsed:v5';
 
 function loadCollapsedSections(): Partial<Record<SectionKey, boolean>> {
   if (typeof window === 'undefined') return {};
@@ -90,10 +91,10 @@ interface PersonDetailPanelProps {
 }
 
 /**
- * 人物详情抽屉（ADR-0089 5 段式分区卡片）：
+ * 人物详情抽屉（ADR-0091 6 段式分区卡片）：
  * 头部 2 行高密度布局 + 条件「···」更多菜单；
- * 微灰底面上依次渲染 5 张圆角细边框白卡：
- * ① [重要资料] → ② [其他资料]（空态默认折叠）→ ③ [家庭成员]（默认折叠）→ ④ [行传] → ⑤ [照片]。
+ * 纯白底面上依次渲染 6 张圆角细边框分区卡：
+ * ① [重要资料] → ② [基本资料]（空态默认折叠）→ ③ [事件]（空态默认折叠）→ ④ [家庭成员]（默认折叠）→ ⑤ [行传] → ⑥ [照片]。
  */
 export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   projectId,
@@ -136,7 +137,11 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const [collapsedMap, setCollapsedMap] = useState<
     Partial<Record<SectionKey, boolean>>
   >(loadCollapsedSections);
-  const [otherCollapseOverride, setOtherCollapseOverride] = useState<{
+  const [basicInfoCollapseOverride, setBasicInfoCollapseOverride] = useState<{
+    personId: string;
+    collapsed: boolean;
+  } | null>(null);
+  const [eventsCollapseOverride, setEventsCollapseOverride] = useState<{
     personId: string;
     collapsed: boolean;
   } | null>(null);
@@ -202,10 +207,16 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   };
 
   const vitalsCollapsed = isSectionCollapsed('vitals');
-  const otherCollapsed =
-    otherCollapseOverride && otherCollapseOverride.personId === person.id
-      ? otherCollapseOverride.collapsed
-      : otherInfoGroups.totalCount === 0;
+  const basicInfoCount =
+    otherInfoGroups.aliases.length + otherInfoGroups.attributes.length;
+  const basicInfoCollapsed =
+    basicInfoCollapseOverride && basicInfoCollapseOverride.personId === person.id
+      ? basicInfoCollapseOverride.collapsed
+      : basicInfoCount === 0;
+  const eventsCollapsed =
+    eventsCollapseOverride && eventsCollapseOverride.personId === person.id
+      ? eventsCollapseOverride.collapsed
+      : otherInfoGroups.events.length === 0;
   const familyCollapsed = isSectionCollapsed('family');
   const bioCollapsed = isSectionCollapsed('biography');
   const galleryCollapsed = isSectionCollapsed('gallery');
@@ -419,7 +430,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         </div>
       </div>
 
-      {/* 纯白底面与头部协调一致 + 5 张圆角细边框分区卡：重要资料 → 其他资料 → 家庭成员 → 行传 → 照片 */}
+      {/* 纯白底面与头部协调一致 + 6 张圆角细边框分区卡：重要资料 → 基本资料 → 事件 → 家庭成员 → 行传 → 照片 */}
       <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] bg-card p-3 space-y-2.5">
         {personDetail.detailError && (
           <div
@@ -472,22 +483,40 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           onEditBurial={vitals.openBurialEvent}
         />
 
-        {/* 2. 其他资料（名号 / 非生卒葬事件 / 属性；空态默认折叠） */}
-        <PersonOtherInfoSection
+        {/* 2. 基本资料（名号 + 属性平铺展示；空态默认折叠） */}
+        <PersonBasicInfoSection
           readOnly={readOnly}
-          groups={otherInfoGroups}
-          collapsed={otherCollapsed}
-          onToggleCollapse={() => setOtherCollapseOverride({ personId: person.id, collapsed: !otherCollapsed })}
-          onCreateAlias={attributes.openCreateAlias}
+          aliases={otherInfoGroups.aliases}
+          attributes={otherInfoGroups.attributes}
+          collapsed={basicInfoCollapsed}
+          onToggleCollapse={() =>
+            setBasicInfoCollapseOverride({
+              personId: person.id,
+              collapsed: !basicInfoCollapsed,
+            })
+          }
+          onCreateBasicInfo={attributes.openCreate}
           onEditAlias={attributes.openEditAlias}
-          onCreateEvent={events.openCreate}
-          onEditPersonalEvent={events.openEditPersonal}
-          onEditCoupleEvent={events.openEditCouple}
-          onCreateAttribute={attributes.openCreate}
           onEditAttribute={attributes.openEdit}
         />
 
-        {/* 3. 家庭成员（默认折叠） */}
+        {/* 3. 事件（非生卒葬个人事件 + 夫妻事件；空态默认折叠） */}
+        <PersonEventsSection
+          readOnly={readOnly}
+          events={otherInfoGroups.events}
+          collapsed={eventsCollapsed}
+          onToggleCollapse={() =>
+            setEventsCollapseOverride({
+              personId: person.id,
+              collapsed: !eventsCollapsed,
+            })
+          }
+          onCreateEvent={events.openCreate}
+          onEditPersonalEvent={events.openEditPersonal}
+          onEditCoupleEvent={events.openEditCouple}
+        />
+
+        {/* 4. 家庭成员（默认折叠） */}
         {family.model && (!readOnly || family.model.hasAnyFamily) && (
           <PersonSectionCard
             testId="section-card-family"
@@ -666,7 +695,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 payload.type !== 'death' &&
                 payload.type !== 'burial'
               ) {
-                setOtherCollapseOverride({ personId: person.id, collapsed: false });
+                setEventsCollapseOverride({ personId: person.id, collapsed: false });
               }
             }}
             onDelete={events.remove}
@@ -689,7 +718,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             onSaveAlias={async (ctx, nextAlias) => {
               const ok = await aliases.save(ctx, nextAlias);
               if (ok) {
-                setOtherCollapseOverride({ personId: person.id, collapsed: false });
+                setBasicInfoCollapseOverride({ personId: person.id, collapsed: false });
               }
               return ok;
             }}
@@ -697,7 +726,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             onCreateAttribute={async (payload) => {
               const ok = await attributes.create(payload);
               if (ok) {
-                setOtherCollapseOverride({ personId: person.id, collapsed: false });
+                setBasicInfoCollapseOverride({ personId: person.id, collapsed: false });
               }
               return ok;
             }}

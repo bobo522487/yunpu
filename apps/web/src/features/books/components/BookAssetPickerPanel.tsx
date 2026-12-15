@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -23,6 +23,11 @@ import {
   type LineageGraphIndex,
 } from '../../lineage/domain/lineageGraphIndex';
 import { getPersonGeneration } from '../../lineage/utils/personDisplay';
+import {
+  applyArticleFolderCollapsed,
+  setCollapsedFolder,
+  toggleCollapsedFolder,
+} from '../domain/articlePickerCollapse';
 import { collectReferencedArticleIds } from '../domain/bookCatalog';
 import type { BookRecord, CatalogSectionCode } from '../types';
 
@@ -140,39 +145,6 @@ function filterArticleTree(
   return out;
 }
 
-function applyArticleFolderCollapsed(
-  items: TreeItem[],
-  collapsedMap: Record<string, boolean>,
-  forceExpand: boolean,
-): TreeItem[] {
-  return items.map((item) => {
-    if (item.type !== 'folder') return item;
-    const id = String(item.id);
-    return {
-      ...item,
-      collapsed: forceExpand ? false : Boolean(collapsedMap[id]),
-      children: item.children
-        ? applyArticleFolderCollapsed(item.children, collapsedMap, forceExpand)
-        : [],
-    };
-  });
-}
-
-function extractCollapsedFolders(
-  items: TreeItem[],
-  acc: Record<string, boolean> = {},
-): Record<string, boolean> {
-  for (const item of items) {
-    if (item.type === 'folder') {
-      acc[String(item.id)] = Boolean(item.collapsed);
-      if (item.children?.length) {
-        extractCollapsedFolders(item.children, acc);
-      }
-    }
-  }
-  return acc;
-}
-
 interface MemberTreeRowProps {
   person: PersonDto;
   depth: number;
@@ -284,6 +256,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
   const [generationFilter, setGenerationFilter] = useState<string>('all');
   const [memberKeyword, setMemberKeyword] = useState('');
   const [articleKeyword, setArticleKeyword] = useState('');
+  const deferredArticleKeyword = useDeferredValue(articleKeyword);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [collapsedArticleFolders, setCollapsedArticleFolders] = useState<
     Record<string, boolean>
@@ -388,11 +361,11 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
         list.push(doc);
       }
     }
-    const kw = articleKeyword.trim().toLowerCase();
+    const kw = deferredArticleKeyword.trim().toLowerCase();
     return list
       .filter((doc) => !kw || doc.title.toLowerCase().includes(kw))
       .sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
-  }, [articlesByKey, projectId, articleKeyword]);
+  }, [articlesByKey, projectId, deferredArticleKeyword]);
 
   const resolveArticleDoc = useMemo(() => {
     const prefix = `${projectId}::`;
@@ -401,11 +374,11 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
   }, [articlesByKey, projectId]);
 
   const effectiveArticleTree = useMemo(() => {
-    const isSearching = articleKeyword.trim().length > 0;
+    const isSearching = deferredArticleKeyword.trim().length > 0;
     if (articleTree && articleTree.length > 0) {
       const filtered = filterArticleTree(
         articleTree,
-        articleKeyword,
+        deferredArticleKeyword,
         resolveArticleDoc,
       );
       return applyArticleFolderCollapsed(
@@ -422,7 +395,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
     }));
   }, [
     articleTree,
-    articleKeyword,
+    deferredArticleKeyword,
     resolveArticleDoc,
     projectArticles,
     collapsedArticleFolders,
@@ -440,10 +413,12 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
   };
 
   const toggleArticleFolder = (folderId: string) => {
-    setCollapsedArticleFolders((prev) => ({
-      ...prev,
-      [folderId]: !prev[folderId],
-    }));
+    const isSearching = deferredArticleKeyword.trim().length > 0;
+    setCollapsedArticleFolders((prev) =>
+      isSearching
+        ? setCollapsedFolder(prev, folderId, true)
+        : toggleCollapsedFolder(prev, folderId),
+    );
   };
 
   const toggleExpand = (personId: string) => {
@@ -688,20 +663,17 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
           <div className="flex-1 min-h-0 overflow-y-auto px-1.5 py-2">
             {effectiveArticleTree.length === 0 ? (
               <div className="py-12 text-center text-[12px] text-muted-foreground">
-                {articleKeyword.trim()
+                {deferredArticleKeyword.trim()
                   ? '未找到匹配的谱文或文件夹'
                   : '当前家族暂无谱文，可先前往「谱文」模块撰写'}
               </div>
             ) : (
               <Tree
                 items={effectiveArticleTree}
-                onItemsChange={(next) => {
-                  const nextCollapsed = extractCollapsedFolders(next);
-                  setCollapsedArticleFolders((prev) => ({
-                    ...prev,
-                    ...nextCollapsed,
-                  }));
+                onItemsChange={() => {
+                  /* 折叠由 onCollapse 拥有；选择器只读，不回写整树 */
                 }}
+                onCollapse={(id) => toggleArticleFolder(id)}
                 onSelect={(item) => {
                   if (item.type === 'folder') {
                     toggleArticleFolder(String(item.id));

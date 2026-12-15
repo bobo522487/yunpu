@@ -40,6 +40,8 @@ import {
   shouldDropIntoFolder,
 } from './utilities';
 import { type FlattenedItem, type SensorContext, type TreeItem as TreeItemType } from './types';
+import { applyTreeCollapse } from './treeCollapse';
+import { StaticTree } from './StaticTree';
 import { SortableTreeItem } from './components/SortableTreeItem';
 import { TreeItem, type TreeExtraMenuItem } from './components/TreeItem';
 
@@ -106,6 +108,8 @@ interface TreeProps {
   alwaysShowActions?: boolean;
   getExtraMenuItems?: (item: FlattenedItem) => TreeExtraMenuItem[];
   activeId?: string | null;
+  /** 父组件拥有折叠态时传入；提供后折叠不再走 onItemsChange */
+  onCollapse?: (id: string) => void;
   onSelect?: (item: FlattenedItem) => void;
   onEdit?: (id: string) => void;
   editLabel?: string;
@@ -123,7 +127,14 @@ interface TreeProps {
   draggable?: boolean;
 }
 
-export function Tree({
+export function Tree(props: TreeProps) {
+  if (props.draggable === false) {
+    return <StaticTree {...props} />;
+  }
+  return <DraggableTree {...props} />;
+}
+
+function DraggableTree({
   items: initialItems,
   onItemsChange,
   renderIcon,
@@ -131,6 +142,7 @@ export function Tree({
   alwaysShowActions,
   getExtraMenuItems,
   activeId: selectedId,
+  onCollapse,
   onSelect,
   onEdit,
   editLabel,
@@ -276,9 +288,12 @@ export function Tree({
   };
 
   const handleCollapse = (id: string) => {
-    if (!collapsible) return;
-    const newItems = setProperty(initialItems, id, 'collapsed', (value) => !value);
-    onItemsChange(newItems);
+    applyTreeCollapse(id, {
+      collapsible,
+      onCollapse,
+      items: initialItems,
+      onItemsChange,
+    });
   };
 
   const handleRemoveItem = (id: string) => {

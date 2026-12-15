@@ -142,42 +142,27 @@ export function findItemDeep(
   return undefined;
 }
 
-export function removeItem(items: TreeItem[], id: UniqueIdentifier) {
-  const newItems = [];
-
-  for (const item of items) {
-    if (item.id === id) {
-      continue;
-    }
-
-    if (item.children.length) {
-      item.children = removeItem(item.children, id);
-    }
-
-    newItems.push(item);
-  }
-
-  return newItems;
+export function removeItem(items: TreeItem[], id: UniqueIdentifier): TreeItem[] {
+  return items.flatMap((item) => {
+    if (item.id === id) return [];
+    if (!item.children.length) return [item];
+    return [{ ...item, children: removeItem(item.children, id) }];
+  });
 }
 
 export function setProperty<T extends keyof TreeItem>(
   items: TreeItem[],
   id: UniqueIdentifier,
   property: T,
-  setter: (value: TreeItem[T]) => TreeItem[T]
-) {
-  for (const item of items) {
+  setter: (value: TreeItem[T]) => TreeItem[T],
+): TreeItem[] {
+  return items.map((item) => {
     if (item.id === id) {
-      item[property] = setter(item[property]);
-      continue;
+      return { ...item, [property]: setter(item[property]) };
     }
-
-    if (item.children.length) {
-      item.children = setProperty(item.children, id, property, setter);
-    }
-  }
-
-  return [...items];
+    if (!item.children.length) return item;
+    return { ...item, children: setProperty(item.children, id, property, setter) };
+  });
 }
 
 export function getChildCount(items: TreeItem[], id: UniqueIdentifier) {

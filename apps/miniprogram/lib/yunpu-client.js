@@ -25,16 +25,12 @@ function buildQueryString(query) {
 function resolveClientTarget(config, wxApi) {
   if (config && typeof config.resolveRuntimeConfig === "function") {
     const resolved = config.resolveRuntimeConfig(wxApi);
-    return {
-      env: resolved.env === "dev" ? "dev" : "prod",
-      baseUrl: String(resolved.apiBaseUrl || "").replace(/\/+$/, ""),
-    };
+    return { env: resolved.env, baseUrl: resolved.apiBaseUrl };
   }
   const env = config && config.API_ENV === "dev" ? "dev" : "prod";
-  const baseUrl = String((config && config.API_BASE_URL) || "").replace(
-    /\/+$/,
-    "",
-  );
+  const baseUrl = String((config && config.API_BASE_URL) || "")
+    .trim()
+    .replace(/\/+$/, "");
   return { env, baseUrl };
 }
 

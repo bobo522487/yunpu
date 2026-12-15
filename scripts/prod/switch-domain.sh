@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # 2C1G single-node Podman production domain switch script (ADR-0095).
-# Safely switches PUBLIC_DOMAIN / BETTER_AUTH_URL / PUBLIC_WEB_URL on the ECS
-# host, recreates `api` and `web` (Caddy auto-issues TLS for the new domain),
-# and verifies HTTPS /api/health & /api/ready.
+# Atomically switches PUBLIC_DOMAIN / BETTER_AUTH_URL / PUBLIC_WEB_URL on the
+# ECS host (and cleans stale same-origin/retired domains from CORS_ORIGINS),
+# recreates `api` and `web` (Caddy auto-issues TLS for the new domain), and
+# verifies HTTPS /api/health & /api/ready.
 #
 # Usage:
 #   scripts/prod/switch-domain.sh [--dry-run] <NEW_DOMAIN> [IMAGE_TAG]
@@ -95,48 +96,70 @@ fi
 
 : "${ACR_REGISTRY:?ACR_REGISTRY must be set in ${DEPLOY_ENV_FILE} or environment}"
 
-upsert_env_key() {
+# Atomic same-filesystem rewrite for deploy.env (updates PUBLIC_DOMAIN)
+update_deploy_env_atomic() {
   local file="$1"
-  local key="$2"
-  local value="$3"
-  local tmp
-  tmp="$(mktemp)"
-  awk -v k="${key}" -v v="${value}" '
+  local new_dom="$2"
+  local dir base tmp
+  dir="$(dirname "${file}")"
+  base="$(basename "${file}")"
+  tmp="$(mktemp "${dir}/.${base}.tmp.XXXXXX")"
+  awk -v v="${new_dom}" '
     BEGIN { found = 0 }
-    $0 ~ "^" k "=" { print k "=" v; found = 1; next }
+    /^PUBLIC_DOMAIN=/ { print "PUBLIC_DOMAIN=" v; found = 1; next }
     { print }
-    END { if (!found) print k "=" v }
+    END { if (!found) print "PUBLIC_DOMAIN=" v }
   ' "${file}" > "${tmp}"
   chmod 600 "${tmp}"
-  mv "${tmp}" "${file}"
+  mv -f "${tmp}" "${file}"
 }
 
-clean_cors_origins() {
+# Atomic same-filesystem rewrite for api.env:
+# updates BETTER_AUTH_URL & PUBLIC_WEB_URL and strips old/same-origin/retired
+# domains from CORS_ORIGINS using exact literal matching (no regex wildcards).
+update_api_env_atomic() {
   local file="$1"
   local old_dom="$2"
   local new_dom="$3"
-  if [[ -z "${old_dom}" || "${old_dom}" == "${new_dom}" ]]; then
-    return 0
-  fi
-  if grep -q "^CORS_ORIGINS=" "${file}"; then
-    local tmp
-    tmp="$(mktemp)"
-    awk -v old_url="https://${old_dom}" -v new_url="https://${new_dom}" '
-      /^CORS_ORIGINS=/ {
-        val = substr($0, 14)
-        gsub(old_url, new_url, val)
-        if (val == new_url) {
-          print "# CORS_ORIGINS cleared (same-origin deployment per ADR-0095)"
-        } else {
-          print "CORS_ORIGINS=" val
-        }
-        next
+  local dir base tmp
+  dir="$(dirname "${file}")"
+  base="$(basename "${file}")"
+  tmp="$(mktemp "${dir}/.${base}.tmp.XXXXXX")"
+  awk -v old_url="https://${old_dom}" -v new_url="https://${new_dom}" -v retired_url="https://yunpu-api.t-plus.com.cn" '
+    function trim_slash(s) {
+      sub(/^[ \t]+/, "", s)
+      sub(/[ \t]+$/, "", s)
+      sub(/\/+$/, "", s)
+      return s
+    }
+    BEGIN { found_auth = 0; found_web = 0 }
+    /^BETTER_AUTH_URL=/ { print "BETTER_AUTH_URL=" new_url; found_auth = 1; next }
+    /^PUBLIC_WEB_URL=/  { print "PUBLIC_WEB_URL=" new_url; found_web = 1; next }
+    /^CORS_ORIGINS=/ {
+      val = substr($0, 14)
+      n = split(val, parts, ",")
+      kept = ""
+      for (i = 1; i <= n; i++) {
+        item = trim_slash(parts[i])
+        if (item == "" || item == new_url || item == retired_url) continue
+        if (old_url != "https://" && item == old_url) continue
+        kept = (kept == "" ? item : kept "," item)
       }
-      { print }
-    ' "${file}" > "${tmp}"
-    chmod 600 "${tmp}"
-    mv "${tmp}" "${file}"
-  fi
+      if (kept == "") {
+        print "# CORS_ORIGINS cleared (same-origin deployment per ADR-0095)"
+      } else {
+        print "CORS_ORIGINS=" kept
+      }
+      next
+    }
+    { print }
+    END {
+      if (!found_auth) print "BETTER_AUTH_URL=" new_url
+      if (!found_web)  print "PUBLIC_WEB_URL=" new_url
+    }
+  ' "${file}" > "${tmp}"
+  chmod 600 "${tmp}"
+  mv -f "${tmp}" "${file}"
 }
 
 compose() {
@@ -168,8 +191,8 @@ echo "==> Switching production domain: ${OLD_DOMAIN:-<unset>} -> ${NEW_DOMAIN} (
 
 if [[ "${DRY_RUN}" -eq 1 ]]; then
   echo "[dry-run] Would backup ${DEPLOY_ENV_FILE} and ${API_ENV_FILE}"
-  echo "[dry-run] Would set PUBLIC_DOMAIN=${NEW_DOMAIN} in ${DEPLOY_ENV_FILE}"
-  echo "[dry-run] Would set BETTER_AUTH_URL=https://${NEW_DOMAIN} and PUBLIC_WEB_URL=https://${NEW_DOMAIN} in ${API_ENV_FILE}"
+  echo "[dry-run] Would atomically set PUBLIC_DOMAIN=${NEW_DOMAIN} in ${DEPLOY_ENV_FILE}"
+  echo "[dry-run] Would atomically set BETTER_AUTH_URL=https://${NEW_DOMAIN}, PUBLIC_WEB_URL=https://${NEW_DOMAIN}, and clean stale CORS_ORIGINS in ${API_ENV_FILE}"
   echo "[dry-run] Would recreate api and web containers via compose.prod.yaml"
   echo "[dry-run] Would verify https://${NEW_DOMAIN}/api/health and /api/ready"
   exit 0
@@ -180,11 +203,9 @@ echo "==> [1/4] Backing up env files (*.bak.${TS})..."
 cp -p "${DEPLOY_ENV_FILE}" "${DEPLOY_ENV_FILE}.bak.${TS}"
 cp -p "${API_ENV_FILE}" "${API_ENV_FILE}.bak.${TS}"
 
-echo "==> [2/4] Updating ${DEPLOY_ENV_FILE} and ${API_ENV_FILE}..."
-upsert_env_key "${DEPLOY_ENV_FILE}" "PUBLIC_DOMAIN" "${NEW_DOMAIN}"
-upsert_env_key "${API_ENV_FILE}" "BETTER_AUTH_URL" "https://${NEW_DOMAIN}"
-upsert_env_key "${API_ENV_FILE}" "PUBLIC_WEB_URL" "https://${NEW_DOMAIN}"
-clean_cors_origins "${API_ENV_FILE}" "${OLD_DOMAIN}" "${NEW_DOMAIN}"
+echo "==> [2/4] Atomically updating ${DEPLOY_ENV_FILE} and ${API_ENV_FILE}..."
+update_deploy_env_atomic "${DEPLOY_ENV_FILE}" "${NEW_DOMAIN}"
+update_api_env_atomic "${API_ENV_FILE}" "${OLD_DOMAIN}" "${NEW_DOMAIN}"
 
 export PUBLIC_DOMAIN="${NEW_DOMAIN}"
 
@@ -223,7 +244,7 @@ for i in $(seq 1 20); do
 done
 
 if [[ "${HTTPS_OK}" -ne 1 ]]; then
-  echo "WARNING: HTTPS smoke check did not succeed within 60s." >&2
+  echo "ERROR: HTTPS smoke check did not succeed within 60s." >&2
   echo "Check DNS A record for ${NEW_DOMAIN} and inspect Caddy logs:" >&2
   echo "  ${CONTAINER_CLI} logs --tail=100 yunpu_web_1" >&2
   exit 1

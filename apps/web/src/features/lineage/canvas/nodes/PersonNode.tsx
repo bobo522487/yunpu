@@ -257,21 +257,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
                     }}
                     className={ADD_MENU_ITEM_CLASS}
                   >
-                    加入儿子
-                  </button>
-                </li>
-                <li role="none">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    aria-disabled="false"
-                    onClick={() => {
-                      onToggleAddMenu?.(null);
-                      onAddChild?.(person.id, 'female');
-                    }}
-                    className={ADD_MENU_ITEM_CLASS}
-                  >
-                    加入女儿
+                    加入儿女
                   </button>
                 </li>
                 <li role="none">
@@ -285,21 +271,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
                     }}
                     className={ADD_MENU_ITEM_CLASS}
                   >
-                    加入兄弟
-                  </button>
-                </li>
-                <li role="none">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    aria-disabled="false"
-                    onClick={() => {
-                      onToggleAddMenu?.(null);
-                      onAddSibling?.(person.id, 'female');
-                    }}
-                    className={ADD_MENU_ITEM_CLASS}
-                  >
-                    加入姐妹
+                    加入兄妹
                   </button>
                 </li>
               </ul>

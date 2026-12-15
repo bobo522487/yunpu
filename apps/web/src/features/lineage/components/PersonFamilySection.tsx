@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Pencil } from 'lucide-react';
+import { cn } from '../../../lib/utils';
 import {
   PARENT_CHILD_RELATION_OPTIONS,
   type FamilyTableRow,
@@ -29,10 +30,10 @@ interface RelationKindCellProps {
 }
 
 /**
- * 右侧关系位（ADR-0087）：
+ * 右侧关系位（ADR-0087 / ADR-0091）：
  * - 全部分组平时统一为无边框纯文本；
- * - 仅编辑态下「父母」与「儿女」在悬停或键盘聚焦时浮出编辑按钮，点击进入行内 13 项选择器，点选即保存、Esc 取消；
- * - 「兄妹」（排行）、「配偶」（结婚/离婚）及只读态全部行均为静态纯文本。
+ * - 仅编辑态下「父母」与「儿女」在悬停或键盘聚焦时整行浮出圆角微底色与悬浮阴影，并显示编辑铅笔，点击铅笔或关系词进入行内 13 项选择器，点选即保存、Esc 取消；
+ * - 「兄妹」（排行）、「配偶」（结婚/离婚）及只读态全部行均为静态纯文本，无悬浮阴影。
  */
 const RelationKindCell: React.FC<RelationKindCellProps> = ({
   row,
@@ -122,12 +123,14 @@ const RelationKindCell: React.FC<RelationKindCellProps> = ({
       >
         <Pencil size={13} aria-hidden="true" />
       </button>
-      <span
+      <button
+        type="button"
         data-testid={`family-relation-text-${row.personId}`}
-        className="text-[12.5px] text-muted-foreground"
+        onClick={() => setEditing(true)}
+        className="text-[12.5px] text-muted-foreground group-hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
       >
         {row.relationLabel}
-      </span>
+      </button>
     </div>
   );
 };
@@ -139,10 +142,10 @@ interface FamilyGroupSpec {
 }
 
 /**
- * 人物详情「家庭」段落（ADR-0087）：
+ * 人物详情「家庭」段落（ADR-0087 / ADR-0091）：
  * - 无表头、统一三列对齐、无外框、无灰底的紧凑头像人物行（左：32px 头像+姓名；中：居中对齐年份；右：纯文本关系/排行/婚态）；
  * - 分组严格按「父母 → 兄妹 → 配偶 → 儿女」排列，采用极简眉标（不加人数），空组自动隐藏；
- * - 仅编辑态下「父母」与「儿女」悬停/聚焦浮出编辑按钮，点击进入行内 13 项选择器，其余为静默纯文本；所有姓名不跳转切人。
+ * - 仅编辑态下「父母」与「儿女」悬停/聚焦呈现圆角微底色与悬浮阴影并浮出编辑按钮，点击进入行内 13 项选择器；其余为静默纯文本；所有姓名不跳转切人。
  */
 export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
   model,
@@ -180,40 +183,50 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
             {group.title}
           </div>
           <ul>
-            {group.rows.map((row) => (
-              <li
-                key={row.key}
-                data-testid={`family-row-${row.personId}`}
-                className="group grid grid-cols-[minmax(0,1fr)_132px_minmax(52px,auto)] items-center gap-x-2 py-2 border-b border-border/35 last:border-b-0"
-              >
-                <div className="min-w-0 flex items-center gap-2.5">
-                  <PersonAvatarPortrait
-                    avatarUrl={row.avatarUrl}
-                    displayName={row.displayName}
-                    gender={row.gender}
-                    sizeClass="w-8 h-8"
-                    textClass="text-[12px]"
-                  />
-                  <span className="truncate text-[14px] font-medium text-foreground leading-snug">
-                    {row.displayName}
-                  </span>
-                  <span className="sr-only">{row.genderLabel}</span>
-                </div>
-                <span
-                  data-testid={`family-date-${row.personId}`}
-                  className="text-center text-[12px] text-muted-foreground tabular-nums leading-tight truncate"
+            {group.rows.map((row) => {
+              const isEditableRow =
+                !readOnly &&
+                Boolean(row.editableRelation) &&
+                Boolean(onUpdateRelationKind);
+              return (
+                <li
+                  key={row.key}
+                  data-testid={`family-row-${row.personId}`}
+                  className={cn(
+                    'group grid grid-cols-[minmax(0,1fr)_132px_minmax(52px,auto)] items-center gap-x-2 py-2 border-b border-border/35 last:border-b-0',
+                    isEditableRow &&
+                      '-mx-2 px-2 rounded-md transition-[background-color,box-shadow] duration-[var(--motion-fast)] motion-reduce:transition-none hover:bg-[var(--surface-hover)] hover:shadow-[0_1px_3px_rgba(0,0,0,0.06)] focus-within:bg-[var(--surface-hover)]',
+                  )}
                 >
-                  {row.lifespan}
-                </span>
-                <div className="flex justify-end">
-                  <RelationKindCell
-                    row={row}
-                    readOnly={readOnly}
-                    onUpdateRelationKind={onUpdateRelationKind}
-                  />
-                </div>
-              </li>
-            ))}
+                  <div className="min-w-0 flex items-center gap-2.5">
+                    <PersonAvatarPortrait
+                      avatarUrl={row.avatarUrl}
+                      displayName={row.displayName}
+                      gender={row.gender}
+                      sizeClass="w-8 h-8"
+                      textClass="text-[12px]"
+                    />
+                    <span className="truncate text-[14px] font-medium text-foreground leading-snug">
+                      {row.displayName}
+                    </span>
+                    <span className="sr-only">{row.genderLabel}</span>
+                  </div>
+                  <span
+                    data-testid={`family-date-${row.personId}`}
+                    className="text-center text-[12px] text-muted-foreground tabular-nums leading-tight truncate"
+                  >
+                    {row.lifespan}
+                  </span>
+                  <div className="flex justify-end">
+                    <RelationKindCell
+                      row={row}
+                      readOnly={readOnly}
+                      onUpdateRelationKind={onUpdateRelationKind}
+                    />
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ))}

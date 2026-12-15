@@ -3,10 +3,12 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * 人物详情 5 段式分区卡片、极简悬停反馈与术语规范守护（ADR-0089 / GLOSSARY「界面用词规范」）：
- * ① 重要资料 → ② 其他资料（空态默认折叠，名号/事件/属性）→ ③ 家庭成员（默认折叠）→ ④ 行传 → ⑤ 照片。
+ * 人物详情 6 段式分区卡片、统一基本资料弹窗、家庭悬浮阴影与谱系卡片三项加人菜单守护
+ * （ADR-0089 / ADR-0091 / GLOSSARY「界面用词规范」）：
+ * ① 重要资料 → ② 基本资料（空态默认折叠，名号/属性平铺）→ ③ 事件（空态默认折叠）
+ * → ④ 家庭成员（默认折叠）→ ⑤ 行传 → ⑥ 照片。
  */
-describe('人物详情五段式分区卡片与交互规范（ADR-0089）', () => {
+describe('人物详情六段式分区卡片与交互规范（ADR-0091）', () => {
   const panelSrc = readFileSync(
     path.resolve(import.meta.dirname, 'PersonDetailPanel.tsx'),
     'utf8',
@@ -15,8 +17,12 @@ describe('人物详情五段式分区卡片与交互规范（ADR-0089）', () =>
     path.resolve(import.meta.dirname, 'PersonVitalsSection.tsx'),
     'utf8',
   );
-  const otherInfoSrc = readFileSync(
-    path.resolve(import.meta.dirname, 'PersonOtherInfoSection.tsx'),
+  const basicInfoSrc = readFileSync(
+    path.resolve(import.meta.dirname, 'PersonBasicInfoSection.tsx'),
+    'utf8',
+  );
+  const eventsSrc = readFileSync(
+    path.resolve(import.meta.dirname, 'PersonEventsSection.tsx'),
     'utf8',
   );
   const editableItemSrc = readFileSync(
@@ -43,6 +49,14 @@ describe('人物详情五段式分区卡片与交互规范（ADR-0089）', () =>
     path.resolve(import.meta.dirname, 'PersonAttributeModal.tsx'),
     'utf8',
   );
+  const personNodeSrc = readFileSync(
+    path.resolve(import.meta.dirname, '../canvas/nodes/PersonNode.tsx'),
+    'utf8',
+  );
+  const addRelativeModalSrc = readFileSync(
+    path.resolve(import.meta.dirname, 'AddRelativeModal.tsx'),
+    'utf8',
+  );
   const rulerSrc = readFileSync(
     path.resolve(
       import.meta.dirname,
@@ -51,20 +65,22 @@ describe('人物详情五段式分区卡片与交互规范（ADR-0089）', () =>
     'utf8',
   );
 
-  it('段落顺序为 重要资料 → 其他资料 → 家庭成员 → 行传 → 照片，并使用 v4 折叠键', () => {
+  it('段落顺序为 重要资料 → 基本资料 → 事件 → 家庭成员 → 行传 → 照片，并使用 v5 折叠键', () => {
     const vitals = panelSrc.indexOf('<PersonVitalsSection');
-    const other = panelSrc.indexOf('<PersonOtherInfoSection');
+    const basicInfo = panelSrc.indexOf('<PersonBasicInfoSection');
+    const events = panelSrc.indexOf('<PersonEventsSection');
     const family = panelSrc.indexOf('testId="section-card-family"');
     const biography = panelSrc.indexOf('testId="section-card-biography"');
     const gallery = panelSrc.indexOf('<PersonGallerySection');
 
     expect(vitals).toBeGreaterThan(-1);
-    expect(other).toBeGreaterThan(vitals);
-    expect(family).toBeGreaterThan(other);
+    expect(basicInfo).toBeGreaterThan(vitals);
+    expect(events).toBeGreaterThan(basicInfo);
+    expect(family).toBeGreaterThan(events);
     expect(biography).toBeGreaterThan(family);
     expect(gallery).toBeGreaterThan(biography);
 
-    expect(panelSrc).toContain('yunpu:person-drawer:collapsed:v4');
+    expect(panelSrc).toContain('yunpu:person-drawer:collapsed:v5');
     expect(panelSrc).toContain('title="家庭成员"');
     expect(panelSrc).toContain('title="行传"');
     expect(gallerySrc).toContain('PersonSectionCard');
@@ -76,6 +92,7 @@ describe('人物详情五段式分区卡片与交互规范（ADR-0089）', () =>
     expect(panelSrc).toContain('Crosshair');
     expect(panelSrc).toContain('data-testid="header-generation-badge"');
     expect(panelSrc).toContain('删除此人');
+    expect(panelSrc).not.toContain('PersonOtherInfoSection');
     expect(panelSrc).not.toContain('PersonAttributesSection');
     expect(panelSrc).not.toContain('PersonFactsSection');
   });
@@ -93,15 +110,19 @@ describe('人物详情五段式分区卡片与交互规范（ADR-0089）', () =>
     expect(vitalsSrc).toContain('PersonInlineAddButton');
   });
 
-  it('[其他资料] 严格使用「名号」术语（不用「别名」），采用统一「+ 新增」下拉菜单', () => {
-    expect(otherInfoSrc).toContain('title="其他资料"');
-    expect(otherInfoSrc).toContain('名号');
-    expect(otherInfoSrc).toContain('添加名号');
-    expect(otherInfoSrc).toContain('添加事件');
-    expect(otherInfoSrc).toContain('添加属性');
-    expect(otherInfoSrc).toContain('DropdownMenu');
-    expect(otherInfoSrc).not.toContain('别名');
-    expect(panelSrc).toContain('otherInfoGroups.totalCount === 0');
+  it('[基本资料] 与 [事件] 各自独立成卡，单点「+ 新增」按钮，且基本资料平铺名号与属性', () => {
+    expect(basicInfoSrc).toContain('title="基本资料"');
+    expect(basicInfoSrc).toContain('新增基本资料');
+    expect(basicInfoSrc).not.toContain('DropdownMenu');
+    expect(basicInfoSrc).not.toContain('别名');
+    expect(basicInfoSrc).not.toContain('其他资料');
+
+    expect(eventsSrc).toContain('title="事件"');
+    expect(eventsSrc).toContain('添加事件');
+    expect(eventsSrc).not.toContain('DropdownMenu');
+
+    expect(panelSrc).toContain('basicInfoCount === 0');
+    expect(panelSrc).toContain('otherInfoGroups.events.length === 0');
   });
 
   it('PersonEditableItem 默认态透明无静态边框、不预留右侧占位，右侧垂直居中浮动自定义铅笔图标', () => {
@@ -122,7 +143,7 @@ describe('人物详情五段式分区卡片与交互规范（ADR-0089）', () =>
     expect(eventModalSrc).toContain('isDeathStatusModal');
   });
 
-  it('家庭段保持四组单行头像人物行（父母→兄妹→配偶→儿女）与行内 13 项关系选择', () => {
+  it('家庭段保持四组单行头像人物行，可编辑的父母/儿女行带悬浮阴影，支持行内 13 项关系选择', () => {
     expect(familySrc).toContain('PersonAvatarPortrait');
     expect(familySrc).not.toContain('<table');
     expect(panelSrc).not.toContain('PersonRelationModal');
@@ -132,23 +153,43 @@ describe('人物详情五段式分区卡片与交互规范（ADR-0089）', () =>
     expect(familySrc).toContain("title: '兄妹'");
     expect(familySrc).toContain("title: '配偶'");
     expect(familySrc).toContain("title: '儿女'");
+    expect(familySrc).toContain('hover:shadow-');
+    expect(familySrc).toContain('hover:bg-[var(--surface-hover)]');
     expect(familySrc).toContain('PARENT_CHILD_RELATION_OPTIONS');
     expect(familySrc).toContain('<select');
     expect(familySrc).not.toContain('<Popover');
   });
 
-  it('事件 / 名号 / 属性弹窗均保持平铺选择而非 FormSelect 下拉框', () => {
+  it('统一「新增基本资料」弹窗将「名号」与 7 类属性并列平铺，事件弹窗保持平铺选择', () => {
     expect(eventModalSrc).not.toContain('FormSelect');
     expect(eventModalSrc).toContain('data-testid="event-group-tiles"');
     expect(eventModalSrc).toContain('data-testid="event-type-tiles"');
     expect(eventModalSrc).toContain('data-testid="event-spouse-tiles"');
 
     expect(attrModalSrc).not.toContain('FormSelect');
+    expect(attrModalSrc).toContain('新增基本资料');
+    expect(attrModalSrc).toContain("label: '名号'");
+    expect(attrModalSrc).toContain("label: opt.value === 'custom' ? '自定义' : opt.label");
     expect(attrModalSrc).toContain('data-testid="alias-type-tiles"');
     expect(attrModalSrc).toContain('data-testid="attribute-kind-tiles"');
   });
 
-  it('不再出现「传记」「直系亲属」「基本资料与生卒纪事」「事实」等旧段落名', () => {
+  it('谱系人物卡片加人菜单缩减为 加入配偶 / 加入儿女 / 加入兄妹，弹窗标题对齐', () => {
+    expect(personNodeSrc).toContain('加入配偶');
+    expect(personNodeSrc).toContain('加入儿女');
+    expect(personNodeSrc).toContain('加入兄妹');
+    expect(personNodeSrc).not.toContain('加入儿子');
+    expect(personNodeSrc).not.toContain('加入女儿');
+    expect(personNodeSrc).not.toContain('加入兄弟');
+    expect(personNodeSrc).not.toContain('加入姐妹');
+
+    expect(addRelativeModalSrc).toContain("child: '加入儿女'");
+    expect(addRelativeModalSrc).toContain("sibling: '加入兄妹'");
+    expect(addRelativeModalSrc).not.toContain('加入兄弟');
+    expect(addRelativeModalSrc).not.toContain('加入姐妹');
+  });
+
+  it('不再出现「传记」「直系亲属」「基本资料与生卒纪事」「其他资料」等旧段落名', () => {
     for (const legacy of [
       '<span>传记</span>',
       '<span>直系亲属</span>',
@@ -156,6 +197,7 @@ describe('人物详情五段式分区卡片与交互规范（ADR-0089）', () =>
       '添加传记',
       '编辑传记',
       '基本资料与生卒纪事',
+      'title="其他资料"',
     ]) {
       expect(panelSrc, legacy).not.toContain(legacy);
     }

@@ -16,7 +16,6 @@ export interface ExportDrawRect {
 }
 
 export type PortraitFillMode = 'auto' | 'white' | 'paper';
-export type PortraitFitMode = 'contain' | 'cover';
 
 export const PORTRAIT_STAGE_SIZE = 320;
 export const PORTRAIT_CROP_DIAMETER = 240;

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   PORTRAIT_CROP_DIAMETER,
   PORTRAIT_DEFAULT_FILL_COLOR,
@@ -14,6 +14,7 @@ import {
   computeExportDrawRect,
   resolvePortraitFillColor,
   sampleDominantEdgeColorFromPixels,
+  sampleImageEdgeColor,
 } from './portraitCropMath';
 
 function makeSolidRgba(
@@ -187,6 +188,57 @@ describe('portraitCropMath', () => {
       expect(resolvePortraitFillColor('paper', '#D8E6F3')).toBe(
         PORTRAIT_DEFAULT_FILL_COLOR,
       );
+    });
+  });
+
+  describe('sampleImageEdgeColor (browser wrapper & CORS fallback)', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('falls back to warm paper gray when canvas getImageData throws a SecurityError (tainted CORS)', () => {
+      const fakeCtx = {
+        drawImage: vi.fn(),
+        getImageData: vi.fn(() => {
+          throw new Error('The canvas has been tainted by cross-origin data.');
+        }),
+      };
+      vi.stubGlobal('document', {
+        createElement: vi.fn(() => ({
+          width: 0,
+          height: 0,
+          getContext: () => fakeCtx,
+        })),
+      });
+
+      const fakeImg = { naturalWidth: 300, naturalHeight: 400 } as HTMLImageElement;
+      expect(sampleImageEdgeColor(fakeImg)).toBe(PORTRAIT_DEFAULT_FILL_COLOR);
+      expect(fakeCtx.getImageData).toHaveBeenCalledOnce();
+    });
+
+    it('returns the sampled dominant edge hex color when canvas succeeds', () => {
+      const w = 36;
+      const h = 48;
+      const rgba = makeSolidRgba(w, h, [216, 40, 40, 255]); // Red ID photo backdrop #D82828
+      const fakeCtx = {
+        drawImage: vi.fn(),
+        getImageData: vi.fn(() => ({ data: rgba })),
+      };
+      vi.stubGlobal('document', {
+        createElement: vi.fn(() => ({
+          width: 0,
+          height: 0,
+          getContext: () => fakeCtx,
+        })),
+      });
+
+      const fakeImg = { naturalWidth: 300, naturalHeight: 400 } as HTMLImageElement;
+      expect(sampleImageEdgeColor(fakeImg)).toBe('#D82828');
+    });
+
+    it('falls back cleanly when image has zero dimensions', () => {
+      const fakeImg = { naturalWidth: 0, naturalHeight: 0, width: 0, height: 0 } as HTMLImageElement;
+      expect(sampleImageEdgeColor(fakeImg)).toBe(PORTRAIT_DEFAULT_FILL_COLOR);
     });
   });
 });

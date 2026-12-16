@@ -71,7 +71,7 @@ const FILL_MODE_OPTIONS: ReadonlyArray<{
 }> = [
   { mode: 'auto', label: '自动' },
   { mode: 'white', label: '纯白' },
-  { mode: 'paper', label: '宣纸灰' },
+  { mode: 'paper', label: '宣纸浅灰' },
 ];
 
 function loadImageElement(src: string): Promise<HTMLImageElement> {
@@ -163,21 +163,27 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
     return list;
   }, [projectId, mediaItems]);
 
+  const resetCropState = useCallback((resetAutoColor: boolean) => {
+    setZoom(1);
+    setOffset({ x: 0, y: 0 });
+    setFillMode('auto');
+    if (resetAutoColor) {
+      setAutoFillColor(PORTRAIT_DEFAULT_FILL_COLOR);
+    }
+  }, []);
+
   useEffect(() => {
     if (!isOpen) return;
     setView('overview');
     setSourceUrl('');
     setNaturalSize(null);
     loadedImageRef.current = null;
-    setZoom(1);
-    setOffset({ x: 0, y: 0 });
-    setFillMode('auto');
-    setAutoFillColor(PORTRAIT_DEFAULT_FILL_COLOR);
+    resetCropState(true);
     setIsDragging(false);
     setIsLoadingImage(false);
     setCropError(null);
     setOverviewImgError(false);
-  }, [isOpen, person.id]);
+  }, [isOpen, person.id, resetCropState]);
 
   useEffect(() => {
     setOverviewImgError(false);
@@ -197,31 +203,12 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, view]);
 
-  const clampOffset = useCallback(
-    (
-      nextX: number,
-      nextY: number,
-      targetZoom: number,
-      size: { width: number; height: number } | null,
-    ) =>
-      clampPortraitOffset(
-        { x: nextX, y: nextY },
-        targetZoom,
-        size,
-        PORTRAIT_CROP_DIAMETER,
-      ),
-    [],
-  );
-
   const openCropperWithSource = useCallback(async (rawUrl: string) => {
     if (!rawUrl) return;
     setView('crop');
     setIsLoadingImage(true);
     setCropError(null);
-    setZoom(1);
-    setOffset({ x: 0, y: 0 });
-    setFillMode('auto');
-    setAutoFillColor(PORTRAIT_DEFAULT_FILL_COLOR);
+    resetCropState(true);
 
     try {
       const img = await loadImageElement(rawUrl);
@@ -242,7 +229,7 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
     } finally {
       setIsLoadingImage(false);
     }
-  }, []);
+  }, [resetCropState]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -255,17 +242,15 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
       setView('crop');
       setIsLoadingImage(true);
       setCropError(null);
-      setZoom(1);
-      setOffset({ x: 0, y: 0 });
-      setFillMode('auto');
-      setAutoFillColor(PORTRAIT_DEFAULT_FILL_COLOR);
+      resetCropState(true);
 
       try {
         const rawImg = await loadImageElement(reader.result);
+        const sampledFillColor = sampleImageEdgeColor(rawImg);
         const compressedUrl = compressSourceImage(rawImg);
         const compressedImg = await loadImageElement(compressedUrl);
         loadedImageRef.current = compressedImg;
-        setAutoFillColor(sampleImageEdgeColor(compressedImg));
+        setAutoFillColor(sampledFillColor);
         setSourceUrl(compressedUrl);
         setNaturalSize({
           width: compressedImg.naturalWidth || compressedImg.width,
@@ -290,7 +275,7 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
   const handleZoomChange = (nextZoomRaw: number) => {
     const nextZoom = clampPortraitZoom(nextZoomRaw);
     setZoom(nextZoom);
-    setOffset((prev) => clampOffset(prev.x, prev.y, nextZoom, naturalSize));
+    setOffset((prev) => clampPortraitOffset(prev, nextZoom, naturalSize));
   };
 
   const handleToggleFitMode = () => {
@@ -302,7 +287,7 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
       } else {
         setZoom(coverZoom);
         setOffset((prev) =>
-          clampOffset(prev.x, prev.y, coverZoom, naturalSize),
+          clampPortraitOffset(prev, coverZoom, naturalSize),
         );
       }
       return;
@@ -313,14 +298,12 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
     setOffset(
       nextZoom === 1
         ? { x: 0, y: 0 }
-        : clampOffset(offset.x, offset.y, nextZoom, naturalSize),
+        : clampPortraitOffset(offset, nextZoom, naturalSize),
     );
   };
 
   const handleResetCrop = () => {
-    setZoom(1);
-    setOffset({ x: 0, y: 0 });
-    setFillMode('auto');
+    resetCropState(false);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -343,12 +326,11 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
     const dx = e.clientX - drag.startClientX;
     const dy = e.clientY - drag.startClientY;
     setOffset(
-      clampOffset(
-        drag.startOffsetX + dx,
-        drag.startOffsetY + dy,
+      clampPortraitOffset(
+        { x: drag.startOffsetX + dx, y: drag.startOffsetY + dy },
         zoom,
-        naturalSize
-      )
+        naturalSize,
+      ),
     );
   };
 
@@ -455,7 +437,7 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
     computeContainScale(naturalSize, PORTRAIT_CROP_DIAMETER) * zoom;
   const dispW = naturalSize ? naturalSize.width * effectiveScale : 0;
   const dispH = naturalSize ? naturalSize.height * effectiveScale : 0;
-  const clampedOffset = clampOffset(offset.x, offset.y, zoom, naturalSize);
+  const clampedOffset = clampPortraitOffset(offset, zoom, naturalSize);
   const effectiveFillColor = resolvePortraitFillColor(fillMode, autoFillColor);
   const hasActiveAvatar = Boolean(activeAvatarUrl && !overviewImgError);
 

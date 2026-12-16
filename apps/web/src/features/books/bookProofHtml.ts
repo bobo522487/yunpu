@@ -23,7 +23,7 @@ import {
   getFrontMatterFontStack,
   normalizeCoverStyle,
   normalizeTitleStyle,
-  QIJIC_FONT_CSS_URL,
+  QIJIC_FONT_CSS_URLS,
   resolveFieldTypography,
   sanitizeQrImageDataUrl,
 } from './domain/bookCover';
@@ -111,26 +111,26 @@ function renderFrontMatterProofHtml(
         ${bindingSvg}
         <div style="position:absolute;top:7.5%;right:9.5%;width:29.5%;height:58.5%;background:${palette.slipBg};padding:8px;box-sizing:border-box;color:${palette.slipText};box-shadow:0 8px 22px rgba(0,0,0,0.28);">
           <div style="width:100%;height:100%;border:2px solid ${palette.slipBorder};padding:3px;box-sizing:border-box;">
-            <div style="width:100%;height:100%;border:1px solid ${palette.slipBorder};display:flex;flex-direction:row-reverse;justify-content:space-between;padding:16px 10px;box-sizing:border-box;">
-              <div style="display:flex;flex-direction:column;align-items:center;justify-content:space-between;height:100%;">
-                <div style="writing-mode:vertical-rl;text-orientation:upright;line-height:1.15;">${eyebrowInner}</div>
+            <div style="width:100%;height:100%;border:1px solid ${palette.slipBorder};display:flex;flex-direction:row-reverse;align-items:stretch;justify-content:space-between;overflow:hidden;padding:16px 10px;box-sizing:border-box;">
+              <div style="display:flex;flex-direction:column;align-items:center;justify-content:space-between;width:28px;flex-shrink:0;height:100%;">
+                <div style="display:flex;flex-direction:row;align-items:center;white-space:nowrap;writing-mode:vertical-rl;text-orientation:upright;line-height:1.15;">${eyebrowInner}</div>
                 ${
                   volumeText
-                    ? `<div style="${inlineFieldStyle('cover.volume', coverStyle, payload, true)}line-height:1.15;">${escapeProofHtml(volumeText)}</div>`
+                    ? `<div style="white-space:nowrap;${inlineFieldStyle('cover.volume', coverStyle, payload, true)}line-height:1.15;">${escapeProofHtml(volumeText)}</div>`
                     : '<div></div>'
                 }
               </div>
-              <div style="display:flex;align-items:center;justify-content:center;height:100%;">
+              <div style="display:flex;align-items:center;justify-content:center;flex:1;min-width:0;height:100%;">
                 ${
                   titleText
-                    ? `<h1 style="margin:0;font-weight:400;line-height:1;${inlineFieldStyle('cover.title', coverStyle, payload, true)}">${escapeProofHtml(titleText)}</h1>`
+                    ? `<h1 style="margin:0;font-weight:400;line-height:1;white-space:nowrap;${inlineFieldStyle('cover.title', coverStyle, payload, true)}">${escapeProofHtml(titleText)}</h1>`
                     : ''
                 }
               </div>
-              <div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:10px;height:100%;">
+              <div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:10px;width:28px;flex-shrink:0;height:100%;">
                 ${
                   subtitleText
-                    ? `<p style="margin:0;opacity:0.9;line-height:1.15;${inlineFieldStyle('cover.subtitle', coverStyle, payload, true)}">${escapeProofHtml(subtitleText)}</p>`
+                    ? `<p style="margin:0;opacity:0.9;line-height:1.15;white-space:nowrap;${inlineFieldStyle('cover.subtitle', coverStyle, payload, true)}">${escapeProofHtml(subtitleText)}</p>`
                     : ''
                 }
                 ${sealSvg}
@@ -462,7 +462,7 @@ export function generateProofHtmlDocument(
 <head>
   <meta charset="UTF-8" />
   <title>${escapeProofHtml(book.bookName)} - ${mode === 'print' ? '高清印刷版' : '校对稿'}</title>
-  <link rel="stylesheet" href="${QIJIC_FONT_CSS_URL}" />
+  ${QIJIC_FONT_CSS_URLS.map((u) => `<link rel="stylesheet" href="${u}" />`).join('\n  ')}
   <style>
     body { margin: 0; padding: 24px; background: #e9e6df; font-family: ${fontCss}; color: #111827; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     ${getTraditionalBanxinCss()}

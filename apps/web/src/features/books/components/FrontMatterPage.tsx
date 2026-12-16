@@ -89,6 +89,7 @@ function fieldTextStyle(
   const typo = resolveFieldTypography(fieldKey, style, payload.fieldStyles);
   return {
     fontFamily: getFrontMatterFontStack(typo.fontFamily),
+    fontWeight: 400,
     fontSize: `${typo.fontSize}px`,
     letterSpacing: `${typo.letterSpacing}px`,
     ...(vertical
@@ -172,14 +173,14 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
               style={{ border: `2px solid ${palette.slipBorder}` }}
             >
               <div
-                className="relative flex h-full w-full flex-row-reverse justify-between px-2 py-3.5"
+                className="relative flex h-full w-full flex-row-reverse items-stretch justify-between overflow-hidden px-2 py-3.5"
                 style={{ border: `1px solid ${palette.slipBorder}` }}
               >
-                {/* 右列：上郡望·堂号，下卷号 */}
-                <div className="flex h-full flex-col items-center justify-between">
+                {/* 右列：上郡望·堂号（单竖列），下卷号 */}
+                <div className="flex h-full w-[24px] shrink-0 flex-col items-center justify-between">
                   <div
                     data-field="cover.eyebrow"
-                    className="flex flex-col items-center"
+                    className="flex flex-row items-center whitespace-nowrap"
                     style={{
                       writingMode: 'vertical-rl',
                       textOrientation: 'upright',
@@ -224,7 +225,7 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
                   {volumeText ? (
                     <div
                       data-field="cover.volume"
-                      className={`px-0.5 ${highlightClass(volumeActive)}`}
+                      className={`whitespace-nowrap px-0.5 ${highlightClass(volumeActive)}`}
                       style={{
                         ...fieldTextStyle(
                           'cover.volume',
@@ -243,11 +244,11 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
                 </div>
 
                 {/* 中列：主标题（竖排居中） */}
-                <div className="flex h-full items-center justify-center px-1">
+                <div className="flex h-full min-w-0 flex-1 items-center justify-center px-0.5">
                   {titleText && (
                     <h1
                       data-field="cover.title"
-                      className={`font-normal leading-none px-0.5 py-1 ${highlightClass(titleActive)}`}
+                      className={`whitespace-nowrap font-normal leading-none px-0.5 py-1 ${highlightClass(titleActive)}`}
                       style={fieldTextStyle(
                         'cover.title',
                         coverStyle,
@@ -261,11 +262,11 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
                 </div>
 
                 {/* 左列：下副标题 + 左下朱文方印 */}
-                <div className="flex h-full flex-col items-center justify-end gap-2.5">
+                <div className="flex h-full w-[24px] shrink-0 flex-col items-center justify-end gap-2">
                   {subtitleText && (
                     <p
                       data-field="cover.subtitle"
-                      className={`px-0.5 opacity-90 ${highlightClass(subtitleActive)}`}
+                      className={`whitespace-nowrap px-0.5 opacity-90 ${highlightClass(subtitleActive)}`}
                       style={{
                         ...fieldTextStyle(
                           'cover.subtitle',
@@ -477,7 +478,7 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
             <div className="absolute bottom-[7%] left-[7.5%] z-10 flex flex-row-reverse items-start gap-2 text-[#2E2A26]">
               {(junwangText || hallText || volumeText) && (
                 <div
-                  className="flex items-center"
+                  className="flex flex-row items-center whitespace-nowrap"
                   style={{
                     writingMode: 'vertical-rl',
                     textOrientation: 'upright',

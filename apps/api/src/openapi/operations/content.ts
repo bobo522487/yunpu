@@ -8,6 +8,7 @@ import {
   BookEditionIdParamsSchema,
   BookEditionSchema,
   BookIdParamsSchema,
+  BookQrCodeResponseSchema,
   BookSchema,
   CreateArticleRevisionSchema,
   CreateArticleSchema,
@@ -262,6 +263,18 @@ export const CONTENT_OPERATIONS = [
     params: BookIdParamsSchema,
     successStatus: 200,
     success: okDataSchema(z.object({ book: BookSchema })),
+    errors: ErrorResponseSchema,
+  },
+  {
+    method: "get",
+    route: "/projects/:projectId/books/:bookId/qrcode",
+    path: "/api/v1/projects/{projectId}/books/{bookId}/qrcode",
+    source: book,
+    summary:
+      "获取谱书版权页微信小程序码（未认证或开发态自动降级为阅读页二维码链接）",
+    params: BookIdParamsSchema,
+    successStatus: 200,
+    success: okDataSchema(BookQrCodeResponseSchema),
     errors: ErrorResponseSchema,
   },
   {

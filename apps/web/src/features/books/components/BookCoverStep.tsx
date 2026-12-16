@@ -4,16 +4,20 @@ import {
   BookMarked,
   Check,
   Printer,
-  Sparkles,
+  RotateCcw,
+  Type,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { sanitizeVolumeNo } from '../bookFormat';
 import {
-  buildArchiveCode,
-  formatDateWithGanzhi,
-  isFieldHidden,
+  type CoverTemplatePalette,
+  formatChineseYearMonth,
+  FRONT_MATTER_FONT_OPTIONS,
+  normalizeCoverStyle,
+  normalizeTitleStyle,
+  resolveCoverSubtitle,
+  resolveFieldTypography,
 } from '../domain/bookCover';
 import { buildFrontMatterPages } from '../domain/bookFrontMatter';
 import type {
@@ -24,13 +28,16 @@ import type {
   BookPublishingMeta,
   BookRecord,
   CompiledPage,
+  FrontMatterFieldTypography,
+  FrontMatterFontFamily,
 } from '../types';
 import { CompiledPageRenderer, getBookFontStack } from './CompiledPageRenderer';
 import {
+  COVER_TEMPLATE_CARDS,
   FRONT_MATTER_TABS,
-  PAIRED_FRONT_MATTER_TEMPLATES,
-  toggleHiddenField,
   type FrontMatterTabId,
+  TITLE_TEMPLATE_CARDS,
+  type TitleTemplateCardDef,
 } from './frontMatterFields';
 
 export interface BookCoverStepProps {
@@ -38,6 +45,8 @@ export interface BookCoverStepProps {
   edition: BookEdition;
   resolvedHall: string;
   bookSeq?: number;
+  qrImageDataUrl?: string;
+  qrUrl?: string;
   onLayoutPatch: (patch: Partial<BookLayoutConfig>) => void;
   onUpdateBookMeta: (patch: Partial<BookMetaInput>) => void;
   onPrintPdf: () => void;
@@ -47,53 +56,137 @@ export interface BookCoverStepProps {
 const VIRTUAL_PAGE_W = 518;
 const VIRTUAL_PAGE_H = 728;
 const SPREAD_GAP_PX = 20;
+const EMPTY_PUBLISHING_META: BookPublishingMeta = {};
 
-interface FieldRowProps {
+interface TypographyFieldRowProps {
   label: string;
   htmlFor: string;
-  visibilityKey?: string;
-  visible?: boolean;
-  onToggleVisible?: (next: boolean) => void;
-  action?: React.ReactNode;
+  fieldKey: string;
+  style: BookFrontMatterStyle;
+  fieldStyles?: Record<string, FrontMatterFieldTypography>;
+  expanded: boolean;
+  onToggleExpand: () => void;
+  onUpdateTypography: (patch: Partial<FrontMatterFieldTypography>) => void;
+  hint?: string;
   children: React.ReactNode;
 }
 
-const FieldRow: React.FC<FieldRowProps> = ({
+const TypographyFieldRow: React.FC<TypographyFieldRowProps> = ({
   label,
   htmlFor,
-  visibilityKey,
-  visible = true,
-  onToggleVisible,
-  action,
+  fieldKey,
+  style,
+  fieldStyles,
+  expanded,
+  onToggleExpand,
+  onUpdateTypography,
+  hint,
   children,
-}) => (
-  <div className="space-y-1">
-    <div className="flex items-center justify-between gap-2">
-      <label
-        htmlFor={htmlFor}
-        className="text-[12px] font-medium text-foreground"
-      >
-        {label}
-      </label>
-      <div className="flex items-center gap-2 shrink-0">
-        {action}
-        {visibilityKey && onToggleVisible && (
-          <label className="yp-touch-target inline-flex items-center gap-1.5 text-[12px] text-muted-foreground hover:text-foreground cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={visible}
-              onChange={(e) => onToggleVisible(e.target.checked)}
-              aria-label={`显示${label}`}
-              className="h-3.5 w-3.5 accent-primary cursor-pointer"
-            />
-            <span>显示</span>
-          </label>
-        )}
+}) => {
+  const resolved = resolveFieldTypography(fieldKey, style, fieldStyles);
+  const isCustomized = Boolean(fieldStyles?.[fieldKey]);
+  const fontOption =
+    FRONT_MATTER_FONT_OPTIONS.find((f) => f.value === resolved.fontFamily) ??
+    FRONT_MATTER_FONT_OPTIONS[0];
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <label
+          htmlFor={htmlFor}
+          className="text-[12px] font-medium text-foreground"
+        >
+          {label}
+        </label>
+        <button
+          type="button"
+          onClick={onToggleExpand}
+          aria-expanded={expanded}
+          aria-label={`${label}字体与字号设置`}
+          className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[12px] transition-colors cursor-pointer ${
+            expanded || isCustomized
+              ? 'bg-primary/10 text-primary font-medium'
+              : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+          }`}
+        >
+          <Type size={11} />
+          <span>
+            {fontOption.shortLabel} {resolved.fontSize}
+          </span>
+        </button>
       </div>
+
+      {children}
+
+      {hint && <p className="text-[12px] text-muted-foreground">{hint}</p>}
+
+      {expanded && (
+        <div
+          data-typography-panel={fieldKey}
+          className="grid grid-cols-[1fr_62px_62px] gap-1.5 rounded-md border border-border/80 bg-[var(--surface-subtle)] p-2"
+        >
+          <label className="space-y-0.5">
+            <span className="block text-[12px] text-muted-foreground">字体</span>
+            <select
+              aria-label={`${label}字体`}
+              value={resolved.fontFamily}
+              onChange={(e) =>
+                onUpdateTypography({
+                  fontFamily: e.target.value as FrontMatterFontFamily,
+                })
+              }
+              className="h-7 w-full rounded border border-border bg-background px-1.5 text-[12px] text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              {FRONT_MATTER_FONT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.shortLabel}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="space-y-0.5">
+            <span className="block text-[12px] text-muted-foreground">字号</span>
+            <input
+              type="number"
+              aria-label={`${label}字号`}
+              min={8}
+              max={72}
+              value={resolved.fontSize}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (Number.isFinite(v) && v >= 8 && v <= 72) {
+                  onUpdateTypography({ fontSize: v });
+                }
+              }}
+              className="h-7 w-full rounded border border-border bg-background px-1.5 text-[12px] text-foreground tabular-nums focus:outline-none focus:ring-1 focus:ring-ring"
+            />
+          </label>
+
+          <label className="space-y-0.5">
+            <span className="block text-[12px] text-muted-foreground">
+              字间距
+            </span>
+            <input
+              type="number"
+              aria-label={`${label}字间距`}
+              min={-4}
+              max={40}
+              value={resolved.letterSpacing}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (Number.isFinite(v) && v >= -4 && v <= 40) {
+                  onUpdateTypography({ letterSpacing: v });
+                }
+              }}
+              className="h-7 w-full rounded border border-border bg-background px-1.5 text-[12px] text-foreground tabular-nums focus:outline-none focus:ring-1 focus:ring-ring"
+            />
+          </label>
+        </div>
+      )}
     </div>
-    {children}
-  </div>
-);
+  );
+};
 
 interface ScaledPageCardProps {
   label: string;
@@ -101,6 +194,7 @@ interface ScaledPageCardProps {
   book: BookRecord;
   resolvedHall: string;
   highlightedField: string | null;
+  qrImageDataUrl?: string;
   scale: number;
   fontFamilyCss: string;
 }
@@ -111,6 +205,7 @@ const ScaledPageCard: React.FC<ScaledPageCardProps> = ({
   book,
   resolvedHall,
   highlightedField,
+  qrImageDataUrl,
   scale,
   fontFamilyCss,
 }) => {
@@ -120,7 +215,7 @@ const ScaledPageCard: React.FC<ScaledPageCardProps> = ({
   return (
     <div className="flex flex-col items-center gap-2 shrink-0">
       <div
-        className="relative overflow-hidden rounded-[4px] border border-border/90 shadow-[0_6px_22px_rgba(15,23,42,0.10)] bg-[#fffdf8]"
+        className="relative overflow-hidden rounded-[4px] border border-border/90 shadow-[0_6px_22px_rgba(15,23,42,0.12)] bg-[#fffdf8]"
         style={{ width: scaledW, height: scaledH }}
       >
         <div
@@ -138,6 +233,7 @@ const ScaledPageCard: React.FC<ScaledPageCardProps> = ({
             layout={book.layoutConfig}
             resolvedHall={resolvedHall}
             highlightedField={highlightedField}
+            qrImageDataUrl={qrImageDataUrl}
           />
         </div>
       </div>
@@ -148,24 +244,21 @@ const ScaledPageCard: React.FC<ScaledPageCardProps> = ({
   );
 };
 
-interface PairedTemplateCardsProps {
-  activeTab: FrontMatterTabId;
+interface CoverTemplateSelectorProps {
   activeStyle: BookFrontMatterStyle;
   onSelectStyle: (style: BookFrontMatterStyle) => void;
   compact?: boolean;
 }
 
-const EMPTY_PUBLISHING_META: BookPublishingMeta = {};
-
-const PairedTemplateCards: React.FC<PairedTemplateCardsProps> = ({
-  activeTab,
+const CoverTemplateSelector: React.FC<CoverTemplateSelectorProps> = ({
   activeStyle,
   onSelectStyle,
   compact = false,
 }) => {
+  const normalized = normalizeCoverStyle(activeStyle);
   const optionRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  const handleRadioKeyDown = (
+  const handleKeyDown = (
     e: React.KeyboardEvent<HTMLButtonElement>,
     idx: number,
   ) => {
@@ -177,106 +270,271 @@ const PairedTemplateCards: React.FC<PairedTemplateCardsProps> = ({
     ) {
       e.preventDefault();
       const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
-      const total = PAIRED_FRONT_MATTER_TEMPLATES.length;
-      const nextTpl = PAIRED_FRONT_MATTER_TEMPLATES[(idx + delta + total) % total];
-      onSelectStyle(nextTpl.style);
-      optionRefs.current[nextTpl.style]?.focus();
+      const total = COVER_TEMPLATE_CARDS.length;
+      const next = COVER_TEMPLATE_CARDS[(idx + delta + total) % total];
+      onSelectStyle(next.style);
+      optionRefs.current[next.style]?.focus();
     }
   };
 
   return (
-  <div
-    className={compact ? 'grid grid-cols-2 gap-2' : 'flex flex-col gap-2.5'}
-    role="radiogroup"
-    aria-label={activeTab === 'cover' ? '封面组成对模板' : '扉页组成对模板'}
-  >
-    {PAIRED_FRONT_MATTER_TEMPLATES.map((tpl, idx) => {
-      const selected = activeStyle === tpl.style;
-      const isTrad = tpl.style === 'traditional';
-      return (
-        <button
-          key={tpl.style}
-          ref={(el) => {
-            optionRefs.current[tpl.style] = el;
-          }}
-          type="button"
-          role="radio"
-          aria-checked={selected}
-          tabIndex={selected ? 0 : -1}
-          onClick={() => onSelectStyle(tpl.style)}
-          onKeyDown={(e) => handleRadioKeyDown(e, idx)}
-          className={`yp-touch-target text-left rounded-lg border p-2.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-            selected
-              ? 'border-primary bg-primary/[0.05] ring-1 ring-primary/20'
-              : 'border-border bg-background hover:border-primary/45'
-          }`}
-        >
-          {/* 成对双页微缩示意 */}
-          <div className="flex items-center justify-center gap-1.5 mb-2 py-1.5 px-1 rounded bg-[var(--surface-subtle)] border border-border/60">
-            {[0, 1].map((idx) => (
-              <div
-                key={idx}
-                className="w-[38px] h-[52px] rounded-[2px] shadow-xs flex flex-col items-center justify-between p-1.5"
-                style={{
-                  backgroundColor: tpl.surfaceBg,
-                  color: tpl.inkColor,
-                  border: isTrad
-                    ? '2px double rgba(43,33,24,0.65)'
-                    : '1px solid rgba(31,41,51,0.18)',
-                }}
-              >
-                <div
-                  className="w-full h-full flex flex-col items-center justify-between py-0.5"
-                  style={{
-                    borderTop: isTrad ? 'none' : '1px solid rgba(31,41,51,0.55)',
-                    borderBottom: isTrad
-                      ? 'none'
-                      : '1px solid rgba(31,41,51,0.55)',
-                  }}
-                >
-                  <span className="block w-4 h-[2px] bg-current opacity-35 rounded-full" />
-                  {isTrad && idx === (activeTab === 'cover' ? 1 : 0) ? (
-                    <span className="block w-[4px] h-5 bg-current opacity-75 rounded-full" />
-                  ) : (
-                    <div className="w-full flex flex-col items-center gap-0.5">
-                      <span className="block w-5 h-[2.5px] bg-current opacity-70 rounded-full" />
-                      <span className="block w-3.5 h-[1.5px] bg-current opacity-40 rounded-full" />
+    <div
+      className={compact ? 'grid grid-cols-2 gap-2' : 'flex flex-col gap-2.5'}
+      role="radiogroup"
+      aria-label="封面组成对模板"
+    >
+      {COVER_TEMPLATE_CARDS.map((tpl: CoverTemplatePalette, idx: number) => {
+        const selected = normalized === tpl.style;
+        return (
+          <button
+            key={tpl.style}
+            ref={(el) => {
+              optionRefs.current[tpl.style] = el;
+            }}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onSelectStyle(tpl.style)}
+            onKeyDown={(e) => handleKeyDown(e, idx)}
+            className={`yp-touch-target text-left rounded-lg border p-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              selected
+                ? 'border-primary bg-primary/[0.06] ring-1 ring-primary/25'
+                : 'border-border bg-background hover:border-primary/45'
+            }`}
+          >
+            {/* 成对双页微缩示意（左封面 + 右封底） */}
+            <div className="flex items-center justify-center gap-1.5 mb-1.5 py-1.5 px-1 rounded bg-[var(--surface-subtle)] border border-border/60">
+              {tpl.isThreadBound ? (
+                <>
+                  {/* 左微缩：四眼线装封面 + 右上双线书签 */}
+                  <div
+                    className="relative w-[42px] h-[58px] rounded-[2px] shadow-xs overflow-hidden"
+                    style={{ backgroundColor: tpl.clothBg }}
+                  >
+                    <span
+                      className="absolute left-[4px] top-0 bottom-0 w-[1px] opacity-85"
+                      style={{ backgroundColor: tpl.threadColor }}
+                    />
+                    {[16, 40, 65, 88].map((pct) => (
+                      <span
+                        key={pct}
+                        className="absolute left-0 w-[4px] h-[1px] opacity-85"
+                        style={{
+                          top: `${pct}%`,
+                          backgroundColor: tpl.threadColor,
+                        }}
+                      />
+                    ))}
+                    <div
+                      className="absolute right-[4px] top-[5px] w-[13px] h-[34px] p-[1.5px]"
+                      style={{ backgroundColor: tpl.slipBg }}
+                    >
+                      <div
+                        className="w-full h-full flex items-center justify-center"
+                        style={{ border: `1px solid ${tpl.slipBorder}` }}
+                      >
+                        <span
+                          className="block w-[2px] h-[18px] rounded-full opacity-80"
+                          style={{ backgroundColor: tpl.slipText }}
+                        />
+                      </div>
                     </div>
-                  )}
-                  <span className="block w-3 h-[1.5px] bg-current opacity-35 rounded-full" />
+                  </div>
+                  {/* 右微缩：对称四眼线装封底 */}
+                  <div
+                    className="relative w-[42px] h-[58px] rounded-[2px] shadow-xs overflow-hidden"
+                    style={{ backgroundColor: tpl.clothBg }}
+                  >
+                    <span
+                      className="absolute right-[4px] top-0 bottom-0 w-[1px] opacity-85"
+                      style={{ backgroundColor: tpl.threadColor }}
+                    />
+                    {[16, 40, 65, 88].map((pct) => (
+                      <span
+                        key={pct}
+                        className="absolute right-0 w-[4px] h-[1px] opacity-85"
+                        style={{
+                          top: `${pct}%`,
+                          backgroundColor: tpl.threadColor,
+                        }}
+                      />
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <>
+                  {[0, 1].map((i) => (
+                    <div
+                      key={i}
+                      className="w-[42px] h-[58px] rounded-[2px] shadow-xs flex flex-col items-center justify-between p-1.5 border border-[#1F2933]/20 bg-[#FAFAF8] text-[#1F2933]"
+                    >
+                      <div className="w-full h-full flex flex-col items-center justify-between py-1 border-y border-[#1F2933]/55">
+                        <span className="block w-4 h-[1.5px] bg-current opacity-35 rounded-full" />
+                        <span className="block w-6 h-[2.5px] bg-current opacity-75 rounded-full" />
+                        <span className="block w-3 h-[1.5px] bg-current opacity-35 rounded-full" />
+                      </div>
+                    </div>
+                  ))}
+                </>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[12px] font-semibold text-foreground">
+                {tpl.name}
+              </span>
+              {selected && (
+                <span className="inline-flex items-center gap-0.5 text-[12px] font-medium text-primary">
+                  <Check size={11} /> 已选
+                </span>
+              )}
+            </div>
+            <p className="text-[12px] text-muted-foreground mt-0.5 leading-snug">
+              {tpl.subtitle}
+            </p>
+          </button>
+        );
+      })}
+    </div>
+  );
+};
+
+interface TitleTemplateSelectorProps {
+  activeStyle: BookFrontMatterStyle;
+  onSelectStyle: (style: BookFrontMatterStyle) => void;
+  compact?: boolean;
+}
+
+const TitleTemplateSelector: React.FC<TitleTemplateSelectorProps> = ({
+  activeStyle,
+  onSelectStyle,
+  compact = false,
+}) => {
+  const normalized = normalizeTitleStyle(activeStyle);
+  const optionRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const handleKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    idx: number,
+  ) => {
+    if (
+      e.key === 'ArrowRight' ||
+      e.key === 'ArrowDown' ||
+      e.key === 'ArrowLeft' ||
+      e.key === 'ArrowUp'
+    ) {
+      e.preventDefault();
+      const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+      const total = TITLE_TEMPLATE_CARDS.length;
+      const next = TITLE_TEMPLATE_CARDS[(idx + delta + total) % total];
+      onSelectStyle(next.style);
+      optionRefs.current[next.style]?.focus();
+    }
+  };
+
+  return (
+    <div
+      className={compact ? 'grid grid-cols-2 gap-2' : 'flex flex-col gap-2.5'}
+      role="radiogroup"
+      aria-label="扉页组成对模板"
+    >
+      {TITLE_TEMPLATE_CARDS.map((tpl: TitleTemplateCardDef, idx: number) => {
+        const selected = normalized === tpl.style;
+        const isTrad = tpl.style === 'traditional';
+        return (
+          <button
+            key={tpl.style}
+            ref={(el) => {
+              optionRefs.current[tpl.style] = el;
+            }}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onSelectStyle(tpl.style)}
+            onKeyDown={(e) => handleKeyDown(e, idx)}
+            className={`yp-touch-target text-left rounded-lg border p-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              selected
+                ? 'border-primary bg-primary/[0.06] ring-1 ring-primary/25'
+                : 'border-border bg-background hover:border-primary/45'
+            }`}
+          >
+            <div className="flex items-center justify-center gap-1.5 mb-1.5 py-1.5 px-1 rounded bg-[var(--surface-subtle)] border border-border/60">
+              {/* 扉页正面微缩 */}
+              <div
+                className="relative w-[42px] h-[58px] rounded-[2px] shadow-xs flex items-center justify-center border border-border/80"
+                style={{ backgroundColor: tpl.surfaceBg }}
+              >
+                {isTrad ? (
+                  <div className="flex items-center gap-1">
+                    <span
+                      className="block w-[5px] h-[22px] rounded-full opacity-55"
+                      style={{ backgroundColor: tpl.accentColor }}
+                    />
+                    <span className="block w-[1px] h-[34px] bg-[#3A3530]/60" />
+                    <span className="block w-[3px] h-[28px] bg-[#1E1C1A]/85 rounded-full" />
+                    <span className="block w-[1px] h-[34px] bg-[#3A3530]/60" />
+                    <span
+                      className="block w-[5px] h-[22px] rounded-full opacity-55"
+                      style={{ backgroundColor: tpl.accentColor }}
+                    />
+                  </div>
+                ) : (
+                  <div className="w-[30px] h-[44px] border-y border-[#1F2933]/55 flex flex-col items-center justify-center gap-1">
+                    <span className="block w-5 h-[2.5px] bg-[#1F2933]/75 rounded-full" />
+                    <span className="block w-3.5 h-[1.5px] bg-[#52606D]/55 rounded-full" />
+                  </div>
+                )}
+              </div>
+              {/* 版权页微缩 */}
+              <div
+                className="relative w-[42px] h-[58px] rounded-[2px] shadow-xs flex flex-col items-center justify-between p-1.5 border border-border/80"
+                style={{ backgroundColor: tpl.surfaceBg }}
+              >
+                <span
+                  className="block w-full h-[3px] rounded-full opacity-55"
+                  style={{ backgroundColor: isTrad ? '#333' : '#52606D' }}
+                />
+                <span className="block w-[14px] h-[14px] rounded-full border-2 border-[#1E1D1B]/80" />
+                <div className="w-full space-y-0.5">
+                  <span className="block w-5 h-[1.5px] bg-[#1C1917]/70 rounded-full" />
+                  <span className="block w-4 h-[1px] bg-[#52606D]/50 rounded-full" />
                 </div>
               </div>
-            ))}
-          </div>
+            </div>
 
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-[12px] font-semibold text-foreground">
-              {tpl.name}
-            </span>
-            {selected && (
-              <span className="inline-flex items-center gap-0.5 text-[12px] font-medium text-primary">
-                <Check size={12} /> 已选
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[12px] font-semibold text-foreground">
+                {tpl.name}
               </span>
-            )}
-          </div>
-          <p className="text-[12px] text-muted-foreground mt-0.5 leading-snug">
-            {tpl.subtitle}
-          </p>
-        </button>
-      );
-    })}
-  </div>
+              {selected && (
+                <span className="inline-flex items-center gap-0.5 text-[12px] font-medium text-primary">
+                  <Check size={11} /> 已选
+                </span>
+              )}
+            </div>
+            <p className="text-[12px] text-muted-foreground mt-0.5 leading-snug">
+              {tpl.subtitle}
+            </p>
+          </button>
+        );
+      })}
+    </div>
   );
 };
 
 /**
- * 谱书生成第一步「封面与扉页」（ADR-0102）：
- * 双标签（封面 · 封底 / 扉页 · 版权）三栏成对配置器，所见即所得且与印刷校样、导出 PDF、小程序阅读同源。
+ * 谱书生成第一步「封面与扉页」（ADR-0102 + ADR-0103）：
+ * - 封面 · 封底：5 项精简字段（标题、副标题、郡望、堂号、卷号），无复选框，空即不显示；4 套模板（3 套四眼线装 + 现代素雅）。
+ * - 扉页 · 版权：共享 5 项 + 主编、责任编辑、编修日期，自动附带微信小程序码；2 套模板（古籍雅韵 + 现代素雅）。
+ * - 每项均支持独立调节字体（内置黄令东齐伋复刻体 QIJIC）、字号与字间距。
  */
 export const BookCoverStep: React.FC<BookCoverStepProps> = ({
   book,
   resolvedHall,
-  bookSeq = 1,
+  qrImageDataUrl,
+  qrUrl,
   onLayoutPatch,
   onUpdateBookMeta,
   onPrintPdf,
@@ -284,6 +542,9 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<FrontMatterTabId>('cover');
   const [focusedField, setFocusedField] = useState<string | null>(null);
+  const [expandedTypographyField, setExpandedTypographyField] = useState<
+    string | null
+  >(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Record<FrontMatterTabId, HTMLButtonElement | null>>({
     cover: null,
@@ -314,7 +575,6 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
   const layout = book.layoutConfig;
   const pub: BookPublishingMeta =
     layout.publishingMeta ?? EMPTY_PUBLISHING_META;
-  const hiddenFields = pub.hiddenFields;
 
   const previewBook = useMemo<BookRecord>(() => {
     if (
@@ -335,8 +595,13 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
   }, [book, bookNameDraft, hallNameDraft, volumeNoDraft, editorDraft]);
 
   const frontMatter = useMemo(
-    () => buildFrontMatterPages(previewBook, { resolvedHall }),
-    [previewBook, resolvedHall],
+    () =>
+      buildFrontMatterPages(previewBook, {
+        resolvedHall,
+        qrImageDataUrl,
+        qrUrl,
+      }),
+    [previewBook, resolvedHall, qrImageDataUrl, qrUrl],
   );
 
   const fontFamilyCss = getBookFontStack(layout.fontFamily);
@@ -349,7 +614,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
     const twoPageW = VIRTUAL_PAGE_W * 2 + SPREAD_GAP_PX;
     const byWidth = availW / twoPageW;
     const byHeight = availH / VIRTUAL_PAGE_H;
-    return Math.max(0.28, Math.min(0.88, byWidth, byHeight));
+    return Math.max(0.32, Math.min(0.76, byWidth, byHeight));
   }, [stageSize]);
 
   const patchPublishingMeta = useCallback(
@@ -364,45 +629,37 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
     [onLayoutPatch, pub],
   );
 
-  const handleToggleField = useCallback(
-    (fieldKey: string, visible: boolean) => {
-      let baseHidden: readonly string[] | undefined = hiddenFields;
-      if (baseHidden === undefined) {
-        const seeded: string[] = [];
-        if (layout.showCoverHallName === false) {
-          seeded.push('cover.hall', 'cover.junwang');
-        }
-        if (layout.showCoverVolume === false) {
-          seeded.push('cover.volume');
-        }
-        baseHidden = seeded;
-      }
-      const nextHidden = toggleHiddenField(baseHidden, fieldKey, visible);
-      // 同步清理旧封面开关字段，确保新老快照读口径一致
-      const layoutPatch: Partial<BookLayoutConfig> = {
-        publishingMeta: {
-          ...pub,
-          hiddenFields: nextHidden,
-        },
+  const handleFieldTypographyPatch = useCallback(
+    (fieldKey: string, patch: Partial<FrontMatterFieldTypography>) => {
+      const currentStyles = pub.fieldStyles ?? {};
+      const nextField: FrontMatterFieldTypography = {
+        ...currentStyles[fieldKey],
+        ...patch,
       };
-      if (fieldKey === 'cover.hall') layoutPatch.showCoverHallName = visible;
-      if (fieldKey === 'cover.volume') layoutPatch.showCoverVolume = visible;
-      onLayoutPatch(layoutPatch);
+      patchPublishingMeta({
+        fieldStyles: {
+          ...currentStyles,
+          [fieldKey]: nextField,
+        },
+      });
     },
-    [
-      hiddenFields,
-      layout.showCoverHallName,
-      layout.showCoverVolume,
-      onLayoutPatch,
-      pub,
-    ],
+    [patchPublishingMeta, pub.fieldStyles],
+  );
+
+  const handleResetTypography = useCallback(() => {
+    patchPublishingMeta({ fieldStyles: undefined });
+    setExpandedTypographyField(null);
+  }, [patchPublishingMeta]);
+
+  const hasCustomTypography = Boolean(
+    pub.fieldStyles && Object.keys(pub.fieldStyles).length > 0,
   );
 
   const handleSelectStyle = useCallback(
     (style: BookFrontMatterStyle) => {
       patchPublishingMeta({
         pageTemplates: {
-          ...(pub.pageTemplates ?? {}),
+          ...pub.pageTemplates,
           [activeTab]: style,
         },
       });
@@ -410,797 +667,578 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
     [activeTab, patchPublishingMeta, pub.pageTemplates],
   );
 
-  const handleAutoArchiveCode = useCallback(() => {
-    const code = buildArchiveCode(book.compilationDate, bookSeq);
-    patchPublishingMeta({ archiveCode: code });
-  }, [book.compilationDate, bookSeq, patchPublishingMeta]);
+  const handleToggleGroup = useCallback(
+    (checked: boolean) => {
+      if (activeTab === 'cover') {
+        patchPublishingMeta({ showCoverPage: checked });
+      } else {
+        patchPublishingMeta({ showTitlePage: checked });
+      }
+    },
+    [activeTab, patchPublishingMeta],
+  );
 
-  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      e.preventDefault();
-      const nextTab: FrontMatterTabId =
-        activeTab === 'cover' ? 'title' : 'cover';
-      setActiveTab(nextTab);
-      setFocusedField(null);
-      tabRefs.current[nextTab]?.focus();
+  const currentTabDef =
+    FRONT_MATTER_TABS.find((t) => t.id === activeTab) ?? FRONT_MATTER_TABS[0];
+  const groupEnabled =
+    activeTab === 'cover' ? frontMatter.showCoverPage : frontMatter.showTitlePage;
+  const activeStyle: BookFrontMatterStyle =
+    activeTab === 'cover' ? frontMatter.coverStyle : frontMatter.titleStyle;
+
+  // 左页 = 封面 / 扉页正面，右页 = 封底 / 扉页背面（版权页）
+  const leftPage =
+    activeTab === 'cover'
+      ? frontMatter.coverSpread[0]
+      : frontMatter.titleSpread[0];
+  const rightPage =
+    activeTab === 'cover'
+      ? frontMatter.coverSpread[1]
+      : frontMatter.titleSpread[1];
+
+  const bookNameValue =
+    bookNameDraft !== null ? bookNameDraft : book.bookName;
+  const hallNameValue =
+    hallNameDraft !== null
+      ? hallNameDraft
+      : book.hallName !== undefined
+        ? book.hallName
+        : resolvedHall;
+  const volumeNoValue =
+    volumeNoDraft !== null ? volumeNoDraft : (book.volumeNo ?? '');
+  const editorValue =
+    editorDraft !== null ? editorDraft : (book.editor ?? '');
+  const subtitleValue = resolveCoverSubtitle(pub, book.compilationDate);
+  const compilationDateHint = book.compilationDate
+    ? `扉页显示：${formatChineseYearMonth(book.compilationDate)}`
+    : '留空不显示，支持如 2026-10 或 二零二六年十月';
+
+  const commitBookName = (raw: string) => {
+    setBookNameDraft(null);
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      return;
+    }
+    if (trimmed !== book.bookName) {
+      onUpdateBookMeta({ bookName: trimmed });
     }
   };
 
-  const activeStyle =
-    activeTab === 'cover' ? frontMatter.coverStyle : frontMatter.titleStyle;
-  const activeGroupVisible =
-    activeTab === 'cover'
-      ? frontMatter.showCoverPage
-      : frontMatter.showTitlePage;
+  const commitHallName = (raw: string) => {
+    setHallNameDraft(null);
+    const trimmed = raw.trim();
+    if (trimmed !== (book.hallName ?? '')) {
+      onUpdateBookMeta({ hallName: trimmed });
+    }
+  };
 
-  // 封面组：左封底（封四）、右封面（封一）；扉页组：左扉页正面、右扉页背面（版权/牌记）
-  const [leftPage, rightPage] =
-    activeTab === 'cover'
-      ? [frontMatter.coverSpread[1], frontMatter.coverSpread[0]]
-      : [frontMatter.titleSpread[0], frontMatter.titleSpread[1]];
-  const activeTabDef =
-    FRONT_MATTER_TABS.find((t) => t.id === activeTab) ?? FRONT_MATTER_TABS[0];
-  const [leftLabel, rightLabel] = [
-    activeTabDef.leftPageLabel,
-    activeTabDef.rightPageLabel,
-  ];
+  const commitVolumeNo = (raw: string) => {
+    setVolumeNoDraft(null);
+    const cleaned = sanitizeVolumeNo(raw);
+    if (cleaned !== (book.volumeNo ?? '')) {
+      onUpdateBookMeta({ volumeNo: cleaned });
+    }
+  };
 
-  const derivedSubtitle =
-    activeTab === 'cover'
-      ? frontMatter.coverSpread[0].frontMatter?.subtitle
-      : frontMatter.titleSpread[0].frontMatter?.subtitle;
-  const formattedCompDate = formatDateWithGanzhi(book.compilationDate);
-  const issueEqualsCompilation =
-    Boolean(pub.issueDate?.trim()) &&
-    pub.issueDate?.trim() === book.compilationDate?.trim();
+  const commitEditor = (raw: string) => {
+    setEditorDraft(null);
+    const trimmed = raw.trim();
+    if (trimmed !== (book.editor ?? '')) {
+      onUpdateBookMeta({ editor: trimmed });
+    }
+  };
+
+  const fieldPrefix = activeTab === 'cover' ? 'cover' : 'title';
+
+  const handleTabKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    idx: number,
+  ) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const delta = e.key === 'ArrowRight' ? 1 : -1;
+      const nextTab =
+        FRONT_MATTER_TABS[
+          (idx + delta + FRONT_MATTER_TABS.length) % FRONT_MATTER_TABS.length
+        ];
+      setActiveTab(nextTab.id);
+      setFocusedField(null);
+      setExpandedTypographyField(null);
+      tabRefs.current[nextTab.id]?.focus();
+    }
+  };
+
+  const sharedFiveFields = (
+    <>
+      <TypographyFieldRow
+        label="标题"
+        htmlFor={`fm-${fieldPrefix}-title`}
+        fieldKey={`${fieldPrefix}.title`}
+        style={activeStyle}
+        fieldStyles={pub.fieldStyles}
+        expanded={expandedTypographyField === `${fieldPrefix}.title`}
+        onToggleExpand={() =>
+          setExpandedTypographyField((cur) =>
+            cur === `${fieldPrefix}.title` ? null : `${fieldPrefix}.title`,
+          )
+        }
+        onUpdateTypography={(patch) =>
+          handleFieldTypographyPatch(`${fieldPrefix}.title`, patch)
+        }
+      >
+        <Input
+          id={`fm-${fieldPrefix}-title`}
+          value={bookNameValue}
+          maxLength={40}
+          onFocus={() => setFocusedField(`${fieldPrefix}.title`)}
+          onBlur={(e) => {
+            setFocusedField(null);
+            commitBookName(e.target.value);
+          }}
+          onChange={(e) => setBookNameDraft(e.target.value)}
+          placeholder="如：桐梓毛台陈氏宗谱"
+          className="h-8 text-[13px]"
+        />
+      </TypographyFieldRow>
+
+      <TypographyFieldRow
+        label="副标题"
+        htmlFor={`fm-${fieldPrefix}-subtitle`}
+        fieldKey={`${fieldPrefix}.subtitle`}
+        style={activeStyle}
+        fieldStyles={pub.fieldStyles}
+        expanded={expandedTypographyField === `${fieldPrefix}.subtitle`}
+        onToggleExpand={() =>
+          setExpandedTypographyField((cur) =>
+            cur === `${fieldPrefix}.subtitle`
+              ? null
+              : `${fieldPrefix}.subtitle`,
+          )
+        }
+        onUpdateTypography={(patch) =>
+          handleFieldTypographyPatch(`${fieldPrefix}.subtitle`, patch)
+        }
+      >
+        <Input
+          id={`fm-${fieldPrefix}-subtitle`}
+          value={subtitleValue}
+          maxLength={80}
+          onFocus={() => setFocusedField(`${fieldPrefix}.subtitle`)}
+          onBlur={() => setFocusedField(null)}
+          onChange={(e) =>
+            patchPublishingMeta({ coverSubtitle: e.target.value })
+          }
+          placeholder="留空不显示，如：箕公支系 · 丙午三修"
+          className="h-8 text-[13px]"
+        />
+      </TypographyFieldRow>
+
+      <TypographyFieldRow
+        label="郡望"
+        htmlFor={`fm-${fieldPrefix}-junwang`}
+        fieldKey={`${fieldPrefix}.junwang`}
+        style={activeStyle}
+        fieldStyles={pub.fieldStyles}
+        expanded={expandedTypographyField === `${fieldPrefix}.junwang`}
+        onToggleExpand={() =>
+          setExpandedTypographyField((cur) =>
+            cur === `${fieldPrefix}.junwang` ? null : `${fieldPrefix}.junwang`,
+          )
+        }
+        onUpdateTypography={(patch) =>
+          handleFieldTypographyPatch(`${fieldPrefix}.junwang`, patch)
+        }
+      >
+        <Input
+          id={`fm-${fieldPrefix}-junwang`}
+          value={pub.junwang ?? ''}
+          maxLength={60}
+          onFocus={() => setFocusedField(`${fieldPrefix}.junwang`)}
+          onBlur={() => setFocusedField(null)}
+          onChange={(e) => patchPublishingMeta({ junwang: e.target.value })}
+          placeholder="留空不显示，如：颍川郡 / 清河郡"
+          className="h-8 text-[13px]"
+        />
+      </TypographyFieldRow>
+
+      <TypographyFieldRow
+        label="堂号"
+        htmlFor={`fm-${fieldPrefix}-hall`}
+        fieldKey={`${fieldPrefix}.hall`}
+        style={activeStyle}
+        fieldStyles={pub.fieldStyles}
+        expanded={expandedTypographyField === `${fieldPrefix}.hall`}
+        onToggleExpand={() =>
+          setExpandedTypographyField((cur) =>
+            cur === `${fieldPrefix}.hall` ? null : `${fieldPrefix}.hall`,
+          )
+        }
+        onUpdateTypography={(patch) =>
+          handleFieldTypographyPatch(`${fieldPrefix}.hall`, patch)
+        }
+      >
+        <Input
+          id={`fm-${fieldPrefix}-hall`}
+          value={hallNameValue}
+          maxLength={40}
+          onFocus={() => setFocusedField(`${fieldPrefix}.hall`)}
+          onBlur={(e) => {
+            setFocusedField(null);
+            commitHallName(e.target.value);
+          }}
+          onChange={(e) => setHallNameDraft(e.target.value)}
+          placeholder="留空不显示，如：聚兴堂"
+          className="h-8 text-[13px]"
+        />
+      </TypographyFieldRow>
+
+      <TypographyFieldRow
+        label="卷号"
+        htmlFor={`fm-${fieldPrefix}-volume`}
+        fieldKey={`${fieldPrefix}.volume`}
+        style={activeStyle}
+        fieldStyles={pub.fieldStyles}
+        expanded={expandedTypographyField === `${fieldPrefix}.volume`}
+        onToggleExpand={() =>
+          setExpandedTypographyField((cur) =>
+            cur === `${fieldPrefix}.volume` ? null : `${fieldPrefix}.volume`,
+          )
+        }
+        onUpdateTypography={(patch) =>
+          handleFieldTypographyPatch(`${fieldPrefix}.volume`, patch)
+        }
+      >
+        <Input
+          id={`fm-${fieldPrefix}-volume`}
+          value={volumeNoValue}
+          maxLength={20}
+          onFocus={() => setFocusedField(`${fieldPrefix}.volume`)}
+          onCompositionStart={() => {
+            isVolumeComposingRef.current = true;
+          }}
+          onCompositionEnd={(e) => {
+            isVolumeComposingRef.current = false;
+            setVolumeNoDraft(sanitizeVolumeNo(e.currentTarget.value));
+          }}
+          onBlur={(e) => {
+            setFocusedField(null);
+            commitVolumeNo(e.target.value);
+          }}
+          onChange={(e) => {
+            if (isVolumeComposingRef.current) {
+              setVolumeNoDraft(e.target.value);
+              return;
+            }
+            setVolumeNoDraft(sanitizeVolumeNo(e.target.value));
+          }}
+          placeholder="留空不显示，如：卷一"
+          className="h-8 text-[13px]"
+        />
+      </TypographyFieldRow>
+    </>
+  );
 
   return (
-    <div className="flex-1 h-full flex flex-col min-w-0 bg-background overflow-hidden">
-      {/* 顶部工具栏：双标签 + 导出 / 下一步 */}
-      <div className="min-h-11 px-4 py-1.5 border-b border-border bg-card flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-3 min-w-0 flex-wrap">
-          <div className="flex items-center gap-1.5 shrink-0">
-            <BookMarked size={14} className="text-primary shrink-0" />
-            <span className="text-[13px] font-semibold text-foreground">
-              封面与扉页
-            </span>
-          </div>
-
-          <div
-            role="tablist"
-            aria-label="封面与扉页切换"
-            className="inline-flex items-center rounded-lg border border-border bg-[var(--surface-subtle)] p-0.5 gap-0.5"
-          >
-            {FRONT_MATTER_TABS.map((tab) => {
-              const isSelected = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  ref={(el) => {
-                    tabRefs.current[tab.id] = el;
-                  }}
-                  id={`tab-${tab.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  aria-controls={`panel-${tab.id}`}
-                  tabIndex={isSelected ? 0 : -1}
-                  onClick={() => {
-                    setActiveTab(tab.id);
-                    setFocusedField(null);
-                  }}
-                  onKeyDown={handleTabKeyDown}
-                  className={`yp-touch-target px-3 h-7 rounded-md text-[12px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    isSelected
-                      ? 'bg-background text-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+    <div className="flex-1 min-h-0 flex flex-col bg-background overflow-hidden">
+      {/* 顶栏：组级双标签 + 动作 */}
+      <div className="shrink-0 min-h-[52px] px-4 py-2 border-b border-border bg-background flex items-center justify-between gap-3 flex-wrap">
+        <div
+          className="inline-flex items-center gap-1 rounded-lg bg-[var(--surface-subtle)] p-1 border border-border/70"
+          role="tablist"
+          aria-label="封面与扉页配置分组"
+        >
+          {FRONT_MATTER_TABS.map((tab, idx) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[tab.id] = el;
+                }}
+                id={`tab-fm-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-controls={`panel-fm-${tab.id}`}
+                tabIndex={active ? 0 : -1}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setFocusedField(null);
+                  setExpandedTypographyField(null);
+                }}
+                onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                className={`yp-touch-target inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-[13px] font-medium transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <BookMarked size={14} className={active ? 'text-primary' : ''} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          {hasCustomTypography && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleResetTypography}
+              className="gap-1.5 text-[12px] text-muted-foreground hover:text-foreground"
+            >
+              <RotateCcw size={13} />
+              恢复默认排版
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={onPrintPdf}
-            className="yp-touch-target h-8 px-2.5 gap-1.5 text-[12px]"
+            className="gap-1.5"
           >
-            <Printer size={13} /> 导出 PDF
+            <Printer size={14} />
+            打印 / 导出 PDF
           </Button>
           <Button
             type="button"
             size="sm"
             onClick={onNextStep}
-            className="yp-touch-target h-8 px-3 gap-1.5 text-[12px]"
+            className="gap-1.5"
           >
-            下一步：目录编排 <ArrowRight size={13} />
+            下一步：目录编排
+            <ArrowRight size={14} />
           </Button>
         </div>
       </div>
 
-      {/* 主体：小屏预览在上表单在下；>=1024 左表单+中预览；>=1280 左表单+中预览+右模板 */}
-      <div className="flex-1 min-h-0 flex flex-col-reverse lg:flex-row overflow-y-auto lg:overflow-hidden">
-        {/* 左栏：字段表单 */}
+      {/* 主体三栏：左 310px 内容与排版表单 | 中 flex-1 双页并排实时舞台 | 右 184px 模板选择器 */}
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
+        {/* 左栏：文字内容与字段级排版（无复选框，留空即隐藏） */}
         <aside
-          id={`panel-${activeTab}`}
+          id={`panel-fm-${activeTab}`}
           role="tabpanel"
-          aria-labelledby={`tab-${activeTab}`}
-          className="w-full lg:w-[300px] xl:w-[280px] shrink-0 border-t lg:border-t-0 lg:border-r border-border bg-card flex flex-col min-h-0"
+          aria-labelledby={`tab-fm-${activeTab}`}
+          className="w-full lg:w-[312px] shrink-0 lg:border-r border-b lg:border-b-0 border-border bg-background lg:overflow-y-auto p-4 space-y-4"
         >
-          <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-4">
-            {/* <1280px 时，成对模板折叠到左栏顶部横向 2 张 */}
-            <div className="xl:hidden space-y-2 pb-3 border-b border-border/70">
-              <div className="text-[12px] font-semibold text-foreground">
-                {activeTab === 'cover' ? '封面组成对模板' : '扉页组成对模板'}
-              </div>
-              <PairedTemplateCards
-                activeTab={activeTab}
-                activeStyle={activeStyle}
-                onSelectStyle={handleSelectStyle}
-                compact
-              />
-            </div>
+          {/* 组级总开关 */}
+          <label className="yp-touch-target flex items-center justify-between gap-2 rounded-lg border border-border/80 bg-[var(--surface-subtle)] px-3 py-2 cursor-pointer select-none">
+            <span className="text-[13px] font-medium text-foreground">
+              {currentTabDef.groupToggleLabel}
+            </span>
+            <input
+              type="checkbox"
+              checked={groupEnabled}
+              onChange={(e) => handleToggleGroup(e.target.checked)}
+              aria-label={currentTabDef.groupToggleLabel}
+              className="h-4 w-4 accent-primary cursor-pointer"
+            />
+          </label>
 
-            {/* 组级开关 */}
-            <label className="yp-touch-target flex items-center justify-between gap-2 rounded-lg border border-primary/25 bg-primary/[0.04] px-3 py-2 cursor-pointer select-none">
-              <span className="text-[12px] font-semibold text-foreground">
-                {activeTab === 'cover'
-                  ? '在书中显示封面与封底'
-                  : '在书中显示扉页与版权页'}
-              </span>
-              <input
-                type="checkbox"
-                checked={activeGroupVisible}
-                onChange={(e) =>
-                  patchPublishingMeta(
-                    activeTab === 'cover'
-                      ? { showCoverPage: e.target.checked }
-                      : { showTitlePage: e.target.checked },
-                  )
-                }
-                className="h-4 w-4 accent-primary cursor-pointer"
-              />
-            </label>
+          <p className="text-[12px] leading-relaxed text-muted-foreground">
+            输入框留空自动隐藏；点击每项右侧字体标签可单独调节字体（含齐伋复刻体
+            QIJIC）、字号与字间距。
+          </p>
 
-            {activeTab === 'cover' ? (
-              <div className="space-y-3.5">
-                <FieldRow label="谱书名称" htmlFor="fm-book-name">
-                  <Input
-                    id="fm-book-name"
-                    type="text"
-                    maxLength={40}
-                    value={bookNameDraft ?? book.bookName}
-                    onFocus={() => {
-                      setFocusedField('bookName');
-                      setBookNameDraft(book.bookName);
-                    }}
-                    onBlur={() => {
-                      setFocusedField(null);
-                      if (bookNameDraft !== null) {
-                        const trimmed = bookNameDraft.trim();
-                        if (trimmed && trimmed !== book.bookName) {
-                          onUpdateBookMeta({ bookName: trimmed });
-                        }
-                        setBookNameDraft(null);
-                      }
-                    }}
-                    onChange={(e) => setBookNameDraft(e.target.value)}
-                    placeholder="请输入谱书名称"
-                    className="yp-touch-target h-8 text-[12px]"
-                  />
-                </FieldRow>
+          {activeTab === 'cover' ? (
+            <div className="space-y-3">{sharedFiveFields}</div>
+          ) : (
+            <div className="space-y-3">
+              {sharedFiveFields}
 
-                <FieldRow
-                  label="郡望"
-                  htmlFor="fm-junwang"
-                  visibilityKey="cover.junwang"
-                  visible={!isFieldHidden(hiddenFields, 'cover.junwang', layout)}
-                  onToggleVisible={(v) => handleToggleField('cover.junwang', v)}
-                >
-                  <Input
-                    id="fm-junwang"
-                    type="text"
-                    maxLength={20}
-                    value={pub.junwang ?? ''}
-                    onFocus={() => setFocusedField('cover.junwang')}
-                    onBlur={() => setFocusedField(null)}
-                    onChange={(e) =>
-                      patchPublishingMeta({ junwang: e.target.value })
-                    }
-                    placeholder="如：颍川郡 / 清河郡"
-                    className="yp-touch-target h-8 text-[12px]"
-                  />
-                </FieldRow>
-
-                <FieldRow
-                  label="堂号"
-                  htmlFor="fm-hall-name"
-                  visibilityKey="cover.hall"
-                  visible={!isFieldHidden(hiddenFields, 'cover.hall', layout)}
-                  onToggleVisible={(v) => handleToggleField('cover.hall', v)}
-                >
-                  <Input
-                    id="fm-hall-name"
-                    type="text"
-                    maxLength={20}
-                    value={hallNameDraft ?? book.hallName}
-                    onFocus={() => {
-                      setFocusedField('cover.hall');
-                      setHallNameDraft(book.hallName);
-                    }}
-                    onBlur={() => {
-                      setFocusedField(null);
-                      if (hallNameDraft !== null) {
-                        const trimmed = hallNameDraft.trim();
-                        if (trimmed !== book.hallName) {
-                          onUpdateBookMeta({ hallName: trimmed });
-                        }
-                        setHallNameDraft(null);
-                      }
-                    }}
-                    onChange={(e) => setHallNameDraft(e.target.value)}
-                    placeholder={
-                      resolvedHall ? `默认继承家族堂号：${resolvedHall}` : '如：聚兴堂 / 百忍堂'
-                    }
-                    className="yp-touch-target h-8 text-[12px]"
-                  />
-                </FieldRow>
-
-                <FieldRow
-                  label="支系题"
-                  htmlFor="fm-cover-ancestor"
-                  visibilityKey="cover.ancestorLine"
-                  visible={!isFieldHidden(hiddenFields, 'cover.ancestorLine')}
-                  onToggleVisible={(v) =>
-                    handleToggleField('cover.ancestorLine', v)
-                  }
-                >
-                  <Input
-                    id="fm-cover-ancestor"
-                    type="text"
-                    maxLength={30}
-                    value={pub.ancestorLine ?? ''}
-                    onFocus={() => setFocusedField('cover.ancestorLine')}
-                    onBlur={() => setFocusedField(null)}
-                    onChange={(e) =>
-                      patchPublishingMeta({ ancestorLine: e.target.value })
-                    }
-                    placeholder="如：文祥房支系 / 箕公支脉"
-                    className="yp-touch-target h-8 text-[12px]"
-                  />
-                </FieldRow>
-
-                <FieldRow
-                  label="修次"
-                  htmlFor="fm-cover-edition-no"
-                  visibilityKey="cover.editionNo"
-                  visible={!isFieldHidden(hiddenFields, 'cover.editionNo')}
-                  onToggleVisible={(v) =>
-                    handleToggleField('cover.editionNo', v)
-                  }
-                >
-                  <div className="flex items-center gap-2">
-                    <Input
-                      id="fm-cover-edition-no"
-                      type="number"
-                      min={1}
-                      max={99}
-                      value={pub.editionNo ?? ''}
-                      onFocus={() => setFocusedField('cover.editionNo')}
-                      onBlur={() => setFocusedField(null)}
-                      onChange={(e) => {
-                        const raw = e.target.value.trim();
-                        if (!raw) {
-                          patchPublishingMeta({ editionNo: undefined });
-                          return;
-                        }
-                        const n = Number(raw);
-                        if (Number.isInteger(n) && n >= 1 && n <= 99) {
-                          patchPublishingMeta({ editionNo: n });
-                        }
-                      }}
-                      placeholder="1–99"
-                      className="yp-touch-target h-8 w-24 text-[12px] tabular-nums"
-                    />
-                    {derivedSubtitle && (
-                      <span className="text-[12px] text-muted-foreground truncate">
-                        副题：{derivedSubtitle}
-                      </span>
-                    )}
-                  </div>
-                </FieldRow>
-
-                <FieldRow
-                  label="卷号"
-                  htmlFor="fm-volume-no"
-                  visibilityKey="cover.volume"
-                  visible={!isFieldHidden(hiddenFields, 'cover.volume', layout)}
-                  onToggleVisible={(v) => handleToggleField('cover.volume', v)}
-                >
-                  <Input
-                    id="fm-volume-no"
-                    type="text"
-                    maxLength={12}
-                    value={volumeNoDraft ?? book.volumeNo}
-                    onFocus={() => {
-                      setFocusedField('cover.volume');
-                      setVolumeNoDraft(book.volumeNo);
-                    }}
-                    onCompositionStart={() => {
-                      isVolumeComposingRef.current = true;
-                    }}
-                    onCompositionEnd={(e) => {
-                      isVolumeComposingRef.current = false;
-                      const sanitized = sanitizeVolumeNo(e.currentTarget.value);
-                      setVolumeNoDraft(sanitized);
-                      if (sanitized !== book.volumeNo) {
-                        onUpdateBookMeta({ volumeNo: sanitized });
-                      }
-                    }}
-                    onBlur={() => {
-                      setFocusedField(null);
-                      if (volumeNoDraft !== null) {
-                        const sanitized = sanitizeVolumeNo(volumeNoDraft);
-                        if (sanitized !== book.volumeNo) {
-                          onUpdateBookMeta({ volumeNo: sanitized });
-                        }
-                        setVolumeNoDraft(null);
-                      }
-                    }}
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      if (isVolumeComposingRef.current) {
-                        setVolumeNoDraft(raw);
-                        return;
-                      }
-                      const sanitized = sanitizeVolumeNo(raw);
-                      setVolumeNoDraft(sanitized);
-                    }}
-                    placeholder="如：卷一 / 上册"
-                    className="yp-touch-target h-8 text-[12px]"
-                  />
-                </FieldRow>
-
-                <div className="pt-2 border-t border-border/70 space-y-3.5">
-                  <div className="text-[12px] font-semibold text-muted-foreground">
-                    封底（封四）
-                  </div>
-
-                  <FieldRow
-                    label="内容提要"
-                    htmlFor="fm-back-summary"
-                    visibilityKey="back.summary"
-                    visible={!isFieldHidden(hiddenFields, 'back.summary')}
-                    onToggleVisible={(v) =>
-                      handleToggleField('back.summary', v)
-                    }
-                  >
-                    <Textarea
-                      id="fm-back-summary"
-                      rows={3}
-                      maxLength={300}
-                      value={pub.summary ?? ''}
-                      onFocus={() => setFocusedField('back.summary')}
-                      onBlur={() => setFocusedField(null)}
-                      onChange={(e) =>
-                        patchPublishingMeta({ summary: e.target.value })
-                      }
-                      placeholder="选填，简述本谱收录范围与修纂缘起（留空不显示）"
-                      className="text-[12px] leading-relaxed"
-                    />
-                  </FieldRow>
-
-                  <FieldRow
-                    label="存档编号"
-                    htmlFor="fm-back-archive"
-                    visibilityKey="back.archiveCode"
-                    visible={!isFieldHidden(hiddenFields, 'back.archiveCode')}
-                    onToggleVisible={(v) =>
-                      handleToggleField('back.archiveCode', v)
-                    }
-                    action={
-                      <button
-                        type="button"
-                        onClick={handleAutoArchiveCode}
-                        className="yp-touch-target inline-flex items-center gap-1 text-[12px] text-primary hover:underline cursor-pointer"
-                      >
-                        <Sparkles size={12} /> 自动生成
-                      </button>
-                    }
-                  >
-                    <Input
-                      id="fm-back-archive"
-                      type="text"
-                      maxLength={40}
-                      value={pub.archiveCode ?? ''}
-                      onFocus={() => setFocusedField('back.archiveCode')}
-                      onBlur={() => setFocusedField(null)}
-                      onChange={(e) =>
-                        patchPublishingMeta({ archiveCode: e.target.value })
-                      }
-                      placeholder="留空不显示，如 YP-2026-001"
-                      className="yp-touch-target h-8 text-[12px] font-mono"
-                    />
-                  </FieldRow>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3.5">
-                <div className="text-[12px] font-semibold text-muted-foreground">
-                  扉页正面
+              <div className="pt-2 border-t border-border/70 space-y-3">
+                <div className="text-[12px] font-semibold tracking-wider text-muted-foreground">
+                  版权页信息（自动附带小程序码）
                 </div>
 
-                <FieldRow
-                  label="支系题"
-                  htmlFor="fm-title-ancestor"
-                  visibilityKey="title.ancestorLine"
-                  visible={!isFieldHidden(hiddenFields, 'title.ancestorLine')}
-                  onToggleVisible={(v) =>
-                    handleToggleField('title.ancestorLine', v)
+                <TypographyFieldRow
+                  label="主编"
+                  htmlFor="fm-title-editor"
+                  fieldKey="title.editor"
+                  style={activeStyle}
+                  fieldStyles={pub.fieldStyles}
+                  expanded={expandedTypographyField === 'title.editor'}
+                  onToggleExpand={() =>
+                    setExpandedTypographyField((cur) =>
+                      cur === 'title.editor' ? null : 'title.editor',
+                    )
+                  }
+                  onUpdateTypography={(patch) =>
+                    handleFieldTypographyPatch('title.editor', patch)
                   }
                 >
                   <Input
-                    id="fm-title-ancestor"
-                    type="text"
-                    maxLength={30}
-                    value={pub.ancestorLine ?? ''}
-                    onFocus={() => setFocusedField('title.ancestorLine')}
-                    onBlur={() => setFocusedField(null)}
-                    onChange={(e) =>
-                      patchPublishingMeta({ ancestorLine: e.target.value })
-                    }
-                    placeholder="如：文祥房支系 / 箕公支脉"
-                    className="yp-touch-target h-8 text-[12px]"
-                  />
-                </FieldRow>
-
-                <FieldRow
-                  label="修次"
-                  htmlFor="fm-title-edition-no"
-                  visibilityKey="title.editionNo"
-                  visible={!isFieldHidden(hiddenFields, 'title.editionNo')}
-                  onToggleVisible={(v) =>
-                    handleToggleField('title.editionNo', v)
-                  }
-                >
-                  <div className="flex items-center gap-2">
-                    <Input
-                      id="fm-title-edition-no"
-                      type="number"
-                      min={1}
-                      max={99}
-                      value={pub.editionNo ?? ''}
-                      onFocus={() => setFocusedField('title.editionNo')}
-                      onBlur={() => setFocusedField(null)}
-                      onChange={(e) => {
-                        const raw = e.target.value.trim();
-                        if (!raw) {
-                          patchPublishingMeta({ editionNo: undefined });
-                          return;
-                        }
-                        const n = Number(raw);
-                        if (Number.isInteger(n) && n >= 1 && n <= 99) {
-                          patchPublishingMeta({ editionNo: n });
-                        }
-                      }}
-                      placeholder="1–99"
-                      className="yp-touch-target h-8 w-24 text-[12px] tabular-nums"
-                    />
-                    {derivedSubtitle && (
-                      <span className="text-[12px] text-muted-foreground truncate">
-                        副题：{derivedSubtitle}
-                      </span>
-                    )}
-                  </div>
-                </FieldRow>
-
-                <FieldRow
-                  label="编纂单位"
-                  htmlFor="fm-publisher"
-                  visibilityKey="title.publisher"
-                  visible={!isFieldHidden(hiddenFields, 'title.publisher')}
-                  onToggleVisible={(v) =>
-                    handleToggleField('title.publisher', v)
-                  }
-                >
-                  <Input
-                    id="fm-publisher"
-                    type="text"
+                    id="fm-title-editor"
+                    value={editorValue}
                     maxLength={60}
-                    value={pub.publisher ?? ''}
-                    onFocus={() => setFocusedField('title.publisher')}
-                    onBlur={() => setFocusedField(null)}
-                    onChange={(e) =>
-                      patchPublishingMeta({ publisher: e.target.value })
-                    }
-                    placeholder="如：文祥房宗谱编纂委员会"
-                    className="yp-touch-target h-8 text-[12px]"
+                    onFocus={() => setFocusedField('title.editor')}
+                    onBlur={(e) => {
+                      setFocusedField(null);
+                      commitEditor(e.target.value);
+                    }}
+                    onChange={(e) => setEditorDraft(e.target.value)}
+                    placeholder="留空不显示，如：陈氏编委会"
+                    className="h-8 text-[13px]"
                   />
-                </FieldRow>
+                </TypographyFieldRow>
 
-                <FieldRow
-                  label="成谱日期"
-                  htmlFor="fm-compilation-date"
-                  visibilityKey="title.compilationDate"
-                  visible={!isFieldHidden(hiddenFields, 'title.compilationDate')}
-                  onToggleVisible={(v) =>
-                    handleToggleField('title.compilationDate', v)
+                <TypographyFieldRow
+                  label="责任编辑"
+                  htmlFor="fm-title-responsible-editor"
+                  fieldKey="title.responsibleEditor"
+                  style={activeStyle}
+                  fieldStyles={pub.fieldStyles}
+                  expanded={
+                    expandedTypographyField === 'title.responsibleEditor'
+                  }
+                  onToggleExpand={() =>
+                    setExpandedTypographyField((cur) =>
+                      cur === 'title.responsibleEditor'
+                        ? null
+                        : 'title.responsibleEditor',
+                    )
+                  }
+                  onUpdateTypography={(patch) =>
+                    handleFieldTypographyPatch(
+                      'title.responsibleEditor',
+                      patch,
+                    )
                   }
                 >
                   <Input
-                    id="fm-compilation-date"
-                    type="date"
-                    value={book.compilationDate}
+                    id="fm-title-responsible-editor"
+                    value={pub.responsibleEditor ?? ''}
+                    maxLength={60}
+                    onFocus={() => setFocusedField('title.responsibleEditor')}
+                    onBlur={() => setFocusedField(null)}
+                    onChange={(e) =>
+                      patchPublishingMeta({ responsibleEditor: e.target.value })
+                    }
+                    placeholder="留空不显示，如：陈兴恕"
+                    className="h-8 text-[13px]"
+                  />
+                </TypographyFieldRow>
+
+                <TypographyFieldRow
+                  label="编修日期"
+                  htmlFor="fm-title-date"
+                  fieldKey="title.compilationDate"
+                  style={activeStyle}
+                  fieldStyles={pub.fieldStyles}
+                  expanded={expandedTypographyField === 'title.compilationDate'}
+                  onToggleExpand={() =>
+                    setExpandedTypographyField((cur) =>
+                      cur === 'title.compilationDate'
+                        ? null
+                        : 'title.compilationDate',
+                    )
+                  }
+                  onUpdateTypography={(patch) =>
+                    handleFieldTypographyPatch('title.compilationDate', patch)
+                  }
+                  hint={compilationDateHint}
+                >
+                  <Input
+                    id="fm-title-date"
+                    value={book.compilationDate ?? ''}
+                    maxLength={40}
                     onFocus={() => setFocusedField('title.compilationDate')}
                     onBlur={() => setFocusedField(null)}
                     onChange={(e) =>
                       onUpdateBookMeta({ compilationDate: e.target.value })
                     }
-                    className="yp-touch-target h-8 text-[12px] tabular-nums"
+                    placeholder="如：2026-10 或 二零二六年十月"
+                    className="h-8 text-[13px]"
                   />
-                  {formattedCompDate && (
-                    <p className="text-[12px] text-muted-foreground">
-                      自动干支：{formattedCompDate}
-                    </p>
-                  )}
-                </FieldRow>
-
-                <div className="pt-2 border-t border-border/70 space-y-3.5">
-                  <div className="text-[12px] font-semibold text-muted-foreground">
-                    扉页背面（版权 / 牌记）
-                  </div>
-
-                  <FieldRow
-                    label="主编"
-                    htmlFor="fm-editor"
-                    visibilityKey="copyright.editor"
-                    visible={!isFieldHidden(hiddenFields, 'copyright.editor')}
-                    onToggleVisible={(v) =>
-                      handleToggleField('copyright.editor', v)
-                    }
-                  >
-                    <Input
-                      id="fm-editor"
-                      type="text"
-                      maxLength={40}
-                      value={editorDraft ?? book.editor}
-                      onFocus={() => {
-                        setFocusedField('copyright.editor');
-                        setEditorDraft(book.editor);
-                      }}
-                      onBlur={() => {
-                        setFocusedField(null);
-                        if (editorDraft !== null) {
-                          const trimmed = editorDraft.trim();
-                          if (trimmed !== book.editor) {
-                            onUpdateBookMeta({ editor: trimmed });
-                          }
-                          setEditorDraft(null);
-                        }
-                      }}
-                      onChange={(e) => setEditorDraft(e.target.value)}
-                      placeholder="请输入主编姓名"
-                      className="yp-touch-target h-8 text-[12px]"
-                    />
-                  </FieldRow>
-
-                  <FieldRow
-                    label="责任编辑"
-                    htmlFor="fm-resp-editor"
-                    visibilityKey="copyright.responsibleEditor"
-                    visible={
-                      !isFieldHidden(hiddenFields, 'copyright.responsibleEditor')
-                    }
-                    onToggleVisible={(v) =>
-                      handleToggleField('copyright.responsibleEditor', v)
-                    }
-                  >
-                    <Input
-                      id="fm-resp-editor"
-                      type="text"
-                      maxLength={40}
-                      value={pub.responsibleEditor ?? ''}
-                      onFocus={() =>
-                        setFocusedField('copyright.responsibleEditor')
-                      }
-                      onBlur={() => setFocusedField(null)}
-                      onChange={(e) =>
-                        patchPublishingMeta({
-                          responsibleEditor: e.target.value,
-                        })
-                      }
-                      placeholder="选填"
-                      className="yp-touch-target h-8 text-[12px]"
-                    />
-                  </FieldRow>
-
-                  <FieldRow
-                    label="编委会名单"
-                    htmlFor="fm-board"
-                    visibilityKey="copyright.editorialBoard"
-                    visible={
-                      !isFieldHidden(hiddenFields, 'copyright.editorialBoard')
-                    }
-                    onToggleVisible={(v) =>
-                      handleToggleField('copyright.editorialBoard', v)
-                    }
-                  >
-                    <Textarea
-                      id="fm-board"
-                      rows={3}
-                      maxLength={800}
-                      value={pub.editorialBoard ?? ''}
-                      onFocus={() => setFocusedField('copyright.editorialBoard')}
-                      onBlur={() => setFocusedField(null)}
-                      onChange={(e) =>
-                        patchPublishingMeta({ editorialBoard: e.target.value })
-                      }
-                      placeholder={'每行一位，例如：\n主任：陈某某\n委员：陈某某'}
-                      className="text-[12px] leading-relaxed"
-                    />
-                  </FieldRow>
-
-                  <FieldRow
-                    label="颁谱日期"
-                    htmlFor="fm-issue-date"
-                    visibilityKey="copyright.issueDate"
-                    visible={!isFieldHidden(hiddenFields, 'copyright.issueDate')}
-                    onToggleVisible={(v) =>
-                      handleToggleField('copyright.issueDate', v)
-                    }
-                  >
-                    <Input
-                      id="fm-issue-date"
-                      type="date"
-                      value={pub.issueDate ?? ''}
-                      onFocus={() => setFocusedField('copyright.issueDate')}
-                      onBlur={() => setFocusedField(null)}
-                      onChange={(e) =>
-                        patchPublishingMeta({ issueDate: e.target.value })
-                      }
-                      className="yp-touch-target h-8 text-[12px] tabular-nums"
-                    />
-                    {issueEqualsCompilation && (
-                      <p className="text-[12px] text-muted-foreground">
-                        与成谱日期相同，版权页仅印一次。
-                      </p>
-                    )}
-                  </FieldRow>
-
-                  <label className="yp-touch-target flex items-center justify-between gap-2 text-[12px] text-muted-foreground cursor-pointer select-none">
-                    <span>版权页显示成谱日期</span>
-                    <input
-                      type="checkbox"
-                      checked={
-                        !isFieldHidden(hiddenFields, 'copyright.compilationDate')
-                      }
-                      onChange={(e) =>
-                        handleToggleField(
-                          'copyright.compilationDate',
-                          e.target.checked,
-                        )
-                      }
-                      className="h-3.5 w-3.5 accent-primary cursor-pointer"
-                    />
-                  </label>
-
-                  <FieldRow
-                    label="存档编号"
-                    htmlFor="fm-copyright-archive"
-                    visibilityKey="copyright.archiveCode"
-                    visible={
-                      !isFieldHidden(hiddenFields, 'copyright.archiveCode')
-                    }
-                    onToggleVisible={(v) =>
-                      handleToggleField('copyright.archiveCode', v)
-                    }
-                    action={
-                      <button
-                        type="button"
-                        onClick={handleAutoArchiveCode}
-                        className="yp-touch-target inline-flex items-center gap-1 text-[12px] text-primary hover:underline cursor-pointer"
-                      >
-                        <Sparkles size={12} /> 自动生成
-                      </button>
-                    }
-                  >
-                    <Input
-                      id="fm-copyright-archive"
-                      type="text"
-                      maxLength={40}
-                      value={pub.archiveCode ?? ''}
-                      onFocus={() => setFocusedField('copyright.archiveCode')}
-                      onBlur={() => setFocusedField(null)}
-                      onChange={(e) =>
-                        patchPublishingMeta({ archiveCode: e.target.value })
-                      }
-                      placeholder="留空不显示，如 YP-2026-001"
-                      className="yp-touch-target h-8 text-[12px] font-mono"
-                    />
-                  </FieldRow>
-                </div>
+                </TypographyFieldRow>
               </div>
+            </div>
+          )}
+
+          {/* 窄屏内联模板选择 */}
+          <div className="lg:hidden pt-3 border-t border-border/70 space-y-2">
+            <div className="text-[12px] font-semibold tracking-wider text-muted-foreground">
+              {activeTab === 'cover' ? '封面 · 封底模板' : '扉页 · 版权模板'}
+            </div>
+            {activeTab === 'cover' ? (
+              <CoverTemplateSelector
+                activeStyle={activeStyle}
+                onSelectStyle={handleSelectStyle}
+                compact
+              />
+            ) : (
+              <TitleTemplateSelector
+                activeStyle={activeStyle}
+                onSelectStyle={handleSelectStyle}
+                compact
+              />
             )}
           </div>
         </aside>
 
-        {/* 中栏：成对双页实时预览舞台 */}
-        <main className="flex-1 min-w-0 min-h-[360px] lg:min-h-0 flex flex-col bg-[var(--surface-subtle)] overflow-hidden">
-          <div className="yp-touch-target h-8 px-4 border-b border-border bg-background/85 flex items-center justify-between text-[12px] text-muted-foreground shrink-0">
-            <span>
-              {activeTab === 'cover'
-                ? '封面与封底成对预览 · 所见即所得'
-                : '扉页与版权页成对预览 · 所见即所得'}
-            </span>
-            <span className="font-medium text-foreground/80 hidden sm:inline">
-              与印刷校样、导出 PDF、手机阅读同源
-            </span>
-          </div>
+        {/* 中栏：双页并排实时舞台 */}
+        <section
+          ref={stageRef}
+          aria-label="双页实时预览舞台"
+          className="flex-1 min-w-0 min-h-[420px] bg-[var(--surface-canvas)] flex flex-col items-center justify-center p-5 overflow-auto relative"
+        >
+          {!groupEnabled && (
+            <div
+              role="status"
+              className="mb-3 rounded-full border border-border bg-background/90 px-3.5 py-1 text-[12px] text-muted-foreground shadow-xs"
+            >
+              当前已关闭「{currentTabDef.label}
+              」—— 下方预览仅供参考，导出与印刷时将跳过这两页
+            </div>
+          )}
 
           <div
-            ref={stageRef}
-            className="relative flex-1 min-h-0 flex items-center justify-center p-5 overflow-hidden"
+            className={`flex items-center justify-center transition-opacity duration-200 ${
+              groupEnabled ? 'opacity-100' : 'opacity-45'
+            }`}
+            style={{ gap: SPREAD_GAP_PX }}
           >
-            <div
-              className={`flex items-start justify-center transition-opacity duration-200 motion-reduce:transition-none ${
-                activeGroupVisible ? 'opacity-100' : 'opacity-45'
-              }`}
-              style={{ gap: SPREAD_GAP_PX }}
-            >
-              <ScaledPageCard
-                label={leftLabel}
-                page={leftPage}
-                book={book}
-                resolvedHall={resolvedHall}
-                highlightedField={focusedField}
-                scale={spreadScale}
-                fontFamilyCss={fontFamilyCss}
-              />
-              <ScaledPageCard
-                label={rightLabel}
-                page={rightPage}
-                book={book}
-                resolvedHall={resolvedHall}
-                highlightedField={focusedField}
-                scale={spreadScale}
-                fontFamilyCss={fontFamilyCss}
-              />
-            </div>
-
-            {!activeGroupVisible && (
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div className="px-4 py-2 rounded-full bg-background/95 border border-border shadow-sm text-[12px] font-medium text-foreground">
-                  已隐藏 · 导出与成书时不包含本组页面
-                </div>
-              </div>
-            )}
+            <ScaledPageCard
+              label={currentTabDef.leftPageLabel}
+              page={leftPage}
+              book={previewBook}
+              resolvedHall={resolvedHall}
+              highlightedField={focusedField}
+              qrImageDataUrl={qrImageDataUrl}
+              scale={spreadScale}
+              fontFamilyCss={fontFamilyCss}
+            />
+            <ScaledPageCard
+              label={currentTabDef.rightPageLabel}
+              page={rightPage}
+              book={previewBook}
+              resolvedHall={resolvedHall}
+              highlightedField={focusedField}
+              qrImageDataUrl={qrImageDataUrl}
+              scale={spreadScale}
+              fontFamilyCss={fontFamilyCss}
+            />
           </div>
-        </main>
+        </section>
 
-        {/* 右栏（>=1280px）：成对模板卡片 */}
-        <aside
-          aria-label="成对模板选择"
-          className="hidden xl:flex w-[196px] shrink-0 border-l border-border bg-card flex-col min-h-0"
-        >
-          <div className="px-3.5 py-2.5 border-b border-border text-[12px] font-semibold text-foreground shrink-0">
-            {activeTab === 'cover' ? '封面组模板' : '扉页组模板'}
+        {/* 右栏：桌面端模板选择器 */}
+        <aside className="hidden lg:flex lg:w-[196px] shrink-0 border-l border-border bg-background overflow-y-auto flex-col p-3.5 space-y-2.5">
+          <div className="text-[12px] font-semibold text-foreground">
+            {activeTab === 'cover' ? '封面 · 封底模板' : '扉页 · 版权模板'}
           </div>
-          <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
-            <PairedTemplateCards
-              activeTab={activeTab}
+          {activeTab === 'cover' ? (
+            <CoverTemplateSelector
               activeStyle={activeStyle}
               onSelectStyle={handleSelectStyle}
             />
-            <p className="text-[12px] text-muted-foreground leading-relaxed pt-2 border-t border-border/70">
-              内页版式请在第三步「设置版式」调整。
-            </p>
-          </div>
+          ) : (
+            <TitleTemplateSelector
+              activeStyle={activeStyle}
+              onSelectStyle={handleSelectStyle}
+            />
+          )}
         </aside>
       </div>
     </div>

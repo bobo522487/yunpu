@@ -27,8 +27,23 @@
     <scroll-view scroll-y scroll-top="{{scrollTop}}" class="page-scroll">
       <view class="paper-sheet card-paper">
         <!-- 封面页（封一） -->
-        <view wx:if="{{currentPage.type === 'cover'}}" class="cover-page fm-{{currentPage.pageTemplate || 'traditional'}}">
-          <view class="cover-border">
+        <view wx:if="{{currentPage.type === 'cover'}}" class="cover-page fm-{{currentPage.pageTemplate || 'pine_gold'}}">
+          <view wx:if="{{currentPage.pageTemplate !== 'modern'}}" class="thread-spine thread-spine-left">
+            <view class="thread-stitch s1"></view>
+            <view class="thread-stitch s2"></view>
+            <view class="thread-stitch s3"></view>
+            <view class="thread-stitch s4"></view>
+          </view>
+          <view wx:if="{{currentPage.pageTemplate !== 'modern'}}" class="thread-slip">
+            <view class="thread-slip-inner">
+              <text wx:if="{{currentPage.frontMatter.eyebrow || currentPage.hallName}}" class="slip-eyebrow">{{currentPage.frontMatter.eyebrow || currentPage.hallName}}</text>
+              <text class="slip-title">{{currentPage.frontMatter.title || currentPage.title || bookName}}</text>
+              <text wx:if="{{currentPage.frontMatter.subtitle}}" class="slip-sub">{{currentPage.frontMatter.subtitle}}</text>
+              <text wx:if="{{currentPage.frontMatter.volumeNo}}" class="slip-vol">{{currentPage.frontMatter.volumeNo}}</text>
+              <view class="slip-seal">{{currentPage.frontMatter.sealText || '宗谱珍藏'}}</view>
+            </view>
+          </view>
+          <view wx:else class="cover-border">
             <text wx:if="{{currentPage.frontMatter.eyebrow || currentPage.hallName}}" class="cover-hall">{{currentPage.frontMatter.eyebrow || currentPage.hallName}}</text>
             <text class="cover-title">{{currentPage.frontMatter.title || currentPage.title || bookName}}</text>
             <text wx:if="{{currentPage.frontMatter.subtitle}}" class="cover-sub">{{currentPage.frontMatter.subtitle}}</text>
@@ -37,23 +52,28 @@
         </view>
 
         <!-- 扉页正面 -->
-        <view wx:elif="{{currentPage.type === 'title_page'}}" class="cover-page fm-{{currentPage.pageTemplate || 'traditional'}}">
+        <view wx:elif="{{currentPage.type === 'title_page'}}" class="cover-page fm-title-{{currentPage.pageTemplate || 'traditional'}}">
           <view class="cover-border">
             <text wx:if="{{currentPage.frontMatter.eyebrow}}" class="cover-hall">{{currentPage.frontMatter.eyebrow}}</text>
             <text class="cover-title cover-title-inner">{{currentPage.frontMatter.title || currentPage.title || bookName}}</text>
             <text wx:if="{{currentPage.frontMatter.subtitle}}" class="cover-sub">{{currentPage.frontMatter.subtitle}}</text>
             <view class="fm-foot-group">
-              <text wx:if="{{currentPage.frontMatter.publisher}}" class="cover-meta">{{currentPage.frontMatter.publisher}}</text>
+              <text wx:if="{{currentPage.frontMatter.volumeNo}}" class="cover-meta">{{currentPage.frontMatter.volumeNo}}</text>
               <text wx:if="{{currentPage.frontMatter.compilationDate}}" class="cover-meta">{{currentPage.frontMatter.compilationDate}}</text>
             </view>
           </view>
         </view>
 
-        <!-- 扉页背面（版权/牌记） -->
-        <view wx:elif="{{currentPage.type === 'copyright'}}" class="cover-page fm-{{currentPage.pageTemplate || 'traditional'}}">
+        <!-- 扉页背面（版权页） -->
+        <view wx:elif="{{currentPage.type === 'copyright'}}" class="cover-page fm-title-{{currentPage.pageTemplate || 'traditional'}}">
           <view class="cover-border fm-copyright-box">
-            <text class="fm-cr-title">{{currentPage.pageTemplate === 'modern' ? '版权信息' : '版权牌记'}}</text>
+            <text class="fm-cr-title">版权信息</text>
+            <view wx:if="{{currentPage.frontMatter.qrImageDataUrl}}" class="fm-qr-wrap">
+              <image src="{{currentPage.frontMatter.qrImageDataUrl}}" mode="aspectFit" class="fm-qr-img" />
+              <text class="fm-qr-caption">扫码阅谱</text>
+            </view>
             <view class="fm-cr-rows">
+              <view wx:if="{{currentPage.frontMatter.title}}" class="fm-cr-book">{{currentPage.frontMatter.title}}</view>
               <view wx:for="{{currentPage.frontMatter.copyrightRows}}" wx:key="key" class="fm-cr-row">
                 <text class="fm-cr-label">{{item.label}}</text>
                 <text class="fm-cr-value" user-select="{{true}}">{{item.value}}</text>
@@ -64,13 +84,17 @@
         </view>
 
         <!-- 封底（封四） -->
-        <view wx:elif="{{currentPage.type === 'back_cover'}}" class="cover-page fm-{{currentPage.pageTemplate || 'traditional'}}">
-          <view class="cover-border">
+        <view wx:elif="{{currentPage.type === 'back_cover'}}" class="cover-page fm-{{currentPage.pageTemplate || 'pine_gold'}}">
+          <view wx:if="{{currentPage.pageTemplate !== 'modern'}}" class="thread-spine thread-spine-right">
+            <view class="thread-stitch s1"></view>
+            <view class="thread-stitch s2"></view>
+            <view class="thread-stitch s3"></view>
+            <view class="thread-stitch s4"></view>
+          </view>
+          <view wx:else class="cover-border">
             <text wx:if="{{currentPage.frontMatter.eyebrow}}" class="cover-hall">{{currentPage.frontMatter.eyebrow}}</text>
-            <text wx:if="{{currentPage.frontMatter.summary}}" class="fm-summary" user-select="{{true}}">{{currentPage.frontMatter.summary}}</text>
             <view class="fm-foot-group">
               <text class="cover-meta">{{currentPage.frontMatter.custodyNote || '珍贵族谱 · 妥为珍藏'}}</text>
-              <text wx:if="{{currentPage.frontMatter.archiveCode}}" class="fm-archive">{{currentPage.frontMatter.archiveCode}}</text>
             </view>
           </view>
         </view>

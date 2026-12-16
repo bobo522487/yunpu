@@ -7,26 +7,35 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import { generateProofHtmlDocument } from './bookProofHtml.ts';
 import { CompiledPageRenderer } from './components/CompiledPageRenderer.tsx';
+import { QIJIC_FONT_CSS_URL } from './domain/bookCover.ts';
 import { buildFrontMatterPages } from './domain/bookFrontMatter.ts';
 import type { BookEdition, BookLayoutConfig, BookRecord } from './types.ts';
 
-function makeBook(layout: BookLayoutConfig): BookRecord {
+function makeBook(
+  layout: BookLayoutConfig,
+  overrides?: Partial<BookRecord>,
+): BookRecord {
   return {
     id: 'book-cover-fields',
-    bookName: '清河张氏宗谱',
-    headerName: '清河张氏',
-    hallName: '百忍堂',
-    volumeNo: '卷三',
-    editor: '张氏编委会',
-    compilationDate: '2026-12-16',
+    bookName: '桐梓毛台陈氏宗谱',
+    headerName: '桐梓毛台陈氏',
+    hallName: '聚兴堂',
+    volumeNo: '卷一',
+    editor: '陈氏编委会',
+    compilationDate: '2026-10',
     sections: createEmptyBookSections(),
     layoutConfig: layout,
     updatedAt: '2026-12-16T00:00:00Z',
+    ...overrides,
   };
 }
 
-function makeEdition(layout: BookLayoutConfig, book: BookRecord): BookEdition {
-  const fm = buildFrontMatterPages(book);
+function makeEdition(
+  layout: BookLayoutConfig,
+  book: BookRecord,
+  qrImageDataUrl?: string,
+): BookEdition {
+  const fm = buildFrontMatterPages(book, { qrImageDataUrl });
   const pages = [...fm.frontPages, ...fm.backPages].map((p, idx) => ({
     ...p,
     pageNo: idx + 1,
@@ -50,21 +59,23 @@ function makeEdition(layout: BookLayoutConfig, book: BookRecord): BookEdition {
   };
 }
 
-describe('四页前置/后置页字段级显示与跨端同源（ADR-0102）', () => {
-  it('默认布局下封面显示堂号、卷号与谱书名，编修者与日期归属扉页与版权页', () => {
+describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () => {
+  it('默认墨绿松烟线装封面 + 古籍雅韵扉页/版权页（含 QIJIC 字体、朱红篆印、双龙纹与小程序码）', () => {
     const layout: BookLayoutConfig = {
       ...DEFAULT_BOOK_LAYOUT,
       publishingMeta: {
         ...DEFAULT_BOOK_LAYOUT.publishingMeta,
-        junwang: '清河郡',
-        ancestorLine: '张挥公支系',
-        editionNo: 3,
-        summary: '清河张氏源远流长，本谱详载历代先祖世次与房派流变。',
-        archiveCode: 'YP-2026-001',
+        junwang: '颍川郡',
+        coverSubtitle: '箕公支系 · 丙午三修',
+        responsibleEditor: '陈兴恕',
+        fieldStyles: {
+          'cover.title': { fontFamily: 'qijic', fontSize: 34, letterSpacing: 6 },
+        },
       },
     };
+    const qrDataUrl = 'data:image/png;base64,iVBORw0KGgo=';
     const book = makeBook(layout);
-    const edition = makeEdition(layout, book);
+    const edition = makeEdition(layout, book, qrDataUrl);
 
     expect(edition.pages.map((p) => p.type)).toEqual([
       'cover',
@@ -74,10 +85,19 @@ describe('四页前置/后置页字段级显示与跨端同源（ADR-0102）', (
     ]);
 
     const proofHtml = generateProofHtmlDocument(book, edition, 'proof');
-    assert.match(proofHtml, /fm-eyebrow[^>]*>清河郡·百忍堂/);
-    assert.match(proofHtml, /fm-title[^>]*>清河张氏宗谱/);
-    assert.match(proofHtml, /fm-volume[^>]*>卷三/);
-    assert.match(proofHtml, /fm-archive[^>]*>YP-2026-001/);
+    expect(proofHtml).toContain(QIJIC_FONT_CSS_URL);
+    expect(proofHtml).toContain('#132220');
+    expect(proofHtml).toContain('#F4DA6B');
+    expect(proofHtml).toContain('桐梓毛台陈氏宗谱');
+    expect(proofHtml).toContain('颍川郡');
+    expect(proofHtml).toContain('聚兴堂');
+    expect(proofHtml).toContain('箕公支系 · 丙午三修');
+    expect(proofHtml).toContain('卷一');
+    expect(proofHtml).toContain('二零二六年十月');
+    expect(proofHtml).toContain('扫码阅谱');
+    expect(proofHtml).toContain(qrDataUrl);
+    expect(proofHtml).toContain('陈氏编委会');
+    expect(proofHtml).toContain('陈兴恕');
 
     const coverHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
@@ -87,10 +107,13 @@ describe('四页前置/后置页字段级显示与跨端同源（ADR-0102）', (
         resolvedHall: book.hallName,
       }),
     );
-    expect(coverHtml).toContain('清河郡·百忍堂');
-    expect(coverHtml).toContain('清河张氏宗谱');
-    expect(coverHtml).toContain('卷三');
-    expect(coverHtml).not.toContain('张氏编委会');
+    expect(coverHtml).toContain('桐梓毛台陈氏宗谱');
+    expect(coverHtml).toContain('颍川郡');
+    expect(coverHtml).toContain('聚兴堂');
+    expect(coverHtml).toContain('箕公支系 · 丙午三修');
+    expect(coverHtml).toContain('卷一');
+    expect(coverHtml).toContain('QIJIC');
+    expect(coverHtml).not.toContain('陈氏编委会');
 
     const titleHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
@@ -100,8 +123,9 @@ describe('四页前置/后置页字段级显示与跨端同源（ADR-0102）', (
         resolvedHall: book.hallName,
       }),
     );
-    expect(titleHtml).toContain('张挥公支系');
-    expect(titleHtml).toContain('2026年12月16日');
+    expect(titleHtml).toContain('桐梓毛台陈氏宗谱');
+    expect(titleHtml).toContain('箕公支系 · 丙午三修');
+    expect(titleHtml).toContain('二零二六年十月');
 
     const copyrightHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
@@ -109,12 +133,14 @@ describe('四页前置/后置页字段级显示与跨端同源（ADR-0102）', (
         book,
         layout,
         resolvedHall: book.hallName,
+        qrImageDataUrl: qrDataUrl,
       }),
     );
-    expect(copyrightHtml).toContain('版 权 牌 记');
-    expect(copyrightHtml).toContain('张氏编委会');
-    expect(copyrightHtml).toContain('三修');
-    expect(copyrightHtml).toContain('YP-2026-001');
+    expect(copyrightHtml).toContain('桐梓毛台陈氏宗谱');
+    expect(copyrightHtml).toContain('陈氏编委会');
+    expect(copyrightHtml).toContain('陈兴恕');
+    expect(copyrightHtml).toContain('扫码阅谱');
+    expect(copyrightHtml).toContain(qrDataUrl);
 
     const backHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
@@ -124,62 +150,44 @@ describe('四页前置/后置页字段级显示与跨端同源（ADR-0102）', (
         resolvedHall: book.hallName,
       }),
     );
-    expect(backHtml).toContain('清河张氏源远流长');
-    expect(backHtml).toContain('YP-2026-001');
+    // 线装封底为纯素净对称布面
+    expect(backHtml).toContain('#132220');
+    expect(backHtml).not.toContain('陈氏编委会');
   });
 
-  it('通过 hiddenFields 隐藏封面字段后，两个渲染器均不输出被隐藏字段，但保留谱书名', () => {
+  it('输入框留空自动隐藏，两个渲染器均不输出空字段', () => {
     const layout: BookLayoutConfig = {
       ...DEFAULT_BOOK_LAYOUT,
       publishingMeta: {
         ...DEFAULT_BOOK_LAYOUT.publishingMeta,
-        junwang: '清河郡',
-        hiddenFields: ['cover.junwang', 'cover.hall', 'cover.volume'],
+        junwang: '',
+        coverSubtitle: '',
+        responsibleEditor: '',
       },
     };
-    const book = makeBook(layout);
+    const book = makeBook(layout, {
+      hallName: '',
+      volumeNo: '',
+      editor: '',
+      compilationDate: '',
+    });
     const edition = makeEdition(layout, book);
-
-    const proofHtml = generateProofHtmlDocument(book, edition, 'proof');
-    assert.match(proofHtml, /fm-title[^>]*>清河张氏宗谱/);
 
     const coverHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
         page: edition.pages[0]!,
         book,
         layout,
-        resolvedHall: book.hallName,
+        resolvedHall: '聚兴堂',
       }),
     );
-    expect(coverHtml).toContain('清河张氏宗谱');
-    expect(coverHtml).not.toContain('清河郡');
-    expect(coverHtml).not.toContain('百忍堂');
-    expect(coverHtml).not.toContain('卷三');
+    expect(coverHtml).toContain('桐梓毛台陈氏宗谱');
+    expect(coverHtml).not.toContain('颍川郡');
+    expect(coverHtml).not.toContain('聚兴堂');
+    expect(coverHtml).not.toContain('卷一');
   });
 
-  it('兼容旧版 showCoverHallName/showCoverVolume 布尔开关（无 hiddenFields 时生效）', () => {
-    const legacyLayout: BookLayoutConfig = {
-      ...DEFAULT_BOOK_LAYOUT,
-      showCoverHallName: false,
-      showCoverVolume: false,
-    };
-    const book = makeBook(legacyLayout);
-    const edition = makeEdition(legacyLayout, book);
-
-    const coverHtml = renderToStaticMarkup(
-      React.createElement(CompiledPageRenderer, {
-        page: edition.pages[0]!,
-        book,
-        layout: legacyLayout,
-        resolvedHall: book.hallName,
-      }),
-    );
-    expect(coverHtml).toContain('清河张氏宗谱');
-    expect(coverHtml).not.toContain('百忍堂');
-    expect(coverHtml).not.toContain('卷三');
-  });
-
-  it('现代版式（modern）可独立于古籍传统版式渲染封面与扉页', () => {
+  it('现代版式（modern）可独立于线装传统版式渲染封面与扉页', () => {
     const layout: BookLayoutConfig = {
       ...DEFAULT_BOOK_LAYOUT,
       publishingMeta: {
@@ -192,10 +200,10 @@ describe('四页前置/后置页字段级显示与跨端同源（ADR-0102）', (
 
     const proofHtml = generateProofHtmlDocument(book, edition, 'proof');
     assert.match(proofHtml, /fm-page fm-modern/);
-    assert.match(proofHtml, /fm-title[^>]*>清河张氏宗谱/);
+    expect(proofHtml).toContain('桐梓毛台陈氏宗谱');
   });
 
-  it('BookCoverStep 使用纯函数 buildFrontMatterPages 预览，组件内不触发第二次全书编译（ADR-0102）', () => {
+  it('BookCoverStep 使用纯函数 buildFrontMatterPages 预览，组件内不触发第二次全书编译', () => {
     const coverStepPath = fileURLToPath(
       new URL('./components/BookCoverStep.tsx', import.meta.url),
     );

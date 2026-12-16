@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
+import QRCode from 'qrcode';
 import {
   type QueryClient,
   useMutation,
@@ -34,6 +35,7 @@ import type {
   BookEdition,
   BookLayoutConfig,
   BookMetaInput,
+  BookQrCodeResponse,
   BookRecord,
 } from './types';
 
@@ -50,6 +52,8 @@ export const booksKeys = {
   directory: (projectId: string) => ['books', 'directory', projectId] as const,
   editions: (projectId: string, bookId: string) =>
     ['books', 'editions', projectId, bookId] as const,
+  qrcode: (projectId: string, bookId: string) =>
+    ['books', 'qrcode', projectId, bookId] as const,
 };
 
 /** 统一从 list 或 directory 缓存读取当前项目的谱书列表。 */
@@ -141,6 +145,58 @@ export function useBookEditionsQuery(projectId: string, bookId: string) {
       return data.editions;
     },
     enabled: Boolean(projectId && bookId),
+  });
+}
+
+
+export interface ResolvedBookQrCode extends BookQrCodeResponse {
+  resolvedDataUrl?: string;
+}
+
+export function useBookQrCodeQuery(projectId: string, bookId: string) {
+  return useQuery<ResolvedBookQrCode>({
+    queryKey: booksKeys.qrcode(projectId, bookId),
+    queryFn: async () => {
+      const transport = getBookPersistence().transport;
+      if (!transport.fetchBookQrCode) {
+        const fallbackUrl =
+          typeof window !== 'undefined'
+            ? `${window.location.origin}/projects/${projectId}/books?bookId=${encodeURIComponent(bookId)}`
+            : `/projects/${projectId}/books?bookId=${encodeURIComponent(bookId)}`;
+        const resolvedDataUrl = await QRCode.toDataURL(fallbackUrl, {
+          width: 240,
+          margin: 1,
+          color: { dark: '#1c1917', light: '#0000' },
+        }).catch(() => undefined);
+        return {
+          code: bookId.replace(/-/g, '').slice(0, 32),
+          qrUrl: fallbackUrl,
+          qrImageDataUrl: resolvedDataUrl,
+          resolvedDataUrl,
+          mode: 'fallback',
+          fallbackReason: null,
+        };
+      }
+      const res = await transport.fetchBookQrCode(projectId, bookId);
+      if (res.qrImageDataUrl) {
+        return { ...res, resolvedDataUrl: res.qrImageDataUrl };
+      }
+      const resolvedDataUrl = res.qrUrl
+        ? await QRCode.toDataURL(res.qrUrl, {
+            width: 240,
+            margin: 1,
+            color: { dark: '#1c1917', light: '#0000' },
+          }).catch(() => undefined)
+        : undefined;
+      return {
+        ...res,
+        qrImageDataUrl: resolvedDataUrl,
+        resolvedDataUrl,
+      };
+    },
+    enabled: Boolean(projectId && bookId),
+    staleTime: 30 * 60 * 1000,
+    retry: 1,
   });
 }
 
@@ -461,7 +517,10 @@ export function useBookActions(projectId: string) {
         personsByChart: Record<string, PersonDto[]>;
         graphIndexByChart: Record<string, LineageGraphIndex>;
         projectSurname?: string;
+        resolvedHall?: string;
         generationWords?: string[];
+        qrImageDataUrl?: string;
+        qrUrl?: string;
         liveEditionSnapshot?: LiveEditionSnapshot;
       },
       options?: { publishToMobile?: boolean },
@@ -480,7 +539,10 @@ export function useBookActions(projectId: string) {
             personsByChart: ctx.personsByChart,
             graphIndexByChart: ctx.graphIndexByChart,
             projectSurname: ctx.projectSurname,
+            resolvedHall: ctx.resolvedHall,
             generationWords: ctx.generationWords,
+            qrImageDataUrl: ctx.qrImageDataUrl,
+            qrUrl: ctx.qrUrl,
           }),
         liveEditionSnapshot: ctx.liveEditionSnapshot,
         publishToMobile: options?.publishToMobile,

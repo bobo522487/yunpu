@@ -8,21 +8,20 @@ import { BookCoverStep } from './BookCoverStep';
 function makeBook(): BookRecord {
   return {
     id: 'book-cover-step-1',
-    bookName: '清河张氏宗谱',
-    headerName: '清河张氏',
-    hallName: '百忍堂',
+    bookName: '桐梓毛台陈氏宗谱',
+    headerName: '桐梓毛台陈氏',
+    hallName: '聚兴堂',
     volumeNo: '卷一',
-    editor: '张氏编委会',
-    compilationDate: '2026-12-16',
+    editor: '陈氏编委会',
+    compilationDate: '2026-10',
     sections: createEmptyBookSections(),
     layoutConfig: {
       ...DEFAULT_BOOK_LAYOUT,
       publishingMeta: {
         ...DEFAULT_BOOK_LAYOUT.publishingMeta,
-        junwang: '清河郡',
-        ancestorLine: '张挥公支系',
-        editionNo: 3,
-        summary: '清河张氏源远流长，谨以此谱传世。',
+        junwang: '颍川郡',
+        coverSubtitle: '箕公支系 · 丙午三修',
+        responsibleEditor: '陈兴恕',
       },
     },
     updatedAt: '2026-12-16T00:00:00Z',
@@ -63,23 +62,31 @@ function render(book: BookRecord = makeBook()) {
   );
 }
 
-describe('BookCoverStep（封面与扉页 · 成对配置工作台 · ADR-0102）', () => {
-  it('渲染双 Tab、封面与封底字段表单、成对模板卡片及实时双页预览', () => {
+describe('BookCoverStep（封面与扉页 · 精简五项 + 字段级排版 + 四套模板 · ADR-0103）', () => {
+  it('渲染双 Tab、精简 5 项封面表单、无字段级复选框、每项字体触发器及 4 套封面模板', () => {
     const html = render();
-    expect(html).toContain('封面与扉页');
     expect(html).toContain('封面 · 封底');
     expect(html).toContain('扉页 · 版权');
     expect(html).toContain('在书中显示封面与封底');
-    expect(html).toContain('清河张氏宗谱');
+
+    // 精简 5 项：标题、副标题、郡望、堂号、卷号
+    expect(html).toContain('桐梓毛台陈氏宗谱');
+    expect(html).toContain('标题');
+    expect(html).toContain('副标题');
     expect(html).toContain('郡望');
     expect(html).toContain('堂号');
-    expect(html).toContain('支系题');
-    expect(html).toContain('修次');
     expect(html).toContain('卷号');
-    expect(html).toContain('内容提要');
-    expect(html).toContain('存档编号');
-    expect(html).toContain('传统');
-    expect(html).toContain('现代');
+
+    // 仅存在 1 个组级总开关复选框，不存在字段级显隐复选框
+    const checkboxMatches = html.match(/type="checkbox"/g) ?? [];
+    expect(checkboxMatches.length).toBe(1);
+
+    // 4 套封面模板 + 默认齐伋复刻体标识
+    expect(html).toContain('墨绿松烟');
+    expect(html).toContain('藏青绀蓝');
+    expect(html).toContain('御黄洒金');
+    expect(html).toContain('现代素雅');
+    expect(html).toContain('齐伋复刻体');
   });
 
   it('严格遵循 GLOSSARY.md 术语规范，不出现禁用词', () => {
@@ -87,6 +94,7 @@ describe('BookCoverStep（封面与扉页 · 成对配置工作台 · ADR-0102�
     expect(html).not.toContain('世系');
     expect(html).not.toContain('简介');
     expect(html).not.toContain('族员');
+    expect(html).not.toContain('colophon');
   });
 
   it('提供下一步导航与导出 PDF 操作', () => {

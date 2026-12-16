@@ -9,6 +9,11 @@ import { withProjectAction } from "../../access";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { AppError, notFound } from "../../lib/errors";
 import {
+  defaultWechatMpGateway,
+  type MiniProgramSceneQrResult,
+  type WechatMpGateway,
+} from "../../lib/wechat-mp-gateway";
+import {
   type FolderRecord,
   folderExistsInTx,
   listFoldersInTx,
@@ -76,6 +81,26 @@ export async function getBookForProject(
     const found = await getBook(db, projectId, bookId);
     if (!found) throw notFound();
     return found;
+  });
+}
+
+export async function getBookQrCodeForProject(
+  userId: string,
+  projectId: string,
+  bookId: string,
+  requestId?: string,
+  gateway: Pick<WechatMpGateway, "generateSceneQr"> = defaultWechatMpGateway,
+): Promise<MiniProgramSceneQrResult> {
+  return withProjectAction(userId, projectId, "read", async ({ db }) => {
+    const found = await getBook(db, projectId, bookId);
+    if (!found) throw notFound();
+    const scene = bookId.replace(/-/g, "").slice(0, 32);
+    return gateway.generateSceneQr({
+      scene,
+      page: "pages/book/reader",
+      fallbackPath: `/projects/${projectId}/books?bookId=${encodeURIComponent(bookId)}`,
+      requestId,
+    });
   });
 }
 

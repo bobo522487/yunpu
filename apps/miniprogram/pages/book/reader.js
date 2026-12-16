@@ -1,4 +1,4 @@
-const { authedGet } = require("../../lib/session");
+const { authedGet, resolveActiveFamilyContext } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const {
   extractBookToc,
@@ -11,6 +11,16 @@ function safeDecode(value) {
   } catch (_) {
     return String(value || "");
   }
+}
+
+function parseBookIdFromScene(rawScene) {
+  const decoded = safeDecode(rawScene).trim();
+  if (!decoded) return "";
+  const cleaned = decoded.startsWith("b=") ? decoded.slice(2) : decoded;
+  if (/^[0-9a-fA-F]{32}$/.test(cleaned)) {
+    return `${cleaned.slice(0, 8)}-${cleaned.slice(8, 12)}-${cleaned.slice(12, 16)}-${cleaned.slice(16, 20)}-${cleaned.slice(20)}`;
+  }
+  return cleaned;
 }
 
 Page({
@@ -45,21 +55,62 @@ Page({
     });
 
     const projectId = safeDecode(options && options.projectId);
-    const bookId = safeDecode(options && options.bookId);
+    const bookId =
+      safeDecode(options && options.bookId) ||
+      parseBookIdFromScene(options && options.scene);
     const bookName = safeDecode(options && options.bookName) || "谱书阅读";
     wx.setNavigationBarTitle({ title: bookName });
     this.setData({ bookName });
     this._projectId = projectId;
     this._bookId = bookId;
-    if (!projectId || !bookId) {
+    if (!bookId) {
       this.setData({ loading: false, errorMsg: "缺少谱书参数" });
+      return;
+    }
+    if (!projectId) {
+      this.resolveAndLoadByBookId(bookId);
       return;
     }
     this.loadLatestEdition(projectId, bookId);
   },
 
+  async resolveAndLoadByBookId(bookId) {
+    this.setData({ loading: true, errorMsg: "", unauthorized: false });
+    try {
+      const ctx = await resolveActiveFamilyContext();
+      if (!ctx.authenticated) {
+        this.setData({
+          loading: false,
+          unauthorized: true,
+          errorMsg: "请先登录后再扫码阅谱",
+        });
+        return;
+      }
+      const resolvedProjectId = ctx.activeProject && ctx.activeProject.id;
+      if (!resolvedProjectId) {
+        this.setData({
+          loading: false,
+          errorMsg: "尚未加入对应家族，无法打开该谱书",
+        });
+        return;
+      }
+      this._projectId = resolvedProjectId;
+      await this.loadLatestEdition(resolvedProjectId, bookId);
+    } catch (err) {
+      this.setData({
+        loading: false,
+        unauthorized: Boolean(err && err.code === "UNAUTHORIZED"),
+        errorMsg: (err && err.message) || "加载谱书失败",
+      });
+    }
+  },
+
   reloadEdition() {
-    if (!this._projectId || !this._bookId) return;
+    if (!this._bookId) return;
+    if (!this._projectId) {
+      this.resolveAndLoadByBookId(this._bookId);
+      return;
+    }
     this.loadLatestEdition(this._projectId, this._bookId);
   },
 

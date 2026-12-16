@@ -32,7 +32,26 @@ export interface CoreCompiledLineageEntryInput {
   summaryText?: string | null;
 }
 
-export type CoreFrontMatterStyle = "traditional" | "modern";
+export type CoreFrontMatterStyle =
+  | "pine_gold"
+  | "indigo_gold"
+  | "ochre_ivory"
+  | "traditional"
+  | "modern";
+
+export type CoreFrontMatterFontFamily =
+  | "qijic"
+  | "song"
+  | "kai"
+  | "fangsong"
+  | "mashanzheng"
+  | "hei";
+
+export interface CoreFrontMatterFieldTypography {
+  fontFamily?: CoreFrontMatterFontFamily;
+  fontSize?: number;
+  letterSpacing?: number;
+}
 
 export interface CoreFrontMatterCopyrightRow {
   key: string;
@@ -45,17 +64,25 @@ export interface CoreFrontMatterCopyrightRow {
 export interface CoreFrontMatterPayload {
   style: CoreFrontMatterStyle;
   eyebrow?: string;
+  junwang?: string;
+  hallName?: string;
   title?: string;
   subtitle?: string;
   volumeNo?: string;
+  sealText?: string;
+  editor?: string;
+  responsibleEditor?: string;
   publisher?: string;
   compilationDate?: string;
   summary?: string;
   custodyNote?: string;
   archiveCode?: string;
+  qrImageDataUrl?: string;
+  qrUrl?: string;
   copyrightRows?: CoreFrontMatterCopyrightRow[];
   footerNote?: string;
   visibleFields?: string[];
+  fieldStyles?: Record<string, CoreFrontMatterFieldTypography>;
 }
 
 export interface CoreCompiledPageInput {
@@ -327,7 +354,11 @@ export function normalizeCompiledPage(
     author: String(page.author || ""),
     contentHtml: rawHtml,
     pageTemplate:
-      page.pageTemplate === "modern" || page.pageTemplate === "traditional"
+      page.pageTemplate === "pine_gold" ||
+      page.pageTemplate === "indigo_gold" ||
+      page.pageTemplate === "ochre_ivory" ||
+      page.pageTemplate === "modern" ||
+      page.pageTemplate === "traditional"
         ? page.pageTemplate
         : undefined,
     frontMatter: page.frontMatter ?? undefined,

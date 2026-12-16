@@ -1,97 +1,102 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildArchiveCode,
-  buildEyebrow,
-  buildSubtitle,
-  formatDateWithGanzhi,
-  ganzhiYear,
-  isFieldHidden,
-  parseLegacyEditionRound,
-  toChineseOrdinal,
+  buildSealText,
+  COVER_TEMPLATE_PALETTES,
+  formatChineseYearMonth,
+  FRONT_MATTER_FONT_OPTIONS,
+  getFrontMatterFontStack,
+  normalizeCoverStyle,
+  normalizeTitleStyle,
+  resolveCoverSubtitle,
+  resolveFieldTypography,
 } from './bookCover';
 
-describe('bookCover pure helpers', () => {
-  it('builds eyebrow from junwang and hallName without fake defaults', () => {
-    expect(buildEyebrow('颍川郡', '聚兴堂')).toBe('颍川郡·聚兴堂');
-    expect(buildEyebrow('颍川郡', '')).toBe('颍川郡');
-    expect(buildEyebrow('', '聚兴堂')).toBe('聚兴堂');
-    expect(buildEyebrow('', '')).toBe('');
-    expect(buildEyebrow('颍川郡', '聚兴堂', { showHall: false })).toBe('颍川郡');
-    expect(buildEyebrow('颍川郡', '聚兴堂', { showJunwang: false })).toBe('聚兴堂');
+describe('bookCover domain helpers (ADR-0103)', () => {
+  it('normalizes cover and title styles with legacy compatibility', () => {
+    expect(normalizeCoverStyle(undefined)).toBe('pine_gold');
+    expect(normalizeCoverStyle('traditional')).toBe('pine_gold');
+    expect(normalizeCoverStyle('pine_gold')).toBe('pine_gold');
+    expect(normalizeCoverStyle('indigo_gold')).toBe('indigo_gold');
+    expect(normalizeCoverStyle('ochre_ivory')).toBe('ochre_ivory');
+    expect(normalizeCoverStyle('modern')).toBe('modern');
+
+    expect(normalizeTitleStyle(undefined)).toBe('traditional');
+    expect(normalizeTitleStyle('pine_gold')).toBe('traditional');
+    expect(normalizeTitleStyle('modern')).toBe('modern');
+
+    expect(COVER_TEMPLATE_PALETTES.map((p) => p.style)).toEqual([
+      'pine_gold',
+      'indigo_gold',
+      'ochre_ivory',
+      'modern',
+    ]);
+    expect(COVER_TEMPLATE_PALETTES[0].clothBg).toBe('#132220');
+    expect(COVER_TEMPLATE_PALETTES[1].clothBg).toBe('#0F213A');
+    expect(COVER_TEMPLATE_PALETTES[2].clothBg).toBe('#C9A735');
   });
 
-  it('computes sexagenary ganzhi year using Lichun (Feb 4) boundary', () => {
-    expect(ganzhiYear('2026-12-16')).toBe('丙午');
-    expect(ganzhiYear('2026-01-15')).toBe('乙巳');
-    expect(ganzhiYear('2026-02-03')).toBe('乙巳');
-    expect(ganzhiYear('2026-02-04')).toBe('丙午');
-    expect(ganzhiYear('2026-02-05')).toBe('丙午');
-    expect(ganzhiYear('')).toBe('');
+  it('builds 4-char vermilion seal text from hallName with safe fallback', () => {
+    expect(buildSealText('聚兴堂')).toBe('聚兴堂印');
+    expect(buildSealText('颍川聚兴堂')).toBe('颍川聚兴');
+    expect(buildSealText('百忍')).toBe('百忍之印');
+    expect(buildSealText('')).toBe('宗谱珍藏');
+    expect(buildSealText(undefined)).toBe('宗谱珍藏');
   });
 
-  it('formats Chinese ordinals 1..99', () => {
-    expect(toChineseOrdinal(1)).toBe('一');
-    expect(toChineseOrdinal(3)).toBe('三');
-    expect(toChineseOrdinal(10)).toBe('十');
-    expect(toChineseOrdinal(12)).toBe('十二');
-    expect(toChineseOrdinal(20)).toBe('二十');
-    expect(toChineseOrdinal(23)).toBe('二十三');
-    expect(toChineseOrdinal(0)).toBe('');
-    expect(toChineseOrdinal(100)).toBe('');
+  it('formats ISO dates and year-month strings into classical Chinese year-month', () => {
+    expect(formatChineseYearMonth('2026-10')).toBe('二零二六年十月');
+    expect(formatChineseYearMonth('2026-10-15')).toBe('二零二六年十月');
+    expect(formatChineseYearMonth('2026-01')).toBe('二零二六年一月');
+    expect(formatChineseYearMonth('2026-12')).toBe('二零二六年十二月');
+    expect(formatChineseYearMonth('2026')).toBe('二零二六年');
+    expect(formatChineseYearMonth('二零二六年十月')).toBe('二零二六年十月');
+    expect(formatChineseYearMonth('')).toBe('');
   });
 
-  it('builds subtitle with ancestorLine, editionNo and ganzhi year', () => {
+  it('resolves coverSubtitle with explicit empty string honored and legacy fallback', () => {
     expect(
-      buildSubtitle({
-        ancestorLine: '箕公支脉',
-        editionNo: 3,
-        date: '2026-12-16',
-      }),
-    ).toBe('箕公支脉 · 丙午三修');
+      resolveCoverSubtitle({ coverSubtitle: '箕公支系 · 丙午三修' }),
+    ).toBe('箕公支系 · 丙午三修');
     expect(
-      buildSubtitle({
-        ancestorLine: '箕公支脉',
+      resolveCoverSubtitle({
+        coverSubtitle: '',
+        ancestorLine: '箕公支系',
         editionNo: 3,
-        date: '2026-12-16',
-        showEditionNo: false,
       }),
-    ).toBe('箕公支脉');
+    ).toBe('');
     expect(
-      buildSubtitle({
-        ancestorLine: '箕公支脉',
-        editionNo: 3,
-        date: '2026-12-16',
-        showAncestorLine: false,
-      }),
-    ).toBe('丙午三修');
-    expect(buildSubtitle({ ancestorLine: '', editionNo: undefined })).toBe('');
+      resolveCoverSubtitle({ subtitleOverride: '旧版副标题' }),
+    ).toBe('旧版副标题');
+    expect(
+      resolveCoverSubtitle(
+        { ancestorLine: '箕公支系', editionNo: 3 },
+        '2026-10',
+      ),
+    ).toBe('箕公支系 · 丙午三修');
   });
 
-  it('parses legacy editionRound into editionNo or subtitleOverride', () => {
-    expect(parseLegacyEditionRound('第三届续修')).toEqual({ editionNo: 3 });
-    expect(parseLegacyEditionRound('第12次修')).toEqual({ editionNo: 12 });
-    expect(parseLegacyEditionRound('光绪重修本')).toEqual({
-      subtitleOverride: '光绪重修本',
+  it('resolves per-field typography defaults and custom overrides across 6 fonts', () => {
+    expect(FRONT_MATTER_FONT_OPTIONS.map((f) => f.value)).toEqual([
+      'qijic',
+      'song',
+      'kai',
+      'fangsong',
+      'mashanzheng',
+      'hei',
+    ]);
+    expect(getFrontMatterFontStack('qijic')).toContain('"QIJIC"');
+
+    const defCoverTitle = resolveFieldTypography('cover.title', 'pine_gold');
+    expect(defCoverTitle.fontFamily).toBe('qijic');
+    expect(defCoverTitle.fontSize).toBeGreaterThan(20);
+
+    const custom = resolveFieldTypography('cover.title', 'pine_gold', {
+      'cover.title': { fontFamily: 'mashanzheng', fontSize: 40, letterSpacing: 8 },
     });
-  });
-
-  it('builds archive code and formatted date with ganzhi', () => {
-    expect(buildArchiveCode('2026', 1)).toBe('YP-2026-001');
-    expect(buildArchiveCode('2026-12-16', 12)).toBe('YP-2026-012');
-    expect(formatDateWithGanzhi('2026-12-16')).toBe('2026年12月16日 · 丙午年');
-  });
-
-  it('checks field visibility with backwards-compatible legacy layout flags', () => {
-    expect(isFieldHidden(['cover.hall'], 'cover.hall')).toBe(true);
-    expect(isFieldHidden(['cover.hall'], 'cover.volume')).toBe(false);
-    expect(
-      isFieldHidden(undefined, 'cover.hall', { showCoverHallName: false }),
-    ).toBe(true);
-    expect(
-      isFieldHidden([], 'cover.hall', { showCoverHallName: false }),
-    ).toBe(false);
-    expect(
-      isFieldHidden(undefined, 'cover.volume', { showCoverVolume: false }),
-    ).toBe(true);
+    expect(custom).toEqual({
+      fontFamily: 'mashanzheng',
+      fontSize: 40,
+      letterSpacing: 8,
+    });
   });
 });

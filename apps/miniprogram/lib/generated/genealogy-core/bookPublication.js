@@ -176,7 +176,11 @@ function normalizeCompiledPage(rawPage, index = 0) {
         title: String(page.title || page.headerTitle || ""),
         author: String(page.author || ""),
         contentHtml: rawHtml,
-        pageTemplate: page.pageTemplate === "modern" || page.pageTemplate === "traditional"
+        pageTemplate: page.pageTemplate === "pine_gold" ||
+            page.pageTemplate === "indigo_gold" ||
+            page.pageTemplate === "ochre_ivory" ||
+            page.pageTemplate === "modern" ||
+            page.pageTemplate === "traditional"
             ? page.pageTemplate
             : undefined,
         frontMatter: (_a = page.frontMatter) !== null && _a !== void 0 ? _a : undefined,

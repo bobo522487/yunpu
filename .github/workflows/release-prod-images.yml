@@ -127,4 +127,4 @@ jobs:
       - name: Print ECS Podman deploy command
         run: |
           echo "Published ${{ matrix.name }} tag: ${{ steps.meta.outputs.primary_tag }}"
-          echo "Run on 2C1G ECS: /opt/yunpu/repo/scripts/prod/deploy.sh ${{ steps.meta.outputs.primary_tag }}"
+          echo "Run on 2C1G ECS: /root/yunpu/scripts/prod/deploy.sh ${{ steps.meta.outputs.primary_tag }}"

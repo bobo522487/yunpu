@@ -1,5 +1,10 @@
 import React from 'react';
-import { buildSealText } from '@/features/books/domain/bookCover';
+import { VermilionSeal } from '@/features/books/components/FrontMatterArtwork';
+import {
+  buildSealText,
+  DEFAULT_FRONT_MATTER_FIELD_STYLES,
+  getFrontMatterFontStack,
+} from '@/features/books/domain/bookCover';
 import type { ProjectRecord } from '../api';
 
 export type FamilyCardSubPath = '/lineage' | '/articles' | '/books' | '/settings';
@@ -10,50 +15,48 @@ export interface FamilyCardProps {
   onNavigate: (project: ProjectRecord, subPath: FamilyCardSubPath) => void;
 }
 
+const BOOK_FONT_FAMILY = getFrontMatterFontStack('qijic');
+const COVER_TITLE_STYLE = DEFAULT_FRONT_MATTER_FIELD_STYLES['cover.title'];
+const COVER_META_STYLE = DEFAULT_FRONT_MATTER_FIELD_STYLES['cover.junwang'];
+
 /**
- * 语义自适应宣纸质感底面：
- * - 默认冷色预设下自动呈现「天青素宣 · 黛墨」
- * - 暖阳暮色预设下自动呈现「温润古宣 · 檀墨」
- * - 暗色模式下自动适配对应深墨宣纸底色
+ * 主题邻近色题签底面：与页面 --background 保持明显明度差（ΔL ≥ 0.10），避免融进浅色/暗色底板。
+ * - 默认冷色预设：浅色呈清雅天青玉纸，暗色呈深黛青墨纸
+ * - 暖阳暮色预设：浅色呈温润古宣缃纸，暗色呈深檀琥珀纸
  */
 const PLAQUE_SURFACE_STYLE: React.CSSProperties = {
+  backgroundColor: 'color-mix(in oklch, var(--accent) 88%, var(--primary) 12%)',
   backgroundImage:
-    'linear-gradient(180deg, color-mix(in oklch, var(--card) 82%, var(--accent) 18%) 0%, var(--card) 44%, color-mix(in oklch, var(--card) 66%, var(--surface-subtle) 34%) 100%)',
+    'linear-gradient(180deg, color-mix(in oklch, var(--accent) 92%, var(--primary) 8%) 0%, color-mix(in oklch, var(--accent) 84%, var(--primary) 16%) 100%)',
 };
 
-const PLAQUE_IDLE_GLOW_STYLE: React.CSSProperties = {
-  backgroundImage:
-    'radial-gradient(ellipse at 50% 14%, color-mix(in oklch, var(--accent) 55%, transparent), transparent 68%)',
+const VERTICAL_META_STYLE: React.CSSProperties = {
+  fontFamily: BOOK_FONT_FAMILY,
+  fontWeight: 400,
+  fontSize: `${COVER_META_STYLE.fontSize}px`,
+  letterSpacing: `${COVER_META_STYLE.letterSpacing}px`,
+  lineHeight: 1.15,
+  writingMode: 'vertical-rl',
+  textOrientation: 'upright',
 };
 
-const PLAQUE_ACTIVE_GLOW_STYLE: React.CSSProperties = {
-  backgroundImage:
-    'radial-gradient(ellipse at 50% 12%, color-mix(in oklch, var(--primary) 16%, transparent), transparent 66%)',
-};
+function resolveTitleTypography(name: string): React.CSSProperties {
+  const len = Array.from(name.trim()).length;
+  const fontSize =
+    len > 11 ? 24 : len > 8 ? 29 : COVER_TITLE_STYLE.fontSize;
+  const letterSpacing =
+    len > 11 ? 2 : len > 8 ? 3 : COVER_TITLE_STYLE.letterSpacing;
 
-/**
- * 2×2 朱红方印：严格遵循古籍印章竖排自右向左读序（右上→右下→左上→左下）。
- * 保留传统印泥朱砂红，与冷色「天青素宣」及暖色「温润古宣」均形成古典点睛对比。
- */
-const PlaqueSeal: React.FC<{ text: string }> = ({ text }) => {
-  const chars = Array.from(text).slice(0, 4);
-  while (chars.length < 4) chars.push('印');
-  // 传统印章 2×2 网格：[左上=第3字, 右上=第1字, 左下=第4字, 右下=第2字]
-  const ordered = [chars[2], chars[0], chars[3], chars[1]];
-
-  return (
-    <span
-      aria-label={`印章：${text}`}
-      className="inline-grid h-8 w-8 shrink-0 grid-cols-2 grid-rows-2 place-items-center rounded-[3px] bg-[#B83227] p-[2.5px] font-serif text-[10px] font-bold leading-none text-[#FDF8EE] shadow-[inset_0_0_0_1px_rgba(253,248,238,0.38)] select-none dark:bg-[#A82C22]"
-    >
-      {ordered.map((ch, idx) => (
-        <span key={idx} className="leading-none">
-          {ch}
-        </span>
-      ))}
-    </span>
-  );
-};
+  return {
+    fontFamily: BOOK_FONT_FAMILY,
+    fontWeight: 400,
+    fontSize: `${fontSize}px`,
+    letterSpacing: `${letterSpacing}px`,
+    lineHeight: 1,
+    writingMode: 'vertical-rl',
+    textOrientation: 'upright',
+  };
+}
 
 export const FamilyCard: React.FC<FamilyCardProps> = ({
   project,
@@ -64,22 +67,14 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
   const articleCount = project.articleCount ?? 0;
   const bookCount = project.bookCount ?? 0;
 
-  const eyebrowParts = [
-    project.junwang?.trim() || null,
+  const junwangText = project.junwang?.trim() || '';
+  const hallText =
     project.hallName && project.hallName.trim() !== project.name.trim()
       ? project.hallName.trim()
-      : null,
-  ].filter(Boolean) as string[];
-
+      : '';
   const ancestorText = project.ancestor?.trim() || '';
   const sealText = buildSealText(project.hallName || project.surname);
-  const nameLen = Array.from(project.name.trim()).length;
-  const titleSizeClass =
-    nameLen > 10
-      ? 'text-[20px] tracking-[0.1em]'
-      : nameLen > 7
-        ? 'text-[24px] tracking-[0.16em]'
-        : 'text-[28px] tracking-[0.22em]';
+  const titleStyle = resolveTitleTypography(project.name);
 
   return (
     <article
@@ -89,71 +84,73 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
       data-document-count={articleCount}
       data-book-count={bookCount}
       data-is-current={String(isCurrent)}
-      className={`family-card group relative overflow-hidden rounded-2xl transition-all duration-200 hover:-translate-y-0.5 ${
+      className={`family-card group relative overflow-hidden rounded-xl transition-all duration-200 hover:-translate-y-0.5 ${
         isCurrent
-          ? 'border border-primary/55 ring-2 ring-primary/20 shadow-[var(--shadow-card-hover)]'
-          : 'border border-border/85 shadow-[var(--shadow-card)] hover:border-primary/45 hover:shadow-[var(--shadow-card-hover)]'
+          ? 'ring-2 ring-primary/70 shadow-[var(--shadow-card-hover)]'
+          : 'shadow-[var(--shadow-card)] hover:ring-1 hover:ring-primary/45 hover:shadow-[var(--shadow-card-hover)]'
       }`}
     >
-      {/* 极致纯净古籍题签：整卡点击直达谱系 */}
+      {/* 复刻谱书封面双线题签：整卡点击直达谱系 */}
       <button
         type="button"
         onClick={() => onNavigate(project, '/lineage')}
         title={`进入「${project.name}」谱系`}
         aria-label={`进入「${project.name}」谱系`}
         style={PLAQUE_SURFACE_STYLE}
-        className="relative block w-full cursor-pointer bg-card p-4 text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="relative block w-full cursor-pointer p-2.5 text-left text-foreground transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        {/* 主题联动宣纸微光（当前激活家族叠一层克制主色顶晕） */}
-        <span
-          aria-hidden="true"
-          style={isCurrent ? PLAQUE_ACTIVE_GLOW_STYLE : PLAQUE_IDLE_GLOW_STYLE}
-          className={`pointer-events-none absolute inset-0 transition-opacity duration-200 ${
-            isCurrent ? 'opacity-100' : 'opacity-70 group-hover:opacity-100'
-          }`}
-        />
-
-        {/* 古籍双栏框线：外粗内细，激活时内外框线与主题主色联动 */}
+        {/* 谱书同款双栏框线：外 2px 内 1px */}
         <div
-          className={`relative border-[1.5px] p-[3px] transition-colors duration-200 ${
+          className={`border-2 p-[3px] transition-colors duration-200 ${
             isCurrent
-              ? 'border-primary/70'
-              : 'border-foreground/45 group-hover:border-foreground/70'
+              ? 'border-primary'
+              : 'border-foreground/75 group-hover:border-foreground'
           }`}
         >
           <div
-            className={`relative flex h-[360px] items-stretch justify-between border px-3.5 py-5 transition-colors duration-200 ${
+            className={`relative flex h-[380px] flex-row-reverse items-stretch justify-between overflow-hidden border px-3 py-4 transition-colors duration-200 ${
               isCurrent
-                ? 'border-primary/30'
-                : 'border-foreground/20 group-hover:border-foreground/32'
+                ? 'border-primary/60'
+                : 'border-foreground/50 group-hover:border-foreground/75'
             }`}
           >
-            {/* 左列：左下始迁祖 + 朱红堂号方印 */}
-            <div className="flex w-8 shrink-0 flex-col items-center justify-end gap-3">
-              {ancestorText && (
-                <span className="whitespace-nowrap font-serif text-[13px] leading-none tracking-[0.18em] text-muted-foreground transition-colors duration-200 group-hover:text-foreground/80 [writing-mode:vertical-rl]">
-                  {ancestorText}
-                </span>
+            {/* 右列：右上竖排 郡望 · 堂号 */}
+            <div className="flex h-full w-6 shrink-0 flex-col items-center justify-start">
+              {(junwangText || hallText) && (
+                <div
+                  className="flex flex-row items-center whitespace-nowrap opacity-90"
+                  style={VERTICAL_META_STYLE}
+                >
+                  {junwangText && <span>{junwangText}</span>}
+                  {junwangText && hallText && (
+                    <span className="my-1 opacity-80">·</span>
+                  )}
+                  {hallText && <span>{hallText}</span>}
+                </div>
               )}
-              <PlaqueSeal text={sealText} />
             </div>
 
-            {/* 中列：家族名称竖排大字（绝不折返换行） */}
-            <div className="flex min-w-0 flex-1 items-center justify-center px-1">
+            {/* 中列：家族名称竖排大字（严格遵循谱书 cover.title 齐伋体 35px / 400 字重） */}
+            <div className="flex h-full min-w-0 flex-1 items-center justify-center px-0.5">
               <h3
-                className={`whitespace-nowrap font-serif font-semibold leading-none text-foreground transition-transform duration-200 group-hover:scale-[1.02] [writing-mode:vertical-rl] ${titleSizeClass}`}
+                className="whitespace-nowrap font-normal leading-none transition-transform duration-200 group-hover:scale-[1.02]"
+                style={titleStyle}
               >
                 {project.name}
               </h3>
             </div>
 
-            {/* 右列：右上竖排 郡望 · 堂号 */}
-            <div className="flex w-8 shrink-0 flex-col items-center justify-start pt-0.5">
-              {eyebrowParts.length > 0 && (
-                <span className="whitespace-nowrap font-serif text-[13px] leading-none tracking-[0.18em] text-muted-foreground transition-colors duration-200 group-hover:text-foreground/80 [writing-mode:vertical-rl]">
-                  {eyebrowParts.join(' · ')}
+            {/* 左列：左下始迁祖 + 谱书同款朱文方印 */}
+            <div className="flex h-full w-7 shrink-0 flex-col items-center justify-end gap-2.5">
+              {ancestorText && (
+                <span
+                  className="whitespace-nowrap opacity-90"
+                  style={VERTICAL_META_STYLE}
+                >
+                  {ancestorText}
                 </span>
               )}
+              <VermilionSeal sealText={sealText} size={26} />
             </div>
           </div>
         </div>

@@ -106,7 +106,13 @@ if [[ -x "${SCRIPT_DIR}/backup-postgres.sh" ]]; then
 fi
 
 echo "==> [2/7] Pulling prebuilt images for tag: ${IMAGE_TAG}..."
-compose pull api web
+# Pull directly via ${CONTAINER_CLI} instead of `podman-compose pull`, because
+# podman-compose 1.0.x exits 0 even when individual `podman pull` calls fail
+# (exit 125), which would otherwise proceed to stop the live api container.
+API_IMAGE="${ACR_REGISTRY}/yunpu-api:${IMAGE_TAG}"
+WEB_IMAGE="${ACR_REGISTRY}/yunpu-web:${IMAGE_TAG}"
+"${CONTAINER_CLI}" pull "${API_IMAGE}"
+"${CONTAINER_CLI}" pull "${WEB_IMAGE}"
 
 echo "==> [3/7] Stopping and removing old api container to free ~250 MiB RAM before migrate..."
 compose stop api || true

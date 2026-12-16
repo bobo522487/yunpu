@@ -11,13 +11,15 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { sanitizeVolumeNo } from '../bookFormat';
 import {
+  CHINESE_FONT_SIZE_OPTIONS,
   type CoverTemplatePalette,
-  formatChineseYearMonth,
+  formatChineseFontSizeLabel,
   FRONT_MATTER_FONT_OPTIONS,
   normalizeCoverStyle,
   normalizeTitleStyle,
   resolveCoverSubtitle,
   resolveFieldTypography,
+  snapToChineseFontSize,
 } from '../domain/bookCover';
 import { buildFrontMatterPages } from '../domain/bookFrontMatter';
 import type {
@@ -111,7 +113,7 @@ const TypographyFieldRow: React.FC<TypographyFieldRowProps> = ({
         >
           <Type size={11} />
           <span>
-            {fontOption.shortLabel} {resolved.fontSize}
+            {fontOption.shortLabel} {formatChineseFontSizeLabel(resolved.fontSize)}
           </span>
         </button>
       </div>
@@ -123,7 +125,7 @@ const TypographyFieldRow: React.FC<TypographyFieldRowProps> = ({
       {expanded && (
         <div
           data-typography-panel={fieldKey}
-          className="grid grid-cols-[1fr_62px_62px] gap-1.5 rounded-md border border-border/80 bg-[var(--surface-subtle)] p-2"
+          className="grid grid-cols-[1fr_72px_58px] gap-1.5 rounded-md border border-border/80 bg-[var(--surface-subtle)] p-2"
         >
           <label className="space-y-0.5">
             <span className="block text-[12px] text-muted-foreground">字体</span>
@@ -147,20 +149,23 @@ const TypographyFieldRow: React.FC<TypographyFieldRowProps> = ({
 
           <label className="space-y-0.5">
             <span className="block text-[12px] text-muted-foreground">字号</span>
-            <input
-              type="number"
+            <select
               aria-label={`${label}字号`}
-              min={8}
-              max={72}
-              value={resolved.fontSize}
+              value={snapToChineseFontSize(resolved.fontSize)}
               onChange={(e) => {
                 const v = Number(e.target.value);
                 if (Number.isFinite(v) && v >= 8 && v <= 72) {
                   onUpdateTypography({ fontSize: v });
                 }
               }}
-              className="h-7 w-full rounded border border-border bg-background px-1.5 text-[12px] text-foreground tabular-nums focus:outline-none focus:ring-1 focus:ring-ring"
-            />
+              className="h-7 w-full rounded border border-border bg-background px-1 text-[12px] text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              {CHINESE_FONT_SIZE_OPTIONS.map((opt) => (
+                <option key={opt.label} value={opt.px}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </label>
 
           <label className="space-y-0.5">
@@ -441,7 +446,7 @@ const TitleTemplateSelector: React.FC<TitleTemplateSelectorProps> = ({
     >
       {TITLE_TEMPLATE_CARDS.map((tpl: TitleTemplateCardDef, idx: number) => {
         const selected = normalized === tpl.style;
-        const isTrad = tpl.style === 'traditional';
+        const isClassical = tpl.style !== 'modern';
         return (
           <button
             key={tpl.style}
@@ -461,12 +466,18 @@ const TitleTemplateSelector: React.FC<TitleTemplateSelectorProps> = ({
             }`}
           >
             <div className="flex items-center justify-center gap-1.5 mb-1.5 py-1.5 px-1 rounded bg-[var(--surface-subtle)] border border-border/60">
-              {/* 扉页正面微缩 */}
+              {/* 扉页微缩 */}
               <div
-                className="relative w-[42px] h-[58px] rounded-[2px] shadow-xs flex items-center justify-center border border-border/80"
+                className="relative w-[42px] h-[58px] overflow-hidden rounded-[2px] shadow-xs flex items-center justify-center border border-border/80"
                 style={{ backgroundColor: tpl.surfaceBg }}
               >
-                {isTrad ? (
+                {tpl.bgImageUrl ? (
+                  <img
+                    src={tpl.bgImageUrl}
+                    alt=""
+                    className="absolute inset-0 h-full w-full object-cover"
+                  />
+                ) : isClassical ? (
                   <div className="flex items-center gap-1">
                     <span
                       className="block w-[5px] h-[22px] rounded-full opacity-55"
@@ -490,11 +501,11 @@ const TitleTemplateSelector: React.FC<TitleTemplateSelectorProps> = ({
               {/* 版权页微缩 */}
               <div
                 className="relative w-[42px] h-[58px] rounded-[2px] shadow-xs flex flex-col items-center justify-between p-1.5 border border-border/80"
-                style={{ backgroundColor: tpl.surfaceBg }}
+                style={{ backgroundColor: tpl.copyrightBg }}
               >
                 <span
                   className="block w-full h-[3px] rounded-full opacity-55"
-                  style={{ backgroundColor: isTrad ? '#333' : '#52606D' }}
+                  style={{ backgroundColor: isClassical ? '#333' : '#52606D' }}
                 />
                 <span className="block w-[14px] h-[14px] rounded-full border-2 border-[#1E1D1B]/80" />
                 <div className="w-full space-y-0.5">
@@ -667,21 +678,8 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
     [activeTab, patchPublishingMeta, pub.pageTemplates],
   );
 
-  const handleToggleGroup = useCallback(
-    (checked: boolean) => {
-      if (activeTab === 'cover') {
-        patchPublishingMeta({ showCoverPage: checked });
-      } else {
-        patchPublishingMeta({ showTitlePage: checked });
-      }
-    },
-    [activeTab, patchPublishingMeta],
-  );
-
   const currentTabDef =
     FRONT_MATTER_TABS.find((t) => t.id === activeTab) ?? FRONT_MATTER_TABS[0];
-  const groupEnabled =
-    activeTab === 'cover' ? frontMatter.showCoverPage : frontMatter.showTitlePage;
   const activeStyle: BookFrontMatterStyle =
     activeTab === 'cover' ? frontMatter.coverStyle : frontMatter.titleStyle;
 
@@ -708,9 +706,6 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
   const editorValue =
     editorDraft !== null ? editorDraft : (book.editor ?? '');
   const subtitleValue = resolveCoverSubtitle(pub, book.compilationDate);
-  const compilationDateHint = book.compilationDate
-    ? `扉页显示：${formatChineseYearMonth(book.compilationDate)}`
-    : '留空不显示，支持如 2026-10 或 二零二六年十月';
 
   const commitBookName = (raw: string) => {
     setBookNameDraft(null);
@@ -829,7 +824,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
           onChange={(e) =>
             patchPublishingMeta({ coverSubtitle: e.target.value })
           }
-          placeholder="留空不显示，如：箕公支系 · 丙午三修"
+          placeholder="如：箕公支系 · 丙午三修"
           className="h-8 text-[13px]"
         />
       </TypographyFieldRow>
@@ -857,7 +852,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
           onFocus={() => setFocusedField(`${fieldPrefix}.junwang`)}
           onBlur={() => setFocusedField(null)}
           onChange={(e) => patchPublishingMeta({ junwang: e.target.value })}
-          placeholder="留空不显示，如：颍川郡 / 清河郡"
+          placeholder="如：颍川郡"
           className="h-8 text-[13px]"
         />
       </TypographyFieldRow>
@@ -888,7 +883,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
             commitHallName(e.target.value);
           }}
           onChange={(e) => setHallNameDraft(e.target.value)}
-          placeholder="留空不显示，如：聚兴堂"
+          placeholder="如：聚兴堂"
           className="h-8 text-[13px]"
         />
       </TypographyFieldRow>
@@ -932,7 +927,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
             }
             setVolumeNoDraft(sanitizeVolumeNo(e.target.value));
           }}
-          placeholder="留空不显示，如：卷一"
+          placeholder="如：卷一"
           className="h-8 text-[13px]"
         />
       </TypographyFieldRow>
@@ -1025,24 +1020,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
           aria-labelledby={`tab-fm-${activeTab}`}
           className="w-full lg:w-[312px] shrink-0 lg:border-r border-b lg:border-b-0 border-border bg-background lg:overflow-y-auto p-4 space-y-4"
         >
-          {/* 组级总开关 */}
-          <label className="yp-touch-target flex items-center justify-between gap-2 rounded-lg border border-border/80 bg-[var(--surface-subtle)] px-3 py-2 cursor-pointer select-none">
-            <span className="text-[13px] font-medium text-foreground">
-              {currentTabDef.groupToggleLabel}
-            </span>
-            <input
-              type="checkbox"
-              checked={groupEnabled}
-              onChange={(e) => handleToggleGroup(e.target.checked)}
-              aria-label={currentTabDef.groupToggleLabel}
-              className="h-4 w-4 accent-primary cursor-pointer"
-            />
-          </label>
 
-          <p className="text-[12px] leading-relaxed text-muted-foreground">
-            输入框留空自动隐藏；点击每项右侧字体标签可单独调节字体（含齐伋复刻体
-            QIJIC）、字号与字间距。
-          </p>
 
           {activeTab === 'cover' ? (
             <div className="space-y-3">{sharedFiveFields}</div>
@@ -1050,10 +1028,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
             <div className="space-y-3">
               {sharedFiveFields}
 
-              <div className="pt-2 border-t border-border/70 space-y-3">
-                <div className="text-[12px] font-semibold tracking-wider text-muted-foreground">
-                  版权页信息（自动附带小程序码）
-                </div>
+              <div className="pt-3 border-t border-border/70 space-y-3">
 
                 <TypographyFieldRow
                   label="主编"
@@ -1081,7 +1056,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                       commitEditor(e.target.value);
                     }}
                     onChange={(e) => setEditorDraft(e.target.value)}
-                    placeholder="留空不显示，如：陈氏编委会"
+                    placeholder="如：陈氏编委会"
                     className="h-8 text-[13px]"
                   />
                 </TypographyFieldRow>
@@ -1118,7 +1093,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                     onChange={(e) =>
                       patchPublishingMeta({ responsibleEditor: e.target.value })
                     }
-                    placeholder="留空不显示，如：陈兴恕"
+                    placeholder="如：陈兴恕"
                     className="h-8 text-[13px]"
                   />
                 </TypographyFieldRow>
@@ -1140,7 +1115,6 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                   onUpdateTypography={(patch) =>
                     handleFieldTypographyPatch('title.compilationDate', patch)
                   }
-                  hint={compilationDateHint}
                 >
                   <Input
                     id="fm-title-date"
@@ -1186,20 +1160,8 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
           aria-label="双页实时预览舞台"
           className="flex-1 min-w-0 min-h-[420px] bg-[var(--surface-canvas)] flex flex-col items-center justify-center p-5 overflow-auto relative"
         >
-          {!groupEnabled && (
-            <div
-              role="status"
-              className="mb-3 rounded-full border border-border bg-background/90 px-3.5 py-1 text-[12px] text-muted-foreground shadow-xs"
-            >
-              当前已关闭「{currentTabDef.label}
-              」—— 下方预览仅供参考，导出与印刷时将跳过这两页
-            </div>
-          )}
-
           <div
-            className={`flex items-center justify-center transition-opacity duration-200 ${
-              groupEnabled ? 'opacity-100' : 'opacity-45'
-            }`}
+            className="flex items-center justify-center"
             style={{ gap: SPREAD_GAP_PX }}
           >
             <ScaledPageCard

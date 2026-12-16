@@ -37,6 +37,8 @@ export type CoreFrontMatterStyle =
   | "indigo_gold"
   | "ochre_ivory"
   | "traditional"
+  | "song_landscape"
+  | "palace_dragon"
   | "modern";
 
 export type CoreFrontMatterFontFamily =
@@ -357,6 +359,8 @@ export function normalizeCompiledPage(
       page.pageTemplate === "pine_gold" ||
       page.pageTemplate === "indigo_gold" ||
       page.pageTemplate === "ochre_ivory" ||
+      page.pageTemplate === "song_landscape" ||
+      page.pageTemplate === "palace_dragon" ||
       page.pageTemplate === "modern" ||
       page.pageTemplate === "traditional"
         ? page.pageTemplate

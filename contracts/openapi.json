@@ -4746,7 +4746,7 @@
         },
         "required": ["id","projectId","bookId","bindingStyle","lineageStyle","paperSize","pageCount","memberCount","wordCount","printStatus","publishedAt","layoutSnapshot","pages","createdAt"]
       },
-      "BookFrontMatterStyleSchema": {"type":"string","enum":["pine_gold","indigo_gold","ochre_ivory","traditional","modern"]},
+      "BookFrontMatterStyleSchema": {"type":"string","enum":["pine_gold","indigo_gold","ochre_ivory","traditional","song_landscape","palace_dragon","modern"]},
       "BookIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"bookId":{"$ref":"#/components/schemas/Uuid"}},

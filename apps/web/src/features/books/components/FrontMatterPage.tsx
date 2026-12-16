@@ -8,6 +8,7 @@ import {
   normalizeTitleStyle,
   resolveFieldTypography,
   sanitizeQrImageDataUrl,
+  TITLE_TEMPLATE_VISUALS,
 } from '../domain/bookCover';
 import {
   buildFrontMatterPages,
@@ -440,21 +441,39 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
     const volumeText = (payload.volumeNo ?? '').trim();
     const dateText = (payload.compilationDate ?? '').trim();
 
-    if (titleStyle === 'traditional') {
+    if (titleStyle !== 'modern') {
+      const visual = TITLE_TEMPLATE_VISUALS[titleStyle];
+      const subtitlePosClass = visual.insetFrame
+        ? 'right-[9.5%] top-[10%]'
+        : 'right-[7.5%] top-[6%]';
+      const metaPosClass = visual.insetFrame
+        ? 'bottom-[9.5%] left-[9.5%] rounded bg-[#F6F0E0]/75 px-1.5 py-1'
+        : 'bottom-[7%] left-[7.5%]';
+
       return (
         <div
           data-front-matter-type="title_page"
-          data-front-matter-style="traditional"
-          className="relative flex-1 overflow-hidden bg-[#FFFDF9] text-[#1E1C1A] select-none"
+          data-front-matter-style={titleStyle}
+          className="relative flex-1 overflow-hidden text-[#1E1C1A] select-none"
+          style={{ backgroundColor: visual.titlePaperBg }}
         >
-          <TitlePageDragonFrame />
+          {visual.bgImageUrl ? (
+            <img
+              src={visual.bgImageUrl}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+            />
+          ) : (
+            <TitlePageDragonFrame />
+          )}
 
           {/* 右上竖排副标题 */}
           {subtitleText && (
             <div
               data-field="title.subtitle"
-              className={`absolute right-[7.5%] top-[6%] z-10 px-1 py-0.5 text-[#2C2824] ${highlightClass(subtitleActive)}`}
-              style={fieldTextStyle('title.subtitle', 'traditional', payload, true)}
+              className={`absolute ${subtitlePosClass} z-10 whitespace-nowrap px-1 py-0.5 text-[#2C2824] ${highlightClass(subtitleActive)}`}
+              style={fieldTextStyle('title.subtitle', titleStyle, payload, true)}
             >
               {subtitleText}
             </div>
@@ -465,8 +484,8 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
             {titleText && (
               <h1
                 data-field="title.title"
-                className={`font-normal leading-none px-1.5 py-2 text-[#1A1816] ${highlightClass(titleActive)}`}
-                style={fieldTextStyle('title.title', 'traditional', payload, true)}
+                className={`whitespace-nowrap font-normal leading-none px-1.5 py-2 text-[#1A1816] ${highlightClass(titleActive)}`}
+                style={fieldTextStyle('title.title', titleStyle, payload, true)}
               >
                 {titleText}
               </h1>
@@ -475,7 +494,9 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
 
           {/* 左下双列竖排：右列「郡望·堂号 卷号」，左列「中文年月」 */}
           {(junwangText || hallText || volumeText || dateText) && (
-            <div className="absolute bottom-[7%] left-[7.5%] z-10 flex flex-row-reverse items-start gap-2 text-[#2E2A26]">
+            <div
+              className={`absolute ${metaPosClass} z-10 flex flex-row-reverse items-start gap-2 text-[#2E2A26]`}
+            >
               {(junwangText || hallText || volumeText) && (
                 <div
                   className="flex flex-row items-center whitespace-nowrap"
@@ -489,7 +510,7 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
                     <span
                       data-field="title.junwang"
                       className={`px-0.5 ${highlightClass(junwangActive)}`}
-                      style={fieldTextStyle('title.junwang', 'traditional', payload)}
+                      style={fieldTextStyle('title.junwang', titleStyle, payload)}
                     >
                       {junwangText}
                     </span>
@@ -499,7 +520,7 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
                     <span
                       data-field="title.hall"
                       className={`px-0.5 ${highlightClass(hallActive)}`}
-                      style={fieldTextStyle('title.hall', 'traditional', payload)}
+                      style={fieldTextStyle('title.hall', titleStyle, payload)}
                     >
                       {hallText}
                     </span>
@@ -511,7 +532,7 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
                     <span
                       data-field="title.volume"
                       className={`px-0.5 ${highlightClass(volumeActive)}`}
-                      style={fieldTextStyle('title.volume', 'traditional', payload)}
+                      style={fieldTextStyle('title.volume', titleStyle, payload)}
                     >
                       {volumeText}
                     </span>
@@ -522,10 +543,10 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
               {dateText && (
                 <div
                   data-field="title.compilationDate"
-                  className={`px-0.5 ${highlightClass(dateActive)}`}
+                  className={`whitespace-nowrap px-0.5 ${highlightClass(dateActive)}`}
                   style={fieldTextStyle(
                     'title.compilationDate',
-                    'traditional',
+                    titleStyle,
                     payload,
                     true,
                   )}
@@ -630,12 +651,24 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
     'cover.title',
   ]);
 
-  if (titleStyle === 'traditional') {
+  const titleTypo = resolveFieldTypography(
+    'title.title',
+    titleStyle,
+    payload.fieldStyles,
+  );
+  const copyrightTitleFontStyle: React.CSSProperties = {
+    fontFamily: getFrontMatterFontStack(titleTypo.fontFamily),
+    fontWeight: titleTypo.fontFamily === 'qijic' ? 400 : 600,
+  };
+
+  if (titleStyle !== 'modern') {
+    const visual = TITLE_TEMPLATE_VISUALS[titleStyle];
     return (
       <div
         data-front-matter-type="copyright"
-        data-front-matter-style="traditional"
-        className="relative flex flex-1 flex-col overflow-hidden bg-[#FFFDF9] text-[#1C1917] select-none"
+        data-front-matter-style={titleStyle}
+        className="relative flex flex-1 flex-col overflow-hidden text-[#1C1917] select-none"
+        style={{ backgroundColor: visual.copyrightPaperBg }}
       >
         <CopyrightBackdropArtwork />
 
@@ -646,12 +679,15 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
 
         {/* 左下简洁横排版权块 */}
         <div className="relative z-10 px-12 pb-14 pt-2 text-left">
-          <div className="inline-flex flex-col gap-1.5 rounded bg-[#FFFDF9]/80 px-2 py-1.5 backdrop-blur-[1px]">
+          <div
+            className="inline-flex flex-col gap-1.5 rounded px-2 py-1.5 backdrop-blur-[1px]"
+            style={{ backgroundColor: `${visual.copyrightPaperBg}CC` }}
+          >
             {titleText && (
               <div
                 data-field="copyright.title"
-                className={`text-[16px] font-bold tracking-[0.06em] text-[#1C1917] ${highlightClass(titleActive)}`}
-                style={{ fontFamily: getFrontMatterFontStack('song') }}
+                className={`text-[16px] tracking-[0.06em] text-[#1C1917] ${highlightClass(titleActive)}`}
+                style={copyrightTitleFontStyle}
               >
                 {titleText}
               </div>
@@ -660,7 +696,7 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
               <div
                 data-field="title.editor"
                 className={`text-[#44403C] ${highlightClass(editorActive)}`}
-                style={fieldTextStyle('title.editor', 'traditional', payload)}
+                style={fieldTextStyle('title.editor', titleStyle, payload)}
               >
                 主编：{editorText}
               </div>
@@ -671,7 +707,7 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
                 className={`text-[#44403C] ${highlightClass(respActive)}`}
                 style={fieldTextStyle(
                   'title.responsibleEditor',
-                  'traditional',
+                  titleStyle,
                   payload,
                 )}
               >
@@ -718,7 +754,9 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
           <div className="w-full max-w-[300px] space-y-2 border-t border-[#1F2933]/15 pt-4 text-left">
             {titleText && (
               <div
-                className={`text-[15px] font-semibold text-[#1F2933] ${highlightClass(titleActive)}`}
+                data-field="copyright.title"
+                className={`text-[16px] text-[#1F2933] ${highlightClass(titleActive)}`}
+                style={copyrightTitleFontStyle}
               >
                 {titleText}
               </div>

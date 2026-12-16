@@ -1343,6 +1343,8 @@ export const BOOK_FRONT_MATTER_STYLES = [
   "indigo_gold",
   "ochre_ivory",
   "traditional",
+  "song_landscape",
+  "palace_dragon",
   "modern",
 ] as const;
 export const BookFrontMatterStyleSchema = z.enum(BOOK_FRONT_MATTER_STYLES);

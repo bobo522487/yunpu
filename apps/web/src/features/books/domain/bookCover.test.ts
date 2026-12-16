@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildSealText,
+  CHINESE_FONT_SIZE_OPTIONS,
   COVER_TEMPLATE_PALETTES,
+  formatChineseFontSizeLabel,
   formatChineseYearMonth,
   FRONT_MATTER_FONT_OPTIONS,
   getFrontMatterFontStack,
@@ -10,6 +12,8 @@ import {
   resolveCoverSubtitle,
   resolveFieldTypography,
   sanitizeQrImageDataUrl,
+  snapToChineseFontSize,
+  TITLE_TEMPLATE_VISUALS,
 } from './bookCover';
 
 describe('bookCover domain helpers (ADR-0103)', () => {
@@ -23,7 +27,15 @@ describe('bookCover domain helpers (ADR-0103)', () => {
 
     expect(normalizeTitleStyle(undefined)).toBe('traditional');
     expect(normalizeTitleStyle('pine_gold')).toBe('traditional');
+    expect(normalizeTitleStyle('song_landscape')).toBe('song_landscape');
+    expect(normalizeTitleStyle('palace_dragon')).toBe('palace_dragon');
     expect(normalizeTitleStyle('modern')).toBe('modern');
+    expect(TITLE_TEMPLATE_VISUALS.song_landscape.bgImageUrl).toBe(
+      '/images/front-matter/title-song-landscape.jpg',
+    );
+    expect(TITLE_TEMPLATE_VISUALS.palace_dragon.bgImageUrl).toBe(
+      '/images/front-matter/title-palace-dragon.jpg',
+    );
 
     expect(COVER_TEMPLATE_PALETTES.map((p) => p.style)).toEqual([
       'pine_gold',
@@ -118,5 +130,18 @@ describe('bookCover domain helpers (ADR-0103)', () => {
       fontSize: 72,
       letterSpacing: -4,
     });
+  });
+
+  it('maps 13 standard Chinese font size tiers and snaps legacy px values cleanly', () => {
+    expect(CHINESE_FONT_SIZE_OPTIONS.length).toBe(13);
+    expect(formatChineseFontSizeLabel(56)).toBe('初号');
+    expect(formatChineseFontSizeLabel(48)).toBe('小初');
+    expect(formatChineseFontSizeLabel(35)).toBe('一号');
+    expect(formatChineseFontSizeLabel(14)).toBe('五号');
+    expect(formatChineseFontSizeLabel(12)).toBe('小五');
+    expect(formatChineseFontSizeLabel(10)).toBe('六号');
+    // 历史保存的 38px 吸附至最接近的一号(35px)
+    expect(snapToChineseFontSize(38)).toBe(35);
+    expect(formatChineseFontSizeLabel(38)).toBe('一号');
   });
 });

@@ -3,7 +3,7 @@
 - **日期**：2026-12-16
 - **来源决策**：ADR-0099（Web 谱书三步工作流、显式移动端发布与无付费高清印刷版），并遵循 ADR-0058 的确定性编译器与所见即所得原则
 - **术语依据**：`GLOSSARY.md`（谱书版本、移动端发布；废弃「谱例 / 发行版本 / 版次」）
-- **状态**：P0（W1–W11）已实施，P1/P2（W12–W15）待实施；本清单为本地跟踪底稿，可按 `docs/agents/issue-tracker.md` 拆为 GitHub Issues（父 Issue 对应本清单）
+- **状态**：W1–W15 已实施；本清单为本地跟踪底稿，可按 `docs/agents/issue-tracker.md` 拆为 GitHub Issues（父 Issue 对应本清单）
 - **非目标**：不恢复旧式互斥盲页签；不引入支付/权益/页数余额系统；不重写 `bookCompiler` 版式算法；不改变谱文与谱书实体关系
 
 ## 决策摘要
@@ -163,34 +163,34 @@
 
 ### W12 弹窗焦点管理、步骤可访问性与键盘操作（P1）
 
-- [ ] 新建/编辑元信息、阅读器与确认弹窗统一使用可访问对话框：初始聚焦、焦点陷阱、Escape 关闭、关闭归还触发按钮焦点、`aria-labelledby`/`aria-describedby`。
-- [ ] 步骤导航支持键盘与语义化按钮/标签（当前步骤 `aria-current`），帮助提示可键盘触发与关闭。
-- [ ] 目录上移/下移保留并补全可见焦点环与可读 `aria-label`，不依赖 hover 才显示关键操作。
+- [x] 新建/编辑元信息、阅读器与确认弹窗统一使用可访问对话框：初始聚焦、焦点陷阱、Escape 关闭、关闭归还触发按钮焦点、`aria-labelledby`/`aria-describedby`。
+- [x] 步骤导航支持键盘与语义化按钮/标签（当前步骤 `aria-current`），帮助提示可键盘触发与关闭。
+- [x] 目录上移/下移保留并补全可见焦点环与可读 `aria-label`，不依赖 hover 才显示关键操作。
 
 **验收标准**
 - 仅用键盘可完成步骤切换、模板应用、生成确认与关闭弹窗并回到触发控件；自动化或手工检查记录结果。
 
 ### W13 窄屏响应式与触控基线（P1）
 
-- [ ] 窄屏下右侧 `BookAssetPickerPanel` 改为抽屉/底部面板，工作台从三栏折叠为单栏；不产生横向滚动。
-- [ ] 触屏断点交互目标 ≥44×44 CSS 像素；11px 文本提升到至少 12px，阅读区正文保持可读字号。
-- [ ] 版式卡片网格、版本卡片操作在窄屏可换行且主操作可达。
+- [x] 窄屏下右侧 `BookAssetPickerPanel` 改为抽屉/底部面板，工作台从三栏折叠为单栏；不产生横向滚动。
+- [x] 触屏断点交互目标 ≥44×44 CSS 像素；11px 文本提升到至少 12px，阅读区正文保持可读字号。
+- [x] 版式卡片网格、版本卡片操作在窄屏可换行且主操作可达。
 
 **验收标准**
 - 在 375px、768px 与桌面宽度下无横向滚动、无遮挡焦点；主流程（目录→版式→生成）可完成。
 
 ### W14 拆分 `BookCatalogWorkbench` / `BookWorkspace` 大组件（P2）
 
-- [ ] 拆分 `CatalogSection`、`CatalogArticleCard`、`CatalogLineageCard`、`CatalogToolbar`、步骤壳与步骤视图；状态与命令回调保持单一数据流。
-- [ ] 拆分后现有目录命令与测试不回归，避免复制第二套目录状态。
+- [x] 拆分 `CatalogSection`、`CatalogArticleCard`、`CatalogLineageCard`、`CatalogToolbar`、步骤壳与步骤视图；状态与命令回调保持单一数据流。
+- [x] 拆分后现有目录命令与测试不回归，避免复制第二套目录状态。
 
 **验收标准**
 - 目录相关组件职责清晰、单文件规模明显下降；测试通过且无重复领域逻辑。
 
 ### W15 编译耗时基线与共享编译口径收敛评估（P2）
 
-- [ ] 对代表性大谱系记录 `compileBookEdition`、预览渲染与步骤切换耗时基线。
-- [ ] 评估将 `CompiledPage` 编译/归一化口径下沉共享包（供 Web 与小程序阅读器复用）并记录后续方案，不在本阶段盲目迁移。
+- [x] 对代表性大谱系记录 `compileBookEdition`、预览渲染与步骤切换耗时基线。
+- [x] 评估将 `CompiledPage` 编译/归一化口径下沉共享包（供 Web 与小程序阅读器复用）并记录后续方案，不在本阶段盲目迁移。
 
 **验收标准**
 - 产出基线数据与是否需要缓存/Worker/共享包的明确结论；若实施缓存，验证编辑目录后实时更新仍正确。
@@ -203,3 +203,12 @@
 - **Web**：三步步骤与 `step/book` URL 同步；`BookLayoutStep` 独立版式视图（版式卡片、高级参数、实时分页/印刷校样）；`BookEditionsStep` 独立视图（同步开关、发布切换、上限说明、定稿确认后下载）；伪保存按钮移除并改为自动保存状态条（含重试/重新加载）；viewer 使用已发布快照版式渲染。
 - **验证**：Web 全量单元测试 92 文件 383 用例通过；小程序测试 10 文件 73 用例通过；`apps/api/test/book-edition-contract.test.ts`、`env-production.test.ts` 共 10 用例通过；Web typecheck/build、Web lint（0 error）、API tsc、Biome（改动文件）通过；OpenAPI 导出一致。
 - **未在本机执行**：依赖 PostgreSQL 的 `tests/genealogy/article-book-cloud.test.ts` 集成用例与 Web 浏览器组件测试（本机无测试数据库与 Chromium 浏览器）；已在 CI/有数据库环境执行。`tsc`/`lint` 对未改动共享文件的 CRLF 提示不属于本次变更。
+
+### W12–W15 实施记录（2026-12-16 续）
+
+- **W12 弹窗焦点与键盘可访问性**：`ModalShell` 统一 focusin 触发元素记录、打开时初始聚焦（保留子元素 autoFocus，否则聚焦对话框）、Tab/Shift+Tab 焦点陷阱、关闭归还触发元素焦点，并支持 `aria-describedby` 与全屏模式；`BookMetaModal`、`BookReaderModal`（全屏）与 `ConfirmDialog` 统一迁移到 `ModalShell`。步骤导航拆为 `BookStepNav`，使用语义化 `ol/li`、`aria-current="step"`、完整 `aria-label`，支持左右方向键/Home/End 切换并移动焦点；`HelpTipButton` 增加 `aria-expanded/aria-controls/aria-describedby`、Escape 关闭与 `data-help-popover`；目录操作取消 `group-hover:opacity-100` 依赖并补全焦点环。
+- **W13 窄屏响应式与触控基线**：`BookCatalogStep` 在 `<lg` 隐藏右侧素材池，改为底部抽屉（复用 `ModalShell`），桌面保留常驻面板；`BookLayoutStep` 在窄屏改为上下堆叠、模板卡片 1/2 列网格，`BookRightPanel` 在 `<xl` 隐去；`BookEditionsStep` 版本卡片窄屏纵向堆叠、按钮可换行。`index.css` 增加 `@media (pointer: coarse), (max-width: 767px)` 下 `.yp-touch-target` 最小 44×44 CSS 像素；谱书工作流组件 10/11px 文案统一提升为 12px，弹窗、步骤、目录、版式、版本与阅读器控件补充触控类。
+- **W14 组件拆分**：`BookCatalogWorkbench` 从 1270+ 行收敛为 ~177 行编排层，拆出 `CatalogFrontMatter`、`CatalogSection`、`CatalogToolbar`、`CatalogDnd`、`CatalogArticleCard`、`CatalogSystemCard`、`CatalogLineageCard`；`BookWorkspace` 拆分出 `BookStepNav`、`BookCatalogStep` 与 `useBookCatalogInteractions` Hook（~640 行），目录状态与 `dispatchCatalogCommand` 保持单一数据流，无第二套目录状态。
+- **W15 性能基线与共享口径**：新增 opt-in 基准 `apps/web/src/features/books/bookCompiler.perf.test.ts` 与报告 `docs/plans/2026-12-16-book-compiler-performance-baseline.md`。开发服务器（Linux/Node 26.13.1）1000 人/30 篇/296 页：`compileBookEdition` 中位 178.71 ms（p95 211.59 ms），印刷 HTML 4.44 ms，单页预览 0.66–0.85 ms，版式步骤切换 SSR 32.25 ms；规模 300/1000/2500 人中位 65.49/175.64/877.28 ms。结论：步骤切换无需重编译，但编辑触发全量同步编译超过帧预算，生成版本存在重复编译；本阶段不实施缓存/Worker，建议后续复用 `liveEdition`、大谱书 Worker/防抖与按文章/谱系节点增量缓存；不整体迁移 `compileBookEdition` 到共享包，优先抽取双端重复的 `CompiledPage` 展示归一化/中文数字口径到共享纯函数模块（详见基线条目报告）。
+- **W12–W15 验证**：Web 全量单元测试 97 文件（96 通过、1 个 opt-in 性能基准默认跳过），394 用例通过、1 跳过（含 `modal.test.ts`、`bookA11y.test.ts`、`bookResponsive.test.ts`、`bookWorkflowSplit.test.ts`）；Web typecheck、生产构建通过；Web ESLint 0 error；小程序 `book-reader.test.ts` 与 `yunpu-client.test.ts` 共 17 用例通过；W15 基线用例在开发服务器 Node 26.13.1 执行通过并清理临时文件。
+- **说明**：本机无 Playwright/Chromium，W12–W13 的键盘与 375/768 视口验收以 DOM 测试（happy-dom）、SSR 断言与静态约束覆盖，未做真实浏览器截图回归；`tests/genealogy/article-book-cloud.test.ts` 等依赖 PostgreSQL 的集成用例仍由 CI/开发服务器数据库环境执行。

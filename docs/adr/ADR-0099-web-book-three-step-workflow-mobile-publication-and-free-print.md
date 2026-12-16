@@ -77,3 +77,7 @@
 - **非目标**：不恢复旧式互斥盲页签；不重写 `bookCompiler` 算法或版式体系；不引入付费/权益系统；不改变谱文与谱书实体关系。
 - **文档影响**：`GLOSSARY.md` 更新「谱书版本」定义、新增「移动端发布」术语并登记废弃用词；ADR-0058 增加本 ADR 的修订注记。
 - **后续**：改造任务与验收清单见 `docs/plans/2026-12-16-web-book-workflow-hardening-tasks.md`。
+
+## 9. 实施进展（2026-12-16 续）
+
+W12–W15 已按本 ADR 落地：弹窗统一焦点管理与步骤键盘导航、窄屏素材抽屉与 44px/12px 触控基线、`BookCatalogWorkbench`/`BookWorkspace` 组件拆分，以及 `docs/plans/2026-12-16-book-compiler-performance-baseline.md` 的编译性能基线与共享口径评估。基线结论：保留 Web 侧 `compileBookEdition`，后续优先做生成复用 `liveEdition`、大谱书 Worker/防抖与增量缓存；先抽取 `CompiledPage` 展示归一化/中文数字等双端重复纯函数到共享模块。

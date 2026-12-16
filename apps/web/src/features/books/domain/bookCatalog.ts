@@ -63,11 +63,6 @@ export const SYSTEM_NODE_META: Record<
     defaultTitle: '扉页与编委版权页',
     description: '实时读取谱书郡望、堂号、修次与编委会信息，自动生成扉页',
   },
-  colophon: {
-    badgeLabel: '付印登记',
-    defaultTitle: '付印事项与领谱登记',
-    description: '实时读取承印机构、存档编号与发行日期，自动生成付印登记表',
-  },
 };
 
 export function isPlaceholderArticleNode(node: CatalogNode): boolean {
@@ -82,21 +77,72 @@ function resolveActiveSectionCode(code: CatalogSectionCode): CatalogSectionCode 
  * 唯一真相源：将历史谱书中残留的 `sections.lineage.items` 无损归并到 `body`，
  * 并清空 `lineage.items`，保证全链路统一按「卷首 / 正文 / 卷末」三节处理。
  */
+function stripRemovedSystemNodes(items: CatalogNode[]): CatalogNode[] {
+  let changed = false;
+  const out: CatalogNode[] = [];
+  for (const item of items) {
+    if (
+      item.nodeType === 'system' &&
+      (item.kind as string) === 'colophon'
+    ) {
+      changed = true;
+      continue;
+    }
+    if (item.nodeType === 'chapter') {
+      const nextChildren = item.children.filter(
+        (c) => !(c.nodeType === 'system' && (c.kind as string) === 'colophon'),
+      );
+      if (nextChildren.length !== item.children.length) {
+        changed = true;
+        out.push({ ...item, children: nextChildren });
+      } else {
+        out.push(item);
+      }
+      continue;
+    }
+    out.push(item);
+  }
+  return changed ? out : items;
+}
+
 export function normalizeBookCatalogSections(
   sections: BookCatalogSections,
 ): BookCatalogSections {
   const legacyLineageItems = sections.lineage?.items ?? [];
-  if (legacyLineageItems.length === 0) return sections;
+  const prefaceItems = stripRemovedSystemNodes(sections.preface.items);
+  const bodyBase =
+    legacyLineageItems.length > 0
+      ? [...sections.body.items, ...legacyLineageItems]
+      : sections.body.items;
+  const bodyItems = stripRemovedSystemNodes(bodyBase);
+  const appendixItems = stripRemovedSystemNodes(sections.appendix.items);
+
+  if (
+    legacyLineageItems.length === 0 &&
+    prefaceItems === sections.preface.items &&
+    bodyItems === sections.body.items &&
+    appendixItems === sections.appendix.items
+  ) {
+    return sections;
+  }
   return {
     ...sections,
+    preface:
+      prefaceItems === sections.preface.items
+        ? sections.preface
+        : { ...sections.preface, items: prefaceItems },
     body: {
       ...sections.body,
-      items: [...sections.body.items, ...legacyLineageItems],
+      items: bodyItems,
     },
     lineage: {
       ...sections.lineage,
       items: [],
     },
+    appendix:
+      appendixItems === sections.appendix.items
+        ? sections.appendix
+        : { ...sections.appendix, items: appendixItems },
   };
 }
 

@@ -40,6 +40,7 @@ import {
   flattenCatalogLeaves,
   normalizeBookCatalogSections,
 } from './domain/bookCatalog';
+import { buildFrontMatterPages } from './domain/bookFrontMatter';
 
 
 export function resolveChartPersons(
@@ -193,42 +194,15 @@ function buildSystemNodeHtml(
   book: BookRecord,
   generationWords: string[],
 ): string {
-  const pub = book.layoutConfig.publishingMeta;
-  if (node.kind === 'title_page') {
-    const rows: Array<[string, string]> = [
-      ['谱书名号', `《${book.bookName}》`],
-      ['卷次', book.volumeNo || '卷一'],
-      ['堂号', book.hallName || '—'],
-      ['郡望', pub?.junwang?.trim() || '—'],
-      ['修谱年份', book.compilationDate || '—'],
-      ['续修届次', pub?.editionRound?.trim() || '—'],
-      ['主编 / 编者', book.editor || '家族编委会'],
-      ['印行单位', pub?.publisher?.trim() || '—'],
-      ['存档编号', pub?.archiveCode?.trim() || '—'],
-    ];
-    const tableRows = rows
-      .map(
-        ([k, v]) =>
-          `<tr><th style="width:32%;text-align:left;padding:6px 8px;border:1px solid #d6cfc2;background:#f7f4ee">${escapeHtml(k)}</th><td style="padding:6px 8px;border:1px solid #d6cfc2">${escapeHtml(v)}</td></tr>`,
-      )
-      .join('');
-    const boardText = pub?.editorialBoard?.trim();
-    const boardHtml = boardText
-      ? `<h3>编委会名录</h3><p style="white-space:pre-wrap">${escapeHtml(boardText)}</p>`
-      : '';
-    return `<table style="width:100%;border-collapse:collapse;margin:8px 0 14px"><tbody>${tableRows}</tbody></table>${boardHtml}`;
-  }
-
   if (node.kind === 'zibei') {
     const cleanWords = generationWords.map((w) => w.trim()).filter(Boolean);
     if (cleanWords.length === 0) {
       return '<p>当前家族尚未配置字辈，请在「谱系」页面设置字辈后自动同步至本页。</p>';
     }
-    const cells = cleanWords
-      .map(
-        (word, idx) =>
-          `<td style="text-align:center;padding:8px 6px;border:1px solid #d6cfc2"><div style="font-size:18px;font-weight:700">${escapeHtml(word)}</div><div style="font-size:11px;color:#6b6257">第 ${idx + 1} 世</div></td>`,
-      );
+    const cells = cleanWords.map(
+      (word, idx) =>
+        `<td style="text-align:center;padding:8px 6px;border:1px solid #d6cfc2"><div style="font-size:18px;font-weight:700">${escapeHtml(word)}</div><div style="font-size:11px;color:#6b6257">第 ${idx + 1} 世</div></td>`,
+    );
     const cols = 5;
     const trs: string[] = [];
     for (let i = 0; i < cells.length; i += cols) {
@@ -241,21 +215,30 @@ function buildSystemNodeHtml(
     return `<p>本族字辈全文共 <strong>${cleanWords.length}</strong> 字：${escapeHtml(cleanWords.join(' · '))}</p><table style="width:100%;border-collapse:collapse;margin:10px 0"><tbody>${trs.join('')}</tbody></table>`;
   }
 
-  // colophon: 付印事项登记
+  // title_page (目录中手动保留的扉页活数据节点，仅展示非空字段)
+  const pub = book.layoutConfig.publishingMeta;
   const rows: Array<[string, string]> = [
-    ['编纂单位', pub?.publisher?.trim() || (book.hallName ? `${book.hallName}编纂委员会` : '家族编纂委员会')],
-    ['主编', book.editor || '—'],
-    ['修谱日期', book.compilationDate || '—'],
-    ['颁谱日期', pub?.issueDate?.trim() || book.compilationDate || '—'],
-    ['存档编号', pub?.archiveCode?.trim() || '—'],
-  ];
+    ['谱书名称', book.bookName ? `《${book.bookName}》` : ''],
+    ['卷次', book.volumeNo || ''],
+    ['堂号', book.hallName || ''],
+    ['郡望', pub?.junwang?.trim() || ''],
+    ['成谱日期', book.compilationDate || ''],
+    ['主编', book.editor || ''],
+    ['责任编辑', pub?.responsibleEditor?.trim() || ''],
+    ['编纂单位', pub?.publisher?.trim() || ''],
+    ['存档编号', pub?.archiveCode?.trim() || ''],
+  ].filter(([, v]) => Boolean(v.trim())) as Array<[string, string]>;
   const tableRows = rows
     .map(
       ([k, v]) =>
         `<tr><th style="width:32%;text-align:left;padding:6px 8px;border:1px solid #d6cfc2;background:#f7f4ee">${escapeHtml(k)}</th><td style="padding:6px 8px;border:1px solid #d6cfc2">${escapeHtml(v)}</td></tr>`,
     )
     .join('');
-  return `<table style="width:100%;border-collapse:collapse;margin:8px 0"><tbody>${tableRows}</tbody></table>`;
+  const boardText = pub?.editorialBoard?.trim();
+  const boardHtml = boardText
+    ? `<h3>编委会名录</h3><p style="white-space:pre-wrap">${escapeHtml(boardText)}</p>`
+    : '';
+  return `<table style="width:100%;border-collapse:collapse;margin:8px 0 14px"><tbody>${tableRows}</tbody></table>${boardHtml}`;
 }
 
 export function computeCatalogPageRanges(
@@ -314,41 +297,12 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
   const uniqueMemberIds = new Set<string>();
   let totalWords = 0;
 
-  // Page 1: Cover page (封面：不入总目录)
-  pages.push({
-    pageNo: 1,
-    type: 'cover',
-    sectionCode: 'cover',
-    headerTitle: book.headerName || book.bookName,
-    eyebrowTitle: book.volumeNo || '卷一',
-    hallName: book.hallName || '宗亲堂',
-    title: book.bookName,
-    author: book.editor || '家族编委会',
-  });
-
-  // Page 2 (optional, default enabled): Title page & editorial/copyright info (扉页与编委版权信息：不入总目录)
-  if (layout.publishingMeta?.showTitlePage !== false) {
-    const titlePageHtml = buildSystemNodeHtml(
-      {
-        id: 'system-title-page',
-        nodeType: 'system',
-        kind: 'title_page',
-        displayTitle: '扉页与编委版权信息',
-      },
-      book,
-      generationWords,
-    );
+  // Front matter pages (封面 / 扉页正面 / 扉页背面版权，不入总目录；由 buildFrontMatterPages 统一派生)
+  const frontMatter = buildFrontMatterPages(book);
+  for (const fp of frontMatter.frontPages) {
     pages.push({
+      ...fp,
       pageNo: pages.length + 1,
-      sourceNodeId: 'system-title-page',
-      type: 'article',
-      sectionCode: 'cover',
-      headerTitle: book.headerName || book.bookName,
-      eyebrowTitle: '扉页',
-      hallName: book.hallName || '',
-      title: `${book.bookName} · 扉页与编委`,
-      author: book.editor || '家族编委会',
-      contentHtml: titlePageHtml,
     });
   }
 
@@ -389,7 +343,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         hallName: book.hallName || '',
         chapterTitle,
         title: idx === 0 ? leaf.displayTitle : `${leaf.displayTitle}（续）`,
-        author: book.editor || '家族编委会',
+        author: book.editor || undefined,
         contentHtml: chunkHtml,
       });
     });
@@ -780,6 +734,14 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     ...pages[tocPageIndex],
     tocEntries,
   };
+
+  // Back cover (封底：随封面组开关追加至全书末页，不入总目录)
+  for (const bp of frontMatter.backPages) {
+    pages.push({
+      ...bp,
+      pageNo: pages.length + 1,
+    });
+  }
 
   return {
     id: createEntityId('ed'),

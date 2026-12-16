@@ -32,6 +32,32 @@ export interface CoreCompiledLineageEntryInput {
   summaryText?: string | null;
 }
 
+export type CoreFrontMatterStyle = "traditional" | "modern";
+
+export interface CoreFrontMatterCopyrightRow {
+  key: string;
+  label: string;
+  value: string;
+  fieldKey?: string;
+  multiline?: boolean;
+}
+
+export interface CoreFrontMatterPayload {
+  style: CoreFrontMatterStyle;
+  eyebrow?: string;
+  title?: string;
+  subtitle?: string;
+  volumeNo?: string;
+  publisher?: string;
+  compilationDate?: string;
+  summary?: string;
+  custodyNote?: string;
+  archiveCode?: string;
+  copyrightRows?: CoreFrontMatterCopyrightRow[];
+  footerNote?: string;
+  visibleFields?: string[];
+}
+
 export interface CoreCompiledPageInput {
   pageNo?: number | null;
   type?: string | null;
@@ -43,6 +69,8 @@ export interface CoreCompiledPageInput {
   author?: string | null;
   contentHtml?: string | null;
   content?: string | null;
+  pageTemplate?: CoreFrontMatterStyle | null;
+  frontMatter?: CoreFrontMatterPayload | null;
   tocEntries?: CoreCompiledTocEntryInput[] | null;
   indexRows?: CoreCompiledIndexRowInput[] | null;
   treePersons?: CoreCompiledTreePersonInput[] | null;
@@ -109,6 +137,8 @@ export interface CoreCompiledPageViewModel {
   title: string;
   author: string;
   contentHtml: string;
+  pageTemplate?: CoreFrontMatterStyle;
+  frontMatter?: CoreFrontMatterPayload;
   paragraphs: string[];
   tocEntries: CoreNormalizedTocEntry[];
   indexRows: CoreNormalizedIndexRow[];
@@ -118,6 +148,9 @@ export interface CoreCompiledPageViewModel {
 
 export const BOOK_SECTION_LABELS: Readonly<Record<string, string>> = {
   cover: "封面",
+  title_page: "扉页",
+  copyright: "版权",
+  back_cover: "封底",
   toc: "目录",
   preface: "卷首",
   body: "正文",
@@ -293,6 +326,11 @@ export function normalizeCompiledPage(
     title: String(page.title || page.headerTitle || ""),
     author: String(page.author || ""),
     contentHtml: rawHtml,
+    pageTemplate:
+      page.pageTemplate === "modern" || page.pageTemplate === "traditional"
+        ? page.pageTemplate
+        : undefined,
+    frontMatter: page.frontMatter ?? undefined,
     paragraphs: [],
     tocEntries: [],
     indexRows: [],

@@ -1261,11 +1261,7 @@ export const CatalogArticleNodeSchema = z.object({
 });
 export type CatalogArticleNode = z.infer<typeof CatalogArticleNodeSchema>;
 
-export const SYSTEM_BOOK_NODE_KINDS = [
-  "zibei",
-  "title_page",
-  "colophon",
-] as const;
+export const SYSTEM_BOOK_NODE_KINDS = ["zibei", "title_page"] as const;
 export type SystemBookNodeKind = (typeof SYSTEM_BOOK_NODE_KINDS)[number];
 
 export const CatalogSystemNodeSchema = z.object({
@@ -1342,14 +1338,32 @@ export const BookSectionsSchema = z.object({
 });
 export type BookSectionsInput = z.infer<typeof BookSectionsSchema>;
 
+export const BOOK_FRONT_MATTER_STYLES = ["traditional", "modern"] as const;
+export const BookFrontMatterStyleSchema = z.enum(BOOK_FRONT_MATTER_STYLES);
+export type BookFrontMatterStyle = z.infer<typeof BookFrontMatterStyleSchema>;
+
+export const BookPageTemplatesSchema = z.object({
+  cover: BookFrontMatterStyleSchema.optional(),
+  title: BookFrontMatterStyleSchema.optional(),
+});
+export type BookPageTemplates = z.infer<typeof BookPageTemplatesSchema>;
+
 export const BookPublishingMetaSchema = z.object({
+  showCoverPage: z.boolean().optional(),
   showTitlePage: z.boolean().optional(),
   junwang: z.string().max(120).optional(),
+  ancestorLine: z.string().max(60).optional(),
+  editionNo: z.coerce.number().int().min(1).max(99).optional(),
+  subtitleOverride: z.string().max(80).optional(),
   editionRound: z.string().max(60).optional(),
+  summary: z.string().max(400).optional(),
+  responsibleEditor: z.string().max(60).optional(),
   editorialBoard: z.string().max(1200).optional(),
   publisher: z.string().max(200).optional(),
   archiveCode: z.string().max(120).optional(),
   issueDate: z.string().max(60).optional(),
+  hiddenFields: z.array(z.string().max(40)).max(60).optional(),
+  pageTemplates: BookPageTemplatesSchema.optional(),
 });
 export type BookPublishingMeta = z.infer<typeof BookPublishingMetaSchema>;
 
@@ -1418,6 +1432,9 @@ export const CompiledPageSchema = z
     sourceNodeId: z.string().optional(),
     type: z.enum([
       "cover",
+      "title_page",
+      "copyright",
+      "back_cover",
       "toc",
       "article",
       "lineage_index",
@@ -1430,6 +1447,9 @@ export const CompiledPageSchema = z
       "lineage",
       "appendix",
       "cover",
+      "title_page",
+      "copyright",
+      "back_cover",
       "toc",
     ]),
     headerTitle: z.string(),

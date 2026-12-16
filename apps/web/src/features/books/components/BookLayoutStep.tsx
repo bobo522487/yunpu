@@ -42,6 +42,7 @@ export interface BookLayoutStepProps {
   resolvedHall: string;
   customTemplates: BookTemplatePreset[];
   onLayoutPatch: (patch: Partial<BookLayoutConfig>) => void;
+  onUpdateHeaderName?: (headerName: string) => void;
   onApplyTemplate: (template: BookTemplatePreset) => void;
   onSaveCurrentAsTemplate: (name: string) => void;
   onRenameCustomTemplate: (id: string, name: string) => void;
@@ -126,6 +127,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
   resolvedHall,
   customTemplates,
   onLayoutPatch,
+  onUpdateHeaderName,
   onApplyTemplate,
   onSaveCurrentAsTemplate,
   onRenameCustomTemplate,
@@ -588,6 +590,19 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                     />
                     显示谱眉名称
                   </label>
+                  {layout.showHeaderName && onUpdateHeaderName && (
+                    <label className="space-y-1 text-[12px] text-muted-foreground col-span-2">
+                      <span>谱眉简称（可选）</span>
+                      <input
+                        type="text"
+                        maxLength={24}
+                        value={book.headerName}
+                        onChange={(e) => onUpdateHeaderName(e.target.value)}
+                        placeholder={book.bookName}
+                        className="yp-touch-target w-full h-8 px-2.5 rounded-md border border-border bg-background text-[12px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      />
+                    </label>
+                  )}
                   <label className="flex items-center gap-1.5 text-[12px] text-foreground col-span-2">
                     <input
                       type="checkbox"

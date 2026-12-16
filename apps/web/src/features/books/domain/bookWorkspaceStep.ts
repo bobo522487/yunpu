@@ -18,9 +18,9 @@ export const BOOK_STEP_META: Record<
 > = {
   cover: {
     order: 1,
-    label: '选择封面',
+    label: '封面与扉页',
     shortLabel: '第一步',
-    description: '选择封面装帧与字段显示，实时查看封面大图，确认后随谱书版本固化。',
+    description: '配置封面与封底、扉页与版权信息及成对样式，所见即所得并随谱书版本固化。',
   },
   catalog: {
     order: 2,

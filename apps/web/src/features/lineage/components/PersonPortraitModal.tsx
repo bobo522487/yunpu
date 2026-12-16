@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import {
   ArrowLeft,
   Camera,
+  Maximize2,
+  Minimize2,
   Pencil,
   Plus,
   RotateCcw,
@@ -24,6 +26,23 @@ import {
 } from '../api';
 import { getGenderAvatarToneClass } from '../utils/lineageTheme';
 import { getPersonAvatarUrl, getPersonGender } from '../utils/personDisplay';
+import {
+  PORTRAIT_CROP_DIAMETER,
+  PORTRAIT_DEFAULT_FILL_COLOR,
+  PORTRAIT_EXPORT_SIZE,
+  PORTRAIT_MAX_ZOOM,
+  PORTRAIT_MIN_ZOOM,
+  PORTRAIT_STAGE_SIZE,
+  PORTRAIT_WHITE_FILL_COLOR,
+  clampPortraitOffset,
+  clampPortraitZoom,
+  computeContainScale,
+  computeCoverZoom,
+  computeExportDrawRect,
+  resolvePortraitFillColor,
+  sampleImageEdgeColor,
+  type PortraitFillMode,
+} from '../utils/portraitCropMath';
 
 interface PersonPortraitModalProps {
   isOpen: boolean;
@@ -43,17 +62,17 @@ interface PersonPortraitModalProps {
   ) => Promise<{ ok: boolean; avatar: DerivedPersonAvatarDto | null }>;
 }
 
-const STAGE_SIZE = 280;
-const CROP_DIAMETER = 220;
-const EXPORT_SIZE = 320;
-const MAX_SOURCE_DIMENSION = 960;
+const MAX_SOURCE_DIMENSION = 1280;
 const MAX_GALLERY_ITEMS = 8;
-const MIN_ZOOM = 1;
-const MAX_ZOOM = 3;
 
-function clamp(val: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, val));
-}
+const FILL_MODE_OPTIONS: ReadonlyArray<{
+  mode: PortraitFillMode;
+  label: string;
+}> = [
+  { mode: 'auto', label: '自动' },
+  { mode: 'white', label: '纯白' },
+  { mode: 'paper', label: '宣纸浅灰' },
+];
 
 function loadImageElement(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -79,6 +98,8 @@ function compressSourceImage(img: HTMLImageElement): string {
   canvas.height = outH;
   const ctx = canvas.getContext('2d');
   if (!ctx) return img.src;
+  ctx.fillStyle = PORTRAIT_WHITE_FILL_COLOR;
+  ctx.fillRect(0, 0, outW, outH);
   ctx.drawImage(img, 0, 0, outW, outH);
   return canvas.toDataURL('image/jpeg', 0.88);
 }
@@ -114,6 +135,10 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
   } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [fillMode, setFillMode] = useState<PortraitFillMode>('auto');
+  const [autoFillColor, setAutoFillColor] = useState<string>(
+    PORTRAIT_DEFAULT_FILL_COLOR,
+  );
   const [isDragging, setIsDragging] = useState(false);
   const [isLoadingImage, setIsLoadingImage] = useState(false);
   const [isSavingPortrait, setIsSavingPortrait] = useState(false);
@@ -138,19 +163,27 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
     return list;
   }, [projectId, mediaItems]);
 
+  const resetCropState = useCallback((resetAutoColor: boolean) => {
+    setZoom(1);
+    setOffset({ x: 0, y: 0 });
+    setFillMode('auto');
+    if (resetAutoColor) {
+      setAutoFillColor(PORTRAIT_DEFAULT_FILL_COLOR);
+    }
+  }, []);
+
   useEffect(() => {
     if (!isOpen) return;
     setView('overview');
     setSourceUrl('');
     setNaturalSize(null);
     loadedImageRef.current = null;
-    setZoom(1);
-    setOffset({ x: 0, y: 0 });
+    resetCropState(true);
     setIsDragging(false);
     setIsLoadingImage(false);
     setCropError(null);
     setOverviewImgError(false);
-  }, [isOpen, person.id]);
+  }, [isOpen, person.id, resetCropState]);
 
   useEffect(() => {
     setOverviewImgError(false);
@@ -170,42 +203,12 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, view]);
 
-  const computeCoverScale = useCallback(
-    (size: { width: number; height: number } | null) => {
-      if (!size || size.width <= 0 || size.height <= 0) return 1;
-      return Math.max(CROP_DIAMETER / size.width, CROP_DIAMETER / size.height);
-    },
-    []
-  );
-
-  const clampOffset = useCallback(
-    (
-      nextX: number,
-      nextY: number,
-      targetZoom: number,
-      size: { width: number; height: number } | null
-    ) => {
-      if (!size) return { x: 0, y: 0 };
-      const effectiveScale = computeCoverScale(size) * targetZoom;
-      const dispW = size.width * effectiveScale;
-      const dispH = size.height * effectiveScale;
-      const maxOffsetX = Math.max(0, (dispW - CROP_DIAMETER) / 2);
-      const maxOffsetY = Math.max(0, (dispH - CROP_DIAMETER) / 2);
-      return {
-        x: clamp(nextX, -maxOffsetX, maxOffsetX),
-        y: clamp(nextY, -maxOffsetY, maxOffsetY),
-      };
-    },
-    [computeCoverScale]
-  );
-
   const openCropperWithSource = useCallback(async (rawUrl: string) => {
     if (!rawUrl) return;
     setView('crop');
     setIsLoadingImage(true);
     setCropError(null);
-    setZoom(1);
-    setOffset({ x: 0, y: 0 });
+    resetCropState(true);
 
     try {
       const img = await loadImageElement(rawUrl);
@@ -215,6 +218,7 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
         throw new Error('无法读取图片尺寸');
       }
       loadedImageRef.current = img;
+      setAutoFillColor(sampleImageEdgeColor(img));
       setSourceUrl(rawUrl);
       setNaturalSize({ width: natW, height: natH });
     } catch {
@@ -225,7 +229,7 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
     } finally {
       setIsLoadingImage(false);
     }
-  }, []);
+  }, [resetCropState]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -238,14 +242,15 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
       setView('crop');
       setIsLoadingImage(true);
       setCropError(null);
-      setZoom(1);
-      setOffset({ x: 0, y: 0 });
+      resetCropState(true);
 
       try {
         const rawImg = await loadImageElement(reader.result);
+        const sampledFillColor = sampleImageEdgeColor(rawImg);
         const compressedUrl = compressSourceImage(rawImg);
         const compressedImg = await loadImageElement(compressedUrl);
         loadedImageRef.current = compressedImg;
+        setAutoFillColor(sampledFillColor);
         setSourceUrl(compressedUrl);
         setNaturalSize({
           width: compressedImg.naturalWidth || compressedImg.width,
@@ -260,10 +265,45 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
     reader.readAsDataURL(file);
   };
 
+  const coverZoom = useMemo(
+    () => computeCoverZoom(naturalSize, PORTRAIT_CROP_DIAMETER),
+    [naturalSize],
+  );
+  const canToggleCover = coverZoom > 1.02;
+  const isCoverFitted = canToggleCover && Math.abs(zoom - coverZoom) < 0.03;
+
   const handleZoomChange = (nextZoomRaw: number) => {
-    const nextZoom = clamp(Number(nextZoomRaw.toFixed(2)), MIN_ZOOM, MAX_ZOOM);
+    const nextZoom = clampPortraitZoom(nextZoomRaw);
     setZoom(nextZoom);
-    setOffset((prev) => clampOffset(prev.x, prev.y, nextZoom, naturalSize));
+    setOffset((prev) => clampPortraitOffset(prev, nextZoom, naturalSize));
+  };
+
+  const handleToggleFitMode = () => {
+    if (!naturalSize || isLoadingImage) return;
+    if (canToggleCover) {
+      if (isCoverFitted) {
+        setZoom(1);
+        setOffset({ x: 0, y: 0 });
+      } else {
+        setZoom(coverZoom);
+        setOffset((prev) =>
+          clampPortraitOffset(prev, coverZoom, naturalSize),
+        );
+      }
+      return;
+    }
+    // Square image: double-click toggles between 1.0x fit and 1.35x close-up
+    const nextZoom = Math.abs(zoom - 1) < 0.03 ? 1.35 : 1;
+    setZoom(nextZoom);
+    setOffset(
+      nextZoom === 1
+        ? { x: 0, y: 0 }
+        : clampPortraitOffset(offset, nextZoom, naturalSize),
+    );
+  };
+
+  const handleResetCrop = () => {
+    resetCropState(false);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -286,12 +326,11 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
     const dx = e.clientX - drag.startClientX;
     const dy = e.clientY - drag.startClientY;
     setOffset(
-      clampOffset(
-        drag.startOffsetX + dx,
-        drag.startOffsetY + dy,
+      clampPortraitOffset(
+        { x: drag.startOffsetX + dx, y: drag.startOffsetY + dy },
         zoom,
-        naturalSize
-      )
+        naturalSize,
+      ),
     );
   };
 
@@ -319,39 +358,28 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
     setIsSavingPortrait(true);
     setCropError(null);
     try {
-      const effectiveScale = computeCoverScale(naturalSize) * zoom;
-      const dispW = naturalSize.width * effectiveScale;
-      const dispH = naturalSize.height * effectiveScale;
-      const clamped = clampOffset(offset.x, offset.y, zoom, naturalSize);
-
-      const cropLeftOnDisp = (dispW - CROP_DIAMETER) / 2 - clamped.x;
-      const cropTopOnDisp = (dispH - CROP_DIAMETER) / 2 - clamped.y;
-
-      const sx = cropLeftOnDisp / effectiveScale;
-      const sy = cropTopOnDisp / effectiveScale;
-      const sSize = CROP_DIAMETER / effectiveScale;
+      const fillColor = resolvePortraitFillColor(fillMode, autoFillColor);
+      const { dx, dy, dw, dh } = computeExportDrawRect(
+        naturalSize,
+        zoom,
+        offset,
+        PORTRAIT_CROP_DIAMETER,
+        PORTRAIT_EXPORT_SIZE,
+      );
 
       const canvas = document.createElement('canvas');
-      canvas.width = EXPORT_SIZE;
-      canvas.height = EXPORT_SIZE;
+      canvas.width = PORTRAIT_EXPORT_SIZE;
+      canvas.height = PORTRAIT_EXPORT_SIZE;
       const ctx = canvas.getContext('2d');
       if (!ctx) {
         throw new Error('浏览器画布不可用');
       }
 
+      ctx.fillStyle = fillColor;
+      ctx.fillRect(0, 0, PORTRAIT_EXPORT_SIZE, PORTRAIT_EXPORT_SIZE);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(
-        imgEl,
-        sx,
-        sy,
-        sSize,
-        sSize,
-        0,
-        0,
-        EXPORT_SIZE,
-        EXPORT_SIZE,
-      );
+      ctx.drawImage(imgEl, dx, dy, dw, dh);
 
       if (!onUploadAvatar) {
         throw new Error('当前环境未配置肖像上传服务');
@@ -405,10 +433,12 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
 
   const avatarToneClass = getGenderAvatarToneClass(getPersonGender(person));
 
-  const effectiveScale = computeCoverScale(naturalSize) * zoom;
+  const effectiveScale =
+    computeContainScale(naturalSize, PORTRAIT_CROP_DIAMETER) * zoom;
   const dispW = naturalSize ? naturalSize.width * effectiveScale : 0;
   const dispH = naturalSize ? naturalSize.height * effectiveScale : 0;
-  const clampedOffset = clampOffset(offset.x, offset.y, zoom, naturalSize);
+  const clampedOffset = clampPortraitOffset(offset, zoom, naturalSize);
+  const effectiveFillColor = resolvePortraitFillColor(fillMode, autoFillColor);
   const hasActiveAvatar = Boolean(activeAvatarUrl && !overviewImgError);
 
   return (
@@ -650,14 +680,20 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
           <ModalBody className="flex flex-col items-center gap-4">
             {/* Interactive Square Crop Stage */}
             <div
+              data-testid="portrait-crop-stage"
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
               onWheel={handleWheelZoom}
-              style={{ width: STAGE_SIZE, height: STAGE_SIZE }}
+              onDoubleClick={handleToggleFitMode}
+              style={{
+                width: PORTRAIT_STAGE_SIZE,
+                height: PORTRAIT_STAGE_SIZE,
+                backgroundColor: effectiveFillColor,
+              }}
               className={cn(
-                'relative rounded-lg overflow-hidden bg-neutral-950 border border-border select-none touch-none shrink-0',
+                'relative rounded-lg overflow-hidden border border-border select-none touch-none shrink-0',
                 naturalSize && !isLoadingImage
                   ? isDragging
                     ? 'cursor-grabbing'
@@ -685,13 +721,16 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
               {/* Circular Crop Cutout Mask */}
               <div
                 aria-hidden="true"
-                style={{ width: CROP_DIAMETER, height: CROP_DIAMETER }}
-                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.6)] pointer-events-none"
+                style={{
+                  width: PORTRAIT_CROP_DIAMETER,
+                  height: PORTRAIT_CROP_DIAMETER,
+                }}
+                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/90 ring-1 ring-black/15 shadow-[0_0_0_9999px_rgba(0,0,0,0.6)] pointer-events-none"
               >
                 {isDragging && (
                   <>
-                    <div className="absolute inset-x-0 top-1/2 h-px bg-white/35" />
-                    <div className="absolute inset-y-0 left-1/2 w-px bg-white/35" />
+                    <div className="absolute inset-x-0 top-1/2 h-px bg-black/25 shadow-[0_0_0_1px_rgba(255,255,255,0.4)]" />
+                    <div className="absolute inset-y-0 left-1/2 w-px bg-black/25 shadow-[0_0_0_1px_rgba(255,255,255,0.4)]" />
                   </>
                 )}
               </div>
@@ -703,14 +742,14 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
               )}
             </div>
 
-            {/* Drag / Zoom Guidance + Slider Controls */}
-            <div className="w-full max-w-[360px] space-y-2.5">
+            {/* Drag / Zoom Guidance + Slider & Fill Controls */}
+            <div className="w-full max-w-[380px] space-y-3">
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   aria-label="缩小"
                   title="缩小"
-                  disabled={!naturalSize || zoom <= MIN_ZOOM}
+                  disabled={!naturalSize || zoom <= PORTRAIT_MIN_ZOOM}
                   onClick={() => handleZoomChange(zoom - 0.15)}
                   className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-primary disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
                 >
@@ -720,8 +759,8 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
                 <input
                   type="range"
                   aria-label="肖像缩放比例"
-                  min={MIN_ZOOM}
-                  max={MAX_ZOOM}
+                  min={PORTRAIT_MIN_ZOOM}
+                  max={PORTRAIT_MAX_ZOOM}
                   step={0.02}
                   value={zoom}
                   disabled={!naturalSize}
@@ -735,7 +774,7 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
                   type="button"
                   aria-label="放大"
                   title="放大"
-                  disabled={!naturalSize || zoom >= MAX_ZOOM}
+                  disabled={!naturalSize || zoom >= PORTRAIT_MAX_ZOOM}
                   onClick={() => handleZoomChange(zoom + 0.15)}
                   className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-primary disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
                 >
@@ -747,21 +786,81 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
                 </span>
               </div>
 
-              <div className="flex items-center justify-between text-[12px] text-muted-foreground">
-                <span>在圆框内拖动照片调整位置，滚动或滑块缩放</span>
-                <button
-                  type="button"
-                  disabled={!naturalSize}
-                  onClick={() => {
-                    setZoom(1);
-                    setOffset({ x: 0, y: 0 });
-                  }}
-                  className="inline-flex items-center gap-1 text-primary hover:underline disabled:opacity-40 cursor-pointer shrink-0 whitespace-nowrap"
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                <div
+                  role="group"
+                  aria-label="缩小补边底色"
+                  className="inline-flex items-center gap-1"
                 >
-                  <RotateCcw size={12} aria-hidden="true" />
-                  <span>重置</span>
-                </button>
+                  <span className="text-muted-foreground mr-0.5">补边</span>
+                  {FILL_MODE_OPTIONS.map((opt) => {
+                    const active = fillMode === opt.mode;
+                    const swatchColor = resolvePortraitFillColor(
+                      opt.mode,
+                      autoFillColor,
+                    );
+                    return (
+                      <button
+                        key={opt.mode}
+                        type="button"
+                        aria-pressed={active}
+                        disabled={!naturalSize}
+                        onClick={() => setFillMode(opt.mode)}
+                        className={cn(
+                          'inline-flex items-center gap-1 px-2 py-0.5 rounded-md border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed',
+                          active
+                            ? 'border-primary bg-[var(--surface-active)] text-primary font-medium'
+                            : 'border-border bg-card text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)]',
+                        )}
+                      >
+                        <span
+                          aria-hidden="true"
+                          style={{ backgroundColor: swatchColor }}
+                          className="w-2.5 h-2.5 rounded-full border border-black/20 shrink-0"
+                        />
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="inline-flex items-center gap-3">
+                  {canToggleCover && (
+                    <button
+                      type="button"
+                      disabled={!naturalSize}
+                      onClick={handleToggleFitMode}
+                      className="inline-flex items-center gap-1 text-primary hover:underline disabled:opacity-40 cursor-pointer shrink-0 whitespace-nowrap"
+                    >
+                      {isCoverFitted ? (
+                        <>
+                          <Minimize2 size={12} aria-hidden="true" />
+                          <span>适应全图</span>
+                        </>
+                      ) : (
+                        <>
+                          <Maximize2 size={12} aria-hidden="true" />
+                          <span>铺满圆框</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={!naturalSize}
+                    onClick={handleResetCrop}
+                    className="inline-flex items-center gap-1 text-primary hover:underline disabled:opacity-40 cursor-pointer shrink-0 whitespace-nowrap"
+                  >
+                    <RotateCcw size={12} aria-hidden="true" />
+                    <span>重置</span>
+                  </button>
+                </div>
               </div>
+
+              <p className="text-[12px] text-muted-foreground text-center">
+                拖动照片自由调整位置，滚轮或滑块缩放（50%–300%），双击切换适应/铺满
+              </p>
 
               {(actionError || cropError) && (
                 <div

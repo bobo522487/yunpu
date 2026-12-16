@@ -561,7 +561,6 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
     cover: null,
     title: null,
   });
-  const isVolumeComposingRef = useRef(false);
   const [bookNameDraft, setBookNameDraft] = useState<string | null>(null);
   const [hallNameDraft, setHallNameDraft] = useState<string | null>(null);
   const [volumeNoDraft, setVolumeNoDraft] = useState<string | null>(null);
@@ -909,22 +908,11 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
           value={volumeNoValue}
           maxLength={20}
           onFocus={() => setFocusedField(`${fieldPrefix}.volume`)}
-          onCompositionStart={() => {
-            isVolumeComposingRef.current = true;
-          }}
-          onCompositionEnd={(e) => {
-            isVolumeComposingRef.current = false;
-            setVolumeNoDraft(sanitizeVolumeNo(e.currentTarget.value));
-          }}
           onBlur={(e) => {
             setFocusedField(null);
             commitVolumeNo(e.target.value);
           }}
           onChange={(e) => {
-            if (isVolumeComposingRef.current) {
-              setVolumeNoDraft(e.target.value);
-              return;
-            }
             setVolumeNoDraft(sanitizeVolumeNo(e.target.value));
           }}
           placeholder="如：卷一"

@@ -1,3 +1,4 @@
+import { Textarea } from '@/components/ui/textarea';
 import React, { useState } from 'react';
 import {
   Camera,
@@ -509,7 +510,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         >
           {!readOnly && biography.editing ? (
             <div className="space-y-2">
-              <textarea
+              <Textarea
                 autoFocus
                 rows={4}
                 value={biography.draft}

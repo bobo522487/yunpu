@@ -607,6 +607,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                           }
                         }}
                         onKeyDown={(e) => {
+                          if (isImeComposingEvent(e)) return;
                           if (e.key === 'Enter') {
                             e.currentTarget.blur();
                           }

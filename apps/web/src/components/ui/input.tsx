@@ -1,8 +1,29 @@
 import * as React from 'react'
+import { isImeTextInputType, useImeInputProps } from '@/lib/ime'
 import { cn } from '@/lib/utils'
 import { FIELD_CONTROL_CLASS } from './field-styles'
 
-function Input({ className, type, ...props }: React.ComponentProps<'input'>) {
+function Input({
+  className,
+  type,
+  value,
+  onChange,
+  onCompositionStart,
+  onCompositionEnd,
+  onKeyDown,
+  onBlur,
+  ...props
+}: React.ComponentProps<'input'>) {
+  const imeProps = useImeInputProps<HTMLInputElement>({
+    enabled: isImeTextInputType(type),
+    value,
+    onChange,
+    onCompositionStart,
+    onCompositionEnd,
+    onKeyDown,
+    onBlur,
+  })
+
   return (
     <input
       type={type}
@@ -13,6 +34,7 @@ function Input({ className, type, ...props }: React.ComponentProps<'input'>) {
         className
       )}
       {...props}
+      {...imeProps}
     />
   )
 }

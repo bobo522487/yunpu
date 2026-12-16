@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -31,43 +31,18 @@ const { createYunpuClient, parseScanResult } =
     };
   };
 
-describe("miniprogram route manifest parity", () => {
-  it("matches cloudfunctions/yunpu-auth-relay/index.js ACTION_ROUTE_MAP exactly", () => {
-    const relayPath = resolve(
-      __dirname,
-      "../../apps/miniprogram/cloudfunctions/yunpu-auth-relay/index.js",
-    );
-    const source = readFileSync(relayPath, "utf8");
-    const match =
-      /const ACTION_ROUTE_MAP = Object\.freeze\((\{[\s\S]*?\})\);/.exec(source);
-    expect(match).not.toBeNull();
-    const relayMap = Function(
-      `"use strict"; return (${match?.[1]});`,
-    )() as Record<string, string>;
-    expect(ACTION_ROUTE_MAP).toEqual(relayMap);
-    expect(Object.keys(ACTION_ROUTE_MAP).sort()).toEqual([
-      "confirm",
-      "mpLogin",
-      "mpSession",
-      "scan",
-      "smsSend",
-    ]);
+describe("miniprogram route manifest", () => {
+  it("exposes only the public action whitelist", () => {
+    expect(ACTION_ROUTE_MAP).toEqual({
+      scan: "/api/v1/auth/wechat/miniprogram/scan",
+      confirm: "/api/v1/auth/wechat/miniprogram/confirm",
+      mpSession: "/api/v1/auth/wechat/miniprogram/session",
+      mpLogin: "/api/v1/auth/wechat/miniprogram/login",
+      smsSend: "/api/v1/auth/sms/send",
+    });
   });
 
-  it("matches cloudfunctions/yunpu-auth-relay/index.js isAllowedApiPath parity across allow/deny matrix", () => {
-    const relayPath = resolve(
-      __dirname,
-      "../../apps/miniprogram/cloudfunctions/yunpu-auth-relay/index.js",
-    );
-    const source = readFileSync(relayPath, "utf8");
-    const start = source.indexOf("function isAllowedApiPath(");
-    const end = source.indexOf("\nfunction buildQueryString(");
-    expect(start).toBeGreaterThan(-1);
-    expect(end).toBeGreaterThan(start);
-    const relayAllow = Function(
-      `"use strict"; ${source.slice(start, end)}; return isAllowedApiPath;`,
-    )() as (method: string, path: string) => boolean;
-
+  it("allows only whitelisted methods/paths and rejects traversal, query strings and fragments", () => {
     const pid = "11111111-2222-3333-4444-555555555555";
     const bid = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
     const cases: Array<[string, string, boolean]> = [
@@ -90,7 +65,6 @@ describe("miniprogram route manifest parity", () => {
     ];
     for (const [method, path, expected] of cases) {
       expect(isAllowedMiniProgramApiPath(method, path)).toBe(expected);
-      expect(relayAllow(method, path)).toBe(expected);
     }
   });
 });
@@ -177,7 +151,7 @@ describe("isAllowedMiniProgramApiPath", () => {
 });
 
 describe("createYunpuClient", () => {
-  it("routes via wx.request when USE_CLOUD_RELAY is false and rejects unknown actions", async () => {
+  it("routes via wx.request and rejects unknown actions", async () => {
     const request = vi.fn(({ success }) => {
       success({
         statusCode: 200,
@@ -186,9 +160,7 @@ describe("createYunpuClient", () => {
     });
     const client = createYunpuClient({
       config: {
-        USE_CLOUD_RELAY: false,
         API_BASE_URL: "https://yunpu.t-plus.com.cn/",
-        CLOUD_FUNCTION_NAME: "yunpu-auth-relay",
       },
       wxApi: { request },
     });
@@ -208,30 +180,23 @@ describe("createYunpuClient", () => {
     );
   });
 
-  it("routes via wx.cloud.callFunction when USE_CLOUD_RELAY is true", async () => {
-    const callFunction = vi.fn(({ success }) => {
-      success({ result: { statusCode: 200, data: { ok: true } } });
+  it("never uses wx.cloud.callFunction even when the runtime exposes it", async () => {
+    const request = vi.fn(({ success }) => {
+      success({ statusCode: 200, data: { ok: true, data: {} } });
     });
+    const callFunction = vi.fn();
     const client = createYunpuClient({
       config: {
-        USE_CLOUD_RELAY: true,
         API_BASE_URL: "https://yunpu.t-plus.com.cn",
-        CLOUD_FUNCTION_NAME: "yunpu-auth-relay",
       },
-      wxApi: { cloud: { callFunction }, request: vi.fn() },
+      wxApi: { request, cloud: { callFunction } },
     });
 
-    const res = await client.callAction("confirm", {
-      ticket: "t_1",
-      jsCode: "c_1",
-    });
-    expect(res.statusCode).toBe(200);
-    expect(callFunction).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: "yunpu-auth-relay",
-        data: { action: "confirm", env: "prod", body: { ticket: "t_1", jsCode: "c_1" } },
-      }),
-    );
+    await client.callAction("scan", { ticket: "t_1" });
+    await client.apiRequest({ method: "GET", path: "/api/v1/projects" });
+
+    expect(callFunction).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it("sends Bearer Authorization header in direct apiRequest and enforces allowlist", async () => {
@@ -243,9 +208,7 @@ describe("createYunpuClient", () => {
     });
     const client = createYunpuClient({
       config: {
-        USE_CLOUD_RELAY: false,
         API_BASE_URL: "https://yunpu.t-plus.com.cn",
-        CLOUD_FUNCTION_NAME: "yunpu-auth-relay",
       },
       wxApi: { request },
     });
@@ -273,38 +236,6 @@ describe("createYunpuClient", () => {
         token: "signed.tok",
       }),
     ).rejects.toThrow("disallowed_api_path");
-  });
-
-  it("forwards mode='api' through cloud relay when USE_CLOUD_RELAY is true", async () => {
-    const callFunction = vi.fn(({ success }) => {
-      success({ result: { statusCode: 200, data: { ok: true, data: {} } } });
-    });
-    const client = createYunpuClient({
-      config: {
-        USE_CLOUD_RELAY: true,
-        API_BASE_URL: "https://yunpu.t-plus.com.cn",
-        CLOUD_FUNCTION_NAME: "yunpu-auth-relay",
-      },
-      wxApi: { cloud: { callFunction }, request: vi.fn() },
-    });
-
-    await client.apiRequest({
-      method: "GET",
-      path: "/api/v1/projects",
-      token: "signed.tok",
-    });
-    expect(callFunction).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: "yunpu-auth-relay",
-        data: expect.objectContaining({
-          mode: "api",
-          env: "prod",
-          method: "GET",
-          path: "/api/v1/projects",
-          token: "signed.tok",
-        }),
-      }),
-    );
   });
 });
 
@@ -343,24 +274,16 @@ describe("parseScanResult", () => {
   });
 });
 
-describe("ADR-0095 miniprogram config envVersion routing and relay isolation", () => {
+describe("ADR-0095 miniprogram config envVersion routing", () => {
   const mpConfig = require("../../apps/miniprogram/config.js") as {
-    USE_CLOUD_RELAY: boolean;
     API_BASE_URLS: { prod: string; dev: string };
     resolveRuntimeConfig: (
       wxApi?: unknown,
       overrides?: { envOverride?: string; baseUrlOverride?: string },
     ) => { env: string; envVersion: string; apiBaseUrl: string };
   };
-  const relay = require("../../apps/miniprogram/cloudfunctions/yunpu-auth-relay/index.js") as {
-    resolveBaseUrl: (
-      eventEnv?: unknown,
-      envMap?: Record<string, string | undefined>,
-    ) => { env: string; envVarName: string; baseUrl: string };
-  };
 
   it("defaults to direct HTTPS mode and routes all envVersions to prod", () => {
-    expect(mpConfig.USE_CLOUD_RELAY).toBe(false);
     expect(mpConfig.API_BASE_URLS).toEqual({
       prod: "https://yunpu.t-plus.com.cn",
       dev: "https://yunpu-dev.t-plus.com.cn",
@@ -426,7 +349,7 @@ describe("ADR-0095 miniprogram config envVersion routing and relay isolation", (
     });
   });
 
-  it("dynamically routes createYunpuClient requests by wx envVersion in both direct and relay modes", async () => {
+  it("dynamically routes createYunpuClient requests by wx envVersion", async () => {
     const request = vi.fn(({ success }) => {
       success({ statusCode: 200, data: { ok: true, data: {} } });
     });
@@ -443,60 +366,33 @@ describe("ADR-0095 miniprogram config envVersion routing and relay isolation", (
         url: "https://yunpu.t-plus.com.cn/api/v1/projects",
       }),
     );
-
-    const callFunction = vi.fn(({ success }) => {
-      success({ result: { statusCode: 200, data: { ok: true } } });
-    });
-    const relayDevClient = createYunpuClient({
-      config: {
-        ...mpConfig,
-        USE_CLOUD_RELAY: true,
-        resolveRuntimeConfig: mpConfig.resolveRuntimeConfig,
-      },
-      wxApi: {
-        getAccountInfoSync: () => ({ miniProgram: { envVersion: "develop" } }),
-        cloud: { callFunction },
-      },
-    });
-    await relayDevClient.callAction("scan", { ticket: "t_dev" });
-    expect(callFunction).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: "yunpu-auth-relay",
-        data: { action: "scan", env: "prod", body: { ticket: "t_dev" } },
-      }),
-    );
   });
+});
 
-  it("isolates cloud relay target URLs by whitelisted env and falls back to YUNPU_API_BASE_URL", () => {
-    const splitEnv = {
-      YUNPU_API_BASE_URL_PROD: "https://yunpu.t-plus.com.cn/",
-      YUNPU_API_BASE_URL_DEV: "https://yunpu-dev.t-plus.com.cn/",
-    };
-    expect(relay.resolveBaseUrl("prod", splitEnv)).toEqual({
-      env: "prod",
-      envVarName: "YUNPU_API_BASE_URL_PROD",
-      baseUrl: "https://yunpu.t-plus.com.cn",
-    });
-    expect(relay.resolveBaseUrl("dev", splitEnv)).toEqual({
-      env: "dev",
-      envVarName: "YUNPU_API_BASE_URL_DEV",
-      baseUrl: "https://yunpu-dev.t-plus.com.cn",
-    });
-    // Untrusted/unknown env values must default to prod (anti-SSRF)
-    expect(relay.resolveBaseUrl("http://evil.example", splitEnv)).toEqual({
-      env: "prod",
-      envVarName: "YUNPU_API_BASE_URL_PROD",
-      baseUrl: "https://yunpu.t-plus.com.cn",
-    });
-    // Legacy single-var fallback
-    expect(
-      relay.resolveBaseUrl("dev", {
-        YUNPU_API_BASE_URL: "https://yunpu-dev.t-plus.com.cn/",
-      }),
-    ).toEqual({
-      env: "dev",
-      envVarName: "YUNPU_API_BASE_URL_DEV",
-      baseUrl: "https://yunpu-dev.t-plus.com.cn",
-    });
+describe("ADR-0096 cloud relay retirement", () => {
+  it("removes yunpu-auth-relay, cloud init and relay configuration", () => {
+    const root = resolve(__dirname, "../../apps/miniprogram");
+    expect(existsSync(resolve(root, "cloudfunctions"))).toBe(false);
+
+    const config = require("../../apps/miniprogram/config.js") as Record<
+      string,
+      unknown
+    >;
+    expect(config).not.toHaveProperty("USE_CLOUD_RELAY");
+    expect(config).not.toHaveProperty("CLOUD_ENV_ID");
+    expect(config).not.toHaveProperty("CLOUD_FUNCTION_NAME");
+
+    const appSource = readFileSync(resolve(root, "app.js"), "utf8");
+    expect(appSource).not.toMatch(/wx\.cloud/);
+    const confirmSource = readFileSync(
+      resolve(root, "pages/auth/confirm.js"),
+      "utf8",
+    );
+    expect(confirmSource).not.toMatch(/USE_CLOUD_RELAY|yunpu-auth-relay/);
+
+    const projectConfig = JSON.parse(
+      readFileSync(resolve(root, "project.config.json"), "utf8"),
+    ) as Record<string, unknown>;
+    expect(projectConfig).not.toHaveProperty("cloudfunctionRoot");
   });
 });

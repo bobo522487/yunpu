@@ -1,4 +1,3 @@
-const { USE_CLOUD_RELAY } = require("../../config");
 const { callAction } = require("../../lib/yunpu-client");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 
@@ -71,9 +70,7 @@ Page({
       .catch(() => {
         this.setData({
           status: "loading",
-          errorMsg: USE_CLOUD_RELAY
-            ? "云函数调用失败，请确认已部署 yunpu-auth-relay 并配置 YUNPU_API_BASE_URL"
-            : "网络连接失败，请检查小程序服务器域名配置",
+          errorMsg: "网络连接失败，请检查小程序服务器域名配置",
         });
       });
   },

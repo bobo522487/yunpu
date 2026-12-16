@@ -85,8 +85,8 @@ function parseScanResult(scanRes) {
 }
 
 /**
- * 云谱小程序双通道通信客户端（deep module）：
- * 统一封装云开发中继 / HTTPS 直连切换，支持公开动作与 Bearer 鉴权业务请求。
+ * 云谱小程序 HTTPS 直连客户端（deep module，ADR-0096）：
+ * 统一封装公开动作与 Bearer 鉴权业务请求，仅保留直连单通道。
  */
 function createYunpuClient(deps) {
   const options = deps || {};
@@ -111,27 +111,11 @@ function createYunpuClient(deps) {
       return Promise.reject(new Error("wx_runtime_unavailable"));
     }
 
-    const target = resolveClientTarget(config, wxApi);
+    const { baseUrl } = resolveClientTarget(config, wxApi);
 
     return new Promise((resolve, reject) => {
-      if (config.USE_CLOUD_RELAY && wxApi.cloud) {
-        wxApi.cloud.callFunction({
-          name: config.CLOUD_FUNCTION_NAME,
-          data: { action, env: target.env, body: body || {} },
-          success: (res) => {
-            const result = (res && res.result) || {};
-            resolve({
-              statusCode: result.statusCode || 500,
-              data: result.data || null,
-            });
-          },
-          fail: (err) => reject(err),
-        });
-        return;
-      }
-
       wxApi.request({
-        url: `${target.baseUrl}${route}`,
+        url: `${baseUrl}${route}`,
         method: "POST",
         header: { "content-type": "application/json" },
         data: body || {},
@@ -158,25 +142,9 @@ function createYunpuClient(deps) {
       return Promise.reject(new Error("wx_runtime_unavailable"));
     }
 
-    const target = resolveClientTarget(config, wxApi);
+    const { baseUrl } = resolveClientTarget(config, wxApi);
 
     return new Promise((resolve, reject) => {
-      if (config.USE_CLOUD_RELAY && wxApi.cloud) {
-        wxApi.cloud.callFunction({
-          name: config.CLOUD_FUNCTION_NAME,
-          data: { mode: "api", env: target.env, method, path, query, body, token },
-          success: (res) => {
-            const result = (res && res.result) || {};
-            resolve({
-              statusCode: result.statusCode || 500,
-              data: result.data || null,
-            });
-          },
-          fail: (err) => reject(err),
-        });
-        return;
-      }
-
       const header = {};
       if (token) {
         header.Authorization = `Bearer ${token}`;
@@ -186,7 +154,7 @@ function createYunpuClient(deps) {
       }
 
       wxApi.request({
-        url: `${target.baseUrl}${path}${buildQueryString(query)}`,
+        url: `${baseUrl}${path}${buildQueryString(query)}`,
         method,
         header,
         data: method === "GET" ? undefined : body || {},

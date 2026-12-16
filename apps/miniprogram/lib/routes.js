@@ -1,7 +1,7 @@
 /**
- * 云谱小程序动作与后端接口路径的单一真相源（ADR-0082）。
- * 与 cloudfunctions/yunpu-auth-relay/index.js 的 ACTION_ROUTE_MAP 和白名单保持严格一致，
- * 由 tests/miniprogram/yunpu-client.test.ts 在 CI 中强校验防漂移。
+ * 云谱小程序动作与后端接口路径的单一真相源（ADR-0082 / ADR-0096）。
+ * 云开发中继已按 ADR-0096 退役，不再存在第二份白名单副本；
+ * 后续按 ADR-0097 从服务端契约派生并加自动比对测试。
  */
 const ACTION_ROUTE_MAP = Object.freeze({
   scan: "/api/v1/auth/wechat/miniprogram/scan",

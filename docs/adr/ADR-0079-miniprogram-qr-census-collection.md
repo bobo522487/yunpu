@@ -2,7 +2,7 @@
 
 - **状态**: 已采纳
 - **日期**: 2026-12-11
-- **关联**: 延续 ADR-0078 单表三角色（`owner` / `editor` / `viewer`）与单一业务工作台导航、复用 `apps/api/src/modules/auth/wechat-service.ts` 无限小程序码能力与 `apps/miniprogram` 微信云开发中继架构、复用 `pii.ts` 敏感字段加密与 `media` 资产管线；同步更新 `GLOSSARY.md`
+- **关联**: 延续 ADR-0078 单表三角色（`owner` / `editor` / `viewer`）与单一业务工作台导航、复用 `apps/api/src/modules/auth/wechat-service.ts` 无限小程序码能力与 `apps/miniprogram` 微信云开发中继架构、复用 `pii.ts` 敏感字段加密与 `media` 资产管线；同步更新 `GLOSSARY.md`。**（2026-12-16 注：云函数中继 `yunpu-auth-relay` 已按 ADR-0096 退役，本 ADR 中与中继相关的描述仅作历史记录。）**
 
 ## 背景
 

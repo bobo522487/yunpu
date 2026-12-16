@@ -17,16 +17,9 @@
 4. **免费完成小程序 ICP 备案**：左侧「设置 → 基本信息 → 小程序备案」，个人主体免费提交（通常 3–7 个工作日完成，备案通过后方可发布正式版）。
 5. **完成微信认证（真实小程序码的前置条件）**：个人主体自助认证入口通常不可用；官方[服务商代认证小程序](https://developers.weixin.qq.com/doc/oplatform/Third-party_Platforms/2.0/product/weapp_wxverify.html)接口明确支持代个人类型小程序发起认证（`principal_type=0,1` 或 `customer_type=1,12,15`）。若不愿走服务商，可改用企业/个体工商户主体并自助认证。未完成认证时，`getwxacodeunlimit` 会稳定报 `85412`，后端会直接提示去完成认证。
 
-## 二、微信云开发中继部署（已决策退役，待改造任务删除）
+## 二、微信云开发中继（已退役）
 
-自 ADR-0095 起，`apps/miniprogram/config.js` 默认采用 **HTTPS 直连**（`USE_CLOUD_RELAY: false`）；当前全部版本均直连生产 `https://yunpu.t-plus.com.cn`（开发版 `develop` 亦为 ADR-0096 定义的临时过渡）。**ADR-0096 已决定删除 `yunpu-auth-relay` 与云开发中继模式；在对应改造任务完成前，以下仅为历史应急步骤，不应再新增依赖。** 原中继配置（云环境 ID：`bobo522487-d7gfce1ou15ed473c`）：
-
-1. 在 `apps/miniprogram/config.js` 将 `USE_CLOUD_RELAY` 设为 `true`。
-2. 在微信开发者工具中右键 `cloudfunctions/yunpu-auth-relay` → 选择 **「上传并部署：所有文件」**（零外部依赖，使用 Node 原生 `http/https`）。
-3. 在「云开发控制台 → 云函数 → `yunpu-auth-relay` → 配置 → 环境变量」中配置双环境隔离变量（避免不同版本串环境）：
-   - `YUNPU_API_BASE_URL_PROD=https://yunpu.t-plus.com.cn`（正式版 `release` / 体验版 `trial`）
-   - `YUNPU_API_BASE_URL_DEV=https://yunpu-dev.t-plus.com.cn`（开发版 `develop`）
-   - 若仅配置旧变量 `YUNPU_API_BASE_URL`，将作为缺省回退值使用。
+按 ADR-0096，`apps/miniprogram/cloudfunctions/yunpu-auth-relay` 云函数、`USE_CLOUD_RELAY` 开关与云开发初始化逻辑均已删除；小程序只保留 **HTTPS 直连 + Bearer 令牌**单通道，不再提供云开发中继配置步骤。历史方案与原因见 ADR-0095 / ADR-0096。
 
 ## 三、后端环境变量配置
 

@@ -1,10 +1,9 @@
-// 通信模式与多环境自动路由配置（ADR-0095）：
-// - 默认 HTTPS 直连公网后端（USE_CLOUD_RELAY: false）
-//   全部版本（含开发版 develop）均直连生产 https://yunpu.t-plus.com.cn；
+// 通信模式与多环境自动路由配置（ADR-0095 / ADR-0096）：
+// - 小程序仅保留 HTTPS 直连公网后端（Bearer 令牌单通道，云开发中继已退役）。
+// - 全部版本（含开发版 develop）均直连生产 https://yunpu.t-plus.com.cn；
 //   需在微信公众平台「开发管理 -> 开发设置 -> 服务器域名 -> request 合法域名」添加：
 //   https://yunpu.t-plus.com.cn
-// - 若需临时切回微信云开发中继，可将 USE_CLOUD_RELAY 改为 true，
-//   并在云函数 yunpu-auth-relay 配置 YUNPU_API_BASE_URL_PROD 与 YUNPU_API_BASE_URL_DEV。
+// - 开发版 `develop -> prod` 为 ADR-0096 定义的临时过渡，开发隧道恢复后应回归 `develop -> dev`。
 
 const API_BASE_URLS = Object.freeze({
   prod: "https://yunpu.t-plus.com.cn",
@@ -74,7 +73,6 @@ function resolveRuntimeConfig(wxApi, overrides) {
 }
 
 module.exports = {
-  USE_CLOUD_RELAY: false,
   API_BASE_URLS,
   ENV_VERSION_MAP,
   API_ENV_OVERRIDE,
@@ -85,7 +83,5 @@ module.exports = {
   get API_BASE_URL() {
     return resolveRuntimeConfig().apiBaseUrl;
   },
-  CLOUD_ENV_ID: "bobo522487-d7gfce1ou15ed473c",
-  CLOUD_FUNCTION_NAME: "yunpu-auth-relay",
   resolveRuntimeConfig,
 };

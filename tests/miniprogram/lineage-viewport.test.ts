@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const viewport = require("../../apps/miniprogram/lib/lineage-viewport.js") as {
   HORIZONTAL_LEFT_ANCHOR_PX: number;
   VERTICAL_FOCUS_Y_RATIO: number;
@@ -110,5 +109,27 @@ describe("lineage-viewport pure viewport math", () => {
     });
     expect(horizontalFallback.viewX).toBe(0);
     expect(horizontalFallback.scaleValue).toBe(1);
+  });
+
+  it("guards NaN / Infinity / null inputs so movable-view never receives NaN", () => {
+    const centered = viewport.computeCenteredViewport({
+      point: { x: Number.NaN, y: Number.POSITIVE_INFINITY },
+      viewportWidth: Number.NaN,
+      viewportHeight: Number.NaN,
+      hCardWidth: Number.NaN,
+    });
+    expect(Number.isFinite(centered.viewX)).toBe(true);
+    expect(Number.isFinite(centered.viewY)).toBe(true);
+    expect(centered.scaleValue).toBe(1);
+
+    const reset = viewport.computeResetViewport({
+      focusPoint: { x: Number.NaN, y: 200 },
+      canvasWidth: Number.NaN,
+      viewportWidth: Number.NaN,
+      viewportHeight: Number.NaN,
+    });
+    expect(Number.isFinite(reset.viewX)).toBe(true);
+    expect(Number.isFinite(reset.viewY)).toBe(true);
+    expect(reset.scaleValue).toBe(1);
   });
 });

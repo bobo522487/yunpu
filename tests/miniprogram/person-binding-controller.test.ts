@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const bindingMod = require("../../apps/miniprogram/lib/person-binding-controller.js");
 
 function createHarness(opts?: {
   myRole?: "owner" | "editor" | "viewer";
   boundPerson?: Record<string, unknown> | null;
   detailPerson?: Record<string, unknown> | null;
+  omitSetActiveLineageId?: boolean;
   getImpl?: (path: string) => Promise<unknown>;
   mutateImpl?: (
     method: string,
@@ -58,19 +58,22 @@ function createHarness(opts?: {
 
   const get = vi.fn(opts?.getImpl ?? (async () => ({})));
   const mutate = vi.fn(opts?.mutateImpl ?? (async () => ({ ok: true })));
+  const storage: Record<string, unknown> = {
+    readKey: (k: string) => store.get(k) ?? null,
+    writeKey: (k: string, v: string | null) => {
+      if (v === null) store.delete(k);
+      else store.set(k, v);
+    },
+  };
+  if (!opts?.omitSetActiveLineageId) {
+    storage.setActiveLineageId = vi.fn();
+  }
 
   const controller = bindingMod.createPersonBindingController({
     state,
     patchState,
     transport: { get, mutate },
-    storage: {
-      readKey: (k: string) => store.get(k) ?? null,
-      writeKey: (k: string, v: string | null) => {
-        if (v === null) store.delete(k);
-        else store.set(k, v);
-      },
-      setActiveLineageId: vi.fn(),
-    },
+    storage,
     clock,
     onToast: (t: { title: string; icon?: string }) => toasts.push(t),
     onLoadSubtree,
@@ -111,7 +114,6 @@ describe("person-binding-controller standalone tests (without full lineage graph
     expect(h.state.selfBindWizardVisible).toBe(false);
     expect(h.state.showUnboundFindBanner).toBe(true);
 
-    // Second context load does not re-open because skip was persisted.
     h.controller.handleProjectContextLoaded({
       projectId: "proj-1",
       lineagesCount: 1,
@@ -121,7 +123,6 @@ describe("person-binding-controller standalone tests (without full lineage graph
     });
     expect(h.state.selfBindWizardVisible).toBe(false);
 
-    // Explicit pending open from Family page overrides skip once.
     bindingMod.requestOpenSelfBindWizard(
       (k: string, v: string) => h.store.set(k, v),
       "proj-1",
@@ -179,7 +180,7 @@ describe("person-binding-controller standalone tests (without full lineage graph
     );
   });
 
-  it("handles viewer SMS send cooldown and verification cleanly", async () => {
+  it("handles viewer SMS send cooldown and verification against real SMS endpoints", async () => {
     const h = createHarness({
       myRole: "viewer",
       detailPerson: {
@@ -188,10 +189,10 @@ describe("person-binding-controller standalone tests (without full lineage graph
         lineageId: "lin-1",
       },
       mutateImpl: async (method, path) => {
-        if (method === "POST" && path.endsWith("/person-binding/send-sms")) {
-          return { cooldownSeconds: 60 };
+        if (method === "POST" && path.endsWith("/person-binding/sms/send")) {
+          return { ok: true };
         }
-        if (method === "POST" && path.endsWith("/person-binding/verify-sms")) {
+        if (method === "POST" && path.endsWith("/person-binding/sms/verify")) {
           return {
             boundPerson: {
               personId: "p-20",
@@ -200,7 +201,7 @@ describe("person-binding-controller standalone tests (without full lineage graph
             },
           };
         }
-        return {};
+        throw new Error(`Unexpected mutate call: ${method} ${path}`);
       },
     });
 
@@ -208,6 +209,11 @@ describe("person-binding-controller standalone tests (without full lineage graph
     expect(h.state.bindSmsMode).toBe(true);
 
     await h.controller.sendBindSms();
+    expect(h.mutate).toHaveBeenCalledWith(
+      "POST",
+      "/api/v1/projects/proj-1/person-binding/sms/send",
+      { personId: "p-20" },
+    );
     expect(h.state.bindSmsCooldown).toBe(60);
 
     h.advanceMs(5_000);
@@ -215,6 +221,11 @@ describe("person-binding-controller standalone tests (without full lineage graph
 
     h.controller.inputBindSmsCode("123456");
     await h.controller.verifyBindSms();
+    expect(h.mutate).toHaveBeenCalledWith(
+      "POST",
+      "/api/v1/projects/proj-1/person-binding/sms/verify",
+      { personId: "p-20", code: "123456" },
+    );
     expect(h.state.bindSmsMode).toBe(false);
     expect(h.state.boundPerson).toEqual({
       personId: "p-20",
@@ -225,9 +236,10 @@ describe("person-binding-controller standalone tests (without full lineage graph
     h.controller.clearTimers();
   });
 
-  it("runs 3-step self-bind wizard search -> select -> submit", async () => {
+  it("runs 3-step self-bind wizard search -> select -> submit even when storage omits setActiveLineageId", async () => {
     const h = createHarness({
       myRole: "owner",
+      omitSetActiveLineageId: true,
       getImpl: async (path) => {
         if (path.includes("/person-binding/candidates")) {
           return {

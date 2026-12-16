@@ -8,21 +8,23 @@ const HORIZONTAL_LEFT_ANCHOR_PX = 48;
 const VERTICAL_FOCUS_Y_RATIO = 0.38;
 const DEFAULT_RESET_Y = 160;
 
+function finiteOr(value, fallback) {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
 /**
  * 计算将画布某一点居中到当前视口的目标位移与缩放值。
  */
 function computeCenteredViewport(opts) {
-  const {
-    point,
-    mode = "vertical",
-    viewportWidth = 375,
-    viewportHeight = 520,
-    hCardWidth = 108,
-  } = opts || {};
+  const raw = opts || {};
+  const mode = raw.mode === "horizontal" ? "horizontal" : "vertical";
+  const viewportWidth = finiteOr(raw.viewportWidth, 375);
+  const viewportHeight = finiteOr(raw.viewportHeight, 520);
+  const hCardWidth = finiteOr(raw.hCardWidth, 108);
 
   const isHorizontal = mode === "horizontal";
-  const px = point && typeof point.x === "number" ? point.x : 0;
-  const py = point && typeof point.y === "number" ? point.y : 0;
+  const px = raw.point ? finiteOr(raw.point.x, 0) : 0;
+  const py = raw.point ? finiteOr(raw.point.y, 0) : 0;
 
   const viewX = isHorizontal
     ? Math.min(
@@ -45,21 +47,26 @@ function computeCenteredViewport(opts) {
 
 /**
  * 计算「复位视图」时的目标位移与缩放值：
- * - 若焦点人物存在布局坐标，则将其居中；
+ * - 若焦点人物存在有限布局坐标，则将其居中；
  * - 否则竖版居中画布水平中线、横版回零，纵轴回落到默认焦点高度。
  */
 function computeResetViewport(opts) {
-  const {
-    focusPoint = null,
-    canvasWidth = 375,
-    mode = "vertical",
-    viewportWidth = 375,
-    viewportHeight = 520,
-    hCardWidth = 108,
-  } = opts || {};
+  const raw = opts || {};
+  const mode = raw.mode === "horizontal" ? "horizontal" : "vertical";
+  const canvasWidth = finiteOr(raw.canvasWidth, 375);
+  const viewportWidth = finiteOr(raw.viewportWidth, 375);
+  const viewportHeight = finiteOr(raw.viewportHeight, 520);
+  const hCardWidth = finiteOr(raw.hCardWidth, 108);
+  const focusPoint = raw.focusPoint || null;
 
   const isHorizontal = mode === "horizontal";
-  if (focusPoint && typeof focusPoint.x === "number" && typeof focusPoint.y === "number") {
+  if (
+    focusPoint &&
+    typeof focusPoint.x === "number" &&
+    Number.isFinite(focusPoint.x) &&
+    typeof focusPoint.y === "number" &&
+    Number.isFinite(focusPoint.y)
+  ) {
     return computeCenteredViewport({
       point: focusPoint,
       mode,

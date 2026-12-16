@@ -15,7 +15,6 @@ const {
 const {
   canAddRelative,
   canEditPerson,
-  canLocateSelfInLineage: coreCanLocateSelfInLineage,
   computeFullPreset,
   computeInitialFoldState,
   computeWufuPreset,
@@ -33,17 +32,11 @@ const {
   createPersonEditorController,
 } = require("./person-editor-controller");
 const {
+  canLocateSelfInLineage,
   maskPhone,
   createInitialBindingState,
   createPersonBindingController,
 } = require("./person-binding-controller");
-
-function canLocateSelfInLineage(boundPerson, activeLineage) {
-  return coreCanLocateSelfInLineage(
-    boundPerson,
-    activeLineage ? activeLineage.id : null,
-  );
-}
 
 function createInitialSessionState() {
   return {
@@ -104,6 +97,7 @@ function createMiniProgramLineageSession(deps) {
   };
   let searchTimer = null;
   let searchSeq = 0;
+  let subtreeLoadSeq = 0;
 
   function patchState(patch) {
     Object.assign(state, patch);
@@ -270,6 +264,7 @@ function createMiniProgramLineageSession(deps) {
 
       await loadProjectContext(activeProject.id);
     } catch (err) {
+      if (reqSeq !== subtreeLoadSeq) return;
       if (err && err.code === "UNAUTHORIZED") {
         patchState({ authState: "guest", loadingTree: false });
         return;
@@ -283,6 +278,7 @@ function createMiniProgramLineageSession(deps) {
   }
 
   async function loadProjectContext(projectId) {
+    personEditor.resetCache();
     patchState({
       loadingTree: true,
       errorMsg: "",
@@ -377,6 +373,8 @@ function createMiniProgramLineageSession(deps) {
     rootPersonId,
     explicitMode,
   ) {
+    subtreeLoadSeq += 1;
+    const reqSeq = subtreeLoadSeq;
     patchState({ loadingTree: true, errorMsg: "" });
     try {
       const bound = state.boundPerson;
@@ -395,6 +393,7 @@ function createMiniProgramLineageSession(deps) {
       const graph = await transport.get(
         `/api/v1/projects/${projectId}/lineages/${lineage.id}/graph`,
       );
+      if (reqSeq !== subtreeLoadSeq) return;
       const persons = (graph && graph.persons) || [];
       const relations = (graph && graph.relations) || [];
       if (persons.length === 0) {
@@ -494,6 +493,7 @@ function createMiniProgramLineageSession(deps) {
   async function selectLineageByIndex(idx) {
     const lineage = state.lineages[idx];
     if (!lineage || !state.activeProject) return;
+    personEditor.resetCache();
     storage.setActiveLineageId(lineage.id);
     const canLocate = canLocateSelfInLineage(state.boundPerson, lineage);
     patchState({

@@ -261,10 +261,6 @@ const SEX_OPTIONS = [
   { key: "unknown", label: "未知" },
 ];
 
-/**
- * ADR-0077：委托共享核心判断「我」是否位于当前激活谱系内。
- */
-
 function emptyEditForm() {
   return {
     displayName: "",
@@ -309,11 +305,6 @@ function toEditForm(person) {
     biography: (person && person.biography) || "",
   };
 }
-
-/**
- * 创建小程序谱系图深会话实例。
- */
-
 
 function createInitialPersonEditorState() {
   return {
@@ -391,11 +382,13 @@ function createPersonEditorController(deps) {
   let editPersonDetail = null;
   let detailFullPerson = null;
   let detailExtrasSeq = 0;
+  let editModalSeq = 0;
 
   function resetCache() {
     editPersonDetail = null;
     detailFullPerson = null;
     detailExtrasSeq += 1;
+    editModalSeq += 1;
   }
 
   function openPersonDetail(personId) {
@@ -452,6 +445,8 @@ function createPersonEditorController(deps) {
     const addable = canAddRelative(state.myRole);
     const isSelfOnly = state.myRole === "viewer" && editable;
     detailFullPerson = null;
+    editPersonDetail = null;
+    editModalSeq += 1;
 
     patchState({
       detailVisible: true,
@@ -593,7 +588,9 @@ function createPersonEditorController(deps) {
 
   function closeDetail() {
     detailExtrasSeq += 1;
+    editModalSeq += 1;
     detailFullPerson = null;
+    editPersonDetail = null;
     patchState({
       detailVisible: false,
       detailExtrasStatus: "idle",
@@ -659,14 +656,22 @@ function createPersonEditorController(deps) {
   }
 
   async function openInlineEditor(mode, itemId) {
-    if (!state.detailPerson || !state.canEditDetail) return;
+    const targetPerson = state.detailPerson;
+    if (!targetPerson || !state.canEditDetail) return;
     if (
       state.isEditingSelfOnly &&
       !["name", "gender", "birth", "biography"].includes(mode)
     ) {
       return;
     }
-    const full = (await ensureDetailFullPerson()) || state.detailPerson;
+    const full = (await ensureDetailFullPerson()) || targetPerson;
+    if (
+      !state.detailVisible ||
+      !state.detailPerson ||
+      state.detailPerson.id !== targetPerson.id
+    ) {
+      return;
+    }
     const vitals = buildDetailVitals(state.detailPerson, full);
     let title = "编辑资料";
     let canDelete = false;
@@ -826,9 +831,9 @@ function createPersonEditorController(deps) {
     const lineage = state.activeLineage;
     const person = state.detailPerson;
     if (!project || !lineage || !person || state.inlineEditorSubmitting) return;
-    const full = (await ensureDetailFullPerson()) || person;
     patchState({ inlineEditorSubmitting: true });
     try {
+      const full = (await ensureDetailFullPerson()) || person;
       const cmd = buildInlinePersonAggregateCommand(
         full,
         state.inlineEditorMode,
@@ -875,6 +880,9 @@ function createPersonEditorController(deps) {
     const project = state.activeProject;
     if (!person || !project || !state.canEditDetail) return;
 
+    editModalSeq += 1;
+    const reqSeq = editModalSeq;
+    editPersonDetail = null;
     patchState({
       editModalVisible: true,
       editLoading: true,
@@ -887,6 +895,14 @@ function createPersonEditorController(deps) {
       const res = await transport.get(
         `/api/v1/projects/${project.id}/persons/${person.id}`,
       );
+      if (
+        reqSeq !== editModalSeq ||
+        !state.editModalVisible ||
+        !state.detailPerson ||
+        state.detailPerson.id !== person.id
+      ) {
+        return;
+      }
       const full = (res && res.person) || person;
       editPersonDetail = full;
       patchState({
@@ -894,6 +910,9 @@ function createPersonEditorController(deps) {
         editForm: toEditForm(full),
       });
     } catch (err) {
+      if (reqSeq !== editModalSeq || !state.editModalVisible) {
+        return;
+      }
       editPersonDetail = null;
       patchState({ editLoading: false, editLoadFailed: true });
       onToast({
@@ -904,7 +923,9 @@ function createPersonEditorController(deps) {
   }
 
   function closeEditModal() {
-    patchState({ editModalVisible: false, editSubmitting: false });
+    editModalSeq += 1;
+    editPersonDetail = null;
+    patchState({ editModalVisible: false, editLoading: false, editSubmitting: false });
   }
 
   function updateEditField(field, value) {
@@ -931,6 +952,7 @@ function createPersonEditorController(deps) {
       !project ||
       !lineage ||
       !detail ||
+      state.editLoading ||
       state.editSubmitting ||
       state.editLoadFailed
     ) {
@@ -1110,10 +1132,6 @@ function createPersonEditorController(deps) {
       });
     }
   }
-
-  // ---- Self Binding & SMS Cooldown Flow (ADR-0077) ----
-
-
 
   return {
     resetCache,

@@ -397,15 +397,20 @@ function createPersonBindingController(deps) {
       displayName: person.displayName,
     };
     const canLocate = canLocateSelfInLineage(resolved, state.activeLineage);
+    const isSameDetail = Boolean(state.detailPerson && state.detailPerson.id === person.id);
     const editable = canEditPerson(state.myRole, resolved, person.id);
     patchState({
       boundPerson: resolved,
       canLocateSelf: canLocate,
       canBindAsMe: false,
-      canEditDetail: editable,
-      isEditingSelfOnly: state.myRole === "viewer" && editable,
-      detailKinship: "本人",
-      detailIsSelf: true,
+      ...(isSameDetail
+        ? {
+            canEditDetail: editable,
+            isEditingSelfOnly: state.myRole === "viewer" && editable,
+            detailKinship: "本人",
+            detailIsSelf: true,
+          }
+        : {}),
       bindingSubmitting: false,
       bindSmsMode: false,
       bindSmsCode: "",
@@ -720,6 +725,8 @@ function createPersonBindingController(deps) {
       return;
     }
 
+    const reqSeq = candidateSearchSeq;
+    const reqProjectId = project.id;
     patchState({
       selfBindExpandedMap: {
         ...prevMap,
@@ -729,8 +736,19 @@ function createPersonBindingController(deps) {
     try {
       const qs = buildCandidatesQueryString({ parentId: personId, limit: 20 });
       const res = await transport.get(
-        `/api/v1/projects/${project.id}/person-binding/candidates${qs}`,
+        `/api/v1/projects/${reqProjectId}/person-binding/candidates${qs}`,
       );
+      const currentEntry = (state.selfBindExpandedMap || {})[personId];
+      if (
+        reqSeq !== candidateSearchSeq ||
+        !state.selfBindWizardVisible ||
+        !state.activeProject ||
+        state.activeProject.id !== reqProjectId ||
+        !currentEntry ||
+        !currentEntry.open
+      ) {
+        return;
+      }
       const children = Array.isArray(res && res.candidates)
         ? res.candidates.map(decorateCandidateForView)
         : [];
@@ -741,6 +759,17 @@ function createPersonBindingController(deps) {
         },
       });
     } catch (err) {
+      const currentEntry = (state.selfBindExpandedMap || {})[personId];
+      if (
+        reqSeq !== candidateSearchSeq ||
+        !state.selfBindWizardVisible ||
+        !state.activeProject ||
+        state.activeProject.id !== reqProjectId ||
+        !currentEntry ||
+        !currentEntry.open
+      ) {
+        return;
+      }
       patchState({
         selfBindExpandedMap: {
           ...(state.selfBindExpandedMap || {}),
@@ -915,7 +944,7 @@ function createPersonBindingController(deps) {
       const targetLineage =
         targetIdx >= 0 ? state.lineages[targetIdx] : state.activeLineage;
       if (targetLineage && targetLineage.id) {
-        storage.setActiveLineageId(targetLineage.id);
+        if (storage && typeof storage.setActiveLineageId === "function") storage.setActiveLineageId(targetLineage.id);
       }
 
       patchState({
@@ -964,7 +993,7 @@ function createPersonBindingController(deps) {
       targetIdx >= 0 ? state.lineages[targetIdx] : state.activeLineage;
     if (!targetLineage) return;
 
-    storage.setActiveLineageId(targetLineage.id);
+    if (storage && typeof storage.setActiveLineageId === "function") storage.setActiveLineageId(targetLineage.id);
     patchState({
       selfBindWizardVisible: false,
       showUnboundFindBanner: !state.boundPerson,
@@ -1034,6 +1063,7 @@ module.exports = {
   maskPhone,
   buildAdminContactCopyText,
   buildUnlistedProfileCopyText,
+  canLocateSelfInLineage,
   createInitialBindingState,
   createPersonBindingController,
 };

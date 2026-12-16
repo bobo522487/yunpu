@@ -182,7 +182,9 @@ GitHub Actions ──(docker buildx & push)──▶ 阿里云 ACR 个人版（�
    - `BETTER_AUTH_URL`、`PUBLIC_WEB_URL` 必须以 `https://` 开头；
    - `TRUST_PROXY` 必须为 `"true"`（或未设置时默认 `"true"`）；
    - `SMS_PROVIDER` 不得为 `"console"`；
-   - `WECHAT_PROVIDER` 不得为 `"dev"`。
+   - `WECHAT_PROVIDER` 必须显式设置为 `"miniprogram"` 或 `"open_platform"`，不得为 `"dev"` 或留空（禁止生产环境隐式回退 `dev`）；
+   - `WECHAT_PROVIDER=miniprogram` 时缺少 `WECHAT_MP_APP_ID` 或 `WECHAT_MP_APP_SECRET` 拒绝启动；
+   - `WECHAT_PROVIDER=open_platform` 时缺少 `WECHAT_APP_ID` 或 `WECHAT_APP_SECRET` 拒绝启动。
 
 ### 6.2 `apps/api/src/storage.ts`（阿里云 OSS 关键适配）
 
@@ -298,7 +300,7 @@ GitHub Actions ──(docker buildx & push)──▶ 阿里云 ACR 个人版（�
 
 ## 11. 验收标准
 
-- `YUNPU_ENV=production` + `yunpu_prod` 正常启动；混用 `yunpu_dev`、非 `https://` URL、`SMS_PROVIDER=console` 或 `WECHAT_PROVIDER=dev` 均拒绝启动并明确报错字段。
+- `YUNPU_ENV=production` + `yunpu_prod` 正常启动；混用 `yunpu_dev`、非 `https://` URL、`SMS_PROVIDER=console`、`WECHAT_PROVIDER=dev`、`WECHAT_PROVIDER` 留空或缺少对应微信凭据均拒绝启动并明确报错字段。
 - `S3_FORCE_PATH_STYLE=false` 下对接阿里云 OSS 内网 Endpoint，`/api/ready` 返回 `200`，> 1 MB 头像/谱文图片上传与防嗅探下载均正常。
 - 通过 `https://<domain>` 访问时 Caddy 自动签发证书，登录 `__Secure-` Cookie 正常保存，刷新不掉登录态。
 - 2C1G 宿主机上完成一次完整 `deploy.sh`（备份 → 停 API → 迁移 → 起 API → 更新 Web），全程无 OOM，`migrate` 重复执行 0 行变更。
@@ -317,5 +319,5 @@ bash scripts/prod/switch-domain.sh yunpu.t-plus.com.cn
 零停机外部核对顺序：
 1. **DNS 与隧道**：`yunpu.t-plus.com.cn` → 生产隧道（指向 `https://127.0.0.1:443`，开启 `noTLSVerify`；`docker/Caddyfile` 已配置 `tls internal` + `default_sni` 并通过 `compose.prod.yaml` 只读挂载）；`yunpu-dev.t-plus.com.cn` → 开发隧道（指向本地 Vite `127.0.0.1:3000`）。
 2. **ECS 切换**：运行 `scripts/prod/switch-domain.sh yunpu.t-plus.com.cn`，确认 `/api/health` 与 `/api/ready` 返回 `200`。
-3. **微信公众平台**：在「开发管理 → 开发设置 → 服务器域名 → `request` 合法域名」添加 `https://yunpu.t-plus.com.cn` 与 `https://yunpu-dev.t-plus.com.cn`；若临时使用云函数中继，在 `yunpu-auth-relay` 配置 `YUNPU_API_BASE_URL_PROD` 与 `YUNPU_API_BASE_URL_DEV`。
+3. **微信公众平台**：在「开发管理 → 开发设置 → 服务器域名 → `request` 合法域名」添加 `https://yunpu.t-plus.com.cn`；开发版恢复独立环境后再补充 `https://yunpu-dev.t-plus.com.cn`（ADR-0096）。
 4. **小程序发版与旧域名下线**：上传并发布新版小程序；待正式版全量过审生效后，再删除历史遗留的 `yunpu-api.t-plus.com.cn` DNS 记录与隧道映射。

@@ -42,6 +42,10 @@ WECHAT_MP_PAGE=pages/auth/confirm
 ```
 
 > `scripts/env.sh up development` 会自动转发 shell 中显式 `export` 的 `WECHAT_*` 变量，无需每次手工覆盖 `.env.development`。
+>
+> **生产环境（ADR-0096）**：必须在部署环境变量中显式配置 `WECHAT_PROVIDER=miniprogram`、`WECHAT_MP_APP_ID`、`WECHAT_MP_APP_SECRET` 与 `WECHAT_MP_ENV_VERSION`（`trial` 或 `release`）。缺任一项 API 拒绝启动并输出缺失字段；凭据只通过部署秘密/`api.env` 注入，不入库、不写日志、不进客户端。
+
+> 启用小程序登录链路后，`POST /api/v1/auth/wechat/miniprogram/session` 对已绑定用户返回 `bound: true` 与 Bearer 令牌，未绑定用户返回 `bound: false`；微信换取失败统一返回结构化错误（`UNAVAILABLE`/`UNAUTHORIZED` + `details.wechatReason`），不再返回裸 `INTERNAL 500`。
 
 ## 四、常见错误码排查
 

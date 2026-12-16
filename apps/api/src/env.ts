@@ -198,7 +198,14 @@ const envSchema = z
           message: "SMS_PROVIDER cannot be console in production",
         });
       }
-      if (data.WECHAT_PROVIDER === "dev") {
+      if (!data.WECHAT_PROVIDER) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["WECHAT_PROVIDER"],
+          message:
+            "WECHAT_PROVIDER must be set explicitly in production (miniprogram or open_platform)",
+        });
+      } else if (data.WECHAT_PROVIDER === "dev") {
         ctx.addIssue({
           code: "custom",
           path: ["WECHAT_PROVIDER"],
@@ -236,6 +243,20 @@ function missingAliyunSmsFields(env: AppEnv): string[] {
   return required.filter((field) => !env[field]);
 }
 
+function missingWechatFields(env: AppEnv): string[] {
+  if (env.WECHAT_PROVIDER === "miniprogram") {
+    return (
+      ["WECHAT_MP_APP_ID", "WECHAT_MP_APP_SECRET"] as const
+    ).filter((field) => !env[field]);
+  }
+  if (env.WECHAT_PROVIDER === "open_platform") {
+    return (["WECHAT_APP_ID", "WECHAT_APP_SECRET"] as const).filter(
+      (field) => !env[field],
+    );
+  }
+  return [];
+}
+
 export type EnvValidationResult =
   | { ok: true; data: AppEnv }
   | { ok: false; fields: string[] };
@@ -251,13 +272,9 @@ export function validateEnv(
   if (missingSmsFields.length > 0) {
     return { ok: false, fields: missingSmsFields };
   }
-  if (parsed.data.WECHAT_PROVIDER === "miniprogram") {
-    const missingMp = (
-      ["WECHAT_MP_APP_ID", "WECHAT_MP_APP_SECRET"] as const
-    ).filter((field) => !parsed.data[field]);
-    if (missingMp.length > 0) {
-      return { ok: false, fields: missingMp };
-    }
+  const missingWechat = missingWechatFields(parsed.data);
+  if (missingWechat.length > 0) {
+    return { ok: false, fields: missingWechat };
   }
   return { ok: true, data: parsed.data };
 }

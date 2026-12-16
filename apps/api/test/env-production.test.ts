@@ -90,4 +90,60 @@ describe("validateEnv production rules (ADR-0090)", () => {
       ],
     });
   });
+
+  test("requires explicit WECHAT_PROVIDER in production to prevent implicit dev fallback", () => {
+    expect(validateEnv(makeProdEnv({ WECHAT_PROVIDER: undefined }))).toEqual({
+      ok: false,
+      fields: ["WECHAT_PROVIDER"],
+    });
+    expect(validateEnv(makeProdEnv({ WECHAT_PROVIDER: "" }))).toEqual({
+      ok: false,
+      fields: ["WECHAT_PROVIDER"],
+    });
+  });
+
+  test("rejects production miniprogram provider when AppID or AppSecret is missing", () => {
+    expect(
+      validateEnv(makeProdEnv({ WECHAT_MP_APP_SECRET: undefined })),
+    ).toEqual({
+      ok: false,
+      fields: ["WECHAT_MP_APP_SECRET"],
+    });
+    expect(
+      validateEnv(
+        makeProdEnv({
+          WECHAT_MP_APP_ID: undefined,
+          WECHAT_MP_APP_SECRET: undefined,
+        }),
+      ),
+    ).toEqual({
+      ok: false,
+      fields: ["WECHAT_MP_APP_ID", "WECHAT_MP_APP_SECRET"],
+    });
+  });
+
+  test("requires WECHAT_APP credentials when production uses open_platform provider", () => {
+    expect(
+      validateEnv(
+        makeProdEnv({
+          WECHAT_PROVIDER: "open_platform",
+          WECHAT_MP_APP_ID: undefined,
+          WECHAT_MP_APP_SECRET: undefined,
+          WECHAT_APP_ID: "wx-open-app",
+          WECHAT_APP_SECRET: undefined,
+        }),
+      ),
+    ).toEqual({ ok: false, fields: ["WECHAT_APP_SECRET"] });
+
+    const valid = validateEnv(
+      makeProdEnv({
+        WECHAT_PROVIDER: "open_platform",
+        WECHAT_MP_APP_ID: undefined,
+        WECHAT_MP_APP_SECRET: undefined,
+        WECHAT_APP_ID: "wx-open-app",
+        WECHAT_APP_SECRET: "open-secret",
+      }),
+    );
+    expect(valid.ok).toBe(true);
+  });
 });

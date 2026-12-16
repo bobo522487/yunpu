@@ -1,17 +1,8 @@
 import React from 'react';
-import { UserCheck } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { FamilyIcon } from '@/components/common/FamilyIcon';
 import { buildSealText } from '@/features/books/domain/bookCover';
-import type { MemberRole, ProjectRecord } from '../api';
+import type { ProjectRecord } from '../api';
 
 export type FamilyCardSubPath = '/lineage' | '/articles' | '/books' | '/settings';
-
-const ROLE_LABEL: Record<MemberRole, string> = {
-  owner: '所有者',
-  editor: '编辑者',
-  viewer: '查看者',
-};
 
 export interface FamilyCardProps {
   project: ProjectRecord;
@@ -21,7 +12,6 @@ export interface FamilyCardProps {
 
 /**
  * 2×2 朱红方印：严格遵循古籍印章竖排自右向左读序（右上→右下→左上→左下）。
- * 若用户已上传自定义家族图标，则外层优先展示自定义图标。
  */
 const PlaqueSeal: React.FC<{ text: string }> = ({ text }) => {
   const chars = Array.from(text).slice(0, 4);
@@ -48,7 +38,6 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
   isCurrent,
   onNavigate,
 }) => {
-  const personCount = project.personCount ?? 0;
   const lineageCount = project.lineageCount ?? 0;
   const articleCount = project.articleCount ?? 0;
   const bookCount = project.bookCount ?? 0;
@@ -65,10 +54,10 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
   const nameLen = Array.from(project.name.trim()).length;
   const titleSizeClass =
     nameLen > 10
-      ? 'text-[18px] tracking-[0.1em]'
+      ? 'text-[20px] tracking-[0.1em]'
       : nameLen > 7
-        ? 'text-[22px] tracking-[0.14em]'
-        : 'text-[26px] tracking-[0.2em]';
+        ? 'text-[24px] tracking-[0.16em]'
+        : 'text-[28px] tracking-[0.22em]';
 
   return (
     <article
@@ -78,20 +67,13 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
       data-document-count={articleCount}
       data-book-count={bookCount}
       data-is-current={String(isCurrent)}
-      className={`family-card group relative flex flex-col overflow-hidden rounded-2xl bg-card transition-all duration-200 hover:-translate-y-0.5 ${
+      className={`family-card group relative overflow-hidden rounded-2xl transition-all duration-200 hover:-translate-y-0.5 ${
         isCurrent
           ? 'border-2 border-primary/80 shadow-[var(--shadow-card-hover)]'
           : 'border border-border/80 shadow-[var(--shadow-card)] hover:border-primary/40 hover:shadow-[var(--shadow-card-hover)]'
       }`}
     >
-      {/* 当前家族精致角标 */}
-      {isCurrent && (
-        <div className="family-card__current-badge pointer-events-none absolute top-0 right-0 z-10 rounded-bl-xl bg-primary px-3 py-1 text-[11px] font-medium tracking-wide text-primary-foreground select-none">
-          当前家族
-        </div>
-      )}
-
-      {/* 古籍题签画心区：点击直达谱系 */}
+      {/* 极致纯净古籍题签：整卡点击直达谱系 */}
       <button
         type="button"
         onClick={() => onNavigate(project, '/lineage')}
@@ -107,38 +89,30 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
 
         {/* 古籍双栏框线：外粗内细 */}
         <div className="relative border-[1.5px] border-[#2C2418]/75 p-[3px] transition-colors duration-200 group-hover:border-[#2C2418] dark:border-[#C9B382]/55 dark:group-hover:border-[#DEC998]/80">
-          <div className="relative flex h-[244px] items-stretch justify-between border border-[#2C2418]/35 px-4 py-4 dark:border-[#C9B382]/30">
-            {/* 左列：左下始迁祖 + 朱红堂号印（或自定义家族图标） */}
-            <div className="flex w-9 shrink-0 flex-col items-center justify-end gap-2.5">
+          <div className="relative flex h-[360px] items-stretch justify-between border border-[#2C2418]/35 px-3.5 py-5 dark:border-[#C9B382]/30">
+            {/* 左列：左下始迁祖 + 朱红堂号方印 */}
+            <div className="flex w-8 shrink-0 flex-col items-center justify-end gap-3">
               {ancestorText && (
-                <span className="max-h-[168px] overflow-hidden font-serif text-[12.5px] leading-none tracking-[0.16em] text-[#5C4E3C] [writing-mode:vertical-rl] dark:text-[#C8B99B]">
+                <span className="whitespace-nowrap font-serif text-[13px] leading-none tracking-[0.18em] text-[#5C4E3C] [writing-mode:vertical-rl] dark:text-[#C8B99B]">
                   {ancestorText}
                 </span>
               )}
-              {project.iconKey ? (
-                <FamilyIcon
-                  project={project}
-                  size="md"
-                  className="rounded-[5px]"
-                />
-              ) : (
-                <PlaqueSeal text={sealText} />
-              )}
+              <PlaqueSeal text={sealText} />
             </div>
 
-            {/* 中列：家族名称竖排大字 */}
-            <div className="flex min-w-0 flex-1 items-center justify-center px-2">
+            {/* 中列：家族名称竖排大字（绝不折返换行） */}
+            <div className="flex min-w-0 flex-1 items-center justify-center px-1">
               <h3
-                className={`max-h-[212px] overflow-hidden font-serif font-semibold leading-none text-[#1C1711] transition-transform duration-200 group-hover:scale-[1.02] [writing-mode:vertical-rl] dark:text-[#F4ECDC] ${titleSizeClass}`}
+                className={`whitespace-nowrap font-serif font-semibold leading-none text-[#1C1711] transition-transform duration-200 group-hover:scale-[1.02] [writing-mode:vertical-rl] dark:text-[#F4ECDC] ${titleSizeClass}`}
               >
                 {project.name}
               </h3>
             </div>
 
             {/* 右列：右上竖排 郡望 · 堂号 */}
-            <div className="flex w-9 shrink-0 flex-col items-center justify-start pt-0.5">
+            <div className="flex w-8 shrink-0 flex-col items-center justify-start pt-0.5">
               {eyebrowParts.length > 0 && (
-                <span className="max-h-[196px] overflow-hidden font-serif text-[12.5px] leading-none tracking-[0.18em] text-[#5C4E3C] [writing-mode:vertical-rl] dark:text-[#C8B99B]">
+                <span className="whitespace-nowrap font-serif text-[13px] leading-none tracking-[0.18em] text-[#5C4E3C] [writing-mode:vertical-rl] dark:text-[#C8B99B]">
                   {eyebrowParts.join(' · ')}
                 </span>
               )}
@@ -146,60 +120,6 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
           </div>
         </div>
       </button>
-
-      {/* 极简状态与单行统计 */}
-      <div className="flex items-center justify-between gap-2 border-t border-border/60 bg-card px-4 py-2.5 text-xs text-muted-foreground">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <Badge
-            variant="outline"
-            className="h-5 shrink-0 px-2 text-[11px] font-medium"
-          >
-            {ROLE_LABEL[project.myRole]}
-          </Badge>
-          {project.myBoundPerson && (
-            <Badge
-              variant="secondary"
-              className="h-5 min-w-0 gap-1 truncate bg-emerald-500/10 px-2 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"
-            >
-              <UserCheck className="h-3 w-3 shrink-0" />
-              <span className="truncate">
-                我：{project.myBoundPerson.displayName}
-              </span>
-            </Badge>
-          )}
-        </div>
-
-        <span className="shrink-0 tabular-nums text-[12px] text-muted-foreground/90">
-          {personCount} 人 · {lineageCount} 谱系
-        </span>
-      </div>
-
-      {/* 底部 3 列均分核心业务入口：谱系 / 谱文 / 谱书 */}
-      <div className="family-card__footer grid grid-cols-3 divide-x divide-border/60 border-t border-border/60 bg-card">
-        <button
-          type="button"
-          onClick={() => onNavigate(project, '/lineage')}
-          className="cursor-pointer py-2.5 text-center text-[13px] font-semibold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        >
-          谱系
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate(project, '/articles')}
-          className="cursor-pointer py-2.5 text-center text-[13px] font-medium text-foreground/85 transition-colors hover:bg-accent hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        >
-          谱文
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate(project, '/books')}
-          className="cursor-pointer py-2.5 text-center text-[13px] font-medium text-foreground/85 transition-colors hover:bg-accent hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        >
-          谱书
-        </button>
-      </div>
     </article>
   );
 };

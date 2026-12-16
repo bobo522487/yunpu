@@ -191,11 +191,11 @@ const DashboardPage: React.FC = () => {
       </div>
 
       {projectsQuery.isLoading ? (
-        <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {[1, 2, 3].map((idx) => (
+        <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+          {[1, 2, 3, 4].map((idx) => (
             <div
               key={idx}
-              className="h-[360px] animate-pulse rounded-2xl border border-border bg-muted/40"
+              className="h-[396px] animate-pulse rounded-2xl border border-border bg-muted/40"
             />
           ))}
         </div>
@@ -234,7 +234,7 @@ const DashboardPage: React.FC = () => {
       ) : (
         <div
           id="familyCardList"
-          className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
+          className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
         >
           {sortedItems.map((project) => (
             <FamilyCard

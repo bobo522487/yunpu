@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileBookEdition } from '../bookCompiler';
-import { createEmptySections, DEFAULT_BOOK_LAYOUT } from '../bookDefaults';
+import { createEmptyBookSections as createEmptySections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import type { BookRecord, CatalogChapterNode } from '../types';
 import { auditBookArticles } from './bookArticleAudit';
 import {

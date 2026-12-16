@@ -1,3 +1,4 @@
+import { extractBookToc } from '@yunpu/genealogy-core';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
@@ -41,10 +42,10 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
     setCurrentIndex(0);
   }, [open, edition?.id]);
 
-  const tocItems = useMemo(() => {
-    const tocPage = pages.find((p) => p.type === 'toc');
-    return tocPage?.tocEntries || [];
-  }, [pages]);
+  const tocItems = useMemo(
+    () => extractBookToc(pages).filter((item) => item.pageIndex !== 0),
+    [pages],
+  );
 
   const layout = edition?.layoutSnapshot ?? book.layoutConfig;
   const safeIndex = clampPageIndex(currentIndex, pages.length);
@@ -162,9 +163,9 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
                 1
               </span>
             </button>
-            {tocItems.map((item, idx) => (
+            {tocItems.map((item) => (
               <button
-                key={`${item.title}-${idx}`}
+                key={item.key}
                 type="button"
                 onClick={() => jumpToPageNumber(item.pageNo)}
                 className={`w-full text-left px-2.5 py-1.5 rounded-md text-[12px] flex items-center justify-between gap-2 transition-colors cursor-pointer ${

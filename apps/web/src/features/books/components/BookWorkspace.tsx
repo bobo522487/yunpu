@@ -1,3 +1,4 @@
+import { MAX_EDITIONS_PER_BOOK } from '@yunpu/shared';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Plus, RotateCw } from 'lucide-react';
@@ -334,7 +335,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           activeProjectId,
           activeBook.id,
         );
-        toast.error('谱书版本已达 9 份上限，请先删除旧谱书版本后再生成');
+        toast.error(`谱书版本已达 ${MAX_EDITIONS_PER_BOOK} 份上限，请先删除旧谱书版本后再生成`);
       } else {
         toast.error(`生成谱书版本失败：${errorMessage(err)}`);
       }

@@ -1,3 +1,5 @@
+import { toChineseNumeral } from '@yunpu/genealogy-core';
+
 /**
  * Shared traditional Chinese genealogy Banxin (版心) typography, numeral
  * formatting, publication font stacks, and fishtail rail HTML/CSS rendering.
@@ -45,19 +47,7 @@ export const DEFAULT_BANXIN_PAGE_GEOMETRY: Readonly<BanxinPageGeometry> = {
 
 const BANXIN_DIGITS = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
 
-export function toChineseNumeral(num: number): string {
-  if (!Number.isFinite(num) || num <= 0) return String(num);
-  const digits = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
-  if (num < 10) return digits[num];
-  if (num === 10) return '十';
-  if (num < 20) return `十${digits[num % 10]}`;
-  if (num < 100) {
-    const tens = Math.floor(num / 10);
-    const ones = num % 10;
-    return `${digits[tens]}十${ones > 0 ? digits[ones] : ''}`;
-  }
-  return String(num);
-}
+export { toChineseNumeral };
 
 /**
  * Formats page numbers in traditional Chinese genealogy Banxin style:

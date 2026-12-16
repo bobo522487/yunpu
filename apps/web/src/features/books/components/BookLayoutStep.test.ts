@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_BOOK_LAYOUT, createEmptySections } from '../bookDefaults';
+import { createEmptyBookSections as createEmptySections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import type { BookEdition, BookRecord } from '../types';
 import { BookLayoutStep } from './BookLayoutStep';
 

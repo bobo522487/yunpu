@@ -1,8 +1,9 @@
-import type {
-  CreateBookEditionInput,
-  CreateBookInput,
-  UpdateBookEditionInput,
-  UpdateBookInput,
+import {
+  type CreateBookEditionInput,
+  type CreateBookInput,
+  MAX_EDITIONS_PER_BOOK,
+  type UpdateBookEditionInput,
+  type UpdateBookInput,
 } from "@yunpu/shared";
 import { withProjectAction } from "../../access";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
@@ -30,8 +31,6 @@ import {
 } from "./queries";
 
 export type { BookEditionRecord, BookRecord };
-
-const MAX_EDITIONS_PER_BOOK = 9;
 
 function bookVersionConflict(current: BookRecord): AppError {
   return new AppError(

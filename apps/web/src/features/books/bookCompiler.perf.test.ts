@@ -3,11 +3,15 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { JSONContent } from '@tiptap/core';
-import type { PersonDto, RelationDto } from '@yunpu/shared';
+import {
+  createEmptyBookSections as createEmptySections,
+  DEFAULT_BOOK_LAYOUT,
+  type PersonDto,
+  type RelationDto,
+} from '@yunpu/shared';
 import type { ArticleDocument } from '../articles/types';
 import type { TreeItem } from '../../components/common/Tree/types';
 import { makeArticleStorageKey } from '../articles/articleData';
-import { DEFAULT_BOOK_LAYOUT, createEmptySections } from './bookDefaults';
 import { compileBookEdition } from './bookCompiler';
 import { generateProofHtmlDocument } from './bookProofHtml';
 import { applyBookCatalogCommand, getSectionItems } from './domain/bookCatalog';

@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_BOOK_LAYOUT, createEmptySections } from '../bookDefaults';
+import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import type { BookEdition, BookRecord } from '../types';
 import { BookCoverStep } from './BookCoverStep';
 
@@ -14,7 +14,7 @@ function makeBook(): BookRecord {
     volumeNo: '卷一',
     editor: '张氏编委会',
     compilationDate: '2026-12-16',
-    sections: createEmptySections(),
+    sections: createEmptyBookSections(),
     layoutConfig: DEFAULT_BOOK_LAYOUT,
     updatedAt: '2026-12-16T00:00:00Z',
   };

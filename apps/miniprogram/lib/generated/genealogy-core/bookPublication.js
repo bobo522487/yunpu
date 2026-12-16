@@ -1,0 +1,248 @@
+"use strict";
+/**
+ * 跨端共享谱书出版物（CompiledPage）纯展示视图模型模块。
+ * 零外部依赖，同时供 Web（预览渲染、打印校样、阅读器目录）与小程序（经 core:cjs:gen 编译）复用。
+ */
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.BOOK_SECTION_LABELS = void 0;
+exports.toChineseNumeral = toChineseNumeral;
+exports.htmlToParagraphs = htmlToParagraphs;
+exports.getBookPageDisplayTitle = getBookPageDisplayTitle;
+exports.extractBookToc = extractBookToc;
+exports.normalizeCompiledPage = normalizeCompiledPage;
+exports.BOOK_SECTION_LABELS = {
+    cover: "封面",
+    toc: "目录",
+    preface: "卷首",
+    body: "正文",
+    lineage: "谱系",
+    appendix: "卷末",
+};
+const HTML_ENTITY_MAP = {
+    "&nbsp;": " ",
+    "&amp;": "&",
+    "&lt;": "<",
+    "&gt;": ">",
+    "&quot;": '"',
+    "&#39;": "'",
+    "&ldquo;": "“",
+    "&rdquo;": "”",
+    "&mdash;": "—",
+};
+function decodeHtmlEntities(text) {
+    return String(text || "").replace(/&(?:nbsp|amp|lt|gt|quot|#39|ldquo|rdquo|mdash);/g, (match) => HTML_ENTITY_MAP[match] || match);
+}
+function parsePositiveGeneration(raw) {
+    if (raw == null)
+        return null;
+    if (typeof raw === "string" && raw.trim() === "")
+        return null;
+    const num = Number(raw);
+    if (!Number.isFinite(num) || num <= 0)
+        return null;
+    return Math.floor(num);
+}
+/**
+ * 谱书版面中文数字（古籍排版域）：1 → 一，10 → 十，12 → 十二，20 → 二十。
+ */
+function toChineseNumeral(num) {
+    const value = Math.floor(Number(num));
+    if (!Number.isFinite(value) || value <= 0)
+        return String(num !== null && num !== void 0 ? num : "");
+    const digits = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+    if (value < 10)
+        return digits[value];
+    if (value === 10)
+        return "十";
+    if (value < 20)
+        return `十${digits[value % 10]}`;
+    if (value < 100) {
+        const tens = Math.floor(value / 10);
+        const ones = value % 10;
+        return `${digits[tens]}十${ones > 0 ? digits[ones] : ""}`;
+    }
+    return String(value);
+}
+/**
+ * 将谱文 HTML 安全转为纯文本段落数组，供小程序等无富文本端渲染。
+ */
+function htmlToParagraphs(html) {
+    const raw = String(html || "");
+    if (!raw.trim())
+        return [];
+    const withBreaks = raw
+        .replace(/<script[\s\S]*?<\/script>/gi, "")
+        .replace(/<style[\s\S]*?<\/style>/gi, "")
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/(?:p|div|h[1-6]|li|blockquote|tr)>/gi, "\n");
+    const stripped = decodeHtmlEntities(withBreaks.replace(/<[^>]+>/g, ""));
+    return stripped
+        .split(/\n+/)
+        .map((line) => line.replace(/\s+/g, " ").trim())
+        .filter(Boolean);
+}
+function getBookPageDisplayTitle(page) {
+    if (!page)
+        return "";
+    if (page.title)
+        return String(page.title);
+    if (page.headerTitle)
+        return String(page.headerTitle);
+    if (page.eyebrowTitle)
+        return String(page.eyebrowTitle);
+    const sectionLabel = page.sectionCode
+        ? exports.BOOK_SECTION_LABELS[page.sectionCode]
+        : undefined;
+    return sectionLabel || `第 ${page.pageNo || 1} 页`;
+}
+/**
+ * 从谱书页面序列提取目录条目：
+ * 优先复用编译产出的 `toc` 页 `tocEntries`，若无则按页标题自动去重归并。
+ */
+function extractBookToc(pages) {
+    const list = Array.isArray(pages) ? pages : [];
+    if (list.length === 0)
+        return [];
+    const pageNoToIndex = new Map();
+    list.forEach((p, idx) => {
+        const num = Number(p === null || p === void 0 ? void 0 : p.pageNo);
+        if (Number.isFinite(num) && !pageNoToIndex.has(num)) {
+            pageNoToIndex.set(num, idx);
+        }
+    });
+    const tocPage = list.find((p) => p &&
+        p.type === "toc" &&
+        Array.isArray(p.tocEntries) &&
+        p.tocEntries.length > 0);
+    if (tocPage === null || tocPage === void 0 ? void 0 : tocPage.tocEntries) {
+        return tocPage.tocEntries.map((entry, idx) => {
+            const targetPageNo = Number(entry.pageNo) || 1;
+            const pageIndex = pageNoToIndex.has(targetPageNo)
+                ? pageNoToIndex.get(targetPageNo)
+                : Math.max(0, Math.min(list.length - 1, targetPageNo - 1));
+            return {
+                key: `toc_${idx}_${targetPageNo}`,
+                title: String(entry.title || `第 ${targetPageNo} 页`),
+                sectionLabel: String(entry.sectionLabel || ""),
+                level: Number(entry.level) || 1,
+                pageNo: targetPageNo,
+                pageIndex,
+            };
+        });
+    }
+    const items = [];
+    let lastKey = "";
+    list.forEach((p, idx) => {
+        var _a;
+        const title = getBookPageDisplayTitle(p);
+        const dedupKey = `${(_a = p === null || p === void 0 ? void 0 : p.type) !== null && _a !== void 0 ? _a : ""}:${title}`;
+        if (dedupKey === lastKey)
+            return;
+        lastKey = dedupKey;
+        items.push({
+            key: `auto_${idx}`,
+            title,
+            sectionLabel: ((p === null || p === void 0 ? void 0 : p.sectionCode) && exports.BOOK_SECTION_LABELS[p.sectionCode]) || "",
+            level: (p === null || p === void 0 ? void 0 : p.type) === "cover" || (p === null || p === void 0 ? void 0 : p.type) === "toc" ? 1 : 2,
+            pageNo: Number(p === null || p === void 0 ? void 0 : p.pageNo) || idx + 1,
+            pageIndex: idx,
+        });
+    });
+    return items;
+}
+/**
+ * 归一化单页 CompiledPage 为平台无关展示视图模型。
+ * 统一 6 类页型的世次写法、吊线缩进层级（indentLevel）、父讳括注与页码引用，
+ * Web（预览/打印）与小程序只需按自身单位映射展示。
+ */
+function normalizeCompiledPage(rawPage, index = 0) {
+    const page = rawPage || {};
+    const type = String(page.type || "article");
+    const sectionCode = String(page.sectionCode || "body");
+    const rawHtml = String(page.contentHtml || page.content || "");
+    const base = {
+        pageIndex: index,
+        pageNo: Number(page.pageNo) || index + 1,
+        type,
+        sectionCode,
+        sectionLabel: exports.BOOK_SECTION_LABELS[sectionCode] || "谱书正文",
+        headerTitle: String(page.headerTitle || ""),
+        eyebrowTitle: String(page.eyebrowTitle || ""),
+        hallName: String(page.hallName || ""),
+        title: String(page.title || page.headerTitle || ""),
+        author: String(page.author || ""),
+        contentHtml: rawHtml,
+        paragraphs: [],
+        tocEntries: [],
+        indexRows: [],
+        treePersons: [],
+        lineageEntries: [],
+    };
+    if (type === "article") {
+        base.paragraphs = htmlToParagraphs(rawHtml);
+    }
+    else if (type === "toc") {
+        base.tocEntries = Array.isArray(page.tocEntries)
+            ? page.tocEntries.map((e, i) => ({
+                key: `e_${i}`,
+                title: String(e.title || ""),
+                pageNo: Number(e.pageNo) || 1,
+                level: Number(e.level) || 1,
+                sectionLabel: String(e.sectionLabel || ""),
+            }))
+            : [];
+    }
+    else if (type === "lineage_index") {
+        base.indexRows = Array.isArray(page.indexRows)
+            ? page.indexRows.map((r, i) => {
+                const gen = parsePositiveGeneration(r.generation);
+                return {
+                    key: `idx_${i}`,
+                    generation: gen != null ? String(gen) : "",
+                    generationLabel: gen != null ? `第${toChineseNumeral(gen)}世` : "",
+                    name: String(r.name || ""),
+                    fatherName: String(r.fatherName || ""),
+                    pageRef: r.pageRef != null ? String(r.pageRef) : "",
+                    refLabel: r.pageRef != null ? `P.${r.pageRef}` : "",
+                    targetPageNo: Number(r.pageRef) || 0,
+                };
+            })
+            : [];
+    }
+    else if (type === "lineage_tree") {
+        const treePersons = Array.isArray(page.treePersons) ? page.treePersons : [];
+        const parsedGenerations = treePersons.map((tp) => parsePositiveGeneration(tp.generation));
+        const validGenerations = parsedGenerations.filter((gen) => gen != null);
+        const minGeneration = validGenerations.length > 0 ? Math.min(...validGenerations) : 1;
+        base.treePersons = treePersons.map((tp, i) => {
+            const generation = parsedGenerations[i];
+            return {
+                key: tp.id ? `${tp.id}_${i}` : `tp_${i}`,
+                generation: generation != null ? String(generation) : "",
+                generationLabel: generation != null ? `[${toChineseNumeral(generation)}世]` : "",
+                indentLevel: generation != null ? Math.max(0, generation - minGeneration) : 0,
+                name: String(tp.name || ""),
+                rank: String(tp.rank || ""),
+            };
+        });
+    }
+    else if (type === "lineage_table") {
+        base.lineageEntries = Array.isArray(page.lineageEntries)
+            ? page.lineageEntries.map((le, i) => {
+                const gen = parsePositiveGeneration(le.generation);
+                const genLabel = gen != null ? `第${toChineseNumeral(gen)}世` : "";
+                return {
+                    key: le.id ? `${le.id}_${i}` : `le_${i}`,
+                    generation: gen != null ? String(gen) : "",
+                    generationLabel: genLabel,
+                    bracketGenerationLabel: genLabel ? `[${genLabel}]` : "",
+                    name: String(le.name || ""),
+                    fatherName: String(le.fatherName || ""),
+                    fatherText: le.fatherName ? `（${le.fatherName}之子）` : "",
+                    summaryText: String(le.summaryText || ""),
+                };
+            })
+            : [];
+    }
+    return base;
+}

@@ -2075,7 +2075,7 @@ export function buildDemoBookInput(params: {
     },
     appendix: {
       code: "appendix",
-      label: "附录",
+      label: "卷末",
       hint: "",
       collapsed: false,
       items: [],

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_BOOK_LAYOUT, createEmptySections } from '../bookDefaults';
+import { createEmptyBookSections as createEmptySections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import type { BookRecord, CompiledPage } from '../types';
 import { BookAssetPickerPanel } from './BookAssetPickerPanel';
 import { BookCatalogWorkbench } from './BookCatalogWorkbench';

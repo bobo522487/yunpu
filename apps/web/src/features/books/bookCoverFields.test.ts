@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { generateProofHtmlDocument } from './bookProofHtml.ts';
 import { CompiledPageRenderer } from './components/CompiledPageRenderer.tsx';
-import { DEFAULT_BOOK_LAYOUT, createEmptySections } from './bookDefaults.ts';
+import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import type { BookEdition, BookLayoutConfig, BookRecord } from './types.ts';
 
 function makeBook(layout: BookLayoutConfig): BookRecord {
@@ -18,7 +18,7 @@ function makeBook(layout: BookLayoutConfig): BookRecord {
     volumeNo: '卷三',
     editor: '张氏编委会',
     compilationDate: '2026-12-16',
-    sections: createEmptySections(),
+    sections: createEmptyBookSections(),
     layoutConfig: layout,
     updatedAt: '2026-12-16T00:00:00Z',
   };

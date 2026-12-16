@@ -1,3 +1,4 @@
+import { MAX_EDITIONS_PER_BOOK } from '@yunpu/shared';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -28,7 +29,6 @@ import { BookReaderModal } from './BookReaderModal';
 import { HelpTipButton } from './HelpTipButton';
 
 const EMPTY_EDITIONS: BookEdition[] = [];
-const MAX_EDITIONS = 9;
 
 export interface GenerateEditionOptions {
   publishToMobile: boolean;
@@ -96,7 +96,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     }, 3200);
   };
 
-  const atLimit = editions.length >= MAX_EDITIONS;
+  const atLimit = editions.length >= MAX_EDITIONS_PER_BOOK;
 
   const handleGenerate = async () => {
     if (generating || atLimit) return;
@@ -202,7 +202,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
               {book.bookName} · 谱书版本
             </h2>
             <span className="text-[13px] font-medium text-muted-foreground tabular-nums shrink-0">
-              {editions.length} / {MAX_EDITIONS}
+              {editions.length} / {MAX_EDITIONS_PER_BOOK}
             </span>
             {actionToast && (
               <span
@@ -242,11 +242,11 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
             </h3>
             <p className="text-[12px] leading-relaxed text-muted-foreground">
               每次生成都会将当前目录结构、谱文正文、谱系范围与版式参数固化为独立快照（单本谱书最多保留{' '}
-              {MAX_EDITIONS} 份谱书版本）。修改草稿后请重新生成。
+              {MAX_EDITIONS_PER_BOOK} 份谱书版本）。修改草稿后请重新生成。
             </p>
             {atLimit && (
               <p className="text-[12px] font-medium text-amber-700 dark:text-amber-300">
-                已达 {MAX_EDITIONS} 份上限，请先删除旧谱书版本后再生成。
+                已达 {MAX_EDITIONS_PER_BOOK} 份上限，请先删除旧谱书版本后再生成。
               </p>
             )}
           </div>

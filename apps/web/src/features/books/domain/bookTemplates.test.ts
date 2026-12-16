@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BOOK_LAYOUT } from '../bookDefaults';
+import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import {
   BUILTIN_BOOK_TEMPLATES,
   createCustomBookTemplate,

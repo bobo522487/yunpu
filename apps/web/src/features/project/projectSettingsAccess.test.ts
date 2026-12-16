@@ -85,7 +85,6 @@ describe('ADR-0078: @yunpu/shared projectAccessPolicy 全栈角色能力策略',
     const files = [
       'hooks/useActiveProject.ts',
       'features/project/pages/ProjectSettingsPage.tsx',
-      'features/dashboard/components/FamilyCard.tsx',
       'features/lineage/hooks/useLineageSelfBinding.ts',
       'components/layout/project-mini-rail.tsx',
     ];

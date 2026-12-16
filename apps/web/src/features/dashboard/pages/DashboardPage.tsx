@@ -19,20 +19,16 @@ import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import {
   acceptInvite,
   createProject,
-  deleteProject,
-  updateProject,
   type ProjectRecord,
 } from '../api';
 import {
   AssetEditorModal,
   type AssetEditorSubmitValues,
 } from '../components/AssetEditorModal';
-import ConfirmDialog from '../components/ConfirmDialog';
 import {
   FamilyCard,
   type FamilyCardSubPath,
 } from '../components/FamilyCard';
-import { ZibeiSettingsModal } from '../components/ZibeiSettingsModal';
 import { toCreateProjectPayload } from '../projectPayload';
 import { invalidateVisibleProjects, useVisibleProjectsQuery } from '../queries';
 
@@ -63,23 +59,10 @@ const DashboardPage: React.FC = () => {
     });
   }, [items]);
 
-  // 新建 / 修改家族弹窗状态（复用 AssetEditorModal）
-  const [editorModal, setEditorModal] = useState<{
-    open: boolean;
-    mode: 'create' | 'edit';
-    target?: ProjectRecord;
-  }>({ open: false, mode: 'create' });
+  // 新建家族弹窗状态（修改与删除统一收口至侧边栏「设置」）
+  const [createOpen, setCreateOpen] = useState(false);
   const [savingProject, setSavingProject] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-
-  // 删除家族确认弹窗状态
-  const [deleteTarget, setDeleteTarget] = useState<ProjectRecord | null>(null);
-  const [deleting, setDeleting] = useState(false);
-
-  // 字辈设置弹窗状态
-  const [zibeiTarget, setZibeiTarget] = useState<ProjectRecord | null>(null);
-  const [savingZibei, setSavingZibei] = useState(false);
-  const [zibeiError, setZibeiError] = useState<string | null>(null);
 
   // 邀请码加入弹窗状态
   const [joinOpen, setJoinOpen] = useState(false);
@@ -117,71 +100,26 @@ const DashboardPage: React.FC = () => {
 
   const openCreateModal = () => {
     setSaveError(null);
-    setEditorModal({ open: true, mode: 'create' });
+    setCreateOpen(true);
   };
 
-  const openEditModal = (project: ProjectRecord) => {
-    setSaveError(null);
-    setEditorModal({ open: true, mode: 'edit', target: project });
-  };
-
-  const handleSubmitEditor = async (values: AssetEditorSubmitValues) => {
+  const handleCreateProject = async (values: AssetEditorSubmitValues) => {
     setSavingProject(true);
     setSaveError(null);
     try {
-      if (editorModal.mode === 'create') {
-        const created = await createProject(toCreateProjectPayload(values));
-        await invalidateVisibleProjects(queryClient);
-        setActiveProjectId(created.id);
-        setEditorModal({ open: false, mode: 'create' });
-        toast.success(`已创建家族「${created.name}」`);
-        void navigate({
-          to: '/projects/$projectId/lineage',
-          params: { projectId: created.id },
-        });
-      } else if (editorModal.target) {
-        const target = editorModal.target;
-        await updateProject(target.id, {
-          version: target.version,
-          name: values.name.trim(),
-          status: values.status,
-          surname: values.surname?.trim() || null,
-          ancestor: values.ancestor?.trim() || null,
-          junwang: values.junwang?.trim() || null,
-          hallName: values.hallName?.trim() || null,
-          originText: values.originText?.trim() || null,
-          description: values.description.trim() || null,
-          projectLevel: values.projectLevel ?? target.projectLevel,
-        });
-        await invalidateVisibleProjects(queryClient);
-        setEditorModal({ open: false, mode: 'create' });
-        toast.success(`已更新家族「${values.name.trim()}」`);
-      }
+      const created = await createProject(toCreateProjectPayload(values));
+      await invalidateVisibleProjects(queryClient);
+      setActiveProjectId(created.id);
+      setCreateOpen(false);
+      toast.success(`已创建家族「${created.name}」`);
+      void navigate({
+        to: '/projects/$projectId/lineage',
+        params: { projectId: created.id },
+      });
     } catch (err) {
       setSaveError(errorMessage(err));
     } finally {
       setSavingProject(false);
-    }
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      const removedId = deleteTarget.id;
-      const removedName = deleteTarget.name;
-      await deleteProject(removedId);
-      await invalidateVisibleProjects(queryClient);
-      if (activeProjectId === removedId) {
-        const next = items.find((p) => p.id !== removedId);
-        setActiveProjectId(next?.id ?? '');
-      }
-      setDeleteTarget(null);
-      toast.success(`已删除家族「${removedName}」`);
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setDeleting(false);
     }
   };
 
@@ -230,7 +168,7 @@ const DashboardPage: React.FC = () => {
             家族
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            管理并切换你的家族上下文，进入谱系、谱文、谱书或家族设置。
+            切换当前家族，进入谱系、谱文或谱书；家族资料与成员管理请前往左侧「设置」。
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -253,11 +191,11 @@ const DashboardPage: React.FC = () => {
       </div>
 
       {projectsQuery.isLoading ? (
-        <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
-          {[1, 2].map((idx) => (
+        <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3].map((idx) => (
             <div
               key={idx}
-              className="h-72 animate-pulse rounded-xl border border-border bg-muted/40"
+              className="h-[360px] animate-pulse rounded-2xl border border-border bg-muted/40"
             />
           ))}
         </div>
@@ -296,108 +234,32 @@ const DashboardPage: React.FC = () => {
       ) : (
         <div
           id="familyCardList"
-          className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2"
+          className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
         >
           {sortedItems.map((project) => (
             <FamilyCard
               key={project.id}
               project={project}
               isCurrent={project.id === effectiveCurrentId}
-              zibeiWords={project.generationWords ?? []}
               onNavigate={handleNavigate}
-              onEdit={openEditModal}
-              onDelete={(target) => setDeleteTarget(target)}
-              onManageZibei={(target) => {
-                setZibeiError(null);
-                setZibeiTarget(target);
-              }}
             />
           ))}
         </div>
       )}
 
-      {/* 新建 / 修改家族弹窗 */}
+      {/* 新建家族弹窗 */}
       <AssetEditorModal
-        open={editorModal.open}
-        mode={editorModal.mode}
+        open={createOpen}
+        mode="create"
         kind="project"
-        initialValue={
-          editorModal.mode === 'edit' && editorModal.target
-            ? {
-                id: editorModal.target.id,
-                name: editorModal.target.name,
-                description: editorModal.target.description ?? '',
-                iconKey: editorModal.target.iconKey,
-                surname: editorModal.target.surname ?? '',
-                ancestor: editorModal.target.ancestor ?? '',
-                originText: editorModal.target.originText ?? '',
-                junwang: editorModal.target.junwang ?? '',
-                hallName: editorModal.target.hallName ?? '',
-                status: editorModal.target.status,
-                projectLevel: editorModal.target.projectLevel,
-              }
-            : undefined
-        }
         submitting={savingProject}
         error={saveError}
         onClose={() => {
           if (!savingProject) {
-            setEditorModal({ open: false, mode: 'create' });
+            setCreateOpen(false);
           }
         }}
-        onSubmit={(values) => void handleSubmitEditor(values)}
-      />
-
-      {/* 删除家族确认弹窗 */}
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        title={`删除家族「${deleteTarget?.name ?? ''}」`}
-        description="删除后该家族下的谱系、谱文与谱书将不再可见。请输入家族名称以确认此操作。"
-        confirmLabel="确认删除"
-        danger
-        confirmTextMatch={deleteTarget?.name}
-        confirmInputLabel="请输入家族名称确认"
-        confirmInputPlaceholder={deleteTarget?.name ?? ''}
-        pending={deleting}
-        onConfirm={() => void handleConfirmDelete()}
-        onCancel={() => {
-          if (!deleting) setDeleteTarget(null);
-        }}
-      />
-
-      {/* 字辈设置弹窗 */}
-      <ZibeiSettingsModal
-        open={Boolean(zibeiTarget)}
-        familyName={zibeiTarget?.name ?? ''}
-        surname={zibeiTarget?.surname}
-        initialWords={zibeiTarget?.generationWords ?? []}
-        saving={savingZibei}
-        submitError={zibeiError}
-        onClose={() => {
-          if (!savingZibei) {
-            setZibeiError(null);
-            setZibeiTarget(null);
-          }
-        }}
-        onSave={async (words) => {
-          if (!zibeiTarget || savingZibei) return;
-          setSavingZibei(true);
-          setZibeiError(null);
-          try {
-            await updateProject(zibeiTarget.id, {
-              generationWords: words,
-              version: zibeiTarget.version,
-            });
-            await invalidateVisibleProjects(queryClient);
-            toast.success(`已更新「${zibeiTarget.name}」字辈`);
-            setZibeiTarget(null);
-          } catch (err) {
-            const msg = errorMessage(err);
-            setZibeiError(msg);
-          } finally {
-            setSavingZibei(false);
-          }
-        }}
+        onSubmit={(values) => void handleCreateProject(values)}
       />
 
       {/* 邀请码加入弹窗 */}

@@ -1,3 +1,4 @@
+import { useImeInputProps } from '@/lib/ime';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
@@ -54,6 +55,10 @@ export const BookListPanel: React.FC = () => {
   const reorderBooks = useReorderBooksMutation(activeProjectId);
 
   const [searchText, setSearchText] = useState('');
+  const searchImeProps = useImeInputProps<HTMLInputElement>({
+    value: searchText,
+    onChange: (e) => setSearchText(e.target.value),
+  });
   const [modalState, setModalState] = useState<BookModalState>({
     open: false,
     mode: 'create',
@@ -255,8 +260,7 @@ export const BookListPanel: React.FC = () => {
           />
           <input
             type="text"
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
+            {...searchImeProps}
             placeholder="搜索谱书名称、卷次或堂号"
             aria-label="搜索谱书"
             className="w-full h-8 pl-7 pr-7 rounded-md border border-border bg-background text-[12px] text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/15 transition-colors"

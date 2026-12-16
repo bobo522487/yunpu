@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { isImeComposingEvent } from './ime';
+import { isImeComposingEvent, isImeTextInputType } from './ime';
 
 describe('isImeComposingEvent (ADR-0073)', () => {
   test('detects composition from native KeyboardEvent isComposing and keyCode 229', () => {
@@ -41,5 +41,18 @@ describe('isImeComposingEvent (ADR-0073)', () => {
         true,
       ),
     ).toBe(true);
+  });
+});
+
+describe('isImeTextInputType', () => {
+  test('enables IME buffering for text-like input types and skips binary/numeric controls', () => {
+    expect(isImeTextInputType(undefined)).toBe(true);
+    expect(isImeTextInputType('text')).toBe(true);
+    expect(isImeTextInputType('search')).toBe(true);
+    expect(isImeTextInputType('email')).toBe(true);
+    expect(isImeTextInputType('checkbox')).toBe(false);
+    expect(isImeTextInputType('number')).toBe(false);
+    expect(isImeTextInputType('file')).toBe(false);
+    expect(isImeTextInputType('date')).toBe(false);
   });
 });

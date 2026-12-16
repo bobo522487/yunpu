@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input';
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   Check,
@@ -545,7 +546,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
                 size={13}
                 className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
               />
-              <input
+              <Input
                 type="text"
                 value={memberKeyword}
                 onChange={(e) => setMemberKeyword(e.target.value)}
@@ -642,7 +643,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
                 size={13}
                 className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
               />
-              <input
+              <Input
                 type="text"
                 value={articleKeyword}
                 onChange={(e) => setArticleKeyword(e.target.value)}

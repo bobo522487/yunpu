@@ -1,8 +1,28 @@
 import * as React from 'react'
+import { useImeInputProps } from '@/lib/ime'
 import { cn } from '@/lib/utils'
 import { FIELD_CONTROL_CLASS } from './field-styles'
 
-function Textarea({ className, ...props }: React.ComponentProps<'textarea'>) {
+function Textarea({
+  className,
+  value,
+  onChange,
+  onCompositionStart,
+  onCompositionEnd,
+  onKeyDown,
+  onBlur,
+  ...props
+}: React.ComponentProps<'textarea'>) {
+  const imeProps = useImeInputProps<HTMLTextAreaElement>({
+    enabled: true,
+    value,
+    onChange,
+    onCompositionStart,
+    onCompositionEnd,
+    onKeyDown,
+    onBlur,
+  })
+
   return (
     <textarea
       data-slot='textarea'
@@ -12,6 +32,7 @@ function Textarea({ className, ...props }: React.ComponentProps<'textarea'>) {
         className
       )}
       {...props}
+      {...imeProps}
     />
   )
 }

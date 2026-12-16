@@ -1,4 +1,5 @@
 import React from 'react';
+import { useImeInputProps } from '@/lib/ime';
 import {
   ArrowDown,
   ArrowUp,
@@ -26,26 +27,30 @@ export const InlineEditableText: React.FC<InlineEditableTextProps> = ({
     setEditing(true);
   };
 
-  const commit = () => {
-    const trimmed = draft.trim();
+  const commit = (raw = draft) => {
+    const trimmed = raw.trim();
     if (trimmed && trimmed !== value) {
       onCommit(trimmed);
     }
     setEditing(false);
   };
 
+  const imeProps = useImeInputProps<HTMLInputElement>({
+    value: draft,
+    onChange: (e) => setDraft(e.target.value),
+    onBlur: (e) => commit(e.currentTarget.value),
+    onKeyDown: (e) => {
+      if (e.key === 'Enter') commit(e.currentTarget.value);
+      if (e.key === 'Escape') setEditing(false);
+    },
+  });
+
   if (editing) {
     return (
       <input
         type="text"
-        value={draft}
         autoFocus
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commit();
-          if (e.key === 'Escape') setEditing(false);
-        }}
+        {...imeProps}
         className="yp-touch-target h-6 px-1.5 rounded border border-primary bg-background text-[13px] text-foreground focus:outline-none min-w-[120px] max-w-[260px]"
       />
     );

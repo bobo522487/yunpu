@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { cn } from '../../../../lib/utils';
+import { useImeInputProps } from '../../../../lib/ime';
 import type { PersonDto } from '../../api';
 import { getPersonGivenName } from '../../utils/personDisplay';
 
@@ -26,6 +27,10 @@ export const SubgraphSearchInput: React.FC<SubgraphSearchInputProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const searchImeProps = useImeInputProps<HTMLInputElement>({
+    value: query,
+    onChange: (e) => setQuery(e.target.value),
+  });
   const [asyncState, setAsyncState] = useState<{
     query: string;
     searchFn: (query: string) => Promise<PersonDto[]>;
@@ -179,8 +184,7 @@ export const SubgraphSearchInput: React.FC<SubgraphSearchInputProps> = ({
             <input
               ref={inputRef}
               type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              {...searchImeProps}
               placeholder="搜索族人..."
               aria-label="搜索族人"
               data-testid="subgraph-full-search-input"

@@ -228,8 +228,6 @@ describe("miniprogram tree-layout", () => {
     canLocateSelfInLineage,
     canEditPerson,
     canAddRelative,
-    buildEditPersonAggregatePayload,
-    buildCreateRelativePayload,
   } = require("../../apps/miniprogram/lib/lineage-session.js") as {
     canLocateSelfInLineage: (
       boundPerson: Record<string, unknown> | null,
@@ -694,7 +692,11 @@ describe("miniprogram tree-layout", () => {
     expect(canAddRelative("editor")).toBe(true);
     expect(canAddRelative("viewer")).toBe(false);
 
-    const agg = buildEditPersonAggregatePayload(
+    const {
+      buildEditPersonAggregateCommand,
+      buildCreateRelativeCommand,
+    } = require("../../apps/miniprogram/lib/generated/genealogy-core/index.js");
+    const aggRes = buildEditPersonAggregateCommand(
       {
         id: "p3",
         version: 4,
@@ -714,7 +716,8 @@ describe("miniprogram tree-layout", () => {
         biography: "武当七侠之一。",
       },
     );
-    expect(agg).toEqual({
+    expect(aggRes.ok).toBe(true);
+    expect(aggRes.payload).toEqual({
       version: 4,
       person: {
         sex: "male",
@@ -730,13 +733,14 @@ describe("miniprogram tree-layout", () => {
       names: { update: [{ id: "n1", value: "张五侠", surname: "张" }] },
     });
 
-    const fatherPayload = buildCreateRelativePayload(
-      "p3",
-      "father",
-      { displayName: "张三丰", surname: "张", birthYear: "1373" },
-      "lin_1",
-    );
-    expect(fatherPayload).toEqual({
+    const fatherRes = buildCreateRelativeCommand({
+      anchorPersonId: "p3",
+      role: "father",
+      form: { displayName: "张三丰", surname: "张", birthYear: "1373" },
+      lineageId: "lin_1",
+    });
+    expect(fatherRes.ok).toBe(true);
+    expect(fatherRes.payload).toEqual({
       anchorPersonId: "p3",
       person: {
         lineageId: "lin_1",
@@ -749,13 +753,16 @@ describe("miniprogram tree-layout", () => {
       relations: [{ direction: "new_to_other", kind: "biological_parent" }],
     });
 
-    const daughterPayload = buildCreateRelativePayload("p3", "daughter", {
-      displayName: "张无忌之妹",
+    const daughterRes = buildCreateRelativeCommand({
+      anchorPersonId: "p3",
+      role: "daughter",
+      form: { displayName: "张无忌之妹" },
     });
-    expect(daughterPayload.relations).toEqual([
+    expect(daughterRes.ok).toBe(true);
+    expect(daughterRes.payload.relations).toEqual([
       { direction: "other_to_new", kind: "biological_parent" },
     ]);
-    expect((daughterPayload.person as Record<string, unknown>).sex).toBe(
+    expect((daughterRes.payload.person as Record<string, unknown>).sex).toBe(
       "female",
     );
   });

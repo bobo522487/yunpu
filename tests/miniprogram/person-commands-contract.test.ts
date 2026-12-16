@@ -269,3 +269,65 @@ describe("ADR-0097 §1: personCommands TS/CJS parity & @yunpu/shared Zod contrac
     });
   }
 });
+
+describe("ADR-0097 §1: Web personVitalMutations adapter parity with genealogy-core & Zod", () => {
+  it("keeps Web vital mutations byte-for-byte aligned with core commands and valid under UpdatePersonAggregateSchema", async () => {
+    const webVital = await import(
+      "../../apps/web/src/features/lineage/domain/personVitalMutations.ts"
+    );
+    const person = {
+      names: [
+        {
+          id: UUID_2,
+          projectId: UUID_1,
+          personId: UUID_1,
+          kind: "formal" as const,
+          value: "陈守仁",
+          surname: "陈",
+          label: null,
+          isPrimary: true,
+          createdAt: "2026-01-01T00:00:00Z",
+          updatedAt: "2026-01-01T00:00:00Z",
+        },
+      ],
+      biography: "旧传记",
+      biographyManual: true,
+    };
+
+    const webName = webVital.buildVitalNameMutation(person, {
+      surname: "陈",
+      name: "守义",
+      sex: "male",
+    });
+    const coreName = tsCore.buildVitalNameCommand(person, {
+      surname: "陈",
+      name: "守义",
+      sex: "male",
+    });
+    expect(webName.ok).toBe(true);
+    expect(coreName.ok).toBe(true);
+    if (webName.ok && coreName.ok) {
+      expect(webName.mutation).toEqual(coreName.payload);
+      expect(() =>
+        UpdatePersonAggregateSchema.parse({ version: 1, ...webName.mutation }),
+      ).not.toThrow();
+    }
+
+    const webGender = webVital.buildVitalGenderMutation("female");
+    expect(() =>
+      UpdatePersonAggregateSchema.parse({ version: 1, ...webGender }),
+    ).not.toThrow();
+
+    const webBio = webVital.buildBiographySaveMutation(
+      person,
+      "新传记内容",
+      "自动生成行传",
+    );
+    expect(webBio).not.toBeNull();
+    if (webBio) {
+      expect(() =>
+        UpdatePersonAggregateSchema.parse({ version: 1, ...webBio }),
+      ).not.toThrow();
+    }
+  });
+});

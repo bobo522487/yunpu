@@ -591,3 +591,62 @@ describe("personCommands: edit aggregate, createRelative, and createProgenitor",
     });
   });
 });
+
+describe("personCommands: review-hardened edge cases", () => {
+  it("unifies [-5000, 9999] year bounds across extractYearFromDateText and buildStructuredDateFromText", () => {
+    expect(extractYearFromDateText("-4500-01-01")).toBe(-4500);
+    expect(extractYearFromDateText("3000")).toBe(3000);
+    expect(extractYearFromDateText("-5001")).toBeNull();
+    expect(buildStructuredDateFromText("-4500-01-01")).toEqual({
+      schemaVersion: 1,
+      kind: "date",
+      qualifier: "exact",
+      calendar: "gregorian",
+      precision: "day",
+      parts: { year: -4500, month: 1, day: 1 },
+      originalText: "-4500-01-01",
+    });
+    expect(buildStructuredDateFromText("-5001")).toEqual({
+      schemaVersion: 1,
+      kind: "phrase",
+      originalText: "-5001",
+    });
+  });
+
+  it("enforces isViewerSelf whitelist across death, burial, basicInfo, and event modes", () => {
+    const person = {
+      id: "p1",
+      version: 2,
+      displayName: "陈守仁",
+      events: [{ id: "ev-d", type: "death" }],
+    };
+
+    // death with isViewerSelf -> scalar only, no events mutation
+    expect(
+      buildInlinePersonAggregateCommand(
+        person,
+        "death",
+        { isLiving: false, dateText: "2020-01-01", placeText: "贵阳" },
+        { isViewerSelf: true },
+      ),
+    ).toEqual({
+      ok: true,
+      payload: { version: 2, person: { isLiving: false, deathYear: 2020 } },
+    });
+
+    for (const mode of ["burial", "basicInfo", "event"] as const) {
+      expect(
+        buildInlinePersonAggregateCommand(
+          person,
+          mode,
+          { placeText: "毛台山", value: "测试", descText: "测试" },
+          { isViewerSelf: true },
+        ),
+      ).toEqual({
+        ok: false,
+        code: "viewer_self_restricted",
+        message: "仅支持编辑本人基础资料",
+      });
+    }
+  });
+});

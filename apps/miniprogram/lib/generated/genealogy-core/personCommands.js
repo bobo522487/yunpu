@@ -24,6 +24,8 @@ exports.buildEditPersonAggregateCommand = buildEditPersonAggregateCommand;
 exports.buildCreateRelativeCommand = buildCreateRelativeCommand;
 exports.buildCreateProgenitorCommand = buildCreateProgenitorCommand;
 const display_1 = require("./display");
+const MIN_GENEALOGY_YEAR = -5000;
+const MAX_GENEALOGY_YEAR = 9999;
 const RELATIVE_ROLE_DEFAULTS = {
     father: {
         direction: "new_to_other",
@@ -51,6 +53,11 @@ const RELATIVE_ROLE_DEFAULTS = {
         defaultSex: "female",
     },
 };
+function isValidGenealogyYear(year) {
+    return (Number.isInteger(year) &&
+        year >= MIN_GENEALOGY_YEAR &&
+        year <= MAX_GENEALOGY_YEAR);
+}
 function normalizeSex(raw, fallback = "unknown") {
     if (raw === "male" ||
         raw === "female" ||
@@ -81,6 +88,46 @@ function resolveCurrentBiographyManual(person) {
     if (flag === false)
         return false;
     return Boolean((_b = person.biography) === null || _b === void 0 ? void 0 : _b.trim());
+}
+function computeNextBiographyManual(trimmedBiography, autoBiography) {
+    if (autoBiography !== undefined) {
+        return (trimmedBiography.length > 0 && trimmedBiography !== autoBiography.trim());
+    }
+    return trimmedBiography.length > 0;
+}
+function buildPrimaryNameOps(person, displayName, cleanSurname, opts) {
+    var _a, _b;
+    const primary = findPrimaryName(person);
+    if (primary === null || primary === void 0 ? void 0 : primary.id) {
+        if (opts.onlyIfChanged) {
+            const currentSurname = String((_b = (_a = primary.surname) !== null && _a !== void 0 ? _a : person === null || person === void 0 ? void 0 : person.surname) !== null && _b !== void 0 ? _b : "").trim();
+            if (displayName === (person === null || person === void 0 ? void 0 : person.displayName) &&
+                cleanSurname === currentSurname) {
+                return undefined;
+            }
+        }
+        return {
+            update: [
+                {
+                    id: primary.id,
+                    value: displayName,
+                    surname: cleanSurname || null,
+                },
+            ],
+        };
+    }
+    if (opts.isViewerSelf) {
+        return undefined;
+    }
+    const createItem = {
+        kind: "formal",
+        value: displayName,
+        isPrimary: true,
+    };
+    if (cleanSurname) {
+        createItem.surname = cleanSurname;
+    }
+    return { create: [createItem] };
 }
 function buildCreatePersonBody(form, defaultSex, lineageId) {
     var _a, _b, _c, _d, _e;
@@ -123,32 +170,32 @@ function buildCreatePersonBody(form, defaultSex, lineageId) {
         person.deathYear = deathYear;
     return { ok: true, payload: person };
 }
-function buildVitalEventOps(eventType, existingId, dateText, placeText, descText) {
+function buildEventMutationOps(eventType, existingId, dateText, placeText, descText, includeTypeOnUpdate = false) {
     if (!dateText && !placeText && !descText) {
         return existingId ? { deleteIds: [existingId] } : null;
     }
     const structuredDate = buildStructuredDateFromText(dateText);
     const structuredPlace = buildStructuredPlaceFromText(placeText);
     if (existingId) {
-        return {
-            update: [
-                {
-                    id: existingId,
-                    structuredDate,
-                    structuredPlace,
-                    description: descText || null,
-                },
-            ],
+        const updateItem = {
+            id: existingId,
+            structuredDate,
+            structuredPlace,
+            description: descText || null,
         };
+        if (includeTypeOnUpdate) {
+            updateItem.type = eventType;
+        }
+        return { update: [updateItem] };
     }
-    const item = {
+    const createItem = {
         type: eventType,
         structuredDate,
         structuredPlace,
     };
     if (descText)
-        item.description = descText;
-    return { create: [item] };
+        createItem.description = descText;
+    return { create: [createItem] };
 }
 /** 校验并解析可选年份（-5000..9999 整数），非法或空白返回 null。 */
 function parseOptionalYear(raw) {
@@ -158,11 +205,11 @@ function parseOptionalYear(raw) {
     if (!trimmed)
         return null;
     const num = Number(trimmed);
-    if (!Number.isInteger(num) || num < -5000 || num > 9999)
+    if (!isValidGenealogyYear(num))
         return null;
     return num;
 }
-/** 从日期文本中提取前导年份（-3000..2200），无法识别返回 null。 */
+/** 从日期文本中提取前导年份（-5000..9999），无法识别返回 null。 */
 function extractYearFromDateText(rawText) {
     const text = String(rawText !== null && rawText !== void 0 ? rawText : "").trim();
     if (!text)
@@ -171,9 +218,9 @@ function extractYearFromDateText(rawText) {
     if (!match)
         return null;
     const year = Number(match[1]);
-    return Number.isInteger(year) && year >= -3000 && year <= 2200 ? year : null;
+    return isValidGenealogyYear(year) ? year : null;
 }
-/** 将自由文本归一化为结构化日期（精确公历 YYYY[-/.MM[-/.DD]] 或历史短语）。 */
+/** 将自由文本归一化为结构化日期（精确公历 YYYY[-/.MM[-/.DD]] 或历史短语，年份统一 -5000..9999）。 */
 function buildStructuredDateFromText(rawText) {
     const text = String(rawText !== null && rawText !== void 0 ? rawText : "").trim();
     if (!text)
@@ -183,9 +230,7 @@ function buildStructuredDateFromText(rawText) {
         const year = Number(isoMatch[1]);
         const month = isoMatch[2] ? Number(isoMatch[2]) : undefined;
         const day = isoMatch[3] ? Number(isoMatch[3]) : undefined;
-        if (Number.isInteger(year) &&
-            year >= -3000 &&
-            year <= 2200 &&
+        if (isValidGenealogyYear(year) &&
             (month === undefined || (month >= 1 && month <= 12)) &&
             (day === undefined || (day >= 1 && day <= 31))) {
             const precision = day !== undefined ? "day" : month !== undefined ? "month" : "year";
@@ -255,28 +300,11 @@ function buildVitalNameCommand(person, input, opts) {
             String((_f = input.relationTitle) !== null && _f !== void 0 ? _f : "").trim() || null;
     }
     const payload = { person: personPatch };
-    const primary = findPrimaryName(person);
-    if (primary === null || primary === void 0 ? void 0 : primary.id) {
-        payload.names = {
-            update: [
-                {
-                    id: primary.id,
-                    value: displayName,
-                    surname: cleanSurname || null,
-                },
-            ],
-        };
-    }
-    else if (!(opts === null || opts === void 0 ? void 0 : opts.isViewerSelf)) {
-        const createItem = {
-            kind: "formal",
-            value: displayName,
-            isPrimary: true,
-        };
-        if (cleanSurname) {
-            createItem.surname = cleanSurname;
-        }
-        payload.names = { create: [createItem] };
+    const nameOps = buildPrimaryNameOps(person, displayName, cleanSurname, {
+        isViewerSelf: opts === null || opts === void 0 ? void 0 : opts.isViewerSelf,
+    });
+    if (nameOps) {
+        payload.names = nameOps;
     }
     return { ok: true, payload };
 }
@@ -294,12 +322,9 @@ function buildBiographySaveCommand(person, draft, opts) {
     var _a;
     var _b;
     const trimmed = String(draft !== null && draft !== void 0 ? draft : "").trim();
-    const isManual = (opts === null || opts === void 0 ? void 0 : opts.autoBiography) !== undefined
-        ? trimmed.length > 0 && trimmed !== opts.autoBiography.trim()
-        : trimmed.length > 0;
+    const isManual = computeNextBiographyManual(trimmed, opts === null || opts === void 0 ? void 0 : opts.autoBiography);
     const currentManual = resolveCurrentBiographyManual(person);
-    if (!(opts === null || opts === void 0 ? void 0 : opts.skipNoOpCheck) &&
-        trimmed === ((_b = (_a = person === null || person === void 0 ? void 0 : person.biography) === null || _a === void 0 ? void 0 : _a.trim()) !== null && _b !== void 0 ? _b : "") &&
+    if (trimmed === ((_b = (_a = person === null || person === void 0 ? void 0 : person.biography) === null || _a === void 0 ? void 0 : _a.trim()) !== null && _b !== void 0 ? _b : "") &&
         isManual === currentManual) {
         return { ok: true, payload: null };
     }
@@ -315,10 +340,10 @@ function buildBiographySaveCommand(person, draft, opts) {
 }
 /**
  * 构造就地编辑 PUT /persons/:id/aggregate 请求体（ADR-0093 §6 / ADR-0097 §1）。
- * 无变更（如未修改行传）返回 `{ ok: true, payload: null }`；校验失败返回 `{ ok: false, code, message }`。
+ * 无变更（如未修改行传）返回 `{ ok: true, payload: null }`；校验失败或违反 viewerSelf 白名单返回 `{ ok: false, code, message }`。
  */
 function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _0, _1, _2, _3, _4;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _0, _1, _2;
     const detail = fullPerson !== null && fullPerson !== void 0 ? fullPerson : {};
     const input = form !== null && form !== void 0 ? form : {};
     const options = opts !== null && opts !== void 0 ? opts : {};
@@ -333,31 +358,25 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
                 message: "请输入姓名",
             };
         }
-        const nameResult = buildVitalNameCommand(detail, {
-            displayName,
-            surname: (_b = input.surname) !== null && _b !== void 0 ? _b : "",
-            generationWord: (_c = input.generationWord) !== null && _c !== void 0 ? _c : "",
-            relationTitle: (_d = input.relationTitle) !== null && _d !== void 0 ? _d : "",
-        }, { isViewerSelf, emptyNameMessage: "请输入姓名" });
-        if (!nameResult.ok)
-            return nameResult;
+        const cleanSurname = String((_b = input.surname) !== null && _b !== void 0 ? _b : "").trim();
         const payload = {
             version,
-            person: nameResult.payload.person,
+            person: {
+                surname: cleanSurname || null,
+                generationWord: String((_c = input.generationWord) !== null && _c !== void 0 ? _c : "").trim() || null,
+                relationTitle: String((_d = input.relationTitle) !== null && _d !== void 0 ? _d : "").trim() || null,
+            },
         };
-        const primary = findPrimaryName(detail);
-        const cleanSurname = String((_e = input.surname) !== null && _e !== void 0 ? _e : "").trim();
-        const currentSurname = String((_g = (_f = primary === null || primary === void 0 ? void 0 : primary.surname) !== null && _f !== void 0 ? _f : detail.surname) !== null && _g !== void 0 ? _g : "").trim();
-        const shouldWriteName = !(primary === null || primary === void 0 ? void 0 : primary.id) ||
-            displayName !== detail.displayName ||
-            cleanSurname !== currentSurname;
-        if (nameResult.payload.names && shouldWriteName) {
-            payload.names = nameResult.payload.names;
-        }
+        const nameOps = buildPrimaryNameOps(detail, displayName, cleanSurname, {
+            isViewerSelf,
+            onlyIfChanged: true,
+        });
+        if (nameOps)
+            payload.names = nameOps;
         return { ok: true, payload };
     }
     if (mode === "gender") {
-        const genderResult = buildVitalGenderCommand((_h = input.sex) !== null && _h !== void 0 ? _h : "unknown");
+        const genderResult = buildVitalGenderCommand((_e = input.sex) !== null && _e !== void 0 ? _e : "unknown");
         if (!genderResult.ok)
             return genderResult;
         return {
@@ -366,7 +385,7 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
         };
     }
     if (mode === "biography") {
-        const bioResult = buildBiographySaveCommand(detail, (_j = input.biography) !== null && _j !== void 0 ? _j : "", {
+        const bioResult = buildBiographySaveCommand(detail, (_f = input.biography) !== null && _f !== void 0 ? _f : "", {
             autoBiography: options.autoBiography,
         });
         if (!bioResult.ok)
@@ -380,9 +399,9 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
         };
     }
     if (mode === "birth") {
-        const dateText = String((_k = input.dateText) !== null && _k !== void 0 ? _k : "").trim();
-        const placeText = String((_l = input.placeText) !== null && _l !== void 0 ? _l : "").trim();
-        const descText = String((_m = input.descText) !== null && _m !== void 0 ? _m : "").trim();
+        const dateText = String((_g = input.dateText) !== null && _g !== void 0 ? _g : "").trim();
+        const placeText = String((_h = input.placeText) !== null && _h !== void 0 ? _h : "").trim();
+        const descText = String((_j = input.descText) !== null && _j !== void 0 ? _j : "").trim();
         const parsedYear = extractYearFromDateText(dateText);
         if (isViewerSelf) {
             return {
@@ -390,18 +409,27 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
                 payload: { version, person: { birthYear: parsedYear } },
             };
         }
-        const existingId = String((_o = input.eventId) !== null && _o !== void 0 ? _o : "").trim();
+        const existingId = String((_k = input.eventId) !== null && _k !== void 0 ? _k : "").trim();
         const payload = {
             version,
             person: { birthYear: parsedYear },
         };
-        const eventOps = buildVitalEventOps("birth", existingId, dateText, placeText, descText);
+        const eventOps = buildEventMutationOps("birth", existingId, dateText, placeText, descText);
         if (eventOps)
             payload.events = eventOps;
         return { ok: true, payload };
     }
     if (mode === "death") {
         const isLiving = input.isLiving !== false;
+        if (isViewerSelf) {
+            const parsedYear = isLiving
+                ? null
+                : extractYearFromDateText(String((_l = input.dateText) !== null && _l !== void 0 ? _l : "").trim());
+            return {
+                ok: true,
+                payload: { version, person: { isLiving, deathYear: parsedYear } },
+            };
+        }
         const events = Array.isArray(detail.events) ? detail.events : [];
         const deathEv = events.find((e) => e && e.type === "death");
         const burialEv = events.find((e) => e && e.type === "burial");
@@ -415,22 +443,30 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
                 payload.events = { deleteIds };
             return { ok: true, payload };
         }
-        const dateText = String((_p = input.dateText) !== null && _p !== void 0 ? _p : "").trim();
-        const placeText = String((_q = input.placeText) !== null && _q !== void 0 ? _q : "").trim();
-        const descText = String((_r = input.descText) !== null && _r !== void 0 ? _r : "").trim();
+        const dateText = String((_m = input.dateText) !== null && _m !== void 0 ? _m : "").trim();
+        const placeText = String((_o = input.placeText) !== null && _o !== void 0 ? _o : "").trim();
+        const descText = String((_p = input.descText) !== null && _p !== void 0 ? _p : "").trim();
         const parsedYear = extractYearFromDateText(dateText);
         const payload = {
             version,
             person: { isLiving: false, deathYear: parsedYear },
         };
-        const existingId = String((_t = (_s = input.eventId) !== null && _s !== void 0 ? _s : deathEv === null || deathEv === void 0 ? void 0 : deathEv.id) !== null && _t !== void 0 ? _t : "").trim();
-        const eventOps = buildVitalEventOps("death", existingId, dateText, placeText, descText);
+        const existingId = String((_r = (_q = input.eventId) !== null && _q !== void 0 ? _q : deathEv === null || deathEv === void 0 ? void 0 : deathEv.id) !== null && _r !== void 0 ? _r : "").trim();
+        const eventOps = buildEventMutationOps("death", existingId, dateText, placeText, descText);
         if (eventOps)
             payload.events = eventOps;
         return { ok: true, payload };
     }
+    if (isViewerSelf &&
+        (mode === "burial" || mode === "basicInfo" || mode === "event")) {
+        return {
+            ok: false,
+            code: "viewer_self_restricted",
+            message: "仅支持编辑本人基础资料",
+        };
+    }
     if (mode === "burial") {
-        const existingId = String((_u = input.eventId) !== null && _u !== void 0 ? _u : "").trim();
+        const existingId = String((_s = input.eventId) !== null && _s !== void 0 ? _s : "").trim();
         if (options.isDelete) {
             if (!existingId) {
                 return {
@@ -444,9 +480,9 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
                 payload: { version, events: { deleteIds: [existingId] } },
             };
         }
-        const dateText = String((_v = input.dateText) !== null && _v !== void 0 ? _v : "").trim();
-        const placeText = String((_w = input.placeText) !== null && _w !== void 0 ? _w : "").trim();
-        const descText = String((_x = input.descText) !== null && _x !== void 0 ? _x : "").trim();
+        const dateText = String((_t = input.dateText) !== null && _t !== void 0 ? _t : "").trim();
+        const placeText = String((_u = input.placeText) !== null && _u !== void 0 ? _u : "").trim();
+        const descText = String((_v = input.descText) !== null && _v !== void 0 ? _v : "").trim();
         if (!dateText && !placeText && !descText) {
             if (existingId) {
                 return {
@@ -460,7 +496,7 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
                 message: "请填写埋葬时间、地点或说明",
             };
         }
-        const eventOps = buildVitalEventOps("burial", existingId, dateText, placeText, descText);
+        const eventOps = buildEventMutationOps("burial", existingId, dateText, placeText, descText);
         return {
             ok: true,
             payload: {
@@ -471,7 +507,7 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
     }
     if (mode === "basicInfo") {
         const group = input.group === "name" ? "name" : "attribute";
-        const rawId = String((_y = input.rawId) !== null && _y !== void 0 ? _y : "").trim();
+        const rawId = String((_w = input.rawId) !== null && _w !== void 0 ? _w : "").trim();
         if (options.isDelete) {
             if (!rawId) {
                 return {
@@ -487,7 +523,7 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
                     : { version, attributes: { deleteIds: [rawId] } },
             };
         }
-        const value = String((_z = input.value) !== null && _z !== void 0 ? _z : "").trim();
+        const value = String((_x = input.value) !== null && _x !== void 0 ? _x : "").trim();
         if (!value) {
             return {
                 ok: false,
@@ -496,7 +532,7 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
             };
         }
         const code = String(input.code || (group === "name" ? "courtesy" : "occupation")).trim();
-        const customLabel = String((_0 = input.customLabel) !== null && _0 !== void 0 ? _0 : "").trim();
+        const customLabel = String((_y = input.customLabel) !== null && _y !== void 0 ? _y : "").trim();
         if (group === "name") {
             if (rawId) {
                 return {
@@ -540,7 +576,7 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
         };
     }
     if (mode === "event") {
-        const eventId = String((_1 = input.eventId) !== null && _1 !== void 0 ? _1 : "").trim();
+        const eventId = String((_z = input.eventId) !== null && _z !== void 0 ? _z : "").trim();
         if (options.isDelete) {
             if (!eventId) {
                 return {
@@ -555,9 +591,9 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
             };
         }
         const eventType = String(input.eventType || "career").trim();
-        const dateText = String((_2 = input.dateText) !== null && _2 !== void 0 ? _2 : "").trim();
-        const placeText = String((_3 = input.placeText) !== null && _3 !== void 0 ? _3 : "").trim();
-        const descText = String((_4 = input.descText) !== null && _4 !== void 0 ? _4 : "").trim();
+        const dateText = String((_0 = input.dateText) !== null && _0 !== void 0 ? _0 : "").trim();
+        const placeText = String((_1 = input.placeText) !== null && _1 !== void 0 ? _1 : "").trim();
+        const descText = String((_2 = input.descText) !== null && _2 !== void 0 ? _2 : "").trim();
         if (!dateText && !placeText && !descText) {
             return {
                 ok: false,
@@ -565,39 +601,12 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
                 message: "请至少填写时间、地点或事件描述之一",
             };
         }
-        const structuredDate = buildStructuredDateFromText(dateText);
-        const structuredPlace = buildStructuredPlaceFromText(placeText);
-        if (eventId) {
-            return {
-                ok: true,
-                payload: {
-                    version,
-                    events: {
-                        update: [
-                            {
-                                id: eventId,
-                                type: eventType,
-                                structuredDate,
-                                structuredPlace,
-                                description: descText || null,
-                            },
-                        ],
-                    },
-                },
-            };
-        }
-        const createItem = {
-            type: eventType,
-            structuredDate,
-            structuredPlace,
-        };
-        if (descText)
-            createItem.description = descText;
+        const eventOps = buildEventMutationOps(eventType, eventId, dateText, placeText, descText, true);
         return {
             ok: true,
             payload: {
                 version,
-                events: { create: [createItem] },
+                ...(eventOps ? { events: eventOps } : {}),
             },
         };
     }
@@ -612,7 +621,7 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
  * 同步写入 surname、主名自动补建（非 viewerSelf）及显式 biographyManual。
  */
 function buildEditPersonAggregateCommand(personDetail, form, opts) {
-    var _a, _b, _c, _d, _e, _f, _g;
+    var _a, _b, _c, _d, _e;
     const detail = personDetail !== null && personDetail !== void 0 ? personDetail : {};
     const input = form !== null && form !== void 0 ? form : {};
     const options = opts !== null && opts !== void 0 ? opts : {};
@@ -629,9 +638,7 @@ function buildEditPersonAggregateCommand(personDetail, form, opts) {
     const generationWord = String((_c = input.generationWord) !== null && _c !== void 0 ? _c : "").trim();
     const relationTitle = String((_d = input.relationTitle) !== null && _d !== void 0 ? _d : "").trim();
     const biography = String((_e = input.biography) !== null && _e !== void 0 ? _e : "").trim();
-    const biographyManual = options.autoBiography !== undefined
-        ? biography.length > 0 && biography !== options.autoBiography.trim()
-        : biography.length > 0;
+    const biographyManual = computeNextBiographyManual(biography, options.autoBiography);
     const fallbackSex = normalizeSex(detail.sex, "unknown");
     const sex = normalizeSex(input.sex, fallbackSex);
     const isLiving = input.isLiving !== false;
@@ -651,39 +658,21 @@ function buildEditPersonAggregateCommand(personDetail, form, opts) {
             biographyManual,
         },
     };
-    const primaryName = findPrimaryName(detail);
-    const currentSurname = String((_g = (_f = primaryName === null || primaryName === void 0 ? void 0 : primaryName.surname) !== null && _f !== void 0 ? _f : detail.surname) !== null && _g !== void 0 ? _g : "").trim();
-    if (primaryName === null || primaryName === void 0 ? void 0 : primaryName.id) {
-        if (displayName !== detail.displayName || surname !== currentSurname) {
-            payload.names = {
-                update: [
-                    {
-                        id: primaryName.id,
-                        value: displayName,
-                        surname: surname || null,
-                    },
-                ],
-            };
-        }
-    }
-    else if (!options.isViewerSelf) {
-        const createItem = {
-            kind: "formal",
-            value: displayName,
-            isPrimary: true,
-        };
-        if (surname)
-            createItem.surname = surname;
-        payload.names = { create: [createItem] };
+    const nameOps = buildPrimaryNameOps(detail, displayName, surname, {
+        isViewerSelf: options.isViewerSelf,
+        onlyIfChanged: true,
+    });
+    if (nameOps) {
+        payload.names = nameOps;
     }
     return { ok: true, payload };
 }
 /**
  * 构造新增亲属 POST /relatives 请求体。
- * 默认支持 5 基础角色映射，并支持可选 `kind` / `fromRoleLabel` / `toRoleLabel` 兼容 Web 13 亲属称谓。
+ * 默认支持 5 基础角色映射，并支持可选 `kind` / `toRoleLabel` 兼容 Web 13 亲属称谓。
  */
 function buildCreateRelativeCommand(input) {
-    var _a, _b, _c, _d, _e;
+    var _a, _b, _c, _d;
     const anchorPersonId = String((_a = input.anchorPersonId) !== null && _a !== void 0 ? _a : "").trim();
     if (!anchorPersonId) {
         return {
@@ -707,10 +696,7 @@ function buildCreateRelativeCommand(input) {
         direction: roleConfig.direction,
         kind: (_c = input.kind) !== null && _c !== void 0 ? _c : roleConfig.kind,
     };
-    const fromRoleLabel = String((_d = input.fromRoleLabel) !== null && _d !== void 0 ? _d : "").trim();
-    if (fromRoleLabel)
-        relation.fromRoleLabel = fromRoleLabel;
-    const toRoleLabel = String((_e = input.toRoleLabel) !== null && _e !== void 0 ? _e : "").trim();
+    const toRoleLabel = String((_d = input.toRoleLabel) !== null && _d !== void 0 ? _d : "").trim();
     if (toRoleLabel)
         relation.toRoleLabel = toRoleLabel;
     return {

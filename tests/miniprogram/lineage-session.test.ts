@@ -8,12 +8,14 @@ const {
   canEditPerson,
   canAddRelative,
   buildDetailVitals,
-  buildInlineAggregatePayload,
-  buildEditPersonAggregatePayload,
-  buildCreateRelativePayload,
-  buildCreateProgenitorPayload,
   createMiniProgramLineageSession,
 } = require("../../apps/miniprogram/lib/lineage-session.js");
+const {
+  buildInlinePersonAggregateCommand,
+  buildEditPersonAggregateCommand,
+  buildCreateRelativeCommand,
+  buildCreateProgenitorCommand,
+} = require("../../apps/miniprogram/lib/generated/genealogy-core/index.js");
 
 function createFakeClock(startMs = 1_700_000_000_000) {
   let nowMs = startMs;
@@ -295,7 +297,7 @@ describe("miniprogram lineage-session", () => {
     expect(canAddRelative("owner")).toBe(true);
     expect(canAddRelative("viewer")).toBe(false);
 
-    const editPayload = buildEditPersonAggregatePayload(
+    const editRes = buildEditPersonAggregateCommand(
       {
         id: "p2",
         version: 3,
@@ -311,27 +313,33 @@ describe("miniprogram lineage-session", () => {
         birthYear: "1400",
       },
     );
-    expect(editPayload.version).toBe(3);
-    expect(editPayload.names).toEqual({
+    expect(editRes.ok).toBe(true);
+    expect(editRes.payload.version).toBe(3);
+    expect(editRes.payload.names).toEqual({
       update: [{ id: "n1", value: "张五侠", surname: "张" }],
     });
 
-    const relPayload = buildCreateRelativePayload(
-      "p2",
-      "son",
-      { displayName: "张无忌", surname: "张" },
-      "lin-1",
-    );
-    expect(relPayload.relations).toEqual([
+    const relRes = buildCreateRelativeCommand({
+      anchorPersonId: "p2",
+      role: "son",
+      form: { displayName: "张无忌", surname: "张" },
+      lineageId: "lin-1",
+    });
+    expect(relRes.ok).toBe(true);
+    expect(relRes.payload.relations).toEqual([
       { direction: "other_to_new", kind: "biological_parent" },
     ]);
 
-    const progPayload = buildCreateProgenitorPayload("lin-1", {
-      displayName: "张始祖",
-      isLiving: false,
-      birthYear: "1300",
+    const progRes = buildCreateProgenitorCommand({
+      lineageId: "lin-1",
+      form: {
+        displayName: "张始祖",
+        isLiving: false,
+        birthYear: "1300",
+      },
     });
-    expect(progPayload).toMatchObject({
+    expect(progRes.ok).toBe(true);
+    expect(progRes.payload).toMatchObject({
       displayName: "张始祖",
       lineageId: "lin-1",
       isLiving: false,
@@ -656,7 +664,7 @@ describe("miniprogram lineage-session", () => {
     expect(closed.detailAvatarUrl).toBe("");
   });
 
-  it("ADR-0093 §6: buildDetailVitals 与 buildInlineAggregatePayload 对齐 Web 重要资料五项与全分区就地编辑（全量通过 UpdatePersonAggregateSchema 校验）", () => {
+  it("ADR-0093 §6: buildDetailVitals 与 buildInlinePersonAggregateCommand 对齐 Web 重要资料五项与全分区就地编辑（全量通过 UpdatePersonAggregateSchema 校验）", () => {
     const N1 = "11111111-1111-4111-8111-111111111111";
     const EV_B = "22222222-2222-4222-8222-222222222222";
     const EV_D = "33333333-3333-4333-8333-333333333333";
@@ -724,7 +732,7 @@ describe("miniprogram lineage-session", () => {
     });
 
     // 1. 改名 + 字辈 + 排行
-    const namePayload = buildInlineAggregatePayload(deceased, "name", {
+    const namePayload = ((...a) => { const r = buildInlinePersonAggregateCommand(...a); expect(r.ok).toBe(true); return r.payload; })(deceased, "name", {
       displayName: "陈守义",
       surname: "陈",
       generationWord: "守",
@@ -738,7 +746,7 @@ describe("miniprogram lineage-session", () => {
     });
 
     // 2. 切回在世应自动清空 deathYear 并删除 death + burial 事件
-    const livingPayload = buildInlineAggregatePayload(deceased, "death", {
+    const livingPayload = ((...a) => { const r = buildInlinePersonAggregateCommand(...a); expect(r.ok).toBe(true); return r.payload; })(deceased, "death", {
       isLiving: true,
     });
     expect(() =>
@@ -751,7 +759,7 @@ describe("miniprogram lineage-session", () => {
     });
 
     // 3. 查看者编辑本人出生仅更新 birthYear 标量（严守后端白名单）
-    const viewerBirthPayload = buildInlineAggregatePayload(
+    const viewerBirthPayload = ((...a) => { const r = buildInlinePersonAggregateCommand(...a); expect(r.ok).toBe(true); return r.payload; })(
       deceased,
       "birth",
       { dateText: "1988-05-12", placeText: "贵阳" },
@@ -766,7 +774,7 @@ describe("miniprogram lineage-session", () => {
     });
 
     // 4. 编者新建出生事件（空描述不得传 description: null，且精确日期必须走 kind:"date"+qualifier:"exact"+parts）
-    const editorBirthCreate = buildInlineAggregatePayload(deceased, "birth", {
+    const editorBirthCreate = ((...a) => { const r = buildInlinePersonAggregateCommand(...a); expect(r.ok).toBe(true); return r.payload; })(deceased, "birth", {
       dateText: "1988-05-12",
       placeText: "贵阳",
       descText: "",
@@ -788,7 +796,7 @@ describe("miniprogram lineage-session", () => {
     });
 
     // 5. 新增字号与自定义属性 & 删除
-    const nameCreate = buildInlineAggregatePayload(deceased, "basicInfo", {
+    const nameCreate = ((...a) => { const r = buildInlinePersonAggregateCommand(...a); expect(r.ok).toBe(true); return r.payload; })(deceased, "basicInfo", {
       group: "name",
       code: "courtesy",
       value: "德明",
@@ -800,7 +808,7 @@ describe("miniprogram lineage-session", () => {
         create: [{ kind: "courtesy", value: "德明", isPrimary: false }],
       },
     });
-    const attrDelete = buildInlineAggregatePayload(
+    const attrDelete = ((...a) => { const r = buildInlinePersonAggregateCommand(...a); expect(r.ok).toBe(true); return r.payload; })(
       deceased,
       "basicInfo",
       { group: "attribute", rawId: ATTR_1 },
@@ -813,7 +821,7 @@ describe("miniprogram lineage-session", () => {
     });
 
     // 6. 新增个人事件（含描述与空描述两种情况）
-    const eventWithDesc = buildInlineAggregatePayload(deceased, "event", {
+    const eventWithDesc = ((...a) => { const r = buildInlinePersonAggregateCommand(...a); expect(r.ok).toBe(true); return r.payload; })(deceased, "event", {
       eventType: "career",
       dateText: "1952",
       placeText: "遵义",
@@ -848,7 +856,7 @@ describe("miniprogram lineage-session", () => {
       },
     });
 
-    const eventBlankDesc = buildInlineAggregatePayload(deceased, "event", {
+    const eventBlankDesc = ((...a) => { const r = buildInlinePersonAggregateCommand(...a); expect(r.ok).toBe(true); return r.payload; })(deceased, "event", {
       eventType: "residence",
       dateText: "清光绪年间",
       placeText: "毛台村",

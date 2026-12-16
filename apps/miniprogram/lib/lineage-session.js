@@ -243,15 +243,6 @@ function buildUnifiedBasicInfoRows(fullPerson, attributeRows) {
   return rows;
 }
 
-/**
- * 构造 Web 对齐的就地编辑 PUT /persons/:id/aggregate 请求体（委托共享核心，ADR-0097 §1）。
- */
-function buildInlineAggregatePayload(fullPerson, mode, form, opts) {
-  const res = buildInlinePersonAggregateCommand(fullPerson, mode, form, opts);
-  if (!res.ok) throw new Error(res.message);
-  return res.payload;
-}
-
 function buildDetailPhotoRows(fullPerson, mediaItems, mediaBaseUrl) {
   const list = Array.isArray(mediaItems) && mediaItems.length > 0
     ? mediaItems
@@ -303,47 +294,6 @@ function canLocateSelfInLineage(boundPerson, activeLineage) {
     boundPerson,
     activeLineage ? activeLineage.id : null,
   );
-}
-
-/**
- * 构造 PUT /api/v1/projects/:projectId/persons/:personId/aggregate 请求体（委托共享核心，ADR-0097 §1）。
- */
-function buildEditPersonAggregatePayload(personDetail, form, opts) {
-  const res = buildEditPersonAggregateCommand(personDetail, form, opts);
-  if (!res.ok) throw new Error(res.message);
-  return res.payload;
-}
-
-/**
- * 构造 POST /api/v1/projects/:projectId/relatives 请求体（委托共享核心，ADR-0097 §1）。
- */
-function buildCreateRelativePayload(
-  anchorPersonId,
-  relationRole,
-  form,
-  lineageId,
-  opts,
-) {
-  const res = buildCreateRelativeCommand({
-    anchorPersonId,
-    role: relationRole,
-    form,
-    lineageId,
-    kind: opts && opts.kind,
-    fromRoleLabel: opts && opts.fromRoleLabel,
-    toRoleLabel: opts && opts.toRoleLabel,
-  });
-  if (!res.ok) throw new Error(res.code === "unsupported_relation_role" ? `unsupported_relation_role:${relationRole}` : res.code);
-  return res.payload;
-}
-
-/**
- * 构造空谱系添加始祖（POST /api/v1/projects/:projectId/persons）请求体（委托共享核心，ADR-0097 §1）。
- */
-function buildCreateProgenitorPayload(lineageId, form) {
-  const res = buildCreateProgenitorCommand({ lineageId, form });
-  if (!res.ok) throw new Error(res.code);
-  return res.payload;
 }
 
 function emptyEditForm() {
@@ -2575,10 +2525,6 @@ module.exports = {
   INLINE_BASIC_INFO_CATEGORIES,
   INLINE_EVENT_TYPE_OPTIONS,
   buildDetailVitals,
-  buildInlineAggregatePayload,
-  buildEditPersonAggregatePayload,
-  buildCreateRelativePayload,
-  buildCreateProgenitorPayload,
   createInitialSessionState,
   createMiniProgramLineageSession,
 };

@@ -1,16 +1,5 @@
-import {
-  NodeViewWrapper,
-  type NodeViewProps,
-  type ReactNodeViewProps,
-} from '@tiptap/react';
-import { useEffect, useState, type ComponentType } from 'react';
+import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { resolvePersonMentionLabel } from '../domain/personMention';
-
-const mentionViewListeners = new Set<() => void>();
-
-export function notifyPersonMentionViews(): void {
-  mentionViewListeners.forEach((listener) => listener());
-}
 
 export interface PersonMentionViewProps extends NodeViewProps {
   people?: Array<{ id: string; name: string }>;
@@ -40,21 +29,4 @@ export function PersonMentionView({
       {text}
     </NodeViewWrapper>
   );
-}
-
-export function createPersonMentionView(
-  getPeople: () => Array<{ id: string; name: string }>,
-): ComponentType<ReactNodeViewProps> {
-  return function PersonMentionViewWithPeople(props: ReactNodeViewProps) {
-    const [, setRefreshTick] = useState(0);
-    useEffect(() => {
-      const bump = () => setRefreshTick((t) => t + 1);
-      mentionViewListeners.add(bump);
-      return () => {
-        mentionViewListeners.delete(bump);
-      };
-    }, []);
-
-    return <PersonMentionView {...props} people={getPeople()} />;
-  };
 }

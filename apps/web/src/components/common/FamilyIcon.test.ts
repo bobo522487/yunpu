@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   resolveFamilyIconUrl,
   resolveFamilySealChar,
-} from './FamilyIcon'
+} from './familyIconUtils'
 
 describe('FamilyIcon 辅助函数', () => {
   it('resolveFamilySealChar 优先取姓氏首字并支持空白回退', () => {

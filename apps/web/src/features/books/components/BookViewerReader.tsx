@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { BookEdition, BookRecord } from '../types';
-import { BookPageViewer, clampPageIndex } from './BookPageViewer';
+import { BookPageViewer } from './BookPageViewer';
+import { clampPageIndex } from './bookPageViewerUtils';
 
 export interface BookViewerReaderProps {
   book: BookRecord;

@@ -1,6 +1,6 @@
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
-import { notifyPersonMentionViews } from '../components/PersonMentionView';
+import { notifyPersonMentionViews } from '../components/personMentionViewRegistry';
 
 export const personMentionRefreshKey = new PluginKey('personMentionLiveRefresh');
 

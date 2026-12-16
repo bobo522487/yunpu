@@ -1,15 +1,8 @@
 import { resolveProjectCapabilities } from '@yunpu/shared'
 import { useRef } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
-import {
-  BookOpenText,
-  FolderKanban,
-  GitBranch,
-  LibraryBig,
-  QrCode,
-  Settings2,
-} from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { railItems } from './project-mini-rail-items'
 import { useProjectQuery } from '@/features/dashboard/queries'
 import { useCensusPendingCountQuery } from '@/features/census/queries'
 import { FamilyIcon } from '@/components/common/FamilyIcon'
@@ -21,56 +14,6 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 
-export const railItems = [
-  {
-    key: 'projects',
-    label: '家族',
-    accessibleLabel: '家族',
-    to: '/projects',
-    icon: FolderKanban,
-    requiresProject: false,
-  },
-  {
-    key: 'lineage',
-    label: '谱系',
-    accessibleLabel: '谱系',
-    to: '/projects/:projectId/lineage',
-    icon: GitBranch,
-    requiresProject: true,
-  },
-  {
-    key: 'articles',
-    label: '谱文',
-    accessibleLabel: '谱文',
-    to: '/projects/:projectId/articles',
-    icon: BookOpenText,
-    requiresProject: true,
-  },
-  {
-    key: 'books',
-    label: '谱书',
-    accessibleLabel: '谱书',
-    to: '/projects/:projectId/books',
-    icon: LibraryBig,
-    requiresProject: true,
-  },
-  {
-    key: 'census',
-    label: '采丁',
-    accessibleLabel: '采丁',
-    to: '/projects/:projectId/census',
-    icon: QrCode,
-    requiresProject: true,
-  },
-  {
-    key: 'settings',
-    label: '设置',
-    accessibleLabel: '家族设置',
-    to: '/projects/:projectId/settings',
-    icon: Settings2,
-    requiresProject: true,
-  },
-] as const
 
 type ProjectMiniRailProps = {
   /** 当前工作台激活的「当前家族」ID；0 家族时为空字符串。 */

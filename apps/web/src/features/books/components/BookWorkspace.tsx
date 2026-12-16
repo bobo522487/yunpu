@@ -1,11 +1,10 @@
-import { MAX_EDITIONS_PER_BOOK } from '@yunpu/shared';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Plus, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useActiveProject } from '../../../hooks/useActiveProject';
-import { ApiError, errorMessage } from '../../../lib/api';
+import { errorMessage } from '../../../lib/api';
 import { useBookStore } from '../../../store/useBookStore';
 import { useProjectArticlesSnapshot } from '../../articles/queries';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
@@ -30,15 +29,13 @@ import {
   type BookWorkspaceStep,
 } from '../domain/bookWorkspaceStep';
 import {
-  bookSaveKey,
-  invalidateBookEditions,
   invalidateBooksList,
+  resetBookSave,
   retryBookSave,
   useBookActions,
   useBookEditionsQuery,
   useBookSaveState,
   useBooksQuery,
-  waitForBookSave,
 } from '../queries';
 import type {
   BookEdition,
@@ -303,44 +300,26 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     options: GenerateEditionOptions,
   ): Promise<BookEdition | null> => {
     if (!activeBook) return null;
-    const finalSaveState = await waitForBookSave(
-      activeProjectId,
+    const result = await generateEdition(
       activeBook.id,
+      {
+        articlesByKey,
+        lineageTree,
+        personsByChart,
+        graphIndexByChart,
+        projectSurname: projectSurname || undefined,
+        generationWords: activeProject?.generationWords,
+        liveEditionSnapshot: liveEdition
+          ? { book: activeBook, edition: liveEdition }
+          : undefined,
+      },
+      options,
     );
-    if (finalSaveState.status === 'error') {
-      toast.error('当前修改保存失败，请先重试保存后再生成谱书版本');
+    if (!result.ok) {
+      toast.error(result.message);
       return null;
     }
-    if (finalSaveState.status === 'saving' || finalSaveState.pending > 0) {
-      toast.error('正在保存当前修改，请稍候再生成谱书版本');
-      return null;
-    }
-    try {
-      return await generateEdition(
-        activeBook.id,
-        {
-          articlesByKey,
-          lineageTree,
-          personsByChart,
-          graphIndexByChart,
-          projectSurname: projectSurname || undefined,
-          generationWords: activeProject?.generationWords,
-        },
-        options,
-      );
-    } catch (err) {
-      if (err instanceof ApiError && err.code === 'BOOK_EDITION_LIMIT_REACHED') {
-        await invalidateBookEditions(
-          queryClient,
-          activeProjectId,
-          activeBook.id,
-        );
-        toast.error(`谱书版本已达 ${MAX_EDITIONS_PER_BOOK} 份上限，请先删除旧谱书版本后再生成`);
-      } else {
-        toast.error(`生成谱书版本失败：${errorMessage(err)}`);
-      }
-      return null;
-    }
+    return result.edition;
   };
 
   const {
@@ -495,9 +474,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => {
-              useBookStore
-                .getState()
-                .resetBookSave(bookSaveKey(activeProjectId, activeBook.id));
+              resetBookSave(activeProjectId, activeBook.id);
               void invalidateBooksList(queryClient, activeProjectId);
             }}
             className="yp-touch-target inline-flex items-center gap-1 h-6 px-2 rounded border border-border hover:bg-muted cursor-pointer text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

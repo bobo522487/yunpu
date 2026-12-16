@@ -1,45 +1,35 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useBookStore } from './useBookStore';
 
-describe('useBookStore book save state', () => {
+describe('useBookStore pure UI state', () => {
   beforeEach(() => {
-    useBookStore.setState({ bookSaveByKey: {} });
+    useBookStore.setState({
+      selectedBookIdByProject: {},
+      collapsedFoldersByProject: {},
+    });
   });
 
-  it('transitions idle -> saving -> saved with a clock timestamp', () => {
-    const key = 'p1::b1';
-    useBookStore.getState().beginBookSave(key);
-    expect(useBookStore.getState().bookSaveByKey[key]).toMatchObject({
-      status: 'saving',
-      pending: 1,
+  it('tracks selected book per project without persistence state', () => {
+    useBookStore.getState().selectBook('p1', 'b1');
+    useBookStore.getState().selectBook('p2', 'b2');
+    expect(useBookStore.getState().selectedBookIdByProject).toEqual({
+      p1: 'b1',
+      p2: 'b2',
     });
-    useBookStore.getState().finishBookSave(key);
-    const saved = useBookStore.getState().bookSaveByKey[key];
-    expect(saved?.status).toBe('saved');
-    expect(saved?.pending).toBe(0);
-    expect(saved?.savedAt).toMatch(/^\d{2}:\d{2}$/);
+    expect('bookSaveByKey' in useBookStore.getState()).toBe(false);
   });
 
-  it('tracks queued saves and records failure with retryable error message', () => {
-    const key = 'p1::b1';
-    useBookStore.getState().beginBookSave(key);
-    useBookStore.getState().beginBookSave(key);
-    useBookStore.getState().finishBookSave(key);
-    expect(useBookStore.getState().bookSaveByKey[key]).toMatchObject({
-      status: 'saving',
-      pending: 1,
+  it('tracks collapsed folders per project', () => {
+    useBookStore.getState().setFolderCollapsed('p1', 'f1', true);
+    useBookStore.getState().setFolderCollapsed('p1', 'f2', false);
+    expect(useBookStore.getState().collapsedFoldersByProject.p1).toEqual({
+      f1: true,
+      f2: false,
     });
-    useBookStore.getState().finishBookSave(key, '网络中断');
-    expect(useBookStore.getState().bookSaveByKey[key]).toMatchObject({
-      status: 'error',
-      pending: 0,
-      error: '网络中断',
+
+    useBookStore.getState().setCollapsedFolders('p1', { f3: true });
+    expect(useBookStore.getState().collapsedFoldersByProject.p1).toEqual({
+      f3: true,
     });
-    useBookStore.getState().beginBookSave(key);
-    expect(useBookStore.getState().bookSaveByKey[key]).toMatchObject({
-      status: 'saving',
-      pending: 1,
-    });
-    expect(useBookStore.getState().bookSaveByKey[key]?.error).toBeUndefined();
   });
 });

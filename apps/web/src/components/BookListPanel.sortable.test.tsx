@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { BookListPanel } from '../features/books/components/BookListPanel';
+import {
+  createBookPersistence,
+  setBookPersistenceForTest,
+} from '../features/books/domain/bookPersistence';
 import { booksKeys, useReorderBooksMutation } from '../features/books/queries';
 import type { BookRecord } from '../features/books/types';
 
@@ -14,19 +18,23 @@ const mocks = vi.hoisted(() => ({
   fetchBooks: vi.fn(async () => ({ books: [] as unknown[] })),
 }));
 
-vi.mock('../features/books/api', () => ({
-  createBookEditionRequest: vi.fn(),
-  createBookRequest: vi.fn(),
-  deleteBookEditionRequest: vi.fn(),
-  deleteBookRequest: vi.fn(),
-  duplicateBookRequest: vi.fn(),
-  fetchBookEditions: vi.fn(),
-  fetchBooks: (...args: Parameters<typeof mocks.fetchBooks>) =>
-    mocks.fetchBooks(...args),
-  finalizeBookEditionPrintRequest: vi.fn(),
-  reorderBooksRequest: mocks.reorderBooksRequest,
-  updateBookRequest: vi.fn(),
-}));
+function installMockBookTransport() {
+  setBookPersistenceForTest(
+    createBookPersistence({
+      fetchBooks: (...args: Parameters<typeof mocks.fetchBooks>) =>
+        mocks.fetchBooks(...args) as Promise<{ books: BookRecord[] }>,
+      createBook: vi.fn(),
+      updateBook: vi.fn(),
+      duplicateBook: vi.fn(),
+      reorderBooks: mocks.reorderBooksRequest,
+      deleteBook: vi.fn(),
+      fetchBookEditions: vi.fn(),
+      createBookEdition: vi.fn(),
+      updateBookEdition: vi.fn(),
+      deleteBookEdition: vi.fn(),
+    }),
+  );
+}
 
 vi.mock('../hooks/useActiveProject', () => ({
   useActiveProject: () => ({
@@ -100,6 +108,7 @@ function renderWithClient(client: QueryClient, children: ReactNode) {
 
 describe('BookListPanel sortable cards', () => {
   beforeEach(() => {
+    installMockBookTransport();
     vi.clearAllMocks();
     mocks.reorderBooksRequest.mockReset();
     mocks.reorderBooksRequest.mockResolvedValue({ books: makeBooks() });

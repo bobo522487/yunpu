@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import {
   type QueryClient,
   useMutation,
@@ -8,48 +8,41 @@ import {
 import {
   createEmptyBookSections as createEmptySections,
   DEFAULT_BOOK_LAYOUT,
-  type BookLayoutConfigInput,
-  type BookSectionsInput,
-  type CreateBookEditionInput,
   type FolderDto,
 } from '@yunpu/shared';
 import type { TreeItem } from '../../components/common/Tree/types';
-import { errorMessage } from '../../lib/api';
-import {
-  type BookSaveEntry,
-  useBookStore,
-} from '../../store/useBookStore';
+import { useBookStore } from '../../store/useBookStore';
 import type { ArticleDocument } from '../articles/types';
 import type { PersonDto } from '../lineage/api';
 import type { LineageGraphIndex } from '../lineage/domain/lineageGraphIndex';
-import {
-  createBookEditionRequest,
-  createBookRequest,
-  deleteBookEditionRequest,
-  deleteBookRequest,
-  duplicateBookRequest,
-  fetchBookEditions,
-  fetchBooks,
-  finalizeBookEditionPrintRequest,
-  reorderBooksRequest,
-  updateBookEditionRequest,
-  updateBookRequest,
-} from './api';
 import { compileBookEdition } from './bookCompiler';
-import { formatTimestampNow, sanitizeVolumeNo } from './bookFormat';
+import { sanitizeVolumeNo } from './bookFormat';
 import {
   applyBookCatalogCommand,
-  normalizeBookCatalogSections,
   type BookCatalogCommand,
 } from './domain/bookCatalog';
+import {
+  type BookPatchPayload,
+  type BookSaveEntry,
+  bookSaveKey,
+  type GenerateEditionResult,
+  getBookPersistence,
+  type LiveEditionSnapshot,
+  normalizeBookRecord,
+} from './domain/bookPersistence';
 import type {
   BookEdition,
   BookLayoutConfig,
   BookMetaInput,
   BookRecord,
-  CatalogSectionCode,
-  CatalogSectionState,
 } from './types';
+
+export { bookSaveKey, type BookSaveEntry, type GenerateEditionResult };
+
+export interface BookDirectoryData {
+  books: BookRecord[];
+  folders: FolderDto[];
+}
 
 export const booksKeys = {
   all: ['books'] as const,
@@ -59,79 +52,51 @@ export const booksKeys = {
     ['books', 'editions', projectId, bookId] as const,
 };
 
-function normalizeBookRecord(book: BookRecord): BookRecord {
-  const normalizedSections = normalizeBookCatalogSections(book.sections);
-  if (normalizedSections === book.sections) return book;
-  return {
-    ...book,
-    sections: normalizedSections,
-  };
-}
-
-const bookWriteChains = new Map<string, Promise<unknown>>();
-const failedBookSaveRetries = new Map<string, () => Promise<unknown>>();
-
-export function bookSaveKey(projectId: string, bookId: string): string {
-  return `${projectId}::${bookId}`;
-}
-
 export function useBookSaveState(
   projectId: string,
   bookId: string,
-): BookSaveEntry | undefined {
-  const key = projectId && bookId ? bookSaveKey(projectId, bookId) : '';
-  return useBookStore((s) => (key ? s.bookSaveByKey[key] : undefined));
+): BookSaveEntry {
+  const persistence = getBookPersistence();
+  return useSyncExternalStore(
+    useCallback(
+      (onStoreChange) =>
+        persistence.subscribeSaveState(projectId, bookId, onStoreChange),
+      [persistence, projectId, bookId],
+    ),
+    useCallback(
+      () => persistence.getSaveState(projectId, bookId),
+      [persistence, projectId, bookId],
+    ),
+    useCallback(
+      () => persistence.getSaveState(projectId, bookId),
+      [persistence, projectId, bookId],
+    ),
+  );
 }
 
 /** 等待当前谱书的自动保存队列全部结束，返回最终保存状态。 */
-export async function waitForBookSave(
+export function waitForBookSave(
   projectId: string,
   bookId: string,
 ): Promise<BookSaveEntry> {
-  const key = bookSaveKey(projectId, bookId);
-  let chain = bookWriteChains.get(key);
-  while (chain) {
-    const current = chain;
-    await current;
-    const latest = bookWriteChains.get(key);
-    if (latest === current) break;
-    chain = latest;
-  }
-  return (
-    useBookStore.getState().bookSaveByKey[key] ?? {
-      status: 'idle',
-      pending: 0,
-    }
-  );
+  return getBookPersistence().waitForSave(projectId, bookId);
 }
 
 /** 重试最近一次失败的自动保存（同一编辑动作重新入队）。 */
 export function retryBookSave(projectId: string, bookId: string): void {
-  const key = bookSaveKey(projectId, bookId);
-  const retry = failedBookSaveRetries.get(key);
-  if (!retry) return;
-  failedBookSaveRetries.delete(key);
-  void retry().catch(() => undefined);
+  void getBookPersistence().retrySave(projectId, bookId);
 }
 
-function enqueueBookMutation<T>(
-  bookKey: string,
-  task: () => Promise<T>,
-): Promise<T> {
-  const prev = bookWriteChains.get(bookKey) ?? Promise.resolve();
-  const next = prev.then(task, task);
-  bookWriteChains.set(
-    bookKey,
-    next.catch(() => undefined),
-  );
-  return next;
+/** 重置指定谱书的保存状态并清理失败重试闭包。 */
+export function resetBookSave(projectId: string, bookId: string): void {
+  getBookPersistence().resetSave(projectId, bookId);
 }
 
 export function useBooksQuery(projectId: string) {
   return useQuery<BookRecord[]>({
     queryKey: booksKeys.list(projectId),
     queryFn: async () => {
-      const data = await fetchBooks(projectId);
+      const data = await getBookPersistence().transport.fetchBooks(projectId);
       return data.books.map(normalizeBookRecord);
     },
     enabled: Boolean(projectId),
@@ -139,10 +104,10 @@ export function useBooksQuery(projectId: string) {
 }
 
 export function useBooksDirectoryQuery(projectId: string) {
-  return useQuery<{ books: BookRecord[]; folders: FolderDto[] }>({
+  return useQuery<BookDirectoryData>({
     queryKey: booksKeys.directory(projectId),
     queryFn: async () => {
-      const data = await fetchBooks(projectId);
+      const data = await getBookPersistence().transport.fetchBooks(projectId);
       return {
         books: data.books.map(normalizeBookRecord),
         folders: data.folders ?? [],
@@ -156,7 +121,10 @@ export function useBookEditionsQuery(projectId: string, bookId: string) {
   return useQuery<BookEdition[]>({
     queryKey: booksKeys.editions(projectId, bookId),
     queryFn: async () => {
-      const data = await fetchBookEditions(projectId, bookId);
+      const data = await getBookPersistence().transport.fetchBookEditions(
+        projectId,
+        bookId,
+      );
       return data.editions;
     },
     enabled: Boolean(projectId && bookId),
@@ -173,18 +141,51 @@ export async function invalidateBooksList(
   ]);
 }
 
+/** 原子同步 list 与 directory 两份缓存中的谱书列表，避免侧栏与工作台漂移。 */
+export function updateBooksCaches(
+  queryClient: QueryClient,
+  projectId: string,
+  updater: (prev: BookRecord[]) => BookRecord[],
+): void {
+  queryClient.setQueryData<BookRecord[]>(booksKeys.list(projectId), (prev) =>
+    prev ? updater(prev) : prev,
+  );
+  queryClient.setQueryData<BookDirectoryData>(
+    booksKeys.directory(projectId),
+    (prev) => (prev ? { ...prev, books: updater(prev.books) } : prev),
+  );
+}
+
+export function setBooksCaches(
+  queryClient: QueryClient,
+  projectId: string,
+  books: BookRecord[],
+): void {
+  queryClient.setQueryData<BookRecord[]>(booksKeys.list(projectId), books);
+  queryClient.setQueryData<BookDirectoryData>(
+    booksKeys.directory(projectId),
+    (prev) => (prev ? { ...prev, books } : prev),
+  );
+}
+
 export interface BookListSnapshot {
   queryKey: ReturnType<typeof booksKeys.list>;
+  directoryKey: ReturnType<typeof booksKeys.directory>;
   books: BookRecord[] | undefined;
+  directory: BookDirectoryData | undefined;
 }
 
 export function captureBookListSnapshot(
   queryClient: QueryClient,
   projectId: string,
 ): BookListSnapshot {
+  const queryKey = booksKeys.list(projectId);
+  const directoryKey = booksKeys.directory(projectId);
   return {
-    queryKey: booksKeys.list(projectId),
-    books: queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)),
+    queryKey,
+    directoryKey,
+    books: queryClient.getQueryData<BookRecord[]>(queryKey),
+    directory: queryClient.getQueryData<BookDirectoryData>(directoryKey),
   };
 }
 
@@ -193,37 +194,36 @@ export function restoreBookListSnapshot(
   snapshot: BookListSnapshot,
 ): void {
   queryClient.setQueryData(snapshot.queryKey, snapshot.books);
+  queryClient.setQueryData(snapshot.directoryKey, snapshot.directory);
 }
 
 /**
- * Optimistically reorders the cached book list, restoring the pre-drag snapshot
- * on failure. Invalidation on settle keeps the server order authoritative.
+ * Optimistically reorders the cached book list & directory, restoring the
+ * pre-drag snapshot on failure. Invalidation on settle keeps server order authoritative.
  */
 export function useReorderBooksMutation(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (bookIds: string[]) => reorderBooksRequest(projectId, bookIds),
+    mutationFn: (bookIds: string[]) =>
+      getBookPersistence().transport.reorderBooks(projectId, bookIds),
     onMutate: async (bookIds) => {
-      await queryClient.cancelQueries({ queryKey: booksKeys.list(projectId) });
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: booksKeys.list(projectId) }),
+        queryClient.cancelQueries({ queryKey: booksKeys.directory(projectId) }),
+      ]);
       const snapshot = captureBookListSnapshot(queryClient, projectId);
-      const current = snapshot.books ?? [];
+      const current = snapshot.books ?? snapshot.directory?.books ?? [];
       const positions = new Map(bookIds.map((id, index) => [id, index]));
       const optimistic = [...current].sort(
         (a, b) =>
           (positions.get(a.id) ?? bookIds.length) -
           (positions.get(b.id) ?? bookIds.length),
       );
-      queryClient.setQueryData<BookRecord[]>(
-        booksKeys.list(projectId),
-        optimistic,
-      );
+      setBooksCaches(queryClient, projectId, optimistic);
       return { snapshot };
     },
     onSuccess: ({ books }) => {
-      queryClient.setQueryData<BookRecord[]>(
-        booksKeys.list(projectId),
-        books.map(normalizeBookRecord),
-      );
+      setBooksCaches(queryClient, projectId, books.map(normalizeBookRecord));
     },
     onError: (_error, _bookIds, context) => {
       if (context?.snapshot) {
@@ -251,90 +251,35 @@ export function useBookActions(projectId: string) {
   const selectBook = useBookStore((s) => s.selectBook);
 
   const patchBook = useCallback(
-    function patchBookImpl(
+    (
       bookId: string,
-      buildPatch: (current: BookRecord) => {
-        bookName?: string;
-        headerName?: string;
-        hallName?: string;
-        volumeNo?: string;
-        editor?: string;
-        compilationDate?: string;
-        sections?: Record<CatalogSectionCode, CatalogSectionState>;
-        layoutConfig?: BookLayoutConfig;
-      },
-    ): Promise<BookRecord | null> {
+      buildPatch: (current: BookRecord) => BookPatchPayload,
+    ): Promise<BookRecord | null> => {
       if (!projectId) return Promise.resolve(null);
-      const saveKey = bookSaveKey(projectId, bookId);
-      useBookStore.getState().beginBookSave(saveKey);
-      return enqueueBookMutation(saveKey, async () => {
-        let failure: string | undefined;
-        try {
+      return getBookPersistence().patchBook({
+        projectId,
+        bookId,
+        getCurrent: () => {
           const list =
-            queryClient.getQueryData<BookRecord[]>(
-              booksKeys.list(projectId),
-            ) ?? [];
-          const current = list.find((b) => b.id === bookId);
-          if (!current) return null;
-          const patch = buildPatch(current);
-          const optimistic: BookRecord = {
-            ...current,
-            ...patch,
-            updatedAt: formatTimestampNow(),
-          };
-          queryClient.setQueryData<BookRecord[]>(
-            booksKeys.list(projectId),
-            (prev) =>
-              (prev ?? []).map((b) => (b.id === bookId ? optimistic : b)),
+            queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ??
+            queryClient.getQueryData<BookDirectoryData>(
+              booksKeys.directory(projectId),
+            )?.books ??
+            [];
+          return list.find((b) => b.id === bookId);
+        },
+        buildPatch,
+        applyOptimistic: (optimistic) => {
+          updateBooksCaches(queryClient, projectId, (prev) =>
+            prev.map((b) => (b.id === bookId ? optimistic : b)),
           );
-
-          try {
-            const { book } = await updateBookRequest(projectId, bookId, {
-              version: current.version ?? 1,
-              ...(patch.bookName !== undefined
-                ? { bookName: patch.bookName }
-                : {}),
-              ...(patch.headerName !== undefined
-                ? { headerName: patch.headerName }
-                : {}),
-              ...(patch.hallName !== undefined
-                ? { hallName: patch.hallName }
-                : {}),
-              ...(patch.volumeNo !== undefined
-                ? { volumeNo: patch.volumeNo }
-                : {}),
-              ...(patch.editor !== undefined ? { editor: patch.editor } : {}),
-              ...(patch.compilationDate !== undefined
-                ? { compilationDate: patch.compilationDate }
-                : {}),
-              ...(patch.sections !== undefined
-                ? { sections: patch.sections as BookSectionsInput }
-                : {}),
-              ...(patch.layoutConfig !== undefined
-                ? { layoutConfig: patch.layoutConfig as BookLayoutConfigInput }
-                : {}),
-            });
-            const normalized = normalizeBookRecord(book);
-            queryClient.setQueryData<BookRecord[]>(
-              booksKeys.list(projectId),
-              (prev) =>
-                (prev ?? []).map((b) => (b.id === bookId ? normalized : b)),
-            );
-            failedBookSaveRetries.delete(saveKey);
-            return normalized;
-          } catch (error) {
-            await invalidateBooksList(queryClient, projectId);
-            throw error;
-          }
-        } catch (error) {
-          failure = errorMessage(error);
-          failedBookSaveRetries.set(saveKey, () =>
-            patchBookImpl(bookId, buildPatch),
+        },
+        applyServer: (saved) => {
+          updateBooksCaches(queryClient, projectId, (prev) =>
+            prev.map((b) => (b.id === bookId ? saved : b)),
           );
-          throw error;
-        } finally {
-          useBookStore.getState().finishBookSave(saveKey, failure);
-        }
+        },
+        onFailureRollback: () => invalidateBooksList(queryClient, projectId),
       });
     },
     [projectId, queryClient],
@@ -346,22 +291,27 @@ export function useBookActions(projectId: string) {
       const list =
         queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? [];
       const bookName = meta.bookName.trim() || '新建谱书';
-      const { book } = await createBookRequest(projectId, {
-        folderId: folderId ?? null,
-        bookName,
-        headerName: meta.headerName.trim() || bookName || '谱书',
-        hallName: meta.hallName.trim(),
-        volumeNo: sanitizeVolumeNo(meta.volumeNo),
-        editor: meta.editor.trim(),
-        compilationDate:
-          meta.compilationDate || new Date().toISOString().slice(0, 10),
-        sections: createEmptySections(),
-        layoutConfig: {
-          ...DEFAULT_BOOK_LAYOUT,
-          ...(meta.publishingMeta ? { publishingMeta: meta.publishingMeta } : {}),
+      const { book } = await getBookPersistence().transport.createBook(
+        projectId,
+        {
+          folderId: folderId ?? null,
+          bookName,
+          headerName: meta.headerName.trim() || bookName || '谱书',
+          hallName: meta.hallName.trim(),
+          volumeNo: sanitizeVolumeNo(meta.volumeNo),
+          editor: meta.editor.trim(),
+          compilationDate:
+            meta.compilationDate || new Date().toISOString().slice(0, 10),
+          sections: createEmptySections(),
+          layoutConfig: {
+            ...DEFAULT_BOOK_LAYOUT,
+            ...(meta.publishingMeta
+              ? { publishingMeta: meta.publishingMeta }
+              : {}),
+          },
+          seq: list.length,
         },
-        seq: list.length,
-      });
+      );
       await invalidateBooksList(queryClient, projectId);
       selectBook(projectId, book.id);
       return book.id;
@@ -393,7 +343,10 @@ export function useBookActions(projectId: string) {
   const duplicateBook = useCallback(
     async (bookId: string) => {
       if (!projectId) return;
-      const { book } = await duplicateBookRequest(projectId, bookId);
+      const { book } = await getBookPersistence().transport.duplicateBook(
+        projectId,
+        bookId,
+      );
       await invalidateBooksList(queryClient, projectId);
       selectBook(projectId, book.id);
     },
@@ -406,7 +359,7 @@ export function useBookActions(projectId: string) {
       const list =
         queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? [];
       const idx = list.findIndex((b) => b.id === bookId);
-      await deleteBookRequest(projectId, bookId);
+      await getBookPersistence().transport.deleteBook(projectId, bookId);
       await invalidateBooksList(queryClient, projectId);
       const remaining = list.filter((b) => b.id !== bookId);
       const selected = useBookStore.getState().selectedBookIdByProject[projectId];
@@ -478,46 +431,48 @@ export function useBookActions(projectId: string) {
         graphIndexByChart: Record<string, LineageGraphIndex>;
         projectSurname?: string;
         generationWords?: string[];
+        liveEditionSnapshot?: LiveEditionSnapshot;
       },
       options?: { publishToMobile?: boolean },
-    ): Promise<BookEdition | null> => {
-      if (!projectId) return null;
-      const list =
-        queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? [];
-      const book = list.find((b) => b.id === bookId);
-      if (!book) return null;
-
-      const compiled = compileBookEdition({
+    ): Promise<GenerateEditionResult> =>
+      getBookPersistence().generateEdition({
         projectId,
-        book,
-        articlesByKey: ctx.articlesByKey,
-        lineageTree: ctx.lineageTree,
-        personsByChart: ctx.personsByChart,
-        graphIndexByChart: ctx.graphIndexByChart,
-        projectSurname: ctx.projectSurname,
-        generationWords: ctx.generationWords,
-      });
-
-      const { edition } = await createBookEditionRequest(projectId, bookId, {
-        pageCount: compiled.pageCount,
-        memberCount: compiled.memberCount,
-        wordCount: compiled.wordCount,
-        layoutSnapshot: compiled.layoutSnapshot,
-        pages: compiled.pages as CreateBookEditionInput['pages'],
-        ...(options?.publishToMobile !== undefined
-          ? { publishToMobile: options.publishToMobile }
-          : {}),
-      });
-      await invalidateBookEditions(queryClient, projectId, bookId);
-      return edition;
-    },
+        bookId,
+        getCurrent: () => {
+          const list =
+            queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ??
+            [];
+          return list.find((b) => b.id === bookId);
+        },
+        compileBook: (book) =>
+          compileBookEdition({
+            projectId,
+            book,
+            articlesByKey: ctx.articlesByKey,
+            lineageTree: ctx.lineageTree,
+            personsByChart: ctx.personsByChart,
+            graphIndexByChart: ctx.graphIndexByChart,
+            projectSurname: ctx.projectSurname,
+            generationWords: ctx.generationWords,
+          }),
+        liveEditionSnapshot: ctx.liveEditionSnapshot,
+        publishToMobile: options?.publishToMobile,
+        onEditionCreated: () =>
+          invalidateBookEditions(queryClient, projectId, bookId),
+        onEditionLimitReached: () =>
+          invalidateBookEditions(queryClient, projectId, bookId),
+      }),
     [projectId, queryClient],
   );
 
   const deleteEdition = useCallback(
     async (bookId: string, editionId: string) => {
       if (!projectId) return;
-      await deleteBookEditionRequest(projectId, bookId, editionId);
+      await getBookPersistence().transport.deleteBookEdition(
+        projectId,
+        bookId,
+        editionId,
+      );
       await invalidateBookEditions(queryClient, projectId, bookId);
     },
     [projectId, queryClient],
@@ -526,7 +481,12 @@ export function useBookActions(projectId: string) {
   const finalizeEditionPrint = useCallback(
     async (bookId: string, editionId: string) => {
       if (!projectId) return;
-      await finalizeBookEditionPrintRequest(projectId, bookId, editionId);
+      await getBookPersistence().transport.updateBookEdition(
+        projectId,
+        bookId,
+        editionId,
+        { printStatus: 'finalized' },
+      );
       await invalidateBookEditions(queryClient, projectId, bookId);
     },
     [projectId, queryClient],
@@ -539,12 +499,13 @@ export function useBookActions(projectId: string) {
       publishToMobile: boolean,
     ): Promise<BookEdition | null> => {
       if (!projectId) return null;
-      const { edition } = await updateBookEditionRequest(
-        projectId,
-        bookId,
-        editionId,
-        { publishToMobile },
-      );
+      const { edition } =
+        await getBookPersistence().transport.updateBookEdition(
+          projectId,
+          bookId,
+          editionId,
+          { publishToMobile },
+        );
       await invalidateBookEditions(queryClient, projectId, bookId);
       return edition;
     },

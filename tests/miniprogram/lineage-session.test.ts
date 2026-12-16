@@ -313,7 +313,7 @@ describe("miniprogram lineage-session", () => {
     );
     expect(editPayload.version).toBe(3);
     expect(editPayload.names).toEqual({
-      update: [{ id: "n1", value: "张五侠" }],
+      update: [{ id: "n1", value: "张五侠", surname: "张" }],
     });
 
     const relPayload = buildCreateRelativePayload(
@@ -734,7 +734,7 @@ describe("miniprogram lineage-session", () => {
     expect(namePayload).toEqual({
       version: 3,
       person: { surname: "陈", generationWord: "守", relationTitle: "长子" },
-      names: { update: [{ id: N1, value: "陈守义" }] },
+      names: { update: [{ id: N1, value: "陈守义", surname: "陈" }] },
     });
 
     // 2. 切回在世应自动清空 deathYear 并删除 death + burial 事件

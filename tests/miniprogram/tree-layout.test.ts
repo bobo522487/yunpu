@@ -725,8 +725,9 @@ describe("miniprogram tree-layout", () => {
         generationWord: "翠",
         relationTitle: "五弟子",
         biography: "武当七侠之一。",
+        biographyManual: true,
       },
-      names: { update: [{ id: "n1", value: "张五侠" }] },
+      names: { update: [{ id: "n1", value: "张五侠", surname: "张" }] },
     });
 
     const fatherPayload = buildCreateRelativePayload(

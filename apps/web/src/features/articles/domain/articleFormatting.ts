@@ -5,6 +5,11 @@ export const FONT_FAMILIES = [
     value: "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
   },
   {
+    label: '黄令东齐伋复刻体',
+    shortLabel: '齐伋复刻体',
+    value: "'QIJIC', 'QIJIFALLBACK', 'Noto Serif SC', 'Songti SC', 'STSong', serif",
+  },
+  {
     label: '汇文明朝体',
     shortLabel: '汇文明朝',
     value: "'Huiwen-mincho', 'Noto Serif SC', 'Songti SC', serif",
@@ -66,6 +71,14 @@ export const ARTICLE_WEBFONT_STYLESHEETS: ReadonlyArray<{
     id: 'puwen-font-kinghwa-oldsong',
     href: 'https://cdn.jsdelivr.net/npm/@chinese-fonts/jhlst/dist/%E4%BA%AC%E8%8F%AF%E8%80%81%E5%AE%8B%E4%BD%93v2_002/result.css',
   },
+  {
+    id: 'puwen-font-qijic-cn',
+    href: 'https://registry.npmmirror.com/@chinese-fonts/hldqjt/3.0.0/files/dist/qiji-fallback/result.css',
+  },
+  {
+    id: 'puwen-font-qijic',
+    href: 'https://fontsapi.zeoseven.com/81/main/result.css',
+  },
 ];
 
 export function ensureArticleWebfontsLoaded(): void {
@@ -120,6 +133,7 @@ export function getFontFamilyShortLabel(fontFamily: string): string {
   const matched = FONT_FAMILIES.find((f) => f.value === clean);
   if (matched) return matched.shortLabel;
   // Backward compatibility for legacy saved articles using OS font stacks
+  if (/QIJIC|QIJIFALLBACK/i.test(clean)) return '齐伋复刻体';
   if (/LXGW|Kaiti|KaiTi/i.test(clean)) return '霞鹜文楷';
   if (/Zhuque|FangSong/i.test(clean)) return '朱雀仿宋';
   if (/Huiwen/i.test(clean)) return '汇文明朝';

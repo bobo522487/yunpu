@@ -66,12 +66,14 @@ describe("book edition publishing contract (ADR-0099)", () => {
 });
 
 describe("book front-matter & QR code contract (ADR-0103)", () => {
-  test("exposes 5 front-matter styles and 6 font families including qijic", () => {
+  test("exposes 7 front-matter styles and 6 font families including qijic", () => {
     expect(BOOK_FRONT_MATTER_STYLES).toEqual([
       "pine_gold",
       "indigo_gold",
       "ochre_ivory",
       "traditional",
+      "song_landscape",
+      "palace_dragon",
       "modern",
     ]);
     expect(FRONT_MATTER_FONT_FAMILIES).toContain("qijic");
@@ -81,7 +83,7 @@ describe("book front-matter & QR code contract (ADR-0103)", () => {
   test("validates publishingMeta coverSubtitle, fieldStyles, and QR code response schema", () => {
     const parsedMeta = BookPublishingMetaSchema.parse({
       coverSubtitle: "箕公支系 · 丙午三修",
-      pageTemplates: { cover: "pine_gold", title: "traditional" },
+      pageTemplates: { cover: "pine_gold", title: "song_landscape" },
       fieldStyles: {
         "cover.title": { fontFamily: "qijic", fontSize: 34, letterSpacing: 6 },
       },

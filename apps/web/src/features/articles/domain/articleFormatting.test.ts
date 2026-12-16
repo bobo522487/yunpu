@@ -62,10 +62,12 @@ describe('articleFormatting helpers', () => {
   });
 
   test('font/size label lookup and stepFontSize clamp within preset bounds', () => {
-    expect(FONT_FAMILIES).toHaveLength(8);
+    expect(FONT_FAMILIES).toHaveLength(9);
     expect(getFontFamilyShortLabel(FONT_FAMILIES[0].value)).toBe('思源宋体');
-    expect(getFontFamilyShortLabel(FONT_FAMILIES[1].value)).toBe('汇文明朝');
-    expect(getFontFamilyShortLabel(FONT_FAMILIES[4].value)).toBe('霞鹜文楷');
+    expect(getFontFamilyShortLabel(FONT_FAMILIES[1].value)).toBe('齐伋复刻体');
+    expect(getFontFamilyShortLabel(FONT_FAMILIES[2].value)).toBe('汇文明朝');
+    expect(getFontFamilyShortLabel(FONT_FAMILIES[5].value)).toBe('霞鹜文楷');
+    expect(getFontFamilyShortLabel('"QIJIC", serif')).toBe('齐伋复刻体');
     expect(getFontFamilyShortLabel('')).toBe('思源宋体');
     // Legacy OS font stack backward compatibility
     expect(getFontFamilyShortLabel("'Kaiti SC', 'KaiTi', serif")).toBe('霞鹜文楷');

@@ -44,6 +44,7 @@ Page({
       if (!ctx.authenticated) {
         this.setData({
           authState: "guest",
+          activeProject: null,
           books: [],
           loading: false,
           errorMsg: "",
@@ -75,7 +76,12 @@ Page({
       });
     } catch (err) {
       if (err && err.code === "UNAUTHORIZED") {
-        this.setData({ authState: "guest", loading: false });
+        this.setData({
+          authState: "guest",
+          activeProject: null,
+          books: [],
+          loading: false,
+        });
         return;
       }
       this.setData({

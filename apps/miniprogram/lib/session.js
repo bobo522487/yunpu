@@ -20,11 +20,12 @@ function guestSession(authError) {
   };
 }
 
-function createApiErrorFromResponse(res, fallbackMessage) {
+function createApiErrorFromResponse(res, fallbackMessage, overrideCode) {
   const statusCode = Number(res && res.statusCode) || 0;
   const body =
     res && res.data && typeof res.data === "object" ? res.data : null;
   const code =
+    overrideCode ||
     (body && typeof body.code === "string" && body.code.trim()) ||
     (statusCode === 401
       ? "UNAUTHORIZED"
@@ -48,6 +49,10 @@ function createApiErrorFromResponse(res, fallbackMessage) {
     details,
     requestId,
   });
+}
+
+function isTransientTransportErrorCode(code) {
+  return code === "TIMEOUT" || code === "NETWORK_ERROR";
 }
 
 /**
@@ -116,8 +121,8 @@ async function resolveActiveFamilyContextWithDeps(deps) {
  * 小程序客户端会话深模块（Candidate 04）：
  * 通过单一注入运行时适配器隔离 wx，集中处理：
  * - 本地会话与诊断持久化
- * - 静默换态并发去重
- * - 统一 401 静默换态恢复（单次重试）
+ * - 静默换态并发去重与 sessionEpoch 竞态隔离
+ * - 统一 401 静默换态恢复（令牌比对避免误清并发新令牌）
  * - 结构化错误通道（保留 code / statusCode / details / requestId）
  * - 当前家族上下文仲裁（resolveActiveFamilyContext）
  */
@@ -138,6 +143,7 @@ function createMiniProgramSession(deps) {
     });
 
   let inFlightEnsure = null;
+  let sessionEpoch = 0;
 
   function readStorage(key) {
     const wxApi = getWx();
@@ -201,6 +207,13 @@ function createMiniProgramSession(deps) {
     writeStorage(STORAGE_USER_KEY, "");
   }
 
+  function clearSessionIfTokenMatches(expectedToken) {
+    if (!expectedToken) return;
+    if (readStorage(STORAGE_TOKEN_KEY) === expectedToken) {
+      clearSession();
+    }
+  }
+
   function getStoredSession() {
     const token = readStorage(STORAGE_TOKEN_KEY);
     const expiresAt = readStorage(STORAGE_EXPIRES_KEY);
@@ -221,6 +234,8 @@ function createMiniProgramSession(deps) {
   }
 
   function saveSession(token, expiresAt, user) {
+    sessionEpoch += 1;
+    inFlightEnsure = null;
     writeStorage(STORAGE_SIGNED_OUT_KEY, "");
     writeStorage(STORAGE_TOKEN_KEY, token);
     writeStorage(STORAGE_EXPIRES_KEY, expiresAt);
@@ -258,13 +273,23 @@ function createMiniProgramSession(deps) {
     });
   }
 
-  async function runSilentExchange() {
+  function isEpochStale(capturedEpoch) {
+    return (
+      capturedEpoch !== sessionEpoch ||
+      readStorage(STORAGE_SIGNED_OUT_KEY) === "1"
+    );
+  }
+
+  async function runSilentExchange(capturedEpoch) {
     // 用户主动退出登录后，不再触发微信静默自动重登，直到用户显式重新登录
-    if (readStorage(STORAGE_SIGNED_OUT_KEY) === "1") {
+    if (isEpochStale(capturedEpoch)) {
       return guestSession(null);
     }
 
     const jsCode = await getWechatLoginCode();
+    if (isEpochStale(capturedEpoch)) {
+      return guestSession(null);
+    }
     if (!jsCode) {
       const authError = recordAuthDiagnostic("wx_login", {
         code: "WX_LOGIN_UNAVAILABLE",
@@ -275,9 +300,14 @@ function createMiniProgramSession(deps) {
 
     try {
       const res = await client.callAction("mpSession", { jsCode });
+      if (isEpochStale(capturedEpoch)) {
+        return guestSession(null);
+      }
       const payload = res.data && res.data.data;
       if (
         res.statusCode === 200 &&
+        res.data &&
+        res.data.ok !== false &&
         payload &&
         payload.bound &&
         payload.token &&
@@ -310,6 +340,9 @@ function createMiniProgramSession(deps) {
       });
       return guestSession(authError);
     } catch (error) {
+      if (isEpochStale(capturedEpoch)) {
+        return guestSession(null);
+      }
       // 静默换态失败时降级为未登录态，不阻塞页面渲染；保留可上报诊断
       const message =
         (error && (error.errMsg || error.message)) || "静默换态失败";
@@ -330,7 +363,7 @@ function createMiniProgramSession(deps) {
    * 静默恢复或换取小程序 Bearer 会话：
    * 1) 优先复用未过期的本地 Bearer 令牌（除非显式 forceRefresh）；
    * 2) 否则调用 wx.login() + POST /api/v1/auth/wechat/miniprogram/session 静默换态，
-   *    并发调用共享同一次在途换态。
+   *    并发调用共享同一次在途换态，并受 sessionEpoch 保护防止过期响应覆盖显式登录/退出。
    */
   async function ensureMiniProgramSession(opts) {
     const forceRefresh = Boolean(opts && opts.forceRefresh);
@@ -345,7 +378,8 @@ function createMiniProgramSession(deps) {
       return inFlightEnsure;
     }
 
-    const promise = runSilentExchange().finally(() => {
+    const capturedEpoch = sessionEpoch;
+    const promise = runSilentExchange(capturedEpoch).finally(() => {
       if (inFlightEnsure === promise) {
         inFlightEnsure = null;
       }
@@ -354,13 +388,31 @@ function createMiniProgramSession(deps) {
     return promise;
   }
 
+  async function sendLoginSmsCode(phone) {
+    const res = await client.callAction("smsSend", {
+      phone,
+      purpose: "login",
+    });
+    if (res.statusCode >= 400 || !res.data || !res.data.ok) {
+      throw createApiErrorFromResponse(res, "发送验证码失败");
+    }
+    return res.data.data;
+  }
+
   async function loginWithSms(phone, code) {
     const jsCode = await getWechatLoginCode();
     const body = { mode: "sms", phone, code };
     if (jsCode) body.jsCode = jsCode;
     const res = await client.callAction("mpLogin", body);
     const payload = res.data && res.data.data;
-    if (res.statusCode === 200 && payload && payload.token) {
+    if (
+      res.statusCode === 200 &&
+      res.data &&
+      res.data.ok !== false &&
+      payload &&
+      payload.token &&
+      payload.expiresAt
+    ) {
       clearAuthDiagnostic();
       saveSession(payload.token, payload.expiresAt, payload.user);
       return payload;
@@ -374,7 +426,14 @@ function createMiniProgramSession(deps) {
     if (jsCode) body.jsCode = jsCode;
     const res = await client.callAction("mpLogin", body);
     const payload = res.data && res.data.data;
-    if (res.statusCode === 200 && payload && payload.token) {
+    if (
+      res.statusCode === 200 &&
+      res.data &&
+      res.data.ok !== false &&
+      payload &&
+      payload.token &&
+      payload.expiresAt
+    ) {
       clearAuthDiagnostic();
       saveSession(payload.token, payload.expiresAt, payload.user);
       return payload;
@@ -384,6 +443,11 @@ function createMiniProgramSession(deps) {
 
   async function signOutMiniProgram() {
     const current = getStoredSession();
+    sessionEpoch += 1;
+    inFlightEnsure = null;
+    clearSession();
+    clearAuthDiagnostic();
+    writeStorage(STORAGE_SIGNED_OUT_KEY, "1");
     if (current.token) {
       try {
         await client.apiRequest({
@@ -395,11 +459,15 @@ function createMiniProgramSession(deps) {
         // ignore network error during sign-out
       }
     }
-    clearSession();
-    clearAuthDiagnostic();
-    writeStorage(STORAGE_SIGNED_OUT_KEY, "1");
   }
 
+  /**
+   * 鉴权请求统一执行器：
+   * - 仅对 HTTP 401 执行单次静默换态并重试（鉴权中间件在写操作执行前拦截 401，
+   *   因此 authedMutate 单次 401 重试无重复写入风险；网络异常与 5xx 绝不重试）。
+   * - 并发请求先后收到 401 时，先检查存储中是否已有其他请求刷新出的新令牌，
+   *   若已有新令牌则直接复用，避免误清有效会话或重复触发 wx.login()。
+   */
   async function executeAuthedRequest({
     method,
     path,
@@ -416,38 +484,62 @@ function createMiniProgramSession(deps) {
       });
     }
 
+    let usedToken = session.token;
     let res = await client.apiRequest({
       method,
       path,
       query,
       body,
-      token: session.token,
+      token: usedToken,
     });
 
     if (res.statusCode === 401) {
-      clearSession();
-      const recovered = await ensureMiniProgramSession({ forceRefresh: true });
-      if (recovered && recovered.authenticated && recovered.token) {
+      const latest = getStoredSession();
+      if (latest.authenticated && latest.token && latest.token !== usedToken) {
+        usedToken = latest.token;
         res = await client.apiRequest({
           method,
           path,
           query,
           body,
-          token: recovered.token,
+          token: usedToken,
         });
+      } else {
+        clearSessionIfTokenMatches(usedToken);
+        const recovered = await ensureMiniProgramSession({
+          forceRefresh: true,
+        });
+        if (recovered && recovered.authenticated && recovered.token) {
+          usedToken = recovered.token;
+          res = await client.apiRequest({
+            method,
+            path,
+            query,
+            body,
+            token: usedToken,
+          });
+        } else if (
+          recovered &&
+          recovered.authError &&
+          isTransientTransportErrorCode(recovered.authError.code)
+        ) {
+          throw createMiniProgramApiError({
+            message: recovered.authError.message || "网络异常，请稍后重试",
+            code: recovered.authError.code,
+            statusCode: 0,
+            requestId: recovered.authError.requestId || res.requestId || "",
+          });
+        }
       }
     }
 
     if (res.statusCode === 401) {
-      clearSession();
-      throw createMiniProgramApiError({
-        message:
-          (res.data && res.data.message) || "登录状态已过期，请重新登录",
-        code: "UNAUTHORIZED",
-        statusCode: 401,
-        details: (res.data && res.data.details) || null,
-        requestId: res.requestId || "",
-      });
+      clearSessionIfTokenMatches(usedToken);
+      throw createApiErrorFromResponse(
+        res,
+        "登录状态已过期，请重新登录",
+        "UNAUTHORIZED",
+      );
     }
 
     if (res.statusCode >= 400 || !res.data || !res.data.ok) {
@@ -494,6 +586,7 @@ function createMiniProgramSession(deps) {
     ensureMiniProgramSession,
     getLastAuthDiagnostic,
     clearAuthDiagnostic,
+    sendLoginSmsCode,
     loginWithSms,
     loginWithPassword,
     signOutMiniProgram,
@@ -521,6 +614,7 @@ module.exports = {
   ensureMiniProgramSession: defaultSession.ensureMiniProgramSession,
   getLastAuthDiagnostic: defaultSession.getLastAuthDiagnostic,
   clearAuthDiagnostic: defaultSession.clearAuthDiagnostic,
+  sendLoginSmsCode: defaultSession.sendLoginSmsCode,
   loginWithSms: defaultSession.loginWithSms,
   loginWithPassword: defaultSession.loginWithPassword,
   signOutMiniProgram: defaultSession.signOutMiniProgram,

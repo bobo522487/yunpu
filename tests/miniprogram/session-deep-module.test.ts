@@ -28,6 +28,7 @@ const { createMiniProgramSession } =
         email: string,
         password: string,
       ) => Promise<{ token: string; expiresAt: string; user: unknown }>;
+      sendLoginSmsCode: (phone: string) => Promise<unknown>;
       signOutMiniProgram: () => Promise<void>;
       authedGet: (
         path: string,
@@ -365,5 +366,176 @@ describe("Candidate 04 deep miniprogram client session (zero global wx)", () => 
     expect(unauthCtx.authenticated).toBe(false);
     expect(unauthCtx.unauthorized).toBe(true);
     expect(unauthCtx.activeProject).toBeNull();
+  });
+
+  it("prevents an in-flight silent exchange from resurrecting session after signOutMiniProgram", async () => {
+    let resolveExchange: (() => void) | null = null;
+    const { wxApi, storage } = createFakeRuntime({
+      onRequest: (req) => {
+        if (req.url.includes("/miniprogram/session")) {
+          resolveExchange = () => {
+            req.success?.({
+              statusCode: 200,
+              data: {
+                ok: true,
+                data: {
+                  bound: true,
+                  token: "tok-stale-exchange",
+                  expiresAt: futureIso(),
+                  user: { id: "u1", name: "陈明" },
+                },
+              },
+            });
+          };
+          return;
+        }
+        req.success?.({ statusCode: 200, data: { ok: true, data: {} } });
+      },
+    });
+
+    const session = createMiniProgramSession({
+      wxApi,
+      config: { API_BASE_URL: "https://yunpu.t-plus.com.cn" },
+    });
+
+    const pending = session.ensureMiniProgramSession();
+    await Promise.resolve();
+    await Promise.resolve();
+    await session.signOutMiniProgram();
+    (resolveExchange as (() => void) | null)?.();
+
+    const result = await pending;
+    expect(result.authenticated).toBe(false);
+    expect(session.getStoredSession().authenticated).toBe(false);
+    expect(storage.get("yunpu_mp_signed_out")).toBe("1");
+  });
+
+  it("reuses a newly refreshed token directly when a stale concurrent 401 arrives later, and supports authedMutate 401 recovery", async () => {
+    const pid = "11111111-2222-3333-4444-555555555555";
+    let exchangeCount = 0;
+    let releaseSlowStale401: (() => void) | null = null;
+
+    const { wxApi } = createFakeRuntime({
+      onRequest: (req) => {
+        if (req.url.includes("/miniprogram/session")) {
+          exchangeCount += 1;
+          req.success?.({
+            statusCode: 200,
+            data: {
+              ok: true,
+              data: {
+                bound: true,
+                token: "tok-new",
+                expiresAt: futureIso(),
+                user: { id: "u1" },
+              },
+            },
+          });
+          return;
+        }
+
+        const auth = req.header?.Authorization || "";
+        if (auth === "Bearer tok-old") {
+          if (req.method === "PUT") {
+            // Fast 401 triggers refresh immediately
+            req.success?.({
+              statusCode: 401,
+              data: { ok: false, code: "UNAUTHORIZED", message: "expired" },
+            });
+            return;
+          }
+          // Slow 401 resolves AFTER PUT already refreshed and stored tok-new
+          releaseSlowStale401 = () => {
+            req.success?.({
+              statusCode: 401,
+              data: { ok: false, code: "UNAUTHORIZED", message: "expired" },
+            });
+          };
+          return;
+        }
+
+        if (auth === "Bearer tok-new") {
+          req.success?.({
+            statusCode: 200,
+            data: {
+              ok: true,
+              data: { okMethod: req.method },
+            },
+          });
+          return;
+        }
+
+        req.fail?.({ errMsg: `unexpected token: ${auth}` });
+      },
+    });
+
+    const session = createMiniProgramSession({
+      wxApi,
+      config: { API_BASE_URL: "https://yunpu.t-plus.com.cn" },
+    });
+    session.saveSession("tok-old", futureIso(), { id: "u1" });
+
+    const slowGet = session.authedGet("/api/v1/projects");
+    const fastMutate = await session.authedMutate(
+      "PUT",
+      `/api/v1/projects/${pid}/person-binding`,
+      { personId: "p1" },
+    );
+    expect(fastMutate).toEqual({ okMethod: "PUT" });
+    expect(exchangeCount).toBe(1);
+
+    // Now release the slow GET's stale 401 — it must reuse tok-new without wiping storage or re-exchanging
+    (releaseSlowStale401 as (() => void) | null)?.();
+    expect(await slowGet).toEqual({ okMethod: "GET" });
+    expect(exchangeCount).toBe(1);
+    expect(session.getStoredSession().token).toBe("tok-new");
+  });
+
+  it("surfaces TIMEOUT instead of UNAUTHORIZED when 401 silent refresh fails due to transient network error, and throws structured error in sendLoginSmsCode", async () => {
+    const { wxApi } = createFakeRuntime({
+      onRequest: (req) => {
+        if (req.url.includes("/miniprogram/session")) {
+          req.fail?.({ errMsg: "request:fail timeout" });
+          return;
+        }
+        if (req.url.includes("/auth/sms/send")) {
+          req.success?.({
+            statusCode: 429,
+            header: { "x-request-id": "srv-sms-429" },
+            data: {
+              ok: false,
+              code: "RATE_LIMITED",
+              message: "发送过于频繁",
+            },
+          });
+          return;
+        }
+        req.success?.({
+          statusCode: 401,
+          data: { ok: false, code: "UNAUTHORIZED", message: "expired" },
+        });
+      },
+    });
+
+    const session = createMiniProgramSession({
+      wxApi,
+      config: { API_BASE_URL: "https://yunpu.t-plus.com.cn" },
+    });
+    session.saveSession("tok-old", futureIso(), { id: "u1" });
+
+    await expect(session.authedGet("/api/v1/projects")).rejects.toMatchObject({
+      name: "MiniProgramApiError",
+      code: "TIMEOUT",
+      statusCode: 0,
+    });
+
+    await expect(session.sendLoginSmsCode("13800138000")).rejects.toMatchObject(
+      {
+        name: "MiniProgramApiError",
+        code: "RATE_LIMITED",
+        statusCode: 429,
+        requestId: "srv-sms-429",
+      },
+    );
   });
 });

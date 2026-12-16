@@ -1,6 +1,8 @@
-const { callAction, parseScanResult } = require("../../lib/yunpu-client");
+const { parseScanResult } = require("../../lib/yunpu-client");
 const {
+  getStoredSession,
   resolveActiveFamilyContext,
+  sendLoginSmsCode,
   loginWithSms,
   loginWithPassword,
   signOutMiniProgram,
@@ -134,10 +136,18 @@ Page({
       });
     } catch (err) {
       if (err && err.code === "UNAUTHORIZED") {
-        this.setData({ authState: "guest", user: null });
+        this.setData({
+          authState: "guest",
+          user: null,
+          projects: [],
+          activeProject: null,
+          boundPersonName: "",
+        });
       } else {
+        const stored = getStoredSession();
         this.setData({
           authState: "ready",
+          user: (stored && stored.user) || this.data.user,
           errorMsg: (err && err.message) || "加载失败，请稍后重试",
         });
       }
@@ -177,13 +187,7 @@ Page({
     }
     this.setData({ sendingSms: true });
     try {
-      const res = await callAction("smsSend", {
-        phone: this.data.phone,
-        purpose: "login",
-      });
-      if (res.statusCode >= 400 || !res.data || !res.data.ok) {
-        throw new Error((res.data && res.data.message) || "发送验证码失败");
-      }
+      await sendLoginSmsCode(this.data.phone);
       wx.showToast({ title: "验证码已发送", icon: "success" });
       this.startCooldown(60);
     } catch (err) {

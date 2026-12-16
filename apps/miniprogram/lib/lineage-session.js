@@ -631,7 +631,7 @@ function createMiniProgramLineageSession(deps) {
               setActiveProjectId: storage.setActiveProjectId,
             });
       if (!ctx || !ctx.authenticated) {
-        patchState({ authState: "guest", errorMsg: "" });
+        patchState({ authState: "guest", loadingTree: false, errorMsg: "" });
         return;
       }
 
@@ -680,10 +680,12 @@ function createMiniProgramLineageSession(deps) {
       await loadProjectContext(activeProject.id);
     } catch (err) {
       if (err && err.code === "UNAUTHORIZED") {
-        patchState({ authState: "guest" });
+        patchState({ authState: "guest", loadingTree: false });
         return;
       }
       patchState({
+        authState: "ready",
+        loadingTree: false,
         errorMsg: (err && err.message) || "加载家族列表失败",
       });
     }

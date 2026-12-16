@@ -11,7 +11,7 @@ const ACTION_ROUTE_MAP = Object.freeze({
   smsSend: "/api/v1/auth/sms/send",
 });
 
-const UUID_PARAM_PATTERN = "[0-9a-f-]{36}";
+const UUID_PARAM_PATTERN = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 
 /**
  * 小程序 Bearer 鉴权业务接口白名单声明（OpenAPI 模板格式）：
@@ -107,7 +107,7 @@ const ALLOWED_API_ROUTE_SPECS = Object.freeze([
 function compileTemplateToRegex(template) {
   const escaped = template.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const pattern = escaped.replace(/\\\{[a-zA-Z0-9_]+\\\}/g, UUID_PARAM_PATTERN);
-  return new RegExp(`^${pattern}$`, "i");
+  return new RegExp(`^${pattern}$`);
 }
 
 const COMPILED_ALLOWED_ROUTES = ALLOWED_API_ROUTE_SPECS.reduce((acc, spec) => {

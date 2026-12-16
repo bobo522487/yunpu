@@ -224,19 +224,17 @@
   color: var(--muted-fg);
 }
 
-/* 顶部横排世次标尺（对齐 Web GenerationRuler：40px 高、单代列宽、边框分隔） */
+/* 顶部横排世次标尺（对齐 Web GenerationRuler：透明通栏、无底色遮挡、淡分隔线） */
 .h-gen-rail {
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
-  height: 40px;
+  height: 28px;
   z-index: 14;
   overflow: hidden;
   pointer-events: none;
-  background: var(--card);
-  border-bottom: 1px solid var(--border);
-  opacity: 0.94;
+  background: transparent;
 }
 
 .h-gen-slot {
@@ -246,23 +244,21 @@
   display: flex;
   align-items: center;
   gap: var(--space-xs);
-  padding: 0 var(--space-sm) 0 var(--space-md);
-  border-left: 1px solid var(--border);
+  padding: 0 6px 0 8px;
+  border-left: 1px solid color-mix(in srgb, var(--border) 30%, transparent);
   box-sizing: border-box;
   overflow: hidden;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   color: var(--muted-fg);
-  transition:
-    background-color var(--motion-fast) var(--motion-ease-out),
-    color var(--motion-fast) var(--motion-ease-out);
+  background: transparent;
+  transition: color var(--motion-fast) var(--motion-ease-out);
 }
 
 .h-gen-slot.is-active {
   color: var(--primary);
   font-weight: 600;
-  background: var(--accent);
-  box-shadow: inset 0 -2px 0 var(--primary);
+  background: transparent;
 }
 
 .h-gen-label {
@@ -1703,15 +1699,11 @@
   top: 0;
   bottom: 0;
   left: 0;
-  width: 36px;
+  width: 28px;
   z-index: 20;
   pointer-events: none;
   overflow: hidden;
-  background: var(--card);
-  background: color-mix(in srgb, var(--card) 86%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border-right: 1px solid var(--border);
+  background: transparent;
 }
 
 .floating-gen-slot {
@@ -1721,14 +1713,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid color-mix(in srgb, var(--border) 30%, transparent);
+  background: transparent;
   color: var(--muted-fg);
   font-weight: 500;
   box-sizing: border-box;
 }
 
 .floating-gen-slot.is-active {
-  background: var(--accent);
+  background: transparent;
   color: var(--primary);
   font-weight: 600;
 }
@@ -1739,8 +1732,9 @@
   align-items: center;
   justify-content: center;
   line-height: 1.1;
-  font-size: 12px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 6px var(--background), 0 0 2px var(--background);
 }
 
 .floating-gen-char {
@@ -1759,34 +1753,36 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  right: 0;
+  left: 0;
   width: 2px;
   background: var(--primary);
 }
 
 .h-gen-rail {
-  height: 36px;
-  background: var(--card);
-  background: color-mix(in srgb, var(--card) 86%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--border);
+  height: 28px;
+  background: transparent;
 }
 
 .h-gen-slot {
-  border-left: 1px solid var(--border);
+  border-left: 1px solid color-mix(in srgb, var(--border) 30%, transparent);
+  background: transparent;
 }
 
 .h-gen-slot.is-active {
-  background: var(--accent);
+  background: transparent;
   color: var(--primary);
+}
+
+.h-gen-label {
+  white-space: nowrap;
+  text-shadow: 0 0 6px var(--background), 0 0 2px var(--background);
 }
 
 .h-gen-active-bar {
   position: absolute;
+  top: 0;
   left: 0;
   right: 0;
-  bottom: 0;
   height: 2px;
   background: var(--primary);
 }

@@ -60,10 +60,8 @@ export const GenerationRuler: React.FC<GenerationRulerProps> = ({
       data-direction={direction}
       aria-label="世次标尺"
       className={cn(
-        'absolute top-0 left-0 z-20 bg-card/92 backdrop-blur-md overflow-hidden pointer-events-none select-none print:hidden',
-        isVertical
-          ? 'bottom-0 w-9 border-r border-border'
-          : 'right-0 h-9 border-b border-border',
+        'absolute top-0 left-0 z-20 bg-transparent overflow-hidden pointer-events-none select-none print:hidden',
+        isVertical ? 'bottom-0 w-7 sm:w-8' : 'right-0 h-7 sm:h-8',
       )}
     >
       {ticks.map((tick) => {
@@ -86,19 +84,19 @@ export const GenerationRuler: React.FC<GenerationRulerProps> = ({
             data-active={tick.isActive ? 'true' : undefined}
             style={style}
             className={cn(
-              'absolute top-0 left-0 flex items-center text-[12px] tabular-nums transition-colors duration-[var(--motion-fast)] will-change-transform',
+              'absolute top-0 left-0 flex items-center text-[11px] sm:text-[12px] tabular-nums transition-colors duration-[var(--motion-fast)] will-change-transform',
               isVertical
-                ? 'right-0 justify-center border-t border-border/50'
-                : 'bottom-0 pl-2.5 pr-1.5 border-l border-border/50 overflow-hidden',
+                ? 'right-0 justify-center border-t border-border/25'
+                : 'bottom-0 pl-2 pr-1.5 border-l border-border/25 overflow-hidden',
               tick.isActive
-                ? 'text-primary font-semibold bg-[var(--surface-active)]/55'
-                : 'text-muted-foreground font-medium',
+                ? 'text-primary font-semibold'
+                : 'text-muted-foreground/90 font-medium',
             )}
           >
             {tick.showLabel &&
               (isVertical ? (
                 <span
-                  className="inline-flex items-center justify-center whitespace-nowrap leading-none tracking-[0.08em] [writing-mode:vertical-rl]"
+                  className="inline-flex items-center justify-center whitespace-nowrap leading-none tracking-[0.08em] [writing-mode:vertical-rl] [text-shadow:0_0_6px_var(--background),0_0_2px_var(--background)]"
                   aria-label={`第 ${gen} 世`}
                 >
                   <span>第</span>
@@ -108,7 +106,9 @@ export const GenerationRuler: React.FC<GenerationRulerProps> = ({
                   <span>世</span>
                 </span>
               ) : (
-                <span className="truncate whitespace-nowrap">第 {gen} 世</span>
+                <span className="truncate whitespace-nowrap [text-shadow:0_0_6px_var(--background),0_0_2px_var(--background)]">
+                  第 {gen} 世
+                </span>
               ))}
 
             {tick.isActive && (
@@ -117,8 +117,8 @@ export const GenerationRuler: React.FC<GenerationRulerProps> = ({
                 className={cn(
                   'absolute bg-primary',
                   isVertical
-                    ? 'top-0 bottom-0 right-0 w-[2px]'
-                    : 'bottom-0 left-0 right-0 h-[2px]',
+                    ? 'top-0 bottom-0 left-0 w-[2px]'
+                    : 'top-0 left-0 right-0 h-[2px]',
                 )}
               />
             )}

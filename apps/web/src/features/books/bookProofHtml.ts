@@ -375,7 +375,7 @@ export function generateProofHtmlDocument(
       const vm = normalizeCompiledPage(p, idx);
       const resolvedBookTitle =
         vm.headerTitle || book.headerName || book.bookName;
-      const resolvedVolume = book.volumeNo || '卷一';
+      const resolvedVolume = (book.volumeNo ?? '').trim();
       const resolvedHall = vm.hallName || book.hallName || '';
       const banxinText = formatBanxinText({
         bookName: resolvedBookTitle,

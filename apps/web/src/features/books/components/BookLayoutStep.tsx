@@ -151,7 +151,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
   const safePageIndex = clampPageIndex(activePageIndex, pages.length);
   const layout = book.layoutConfig;
   const resolvedBookTitle = book.headerName || book.bookName;
-  const resolvedVolume = book.volumeNo || '卷一';
+  const resolvedVolume = (book.volumeNo ?? '').trim();
 
   const proofHtml = useMemo(() => {
     if (displayMode !== 'proof') return '';

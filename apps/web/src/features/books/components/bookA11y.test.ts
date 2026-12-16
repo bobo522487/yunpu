@@ -45,20 +45,33 @@ describe('book workflow accessibility (W12)', () => {
   });
 
   it('provides semantic step navigation with arrow-key support', () => {
-    const workspace = read('./BookWorkspace.tsx');
-    expect(workspace).toContain('<ol ');
-    expect(workspace).toContain('aria-current={isActive ? \'step\' : undefined}');
-    expect(workspace).toContain("key !== 'ArrowRight'");
-    expect(workspace).toContain('Home');
-    expect(workspace).toContain('End');
+    const nav = read('./BookStepNav.tsx');
+    expect(nav).toContain('<ol ');
+    expect(nav).toContain("aria-current={isActive ? 'step' : undefined}");
+    expect(nav).toContain("key !== 'ArrowRight'");
+    expect(nav).toContain('Home');
+    expect(nav).toContain('End');
+    expect(read('./BookWorkspace.tsx')).toContain('BookStepNav');
   });
 
   it('keeps catalog reorder controls visible with focus rings and labels', () => {
-    const catalog = read('./BookCatalogWorkbench.tsx');
-    expect(catalog).not.toContain('group-hover:opacity-100');
-    expect(catalog).toContain('focus-visible:ring-2');
-    expect(catalog).toContain('aria-label="上移条目"');
-    expect(catalog).toContain('aria-label="下移条目"');
+    const toolbar = read('./CatalogToolbar.tsx');
+    expect(toolbar).toContain('focus-visible:ring-2');
+    const article = read('./CatalogArticleCard.tsx');
+    expect(article).toContain('moveUpLabel="上移条目"');
+    expect(article).toContain('moveDownLabel="下移条目"');
+    for (const file of [
+      'BookCatalogWorkbench.tsx',
+      'CatalogArticleCard.tsx',
+      'CatalogSystemCard.tsx',
+      'CatalogLineageCard.tsx',
+      'CatalogSection.tsx',
+      'CatalogToolbar.tsx',
+    ]) {
+      expect(read(`./${file}`), `${file} hover-only hidden`).not.toContain(
+        'group-hover:opacity-100',
+      );
+    }
   });
 
   it('opens and closes HelpTipButton by keyboard with aria state', async () => {

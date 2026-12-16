@@ -19,12 +19,13 @@ describe('book workflow responsive & touch baseline (W13)', () => {
   });
 
   it('moves the asset picker to a mobile drawer and hides inline panel below lg', () => {
-    const workspace = read('./BookWorkspace.tsx');
-    expect(workspace).toContain('hidden lg:flex shrink-0');
-    expect(workspace).toContain('素材池');
-    expect(workspace).toContain('ariaLabel={`素材池 · ${SECTION_META[activeSection].title}`}');
-    expect(workspace).toContain('className="w-full border-l-0 flex-1 min-h-0"');
-    expect(workspace).toContain('lg:hidden');
+    const step = read('./BookCatalogStep.tsx');
+    expect(step).toContain('hidden lg:flex shrink-0');
+    expect(step).toContain('素材池');
+    expect(step).toContain('ariaLabel={`素材池 · ${activeSectionLabel}`}');
+    expect(step).toContain("'w-full border-l-0 flex-1 min-h-0'");
+    expect(step).toContain('lg:hidden');
+    expect(read('./BookWorkspace.tsx')).toContain('BookCatalogStep');
 
     const picker = read('./BookAssetPickerPanel.tsx');
     expect(picker).toContain('className?: string;');
@@ -47,7 +48,14 @@ describe('book workflow responsive & touch baseline (W13)', () => {
   it('uses at least 12px workflow chrome text and touch classes across step controls', () => {
     const files = [
       'BookWorkspace.tsx',
-      'BookCatalogWorkbench.tsx',
+      'BookStepNav.tsx',
+      'BookCatalogStep.tsx',
+      'CatalogSection.tsx',
+      'CatalogArticleCard.tsx',
+      'CatalogLineageCard.tsx',
+      'CatalogSystemCard.tsx',
+      'CatalogToolbar.tsx',
+      'CatalogFrontMatter.tsx',
       'BookAssetPickerPanel.tsx',
       'BookLayoutStep.tsx',
       'BookEditionsStep.tsx',

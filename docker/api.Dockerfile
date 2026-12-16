@@ -8,27 +8,28 @@ ENV NODE_ENV=production \
     PORT=3001 \
     TZ=Asia/Shanghai
 
-RUN npm install -g pnpm@12.18.0
+RUN npm install -g pnpm@12.18.0 \
+    && mkdir -p /app \
+    && chown node:node /app
 
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY apps/api/package.json apps/api/
-COPY apps/web/package.json apps/web/
-COPY packages/db/package.json packages/db/
-COPY packages/shared/package.json packages/shared/
-COPY packages/genealogy-core/package.json packages/genealogy-core/
+USER node
+
+COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY --chown=node:node apps/api/package.json apps/api/
+COPY --chown=node:node apps/web/package.json apps/web/
+COPY --chown=node:node packages/db/package.json packages/db/
+COPY --chown=node:node packages/shared/package.json packages/shared/
+COPY --chown=node:node packages/genealogy-core/package.json packages/genealogy-core/
 
 RUN pnpm install --prod --frozen-lockfile --filter @yunpu/api... \
     && pnpm store prune \
-    && rm -rf /root/.local/share/pnpm /root/.cache
+    && rm -rf /home/node/.local/share/pnpm /home/node/.cache
 
-COPY apps/api ./apps/api
-COPY packages ./packages
-COPY scripts/ts-ext-register.mjs ./scripts/ts-ext-register.mjs
-COPY scripts/gc-media.ts ./scripts/gc-media.ts
+COPY --chown=node:node apps/api ./apps/api
+COPY --chown=node:node packages ./packages
+COPY --chown=node:node scripts/ts-ext-register.mjs ./scripts/ts-ext-register.mjs
+COPY --chown=node:node scripts/gc-media.ts ./scripts/gc-media.ts
 
-RUN chown -R node:node /app
-
-USER node
 EXPOSE 3001
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \

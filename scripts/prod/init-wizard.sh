@@ -380,21 +380,18 @@ write_env SMS_ALIYUN_ACCESS_KEY_SECRET "${SMS_ALIYUN_ACCESS_KEY_SECRET}"
 write_env SMS_ALIYUN_SIGN_NAME "${SMS_ALIYUN_SIGN_NAME}"
 write_env SMS_ALIYUN_TEMPLATE_CODE "${SMS_ALIYUN_TEMPLATE_CODE}"
 
-# ── Stage 7: 微信小程序扫码登录（可选）与最终收尾 ─────────────────────────
-stage "微信小程序扫码登录（可选）与定时备份提示"
+# ── Stage 7: 微信小程序登录（生产必配，ADR-0096）与最终收尾 ────────────────────
+stage "微信小程序登录（生产必配，ADR-0096）与定时备份提示"
 ENV_FILE="${API_ENV}"
-if confirm "是否启用微信小程序扫码登录（WECHAT_PROVIDER=miniprogram）？"; then
-  open_url "https://mp.weixin.qq.com/"
-  step "开发管理 → 开发设置 → 复制 AppID 与 AppSecret。"
-  ask WECHAT_MP_APP_ID "小程序 AppID："
-  ask_secret WECHAT_MP_APP_SECRET "小程序 AppSecret："
-  write_env WECHAT_PROVIDER "miniprogram"
-  write_env WECHAT_MP_APP_ID "${WECHAT_MP_APP_ID}"
-  write_env WECHAT_MP_APP_SECRET "${WECHAT_MP_APP_SECRET}"
-  write_env WECHAT_MP_ENV_VERSION "release"
-else
-  note "已跳过微信登录配置；后续可重新运行本向导随时补配。"
-fi
+open_url "https://mp.weixin.qq.com/"
+step "开发管理 → 开发设置 → 复制 AppID 与 AppSecret。"
+ask WECHAT_MP_APP_ID "小程序 AppID："
+ask_secret WECHAT_MP_APP_SECRET "小程序 AppSecret："
+write_env WECHAT_PROVIDER "miniprogram"
+write_env WECHAT_MP_APP_ID "${WECHAT_MP_APP_ID}"
+write_env WECHAT_MP_APP_SECRET "${WECHAT_MP_APP_SECRET}"
+write_env WECHAT_MP_ENV_VERSION "release"
+note "ADR-0096：生产环境必须显式配置 WECHAT_PROVIDER=miniprogram 与 AppID/Secret，缺失将拒绝启动。"
 
 say ""
 say "下一步操作："

@@ -572,9 +572,10 @@ describe("article, book, folder kind & asset cloud persistence", () => {
     expect(staleBook.status).toBe(409);
     expect(staleBook.json.code).toBe("VERSION_CONFLICT");
 
-    // Generate 10 editions -> trimmed to latest 9
+    // Generate 9 editions -> all kept; default unpublished (publishedAt null)
     let latestEditionId = "";
-    for (let i = 1; i <= 10; i++) {
+    let firstEditionId = "";
+    for (let i = 1; i <= 9; i++) {
       const ed = await call(
         `/api/v1/projects/${projectId}/books/${bookA.id}/editions`,
         cookie,
@@ -605,13 +606,44 @@ describe("article, book, folder kind & asset cloud persistence", () => {
         bindingStyle: string;
         lineageStyle: string;
         paperSize: string;
+        publishedAt: string | null;
       };
       // 由数据库 STORED 生成列从 layout_snapshot 自动派生，杜绝双写漂移（OPT-05）。
       expect(createdEdition.bindingStyle).toBe(defaultLayout.bindingStyle);
       expect(createdEdition.lineageStyle).toBe(defaultLayout.lineageStyle);
       expect(createdEdition.paperSize).toBe(defaultLayout.paperSize);
+      expect(createdEdition.publishedAt).toBeNull();
+      if (i === 1) firstEditionId = createdEdition.id;
       latestEditionId = createdEdition.id;
     }
+
+    // 10th edition is rejected explicitly (ADR-0099) and does not silently trim history.
+    const overLimit = await call(
+      `/api/v1/projects/${projectId}/books/${bookA.id}/editions`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          pageCount: 10,
+          memberCount: 1,
+          wordCount: 1000,
+          layoutSnapshot: { ...defaultLayout, fontFamily: "kai" },
+          pages: [
+            {
+              pageNo: 1,
+              type: "cover",
+              sectionCode: "cover",
+              headerTitle: "陈氏宗谱",
+              eyebrowTitle: "第10次成书",
+              hallName: "德星堂",
+              html: "<div>第10次成书</div>",
+            },
+          ],
+        }),
+      },
+    );
+    expect(overLimit.status).toBe(409);
+    expect(overLimit.json.code).toBe("BOOK_EDITION_LIMIT_REACHED");
 
     const editionsList = await call(
       `/api/v1/projects/${projectId}/books/${bookA.id}/editions`,
@@ -622,11 +654,37 @@ describe("article, book, folder kind & asset cloud persistence", () => {
       id: string;
       pageCount: number;
       printStatus: string;
+      publishedAt: string | null;
     }[];
     expect(editions.length).toBe(9);
     expect(editions[0]?.id).toBe(latestEditionId);
+    expect(editions.some((e) => e.id === firstEditionId)).toBe(true);
 
-    // Finalize printStatus
+    // Publish one edition: publishedOnly lists only that edition; print finalize does not auto-publish.
+    const published = await call(
+      `/api/v1/projects/${projectId}/books/${bookA.id}/editions/${latestEditionId}`,
+      cookie,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ publishToMobile: true }),
+      },
+    );
+    expect(published.status).toBe(200);
+    expect(
+      (published.data?.edition as { publishedAt: string | null }).publishedAt,
+    ).toBeTruthy();
+
+    const publishedOnlyEditions = await call(
+      `/api/v1/projects/${projectId}/books/${bookA.id}/editions?publishedOnly=1`,
+      cookie,
+    );
+    expect(publishedOnlyEditions.status).toBe(200);
+    const publicEditions = publishedOnlyEditions.data?.editions as {
+      id: string;
+    }[];
+    expect(publicEditions.map((e) => e.id)).toEqual([latestEditionId]);
+
+    // Finalize printStatus must not change publish visibility.
     const finalized = await call(
       `/api/v1/projects/${projectId}/books/${bookA.id}/editions/${latestEditionId}`,
       cookie,
@@ -637,8 +695,35 @@ describe("article, book, folder kind & asset cloud persistence", () => {
     );
     expect(finalized.status).toBe(200);
     expect(
-      (finalized.data?.edition as { printStatus: string }).printStatus,
+      (
+        finalized.data?.edition as {
+          printStatus: string;
+          publishedAt: string | null;
+        }
+      ).printStatus,
     ).toBe("finalized");
+    expect(
+      (finalized.data?.edition as { publishedAt: string | null }).publishedAt,
+    ).toBeTruthy();
+
+    // Unpublish hides the edition from public view again.
+    const unpublished = await call(
+      `/api/v1/projects/${projectId}/books/${bookA.id}/editions/${latestEditionId}`,
+      cookie,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ publishToMobile: false }),
+      },
+    );
+    expect(unpublished.status).toBe(200);
+    expect(
+      (unpublished.data?.edition as { publishedAt: string | null }).publishedAt,
+    ).toBeNull();
+    const afterUnpublish = await call(
+      `/api/v1/projects/${projectId}/books/${bookA.id}/editions?publishedOnly=1`,
+      cookie,
+    );
+    expect(afterUnpublish.data?.editions).toEqual([]);
 
     // Duplicate book & reorder
     const dupBook = await call(
@@ -806,5 +891,147 @@ describe("article, book, folder kind & asset cloud persistence", () => {
       }
     });
     expect(visibleToOutsider).toBe(0);
+  });
+
+  test("viewer and publishedOnly reads only expose published book editions (ADR-0099)", async () => {
+    const { cookie: ownerCookie, projectId } =
+      await seedOwnerProject("book-publication");
+    const viewer = await addMember(
+      projectId,
+      uniqueEmail("book-publication-viewer"),
+      "viewer",
+    );
+    const layout = {
+      bindingStyle: "thread",
+      lineageStyle: "euler",
+      paperSize: "thread_185x290",
+      borderStyle: "double",
+      fontFamily: "song",
+      density: "standard",
+      fishtailStyle: "black",
+      showHallName: true,
+      showHeaderName: true,
+      pageNumberStyle: "chinese",
+    };
+    const sections = {
+      preface: {
+        code: "preface",
+        label: "卷首",
+        hint: "",
+        collapsed: false,
+        items: [],
+      },
+      body: {
+        code: "body",
+        label: "正文",
+        hint: "",
+        collapsed: false,
+        items: [],
+      },
+      lineage: {
+        code: "lineage",
+        label: "谱系",
+        hint: "",
+        collapsed: false,
+        items: [],
+      },
+      appendix: {
+        code: "appendix",
+        label: "卷末",
+        hint: "",
+        collapsed: false,
+        items: [],
+      },
+    };
+    const createBookRes = await call(
+      `/api/v1/projects/${projectId}/books`,
+      ownerCookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          bookName: "发布测试宗谱",
+          headerName: "发布测试宗谱",
+          hallName: "百忍堂",
+          volumeNo: "卷一",
+          editor: "编委会",
+          compilationDate: "2026-12-16",
+          sections,
+          layoutConfig: layout,
+          seq: 0,
+        }),
+      },
+    );
+    expect(createBookRes.status).toBe(201);
+    const book = createBookRes.data?.book as { id: string };
+
+    const editionPayload = {
+      pageCount: 1,
+      memberCount: 1,
+      wordCount: 10,
+      layoutSnapshot: layout,
+      pages: [
+        {
+          pageNo: 1,
+          type: "cover",
+          sectionCode: "cover",
+          headerTitle: "发布测试宗谱",
+          eyebrowTitle: "封面",
+          hallName: "百忍堂",
+          title: "封面",
+        },
+      ],
+    };
+
+    const ed1 = await call(
+      `/api/v1/projects/${projectId}/books/${book.id}/editions`,
+      ownerCookie,
+      { method: "POST", body: JSON.stringify(editionPayload) },
+    );
+    expect(ed1.status).toBe(201);
+    const edition1 = ed1.data?.edition as { id: string };
+
+    // 未发布版本：编辑者可见，查看者与 publishedOnly 均不可见
+    const ownerList = await call(
+      `/api/v1/projects/${projectId}/books`,
+      ownerCookie,
+    );
+    expect(ownerList.data?.books).toHaveLength(1);
+    const viewerBooksBefore = await call(
+      `/api/v1/projects/${projectId}/books`,
+      viewer.cookie,
+    );
+    expect(viewerBooksBefore.data?.books).toEqual([]);
+    const viewerEditionsBefore = await call(
+      `/api/v1/projects/${projectId}/books/${book.id}/editions`,
+      viewer.cookie,
+    );
+    expect(viewerEditionsBefore.data?.editions).toEqual([]);
+    const publicEditionsBefore = await call(
+      `/api/v1/projects/${projectId}/books/${book.id}/editions?publishedOnly=1`,
+      ownerCookie,
+    );
+    expect(publicEditionsBefore.data?.editions).toEqual([]);
+
+    // 显式发布后：查看者与 publishedOnly 可见
+    const publishRes = await call(
+      `/api/v1/projects/${projectId}/books/${book.id}/editions/${edition1.id}`,
+      ownerCookie,
+      { method: "PATCH", body: JSON.stringify({ publishToMobile: true }) },
+    );
+    expect(publishRes.status).toBe(200);
+    const viewerBooksAfter = await call(
+      `/api/v1/projects/${projectId}/books`,
+      viewer.cookie,
+    );
+    expect(
+      (viewerBooksAfter.data?.books as { id: string }[]).map((b) => b.id),
+    ).toEqual([book.id]);
+    const viewerEditionsAfter = await call(
+      `/api/v1/projects/${projectId}/books/${book.id}/editions`,
+      viewer.cookie,
+    );
+    expect(
+      (viewerEditionsAfter.data?.editions as { id: string }[]).map((e) => e.id),
+    ).toEqual([edition1.id]);
   });
 });

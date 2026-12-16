@@ -21,13 +21,22 @@ const route = createContractBinder(
   "apps/api/src/modules/book/router.ts",
 );
 
-route("get", "/projects/:projectId/books", async (c, { user, params }) => {
-  const { books, folders } = await listBooksForProject(
-    user.id,
-    params.projectId,
-  );
-  return c.json({ ok: true, data: { books, folders } });
-});
+function isPublishedOnlyQuery(value: string | undefined): boolean {
+  return value === "true" || value === "1";
+}
+
+route(
+  "get",
+  "/projects/:projectId/books",
+  async (c, { user, params, query }) => {
+    const { books, folders } = await listBooksForProject(
+      user.id,
+      params.projectId,
+      { publishedOnly: isPublishedOnlyQuery(query.publishedOnly) },
+    );
+    return c.json({ ok: true, data: { books, folders } });
+  },
+);
 
 route(
   "post",
@@ -103,11 +112,12 @@ route(
 route(
   "get",
   "/projects/:projectId/books/:bookId/editions",
-  async (c, { user, params }) => {
+  async (c, { user, params, query }) => {
     const editions = await listBookEditionsForProject(
       user.id,
       params.projectId,
       params.bookId,
+      { publishedOnly: isPublishedOnlyQuery(query.publishedOnly) },
     );
     return c.json({ ok: true, data: { editions } });
   },

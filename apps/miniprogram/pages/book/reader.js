@@ -77,8 +77,10 @@ Page({
   async loadLatestEdition(projectId, bookId) {
     this.setData({ loading: true, errorMsg: "" });
     try {
+      // 仅读取已发布的谱书版本；接口按最近发布时间倒序返回，首项即最新已发布版本。
       const payload = await authedGet(
         `/api/v1/projects/${projectId}/books/${bookId}/editions`,
+        { publishedOnly: "true" },
       );
       const editions = (payload && payload.editions) || [];
       if (editions.length === 0) {
@@ -93,9 +95,7 @@ Page({
         return;
       }
 
-      const latest =
-        editions.find((e) => Array.isArray(e.pages) && e.pages.length > 0) ||
-        editions[0];
+      const latest = editions[0];
       const rawPages = Array.isArray(latest.pages) ? latest.pages : [];
       this._pages = rawPages.map((p, idx) => normalizeCompiledPage(p, idx));
       const tocItems = extractBookToc(rawPages);
@@ -112,7 +112,7 @@ Page({
       this.setData({
         loading: false,
         unauthorized: Boolean(err && err.code === "UNAUTHORIZED"),
-        errorMsg: (err && err.message) || "加载谱书版次失败",
+        errorMsg: (err && err.message) || "加载谱书版本失败",
       });
     }
   },

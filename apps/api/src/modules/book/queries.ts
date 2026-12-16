@@ -9,9 +9,9 @@ import type {
   CreateBookInput,
   UpdateBookInput,
 } from "@yunpu/shared";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
-import { isoTimestamp as timestamp } from "../../lib/sql";
+import { nullableIsoTimestamp, isoTimestamp as timestamp } from "../../lib/sql";
 
 export const DEFAULT_BOOK_LAYOUT: BookLayoutConfigInput = {
   bindingStyle: "thread",
@@ -91,19 +91,42 @@ const editionColumns = {
   memberCount: bookEdition.memberCount,
   wordCount: bookEdition.wordCount,
   printStatus: bookEdition.printStatus,
+  publishedAt: nullableIsoTimestamp(bookEdition.publishedAt),
   layoutSnapshot: bookEdition.layoutSnapshot,
   pages: bookEdition.pages,
   createdAt: timestamp(bookEdition.createdAt),
 };
 
+export interface BookVisibilityOptions {
+  publishedOnly?: boolean;
+}
+
 export async function listBooks(
   db: TxDatabase,
   projectId: string,
+  options?: BookVisibilityOptions,
 ): Promise<BookRecord[]> {
+  const conditions = [eq(book.projectId, projectId)];
+  if (options?.publishedOnly) {
+    conditions.push(
+      inArray(
+        book.id,
+        db
+          .select({ bookId: bookEdition.bookId })
+          .from(bookEdition)
+          .where(
+            and(
+              eq(bookEdition.projectId, projectId),
+              isNotNull(bookEdition.publishedAt),
+            ),
+          ),
+      ),
+    );
+  }
   return db
     .select(bookColumns)
     .from(book)
-    .where(eq(book.projectId, projectId))
+    .where(and(...conditions))
     .orderBy(asc(book.seq), asc(book.createdAt), asc(book.id));
 }
 
@@ -211,21 +234,38 @@ export async function listBookEditions(
   db: TxDatabase,
   projectId: string,
   bookId: string,
+  options?: BookVisibilityOptions,
 ): Promise<BookEditionRecord[]> {
-  return db
+  const conditions = [
+    eq(bookEdition.projectId, projectId),
+    eq(bookEdition.bookId, bookId),
+  ];
+  if (options?.publishedOnly) {
+    conditions.push(isNotNull(bookEdition.publishedAt));
+  }
+  const query = db
     .select(editionColumns)
     .from(bookEdition)
-    .where(
-      and(eq(bookEdition.projectId, projectId), eq(bookEdition.bookId, bookId)),
-    )
-    .orderBy(desc(bookEdition.createdAt), desc(bookEdition.id));
+    .where(and(...conditions));
+  // 已发布视图按最近发布时间倒序，首个元素即“最新已发布版本”。
+  if (options?.publishedOnly) {
+    return query.orderBy(
+      desc(bookEdition.publishedAt),
+      desc(bookEdition.createdAt),
+      desc(bookEdition.id),
+    );
+  }
+  return query.orderBy(desc(bookEdition.createdAt), desc(bookEdition.id));
 }
 
 export async function insertBookEdition(
   db: TxDatabase,
   projectId: string,
   bookId: string,
-  values: CreateBookEditionInput & { printStatus?: BookEditionPrintStatus },
+  values: CreateBookEditionInput & {
+    printStatus?: BookEditionPrintStatus;
+    publishedAt?: Date | null;
+  },
 ): Promise<BookEditionRecord> {
   const rows = await db
     .insert(bookEdition)
@@ -236,6 +276,7 @@ export async function insertBookEdition(
       memberCount: values.memberCount,
       wordCount: values.wordCount,
       printStatus: values.printStatus ?? "none",
+      publishedAt: values.publishedAt ?? null,
       layoutSnapshot: values.layoutSnapshot,
       pages: values.pages,
     })
@@ -243,42 +284,50 @@ export async function insertBookEdition(
   return rows[0];
 }
 
-export async function trimBookEditionsToLimit(
+export async function lockBookForUpdate(
   db: TxDatabase,
   projectId: string,
   bookId: string,
-  maxKeep: number,
-): Promise<void> {
-  const existing = await db
-    .select({ id: bookEdition.id })
+): Promise<boolean> {
+  const rows = await db
+    .select({ id: book.id })
+    .from(book)
+    .where(and(eq(book.projectId, projectId), eq(book.id, bookId)))
+    .for("update");
+  return rows.length > 0;
+}
+
+export async function countBookEditions(
+  db: TxDatabase,
+  projectId: string,
+  bookId: string,
+): Promise<number> {
+  const rows = await db
+    .select({ count: sql<number>`count(*)::int` })
     .from(bookEdition)
     .where(
       and(eq(bookEdition.projectId, projectId), eq(bookEdition.bookId, bookId)),
-    )
-    .orderBy(desc(bookEdition.createdAt), desc(bookEdition.id));
-  if (existing.length <= maxKeep) return;
-  const staleIds = existing.slice(maxKeep).map((row) => row.id);
-  await db
-    .delete(bookEdition)
-    .where(
-      and(
-        eq(bookEdition.projectId, projectId),
-        eq(bookEdition.bookId, bookId),
-        inArray(bookEdition.id, staleIds),
-      ),
     );
+  return rows[0]?.count ?? 0;
 }
 
-export async function updateBookEditionPrintStatus(
+export async function updateBookEdition(
   db: TxDatabase,
   projectId: string,
   bookId: string,
   editionId: string,
-  printStatus: BookEditionPrintStatus,
+  values: {
+    printStatus?: BookEditionPrintStatus;
+    publishedAt?: Date | null;
+  },
 ): Promise<BookEditionRecord | null> {
+  const set: Record<string, unknown> = {};
+  if (values.printStatus !== undefined) set.printStatus = values.printStatus;
+  if (values.publishedAt !== undefined) set.publishedAt = values.publishedAt;
+  if (Object.keys(set).length === 0) return null;
   const rows = await db
     .update(bookEdition)
-    .set({ printStatus })
+    .set(set)
     .where(
       and(
         eq(bookEdition.projectId, projectId),

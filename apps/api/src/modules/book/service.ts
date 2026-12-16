@@ -16,6 +16,7 @@ import {
   type BookEditionRecord,
   type BookRecord,
   casUpdateBook,
+  countBookEditions,
   deleteBook,
   deleteBookEdition,
   getBook,
@@ -23,8 +24,8 @@ import {
   insertBookEdition,
   listBookEditions,
   listBooks,
-  trimBookEditionsToLimit,
-  updateBookEditionPrintStatus,
+  lockBookForUpdate,
+  updateBookEdition,
   updateBookSeq,
 } from "./queries";
 
@@ -43,13 +44,24 @@ function bookVersionConflict(current: BookRecord): AppError {
   );
 }
 
+export interface BookVisibilityOptions {
+  publishedOnly?: boolean;
+}
+
+/**
+ * 谱书列表可见性（ADR-0099）：
+ * - 所有者/编辑者默认可见全部草稿与版本；显式 `publishedOnly` 时仅返回含已发布版本的谱书；
+ * - 查看者（viewer）始终按只读视图处理，仅可见含已发布版本的谱书。
+ */
 export async function listBooksForProject(
   userId: string,
   projectId: string,
+  options?: BookVisibilityOptions,
 ): Promise<{ books: BookRecord[]; folders: FolderRecord[] }> {
-  return withProjectAction(userId, projectId, "read", async ({ db }) => {
+  return withProjectAction(userId, projectId, "read", async ({ db, role }) => {
+    const publishedOnly = Boolean(options?.publishedOnly) || role === "viewer";
     const [books, folders] = await Promise.all([
-      listBooks(db, projectId),
+      listBooks(db, projectId, { publishedOnly }),
       listFoldersInTx(db, projectId, "book"),
     ]);
     return { books, folders };
@@ -154,6 +166,8 @@ export async function duplicateBookForProject(
         memberCount: edition.memberCount,
         wordCount: edition.wordCount,
         printStatus: edition.printStatus,
+        // 复制谱书不继承移动端发布状态，新谱书需显式发布后才会出现在小程序。
+        publishedAt: null,
         layoutSnapshot: edition.layoutSnapshot,
         pages: edition.pages,
       });
@@ -191,11 +205,13 @@ export async function listBookEditionsForProject(
   userId: string,
   projectId: string,
   bookId: string,
+  options?: BookVisibilityOptions,
 ): Promise<BookEditionRecord[]> {
-  return withProjectAction(userId, projectId, "read", async ({ db }) => {
+  return withProjectAction(userId, projectId, "read", async ({ db, role }) => {
     const found = await getBook(db, projectId, bookId);
     if (!found) throw notFound();
-    return listBookEditions(db, projectId, bookId);
+    const publishedOnly = Boolean(options?.publishedOnly) || role === "viewer";
+    return listBookEditions(db, projectId, bookId, { publishedOnly });
   });
 }
 
@@ -206,11 +222,26 @@ export async function createBookEditionForProject(
   input: CreateBookEditionInput,
 ): Promise<BookEditionRecord> {
   return withProjectAction(userId, projectId, "write", async ({ db }) => {
-    const found = await getBook(db, projectId, bookId);
-    if (!found) throw notFound();
+    const locked = await lockBookForUpdate(db, projectId, bookId);
+    if (!locked) throw notFound();
 
-    const edition = await insertBookEdition(db, projectId, bookId, input);
-    await trimBookEditionsToLimit(db, projectId, bookId, MAX_EDITIONS_PER_BOOK);
+    const existingCount = await countBookEditions(db, projectId, bookId);
+    if (existingCount >= MAX_EDITIONS_PER_BOOK) {
+      throw new AppError(
+        "BOOK_EDITION_LIMIT_REACHED",
+        `谱书版本已达上限（${MAX_EDITIONS_PER_BOOK} 份），请先删除旧谱书版本后再生成`,
+        409,
+      );
+    }
+
+    const edition = await insertBookEdition(db, projectId, bookId, {
+      pageCount: input.pageCount,
+      memberCount: input.memberCount,
+      wordCount: input.wordCount,
+      layoutSnapshot: input.layoutSnapshot,
+      pages: input.pages,
+      publishedAt: input.publishToMobile ? new Date() : null,
+    });
     return edition;
   });
 }
@@ -223,12 +254,25 @@ export async function updateBookEditionForProject(
   input: UpdateBookEditionInput,
 ): Promise<BookEditionRecord> {
   return withProjectAction(userId, projectId, "write", async ({ db }) => {
-    const updated = await updateBookEditionPrintStatus(
+    const values: {
+      printStatus?: BookEditionRecord["printStatus"];
+      publishedAt?: Date | null;
+    } = {};
+    if (input.printStatus !== undefined) {
+      values.printStatus = input.printStatus;
+    }
+    if (input.publishToMobile !== undefined) {
+      values.publishedAt = input.publishToMobile ? new Date() : null;
+    }
+    if (Object.keys(values).length === 0) {
+      throw new AppError("VALIDATION", "至少提供一个要修改的字段", 400);
+    }
+    const updated = await updateBookEdition(
       db,
       projectId,
       bookId,
       editionId,
-      input.printStatus,
+      values,
     );
     if (!updated) throw notFound();
     return updated;

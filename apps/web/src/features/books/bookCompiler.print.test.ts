@@ -63,6 +63,7 @@ const edition = {
   memberCount: 0,
   wordCount: 0,
   printStatus: 'none',
+  publishedAt: null,
   layoutSnapshot,
   pages: [],
 } as BookEdition;

@@ -791,6 +791,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     memberCount: uniqueMemberIds.size,
     wordCount: totalWords,
     printStatus: 'none',
+    publishedAt: null,
     layoutSnapshot: layout,
     pages,
   };

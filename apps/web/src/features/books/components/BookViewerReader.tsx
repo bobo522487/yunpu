@@ -10,7 +10,7 @@ export interface BookViewerReaderProps {
 
 /**
  * 查看者（viewer）专属纯在线谱书阅读器：
- * 仅提供在线翻页、缩放与右侧页码缩略目录跳转，不暴露任何目录编排、版式修改、发行版本管理或打印/导出入口。
+ * 仅提供在线翻页、缩放与右侧页码缩略目录跳转，不暴露任何目录编排、版式修改、谱书版本管理或打印/导出入口。
  */
 export const BookViewerReader: React.FC<BookViewerReaderProps> = ({
   book,
@@ -61,7 +61,7 @@ export const BookViewerReader: React.FC<BookViewerReaderProps> = ({
         <BookPageViewer
           book={book}
           pages={pages}
-          layout={book.layoutConfig}
+          layout={edition.layoutSnapshot}
           resolvedHall={resolvedHall}
           activePageIndex={safePageIndex}
           onPageIndexChange={setActivePageIndex}

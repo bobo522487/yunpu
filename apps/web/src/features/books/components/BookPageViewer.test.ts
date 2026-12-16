@@ -183,6 +183,7 @@ describe('BookPageViewer & thin shells', () => {
       memberCount: 0,
       wordCount: 120,
       printStatus: 'finalized',
+      publishedAt: null,
       createdAt: '2026-01-01T00:00:00.000Z',
       layoutSnapshot: book.layoutConfig,
       pages,
@@ -203,7 +204,7 @@ describe('BookPageViewer & thin shells', () => {
 
   it('ensures all three reader shells delegate rendering to BookPageViewer without legacy transform scale or forbidden terms', () => {
     const shells = [
-      'BookPreviewModal.tsx',
+      'BookLayoutStep.tsx',
       'BookViewerReader.tsx',
       'BookReaderModal.tsx',
     ];

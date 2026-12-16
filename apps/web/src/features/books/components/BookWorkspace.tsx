@@ -1,18 +1,16 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   BookOpen,
   Check,
-  Eye,
-  History,
+  ChevronRight,
   Plus,
-  Printer,
-  Save,
-  X,
+  RotateCw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useActiveProject } from '../../../hooks/useActiveProject';
-import { errorMessage } from '../../../lib/api';
+import { ApiError, errorMessage } from '../../../lib/api';
 import { useBookStore } from '../../../store/useBookStore';
 import { useProjectArticlesSnapshot } from '../../articles/queries';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
@@ -33,8 +31,29 @@ import {
   saveCustomBookTemplates,
   type BookTemplatePreset,
 } from '../domain/bookTemplates';
-import { useBookActions, useBooksQuery } from '../queries';
+import {
+  BOOK_STEP_META,
+  BOOK_WORKSPACE_STEPS,
+  countBookCatalogNodes,
+  getNextBookStep,
+  getPreviousBookStep,
+  resolveBookWorkspaceStep,
+  type BookWorkspaceSearch,
+  type BookWorkspaceStep,
+} from '../domain/bookWorkspaceStep';
+import {
+  bookSaveKey,
+  invalidateBookEditions,
+  invalidateBooksList,
+  retryBookSave,
+  useBookActions,
+  useBookEditionsQuery,
+  useBookSaveState,
+  useBooksQuery,
+  waitForBookSave,
+} from '../queries';
 import type {
+  BookEdition,
   BookLayoutConfig,
   CatalogArticleNode,
   CatalogLineageNode,
@@ -46,12 +65,24 @@ import {
   type AssetPickerTab,
 } from './BookAssetPickerPanel';
 import { BookCatalogWorkbench } from './BookCatalogWorkbench';
-import { BookEditionsStep } from './BookEditionsStep';
+import { BookEditionsStep, type GenerateEditionOptions } from './BookEditionsStep';
+import { BookLayoutStep } from './BookLayoutStep';
 import { BookMetaModal } from './BookMetaModal';
-import { BookPreviewModal } from './BookPreviewModal';
 import { BookViewerReader } from './BookViewerReader';
+import { HelpTipButton } from './HelpTipButton';
 
-export const BookWorkspace: React.FC = () => {
+export interface BookWorkspaceProps {
+  search: BookWorkspaceSearch;
+  onSearchChange: (
+    next: BookWorkspaceSearch,
+    options?: { replace?: boolean },
+  ) => void;
+}
+
+export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
+  search,
+  onSearchChange,
+}) => {
   const {
     projectId: activeProjectId,
     project: activeProject,
@@ -69,8 +100,12 @@ export const BookWorkspace: React.FC = () => {
   const selectedBookIdByProject = useBookStore(
     (s) => s.selectedBookIdByProject,
   );
+  const selectBook = useBookStore((s) => s.selectBook);
+  const queryClient = useQueryClient();
+
+  const activeStep = resolveBookWorkspaceStep(search.step);
+
   const {
-    touchBookSaved,
     updateLayoutConfig,
     updateBookMeta,
     dispatchCatalogCommand,
@@ -84,11 +119,8 @@ export const BookWorkspace: React.FC = () => {
   const [pickerTab, setPickerTab] = useState<AssetPickerTab>('article');
   const [selectionMode, setSelectionMode] =
     useState<AssetPickerSelectionMode | null>(null);
-  const [savedFeedback, setSavedFeedback] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isEditMetaModalOpen, setIsEditMetaModalOpen] = useState(false);
-  const [previewModalOpen, setPreviewModalOpen] = useState(false);
-  const [editionsModalOpen, setEditionsModalOpen] = useState(false);
   const [customTemplates, setCustomTemplates] = useState<BookTemplatePreset[]>(
     () => loadCustomBookTemplates(),
   );
@@ -96,14 +128,73 @@ export const BookWorkspace: React.FC = () => {
   const selectedBookId =
     selectedBookIdByProject[activeProjectId] || books[0]?.id || '';
 
-  const activeBook = useMemo(
-    () => books.find((b) => b.id === selectedBookId) || books[0] || null,
-    [books, selectedBookId],
+  const lastUrlBookRef = useRef<string | undefined>(undefined);
+
+  const activeBook = useMemo(() => {
+    const selected = books.find((b) => b.id === selectedBookId);
+    if (selected) return selected;
+    return books[0] || null;
+  }, [books, selectedBookId]);
+
+  const activeBookId = activeBook?.id ?? '';
+  const { data: bookEditions = [] } = useBookEditionsQuery(
+    activeProjectId,
+    activeBookId,
   );
+  const saveState = useBookSaveState(activeProjectId, activeBookId);
+
+  // URL 与选中谱书/步骤双向同步（ADR-0099）：
+  // - 浏览器前进/后退或直达链接改变 book 时，以 URL 为准同步到选中状态；
+  // - 侧栏切换谱书或缺失步骤时，回写规范化的 step/book 到 URL，避免刷新丢失。
+  useEffect(() => {
+    if (!activeProjectId) {
+      lastUrlBookRef.current = search.book;
+      return;
+    }
+    const urlBook = search.book;
+    const previousUrlBook = lastUrlBookRef.current;
+    lastUrlBookRef.current = urlBook;
+    const validUrlBook =
+      urlBook && books.some((b) => b.id === urlBook) ? urlBook : '';
+    const storeBook = selectedBookIdByProject[activeProjectId] ?? '';
+    let targetBookId: string;
+    if (urlBook && urlBook !== previousUrlBook && validUrlBook) {
+      targetBookId = urlBook;
+      if (storeBook !== urlBook) selectBook(activeProjectId, urlBook);
+    } else if (
+      validUrlBook &&
+      (previousUrlBook === undefined || previousUrlBook === urlBook) &&
+      storeBook === urlBook
+    ) {
+      targetBookId = urlBook;
+    } else {
+      const storeValid = books.some((b) => b.id === storeBook);
+      targetBookId = storeValid ? storeBook : validUrlBook || books[0]?.id || '';
+      if (targetBookId && storeBook !== targetBookId) {
+        selectBook(activeProjectId, targetBookId);
+      }
+    }
+    if (!targetBookId) return;
+    if (search.book !== targetBookId || search.step !== activeStep) {
+      onSearchChange(
+        { step: activeStep, book: targetBookId },
+        { replace: true },
+      );
+    }
+  }, [
+    activeProjectId,
+    books,
+    search.book,
+    search.step,
+    selectedBookIdByProject,
+    activeStep,
+    selectBook,
+    onSearchChange,
+  ]);
 
   useEffect(() => {
     setSelectionMode(null);
-  }, [activeBook?.id]);
+  }, [activeBookId]);
 
   const catalogAuditIssues = useMemo(() => {
     if (!activeBook) return [];
@@ -139,21 +230,31 @@ export const BookWorkspace: React.FC = () => {
     return computeCatalogPageRanges(liveEdition.pages, activeBook.sections);
   }, [activeBook, liveEdition]);
 
+  const catalogNodeCount = useMemo(
+    () => countBookCatalogNodes(activeBook?.sections),
+    [activeBook?.sections],
+  );
+
+  const handleStepChange = (step: BookWorkspaceStep) => {
+    if (!activeBook) return;
+    setSelectionMode(null);
+    onSearchChange({ step, book: activeBook.id });
+  };
+
+  const handleGoNext = () => {
+    const next = getNextBookStep(activeStep);
+    if (next) handleStepChange(next);
+  };
+
+  const handleGoPrev = () => {
+    const prev = getPreviousBookStep(activeStep);
+    if (prev) handleStepChange(prev);
+  };
+
   const handleSelectSection = (section: CatalogSectionCode) => {
     setActiveSection(section);
     setPickerTab(section === 'body' ? 'lineage' : 'article');
     setSelectionMode(null);
-  };
-
-  const handleSave = async () => {
-    if (!activeBook) return;
-    try {
-      await touchBookSaved(activeBook.id);
-      setSavedFeedback(true);
-      setTimeout(() => setSavedFeedback(false), 1800);
-    } catch (err) {
-      toast.error(`保存谱书失败：${errorMessage(err)}`);
-    }
   };
 
   const handleLayoutPatch = (patch: Partial<BookLayoutConfig>) => {
@@ -164,7 +265,7 @@ export const BookWorkspace: React.FC = () => {
   const handleApplyTemplate = (template: BookTemplatePreset) => {
     if (!activeBook) return;
     updateLayoutConfig(activeBook.id, template.layoutPatch);
-    toast.success(`已应用模板「${template.name}」`);
+    toast.success(`已应用版式「${template.name}」`);
   };
 
   const handleSaveCurrentAsTemplate = (name: string) => {
@@ -175,7 +276,7 @@ export const BookWorkspace: React.FC = () => {
       saveCustomBookTemplates(next);
       return next;
     });
-    toast.success(`已收藏模板「${nextItem.name}」，所有家族均可复用`);
+    toast.success(`已收藏版式「${nextItem.name}」，所有家族均可复用`);
   };
 
   const handleRenameCustomTemplate = (id: string, name: string) => {
@@ -211,22 +312,47 @@ export const BookWorkspace: React.FC = () => {
     setTimeout(() => win.print(), 260);
   };
 
-  const handleGenerateEdition = async () => {
-    if (!activeBook) return;
+  const handleGenerateEdition = async (
+    options: GenerateEditionOptions,
+  ): Promise<BookEdition | null> => {
+    if (!activeBook) return null;
+    const finalSaveState = await waitForBookSave(
+      activeProjectId,
+      activeBook.id,
+    );
+    if (finalSaveState.status === 'error') {
+      toast.error('当前修改保存失败，请先重试保存后再生成谱书版本');
+      return null;
+    }
+    if (finalSaveState.status === 'saving' || finalSaveState.pending > 0) {
+      toast.error('正在保存当前修改，请稍候再生成谱书版本');
+      return null;
+    }
     try {
-      const created = await generateEdition(activeBook.id, {
-        articlesByKey,
-        lineageTree,
-        personsByChart,
-        graphIndexByChart,
-        projectSurname: projectSurname || undefined,
-        generationWords: activeProject?.generationWords,
-      });
-      if (created) {
-        toast.success('已生成新发行版本');
-      }
+      return await generateEdition(
+        activeBook.id,
+        {
+          articlesByKey,
+          lineageTree,
+          personsByChart,
+          graphIndexByChart,
+          projectSurname: projectSurname || undefined,
+          generationWords: activeProject?.generationWords,
+        },
+        options,
+      );
     } catch (err) {
-      toast.error(`生成发行版本失败：${errorMessage(err)}`);
+      if (err instanceof ApiError && err.code === 'BOOK_EDITION_LIMIT_REACHED') {
+        await invalidateBookEditions(
+          queryClient,
+          activeProjectId,
+          activeBook.id,
+        );
+        toast.error('谱书版本已达 9 份上限，请先删除旧谱书版本后再生成');
+      } else {
+        toast.error(`生成谱书版本失败：${errorMessage(err)}`);
+      }
+      return null;
     }
   };
 
@@ -396,38 +522,41 @@ export const BookWorkspace: React.FC = () => {
           </div>
           <div className="space-y-1.5">
             <h2 className="text-[18px] font-bold text-foreground">
-              {canWrite ? '还没有创建谱书' : '暂无可阅览谱书'}
+              {canWrite ? '还没有创建谱书' : '暂无可阅览谱书版本'}
             </h2>
             <p className="text-[13px] text-muted-foreground leading-relaxed">
               {canWrite
-                ? '创建谱书后，可将谱文与谱系实时编排成册，自动生成版心页码并导出高清印刷版 PDF。'
-                : '当前家族尚未编排谱书，请联系家族编辑者或所有者创建。'}
+                ? '创建谱书后，可按目录编排、设置版式、生成谱书三步完成编排，并导出高清印刷版 PDF。'
+                : '当前家族尚未发布可供翻阅的谱书版本，请联系家族编辑者或所有者。'}
             </p>
           </div>
           {canWrite && (
             <>
-          <Button onClick={() => setIsCreateModalOpen(true)} className="gap-1.5">
-            <Plus size={15} /> 新建谱书
-          </Button>
-          <BookMetaModal
-            open={isCreateModalOpen}
-            mode="create"
-            initialValue={{
-              bookName: activeProject?.name
-                ? `${activeProject.name}家谱`
-                : '家族谱书',
-              hallName: activeProject?.hallName || '',
-            }}
-            onClose={() => setIsCreateModalOpen(false)}
-            onSubmit={async (values) => {
-              try {
-                await createBook(values);
-                setIsCreateModalOpen(false);
-              } catch (err) {
-                toast.error(`新建谱书失败：${errorMessage(err)}`);
-              }
-            }}
-          />
+              <Button
+                onClick={() => setIsCreateModalOpen(true)}
+                className="gap-1.5"
+              >
+                <Plus size={15} /> 新建谱书
+              </Button>
+              <BookMetaModal
+                open={isCreateModalOpen}
+                mode="create"
+                initialValue={{
+                  bookName: activeProject?.name
+                    ? `${activeProject.name}家谱`
+                    : '家族谱书',
+                  hallName: activeProject?.hallName || '',
+                }}
+                onClose={() => setIsCreateModalOpen(false)}
+                onSubmit={async (values) => {
+                  try {
+                    await createBook(values);
+                    setIsCreateModalOpen(false);
+                  } catch (err) {
+                    toast.error(`新建谱书失败：${errorMessage(err)}`);
+                  }
+                }}
+              />
             </>
           )}
         </div>
@@ -439,19 +568,103 @@ export const BookWorkspace: React.FC = () => {
   const totalPages = liveEdition.pages?.length ?? 0;
 
   if (!canWrite) {
+    const publishedEdition = bookEditions[0];
+    if (!publishedEdition) {
+      return (
+        <div className="flex-1 flex items-center justify-center p-6 bg-background">
+          <div className="max-w-md text-center space-y-2">
+            <h2 className="text-[18px] font-bold text-foreground">
+              暂无可阅览谱书版本
+            </h2>
+            <p className="text-[13px] text-muted-foreground leading-relaxed">
+              当前谱书尚未发布可供只读查看的谱书版本。
+            </p>
+          </div>
+        </div>
+      );
+    }
     return (
       <BookViewerReader
-        key={activeBook.id}
+        key={publishedEdition.id}
         book={activeBook}
-        edition={liveEdition}
+        edition={publishedEdition}
         resolvedHall={resolvedHall}
       />
     );
   }
 
+  const stepCompleted: Record<BookWorkspaceStep, boolean> = {
+    catalog: catalogNodeCount > 0,
+    layout: totalPages > 0,
+    editions: bookEditions.length > 0,
+  };
+
+  const renderSaveStatus = () => {
+    if (!saveState || saveState.status === 'idle') {
+      return (
+        <span className="text-[12px] text-muted-foreground">
+          自动保存已开启
+        </span>
+      );
+    }
+    if (saveState.status === 'saving') {
+      return (
+        <span
+          role="status"
+          aria-live="polite"
+          className="text-[12px] text-muted-foreground"
+        >
+          保存中…
+        </span>
+      );
+    }
+    if (saveState.status === 'error') {
+      return (
+        <span
+          role="status"
+          aria-live="polite"
+          title={saveState.error}
+          className="inline-flex items-center gap-1.5 text-[12px] font-medium text-destructive"
+        >
+          <span className="max-w-[220px] truncate">
+            保存失败{saveState.error ? `：${saveState.error}` : ''}
+          </span>
+          <button
+            type="button"
+            onClick={() => retryBookSave(activeProjectId, activeBook.id)}
+            className="inline-flex items-center gap-1 h-6 px-2 rounded border border-destructive/40 hover:bg-destructive/10 cursor-pointer"
+          >
+            <RotateCw size={11} /> 重试
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              useBookStore
+                .getState()
+                .resetBookSave(bookSaveKey(activeProjectId, activeBook.id));
+              void invalidateBooksList(queryClient, activeProjectId);
+            }}
+            className="inline-flex items-center gap-1 h-6 px-2 rounded border border-border hover:bg-muted cursor-pointer text-foreground"
+          >
+            重新加载
+          </button>
+        </span>
+      );
+    }
+    return (
+      <span
+        role="status"
+        aria-live="polite"
+        className="text-[12px] font-medium text-emerald-700 dark:text-emerald-400"
+      >
+        已保存 {saveState.savedAt}
+      </span>
+    );
+  };
+
   return (
     <div className="flex-1 h-full flex flex-col min-w-0 bg-background overflow-hidden">
-      {/* Compact Editorial Top Bar */}
+      {/* Editorial Top Bar */}
       <header className="h-12 px-4 border-b border-border bg-card flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <h1 className="text-[15px] font-semibold text-foreground truncate">
@@ -471,94 +684,156 @@ export const BookWorkspace: React.FC = () => {
             · 共 {totalPages} 页
           </span>
         </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => void handleSave()}
-            className="h-8 px-2.5 gap-1.5 text-[12px]"
-          >
-            {savedFeedback ? (
-              <>
-                <Check size={13} className="text-emerald-600" /> 已保存
-              </>
-            ) : (
-              <>
-                <Save size={13} /> 保存
-              </>
-            )}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setEditionsModalOpen(true)}
-            className="h-8 px-2.5 gap-1.5 text-[12px]"
-          >
-            <History size={13} /> 发行版本 ({activeBook.editions?.length ?? 0})
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setPreviewModalOpen(true)}
-            className="h-8 px-2.5 gap-1.5 text-[12px]"
-          >
-            <Eye size={13} /> 预览与排版
-          </Button>
-          <Button
-            size="sm"
-            onClick={handlePrintPdf}
-            className="h-8 px-3 gap-1.5 text-[12px]"
-          >
-            <Printer size={13} /> 导出 PDF
-          </Button>
+        <div className="shrink-0" data-testid="book-save-status">
+          {renderSaveStatus()}
         </div>
       </header>
 
-      {/* Main 2-Pane Editorial Body (Left BookListPanel lives in ProjectSidebar) */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
-        {/* Center: 4-Section Catalog Workbench */}
-        <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-[var(--surface-subtle)] overflow-hidden">
-          <BookCatalogWorkbench
-            projectId={activeProjectId}
-            book={activeBook}
-            activeSection={activeSection}
-            onSelectSection={handleSelectSection}
-            auditIssues={catalogAuditIssues}
-            pageRanges={pageRanges}
-            generationWords={activeProject?.generationWords ?? []}
-            graphIndexByChart={graphIndexByChart}
-            onCommand={handleCatalogCommand}
-            onEditBookMeta={() => setIsEditMetaModalOpen(true)}
-            onToggleTitlePage={(enabled) =>
-              void toggleTitlePage(activeBook.id, enabled)
-            }
-            onRequestReplaceArticle={handleRequestReplaceArticle}
-            onRequestPickLineageStart={handleRequestPickLineageStart}
-            onRequestPickLineageEnd={handleRequestPickLineageEnd}
-          />
-        </main>
+      {/* Persistent Three-Step Navigation */}
+      <nav
+        aria-label="谱书生成步骤"
+        className="h-11 px-4 border-b border-border bg-card flex items-center gap-1.5 overflow-x-auto shrink-0"
+      >
+        {BOOK_WORKSPACE_STEPS.map((step, index) => {
+          const meta = BOOK_STEP_META[step];
+          const isActive = step === activeStep;
+          const completed = stepCompleted[step];
+          const helpKey =
+            step === 'catalog'
+              ? 'book-catalog'
+              : step === 'layout'
+                ? 'book-layout'
+                : 'book-editions';
+          return (
+            <div key={step} className="flex items-center gap-1.5 shrink-0">
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleStepChange(step)}
+                  aria-current={isActive ? 'step' : undefined}
+                  data-testid={`book-step-${step}`}
+                  title={meta.description}
+                  className={`h-8 px-2.5 rounded-md inline-flex items-center gap-1.5 text-[12px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    isActive
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)]'
+                  }`}
+                >
+                  <span
+                    className={`w-5 h-5 rounded-full inline-flex items-center justify-center text-[11px] font-bold shrink-0 ${
+                      isActive
+                        ? 'bg-primary-foreground/20 text-primary-foreground'
+                        : completed
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                          : 'bg-muted text-muted-foreground'
+                    }`}
+                  >
+                    {completed && !isActive ? <Check size={11} /> : meta.order}
+                  </span>
+                  <span className="hidden sm:inline">{meta.shortLabel}</span>
+                  <span>{meta.label}</span>
+                  {completed && !isActive && (
+                    <span className="sr-only">（已完成）</span>
+                  )}
+                </button>
+                <HelpTipButton tipKey={helpKey} />
+              </div>
+              {index < BOOK_WORKSPACE_STEPS.length - 1 && (
+                <ChevronRight
+                  size={14}
+                  aria-hidden="true"
+                  className="text-muted-foreground/50"
+                />
+              )}
+            </div>
+          );
+        })}
+      </nav>
 
-        {/* Right: Dual-Tab Material Picker */}
-        <BookAssetPickerPanel
-          projectId={activeProjectId}
+      {activeStep === 'catalog' && (
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div className="flex-1 min-h-0 flex overflow-hidden">
+            <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-[var(--surface-subtle)] overflow-hidden">
+              <BookCatalogWorkbench
+                projectId={activeProjectId}
+                book={activeBook}
+                activeSection={activeSection}
+                onSelectSection={handleSelectSection}
+                auditIssues={catalogAuditIssues}
+                pageRanges={pageRanges}
+                generationWords={activeProject?.generationWords ?? []}
+                graphIndexByChart={graphIndexByChart}
+                onCommand={handleCatalogCommand}
+                onEditBookMeta={() => setIsEditMetaModalOpen(true)}
+                onToggleTitlePage={(enabled) =>
+                  void toggleTitlePage(activeBook.id, enabled)
+                }
+                onRequestReplaceArticle={handleRequestReplaceArticle}
+                onRequestPickLineageStart={handleRequestPickLineageStart}
+                onRequestPickLineageEnd={handleRequestPickLineageEnd}
+              />
+            </main>
+
+            <BookAssetPickerPanel
+              projectId={activeProjectId}
+              book={activeBook}
+              activeSection={activeSection}
+              activeSectionLabel={SECTION_META[activeSection].title}
+              activeTab={pickerTab}
+              onTabChange={setPickerTab}
+              selectionMode={selectionMode}
+              onCancelSelectionMode={() => setSelectionMode(null)}
+              lineageTree={lineageTree}
+              personsByChart={personsByChart}
+              graphIndexByChart={graphIndexByChart}
+              articleTree={articleTree}
+              articlesByKey={articlesByKey}
+              onPickLineageMember={handlePickLineageMember}
+              onPickArticle={handlePickArticle}
+              onPickArticleFolder={handlePickArticleFolder}
+            />
+          </div>
+          <div className="h-10 px-4 border-t border-border bg-card flex items-center justify-between gap-3 shrink-0">
+            <span className="text-[12px] text-muted-foreground truncate">
+              目录编排完成后，下一步设置版式并预览分页效果。
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleGoNext}
+              className="h-8 px-3 gap-1.5 text-[12px] shrink-0"
+            >
+              下一步：设置版式 <ChevronRight size={13} />
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {activeStep === 'layout' && (
+        <BookLayoutStep
           book={activeBook}
-          activeSection={activeSection}
-          activeSectionLabel={SECTION_META[activeSection].title}
-          activeTab={pickerTab}
-          onTabChange={setPickerTab}
-          selectionMode={selectionMode}
-          onCancelSelectionMode={() => setSelectionMode(null)}
-          lineageTree={lineageTree}
-          personsByChart={personsByChart}
-          graphIndexByChart={graphIndexByChart}
-          articleTree={articleTree}
-          articlesByKey={articlesByKey}
-          onPickLineageMember={handlePickLineageMember}
-          onPickArticle={handlePickArticle}
-          onPickArticleFolder={handlePickArticleFolder}
+          edition={liveEdition}
+          resolvedHall={resolvedHall}
+          customTemplates={customTemplates}
+          onLayoutPatch={handleLayoutPatch}
+          onApplyTemplate={handleApplyTemplate}
+          onSaveCurrentAsTemplate={handleSaveCurrentAsTemplate}
+          onRenameCustomTemplate={handleRenameCustomTemplate}
+          onDeleteCustomTemplate={handleDeleteCustomTemplate}
+          onPrintPdf={handlePrintPdf}
+          onPrevStep={handleGoPrev}
+          onNextStep={handleGoNext}
         />
-      </div>
+      )}
+
+      {activeStep === 'editions' && (
+        <BookEditionsStep
+          book={activeBook}
+          auditIssues={catalogAuditIssues}
+          onGenerateNewEdition={handleGenerateEdition}
+          onPrevStep={handleGoPrev}
+        />
+      )}
 
       {/* Edit Book Meta & Publishing Info Modal (封面与扉页编辑) */}
       <BookMetaModal
@@ -582,59 +857,6 @@ export const BookWorkspace: React.FC = () => {
             .catch((err) => toast.error(`保存失败：${errorMessage(err)}`));
         }}
       />
-
-      {/* Full-Screen Preview & Layout Modal */}
-      <BookPreviewModal
-        open={previewModalOpen}
-        book={activeBook}
-        edition={liveEdition}
-        resolvedHall={resolvedHall}
-        customTemplates={customTemplates}
-        onClose={() => setPreviewModalOpen(false)}
-        onLayoutPatch={handleLayoutPatch}
-        onApplyTemplate={handleApplyTemplate}
-        onSaveCurrentAsTemplate={handleSaveCurrentAsTemplate}
-        onRenameCustomTemplate={handleRenameCustomTemplate}
-        onDeleteCustomTemplate={handleDeleteCustomTemplate}
-        onOpenEditions={() => setEditionsModalOpen(true)}
-        onPrintPdf={handlePrintPdf}
-      />
-
-      {/* Editions Archive & Generation Modal */}
-      {editionsModalOpen && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="发行版本管理"
-        >
-          <div
-            className="fixed inset-0 bg-black/45 backdrop-blur-xs"
-            onClick={() => setEditionsModalOpen(false)}
-          />
-          <div className="relative z-10 w-full max-w-4xl max-h-[85vh] rounded-xl border border-border bg-background shadow-xl flex flex-col overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-border flex items-center justify-between shrink-0">
-              <h2 className="text-[15px] font-semibold text-foreground">
-                发行版本与谱例归档
-              </h2>
-              <button
-                type="button"
-                onClick={() => setEditionsModalOpen(false)}
-                aria-label="关闭弹窗"
-                className="w-7 h-7 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center cursor-pointer"
-              >
-                <X size={15} />
-              </button>
-            </div>
-            <div className="flex-1 min-h-0 overflow-y-auto">
-              <BookEditionsStep
-                book={activeBook}
-                onGenerateNewEdition={handleGenerateEdition}
-              />
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

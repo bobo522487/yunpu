@@ -245,6 +245,7 @@ export const bookEdition = pgTable(
     printStatus: text("print_status", { enum: BOOK_EDITION_PRINT_STATUSES })
       .notNull()
       .default("none"),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
     layoutSnapshot: jsonb("layout_snapshot")
       .$type<BookLayoutConfigInput>()
       .notNull(),

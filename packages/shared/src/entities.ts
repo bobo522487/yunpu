@@ -405,6 +405,7 @@ export const BookEditionSchema = z.object({
   memberCount: z.number().int().nonnegative(),
   wordCount: z.number().int().nonnegative(),
   printStatus: z.enum(BOOK_EDITION_PRINT_STATUSES),
+  publishedAt: timestamp.nullable(),
   layoutSnapshot: BookLayoutConfigSchema,
   pages: z.array(CompiledPageSchema),
   createdAt: timestamp,

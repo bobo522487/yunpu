@@ -61,8 +61,10 @@ Page({
         setActiveProjectId(activeProject.id);
       }
 
+      // 小程序只读视图仅展示已有已发布谱书版本的谱书（ADR-0099）。
       const booksPayload = await authedGet(
         `/api/v1/projects/${activeProject.id}/books`,
+        { publishedOnly: "true" },
       );
       const books = (booksPayload && booksPayload.books) || [];
       this.setData({

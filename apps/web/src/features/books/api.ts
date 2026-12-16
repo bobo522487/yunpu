@@ -2,6 +2,7 @@ import type {
   CreateBookEditionInput,
   CreateBookInput,
   FolderDto,
+  UpdateBookEditionInput,
   UpdateBookInput,
 } from '@yunpu/shared';
 import { apiRequest } from '../../lib/api';
@@ -61,15 +62,25 @@ export const createBookEditionRequest = (
     { method: 'POST', body: payload },
   );
 
+export const updateBookEditionRequest = (
+  projectId: string,
+  bookId: string,
+  editionId: string,
+  payload: UpdateBookEditionInput,
+) =>
+  apiRequest<{ edition: BookEdition }>(
+    `/api/v1/projects/${projectId}/books/${bookId}/editions/${editionId}`,
+    { method: 'PATCH', body: payload },
+  );
+
 export const finalizeBookEditionPrintRequest = (
   projectId: string,
   bookId: string,
   editionId: string,
 ) =>
-  apiRequest<{ edition: BookEdition }>(
-    `/api/v1/projects/${projectId}/books/${bookId}/editions/${editionId}`,
-    { method: 'PATCH', body: { printStatus: 'finalized' } },
-  );
+  updateBookEditionRequest(projectId, bookId, editionId, {
+    printStatus: 'finalized',
+  });
 
 export const deleteBookEditionRequest = (
   projectId: string,

@@ -25,6 +25,7 @@ export interface BookRightPanelProps {
   pages: CompiledPage[];
   activePageIndex: number;
   customTemplates: BookTemplatePreset[];
+  hideTemplates?: boolean;
   onSelectPage: (index: number) => void;
   onApplyTemplate: (template: BookTemplatePreset) => void;
   onSaveCurrentAsTemplate: (name: string) => void;
@@ -51,6 +52,7 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
   pages,
   activePageIndex,
   customTemplates,
+  hideTemplates = false,
   onSelectPage,
   onApplyTemplate,
   onSaveCurrentAsTemplate,
@@ -98,7 +100,12 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
       aria-label="谱书页面与模板"
       className="w-[248px] shrink-0 border-l border-border bg-background flex flex-col min-h-0 select-none"
     >
-      {/* Zongyuan-style crisp 2-Tab Header */}
+      {/* Zongyuan-style crisp 2-Tab Header (版式步骤中模板入口已移至左侧预设面板) */}
+      {hideTemplates ? (
+        <div className="px-3.5 py-2.5 border-b border-border text-[12px] font-semibold text-foreground shrink-0">
+          页面 ({pages.length})
+        </div>
+      ) : (
       <div className="flex border-b border-border shrink-0">
         <button
           type="button"
@@ -125,9 +132,10 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
           模板
         </button>
       </div>
+      )}
 
       {/* Tab 1: Live Page Thumbnails */}
-      {activeTab === 'pages' && (
+      {(hideTemplates || activeTab === 'pages') && (
         <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3.5">
           {pages.map((page, index) => {
             const isActive = index === activePageIndex;
@@ -210,7 +218,7 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
       )}
 
       {/* Tab 2: Grouped Visual Book Template Library */}
-      {activeTab === 'templates' && (
+      {!hideTemplates && activeTab === 'templates' && (
         <div className="flex-1 min-h-0 flex flex-col">
           <div className="p-3 border-b border-border shrink-0 space-y-2">
             <p className="text-[11px] text-muted-foreground leading-relaxed">

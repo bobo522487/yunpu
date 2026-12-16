@@ -12,6 +12,7 @@ export interface BookTemplatePreset {
   isVerticalPreview: boolean;
   layoutPatch: Partial<BookLayoutConfig>;
   isCustom?: boolean;
+  isRecommended?: boolean;
 }
 
 export const BOOK_TEMPLATE_GROUP_LABELS: Record<BookTemplateGroup, string> = {
@@ -29,6 +30,7 @@ export const BUILTIN_BOOK_TEMPLATES: BookTemplatePreset[] = [
     description: '传统线装双边栏、黑鱼尾、汉字版心页码（〇〇一）',
     previewBadge: '线装 · 宋体',
     isVerticalPreview: true,
+    isRecommended: true,
     layoutPatch: {
       bindingStyle: 'thread',
       paperSize: 'thread_185x290',
@@ -99,6 +101,7 @@ export const BUILTIN_BOOK_TEMPLATES: BookTemplatePreset[] = [
     description: '欧阳修体例，五世一提行、版心鱼尾配宋体正文',
     previewBadge: '欧式谱系',
     isVerticalPreview: true,
+    isRecommended: true,
     layoutPatch: {
       lineageStyle: 'euler',
       bindingStyle: 'thread',
@@ -190,4 +193,17 @@ export function createCustomBookTemplate(
     layoutPatch: { ...layout },
     isCustom: true,
   };
+}
+
+export function isBookTemplateApplied(
+  layout: BookLayoutConfig,
+  template: BookTemplatePreset,
+): boolean {
+  return Object.entries(template.layoutPatch).every(([key, value]) => {
+    if (value === undefined) return true;
+    return (
+      (layout as unknown as Record<string, unknown>)[key] ===
+      (value as unknown)
+    );
+  });
 }

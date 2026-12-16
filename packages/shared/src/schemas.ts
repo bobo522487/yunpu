@@ -1439,13 +1439,26 @@ export const CreateBookEditionSchema = z.object({
   wordCount: z.coerce.number().int().min(0),
   layoutSnapshot: BookLayoutConfigSchema,
   pages: z.array(CompiledPageSchema),
+  publishToMobile: z.boolean().optional(),
 });
 export type CreateBookEditionInput = z.infer<typeof CreateBookEditionSchema>;
 
-export const UpdateBookEditionSchema = z.object({
-  printStatus: z.enum(BOOK_EDITION_PRINT_STATUSES),
-});
+export const UpdateBookEditionSchema = z
+  .object({
+    printStatus: z.enum(BOOK_EDITION_PRINT_STATUSES).optional(),
+    publishToMobile: z.boolean().optional(),
+  })
+  .refine(
+    (value) =>
+      value.printStatus !== undefined || value.publishToMobile !== undefined,
+    { message: "至少提供一个要修改的字段" },
+  );
 export type UpdateBookEditionInput = z.infer<typeof UpdateBookEditionSchema>;
+
+export const PublishedOnlyQuerySchema = z.object({
+  publishedOnly: z.enum(["true", "false", "1", "0"]).optional(),
+});
+export type PublishedOnlyQuery = z.infer<typeof PublishedOnlyQuerySchema>;
 
 export const BookIdParamsSchema = z.object({
   projectId: z.uuid(),

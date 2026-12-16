@@ -1,6 +1,6 @@
 <view class="reader-page font-{{fontSize}} {{themeClass}}">
   <view wx:if="{{loading}}" class="empty-state">
-    <text class="empty-desc">正在加载谱书版次…</text>
+    <text class="empty-desc">正在加载谱书版本…</text>
   </view>
 
   <view wx:elif="{{errorMsg}}" class="empty-state">
@@ -12,8 +12,8 @@
 
   <view wx:elif="{{!edition || totalPages === 0}}" class="empty-state">
     <view class="empty-seal">版</view>
-    <text class="empty-title">尚未生成已排版版次</text>
-    <text class="empty-desc">该谱书暂未在电脑端编译排版，请在云谱电脑端工作台生成谱书版次后即可在此只读翻阅。</text>
+    <text class="empty-title">尚无可查阅的谱书版本</text>
+    <text class="empty-desc">该谱书暂无可供阅读的已发布谱书版本，请在云谱电脑端工作台生成并同步到手机端后再试。</text>
   </view>
 
   <block wx:else>

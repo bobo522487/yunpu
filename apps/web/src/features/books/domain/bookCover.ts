@@ -115,7 +115,94 @@ export type NormalizedCoverStyle =
   | 'ochre_ivory'
   | 'modern';
 
-export type NormalizedTitleStyle = 'traditional' | 'modern';
+export type NormalizedTitleStyle =
+  | 'traditional'
+  | 'song_landscape'
+  | 'palace_dragon'
+  | 'modern';
+
+export interface TitleTemplateVisual {
+  style: NormalizedTitleStyle;
+  bgImageUrl?: string;
+  titlePaperBg: string;
+  copyrightPaperBg: string;
+  insetFrame: boolean;
+}
+
+export const TITLE_TEMPLATE_VISUALS: Record<
+  NormalizedTitleStyle,
+  TitleTemplateVisual
+> = {
+  traditional: {
+    style: 'traditional',
+    titlePaperBg: '#FFFDF9',
+    copyrightPaperBg: '#FFFDF9',
+    insetFrame: false,
+  },
+  song_landscape: {
+    style: 'song_landscape',
+    bgImageUrl: '/images/front-matter/title-song-landscape.jpg',
+    titlePaperBg: '#F5F6F2',
+    copyrightPaperBg: '#F5F6F2',
+    insetFrame: false,
+  },
+  palace_dragon: {
+    style: 'palace_dragon',
+    bgImageUrl: '/images/front-matter/title-palace-dragon.jpg',
+    titlePaperBg: '#F6F0E0',
+    copyrightPaperBg: '#F6F0E0',
+    insetFrame: true,
+  },
+  modern: {
+    style: 'modern',
+    titlePaperBg: '#FAFAF8',
+    copyrightPaperBg: '#FAFAF8',
+    insetFrame: false,
+  },
+};
+
+export interface ChineseFontSizeOption {
+  label: string;
+  px: number;
+}
+
+/** 国标常用 13 档中文字号（底层持久化为 px，兼容历史数据） */
+export const CHINESE_FONT_SIZE_OPTIONS: readonly ChineseFontSizeOption[] = [
+  { label: '初号', px: 56 },
+  { label: '小初', px: 48 },
+  { label: '一号', px: 35 },
+  { label: '小一', px: 32 },
+  { label: '二号', px: 29 },
+  { label: '小二', px: 24 },
+  { label: '三号', px: 21 },
+  { label: '小三', px: 20 },
+  { label: '四号', px: 19 },
+  { label: '小四', px: 16 },
+  { label: '五号', px: 14 },
+  { label: '小五', px: 12 },
+  { label: '六号', px: 10 },
+] as const;
+
+export function snapToChineseFontSize(px: number): number {
+  let best = CHINESE_FONT_SIZE_OPTIONS[0];
+  let bestDiff = Math.abs(px - best.px);
+  for (const opt of CHINESE_FONT_SIZE_OPTIONS) {
+    const diff = Math.abs(px - opt.px);
+    if (diff < bestDiff) {
+      best = opt;
+      bestDiff = diff;
+    }
+  }
+  return best.px;
+}
+
+export function formatChineseFontSizeLabel(px: number): string {
+  const snapped = snapToChineseFontSize(px);
+  return (
+    CHINESE_FONT_SIZE_OPTIONS.find((opt) => opt.px === snapped)?.label ??
+    `${px}px`
+  );
+}
 
 export interface CoverTemplatePalette {
   style: NormalizedCoverStyle;
@@ -211,7 +298,10 @@ export function normalizeCoverStyle(
 export function normalizeTitleStyle(
   style?: BookFrontMatterStyle | null,
 ): NormalizedTitleStyle {
-  return style === 'modern' ? 'modern' : 'traditional';
+  if (style === 'song_landscape') return 'song_landscape';
+  if (style === 'palace_dragon') return 'palace_dragon';
+  if (style === 'modern') return 'modern';
+  return 'traditional';
 }
 
 export interface ResolvedFieldTypography {
@@ -223,16 +313,16 @@ export interface ResolvedFieldTypography {
 export const DEFAULT_FRONT_MATTER_FIELD_STYLES: Readonly<
   Record<string, ResolvedFieldTypography>
 > = {
-  'cover.title': { fontFamily: 'qijic', fontSize: 38, letterSpacing: 5 },
-  'cover.subtitle': { fontFamily: 'qijic', fontSize: 13, letterSpacing: 2 },
+  'cover.title': { fontFamily: 'qijic', fontSize: 35, letterSpacing: 5 },
+  'cover.subtitle': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 2 },
   'cover.junwang': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 2 },
   'cover.hall': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 2 },
   'cover.volume': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 3 },
-  'title.title': { fontFamily: 'qijic', fontSize: 40, letterSpacing: 8 },
-  'title.subtitle': { fontFamily: 'qijic', fontSize: 13, letterSpacing: 2 },
-  'title.junwang': { fontFamily: 'qijic', fontSize: 12, letterSpacing: 2 },
-  'title.hall': { fontFamily: 'qijic', fontSize: 12, letterSpacing: 2 },
-  'title.volume': { fontFamily: 'qijic', fontSize: 12, letterSpacing: 2 },
+  'title.title': { fontFamily: 'qijic', fontSize: 48, letterSpacing: 8 },
+  'title.subtitle': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 2 },
+  'title.junwang': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 2 },
+  'title.hall': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 2 },
+  'title.volume': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 2 },
   'title.compilationDate': { fontFamily: 'qijic', fontSize: 12, letterSpacing: 2 },
   'title.editor': { fontFamily: 'song', fontSize: 12, letterSpacing: 1 },
   'title.responsibleEditor': { fontFamily: 'song', fontSize: 12, letterSpacing: 1 },

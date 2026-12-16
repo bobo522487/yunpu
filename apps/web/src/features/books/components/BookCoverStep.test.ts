@@ -67,7 +67,16 @@ describe('BookCoverStep（封面与扉页 · 精简五项 + 字段级排版 + �
     const html = render();
     expect(html).toContain('封面 · 封底');
     expect(html).toContain('扉页 · 版权');
-    expect(html).toContain('在书中显示封面与封底');
+
+    // 已去掉组级复选框与大段说明性文案，标签改为 封面 / 封底
+    expect(html).not.toContain('在书中显示封面与封底');
+    expect(html).not.toContain('输入框留空自动隐藏');
+    expect(html).not.toContain('封面（封一）');
+    expect(html).not.toContain('封底（封四）');
+    expect(html).toContain('>封面<');
+    expect(html).toContain('>封底<');
+    const checkboxMatches = html.match(/type="checkbox"/g) ?? [];
+    expect(checkboxMatches.length).toBe(0);
 
     // 精简 5 项：标题、副标题、郡望、堂号、卷号
     expect(html).toContain('桐梓毛台陈氏宗谱');
@@ -77,16 +86,13 @@ describe('BookCoverStep（封面与扉页 · 精简五项 + 字段级排版 + �
     expect(html).toContain('堂号');
     expect(html).toContain('卷号');
 
-    // 仅存在 1 个组级总开关复选框，不存在字段级显隐复选框
-    const checkboxMatches = html.match(/type="checkbox"/g) ?? [];
-    expect(checkboxMatches.length).toBe(1);
-
-    // 4 套封面模板 + 默认齐伋复刻体标识
+    // 4 套封面模板 + 中文字号标识 + 齐伋复刻体
     expect(html).toContain('墨绿松烟');
     expect(html).toContain('藏青绀蓝');
     expect(html).toContain('御黄洒金');
     expect(html).toContain('现代素雅');
-    expect(html).toContain('齐伋复刻体');
+    expect(html).toContain('齐伋复刻体 一号');
+    expect(html).toContain('齐伋复刻体 五号');
   });
 
   it('严格遵循 GLOSSARY.md 术语规范，不出现禁用词', () => {

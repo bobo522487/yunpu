@@ -26,6 +26,7 @@ import {
   QIJIC_FONT_CSS_URLS,
   resolveFieldTypography,
   sanitizeQrImageDataUrl,
+  TITLE_TEMPLATE_VISUALS,
 } from './domain/bookCover';
 import {
   buildFrontMatterPages,
@@ -196,43 +197,58 @@ function renderFrontMatterProofHtml(
     const volumeText = (payload.volumeNo ?? '').trim();
     const dateText = (payload.compilationDate ?? '').trim();
 
-    if (titleStyle === 'traditional') {
-      const dragonSvg = buildTitleDragonFrameSvgString();
+    if (titleStyle !== 'modern') {
+      const visual = TITLE_TEMPLATE_VISUALS[titleStyle];
+      const resolvedBgUrl = visual.bgImageUrl
+        ? typeof window !== 'undefined' && window.location?.origin
+          ? `${window.location.origin}${visual.bgImageUrl}`
+          : visual.bgImageUrl
+        : undefined;
+      const backdropMarkup = resolvedBgUrl
+        ? `<img src="${escapeProofHtml(resolvedBgUrl)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;" />`
+        : buildTitleDragonFrameSvgString();
+      const subPos = visual.insetFrame
+        ? 'top:10%;right:9.5%;'
+        : 'top:6%;right:7.5%;';
+      const metaPos = visual.insetFrame
+        ? 'bottom:9.5%;left:9.5%;background:rgba(246,240,224,0.78);padding:4px 6px;border-radius:4px;'
+        : 'bottom:7%;left:7.5%;';
+
       const leftMeta = [
         junwangText
-          ? `<span style="${inlineFieldStyle('title.junwang', 'traditional', payload)}">${escapeProofHtml(junwangText)}</span>`
+          ? `<span style="${inlineFieldStyle('title.junwang', titleStyle, payload)}">${escapeProofHtml(junwangText)}</span>`
           : '',
         junwangText && hallText ? '<span style="margin:2px 0;">·</span>' : '',
         hallText
-          ? `<span style="${inlineFieldStyle('title.hall', 'traditional', payload)}">${escapeProofHtml(hallText)}</span>`
+          ? `<span style="${inlineFieldStyle('title.hall', titleStyle, payload)}">${escapeProofHtml(hallText)}</span>`
           : '',
         (junwangText || hallText) && volumeText
           ? '<span style="display:inline-block;height:14px;"></span>'
           : '',
         volumeText
-          ? `<span style="${inlineFieldStyle('title.volume', 'traditional', payload)}">${escapeProofHtml(volumeText)}</span>`
+          ? `<span style="${inlineFieldStyle('title.volume', titleStyle, payload)}">${escapeProofHtml(volumeText)}</span>`
           : '',
       ].join('');
 
-      return `<section class="book-page fm-art-page" data-front-matter-type="title_page" data-front-matter-style="traditional" style="background:#FFFDF9;color:#1E1C1A;padding:0;position:relative;overflow:hidden;">
-        ${dragonSvg}
+      return `<section class="book-page fm-art-page" data-front-matter-type="title_page" data-front-matter-style="${titleStyle}" style="background:${visual.titlePaperBg};color:#1E1C1A;padding:0;position:relative;overflow:hidden;">
+        ${backdropMarkup}
         ${
           subtitleText
-            ? `<div style="position:absolute;top:6%;right:7.5%;z-index:2;color:#2C2824;${inlineFieldStyle('title.subtitle', 'traditional', payload, true)}">${escapeProofHtml(subtitleText)}</div>`
+            ? `<div style="position:absolute;${subPos}z-index:2;white-space:nowrap;color:#2C2824;${inlineFieldStyle('title.subtitle', titleStyle, payload, true)}">${escapeProofHtml(subtitleText)}</div>`
             : ''
         }
         <div style="position:relative;z-index:2;flex:1;display:flex;align-items:center;justify-content:center;padding:80px 100px;">
           ${
             titleText
-              ? `<h1 style="margin:0;font-weight:400;line-height:1;${inlineFieldStyle('title.title', 'traditional', payload, true)}">${escapeProofHtml(titleText)}</h1>`
+              ? `<h1 style="margin:0;font-weight:400;line-height:1;white-space:nowrap;${inlineFieldStyle('title.title', titleStyle, payload, true)}">${escapeProofHtml(titleText)}</h1>`
               : ''
           }
         </div>
         ${
           leftMeta || dateText
-            ? `<div style="position:absolute;bottom:7%;left:7.5%;z-index:2;display:flex;flex-direction:row-reverse;align-items:flex-start;gap:10px;color:#2E2A26;">
-                ${leftMeta ? `<div style="writing-mode:vertical-rl;text-orientation:upright;line-height:1.2;">${leftMeta}</div>` : ''}
-                ${dateText ? `<div style="${inlineFieldStyle('title.compilationDate', 'traditional', payload, true)}">${escapeProofHtml(dateText)}</div>` : ''}
+            ? `<div style="position:absolute;${metaPos}z-index:2;display:flex;flex-direction:row-reverse;align-items:flex-start;gap:10px;color:#2E2A26;">
+                ${leftMeta ? `<div style="display:flex;flex-direction:row;align-items:center;white-space:nowrap;writing-mode:vertical-rl;text-orientation:upright;line-height:1.2;">${leftMeta}</div>` : ''}
+                ${dateText ? `<div style="white-space:nowrap;${inlineFieldStyle('title.compilationDate', titleStyle, payload, true)}">${escapeProofHtml(dateText)}</div>` : ''}
               </div>`
             : ''
         }
@@ -272,21 +288,32 @@ function renderFrontMatterProofHtml(
   const dateText = (payload.compilationDate ?? '').trim();
   const footerNote = payload.footerNote || FRONT_MATTER_COPYRIGHT_FOOTER;
 
-  if (titleStyle === 'traditional') {
+  const titleTypo = resolveFieldTypography(
+    'title.title',
+    titleStyle,
+    payload.fieldStyles,
+  );
+  const copyrightTitleStack = getFrontMatterFontStack(
+    titleTypo.fontFamily,
+  ).replaceAll('"', "'");
+  const copyrightTitleWeight = titleTypo.fontFamily === 'qijic' ? 400 : 600;
+
+  if (titleStyle !== 'modern') {
+    const visual = TITLE_TEMPLATE_VISUALS[titleStyle];
     const backdropSvg = buildCopyrightBackdropSvgString();
     const qrMedallionHtml = buildCopyrightQrMedallionHtml(
       payload.qrImageDataUrl,
     );
-    return `<section class="book-page fm-art-page" data-front-matter-type="copyright" data-front-matter-style="traditional" style="background:#FFFDF9;color:#1C1917;padding:0;position:relative;overflow:hidden;display:flex;flex-direction:column;">
+    return `<section class="book-page fm-art-page" data-front-matter-type="copyright" data-front-matter-style="${titleStyle}" style="background:${visual.copyrightPaperBg};color:#1C1917;padding:0;position:relative;overflow:hidden;display:flex;flex-direction:column;">
       ${backdropSvg}
       <div style="position:relative;z-index:2;flex:1;display:flex;align-items:center;justify-content:center;padding-top:52px;">
         ${qrMedallionHtml}
       </div>
       <div style="position:relative;z-index:2;padding:0 56px 64px;text-align:left;">
-        <div style="display:inline-flex;flex-direction:column;gap:6px;background:rgba(255,253,249,0.82);padding:8px 10px;border-radius:4px;">
-          ${titleText ? `<div style="font-family:${getFrontMatterFontStack('song').replaceAll('"', "'")};font-size:18px;font-weight:700;letter-spacing:1.2px;color:#1C1917;">${escapeProofHtml(titleText)}</div>` : ''}
-          ${editorText ? `<div style="color:#44403C;${inlineFieldStyle('title.editor', 'traditional', payload)}">主编：${escapeProofHtml(editorText)}</div>` : ''}
-          ${responsibleEditorText ? `<div style="color:#44403C;${inlineFieldStyle('title.responsibleEditor', 'traditional', payload)}">责任编辑：${escapeProofHtml(responsibleEditorText)}</div>` : ''}
+        <div style="display:inline-flex;flex-direction:column;gap:6px;background:${visual.copyrightPaperBg}D8;padding:8px 10px;border-radius:4px;">
+          ${titleText ? `<div style="font-family:${copyrightTitleStack};font-size:18px;font-weight:${copyrightTitleWeight};letter-spacing:1.2px;color:#1C1917;">${escapeProofHtml(titleText)}</div>` : ''}
+          ${editorText ? `<div style="color:#44403C;${inlineFieldStyle('title.editor', titleStyle, payload)}">主编：${escapeProofHtml(editorText)}</div>` : ''}
+          ${responsibleEditorText ? `<div style="color:#44403C;${inlineFieldStyle('title.responsibleEditor', titleStyle, payload)}">责任编辑：${escapeProofHtml(responsibleEditorText)}</div>` : ''}
         </div>
       </div>
     </section>`;
@@ -303,7 +330,7 @@ function renderFrontMatterProofHtml(
             : '';
         })()}
         <div style="width:320px;border-top:1px solid rgba(31,41,51,0.16);padding-top:16px;display:flex;flex-direction:column;gap:8px;text-align:left;">
-          ${titleText ? `<div style="font-size:16px;font-weight:600;">${escapeProofHtml(titleText)}</div>` : ''}
+          ${titleText ? `<div style="font-family:${copyrightTitleStack};font-size:16px;font-weight:${copyrightTitleWeight};">${escapeProofHtml(titleText)}</div>` : ''}
           ${editorText ? `<div style="color:#52606D;${inlineFieldStyle('title.editor', 'modern', payload)}">主编：${escapeProofHtml(editorText)}</div>` : ''}
           ${responsibleEditorText ? `<div style="color:#52606D;${inlineFieldStyle('title.responsibleEditor', 'modern', payload)}">责任编辑：${escapeProofHtml(responsibleEditorText)}</div>` : ''}
           ${dateText ? `<div style="font-size:13px;color:#52606D;">编修日期：${escapeProofHtml(dateText)}</div>` : ''}

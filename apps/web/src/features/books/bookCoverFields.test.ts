@@ -257,4 +257,53 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
     expect(proofHtml).toContain('fontsapi.zeoseven.com/81/main/result.css');
     expect(proofHtml).toContain('QIJIFALLBACK');
   });
+
+  it('支持宋韵远山与宫廷双龙扉页模板，且版权页书名继承 title.title 字体设置', () => {
+    for (const [style, expectedImg, expectedBg] of [
+      ['song_landscape', '/images/front-matter/title-song-landscape.jpg', '#F5F6F2'],
+      ['palace_dragon', '/images/front-matter/title-palace-dragon.jpg', '#F6F0E0'],
+    ] as const) {
+      const layout: BookLayoutConfig = {
+        ...DEFAULT_BOOK_LAYOUT,
+        publishingMeta: {
+          ...DEFAULT_BOOK_LAYOUT.publishingMeta,
+          junwang: '颍川郡',
+          pageTemplates: { cover: 'pine_gold', title: style },
+          fieldStyles: {
+            'title.title': { fontFamily: 'mashanzheng', fontSize: 48, letterSpacing: 8 },
+          },
+        },
+      };
+      const book = makeBook(layout);
+      const edition = makeEdition(layout, book);
+
+      const titleHtml = renderToStaticMarkup(
+        React.createElement(CompiledPageRenderer, {
+          page: edition.pages[1]!,
+          book,
+          layout,
+          resolvedHall: book.hallName,
+        }),
+      );
+      expect(titleHtml).toContain(`data-front-matter-style="${style}"`);
+      expect(titleHtml).toContain(expectedImg);
+
+      const copyrightHtml = renderToStaticMarkup(
+        React.createElement(CompiledPageRenderer, {
+          page: edition.pages[2]!,
+          book,
+          layout,
+          resolvedHall: book.hallName,
+        }),
+      );
+      expect(copyrightHtml).toContain(`data-front-matter-style="${style}"`);
+      expect(copyrightHtml).toContain('Ma Shan Zheng');
+      expect(copyrightHtml).toContain(expectedBg);
+
+      const proofHtml = generateProofHtmlDocument(book, edition, 'proof');
+      expect(proofHtml).toContain(expectedImg);
+      expect(proofHtml).toContain('Ma Shan Zheng');
+      expect(proofHtml).toContain(expectedBg);
+    }
+  });
 });

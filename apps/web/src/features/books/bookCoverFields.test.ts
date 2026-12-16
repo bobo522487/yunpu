@@ -222,4 +222,39 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
     expect(layoutSource).not.toMatch(/compileBookEdition\s*\(/);
     expect(workspaceSource).toMatch(/compileBookEdition\s*\(/);
   });
+
+  it('线装封面郡望与堂号竖排在同一纵列（非 flex-col）且双源注入齐伋复刻体字体', () => {
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      publishingMeta: {
+        ...DEFAULT_BOOK_LAYOUT.publishingMeta,
+        junwang: '颍川郡',
+        pageTemplates: { cover: 'pine_gold', title: 'traditional' },
+      },
+    };
+    const book = makeBook(layout);
+    const edition = makeEdition(layout, book);
+
+    const coverHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        page: edition.pages[0]!,
+        book,
+        layout,
+        resolvedHall: book.hallName,
+      }),
+    );
+
+    // vertical-rl 下必须用 flex-row 才能让郡望·堂号自上而下排成同一竖列，禁止 flex-col
+    const eyebrowTag = coverHtml.match(/<div[^>]*data-field="cover\.eyebrow"[^>]*>/)?.[0] ?? '';
+    expect(eyebrowTag).toContain('flex-row');
+    expect(eyebrowTag).toContain('whitespace-nowrap');
+    expect(eyebrowTag).not.toContain('flex-col');
+    expect(coverHtml).toContain('QIJIC');
+    expect(coverHtml).toContain('QIJIFALLBACK');
+
+    const proofHtml = generateProofHtmlDocument(book, edition, 'proof');
+    expect(proofHtml).toContain('registry.npmmirror.com/@chinese-fonts/hldqjt');
+    expect(proofHtml).toContain('fontsapi.zeoseven.com/81/main/result.css');
+    expect(proofHtml).toContain('QIJIFALLBACK');
+  });
 });

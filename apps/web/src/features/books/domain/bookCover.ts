@@ -24,6 +24,12 @@ const EARTHLY_BRANCHES = [
 const CHINESE_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'] as const;
 
 export const QIJIC_FONT_CSS_URL = 'https://fontsapi.zeoseven.com/81/main/result.css';
+export const QIJIC_CHINA_CDN_CSS_URL =
+  'https://registry.npmmirror.com/@chinese-fonts/hldqjt/3.0.0/files/dist/qiji-fallback/result.css';
+export const QIJIC_FONT_CSS_URLS: readonly string[] = [
+  QIJIC_CHINA_CDN_CSS_URL,
+  QIJIC_FONT_CSS_URL,
+];
 
 export interface FrontMatterFontOption {
   value: FrontMatterFontFamily;
@@ -37,7 +43,7 @@ export const FRONT_MATTER_FONT_OPTIONS: readonly FrontMatterFontOption[] = [
     value: 'qijic',
     label: '黄令东齐伋复刻体 (QIJIC)',
     shortLabel: '齐伋复刻体',
-    stack: '"QIJIC", "Noto Serif SC", "Songti SC", "STSong", serif',
+    stack: '"QIJIC", "QIJIFALLBACK", "Noto Serif SC", "Songti SC", "STSong", serif',
   },
   {
     value: 'song',

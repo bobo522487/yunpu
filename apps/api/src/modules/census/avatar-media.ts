@@ -15,8 +15,8 @@ import {
 import { toProjectMediaObjectKey } from "../project/media-gc";
 
 /**
- * 小程序经云函数中继上传采丁暂存头像的单图上限（2 MiB）。
- * 兼顾微信小程序云函数请求体上限与清晰人像画质。
+ * 采丁暂存头像的单图上限（2 MiB）。
+ * 兼顾移动端上传体积与清晰人像画质。
  */
 export const MAX_CENSUS_AVATAR_BYTES = 2 * 1024 * 1024;
 

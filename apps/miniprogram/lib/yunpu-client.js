@@ -1,6 +1,12 @@
 const defaultConfig = require("../config");
 const { ACTION_ROUTE_MAP, isAllowedMiniProgramApiPath } = require("./routes");
 
+const REQUEST_TIMEOUT_MS = 10000;
+
+function isValidHttpsBaseUrl(url) {
+  return typeof url === "string" && /^https:\/\/[^/\s]+/i.test(url);
+}
+
 function safeDecode(value) {
   if (typeof value !== "string") return "";
   try {
@@ -107,11 +113,14 @@ function createYunpuClient(deps) {
     }
 
     const wxApi = getWx();
-    if (!wxApi) {
+    if (!wxApi || typeof wxApi.request !== "function") {
       return Promise.reject(new Error("wx_runtime_unavailable"));
     }
 
     const { baseUrl } = resolveClientTarget(config, wxApi);
+    if (!isValidHttpsBaseUrl(baseUrl)) {
+      return Promise.reject(new Error("invalid_api_base_url"));
+    }
 
     return new Promise((resolve, reject) => {
       wxApi.request({
@@ -119,6 +128,7 @@ function createYunpuClient(deps) {
         method: "POST",
         header: { "content-type": "application/json" },
         data: body || {},
+        timeout: REQUEST_TIMEOUT_MS,
         success: (res) =>
           resolve({ statusCode: res.statusCode, data: res.data }),
         fail: (err) => reject(err),
@@ -138,11 +148,14 @@ function createYunpuClient(deps) {
     }
 
     const wxApi = getWx();
-    if (!wxApi) {
+    if (!wxApi || typeof wxApi.request !== "function") {
       return Promise.reject(new Error("wx_runtime_unavailable"));
     }
 
     const { baseUrl } = resolveClientTarget(config, wxApi);
+    if (!isValidHttpsBaseUrl(baseUrl)) {
+      return Promise.reject(new Error("invalid_api_base_url"));
+    }
 
     return new Promise((resolve, reject) => {
       const header = {};
@@ -158,6 +171,7 @@ function createYunpuClient(deps) {
         method,
         header,
         data: method === "GET" ? undefined : body || {},
+        timeout: REQUEST_TIMEOUT_MS,
         success: (res) =>
           resolve({ statusCode: res.statusCode, data: res.data }),
         fail: (err) => reject(err),
@@ -175,6 +189,7 @@ const defaultClient = createYunpuClient();
 
 module.exports = {
   ACTION_ROUTE_MAP,
+  REQUEST_TIMEOUT_MS,
   isAllowedMiniProgramApiPath,
   parseScanResult,
   createYunpuClient,

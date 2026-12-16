@@ -9,8 +9,9 @@ const { ACTION_ROUTE_MAP, isAllowedMiniProgramApiPath } =
     ACTION_ROUTE_MAP: Record<string, string>;
     isAllowedMiniProgramApiPath: (method: string, path: string) => boolean;
   };
-const { createYunpuClient, parseScanResult } =
+const { REQUEST_TIMEOUT_MS, createYunpuClient, parseScanResult } =
   require("../../apps/miniprogram/lib/yunpu-client.js") as {
+    REQUEST_TIMEOUT_MS: number;
     createYunpuClient: (deps?: Record<string, unknown>) => {
       callAction: (
         action: string,
@@ -172,6 +173,7 @@ describe("createYunpuClient", () => {
         url: "https://yunpu.t-plus.com.cn/api/v1/auth/wechat/miniprogram/scan",
         method: "POST",
         data: { ticket: "t_1" },
+        timeout: REQUEST_TIMEOUT_MS,
       }),
     );
 
@@ -223,6 +225,7 @@ describe("createYunpuClient", () => {
       expect.objectContaining({
         url: "https://yunpu.t-plus.com.cn/api/v1/projects/11111111-2222-3333-4444-555555555555/subgraph?rootPersonId=abc&upDepth=3",
         method: "GET",
+        timeout: REQUEST_TIMEOUT_MS,
         header: expect.objectContaining({
           Authorization: "Bearer signed.tok",
         }),
@@ -236,6 +239,32 @@ describe("createYunpuClient", () => {
         token: "signed.tok",
       }),
     ).rejects.toThrow("disallowed_api_path");
+  });
+
+  it("rejects non-HTTPS baseUrl and incomplete wx runtime early", async () => {
+    const request = vi.fn();
+    const badUrlClient = createYunpuClient({
+      config: { API_BASE_URL: "http://127.0.0.1:3001" },
+      wxApi: { request },
+    });
+    await expect(badUrlClient.callAction("scan", {})).rejects.toThrow(
+      "invalid_api_base_url",
+    );
+    await expect(
+      badUrlClient.apiRequest({ method: "GET", path: "/api/v1/projects" }),
+    ).rejects.toThrow("invalid_api_base_url");
+    expect(request).not.toHaveBeenCalled();
+
+    const badWxClient = createYunpuClient({
+      config: { API_BASE_URL: "https://yunpu.t-plus.com.cn" },
+      wxApi: {},
+    });
+    await expect(badWxClient.callAction("scan", {})).rejects.toThrow(
+      "wx_runtime_unavailable",
+    );
+    await expect(
+      badWxClient.apiRequest({ method: "GET", path: "/api/v1/projects" }),
+    ).rejects.toThrow("wx_runtime_unavailable");
   });
 });
 

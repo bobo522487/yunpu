@@ -153,9 +153,11 @@ describe('bookCatalog deep module', () => {
       graphIndexByChart: {},
     });
     expect(withTitlePage.pages[0].type).toBe('cover');
-    expect(withTitlePage.pages[1].sourceNodeId).toBe('system-title-page');
-    expect(withTitlePage.pages[2].type).toBe('toc');
-    expect(withTitlePage.pages[2].tocEntries?.[0]?.sectionLabel).toBe('卷末');
+    expect(withTitlePage.pages[1].type).toBe('title_page');
+    expect(withTitlePage.pages[2].type).toBe('copyright');
+    expect(withTitlePage.pages[3].type).toBe('toc');
+    expect(withTitlePage.pages[3].tocEntries?.[0]?.sectionLabel).toBe('卷末');
+    expect(withTitlePage.pages.at(-1)?.type).toBe('back_cover');
 
     const withoutTitlePage = compileBookEdition({
       projectId: 'proj-1',
@@ -176,6 +178,7 @@ describe('bookCatalog deep module', () => {
     });
     expect(withoutTitlePage.pages[0].type).toBe('cover');
     expect(withoutTitlePage.pages[1].type).toBe('toc');
+    expect(withoutTitlePage.pages.at(-1)?.type).toBe('back_cover');
   });
 
   it('resolves all drag-and-drop targets into pure reorder_node commands without UI coupling', () => {

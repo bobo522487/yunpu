@@ -49,6 +49,7 @@ describe('book workflow responsive & touch baseline (W13)', () => {
     const files = [
       'BookWorkspace.tsx',
       'BookStepNav.tsx',
+      'BookCoverStep.tsx',
       'BookCatalogStep.tsx',
       'CatalogSection.tsx',
       'CatalogArticleCard.tsx',

@@ -90,7 +90,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   } = useBookActions(activeProjectId);
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [isEditMetaModalOpen, setIsEditMetaModalOpen] = useState(false);
   const [customTemplates, setCustomTemplates] = useState<BookTemplatePreset[]>(
     () => loadCustomBookTemplates(),
   );
@@ -167,6 +166,9 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     return auditBookArticles(activeProjectId, activeBook, articlesByKey);
   }, [activeProjectId, activeBook, articlesByKey]);
 
+
+  const resolvedHall = activeBook?.hallName || activeProject?.hallName || '';
+
   // Real-time deterministic book compilation (SSOT with Preview & Export PDF)
   const liveEdition = useMemo(() => {
     if (!activeBook) return null;
@@ -178,6 +180,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       personsByChart,
       graphIndexByChart,
       projectSurname: projectSurname || undefined,
+      resolvedHall: resolvedHall || undefined,
       generationWords: activeProject?.generationWords,
     });
   }, [
@@ -188,6 +191,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     personsByChart,
     graphIndexByChart,
     projectSurname,
+    resolvedHall,
     activeProject?.generationWords,
   ]);
 
@@ -355,8 +359,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       </div>
     );
   }
-
-  const resolvedHall = activeBook.hallName || activeProject?.hallName || '';
   const totalPages = liveEdition.pages?.length ?? 0;
 
   if (!canWrite) {
@@ -491,8 +493,13 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           book={activeBook}
           edition={liveEdition}
           resolvedHall={resolvedHall}
+          bookSeq={Math.max(1, books.findIndex((b) => b.id === activeBook.id) + 1)}
           onLayoutPatch={handleLayoutPatch}
-          onEditBookMeta={() => setIsEditMetaModalOpen(true)}
+          onUpdateBookMeta={(patch) => {
+            void updateBookMeta(activeBook.id, patch).catch((err) =>
+              toast.error(`保存失败：${errorMessage(err)}`),
+            );
+          }}
           onPrintPdf={handlePrintPdf}
           onNextStep={handleGoNext}
         />
@@ -508,7 +515,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           generationWords={activeProject?.generationWords ?? []}
           graphIndexByChart={graphIndexByChart}
           dispatchCatalogCommand={dispatchCatalogCommand}
-          onEditBookMeta={() => setIsEditMetaModalOpen(true)}
+          onEditBookMeta={() => handleStepChange('cover')}
           onToggleTitlePage={(enabled) =>
             void toggleTitlePage(activeBook.id, enabled)
           }
@@ -527,6 +534,11 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           resolvedHall={resolvedHall}
           customTemplates={customTemplates}
           onLayoutPatch={handleLayoutPatch}
+          onUpdateHeaderName={(headerName) => {
+            void updateBookMeta(activeBook.id, { headerName }).catch((err) =>
+              toast.error(`保存失败：${errorMessage(err)}`),
+            );
+          }}
           onApplyTemplate={handleApplyTemplate}
           onSaveCurrentAsTemplate={handleSaveCurrentAsTemplate}
           onRenameCustomTemplate={handleRenameCustomTemplate}
@@ -546,28 +558,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         />
       )}
 
-      {/* Edit Book Meta & Publishing Info Modal (封面与扉页编辑) */}
-      <BookMetaModal
-        open={isEditMetaModalOpen}
-        mode="edit"
-        initialValue={{
-          bookName: activeBook.bookName,
-          headerName: activeBook.headerName,
-          hallName: activeBook.hallName || resolvedHall,
-          volumeNo: activeBook.volumeNo,
-          editor: activeBook.editor,
-          publishingMeta: activeBook.layoutConfig.publishingMeta,
-        }}
-        onClose={() => setIsEditMetaModalOpen(false)}
-        onSubmit={(input) => {
-          void updateBookMeta(activeBook.id, input)
-            .then(() => {
-              setIsEditMetaModalOpen(false);
-              toast.success('已更新封面与扉页编委信息');
-            })
-            .catch((err) => toast.error(`保存失败：${errorMessage(err)}`));
-        }}
-      />
     </div>
   );
 };

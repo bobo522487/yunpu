@@ -78,7 +78,7 @@ describe('BookCatalogWorkbench', () => {
     );
 
     expect(html).toContain('封面与扉页');
-    expect(html).toContain('扉页与编委版权信息');
+    expect(html).toContain('扉页与版权页');
     expect(html).toContain('卷首 · 源流与规制');
     expect(html).toContain('正文 · 谱系图录');
     expect(html).toContain('卷末 · 人物、文献与纪实');

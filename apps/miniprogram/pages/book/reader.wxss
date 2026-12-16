@@ -467,3 +467,113 @@
   font-size: 22rpx;
   color: var(--primary);
 }
+
+
+/* 四页前置/封底样式（ADR-0102：传统 / 现代） */
+.fm-traditional .cover-border {
+  background-color: #f4eee2;
+  color: #2b2118;
+  border: 6rpx double #2b2118;
+}
+
+.fm-modern .cover-border {
+  background-color: #fafaf8;
+  color: #1f2933;
+  border-left: none;
+  border-right: none;
+  border-top: 2rpx solid #1f2933;
+  border-bottom: 2rpx solid #1f2933;
+  border-radius: 0;
+}
+
+.cover-title-inner {
+  font-size: 44rpx;
+}
+
+.cover-volume {
+  margin-top: 32rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid currentColor;
+  font-size: 26rpx;
+  letter-spacing: 6rpx;
+  opacity: 0.8;
+}
+
+.fm-foot-group {
+  margin-top: 40rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.fm-summary {
+  width: 100%;
+  font-size: 26rpx;
+  line-height: 1.9;
+  text-align: left;
+  margin: 32rpx 0;
+  white-space: pre-wrap;
+}
+
+.fm-archive {
+  font-size: 22rpx;
+  font-family: monospace;
+  letter-spacing: 2rpx;
+  opacity: 0.72;
+}
+
+.fm-copyright-box {
+  align-items: stretch;
+  justify-content: space-between;
+  padding: 44rpx 32rpx;
+}
+
+.fm-cr-title {
+  text-align: center;
+  font-size: 28rpx;
+  font-weight: 600;
+  letter-spacing: 8rpx;
+  padding-bottom: 20rpx;
+  border-bottom: 1rpx solid currentColor;
+  opacity: 0.85;
+}
+
+.fm-cr-rows {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14rpx;
+  margin: 28rpx 0;
+}
+
+.fm-cr-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 20rpx;
+  font-size: 25rpx;
+  line-height: 1.7;
+}
+
+.fm-cr-label {
+  width: 136rpx;
+  flex-shrink: 0;
+  text-align: right;
+  opacity: 0.7;
+}
+
+.fm-cr-value {
+  flex: 1;
+  font-weight: 500;
+  word-break: break-all;
+}
+
+.fm-cr-footer {
+  text-align: center;
+  font-size: 22rpx;
+  letter-spacing: 4rpx;
+  padding-top: 18rpx;
+  border-top: 1rpx solid currentColor;
+  opacity: 0.72;
+}

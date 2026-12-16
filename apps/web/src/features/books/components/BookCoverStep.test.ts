@@ -15,7 +15,16 @@ function makeBook(): BookRecord {
     editor: '张氏编委会',
     compilationDate: '2026-12-16',
     sections: createEmptyBookSections(),
-    layoutConfig: DEFAULT_BOOK_LAYOUT,
+    layoutConfig: {
+      ...DEFAULT_BOOK_LAYOUT,
+      publishingMeta: {
+        ...DEFAULT_BOOK_LAYOUT.publishingMeta,
+        junwang: '清河郡',
+        ancestorLine: '张挥公支系',
+        editionNo: 3,
+        summary: '清河张氏源远流长，谨以此谱传世。',
+      },
+    },
     updatedAt: '2026-12-16T00:00:00Z',
   };
 }
@@ -34,67 +43,55 @@ function makeEdition(book: BookRecord): BookEdition {
     printStatus: 'none',
     publishedAt: null,
     layoutSnapshot: book.layoutConfig,
-    pages: [
-      {
-        pageNo: 1,
-        type: 'cover',
-        sectionCode: 'cover',
-        headerTitle: book.headerName,
-        eyebrowTitle: book.volumeNo,
-        hallName: book.hallName,
-        title: book.bookName,
-      },
-      {
-        pageNo: 2,
-        type: 'toc',
-        sectionCode: 'preface',
-        headerTitle: book.headerName,
-        eyebrowTitle: '目录',
-        hallName: book.hallName || '',
-        title: '目录',
-      },
-    ],
+    pages: [],
     createdAt: '2026-12-16 10:00',
   };
 }
 
-function render() {
-  const book = makeBook();
+function render(book: BookRecord = makeBook()) {
   return renderToStaticMarkup(
     React.createElement(BookCoverStep, {
       book,
       edition: makeEdition(book),
       resolvedHall: book.hallName || '',
+      bookSeq: 1,
+      onUpdateBookMeta: vi.fn(),
       onLayoutPatch: vi.fn(),
-      onEditBookMeta: vi.fn(),
       onPrintPdf: vi.fn(),
       onNextStep: vi.fn(),
     }),
   );
 }
 
-describe('BookCoverStep（选择封面 · ADR-0101）', () => {
-  it('渲染封面信息、装帧切换与四个字段开关', () => {
+describe('BookCoverStep（封面与扉页 · 成对配置工作台 · ADR-0102）', () => {
+  it('渲染双 Tab、封面与封底字段表单、成对模板卡片及实时双页预览', () => {
     const html = render();
-    expect(html).toContain('选择封面');
+    expect(html).toContain('封面与扉页');
+    expect(html).toContain('封面 · 封底');
+    expect(html).toContain('扉页 · 版权');
+    expect(html).toContain('在书中显示封面与封底');
     expect(html).toContain('清河张氏宗谱');
-    expect(html).toContain('百忍堂');
-    expect(html).toContain('编辑封面与扉页信息');
-    expect(html).toContain('装帧样式');
-    expect(html).toContain('古籍线装');
-    expect(html).toContain('现代精装');
-    expect(html).toContain('封面字段');
-    expect(html).toContain('堂号 / 家族');
-    expect(html).toContain('卷次');
-    expect(html).toContain('编修者');
-    expect(html).toContain('编修年份');
+    expect(html).toContain('郡望');
+    expect(html).toContain('堂号');
+    expect(html).toContain('支系题');
+    expect(html).toContain('修次');
+    expect(html).toContain('卷号');
+    expect(html).toContain('内容提要');
+    expect(html).toContain('存档编号');
+    expect(html).toContain('传统');
+    expect(html).toContain('现代');
   });
 
-  it('提供下一步导航并复用封面大图预览', () => {
+  it('严格遵循 GLOSSARY.md 术语规范，不出现禁用词', () => {
+    const html = render();
+    expect(html).not.toContain('世系');
+    expect(html).not.toContain('简介');
+    expect(html).not.toContain('族员');
+  });
+
+  it('提供下一步导航与导出 PDF 操作', () => {
     const html = render();
     expect(html).toContain('下一步：目录编排');
     expect(html).toContain('导出 PDF');
-    expect(html).toContain('与印刷校样、导出 PDF 同源');
-    expect(html).toContain('data-testid="book-page-viewer"');
   });
 });

@@ -6,6 +6,8 @@ import {
   formatPageNumberLabel,
 } from '../bookFormat';
 import { getPublicationFontStack } from '@/lib/banxinTypography';
+import { isFrontMatterPageType } from '../domain/bookFrontMatter';
+import { FrontMatterPage } from './FrontMatterPage';
 import type {
   BookLayoutConfig,
   BookRecord,
@@ -19,6 +21,7 @@ export interface CompiledPageRendererProps {
   book: BookRecord;
   layout: BookLayoutConfig;
   resolvedHall?: string;
+  highlightedField?: string | null;
   onJumpToPage?: (pageNo: number) => void;
 }
 
@@ -27,6 +30,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   book,
   layout,
   resolvedHall,
+  highlightedField,
   onJumpToPage,
 }) => {
   const isThread = layout.bindingStyle === 'thread';
@@ -56,40 +60,14 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
         ? 'text-[12px] leading-[1.7]'
         : 'text-[13px] leading-[1.9]';
 
-  if (page.type === 'cover') {
-    // 封面字段级显示开关（ADR-0100）：缺省视为显示，兼容历史快照。
-    const showHall = layout.showCoverHallName !== false;
-    const showVolume = layout.showCoverVolume !== false;
-    const showEditor = layout.showCoverEditor !== false;
-    const showDate = layout.showCoverCompilationDate !== false;
-    const eyebrowParts = [
-      showHall ? hallName || '家族正谱' : '',
-      showVolume ? resolvedVolume : '',
-    ].filter(Boolean);
-    const editorPart = showEditor ? `${book.editor || '家族编委会'} 编修` : '';
-    const datePart = showDate && book.compilationDate ? book.compilationDate : '';
-    const metaParts = [editorPart, datePart].filter(Boolean);
+  if (isFrontMatterPageType(page.type)) {
     return (
-      <div className="flex-1 border-[3px] border-double border-[#2b2118] dark:border-foreground/60 p-10 flex flex-col items-center justify-between text-center">
-        {eyebrowParts.length > 0 && (
-          <div className="text-[13px] tracking-[0.35em] text-[#6b5c4d] dark:text-muted-foreground">
-            {eyebrowParts.join(' · ')}
-          </div>
-        )}
-        <h1
-          className="text-[34px] font-bold tracking-[0.28em] py-10"
-          style={{
-            writingMode: isThread ? 'vertical-rl' : 'horizontal-tb',
-          }}
-        >
-          {book.bookName}
-        </h1>
-        {metaParts.length > 0 && (
-          <div className="text-[13px] tracking-[0.15em] text-[#4b3f35] dark:text-muted-foreground">
-            {metaParts.join(' · ')}
-          </div>
-        )}
-      </div>
+      <FrontMatterPage
+        page={page}
+        book={book}
+        resolvedHall={resolvedHall}
+        highlightedField={highlightedField}
+      />
     );
   }
 

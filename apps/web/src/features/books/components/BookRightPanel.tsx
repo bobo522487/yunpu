@@ -15,6 +15,9 @@ export interface BookRightPanelProps {
 
 const PAGE_TYPE_LABELS: Record<CompiledPage['type'], string> = {
   cover: '封面',
+  title_page: '扉页',
+  copyright: '版权',
+  back_cover: '封底',
   toc: '总目',
   article: '谱文',
   lineage_index: '检索',
@@ -77,20 +80,40 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
 
               {/* Miniature Book Page */}
               <div className="w-full aspect-[185/260] rounded-[3px] bg-[#fffdf8] dark:bg-card border border-border shadow-[0_1px_4px_rgba(0,0,0,0.06)] p-2 flex overflow-hidden text-[#1f1a14] dark:text-foreground">
-                {page.type === 'cover' ? (
-                  <div className="flex-1 border border-double border-current/45 flex flex-col items-center justify-between py-3 px-1.5 text-center">
+                {page.type === 'cover' ||
+                page.type === 'title_page' ||
+                page.type === 'copyright' ||
+                page.type === 'back_cover' ? (
+                  <div
+                    className={`flex-1 flex flex-col items-center justify-between py-2.5 px-1.5 text-center ${
+                      (page.pageTemplate ?? 'traditional') === 'traditional'
+                        ? 'bg-[#F4EEE2] text-[#2B2118] border border-double border-[#2B2118]/55'
+                        : 'bg-[#FAFAF8] text-[#1F2933] border-y border-[#1F2933]/55'
+                    }`}
+                  >
                     <span className="text-[7px] tracking-widest opacity-65 truncate max-w-full">
-                      {hallName || '家族正谱'} · {volumeNo || '卷一'}
+                      {page.frontMatter?.eyebrow ||
+                        (page.type === 'copyright'
+                          ? '版权牌记'
+                          : [hallName, volumeNo].filter(Boolean).join(' · '))}
                     </span>
                     <span
-                      className="text-[12px] font-bold tracking-[0.25em] leading-snug"
+                      className="text-[12px] font-bold tracking-[0.2em] leading-snug truncate max-w-full"
                       style={{
-                        writingMode: isThread ? 'vertical-rl' : 'horizontal-tb',
+                        writingMode:
+                          (page.type === 'cover' || page.type === 'title_page') &&
+                          (page.pageTemplate ?? 'traditional') === 'traditional'
+                            ? 'vertical-rl'
+                            : 'horizontal-tb',
                       }}
                     >
-                      {bookName}
+                      {page.type === 'cover' || page.type === 'title_page'
+                        ? page.frontMatter?.title || bookName
+                        : PAGE_TYPE_LABELS[page.type]}
                     </span>
-                    <span className="text-[6px] opacity-50">家谱封面</span>
+                    <span className="text-[6px] opacity-55">
+                      {PAGE_TYPE_LABELS[page.type]}
+                    </span>
                   </div>
                 ) : (
                   <div className="flex-1 border border-current/35 flex min-w-0">

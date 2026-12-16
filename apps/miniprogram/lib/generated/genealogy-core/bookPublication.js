@@ -12,6 +12,9 @@ exports.extractBookToc = extractBookToc;
 exports.normalizeCompiledPage = normalizeCompiledPage;
 exports.BOOK_SECTION_LABELS = {
     cover: "封面",
+    title_page: "扉页",
+    copyright: "版权",
+    back_cover: "封底",
     toc: "目录",
     preface: "卷首",
     body: "正文",
@@ -156,6 +159,7 @@ function extractBookToc(pages) {
  * Web（预览/打印）与小程序只需按自身单位映射展示。
  */
 function normalizeCompiledPage(rawPage, index = 0) {
+    var _a;
     const page = rawPage || {};
     const type = String(page.type || "article");
     const sectionCode = String(page.sectionCode || "body");
@@ -172,6 +176,10 @@ function normalizeCompiledPage(rawPage, index = 0) {
         title: String(page.title || page.headerTitle || ""),
         author: String(page.author || ""),
         contentHtml: rawHtml,
+        pageTemplate: page.pageTemplate === "modern" || page.pageTemplate === "traditional"
+            ? page.pageTemplate
+            : undefined,
+        frontMatter: (_a = page.frontMatter) !== null && _a !== void 0 ? _a : undefined,
         paragraphs: [],
         tocEntries: [],
         indexRows: [],

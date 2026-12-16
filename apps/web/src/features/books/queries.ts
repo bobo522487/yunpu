@@ -338,19 +338,32 @@ export function useBookActions(projectId: string) {
   );
 
   const updateBookMeta = useCallback(
-    (bookId: string, meta: BookMetaInput) =>
+    (bookId: string, meta: Partial<BookMetaInput>) =>
       patchBook(bookId, (b) => ({
-        bookName: meta.bookName.trim() || b.bookName,
-        headerName: meta.headerName.trim() || b.headerName,
-        hallName: meta.hallName.trim(),
-        volumeNo: sanitizeVolumeNo(meta.volumeNo),
-        editor: meta.editor.trim(),
-        compilationDate: meta.compilationDate || b.compilationDate,
+        ...(meta.bookName !== undefined
+          ? { bookName: meta.bookName.trim() || b.bookName }
+          : {}),
+        ...(meta.headerName !== undefined
+          ? { headerName: meta.headerName.trim() || b.bookName }
+          : {}),
+        ...(meta.hallName !== undefined
+          ? { hallName: meta.hallName.trim() }
+          : {}),
+        ...(meta.volumeNo !== undefined
+          ? { volumeNo: sanitizeVolumeNo(meta.volumeNo) }
+          : {}),
+        ...(meta.editor !== undefined ? { editor: meta.editor.trim() } : {}),
+        ...(meta.compilationDate !== undefined
+          ? { compilationDate: meta.compilationDate }
+          : {}),
         ...(meta.publishingMeta !== undefined
           ? {
               layoutConfig: {
                 ...b.layoutConfig,
-                publishingMeta: meta.publishingMeta,
+                publishingMeta: {
+                  ...(b.layoutConfig.publishingMeta ?? {}),
+                  ...meta.publishingMeta,
+                },
               },
             }
           : {}),

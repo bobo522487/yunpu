@@ -26,13 +26,52 @@
     <!-- 正文卷面 -->
     <scroll-view scroll-y scroll-top="{{scrollTop}}" class="page-scroll">
       <view class="paper-sheet card-paper">
-        <!-- 封面页 -->
-        <view wx:if="{{currentPage.type === 'cover'}}" class="cover-page">
+        <!-- 封面页（封一） -->
+        <view wx:if="{{currentPage.type === 'cover'}}" class="cover-page fm-{{currentPage.pageTemplate || 'traditional'}}">
           <view class="cover-border">
-            <text wx:if="{{currentPage.hallName}}" class="cover-hall">{{currentPage.hallName}}</text>
-            <text class="cover-title">{{currentPage.title || bookName}}</text>
-            <text wx:if="{{currentPage.eyebrowTitle}}" class="cover-sub">{{currentPage.eyebrowTitle}}</text>
-            <text class="cover-meta">共 {{edition.pageCount || totalPages}} 页 · 收录 {{edition.memberCount || 0}} 人</text>
+            <text wx:if="{{currentPage.frontMatter.eyebrow || currentPage.hallName}}" class="cover-hall">{{currentPage.frontMatter.eyebrow || currentPage.hallName}}</text>
+            <text class="cover-title">{{currentPage.frontMatter.title || currentPage.title || bookName}}</text>
+            <text wx:if="{{currentPage.frontMatter.subtitle}}" class="cover-sub">{{currentPage.frontMatter.subtitle}}</text>
+            <text wx:if="{{currentPage.frontMatter.volumeNo}}" class="cover-volume">{{currentPage.frontMatter.volumeNo}}</text>
+          </view>
+        </view>
+
+        <!-- 扉页正面 -->
+        <view wx:elif="{{currentPage.type === 'title_page'}}" class="cover-page fm-{{currentPage.pageTemplate || 'traditional'}}">
+          <view class="cover-border">
+            <text wx:if="{{currentPage.frontMatter.eyebrow}}" class="cover-hall">{{currentPage.frontMatter.eyebrow}}</text>
+            <text class="cover-title cover-title-inner">{{currentPage.frontMatter.title || currentPage.title || bookName}}</text>
+            <text wx:if="{{currentPage.frontMatter.subtitle}}" class="cover-sub">{{currentPage.frontMatter.subtitle}}</text>
+            <view class="fm-foot-group">
+              <text wx:if="{{currentPage.frontMatter.publisher}}" class="cover-meta">{{currentPage.frontMatter.publisher}}</text>
+              <text wx:if="{{currentPage.frontMatter.compilationDate}}" class="cover-meta">{{currentPage.frontMatter.compilationDate}}</text>
+            </view>
+          </view>
+        </view>
+
+        <!-- 扉页背面（版权/牌记） -->
+        <view wx:elif="{{currentPage.type === 'copyright'}}" class="cover-page fm-{{currentPage.pageTemplate || 'traditional'}}">
+          <view class="cover-border fm-copyright-box">
+            <text class="fm-cr-title">{{currentPage.pageTemplate === 'modern' ? '版权信息' : '版权牌记'}}</text>
+            <view class="fm-cr-rows">
+              <view wx:for="{{currentPage.frontMatter.copyrightRows}}" wx:key="key" class="fm-cr-row">
+                <text class="fm-cr-label">{{item.label}}</text>
+                <text class="fm-cr-value" user-select="{{true}}">{{item.value}}</text>
+              </view>
+            </view>
+            <text class="fm-cr-footer">{{currentPage.frontMatter.footerNote || '内部资料 · 免费赠阅'}}</text>
+          </view>
+        </view>
+
+        <!-- 封底（封四） -->
+        <view wx:elif="{{currentPage.type === 'back_cover'}}" class="cover-page fm-{{currentPage.pageTemplate || 'traditional'}}">
+          <view class="cover-border">
+            <text wx:if="{{currentPage.frontMatter.eyebrow}}" class="cover-hall">{{currentPage.frontMatter.eyebrow}}</text>
+            <text wx:if="{{currentPage.frontMatter.summary}}" class="fm-summary" user-select="{{true}}">{{currentPage.frontMatter.summary}}</text>
+            <view class="fm-foot-group">
+              <text class="cover-meta">{{currentPage.frontMatter.custodyNote || '珍贵族谱 · 妥为珍藏'}}</text>
+              <text wx:if="{{currentPage.frontMatter.archiveCode}}" class="fm-archive">{{currentPage.frontMatter.archiveCode}}</text>
+            </view>
           </view>
         </view>
 
@@ -111,7 +150,7 @@
           </view>
         </view>
 
-        <view class="paper-footer">
+        <view wx:if="{{currentPage.type !== 'cover' && currentPage.type !== 'title_page' && currentPage.type !== 'copyright' && currentPage.type !== 'back_cover'}}" class="paper-footer">
           <text>— 第 {{currentPage.pageNo}} 页 —</text>
         </view>
       </view>

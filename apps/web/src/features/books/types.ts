@@ -1,5 +1,11 @@
 import type {
+  CoreFrontMatterPayload,
+  CoreFrontMatterStyle,
+} from '@yunpu/genealogy-core';
+import type {
   BookBindingStyle,
+  BookFrontMatterStyle,
+  BookPageTemplates,
   BookBorderStyle,
   BookDensity,
   BookDto,
@@ -29,6 +35,10 @@ export type BookStep = 'cover' | 'catalog' | 'layout' | 'editions';
 
 export type {
   BookBindingStyle,
+  BookFrontMatterStyle,
+  BookPageTemplates,
+  CoreFrontMatterPayload,
+  CoreFrontMatterStyle,
   BookBorderStyle,
   BookDensity,
   BookFishtailStyle,
@@ -77,6 +87,8 @@ export type CompiledPage = SharedCompiledPage & {
   title?: string;
   author?: string;
   contentHtml?: string;
+  pageTemplate?: BookFrontMatterStyle;
+  frontMatter?: CoreFrontMatterPayload;
   tocEntries?: CompiledTocEntry[];
   indexRows?: Array<{
     name: string;

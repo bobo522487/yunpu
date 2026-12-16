@@ -14,21 +14,24 @@ export const CatalogFrontMatter: React.FC<CatalogFrontMatterProps> = ({
   onToggleTitlePage,
 }) => {
   const pub = book.layoutConfig.publishingMeta;
+  const showCoverPage = pub?.showCoverPage !== false;
   const showTitlePage = pub?.showTitlePage !== false;
+
   const coverSummary = [
     book.bookName,
-    book.hallName || '未设堂号',
-    pub?.editionRound || book.volumeNo || '卷一',
+    pub?.junwang || '',
+    book.hallName || '',
+    book.volumeNo || '',
   ]
     .filter(Boolean)
     .join(' · ');
+
   const titlePageParts = [
-    pub?.junwang ? `郡望：${pub.junwang}` : '',
-    book.hallName ? `堂号：${book.hallName}` : '',
+    pub?.ancestorLine ? `支系题：${pub.ancestorLine}` : '',
+    pub?.publisher ? `编纂：${pub.publisher}` : '',
+    book.editor ? `主编：${book.editor}` : '',
     pub?.editorialBoard ? '已填编委会' : '',
-    pub?.publisher ? `承印：${pub.publisher}` : '',
     pub?.archiveCode ? `存档：${pub.archiveCode}` : '',
-    pub?.issueDate ? `发行：${pub.issueDate}` : '',
   ].filter(Boolean);
 
   return (
@@ -40,7 +43,7 @@ export const CatalogFrontMatter: React.FC<CatalogFrontMatterProps> = ({
             <span>封面与扉页</span>
           </h2>
           <span className="text-[12px] text-muted-foreground truncate">
-            （不入总目录 · 单列前页）
+            （不入总目录 · 单列前页与封底）
           </span>
         </div>
         {onEditBookMeta && (
@@ -56,12 +59,18 @@ export const CatalogFrontMatter: React.FC<CatalogFrontMatterProps> = ({
       </div>
 
       <div className="p-3.5 space-y-2">
-        {/* 封面行 */}
-        <div className="rounded-lg border border-border/75 bg-[var(--surface-subtle)]/65 px-3 py-2 flex items-center justify-between gap-3">
+        {/* 封面与封底行 */}
+        <div
+          className={`rounded-lg border px-3 py-2 flex items-center justify-between gap-3 transition-colors ${
+            showCoverPage
+              ? 'border-border/75 bg-[var(--surface-subtle)]/65'
+              : 'border-dashed border-border/70 bg-background/40 opacity-70'
+          }`}
+        >
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-[13px] font-medium text-foreground shrink-0">
-                封面
+                封面与封底
               </span>
               <span className="text-[12px] text-muted-foreground truncate">
                 {coverSummary}
@@ -69,11 +78,11 @@ export const CatalogFrontMatter: React.FC<CatalogFrontMatterProps> = ({
             </div>
           </div>
           <span className="px-1.5 py-0.5 rounded bg-muted/80 text-[12px] font-mono text-muted-foreground tabular-nums shrink-0">
-            P.01
+            {showCoverPage ? 'P.01 / 封底' : '已隐藏'}
           </span>
         </div>
 
-        {/* 扉页与编委版权信息行 */}
+        {/* 扉页与版权信息行 */}
         <div
           className={`rounded-lg border px-3 py-2 flex items-center justify-between gap-3 transition-colors ${
             showTitlePage
@@ -84,19 +93,19 @@ export const CatalogFrontMatter: React.FC<CatalogFrontMatterProps> = ({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
               <span className="text-[13px] font-medium text-foreground shrink-0">
-                扉页与编委版权信息
+                扉页与版权页
               </span>
               <span className="text-[12px] text-muted-foreground truncate">
                 {titlePageParts.length > 0
                   ? titlePageParts.join(' · ')
-                  : '点击右上角「编辑信息」可补充郡望、编委会与印制存档信息'}
+                  : '点击右上角「编辑信息」前往第一步补充郡望、编委会与版权信息'}
               </span>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             {showTitlePage && (
               <span className="px-1.5 py-0.5 rounded bg-muted/80 text-[12px] font-mono text-muted-foreground tabular-nums shrink-0">
-                P.02
+                {showCoverPage ? 'P.02–03' : 'P.01–02'}
               </span>
             )}
             {onToggleTitlePage && (

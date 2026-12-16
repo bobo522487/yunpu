@@ -55,7 +55,15 @@ jobs:
   build-and-push:
     needs: gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: yunpu-api
+            dockerfile: docker/api.Dockerfile
+          - name: yunpu-web
+            dockerfile: docker/web.Dockerfile
     steps:
       - uses: actions/checkout@v4
 
@@ -83,57 +91,40 @@ jobs:
           username: ${{ secrets.ACR_USERNAME }}
           password: ${{ secrets.ACR_PASSWORD }}
 
-      - name: Compute full image tag lists
+      - name: Compute full image tag list
         id: images
         shell: bash
         env:
           ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
           ACR_NAMESPACE: ${{ secrets.ACR_NAMESPACE }}
+          IMAGE_NAME: ${{ matrix.name }}
           RAW_TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           IFS=',' read -r -a TAG_ARR <<< "$RAW_TAGS"
-          API_TAGS=""
-          WEB_TAGS=""
+          FULL_TAGS=""
           for t in "${TAG_ARR[@]}"; do
-            API_TAGS+="${ACR_REGISTRY}/${ACR_NAMESPACE}/yunpu-api:${t}"$'\n'
-            WEB_TAGS+="${ACR_REGISTRY}/${ACR_NAMESPACE}/yunpu-web:${t}"$'\n'
+            FULL_TAGS+="${ACR_REGISTRY}/${ACR_NAMESPACE}/${IMAGE_NAME}:${t}"$'\n'
           done
           {
-            echo "api<<EOF"
-            printf "%s" "$API_TAGS"
-            echo "EOF"
-            echo "web<<EOF"
-            printf "%s" "$WEB_TAGS"
+            echo "tags<<EOF"
+            printf "%s" "$FULL_TAGS"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Build and push yunpu-api (linux/amd64)
+      - name: Build and push ${{ matrix.name }} (linux/amd64)
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: docker/api.Dockerfile
+          file: ${{ matrix.dockerfile }}
           platforms: linux/amd64
           push: true
           provenance: false
           sbom: false
-          tags: ${{ steps.images.outputs.api }}
-          cache-from: type=gha,scope=yunpu-api
-          cache-to: type=gha,mode=max,scope=yunpu-api
-
-      - name: Build and push yunpu-web (linux/amd64)
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: docker/web.Dockerfile
-          platforms: linux/amd64
-          push: true
-          provenance: false
-          sbom: false
-          tags: ${{ steps.images.outputs.web }}
-          cache-from: type=gha,scope=yunpu-web
-          cache-to: type=gha,mode=max,scope=yunpu-web
+          tags: ${{ steps.images.outputs.tags }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
       - name: Print ECS Podman deploy command
         run: |
-          echo "Published tag: ${{ steps.meta.outputs.primary_tag }}"
+          echo "Published ${{ matrix.name }} tag: ${{ steps.meta.outputs.primary_tag }}"
           echo "Run on 2C1G ECS: /opt/yunpu/repo/scripts/prod/deploy.sh ${{ steps.meta.outputs.primary_tag }}"

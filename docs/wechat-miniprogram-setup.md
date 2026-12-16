@@ -13,13 +13,13 @@
 
 1. 登录 [微信公众平台](https://mp.weixin.qq.com/)（使用注册邮箱对应的管理员微信扫码）。
 2. **获取 AppSecret**：左侧菜单「开发管理 → 开发设置 → 开发者 ID」，点击生成并妥善保存 `AppSecret`（**切勿提交到 Git 仓库**）。
-3. **配置 HTTPS 合法域名（ADR-0095，当前默认直连）**：在「开发管理 → 开发设置 → 服务器域名 → `request` 合法域名」中添加 `https://yunpu.t-plus.com.cn`。小程序当前全部版本（`release` / `trial` / `develop`）均直连生产域名；若后续恢复开发版独立环境，再补充 `https://yunpu-dev.t-plus.com.cn` 并按 `wx.getAccountInfoSync().miniProgram.envVersion` 分流。
+3. **配置 HTTPS 合法域名（ADR-0095 / ADR-0096，当前默认直连）**：在「开发管理 → 开发设置 → 服务器域名 → `request` 合法域名」中添加 `https://yunpu.t-plus.com.cn`。小程序当前全部版本（`release` / `trial` / `develop`）均直连生产域名（`develop → prod` 为临时过渡，退出条件见 ADR-0096）；恢复开发版独立环境时，再补充 `https://yunpu-dev.t-plus.com.cn` 并按 `wx.getAccountInfoSync().miniProgram.envVersion` 分流。
 4. **免费完成小程序 ICP 备案**：左侧「设置 → 基本信息 → 小程序备案」，个人主体免费提交（通常 3–7 个工作日完成，备案通过后方可发布正式版）。
 5. **完成微信认证（真实小程序码的前置条件）**：个人主体自助认证入口通常不可用；官方[服务商代认证小程序](https://developers.weixin.qq.com/doc/oplatform/Third-party_Platforms/2.0/product/weapp_wxverify.html)接口明确支持代个人类型小程序发起认证（`principal_type=0,1` 或 `customer_type=1,12,15`）。若不愿走服务商，可改用企业/个体工商户主体并自助认证。未完成认证时，`getwxacodeunlimit` 会稳定报 `85412`，后端会直接提示去完成认证。
 
-## 二、微信云开发中继部署（应急兜底，默认关闭）
+## 二、微信云开发中继部署（已决策退役，待改造任务删除）
 
-自 ADR-0095 起，`apps/miniprogram/config.js` 默认采用 **HTTPS 直连**（`USE_CLOUD_RELAY: false`）；当前全部版本均直连生产 `https://yunpu.t-plus.com.cn`（开发版 `develop` 亦不例外）。若因特殊网络环境需临时切回云函数中继（云环境 ID：`bobo522487-d7gfce1ou15ed473c`）：
+自 ADR-0095 起，`apps/miniprogram/config.js` 默认采用 **HTTPS 直连**（`USE_CLOUD_RELAY: false`）；当前全部版本均直连生产 `https://yunpu.t-plus.com.cn`（开发版 `develop` 亦为 ADR-0096 定义的临时过渡）。**ADR-0096 已决定删除 `yunpu-auth-relay` 与云开发中继模式；在对应改造任务完成前，以下仅为历史应急步骤，不应再新增依赖。** 原中继配置（云环境 ID：`bobo522487-d7gfce1ou15ed473c`）：
 
 1. 在 `apps/miniprogram/config.js` 将 `USE_CLOUD_RELAY` 设为 `true`。
 2. 在微信开发者工具中右键 `cloudfunctions/yunpu-auth-relay` → 选择 **「上传并部署：所有文件」**（零外部依赖，使用 Node 原生 `http/https`）。

@@ -28,12 +28,12 @@
 - **自动环境映射**（`apps/miniprogram/config.js`）：读取 `wx.getAccountInfoSync().miniProgram.envVersion`：
   - `release`（正式版）→ `prod` → `https://yunpu.t-plus.com.cn`
   - `trial`（体验版）→ `prod` → `https://yunpu.t-plus.com.cn`（发版前用体验版验证生产配置与数据，避免微信审核或族人扫体验码落到开发库）
-  - `develop`（开发版）→ `prod` → `https://yunpu.t-plus.com.cn`（2026-12-16 修订：开发隧道未常驻，开发版同样直连生产环境）
+  - `develop`（开发版）→ `prod` → `https://yunpu.t-plus.com.cn`（2026-12-16 起为**临时过渡**，见 ADR-0096；开发隧道恢复并满足退出条件后应恢复为 `develop → dev`）
   - 无法获取 `envVersion`（如异常运行时）→ 默认回退 `prod`（宁可走生产只读也不把线上流量误导开发）；同时保留本地显式覆盖开关供真机调试。
 - **默认切为 HTTPS 直连**：`USE_CLOUD_RELAY: false`。微信公众平台「开发管理 → 开发设置 → 服务器域名 → `request` 合法域名」配置两个域名：
   - `https://yunpu.t-plus.com.cn`
   - `https://yunpu-dev.t-plus.com.cn`
-- **云函数中继双环境隔离兜底**：保留 `apps/miniprogram/cloudfunctions/yunpu-auth-relay`，客户端调用时透传白名单环境标识 `env: "prod" | "dev"`，云函数按 `env` 分别读取 `YUNPU_API_BASE_URL_PROD` / `YUNPU_API_BASE_URL_DEV`（缺省回退 `YUNPU_API_BASE_URL`），严禁客户端透传任意目标 URL（防 SSRF），同时保证临时启用中继时不会串环境。
+- **云函数中继双环境隔离兜底（已决策退役，见 ADR-0096）**：原设计保留 `apps/miniprogram/cloudfunctions/yunpu-auth-relay`，客户端调用时透传白名单环境标识 `env: "prod" | "dev"`，云函数按 `env` 分别读取 `YUNPU_API_BASE_URL_PROD` / `YUNPU_API_BASE_URL_DEV`（缺省回退 `YUNPU_API_BASE_URL`），严禁客户端透传任意目标 URL（防 SSRF），同时保证临时启用中继时不会串环境。2026-12-16 决策删除该中继与小程序云开发模式（ADR-0096），删除完成后本节仅作历史记录。
 
 ### 3. 生产域名一键切换脚本与零停机迁移清单
 

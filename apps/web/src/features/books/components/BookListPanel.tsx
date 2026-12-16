@@ -329,12 +329,16 @@ export const BookListPanel: React.FC = () => {
                   >
                     {book.bookName}
                   </div>
-                  <div className="mt-1.5 space-y-0.5 text-[12px] text-muted-foreground">
-                    <div className="truncate">{book.volumeNo || '卷一'}</div>
-                    {book.hallName && (
-                      <div className="truncate">{book.hallName}</div>
-                    )}
-                  </div>
+                  {(book.volumeNo || book.hallName) && (
+                    <div className="mt-1.5 space-y-0.5 text-[12px] text-muted-foreground">
+                      {book.volumeNo && (
+                        <div className="truncate">{book.volumeNo}</div>
+                      )}
+                      {book.hallName && (
+                        <div className="truncate">{book.hallName}</div>
+                      )}
+                    </div>
+                  )}
                 </div>
 {canWrite && (
                 <button

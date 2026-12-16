@@ -205,7 +205,6 @@ export const book = pgTable(
       name: "fk_book_folder",
     }).onDelete("set null"),
     check("ck_book_name_not_blank", sql`btrim(${table.bookName}) <> ''`),
-    check("ck_book_volume_no_not_blank", sql`btrim(${table.volumeNo}) <> ''`),
     check("ck_book_seq_non_negative", sql`${table.seq} >= 0`),
     check("ck_book_version_positive", sql`${table.version} > 0`),
     check(

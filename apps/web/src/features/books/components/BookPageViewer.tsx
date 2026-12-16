@@ -125,7 +125,7 @@ export const BookPageViewer: React.FC<BookPageViewerProps> = ({
   const currentPage: CompiledPage | null = visiblePages[0] ?? null;
 
   const resolvedBookTitle = book.headerName || book.bookName;
-  const resolvedVolume = book.volumeNo || '卷一';
+  const resolvedVolume = (book.volumeNo ?? '').trim();
   const currentBanxinText = formatBanxinText({
     bookName: resolvedBookTitle,
     volumeNo: resolvedVolume,

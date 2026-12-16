@@ -37,7 +37,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
 }) => {
   const isThread = layout.bindingStyle === 'thread';
   const resolvedBookTitle = book.headerName || book.bookName;
-  const resolvedVolume = book.volumeNo || '卷一';
+  const resolvedVolume = (book.volumeNo ?? '').trim();
   const hallName = resolvedHall ?? book.hallName ?? '';
 
   const banxinText = formatBanxinText({

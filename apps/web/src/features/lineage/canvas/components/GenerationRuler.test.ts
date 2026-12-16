@@ -19,8 +19,9 @@ describe('GenerationRuler 统一连贯世次标尺回归守护', () => {
     expect(rulerSrc).toContain('translate3d(');
     expect(rulerSrc).toContain('pointer-events-none');
     expect(rulerSrc).toContain('print:hidden');
-    expect(rulerSrc).toContain('border-b border-border');
-    expect(rulerSrc).toContain('border-r border-border');
+    expect(rulerSrc).toContain('bg-transparent');
+    expect(rulerSrc).not.toContain('bg-card');
+    expect(rulerSrc).not.toContain('backdrop-blur');
     expect(rulerSrc).toContain('[writing-mode:vertical-rl]');
     expect(rulerSrc).toContain('[text-combine-upright:all]');
     expect(canvasSrc).toContain('<GenerationRuler');

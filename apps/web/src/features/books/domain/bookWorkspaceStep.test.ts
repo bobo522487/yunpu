@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createEmptySections } from '../bookDefaults';
+import { createEmptyBookSections as createEmptySections } from '@yunpu/shared';
 import {
   countBookCatalogNodes,
   getNextBookStep,

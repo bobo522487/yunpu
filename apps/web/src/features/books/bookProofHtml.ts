@@ -1,12 +1,14 @@
+import { normalizeCompiledPage } from '@yunpu/genealogy-core';
 import {
   formatBanxinText,
   formatPageNumberLabel,
   getPublicationFontStack,
   getTraditionalBanxinCss,
   renderTraditionalBanxinRailHtml,
-  toChineseNumeral,
 } from '@/lib/banxinTypography';
 import type { BookEdition, BookRecord } from './types';
+
+const PROOF_TREE_INDENT_STEP_PX = 18;
 
 export function generateProofHtmlDocument(
   book: BookRecord,
@@ -25,14 +27,16 @@ export function generateProofHtmlDocument(
         : 'none';
 
   const pagesHtml = edition.pages
-    .map((p) => {
-      const resolvedBookTitle = p.headerTitle || book.headerName || book.bookName;
+    .map((p, idx) => {
+      const vm = normalizeCompiledPage(p, idx);
+      const resolvedBookTitle =
+        vm.headerTitle || book.headerName || book.bookName;
       const resolvedVolume = book.volumeNo || '卷一';
-      const resolvedHall = p.hallName || book.hallName || '';
+      const resolvedHall = vm.hallName || book.hallName || '';
       const banxinText = formatBanxinText({
         bookName: resolvedBookTitle,
         volumeNo: resolvedVolume,
-        pageNo: p.pageNo,
+        pageNo: vm.pageNo,
         hallName: resolvedHall,
         showHeaderName: layout.showHeaderName,
         showHallName: layout.showHallName,
@@ -40,14 +44,14 @@ export function generateProofHtmlDocument(
       });
 
       let body = '';
-      if (p.type === 'cover') {
+      if (vm.type === 'cover') {
         body = `<div class="cover-box">
           <div class="cover-hall">${resolvedHall || '家族正谱'} · ${resolvedVolume}</div>
           <h1 class="cover-title">${book.bookName}</h1>
           <div class="cover-meta">${book.editor || '家族编委会'} 编修${book.compilationDate ? ` · ${book.compilationDate}` : ''}</div>
         </div>`;
-      } else if (p.type === 'toc') {
-        const rows = (p.tocEntries || [])
+      } else if (vm.type === 'toc') {
+        const rows = vm.tocEntries
           .map(
             (t) =>
               `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px dashed #d6cfc4; padding-left:${t.level === 2 ? '20px' : '0'};">
@@ -56,14 +60,14 @@ export function generateProofHtmlDocument(
           )
           .join('');
         body = `<h2 style="font-size:20px; border-bottom:1px solid #111827; padding-bottom:8px; margin-bottom:16px;">谱书总目</h2>${rows || '<p>暂无目录条目</p>'}`;
-      } else if (p.type === 'article') {
+      } else if (vm.type === 'article') {
         body = `<h2 style="font-size:19px; margin-bottom:14px;">${p.title || ''}</h2>
-          <div class="article-proof-body">${p.contentHtml || ''}</div>`;
-      } else if (p.type === 'lineage_index') {
-        const rows = (p.indexRows || [])
+          <div class="article-proof-body">${vm.contentHtml}</div>`;
+      } else if (vm.type === 'lineage_index') {
+        const rows = vm.indexRows
           .map(
             (r) =>
-              `<tr><td style="padding:6px;border-bottom:1px solid #e5e0d5;">第${toChineseNumeral(r.generation)}世</td><td style="padding:6px;border-bottom:1px solid #e5e0d5;font-weight:bold;">${r.name}</td><td style="padding:6px;border-bottom:1px solid #e5e0d5;">${r.fatherName}</td><td style="padding:6px;border-bottom:1px solid #e5e0d5;text-align:right;">P.${r.pageRef}</td></tr>`,
+              `<tr><td style="padding:6px;border-bottom:1px solid #e5e0d5;">${r.generationLabel}</td><td style="padding:6px;border-bottom:1px solid #e5e0d5;font-weight:bold;">${r.name}</td><td style="padding:6px;border-bottom:1px solid #e5e0d5;">${r.fatherName}</td><td style="padding:6px;border-bottom:1px solid #e5e0d5;text-align:right;">${r.refLabel}</td></tr>`,
           )
           .join('');
         body = `<h2 style="font-size:18px; margin-bottom:12px;">${p.title || '族丁检索表'}</h2>
@@ -71,27 +75,22 @@ export function generateProofHtmlDocument(
             <thead><tr style="border-bottom:1.5px solid #111827;"><th style="text-align:left;padding:6px;">世次</th><th style="text-align:left;padding:6px;">谱名</th><th style="text-align:left;padding:6px;">父讳</th><th style="text-align:right;padding:6px;">页码</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>`;
-      } else if (p.type === 'lineage_tree') {
-        const treePersons = p.treePersons || [];
-        const minGen = treePersons.reduce(
-          (min, tp) => Math.min(min, tp.generation),
-          treePersons[0]?.generation || 1,
-        );
-        const items = treePersons
+      } else if (vm.type === 'lineage_tree') {
+        const items = vm.treePersons
           .map(
             (tp) =>
-              `<div style="margin-left:${Math.max(0, (tp.generation - minGen) * 18)}px; padding:4px 0; font-size:13px;">
-                <span style="color:#8c2d25;">[${toChineseNumeral(tp.generation)}世]</span> <strong>${tp.name}</strong> ${tp.rank ? `(${tp.rank})` : ''}
+              `<div style="margin-left:${tp.indentLevel * PROOF_TREE_INDENT_STEP_PX}px; padding:4px 0; font-size:13px;">
+                <span style="color:#8c2d25;">${tp.generationLabel}</span> <strong>${tp.name}</strong> ${tp.rank ? `(${tp.rank})` : ''}
               </div>`,
           )
           .join('');
         body = `<h2 style="font-size:18px; margin-bottom:12px;">${p.title || '吊线图'}</h2><div>${items}</div>`;
-      } else if (p.type === 'lineage_table') {
-        const items = (p.lineageEntries || [])
+      } else if (vm.type === 'lineage_table') {
+        const items = vm.lineageEntries
           .map(
             (e) =>
               `<div style="padding:10px 0; border-bottom:1px dashed #d6cfc4;">
-                <div style="font-weight:bold; font-size:15px;">[第${toChineseNumeral(e.generation)}世] ${e.name} ${e.fatherName ? `（${e.fatherName}之子）` : ''}</div>
+                <div style="font-weight:bold; font-size:15px;">${e.bracketGenerationLabel} ${e.name} ${e.fatherText}</div>
                 <div style="font-size:13px; color:#3d332a; margin-top:4px; line-height:1.7;">${e.summaryText}</div>
               </div>`,
           )
@@ -99,12 +98,12 @@ export function generateProofHtmlDocument(
         body = `<h2 style="font-size:18px; margin-bottom:12px;">${p.title || '谱系表'}</h2>${items}`;
       }
 
-      if (isThread && p.type !== 'cover') {
+      if (isThread && vm.type !== 'cover') {
         const railHtml = renderTraditionalBanxinRailHtml({
           bookName: layout.showHeaderName ? resolvedBookTitle : '',
           volumeNo: layout.showHeaderName ? resolvedVolume : '',
-          articleLabel: p.title || p.eyebrowTitle || '',
-          pageNo: p.pageNo,
+          articleLabel: p.title || vm.eyebrowTitle || '',
+          pageNo: vm.pageNo,
           hallName: layout.showHallName ? resolvedHall : '',
           pageNumberStyle: layout.pageNumberStyle,
         });
@@ -122,11 +121,11 @@ export function generateProofHtmlDocument(
         <div class="modern-frame">
           <div class="page-head">
             <span>${layout.showHeaderName ? `${resolvedBookTitle} ${resolvedVolume}` : ''}</span>
-            <span>${p.eyebrowTitle}</span>
+            <span>${vm.eyebrowTitle}</span>
             <span>${layout.showHallName ? resolvedHall : ''}</span>
           </div>
           <div class="page-body">${body}</div>
-          <div class="page-foot">${formatPageNumberLabel(p.pageNo, layout.pageNumberStyle)}</div>
+          <div class="page-foot">${formatPageNumberLabel(vm.pageNo, layout.pageNumberStyle)}</div>
         </div>
       </section>`;
     })

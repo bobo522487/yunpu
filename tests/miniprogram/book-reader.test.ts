@@ -18,6 +18,7 @@ const {
     index: number,
   ) => {
     type: string;
+    sectionLabel?: string;
     pageNo: number;
     paragraphs: string[];
     indexRows: Array<{
@@ -181,5 +182,20 @@ describe("miniprogram book-reader", () => {
       fatherText: "（张三之子）",
       summaryText: "勤俭持家。",
     });
+  });
+
+  it("normalizes appendix pages with authoritative 卷末 label", () => {
+    const appendixPage = normalizeCompiledPage(
+      {
+        pageNo: 8,
+        type: "article",
+        sectionCode: "appendix",
+        title: "后记",
+        contentHtml: "<p>编纂志略。</p>",
+      },
+      7,
+    );
+    expect(appendixPage.sectionLabel).toBe("卷末");
+    expect(appendixPage.paragraphs).toEqual(["编纂志略。"]);
   });
 });

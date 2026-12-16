@@ -1,63 +1,19 @@
 import { book, bookEdition } from "@yunpu/db";
-import type {
-  BookDto,
-  BookEditionDto,
-  BookEditionPrintStatus,
-  BookLayoutConfigInput,
-  BookSectionsInput,
-  CreateBookEditionInput,
-  CreateBookInput,
-  UpdateBookInput,
+import {
+  type BookDto,
+  type BookEditionDto,
+  type BookEditionPrintStatus,
+  type CreateBookEditionInput,
+  type CreateBookInput,
+  createEmptyBookSections,
+  DEFAULT_BOOK_LAYOUT,
+  type UpdateBookInput,
 } from "@yunpu/shared";
 import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { nullableIsoTimestamp, isoTimestamp as timestamp } from "../../lib/sql";
 
-export const DEFAULT_BOOK_LAYOUT: BookLayoutConfigInput = {
-  bindingStyle: "thread",
-  lineageStyle: "euler",
-  paperSize: "thread_185x290",
-  borderStyle: "double",
-  fontFamily: "song",
-  density: "standard",
-  fishtailStyle: "black",
-  showHallName: true,
-  showHeaderName: true,
-  pageNumberStyle: "chinese",
-};
-
-export function createEmptyBookSections(): BookSectionsInput {
-  return {
-    preface: {
-      code: "preface",
-      label: "卷首",
-      hint: "(显示在目录之前的内容)",
-      collapsed: false,
-      items: [],
-    },
-    body: {
-      code: "body",
-      label: "正文",
-      hint: "(建议放源流、字辈、碑文等)",
-      collapsed: false,
-      items: [],
-    },
-    lineage: {
-      code: "lineage",
-      label: "谱系",
-      hint: "(族丁检索表、吊线图、谱系表)",
-      collapsed: false,
-      items: [],
-    },
-    appendix: {
-      code: "appendix",
-      label: "附录",
-      hint: "",
-      collapsed: false,
-      items: [],
-    },
-  };
-}
+export { createEmptyBookSections, DEFAULT_BOOK_LAYOUT };
 
 export type BookRecord = BookDto;
 export type BookEditionRecord = BookEditionDto;

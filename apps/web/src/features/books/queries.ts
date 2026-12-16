@@ -5,11 +5,13 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import type {
-  BookLayoutConfigInput,
-  BookSectionsInput,
-  CreateBookEditionInput,
-  FolderDto,
+import {
+  createEmptyBookSections as createEmptySections,
+  DEFAULT_BOOK_LAYOUT,
+  type BookLayoutConfigInput,
+  type BookSectionsInput,
+  type CreateBookEditionInput,
+  type FolderDto,
 } from '@yunpu/shared';
 import type { TreeItem } from '../../components/common/Tree/types';
 import { errorMessage } from '../../lib/api';
@@ -34,7 +36,6 @@ import {
   updateBookRequest,
 } from './api';
 import { compileBookEdition } from './bookCompiler';
-import { createEmptySections, DEFAULT_BOOK_LAYOUT } from './bookDefaults';
 import { formatTimestampNow, sanitizeVolumeNo } from './bookFormat';
 import {
   applyBookCatalogCommand,

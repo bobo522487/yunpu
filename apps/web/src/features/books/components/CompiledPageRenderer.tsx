@@ -1,9 +1,9 @@
+import { normalizeCompiledPage } from '@yunpu/genealogy-core';
 import React from 'react';
 import {
   formatBanxinPageNumber,
   formatBanxinText,
   formatPageNumberLabel,
-  toChineseNumeral,
 } from '../bookFormat';
 import { getPublicationFontStack } from '@/lib/banxinTypography';
 import type {
@@ -209,14 +209,18 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   );
 };
 
+const PREVIEW_TREE_INDENT_STEP_PX = 14;
+
 const CompiledPageBody: React.FC<{
   page: CompiledPage;
   pageNumberStyle: 'chinese' | 'arabic';
   densityClass: string;
   onJumpToPage?: (pageNo: number) => void;
 }> = ({ page, pageNumberStyle, densityClass, onJumpToPage }) => {
-  if (page.type === 'toc') {
-    const entries = page.tocEntries || [];
+  const vm = normalizeCompiledPage(page, Math.max(0, (page.pageNo || 1) - 1));
+
+  if (vm.type === 'toc') {
+    const entries = vm.tocEntries;
     return (
       <div>
         <h2 className="text-[18px] font-bold border-b border-current/40 pb-2 mb-4">
@@ -273,7 +277,7 @@ const CompiledPageBody: React.FC<{
     );
   }
 
-  if (page.type === 'article') {
+  if (vm.type === 'article') {
     return (
       <div>
         <h2 className="text-[18px] font-bold mb-1.5">{page.title || ''}</h2>
@@ -288,8 +292,8 @@ const CompiledPageBody: React.FC<{
     );
   }
 
-  if (page.type === 'lineage_index') {
-    const rows = page.indexRows || [];
+  if (vm.type === 'lineage_index') {
+    const rows = vm.indexRows;
     return (
       <div>
         <h2 className="text-[17px] font-bold mb-3">
@@ -307,20 +311,20 @@ const CompiledPageBody: React.FC<{
           <tbody>
             {rows.map((r, i) => (
               <tr key={`${r.name}-${i}`} className="border-b border-current/15">
-                <td className="py-1">第{toChineseNumeral(r.generation)}世</td>
+                <td className="py-1">{r.generationLabel}</td>
                 <td className="py-1 font-semibold">{r.name}</td>
                 <td className="py-1">{r.fatherName}</td>
                 <td className="py-1 text-right tabular-nums">
                   {onJumpToPage ? (
                     <button
                       type="button"
-                      onClick={() => onJumpToPage(r.pageRef)}
+                      onClick={() => onJumpToPage(r.targetPageNo)}
                       className="text-primary hover:underline cursor-pointer"
                     >
-                      {formatPageNumberLabel(r.pageRef, pageNumberStyle)}
+                      {formatPageNumberLabel(r.targetPageNo, pageNumberStyle)}
                     </button>
                   ) : (
-                    `P.${r.pageRef}`
+                    r.refLabel
                   )}
                 </td>
               </tr>
@@ -331,25 +335,20 @@ const CompiledPageBody: React.FC<{
     );
   }
 
-  if (page.type === 'lineage_tree') {
-    const items = page.treePersons || [];
-    const minGen = items.reduce(
-      (min, tp) => Math.min(min, tp.generation),
-      items[0]?.generation || 1,
-    );
+  if (vm.type === 'lineage_tree') {
     return (
       <div>
         <h2 className="text-[17px] font-bold mb-3">{page.title || '吊线图'}</h2>
         <div className="space-y-1 text-[12px]">
-          {items.map((tp, i) => (
+          {vm.treePersons.map((tp) => (
             <div
-              key={`${tp.id}-${i}`}
+              key={tp.key}
               style={{
-                marginLeft: `${Math.max(0, (tp.generation - minGen) * 14)}px`,
+                marginLeft: `${tp.indentLevel * PREVIEW_TREE_INDENT_STEP_PX}px`,
               }}
             >
               <span className="text-[#8c2d25] dark:text-primary">
-                [{toChineseNumeral(tp.generation)}世]
+                {tp.generationLabel}
               </span>{' '}
               <strong>{tp.name}</strong> {tp.rank ? `(${tp.rank})` : ''}
             </div>
@@ -359,20 +358,18 @@ const CompiledPageBody: React.FC<{
     );
   }
 
-  if (page.type === 'lineage_table') {
-    const items = page.lineageEntries || [];
+  if (vm.type === 'lineage_table') {
     return (
       <div>
         <h2 className="text-[17px] font-bold mb-3">{page.title || '谱系表'}</h2>
         <div className="space-y-2.5">
-          {items.map((e) => (
+          {vm.lineageEntries.map((e) => (
             <div
-              key={e.id}
+              key={e.key}
               className="pb-2 border-b border-dashed border-current/20"
             >
               <div className="font-bold text-[13px]">
-                [第{toChineseNumeral(e.generation)}世] {e.name}{' '}
-                {e.fatherName ? `（${e.fatherName}之子）` : ''}
+                {e.bracketGenerationLabel} {e.name} {e.fatherText}
               </div>
               <div className="text-[12px] opacity-80 mt-0.5 leading-relaxed">
                 {e.summaryText}

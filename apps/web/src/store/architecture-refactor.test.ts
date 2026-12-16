@@ -10,7 +10,7 @@ import {
 import { makeArticleStorageKey } from '../features/articles/articleData.ts';
 import { createArticleSync } from '../features/articles/domain/articleSync.ts';
 import type { ArticleDocument } from '../features/articles/types.ts';
-import { createEmptySections } from '../features/books/bookDefaults.ts';
+import { createEmptyBookSections as createEmptySections } from '@yunpu/shared';
 import { preserveCollapsedChildren } from '../lib/treeOps.ts';
 import { useArticleStore } from './useArticleStore.ts';
 import { useBookStore } from './useBookStore.ts';

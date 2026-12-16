@@ -1,6 +1,5 @@
 const {
-  ensureMiniProgramSession,
-  getActiveProjectId,
+  resolveActiveFamilyContext,
   setActiveProjectId,
   getActiveLineageId,
   setActiveLineageId,
@@ -70,18 +69,17 @@ Page({
   },
 
   async bootstrap() {
-    const session = await ensureMiniProgramSession();
-    if (!session.authenticated) {
-      this.setData({ authState: "guest", loading: false, errorMsg: "" });
-      return;
-    }
-
-    this.setData({ authState: "ready", loading: true, errorMsg: "" });
+    this.setData({ loading: true, errorMsg: "" });
     try {
-      const payload = await authedGet("/api/v1/projects");
-      const projects = (payload && payload.items) || [];
-      if (projects.length === 0) {
+      const ctx = await resolveActiveFamilyContext();
+      if (!ctx.authenticated) {
+        this.setData({ authState: "guest", loading: false, errorMsg: "" });
+        return;
+      }
+
+      if (!ctx.activeProject) {
         this.setData({
+          authState: "ready",
           projects: [],
           activeProject: null,
           lineages: [],
@@ -92,29 +90,23 @@ Page({
         return;
       }
 
-      const savedProjectId = getActiveProjectId();
-      let idx = projects.findIndex((p) => p.id === savedProjectId);
-      if (idx < 0) idx = 0;
-      const activeProject = projects[idx];
-      if (activeProject.id !== savedProjectId) {
-        setActiveProjectId(activeProject.id);
-      }
-
       this.setData({
-        projects,
-        projectIndex: idx,
-        activeProject,
-        familySealChar: getFamilySealChar(activeProject),
-        myRoleLabel: ROLE_LABELS[activeProject.myRole] || "查看者",
+        authState: "ready",
+        projects: ctx.projects,
+        projectIndex: ctx.projectIndex,
+        activeProject: ctx.activeProject,
+        familySealChar: getFamilySealChar(ctx.activeProject),
+        myRoleLabel: ROLE_LABELS[ctx.activeProject.myRole] || "查看者",
       });
 
-      await this.loadFamilyOverview(activeProject.id);
+      await this.loadFamilyOverview(ctx.activeProject.id);
     } catch (err) {
       if (err && err.code === "UNAUTHORIZED") {
         this.setData({ authState: "guest", loading: false });
         return;
       }
       this.setData({
+        authState: "ready",
         loading: false,
         errorMsg: (err && err.message) || "加载家族信息失败",
       });

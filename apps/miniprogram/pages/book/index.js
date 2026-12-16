@@ -1,7 +1,5 @@
 const {
-  ensureMiniProgramSession,
-  getActiveProjectId,
-  setActiveProjectId,
+  resolveActiveFamilyContext,
   authedGet,
 } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
@@ -40,44 +38,54 @@ Page({
   },
 
   async loadBooks() {
-    const session = await ensureMiniProgramSession();
-    if (!session.authenticated) {
-      this.setData({ authState: "guest", books: [], errorMsg: "" });
-      return;
-    }
-
-    this.setData({ authState: "ready", loading: true, errorMsg: "" });
+    this.setData({ loading: true, errorMsg: "" });
     try {
-      const projPayload = await authedGet("/api/v1/projects");
-      const projects = (projPayload && projPayload.items) || [];
-      if (projects.length === 0) {
-        this.setData({ activeProject: null, books: [], loading: false });
+      const ctx = await resolveActiveFamilyContext();
+      if (!ctx.authenticated) {
+        this.setData({
+          authState: "guest",
+          activeProject: null,
+          books: [],
+          loading: false,
+          errorMsg: "",
+        });
         return;
       }
-      const savedId = getActiveProjectId();
-      const activeProject =
-        projects.find((p) => p.id === savedId) || projects[0];
-      if (activeProject.id !== savedId) {
-        setActiveProjectId(activeProject.id);
+
+      if (!ctx.activeProject) {
+        this.setData({
+          authState: "ready",
+          activeProject: null,
+          books: [],
+          loading: false,
+        });
+        return;
       }
 
       // 小程序只读视图仅展示已有已发布谱书版本的谱书（ADR-0099）。
       const booksPayload = await authedGet(
-        `/api/v1/projects/${activeProject.id}/books`,
+        `/api/v1/projects/${ctx.activeProject.id}/books`,
         { publishedOnly: "true" },
       );
       const books = (booksPayload && booksPayload.books) || [];
       this.setData({
-        activeProject,
+        authState: "ready",
+        activeProject: ctx.activeProject,
         books,
         loading: false,
       });
     } catch (err) {
       if (err && err.code === "UNAUTHORIZED") {
-        this.setData({ authState: "guest", loading: false });
+        this.setData({
+          authState: "guest",
+          activeProject: null,
+          books: [],
+          loading: false,
+        });
         return;
       }
       this.setData({
+        authState: "ready",
         loading: false,
         errorMsg: (err && err.message) || "加载谱书列表失败",
       });

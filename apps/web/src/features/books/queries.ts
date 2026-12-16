@@ -355,7 +355,7 @@ export function useBookActions(projectId: string) {
         editor: meta.editor.trim(),
         compilationDate:
           meta.compilationDate || new Date().toISOString().slice(0, 10),
-        sections: createEmptySections() as BookSectionsInput,
+        sections: createEmptySections(),
         layoutConfig: {
           ...DEFAULT_BOOK_LAYOUT,
           ...(meta.publishingMeta ? { publishingMeta: meta.publishingMeta } : {}),

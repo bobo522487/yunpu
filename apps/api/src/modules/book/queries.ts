@@ -118,7 +118,7 @@ export async function insertBook(
       compilationDate:
         values.compilationDate ?? new Date().toISOString().slice(0, 10),
       sections: values.sections ?? createEmptyBookSections(),
-      layoutConfig: values.layoutConfig ?? DEFAULT_BOOK_LAYOUT,
+      layoutConfig: values.layoutConfig ?? { ...DEFAULT_BOOK_LAYOUT },
     })
     .returning(bookColumns);
   return rows[0];

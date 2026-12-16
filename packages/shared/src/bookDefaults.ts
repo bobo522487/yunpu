@@ -3,19 +3,20 @@ import type { BookLayoutConfigInput, BookSectionsInput } from "./schemas";
 /** 单本谱书最多允许生成的谱书版本数（API 与 Web 唯一权威上限）。 */
 export const MAX_EDITIONS_PER_BOOK = 9;
 
-/** 新建谱书的默认版式配置（API 与 Web 唯一权威默认值）。 */
-export const DEFAULT_BOOK_LAYOUT: BookLayoutConfigInput = {
-  bindingStyle: "thread",
-  lineageStyle: "euler",
-  paperSize: "thread_185x290",
-  borderStyle: "double",
-  fontFamily: "song",
-  density: "standard",
-  fishtailStyle: "black",
-  showHallName: true,
-  showHeaderName: true,
-  pageNumberStyle: "chinese",
-};
+/** 新建谱书的默认版式配置（API 与 Web 唯一权威默认值，冻结防篡改）。 */
+export const DEFAULT_BOOK_LAYOUT: Readonly<BookLayoutConfigInput> =
+  Object.freeze({
+    bindingStyle: "thread",
+    lineageStyle: "euler",
+    paperSize: "thread_185x290",
+    borderStyle: "double",
+    fontFamily: "song",
+    density: "standard",
+    fishtailStyle: "black",
+    showHallName: true,
+    showHeaderName: true,
+    pageNumberStyle: "chinese",
+  });
 
 /** 创建空谱书四段目录结构（权威卷末标签统一为「卷末」）。 */
 export function createEmptyBookSections(): BookSectionsInput {

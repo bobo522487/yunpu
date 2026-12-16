@@ -1,10 +1,10 @@
-import type {
-  CreateBookEditionInput,
-  CreateBookInput,
-  UpdateBookEditionInput,
-  UpdateBookInput,
+import {
+  type CreateBookEditionInput,
+  type CreateBookInput,
+  MAX_EDITIONS_PER_BOOK,
+  type UpdateBookEditionInput,
+  type UpdateBookInput,
 } from "@yunpu/shared";
-import { MAX_EDITIONS_PER_BOOK } from "@yunpu/shared";
 import { withProjectAction } from "../../access";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { AppError, notFound } from "../../lib/errors";

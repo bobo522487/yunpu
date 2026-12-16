@@ -1,5 +1,11 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
+import {
+  extractBookToc as coreExtractBookToc,
+  htmlToParagraphs as coreHtmlToParagraphs,
+  normalizeCompiledPage as coreNormalizeCompiledPage,
+  toChineseNumeral as coreToChineseNumeral,
+} from "../../packages/genealogy-core/src/bookPublication";
 
 const require = createRequire(import.meta.url);
 const {
@@ -197,5 +203,27 @@ describe("miniprogram book-reader", () => {
     );
     expect(appendixPage.sectionLabel).toBe("卷末");
     expect(appendixPage.paragraphs).toEqual(["编纂志略。"]);
+  });
+
+  it("matches @yunpu/genealogy-core bookPublication outputs directly", () => {
+    const sample = {
+      pageNo: 6,
+      type: "lineage_tree",
+      sectionCode: "lineage",
+      treePersons: [
+        { id: "t1", generation: 2, name: "张三", rank: "长子" },
+        { id: "t2", generation: 4, name: "张五", rank: "" },
+      ],
+    };
+    expect(toChineseNumeral(23)).toBe(coreToChineseNumeral(23));
+    expect(htmlToParagraphs("<p>甲</p><p>乙</p>")).toEqual(
+      coreHtmlToParagraphs("<p>甲</p><p>乙</p>"),
+    );
+    expect(extractBookToc([sample])).toEqual(coreExtractBookToc([sample]));
+    const coreVm = coreNormalizeCompiledPage(sample, 5);
+    const mpVm = normalizeCompiledPage(sample, 5);
+    expect(mpVm.treePersons?.map((p) => p.indentRpx)).toEqual(
+      coreVm.treePersons.map((p) => p.indentLevel * 28),
+    );
   });
 });

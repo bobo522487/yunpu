@@ -232,7 +232,7 @@ const CompiledPageBody: React.FC<{
           </p>
         ) : (
           <div className="space-y-1.5 text-[13px]">
-            {entries.map((entry, idx) => {
+            {entries.map((entry) => {
               const rowContent = (
                 <>
                   <span className="truncate">
@@ -250,7 +250,7 @@ const CompiledPageBody: React.FC<{
               if (onJumpToPage) {
                 return (
                   <button
-                    key={`${entry.title}-${entry.pageNo}-${idx}`}
+                    key={entry.key}
                     type="button"
                     onClick={() => onJumpToPage(entry.pageNo)}
                     style={{ paddingLeft: entry.level === 2 ? '18px' : '0' }}
@@ -263,7 +263,7 @@ const CompiledPageBody: React.FC<{
 
               return (
                 <div
-                  key={`${entry.title}-${entry.pageNo}-${idx}`}
+                  key={entry.key}
                   style={{ paddingLeft: entry.level === 2 ? '18px' : '0' }}
                   className="flex items-center justify-between py-1 border-b border-dashed border-current/20"
                 >
@@ -286,7 +286,7 @@ const CompiledPageBody: React.FC<{
         )}
         <div
           className={`${densityClass} space-y-2 [&_p]:indent-6`}
-          dangerouslySetInnerHTML={{ __html: page.contentHtml || '' }}
+          dangerouslySetInnerHTML={{ __html: vm.contentHtml }}
         />
       </div>
     );
@@ -309,13 +309,13 @@ const CompiledPageBody: React.FC<{
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
-              <tr key={`${r.name}-${i}`} className="border-b border-current/15">
+            {rows.map((r) => (
+              <tr key={r.key} className="border-b border-current/15">
                 <td className="py-1">{r.generationLabel}</td>
                 <td className="py-1 font-semibold">{r.name}</td>
                 <td className="py-1">{r.fatherName}</td>
                 <td className="py-1 text-right tabular-nums">
-                  {onJumpToPage ? (
+                  {onJumpToPage && r.targetPageNo > 0 ? (
                     <button
                       type="button"
                       onClick={() => onJumpToPage(r.targetPageNo)}

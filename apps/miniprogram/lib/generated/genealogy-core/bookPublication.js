@@ -32,6 +32,16 @@ const HTML_ENTITY_MAP = {
 function decodeHtmlEntities(text) {
     return String(text || "").replace(/&(?:nbsp|amp|lt|gt|quot|#39|ldquo|rdquo|mdash);/g, (match) => HTML_ENTITY_MAP[match] || match);
 }
+function parsePositiveGeneration(raw) {
+    if (raw == null)
+        return null;
+    if (typeof raw === "string" && raw.trim() === "")
+        return null;
+    const num = Number(raw);
+    if (!Number.isFinite(num) || num <= 0)
+        return null;
+    return Math.floor(num);
+}
 /**
  * 谱书版面中文数字（古籍排版域）：1 → 一，10 → 十，12 → 十二，20 → 二十。
  */
@@ -184,38 +194,33 @@ function normalizeCompiledPage(rawPage, index = 0) {
     }
     else if (type === "lineage_index") {
         base.indexRows = Array.isArray(page.indexRows)
-            ? page.indexRows.map((r, i) => ({
-                key: `idx_${i}`,
-                generation: r.generation != null ? String(r.generation) : "",
-                generationLabel: r.generation != null
-                    ? `第${toChineseNumeral(Number(r.generation))}世`
-                    : "",
-                name: String(r.name || ""),
-                fatherName: String(r.fatherName || ""),
-                pageRef: r.pageRef != null ? String(r.pageRef) : "",
-                refLabel: r.pageRef != null ? `P.${r.pageRef}` : "",
-                targetPageNo: Number(r.pageRef) || 0,
-            }))
+            ? page.indexRows.map((r, i) => {
+                const gen = parsePositiveGeneration(r.generation);
+                return {
+                    key: `idx_${i}`,
+                    generation: gen != null ? String(gen) : "",
+                    generationLabel: gen != null ? `第${toChineseNumeral(gen)}世` : "",
+                    name: String(r.name || ""),
+                    fatherName: String(r.fatherName || ""),
+                    pageRef: r.pageRef != null ? String(r.pageRef) : "",
+                    refLabel: r.pageRef != null ? `P.${r.pageRef}` : "",
+                    targetPageNo: Number(r.pageRef) || 0,
+                };
+            })
             : [];
     }
     else if (type === "lineage_tree") {
         const treePersons = Array.isArray(page.treePersons) ? page.treePersons : [];
-        const generations = treePersons
-            .map((tp) => Number(tp.generation))
-            .filter((gen) => Number.isFinite(gen));
-        const minGeneration = generations.length > 0 ? Math.min(...generations) : 1;
+        const parsedGenerations = treePersons.map((tp) => parsePositiveGeneration(tp.generation));
+        const validGenerations = parsedGenerations.filter((gen) => gen != null);
+        const minGeneration = validGenerations.length > 0 ? Math.min(...validGenerations) : 1;
         base.treePersons = treePersons.map((tp, i) => {
-            const generation = Number(tp.generation);
-            const hasGeneration = Number.isFinite(generation);
+            const generation = parsedGenerations[i];
             return {
-                key: tp.id || `tp_${i}`,
-                generation: tp.generation != null ? String(tp.generation) : "",
-                generationLabel: hasGeneration
-                    ? `[${toChineseNumeral(generation)}世]`
-                    : "",
-                indentLevel: hasGeneration
-                    ? Math.max(0, generation - minGeneration)
-                    : 0,
+                key: tp.id ? `${tp.id}_${i}` : `tp_${i}`,
+                generation: generation != null ? String(generation) : "",
+                generationLabel: generation != null ? `[${toChineseNumeral(generation)}世]` : "",
+                indentLevel: generation != null ? Math.max(0, generation - minGeneration) : 0,
                 name: String(tp.name || ""),
                 rank: String(tp.rank || ""),
             };
@@ -224,12 +229,11 @@ function normalizeCompiledPage(rawPage, index = 0) {
     else if (type === "lineage_table") {
         base.lineageEntries = Array.isArray(page.lineageEntries)
             ? page.lineageEntries.map((le, i) => {
-                const genLabel = le.generation != null
-                    ? `第${toChineseNumeral(Number(le.generation))}世`
-                    : "";
+                const gen = parsePositiveGeneration(le.generation);
+                const genLabel = gen != null ? `第${toChineseNumeral(gen)}世` : "";
                 return {
-                    key: le.id || `le_${i}`,
-                    generation: le.generation != null ? String(le.generation) : "",
+                    key: le.id ? `${le.id}_${i}` : `le_${i}`,
+                    generation: gen != null ? String(gen) : "",
                     generationLabel: genLabel,
                     bracketGenerationLabel: genLabel ? `[${genLabel}]` : "",
                     name: String(le.name || ""),

@@ -148,7 +148,7 @@ describe("bookPublication", () => {
     );
     expect(tree.treePersons).toEqual([
       {
-        key: "p2",
+        key: "p2_0",
         generation: "2",
         generationLabel: "[二世]",
         indentLevel: 0,
@@ -156,7 +156,7 @@ describe("bookPublication", () => {
         rank: "长子",
       },
       {
-        key: "p4",
+        key: "p4_1",
         generation: "4",
         generationLabel: "[四世]",
         indentLevel: 2,
@@ -187,5 +187,67 @@ describe("bookPublication", () => {
       fatherText: "（张一之子）",
       summaryText: "字子明。",
     });
+
+    const cover = normalizeCompiledPage(
+      {
+        pageNo: 1,
+        type: "cover",
+        sectionCode: "cover",
+        title: "清河张氏宗谱",
+        hallName: "百忍堂",
+      },
+      0,
+    );
+    expect(cover).toMatchObject({
+      type: "cover",
+      sectionLabel: "封面",
+      title: "清河张氏宗谱",
+      hallName: "百忍堂",
+    });
+
+    const toc = normalizeCompiledPage(
+      {
+        pageNo: 2,
+        type: "toc",
+        sectionCode: "toc",
+        tocEntries: [{ title: "总序", pageNo: 3, level: 1, sectionLabel: "卷首" }],
+      },
+      1,
+    );
+    expect(toc.tocEntries).toEqual([
+      { key: "e_0", title: "总序", pageNo: 3, level: 1, sectionLabel: "卷首" },
+    ]);
+  });
+
+  it("ignores blank or invalid generation values instead of emitting 第0世/第NaN世 or corrupting tree indent", () => {
+    const index = normalizeCompiledPage(
+      {
+        pageNo: 4,
+        type: "lineage_index",
+        indexRows: [
+          { generation: "", name: "缺世次", fatherName: "", pageRef: 5 },
+          { generation: "abc", name: "非数字", fatherName: "", pageRef: 6 },
+        ],
+      },
+      3,
+    );
+    expect(index.indexRows[0].generationLabel).toBe("");
+    expect(index.indexRows[1].generationLabel).toBe("");
+
+    const tree = normalizeCompiledPage(
+      {
+        pageNo: 5,
+        type: "lineage_tree",
+        treePersons: [
+          { id: "p1", generation: "", name: "缺世次" },
+          { id: "p2", generation: 3, name: "张十三" },
+          { id: "p2", generation: 4, name: "张十四" },
+        ],
+      },
+      4,
+    );
+    expect(tree.treePersons[0]).toMatchObject({ generationLabel: "", indentLevel: 0 });
+    expect(tree.treePersons[1]).toMatchObject({ key: "p2_1", generationLabel: "[三世]", indentLevel: 0 });
+    expect(tree.treePersons[2]).toMatchObject({ key: "p2_2", generationLabel: "[四世]", indentLevel: 1 });
   });
 });

@@ -245,9 +245,9 @@ function missingAliyunSmsFields(env: AppEnv): string[] {
 
 function missingWechatFields(env: AppEnv): string[] {
   if (env.WECHAT_PROVIDER === "miniprogram") {
-    return (
-      ["WECHAT_MP_APP_ID", "WECHAT_MP_APP_SECRET"] as const
-    ).filter((field) => !env[field]);
+    return (["WECHAT_MP_APP_ID", "WECHAT_MP_APP_SECRET"] as const).filter(
+      (field) => !env[field],
+    );
   }
   if (env.WECHAT_PROVIDER === "open_platform") {
     return (["WECHAT_APP_ID", "WECHAT_APP_SECRET"] as const).filter(

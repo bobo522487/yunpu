@@ -9,6 +9,7 @@ import {
   normalizeTitleStyle,
   resolveCoverSubtitle,
   resolveFieldTypography,
+  sanitizeQrImageDataUrl,
 } from './bookCover';
 
 describe('bookCover domain helpers (ADR-0103)', () => {
@@ -97,6 +98,25 @@ describe('bookCover domain helpers (ADR-0103)', () => {
       fontFamily: 'mashanzheng',
       fontSize: 40,
       letterSpacing: 8,
+    });
+  });
+
+  it('sanitizes QR image data URLs and guards against prototype keys / out-of-range typography', () => {
+    expect(sanitizeQrImageDataUrl('data:image/png;base64,iVBORw0KGgo=')).toBe(
+      'data:image/png;base64,iVBORw0KGgo=',
+    );
+    expect(sanitizeQrImageDataUrl('data:image/svg+xml;base64,PHN2Zz4=')).toBeUndefined();
+    expect(sanitizeQrImageDataUrl('https://evil.example/qr.png')).toBeUndefined();
+    expect(sanitizeQrImageDataUrl('javascript:alert(1)')).toBeUndefined();
+
+    expect(getFrontMatterFontStack('constructor' as never)).toContain('"QIJIC"');
+    const clamped = resolveFieldTypography('cover.title', 'pine_gold', {
+      'cover.title': { fontFamily: 'toString' as never, fontSize: 999, letterSpacing: -99 },
+    });
+    expect(clamped).toEqual({
+      fontFamily: 'qijic',
+      fontSize: 72,
+      letterSpacing: -4,
     });
   });
 });

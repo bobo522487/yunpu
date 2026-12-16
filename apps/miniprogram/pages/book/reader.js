@@ -13,6 +13,9 @@ function safeDecode(value) {
   }
 }
 
+const UUID_RE =
+  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
 function parseBookIdFromScene(rawScene) {
   const decoded = safeDecode(rawScene).trim();
   if (!decoded) return "";
@@ -20,7 +23,7 @@ function parseBookIdFromScene(rawScene) {
   if (/^[0-9a-fA-F]{32}$/.test(cleaned)) {
     return `${cleaned.slice(0, 8)}-${cleaned.slice(8, 12)}-${cleaned.slice(12, 16)}-${cleaned.slice(16, 20)}-${cleaned.slice(20)}`;
   }
-  return cleaned;
+  return UUID_RE.test(cleaned) ? cleaned : "";
 }
 
 Page({
@@ -86,16 +89,43 @@ Page({
         });
         return;
       }
-      const resolvedProjectId = ctx.activeProject && ctx.activeProject.id;
-      if (!resolvedProjectId) {
+      const candidateIds = [];
+      if (ctx.activeProject && ctx.activeProject.id) {
+        candidateIds.push(ctx.activeProject.id);
+      }
+      if (Array.isArray(ctx.projects)) {
+        for (const proj of ctx.projects) {
+          if (proj && proj.id && !candidateIds.includes(proj.id)) {
+            candidateIds.push(proj.id);
+          }
+        }
+      }
+      if (candidateIds.length === 0) {
         this.setData({
           loading: false,
           errorMsg: "尚未加入对应家族，无法打开该谱书",
         });
         return;
       }
-      this._projectId = resolvedProjectId;
-      await this.loadLatestEdition(resolvedProjectId, bookId);
+      let lastErr = null;
+      for (const candidateProjectId of candidateIds) {
+        try {
+          const found = await this.loadLatestEdition(candidateProjectId, bookId, {
+            silentNotFound: candidateIds.length > 1,
+          });
+          if (found) {
+            this._projectId = candidateProjectId;
+            return;
+          }
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      this.setData({
+        loading: false,
+        unauthorized: Boolean(lastErr && lastErr.code === "UNAUTHORIZED"),
+        errorMsg: (lastErr && lastErr.message) || "未找到该谱书或无权访问",
+      });
     } catch (err) {
       this.setData({
         loading: false,
@@ -125,16 +155,18 @@ Page({
     }
   },
 
-  async loadLatestEdition(projectId, bookId) {
+  async loadLatestEdition(projectId, bookId, opts) {
+    const silentNotFound = Boolean(opts && opts.silentNotFound);
     this.setData({ loading: true, errorMsg: "" });
     try {
       // 仅读取已发布的谱书版本；接口按最近发布时间倒序返回，首项即最新已发布版本。
       const payload = await authedGet(
-        `/api/v1/projects/${projectId}/books/${bookId}/editions`,
+        `/api/v1/projects/${encodeURIComponent(projectId)}/books/${encodeURIComponent(bookId)}/editions`,
         { publishedOnly: "true" },
       );
       const editions = (payload && payload.editions) || [];
       if (editions.length === 0) {
+        if (silentNotFound) return false;
         this._pages = [];
         this.setData({
           loading: false,
@@ -143,7 +175,7 @@ Page({
           currentPage: null,
           tocItems: [],
         });
-        return;
+        return true;
       }
 
       const latest = editions[0];
@@ -159,12 +191,15 @@ Page({
         currentPage: this._pages[0] || null,
         tocItems,
       });
+      return true;
     } catch (err) {
+      if (silentNotFound) throw err;
       this.setData({
         loading: false,
         unauthorized: Boolean(err && err.code === "UNAUTHORIZED"),
         errorMsg: (err && err.message) || "加载谱书版本失败",
       });
+      return false;
     }
   },
 

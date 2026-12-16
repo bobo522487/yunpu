@@ -1,4 +1,5 @@
 import React from 'react';
+import { sanitizeQrImageDataUrl } from '../domain/bookCover';
 
 /**
  * 谱书封面/扉页/版权页矢量装饰艺术组件与打印校样同源 HTML-SVG 构建器（ADR-0103）。
@@ -10,7 +11,8 @@ function escapeAttr(text: string): string {
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
 
 /**
@@ -343,8 +345,9 @@ export const CopyrightBackdropArtwork: React.FC = () => (
  * 5. 版权页居中水墨圆环（Enso）+ 小程序码 + 右侧朱文竖印「扫码阅谱」。
  */
 export function buildCopyrightQrMedallionHtml(qrImageDataUrl?: string): string {
-  const qrInner = qrImageDataUrl
-    ? `<img src="${escapeAttr(qrImageDataUrl)}" alt="扫码阅谱小程序码" style="width:120px;height:120px;object-fit:contain;border-radius:50%;background:#ffffff;padding:6px;box-sizing:border-box;" />`
+  const safeQr = sanitizeQrImageDataUrl(qrImageDataUrl);
+  const qrInner = safeQr
+    ? `<img src="${escapeAttr(safeQr)}" alt="扫码阅谱小程序码" style="width:120px;height:120px;object-fit:contain;border-radius:50%;background:#ffffff;padding:6px;box-sizing:border-box;" />`
     : `<div style="width:112px;height:112px;border-radius:50%;border:1.5px dashed #8C857B;display:flex;align-items:center;justify-content:center;color:#6E675E;font-size:12px;text-align:center;line-height:1.5;background:rgba(255,253,249,0.9);">小程序码<br/>自动生成</div>`;
 
   return `<div style="position:relative;width:196px;height:196px;display:flex;align-items:center;justify-content:center;">
@@ -365,7 +368,9 @@ export function buildCopyrightQrMedallionHtml(qrImageDataUrl?: string): string {
 
 export const CopyrightQrMedallion: React.FC<{ qrImageDataUrl?: string }> = ({
   qrImageDataUrl,
-}) => (
+}) => {
+  const safeQr = sanitizeQrImageDataUrl(qrImageDataUrl);
+  return (
   <div className="relative flex h-[196px] w-[196px] items-center justify-center">
     <svg
       viewBox="0 0 220 220"
@@ -413,9 +418,9 @@ export const CopyrightQrMedallion: React.FC<{ qrImageDataUrl?: string }> = ({
       />
     </svg>
     <div className="relative z-10 flex items-center justify-center">
-      {qrImageDataUrl ? (
+      {safeQr ? (
         <img
-          src={qrImageDataUrl}
+          src={safeQr}
           alt="扫码阅谱小程序码"
           className="h-[120px] w-[120px] rounded-full bg-white object-contain p-1.5"
         />
@@ -441,4 +446,5 @@ export const CopyrightQrMedallion: React.FC<{ qrImageDataUrl?: string }> = ({
       扫码阅谱
     </div>
   </div>
-);
+  );
+};

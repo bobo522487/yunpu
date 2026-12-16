@@ -726,7 +726,9 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
   const commitHallName = (raw: string) => {
     setHallNameDraft(null);
     const trimmed = raw.trim();
-    if (trimmed !== (book.hallName ?? '')) {
+    const baseline =
+      book.hallName !== undefined ? book.hallName : resolvedHall;
+    if (trimmed !== baseline) {
       onUpdateBookMeta({ hallName: trimmed });
     }
   };

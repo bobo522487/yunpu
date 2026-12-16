@@ -502,6 +502,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
       {activeStep === 'cover' && (
         <BookCoverStep
+          key={activeBook.id}
           book={activeBook}
           edition={liveEdition}
           resolvedHall={resolvedHall}

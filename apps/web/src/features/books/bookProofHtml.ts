@@ -25,6 +25,7 @@ import {
   normalizeTitleStyle,
   QIJIC_FONT_CSS_URL,
   resolveFieldTypography,
+  sanitizeQrImageDataUrl,
 } from './domain/bookCover';
 import {
   buildFrontMatterPages,
@@ -238,9 +239,19 @@ function renderFrontMatterProofHtml(
       </section>`;
     }
 
+    const modernTitleEyebrow = [
+      junwangText
+        ? `<span style="${inlineFieldStyle('title.junwang', 'modern', payload)}">${escapeProofHtml(junwangText)}</span>`
+        : '',
+      hallText
+        ? `<span style="${inlineFieldStyle('title.hall', 'modern', payload)}">${escapeProofHtml(hallText)}</span>`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
     return `<section class="book-page fm-page fm-modern" data-front-matter-type="title_page" data-front-matter-style="modern">
       <div class="fm-frame">
-        <div class="fm-eyebrow">${escapeProofHtml([junwangText, hallText].filter(Boolean).join(' · '))}</div>
+        <div class="fm-eyebrow">${modernTitleEyebrow}</div>
         <div class="fm-center">
           ${titleText ? `<h1 style="margin:0;font-weight:600;${inlineFieldStyle('title.title', 'modern', payload)}">${escapeProofHtml(titleText)}</h1>` : ''}
           ${subtitleText ? `<p style="margin:0;opacity:0.78;${inlineFieldStyle('title.subtitle', 'modern', payload)}">${escapeProofHtml(subtitleText)}</p>` : ''}
@@ -273,7 +284,7 @@ function renderFrontMatterProofHtml(
       </div>
       <div style="position:relative;z-index:2;padding:0 56px 64px;text-align:left;">
         <div style="display:inline-flex;flex-direction:column;gap:6px;background:rgba(255,253,249,0.82);padding:8px 10px;border-radius:4px;">
-          ${titleText ? `<div style="font-size:18px;font-weight:700;letter-spacing:1.2px;color:#1C1917;">${escapeProofHtml(titleText)}</div>` : ''}
+          ${titleText ? `<div style="font-family:${getFrontMatterFontStack('song').replaceAll('"', "'")};font-size:18px;font-weight:700;letter-spacing:1.2px;color:#1C1917;">${escapeProofHtml(titleText)}</div>` : ''}
           ${editorText ? `<div style="color:#44403C;${inlineFieldStyle('title.editor', 'traditional', payload)}">主编：${escapeProofHtml(editorText)}</div>` : ''}
           ${responsibleEditorText ? `<div style="color:#44403C;${inlineFieldStyle('title.responsibleEditor', 'traditional', payload)}">责任编辑：${escapeProofHtml(responsibleEditorText)}</div>` : ''}
         </div>
@@ -285,11 +296,12 @@ function renderFrontMatterProofHtml(
     <div class="fm-frame fm-copyright-frame">
       <div class="fm-cr-head">版 权 信 息</div>
       <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;">
-        ${
-          payload.qrImageDataUrl
-            ? `<div style="display:flex;flex-direction:column;align-items:center;gap:8px;"><img src="${escapeProofHtml(payload.qrImageDataUrl)}" alt="扫码阅谱小程序码" style="width:132px;height:132px;object-fit:contain;border:1px solid #e5e7eb;border-radius:6px;padding:8px;background:#fff;" /><span style="font-size:12px;letter-spacing:3px;color:#52606D;">扫码阅谱</span></div>`
-            : ''
-        }
+        ${(() => {
+          const safeQr = sanitizeQrImageDataUrl(payload.qrImageDataUrl);
+          return safeQr
+            ? `<div style="display:flex;flex-direction:column;align-items:center;gap:8px;"><img src="${escapeProofHtml(safeQr)}" alt="扫码阅谱小程序码" style="width:132px;height:132px;object-fit:contain;border:1px solid #e5e7eb;border-radius:6px;padding:8px;background:#fff;" /><span style="font-size:12px;letter-spacing:3px;color:#52606D;">扫码阅谱</span></div>`
+            : '';
+        })()}
         <div style="width:320px;border-top:1px solid rgba(31,41,51,0.16);padding-top:16px;display:flex;flex-direction:column;gap:8px;text-align:left;">
           ${titleText ? `<div style="font-size:16px;font-weight:600;">${escapeProofHtml(titleText)}</div>` : ''}
           ${editorText ? `<div style="color:#52606D;${inlineFieldStyle('title.editor', 'modern', payload)}">主编：${escapeProofHtml(editorText)}</div>` : ''}

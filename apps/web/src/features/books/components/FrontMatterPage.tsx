@@ -7,6 +7,7 @@ import {
   normalizeCoverStyle,
   normalizeTitleStyle,
   resolveFieldTypography,
+  sanitizeQrImageDataUrl,
 } from '../domain/bookCover';
 import {
   buildFrontMatterPages,
@@ -45,7 +46,7 @@ function resolvePayload(
     return {
       payload: {
         ...page.frontMatter,
-        qrImageDataUrl: page.frontMatter.qrImageDataUrl ?? qrImageDataUrl,
+        qrImageDataUrl: sanitizeQrImageDataUrl(page.frontMatter.qrImageDataUrl ?? qrImageDataUrl),
       },
       style: page.pageTemplate ?? page.frontMatter.style ?? 'pine_gold',
     };
@@ -697,9 +698,9 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
 
         <div className="my-auto flex flex-col items-center gap-6 py-4">
           <div className="flex flex-col items-center gap-2">
-            {payload.qrImageDataUrl ? (
+            {sanitizeQrImageDataUrl(payload.qrImageDataUrl) ? (
               <img
-                src={payload.qrImageDataUrl}
+                src={sanitizeQrImageDataUrl(payload.qrImageDataUrl)}
                 alt="扫码阅谱小程序码"
                 className="h-[124px] w-[124px] rounded-md border border-[#1F2933]/15 bg-white p-2 object-contain"
               />

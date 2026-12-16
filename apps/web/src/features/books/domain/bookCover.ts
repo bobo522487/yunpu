@@ -80,11 +80,25 @@ const FONT_STACK_BY_KEY: Record<FrontMatterFontFamily, string> = {
   hei: FRONT_MATTER_FONT_OPTIONS[5].stack,
 };
 
+const SAFE_QR_DATA_URL_RE =
+  /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+
+export function sanitizeQrImageDataUrl(
+  url?: string | null,
+): string | undefined {
+  if (!url || typeof url !== 'string') return undefined;
+  const trimmed = url.trim();
+  return SAFE_QR_DATA_URL_RE.test(trimmed) ? trimmed : undefined;
+}
+
 export function getFrontMatterFontStack(
   fontFamily?: FrontMatterFontFamily | null,
 ): string {
-  if (fontFamily && FONT_STACK_BY_KEY[fontFamily]) {
-    return FONT_STACK_BY_KEY[fontFamily];
+  if (
+    typeof fontFamily === 'string' &&
+    Object.hasOwn(FONT_STACK_BY_KEY, fontFamily)
+  ) {
+    return FONT_STACK_BY_KEY[fontFamily as FrontMatterFontFamily];
   }
   return FONT_STACK_BY_KEY.qijic;
 }
@@ -231,16 +245,21 @@ export function resolveFieldTypography(
   const defaultFont: FrontMatterFontFamily =
     style === 'modern' ? 'hei' : base.fontFamily;
   const custom = overrides?.[fieldKey];
+  const resolvedFont: FrontMatterFontFamily =
+    typeof custom?.fontFamily === 'string' &&
+    Object.hasOwn(FONT_STACK_BY_KEY, custom.fontFamily)
+      ? (custom.fontFamily as FrontMatterFontFamily)
+      : defaultFont;
   return {
-    fontFamily: custom?.fontFamily ?? defaultFont,
+    fontFamily: resolvedFont,
     fontSize:
       typeof custom?.fontSize === 'number' && Number.isFinite(custom.fontSize)
-        ? custom.fontSize
+        ? Math.min(72, Math.max(8, custom.fontSize))
         : base.fontSize,
     letterSpacing:
       typeof custom?.letterSpacing === 'number' &&
       Number.isFinite(custom.letterSpacing)
-        ? custom.letterSpacing
+        ? Math.min(40, Math.max(-4, custom.letterSpacing))
         : base.letterSpacing,
   };
 }

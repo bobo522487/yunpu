@@ -91,16 +91,16 @@ export async function getBookQrCodeForProject(
   requestId?: string,
   gateway: Pick<WechatMpGateway, "generateSceneQr"> = defaultWechatMpGateway,
 ): Promise<MiniProgramSceneQrResult> {
-  return withProjectAction(userId, projectId, "read", async ({ db }) => {
+  await withProjectAction(userId, projectId, "read", async ({ db }) => {
     const found = await getBook(db, projectId, bookId);
     if (!found) throw notFound();
-    const scene = bookId.replace(/-/g, "").slice(0, 32);
-    return gateway.generateSceneQr({
-      scene,
-      page: "pages/book/reader",
-      fallbackPath: `/projects/${projectId}/books?bookId=${encodeURIComponent(bookId)}`,
-      requestId,
-    });
+  });
+  const scene = bookId.replace(/-/g, "").slice(0, 32);
+  return gateway.generateSceneQr({
+    scene,
+    page: "pages/book/reader",
+    fallbackPath: `/projects/${projectId}/books?bookId=${encodeURIComponent(bookId)}`,
+    requestId,
   });
 }
 

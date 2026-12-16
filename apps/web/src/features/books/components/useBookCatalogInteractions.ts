@@ -18,7 +18,7 @@ import type {
 } from './BookAssetPickerPanel';
 
 export interface UseBookCatalogInteractionsArgs {
-  activeBook: BookRecord | null;
+  activeBook: BookRecord;
   activeSection: CatalogSectionCode;
   selectionMode: AssetPickerSelectionMode | null;
   setSelectionMode: React.Dispatch<
@@ -33,7 +33,7 @@ export interface UseBookCatalogInteractionsArgs {
 
 /**
  * 目录编排交互处理器（ADR-0099 W14）：把选人/选谱文/替换引用等命令式回调
- * 从 BookWorkspace 抽出；仍通过同一 dispatchCatalogCommand 与 selectionMode
+ * 由 BookCatalogStep 统一调用；通过同一 dispatchCatalogCommand 与 selectionMode
  * 写入，保持单一状态流与命令流。
  */
 export function useBookCatalogInteractions({
@@ -45,7 +45,6 @@ export function useBookCatalogInteractions({
   dispatchCatalogCommand,
 }: UseBookCatalogInteractionsArgs) {
   const handleCatalogCommand = (command: BookCatalogCommand) => {
-    if (!activeBook) return;
     const res = dispatchCatalogCommand(activeBook.id, command);
     if (res.blockedReason) {
       toast.error(res.blockedReason);
@@ -63,8 +62,7 @@ export function useBookCatalogInteractions({
 
   const handlePickLineageMember: BookAssetPickerPanelProps['onPickLineageMember'] =
     ({ chartId, chartName, person, generation }) => {
-      if (!activeBook) return;
-      const memberName = person.displayName || '未命名族人';
+        const memberName = person.displayName || '未命名族人';
 
       if (selectionMode?.kind === 'replace_lineage_start') {
         handleCatalogCommand({
@@ -122,7 +120,6 @@ export function useBookCatalogInteractions({
     sourceArticleId,
     sourceTitle,
   }) => {
-    if (!activeBook) return;
 
     if (selectionMode?.kind === 'replace_article') {
       const targetNode = findArticleNodeById(
@@ -166,7 +163,6 @@ export function useBookCatalogInteractions({
   const handlePickArticleFolder: NonNullable<
     BookAssetPickerPanelProps['onPickArticleFolder']
   > = ({ folderName, articles }) => {
-    if (!activeBook) return;
     const targetSection: CatalogSectionCode = activeSection;
     handleCatalogCommand({
       type: 'add_article_folder',

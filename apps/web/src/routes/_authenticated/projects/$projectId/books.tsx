@@ -1,10 +1,10 @@
 import { useCallback } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
+import { BookWorkspace } from '@/features/books/components/BookWorkspace'
 import {
   parseBookWorkspaceSearch,
   type BookWorkspaceSearch,
 } from '@/features/books/domain/bookWorkspaceStep'
-import BooksPage from '@/features/books/pages/BooksPage'
 
 export const Route = createFileRoute('/_authenticated/projects/$projectId/books')({
   validateSearch: (search: Record<string, unknown>): BookWorkspaceSearch =>
@@ -24,5 +24,5 @@ function BooksRouteComponent() {
     },
     [navigate],
   )
-  return <BooksPage search={search} onSearchChange={handleSearchChange} />
+  return <BookWorkspace search={search} onSearchChange={handleSearchChange} />
 }

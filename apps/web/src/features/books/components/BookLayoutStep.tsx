@@ -643,16 +643,10 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
           layoutConfig={layout}
           pages={pages}
           activePageIndex={safePageIndex}
-          customTemplates={customTemplates}
-          hideTemplates
           onSelectPage={(idx) => {
             setActivePageIndex(idx);
             if (displayMode === 'proof') setDisplayMode('pages');
           }}
-          onApplyTemplate={onApplyTemplate}
-          onSaveCurrentAsTemplate={onSaveCurrentAsTemplate}
-          onRenameCustomTemplate={onRenameCustomTemplate}
-          onDeleteCustomTemplate={onDeleteCustomTemplate}
           className="hidden xl:flex"
         />
       </div>

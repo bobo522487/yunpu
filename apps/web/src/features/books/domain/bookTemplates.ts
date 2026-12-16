@@ -64,7 +64,7 @@ export const BUILTIN_BOOK_TEMPLATES: BookTemplatePreset[] = [
     id: 'builtin-prose-fangsong',
     name: '仿古宣纸谱文',
     group: 'prose',
-    description: '传统十六开仿宋体、疏朗行距、白鱼尾配双栏版框',
+    description: '传统十六开仿宋体、疏朗行距、白鱼尾配双边版框',
     previewBadge: '十六开 · 仿宋',
     isVerticalPreview: true,
     layoutPatch: {
@@ -81,7 +81,7 @@ export const BUILTIN_BOOK_TEMPLATES: BookTemplatePreset[] = [
     id: 'builtin-prose-kai-clean',
     name: '楷体清雅版式',
     group: 'prose',
-    description: '大十六开楷体正文、标准留白，适合谱序传记阅读',
+    description: 'A4 开本楷体正文、标准留白，适合谱序传记阅读',
     previewBadge: 'A4 · 楷体',
     isVerticalPreview: false,
     layoutPatch: {

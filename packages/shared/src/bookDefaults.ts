@@ -16,6 +16,11 @@ export const DEFAULT_BOOK_LAYOUT: Readonly<BookLayoutConfigInput> =
     showHallName: true,
     showHeaderName: true,
     pageNumberStyle: "chinese",
+    // 封面字段默认全部显示（ADR-0100）；显式写入便于快照可读。
+    showCoverHallName: true,
+    showCoverVolume: true,
+    showCoverEditor: true,
+    showCoverCompilationDate: true,
   });
 
 /** 创建空谱书四段目录结构（权威卷末标签统一为「卷末」）。 */

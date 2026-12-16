@@ -38,4 +38,37 @@ describe('bookTemplates', () => {
       ),
     ).toBe(false);
   });
+
+  it('模板说明只描述编译器真实存在的维度，不含竞品特有虚假能力（ADR-0100）', () => {
+    const forbidden = ['配偶单独立传', '头像', '右开', '左开', '固定列宽'];
+    for (const tpl of BUILTIN_BOOK_TEMPLATES) {
+      for (const term of forbidden) {
+        expect(tpl.description).not.toContain(term);
+      }
+    }
+  });
+
+  it('模板说明中的开本关键词与 layoutPatch.paperSize 一致（ADR-0100）', () => {
+    const byId = new Map(BUILTIN_BOOK_TEMPLATES.map((t) => [t.id, t]));
+
+    // A4 模板不得宣称十六开，十六开模板不得宣称 A4。
+    const a4 = byId.get('builtin-prose-kai-clean')!;
+    expect(a4.layoutPatch.paperSize).toBe('a4_210x297');
+    expect(a4.description).toContain('A4');
+    expect(a4.description).not.toContain('十六开');
+
+    const k16 = byId.get('builtin-prose-fangsong')!;
+    expect(k16.layoutPatch.paperSize).toBe('k16_185x260');
+    expect(k16.description).toContain('十六开');
+  });
+
+  it('模板说明中的谱系排法关键词与 layoutPatch.lineageStyle 一致（ADR-0100）', () => {
+    const byId = new Map(BUILTIN_BOOK_TEMPLATES.map((t) => [t.id, t]));
+    expect(byId.get('builtin-lineage-euler')!.layoutPatch.lineageStyle).toBe('euler');
+    expect(byId.get('builtin-lineage-euler')!.description).toContain('欧阳修');
+    expect(byId.get('builtin-lineage-su')!.layoutPatch.lineageStyle).toBe('su');
+    expect(byId.get('builtin-lineage-su')!.description).toContain('苏洵');
+    expect(byId.get('builtin-lineage-modern')!.layoutPatch.lineageStyle).toBe('modern_double');
+    expect(byId.get('builtin-lineage-modern')!.description).toContain('双栏');
+  });
 });

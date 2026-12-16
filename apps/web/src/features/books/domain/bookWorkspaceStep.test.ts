@@ -9,9 +9,11 @@ import {
 } from './bookWorkspaceStep';
 
 describe('bookWorkspaceStep', () => {
-  it('defaults unknown or missing steps to catalog', () => {
-    expect(resolveBookWorkspaceStep(undefined)).toBe('catalog');
-    expect(resolveBookWorkspaceStep('unknown')).toBe('catalog');
+  it('defaults unknown or missing steps to the cover step', () => {
+    expect(resolveBookWorkspaceStep(undefined)).toBe('cover');
+    expect(resolveBookWorkspaceStep('unknown')).toBe('cover');
+    expect(resolveBookWorkspaceStep('cover')).toBe('cover');
+    expect(resolveBookWorkspaceStep('catalog')).toBe('catalog');
     expect(resolveBookWorkspaceStep('layout')).toBe('layout');
     expect(resolveBookWorkspaceStep('editions')).toBe('editions');
   });
@@ -25,10 +27,12 @@ describe('bookWorkspaceStep', () => {
   });
 
   it('walks previous and next steps in order', () => {
-    expect(getPreviousBookStep('catalog')).toBeNull();
+    expect(getPreviousBookStep('cover')).toBeNull();
+    expect(getNextBookStep('cover')).toBe('catalog');
     expect(getNextBookStep('catalog')).toBe('layout');
     expect(getNextBookStep('layout')).toBe('editions');
     expect(getNextBookStep('editions')).toBeNull();
+    expect(getPreviousBookStep('catalog')).toBe('cover');
     expect(getPreviousBookStep('editions')).toBe('layout');
   });
 

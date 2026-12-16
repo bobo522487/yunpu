@@ -69,6 +69,8 @@ describe('BookLayoutStep', () => {
       }),
     );
 
+    expect(html).not.toContain('封面字段');
+    expect(html).not.toContain('封面确认');
     expect(html).toContain('版式预设');
     expect(html).toContain('古籍线装经典');
     expect(html).toContain('欧式五世提行');

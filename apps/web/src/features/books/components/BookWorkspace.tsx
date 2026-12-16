@@ -50,6 +50,7 @@ import type {
   AssetPickerTab,
 } from './BookAssetPickerPanel';
 import { BookCatalogStep } from './BookCatalogStep';
+import { BookCoverStep } from './BookCoverStep';
 import { BookEditionsStep, type GenerateEditionOptions } from './BookEditionsStep';
 import { BookLayoutStep } from './BookLayoutStep';
 import { BookMetaModal } from './BookMetaModal';
@@ -380,7 +381,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             </h2>
             <p className="text-[13px] text-muted-foreground leading-relaxed">
               {canWrite
-                ? '创建谱书后，可按目录编排、设置版式、生成谱书三步完成编排，并导出高清印刷版 PDF。'
+                ? '创建谱书后，可按选择封面、目录编排、设置版式、生成谱书四步完成编排，并导出高清印刷版 PDF。'
                 : '当前家族尚未发布可供翻阅的谱书版本，请联系家族编辑者或所有者。'}
             </p>
           </div>
@@ -448,6 +449,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   }
 
   const stepCompleted: Record<BookWorkspaceStep, boolean> = {
+    cover: Boolean(activeBook.bookName),
     catalog: catalogNodeCount > 0,
     layout: totalPages > 0,
     editions: bookEditions.length > 0,
@@ -548,6 +550,18 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         stepCompleted={stepCompleted}
         onSelectStep={handleStepChange}
       />
+
+      {activeStep === 'cover' && (
+        <BookCoverStep
+          book={activeBook}
+          edition={liveEdition}
+          resolvedHall={resolvedHall}
+          onLayoutPatch={handleLayoutPatch}
+          onEditBookMeta={() => setIsEditMetaModalOpen(true)}
+          onPrintPdf={handlePrintPdf}
+          onNextStep={handleGoNext}
+        />
+      )}
 
       {activeStep === 'catalog' && (
         <BookCatalogStep

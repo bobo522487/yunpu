@@ -1,4 +1,5 @@
 export const BOOK_WORKSPACE_STEPS = [
+  'cover',
   'catalog',
   'layout',
   'editions',
@@ -15,22 +16,28 @@ export const BOOK_STEP_META: Record<
   BookWorkspaceStep,
   { order: number; label: string; shortLabel: string; description: string }
 > = {
-  catalog: {
+  cover: {
     order: 1,
-    label: '目录编排',
+    label: '选择封面',
     shortLabel: '第一步',
+    description: '选择封面装帧与字段显示，实时查看封面大图，确认后随谱书版本固化。',
+  },
+  catalog: {
+    order: 2,
+    label: '目录编排',
+    shortLabel: '第二步',
     description: '整理卷首、正文与卷末的谱文和谱系条目，实时预览页码区间。',
   },
   layout: {
-    order: 2,
+    order: 3,
     label: '设置版式',
-    shortLabel: '第二步',
+    shortLabel: '第三步',
     description: '选择版式预设并微调高级参数，实时查看分页与印刷校样。',
   },
   editions: {
-    order: 3,
+    order: 4,
     label: '生成谱书',
-    shortLabel: '第三步',
+    shortLabel: '第四步',
     description: '将当前草稿固化为谱书版本快照，并管理移动端同步与印刷定稿。',
   },
 };
@@ -47,7 +54,7 @@ export function isBookWorkspaceStep(
 export function resolveBookWorkspaceStep(
   value: unknown,
 ): BookWorkspaceStep {
-  return isBookWorkspaceStep(value) ? value : 'catalog';
+  return isBookWorkspaceStep(value) ? value : 'cover';
 }
 
 /**

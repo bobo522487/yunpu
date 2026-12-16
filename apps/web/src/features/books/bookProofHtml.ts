@@ -47,10 +47,27 @@ export function generateProofHtmlDocument(
       const safeBanxinAttr = escapeProofHtml(banxinText);
       let body = '';
       if (vm.type === 'cover') {
+        // 封面字段级显示开关（ADR-0100）：与 CompiledPageRenderer 共用同一 layout 快照口径。
+        const showHall = layout.showCoverHallName !== false;
+        const showVolume = layout.showCoverVolume !== false;
+        const showEditor = layout.showCoverEditor !== false;
+        const showDate = layout.showCoverCompilationDate !== false;
+        const eyebrow = [
+          showHall ? resolvedHall || '家族正谱' : '',
+          showVolume ? resolvedVolume : '',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+        const editorPart = showEditor
+          ? `${book.editor || '家族编委会'} 编修`
+          : '';
+        const datePart =
+          showDate && book.compilationDate ? book.compilationDate : '';
+        const meta = [editorPart, datePart].filter(Boolean).join(' · ');
         body = `<div class="cover-box">
-          <div class="cover-hall">${escapeProofHtml(resolvedHall || '家族正谱')} · ${escapeProofHtml(resolvedVolume)}</div>
+          ${eyebrow ? `<div class="cover-hall">${escapeProofHtml(eyebrow)}</div>` : ''}
           <h1 class="cover-title">${escapeProofHtml(book.bookName)}</h1>
-          <div class="cover-meta">${escapeProofHtml(book.editor || '家族编委会')} 编修${book.compilationDate ? ` · ${escapeProofHtml(book.compilationDate)}` : ''}</div>
+          ${meta ? `<div class="cover-meta">${escapeProofHtml(meta)}</div>` : ''}
         </div>`;
       } else if (vm.type === 'toc') {
         const rows = vm.tocEntries

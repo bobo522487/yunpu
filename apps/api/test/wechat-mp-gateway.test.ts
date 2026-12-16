@@ -204,6 +204,7 @@ describe("WechatMpGateway", () => {
   });
 
   it("exchangeCode2Session enforces strict credentials by default and supports dev fallback only when opted in", async () => {
+    const devLog = vi.fn();
     const devUnconfiguredGw = createWechatMpGateway({
       getConfig: () =>
         makeConfig({
@@ -213,15 +214,25 @@ describe("WechatMpGateway", () => {
           WECHAT_MP_APP_SECRET: undefined,
         }),
       fetchImpl: vi.fn(),
-      logEvent: vi.fn(),
+      logEvent: devLog,
     });
 
-    // Strict by default (auth login/bind)
+    // Strict by default (auth login/bind): structured unavailability, not a bare 500
     await expect(
-      devUnconfiguredGw.exchangeCode2Session("code_abc"),
+      devUnconfiguredGw.exchangeCode2Session("code_abc", {
+        requestId: "rid-unconfigured",
+      }),
     ).rejects.toMatchObject({
-      code: "INTERNAL",
-      message: "尚未配置微信小程序密钥",
+      code: "UNAVAILABLE",
+      status: 503,
+      message: "微信登录暂不可用，请使用短信或密码登录",
+      details: { wechatReason: "unconfigured" },
+    });
+    expect(devLog).toHaveBeenCalledWith({
+      event: "auth.wechat.mp_code2session_failed",
+      request_id: "rid-unconfigured",
+      result: "failed",
+      reason: "unconfigured",
     });
 
     // Opt-in dev fallback (census dev/test)
@@ -247,7 +258,10 @@ describe("WechatMpGateway", () => {
       prodUnconfiguredGw.exchangeCode2Session("code_abc", {
         allowDevFallback: true,
       }),
-    ).rejects.toMatchObject({ code: "INTERNAL" });
+    ).rejects.toMatchObject({
+      code: "UNAVAILABLE",
+      details: { wechatReason: "unconfigured" },
+    });
 
     // Live exchange success & failure
     const liveFetch = vi
@@ -277,12 +291,63 @@ describe("WechatMpGateway", () => {
     ).rejects.toMatchObject({
       code: "UNAUTHORIZED",
       message: "微信登录凭证校验失败，请重新进入小程序",
+      details: { wechatReason: "wechat_rejected", errcode: 40029 },
     });
     expect(liveLog).toHaveBeenCalledWith({
       event: "census.mp.code2session_failed",
       request_id: "rid-bad",
       result: "failed",
       reason: "40029",
+    });
+  });
+
+  it("classifies code2session timeouts and network failures as structured unavailability", async () => {
+    const timeoutLog = vi.fn();
+    const timeoutGw = createWechatMpGateway({
+      getConfig: () => makeConfig(),
+      fetchImpl: vi
+        .fn()
+        .mockRejectedValue(
+          new DOMException("The operation was aborted due to timeout", "TimeoutError"),
+        ),
+      logEvent: timeoutLog,
+    });
+    await expect(
+      timeoutGw.exchangeCode2Session("code_timeout", {
+        requestId: "rid-timeout",
+      }),
+    ).rejects.toMatchObject({
+      code: "UNAVAILABLE",
+      status: 503,
+      details: { wechatReason: "timeout" },
+    });
+    expect(timeoutLog).toHaveBeenCalledWith({
+      event: "auth.wechat.mp_code2session_failed",
+      request_id: "rid-timeout",
+      result: "failed",
+      reason: "timeout",
+    });
+
+    const networkLog = vi.fn();
+    const networkGw = createWechatMpGateway({
+      getConfig: () => makeConfig(),
+      fetchImpl: vi.fn().mockRejectedValue(new Error("ECONNRESET")),
+      logEvent: networkLog,
+    });
+    await expect(
+      networkGw.exchangeCode2Session("code_network", {
+        requestId: "rid-network",
+      }),
+    ).rejects.toMatchObject({
+      code: "UNAVAILABLE",
+      status: 503,
+      details: { wechatReason: "network_error" },
+    });
+    expect(networkLog).toHaveBeenCalledWith({
+      event: "auth.wechat.mp_code2session_failed",
+      request_id: "rid-network",
+      result: "failed",
+      reason: "network_error",
     });
   });
 

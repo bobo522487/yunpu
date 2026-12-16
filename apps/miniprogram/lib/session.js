@@ -6,6 +6,45 @@ const STORAGE_USER_KEY = "yunpu_mp_user";
 const STORAGE_PROJECT_ID_KEY = "yunpu_mp_active_project_id";
 const STORAGE_LINEAGE_ID_KEY = "yunpu_mp_active_lineage_id";
 const STORAGE_SIGNED_OUT_KEY = "yunpu_mp_signed_out";
+const STORAGE_AUTH_DIAGNOSTIC_KEY = "yunpu_mp_last_auth_error_v1";
+
+function guestSession(authError) {
+  return {
+    authenticated: false,
+    token: "",
+    user: null,
+    authError: authError || null,
+  };
+}
+
+function getLastAuthDiagnostic() {
+  const raw = readStorage(STORAGE_AUTH_DIAGNOSTIC_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed
+      : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function clearAuthDiagnostic() {
+  writeStorage(STORAGE_AUTH_DIAGNOSTIC_KEY, "");
+}
+
+function recordAuthDiagnostic(stage, details) {
+  const diagnostic = {
+    stage,
+    statusCode: Number(details && details.statusCode) || 0,
+    code: String((details && details.code) || "UNKNOWN"),
+    message: String((details && details.message) || ""),
+    at: new Date().toISOString(),
+  };
+  writeStorage(STORAGE_AUTH_DIAGNOSTIC_KEY, JSON.stringify(diagnostic));
+  return diagnostic;
+}
 
 function readStorage(key) {
   try {
@@ -102,12 +141,16 @@ async function ensureMiniProgramSession() {
 
   // 用户主动退出登录后，不再触发微信静默自动重登，直到用户显式重新登录
   if (readStorage(STORAGE_SIGNED_OUT_KEY) === "1") {
-    return { authenticated: false, token: "", user: null };
+    return guestSession(null);
   }
 
   const jsCode = await getWechatLoginCode();
   if (!jsCode) {
-    return { authenticated: false, token: "", user: null };
+    const authError = recordAuthDiagnostic("wx_login", {
+      code: "WX_LOGIN_UNAVAILABLE",
+      message: "wx.login 未返回有效 code",
+    });
+    return guestSession(authError);
   }
 
   try {
@@ -120,6 +163,7 @@ async function ensureMiniProgramSession() {
       payload.token &&
       payload.expiresAt
     ) {
+      clearAuthDiagnostic();
       saveSession(payload.token, payload.expiresAt, payload.user);
       return {
         authenticated: true,
@@ -127,10 +171,35 @@ async function ensureMiniProgramSession() {
         user: payload.user,
       };
     }
-  } catch (_) {
-    // 静默换态失败时降级为未登录态，不阻塞页面渲染
+    if (res.statusCode === 200 && payload && payload.bound === false) {
+      clearAuthDiagnostic();
+      return guestSession(null);
+    }
+
+    const body =
+      res.data && typeof res.data === "object" ? res.data : {};
+    const missingToken =
+      res.statusCode === 200 && payload && payload.bound === true;
+    const authError = recordAuthDiagnostic("mp_session", {
+      statusCode: res.statusCode,
+      code: body.code || "UNEXPECTED_RESPONSE",
+      message:
+        body.message ||
+        (missingToken ? "静默换态响应缺少令牌" : "静默换态返回异常"),
+    });
+    return guestSession(authError);
+  } catch (error) {
+    // 静默换态失败时降级为未登录态，不阻塞页面渲染；保留可上报诊断
+    const message =
+      (error && (error.errMsg || error.message)) || "静默换态失败";
+    const code = /timeout/i.test(message) ? "TIMEOUT" : "NETWORK_ERROR";
+    const authError = recordAuthDiagnostic("mp_session", {
+      statusCode: 0,
+      code,
+      message,
+    });
+    return guestSession(authError);
   }
-  return { authenticated: false, token: "", user: null };
 }
 
 async function loginWithSms(phone, code) {
@@ -173,6 +242,7 @@ async function signOutMiniProgram() {
     }
   }
   clearSession();
+  clearAuthDiagnostic();
   writeStorage(STORAGE_SIGNED_OUT_KEY, "1");
 }
 
@@ -235,6 +305,8 @@ module.exports = {
   getActiveLineageId,
   setActiveLineageId,
   ensureMiniProgramSession,
+  getLastAuthDiagnostic,
+  clearAuthDiagnostic,
   loginWithSms,
   loginWithPassword,
   signOutMiniProgram,

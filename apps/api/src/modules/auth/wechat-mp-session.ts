@@ -6,6 +6,7 @@ import type {
   WechatMpSessionResult,
 } from "@yunpu/shared";
 import { and, eq, inArray } from "drizzle-orm";
+import { AppError } from "../../lib/errors";
 import { uuidv7 } from "../../lib/ids";
 import { logEvent } from "../../lib/logger";
 import {
@@ -103,7 +104,7 @@ export async function exchangeMiniProgramSession(
   };
 }
 
-async function bindMiniProgramWechatAccount(
+export async function bindMiniProgramWechatAccount(
   userId: string,
   jsCode: string,
   requestId?: string,
@@ -130,7 +131,18 @@ async function bindMiniProgramWechatAccount(
       .limit(1);
 
     if (existing) {
-      return existing.userId === userId;
+      if (existing.userId !== userId) {
+        logEvent({
+          event: "auth.wechat.mp_bind_failed",
+          request_id: requestId,
+          user_id: userId,
+          result: "failed",
+          reason: "openid_bound_to_other_user",
+          error_code: "CONFLICT",
+        });
+        return false;
+      }
+      return true;
     }
 
     const now = new Date();
@@ -143,8 +155,25 @@ async function bindMiniProgramWechatAccount(
       updatedAt: now,
     });
     return true;
-  } catch {
-    // 微信绑定属于免登增强，不阻塞主登录流程
+  } catch (error) {
+    // 微信绑定属于免登增强，不阻塞主登录流程，但失败必须可观测
+    const appError = error instanceof AppError ? error : null;
+    const wechatReason = appError?.details?.wechatReason;
+    logEvent({
+      event: "auth.wechat.mp_bind_failed",
+      request_id: requestId,
+      user_id: userId,
+      result: "failed",
+      reason:
+        wechatReason !== undefined
+          ? String(wechatReason)
+          : error instanceof Error
+            ? error.message
+            : "unknown",
+      error_code: appError ? appError.code : "UNKNOWN",
+      wechat_reason:
+        wechatReason !== undefined ? String(wechatReason) : undefined,
+    });
     return false;
   }
 }

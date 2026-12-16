@@ -434,6 +434,8 @@ export function createWechatMpGateway(
     const env = deps.getConfig();
     const mode = resolveWechatMode(env);
     const allowDevFallback = options.allowDevFallback === true;
+    const logEventName =
+      options.logEventName ?? "auth.wechat.mp_code2session_failed";
 
     if (
       mode !== "miniprogram" ||
@@ -451,7 +453,18 @@ export function createWechatMpGateway(
             .slice(0, 32) || "dev";
         return { openid: `dev_mp_${clean}` };
       }
-      throw new AppError("INTERNAL", "尚未配置微信小程序密钥");
+      deps.logEvent({
+        event: logEventName,
+        request_id: options.requestId,
+        result: "failed",
+        reason: "unconfigured",
+      });
+      throw new AppError(
+        "UNAVAILABLE",
+        "微信登录暂不可用，请使用短信或密码登录",
+        503,
+        { wechatReason: "unconfigured" },
+      );
     }
 
     const params = new URLSearchParams({
@@ -460,10 +473,30 @@ export function createWechatMpGateway(
       js_code: jsCode,
       grant_type: "authorization_code",
     });
-    const res = await deps.fetchImpl(
-      `https://api.weixin.qq.com/sns/jscode2session?${params.toString()}`,
-      { signal: AbortSignal.timeout(WECHAT_HTTP_TIMEOUT_MS) },
-    );
+    let res: Response;
+    try {
+      res = await deps.fetchImpl(
+        `https://api.weixin.qq.com/sns/jscode2session?${params.toString()}`,
+        { signal: AbortSignal.timeout(WECHAT_HTTP_TIMEOUT_MS) },
+      );
+    } catch (error) {
+      const isTimeout =
+        error instanceof Error &&
+        (error.name === "TimeoutError" || error.name === "AbortError");
+      const reason = isTimeout ? "timeout" : "network_error";
+      deps.logEvent({
+        event: logEventName,
+        request_id: options.requestId,
+        result: "failed",
+        reason,
+      });
+      throw new AppError(
+        "UNAVAILABLE",
+        "微信登录服务暂不可用，请稍后重试",
+        503,
+        { wechatReason: reason },
+      );
+    }
     const session = (await res.json().catch(() => null)) as {
       openid?: string;
       unionid?: string;
@@ -473,7 +506,7 @@ export function createWechatMpGateway(
 
     if (!res.ok || !session?.openid) {
       deps.logEvent({
-        event: options.logEventName ?? "auth.wechat.mp_code2session_failed",
+        event: logEventName,
         request_id: options.requestId,
         result: "failed",
         reason: String(session?.errcode ?? res.status),
@@ -481,6 +514,11 @@ export function createWechatMpGateway(
       throw new AppError(
         "UNAUTHORIZED",
         options.unauthorizedMessage ?? "微信登录凭证校验失败，请重新扫码",
+        401,
+        {
+          wechatReason: "wechat_rejected",
+          errcode: session?.errcode ?? null,
+        },
       );
     }
 

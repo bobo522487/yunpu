@@ -31,6 +31,10 @@ const {
   resolveCardName,
   resolvePersonTone,
   resolveSealChar,
+  buildCreateProgenitorCommand,
+  buildCreateRelativeCommand,
+  buildEditPersonAggregateCommand,
+  buildInlinePersonAggregateCommand,
   revealPersonByMinimalPath,
 } = require("./generated/genealogy-core/index.js");
 const {
@@ -132,62 +136,6 @@ function extractPlaceText(ev) {
     if (parts.length > 0) return parts.join("");
   }
   return "";
-}
-
-function buildStructuredDateFromText(rawText) {
-  const text = String(rawText || "").trim();
-  if (!text) return null;
-  const isoMatch = text.match(/^(-?\d{1,4})(?:[-/.](\d{1,2})(?:[-/.](\d{1,2}))?)?$/);
-  if (isoMatch) {
-    const year = Number(isoMatch[1]);
-    const month = isoMatch[2] ? Number(isoMatch[2]) : undefined;
-    const day = isoMatch[3] ? Number(isoMatch[3]) : undefined;
-    if (
-      Number.isInteger(year) &&
-      year >= -3000 &&
-      year <= 2200 &&
-      (month === undefined || (month >= 1 && month <= 12)) &&
-      (day === undefined || (day >= 1 && day <= 31))
-    ) {
-      const precision = day !== undefined ? "day" : month !== undefined ? "month" : "year";
-      const parts = { year };
-      if (month !== undefined) parts.month = month;
-      if (day !== undefined) parts.day = day;
-      return {
-        schemaVersion: 1,
-        kind: "date",
-        qualifier: "exact",
-        calendar: "gregorian",
-        precision,
-        parts,
-        originalText: text,
-      };
-    }
-  }
-  return {
-    schemaVersion: 1,
-    kind: "phrase",
-    originalText: text,
-  };
-}
-
-function extractYearFromDateText(rawText) {
-  const text = String(rawText || "").trim();
-  if (!text) return null;
-  const m = text.match(/^(-?\d{1,4})(?:\D|$)/);
-  if (!m) return null;
-  const y = Number(m[1]);
-  return Number.isInteger(y) && y >= -3000 && y <= 2200 ? y : null;
-}
-
-function buildStructuredPlaceFromText(rawText) {
-  const text = String(rawText || "").trim();
-  if (!text) return null;
-  return {
-    schemaVersion: 1,
-    kind: "phrase",
-    originalText: text,
-  };
 }
 
 function emptyDetailVitals() {
@@ -295,219 +243,6 @@ function buildUnifiedBasicInfoRows(fullPerson, attributeRows) {
   return rows;
 }
 
-/**
- * 构造 Web 对齐的就地编辑 PUT /persons/:id/aggregate 请求体（ADR-0093 §6）。
- */
-function buildInlineAggregatePayload(fullPerson, mode, form, opts) {
-  const detail = fullPerson || {};
-  const input = form || {};
-  const options = opts || {};
-  const version = Math.max(1, Number(detail.version) || 1);
-  const isViewerSelf = Boolean(options.isViewerSelf);
-
-  if (mode === "name") {
-    const displayName = String(input.displayName || "").trim();
-    if (!displayName) throw new Error("请输入姓名");
-    const surname = String(input.surname || "").trim();
-    const generationWord = String(input.generationWord || "").trim();
-    const relationTitle = String(input.relationTitle || "").trim();
-    const payload = {
-      version,
-      person: {
-        surname: surname || null,
-        generationWord: generationWord || null,
-        relationTitle: relationTitle || null,
-      },
-    };
-    const namesList = Array.isArray(detail.names) ? detail.names : [];
-    const primaryName = namesList.find((n) => n && n.isPrimary) || namesList[0];
-    if (primaryName && primaryName.id && displayName !== detail.displayName) {
-      payload.names = { update: [{ id: primaryName.id, value: displayName }] };
-    }
-    return payload;
-  }
-
-  if (mode === "gender") {
-    const sex =
-      input.sex === "male" || input.sex === "female" || input.sex === "unknown"
-        ? input.sex
-        : "unknown";
-    return { version, person: { sex } };
-  }
-
-  if (mode === "biography") {
-    const biography = String(input.biography || "").trim();
-    return { version, person: { biography: biography || null } };
-  }
-
-  const buildVitalEventOps = (eventType, existingId, dateText, placeText, descText) => {
-    if (!dateText && !placeText && !descText) {
-      return existingId ? { deleteIds: [existingId] } : null;
-    }
-    const structuredDate = buildStructuredDateFromText(dateText);
-    const structuredPlace = buildStructuredPlaceFromText(placeText);
-    if (existingId) {
-      return {
-        update: [
-          {
-            id: existingId,
-            structuredDate,
-            structuredPlace,
-            description: descText || null,
-          },
-        ],
-      };
-    }
-    const item = {
-      type: eventType,
-      structuredDate,
-      structuredPlace,
-    };
-    if (descText) item.description = descText;
-    return { create: [item] };
-  };
-
-  if (mode === "birth") {
-    const dateText = String(input.dateText || "").trim();
-    const placeText = String(input.placeText || "").trim();
-    const descText = String(input.descText || "").trim();
-    const parsedYear = extractYearFromDateText(dateText);
-    if (isViewerSelf) {
-      return { version, person: { birthYear: parsedYear } };
-    }
-    const existingId = String(input.eventId || "").trim();
-    const payload = { version, person: { birthYear: parsedYear } };
-    const eventOps = buildVitalEventOps("birth", existingId, dateText, placeText, descText);
-    if (eventOps) payload.events = eventOps;
-    return payload;
-  }
-
-  if (mode === "death") {
-    const isLiving = input.isLiving !== false;
-    const events = Array.isArray(detail.events) ? detail.events : [];
-    const deathEv = events.find((e) => e && e.type === "death");
-    const burialEv = events.find((e) => e && e.type === "burial");
-    if (isLiving) {
-      const deleteIds = [deathEv && deathEv.id, burialEv && burialEv.id].filter(Boolean);
-      const payload = { version, person: { isLiving: true, deathYear: null } };
-      if (deleteIds.length > 0) payload.events = { deleteIds };
-      return payload;
-    }
-    const dateText = String(input.dateText || "").trim();
-    const placeText = String(input.placeText || "").trim();
-    const descText = String(input.descText || "").trim();
-    const parsedYear = extractYearFromDateText(dateText);
-    const payload = { version, person: { isLiving: false, deathYear: parsedYear } };
-    const existingId = String(input.eventId || (deathEv && deathEv.id) || "").trim();
-    const eventOps = buildVitalEventOps("death", existingId, dateText, placeText, descText);
-    if (eventOps) payload.events = eventOps;
-    return payload;
-  }
-
-  if (mode === "burial") {
-    const existingId = String(input.eventId || "").trim();
-    if (options.isDelete) {
-      if (!existingId) throw new Error("无可删除的埋葬记录");
-      return { version, events: { deleteIds: [existingId] } };
-    }
-    const dateText = String(input.dateText || "").trim();
-    const placeText = String(input.placeText || "").trim();
-    const descText = String(input.descText || "").trim();
-    if (!dateText && !placeText && !descText) {
-      if (existingId) return { version, events: { deleteIds: [existingId] } };
-      throw new Error("请填写埋葬时间、地点或说明");
-    }
-    return {
-      version,
-      events: buildVitalEventOps("burial", existingId, dateText, placeText, descText),
-    };
-  }
-
-  if (mode === "basicInfo") {
-    const group = input.group === "name" ? "name" : "attribute";
-    const rawId = String(input.rawId || "").trim();
-    if (options.isDelete) {
-      if (!rawId) throw new Error("无可删除的记录");
-      return group === "name"
-        ? { version, names: { deleteIds: [rawId] } }
-        : { version, attributes: { deleteIds: [rawId] } };
-    }
-    const value = String(input.value || "").trim();
-    if (!value) throw new Error("请填写内容");
-    const code = String(
-      input.code || (group === "name" ? "courtesy" : "occupation"),
-    ).trim();
-    const customLabel = String(input.customLabel || "").trim();
-    if (group === "name") {
-      if (rawId) {
-        return { version, names: { update: [{ id: rawId, kind: code, value }] } };
-      }
-      return {
-        version,
-        names: { create: [{ kind: code, value, isPrimary: false }] },
-      };
-    }
-    if (code === "custom" && !customLabel) {
-      throw new Error("请填写自定义资料名称");
-    }
-    if (rawId) {
-      const patch = { id: rawId, value };
-      if (code === "custom") patch.label = customLabel;
-      return { version, attributes: { update: [patch] } };
-    }
-    const createItem = { kind: code, value };
-    if (code === "custom") createItem.label = customLabel;
-    return { version, attributes: { create: [createItem] } };
-  }
-
-  if (mode === "event") {
-    const eventId = String(input.eventId || "").trim();
-    if (options.isDelete) {
-      if (!eventId) throw new Error("无可删除的事件");
-      return { version, events: { deleteIds: [eventId] } };
-    }
-    const eventType = String(input.eventType || "career").trim();
-    const dateText = String(input.dateText || "").trim();
-    const placeText = String(input.placeText || "").trim();
-    const descText = String(input.descText || "").trim();
-    if (!dateText && !placeText && !descText) {
-      throw new Error("请至少填写时间、地点或事件描述之一");
-    }
-    const structuredDate = buildStructuredDateFromText(dateText);
-    const structuredPlace = buildStructuredPlaceFromText(placeText);
-    if (eventId) {
-      return {
-        version,
-        events: {
-          update: [
-            {
-              id: eventId,
-              type: eventType,
-              structuredDate,
-              structuredPlace,
-              description: descText || null,
-            },
-          ],
-        },
-      };
-    }
-    const createItem = {
-      type: eventType,
-      structuredDate,
-      structuredPlace,
-    };
-    if (descText) createItem.description = descText;
-    return {
-      version,
-      events: {
-        create: [createItem],
-      },
-    };
-  }
-
-  throw new Error("不支持的编辑模式");
-}
-
 function buildDetailPhotoRows(fullPerson, mediaItems, mediaBaseUrl) {
   const list = Array.isArray(mediaItems) && mediaItems.length > 0
     ? mediaItems
@@ -559,176 +294,6 @@ function canLocateSelfInLineage(boundPerson, activeLineage) {
     boundPerson,
     activeLineage ? activeLineage.id : null,
   );
-}
-
-function parseOptionalYear(raw) {
-  if (raw === undefined || raw === null) return null;
-  const trimmed = String(raw).trim();
-  if (!trimmed) return null;
-  const num = Number(trimmed);
-  if (!Number.isInteger(num) || num < -5000 || num > 9999) return null;
-  return num;
-}
-
-/**
- * 构造 PUT /api/v1/projects/:projectId/persons/:personId/aggregate 请求体。
- * 兼容 viewer 本人编辑白名单（仅更新标量基础资料 + 现有主姓名）。
- */
-function buildEditPersonAggregatePayload(personDetail, form) {
-  const detail = personDetail || {};
-  const input = form || {};
-  const version = Math.max(1, Number(detail.version) || 1);
-  const displayName = String(input.displayName || "").trim();
-  const surname = String(input.surname || "").trim();
-  const generationWord = String(input.generationWord || "").trim();
-  const relationTitle = String(input.relationTitle || "").trim();
-  const biography = String(input.biography || "").trim();
-  const sex =
-    input.sex === "male" || input.sex === "female" || input.sex === "unknown"
-      ? input.sex
-      : detail.sex || "unknown";
-  const isLiving = input.isLiving !== false;
-  const birthYear = parseOptionalYear(input.birthYear);
-  const deathYear = isLiving ? null : parseOptionalYear(input.deathYear);
-
-  const payload = {
-    version,
-    person: {
-      sex,
-      surname: surname || null,
-      birthYear,
-      deathYear,
-      isLiving,
-      generationWord: generationWord || null,
-      relationTitle: relationTitle || null,
-      biography: biography || null,
-    },
-  };
-
-  const namesList = Array.isArray(detail.names) ? detail.names : [];
-  const primaryName = namesList.find((n) => n && n.isPrimary) || namesList[0];
-  if (
-    displayName &&
-    primaryName &&
-    primaryName.id &&
-    displayName !== detail.displayName
-  ) {
-    payload.names = {
-      update: [{ id: primaryName.id, value: displayName }],
-    };
-  }
-  return payload;
-}
-
-/**
- * 构造 POST /api/v1/projects/:projectId/relatives 请求体。
- */
-function buildCreateRelativePayload(
-  anchorPersonId,
-  relationRole,
-  form,
-  lineageId,
-) {
-  const input = form || {};
-  const displayName = String(input.displayName || "").trim();
-  if (!anchorPersonId) {
-    throw new Error("missing_anchor_person_id");
-  }
-  if (!displayName) {
-    throw new Error("missing_display_name");
-  }
-
-  let direction = "other_to_new";
-  let kind = "biological_parent";
-  let defaultSex = "unknown";
-  if (relationRole === "father") {
-    direction = "new_to_other";
-    kind = "biological_parent";
-    defaultSex = "male";
-  } else if (relationRole === "mother") {
-    direction = "new_to_other";
-    kind = "biological_parent";
-    defaultSex = "female";
-  } else if (relationRole === "spouse") {
-    direction = "new_to_other";
-    kind = "spouse";
-    defaultSex = "unknown";
-  } else if (relationRole === "son") {
-    direction = "other_to_new";
-    kind = "biological_parent";
-    defaultSex = "male";
-  } else if (relationRole === "daughter") {
-    direction = "other_to_new";
-    kind = "biological_parent";
-    defaultSex = "female";
-  } else {
-    throw new Error(`unsupported_relation_role:${relationRole}`);
-  }
-
-  const sex =
-    input.sex === "male" || input.sex === "female" || input.sex === "unknown"
-      ? input.sex
-      : defaultSex;
-  const isLiving = input.isLiving !== false;
-  const person = {
-    displayName,
-    sex,
-    isLiving,
-  };
-  if (lineageId) person.lineageId = lineageId;
-  const surname = String(input.surname || "").trim();
-  if (surname) person.surname = surname;
-  const generationWord = String(input.generationWord || "").trim();
-  if (generationWord) person.generationWord = generationWord;
-  const relationTitle = String(input.relationTitle || "").trim();
-  if (relationTitle) person.relationTitle = relationTitle;
-  const biography = String(input.biography || "").trim();
-  if (biography) person.biography = biography;
-  const birthYear = parseOptionalYear(input.birthYear);
-  if (birthYear !== null) person.birthYear = birthYear;
-  const deathYear = isLiving ? null : parseOptionalYear(input.deathYear);
-  if (deathYear !== null) person.deathYear = deathYear;
-
-  return {
-    anchorPersonId,
-    person,
-    relations: [{ direction, kind }],
-  };
-}
-
-/**
- * 构造空谱系添加始祖（POST /api/v1/projects/:projectId/persons）请求体，统一复用年份区间校验。
- */
-function buildCreateProgenitorPayload(lineageId, form) {
-  const input = form || {};
-  const displayName = String(input.displayName || "").trim();
-  if (!displayName) {
-    throw new Error("missing_display_name");
-  }
-  const sex =
-    input.sex === "male" || input.sex === "female" || input.sex === "unknown"
-      ? input.sex
-      : "male";
-  const isLiving = input.isLiving !== false;
-  const body = {
-    displayName,
-    sex,
-    isLiving,
-  };
-  if (lineageId) body.lineageId = lineageId;
-  const surname = String(input.surname || "").trim();
-  if (surname) body.surname = surname;
-  const generationWord = String(input.generationWord || "").trim();
-  if (generationWord) body.generationWord = generationWord;
-  const relationTitle = String(input.relationTitle || "").trim();
-  if (relationTitle) body.relationTitle = relationTitle;
-  const biography = String(input.biography || "").trim();
-  if (biography) body.biography = biography;
-  const birthYear = parseOptionalYear(input.birthYear);
-  if (birthYear !== null) body.birthYear = birthYear;
-  const deathYear = isLiving ? null : parseOptionalYear(input.deathYear);
-  if (deathYear !== null) body.deathYear = deathYear;
-  return body;
 }
 
 function emptyEditForm() {
@@ -1970,16 +1535,25 @@ function createMiniProgramLineageSession(deps) {
     const full = (await ensureDetailFullPerson()) || person;
     patchState({ inlineEditorSubmitting: true });
     try {
-      const payload = buildInlineAggregatePayload(
+      const cmd = buildInlinePersonAggregateCommand(
         full,
         state.inlineEditorMode,
         state.inlineEditorForm,
         { isViewerSelf: state.isEditingSelfOnly, isDelete: Boolean(isDelete) },
       );
+      if (!cmd.ok) {
+        patchState({ inlineEditorSubmitting: false });
+        onToast({ title: cmd.message, icon: "none" });
+        return;
+      }
+      if (cmd.payload === null) {
+        closeInlineEditor();
+        return;
+      }
       await transport.mutate(
         "PUT",
         `/api/v1/projects/${project.id}/persons/${person.id}/aggregate`,
-        payload,
+        cmd.payload,
       );
       closeInlineEditor();
       onToast({ title: isDelete ? "已删除" : "已保存", icon: "success" });
@@ -2077,11 +1651,18 @@ function createMiniProgramLineageSession(deps) {
 
     patchState({ editSubmitting: true });
     try {
-      const payload = buildEditPersonAggregatePayload(detail, state.editForm);
+      const cmd = buildEditPersonAggregateCommand(detail, state.editForm, {
+        isViewerSelf: state.isEditingSelfOnly,
+      });
+      if (!cmd.ok) {
+        patchState({ editSubmitting: false });
+        onToast({ title: cmd.message, icon: "none" });
+        return;
+      }
       await transport.mutate(
         "PUT",
         `/api/v1/projects/${project.id}/persons/${detail.id}/aggregate`,
-        payload,
+        cmd.payload,
       );
       patchState({ editModalVisible: false, editSubmitting: false });
       onToast({ title: "资料已保存", icon: "success" });
@@ -2180,11 +1761,19 @@ function createMiniProgramLineageSession(deps) {
     try {
       let focusId = state.focusPersonId;
       if (state.addModalMode === "progenitor") {
-        const body = buildCreateProgenitorPayload(lineage.id, state.addForm);
+        const cmd = buildCreateProgenitorCommand({
+          lineageId: lineage.id,
+          form: state.addForm,
+        });
+        if (!cmd.ok) {
+          patchState({ addSubmitting: false });
+          onToast({ title: cmd.message, icon: "none" });
+          return;
+        }
         const res = await transport.mutate(
           "POST",
           `/api/v1/projects/${project.id}/persons`,
-          body,
+          cmd.payload,
         );
         focusId = (res && res.person && res.person.id) || focusId;
       } else {
@@ -2193,16 +1782,21 @@ function createMiniProgramLineageSession(deps) {
           patchState({ addSubmitting: false });
           return;
         }
-        const payload = buildCreateRelativePayload(
-          anchor.id,
-          state.addRelativeRole,
-          state.addForm,
-          lineage.id,
-        );
+        const cmd = buildCreateRelativeCommand({
+          anchorPersonId: anchor.id,
+          role: state.addRelativeRole,
+          form: state.addForm,
+          lineageId: lineage.id,
+        });
+        if (!cmd.ok) {
+          patchState({ addSubmitting: false });
+          onToast({ title: cmd.message, icon: "none" });
+          return;
+        }
         await transport.mutate(
           "POST",
           `/api/v1/projects/${project.id}/relatives`,
-          payload,
+          cmd.payload,
         );
         focusId = anchor.id;
       }
@@ -2931,10 +2525,6 @@ module.exports = {
   INLINE_BASIC_INFO_CATEGORIES,
   INLINE_EVENT_TYPE_OPTIONS,
   buildDetailVitals,
-  buildInlineAggregatePayload,
-  buildEditPersonAggregatePayload,
-  buildCreateRelativePayload,
-  buildCreateProgenitorPayload,
   createInitialSessionState,
   createMiniProgramLineageSession,
 };

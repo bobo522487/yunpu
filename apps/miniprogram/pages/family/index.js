@@ -10,7 +10,7 @@ const {
   applyPageTheme,
   subscribeThemeChange,
 } = require("../../lib/theme");
-const { requestOpenSelfBindWizard } = require("../../lib/self-bind-wizard");
+const { requestOpenSelfBindWizard } = require("../../lib/person-binding-controller");
 
 const ROLE_LABELS = {
   owner: "所有者",

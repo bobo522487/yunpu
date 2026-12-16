@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import wizard from "../../apps/miniprogram/lib/self-bind-wizard.js";
+import wizard from "../../apps/miniprogram/lib/person-binding-controller.js";
 
 describe("miniprogram self-bind-wizard helpers (ADR-0094)", () => {
   it("validates 4-digit birth years within 1850..2100", () => {
@@ -98,7 +98,9 @@ describe("miniprogram self-bind-wizard helpers (ADR-0094)", () => {
     });
 
     expect(decorated.metaLine).toBe("男 · 1990年生 · 健在 · 第 18 世 · 明字辈");
-    expect(decorated.relationsLine).toBe("父：陈建国 · 母：李秀英 · 配偶：王芳");
+    expect(decorated.relationsLine).toBe(
+      "父：陈建国 · 母：李秀英 · 配偶：王芳",
+    );
     expect(decorated.canExpandChildren).toBe(true);
     expect(decorated.statusBadge).toBe("");
 
@@ -169,7 +171,9 @@ describe("lineage-session ADR-0094 self-bind wizard integration", () => {
               suggestedBindPerson: opts.suggestedBindPerson ?? null,
             };
           }
-          if (path.startsWith("/api/v1/projects/proj-1/person-binding/candidates")) {
+          if (
+            path.startsWith("/api/v1/projects/proj-1/person-binding/candidates")
+          ) {
             if (path.includes("parentId=")) {
               return opts.childrenResponse || { candidates: [], lineages: [] };
             }
@@ -306,7 +310,9 @@ describe("lineage-session ADR-0094 self-bind wizard integration", () => {
     expect(session.getState().selfBindCandidates).toHaveLength(1);
 
     await session.toggleSelfBindChildren("p-father");
-    expect(session.getState().selfBindExpandedMap["p-father"].children[0].personId).toBe("p-me");
+    expect(
+      session.getState().selfBindExpandedMap["p-father"].children[0].personId,
+    ).toBe("p-me");
 
     session.selectSelfBindCandidate("p-me");
     expect(session.getState().selfBindWizardStep).toBe("confirm");

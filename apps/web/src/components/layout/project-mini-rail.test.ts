@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { railItems } from './project-mini-rail'
+import { railItems } from './project-mini-rail-items'
 
 describe('项目内图标导航条入口（Seam B）', () => {
   it('首项为「家族」且目标是 /projects', () => {

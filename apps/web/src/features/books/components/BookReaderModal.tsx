@@ -12,11 +12,8 @@ import { Button } from '@/components/ui/button';
 import { ModalShell } from '@/components/ui/modal';
 import { LINEAGE_STYLE_LABELS } from '../bookFormat';
 import type { BookEdition, BookRecord } from '../types';
-import {
-  BookPageViewer,
-  clampPageIndex,
-  resolveJumpPageIndex,
-} from './BookPageViewer';
+import { BookPageViewer } from './BookPageViewer';
+import { clampPageIndex, resolveJumpPageIndex } from './bookPageViewerUtils';
 
 interface BookReaderModalProps {
   open: boolean;

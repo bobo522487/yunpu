@@ -11,11 +11,11 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
 
@@ -46,11 +46,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
 
@@ -84,7 +84,7 @@ jobs:
   verify-prod-scripts:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Bash syntax check for production scripts
         run: bash -n scripts/prod/*.sh
@@ -98,7 +98,7 @@ jobs:
 
       - name: Guardrail — init-wizard write_env emits unquoted KEY=VALUE for Podman --env-file
         run: |
-          if grep -nE "printf ['"]%s='%s'" scripts/prod/init-wizard.sh; then
+          if grep -nE "printf ['\"]%s='%s'" scripts/prod/init-wizard.sh; then
             echo "ERROR: init-wizard.sh write_env must emit unquoted KEY=VALUE for Podman --env-file" >&2
             exit 1
           fi

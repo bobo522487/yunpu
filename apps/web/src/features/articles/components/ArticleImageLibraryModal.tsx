@@ -1,3 +1,4 @@
+import { extractAssetFileName } from '../domain/articleAssetUtils';
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FolderDto, MediaAssetDto } from '@yunpu/shared';
 import { toast } from 'sonner';
@@ -55,10 +56,6 @@ interface UploadingTile {
   id: string;
   name: string;
   previewUrl: string;
-}
-
-export function extractAssetFileName(objectKey: string): string {
-  return objectKey.split('/').pop() ?? objectKey;
 }
 
 export const ArticleImageLibraryModal: React.FC<ArticleImageLibraryModalProps> = ({

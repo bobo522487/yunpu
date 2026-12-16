@@ -33,7 +33,8 @@ import type {
   BookLayoutConfig,
   BookRecord,
 } from '../types';
-import { BookPageViewer, clampPageIndex } from './BookPageViewer';
+import { BookPageViewer } from './BookPageViewer';
+import { clampPageIndex } from './bookPageViewerUtils';
 import { BookRightPanel } from './BookRightPanel';
 
 export interface BookLayoutStepProps {

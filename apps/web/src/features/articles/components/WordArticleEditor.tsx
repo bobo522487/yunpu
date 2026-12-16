@@ -13,10 +13,8 @@ import { ArticleUtilityRail } from './ArticleUtilityRail';
 import { ArticleStatusBar } from './ArticleStatusBar';
 import type { MediaAssetDto } from '@yunpu/shared';
 import { ArticleBubbleMenu } from './ArticleBubbleMenu';
-import {
-  ArticleImageLibraryModal,
-  extractAssetFileName,
-} from './ArticleImageLibraryModal';
+import { ArticleImageLibraryModal } from './ArticleImageLibraryModal';
+import { extractAssetFileName } from '../domain/articleAssetUtils';
 import {
   ArticleContextMenu,
   type ArticleContextMenuState,
@@ -33,7 +31,7 @@ import {
   PAGINATED_SHEET_SPEC,
 } from '../extensions/createArticleExtensions';
 import { BanxinPageOverlay } from './BanxinPageOverlay';
-import { createPersonMentionView } from './PersonMentionView';
+import { createPersonMentionView } from './personMentionViewRegistry';
 import type { MentionCandidate } from '../domain/personMention';
 import { useProjectId } from '../../../hooks/useProjectId';
 import { useArticleStore } from '../../../store/useArticleStore';
@@ -375,7 +373,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         ? 'vertical'
         : 'horizontal';
     setWritingMode(nextMode);
-  }, [article.id]);
+  }, [article.id, article.contentJson?.attrs?.writingMode]);
 
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed) return;

@@ -1,3 +1,4 @@
+import { BookPageViewer } from './BookPageViewer';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,14 +12,13 @@ import {
   BOOK_PAGE_SPREAD_GAP_PX,
   BOOK_VIEWER_MAX_ZOOM_PCT,
   BOOK_VIEWER_MIN_ZOOM_PCT,
-  BookPageViewer,
   clampPageIndex,
   clampZoomPct,
   computeStageWidthPx,
   getEndPageIndex,
   resolveJumpPageIndex,
   stepPageIndex,
-} from './BookPageViewer';
+} from './bookPageViewerUtils';
 import { BookViewerReader } from './BookViewerReader';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));

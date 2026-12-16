@@ -65,3 +65,12 @@ YUNPU_BOOK_PERF=1 pnpm --filter @yunpu/web exec vitest run --config vitest.unit.
 5. **共享编译口径评估**：
    - **不建议现在把 `compileBookEdition` 整体下沉共享包**：它依赖 Web 侧 `articleContentCodec`（Tiptap + DOM）、`lineageReadModel`/`personBiographyGenerator`、`treeOps` 等模块，直接迁移会把前端/谱系领域依赖拖入共享包，风险高、收益不明确。
    - **建议后续下沉的是纯展示归一化口径**：Web `bookFormat`/`CompiledPageRenderer`/`bookProofHtml` 与小程序 `apps/miniprogram/lib/book-reader.js` 存在重复的 `toChineseNumeral`、分区标签、谱系页（检索表/吊线图/谱系表）行文与视图模型归一化（世次文案、父讳括注、页码引用、缩进）。可在后续 ADR 中抽成纯函数包（例如 `@yunpu/book-core` 或 `@yunpu/genealogy-core` 子模块），先补双端同用例测试，再由生成脚本产出小程序 CJS 版本；`compileBookEdition` 留在 Web，直至谱文/谱系领域模块完成解耦再评估。
+
+## 6. ADR-0100 封面确认区复测（2026-12-16 追加）
+
+ADR-0100 要求在版式步新增"封面确认区"（字段显示开关 + 大图预览），并约束"确认区预览必须复用 `liveEdition`，不得引入第二次全量编译"。复测结论：
+
+- **静态保证**：新增断言测试 `bookCoverFields.test.ts` 校验组件层唯一的 `compileBookEdition` 调用点仍是 `BookWorkspace`；`BookLayoutStep` 只消费传入的 `edition`，源码中不出现 `compileBookEdition(...)`。封面大图直接渲染 `edition.pages[0]`，与分页浏览/印刷校样/导出 PDF 共用同一 `liveEdition` 快照。
+- **渲染开销**：本机 Windows / Node v22.23.4 复测，`BookLayoutStep`（含封面确认区）SSR 渲染中位 **17.83 ms**，与 W15 参考基线 17.05 ms 量级一致，未因新增确认区产生可观测退化。
+- **编译主基线**：`compileBookEdition`（1000 人 / 296 页）中位 96.66 ms、`generateProofHtmlDocument` 2.17 ms，与 W15 参考基线（100.47 / 2.29 ms）一致。
+- **结论**：封面确认区不新增编译、不新增渲染口径；W15 关于缓存/Worker 的后续建议维持不变。

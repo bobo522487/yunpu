@@ -30,3 +30,9 @@ test-results/
 .vitest-attachments/
 .vitest/
 .playwright-cli/
+# WeChat DevTools local/private config generated at repo root (real config tracked in apps/miniprogram)
+/project.config.json
+/project.private.config.json
+/apps/miniprogram/project.private.config.json
+# WorkBuddy project-local data (not source)
+/.workbuddy/

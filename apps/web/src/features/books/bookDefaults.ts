@@ -15,6 +15,11 @@ export const DEFAULT_BOOK_LAYOUT: BookLayoutConfig = {
   showHallName: true,
   showHeaderName: true,
   pageNumberStyle: 'chinese',
+  // 封面字段默认全部显示（ADR-0100）；显式写入便于快照可读。
+  showCoverHallName: true,
+  showCoverVolume: true,
+  showCoverEditor: true,
+  showCoverCompilationDate: true,
 };
 
 export function createEmptySections(): Record<

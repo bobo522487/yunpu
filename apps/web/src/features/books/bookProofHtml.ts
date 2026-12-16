@@ -41,10 +41,22 @@ export function generateProofHtmlDocument(
 
       let body = '';
       if (p.type === 'cover') {
+        // 封面字段级显示开关（ADR-0100）：与 BookPageRenderer 共用同一 layout 快照口径。
+        const showHall = layout.showCoverHallName !== false;
+        const showVolume = layout.showCoverVolume !== false;
+        const showEditor = layout.showCoverEditor !== false;
+        const showDate = layout.showCoverCompilationDate !== false;
+        const eyebrow = [
+          showHall ? resolvedHall || '家族正谱' : '',
+          showVolume ? resolvedVolume : '',
+        ].filter(Boolean).join(' · ');
+        const editorPart = showEditor ? `${book.editor || '家族编委会'} 编修` : '';
+        const datePart = showDate && book.compilationDate ? book.compilationDate : '';
+        const meta = [editorPart, datePart].filter(Boolean).join(' · ');
         body = `<div class="cover-box">
-          <div class="cover-hall">${resolvedHall || '家族正谱'} · ${resolvedVolume}</div>
+          ${eyebrow ? `<div class="cover-hall">${eyebrow}</div>` : ''}
           <h1 class="cover-title">${book.bookName}</h1>
-          <div class="cover-meta">${book.editor || '家族编委会'} 编修${book.compilationDate ? ` · ${book.compilationDate}` : ''}</div>
+          ${meta ? `<div class="cover-meta">${meta}</div>` : ''}
         </div>`;
       } else if (p.type === 'toc') {
         const rows = (p.tocEntries || [])

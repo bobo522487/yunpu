@@ -57,11 +57,25 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
         : 'text-[13px] leading-[1.9]';
 
   if (page.type === 'cover') {
+    // 封面字段级显示开关（ADR-0100）：缺省视为显示，兼容历史快照。
+    const showHall = layout.showCoverHallName !== false;
+    const showVolume = layout.showCoverVolume !== false;
+    const showEditor = layout.showCoverEditor !== false;
+    const showDate = layout.showCoverCompilationDate !== false;
+    const eyebrowParts = [
+      showHall ? hallName || '家族正谱' : '',
+      showVolume ? resolvedVolume : '',
+    ].filter(Boolean);
+    const editorPart = showEditor ? `${book.editor || '家族编委会'} 编修` : '';
+    const datePart = showDate && book.compilationDate ? book.compilationDate : '';
+    const metaParts = [editorPart, datePart].filter(Boolean);
     return (
       <div className="flex-1 border-[3px] border-double border-[#2b2118] dark:border-foreground/60 p-10 flex flex-col items-center justify-between text-center">
-        <div className="text-[13px] tracking-[0.35em] text-[#6b5c4d] dark:text-muted-foreground">
-          {hallName || '家族正谱'} · {resolvedVolume}
-        </div>
+        {eyebrowParts.length > 0 && (
+          <div className="text-[13px] tracking-[0.35em] text-[#6b5c4d] dark:text-muted-foreground">
+            {eyebrowParts.join(' · ')}
+          </div>
+        )}
         <h1
           className="text-[34px] font-bold tracking-[0.28em] py-10"
           style={{
@@ -70,10 +84,11 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
         >
           {book.bookName}
         </h1>
-        <div className="text-[13px] tracking-[0.15em] text-[#4b3f35] dark:text-muted-foreground">
-          {book.editor || '家族编委会'} 编修
-          {book.compilationDate ? ` · ${book.compilationDate}` : ''}
-        </div>
+        {metaParts.length > 0 && (
+          <div className="text-[13px] tracking-[0.15em] text-[#4b3f35] dark:text-muted-foreground">
+            {metaParts.join(' · ')}
+          </div>
+        )}
       </div>
     );
   }

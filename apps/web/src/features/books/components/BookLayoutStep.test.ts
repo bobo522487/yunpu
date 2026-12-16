@@ -69,6 +69,11 @@ describe('BookLayoutStep', () => {
       }),
     );
 
+    expect(html).toContain('封面字段');
+    expect(html).toContain('查看封面大图');
+    expect(html).toContain('封面确认');
+    expect(html).toContain('堂号 / 家族');
+    expect(html).toContain('卷次');
     expect(html).toContain('版式预设');
     expect(html).toContain('古籍线装经典');
     expect(html).toContain('欧式五世提行');

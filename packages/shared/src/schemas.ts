@@ -1364,6 +1364,12 @@ export const BookLayoutConfigSchema = z.object({
   showHallName: z.boolean(),
   showHeaderName: z.boolean(),
   pageNumberStyle: z.enum(BOOK_PAGE_NUMBER_STYLES),
+  // 封面字段级显示开关（ADR-0100）：缺省视为 true，兼容历史快照与已有草稿。
+  // 仅影响封面页渲染，不改变 book 数据本身，保证预览与输出同源。
+  showCoverHallName: z.boolean().optional(),
+  showCoverVolume: z.boolean().optional(),
+  showCoverEditor: z.boolean().optional(),
+  showCoverCompilationDate: z.boolean().optional(),
   publishingMeta: BookPublishingMetaSchema.optional(),
 });
 export type BookLayoutConfigInput = z.infer<typeof BookLayoutConfigSchema>;

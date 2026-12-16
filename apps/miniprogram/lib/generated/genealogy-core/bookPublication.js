@@ -179,6 +179,8 @@ function normalizeCompiledPage(rawPage, index = 0) {
         pageTemplate: page.pageTemplate === "pine_gold" ||
             page.pageTemplate === "indigo_gold" ||
             page.pageTemplate === "ochre_ivory" ||
+            page.pageTemplate === "song_landscape" ||
+            page.pageTemplate === "palace_dragon" ||
             page.pageTemplate === "modern" ||
             page.pageTemplate === "traditional"
             ? page.pageTemplate

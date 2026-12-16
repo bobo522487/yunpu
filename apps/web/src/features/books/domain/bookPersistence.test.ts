@@ -178,7 +178,6 @@ describe('BookPersistence 深模块', () => {
       pending: 2,
     });
 
-    // 等第一个请求进入 transport
     await Promise.resolve();
     await Promise.resolve();
     expect(receivedVersions).toEqual([1]);
@@ -216,11 +215,12 @@ describe('BookPersistence 深模块', () => {
     unsub();
   });
 
-  it('保存失败时触发回滚、进入 error 状态并支持 retrySave 恢复', async () => {
-    let cached = makeBook({ version: 1, bookName: '原名' });
+  it('前序保存失败时暂停后续排队写入，并在 retrySave 时按 FIFO 顺序完整重放', async () => {
+    let cached = makeBook({ version: 1, bookName: '原名', volumeNo: '卷一' });
     let shouldFail = true;
     const onFailureRollback = vi.fn(() => {
-      cached = makeBook({ version: 1, bookName: '原名' });
+      cached = makeBook({ version: 1, bookName: '原名', volumeNo: '卷一' });
+      throw new Error('回滚刷新失败不应掩盖原始错误');
     });
 
     const transport = createInMemoryTransport({
@@ -231,7 +231,12 @@ describe('BookPersistence 深模块', () => {
         return {
           book: {
             ...cached,
-            bookName: payload.bookName ?? cached.bookName,
+            ...(payload.bookName !== undefined
+              ? { bookName: payload.bookName }
+              : {}),
+            ...(payload.volumeNo !== undefined
+              ? { volumeNo: payload.volumeNo }
+              : {}),
             version: payload.version + 1,
           },
         };
@@ -242,23 +247,37 @@ describe('BookPersistence 深模块', () => {
       formatClockNow: () => '10:08',
     });
 
-    await expect(
-      persistence.patchBook({
-        projectId: 'p1',
-        bookId: 'book-1',
-        getCurrent: () => cached,
-        buildPatch: () => ({ bookName: '新名' }),
-        applyOptimistic: (opt) => {
-          cached = opt;
-        },
-        applyServer: (saved) => {
-          cached = saved;
-        },
-        onFailureRollback,
-      }),
-    ).rejects.toThrow('网络中断');
+    const first = persistence.patchBook({
+      projectId: 'p1',
+      bookId: 'book-1',
+      getCurrent: () => cached,
+      buildPatch: () => ({ bookName: '新名' }),
+      applyOptimistic: (opt) => {
+        cached = opt;
+      },
+      applyServer: (saved) => {
+        cached = saved;
+      },
+      onFailureRollback,
+    });
 
+    const second = persistence.patchBook({
+      projectId: 'p1',
+      bookId: 'book-1',
+      getCurrent: () => cached,
+      buildPatch: () => ({ volumeNo: '卷二' }),
+      applyOptimistic: (opt) => {
+        cached = opt;
+      },
+      applyServer: (saved) => {
+        cached = saved;
+      },
+    });
+
+    await expect(first).rejects.toThrow('网络中断');
+    expect(await second).toBeNull();
     expect(onFailureRollback).toHaveBeenCalledTimes(1);
+    expect(transport.updateBook).toHaveBeenCalledTimes(1);
     expect(persistence.getSaveState('p1', 'book-1')).toMatchObject({
       status: 'error',
       pending: 0,
@@ -268,15 +287,76 @@ describe('BookPersistence 深模块', () => {
     shouldFail = false;
     const retried = await persistence.retrySave('p1', 'book-1');
     expect(retried?.bookName).toBe('新名');
-    expect(retried?.version).toBe(2);
+    expect(retried?.volumeNo).toBe('卷二');
+    expect(retried?.version).toBe(3);
     expect(persistence.getSaveState('p1', 'book-1')).toEqual({
       status: 'saved',
       pending: 0,
       savedAt: '10:08',
     });
-
-    // 重试成功后再次调用 retrySave 应为空操作
     expect(await persistence.retrySave('p1', 'book-1')).toBeNull();
+  });
+
+  it('resetSave 会作废在途写入响应，空 patch 不会伪造 saved 状态', async () => {
+    let cached = makeBook({ version: 1, bookName: '原名' });
+    const releaseQueue: Array<() => void> = [];
+    const applyServer = vi.fn((saved: BookRecord) => {
+      cached = saved;
+    });
+
+    const transport = createInMemoryTransport({
+      updateBook: vi.fn(async (_projectId, _bookId, payload) => {
+        await new Promise<void>((resolve) => {
+          releaseQueue.push(resolve);
+        });
+        return {
+          book: makeBook({
+            version: payload.version + 1,
+            bookName: '过期写回',
+          }),
+        };
+      }),
+    });
+
+    const persistence = createBookPersistence(transport, {
+      formatClockNow: () => '10:09',
+    });
+
+    // 空 patch 不应触发网络请求也不应翻转为 saved
+    const noopResult = await persistence.patchBook({
+      projectId: 'p1',
+      bookId: 'book-1',
+      getCurrent: () => cached,
+      buildPatch: () => ({}),
+      applyOptimistic: () => {},
+      applyServer,
+    });
+    expect(noopResult).toBe(cached);
+    expect(transport.updateBook).not.toHaveBeenCalled();
+    expect(persistence.getSaveState('p1', 'book-1')).toEqual({
+      status: 'idle',
+      pending: 0,
+    });
+
+    // 在途请求被 resetSave 作废
+    const inFlight = persistence.patchBook({
+      projectId: 'p1',
+      bookId: 'book-1',
+      getCurrent: () => cached,
+      buildPatch: () => ({ bookName: '待作废' }),
+      applyOptimistic: () => {},
+      applyServer,
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    persistence.resetSave('p1', 'book-1');
+    releaseQueue.shift()?.();
+    expect(await inFlight).toBeNull();
+    expect(applyServer).not.toHaveBeenCalled();
+    expect(persistence.getSaveState('p1', 'book-1')).toEqual({
+      status: 'idle',
+      pending: 0,
+    });
   });
 
   it('generateEdition 在未发生新写入时复用 liveEditionSnapshot，不触发二次编译', async () => {
@@ -314,7 +394,7 @@ describe('BookPersistence 深模块', () => {
     );
   });
 
-  it('generateEdition 在 flush 期间谱书版本变化时自动回退重新编译', async () => {
+  it('generateEdition 在 flush 期间谱书引用更新时自动回退重新编译', async () => {
     const staleBook = makeBook({ version: 1, updatedAt: '2026-12-16 10:00' });
     let cached = staleBook;
     const staleLiveEdition = makeEdition(staleBook, 'ed-stale');
@@ -324,7 +404,6 @@ describe('BookPersistence 深模块', () => {
     const transport = createInMemoryTransport();
     const persistence = createBookPersistence(transport);
 
-    // 先入队一次保存，不等待直接触发 generateEdition（验证 flush-then-snapshot）
     void persistence.patchBook({
       projectId: 'p1',
       bookId: 'book-1',
@@ -400,7 +479,6 @@ describe('BookPersistence 深模块', () => {
       reason: 'save_error',
     });
 
-    // 重置保存状态后验证 9 份上限分支
     persistence.resetSave('p1', 'book-1');
     const limitResult = await persistence.generateEdition({
       projectId: 'p1',

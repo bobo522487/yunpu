@@ -435,7 +435,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   };
 
   const renderSaveStatus = () => {
-    if (!saveState || saveState.status === 'idle') {
+    if (saveState.status === 'idle') {
       return (
         <span className="text-[12px] text-muted-foreground">
           自动保存已开启

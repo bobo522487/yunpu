@@ -245,17 +245,15 @@ function buildUpdatePayload(
   };
 }
 
+/**
+ * 仅在引用完全一致时复用 liveEdition（flush 期间一旦发生写回或重新拉取，
+ * 缓存中的 BookRecord 引用会替换，自动触发重新编译，避免同分钟时间戳碰撞）。
+ */
 function canReuseLiveEdition(
   snapshot: LiveEditionSnapshot | undefined,
   flushedBook: BookRecord,
 ): snapshot is LiveEditionSnapshot {
-  if (!snapshot) return false;
-  if (snapshot.book.id !== flushedBook.id) return false;
-  if (snapshot.book === flushedBook) return true;
-  return (
-    (snapshot.book.version ?? 1) === (flushedBook.version ?? 1) &&
-    snapshot.book.updatedAt === flushedBook.updatedAt
-  );
+  return Boolean(snapshot && snapshot.book === flushedBook);
 }
 
 export interface BookPersistence {
@@ -277,8 +275,8 @@ export interface BookPersistence {
 
 /**
  * 谱书持久化深模块：
- * 统一封装按谱书串行的 CAS 写队列、保存状态机、失败重试闭包、
- * flush-then-snapshot 版本生成（复用未变更的 liveEdition 避免二次编译）以及可注入的传输端口。
+ * 统一封装按谱书串行的 CAS 写队列、保存状态机、FIFO 失败重试队列、
+ * flush-then-snapshot 谱书版本生成（复用未变更的 liveEdition 避免二次编译）以及可注入的传输端口。
  */
 export function createBookPersistence(
   transport: BookTransport,
@@ -290,7 +288,10 @@ export function createBookPersistence(
   const saveStateByKey = new Map<string, BookSaveEntry>();
   const listenersByKey = new Map<string, Set<() => void>>();
   const writeChains = new Map<string, Promise<unknown>>();
-  const failedRetries = new Map<string, () => Promise<BookRecord | null>>();
+  const failedQueueByKey = new Map<string, PatchBookRequest[]>();
+  const epochByKey = new Map<string, number>();
+
+  const getEpoch = (key: string) => epochByKey.get(key) ?? 0;
 
   const notify = (key: string) => {
     const listeners = listenersByKey.get(key);
@@ -314,22 +315,56 @@ export function createBookPersistence(
     });
   };
 
-  const finishSave = (key: string, error?: string) => {
+  const finishSave = (
+    key: string,
+    outcome: { kind: 'saved' } | { kind: 'noop' } | { kind: 'error'; error: string },
+  ) => {
     const current = saveStateByKey.get(key) ?? {
       status: 'saving' as const,
       pending: 1,
     };
     const pending = Math.max(0, current.pending - 1);
-    const next: BookSaveEntry = error
-      ? {
-          status: 'error',
-          pending,
-          savedAt: current.savedAt,
-          error,
-        }
-      : pending > 0
-        ? { status: 'saving', pending, savedAt: current.savedAt }
-        : { status: 'saved', pending: 0, savedAt: clockNow() };
+    const hasPendingFailures = (failedQueueByKey.get(key)?.length ?? 0) > 0;
+
+    let next: BookSaveEntry;
+    if (outcome.kind === 'error') {
+      next = {
+        status: 'error',
+        pending,
+        savedAt: current.savedAt,
+        error: outcome.error,
+      };
+    } else if (hasPendingFailures) {
+      next = {
+        status: 'error',
+        pending,
+        savedAt: current.savedAt,
+        error: current.error,
+      };
+    } else if (pending > 0) {
+      next = {
+        status: 'saving',
+        pending,
+        savedAt: current.savedAt,
+      };
+    } else if (outcome.kind === 'saved') {
+      next = {
+        status: 'saved',
+        pending: 0,
+        savedAt: clockNow(),
+      };
+    } else {
+      // No-op: 恢复此前状态，不伪造 saved 时间戳
+      next = current.savedAt
+        ? { status: 'saved', pending: 0, savedAt: current.savedAt }
+        : IDLE_SAVE_ENTRY;
+    }
+
+    if (next === IDLE_SAVE_ENTRY) {
+      saveStateByKey.delete(key);
+      notify(key);
+      return;
+    }
     setSaveState(key, next);
   };
 
@@ -380,8 +415,16 @@ export function createBookPersistence(
   const resetSave = (projectId: string, bookId: string): void => {
     if (!projectId || !bookId) return;
     const key = bookSaveKey(projectId, bookId);
-    failedRetries.delete(key);
-    setSaveState(key, IDLE_SAVE_ENTRY);
+    epochByKey.set(key, getEpoch(key) + 1);
+    failedQueueByKey.delete(key);
+    saveStateByKey.delete(key);
+    notify(key);
+  };
+
+  const pushFailedRequest = (key: string, request: PatchBookRequest) => {
+    const queue = failedQueueByKey.get(key) ?? [];
+    queue.push(request);
+    failedQueueByKey.set(key, queue);
   };
 
   const patchBook = (request: PatchBookRequest): Promise<BookRecord | null> => {
@@ -396,12 +439,33 @@ export function createBookPersistence(
     } = request;
     if (!projectId || !bookId) return Promise.resolve(null);
     const key = bookSaveKey(projectId, bookId);
+    const startEpoch = getEpoch(key);
     beginSave(key);
+
     return enqueueMutation(key, async () => {
-      let failure: string | undefined;
+      if (getEpoch(key) !== startEpoch) {
+        return null;
+      }
+
+      // 若前序写入已失败并等待重试，暂停后续排队的写入并将其保留在 FIFO 重试队列中，
+      // 防止后续写入基于回滚后的旧状态覆盖或静默抹除前序失败。
+      if ((failedQueueByKey.get(key)?.length ?? 0) > 0) {
+        pushFailedRequest(key, request);
+        const existingError = saveStateByKey.get(key)?.error ?? '前序保存失败';
+        finishSave(key, { kind: 'error', error: existingError });
+        return null;
+      }
+
+      let outcome:
+        | { kind: 'saved' }
+        | { kind: 'noop' }
+        | { kind: 'error'; error: string } = { kind: 'noop' };
+
       try {
         const current = getCurrent();
-        if (!current) return null;
+        if (!current) {
+          return null;
+        }
         const patch = buildPatch(current);
         if (!hasPatchFields(patch)) {
           return current;
@@ -419,20 +483,36 @@ export function createBookPersistence(
             bookId,
             buildUpdatePayload(current.version ?? 1, patch),
           );
+          if (getEpoch(key) !== startEpoch) {
+            return null;
+          }
           const normalized = normalizeBookRecord(book);
           applyServer(normalized);
-          failedRetries.delete(key);
+          outcome = { kind: 'saved' };
           return normalized;
         } catch (error) {
-          await onFailureRollback?.();
+          if (getEpoch(key) !== startEpoch) {
+            return null;
+          }
+          try {
+            await onFailureRollback?.();
+          } catch {
+            // 保留原始 updateBook 失败原因，避免回滚异常掩盖真实错误
+          }
           throw error;
         }
       } catch (error) {
-        failure = errorMessage(error);
-        failedRetries.set(key, () => patchBook(request));
+        if (getEpoch(key) !== startEpoch) {
+          return null;
+        }
+        const message = errorMessage(error);
+        outcome = { kind: 'error', error: message };
+        pushFailedRequest(key, request);
         throw error;
       } finally {
-        finishSave(key, failure);
+        if (getEpoch(key) === startEpoch) {
+          finishSave(key, outcome);
+        }
       }
     });
   };
@@ -454,16 +534,32 @@ export function createBookPersistence(
     return getSaveState(projectId, bookId);
   };
 
-  const retrySave = (
+  const retrySave = async (
     projectId: string,
     bookId: string,
   ): Promise<BookRecord | null> => {
-    if (!projectId || !bookId) return Promise.resolve(null);
+    if (!projectId || !bookId) return null;
     const key = bookSaveKey(projectId, bookId);
-    const retry = failedRetries.get(key);
-    if (!retry) return Promise.resolve(null);
-    failedRetries.delete(key);
-    return retry().catch(() => null);
+    const pendingFailed = failedQueueByKey.get(key);
+    if (!pendingFailed || pendingFailed.length === 0) return null;
+    failedQueueByKey.delete(key);
+
+    let lastResult: BookRecord | null = null;
+    for (let i = 0; i < pendingFailed.length; i += 1) {
+      const req = pendingFailed[i];
+      if (!req) continue;
+      try {
+        lastResult = await patchBook(req);
+      } catch {
+        // patchBook 已将当前失败项入队，补回尚未执行的后续项保持 FIFO 顺序
+        const remaining = pendingFailed.slice(i + 1);
+        for (const item of remaining) {
+          pushFailedRequest(key, item);
+        }
+        return null;
+      }
+    }
+    return lastResult;
   };
 
   const generateEdition = async (

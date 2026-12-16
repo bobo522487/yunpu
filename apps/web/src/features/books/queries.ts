@@ -52,6 +52,19 @@ export const booksKeys = {
     ['books', 'editions', projectId, bookId] as const,
 };
 
+/** 统一从 list 或 directory 缓存读取当前项目的谱书列表。 */
+export function getCachedBooks(
+  queryClient: QueryClient,
+  projectId: string,
+): BookRecord[] {
+  return (
+    queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ??
+    queryClient.getQueryData<BookDirectoryData>(booksKeys.directory(projectId))
+      ?.books ??
+    []
+  );
+}
+
 export function useBookSaveState(
   projectId: string,
   bookId: string,
@@ -87,7 +100,7 @@ export function retryBookSave(projectId: string, bookId: string): void {
   void getBookPersistence().retrySave(projectId, bookId);
 }
 
-/** 重置指定谱书的保存状态并清理失败重试闭包。 */
+/** 重置指定谱书的保存状态并清理失败重试队列。 */
 export function resetBookSave(projectId: string, bookId: string): void {
   getBookPersistence().resetSave(projectId, bookId);
 }
@@ -161,7 +174,9 @@ export function setBooksCaches(
   projectId: string,
   books: BookRecord[],
 ): void {
-  queryClient.setQueryData<BookRecord[]>(booksKeys.list(projectId), books);
+  queryClient.setQueryData<BookRecord[]>(booksKeys.list(projectId), (prev) =>
+    prev !== undefined ? books : prev,
+  );
   queryClient.setQueryData<BookDirectoryData>(
     booksKeys.directory(projectId),
     (prev) => (prev ? { ...prev, books } : prev),
@@ -193,8 +208,19 @@ export function restoreBookListSnapshot(
   queryClient: QueryClient,
   snapshot: BookListSnapshot,
 ): void {
-  queryClient.setQueryData(snapshot.queryKey, snapshot.books);
-  queryClient.setQueryData(snapshot.directoryKey, snapshot.directory);
+  if (snapshot.books === undefined) {
+    queryClient.removeQueries({ queryKey: snapshot.queryKey, exact: true });
+  } else {
+    queryClient.setQueryData(snapshot.queryKey, snapshot.books);
+  }
+  if (snapshot.directory === undefined) {
+    queryClient.removeQueries({
+      queryKey: snapshot.directoryKey,
+      exact: true,
+    });
+  } else {
+    queryClient.setQueryData(snapshot.directoryKey, snapshot.directory);
+  }
 }
 
 /**
@@ -259,15 +285,8 @@ export function useBookActions(projectId: string) {
       return getBookPersistence().patchBook({
         projectId,
         bookId,
-        getCurrent: () => {
-          const list =
-            queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ??
-            queryClient.getQueryData<BookDirectoryData>(
-              booksKeys.directory(projectId),
-            )?.books ??
-            [];
-          return list.find((b) => b.id === bookId);
-        },
+        getCurrent: () =>
+          getCachedBooks(queryClient, projectId).find((b) => b.id === bookId),
         buildPatch,
         applyOptimistic: (optimistic) => {
           updateBooksCaches(queryClient, projectId, (prev) =>
@@ -288,8 +307,7 @@ export function useBookActions(projectId: string) {
   const createBook = useCallback(
     async (meta: BookMetaInput, folderId?: string | null) => {
       if (!projectId) return null;
-      const list =
-        queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? [];
+      const list = getCachedBooks(queryClient, projectId);
       const bookName = meta.bookName.trim() || '新建谱书';
       const { book } = await getBookPersistence().transport.createBook(
         projectId,
@@ -356,10 +374,10 @@ export function useBookActions(projectId: string) {
   const deleteBook = useCallback(
     async (bookId: string) => {
       if (!projectId) return;
-      const list =
-        queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? [];
+      const list = getCachedBooks(queryClient, projectId);
       const idx = list.findIndex((b) => b.id === bookId);
       await getBookPersistence().transport.deleteBook(projectId, bookId);
+      getBookPersistence().resetSave(projectId, bookId);
       await invalidateBooksList(queryClient, projectId);
       const remaining = list.filter((b) => b.id !== bookId);
       const selected = useBookStore.getState().selectedBookIdByProject[projectId];
@@ -380,9 +398,9 @@ export function useBookActions(projectId: string) {
       bookId: string,
       command: BookCatalogCommand,
     ): { blockedReason?: string } => {
-      const list =
-        queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ?? [];
-      const current = list.find((b) => b.id === bookId);
+      const current = getCachedBooks(queryClient, projectId).find(
+        (b) => b.id === bookId,
+      );
       if (current) {
         const preview = applyBookCatalogCommand(current.sections, command);
         if (preview.blockedReason) {
@@ -393,7 +411,7 @@ export function useBookActions(projectId: string) {
       void patchBook(bookId, (b) => {
         const next = applyBookCatalogCommand(b.sections, command);
         return next.changed ? { sections: next.sections } : {};
-      });
+      }).catch(() => undefined);
       return {};
     },
     [patchBook, projectId, queryClient],
@@ -438,12 +456,8 @@ export function useBookActions(projectId: string) {
       getBookPersistence().generateEdition({
         projectId,
         bookId,
-        getCurrent: () => {
-          const list =
-            queryClient.getQueryData<BookRecord[]>(booksKeys.list(projectId)) ??
-            [];
-          return list.find((b) => b.id === bookId);
-        },
+        getCurrent: () =>
+          getCachedBooks(queryClient, projectId).find((b) => b.id === bookId),
         compileBook: (book) =>
           compileBookEdition({
             projectId,

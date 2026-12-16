@@ -5,6 +5,7 @@ import {
   type BookDirectoryData,
   booksKeys,
   captureBookListSnapshot,
+  getCachedBooks,
   restoreBookListSnapshot,
   setBooksCaches,
   updateBooksCaches,
@@ -65,7 +66,6 @@ describe('booksKeys.list 与 booksKeys.directory 双缓存原子同步', () => {
     expect(dirAfterUpdate?.books[0]?.bookName).toBe('甲谱修订版');
     expect(dirAfterUpdate?.folders).toEqual(folders);
 
-    // 捕获快照、重排并验证回滚同时恢复两份缓存
     const snapshot = captureBookListSnapshot(queryClient, 'p1');
     setBooksCaches(queryClient, 'p1', [b2, b1]);
 
@@ -91,5 +91,40 @@ describe('booksKeys.list 与 booksKeys.directory 双缓存原子同步', () => {
         .getQueryData<BookDirectoryData>(booksKeys.directory('p1'))
         ?.books.map((b) => b.bookName),
     ).toEqual(['甲谱修订版', '乙谱']);
+  });
+
+  it('仅 directory 缓存存在时 getCachedBooks 可回退读取，且回滚不会残留未缓存的 list key', () => {
+    const queryClient = new QueryClient();
+    const b1 = makeBook('b1', '甲谱');
+    const b2 = makeBook('b2', '乙谱');
+
+    queryClient.setQueryData<BookDirectoryData>(booksKeys.directory('p1'), {
+      books: [b1, b2],
+      folders: [],
+    });
+
+    expect(getCachedBooks(queryClient, 'p1').map((b) => b.id)).toEqual([
+      'b1',
+      'b2',
+    ]);
+
+    const snapshot = captureBookListSnapshot(queryClient, 'p1');
+    setBooksCaches(queryClient, 'p1', [b2, b1]);
+    expect(queryClient.getQueryData(booksKeys.list('p1'))).toBeUndefined();
+    expect(
+      queryClient
+        .getQueryData<BookDirectoryData>(booksKeys.directory('p1'))
+        ?.books.map((b) => b.id),
+    ).toEqual(['b2', 'b1']);
+
+    // 即使外部曾写入过 list，restoreBookListSnapshot 也会清回 undefined
+    queryClient.setQueryData(booksKeys.list('p1'), [b2, b1]);
+    restoreBookListSnapshot(queryClient, snapshot);
+    expect(queryClient.getQueryData(booksKeys.list('p1'))).toBeUndefined();
+    expect(
+      queryClient
+        .getQueryData<BookDirectoryData>(booksKeys.directory('p1'))
+        ?.books.map((b) => b.id),
+    ).toEqual(['b1', 'b2']);
   });
 });

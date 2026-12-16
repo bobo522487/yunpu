@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { BookListPanel } from '../features/books/components/BookListPanel';
@@ -107,6 +107,10 @@ function renderWithClient(client: QueryClient, children: ReactNode) {
 }
 
 describe('BookListPanel sortable cards', () => {
+  afterEach(() => {
+    setBookPersistenceForTest(null);
+  });
+
   beforeEach(() => {
     installMockBookTransport();
     vi.clearAllMocks();

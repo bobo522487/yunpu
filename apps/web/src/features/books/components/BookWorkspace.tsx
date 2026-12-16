@@ -354,6 +354,9 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                     ? `${activeProject.name}家谱`
                     : '家族谱书',
                   hallName: activeProject?.hallName || '',
+                  ...(activeProject?.junwang
+                    ? { publishingMeta: { junwang: activeProject.junwang } }
+                    : {}),
                 }}
                 onClose={() => setIsCreateModalOpen(false)}
                 onSubmit={async (values) => {

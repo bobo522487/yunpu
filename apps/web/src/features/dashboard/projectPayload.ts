@@ -6,6 +6,7 @@ export function toCreateProjectPayload(values: {
   status: ProjectStatus;
   surname?: string;
   ancestor?: string;
+  junwang?: string;
   hallName?: string;
   originText?: string;
   projectLevel?: number;
@@ -15,6 +16,7 @@ export function toCreateProjectPayload(values: {
     status: values.status,
     surname: values.surname?.trim() || undefined,
     ancestor: values.ancestor?.trim() || undefined,
+    junwang: values.junwang?.trim() || undefined,
     hallName: values.hallName?.trim() || undefined,
     originText: values.originText?.trim() || undefined,
     description: values.description.trim() || undefined,

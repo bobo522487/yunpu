@@ -16,6 +16,7 @@ import {
 import { useProjectId } from '../../../hooks/useProjectId';
 import { deleteProject, updateProject } from '../../dashboard/api';
 import {
+  dashboardKeys,
   invalidateVisibleProjects,
   useProjectMembersQuery,
   useProjectQuery,
@@ -104,6 +105,7 @@ const ProjectSettingsPage: React.FC = () => {
       familyName: activeProject?.name || '',
       familySurname: activeProject?.surname || '',
       ancestor: activeProject?.ancestor || '',
+      junwang: activeProject?.junwang || '',
       hallName: activeProject?.hallName || '',
       regionPlace: parsePlaceText(activeProject?.originText ?? undefined),
       description: activeProject?.description || '',
@@ -196,15 +198,17 @@ const ProjectSettingsPage: React.FC = () => {
     const trimmedName = values.familyName.trim();
     const trimmedSurname = values.familySurname.trim();
     const trimmedAncestor = values.ancestor.trim();
+    const trimmedJunwang = values.junwang.trim();
     const trimmedHall = values.hallName.trim();
     const formattedRegion = formatGenealogyPlace(values.regionPlace).trim();
     const trimmedDesc = values.description.trim();
 
     try {
-      await updateProject(activeProjectId, {
+      const updated = await updateProject(activeProjectId, {
         name: trimmedName,
         surname: trimmedSurname || null,
         ancestor: trimmedAncestor || null,
+        junwang: trimmedJunwang || null,
         hallName: trimmedHall || null,
         originText: formattedRegion || null,
         description: trimmedDesc || null,
@@ -212,6 +216,13 @@ const ProjectSettingsPage: React.FC = () => {
         version: expectedVersion ?? 1,
       });
 
+      queryClient.setQueryData(dashboardKeys.project(activeProjectId), updated);
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: dashboardKeys.project(activeProjectId),
+        }),
+        invalidateVisibleProjects(queryClient),
+      ]);
       setDraft(null);
       toast.success('已保存更改');
     } catch (err) {

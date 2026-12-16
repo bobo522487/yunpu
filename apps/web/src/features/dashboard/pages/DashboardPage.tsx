@@ -55,13 +55,13 @@ const DashboardPage: React.FC = () => {
     return items[0]?.id ?? '';
   }, [activeProjectId, items]);
 
-  // 单一扁平列表：「当前家族」自动置顶，其余保持服务端 updatedAt 倒序
+  // 单一扁平列表：按创建时间倒序稳定排列（激活当前家族或编辑资料不改变卡片位置）
   const sortedItems = useMemo(() => {
-    if (!effectiveCurrentId) return items;
-    const current = items.find((p) => p.id === effectiveCurrentId);
-    if (!current) return items;
-    return [current, ...items.filter((p) => p.id !== effectiveCurrentId)];
-  }, [items, effectiveCurrentId]);
+    return [...items].sort((a, b) => {
+      const cmp = b.createdAt.localeCompare(a.createdAt);
+      return cmp !== 0 ? cmp : a.id.localeCompare(b.id);
+    });
+  }, [items]);
 
   // 新建 / 修改家族弹窗状态（复用 AssetEditorModal）
   const [editorModal, setEditorModal] = useState<{
@@ -147,6 +147,7 @@ const DashboardPage: React.FC = () => {
           status: values.status,
           surname: values.surname?.trim() || null,
           ancestor: values.ancestor?.trim() || null,
+          junwang: values.junwang?.trim() || null,
           hallName: values.hallName?.trim() || null,
           originText: values.originText?.trim() || null,
           description: values.description.trim() || null,
@@ -330,6 +331,7 @@ const DashboardPage: React.FC = () => {
                 surname: editorModal.target.surname ?? '',
                 ancestor: editorModal.target.ancestor ?? '',
                 originText: editorModal.target.originText ?? '',
+                junwang: editorModal.target.junwang ?? '',
                 hallName: editorModal.target.hallName ?? '',
                 status: editorModal.target.status,
                 projectLevel: editorModal.target.projectLevel,

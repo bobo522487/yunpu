@@ -35,6 +35,7 @@ export interface AssetEditorSubmitValues {
   status: ProjectStatus;
   surname?: string;
   ancestor?: string;
+  junwang?: string;
   hallName?: string;
   originText?: string;
   projectLevel?: number;
@@ -53,6 +54,7 @@ export interface AssetEditorModalProps {
     surname?: string;
     ancestor?: string;
     originText?: string;
+    junwang?: string;
     hallName?: string;
     status?: ProjectStatus;
     projectLevel?: number;
@@ -87,6 +89,7 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
   const [familyName, setFamilyName] = useState('');
   const [familySurname, setFamilySurname] = useState('');
   const [ancestor, setAncestor] = useState('');
+  const [junwang, setJunwang] = useState('');
   const [hallName, setHallName] = useState('');
   const [regionPlace, setRegionPlace] = useState<GenealogyPlace | null>(null);
   const [description, setDescription] = useState('');
@@ -109,6 +112,7 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
       setFamilyName(initialValue.name || '');
       setFamilySurname(initialValue.surname || '');
       setAncestor(initialValue.ancestor || '');
+      setJunwang(initialValue.junwang || '');
       setHallName(initialValue.hallName || '');
       setRegionPlace(parsePlaceText(initialValue.originText));
       setDescription(initialValue.description || '');
@@ -116,6 +120,7 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
       setFamilyName('');
       setFamilySurname('');
       setAncestor('');
+      setJunwang('');
       setHallName('');
       setRegionPlace(null);
       setDescription('');
@@ -243,6 +248,7 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
       description: description.trim(),
       surname: familySurname.trim() || undefined,
       ancestor: ancestor.trim() || undefined,
+      junwang: junwang.trim() || undefined,
       hallName: hallName.trim() || undefined,
       originText: formatGenealogyPlace(regionPlace).trim() || undefined,
       status: initialValue?.status ?? 'planning',
@@ -254,6 +260,7 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
     if (patch.familyName !== undefined) setFamilyName(patch.familyName);
     if (patch.familySurname !== undefined) setFamilySurname(patch.familySurname);
     if (patch.ancestor !== undefined) setAncestor(patch.ancestor);
+    if (patch.junwang !== undefined) setJunwang(patch.junwang);
     if (patch.hallName !== undefined) setHallName(patch.hallName);
     if (patch.regionPlace !== undefined) setRegionPlace(patch.regionPlace);
     if (patch.description !== undefined) setDescription(patch.description);
@@ -303,6 +310,7 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
               familyName,
               familySurname,
               ancestor,
+              junwang,
               hallName,
               regionPlace,
               description,

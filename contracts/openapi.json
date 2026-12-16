@@ -5477,6 +5477,7 @@
           "status": {"type":"string","enum":["planning","in_progress","completed"]},
           "surname": {"type":"string","maxLength":50},
           "ancestor": {"type":"string","maxLength":120},
+          "junwang": {"type":"string","maxLength":50},
           "hallName": {"type":"string","maxLength":50},
           "generationWords": {"$ref":"#/components/schemas/GenerationWordsSchema"},
           "originText": {"type":"string","maxLength":200},
@@ -6600,6 +6601,7 @@
           "status": {"type":"string","enum":["planning","in_progress","completed"]},
           "surname": {"type":["string","null"]},
           "ancestor": {"type":["string","null"]},
+          "junwang": {"type":["string","null"]},
           "hallName": {"type":["string","null"]},
           "generationWords": {"type":"array","items":{"type":"string"}},
           "originText": {"type":["string","null"]},
@@ -6618,7 +6620,7 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","name","status","surname","ancestor","hallName","generationWords","originText","description","projectLevel","iconKey","version","myRole","createdAt","updatedAt"]
+        "required": ["id","name","status","surname","ancestor","junwang","hallName","generationWords","originText","description","projectLevel","iconKey","version","myRole","createdAt","updatedAt"]
       },
       "ProjectionSchema": {
         "type": "object",
@@ -6999,6 +7001,7 @@
           "status": {"type":"string","enum":["planning","in_progress","completed"]},
           "surname": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "ancestor": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
+          "junwang": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "hallName": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "generationWords": {"$ref":"#/components/schemas/GenerationWordsSchema"},
           "originText": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},

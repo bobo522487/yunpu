@@ -34,6 +34,7 @@ import {
   retryBookSave,
   useBookActions,
   useBookEditionsQuery,
+  useBookQrCodeQuery,
   useBookSaveState,
   useBooksQuery,
 } from '../queries';
@@ -110,6 +111,10 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     activeProjectId,
     activeBookId,
   );
+  const { data: bookQrCode } = useBookQrCodeQuery(
+    activeProjectId,
+    activeBookId,
+  );
   const saveState = useBookSaveState(activeProjectId, activeBookId);
 
   // URL 与选中谱书/步骤双向同步（ADR-0099）：
@@ -167,7 +172,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   }, [activeProjectId, activeBook, articlesByKey]);
 
 
-  const resolvedHall = activeBook?.hallName || activeProject?.hallName || '';
+  const resolvedHall = activeProject?.hallName || '';
 
   // Real-time deterministic book compilation (SSOT with Preview & Export PDF)
   const liveEdition = useMemo(() => {
@@ -182,6 +187,8 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       projectSurname: projectSurname || undefined,
       resolvedHall: resolvedHall || undefined,
       generationWords: activeProject?.generationWords,
+      qrImageDataUrl: bookQrCode?.resolvedDataUrl,
+      qrUrl: bookQrCode?.qrUrl,
     });
   }, [
     activeProjectId,
@@ -193,6 +200,8 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     projectSurname,
     resolvedHall,
     activeProject?.generationWords,
+    bookQrCode?.resolvedDataUrl,
+    bookQrCode?.qrUrl,
   ]);
 
   const pageRanges = useMemo(() => {
@@ -287,7 +296,10 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         personsByChart,
         graphIndexByChart,
         projectSurname: projectSurname || undefined,
+        resolvedHall: resolvedHall || undefined,
         generationWords: activeProject?.generationWords,
+        qrImageDataUrl: bookQrCode?.resolvedDataUrl,
+        qrUrl: bookQrCode?.qrUrl,
         liveEditionSnapshot: liveEdition
           ? { book: activeBook, edition: liveEdition }
           : undefined,
@@ -490,10 +502,13 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
       {activeStep === 'cover' && (
         <BookCoverStep
+          key={activeBook.id}
           book={activeBook}
           edition={liveEdition}
           resolvedHall={resolvedHall}
           bookSeq={Math.max(1, books.findIndex((b) => b.id === activeBook.id) + 1)}
+          qrImageDataUrl={bookQrCode?.resolvedDataUrl}
+          qrUrl={bookQrCode?.qrUrl}
           onLayoutPatch={handleLayoutPatch}
           onUpdateBookMeta={(patch) => {
             void updateBookMeta(activeBook.id, patch).catch((err) =>

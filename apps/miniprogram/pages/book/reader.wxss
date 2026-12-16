@@ -577,3 +577,117 @@
   border-top: 1rpx solid currentColor;
   opacity: 0.72;
 }
+
+
+/* ADR-0103 四眼线装三色模板与版权页二维码样式 */
+.cover-page {
+  position: relative;
+  min-height: 820rpx;
+  overflow: hidden;
+}
+.cover-page.fm-pine_gold,
+.cover-page.fm-traditional {
+  background: #132220;
+  color: #141210;
+}
+.cover-page.fm-indigo_gold {
+  background: #0F213A;
+  color: #141210;
+}
+.cover-page.fm-ochre_ivory {
+  background: #C9A735;
+  color: #1A1815;
+}
+.cover-page.fm-title-traditional {
+  background: #FFFDF9;
+  color: #1E1C1A;
+}
+.thread-spine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 56rpx;
+}
+.thread-spine-left {
+  left: 0;
+  border-right: 3rpx solid rgba(243, 244, 242, 0.9);
+}
+.thread-spine-right {
+  right: 0;
+  border-left: 3rpx solid rgba(243, 244, 242, 0.9);
+}
+.thread-stitch {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3rpx;
+  background: rgba(243, 244, 242, 0.9);
+}
+.thread-stitch.s1 { top: 15%; }
+.thread-stitch.s2 { top: 40%; }
+.thread-stitch.s3 { top: 65%; }
+.thread-stitch.s4 { top: 90%; }
+.thread-slip {
+  position: absolute;
+  top: 64rpx;
+  right: 56rpx;
+  width: 220rpx;
+  min-height: 460rpx;
+  background: #F4DA6B;
+  padding: 12rpx;
+  box-sizing: border-box;
+}
+.fm-ochre_ivory .thread-slip {
+  background: #FAF7EE;
+}
+.thread-slip-inner {
+  border: 3rpx double #161412;
+  padding: 24rpx 16rpx;
+  min-height: 430rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+}
+.slip-eyebrow { font-size: 22rpx; letter-spacing: 4rpx; color: #161412; }
+.slip-title { font-size: 40rpx; font-weight: 700; letter-spacing: 6rpx; color: #141210; margin: 20rpx 0; }
+.slip-sub { font-size: 22rpx; letter-spacing: 3rpx; color: #2C261F; }
+.slip-vol { font-size: 22rpx; letter-spacing: 4rpx; color: #161412; margin-top: 12rpx; }
+.slip-seal {
+  margin-top: 16rpx;
+  padding: 4rpx 8rpx;
+  background: #B8332A;
+  color: #FFF9F2;
+  font-size: 18rpx;
+  border-radius: 4rpx;
+  letter-spacing: 2rpx;
+}
+.fm-qr-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10rpx;
+  margin: 24rpx 0;
+}
+.fm-qr-img {
+  width: 220rpx;
+  height: 220rpx;
+  border-radius: 50%;
+  border: 6rpx solid #1E1D1B;
+  background: #FFFFFF;
+  padding: 12rpx;
+  box-sizing: border-box;
+}
+.fm-qr-caption {
+  font-size: 22rpx;
+  color: #B8332A;
+  letter-spacing: 4rpx;
+}
+.fm-cr-book {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #1C1917;
+  margin-bottom: 12rpx;
+}

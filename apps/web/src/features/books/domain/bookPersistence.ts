@@ -12,6 +12,7 @@ import { ApiError, apiRequest, errorMessage } from '../../../lib/api';
 import { formatTimestampNow } from '../bookFormat';
 import type {
   BookEdition,
+  BookQrCodeResponse,
   BookLayoutConfig,
   BookRecord,
   CatalogSectionCode,
@@ -68,6 +69,10 @@ export interface BookTransport {
     projectId: string,
     bookId: string,
   ): Promise<{ editions: BookEdition[] }>;
+  fetchBookQrCode?(
+    projectId: string,
+    bookId: string,
+  ): Promise<BookQrCodeResponse>;
   createBookEdition(
     projectId: string,
     bookId: string,
@@ -120,6 +125,10 @@ export function createHttpBookTransport(): BookTransport {
     fetchBookEditions: (projectId, bookId) =>
       apiRequest<{ editions: BookEdition[] }>(
         `/api/v1/projects/${projectId}/books/${bookId}/editions`,
+      ),
+    fetchBookQrCode: (projectId, bookId) =>
+      apiRequest<BookQrCodeResponse>(
+        `/api/v1/projects/${projectId}/books/${bookId}/qrcode`,
       ),
     createBookEdition: (projectId, bookId, payload) =>
       apiRequest<{ edition: BookEdition }>(

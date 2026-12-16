@@ -11,11 +11,33 @@ import {
   renderTraditionalBanxinRailHtml,
 } from '@/lib/banxinTypography';
 import {
+  buildCopyrightBackdropSvgString,
+  buildCopyrightQrMedallionHtml,
+  buildThreadBindingSvgString,
+  buildTitleDragonFrameSvgString,
+  buildVermilionSealSvgString,
+} from './components/FrontMatterArtwork';
+import {
+  buildSealText,
+  COVER_PALETTE_BY_STYLE,
+  getFrontMatterFontStack,
+  normalizeCoverStyle,
+  normalizeTitleStyle,
+  QIJIC_FONT_CSS_URL,
+  resolveFieldTypography,
+  sanitizeQrImageDataUrl,
+} from './domain/bookCover';
+import {
   buildFrontMatterPages,
   FRONT_MATTER_COPYRIGHT_FOOTER,
   FRONT_MATTER_CUSTODY_NOTE,
 } from './domain/bookFrontMatter';
-import type { BookEdition, BookRecord, CompiledPage } from './types';
+import type {
+  BookEdition,
+  BookFrontMatterStyle,
+  BookRecord,
+  CompiledPage,
+} from './types';
 
 const PROOF_TREE_INDENT_STEP_PX = 18;
 
@@ -26,98 +48,267 @@ const FRONT_MATTER_TYPES = new Set<CompiledPage['type']>([
   'back_cover',
 ]);
 
+function inlineFieldStyle(
+  fieldKey: string,
+  style: BookFrontMatterStyle,
+  payload: CoreFrontMatterPayload,
+  vertical = false,
+): string {
+  const typo = resolveFieldTypography(fieldKey, style, payload.fieldStyles);
+  const stack = getFrontMatterFontStack(typo.fontFamily).replaceAll('"', "'");
+  return `font-family:${stack};font-size:${typo.fontSize}px;letter-spacing:${typo.letterSpacing}px;${
+    vertical ? 'writing-mode:vertical-rl;text-orientation:upright;' : ''
+  }`;
+}
+
 function renderFrontMatterProofHtml(
   page: CompiledPage,
-  book: BookRecord,
-  fallbackMap: Record<'cover' | 'back_cover' | 'title_page' | 'copyright', CompiledPage>,
+  fallbackMap: Record<
+    'cover' | 'back_cover' | 'title_page' | 'copyright',
+    CompiledPage
+  >,
 ): string {
   const fallbackPage =
-    fallbackMap[page.type as 'cover' | 'back_cover' | 'title_page' | 'copyright'];
+    fallbackMap[
+      page.type as 'cover' | 'back_cover' | 'title_page' | 'copyright'
+    ];
   const payload: CoreFrontMatterPayload =
-    page.frontMatter ?? fallbackPage?.frontMatter ?? { style: 'traditional' };
-  const style = page.pageTemplate ?? payload.style ?? 'traditional';
-  const isTraditional = style === 'traditional';
-  const styleClass = isTraditional ? 'fm-traditional' : 'fm-modern';
+    page.frontMatter ?? fallbackPage?.frontMatter ?? { style: 'pine_gold' };
+  const rawStyle = page.pageTemplate ?? payload.style ?? 'pine_gold';
 
   if (page.type === 'cover') {
-    const eyebrowHtml = payload.eyebrow
-      ? `<div class="fm-eyebrow">${escapeProofHtml(payload.eyebrow)}</div>`
-      : '<div class="fm-eyebrow"></div>';
-    const titleHtml = `<h1 class="fm-title">${escapeProofHtml(payload.title || book.bookName)}</h1>`;
-    const subtitleHtml = payload.subtitle
-      ? `<p class="fm-subtitle">${escapeProofHtml(payload.subtitle)}</p>`
-      : '';
-    const volumeHtml = payload.volumeNo
-      ? `<div class="fm-volume">${escapeProofHtml(payload.volumeNo)}</div>`
-      : '<div class="fm-volume"></div>';
-    return `<section class="book-page fm-page ${styleClass}" data-front-matter-type="cover">
+    const coverStyle = normalizeCoverStyle(rawStyle);
+    const palette = COVER_PALETTE_BY_STYLE[coverStyle];
+    const junwangText = (payload.junwang ?? '').trim();
+    const hallText = (payload.hallName ?? '').trim();
+    const fallbackEyebrow =
+      !junwangText && !hallText ? (payload.eyebrow ?? '').trim() : '';
+    const titleText = (payload.title ?? '').trim();
+    const subtitleText = (payload.subtitle ?? '').trim();
+    const volumeText = (payload.volumeNo ?? '').trim();
+    const sealText = payload.sealText || buildSealText(hallText);
+
+    if (palette.isThreadBound) {
+      const bindingSvg = buildThreadBindingSvgString(
+        'left',
+        palette.threadColor,
+      );
+      const sealSvg = buildVermilionSealSvgString(sealText, 24, palette.sealBg);
+      const eyebrowInner = [
+        junwangText
+          ? `<span style="${inlineFieldStyle('cover.junwang', coverStyle, payload)}">${escapeProofHtml(junwangText)}</span>`
+          : '',
+        junwangText && hallText ? '<span style="margin:4px 0;">·</span>' : '',
+        hallText
+          ? `<span style="${inlineFieldStyle('cover.hall', coverStyle, payload)}">${escapeProofHtml(hallText)}</span>`
+          : '',
+        fallbackEyebrow
+          ? `<span style="${inlineFieldStyle('cover.hall', coverStyle, payload)}">${escapeProofHtml(fallbackEyebrow)}</span>`
+          : '',
+      ].join('');
+
+      return `<section class="book-page fm-thread-page" data-front-matter-type="cover" data-front-matter-style="${coverStyle}" style="background:${palette.clothBg};padding:0;position:relative;overflow:hidden;">
+        ${bindingSvg}
+        <div style="position:absolute;top:7.5%;right:9.5%;width:29.5%;height:58.5%;background:${palette.slipBg};padding:8px;box-sizing:border-box;color:${palette.slipText};box-shadow:0 8px 22px rgba(0,0,0,0.28);">
+          <div style="width:100%;height:100%;border:2px solid ${palette.slipBorder};padding:3px;box-sizing:border-box;">
+            <div style="width:100%;height:100%;border:1px solid ${palette.slipBorder};display:flex;flex-direction:row-reverse;justify-content:space-between;padding:16px 10px;box-sizing:border-box;">
+              <div style="display:flex;flex-direction:column;align-items:center;justify-content:space-between;height:100%;">
+                <div style="writing-mode:vertical-rl;text-orientation:upright;line-height:1.15;">${eyebrowInner}</div>
+                ${
+                  volumeText
+                    ? `<div style="${inlineFieldStyle('cover.volume', coverStyle, payload, true)}line-height:1.15;">${escapeProofHtml(volumeText)}</div>`
+                    : '<div></div>'
+                }
+              </div>
+              <div style="display:flex;align-items:center;justify-content:center;height:100%;">
+                ${
+                  titleText
+                    ? `<h1 style="margin:0;font-weight:400;line-height:1;${inlineFieldStyle('cover.title', coverStyle, payload, true)}">${escapeProofHtml(titleText)}</h1>`
+                    : ''
+                }
+              </div>
+              <div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:10px;height:100%;">
+                ${
+                  subtitleText
+                    ? `<p style="margin:0;opacity:0.9;line-height:1.15;${inlineFieldStyle('cover.subtitle', coverStyle, payload, true)}">${escapeProofHtml(subtitleText)}</p>`
+                    : ''
+                }
+                ${sealSvg}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>`;
+    }
+
+    const modernEyebrow = [
+      junwangText
+        ? `<span style="${inlineFieldStyle('cover.junwang', 'modern', payload)}">${escapeProofHtml(junwangText)}</span>`
+        : '',
+      junwangText && hallText ? '<span> · </span>' : '',
+      hallText
+        ? `<span style="${inlineFieldStyle('cover.hall', 'modern', payload)}">${escapeProofHtml(hallText)}</span>`
+        : '',
+    ].join('');
+
+    return `<section class="book-page fm-page fm-modern" data-front-matter-type="cover" data-front-matter-style="modern">
       <div class="fm-frame">
-        ${eyebrowHtml}
-        <div class="fm-center">${titleHtml}${subtitleHtml}</div>
-        ${volumeHtml}
+        <div class="fm-eyebrow">${modernEyebrow}</div>
+        <div class="fm-center">
+          ${titleText ? `<h1 style="margin:0;font-weight:600;${inlineFieldStyle('cover.title', 'modern', payload)}">${escapeProofHtml(titleText)}</h1>` : ''}
+          ${subtitleText ? `<p style="margin:0;opacity:0.78;${inlineFieldStyle('cover.subtitle', 'modern', payload)}">${escapeProofHtml(subtitleText)}</p>` : ''}
+        </div>
+        <div class="fm-volume">${volumeText ? `<span style="${inlineFieldStyle('cover.volume', 'modern', payload)}">${escapeProofHtml(volumeText)}</span>` : ''}</div>
       </div>
     </section>`;
   }
 
   if (page.type === 'back_cover') {
-    const eyebrowHtml = payload.eyebrow
-      ? `<div class="fm-eyebrow">${escapeProofHtml(payload.eyebrow)}</div>`
-      : '<div class="fm-eyebrow"></div>';
-    const summaryHtml = payload.summary
-      ? `<p class="fm-summary">${escapeProofHtml(payload.summary)}</p>`
-      : '<div class="fm-rule-mark"></div>';
+    const coverStyle = normalizeCoverStyle(rawStyle);
+    const palette = COVER_PALETTE_BY_STYLE[coverStyle];
+
+    if (palette.isThreadBound) {
+      const bindingSvg = buildThreadBindingSvgString(
+        'right',
+        palette.threadColor,
+      );
+      return `<section class="book-page fm-thread-page" data-front-matter-type="back_cover" data-front-matter-style="${coverStyle}" style="background:${palette.clothBg};padding:0;position:relative;overflow:hidden;">
+        ${bindingSvg}
+      </section>`;
+    }
+
     const custody = payload.custodyNote || FRONT_MATTER_CUSTODY_NOTE;
-    const archiveHtml = payload.archiveCode
-      ? `<div class="fm-archive">${escapeProofHtml(payload.archiveCode)}</div>`
-      : '';
-    return `<section class="book-page fm-page ${styleClass}" data-front-matter-type="back_cover">
+    return `<section class="book-page fm-page fm-modern" data-front-matter-type="back_cover" data-front-matter-style="modern">
       <div class="fm-frame">
-        ${eyebrowHtml}
-        <div class="fm-center">${summaryHtml}</div>
-        <div class="fm-foot-stack">
-          <div class="fm-custody">${escapeProofHtml(custody)}</div>
-          ${archiveHtml}
-        </div>
+        <div class="fm-eyebrow">${payload.eyebrow ? escapeProofHtml(payload.eyebrow) : ''}</div>
+        <div class="fm-center"><div class="fm-rule-mark"></div></div>
+        <div class="fm-foot-stack"><div class="fm-custody">${escapeProofHtml(custody)}</div></div>
       </div>
     </section>`;
   }
 
   if (page.type === 'title_page') {
-    const eyebrowHtml = payload.eyebrow
-      ? `<div class="fm-eyebrow">${escapeProofHtml(payload.eyebrow)}</div>`
-      : '<div class="fm-eyebrow"></div>';
-    const titleHtml = `<h1 class="fm-title fm-title-inner">${escapeProofHtml(payload.title || book.bookName)}</h1>`;
-    const subtitleHtml = payload.subtitle
-      ? `<p class="fm-subtitle">${escapeProofHtml(payload.subtitle)}</p>`
-      : '';
-    const pubHtml = payload.publisher
-      ? `<div class="fm-pub">${escapeProofHtml(payload.publisher)}</div>`
-      : '';
-    const dateHtml = payload.compilationDate
-      ? `<div class="fm-date">${escapeProofHtml(payload.compilationDate)}</div>`
-      : '';
-    return `<section class="book-page fm-page ${styleClass}" data-front-matter-type="title_page">
+    const titleStyle = normalizeTitleStyle(rawStyle);
+    const titleText = (payload.title ?? '').trim();
+    const subtitleText = (payload.subtitle ?? '').trim();
+    const junwangText = (payload.junwang ?? '').trim();
+    const hallText = (payload.hallName ?? '').trim();
+    const volumeText = (payload.volumeNo ?? '').trim();
+    const dateText = (payload.compilationDate ?? '').trim();
+
+    if (titleStyle === 'traditional') {
+      const dragonSvg = buildTitleDragonFrameSvgString();
+      const leftMeta = [
+        junwangText
+          ? `<span style="${inlineFieldStyle('title.junwang', 'traditional', payload)}">${escapeProofHtml(junwangText)}</span>`
+          : '',
+        junwangText && hallText ? '<span style="margin:2px 0;">·</span>' : '',
+        hallText
+          ? `<span style="${inlineFieldStyle('title.hall', 'traditional', payload)}">${escapeProofHtml(hallText)}</span>`
+          : '',
+        (junwangText || hallText) && volumeText
+          ? '<span style="display:inline-block;height:14px;"></span>'
+          : '',
+        volumeText
+          ? `<span style="${inlineFieldStyle('title.volume', 'traditional', payload)}">${escapeProofHtml(volumeText)}</span>`
+          : '',
+      ].join('');
+
+      return `<section class="book-page fm-art-page" data-front-matter-type="title_page" data-front-matter-style="traditional" style="background:#FFFDF9;color:#1E1C1A;padding:0;position:relative;overflow:hidden;">
+        ${dragonSvg}
+        ${
+          subtitleText
+            ? `<div style="position:absolute;top:6%;right:7.5%;z-index:2;color:#2C2824;${inlineFieldStyle('title.subtitle', 'traditional', payload, true)}">${escapeProofHtml(subtitleText)}</div>`
+            : ''
+        }
+        <div style="position:relative;z-index:2;flex:1;display:flex;align-items:center;justify-content:center;padding:80px 100px;">
+          ${
+            titleText
+              ? `<h1 style="margin:0;font-weight:400;line-height:1;${inlineFieldStyle('title.title', 'traditional', payload, true)}">${escapeProofHtml(titleText)}</h1>`
+              : ''
+          }
+        </div>
+        ${
+          leftMeta || dateText
+            ? `<div style="position:absolute;bottom:7%;left:7.5%;z-index:2;display:flex;flex-direction:row-reverse;align-items:flex-start;gap:10px;color:#2E2A26;">
+                ${leftMeta ? `<div style="writing-mode:vertical-rl;text-orientation:upright;line-height:1.2;">${leftMeta}</div>` : ''}
+                ${dateText ? `<div style="${inlineFieldStyle('title.compilationDate', 'traditional', payload, true)}">${escapeProofHtml(dateText)}</div>` : ''}
+              </div>`
+            : ''
+        }
+      </section>`;
+    }
+
+    const modernTitleEyebrow = [
+      junwangText
+        ? `<span style="${inlineFieldStyle('title.junwang', 'modern', payload)}">${escapeProofHtml(junwangText)}</span>`
+        : '',
+      hallText
+        ? `<span style="${inlineFieldStyle('title.hall', 'modern', payload)}">${escapeProofHtml(hallText)}</span>`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    return `<section class="book-page fm-page fm-modern" data-front-matter-type="title_page" data-front-matter-style="modern">
       <div class="fm-frame">
-        ${eyebrowHtml}
-        <div class="fm-center">${titleHtml}${subtitleHtml}</div>
-        <div class="fm-foot-stack">${pubHtml}${dateHtml}</div>
+        <div class="fm-eyebrow">${modernTitleEyebrow}</div>
+        <div class="fm-center">
+          ${titleText ? `<h1 style="margin:0;font-weight:600;${inlineFieldStyle('title.title', 'modern', payload)}">${escapeProofHtml(titleText)}</h1>` : ''}
+          ${subtitleText ? `<p style="margin:0;opacity:0.78;${inlineFieldStyle('title.subtitle', 'modern', payload)}">${escapeProofHtml(subtitleText)}</p>` : ''}
+        </div>
+        <div class="fm-foot-stack">
+          ${volumeText ? `<div style="${inlineFieldStyle('title.volume', 'modern', payload)}">${escapeProofHtml(volumeText)}</div>` : ''}
+          ${dateText ? `<div style="${inlineFieldStyle('title.compilationDate', 'modern', payload)}">${escapeProofHtml(dateText)}</div>` : ''}
+        </div>
       </div>
     </section>`;
   }
 
   // copyright
-  const rows = payload.copyrightRows ?? [];
-  const rowsHtml = rows
-    .map(
-      (r) =>
-        `<div class="fm-cr-row"><dt>${escapeProofHtml(r.label)}</dt><dd class="${r.multiline ? 'is-multiline' : ''}">${escapeProofHtml(r.value)}</dd></div>`,
-    )
-    .join('');
+  const titleStyle = normalizeTitleStyle(rawStyle);
+  const titleText = (payload.title ?? '').trim();
+  const editorText = (payload.editor ?? '').trim();
+  const responsibleEditorText = (payload.responsibleEditor ?? '').trim();
+  const dateText = (payload.compilationDate ?? '').trim();
   const footerNote = payload.footerNote || FRONT_MATTER_COPYRIGHT_FOOTER;
-  return `<section class="book-page fm-page ${styleClass}" data-front-matter-type="copyright">
+
+  if (titleStyle === 'traditional') {
+    const backdropSvg = buildCopyrightBackdropSvgString();
+    const qrMedallionHtml = buildCopyrightQrMedallionHtml(
+      payload.qrImageDataUrl,
+    );
+    return `<section class="book-page fm-art-page" data-front-matter-type="copyright" data-front-matter-style="traditional" style="background:#FFFDF9;color:#1C1917;padding:0;position:relative;overflow:hidden;display:flex;flex-direction:column;">
+      ${backdropSvg}
+      <div style="position:relative;z-index:2;flex:1;display:flex;align-items:center;justify-content:center;padding-top:52px;">
+        ${qrMedallionHtml}
+      </div>
+      <div style="position:relative;z-index:2;padding:0 56px 64px;text-align:left;">
+        <div style="display:inline-flex;flex-direction:column;gap:6px;background:rgba(255,253,249,0.82);padding:8px 10px;border-radius:4px;">
+          ${titleText ? `<div style="font-family:${getFrontMatterFontStack('song').replaceAll('"', "'")};font-size:18px;font-weight:700;letter-spacing:1.2px;color:#1C1917;">${escapeProofHtml(titleText)}</div>` : ''}
+          ${editorText ? `<div style="color:#44403C;${inlineFieldStyle('title.editor', 'traditional', payload)}">主编：${escapeProofHtml(editorText)}</div>` : ''}
+          ${responsibleEditorText ? `<div style="color:#44403C;${inlineFieldStyle('title.responsibleEditor', 'traditional', payload)}">责任编辑：${escapeProofHtml(responsibleEditorText)}</div>` : ''}
+        </div>
+      </div>
+    </section>`;
+  }
+
+  return `<section class="book-page fm-page fm-modern" data-front-matter-type="copyright" data-front-matter-style="modern">
     <div class="fm-frame fm-copyright-frame">
-      <div class="fm-cr-head">${isTraditional ? '版 权 牌 记' : '版 权 信 息'}</div>
-      <dl class="fm-cr-list">${rowsHtml}</dl>
+      <div class="fm-cr-head">版 权 信 息</div>
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;">
+        ${(() => {
+          const safeQr = sanitizeQrImageDataUrl(payload.qrImageDataUrl);
+          return safeQr
+            ? `<div style="display:flex;flex-direction:column;align-items:center;gap:8px;"><img src="${escapeProofHtml(safeQr)}" alt="扫码阅谱小程序码" style="width:132px;height:132px;object-fit:contain;border:1px solid #e5e7eb;border-radius:6px;padding:8px;background:#fff;" /><span style="font-size:12px;letter-spacing:3px;color:#52606D;">扫码阅谱</span></div>`
+            : '';
+        })()}
+        <div style="width:320px;border-top:1px solid rgba(31,41,51,0.16);padding-top:16px;display:flex;flex-direction:column;gap:8px;text-align:left;">
+          ${titleText ? `<div style="font-size:16px;font-weight:600;">${escapeProofHtml(titleText)}</div>` : ''}
+          ${editorText ? `<div style="color:#52606D;${inlineFieldStyle('title.editor', 'modern', payload)}">主编：${escapeProofHtml(editorText)}</div>` : ''}
+          ${responsibleEditorText ? `<div style="color:#52606D;${inlineFieldStyle('title.responsibleEditor', 'modern', payload)}">责任编辑：${escapeProofHtml(responsibleEditorText)}</div>` : ''}
+          ${dateText ? `<div style="font-size:13px;color:#52606D;">编修日期：${escapeProofHtml(dateText)}</div>` : ''}
+        </div>
+      </div>
       <div class="fm-cr-foot">${escapeProofHtml(footerNote)}</div>
     </div>
   </section>`;
@@ -151,7 +342,7 @@ export function generateProofHtmlDocument(
   const pagesHtml = edition.pages
     .map((p, idx) => {
       if (FRONT_MATTER_TYPES.has(p.type)) {
-        return renderFrontMatterProofHtml(p, fallbackBook, fallbackMap);
+        return renderFrontMatterProofHtml(p, fallbackMap);
       }
 
       const vm = normalizeCompiledPage(p, idx);
@@ -271,42 +462,24 @@ export function generateProofHtmlDocument(
 <head>
   <meta charset="UTF-8" />
   <title>${escapeProofHtml(book.bookName)} - ${mode === 'print' ? '高清印刷版' : '校对稿'}</title>
+  <link rel="stylesheet" href="${QIJIC_FONT_CSS_URL}" />
   <style>
     body { margin: 0; padding: 24px; background: #e9e6df; font-family: ${fontCss}; color: #111827; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     ${getTraditionalBanxinCss()}
-    .book-page { width: 680px; min-height: 980px; margin: 0 auto 24px; background: #ffffff; border: 1px solid #d1d5db; padding: 28px 32px; box-sizing: border-box; display: flex; flex-direction: column; page-break-after: always; box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08); }
+    .book-page { width: 680px; min-height: 956px; margin: 0 auto 24px; background: #ffffff; border: 1px solid #d1d5db; padding: 28px 32px; box-sizing: border-box; display: flex; flex-direction: column; page-break-after: always; box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .modern-frame { flex: 1; display: flex; flex-direction: column; border: ${frameBorderCss}; padding: ${layout.borderStyle === 'none' ? '0' : '22px 26px'}; box-sizing: border-box; }
     .fm-page { padding: 36px; }
-    .fm-traditional { background: #F4EEE2; color: #2B2118; }
     .fm-modern { background: #FAFAF8; color: #1F2933; }
     .fm-frame { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; padding: 52px 40px; box-sizing: border-box; }
-    .fm-traditional .fm-frame { border: 3px double #2B2118; }
     .fm-modern .fm-frame { border-top: 1px solid #1F2933; border-bottom: 1px solid #1F2933; }
     .fm-eyebrow { min-height: 22px; font-size: 14px; letter-spacing: 5px; opacity: 0.75; }
     .fm-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; width: 100%; }
-    .fm-traditional[data-front-matter-type="cover"] .fm-center,
-    .fm-traditional[data-front-matter-type="title_page"] .fm-center { flex-direction: row-reverse; gap: 24px; }
-    .fm-title { font-size: 38px; font-weight: 700; letter-spacing: 10px; margin: 0; line-height: 1.25; }
-    .fm-title-inner { font-size: 32px; letter-spacing: 8px; }
-    .fm-traditional[data-front-matter-type="cover"] .fm-title,
-    .fm-traditional[data-front-matter-type="title_page"] .fm-title,
-    .fm-traditional[data-front-matter-type="cover"] .fm-subtitle,
-    .fm-traditional[data-front-matter-type="title_page"] .fm-subtitle { writing-mode: vertical-rl; text-orientation: upright; }
-    .fm-subtitle { font-size: 15px; letter-spacing: 4px; opacity: 0.78; margin: 0; }
     .fm-volume { min-height: 24px; font-size: 14px; letter-spacing: 4px; padding-top: 10px; border-top: 1px solid currentColor; opacity: 0.8; }
-    .fm-summary { max-width: 82%; font-size: 14px; line-height: 2; letter-spacing: 1px; text-align: left; white-space: pre-wrap; margin: 0; }
     .fm-rule-mark { width: 48px; border-top: 1px solid currentColor; opacity: 0.4; }
     .fm-foot-stack { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 36px; justify-content: flex-end; }
-    .fm-pub { font-size: 14px; letter-spacing: 3px; }
-    .fm-date, .fm-custody { font-size: 13px; letter-spacing: 3px; opacity: 0.75; }
-    .fm-archive { font-size: 12px; font-family: monospace; letter-spacing: 2px; opacity: 0.72; }
+    .fm-custody { font-size: 13px; letter-spacing: 3px; opacity: 0.75; }
     .fm-copyright-frame { align-items: stretch; text-align: left; }
     .fm-cr-head { text-align: center; font-size: 15px; font-weight: 600; letter-spacing: 6px; padding-bottom: 14px; border-bottom: 1px solid currentColor; opacity: 0.85; }
-    .fm-cr-list { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 10px; margin: 24px 0; font-size: 14px; line-height: 1.8; }
-    .fm-cr-row { display: flex; gap: 16px; align-items: baseline; }
-    .fm-cr-row dt { width: 96px; flex-shrink: 0; text-align: right; opacity: 0.7; letter-spacing: 1.5px; }
-    .fm-cr-row dd { margin: 0; flex: 1; font-weight: 500; }
-    .fm-cr-row dd.is-multiline { white-space: pre-wrap; }
     .fm-cr-foot { text-align: center; font-size: 13px; letter-spacing: 4px; padding-top: 14px; border-top: 1px solid currentColor; opacity: 0.72; }
     .page-head { display: flex; justify-content: space-between; font-size: 12px; color: #4b5563; border-bottom: 1px solid #111827; padding-bottom: 8px; margin-bottom: 20px; }
     .page-body { flex: 1; }

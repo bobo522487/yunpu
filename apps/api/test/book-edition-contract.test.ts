@@ -1,7 +1,11 @@
 import { describe, expect, test } from "vitest";
 import {
+  BOOK_FRONT_MATTER_STYLES,
+  BookPublishingMetaSchema,
+  BookQrCodeResponseSchema,
   CreateBookEditionSchema,
   ERROR_STATUS,
+  FRONT_MATTER_FONT_FAMILIES,
   PublishedOnlyQuerySchema,
   UpdateBookEditionSchema,
 } from "@yunpu/shared";
@@ -58,5 +62,39 @@ describe("book edition publishing contract (ADR-0099)", () => {
     expect(PublishedOnlyQuerySchema.parse({ publishedOnly: "true" }).publishedOnly).toBe("true");
     expect(PublishedOnlyQuerySchema.parse({ publishedOnly: "1" }).publishedOnly).toBe("1");
     expect(PublishedOnlyQuerySchema.safeParse({ publishedOnly: "yes" }).success).toBe(false);
+  });
+});
+
+describe("book front-matter & QR code contract (ADR-0103)", () => {
+  test("exposes 5 front-matter styles and 6 font families including qijic", () => {
+    expect(BOOK_FRONT_MATTER_STYLES).toEqual([
+      "pine_gold",
+      "indigo_gold",
+      "ochre_ivory",
+      "traditional",
+      "modern",
+    ]);
+    expect(FRONT_MATTER_FONT_FAMILIES).toContain("qijic");
+    expect(FRONT_MATTER_FONT_FAMILIES).toHaveLength(6);
+  });
+
+  test("validates publishingMeta coverSubtitle, fieldStyles, and QR code response schema", () => {
+    const parsedMeta = BookPublishingMetaSchema.parse({
+      coverSubtitle: "箕公支系 · 丙午三修",
+      pageTemplates: { cover: "pine_gold", title: "traditional" },
+      fieldStyles: {
+        "cover.title": { fontFamily: "qijic", fontSize: 34, letterSpacing: 6 },
+      },
+    });
+    expect(parsedMeta.fieldStyles?.["cover.title"]?.fontFamily).toBe("qijic");
+
+    const parsedQr = BookQrCodeResponseSchema.parse({
+      code: "550e8400e29b41d4a716446655440000",
+      qrUrl: "https://yunpu.example/projects/p1/books?bookId=550e8400",
+      qrImageDataUrl: "data:image/png;base64,ZmFrZQ==",
+      mode: "miniprogram",
+    });
+    expect(parsedQr.code).toHaveLength(32);
+    expect(parsedQr.mode).toBe("miniprogram");
   });
 });

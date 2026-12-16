@@ -1338,9 +1338,35 @@ export const BookSectionsSchema = z.object({
 });
 export type BookSectionsInput = z.infer<typeof BookSectionsSchema>;
 
-export const BOOK_FRONT_MATTER_STYLES = ["traditional", "modern"] as const;
+export const BOOK_FRONT_MATTER_STYLES = [
+  "pine_gold",
+  "indigo_gold",
+  "ochre_ivory",
+  "traditional",
+  "modern",
+] as const;
 export const BookFrontMatterStyleSchema = z.enum(BOOK_FRONT_MATTER_STYLES);
 export type BookFrontMatterStyle = z.infer<typeof BookFrontMatterStyleSchema>;
+
+export const FRONT_MATTER_FONT_FAMILIES = [
+  "qijic",
+  "song",
+  "kai",
+  "fangsong",
+  "mashanzheng",
+  "hei",
+] as const;
+export const FrontMatterFontFamilySchema = z.enum(FRONT_MATTER_FONT_FAMILIES);
+export type FrontMatterFontFamily = z.infer<typeof FrontMatterFontFamilySchema>;
+
+export const FrontMatterFieldTypographySchema = z.object({
+  fontFamily: FrontMatterFontFamilySchema.optional(),
+  fontSize: z.coerce.number().min(8).max(72).optional(),
+  letterSpacing: z.coerce.number().min(-4).max(40).optional(),
+});
+export type FrontMatterFieldTypography = z.infer<
+  typeof FrontMatterFieldTypographySchema
+>;
 
 export const BookPageTemplatesSchema = z.object({
   cover: BookFrontMatterStyleSchema.optional(),
@@ -1352,6 +1378,7 @@ export const BookPublishingMetaSchema = z.object({
   showCoverPage: z.boolean().optional(),
   showTitlePage: z.boolean().optional(),
   junwang: z.string().max(120).optional(),
+  coverSubtitle: z.string().max(80).optional(),
   ancestorLine: z.string().max(60).optional(),
   editionNo: z.coerce.number().int().min(1).max(99).optional(),
   subtitleOverride: z.string().max(80).optional(),
@@ -1364,6 +1391,9 @@ export const BookPublishingMetaSchema = z.object({
   issueDate: z.string().max(60).optional(),
   hiddenFields: z.array(z.string().max(40)).max(60).optional(),
   pageTemplates: BookPageTemplatesSchema.optional(),
+  fieldStyles: z
+    .record(z.string().max(40), FrontMatterFieldTypographySchema)
+    .optional(),
 });
 export type BookPublishingMeta = z.infer<typeof BookPublishingMetaSchema>;
 
@@ -1496,6 +1526,15 @@ export const BookEditionIdParamsSchema = z.object({
   bookId: z.uuid(),
   editionId: z.uuid(),
 });
+
+export const BookQrCodeResponseSchema = z.object({
+  code: z.string(),
+  qrUrl: z.string(),
+  qrImageDataUrl: z.string().optional(),
+  mode: z.enum(["miniprogram", "dev", "fallback"]),
+  fallbackReason: z.string().nullable().optional(),
+});
+export type BookQrCodeResponse = z.infer<typeof BookQrCodeResponseSchema>;
 
 export const ImportGedcomSchema = z.object({
   name: z.string().trim().min(1, "谱系名称不能为空").max(120).optional(),

@@ -180,6 +180,8 @@ export interface CompileBookParams {
   projectSurname?: string;
   resolvedHall?: string;
   generationWords?: string[];
+  qrImageDataUrl?: string;
+  qrUrl?: string;
 }
 
 function escapeHtml(text: string): string {
@@ -288,6 +290,8 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     projectSurname,
     resolvedHall,
     generationWords = [],
+    qrImageDataUrl,
+    qrUrl,
   } = params;
   const layout: BookLayoutConfig = { ...book.layoutConfig };
 
@@ -300,7 +304,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
   let totalWords = 0;
 
   // Front matter pages (封面 / 扉页正面 / 扉页背面版权，不入总目录；由 buildFrontMatterPages 统一派生)
-  const frontMatter = buildFrontMatterPages(book, { resolvedHall });
+  const frontMatter = buildFrontMatterPages(book, { resolvedHall, qrImageDataUrl, qrUrl });
   for (const fp of frontMatter.frontPages) {
     pages.push({
       ...fp,

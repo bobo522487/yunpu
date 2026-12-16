@@ -1,6 +1,15 @@
 import type { CoreFrontMatterPayload } from '@yunpu/genealogy-core';
 import React from 'react';
 import {
+  buildSealText,
+  COVER_PALETTE_BY_STYLE,
+  getFrontMatterFontStack,
+  normalizeCoverStyle,
+  normalizeTitleStyle,
+  resolveFieldTypography,
+  sanitizeQrImageDataUrl,
+} from '../domain/bookCover';
+import {
   buildFrontMatterPages,
   FRONT_MATTER_COPYRIGHT_FOOTER,
   FRONT_MATTER_CUSTODY_NOTE,
@@ -11,26 +20,38 @@ import type {
   BookRecord,
   CompiledPage,
 } from '../types';
+import {
+  CopyrightBackdropArtwork,
+  CopyrightQrMedallion,
+  ThreadBindingSpine,
+  TitlePageDragonFrame,
+  VermilionSeal,
+} from './FrontMatterArtwork';
 
 export interface FrontMatterPageProps {
   page: CompiledPage;
   book: BookRecord;
   resolvedHall?: string;
   highlightedField?: string | null;
+  qrImageDataUrl?: string;
 }
 
 function resolvePayload(
   page: CompiledPage,
   book: BookRecord,
   resolvedHall?: string,
+  qrImageDataUrl?: string,
 ): { payload: CoreFrontMatterPayload; style: BookFrontMatterStyle } {
   if (page.frontMatter) {
     return {
-      payload: page.frontMatter,
-      style: page.pageTemplate ?? page.frontMatter.style ?? 'traditional',
+      payload: {
+        ...page.frontMatter,
+        qrImageDataUrl: sanitizeQrImageDataUrl(page.frontMatter.qrImageDataUrl ?? qrImageDataUrl),
+      },
+      style: page.pageTemplate ?? page.frontMatter.style ?? 'pine_gold',
     };
   }
-  const built = buildFrontMatterPages(book, { resolvedHall });
+  const built = buildFrontMatterPages(book, { resolvedHall, qrImageDataUrl });
   const map: Record<FrontMatterPageType, CompiledPage> = {
     cover: built.coverSpread[0],
     back_cover: built.coverSpread[1],
@@ -40,8 +61,8 @@ function resolvePayload(
   const fallbackPage =
     map[page.type as FrontMatterPageType] ?? built.coverSpread[0];
   return {
-    payload: fallbackPage.frontMatter ?? { style: 'traditional' },
-    style: fallbackPage.pageTemplate ?? 'traditional',
+    payload: fallbackPage.frontMatter ?? { style: 'pine_gold' },
+    style: fallbackPage.pageTemplate ?? 'pine_gold',
   };
 }
 
@@ -55,8 +76,28 @@ function isFieldHighlighted(
 
 function highlightClass(active: boolean): string {
   return active
-    ? 'outline-2 outline-primary outline-offset-2 rounded-[2px] bg-primary/[0.06] transition-[outline-color,background-color] duration-150 motion-reduce:transition-none'
+    ? 'outline-2 outline-primary outline-offset-2 rounded-[2px] bg-primary/[0.08] transition-[outline-color,background-color] duration-150 motion-reduce:transition-none'
     : '';
+}
+
+function fieldTextStyle(
+  fieldKey: string,
+  style: BookFrontMatterStyle,
+  payload: CoreFrontMatterPayload,
+  vertical = false,
+): React.CSSProperties {
+  const typo = resolveFieldTypography(fieldKey, style, payload.fieldStyles);
+  return {
+    fontFamily: getFrontMatterFontStack(typo.fontFamily),
+    fontSize: `${typo.fontSize}px`,
+    letterSpacing: `${typo.letterSpacing}px`,
+    ...(vertical
+      ? {
+          writingMode: 'vertical-rl' as const,
+          textOrientation: 'upright' as const,
+        }
+      : {}),
+  };
 }
 
 export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
@@ -64,130 +105,252 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
   book,
   resolvedHall,
   highlightedField,
+  qrImageDataUrl,
 }) => {
-  const { payload, style } = resolvePayload(page, book, resolvedHall);
-  const isTraditional = style === 'traditional';
-
-  const surfaceClass = isTraditional
-    ? 'bg-[#F4EEE2] text-[#2B2118]'
-    : 'bg-[#FAFAF8] text-[#1F2933]';
-  const mutedColor = isTraditional ? 'text-[#6B5C4D]' : 'text-[#52606D]';
-  const ruleColor = isTraditional ? 'border-[#2B2118]/35' : 'border-[#1F2933]/25';
+  const { payload, style } = resolvePayload(
+    page,
+    book,
+    resolvedHall,
+    qrImageDataUrl,
+  );
 
   // 1. 封面（封一）
   if (page.type === 'cover') {
-    const eyebrowActive = isFieldHighlighted(highlightedField, [
-      'cover.junwang',
-      'cover.hall',
+    const coverStyle = normalizeCoverStyle(style);
+    const palette = COVER_PALETTE_BY_STYLE[coverStyle];
+    const titleActive = isFieldHighlighted(highlightedField, [
+      'cover.title',
+      'bookName',
     ]);
-    const titleActive = isFieldHighlighted(highlightedField, ['bookName']);
     const subtitleActive = isFieldHighlighted(highlightedField, [
-      'cover.ancestorLine',
-      'cover.editionNo',
+      'cover.subtitle',
     ]);
+    const junwangActive = isFieldHighlighted(highlightedField, [
+      'cover.junwang',
+    ]);
+    const hallActive = isFieldHighlighted(highlightedField, ['cover.hall']);
     const volumeActive = isFieldHighlighted(highlightedField, ['cover.volume']);
 
-    if (isTraditional) {
+    const junwangText = (payload.junwang ?? '').trim();
+    const hallText = (payload.hallName ?? '').trim();
+    const fallbackEyebrow =
+      !junwangText && !hallText ? (payload.eyebrow ?? '').trim() : '';
+    const titleText = (payload.title ?? '').trim();
+    const subtitleText = (payload.subtitle ?? '').trim();
+    const volumeText = (payload.volumeNo ?? '').trim();
+    const sealText = payload.sealText || buildSealText(hallText);
+
+    if (palette.isThreadBound) {
       return (
         <div
           data-front-matter-type="cover"
-          data-front-matter-style="traditional"
-          className={`flex-1 flex flex-col p-6 ${surfaceClass}`}
+          data-front-matter-style={coverStyle}
+          className="relative flex-1 overflow-hidden select-none"
+          style={{
+            backgroundColor: palette.clothBg,
+            backgroundImage:
+              'radial-gradient(circle at 68% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)',
+          }}
         >
-          <div className="flex-1 border-[3px] border-double border-[#2B2118] px-7 py-9 flex flex-col items-center justify-between text-center">
-            <div className="min-h-[22px] flex items-center justify-center">
-              {payload.eyebrow && (
-                <div
-                  data-field="cover.eyebrow"
-                  className={`text-[13px] tracking-[0.35em] ${mutedColor} px-1.5 py-0.5 ${highlightClass(eyebrowActive)}`}
-                >
-                  {payload.eyebrow}
-                </div>
-              )}
-            </div>
+          <ThreadBindingSpine side="left" threadColor={palette.threadColor} />
 
-            <div className="flex-1 flex flex-row-reverse items-center justify-center gap-5 py-6">
-              <h1
-                data-field="bookName"
-                className={`text-[32px] font-bold tracking-[0.28em] leading-tight px-2 py-2 ${highlightClass(titleActive)}`}
-                style={{
-                  writingMode: 'vertical-rl',
-                  textOrientation: 'upright',
-                }}
+          {/* 右上御黄/宣白双线题签 */}
+          <div
+            className="absolute shadow-[0_6px_18px_rgba(0,0,0,0.28)]"
+            style={{
+              top: '7.5%',
+              right: '9.5%',
+              width: '29.5%',
+              height: '58.5%',
+              backgroundColor: palette.slipBg,
+              padding: '7px',
+              color: palette.slipText,
+            }}
+          >
+            <div
+              className="h-full w-full p-[3px]"
+              style={{ border: `2px solid ${palette.slipBorder}` }}
+            >
+              <div
+                className="relative flex h-full w-full flex-row-reverse justify-between px-2 py-3.5"
+                style={{ border: `1px solid ${palette.slipBorder}` }}
               >
-                {payload.title || book.bookName}
-              </h1>
-              {payload.subtitle && (
-                <p
-                  data-field="cover.subtitle"
-                  className={`text-[14px] tracking-[0.22em] ${mutedColor} px-1 py-1 ${highlightClass(subtitleActive)}`}
-                  style={{
-                    writingMode: 'vertical-rl',
-                    textOrientation: 'upright',
-                  }}
-                >
-                  {payload.subtitle}
-                </p>
-              )}
-            </div>
+                {/* 右列：上郡望·堂号，下卷号 */}
+                <div className="flex h-full flex-col items-center justify-between">
+                  <div
+                    data-field="cover.eyebrow"
+                    className="flex flex-col items-center"
+                    style={{
+                      writingMode: 'vertical-rl',
+                      textOrientation: 'upright',
+                      lineHeight: 1.15,
+                    }}
+                  >
+                    {junwangText && (
+                      <span
+                        data-field="cover.junwang"
+                        className={`px-0.5 ${highlightClass(junwangActive)}`}
+                        style={fieldTextStyle(
+                          'cover.junwang',
+                          coverStyle,
+                          payload,
+                        )}
+                      >
+                        {junwangText}
+                      </span>
+                    )}
+                    {junwangText && hallText && (
+                      <span className="my-1 opacity-85">·</span>
+                    )}
+                    {hallText && (
+                      <span
+                        data-field="cover.hall"
+                        className={`px-0.5 ${highlightClass(hallActive)}`}
+                        style={fieldTextStyle('cover.hall', coverStyle, payload)}
+                      >
+                        {hallText}
+                      </span>
+                    )}
+                    {fallbackEyebrow && (
+                      <span
+                        className="px-0.5"
+                        style={fieldTextStyle('cover.hall', coverStyle, payload)}
+                      >
+                        {fallbackEyebrow}
+                      </span>
+                    )}
+                  </div>
 
-            <div className="min-h-[24px] flex items-center justify-center">
-              {payload.volumeNo && (
-                <div
-                  data-field="cover.volume"
-                  className={`text-[13px] tracking-[0.25em] border-t border-[#2B2118]/30 pt-2.5 px-4 ${highlightClass(volumeActive)}`}
-                >
-                  {payload.volumeNo}
+                  {volumeText ? (
+                    <div
+                      data-field="cover.volume"
+                      className={`px-0.5 ${highlightClass(volumeActive)}`}
+                      style={{
+                        ...fieldTextStyle(
+                          'cover.volume',
+                          coverStyle,
+                          payload,
+                          true,
+                        ),
+                        lineHeight: 1.15,
+                      }}
+                    >
+                      {volumeText}
+                    </div>
+                  ) : (
+                    <div />
+                  )}
                 </div>
-              )}
+
+                {/* 中列：主标题（竖排居中） */}
+                <div className="flex h-full items-center justify-center px-1">
+                  {titleText && (
+                    <h1
+                      data-field="cover.title"
+                      className={`font-normal leading-none px-0.5 py-1 ${highlightClass(titleActive)}`}
+                      style={fieldTextStyle(
+                        'cover.title',
+                        coverStyle,
+                        payload,
+                        true,
+                      )}
+                    >
+                      {titleText}
+                    </h1>
+                  )}
+                </div>
+
+                {/* 左列：下副标题 + 左下朱文方印 */}
+                <div className="flex h-full flex-col items-center justify-end gap-2.5">
+                  {subtitleText && (
+                    <p
+                      data-field="cover.subtitle"
+                      className={`px-0.5 opacity-90 ${highlightClass(subtitleActive)}`}
+                      style={{
+                        ...fieldTextStyle(
+                          'cover.subtitle',
+                          coverStyle,
+                          payload,
+                          true,
+                        ),
+                        lineHeight: 1.15,
+                      }}
+                    >
+                      {subtitleText}
+                    </p>
+                  )}
+                  <VermilionSeal
+                    sealText={sealText}
+                    size={22}
+                    sealBg={palette.sealBg}
+                  />
+                </div>
+              </div>
             </div>
           </div>
         </div>
       );
     }
 
+    // 现代素雅封面
     return (
       <div
         data-front-matter-type="cover"
         data-front-matter-style="modern"
-        className={`flex-1 flex flex-col p-9 ${surfaceClass}`}
+        className="flex flex-1 flex-col bg-[#FAFAF8] p-9 text-[#1F2933]"
       >
-        <div className="flex-1 border-y border-[#1F2933]/75 py-10 px-6 flex flex-col items-center justify-between text-center">
-          <div className="min-h-[22px] flex items-center justify-center">
-            {payload.eyebrow && (
-              <div
-                data-field="cover.eyebrow"
-                className={`text-[12px] tracking-[0.32em] uppercase ${mutedColor} px-2 py-0.5 ${highlightClass(eyebrowActive)}`}
+        <div className="flex flex-1 flex-col items-center justify-between border-y border-[#1F2933]/75 px-6 py-10 text-center">
+          <div className="flex min-h-[24px] items-center justify-center gap-1.5 text-[#52606D]">
+            {junwangText && (
+              <span
+                data-field="cover.junwang"
+                className={`px-1 ${highlightClass(junwangActive)}`}
+                style={fieldTextStyle('cover.junwang', 'modern', payload)}
               >
-                {payload.eyebrow}
-              </div>
+                {junwangText}
+              </span>
+            )}
+            {junwangText && hallText && <span>·</span>}
+            {hallText && (
+              <span
+                data-field="cover.hall"
+                className={`px-1 ${highlightClass(hallActive)}`}
+                style={fieldTextStyle('cover.hall', 'modern', payload)}
+              >
+                {hallText}
+              </span>
             )}
           </div>
 
           <div className="my-auto flex flex-col items-center gap-4 py-8">
-            <h1
-              data-field="bookName"
-              className={`text-[30px] font-bold tracking-[0.18em] leading-snug px-2 py-1 ${highlightClass(titleActive)}`}
-            >
-              {payload.title || book.bookName}
-            </h1>
-            {payload.subtitle && (
+            {titleText && (
+              <h1
+                data-field="cover.title"
+                className={`font-semibold leading-snug px-2 py-1 ${highlightClass(titleActive)}`}
+                style={fieldTextStyle('cover.title', 'modern', payload)}
+              >
+                {titleText}
+              </h1>
+            )}
+            {subtitleText && (
               <p
                 data-field="cover.subtitle"
-                className={`text-[14px] tracking-[0.16em] ${mutedColor} px-2 py-0.5 ${highlightClass(subtitleActive)}`}
+                className={`text-[#52606D] px-2 py-0.5 ${highlightClass(subtitleActive)}`}
+                style={fieldTextStyle('cover.subtitle', 'modern', payload)}
               >
-                {payload.subtitle}
+                {subtitleText}
               </p>
             )}
           </div>
 
-          <div className="min-h-[24px] flex items-center justify-center">
-            {payload.volumeNo && (
+          <div className="flex min-h-[24px] items-center justify-center">
+            {volumeText && (
               <div
                 data-field="cover.volume"
-                className={`text-[13px] tracking-[0.22em] ${mutedColor} px-3 py-0.5 border-t ${ruleColor} pt-2 ${highlightClass(volumeActive)}`}
+                className={`border-t border-[#1F2933]/25 px-4 pt-2 text-[#52606D] ${highlightClass(volumeActive)}`}
+                style={fieldTextStyle('cover.volume', 'modern', payload)}
               >
-                {payload.volumeNo}
+                {volumeText}
               </div>
             )}
           </div>
@@ -198,64 +361,43 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
 
   // 2. 封底（封四）
   if (page.type === 'back_cover') {
-    const summaryActive = isFieldHighlighted(highlightedField, ['back.summary']);
-    const archiveActive = isFieldHighlighted(highlightedField, [
-      'back.archiveCode',
-      'copyright.archiveCode',
-    ]);
-    const custody = payload.custodyNote || FRONT_MATTER_CUSTODY_NOTE;
+    const coverStyle = normalizeCoverStyle(style);
+    const palette = COVER_PALETTE_BY_STYLE[coverStyle];
 
+    if (palette.isThreadBound) {
+      return (
+        <div
+          data-front-matter-type="back_cover"
+          data-front-matter-style={coverStyle}
+          className="relative flex-1 overflow-hidden select-none"
+          style={{
+            backgroundColor: palette.clothBg,
+            backgroundImage:
+              'radial-gradient(circle at 32% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)',
+          }}
+        >
+          <ThreadBindingSpine side="right" threadColor={palette.threadColor} />
+        </div>
+      );
+    }
+
+    const custody = payload.custodyNote || FRONT_MATTER_CUSTODY_NOTE;
     return (
       <div
         data-front-matter-type="back_cover"
-        data-front-matter-style={style}
-        className={`flex-1 flex flex-col ${isTraditional ? 'p-6' : 'p-9'} ${surfaceClass}`}
+        data-front-matter-style="modern"
+        className="flex flex-1 flex-col bg-[#FAFAF8] p-9 text-[#1F2933]"
       >
-        <div
-          className={`flex-1 flex flex-col justify-between ${
-            isTraditional
-              ? 'border-[3px] border-double border-[#2B2118] px-8 py-10'
-              : 'border-y border-[#1F2933]/75 px-6 py-10'
-          }`}
-        >
-          <div className="min-h-[20px] text-center">
-            {payload.eyebrow && (
-              <div className={`text-[12px] tracking-[0.3em] ${mutedColor}`}>
-                {payload.eyebrow}
-              </div>
-            )}
+        <div className="flex flex-1 flex-col items-center justify-between border-y border-[#1F2933]/75 px-6 py-10 text-center">
+          <div className="min-h-[20px] text-[12px] tracking-[0.28em] text-[#52606D]">
+            {payload.eyebrow}
           </div>
-
-          <div className="my-auto py-8 flex flex-col items-center">
-            {payload.summary ? (
-              <p
-                data-field="back.summary"
-                className={`max-w-[88%] text-[13px] leading-[1.95] tracking-[0.06em] text-left whitespace-pre-wrap px-2 py-1.5 ${highlightClass(summaryActive)}`}
-              >
-                {payload.summary}
-              </p>
-            ) : (
-              <div
-                aria-hidden="true"
-                className={`w-10 border-t ${ruleColor} opacity-60`}
-              />
-            )}
-          </div>
-
-          <div className="flex flex-col items-center gap-2 text-center">
-            <div
-              className={`text-[12px] tracking-[0.28em] ${mutedColor}`}
-            >
-              {custody}
-            </div>
-            {payload.archiveCode && (
-              <div
-                data-field="back.archiveCode"
-                className={`text-[12px] font-mono tracking-[0.14em] ${mutedColor} px-2 py-0.5 ${highlightClass(archiveActive)}`}
-              >
-                {payload.archiveCode}
-              </div>
-            )}
+          <div
+            aria-hidden="true"
+            className="w-10 border-t border-[#1F2933]/30 opacity-60"
+          />
+          <div className="text-[12px] tracking-[0.28em] text-[#52606D]">
+            {custody}
           </div>
         </div>
       </div>
@@ -264,132 +406,206 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
 
   // 3. 扉页正面
   if (page.type === 'title_page') {
-    const titleActive = isFieldHighlighted(highlightedField, ['bookName']);
-    const subtitleActive = isFieldHighlighted(highlightedField, [
-      'title.ancestorLine',
-      'title.editionNo',
+    const titleStyle = normalizeTitleStyle(style);
+    const titleActive = isFieldHighlighted(highlightedField, [
+      'title.title',
+      'cover.title',
+      'bookName',
     ]);
-    const publisherActive = isFieldHighlighted(highlightedField, [
-      'title.publisher',
+    const subtitleActive = isFieldHighlighted(highlightedField, [
+      'title.subtitle',
+      'cover.subtitle',
+    ]);
+    const junwangActive = isFieldHighlighted(highlightedField, [
+      'title.junwang',
+      'cover.junwang',
+    ]);
+    const hallActive = isFieldHighlighted(highlightedField, [
+      'title.hall',
+      'cover.hall',
+    ]);
+    const volumeActive = isFieldHighlighted(highlightedField, [
+      'title.volume',
+      'cover.volume',
     ]);
     const dateActive = isFieldHighlighted(highlightedField, [
       'title.compilationDate',
     ]);
 
-    if (isTraditional) {
+    const titleText = (payload.title ?? '').trim();
+    const subtitleText = (payload.subtitle ?? '').trim();
+    const junwangText = (payload.junwang ?? '').trim();
+    const hallText = (payload.hallName ?? '').trim();
+    const volumeText = (payload.volumeNo ?? '').trim();
+    const dateText = (payload.compilationDate ?? '').trim();
+
+    if (titleStyle === 'traditional') {
       return (
         <div
           data-front-matter-type="title_page"
           data-front-matter-style="traditional"
-          className={`flex-1 flex flex-col p-6 ${surfaceClass}`}
+          className="relative flex-1 overflow-hidden bg-[#FFFDF9] text-[#1E1C1A] select-none"
         >
-          <div className="flex-1 border-[3px] border-double border-[#2B2118] px-7 py-9 flex flex-col items-center justify-between text-center">
-            <div className="min-h-[22px] flex items-center justify-center">
-              {payload.eyebrow && (
-                <div
-                  data-field="title.eyebrow"
-                  className={`text-[13px] tracking-[0.32em] ${mutedColor}`}
-                >
-                  {payload.eyebrow}
-                </div>
-              )}
-            </div>
+          <TitlePageDragonFrame />
 
-            <div className="flex-1 flex flex-row-reverse items-center justify-center gap-5 py-6">
+          {/* 右上竖排副标题 */}
+          {subtitleText && (
+            <div
+              data-field="title.subtitle"
+              className={`absolute right-[7.5%] top-[6%] z-10 px-1 py-0.5 text-[#2C2824] ${highlightClass(subtitleActive)}`}
+              style={fieldTextStyle('title.subtitle', 'traditional', payload, true)}
+            >
+              {subtitleText}
+            </div>
+          )}
+
+          {/* 中轴居中大标题（夹于双竖细线之间） */}
+          <div className="relative z-10 flex h-full w-full items-center justify-center px-24 py-20">
+            {titleText && (
               <h1
-                data-field="bookName"
-                className={`text-[28px] font-bold tracking-[0.26em] leading-tight px-2 py-2 ${highlightClass(titleActive)}`}
-                style={{
-                  writingMode: 'vertical-rl',
-                  textOrientation: 'upright',
-                }}
+                data-field="title.title"
+                className={`font-normal leading-none px-1.5 py-2 text-[#1A1816] ${highlightClass(titleActive)}`}
+                style={fieldTextStyle('title.title', 'traditional', payload, true)}
               >
-                {payload.title || book.bookName}
+                {titleText}
               </h1>
-              {payload.subtitle && (
-                <p
-                  data-field="title.subtitle"
-                  className={`text-[14px] tracking-[0.2em] ${mutedColor} px-1 py-1 ${highlightClass(subtitleActive)}`}
+            )}
+          </div>
+
+          {/* 左下双列竖排：右列「郡望·堂号 卷号」，左列「中文年月」 */}
+          {(junwangText || hallText || volumeText || dateText) && (
+            <div className="absolute bottom-[7%] left-[7.5%] z-10 flex flex-row-reverse items-start gap-2 text-[#2E2A26]">
+              {(junwangText || hallText || volumeText) && (
+                <div
+                  className="flex items-center"
                   style={{
                     writingMode: 'vertical-rl',
                     textOrientation: 'upright',
+                    lineHeight: 1.2,
                   }}
                 >
-                  {payload.subtitle}
-                </p>
-              )}
-            </div>
-
-            <div className="flex flex-col items-center gap-1.5 min-h-[38px] justify-end">
-              {payload.publisher && (
-                <div
-                  data-field="title.publisher"
-                  className={`text-[13px] tracking-[0.18em] px-2 py-0.5 ${highlightClass(publisherActive)}`}
-                >
-                  {payload.publisher}
+                  {junwangText && (
+                    <span
+                      data-field="title.junwang"
+                      className={`px-0.5 ${highlightClass(junwangActive)}`}
+                      style={fieldTextStyle('title.junwang', 'traditional', payload)}
+                    >
+                      {junwangText}
+                    </span>
+                  )}
+                  {junwangText && hallText && <span className="my-0.5">·</span>}
+                  {hallText && (
+                    <span
+                      data-field="title.hall"
+                      className={`px-0.5 ${highlightClass(hallActive)}`}
+                      style={fieldTextStyle('title.hall', 'traditional', payload)}
+                    >
+                      {hallText}
+                    </span>
+                  )}
+                  {(junwangText || hallText) && volumeText && (
+                    <span className="my-2" />
+                  )}
+                  {volumeText && (
+                    <span
+                      data-field="title.volume"
+                      className={`px-0.5 ${highlightClass(volumeActive)}`}
+                      style={fieldTextStyle('title.volume', 'traditional', payload)}
+                    >
+                      {volumeText}
+                    </span>
+                  )}
                 </div>
               )}
-              {payload.compilationDate && (
+
+              {dateText && (
                 <div
                   data-field="title.compilationDate"
-                  className={`text-[12px] tracking-[0.16em] ${mutedColor} px-2 py-0.5 ${highlightClass(dateActive)}`}
+                  className={`px-0.5 ${highlightClass(dateActive)}`}
+                  style={fieldTextStyle(
+                    'title.compilationDate',
+                    'traditional',
+                    payload,
+                    true,
+                  )}
                 >
-                  {payload.compilationDate}
+                  {dateText}
                 </div>
               )}
             </div>
-          </div>
+          )}
         </div>
       );
     }
 
+    // 现代素雅扉页正面
     return (
       <div
         data-front-matter-type="title_page"
         data-front-matter-style="modern"
-        className={`flex-1 flex flex-col p-9 ${surfaceClass}`}
+        className="flex flex-1 flex-col bg-[#FAFAF8] p-10 text-[#1F2933]"
       >
-        <div className="flex-1 border-y border-[#1F2933]/75 py-10 px-6 flex flex-col items-center justify-between text-center">
-          <div className="min-h-[20px]">
-            {payload.eyebrow && (
-              <div className={`text-[12px] tracking-[0.28em] ${mutedColor}`}>
-                {payload.eyebrow}
-              </div>
+        <div className="flex flex-1 flex-col items-center justify-between border-y border-[#1F2933]/75 px-6 py-10 text-center">
+          <div className="flex min-h-[20px] items-center justify-center gap-1.5 text-[#52606D]">
+            {junwangText && (
+              <span
+                data-field="title.junwang"
+                className={highlightClass(junwangActive)}
+                style={fieldTextStyle('title.junwang', 'modern', payload)}
+              >
+                {junwangText}
+              </span>
+            )}
+            {junwangText && hallText && <span>·</span>}
+            {hallText && (
+              <span
+                data-field="title.hall"
+                className={highlightClass(hallActive)}
+                style={fieldTextStyle('title.hall', 'modern', payload)}
+              >
+                {hallText}
+              </span>
             )}
           </div>
 
           <div className="my-auto flex flex-col items-center gap-3.5 py-8">
-            <h1
-              data-field="bookName"
-              className={`text-[26px] font-bold tracking-[0.16em] leading-snug px-2 py-1 ${highlightClass(titleActive)}`}
-            >
-              {payload.title || book.bookName}
-            </h1>
-            {payload.subtitle && (
+            {titleText && (
+              <h1
+                data-field="title.title"
+                className={`font-semibold leading-snug px-2 py-1 ${highlightClass(titleActive)}`}
+                style={fieldTextStyle('title.title', 'modern', payload)}
+              >
+                {titleText}
+              </h1>
+            )}
+            {subtitleText && (
               <p
                 data-field="title.subtitle"
-                className={`text-[13px] tracking-[0.14em] ${mutedColor} px-2 py-0.5 ${highlightClass(subtitleActive)}`}
+                className={`text-[#52606D] px-2 py-0.5 ${highlightClass(subtitleActive)}`}
+                style={fieldTextStyle('title.subtitle', 'modern', payload)}
               >
-                {payload.subtitle}
+                {subtitleText}
               </p>
             )}
           </div>
 
-          <div className="flex flex-col items-center gap-1.5 min-h-[38px] justify-end">
-            {payload.publisher && (
+          <div className="flex flex-col items-center gap-1.5 text-[#52606D]">
+            {volumeText && (
               <div
-                data-field="title.publisher"
-                className={`text-[13px] tracking-[0.12em] px-2 py-0.5 ${highlightClass(publisherActive)}`}
+                data-field="title.volume"
+                className={highlightClass(volumeActive)}
+                style={fieldTextStyle('title.volume', 'modern', payload)}
               >
-                {payload.publisher}
+                {volumeText}
               </div>
             )}
-            {payload.compilationDate && (
+            {dateText && (
               <div
                 data-field="title.compilationDate"
-                className={`text-[12px] tracking-[0.12em] ${mutedColor} px-2 py-0.5 ${highlightClass(dateActive)}`}
+                className={highlightClass(dateActive)}
+                style={fieldTextStyle('title.compilationDate', 'modern', payload)}
               >
-                {payload.compilationDate}
+                {dateText}
               </div>
             )}
           </div>
@@ -398,64 +614,145 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
     );
   }
 
-  // 4. 扉页背面（版权 / 牌记）
-  const rows = payload.copyrightRows ?? [];
-  const footerNote = payload.footerNote || FRONT_MATTER_COPYRIGHT_FOOTER;
+  // 4. 扉页背面（版权页）
+  const titleStyle = normalizeTitleStyle(style);
+  const titleText = (payload.title ?? '').trim();
+  const editorText = (payload.editor ?? '').trim();
+  const responsibleEditorText = (payload.responsibleEditor ?? '').trim();
+  const dateText = (payload.compilationDate ?? '').trim();
+  const editorActive = isFieldHighlighted(highlightedField, ['title.editor']);
+  const respActive = isFieldHighlighted(highlightedField, [
+    'title.responsibleEditor',
+  ]);
+  const titleActive = isFieldHighlighted(highlightedField, [
+    'title.title',
+    'cover.title',
+  ]);
 
+  if (titleStyle === 'traditional') {
+    return (
+      <div
+        data-front-matter-type="copyright"
+        data-front-matter-style="traditional"
+        className="relative flex flex-1 flex-col overflow-hidden bg-[#FFFDF9] text-[#1C1917] select-none"
+      >
+        <CopyrightBackdropArtwork />
+
+        {/* 中央水墨圆环小程序码 */}
+        <div className="relative z-10 flex flex-1 items-center justify-center pt-12 pb-6">
+          <CopyrightQrMedallion qrImageDataUrl={payload.qrImageDataUrl} />
+        </div>
+
+        {/* 左下简洁横排版权块 */}
+        <div className="relative z-10 px-12 pb-14 pt-2 text-left">
+          <div className="inline-flex flex-col gap-1.5 rounded bg-[#FFFDF9]/80 px-2 py-1.5 backdrop-blur-[1px]">
+            {titleText && (
+              <div
+                data-field="copyright.title"
+                className={`text-[16px] font-bold tracking-[0.06em] text-[#1C1917] ${highlightClass(titleActive)}`}
+                style={{ fontFamily: getFrontMatterFontStack('song') }}
+              >
+                {titleText}
+              </div>
+            )}
+            {editorText && (
+              <div
+                data-field="title.editor"
+                className={`text-[#44403C] ${highlightClass(editorActive)}`}
+                style={fieldTextStyle('title.editor', 'traditional', payload)}
+              >
+                主编：{editorText}
+              </div>
+            )}
+            {responsibleEditorText && (
+              <div
+                data-field="title.responsibleEditor"
+                className={`text-[#44403C] ${highlightClass(respActive)}`}
+                style={fieldTextStyle(
+                  'title.responsibleEditor',
+                  'traditional',
+                  payload,
+                )}
+              >
+                责任编辑：{responsibleEditorText}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 现代素雅版权页
+  const footerNote = payload.footerNote || FRONT_MATTER_COPYRIGHT_FOOTER;
   return (
     <div
       data-front-matter-type="copyright"
-      data-front-matter-style={style}
-      className={`flex-1 flex flex-col ${isTraditional ? 'p-6' : 'p-9'} ${surfaceClass}`}
+      data-front-matter-style="modern"
+      className="flex flex-1 flex-col bg-[#FAFAF8] p-10 text-[#1F2933]"
     >
-      <div
-        className={`flex-1 flex flex-col justify-between ${
-          isTraditional
-            ? 'border-[3px] border-double border-[#2B2118] px-7 py-8'
-            : 'border-y border-[#1F2933]/75 px-6 py-8'
-        }`}
-      >
-        <div
-          className={`text-center pb-3 border-b ${ruleColor} text-[13px] font-semibold tracking-[0.35em]`}
-        >
-          {isTraditional ? '版 权 牌 记' : '版 权 信 息'}
+      <div className="flex flex-1 flex-col justify-between border-y border-[#1F2933]/75 px-8 py-9">
+        <div className="border-b border-[#1F2933]/25 pb-3 text-center text-[13px] font-semibold tracking-[0.35em] text-[#52606D]">
+          版 权 信 息
         </div>
 
-        <div className="flex-1 py-5 flex flex-col justify-center">
-          <dl className="space-y-2.5 text-[12px] leading-[1.75]">
-            {rows.map((row) => {
-              const active = Boolean(
-                row.fieldKey &&
-                  highlightedField &&
-                  highlightedField === row.fieldKey,
-              );
-              return (
-                <div
-                  key={row.key}
-                  data-field={row.fieldKey}
-                  className={`flex items-baseline gap-3 px-1.5 py-0.5 ${highlightClass(active)}`}
-                >
-                  <dt
-                    className={`w-[72px] shrink-0 text-right ${mutedColor} tracking-[0.1em]`}
-                  >
-                    {row.label}
-                  </dt>
-                  <dd
-                    className={`flex-1 min-w-0 font-medium break-words ${
-                      row.multiline ? 'whitespace-pre-wrap' : ''
-                    }`}
-                  >
-                    {row.value}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
+        <div className="my-auto flex flex-col items-center gap-6 py-4">
+          <div className="flex flex-col items-center gap-2">
+            {sanitizeQrImageDataUrl(payload.qrImageDataUrl) ? (
+              <img
+                src={sanitizeQrImageDataUrl(payload.qrImageDataUrl)}
+                alt="扫码阅谱小程序码"
+                className="h-[124px] w-[124px] rounded-md border border-[#1F2933]/15 bg-white p-2 object-contain"
+              />
+            ) : (
+              <div className="flex h-[120px] w-[120px] items-center justify-center rounded-md border border-dashed border-[#1F2933]/25 text-center text-[12px] text-[#52606D]">
+                小程序码
+              </div>
+            )}
+            <span className="text-[12px] tracking-[0.18em] text-[#52606D]">
+              扫码阅谱
+            </span>
+          </div>
+
+          <div className="w-full max-w-[300px] space-y-2 border-t border-[#1F2933]/15 pt-4 text-left">
+            {titleText && (
+              <div
+                className={`text-[15px] font-semibold text-[#1F2933] ${highlightClass(titleActive)}`}
+              >
+                {titleText}
+              </div>
+            )}
+            {editorText && (
+              <div
+                data-field="title.editor"
+                className={`text-[#52606D] ${highlightClass(editorActive)}`}
+                style={fieldTextStyle('title.editor', 'modern', payload)}
+              >
+                主编：{editorText}
+              </div>
+            )}
+            {responsibleEditorText && (
+              <div
+                data-field="title.responsibleEditor"
+                className={`text-[#52606D] ${highlightClass(respActive)}`}
+                style={fieldTextStyle(
+                  'title.responsibleEditor',
+                  'modern',
+                  payload,
+                )}
+              >
+                责任编辑：{responsibleEditorText}
+              </div>
+            )}
+            {dateText && (
+              <div className="text-[12px] text-[#52606D]">
+                编修日期：{dateText}
+              </div>
+            )}
+          </div>
         </div>
 
-        <div
-          className={`text-center pt-3 border-t ${ruleColor} text-[12px] tracking-[0.26em] ${mutedColor}`}
-        >
+        <div className="border-t border-[#1F2933]/20 pt-3 text-center text-[12px] tracking-[0.26em] text-[#52606D]">
           {footerNote}
         </div>
       </div>

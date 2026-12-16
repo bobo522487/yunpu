@@ -8,6 +8,7 @@ import {
   deleteBookForProject,
   duplicateBookForProject,
   getBookForProject,
+  getBookQrCodeForProject,
   listBookEditionsForProject,
   listBooksForProject,
   reorderBooksForProject,
@@ -70,6 +71,20 @@ route(
       params.bookId,
     );
     return c.json({ ok: true, data: { book } });
+  },
+);
+
+route(
+  "get",
+  "/projects/:projectId/books/:bookId/qrcode",
+  async (c, { user, params }) => {
+    const qrcode = await getBookQrCodeForProject(
+      user.id,
+      params.projectId,
+      params.bookId,
+      c.get("requestId"),
+    );
+    return c.json({ ok: true, data: qrcode });
   },
 );
 

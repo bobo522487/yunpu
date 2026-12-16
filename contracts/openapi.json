@@ -3544,6 +3544,38 @@
         "x-source": "apps/api/src/modules/book/router.ts"
       }
     },
+    "/api/v1/projects/{projectId}/books/{bookId}/qrcode": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_books_bookId_qrcode",
+        "summary": "获取谱书版权页微信小程序码（未认证或开发态自动降级为阅读页二维码链接）",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"bookId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "获取谱书版权页微信小程序码（未认证或开发态自动降级为阅读页二维码链接）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/BookQrCodeResponseSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/book/router.ts"
+      }
+    },
     "/api/v1/projects/{projectId}/books/{bookId}/duplicate": {
       "post": {
         "operationId": "post_api_v1_projects_projectId_books_bookId_duplicate",
@@ -4714,7 +4746,7 @@
         },
         "required": ["id","projectId","bookId","bindingStyle","lineageStyle","paperSize","pageCount","memberCount","wordCount","printStatus","publishedAt","layoutSnapshot","pages","createdAt"]
       },
-      "BookFrontMatterStyleSchema": {"type":"string","enum":["traditional","modern"]},
+      "BookFrontMatterStyleSchema": {"type":"string","enum":["pine_gold","indigo_gold","ochre_ivory","traditional","modern"]},
       "BookIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"bookId":{"$ref":"#/components/schemas/Uuid"}},
@@ -4754,6 +4786,7 @@
           "showCoverPage": {"type":"boolean"},
           "showTitlePage": {"type":"boolean"},
           "junwang": {"type":"string","maxLength":120},
+          "coverSubtitle": {"type":"string","maxLength":80},
           "ancestorLine": {"type":"string","maxLength":60},
           "editionNo": {"type":"integer","minimum":1,"maximum":99},
           "subtitleOverride": {"type":"string","maxLength":80},
@@ -4765,8 +4798,24 @@
           "archiveCode": {"type":"string","maxLength":120},
           "issueDate": {"type":"string","maxLength":60},
           "hiddenFields": {"maxItems":60,"type":"array","items":{"type":"string","maxLength":40}},
-          "pageTemplates": {"$ref":"#/components/schemas/BookPageTemplatesSchema"}
+          "pageTemplates": {"$ref":"#/components/schemas/BookPageTemplatesSchema"},
+          "fieldStyles": {
+            "type": "object",
+            "propertyNames": {"type":"string","maxLength":40},
+            "additionalProperties": {"$ref":"#/components/schemas/FrontMatterFieldTypographySchema"}
+          }
         }
+      },
+      "BookQrCodeResponseSchema": {
+        "type": "object",
+        "properties": {
+          "code": {"type":"string"},
+          "qrUrl": {"type":"string"},
+          "qrImageDataUrl": {"type":"string"},
+          "mode": {"type":"string","enum":["miniprogram","dev","fallback"]},
+          "fallbackReason": {"type":["string","null"]}
+        },
+        "required": ["code","qrUrl","mode"]
       },
       "BookSchema": {
         "type": "object",
@@ -5608,6 +5657,15 @@
         },
         "required": ["id","projectId","kind","name","seq","createdAt","updatedAt"]
       },
+      "FrontMatterFieldTypographySchema": {
+        "type": "object",
+        "properties": {
+          "fontFamily": {"$ref":"#/components/schemas/FrontMatterFontFamilySchema"},
+          "fontSize": {"type":"number","minimum":8,"maximum":72},
+          "letterSpacing": {"type":"number","minimum":-4,"maximum":40}
+        }
+      },
+      "FrontMatterFontFamilySchema": {"type":"string","enum":["qijic","song","kai","fangsong","mashanzheng","hei"]},
       "GenealogyDateSchema": {
         "anyOf": [
           {

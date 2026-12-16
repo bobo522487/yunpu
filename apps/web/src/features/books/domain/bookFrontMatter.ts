@@ -2,28 +2,43 @@ import type {
   CoreFrontMatterCopyrightRow,
   CoreFrontMatterPayload,
 } from '@yunpu/genealogy-core';
-import type { BookFrontMatterStyle, BookRecord, CompiledPage } from '../types';
+import type { BookRecord, CompiledPage } from '../types';
 import {
   buildEyebrow,
-  buildSubtitle,
-  formatDateWithGanzhi,
-  isFieldHidden,
-  parseLegacyEditionRound,
+  buildSealText,
+  formatChineseYearMonth,
+  normalizeCoverStyle,
+  normalizeTitleStyle,
+  resolveCoverSubtitle,
+  type NormalizedCoverStyle,
+  type NormalizedTitleStyle,
 } from './bookCover';
 
 export type FrontMatterUnit = 'cover' | 'title';
+export type FrontMatterPageType =
+  | 'cover'
+  | 'back_cover'
+  | 'title_page'
+  | 'copyright';
 
 export const FRONT_MATTER_CUSTODY_NOTE = '珍贵族谱 · 妥为珍藏';
 export const FRONT_MATTER_COPYRIGHT_FOOTER = '内部资料 · 免费赠阅';
 
+export interface BuildFrontMatterOptions {
+  /** 仅在 book.hallName 未显式设置（undefined）时作为家族堂号兜底；若用户清空为 ""，保持隐藏 */
+  resolvedHall?: string;
+  qrImageDataUrl?: string;
+  qrUrl?: string;
+}
+
 export interface FrontMatterBuildResult {
-  coverStyle: BookFrontMatterStyle;
-  titleStyle: BookFrontMatterStyle;
+  coverStyle: NormalizedCoverStyle;
+  titleStyle: NormalizedTitleStyle;
   showCoverPage: boolean;
   showTitlePage: boolean;
   /** 始终返回 2 页（封面 + 封底），供配置器并排预览 */
   coverSpread: [CompiledPage, CompiledPage];
-  /** 始终返回 2 页（扉页正面 + 扉页背面版权/牌记），供配置器并排预览 */
+  /** 始终返回 2 页（扉页正面 + 扉页背面版权页），供配置器并排预览 */
   titleSpread: [CompiledPage, CompiledPage];
   /** 按开关过滤后的书首前置页（封面、扉页正面、扉页背面） */
   frontPages: CompiledPage[];
@@ -33,25 +48,35 @@ export interface FrontMatterBuildResult {
 
 export function resolveFrontMatterStyle(
   book: BookRecord,
+  unit: 'cover',
+): NormalizedCoverStyle;
+export function resolveFrontMatterStyle(
+  book: BookRecord,
+  unit: 'title',
+): NormalizedTitleStyle;
+export function resolveFrontMatterStyle(
+  book: BookRecord,
   unit: FrontMatterUnit,
-): BookFrontMatterStyle {
+): NormalizedCoverStyle | NormalizedTitleStyle {
   const style = book.layoutConfig.publishingMeta?.pageTemplates?.[unit];
-  return style === 'modern' ? 'modern' : 'traditional';
+  if (unit === 'cover') {
+    return normalizeCoverStyle(style);
+  }
+  return normalizeTitleStyle(style);
 }
 
 /**
- * 四页前置/封底页唯一真相源（ADR-0102）：
- * - 封面组：封面（封一） + 封底（封四）共享 `pageTemplates.cover`
- * - 扉页组：扉页正面 + 扉页背面（版权/牌记）共享 `pageTemplates.title`
- * 严格遵守「空不显示、关了不显示」，绝不输出 `—`、`宗亲堂`、`家族正谱`、`家族编委会`。
+ * 四页前置/封底页唯一真相源（ADR-0102 + ADR-0103）：
+ * - 封面组：封面（封一） + 封底（封四）共享 `pageTemplates.cover`（3 套四眼线装 + 现代素雅）
+ * - 扉页组：扉页正面 + 扉页背面（版权页）共享 `pageTemplates.title`（古籍雅韵 + 现代素雅）
+ * - 严格遵守「输入框为空即不显示」（无复选框开关），绝不输出假默认占位。
  */
 export function buildFrontMatterPages(
   book: BookRecord,
-  options?: { resolvedHall?: string },
+  options?: BuildFrontMatterOptions,
 ): FrontMatterBuildResult {
   const layout = book.layoutConfig;
   const pub = layout.publishingMeta;
-  const hidden = pub?.hiddenFields;
   const coverStyle = resolveFrontMatterStyle(book, 'cover');
   const titleStyle = resolveFrontMatterStyle(book, 'title');
   const showCoverPage = pub?.showCoverPage !== false;
@@ -59,62 +84,38 @@ export function buildFrontMatterPages(
 
   const bookName = (book.bookName ?? '').trim();
   const headerTitle = (book.headerName || bookName).trim();
-  const hallName = (options?.resolvedHall ?? book.hallName ?? '').trim();
+  // 若 book.hallName 显式为空字符串（用户已清空），不回退到 resolvedHall，保证清空即隐藏
+  const rawHall =
+    book.hallName !== undefined ? book.hallName : (options?.resolvedHall ?? '');
+  const hallName = (rawHall ?? '').trim();
   const junwang = (pub?.junwang ?? '').trim();
   const volumeNo = (book.volumeNo ?? '').trim();
-  const compilationDateRaw = (book.compilationDate ?? '').trim();
-  const issueDateRaw = (pub?.issueDate ?? '').trim();
-  const publisher = (pub?.publisher ?? '').trim();
+  const subtitle = resolveCoverSubtitle(pub, book.compilationDate);
   const editor = (book.editor ?? '').trim();
   const responsibleEditor = (pub?.responsibleEditor ?? '').trim();
-  const editorialBoard = (pub?.editorialBoard ?? '').trim();
-  const summary = (pub?.summary ?? '').trim();
-  const archiveCode = (pub?.archiveCode ?? '').trim();
+  const compilationDateRaw = (book.compilationDate ?? '').trim();
+  const compilationDateText = formatChineseYearMonth(compilationDateRaw);
+  const eyebrow = buildEyebrow(junwang, hallName);
+  const sealText = buildSealText(hallName);
+  const fieldStyles = pub?.fieldStyles;
 
-  const legacyEdition =
-    pub?.editionNo == null && !pub?.subtitleOverride && pub?.editionRound
-      ? parseLegacyEditionRound(pub.editionRound)
-      : {};
-  const effectiveEditionNo = pub?.editionNo ?? legacyEdition.editionNo;
-  const effectiveSubtitleOverride =
-    pub?.subtitleOverride ?? legacyEdition.subtitleOverride;
-
-  // 1. 封面（封一）
-  const coverShowJunwang = !isFieldHidden(hidden, 'cover.junwang', layout);
-  const coverShowHall = !isFieldHidden(hidden, 'cover.hall', layout);
-  const coverShowAncestorLine = !isFieldHidden(hidden, 'cover.ancestorLine');
-  const coverShowEditionNo = !isFieldHidden(hidden, 'cover.editionNo');
-  const coverShowVolume = !isFieldHidden(hidden, 'cover.volume', layout);
-
-  const coverEyebrow = buildEyebrow(junwang, hallName, {
-    showJunwang: coverShowJunwang,
-    showHall: coverShowHall,
-  });
-  const coverSubtitle = buildSubtitle({
-    ancestorLine: pub?.ancestorLine,
-    editionNo: effectiveEditionNo,
-    date: compilationDateRaw,
-    subtitleOverride: effectiveSubtitleOverride,
-    showAncestorLine: coverShowAncestorLine,
-    showEditionNo: coverShowEditionNo,
-  });
-  const coverVolume = coverShowVolume ? volumeNo : '';
-
+  // 1. 封面（封一）：标题、副标题、郡望、堂号、卷号（空即不显示）
   const coverPayload: CoreFrontMatterPayload = {
     style: coverStyle,
-    eyebrow: coverEyebrow || undefined,
-    title: bookName,
-    subtitle: coverSubtitle || undefined,
-    volumeNo: coverVolume || undefined,
+    eyebrow: eyebrow || undefined,
+    junwang: junwang || undefined,
+    hallName: hallName || undefined,
+    title: bookName || undefined,
+    subtitle: subtitle || undefined,
+    volumeNo: volumeNo || undefined,
+    sealText,
+    fieldStyles,
     visibleFields: [
-      'bookName',
-      ...(coverShowJunwang && junwang ? ['cover.junwang'] : []),
-      ...(coverShowHall && hallName ? ['cover.hall'] : []),
-      ...(coverShowAncestorLine && pub?.ancestorLine?.trim()
-        ? ['cover.ancestorLine']
-        : []),
-      ...(coverShowEditionNo && effectiveEditionNo ? ['cover.editionNo'] : []),
-      ...(coverVolume ? ['cover.volume'] : []),
+      ...(bookName ? ['cover.title'] : []),
+      ...(subtitle ? ['cover.subtitle'] : []),
+      ...(junwang ? ['cover.junwang'] : []),
+      ...(hallName ? ['cover.hall'] : []),
+      ...(volumeNo ? ['cover.volume'] : []),
     ],
   };
 
@@ -123,31 +124,20 @@ export function buildFrontMatterPages(
     type: 'cover',
     sectionCode: 'cover',
     headerTitle,
-    eyebrowTitle: coverEyebrow,
-    hallName: coverShowHall ? hallName : '',
+    eyebrowTitle: eyebrow,
+    hallName,
     title: bookName,
     pageTemplate: coverStyle,
     frontMatter: coverPayload,
   };
 
-  // 2. 封底（封四）
-  const backShowSummary = !isFieldHidden(hidden, 'back.summary');
-  const backShowArchiveCode = !isFieldHidden(hidden, 'back.archiveCode');
-  const backEyebrow = buildEyebrow(junwang, hallName, {
-    showJunwang: coverShowJunwang,
-    showHall: coverShowHall,
-  });
-
+  // 2. 封底（封四）：线装模板纯素净对称布面；现代模板简洁居中守谱语
   const backPayload: CoreFrontMatterPayload = {
     style: coverStyle,
-    eyebrow: backEyebrow || undefined,
-    summary: backShowSummary && summary ? summary : undefined,
-    custodyNote: FRONT_MATTER_CUSTODY_NOTE,
-    archiveCode: backShowArchiveCode && archiveCode ? archiveCode : undefined,
-    visibleFields: [
-      ...(backShowSummary && summary ? ['back.summary'] : []),
-      ...(backShowArchiveCode && archiveCode ? ['back.archiveCode'] : []),
-    ],
+    eyebrow: coverStyle === 'modern' && eyebrow ? eyebrow : undefined,
+    custodyNote:
+      coverStyle === 'modern' ? FRONT_MATTER_CUSTODY_NOTE : undefined,
+    visibleFields: [],
   };
 
   const backCoverPage: CompiledPage = {
@@ -155,47 +145,31 @@ export function buildFrontMatterPages(
     type: 'back_cover',
     sectionCode: 'back_cover',
     headerTitle,
-    eyebrowTitle: backEyebrow,
-    hallName: coverShowHall ? hallName : '',
+    eyebrowTitle: eyebrow,
+    hallName,
     title: '封底',
     pageTemplate: coverStyle,
     frontMatter: backPayload,
   };
 
-  // 3. 扉页正面
-  const titleShowAncestorLine = !isFieldHidden(hidden, 'title.ancestorLine');
-  const titleShowEditionNo = !isFieldHidden(hidden, 'title.editionNo');
-  const titleShowPublisher = !isFieldHidden(hidden, 'title.publisher');
-  const titleShowDate = !isFieldHidden(hidden, 'title.compilationDate');
-
-  const titleEyebrow = buildEyebrow(junwang, hallName);
-  const titleSubtitle = buildSubtitle({
-    ancestorLine: pub?.ancestorLine,
-    editionNo: effectiveEditionNo,
-    date: compilationDateRaw,
-    subtitleOverride: effectiveSubtitleOverride,
-    showAncestorLine: titleShowAncestorLine,
-    showEditionNo: titleShowEditionNo,
-  });
-  const titleDateText = titleShowDate
-    ? formatDateWithGanzhi(compilationDateRaw)
-    : '';
-
+  // 3. 扉页正面：共享标题、副标题、郡望、堂号、卷号 + 编修日期（中文年月）
   const titlePayload: CoreFrontMatterPayload = {
     style: titleStyle,
-    eyebrow: titleEyebrow || undefined,
-    title: bookName,
-    subtitle: titleSubtitle || undefined,
-    publisher: titleShowPublisher && publisher ? publisher : undefined,
-    compilationDate: titleDateText || undefined,
+    eyebrow: eyebrow || undefined,
+    junwang: junwang || undefined,
+    hallName: hallName || undefined,
+    title: bookName || undefined,
+    subtitle: subtitle || undefined,
+    volumeNo: volumeNo || undefined,
+    compilationDate: compilationDateText || undefined,
+    fieldStyles,
     visibleFields: [
-      'bookName',
-      ...(titleShowAncestorLine && pub?.ancestorLine?.trim()
-        ? ['title.ancestorLine']
-        : []),
-      ...(titleShowEditionNo && effectiveEditionNo ? ['title.editionNo'] : []),
-      ...(titleShowPublisher && publisher ? ['title.publisher'] : []),
-      ...(titleDateText ? ['title.compilationDate'] : []),
+      ...(bookName ? ['title.title'] : []),
+      ...(subtitle ? ['title.subtitle'] : []),
+      ...(junwang ? ['title.junwang'] : []),
+      ...(hallName ? ['title.hall'] : []),
+      ...(volumeNo ? ['title.volume'] : []),
+      ...(compilationDateText ? ['title.compilationDate'] : []),
     ],
   };
 
@@ -211,114 +185,41 @@ export function buildFrontMatterPages(
     frontMatter: titlePayload,
   };
 
-  // 4. 扉页背面（版权 / 牌记）
-  const copyShowEditor = !isFieldHidden(hidden, 'copyright.editor');
-  const copyShowResponsibleEditor = !isFieldHidden(
-    hidden,
-    'copyright.responsibleEditor',
-  );
-  const copyShowBoard = !isFieldHidden(hidden, 'copyright.editorialBoard');
-  const copyShowCompilationDate = !isFieldHidden(
-    hidden,
-    'copyright.compilationDate',
-  );
-  const copyShowIssueDate = !isFieldHidden(hidden, 'copyright.issueDate');
-  const copyShowArchiveCode = !isFieldHidden(hidden, 'copyright.archiveCode');
-
+  // 4. 扉页背面（版权页）：书名、主编、责任编辑 + 自动生成小程序码
   const copyrightRows: CoreFrontMatterCopyrightRow[] = [];
-  if (bookName) {
-    copyrightRows.push({
-      key: 'bookName',
-      label: '谱书名称',
-      value: `《${bookName}》`,
-      fieldKey: 'bookName',
-    });
-  }
-  if (titleSubtitle) {
-    copyrightRows.push({
-      key: 'subtitle',
-      label: '副题',
-      value: titleSubtitle,
-      fieldKey: 'title.ancestorLine',
-    });
-  }
-  if (titleShowPublisher && publisher) {
-    copyrightRows.push({
-      key: 'publisher',
-      label: '编纂单位',
-      value: publisher,
-      fieldKey: 'title.publisher',
-    });
-  }
-  if (copyShowEditor && editor) {
+  if (editor) {
     copyrightRows.push({
       key: 'editor',
       label: '主编',
       value: editor,
-      fieldKey: 'copyright.editor',
+      fieldKey: 'title.editor',
     });
   }
-  if (copyShowResponsibleEditor && responsibleEditor) {
+  if (responsibleEditor) {
     copyrightRows.push({
       key: 'responsibleEditor',
       label: '责任编辑',
       value: responsibleEditor,
-      fieldKey: 'copyright.responsibleEditor',
-    });
-  }
-  if (copyShowBoard && editorialBoard) {
-    copyrightRows.push({
-      key: 'editorialBoard',
-      label: '编委会',
-      value: editorialBoard,
-      fieldKey: 'copyright.editorialBoard',
-      multiline: true,
-    });
-  }
-  const formattedCompDate = copyShowCompilationDate
-    ? formatDateWithGanzhi(compilationDateRaw)
-    : '';
-  if (formattedCompDate) {
-    copyrightRows.push({
-      key: 'compilationDate',
-      label: '成谱日期',
-      value: formattedCompDate,
-      fieldKey: 'copyright.compilationDate',
-    });
-  }
-  // 颁谱日期与成谱日期相同时只印一次
-  const normalizedIssue = issueDateRaw || '';
-  if (
-    copyShowIssueDate &&
-    normalizedIssue &&
-    normalizedIssue !== compilationDateRaw
-  ) {
-    const formattedIssue = formatDateWithGanzhi(normalizedIssue);
-    if (formattedIssue) {
-      copyrightRows.push({
-        key: 'issueDate',
-        label: '颁谱日期',
-        value: formattedIssue,
-        fieldKey: 'copyright.issueDate',
-      });
-    }
-  }
-  if (copyShowArchiveCode && archiveCode) {
-    copyrightRows.push({
-      key: 'archiveCode',
-      label: '存档编号',
-      value: archiveCode,
-      fieldKey: 'copyright.archiveCode',
+      fieldKey: 'title.responsibleEditor',
     });
   }
 
   const copyrightPayload: CoreFrontMatterPayload = {
     style: titleStyle,
+    title: bookName || undefined,
+    editor: editor || undefined,
+    responsibleEditor: responsibleEditor || undefined,
+    compilationDate: compilationDateText || undefined,
+    qrImageDataUrl: options?.qrImageDataUrl,
+    qrUrl: options?.qrUrl,
     copyrightRows,
     footerNote: FRONT_MATTER_COPYRIGHT_FOOTER,
-    visibleFields: copyrightRows
-      .map((r) => r.fieldKey)
-      .filter((k): k is string => Boolean(k)),
+    fieldStyles,
+    visibleFields: [
+      ...(bookName ? ['title.title'] : []),
+      ...(editor ? ['title.editor'] : []),
+      ...(responsibleEditor ? ['title.responsibleEditor'] : []),
+    ],
   };
 
   const copyrightPage: CompiledPage = {
@@ -350,14 +251,8 @@ export function buildFrontMatterPages(
   };
 }
 
-export type FrontMatterPageType =
-  | 'cover'
-  | 'back_cover'
-  | 'title_page'
-  | 'copyright';
-
 export function isFrontMatterPageType(
-  type: CompiledPage['type'],
+  type: string | undefined,
 ): type is FrontMatterPageType {
   return (
     type === 'cover' ||

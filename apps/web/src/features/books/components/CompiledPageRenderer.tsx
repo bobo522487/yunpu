@@ -22,6 +22,7 @@ export interface CompiledPageRendererProps {
   layout: BookLayoutConfig;
   resolvedHall?: string;
   highlightedField?: string | null;
+  qrImageDataUrl?: string;
   onJumpToPage?: (pageNo: number) => void;
 }
 
@@ -31,6 +32,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   layout,
   resolvedHall,
   highlightedField,
+  qrImageDataUrl,
   onJumpToPage,
 }) => {
   const isThread = layout.bindingStyle === 'thread';
@@ -67,6 +69,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
         book={book}
         resolvedHall={resolvedHall}
         highlightedField={highlightedField}
+        qrImageDataUrl={qrImageDataUrl}
       />
     );
   }

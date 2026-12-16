@@ -1,4 +1,10 @@
-import type { BookLayoutConfig } from '../types';
+import type {
+  BookFrontMatterStyle,
+  BookLayoutConfig,
+  BookPublishingMeta,
+  FrontMatterFieldTypography,
+  FrontMatterFontFamily,
+} from '../types';
 
 const HEAVENLY_STEMS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'] as const;
 const EARTHLY_BRANCHES = [
@@ -16,6 +22,259 @@ const EARTHLY_BRANCHES = [
   '亥',
 ] as const;
 const CHINESE_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'] as const;
+
+export const QIJIC_FONT_CSS_URL = 'https://fontsapi.zeoseven.com/81/main/result.css';
+
+export interface FrontMatterFontOption {
+  value: FrontMatterFontFamily;
+  label: string;
+  shortLabel: string;
+  stack: string;
+}
+
+export const FRONT_MATTER_FONT_OPTIONS: readonly FrontMatterFontOption[] = [
+  {
+    value: 'qijic',
+    label: '黄令东齐伋复刻体 (QIJIC)',
+    shortLabel: '齐伋复刻体',
+    stack: '"QIJIC", "Noto Serif SC", "Songti SC", "STSong", serif',
+  },
+  {
+    value: 'song',
+    label: '思源宋体',
+    shortLabel: '思源宋体',
+    stack: '"Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif',
+  },
+  {
+    value: 'kai',
+    label: '楷体',
+    shortLabel: '楷体',
+    stack: '"KaiTi", "STKaiti", "Kaiti SC", "Noto Serif SC", serif',
+  },
+  {
+    value: 'fangsong',
+    label: '仿宋',
+    shortLabel: '仿宋',
+    stack: '"FangSong", "STFangsong", "Noto Serif SC", serif',
+  },
+  {
+    value: 'mashanzheng',
+    label: '马善政书法楷',
+    shortLabel: '马善政楷书',
+    stack: '"Ma Shan Zheng", "KaiTi", "STKaiti", serif',
+  },
+  {
+    value: 'hei',
+    label: '思源黑体',
+    shortLabel: '思源黑体',
+    stack: '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif',
+  },
+] as const;
+
+const FONT_STACK_BY_KEY: Record<FrontMatterFontFamily, string> = {
+  qijic: FRONT_MATTER_FONT_OPTIONS[0].stack,
+  song: FRONT_MATTER_FONT_OPTIONS[1].stack,
+  kai: FRONT_MATTER_FONT_OPTIONS[2].stack,
+  fangsong: FRONT_MATTER_FONT_OPTIONS[3].stack,
+  mashanzheng: FRONT_MATTER_FONT_OPTIONS[4].stack,
+  hei: FRONT_MATTER_FONT_OPTIONS[5].stack,
+};
+
+const SAFE_QR_DATA_URL_RE =
+  /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+
+export function sanitizeQrImageDataUrl(
+  url?: string | null,
+): string | undefined {
+  if (!url || typeof url !== 'string') return undefined;
+  const trimmed = url.trim();
+  return SAFE_QR_DATA_URL_RE.test(trimmed) ? trimmed : undefined;
+}
+
+export function getFrontMatterFontStack(
+  fontFamily?: FrontMatterFontFamily | null,
+): string {
+  if (
+    typeof fontFamily === 'string' &&
+    Object.hasOwn(FONT_STACK_BY_KEY, fontFamily)
+  ) {
+    return FONT_STACK_BY_KEY[fontFamily as FrontMatterFontFamily];
+  }
+  return FONT_STACK_BY_KEY.qijic;
+}
+
+export type NormalizedCoverStyle =
+  | 'pine_gold'
+  | 'indigo_gold'
+  | 'ochre_ivory'
+  | 'modern';
+
+export type NormalizedTitleStyle = 'traditional' | 'modern';
+
+export interface CoverTemplatePalette {
+  style: NormalizedCoverStyle;
+  name: string;
+  subtitle: string;
+  clothBg: string;
+  clothBorder: string;
+  threadColor: string;
+  slipBg: string;
+  slipBorder: string;
+  slipText: string;
+  sealBg: string;
+  isThreadBound: boolean;
+}
+
+export const COVER_TEMPLATE_PALETTES: readonly CoverTemplatePalette[] = [
+  {
+    style: 'pine_gold',
+    name: '墨绿松烟',
+    subtitle: '四眼线装 · 御黄书签',
+    clothBg: '#132220',
+    clothBorder: '#0B1615',
+    threadColor: '#F3F4F2',
+    slipBg: '#F4DA6B',
+    slipBorder: '#161412',
+    slipText: '#141210',
+    sealBg: '#B8332A',
+    isThreadBound: true,
+  },
+  {
+    style: 'indigo_gold',
+    name: '藏青绀蓝',
+    subtitle: '四眼线装 · 御黄书签',
+    clothBg: '#0F213A',
+    clothBorder: '#091527',
+    threadColor: '#F3F4F6',
+    slipBg: '#F4DA6B',
+    slipBorder: '#161412',
+    slipText: '#141210',
+    sealBg: '#B8332A',
+    isThreadBound: true,
+  },
+  {
+    style: 'ochre_ivory',
+    name: '御黄洒金',
+    subtitle: '四眼线装 · 宣白书签',
+    clothBg: '#C9A735',
+    clothBorder: '#A88824',
+    threadColor: '#FAF7EE',
+    slipBg: '#FAF7EE',
+    slipBorder: '#1B1916',
+    slipText: '#1A1815',
+    sealBg: '#B8332A',
+    isThreadBound: true,
+  },
+  {
+    style: 'modern',
+    name: '现代素雅',
+    subtitle: '素纸细线 · 横排居中',
+    clothBg: '#FAFAF8',
+    clothBorder: '#E4E2DC',
+    threadColor: '#1F2933',
+    slipBg: '#FAFAF8',
+    slipBorder: '#1F2933',
+    slipText: '#1F2933',
+    sealBg: '#B8332A',
+    isThreadBound: false,
+  },
+] as const;
+
+export const COVER_PALETTE_BY_STYLE: Record<
+  NormalizedCoverStyle,
+  CoverTemplatePalette
+> = {
+  pine_gold: COVER_TEMPLATE_PALETTES[0],
+  indigo_gold: COVER_TEMPLATE_PALETTES[1],
+  ochre_ivory: COVER_TEMPLATE_PALETTES[2],
+  modern: COVER_TEMPLATE_PALETTES[3],
+};
+
+/**
+ * 归一化封面模板键：历史 `'traditional'` 或缺省统一映射为 `'pine_gold'`（墨绿松烟）。
+ */
+export function normalizeCoverStyle(
+  style?: BookFrontMatterStyle | null,
+): NormalizedCoverStyle {
+  if (style === 'indigo_gold') return 'indigo_gold';
+  if (style === 'ochre_ivory') return 'ochre_ivory';
+  if (style === 'modern') return 'modern';
+  return 'pine_gold';
+}
+
+export function normalizeTitleStyle(
+  style?: BookFrontMatterStyle | null,
+): NormalizedTitleStyle {
+  return style === 'modern' ? 'modern' : 'traditional';
+}
+
+export interface ResolvedFieldTypography {
+  fontFamily: FrontMatterFontFamily;
+  fontSize: number;
+  letterSpacing: number;
+}
+
+export const DEFAULT_FRONT_MATTER_FIELD_STYLES: Readonly<
+  Record<string, ResolvedFieldTypography>
+> = {
+  'cover.title': { fontFamily: 'qijic', fontSize: 38, letterSpacing: 5 },
+  'cover.subtitle': { fontFamily: 'qijic', fontSize: 13, letterSpacing: 2 },
+  'cover.junwang': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 2 },
+  'cover.hall': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 2 },
+  'cover.volume': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 3 },
+  'title.title': { fontFamily: 'qijic', fontSize: 40, letterSpacing: 8 },
+  'title.subtitle': { fontFamily: 'qijic', fontSize: 13, letterSpacing: 2 },
+  'title.junwang': { fontFamily: 'qijic', fontSize: 12, letterSpacing: 2 },
+  'title.hall': { fontFamily: 'qijic', fontSize: 12, letterSpacing: 2 },
+  'title.volume': { fontFamily: 'qijic', fontSize: 12, letterSpacing: 2 },
+  'title.compilationDate': { fontFamily: 'qijic', fontSize: 12, letterSpacing: 2 },
+  'title.editor': { fontFamily: 'song', fontSize: 12, letterSpacing: 1 },
+  'title.responsibleEditor': { fontFamily: 'song', fontSize: 12, letterSpacing: 1 },
+};
+
+export function resolveFieldTypography(
+  fieldKey: string,
+  style: BookFrontMatterStyle,
+  overrides?: Record<string, FrontMatterFieldTypography>,
+): ResolvedFieldTypography {
+  const base = DEFAULT_FRONT_MATTER_FIELD_STYLES[fieldKey] ?? {
+    fontFamily: 'qijic' as const,
+    fontSize: 14,
+    letterSpacing: 2,
+  };
+  const defaultFont: FrontMatterFontFamily =
+    style === 'modern' ? 'hei' : base.fontFamily;
+  const custom = overrides?.[fieldKey];
+  const resolvedFont: FrontMatterFontFamily =
+    typeof custom?.fontFamily === 'string' &&
+    Object.hasOwn(FONT_STACK_BY_KEY, custom.fontFamily)
+      ? (custom.fontFamily as FrontMatterFontFamily)
+      : defaultFont;
+  return {
+    fontFamily: resolvedFont,
+    fontSize:
+      typeof custom?.fontSize === 'number' && Number.isFinite(custom.fontSize)
+        ? Math.min(72, Math.max(8, custom.fontSize))
+        : base.fontSize,
+    letterSpacing:
+      typeof custom?.letterSpacing === 'number' &&
+      Number.isFinite(custom.letterSpacing)
+        ? Math.min(40, Math.max(-4, custom.letterSpacing))
+        : base.letterSpacing,
+  };
+}
+
+/**
+ * 由堂号自动派生 4 字朱文印章文本（如 `聚兴堂` -> `聚兴堂印`，无堂号回退 `宗谱珍藏`）。
+ */
+export function buildSealText(hallName?: string | null): string {
+  const clean = (hallName ?? '').trim().replace(/\s+/g, '');
+  if (!clean) return '宗谱珍藏';
+  if (clean.length === 1) return `${clean}氏珍藏`;
+  if (clean.length === 2) return `${clean}之印`;
+  if (clean.length === 3) return `${clean}印`;
+  return clean.slice(0, 4);
+}
 
 export interface BuildEyebrowOptions {
   showJunwang?: boolean;
@@ -45,7 +304,7 @@ export function buildEyebrow(
 
 function parseIsoDateParts(
   dateStr?: string | null,
-): { year: number; month: number; day: number } | null {
+): { year: number; month: number; day: number; hasMonth: boolean; hasDay: boolean } | null {
   const raw = (dateStr ?? '').trim();
   if (!raw) return null;
   const full = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
@@ -54,17 +313,45 @@ function parseIsoDateParts(
     const month = Number(full[2]);
     const day = Number(full[3]);
     if (Number.isFinite(year) && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return { year, month, day };
+      return { year, month, day, hasMonth: true, hasDay: true };
     }
   }
-  const yearOnly = raw.match(/^(\d{4})/);
+  const ym = raw.match(/^(\d{4})-(\d{1,2})$/);
+  if (ym) {
+    const year = Number(ym[1]);
+    const month = Number(ym[2]);
+    if (Number.isFinite(year) && month >= 1 && month <= 12) {
+      return { year, month, day: 1, hasMonth: true, hasDay: false };
+    }
+  }
+  const yearOnly = raw.match(/^(\d{4})$/);
   if (yearOnly) {
     const year = Number(yearOnly[1]);
     if (Number.isFinite(year)) {
-      return { year, month: 6, day: 1 };
+      return { year, month: 6, day: 1, hasMonth: false, hasDay: false };
     }
   }
   return null;
+}
+
+/**
+ * 将 ISO 日期格式化为古籍扉页中文年月（如 `2026-10-16` -> `二零二六年十月`）。
+ * 若输入已是中文文本（非 ISO 格式），原样返回。
+ */
+export function formatChineseYearMonth(dateStr?: string | null): string {
+  const raw = (dateStr ?? '').trim();
+  if (!raw) return '';
+  const parsed = parseIsoDateParts(raw);
+  if (!parsed) return raw;
+  const yearChars = String(parsed.year)
+    .split('')
+    .map((ch) => CHINESE_DIGITS[Number(ch)] ?? ch)
+    .join('');
+  if (!parsed.hasMonth) {
+    return `${yearChars}年`;
+  }
+  const monthStr = toChineseOrdinal(parsed.month);
+  return `${yearChars}年${monthStr}月`;
 }
 
 /**
@@ -185,6 +472,30 @@ export function buildSubtitle(args: BuildSubtitleArgs): string {
 }
 
 /**
+ * 解析封面/扉页统一副标题（ADR-0103）：
+ * 若用户显式设置过 `coverSubtitle`（包括清空为 `""`），严格按其值；
+ * 否则兼容读取历史 `subtitleOverride` / `ancestorLine + editionNo` / `editionRound`。
+ */
+export function resolveCoverSubtitle(
+  pub?: BookPublishingMeta | null,
+  compilationDate?: string | null,
+): string {
+  if (pub && pub.coverSubtitle !== undefined) {
+    return pub.coverSubtitle.trim();
+  }
+  const legacyEdition =
+    pub?.editionNo == null && !pub?.subtitleOverride && pub?.editionRound
+      ? parseLegacyEditionRound(pub.editionRound)
+      : {};
+  return buildSubtitle({
+    ancestorLine: pub?.ancestorLine,
+    editionNo: pub?.editionNo ?? legacyEdition.editionNo,
+    date: compilationDate,
+    subtitleOverride: pub?.subtitleOverride ?? legacyEdition.subtitleOverride,
+  });
+}
+
+/**
  * 生成默认存档编号：`YP-{年份}-{三位流水}`（如 `YP-2026-001`）。
  */
 export function buildArchiveCode(
@@ -208,10 +519,11 @@ export function formatDateWithGanzhi(dateStr?: string | null): string {
   const parsed = parseIsoDateParts(raw);
   if (!parsed) return raw;
   const gz = ganzhiYear(raw);
-  const full = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  const base = full
+  const base = parsed.hasDay
     ? `${parsed.year}年${parsed.month}月${parsed.day}日`
-    : `${parsed.year}年`;
+    : parsed.hasMonth
+      ? `${parsed.year}年${parsed.month}月`
+      : `${parsed.year}年`;
   return gz ? `${base} · ${gz}年` : base;
 }
 

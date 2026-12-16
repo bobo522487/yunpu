@@ -153,6 +153,8 @@ describe("wechat-qr-ticket — QR & 6-digit short-code state machine", () => {
     expect(loginProfiles).toEqual([
       {
         wechatAccountId: "mp:o_9988",
+        openid: "o_9988",
+        unionid: null,
         nickname: "陈远",
         avatarUrl: null,
         inviteToken: undefined,

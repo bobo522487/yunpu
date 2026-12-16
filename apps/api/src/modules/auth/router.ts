@@ -16,15 +16,11 @@ import {
   signInWithSms,
 } from "./sms-service";
 import {
-  applyWechatDevAction,
-  confirmMiniProgramQr,
-  createWechatQrSession,
+  defaultWechatQrTicketService,
   exchangeMiniProgramSession,
-  handleWechatOAuthCallback,
+  findOrCreateWechatUser,
   loginMiniProgram,
-  markMiniProgramQrScanned,
-  pollWechatQrStatus,
-} from "./wechat-service";
+} from "./wechat-mp-session";
 
 export const authRouter = new Hono<ApiEnv>();
 const route = createContractBinder(
@@ -130,16 +126,24 @@ route.public("post", "/sms/reset-password", async (c, { body }) => {
 });
 
 route.public("post", "/wechat/qr", async (c, { body }) => {
-  const data = await createWechatQrSession(body, c.get("requestId"));
+  const data = await defaultWechatQrTicketService.createWechatQrSession(
+    body,
+    c.get("requestId"),
+  );
   return c.json({ ok: true, data });
 });
 
 route.public("get", "/wechat/qr/:ticket", async (c, { params }) => {
-  const { status, headers } = await pollWechatQrStatus(params.ticket, {
+  const meta = {
     ipAddress: sourceAddress(c),
     userAgent: c.req.header("user-agent") ?? null,
     requestId: c.get("requestId"),
-  });
+  };
+  const { status, headers } =
+    await defaultWechatQrTicketService.pollWechatQrStatus(
+      params.ticket,
+      (profile) => findOrCreateWechatUser(profile, meta),
+    );
   if (headers) {
     appendSetCookie(c, headers);
   }
@@ -147,12 +151,15 @@ route.public("get", "/wechat/qr/:ticket", async (c, { params }) => {
 });
 
 route.public("post", "/wechat/dev-action", async (c, { body }) => {
-  const data = await applyWechatDevAction(body, c.get("requestId"));
+  const data = await defaultWechatQrTicketService.applyWechatDevAction(
+    body,
+    c.get("requestId"),
+  );
   return c.json({ ok: true, data });
 });
 
 route.public("get", "/wechat/callback", async (c, { query }) => {
-  const outcome = await handleWechatOAuthCallback(
+  const outcome = await defaultWechatQrTicketService.handleWechatOAuthCallback(
     query.code,
     query.state,
     c.get("requestId"),
@@ -164,7 +171,7 @@ route.public("get", "/wechat/callback", async (c, { query }) => {
 });
 
 route.public("post", "/wechat/miniprogram/scan", async (c, { body }) => {
-  const data = await markMiniProgramQrScanned(
+  const data = await defaultWechatQrTicketService.markMiniProgramQrScanned(
     body.shortCode ?? body.ticket ?? "",
     c.get("requestId"),
     sourceAddress(c) ?? undefined,
@@ -173,7 +180,7 @@ route.public("post", "/wechat/miniprogram/scan", async (c, { body }) => {
 });
 
 route.public("post", "/wechat/miniprogram/confirm", async (c, { body }) => {
-  const data = await confirmMiniProgramQr(
+  const data = await defaultWechatQrTicketService.confirmMiniProgramQr(
     body,
     c.get("requestId"),
     undefined,

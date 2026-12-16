@@ -21,6 +21,7 @@ import {
   type LoginRateLimiter,
 } from "../../middleware/login-rate-limit";
 import type { AuthResponse } from "./service";
+import { toCanonicalMiniProgramAccountId } from "./wechat-identity";
 
 const WECHAT_QR_TTL_SECONDS = 300; // 5 minutes
 const WECHAT_HTTP_TIMEOUT_MS = 8_000;
@@ -35,6 +36,8 @@ export type WechatTicketPayload = {
   inviteToken?: string;
   shortCode?: string;
   wechatAccountId?: string;
+  openid?: string;
+  unionid?: string | null;
   nickname?: string;
   avatarUrl?: string | null;
 };
@@ -70,6 +73,8 @@ export type WechatQrTicketServiceDeps = {
 
 export type ConfirmedWechatLoginProfile = {
   wechatAccountId: string;
+  openid?: string | null;
+  unionid?: string | null;
   nickname: string;
   avatarUrl: string | null;
   inviteToken?: string;
@@ -343,14 +348,15 @@ export function createWechatQrTicketService(deps: WechatQrTicketServiceDeps) {
       allowDevFallback: false,
     });
 
-    // 有 unionid 时优先存 unionid；否则带 mp: 前缀隔离小程序 openid，避免与未来开放平台 openid 冲突
-    const wechatAccountId = session.unionid || `mp:${session.openid}`;
+    const wechatAccountId = toCanonicalMiniProgramAccountId(session);
     const fallbackName = `微信用户${session.openid.slice(-4)}`;
 
     const updated: WechatTicketPayload = {
       ...payload,
       status: "confirmed",
       wechatAccountId,
+      openid: session.openid,
+      unionid: session.unionid ?? null,
       nickname: input.nickname?.trim() || fallbackName,
     };
 
@@ -553,6 +559,8 @@ export function createWechatQrTicketService(deps: WechatQrTicketServiceDeps) {
 
     const authResult = await onConfirmedLogin({
       wechatAccountId: payload.wechatAccountId,
+      openid: payload.openid ?? null,
+      unionid: payload.unionid ?? null,
       nickname: payload.nickname || "微信用户",
       avatarUrl: payload.avatarUrl ?? null,
       inviteToken: payload.inviteToken,

@@ -12,7 +12,7 @@ import {
   toPublicEmail,
 } from "../auth/session-issuer";
 import { verifyAndConsumeSmsCode } from "../auth/sms-service";
-import { consumeConfirmedWechatTicket } from "../auth/wechat-service";
+import { defaultWechatQrTicketService } from "../auth/wechat-mp-session";
 
 export type AccountRecord = {
   id: string;
@@ -160,7 +160,8 @@ export async function bindAccountWechat(
   userId: string,
   ticket: string,
 ): Promise<AccountRecord> {
-  const { wechatAccountId } = await consumeConfirmedWechatTicket(ticket);
+  const { wechatAccountId } =
+    await defaultWechatQrTicketService.consumeConfirmedWechatTicket(ticket);
 
   const [conflict] = await authDb
     .select({ userId: authAccount.userId })

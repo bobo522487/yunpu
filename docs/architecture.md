@@ -63,7 +63,7 @@ yunpu/
 | `account` | 当前登录用户个人资料与账户操作 | `router.ts`, `service.ts` |
 | `person` | 谱系人物 CRUD（含生卒葬地结构化字段与 `avatarKey`）、多姓名（`person_name`）、全部 7 类人物关系（`person_relation`）、生平事件（`person_event`）、整张谱系图加载与受控子图查询 | `router.ts`, `service.ts`, `queries.ts` |
 | `article` | 谱文（`Article`）CRUD 与整数 `version` CAS（冲突返回 409 及服务端最新文档）、修订快照（`ArticleRevision`）记录与恢复、已鉴权谱文富文本图片资产（`/projects/:projectId/article-assets`）S3 上传/防嗅探读取 | `router.ts`, `service.ts`, `queries.ts` |
-| `book` | 谱书（`Book`）CRUD、排序、复制与整数 `version` CAS，以及成书谱例快照（`BookEdition`）生成、印刷状态更新与删除 | `router.ts`, `service.ts`, `queries.ts` |
+| `book` | 谱书（`Book`）CRUD、排序、复制与整数 `version` CAS，以及谱书版本快照（`BookEdition`）生成（最多 9 份，超限显式拒绝）、印刷定稿与移动端发布状态更新、删除 | `router.ts`, `service.ts`, `queries.ts` |
 
 ---
 

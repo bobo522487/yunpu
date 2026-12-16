@@ -3,7 +3,7 @@
 - **日期**：2026-12-16
 - **来源决策**：ADR-0096（运行边界、生产微信登录、中继退役）、ADR-0097（跨端共享语义、契约与质量门禁）
 - **术语依据**：`GLOSSARY.md`（人物聚合、单一真相源、契约优先、环境对等性、优雅降级）
-- **状态**：待实施；本清单为本地跟踪底稿，可按 `docs/agents/issue-tracker.md` 拆为 GitHub Issues（父 Issue 对应本清单）。
+- **状态**：实施中（A1 代码/文档完成，生产秘密待注入；A2、A3 代码/文档/测试完成，CloudBase 控制台下线待执行）；本清单为本地跟踪底稿，可按 `docs/agents/issue-tracker.md` 拆为 GitHub Issues（父 Issue 对应本清单）。
 - **非目标**：不重写小程序框架（Taro/uni-app）、不改数据库/RLS 模型、不迁移 CloudBase 数据/认证、不提前分包。
 
 ## 决策摘要
@@ -41,9 +41,9 @@
 
 ### A1 生产微信小程序凭据与启动校验（P0）
 
-- [ ] 生产部署秘密配置 `WECHAT_PROVIDER=miniprogram`、`WECHAT_MP_APP_ID=wx6e775e5a09ac0465`、`WECHAT_MP_APP_SECRET`、`WECHAT_MP_ENV_VERSION`（与实际发布版本一致）；确认秘密不入库、不进客户端与日志。
-- [ ] `apps/api/src/env.ts` 增加生产启动校验：显式 `WECHAT_PROVIDER=miniprogram` 时缺少 AppID/Secret 应启动失败并指出缺项；不允许生产隐式落入 `dev` 模式。
-- [ ] 补充/更新 `apps/api/test/env-production.test.ts` 与 `wechat-mp-gateway` 相关单测。
+- [ ] 生产部署秘密配置 `WECHAT_PROVIDER=miniprogram`、`WECHAT_MP_APP_ID=wx6e775e5a09ac0465`、`WECHAT_MP_APP_SECRET`、`WECHAT_MP_ENV_VERSION`（与实际发布版本一致）；确认秘密不入库、不进客户端与日志。（待运维在生产注入；代码与文档已就绪）
+- [x] `apps/api/src/env.ts` 增加生产启动校验：显式 `WECHAT_PROVIDER=miniprogram` 时缺少 AppID/Secret 应启动失败并指出缺项；不允许生产隐式落入 `dev` 模式。
+- [x] 补充/更新 `apps/api/test/env-production.test.ts` 与 `wechat-mp-gateway` 相关单测。
 
 **验收标准**
 - 生产 `POST /api/v1/auth/wechat/miniprogram/session` 不再返回 `500 尚未配置微信小程序密钥`；已绑定用户返回 `200 + token`，未绑定返回 `bound: false`。
@@ -52,9 +52,9 @@
 
 ### A2 静默换态/微信绑定失败的结构化降级与可观测（P0）
 
-- [ ] `exchangeMiniProgramSession` 将微信侧失败与配置缺失映射为结构化 `AppError`（区分未配置、微信拒绝、网络超时），不返回裸 `INTERNAL 500`。
-- [ ] `bindMiniProgramWechatAccount` 失败不阻断主登录，但记录事件与失败原因（含 `request_id`、`user_id`、错误码），不再静默吞错。
-- [ ] 小程序 `lib/session.js`：静默换态失败降级为已确认的游客态；区分非预期错误并保留可上报数据；不阻塞页面渲染。
+- [x] `exchangeMiniProgramSession` 将微信侧失败与配置缺失映射为结构化 `AppError`（区分未配置、微信拒绝、网络超时），不返回裸 `INTERNAL 500`。
+- [x] `bindMiniProgramWechatAccount` 失败不阻断主登录，但记录事件与失败原因（含 `request_id`、`user_id`、错误码），不再静默吞错。
+- [x] 小程序 `lib/session.js`：静默换态失败降级为已确认的游客态；区分非预期错误并保留可上报数据；不阻塞页面渲染。
 
 **验收标准**
 - 单元测试覆盖：配置缺失、微信返回错误、网络超时、已绑定/未绑定、绑定冲突（openid 属于其他账号）五种分支。
@@ -63,12 +63,12 @@
 
 ### A3 删除 `yunpu-auth-relay` 与小程序云开发模式（P0）
 
-- [ ] 删除 `apps/miniprogram/cloudfunctions/yunpu-auth-relay/` 目录与 `project.config.json` 的 `cloudfunctionRoot`。
-- [ ] 移除 `apps/miniprogram/config.js` 的 `USE_CLOUD_RELAY`、`CLOUD_ENV_ID`、`CLOUD_FUNCTION_NAME` 及对应注释；移除 `app.js` 中 `wx.cloud.init`。
-- [ ] 精简 `apps/miniprogram/lib/yunpu-client.js` 为单一 HTTPS 直连通道；保留路径白名单，后续按 B6 收敛来源。
-- [ ] 删除/改写中继相关测试（`tests/miniprogram/yunpu-client.test.ts` 中 ACTION_ROUTE_MAP 正则比对与中继分支用例），保留直连与白名单断言。
-- [ ] 文档收口：`docs/wechat-miniprogram-setup.md` 第二节移除操作步骤（仅保留历史链接）、ADR-0095 对应段落标注已退役。
-- [ ] 运营操作：在 CloudBase 控制台确认 `yunpu-auth-relay` 已无流量后下线（不回退代码删除）。
+- [x] 删除 `apps/miniprogram/cloudfunctions/yunpu-auth-relay/` 目录与 `project.config.json` 的 `cloudfunctionRoot`。
+- [x] 移除 `apps/miniprogram/config.js` 的 `USE_CLOUD_RELAY`、`CLOUD_ENV_ID`、`CLOUD_FUNCTION_NAME` 及对应注释；移除 `app.js` 中 `wx.cloud.init`。
+- [x] 精简 `apps/miniprogram/lib/yunpu-client.js` 为单一 HTTPS 直连通道；保留路径白名单，后续按 B6 收敛来源。
+- [x] 删除/改写中继相关测试（`tests/miniprogram/yunpu-client.test.ts` 中 ACTION_ROUTE_MAP 正则比对与中继分支用例），保留直连与白名单断言。
+- [x] 文档收口：`docs/wechat-miniprogram-setup.md` 第二节移除操作步骤（仅保留历史链接）、ADR-0095 对应段落标注已退役。
+- [ ] 运营操作：在 CloudBase 控制台确认 `yunpu-auth-relay` 已无流量后下线（不回退代码删除）。（待运维在控制台执行）
 
 **验收标准**
 - `grep -rn "yunpu-auth-relay\|USE_CLOUD_RELAY\|CLOUD_ENV_ID\|CLOUD_FUNCTION_NAME" apps tests docs` 仅剩 ADR/历史说明中的引用。

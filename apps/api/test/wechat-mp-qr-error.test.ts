@@ -3,7 +3,11 @@ import {
   createWechatMpGateway,
   type WechatMpGatewayConfig,
 } from "../src/lib/wechat-mp-gateway";
-import { createWechatQrSession } from "../src/modules/auth/wechat-service";
+import {
+  createWechatQrTicketService,
+  type WechatTicketStore,
+  type WechatVerificationRecord,
+} from "../src/modules/auth/wechat-qr-ticket";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -24,6 +28,45 @@ function makeMpConfig(): WechatMpGatewayConfig {
     WECHAT_MP_PAGE: "pages/auth/confirm",
     WECHAT_MP_QR_MODE: "wxacode",
   };
+}
+
+function makeInMemoryTicketStore(): WechatTicketStore {
+  const byId = new Map<string, WechatVerificationRecord>();
+  const byIdentifier = new Map<string, string>();
+  return {
+    async findByIdentifier(identifier) {
+      const id = byIdentifier.get(identifier);
+      return id ? (byId.get(id) ?? null) : null;
+    },
+    async insert(record) {
+      byId.set(record.id, record);
+      byIdentifier.set(record.identifier, record.id);
+    },
+    async updateValue(id, value) {
+      const existing = byId.get(id);
+      if (existing) byId.set(id, { ...existing, value });
+    },
+    async deleteById(id) {
+      const existing = byId.get(id);
+      if (!existing) return false;
+      byId.delete(id);
+      byIdentifier.delete(existing.identifier);
+      return true;
+    },
+    async deleteByIdentifier(identifier) {
+      const id = byIdentifier.get(identifier);
+      if (id) byId.delete(id);
+      byIdentifier.delete(identifier);
+    },
+  };
+}
+
+function makeQrService() {
+  const mpConfig = makeMpConfig();
+  return createWechatQrTicketService({
+    store: makeInMemoryTicketStore(),
+    getEnv: () => mpConfig as never,
+  });
 }
 
 function makeErrorGateway(errcode: number, errmsg: string) {
@@ -57,9 +100,10 @@ test("createWechatQrSession 透传 85412 个人主体认证提示并记录结构
     85412,
     "personal entity not verified rid: test",
   );
+  const service = makeQrService();
 
   await expect(
-    createWechatQrSession({ purpose: "login" }, "rid-85412", gateway),
+    service.createWechatQrSession({ purpose: "login" }, "rid-85412", gateway),
   ).rejects.toMatchObject({
     code: "INTERNAL",
     message:
@@ -77,9 +121,10 @@ test("createWechatQrSession 透传 85412 个人主体认证提示并记录结构
 
 test("createWechatQrSession 透传 41030 页面未发布提示", async () => {
   const { gateway } = makeErrorGateway(41030, "invalid page");
+  const service = makeQrService();
 
   await expect(
-    createWechatQrSession({ purpose: "login" }, undefined, gateway),
+    service.createWechatQrSession({ purpose: "login" }, undefined, gateway),
   ).rejects.toMatchObject({
     message:
       "微信小程序尚未发布目标页面，请将 WECHAT_MP_ENV_VERSION 设为 trial（体验版）或发布新版小程序后再试",

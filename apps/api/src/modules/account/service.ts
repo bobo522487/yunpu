@@ -1,6 +1,6 @@
 import { authAccount, authUser } from "@yunpu/db";
 import { hashPassword } from "better-auth/crypto";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { AppError } from "../../lib/errors";
 import { uuidv7 } from "../../lib/ids";
 import { logEvent } from "../../lib/logger";
@@ -12,7 +12,8 @@ import {
   toPublicEmail,
 } from "../auth/session-issuer";
 import { verifyAndConsumeSmsCode } from "../auth/sms-service";
-import { consumeConfirmedWechatTicket } from "../auth/wechat-service";
+import { buildWechatAccountCandidates } from "../auth/wechat-identity";
+import { defaultWechatQrTicketService } from "../auth/wechat-mp-session";
 
 export type AccountRecord = {
   id: string;
@@ -160,20 +161,28 @@ export async function bindAccountWechat(
   userId: string,
   ticket: string,
 ): Promise<AccountRecord> {
-  const { wechatAccountId } = await consumeConfirmedWechatTicket(ticket);
+  const { wechatAccountId, openid, unionid } =
+    await defaultWechatQrTicketService.consumeConfirmedWechatTicket(ticket);
+  const candidateIds = buildWechatAccountCandidates({
+    wechatAccountId,
+    openid,
+    unionid,
+  });
 
-  const [conflict] = await authDb
-    .select({ userId: authAccount.userId })
-    .from(authAccount)
-    .where(
-      and(
-        eq(authAccount.providerId, "wechat"),
-        eq(authAccount.accountId, wechatAccountId),
-      ),
-    )
-    .limit(1);
+  const conflicts =
+    candidateIds.length > 0
+      ? await authDb
+          .select({ userId: authAccount.userId })
+          .from(authAccount)
+          .where(
+            and(
+              eq(authAccount.providerId, "wechat"),
+              inArray(authAccount.accountId, candidateIds),
+            ),
+          )
+      : [];
 
-  if (conflict && conflict.userId !== userId) {
+  if (conflicts.some((row) => row.userId !== userId)) {
     throw new AppError("CONFLICT", "该微信已绑定其他云谱账号");
   }
 

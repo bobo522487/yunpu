@@ -37,9 +37,16 @@ vi.mock("../src/modules/auth/session-issuer", () => ({
     expiresAt: "2026-12-20T00:00:00.000Z",
     headers: new Headers(),
   })),
+  issueSessionHeaders: vi.fn(async () => new Headers()),
+  syntheticWechatEmail: vi.fn((id: string) => `wx_${id}@wechat.yunpu.internal`),
   toPublicEmail: vi.fn((email?: string | null) => String(email ?? "")),
 }));
 vi.mock("../src/modules/auth/sms-service", () => ({ signInWithSms: vi.fn() }));
+vi.mock("../src/modules/auth/provisioning", () => ({
+  provisionNewUser: vi.fn(),
+  provisionWithInvite: vi.fn(),
+  deleteAuthUser: vi.fn(),
+}));
 
 import {
   bindMiniProgramWechatAccount,

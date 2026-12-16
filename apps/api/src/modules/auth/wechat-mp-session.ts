@@ -1,4 +1,4 @@
-import { authAccount, authUser } from "@yunpu/db";
+import { authAccount, authUser, authVerification } from "@yunpu/db";
 import type {
   WechatMpLoginInput,
   WechatMpLoginResult,
@@ -6,28 +6,186 @@ import type {
   WechatMpSessionResult,
 } from "@yunpu/shared";
 import { and, eq, inArray } from "drizzle-orm";
-import { AppError } from "../../lib/errors";
-import { uuidv7 } from "../../lib/ids";
 import { logEvent } from "../../lib/logger";
 import {
   defaultWechatMpGateway,
   type WechatMpGateway,
 } from "../../lib/wechat-mp-gateway";
 import { authDb } from "./better-auth";
+import {
+  deleteAuthUser,
+  provisionNewUser,
+  provisionWithInvite,
+} from "./provisioning";
+import type { AuthResponse } from "./service";
 import { signIn } from "./service";
-import { issueSessionToken, toPublicEmail } from "./session-issuer";
+import {
+  issueSessionHeaders,
+  issueSessionToken,
+  syntheticWechatEmail,
+  toPublicEmail,
+} from "./session-issuer";
 import { signInWithSms } from "./sms-service";
 import {
   buildMiniProgramAccountCandidates,
+  type ConfirmedWechatLoginInput,
+  createWechatIdentityService,
   extractSignedTokenFromHeaders,
-  toCanonicalMiniProgramAccountId,
-} from "./wechat-mp-identity";
+  type WechatIdentityMeta,
+  type WechatIdentityStore,
+} from "./wechat-identity";
+import {
+  createWechatQrTicketService,
+  type WechatTicketStore,
+} from "./wechat-qr-ticket";
 
-export type MiniProgramSessionMeta = {
-  ipAddress?: string | null;
-  userAgent?: string | null;
-  requestId?: string;
-};
+export type MiniProgramSessionMeta = WechatIdentityMeta;
+
+function createAuthDbWechatIdentityStore(): WechatIdentityStore {
+  return {
+    async findLinkedUserId(candidateIds) {
+      if (candidateIds.length === 0) return null;
+      const rows = await authDb
+        .select({
+          accountId: authAccount.accountId,
+          userId: authAccount.userId,
+        })
+        .from(authAccount)
+        .where(
+          and(
+            eq(authAccount.providerId, "wechat"),
+            inArray(authAccount.accountId, candidateIds),
+          ),
+        )
+        .limit(candidateIds.length);
+      if (rows.length === 0) return null;
+      for (const candidateId of candidateIds) {
+        const hit = rows.find((r) => r.accountId === candidateId);
+        if (hit) return hit.userId;
+      }
+      return rows[0]?.userId ?? null;
+    },
+    async findUserById(userId) {
+      const [existingUser] = await authDb
+        .select({
+          id: authUser.id,
+          email: authUser.email,
+          name: authUser.name,
+          phoneNumber: authUser.phoneNumber,
+        })
+        .from(authUser)
+        .where(eq(authUser.id, userId))
+        .limit(1);
+      return existingUser ?? null;
+    },
+    async createUserWithWechatAccount(input) {
+      await authDb.transaction(async (tx) => {
+        await tx.insert(authUser).values({
+          id: input.userId,
+          name: input.name,
+          email: input.email,
+          emailVerified: false,
+          image: input.image,
+          createdAt: input.now,
+          updatedAt: input.now,
+        });
+
+        await tx.insert(authAccount).values({
+          id: input.accountRowId,
+          providerId: "wechat",
+          accountId: input.wechatAccountId,
+          userId: input.userId,
+          createdAt: input.now,
+          updatedAt: input.now,
+        });
+      });
+    },
+    async insertWechatAccount(input) {
+      await authDb.insert(authAccount).values({
+        id: input.id,
+        providerId: "wechat",
+        accountId: input.wechatAccountId,
+        userId: input.userId,
+        createdAt: input.now,
+        updatedAt: input.now,
+      });
+    },
+  };
+}
+
+function createAuthDbWechatTicketStore(): WechatTicketStore {
+  return {
+    async findByIdentifier(identifier) {
+      const [record] = await authDb
+        .select({
+          id: authVerification.id,
+          identifier: authVerification.identifier,
+          value: authVerification.value,
+          expiresAt: authVerification.expiresAt,
+        })
+        .from(authVerification)
+        .where(eq(authVerification.identifier, identifier))
+        .limit(1);
+      return record ?? null;
+    },
+    async insert(record) {
+      await authDb.insert(authVerification).values(record);
+    },
+    async updateValue(id, value, updatedAt) {
+      await authDb
+        .update(authVerification)
+        .set({ value, updatedAt })
+        .where(eq(authVerification.id, id));
+    },
+    async deleteById(id) {
+      const deleted = await authDb
+        .delete(authVerification)
+        .where(eq(authVerification.id, id))
+        .returning({ id: authVerification.id });
+      return deleted.length > 0;
+    },
+    async deleteByIdentifier(identifier) {
+      await authDb
+        .delete(authVerification)
+        .where(eq(authVerification.identifier, identifier));
+    },
+  };
+}
+
+const wechatIdentityService = createWechatIdentityService({
+  store: createAuthDbWechatIdentityStore(),
+  issueSessionHeaders,
+  provisionNewUser,
+  provisionWithInvite,
+  deleteAuthUser,
+  syntheticWechatEmail,
+  toPublicEmail,
+});
+
+export const defaultWechatQrTicketService = createWechatQrTicketService({
+  store: createAuthDbWechatTicketStore(),
+});
+
+export async function findOrCreateWechatUser(
+  profile: ConfirmedWechatLoginInput,
+  meta?: MiniProgramSessionMeta,
+): Promise<AuthResponse> {
+  return wechatIdentityService.findOrCreateWechatUser(profile, meta);
+}
+
+export async function bindMiniProgramWechatAccount(
+  userId: string,
+  jsCode: string,
+  requestId?: string,
+  mpGateway: WechatMpGateway = defaultWechatMpGateway,
+): Promise<boolean> {
+  return wechatIdentityService.bindMiniProgramWechatAccount(
+    userId,
+    jsCode,
+    requestId,
+    mpGateway,
+  );
+}
 
 /**
  * 微信小程序启动静默换态（ADR-0082 §4）：
@@ -47,32 +205,7 @@ export async function exchangeMiniProgramSession(
   });
 
   const candidateIds = buildMiniProgramAccountCandidates(session);
-
-  const [linked] = await authDb
-    .select({ userId: authAccount.userId })
-    .from(authAccount)
-    .where(
-      and(
-        eq(authAccount.providerId, "wechat"),
-        inArray(authAccount.accountId, candidateIds),
-      ),
-    )
-    .limit(1);
-
-  if (!linked) {
-    return {
-      bound: false,
-      token: null,
-      expiresAt: null,
-      user: null,
-    };
-  }
-
-  const [existingUser] = await authDb
-    .select()
-    .from(authUser)
-    .where(eq(authUser.id, linked.userId))
-    .limit(1);
+  const existingUser = await wechatIdentityService.findLinkedUser(candidateIds);
 
   if (!existingUser) {
     return {
@@ -102,80 +235,6 @@ export async function exchangeMiniProgramSession(
       phoneNumber: existingUser.phoneNumber,
     },
   };
-}
-
-export async function bindMiniProgramWechatAccount(
-  userId: string,
-  jsCode: string,
-  requestId?: string,
-  mpGateway: WechatMpGateway = defaultWechatMpGateway,
-): Promise<boolean> {
-  try {
-    const session = await mpGateway.exchangeCode2Session(jsCode, {
-      requestId,
-      allowDevFallback: false,
-      logEventName: "auth.wechat.mp_bind_code2session_failed",
-      unauthorizedMessage: "微信登录凭证校验失败",
-    });
-    const candidateIds = buildMiniProgramAccountCandidates(session);
-    const wechatAccountId = toCanonicalMiniProgramAccountId(session);
-    const [existing] = await authDb
-      .select({ userId: authAccount.userId })
-      .from(authAccount)
-      .where(
-        and(
-          eq(authAccount.providerId, "wechat"),
-          inArray(authAccount.accountId, candidateIds),
-        ),
-      )
-      .limit(1);
-
-    if (existing) {
-      if (existing.userId !== userId) {
-        logEvent({
-          event: "auth.wechat.mp_bind_failed",
-          request_id: requestId,
-          user_id: userId,
-          result: "failed",
-          reason: "openid_bound_to_other_user",
-          error_code: "CONFLICT",
-        });
-        return false;
-      }
-      return true;
-    }
-
-    const now = new Date();
-    await authDb.insert(authAccount).values({
-      id: uuidv7(),
-      providerId: "wechat",
-      accountId: wechatAccountId,
-      userId,
-      createdAt: now,
-      updatedAt: now,
-    });
-    return true;
-  } catch (error) {
-    // 微信绑定属于免登增强，不阻塞主登录流程，但失败必须可观测
-    const appError = error instanceof AppError ? error : null;
-    const wechatReason = appError?.details?.wechatReason;
-    logEvent({
-      event: "auth.wechat.mp_bind_failed",
-      request_id: requestId,
-      user_id: userId,
-      result: "failed",
-      reason:
-        wechatReason !== undefined
-          ? String(wechatReason)
-          : error instanceof Error
-            ? error.message
-            : "unknown",
-      error_code: appError ? appError.code : "UNKNOWN",
-      wechat_reason:
-        wechatReason !== undefined ? String(wechatReason) : undefined,
-    });
-    return false;
-  }
 }
 
 /**

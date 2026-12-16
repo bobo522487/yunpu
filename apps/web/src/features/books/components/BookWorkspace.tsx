@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ModalHeader, ModalShell } from '@/components/ui/modal';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { ApiError, errorMessage } from '../../../lib/api';
 import { useBookStore } from '../../../store/useBookStore';
@@ -121,6 +122,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     useState<AssetPickerSelectionMode | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isEditMetaModalOpen, setIsEditMetaModalOpen] = useState(false);
+  const [mobilePickerOpen, setMobilePickerOpen] = useState(false);
   const [customTemplates, setCustomTemplates] = useState<BookTemplatePreset[]>(
     () => loadCustomBookTemplates(),
   );
@@ -194,6 +196,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
   useEffect(() => {
     setSelectionMode(null);
+    setMobilePickerOpen(false);
   }, [activeBookId]);
 
   const catalogAuditIssues = useMemo(() => {
@@ -235,10 +238,45 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     [activeBook?.sections],
   );
 
+  const stepButtonRefs = useRef<
+    Partial<Record<BookWorkspaceStep, HTMLButtonElement | null>>
+  >({});
+
   const handleStepChange = (step: BookWorkspaceStep) => {
     if (!activeBook) return;
     setSelectionMode(null);
+    setMobilePickerOpen(false);
     onSearchChange({ step, book: activeBook.id });
+  };
+
+  const handleStepKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    const key = event.key;
+    if (
+      key !== 'ArrowRight' &&
+      key !== 'ArrowLeft' &&
+      key !== 'Home' &&
+      key !== 'End'
+    ) {
+      return;
+    }
+    event.preventDefault();
+    const currentIndex = BOOK_WORKSPACE_STEPS.indexOf(activeStep);
+    let nextIndex = currentIndex;
+    if (key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % BOOK_WORKSPACE_STEPS.length;
+    } else if (key === 'ArrowLeft') {
+      nextIndex =
+        (currentIndex - 1 + BOOK_WORKSPACE_STEPS.length) %
+        BOOK_WORKSPACE_STEPS.length;
+    } else if (key === 'Home') {
+      nextIndex = 0;
+    } else if (key === 'End') {
+      nextIndex = BOOK_WORKSPACE_STEPS.length - 1;
+    }
+    const nextStep = BOOK_WORKSPACE_STEPS[nextIndex];
+    if (!nextStep) return;
+    handleStepChange(nextStep);
+    stepButtonRefs.current[nextStep]?.focus();
   };
 
   const handleGoNext = () => {
@@ -665,13 +703,13 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   return (
     <div className="flex-1 h-full flex flex-col min-w-0 bg-background overflow-hidden">
       {/* Editorial Top Bar */}
-      <header className="h-12 px-4 border-b border-border bg-card flex items-center justify-between gap-3 shrink-0">
+      <header className="min-h-12 px-4 py-1.5 border-b border-border bg-card flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <h1 className="text-[15px] font-semibold text-foreground truncate">
             {activeBook.bookName}
           </h1>
           {activeBook.volumeNo && (
-            <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
+            <span className="text-[12px] font-medium px-2 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
               {activeBook.volumeNo}
             </span>
           )}
@@ -680,11 +718,11 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               {resolvedHall}
             </span>
           )}
-          <span className="text-[11px] text-muted-foreground/80 tabular-nums hidden md:inline shrink-0">
+          <span className="text-[12px] text-muted-foreground/80 tabular-nums hidden md:inline shrink-0">
             · 共 {totalPages} 页
           </span>
         </div>
-        <div className="shrink-0" data-testid="book-save-status">
+        <div className="shrink-0 max-w-full" data-testid="book-save-status">
           {renderSaveStatus()}
         </div>
       </header>
@@ -692,62 +730,66 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       {/* Persistent Three-Step Navigation */}
       <nav
         aria-label="谱书生成步骤"
-        className="h-11 px-4 border-b border-border bg-card flex items-center gap-1.5 overflow-x-auto shrink-0"
+        onKeyDown={handleStepKeyDown}
+        className="min-h-11 px-4 border-b border-border bg-card flex items-center gap-1.5 overflow-x-auto shrink-0"
       >
-        {BOOK_WORKSPACE_STEPS.map((step, index) => {
-          const meta = BOOK_STEP_META[step];
-          const isActive = step === activeStep;
-          const completed = stepCompleted[step];
-          const helpKey =
-            step === 'catalog'
-              ? 'book-catalog'
-              : step === 'layout'
-                ? 'book-layout'
-                : 'book-editions';
-          return (
-            <div key={step} className="flex items-center gap-1.5 shrink-0">
-              <div className="inline-flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => handleStepChange(step)}
-                  aria-current={isActive ? 'step' : undefined}
-                  data-testid={`book-step-${step}`}
-                  title={meta.description}
-                  className={`h-8 px-2.5 rounded-md inline-flex items-center gap-1.5 text-[12px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    isActive
-                      ? 'bg-primary text-primary-foreground'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)]'
-                  }`}
-                >
-                  <span
-                    className={`w-5 h-5 rounded-full inline-flex items-center justify-center text-[11px] font-bold shrink-0 ${
+        <ol className="flex items-center gap-1.5">
+          {BOOK_WORKSPACE_STEPS.map((step, index) => {
+            const meta = BOOK_STEP_META[step];
+            const isActive = step === activeStep;
+            const completed = stepCompleted[step];
+            const helpKey =
+              step === 'catalog'
+                ? 'book-catalog'
+                : step === 'layout'
+                  ? 'book-layout'
+                  : 'book-editions';
+            return (
+              <li key={step} className="flex items-center gap-1.5 shrink-0">
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    ref={(node) => {
+                      stepButtonRefs.current[step] = node;
+                    }}
+                    type="button"
+                    onClick={() => handleStepChange(step)}
+                    aria-current={isActive ? 'step' : undefined}
+                    aria-label={`第${meta.order}步：${meta.label}${isActive ? '（当前步骤）' : completed ? '（已完成）' : '（未完成）'}`}
+                    data-testid={`book-step-${step}`}
+                    title={meta.description}
+                    className={`yp-touch-target h-8 px-2.5 rounded-md inline-flex items-center gap-1.5 text-[12px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                       isActive
-                        ? 'bg-primary-foreground/20 text-primary-foreground'
-                        : completed
-                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                          : 'bg-muted text-muted-foreground'
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)]'
                     }`}
                   >
-                    {completed && !isActive ? <Check size={11} /> : meta.order}
-                  </span>
-                  <span className="hidden sm:inline">{meta.shortLabel}</span>
-                  <span>{meta.label}</span>
-                  {completed && !isActive && (
-                    <span className="sr-only">（已完成）</span>
-                  )}
-                </button>
-                <HelpTipButton tipKey={helpKey} />
-              </div>
-              {index < BOOK_WORKSPACE_STEPS.length - 1 && (
-                <ChevronRight
-                  size={14}
-                  aria-hidden="true"
-                  className="text-muted-foreground/50"
-                />
-              )}
-            </div>
-          );
-        })}
+                    <span
+                      className={`w-5 h-5 rounded-full inline-flex items-center justify-center text-[12px] font-bold shrink-0 ${
+                        isActive
+                          ? 'bg-primary-foreground/20 text-primary-foreground'
+                          : completed
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                            : 'bg-muted text-muted-foreground'
+                      }`}
+                    >
+                      {completed && !isActive ? <Check size={11} /> : meta.order}
+                    </span>
+                    <span className="hidden sm:inline">{meta.shortLabel}</span>
+                    <span>{meta.label}</span>
+                  </button>
+                  <HelpTipButton tipKey={helpKey} />
+                </div>
+                {index < BOOK_WORKSPACE_STEPS.length - 1 && (
+                  <ChevronRight
+                    size={14}
+                    aria-hidden="true"
+                    className="text-muted-foreground/50"
+                  />
+                )}
+              </li>
+            );
+          })}
+        </ol>
       </nav>
 
       {activeStep === 'catalog' && (
@@ -774,37 +816,50 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               />
             </main>
 
-            <BookAssetPickerPanel
-              projectId={activeProjectId}
-              book={activeBook}
-              activeSection={activeSection}
-              activeSectionLabel={SECTION_META[activeSection].title}
-              activeTab={pickerTab}
-              onTabChange={setPickerTab}
-              selectionMode={selectionMode}
-              onCancelSelectionMode={() => setSelectionMode(null)}
-              lineageTree={lineageTree}
-              personsByChart={personsByChart}
-              graphIndexByChart={graphIndexByChart}
-              articleTree={articleTree}
-              articlesByKey={articlesByKey}
-              onPickLineageMember={handlePickLineageMember}
-              onPickArticle={handlePickArticle}
-              onPickArticleFolder={handlePickArticleFolder}
-            />
+            <div className="hidden lg:flex shrink-0">
+              <BookAssetPickerPanel
+                projectId={activeProjectId}
+                book={activeBook}
+                activeSection={activeSection}
+                activeSectionLabel={SECTION_META[activeSection].title}
+                activeTab={pickerTab}
+                onTabChange={setPickerTab}
+                selectionMode={selectionMode}
+                onCancelSelectionMode={() => setSelectionMode(null)}
+                lineageTree={lineageTree}
+                personsByChart={personsByChart}
+                graphIndexByChart={graphIndexByChart}
+                articleTree={articleTree}
+                articlesByKey={articlesByKey}
+                onPickLineageMember={handlePickLineageMember}
+                onPickArticle={handlePickArticle}
+                onPickArticleFolder={handlePickArticleFolder}
+              />
+            </div>
           </div>
-          <div className="h-10 px-4 border-t border-border bg-card flex items-center justify-between gap-3 shrink-0">
-            <span className="text-[12px] text-muted-foreground truncate">
+          <div className="min-h-10 px-4 py-2 border-t border-border bg-card flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <span className="text-[12px] text-muted-foreground truncate hidden sm:inline">
               目录编排完成后，下一步设置版式并预览分页效果。
             </span>
-            <Button
-              type="button"
-              size="sm"
-              onClick={handleGoNext}
-              className="h-8 px-3 gap-1.5 text-[12px] shrink-0"
-            >
-              下一步：设置版式 <ChevronRight size={13} />
-            </Button>
+            <div className="flex items-center gap-2 shrink-0 ml-auto">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setMobilePickerOpen(true)}
+                className="yp-touch-target lg:hidden h-8 px-3 text-[12px]"
+              >
+                素材池
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleGoNext}
+                className="yp-touch-target h-8 px-3 gap-1.5 text-[12px] shrink-0"
+              >
+                下一步：设置版式 <ChevronRight size={13} />
+              </Button>
+            </div>
           </div>
         </div>
       )}
@@ -834,6 +889,51 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           onPrevStep={handleGoPrev}
         />
       )}
+
+      {/* 窄屏素材池抽屉（W13）：复用可访问 ModalShell，桌面端隐藏 */}
+      <ModalShell
+        open={mobilePickerOpen}
+        onClose={() => setMobilePickerOpen(false)}
+        size="lg"
+        zIndexClass="z-[88]"
+        ariaLabel={`素材池 · ${SECTION_META[activeSection].title}`}
+        className="max-h-[88vh]"
+      >
+        <ModalHeader
+          title={`素材池 · ${SECTION_META[activeSection].title}`}
+          onClose={() => setMobilePickerOpen(false)}
+        />
+        <div className="flex-1 min-h-0 flex h-[65vh] max-h-[65vh]">
+          <BookAssetPickerPanel
+            projectId={activeProjectId}
+            book={activeBook}
+            activeSection={activeSection}
+            activeSectionLabel={SECTION_META[activeSection].title}
+            activeTab={pickerTab}
+            onTabChange={setPickerTab}
+            selectionMode={selectionMode}
+            onCancelSelectionMode={() => setSelectionMode(null)}
+            lineageTree={lineageTree}
+            personsByChart={personsByChart}
+            graphIndexByChart={graphIndexByChart}
+            articleTree={articleTree}
+            articlesByKey={articlesByKey}
+            className="w-full border-l-0 flex-1 min-h-0"
+            onPickLineageMember={(payload) => {
+              handlePickLineageMember(payload);
+              setMobilePickerOpen(false);
+            }}
+            onPickArticle={(payload) => {
+              handlePickArticle(payload);
+              setMobilePickerOpen(false);
+            }}
+            onPickArticleFolder={(payload) => {
+              handlePickArticleFolder(payload);
+              setMobilePickerOpen(false);
+            }}
+          />
+        </div>
+      </ModalShell>
 
       {/* Edit Book Meta & Publishing Info Modal (封面与扉页编辑) */}
       <BookMetaModal

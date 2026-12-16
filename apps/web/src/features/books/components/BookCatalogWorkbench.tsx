@@ -286,7 +286,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
     return (
       <span
         title="实时编译页码区间"
-        className="px-1.5 py-0.5 rounded bg-muted/80 text-[11px] font-mono text-muted-foreground tabular-nums shrink-0"
+        className="px-1.5 py-0.5 rounded bg-muted/80 text-[12px] font-mono text-muted-foreground tabular-nums shrink-0"
       >
         {label}
       </span>
@@ -305,7 +305,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
       title={inToc ? '已计入总目（点击排除）' : '未计入总目（点击加入总目）'}
       aria-label={inToc ? '取消计入总目' : '计入总目'}
       aria-pressed={inToc}
-      className={`px-1.5 h-6 rounded text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 disabled:opacity-35 ${
+      className={`yp-touch-target px-1.5 h-6 rounded text-[12px] inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
         inToc
           ? 'bg-primary/10 text-primary hover:bg-primary/15'
           : 'text-muted-foreground hover:text-foreground hover:bg-background'
@@ -353,7 +353,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                 type="button"
                 aria-label="拖拽排序"
                 title="拖拽调整顺序或拖入章节"
-                className="mt-1 text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing shrink-0"
+                className="yp-touch-target mt-1 text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 {...handleProps}
               >
                 <GripVertical size={14} />
@@ -384,7 +384,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                   }
                 />
                 {isPlaceholder && (
-                  <span className="px-1.5 py-0.5 rounded bg-amber-500/12 text-amber-700 dark:text-amber-400 text-[10px] font-medium shrink-0">
+                  <span className="px-1.5 py-0.5 rounded bg-amber-500/12 text-amber-700 dark:text-amber-400 text-[12px] font-medium shrink-0">
                     待关联
                   </span>
                 )}
@@ -396,7 +396,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                   <button
                     type="button"
                     onClick={() => onRequestReplaceArticle(node)}
-                    className="inline-flex items-center gap-1 h-6 px-2 rounded border border-border bg-card text-[11px] font-medium text-foreground hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
+                    className="yp-touch-target inline-flex items-center gap-1 h-6 px-2 rounded border border-border bg-card text-[12px] font-medium text-foreground hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
                   >
                     <Link2 size={11} />
                     <span>关联已有谱文</span>
@@ -420,7 +420,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                   {issue && (
                     <span
                       title="原谱文已删除，请替换引用"
-                      className="inline-flex items-center gap-0.5 text-[11px] text-amber-600 dark:text-amber-400 shrink-0"
+                      className="inline-flex items-center gap-0.5 text-[12px] text-amber-600 dark:text-amber-400 shrink-0"
                     >
                       <AlertTriangle size={12} />
                       已删
@@ -430,7 +430,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
               )}
             </div>
 
-            <div className="flex items-center gap-0.5 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity">
+            <div className="flex items-center gap-0.5 shrink-0 opacity-100">
               {sectionCode !== 'preface' &&
                 renderTocToggle(inToc, () =>
                   onCommand({ type: 'update_article_ref', nodeId: node.id, updates: { inToc: !inToc } }),
@@ -443,7 +443,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                 }
                 title="上移"
                 aria-label="上移条目"
-                className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                className="yp-touch-target w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <ArrowUp size={13} />
               </button>
@@ -455,7 +455,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                 }
                 title="下移"
                 aria-label="下移条目"
-                className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                className="yp-touch-target w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <ArrowDown size={13} />
               </button>
@@ -466,7 +466,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                 }
                 title="删除"
                 aria-label={`删除 ${node.displayTitle}`}
-                className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                className="yp-touch-target w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Trash2 size={13} />
               </button>
@@ -511,7 +511,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                 type="button"
                 aria-label="拖拽排序"
                 title="拖拽调整顺序或拖入章节"
-                className="mt-1 text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing shrink-0"
+                className="yp-touch-target mt-1 text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 {...handleProps}
               >
                 <GripVertical size={14} />
@@ -524,7 +524,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
 
             <div className="flex-1 min-w-0 space-y-1">
               <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px] font-semibold shrink-0">
+                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[12px] font-semibold shrink-0">
                   {meta.badgeLabel}
                 </span>
                 <InlineEditableText
@@ -540,7 +540,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
               </p>
             </div>
 
-            <div className="flex items-center gap-0.5 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity">
+            <div className="flex items-center gap-0.5 shrink-0 opacity-100">
               {sectionCode !== 'preface' &&
                 renderTocToggle(inToc, () =>
                   onCommand({ type: 'update_system_node', nodeId: node.id, updates: { inToc: !inToc } }),
@@ -553,7 +553,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                 }
                 title="上移"
                 aria-label="上移活数据块"
-                className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                className="yp-touch-target w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <ArrowUp size={13} />
               </button>
@@ -565,7 +565,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                 }
                 title="下移"
                 aria-label="下移活数据块"
-                className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                className="yp-touch-target w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <ArrowDown size={13} />
               </button>
@@ -576,7 +576,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                 }
                 title="删除"
                 aria-label={`删除 ${node.displayTitle}`}
-                className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                className="yp-touch-target w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Trash2 size={13} />
               </button>
@@ -620,7 +620,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                   type="button"
                   aria-label="拖拽排序"
                   title="拖拽调整顺序或拖入章节"
-                  className="mt-1 text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing shrink-0"
+                  className="yp-touch-target mt-1 text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   {...handleProps}
                 >
                   <GripVertical size={14} />
@@ -827,7 +827,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-0.5 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity">
+              <div className="flex items-center gap-0.5 shrink-0 opacity-100">
                 <button
                   type="button"
                   disabled={index === 0}
@@ -836,7 +836,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                   }
                   title="上移"
                   aria-label="上移谱系条目"
-                  className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                  className="yp-touch-target w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <ArrowUp size={13} />
                 </button>
@@ -848,7 +848,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                   }
                   title="下移"
                   aria-label="下移谱系条目"
-                  className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                  className="yp-touch-target w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <ArrowDown size={13} />
                 </button>
@@ -859,7 +859,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                   }
                   title="删除"
                   aria-label={`删除 ${node.totalTitle}`}
-                  className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                  className="yp-touch-target w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <Trash2 size={13} />
                 </button>
@@ -918,7 +918,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                       type="button"
                       aria-label="拖拽章节"
                       title="拖拽调整章节顺序"
-                      className="text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing shrink-0"
+                      className="yp-touch-target text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       {...handleProps}
                     >
                       <GripVertical size={14} />
@@ -928,7 +928,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                     type="button"
                     onClick={() => onCommand({ type: 'toggle_chapter_collapsed', sectionCode, chapterId: ch.id })}
                     aria-label={chCollapsed ? '展开章节' : '折叠章节'}
-                    className="text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
+                    className="yp-touch-target text-muted-foreground hover:text-foreground cursor-pointer shrink-0 inline-flex items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {chCollapsed ? (
                       <ChevronDown size={14} />
@@ -941,7 +941,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                     value={ch.title}
                     onCommit={(next) => onCommand({ type: 'rename_chapter', chapterId: ch.id, title: next })}
                   />
-                  <span className="text-[11px] text-muted-foreground font-normal tabular-nums shrink-0">
+                  <span className="text-[12px] text-muted-foreground font-normal tabular-nums shrink-0">
                     ({ch.children.length})
                   </span>
                   {renderPageBadge(ch.id)}
@@ -958,7 +958,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                     onClick={() => onCommand({ type: 'move_node', sectionCode, parentChapterId: undefined, nodeId: ch.id, direction: 'up' })}
                     title="上移章节"
                     aria-label="上移章节"
-                    className="w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                    className="yp-touch-target w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <ArrowUp size={13} />
                   </button>
@@ -970,7 +970,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                     }
                     title="下移章节"
                     aria-label="下移章节"
-                    className="w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                    className="yp-touch-target w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <ArrowDown size={13} />
                   </button>
@@ -979,7 +979,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                     onClick={() => setDeleteTarget({ id: ch.id, title: ch.title })}
                     title={ch.children.length > 0 ? '请先移出章内条目后再删除' : '删除空章节'}
                     aria-label={`删除章节 ${ch.title}`}
-                    className="w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                    className="yp-touch-target w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <Trash2 size={12} />
                   </button>
@@ -997,7 +997,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                     strategy={verticalListSortingStrategy}
                   >
                     {ch.children.length === 0 ? (
-                      <div className="rounded-md border border-dashed border-border/75 py-3 px-3 text-center text-[11px] text-muted-foreground">
+                      <div className="rounded-md border border-dashed border-border/75 py-3 px-3 text-center text-[12px] text-muted-foreground">
                         可将谱文或谱系拖拽至此章内
                       </div>
                     ) : (
@@ -1029,7 +1029,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
       collisionDetection={closestCenter}
       onDragEnd={handleDragEnd}
     >
-      <div className="flex-1 min-w-0 overflow-y-auto px-5 py-4 space-y-4">
+      <div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-4 sm:px-5 py-4 space-y-4">
         {/* 固定前页区：封面与扉页（不入总目录） */}
         {(() => {
           const pub = book.layoutConfig.publishingMeta;
@@ -1052,7 +1052,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
 
           return (
             <section className="rounded-xl border border-border/80 bg-card">
-              <div className="px-4 py-3 flex items-center justify-between gap-3 border-b border-border/60">
+              <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border/60">
                 <div className="flex items-baseline gap-2 min-w-0 flex-wrap">
                   <h2 className="text-[14px] font-semibold tracking-tight text-foreground inline-flex items-center gap-1.5">
                     <BookMarked size={14} className="text-primary shrink-0" />
@@ -1066,7 +1066,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                   <button
                     type="button"
                     onClick={onEditBookMeta}
-                    className="inline-flex items-center gap-1 px-2.5 h-6 rounded-md border border-border/80 bg-background text-[11px] font-medium text-muted-foreground hover:text-primary hover:border-primary/45 transition-colors cursor-pointer shrink-0"
+                    className="yp-touch-target inline-flex items-center gap-1 px-2.5 h-6 rounded-md border border-border/80 bg-background text-[12px] font-medium text-muted-foreground hover:text-primary hover:border-primary/45 transition-colors cursor-pointer shrink-0"
                   >
                     <Pencil size={11} />
                     <span>编辑信息</span>
@@ -1087,7 +1087,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                       </span>
                     </div>
                   </div>
-                  <span className="px-1.5 py-0.5 rounded bg-muted/80 text-[11px] font-mono text-muted-foreground tabular-nums shrink-0">
+                  <span className="px-1.5 py-0.5 rounded bg-muted/80 text-[12px] font-mono text-muted-foreground tabular-nums shrink-0">
                     P.01
                   </span>
                 </div>
@@ -1114,7 +1114,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     {showTitlePage && (
-                      <span className="px-1.5 py-0.5 rounded bg-muted/80 text-[11px] font-mono text-muted-foreground tabular-nums shrink-0">
+                      <span className="px-1.5 py-0.5 rounded bg-muted/80 text-[12px] font-mono text-muted-foreground tabular-nums shrink-0">
                         P.02
                       </span>
                     )}
@@ -1123,7 +1123,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                         type="button"
                         onClick={() => onToggleTitlePage(!showTitlePage)}
                         aria-pressed={showTitlePage}
-                        className={`px-2 h-6 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                        className={`yp-touch-target px-2 h-6 rounded text-[12px] font-medium transition-colors cursor-pointer ${
                           showTitlePage
                             ? 'bg-primary/10 text-primary hover:bg-primary/15'
                             : 'bg-muted text-muted-foreground hover:text-foreground'
@@ -1160,7 +1160,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
               }`}
             >
               {/* 部类标题栏 */}
-              <div className="px-4 py-3 flex items-center justify-between gap-3 border-b border-border/60">
+              <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border/60">
                 <div className="flex items-baseline gap-2 min-w-0 flex-wrap">
                   <h2
                     className={`text-[14px] font-semibold tracking-tight ${
@@ -1172,7 +1172,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                   <span className="text-[12px] text-muted-foreground truncate">
                     {meta.tips}
                   </span>
-                  <span className="text-[11px] text-muted-foreground tabular-nums">
+                  <span className="text-[12px] text-muted-foreground tabular-nums">
                     {sectionItems.length} 项
                   </span>
                 </div>
@@ -1186,7 +1186,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                         onSelectSection(code);
                         onCommand({ type: 'add_chapter', sectionCode: code, title: '新建编章' });
                       }}
-                      className="inline-flex items-center gap-1 px-2 h-6 rounded-md border border-border/80 bg-background text-[11px] font-medium text-muted-foreground hover:text-primary hover:border-primary/45 transition-colors cursor-pointer"
+                      className="yp-touch-target inline-flex items-center gap-1 px-2 h-6 rounded-md border border-border/80 bg-background text-[12px] font-medium text-muted-foreground hover:text-primary hover:border-primary/45 transition-colors cursor-pointer"
                     >
                       <FolderPlus size={12} />
                       <span>新建章</span>
@@ -1199,7 +1199,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
                       e.stopPropagation();
                       onCommand({ type: 'toggle_section_collapsed', sectionCode: code });
                     }}
-                    className="inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
+                    className="yp-touch-target inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <span>{isCollapsed ? '展开' : '收起'}</span>
                     {isCollapsed ? (

@@ -208,7 +208,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
           type="button"
           onClick={() => onApplyTemplate(tpl)}
           aria-pressed={applied}
-          className="w-full p-2 flex items-start gap-2 text-left cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="yp-touch-target w-full p-2 flex items-start gap-2 text-left cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <TemplateMiniature template={tpl} />
           <div className="min-w-0 flex-1 space-y-0.5">
@@ -217,17 +217,17 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                 {tpl.name}
               </span>
               {tpl.isRecommended && (
-                <span className="px-1 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-medium">
+                <span className="px-1 py-0.5 rounded bg-primary/10 text-primary text-[12px] font-medium">
                   推荐
                 </span>
               )}
               {applied && (
-                <span className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px] font-medium">
+                <span className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[12px] font-medium">
                   <Check size={10} /> 当前使用
                 </span>
               )}
             </div>
-            <p className="text-[11px] leading-relaxed text-muted-foreground line-clamp-2">
+            <p className="text-[12px] leading-relaxed text-muted-foreground line-clamp-2">
               {tpl.description}
             </p>
           </div>
@@ -254,13 +254,13 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                   }}
                   autoFocus
                   aria-label={`重命名模板 ${tpl.name}`}
-                  className="flex-1 h-6 px-1.5 text-[11px] rounded border border-primary bg-background focus:outline-none"
+                  className="yp-touch-target flex-1 h-6 px-1.5 text-[12px] rounded border border-primary bg-background focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => handleConfirmRename(tpl.id)}
                   aria-label="确认重命名"
-                  className="h-6 w-6 rounded bg-primary text-primary-foreground flex items-center justify-center cursor-pointer"
+                  className="yp-touch-target h-6 w-6 rounded bg-primary text-primary-foreground flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <Check size={11} />
                 </button>
@@ -273,14 +273,14 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                     setRenamingId(tpl.id);
                     setRenamingValue(tpl.name);
                   }}
-                  className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground hover:text-primary cursor-pointer"
+                  className="yp-touch-target inline-flex items-center gap-0.5 text-[12px] text-muted-foreground hover:text-primary cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <Pencil size={10} /> 重命名
                 </button>
                 <button
                   type="button"
                   onClick={() => onDeleteCustomTemplate(tpl.id)}
-                  className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground hover:text-destructive cursor-pointer"
+                  className="yp-touch-target inline-flex items-center gap-0.5 text-[12px] text-muted-foreground hover:text-destructive cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <Trash2 size={10} /> 删除
                 </button>
@@ -294,14 +294,14 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-background">
-      <div className="h-11 px-4 border-b border-border bg-card flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="min-h-11 px-4 py-1.5 border-b border-border bg-card flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <div className="inline-flex items-center rounded-md border border-border bg-background p-0.5 shrink-0">
             <button
               type="button"
               onClick={() => setDisplayMode('pages')}
               aria-pressed={displayMode === 'pages'}
-              className={`h-6 px-2.5 rounded text-[12px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
+              className={`yp-touch-target h-6 px-2.5 rounded text-[12px] font-medium flex items-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 displayMode === 'pages'
                   ? 'bg-primary text-primary-foreground'
                   : 'text-muted-foreground hover:text-foreground'
@@ -313,7 +313,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
               type="button"
               onClick={() => setDisplayMode('proof')}
               aria-pressed={displayMode === 'proof'}
-              className={`h-6 px-2.5 rounded text-[12px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
+              className={`yp-touch-target h-6 px-2.5 rounded text-[12px] font-medium flex items-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 displayMode === 'proof'
                   ? 'bg-primary text-primary-foreground'
                   : 'text-muted-foreground hover:text-foreground'
@@ -327,13 +327,13 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={onPrintPdf}
-            className="h-8 px-2.5 gap-1.5 text-[12px]"
+            className="yp-touch-target h-8 px-2.5 gap-1.5 text-[12px]"
           >
             <Printer size={13} /> 导出 PDF
           </Button>
@@ -342,7 +342,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
             variant="outline"
             size="sm"
             onClick={onPrevStep}
-            className="h-8 px-2.5 gap-1.5 text-[12px]"
+            className="yp-touch-target h-8 px-2.5 gap-1.5 text-[12px]"
           >
             <ArrowLeft size={13} /> 上一步
           </Button>
@@ -350,17 +350,17 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
             type="button"
             size="sm"
             onClick={onNextStep}
-            className="h-8 px-3 gap-1.5 text-[12px]"
+            className="yp-touch-target h-8 px-3 gap-1.5 text-[12px]"
           >
             下一步：生成谱书 <ArrowRight size={13} />
           </Button>
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 flex overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
         <aside
           aria-label="版式预设与高级参数"
-          className="w-[296px] shrink-0 border-r border-border bg-card flex flex-col min-h-0"
+          className="w-full lg:w-[296px] shrink-0 border-b lg:border-b-0 lg:border-r border-border bg-card flex flex-col min-h-0 max-h-[42vh] lg:max-h-none"
         >
           <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-4">
             <div className="space-y-2">
@@ -368,16 +368,16 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                 <h3 className="text-[12px] font-semibold text-foreground">
                   版式预设
                 </h3>
-                <span className="text-[11px] text-muted-foreground tabular-nums">
+                <span className="text-[12px] text-muted-foreground tabular-nums">
                   可用 {BUILTIN_BOOK_TEMPLATES.length} 套
                 </span>
               </div>
               {groupedBuiltinTemplates.map((section) => (
                 <div key={section.group} className="space-y-1.5">
-                  <div className="text-[11px] font-medium text-muted-foreground">
+                  <div className="text-[12px] font-medium text-muted-foreground">
                     {section.label}
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5">
                     {section.items.map(renderTemplateCard)}
                   </div>
                 </div>
@@ -389,7 +389,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                 <h3 className="text-[12px] font-semibold text-foreground">
                   我的收藏
                 </h3>
-                <span className="text-[11px] text-muted-foreground tabular-nums">
+                <span className="text-[12px] text-muted-foreground tabular-nums">
                   {customTemplates.length}
                 </span>
               </div>
@@ -406,11 +406,11 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                     autoFocus
                     maxLength={24}
                     aria-label="新模板名称"
-                    className="flex-1 h-7 px-2 text-[12px] rounded-md border border-border bg-background focus:outline-none focus:border-primary"
+                    className="yp-touch-target flex-1 h-7 px-2 text-[12px] rounded-md border border-border bg-background focus:outline-none focus:border-primary"
                   />
                   <button
                     type="submit"
-                    className="h-7 px-2 rounded-md bg-primary text-primary-foreground text-[11px] font-medium cursor-pointer shrink-0"
+                    className="yp-touch-target h-7 px-2 rounded-md bg-primary text-primary-foreground text-[12px] font-medium cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     保存
                   </button>
@@ -422,13 +422,13 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                     setNewTemplateName(`${resolvedHall || book.bookName}版式`);
                     setSavingTemplate(true);
                   }}
-                  className="w-full h-8 rounded-md border border-dashed border-primary/50 text-primary hover:bg-primary/[0.05] text-[12px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="yp-touch-target w-full h-8 rounded-md border border-dashed border-primary/50 text-primary hover:bg-primary/[0.05] text-[12px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <BookmarkPlus size={13} /> 收藏当前版式为模板
                 </button>
               )}
               {customTemplates.length > 0 && (
-                <div className="space-y-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5">
                   {customTemplates.map(renderTemplateCard)}
                 </div>
               )}
@@ -439,7 +439,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                 type="button"
                 aria-expanded={advancedOpen}
                 onClick={() => setAdvancedOpen((v) => !v)}
-                className="w-full flex items-center justify-between text-[12px] font-semibold text-foreground cursor-pointer"
+                className="yp-touch-target w-full flex items-center justify-between text-[12px] font-semibold text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
               >
                 <span>高级参数设置</span>
                 {advancedOpen ? (
@@ -450,7 +450,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
               </button>
               {advancedOpen && (
                 <div className="mt-3 grid grid-cols-2 gap-2.5">
-                  <label className="space-y-1 text-[11px] text-muted-foreground">
+                  <label className="space-y-1 text-[12px] text-muted-foreground">
                     <span>装帧方式</span>
                     <FormSelect
                       size="sm"
@@ -467,7 +467,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                       ]}
                     />
                   </label>
-                  <label className="space-y-1 text-[11px] text-muted-foreground">
+                  <label className="space-y-1 text-[12px] text-muted-foreground">
                     <span>谱系排法</span>
                     <FormSelect
                       size="sm"
@@ -488,7 +488,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                       ]}
                     />
                   </label>
-                  <label className="space-y-1 text-[11px] text-muted-foreground">
+                  <label className="space-y-1 text-[12px] text-muted-foreground">
                     <span>纸张规格</span>
                     <FormSelect
                       size="sm"
@@ -506,7 +506,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                       ]}
                     />
                   </label>
-                  <label className="space-y-1 text-[11px] text-muted-foreground">
+                  <label className="space-y-1 text-[12px] text-muted-foreground">
                     <span>边框样式</span>
                     <FormSelect
                       size="sm"
@@ -520,7 +520,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                       options={[...BORDER_OPTIONS]}
                     />
                   </label>
-                  <label className="space-y-1 text-[11px] text-muted-foreground">
+                  <label className="space-y-1 text-[12px] text-muted-foreground">
                     <span>正文字体</span>
                     <FormSelect
                       size="sm"
@@ -534,7 +534,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                       options={[...FONT_OPTIONS]}
                     />
                   </label>
-                  <label className="space-y-1 text-[11px] text-muted-foreground">
+                  <label className="space-y-1 text-[12px] text-muted-foreground">
                     <span>排版密度</span>
                     <FormSelect
                       size="sm"
@@ -548,7 +548,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                       options={[...DENSITY_OPTIONS]}
                     />
                   </label>
-                  <label className="space-y-1 text-[11px] text-muted-foreground">
+                  <label className="space-y-1 text-[12px] text-muted-foreground">
                     <span>鱼尾样式</span>
                     <FormSelect
                       size="sm"
@@ -563,7 +563,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                       options={[...FISHTAIL_OPTIONS]}
                     />
                   </label>
-                  <label className="space-y-1 text-[11px] text-muted-foreground">
+                  <label className="space-y-1 text-[12px] text-muted-foreground">
                     <span>页码样式</span>
                     <FormSelect
                       size="sm"
@@ -578,7 +578,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                       options={[...PAGE_NUMBER_OPTIONS]}
                     />
                   </label>
-                  <label className="flex items-center gap-1.5 text-[11px] text-foreground col-span-2">
+                  <label className="flex items-center gap-1.5 text-[12px] text-foreground col-span-2">
                     <input
                       type="checkbox"
                       checked={layout.showHeaderName}
@@ -588,7 +588,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                     />
                     显示谱眉名称
                   </label>
-                  <label className="flex items-center gap-1.5 text-[11px] text-foreground col-span-2">
+                  <label className="flex items-center gap-1.5 text-[12px] text-foreground col-span-2">
                     <input
                       type="checkbox"
                       checked={layout.showHallName}
@@ -602,15 +602,15 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
               )}
             </div>
           </div>
-          <div className="px-3 py-2 border-t border-border/70 text-[11px] text-muted-foreground shrink-0">
+          <div className="px-3 py-2 border-t border-border/70 text-[12px] text-muted-foreground shrink-0">
             当前规格：{PAPER_SIZE_LABELS[layout.paperSize]}
           </div>
         </aside>
 
-        <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-[var(--surface-subtle)] overflow-hidden">
+        <main className="flex-1 min-w-0 min-h-[320px] lg:min-h-0 flex flex-col bg-[var(--surface-subtle)] overflow-hidden">
           {displayMode === 'proof' ? (
             <>
-              <div className="h-8 px-4 border-b border-border bg-background/80 flex items-center justify-between text-[11px] text-muted-foreground shrink-0">
+              <div className="h-8 px-4 border-b border-border bg-background/80 flex items-center justify-between text-[12px] text-muted-foreground shrink-0">
                 <span>印刷同源校样（与导出 PDF 完全一致）</span>
                 <span className="font-medium text-foreground/80">
                   版心示例：{proofBanxinText}
@@ -653,6 +653,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
           onSaveCurrentAsTemplate={onSaveCurrentAsTemplate}
           onRenameCustomTemplate={onRenameCustomTemplate}
           onDeleteCustomTemplate={onDeleteCustomTemplate}
+          className="hidden xl:flex"
         />
       </div>
     </div>

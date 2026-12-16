@@ -31,6 +31,7 @@ export interface BookRightPanelProps {
   onSaveCurrentAsTemplate: (name: string) => void;
   onRenameCustomTemplate: (id: string, name: string) => void;
   onDeleteCustomTemplate: (id: string) => void;
+  className?: string;
 }
 
 const PAGE_TYPE_LABELS: Record<CompiledPage['type'], string> = {
@@ -58,6 +59,7 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
   onSaveCurrentAsTemplate,
   onRenameCustomTemplate,
   onDeleteCustomTemplate,
+  className = 'flex',
 }) => {
   const [activeTab, setActiveTab] = useState<BookRightTab>('pages');
   const [savingTemplate, setSavingTemplate] = useState(false);
@@ -98,7 +100,7 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
   return (
     <aside
       aria-label="谱书页面与模板"
-      className="w-[248px] shrink-0 border-l border-border bg-background flex flex-col min-h-0 select-none"
+      className={`w-[248px] shrink-0 border-l border-border bg-background flex-col min-h-0 select-none ${className}`}
     >
       {/* Zongyuan-style crisp 2-Tab Header (版式步骤中模板入口已移至左侧预设面板) */}
       {hideTemplates ? (
@@ -156,13 +158,13 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
               >
                 <div className="flex items-center justify-between mb-1.5 px-0.5">
                   <span
-                    className={`text-[11px] font-semibold tabular-nums ${
+                    className={`text-[12px] font-semibold tabular-nums ${
                       isActive ? 'text-primary' : 'text-foreground/80'
                     }`}
                   >
                     {page.pageNo}
                   </span>
-                  <span className="text-[10px] text-muted-foreground">
+                  <span className="text-[12px] text-muted-foreground">
                     {PAGE_TYPE_LABELS[page.type]} · {pageCode}
                   </span>
                 </div>
@@ -221,7 +223,7 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
       {!hideTemplates && activeTab === 'templates' && (
         <div className="flex-1 min-h-0 flex flex-col">
           <div className="p-3 border-b border-border shrink-0 space-y-2">
-            <p className="text-[11px] text-muted-foreground leading-relaxed">
+            <p className="text-[12px] text-muted-foreground leading-relaxed">
               收藏的谱书版式可在所有家族项目中复用。
             </p>
             {savingTemplate ? (
@@ -237,7 +239,7 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
                 />
                 <button
                   type="submit"
-                  className="h-7 px-2 rounded-md bg-primary text-primary-foreground text-[11px] font-medium cursor-pointer shrink-0"
+                  className="h-7 px-2 rounded-md bg-primary text-primary-foreground text-[12px] font-medium cursor-pointer shrink-0"
                 >
                   保存
                 </button>
@@ -249,7 +251,7 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
                   setNewTemplateName(`${hallName || bookName}版式`);
                   setSavingTemplate(true);
                 }}
-                className="w-full h-8 rounded-md border border-dashed border-primary/50 text-primary hover:bg-primary/[0.05] text-[12px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                className="yp-touch-target w-full h-8 rounded-md border border-dashed border-primary/50 text-primary hover:bg-primary/[0.05] text-[12px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <BookmarkPlus size={13} />
                 <span>收藏当前版式为模板</span>
@@ -261,10 +263,10 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
             {groupedTemplates.map((section) => (
               <div key={section.group} className="space-y-2.5">
                 <div className="flex items-center justify-between border-b border-border/70 pb-1">
-                  <span className="text-[11px] font-semibold text-muted-foreground">
+                  <span className="text-[12px] font-semibold text-muted-foreground">
                     {section.label}
                   </span>
-                  <span className="text-[10px] text-muted-foreground tabular-nums">
+                  <span className="text-[12px] text-muted-foreground tabular-nums">
                     {section.items.length}
                   </span>
                 </div>
@@ -294,7 +296,7 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
                           </div>
                         ) : (
                           <div className="w-full h-full border border-current/30 flex flex-col justify-between p-2.5">
-                            <div className="text-[11px] font-bold truncate border-b border-current/20 pb-1">
+                            <div className="text-[12px] font-bold truncate border-b border-current/20 pb-1">
                               {tpl.name}
                             </div>
                             <div className="space-y-1.5 opacity-45">
@@ -313,12 +315,12 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
                           <button
                             type="button"
                             onClick={() => onApplyTemplate(tpl)}
-                            className="bg-primary text-primary-foreground text-[11px] font-medium py-1 px-3.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shadow-sm"
+                            className="yp-touch-target bg-primary text-primary-foreground text-[12px] font-medium py-1 px-3.5 rounded-full transition-opacity cursor-pointer shadow-sm"
                           >
                             应用模板
                           </button>
                           {tpl.isCustom && (
-                            <div className="flex items-center gap-2 text-white text-[10px] opacity-0 group-hover:opacity-100 transition-opacity">
+                            <div className="flex items-center gap-2 text-white text-[12px] opacity-0 group-hover:opacity-100 transition-opacity">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -360,7 +362,7 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
                               if (e.key === 'Escape') setRenamingId(null);
                             }}
                             autoFocus
-                            className="flex-1 h-6 px-1.5 text-[11px] rounded border border-primary bg-background focus:outline-none"
+                            className="flex-1 h-6 px-1.5 text-[12px] rounded border border-primary bg-background focus:outline-none"
                           />
                           <button
                             type="button"
@@ -372,7 +374,7 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
                           </button>
                         </div>
                       ) : (
-                        <div className="text-[11px] font-medium text-foreground text-center truncate">
+                        <div className="text-[12px] font-medium text-foreground text-center truncate">
                           {tpl.name}
                         </div>
                       )}

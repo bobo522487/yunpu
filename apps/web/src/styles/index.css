@@ -39,6 +39,14 @@
   }
 }
 
+/* 触屏/窄屏交互热区基线（ADR-0099 W13）：至少 44×44 CSS 像素。 */
+@media (pointer: coarse), (max-width: 767px) {
+  .yp-touch-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 @utility container {
   margin-inline: auto;
   padding-inline: 2rem;

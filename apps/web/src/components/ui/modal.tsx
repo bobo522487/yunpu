@@ -16,15 +16,38 @@ const SIZE_CLASSES: Record<ModalSize, string> = {
 export interface ModalShellProps {
   open: boolean;
   onClose: () => void;
-  children: React.ReactNode;
+  children?: React.ReactNode;
   size?: ModalSize;
   zIndexClass?: string;
   ariaLabel?: string;
   ariaLabelledBy?: string;
+  ariaDescribedBy?: string;
+  /** 全屏对话框（如电子谱书阅读器）：铺满视口、无遮罩与圆角卡片外壳。 */
+  fullScreen?: boolean;
   closeOnBackdrop?: boolean;
   closeOnEsc?: boolean;
   className?: string;
   'data-testid'?: string;
+}
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'textarea:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
+function collectFocusable(dialog: HTMLElement): HTMLElement[] {
+  return Array.from(
+    dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+  ).filter(
+    (el) =>
+      !el.hasAttribute('hidden') &&
+      el.getAttribute('aria-hidden') !== 'true' &&
+      el.tabIndex >= -1,
+  );
 }
 
 export const ModalShell: React.FC<ModalShellProps> = ({
@@ -35,12 +58,56 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   zIndexClass = 'z-[90]',
   ariaLabel,
   ariaLabelledBy,
+  ariaDescribedBy,
+  fullScreen = false,
   closeOnBackdrop = true,
   closeOnEsc = true,
   className,
   'data-testid': testId,
 }) => {
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+
+  // 记录打开弹窗前最后一次在弹窗外部获得焦点的元素，关闭后归还焦点。
+  useEffect(() => {
+    const handleFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (target.closest('[role="dialog"]')) return;
+      triggerRef.current = target;
+    };
+    document.addEventListener('focusin', handleFocusIn);
+    return () => document.removeEventListener('focusin', handleFocusIn);
+  }, []);
+
+  // 打开时确保焦点进入对话框；优先保留子元素 autoFocus / data-modal-autofocus，
+  // 否则聚焦对话框容器（屏幕阅读器会朗读标题）。关闭时把焦点还给触发元素。
+  useEffect(() => {
+    if (!open) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    const focusTimer = window.setTimeout(() => {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && dialog.contains(active)) return;
+      const preferred = dialog.querySelector<HTMLElement>(
+        '[data-modal-autofocus="true"]',
+      );
+      if (preferred && !preferred.hasAttribute('disabled')) {
+        preferred.focus();
+        return;
+      }
+      dialog.focus();
+    }, 0);
+
+    const trigger = triggerRef.current;
+    return () => {
+      window.clearTimeout(focusTimer);
+      if (trigger && document.contains(trigger)) {
+        trigger.focus();
+      }
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open || !closeOnEsc) return;
@@ -73,30 +140,68 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     };
   }, [open]);
 
+  const handleDialogKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab') return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const focusables = collectFocusable(dialog);
+    if (focusables.length === 0) {
+      e.preventDefault();
+      dialog.focus();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    const inside = active instanceof HTMLElement && dialog.contains(active);
+    if (e.shiftKey) {
+      if (!inside || active === first || active === dialog) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (!inside || active === last || active === dialog) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
   if (!open) return null;
 
   return createPortal(
     <div
       className={cn(
-        'fixed inset-0 flex items-center justify-center p-4 overflow-y-auto',
-        zIndexClass
+        'fixed inset-0 flex',
+        fullScreen
+          ? 'z-[120]'
+          : 'items-center justify-center p-4 overflow-y-auto',
+        !fullScreen && zIndexClass
       )}
     >
-      <div
-        className="fixed inset-0 bg-black/45 backdrop-blur-xs"
-        aria-hidden="true"
-        onClick={closeOnBackdrop ? onClose : undefined}
-      />
+      {!fullScreen && (
+        <div
+          className="fixed inset-0 bg-black/45 backdrop-blur-xs"
+          aria-hidden="true"
+          onClick={closeOnBackdrop ? onClose : undefined}
+        />
+      )}
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
+        tabIndex={-1}
+        onKeyDown={handleDialogKeyDown}
         data-testid={testId}
         className={cn(
-          'relative z-10 w-full flex flex-col max-h-[90vh] rounded-xl border border-border bg-card text-card-foreground shadow-[var(--shadow-popover)] overflow-hidden',
-          SIZE_CLASSES[size],
+          'relative z-10 w-full flex flex-col focus:outline-none',
+          fullScreen
+            ? 'h-full min-h-0 bg-background text-foreground overflow-hidden'
+            : cn(
+                'max-h-[90vh] rounded-xl border border-border bg-card text-card-foreground shadow-[var(--shadow-popover)] overflow-hidden',
+                SIZE_CLASSES[size]
+              ),
           className
         )}
       >
@@ -154,7 +259,7 @@ export const ModalHeader: React.FC<ModalHeaderProps> = ({
         onClick={onClose}
         disabled={closeDisabled}
         aria-label="关闭弹窗"
-        className="w-8 h-8 -mr-1.5 -mt-0.5 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
+        className="yp-touch-target w-8 h-8 -mr-1.5 -mt-0.5 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
       >
         <X size={16} />
       </button>

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { HelpCircle } from 'lucide-react';
 
 export type HelpTipKey =
@@ -75,6 +75,7 @@ export const HelpTipButton: React.FC<HelpTipButtonProps> = ({
 }) => {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
+  const tooltipId = useId();
   const tip = HELP_TIPS[tipKey];
 
   useEffect(() => {
@@ -102,19 +103,30 @@ export const HelpTipButton: React.FC<HelpTipButtonProps> = ({
     >
       <button
         type="button"
-        aria-label={tip.title}
+        aria-label={`查看帮助：${tip.title}`}
+        aria-expanded={open}
+        aria-controls={open ? tooltipId : undefined}
+        aria-describedby={open ? tooltipId : undefined}
         onClick={(e) => {
           e.stopPropagation();
           setOpen((v) => !v);
         }}
-        className="inline-flex items-center justify-center w-4 h-4 rounded-full text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            setOpen(false);
+          }
+        }}
+        className="yp-touch-target inline-flex items-center justify-center w-4 h-4 rounded-full text-muted-foreground hover:text-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <HelpCircle size={13} />
       </button>
 
       {open && (
         <div
+          id={tooltipId}
           role="tooltip"
+          data-help-popover="true"
           onClick={(e) => e.stopPropagation()}
           className="absolute left-1/2 -translate-x-1/2 top-full mt-1.5 z-50 w-60 rounded-lg border border-border bg-popover text-popover-foreground p-3 shadow-lg text-left"
         >

@@ -38,7 +38,7 @@ export const BookViewerReader: React.FC<BookViewerReaderProps> = ({
             {book.bookName}
           </h1>
           {book.volumeNo && (
-            <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
+            <span className="text-[12px] font-medium px-2 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
               {book.volumeNo}
             </span>
           )}
@@ -47,11 +47,11 @@ export const BookViewerReader: React.FC<BookViewerReaderProps> = ({
               {resolvedHall}
             </span>
           )}
-          <span className="text-[11px] text-muted-foreground/80 tabular-nums hidden md:inline shrink-0">
+          <span className="text-[12px] text-muted-foreground/80 tabular-nums hidden md:inline shrink-0">
             · 共 {pages.length} 页
           </span>
         </div>
-        <span className="text-[11px] text-muted-foreground shrink-0">
+        <span className="text-[12px] text-muted-foreground shrink-0">
           在线阅览
         </span>
       </header>
@@ -82,7 +82,7 @@ export const BookViewerReader: React.FC<BookViewerReaderProps> = ({
                   key={p.pageNo}
                   type="button"
                   onClick={() => setActivePageIndex(idx)}
-                  className={`w-full text-left px-2.5 py-2 rounded-lg border text-[12px] transition-colors cursor-pointer ${
+                  className={`yp-touch-target w-full text-left px-2.5 py-2 rounded-lg border text-[12px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     active
                       ? 'border-primary/50 bg-[var(--surface-active)] text-primary font-medium'
                       : 'border-border/70 bg-background/60 text-foreground hover:bg-[var(--surface-hover)]'
@@ -92,7 +92,7 @@ export const BookViewerReader: React.FC<BookViewerReaderProps> = ({
                     <span className="truncate">
                       {p.title || `第 ${p.pageNo} 页`}
                     </span>
-                    <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">
+                    <span className="text-[12px] text-muted-foreground tabular-nums shrink-0">
                       P.{p.pageNo}
                     </span>
                   </div>

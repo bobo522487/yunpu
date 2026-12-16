@@ -68,6 +68,8 @@ export interface BookAssetPickerPanelProps {
     folderName: string;
     articles: Array<{ sourceArticleId: string; sourceTitle: string }>;
   }) => void;
+  /** 窄屏抽屉中可覆盖固定宽度与边框。 */
+  className?: string;
 }
 
 interface FlatChartOption {
@@ -198,14 +200,14 @@ const MemberTreeRow: React.FC<MemberTreeRowProps> = ({
           {person.displayName}
         </span>
 
-        <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">
+        <span className="text-[12px] text-muted-foreground tabular-nums shrink-0">
           [{generation}世]
         </span>
 
         <button
           type="button"
           onClick={() => onPick(person, generation)}
-          className="ml-1 h-6 px-2 rounded text-[11px] font-medium text-primary bg-primary/10 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer shrink-0 inline-flex items-center gap-0.5"
+          className="yp-touch-target ml-1 h-6 px-2 rounded text-[12px] font-medium text-primary bg-primary/10 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer shrink-0 inline-flex items-center gap-0.5"
         >
           <Plus size={11} />
           <span>{actionLabel}</span>
@@ -250,6 +252,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
   onPickLineageMember,
   onPickArticle,
   onPickArticleFolder,
+  className = '',
 }) => {
   const chartOptions = useMemo(() => collectCharts(lineageTree), [lineageTree]);
   const [selectedChartId, setSelectedChartId] = useState<string>('');
@@ -445,7 +448,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
   return (
     <aside
       aria-label="谱书素材池"
-      className="w-[320px] shrink-0 border-l border-border bg-card flex flex-col min-h-0 select-none"
+      className={`bg-card flex flex-col min-h-0 select-none ${className || 'w-[320px] shrink-0 border-l border-border'}`}
     >
       {/* 双 Tab 头部：谱系分支 | 谱文 */}
       <div className="flex border-b border-border shrink-0">
@@ -453,7 +456,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
           type="button"
           onClick={() => onTabChange('lineage')}
           aria-pressed={activeTab === 'lineage'}
-          className={`flex-1 py-2.5 text-[13px] font-medium border-b-2 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+          className={`yp-touch-target flex-1 py-2.5 text-[13px] font-medium border-b-2 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             activeTab === 'lineage'
               ? 'border-primary text-primary'
               : 'border-transparent text-muted-foreground hover:text-foreground'
@@ -466,7 +469,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
           type="button"
           onClick={() => onTabChange('article')}
           aria-pressed={activeTab === 'article'}
-          className={`flex-1 py-2.5 text-[13px] font-medium border-b-2 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+          className={`yp-touch-target flex-1 py-2.5 text-[13px] font-medium border-b-2 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             activeTab === 'article'
               ? 'border-primary text-primary'
               : 'border-transparent text-muted-foreground hover:text-foreground'
@@ -548,14 +551,14 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
                 onChange={(e) => setMemberKeyword(e.target.value)}
                 placeholder="搜索族人姓名"
                 aria-label="搜索族人姓名"
-                className="w-full h-8 pl-7 pr-7 rounded-md border border-border bg-background text-[12px] text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/15 transition-colors"
+                className="yp-touch-target w-full h-8 pl-7 pr-7 rounded-md border border-border bg-background text-[12px] text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/15 transition-colors"
               />
               {memberKeyword && (
                 <button
                   type="button"
                   onClick={() => setMemberKeyword('')}
                   aria-label="清空族人搜索"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  className="yp-touch-target absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <X size={12} />
                 </button>
@@ -584,7 +587,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
                       <span className="truncate text-[13px] text-foreground flex-1 min-w-0">
                         {person.displayName}
                       </span>
-                      <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">
+                      <span className="text-[12px] text-muted-foreground tabular-nums shrink-0">
                         [{gen}世]
                       </span>
                       <button
@@ -597,7 +600,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
                             generation: gen,
                           })
                         }
-                        className="h-6 px-2 rounded text-[11px] font-medium text-primary bg-primary/10 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer shrink-0 inline-flex items-center gap-0.5"
+                        className="yp-touch-target h-6 px-2 rounded text-[12px] font-medium text-primary bg-primary/10 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer shrink-0 inline-flex items-center gap-0.5"
                       >
                         <Plus size={11} />
                         <span>{memberActionLabel}</span>
@@ -645,14 +648,14 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
                 onChange={(e) => setArticleKeyword(e.target.value)}
                 placeholder="搜索谱文或文件夹"
                 aria-label="搜索谱文或文件夹"
-                className="w-full h-8 pl-7 pr-7 rounded-md border border-border bg-background text-[12px] text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/15 transition-colors"
+                className="yp-touch-target w-full h-8 pl-7 pr-7 rounded-md border border-border bg-background text-[12px] text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/15 transition-colors"
               />
               {articleKeyword && (
                 <button
                   type="button"
                   onClick={() => setArticleKeyword('')}
                   aria-label="清空谱文搜索"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  className="yp-touch-target absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <X size={12} />
                 </button>
@@ -697,7 +700,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
                       Boolean(onPickArticleFolder);
                     return (
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-[11px] text-muted-foreground tabular-nums">
+                        <span className="text-[12px] text-muted-foreground tabular-nums">
                           {folderArticles.length} 篇
                         </span>
                         {canAddFolder && (
@@ -712,7 +715,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
                               });
                             }}
                             title="作为编章加入当前分节，并带入夹内全部谱文"
-                            className="h-6 px-2 rounded text-[11px] font-medium text-primary bg-primary/10 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer shrink-0 inline-flex items-center gap-0.5"
+                            className="yp-touch-target h-6 px-2 rounded text-[12px] font-medium text-primary bg-primary/10 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer shrink-0 inline-flex items-center gap-0.5"
                           >
                             <Plus size={11} />
                             <span>整夹</span>
@@ -731,7 +734,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
                       {isReferenced && (
                         <span
                           title="已入册"
-                          className="inline-flex items-center gap-0.5 text-[11px] text-emerald-600 dark:text-emerald-400 shrink-0"
+                          className="inline-flex items-center gap-0.5 text-[12px] text-emerald-600 dark:text-emerald-400 shrink-0"
                         >
                           <Check size={10} />
                           <span>已入册</span>
@@ -746,7 +749,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
                             sourceTitle: title,
                           });
                         }}
-                        className="h-6 px-2 rounded text-[11px] font-medium text-primary bg-primary/10 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer shrink-0 inline-flex items-center gap-0.5"
+                        className="yp-touch-target h-6 px-2 rounded text-[12px] font-medium text-primary bg-primary/10 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer shrink-0 inline-flex items-center gap-0.5"
                       >
                         <Plus size={11} />
                         <span>{articleActionLabel}</span>

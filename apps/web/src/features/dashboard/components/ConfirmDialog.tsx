@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -40,43 +40,9 @@ const ConfirmDialog: React.FC<Props> = ({
   onCancel,
 }) => {
   const inputId = useId();
+  const titleId = useId();
+  const descId = useId();
   const [confirmText, setConfirmText] = useState('');
-  const triggerRef = useRef<HTMLElement | null>(null);
-  const hasOpenedRef = useRef(false);
-
-  // 记录弹窗打开前最后获得焦点的元素；忽略弹窗内部焦点，portal 的 autoFocus
-  // 不会覆盖这个值。改在 focusin 事件里记录，避免在 render 中写 ref。
-  useEffect(() => {
-    const handleFocusIn = (event: FocusEvent) => {
-      const target = event.target;
-      if (!(target instanceof HTMLElement)) return;
-      if (target.closest('[role="dialog"]')) return;
-      triggerRef.current = target;
-    };
-    document.addEventListener('focusin', handleFocusIn);
-    return () => document.removeEventListener('focusin', handleFocusIn);
-  }, []);
-
-  useEffect(() => {
-    if (open) {
-      hasOpenedRef.current = true;
-      return;
-    }
-    if (!hasOpenedRef.current) return;
-    const trigger = triggerRef.current;
-    triggerRef.current = null;
-    hasOpenedRef.current = false;
-    // 关闭后把焦点还给触发按钮，键盘用户不会丢失位置。
-    if (trigger && document.contains(trigger)) trigger.focus();
-  }, [open]);
-
-  useEffect(
-    () => () => {
-      const trigger = triggerRef.current;
-      if (trigger && document.contains(trigger)) trigger.focus();
-    },
-    [],
-  );
 
   const handleCancel = () => {
     setConfirmText('');
@@ -98,17 +64,22 @@ const ConfirmDialog: React.FC<Props> = ({
       onClose={handleCancel}
       size="sm"
       zIndexClass="z-[95]"
-      ariaLabel={title}
+      ariaLabelledBy={titleId}
+      ariaDescribedBy={descId}
       closeOnBackdrop={!pending}
       closeOnEsc={!pending}
     >
       <ModalHeader
         title={title}
+        titleId={titleId}
         onClose={pending ? undefined : handleCancel}
         closeDisabled={pending}
       />
       <ModalBody>
-        <p className="text-[14px] leading-relaxed text-muted-foreground">
+        <p
+          id={descId}
+          className="text-[14px] leading-relaxed text-muted-foreground"
+        >
           {description}
         </p>
         {confirmTextMatch !== undefined && (

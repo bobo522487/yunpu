@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   BookOpen,
   Columns2,
@@ -9,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ModalShell } from '@/components/ui/modal';
 import { LINEAGE_STYLE_LABELS } from '../bookFormat';
 import type { BookEdition, BookRecord } from '../types';
 import {
@@ -41,25 +41,12 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
     setCurrentIndex(0);
   }, [open, edition?.id]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
-
   const tocItems = useMemo(() => {
     const tocPage = pages.find((p) => p.type === 'toc');
     return tocPage?.tocEntries || [];
   }, [pages]);
 
-  if (!open || !edition) return null;
-
-  const layout = edition.layoutSnapshot;
+  const layout = edition?.layoutSnapshot ?? book.layoutConfig;
   const safeIndex = clampPageIndex(currentIndex, pages.length);
 
   const jumpToPageNumber = (pageNo: number) => {
@@ -69,13 +56,15 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
     }
   };
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[120] bg-background flex flex-col"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${book.bookName} 电子谱书阅读器`}
+  return (
+    <ModalShell
+      open={open && Boolean(edition)}
+      onClose={onClose}
+      fullScreen
+      ariaLabel={`${book.bookName} 电子谱书阅读器`}
     >
+      {edition ? (
+        <>
       {/* Top Reader Toolbar */}
       <header className="h-12 px-4 border-b border-border bg-card flex items-center justify-between gap-3 shrink-0 print:hidden">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -84,7 +73,9 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
             variant={showToc ? 'secondary' : 'ghost'}
             size="sm"
             onClick={() => setShowToc((v) => !v)}
-            className="h-8 gap-1.5 text-[12px]"
+            aria-label={showToc ? '收起目录' : '展开目录'}
+            aria-expanded={showToc}
+            className="yp-touch-target h-8 gap-1.5 text-[12px]"
           >
             <List size={14} />
             <span className="hidden sm:inline">目录</span>
@@ -94,7 +85,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
             <span className="text-[13px] font-semibold text-foreground truncate">
               {book.bookName}
             </span>
-            <span className="text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
+            <span className="text-[12px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
               {LINEAGE_STYLE_LABELS[layout.lineageStyle]}
             </span>
           </div>
@@ -105,9 +96,11 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
             type="button"
             variant={!spreadMode ? 'secondary' : 'ghost'}
             size="icon"
-            className="h-8 w-8"
+            className="yp-touch-target h-8 w-8"
             onClick={() => setSpreadMode(false)}
             title="单页阅读"
+            aria-label="单页阅读"
+            aria-pressed={!spreadMode}
           >
             <Square size={14} />
           </Button>
@@ -115,9 +108,11 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
             type="button"
             variant={spreadMode ? 'secondary' : 'ghost'}
             size="icon"
-            className="h-8 w-8"
+            className="yp-touch-target h-8 w-8"
             onClick={() => setSpreadMode(true)}
             title="双页展开"
+            aria-label="双页展开"
+            aria-pressed={spreadMode}
           >
             <Columns2 size={14} />
           </Button>
@@ -127,7 +122,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
             variant="outline"
             size="sm"
             onClick={() => window.print()}
-            className="h-8 gap-1 text-[12px] ml-1"
+            className="yp-touch-target h-8 gap-1 text-[12px] ml-1"
           >
             <Printer size={13} />
             <span className="hidden sm:inline">打印当前页</span>
@@ -137,7 +132,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-8 w-8 ml-1"
+            className="yp-touch-target h-8 w-8 ml-1"
             onClick={onClose}
             aria-label="关闭阅读器"
           >
@@ -201,7 +196,8 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
           keyboardNavigation={open}
         />
       </div>
-    </div>,
-    document.body,
+        </>
+      ) : null}
+    </ModalShell>
   );
 };

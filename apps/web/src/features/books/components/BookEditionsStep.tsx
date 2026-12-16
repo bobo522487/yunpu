@@ -226,7 +226,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
               variant="outline"
               size="sm"
               onClick={onPrevStep}
-              className="gap-1.5 whitespace-nowrap shrink-0"
+              className="yp-touch-target gap-1.5 whitespace-nowrap shrink-0"
             >
               <ArrowLeft size={13} />
               <span>上一步：设置版式</span>
@@ -252,7 +252,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 shrink-0">
-            <label className="inline-flex items-center gap-2 text-[12px] text-foreground cursor-pointer select-none">
+            <label className="yp-touch-target inline-flex items-center gap-2 text-[12px] text-foreground cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={publishToMobile}
@@ -270,7 +270,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
               onClick={() => void handleGenerate()}
               disabled={generating || atLimit}
               data-testid="generate-edition-button"
-              className="gap-1.5 whitespace-nowrap shrink-0"
+              className="yp-touch-target gap-1.5 whitespace-nowrap shrink-0"
             >
               <Sparkles size={14} />
               <span>{generating ? '正在生成…' : '生成谱书版本'}</span>
@@ -302,7 +302,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                   data-testid={`book-edition-card-${edition.id}`}
                   className="rounded-xl border border-border bg-card p-4 md:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-[var(--border-strong)] transition-colors"
                 >
-                  <div className="flex items-start gap-4 min-w-0">
+                  <div className="flex flex-col sm:flex-row items-start gap-4 min-w-0">
                     <BookCoverThumb
                       bookName={book.bookName}
                       volumeNo={book.volumeNo}
@@ -320,13 +320,13 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                           {LINEAGE_STYLE_LABELS[edition.lineageStyle]}
                         </span>
                         {finalized && (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 text-[12px] font-medium text-emerald-700 dark:text-emerald-400">
                             <CheckCircle2 size={12} />
                             <span>已定稿</span>
                           </span>
                         )}
                         <span
-                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium ${
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[12px] font-medium ${
                             published
                               ? 'bg-primary/10 text-primary'
                               : 'bg-muted text-muted-foreground'
@@ -356,7 +356,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                             disabled={isPublishing}
                             aria-pressed={published}
                             data-testid={`edition-publish-toggle-${edition.id}`}
-                            className="inline-flex items-center gap-1 h-6 px-2 rounded border border-border bg-background text-[11px] font-medium text-foreground hover:border-primary/50 hover:text-primary disabled:opacity-50 cursor-pointer"
+                            className="yp-touch-target inline-flex items-center gap-1 h-6 px-2 rounded border border-border bg-background text-[12px] font-medium text-foreground hover:border-primary/50 hover:text-primary disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <Smartphone size={11} />
                             <span>
@@ -387,7 +387,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                       type="button"
                       size="sm"
                       onClick={() => setReaderEdition(edition)}
-                      className="h-8 gap-1.5 text-[12px] whitespace-nowrap"
+                      className="yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap"
                     >
                       <Eye size={13} />
                       <span>在线预览</span>
@@ -397,7 +397,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                       variant="outline"
                       size="sm"
                       onClick={() => handleDownloadProof(edition)}
-                      className="h-8 gap-1.5 text-[12px] whitespace-nowrap"
+                      className="yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap"
                     >
                       <Download size={13} />
                       <span>下载校对稿</span>
@@ -409,7 +409,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                       onClick={() => handleRequestPrint(edition)}
                       disabled={printingId === edition.id}
                       data-testid={`edition-print-button-${edition.id}`}
-                      className="h-8 gap-1.5 text-[12px] whitespace-nowrap"
+                      className="yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap"
                     >
                       <Printer size={13} />
                       <span>
@@ -427,7 +427,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                       title="删除谱书版本"
                       aria-label="删除谱书版本"
                       onClick={() => setDeleteTarget(edition)}
-                      className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                      className="yp-touch-target h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                     >
                       <Trash2 size={14} />
                     </Button>
@@ -446,7 +446,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
               size="sm"
               onClick={() => void handleGenerate()}
               disabled={generating}
-              className="gap-1.5"
+              className="yp-touch-target gap-1.5"
             >
               <Sparkles size={14} />
               <span>

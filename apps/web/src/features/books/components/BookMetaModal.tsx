@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { BookOpen, ChevronDown, ChevronRight, Pencil, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ModalShell } from '@/components/ui/modal';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -42,6 +42,7 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
     headerName?: string;
   }>({});
   const isComposingRef = useRef(false);
+  const titleId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -73,17 +74,6 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
     );
   }, [open, initialValue]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onEsc);
-    return () => document.removeEventListener('keydown', onEsc);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const nextErrors: { bookName?: string; headerName?: string } = {};
@@ -113,48 +103,43 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
     });
   };
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[95] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="bookMetaModalTitle"
+  return (
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      size="md"
+      zIndexClass="z-[95]"
+      ariaLabelledBy={titleId}
     >
-      <div
-        className="fixed inset-0 bg-black/45 backdrop-blur-xs"
-        onClick={onClose}
-      />
+      <div className="flex items-center justify-between px-5 py-3.5 border-b border-border bg-card shrink-0">
+        <h3
+          id={titleId}
+          className="text-[15px] font-semibold text-foreground flex items-center gap-2.5 min-w-0"
+        >
+          <span className="w-7 h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            {mode === 'create' ? (
+              <BookOpen className="w-4 h-4" />
+            ) : (
+              <Pencil className="w-3.5 h-3.5" />
+            )}
+          </span>
+          <span className="truncate">
+            {mode === 'create' ? '新建谱书' : '修改谱书信息'}
+          </span>
+        </h3>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="yp-touch-target h-7 w-7 rounded-full shrink-0"
+          onClick={onClose}
+          aria-label="关闭弹窗"
+        >
+          <X size={15} />
+        </Button>
+      </div>
 
-      <div className="relative z-10 w-full max-w-[480px] rounded-xl border border-border bg-card text-card-foreground shadow-2xl overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-border bg-card">
-          <h3
-            id="bookMetaModalTitle"
-            className="text-[15px] font-semibold text-foreground flex items-center gap-2.5 min-w-0"
-          >
-            <span className="w-7 h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-              {mode === 'create' ? (
-                <BookOpen className="w-4 h-4" />
-              ) : (
-                <Pencil className="w-3.5 h-3.5" />
-              )}
-            </span>
-            <span className="truncate">
-              {mode === 'create' ? '新建谱书' : '修改谱书信息'}
-            </span>
-          </h3>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 rounded-full shrink-0"
-            onClick={onClose}
-            aria-label="关闭弹窗"
-          >
-            <X size={15} />
-          </Button>
-        </div>
-
-        <form onSubmit={handleSubmit} noValidate>
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col min-h-0 flex-1">
           <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
             <div className="space-y-1.5">
               <Label
@@ -396,8 +381,6 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
             </Button>
           </div>
         </form>
-      </div>
-    </div>,
-    document.body
+    </ModalShell>
   );
 };

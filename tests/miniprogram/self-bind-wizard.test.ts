@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import wizard from "../../apps/miniprogram/lib/self-bind-wizard.js";
+import wizard from "../../apps/miniprogram/lib/person-binding-controller.js";
 
 describe("miniprogram self-bind-wizard helpers (ADR-0094)", () => {
   it("validates 4-digit birth years within 1850..2100", () => {

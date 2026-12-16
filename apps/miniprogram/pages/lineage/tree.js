@@ -10,6 +10,10 @@ const {
   authedMutate,
 } = require("../../lib/session");
 const {
+  computeCenteredViewport,
+  computeResetViewport,
+} = require("../../lib/lineage-viewport");
+const {
   H_CARD_WIDTH,
   resolveOrientationViewMode,
   computeFloatingRulerItems,
@@ -256,16 +260,13 @@ Page({
     this._generationRuler = layout.generationRuler || [];
     this._lastRulerSig = "";
 
-    const viewX = isHorizontal
-      ? Math.min(
-          0,
-          Math.round(48 - layout.focusPoint.x + Math.round(H_CARD_WIDTH / 2)),
-        )
-      : Math.min(0, Math.round(this._viewportWidth / 2 - layout.focusPoint.x));
-    const viewY = Math.min(
-      0,
-      Math.round(this._viewportHeight * 0.38 - layout.focusPoint.y),
-    );
+    const { viewX, viewY } = computeCenteredViewport({
+      point: layout.focusPoint,
+      mode,
+      viewportWidth: this._viewportWidth,
+      viewportHeight: this._viewportHeight,
+      hCardWidth: H_CARD_WIDTH,
+    });
     this._currentX = viewX;
     this._currentY = viewY;
     this._currentScale = 1;
@@ -516,31 +517,24 @@ Page({
     this._syncFloatingRuler(false);
   },
 
-  _panToPerson(personId) {
-    const pos = this._personToUnitMap[personId];
-    if (!pos) return;
-    const isHorizontal = this.data.viewMode === "horizontal";
-    const targetX = isHorizontal
-      ? Math.min(0, Math.round(48 - pos.x + Math.round(H_CARD_WIDTH / 2)))
-      : Math.min(0, Math.round(this._viewportWidth / 2 - pos.x));
-    const targetY = Math.min(
-      0,
-      Math.round(this._viewportHeight * 0.38 - pos.y),
-    );
+  _animateViewportTo(target, prev) {
+    const fromX = prev ? prev.viewX : this._currentX;
+    const fromY = prev ? prev.viewY : this._currentY;
+    const fromScale = prev ? prev.scaleValue : this._currentScale;
     this.setData(
       {
-        viewX: this._currentX,
-        viewY: this._currentY,
-        scaleValue: this._currentScale,
+        viewX: fromX,
+        viewY: fromY,
+        scaleValue: fromScale,
       },
       () => {
-        this._currentX = targetX;
-        this._currentY = targetY;
-        this._currentScale = 1;
+        this._currentX = target.viewX;
+        this._currentY = target.viewY;
+        this._currentScale = target.scaleValue;
         this.setData({
-          viewX: targetX,
-          viewY: targetY,
-          scaleValue: 1,
+          viewX: target.viewX,
+          viewY: target.viewY,
+          scaleValue: target.scaleValue,
         });
         this._syncZoomControls();
         this._syncFloatingRuler(true);
@@ -548,44 +542,37 @@ Page({
     );
   },
 
+  _panToPerson(personId) {
+    const pos = this._personToUnitMap[personId];
+    if (!pos) return;
+    const target = computeCenteredViewport({
+      point: pos,
+      mode: this.data.viewMode,
+      viewportWidth: this._viewportWidth,
+      viewportHeight: this._viewportHeight,
+      hCardWidth: H_CARD_WIDTH,
+    });
+    this._animateViewportTo(target);
+  },
+
   onResetView() {
-    const prevX = this._currentX;
-    const prevY = this._currentY;
-    const prevScale = this._currentScale;
+    const prev = {
+      viewX: this._currentX,
+      viewY: this._currentY,
+      scaleValue: this._currentScale,
+    };
     this.setData({ viewMenuOpen: false });
     this._ensureSession().resetFoldState();
-    const pos = this._personToUnitMap[this.data.focusPersonId];
-    const isHorizontal = this.data.viewMode === "horizontal";
-    const targetX = pos ? pos.x : this.data.canvasWidth / 2;
-    const targetY = pos ? pos.y : 160;
-    const resetX = isHorizontal
-      ? pos
-        ? Math.min(0, Math.round(48 - pos.x + Math.round(H_CARD_WIDTH / 2)))
-        : 0
-      : Math.min(0, Math.round(this._viewportWidth / 2 - targetX));
-    const resetY = Math.min(
-      0,
-      Math.round(this._viewportHeight * 0.38 - targetY),
-    );
-    this.setData(
-      {
-        viewX: prevX,
-        viewY: prevY,
-        scaleValue: prevScale,
-      },
-      () => {
-        this._currentX = resetX;
-        this._currentY = resetY;
-        this._currentScale = 1;
-        this.setData({
-          viewX: resetX,
-          viewY: resetY,
-          scaleValue: 1,
-        });
-        this._syncZoomControls();
-        this._syncFloatingRuler(true);
-      },
-    );
+    const pos = this._personToUnitMap[this.data.focusPersonId] || null;
+    const target = computeResetViewport({
+      focusPoint: pos,
+      canvasWidth: this.data.canvasWidth,
+      mode: this.data.viewMode,
+      viewportWidth: this._viewportWidth,
+      viewportHeight: this._viewportHeight,
+      hCardWidth: H_CARD_WIDTH,
+    });
+    this._animateViewportTo(target, prev);
   },
 
   onTapPerson(e) {

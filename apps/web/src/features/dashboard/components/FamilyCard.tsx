@@ -19,17 +19,6 @@ const BOOK_FONT_FAMILY = getFrontMatterFontStack('qijic');
 const COVER_TITLE_STYLE = DEFAULT_FRONT_MATTER_FIELD_STYLES['cover.title'];
 const COVER_META_STYLE = DEFAULT_FRONT_MATTER_FIELD_STYLES['cover.junwang'];
 
-/**
- * 主题邻近色题签底面：与页面 --background 保持明显明度差（ΔL ≥ 0.10），避免融进浅色/暗色底板。
- * - 默认冷色预设：浅色呈清雅天青玉纸，暗色呈深黛青墨纸
- * - 暖阳暮色预设：浅色呈温润古宣缃纸，暗色呈深檀琥珀纸
- */
-const PLAQUE_SURFACE_STYLE: React.CSSProperties = {
-  backgroundColor: 'color-mix(in oklch, var(--accent) 88%, var(--primary) 12%)',
-  backgroundImage:
-    'linear-gradient(180deg, color-mix(in oklch, var(--accent) 92%, var(--primary) 8%) 0%, color-mix(in oklch, var(--accent) 84%, var(--primary) 16%) 100%)',
-};
-
 const VERTICAL_META_STYLE: React.CSSProperties = {
   fontFamily: BOOK_FONT_FAMILY,
   fontWeight: 400,
@@ -84,41 +73,24 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
       data-document-count={articleCount}
       data-book-count={bookCount}
       data-is-current={String(isCurrent)}
-      className={`family-card group relative overflow-hidden rounded-xl transition-all duration-200 hover:-translate-y-0.5 ${
-        isCurrent
-          ? 'ring-2 ring-primary/70 shadow-[var(--shadow-card-hover)]'
-          : 'shadow-[var(--shadow-card)] hover:ring-1 hover:ring-primary/45 hover:shadow-[var(--shadow-card-hover)]'
-      }`}
+      className="family-card group relative rounded-none shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]"
     >
-      {/* 复刻谱书封面双线题签：整卡点击直达谱系 */}
+      {/* 直角古籍题签：采用谱系男性色底面与素宣白字，所有家族卡片样式完全一致 */}
       <button
         type="button"
         onClick={() => onNavigate(project, '/lineage')}
         title={`进入「${project.name}」谱系`}
         aria-label={`进入「${project.name}」谱系`}
-        style={PLAQUE_SURFACE_STYLE}
-        className="relative block w-full cursor-pointer p-2.5 text-left text-foreground transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="relative block w-full cursor-pointer rounded-none bg-lineage-male p-2.5 text-left text-[#FAF8F3] transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FAF8F3]/85"
       >
         {/* 谱书同款双栏框线：外 2px 内 1px */}
-        <div
-          className={`border-2 p-[3px] transition-colors duration-200 ${
-            isCurrent
-              ? 'border-primary'
-              : 'border-foreground/75 group-hover:border-foreground'
-          }`}
-        >
-          <div
-            className={`relative flex h-[380px] flex-row-reverse items-stretch justify-between overflow-hidden border px-3 py-4 transition-colors duration-200 ${
-              isCurrent
-                ? 'border-primary/60'
-                : 'border-foreground/50 group-hover:border-foreground/75'
-            }`}
-          >
+        <div className="border-2 border-[#FAF8F3]/80 p-[3px] transition-colors duration-200 group-hover:border-[#FAF8F3]">
+          <div className="relative flex h-[380px] flex-row-reverse items-stretch justify-between overflow-hidden border border-[#FAF8F3]/50 px-3 py-4 transition-colors duration-200 group-hover:border-[#FAF8F3]/75">
             {/* 右列：右上竖排 郡望 · 堂号 */}
             <div className="flex h-full w-6 shrink-0 flex-col items-center justify-start">
               {(junwangText || hallText) && (
                 <div
-                  className="flex flex-row items-center whitespace-nowrap opacity-90"
+                  className="flex flex-row items-center whitespace-nowrap opacity-92"
                   style={VERTICAL_META_STYLE}
                 >
                   {junwangText && <span>{junwangText}</span>}
@@ -144,7 +116,7 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
             <div className="flex h-full w-7 shrink-0 flex-col items-center justify-end gap-2.5">
               {ancestorText && (
                 <span
-                  className="whitespace-nowrap opacity-90"
+                  className="whitespace-nowrap opacity-92"
                   style={VERTICAL_META_STYLE}
                 >
                   {ancestorText}

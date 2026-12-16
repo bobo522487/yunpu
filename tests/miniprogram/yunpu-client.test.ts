@@ -4,11 +4,15 @@ import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { ACTION_ROUTE_MAP, isAllowedMiniProgramApiPath } =
-  require("../../apps/miniprogram/lib/routes.js") as {
-    ACTION_ROUTE_MAP: Record<string, string>;
-    isAllowedMiniProgramApiPath: (method: string, path: string) => boolean;
-  };
+const {
+  ACTION_ROUTE_MAP,
+  ALLOWED_API_ROUTE_SPECS,
+  isAllowedMiniProgramApiPath,
+} = require("../../apps/miniprogram/lib/routes.js") as {
+  ACTION_ROUTE_MAP: Record<string, string>;
+  ALLOWED_API_ROUTE_SPECS: ReadonlyArray<{ method: string; template: string }>;
+  isAllowedMiniProgramApiPath: (method: string, path: string) => boolean;
+};
 const { REQUEST_TIMEOUT_MS, createYunpuClient, parseScanResult } =
   require("../../apps/miniprogram/lib/yunpu-client.js") as {
     REQUEST_TIMEOUT_MS: number;
@@ -423,5 +427,73 @@ describe("ADR-0096 cloud relay retirement", () => {
       readFileSync(resolve(root, "project.config.json"), "utf8"),
     ) as Record<string, unknown>;
     expect(projectConfig).not.toHaveProperty("cloudfunctionRoot");
+  });
+});
+
+describe("Candidate 04 contract-driven route whitelist & X-Request-Id", () => {
+  it("matches every ACTION_ROUTE_MAP and ALLOWED_API_ROUTE_SPECS entry against contracts/openapi.json", () => {
+    const openapiPath = resolve(__dirname, "../../contracts/openapi.json");
+    const openapi = JSON.parse(readFileSync(openapiPath, "utf8")) as {
+      paths: Record<string, Record<string, unknown>>;
+    };
+
+    for (const [action, routePath] of Object.entries(ACTION_ROUTE_MAP)) {
+      const ops = openapi.paths[routePath];
+      expect(
+        ops && Object.hasOwn(ops, "post"),
+        `ACTION_ROUTE_MAP.${action} (${routePath}) must exist as POST in contracts/openapi.json`,
+      ).toBe(true);
+    }
+
+    for (const spec of ALLOWED_API_ROUTE_SPECS) {
+      const ops = openapi.paths[spec.template];
+      const lowerMethod = spec.method.toLowerCase();
+      expect(
+        ops && Object.hasOwn(ops, lowerMethod),
+        `ALLOWED_API_ROUTE_SPECS ${spec.method} ${spec.template} must exist in contracts/openapi.json`,
+      ).toBe(true);
+    }
+  });
+
+  it("propagates X-Request-Id header and returns response requestId or structured network error", async () => {
+    const request = vi.fn(({ header, success }) => {
+      expect(header["X-Request-Id"]).toBe("mp-req-fixed-1");
+      success({
+        statusCode: 200,
+        header: { "x-request-id": "srv-req-99" },
+        data: { ok: true, data: { items: [] } },
+      });
+    });
+
+    const client = createYunpuClient({
+      config: { API_BASE_URL: "https://yunpu.t-plus.com.cn" },
+      wxApi: { request },
+      generateRequestId: () => "mp-req-fixed-1",
+    });
+
+    const res = (await client.apiRequest({
+      method: "GET",
+      path: "/api/v1/projects",
+      token: "tok-1",
+    })) as { statusCode: number; data: unknown; requestId?: string };
+    expect(res.requestId).toBe("srv-req-99");
+
+    const timeoutClient = createYunpuClient({
+      config: { API_BASE_URL: "https://yunpu.t-plus.com.cn" },
+      wxApi: {
+        request: ({ fail }: { fail: (e: unknown) => void }) =>
+          fail({ errMsg: "request:fail timeout" }),
+      },
+      generateRequestId: () => "mp-req-timeout-2",
+    });
+
+    await expect(
+      timeoutClient.apiRequest({ method: "GET", path: "/api/v1/projects" }),
+    ).rejects.toMatchObject({
+      name: "MiniProgramApiError",
+      code: "TIMEOUT",
+      statusCode: 0,
+      requestId: "mp-req-timeout-2",
+    });
   });
 });

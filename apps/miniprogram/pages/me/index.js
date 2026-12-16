@@ -1,10 +1,9 @@
 const { callAction, parseScanResult } = require("../../lib/yunpu-client");
 const {
-  ensureMiniProgramSession,
+  resolveActiveFamilyContext,
   loginWithSms,
   loginWithPassword,
   signOutMiniProgram,
-  getActiveProjectId,
   setActiveProjectId,
   authedGet,
 } = require("../../lib/session");
@@ -86,26 +85,24 @@ Page({
 
   async refreshState() {
     this.setData({ errorMsg: "" });
-    const session = await ensureMiniProgramSession();
-    if (!session.authenticated) {
-      this.setData({
-        authState: "guest",
-        user: null,
-        projects: [],
-        activeProject: null,
-        boundPersonName: "",
-      });
-      return;
-    }
-
-    const user = session.user || { name: "云谱成员" };
-    this.setData({ authState: "ready", user });
-
     try {
-      const projPayload = await authedGet("/api/v1/projects");
-      const projects = (projPayload && projPayload.items) || [];
-      if (projects.length === 0) {
+      const ctx = await resolveActiveFamilyContext();
+      if (!ctx.authenticated) {
         this.setData({
+          authState: "guest",
+          user: null,
+          projects: [],
+          activeProject: null,
+          boundPersonName: "",
+        });
+        return;
+      }
+
+      const user = (ctx.session && ctx.session.user) || { name: "云谱成员" };
+      if (!ctx.activeProject) {
+        this.setData({
+          authState: "ready",
+          user,
           projects: [],
           activeProject: null,
           roleLabel: "云谱成员",
@@ -115,29 +112,24 @@ Page({
         return;
       }
 
-      const savedId = getActiveProjectId();
-      let idx = projects.findIndex((p) => p.id === savedId);
-      if (idx < 0) idx = 0;
-      const activeProject = projects[idx];
-      if (activeProject.id !== savedId) {
-        setActiveProjectId(activeProject.id);
-      }
-
       const bindingPayload = await authedGet(
-        `/api/v1/projects/${activeProject.id}/person-binding`,
+        `/api/v1/projects/${ctx.activeProject.id}/person-binding`,
       ).catch(() => ({ boundPerson: null }));
       const bound =
         (bindingPayload && bindingPayload.boundPerson) ||
-        activeProject.myBoundPerson ||
+        ctx.activeProject.myBoundPerson ||
         null;
 
       this.setData({
-        projects,
-        projectIndex: idx,
-        activeProject,
-        roleLabel: ROLE_LABELS[activeProject.myRole] || "查看者",
+        authState: "ready",
+        user,
+        projects: ctx.projects,
+        projectIndex: ctx.projectIndex,
+        activeProject: ctx.activeProject,
+        roleLabel: ROLE_LABELS[ctx.activeProject.myRole] || "查看者",
         surnameBadge:
-          String(activeProject.surname || user.name || "族").slice(0, 1) || "族",
+          String(ctx.activeProject.surname || user.name || "族").slice(0, 1) ||
+          "族",
         boundPersonName: (bound && bound.displayName) || "",
       });
     } catch (err) {
@@ -145,6 +137,7 @@ Page({
         this.setData({ authState: "guest", user: null });
       } else {
         this.setData({
+          authState: "ready",
           errorMsg: (err && err.message) || "加载失败，请稍后重试",
         });
       }

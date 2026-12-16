@@ -1,6 +1,7 @@
 const config = require("../../config");
 const {
   ensureMiniProgramSession,
+  resolveActiveFamilyContext,
   getActiveProjectId,
   setActiveProjectId,
   getActiveLineageId,
@@ -84,6 +85,7 @@ Page({
       apiBaseUrl: config.API_BASE_URL || "",
       transport: {
         ensureSession: ensureMiniProgramSession,
+        resolveActiveFamilyContext,
         get: authedGet,
         mutate: authedMutate,
       },

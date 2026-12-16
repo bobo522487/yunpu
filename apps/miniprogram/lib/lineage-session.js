@@ -5,6 +5,7 @@
  * 异步竞态与持久化编排，让 `pages/lineage/tree.js` 退化为极薄的 `wx` 视图与手势适配器。
  */
 
+const { resolveActiveFamilyContextWithDeps } = require("./session");
 const {
   buildCoreTopologyForLayout,
   buildTreeLayout,
@@ -619,27 +620,36 @@ function createMiniProgramLineageSession(deps) {
   }
 
   async function bootstrap() {
-    const session = await transport.ensureSession();
-    if (!session || !session.authenticated) {
-      patchState({ authState: "guest", errorMsg: "" });
-      return;
-    }
-
-    const accountPhone =
-      (session &&
-        session.user &&
-        (session.user.phone || session.user.phoneNumber)) ||
-      "";
-    patchState({
-      authState: "ready",
-      errorMsg: "",
-      accountPhone,
-      accountPhoneMasked: maskPhone(accountPhone),
-    });
     try {
-      const payload = await transport.get("/api/v1/projects");
-      const projects = (payload && payload.items) || [];
-      if (projects.length === 0) {
+      const ctx =
+        typeof transport.resolveActiveFamilyContext === "function"
+          ? await transport.resolveActiveFamilyContext()
+          : await resolveActiveFamilyContextWithDeps({
+              ensureSession: transport.ensureSession,
+              get: transport.get,
+              getActiveProjectId: storage.getActiveProjectId,
+              setActiveProjectId: storage.setActiveProjectId,
+            });
+      if (!ctx || !ctx.authenticated) {
+        patchState({ authState: "guest", errorMsg: "" });
+        return;
+      }
+
+      const session = ctx.session;
+      const accountPhone =
+        (session &&
+          session.user &&
+          (session.user.phone || session.user.phoneNumber)) ||
+        "";
+      patchState({
+        authState: "ready",
+        errorMsg: "",
+        accountPhone,
+        accountPhoneMasked: maskPhone(accountPhone),
+      });
+
+      const projects = ctx.projects || [];
+      if (projects.length === 0 || !ctx.activeProject) {
         resetGraphCache();
         patchState({
           projects: [],
@@ -658,14 +668,7 @@ function createMiniProgramLineageSession(deps) {
         return;
       }
 
-      const savedProjectId = storage.getActiveProjectId();
-      let idx = projects.findIndex((p) => p.id === savedProjectId);
-      if (idx < 0) idx = 0;
-      const activeProject = projects[idx];
-      if (activeProject.id !== savedProjectId) {
-        storage.setActiveProjectId(activeProject.id);
-      }
-
+      const activeProject = ctx.activeProject;
       const myRole = activeProject.myRole || "viewer";
       patchState({
         projects,
@@ -2318,9 +2321,9 @@ function createMiniProgramLineageSession(deps) {
       const msg = (err && err.message) || "发送验证码失败，请确认谱中已预留手机号";
       const code = (err && err.code) || "";
       const isMismatch =
+        code === "VALIDATION" ||
         code === "BAD_REQUEST" ||
-        code === "CONFLICT" ||
-        /手机|预留|不一致|未留|匹配/.test(msg);
+        code === "CONFLICT";
       patchState({
         selfBindError: msg,
         selfBindPhoneMismatch: isMismatch,

@@ -123,20 +123,25 @@ describe('封面字段级显示开关（ADR-0100）', () => {
     assert.doesNotMatch(proofHtml, /class="cover-meta">[^<]*编修 ·/);
   });
 
-  it('封面确认区复用 liveEdition，组件内不触发第二次编译（ADR-0100）', () => {
+  it('选择封面步复用 liveEdition，组件内不触发第二次编译（ADR-0100/ADR-0101）', () => {
     // 组件层唯一的 compileBookEdition 调用点应在 BookWorkspace；
-    // BookLayoutStep 只消费传入的 edition（大图确认复用同一快照）。
-    const stepPath = fileURLToPath(
+    // BookCoverStep 与 BookLayoutStep 都只消费传入的 edition（封面大图复用同一快照）。
+    const coverStepPath = fileURLToPath(
+      new URL('./components/BookCoverStep.tsx', import.meta.url),
+    );
+    const layoutStepPath = fileURLToPath(
       new URL('./components/BookLayoutStep.tsx', import.meta.url),
     );
     const workspacePath = fileURLToPath(
       new URL('./components/BookWorkspace.tsx', import.meta.url),
     );
-    const stepSource = readFileSync(stepPath, 'utf8');
+    const coverSource = readFileSync(coverStepPath, 'utf8');
+    const layoutSource = readFileSync(layoutStepPath, 'utf8');
     const workspaceSource = readFileSync(workspacePath, 'utf8');
 
-    expect(stepSource).not.toMatch(/compileBookEdition\s*\(/);
-    expect(stepSource).toMatch(/edition\.pages\s*\?\?/);
+    expect(coverSource).not.toMatch(/compileBookEdition\s*\(/);
+    expect(coverSource).toMatch(/edition\.pages\s*\?\?/);
+    expect(layoutSource).not.toMatch(/compileBookEdition\s*\(/);
     expect(workspaceSource).toMatch(/compileBookEdition\s*\(/);
   });
 

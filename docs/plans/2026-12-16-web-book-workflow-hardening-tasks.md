@@ -212,3 +212,12 @@
 - **W15 性能基线与共享口径**：新增 opt-in 基准 `apps/web/src/features/books/bookCompiler.perf.test.ts` 与报告 `docs/plans/2026-12-16-book-compiler-performance-baseline.md`。开发服务器（Linux/Node 26.13.1）1000 人/30 篇/296 页：`compileBookEdition` 中位 178.71 ms（p95 211.59 ms），印刷 HTML 4.44 ms，单页预览 0.66–0.85 ms，版式步骤切换 SSR 32.25 ms；规模 300/1000/2500 人中位 65.49/175.64/877.28 ms。结论：步骤切换无需重编译，但编辑触发全量同步编译超过帧预算，生成版本存在重复编译；本阶段不实施缓存/Worker，建议后续复用 `liveEdition`、大谱书 Worker/防抖与按文章/谱系节点增量缓存；不整体迁移 `compileBookEdition` 到共享包，优先抽取双端重复的 `CompiledPage` 展示归一化/中文数字口径到共享纯函数模块（详见基线条目报告）。
 - **W12–W15 验证**：Web 全量单元测试 97 文件（96 通过、1 个 opt-in 性能基准默认跳过），394 用例通过、1 跳过（含 `modal.test.ts`、`bookA11y.test.ts`、`bookResponsive.test.ts`、`bookWorkflowSplit.test.ts`）；Web typecheck、生产构建通过；Web ESLint 0 error；小程序 `book-reader.test.ts` 与 `yunpu-client.test.ts` 共 17 用例通过；W15 基线用例在开发服务器 Node 26.13.1 执行通过并清理临时文件。
 - **说明**：本机无 Playwright/Chromium，W12–W13 的键盘与 375/768 视口验收以 DOM 测试（happy-dom）、SSR 断言与静态约束覆盖，未做真实浏览器截图回归；`tests/genealogy/article-book-cloud.test.ts` 等依赖 PostgreSQL 的集成用例仍由 CI/开发服务器数据库环境执行。
+
+### W16 封面独立为第一步、工作流回到四步（2026-12-16 续，ADR-0101）
+
+- [x] 新增 `BookCoverStep`（`选择封面`）：封面信息摘要 + 编辑入口、装帧样式切换（`BINDING_LABELS`）、4 个封面字段显示开关（迁移自 `BookLayoutStep`）、复用 `liveEdition` 的封面大图预览；组件内不调用 `compileBookEdition`，与印刷校样、导出 PDF 同源。
+- [x] `bookWorkspaceStep` 状态机三步 → 四步：`BOOK_WORKSPACE_STEPS = [cover, catalog, layout, editions]`，`resolveBookWorkspaceStep` 默认 `cover`，旧 `?step=catalog|layout|editions` 深链继续有效；`BookStepNav` 键盘导航与 `stepCompleted` 扩展到四步。
+- [x] `BookLayoutStep` 移除封面确认区（顶部按钮、左侧字段区、cover 预览分支），回归纯版式配置；`HelpTipButton` 新增 `book-cover` 并更新四步提示文案；空态文案改四步。
+- [x] ADR-0101 取代 ADR-0100 决策 1；ADR-0100 顶部加状态标注，决策 2/3 继续有效。
+- [x] 测试：`BookCoverStep.test.ts`（2 用例）、`bookWorkspaceStep.test.ts` 四步断言、`BookLayoutStep.test.ts` 去封面断言、`bookCoverFields.test.ts` 静态断言改指向 `BookCoverStep`；Web typecheck 通过。
+

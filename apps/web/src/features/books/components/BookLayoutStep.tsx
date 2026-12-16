@@ -3,7 +3,6 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  BookMarked,
   BookmarkPlus,
   Check,
   ChevronDown,
@@ -52,26 +51,9 @@ export interface BookLayoutStepProps {
   onNextStep: () => void;
 }
 
-type PreviewDisplayMode = 'pages' | 'cover' | 'proof';
+type PreviewDisplayMode = 'pages' | 'proof';
 
 const BUILTIN_GROUPS = ['cover', 'prose', 'lineage'] as const;
-
-/** 封面字段级显示开关（ADR-0100）：key 与 BookLayoutConfig 字段名一致。 */
-const COVER_FIELD_SWITCHES = [
-  { key: 'showCoverHallName', label: '堂号 / 家族' },
-  { key: 'showCoverVolume', label: '卷次' },
-  { key: 'showCoverEditor', label: '编修者' },
-  { key: 'showCoverCompilationDate', label: '编修年份' },
-] as const satisfies ReadonlyArray<{
-  key: keyof Pick<
-    BookLayoutConfig,
-    | 'showCoverHallName'
-    | 'showCoverVolume'
-    | 'showCoverEditor'
-    | 'showCoverCompilationDate'
-  >;
-  label: string;
-}>;
 
 const BORDER_OPTIONS = [
   { value: 'double', label: '双边框（古籍）' },
@@ -329,21 +311,6 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => {
-                setActivePageIndex(0);
-                setDisplayMode('cover');
-              }}
-              aria-pressed={displayMode === 'cover'}
-              className={`yp-touch-target h-6 px-2.5 rounded text-[12px] font-medium flex items-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                displayMode === 'cover'
-                  ? 'bg-primary text-primary-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <BookMarked size={12} /> 封面确认
-            </button>
-            <button
-              type="button"
               onClick={() => setDisplayMode('proof')}
               aria-pressed={displayMode === 'proof'}
               className={`yp-touch-target h-6 px-2.5 rounded text-[12px] font-medium flex items-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
@@ -356,9 +323,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
             </button>
           </div>
           <span className="text-[12px] text-muted-foreground hidden md:inline truncate">
-            {displayMode === 'cover'
-              ? '封面预览与印刷校样、导出 PDF 同源 · 生成谱书版本时随快照固化'
-              : `共 ${pages.length} 页 · 实时预览与导出 PDF 同源`}
+            共 {pages.length} 页 · 实时预览与导出 PDF 同源
           </span>
         </div>
 
@@ -398,48 +363,6 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
           className="w-full lg:w-[296px] shrink-0 border-b lg:border-b-0 lg:border-r border-border bg-card flex flex-col min-h-0 max-h-[42vh] lg:max-h-none"
         >
           <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-4">
-            <section
-              aria-label="封面字段显示设置"
-              className="space-y-2 rounded-lg border border-primary/25 bg-primary/[0.03] p-2.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-[12px] font-semibold text-foreground inline-flex items-center gap-1.5">
-                  <BookMarked size={13} className="text-primary shrink-0" />
-                  封面字段
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActivePageIndex(0);
-                    setDisplayMode('cover');
-                  }}
-                  className="yp-touch-target text-[12px] font-medium text-primary hover:underline cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  查看封面大图
-                </button>
-              </div>
-              <p className="text-[12px] text-muted-foreground leading-relaxed">
-                勾选的字段将显示在封面；关闭后封面与印刷版同步隐藏。封面随谱书版本快照固化。
-              </p>
-              <div className="grid grid-cols-2 gap-1.5">
-                {COVER_FIELD_SWITCHES.map(({ key, label }) => (
-                  <label
-                    key={key}
-                    className="flex items-center gap-1.5 text-[12px] text-foreground cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={layout[key] !== false}
-                      onChange={(e) =>
-                        onLayoutPatch({ [key]: e.target.checked })
-                      }
-                    />
-                    {label}
-                  </label>
-                ))}
-              </div>
-            </section>
-
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <h3 className="text-[12px] font-semibold text-foreground">
@@ -697,25 +620,6 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                 title="印刷预览（与谱书 PDF 同源）"
                 srcDoc={proofHtml}
                 className="flex-1 w-full border-0 bg-[#f3f1ec]"
-              />
-            </>
-          ) : displayMode === 'cover' ? (
-            <>
-              <div className="h-8 px-4 border-b border-border bg-background/80 flex items-center justify-between text-[12px] text-muted-foreground shrink-0">
-                <span>封面确认 · 所见即所得（与导出 PDF 同源）</span>
-                <span className="font-medium text-foreground/80">
-                  生成谱书版本时固化当前封面
-                </span>
-              </div>
-              <BookPageViewer
-                book={book}
-                pages={pages}
-                layout={layout}
-                resolvedHall={resolvedHall}
-                activePageIndex={0}
-                onPageIndexChange={() => undefined}
-                resetKey={`cover-${book.id}`}
-                keyboardNavigation={false}
               />
             </>
           ) : (

@@ -13,8 +13,15 @@ export interface BookStepNavProps {
   onSelectStep: (step: BookWorkspaceStep) => void;
 }
 
+const STEP_HELP_KEYS: Record<BookWorkspaceStep, 'book-cover' | 'book-catalog' | 'book-layout' | 'book-editions'> = {
+  cover: 'book-cover',
+  catalog: 'book-catalog',
+  layout: 'book-layout',
+  editions: 'book-editions',
+};
+
 /**
- * 谱书生成三步导航（ADR-0099 W2/W12）：语义化 ol/li、aria-current、
+ * 谱书生成四步导航（ADR-0099 / ADR-0101 W2/W12）：语义化 ol/li、aria-current、
  * 左右方向键/Home/End 切换步骤并移动焦点，帮助提示可键盘开关。
  */
 export const BookStepNav: React.FC<BookStepNavProps> = ({
@@ -67,12 +74,7 @@ export const BookStepNav: React.FC<BookStepNavProps> = ({
           const meta = BOOK_STEP_META[step];
           const isActive = step === activeStep;
           const completed = stepCompleted[step];
-          const helpKey =
-            step === 'catalog'
-              ? 'book-catalog'
-              : step === 'layout'
-                ? 'book-layout'
-                : 'book-editions';
+          const helpKey = STEP_HELP_KEYS[step];
           return (
             <li key={step} className="flex items-center gap-1.5 shrink-0">
               <div className="inline-flex items-center gap-1">

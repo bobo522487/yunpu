@@ -74,3 +74,11 @@ ADR-0100 要求在版式步新增"封面确认区"（字段显示开关 + 大图
 - **渲染开销**：本机 Windows / Node v22.23.4 复测，`BookLayoutStep`（含封面确认区）SSR 渲染中位 **17.83 ms**，与 W15 参考基线 17.05 ms 量级一致，未因新增确认区产生可观测退化。
 - **编译主基线**：`compileBookEdition`（1000 人 / 296 页）中位 96.66 ms、`generateProofHtmlDocument` 2.17 ms，与 W15 参考基线（100.47 / 2.29 ms）一致。
 - **结论**：封面确认区不新增编译、不新增渲染口径；W15 关于缓存/Worker 的后续建议维持不变。
+
+## 7. ADR-0101 封面独立首步复测（2026-12-16 追加）
+
+ADR-0101 把封面确认区从 `BookLayoutStep` 抽出为独立第一步 `BookCoverStep`，流程回到四步。复测结论：
+
+- **同源保证延续**：静态断言改指向 `BookCoverStep`——它与 `BookLayoutStep` 均只消费 `BookWorkspace` 传入的 `edition`，源码中不出现 `compileBookEdition(...)`；组件层唯一编译调用点仍是 `BookWorkspace`。封面大图渲染 `edition.pages[0]`，与印刷校样/导出 PDF/生成版本固化封面共用同一 `liveEdition` 快照。UI 归属迁移未改变编译与渲染口径。
+- **编译主基线**：本机 Windows / Node v22.23.4，`compileBookEdition`（1000 人 / 296 页）中位 **104.97 ms**（p95 111.18）、`generateProofHtmlDocument` 2.12 ms，与 §6（96.66 / 2.17 ms）及 W15 参考基线量级一致，无退化。
+- **结论**：四步改造是信息架构变更，不影响编译器性能；W15/§6 关于缓存/Worker 的后续建议维持不变。

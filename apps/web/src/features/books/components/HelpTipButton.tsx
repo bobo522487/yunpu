@@ -6,6 +6,7 @@ export type HelpTipKey =
   | 'book-header'
   | 'book-hall'
   | 'book-volume'
+  | 'book-cover'
   | 'book-catalog'
   | 'book-layout'
   | 'book-editions'
@@ -31,18 +32,23 @@ const HELP_TIPS: Record<HelpTipKey, { title: string; content: string }> = {
     title: '卷号',
     content: '限 5 个字符以内（如「卷一」「上卷」「首卷」），显示于封面左侧及侧边栏谱书列表。',
   },
+  'book-cover': {
+    title: '第一步 · 选择封面',
+    content:
+      '选择古籍线装或现代精装装帧，勾选封面显示的堂号、卷次、编修者与年份；右侧封面大图与印刷校样、导出 PDF 同源，生成谱书版本时随快照固化。',
+  },
   'book-catalog': {
-    title: '第一步 · 目录编排',
+    title: '第二步 · 目录编排',
     content:
       '按「卷首 → 正文 → 卷末」组织全书结构，支持添加章节、引用谱文、配置谱系范围与调整章节顺序。',
   },
   'book-layout': {
-    title: '第二步 · 设置版式',
+    title: '第三步 · 设置版式',
     content:
       '选择版式预设并配置高级参数（装帧、谱系排法、纸张、字体、鱼尾与页码样式），实时预览分页与印刷校样。',
   },
   'book-editions': {
-    title: '第三步 · 生成谱书',
+    title: '第四步 · 生成谱书',
     content:
       '每次生成谱书版本都会固化当前目录内容与版式快照，支持在线翻页阅读、下载校对稿、同步到手机端与生成高清印刷版。',
   },

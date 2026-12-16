@@ -32,25 +32,30 @@ describe('book workflow component split (W14)', () => {
     expect(lineage).toContain("from './CatalogToolbar'");
   });
 
-  it('keeps single catalog state and command stream through step shell and hook', () => {
+  it('keeps catalog step state and command hook cohesive inside BookCatalogStep', () => {
     const workspace = read('BookWorkspace.tsx');
     expect(workspace).toContain("from './BookStepNav'");
     expect(workspace).toContain("from './BookCatalogStep'");
-    expect(workspace).toContain('useBookCatalogInteractions');
+    expect(workspace).not.toContain('useBookCatalogInteractions');
     expect(workspace).not.toContain("from './BookCatalogWorkbench'");
     expect(workspace).not.toContain('const handlePickLineageMember:');
 
     const step = read('BookCatalogStep.tsx');
     expect(step).toContain("from './BookCatalogWorkbench'");
     expect(step).toContain('BookAssetPickerPanel');
-    expect(step).not.toContain('useBookCatalogInteractions');
+    expect(step).toContain('useBookCatalogInteractions');
 
     const hook = read('useBookCatalogInteractions.ts');
     expect(hook).toContain('dispatchCatalogCommand');
     expect(hook).toContain('useBookCatalogInteractions');
 
-    expect(lines('BookWorkspace.tsx')).toBeLessThan(700);
+    const rightPanel = read('BookRightPanel.tsx');
+    expect(rightPanel).not.toContain('hideTemplates');
+    expect(rightPanel).not.toContain('BUILTIN_BOOK_TEMPLATES');
+
+    expect(lines('BookWorkspace.tsx')).toBeLessThan(650);
     expect(lines('BookStepNav.tsx')).toBeLessThan(180);
     expect(lines('BookCatalogStep.tsx')).toBeLessThan(260);
+    expect(lines('BookRightPanel.tsx')).toBeLessThan(160);
   });
 });

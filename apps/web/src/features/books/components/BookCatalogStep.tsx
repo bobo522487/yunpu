@@ -1,15 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ModalHeader, ModalShell } from '@/components/ui/modal';
-import { SECTION_META } from '../domain/bookCatalog';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
-import type {
-  BookRecord,
-  CatalogArticleNode,
-  CatalogLineageNode,
-  CatalogSectionCode,
-} from '../types';
+import { SECTION_META, type BookCatalogCommand } from '../domain/bookCatalog';
+import type { BookRecord, CatalogSectionCode } from '../types';
 import {
   BookAssetPickerPanel,
   type AssetPickerSelectionMode,
@@ -20,93 +15,96 @@ import {
   BookCatalogWorkbench,
   type BookCatalogWorkbenchProps,
 } from './BookCatalogWorkbench';
+import { useBookCatalogInteractions } from './useBookCatalogInteractions';
 
 export interface BookCatalogStepProps {
   projectId: string;
   book: BookRecord;
-  activeSection: CatalogSectionCode;
-  onSelectSection: (section: CatalogSectionCode) => void;
   auditIssues?: BookArticleAuditIssue[];
   pageRanges?: Record<string, { start: number; end: number }>;
   generationWords: string[];
   graphIndexByChart: BookCatalogWorkbenchProps['graphIndexByChart'];
-  onCommand: BookCatalogWorkbenchProps['onCommand'];
+  dispatchCatalogCommand: (
+    bookId: string,
+    command: BookCatalogCommand,
+  ) => { blockedReason?: string };
   onEditBookMeta: () => void;
   onToggleTitlePage: (enabled: boolean) => void;
-  onRequestReplaceArticle: (node: CatalogArticleNode) => void;
-  onRequestPickLineageStart: (node: CatalogLineageNode) => void;
-  onRequestPickLineageEnd: (node: CatalogLineageNode) => void;
-  pickerTab: AssetPickerTab;
-  onTabChange: (tab: AssetPickerTab) => void;
-  selectionMode: AssetPickerSelectionMode | null;
-  onCancelSelectionMode: () => void;
   lineageTree: BookAssetPickerPanelProps['lineageTree'];
   personsByChart: BookAssetPickerPanelProps['personsByChart'];
   articleTree: BookAssetPickerPanelProps['articleTree'];
   articlesByKey: BookAssetPickerPanelProps['articlesByKey'];
-  onPickLineageMember: BookAssetPickerPanelProps['onPickLineageMember'];
-  onPickArticle: BookAssetPickerPanelProps['onPickArticle'];
-  onPickArticleFolder: NonNullable<
-    BookAssetPickerPanelProps['onPickArticleFolder']
-  >;
   onNextStep: () => void;
 }
 
 /**
- * 第一步「目录编排」步骤壳（ADR-0099 W2/W13/W14）：
- * 桌面端展示主编辑区 + 右侧素材池；窄屏将素材池收拢为可访问抽屉。
+ * 第一步「目录编排」步骤模块（ADR-0099 W2/W13/W14）：
+ * 自管理分区切换、素材池 Tab 与替换选择模式，统一通过 useBookCatalogInteractions
+ * 调度目录命令；桌面端展示主编辑区 + 右侧素材池，窄屏将素材池收拢为可访问抽屉。
  */
 export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
   projectId,
   book,
-  activeSection,
-  onSelectSection,
   auditIssues,
   pageRanges,
   generationWords,
   graphIndexByChart,
-  onCommand,
+  dispatchCatalogCommand,
   onEditBookMeta,
   onToggleTitlePage,
-  onRequestReplaceArticle,
-  onRequestPickLineageStart,
-  onRequestPickLineageEnd,
-  pickerTab,
-  onTabChange,
-  selectionMode,
-  onCancelSelectionMode,
   lineageTree,
   personsByChart,
   articleTree,
   articlesByKey,
-  onPickLineageMember,
-  onPickArticle,
-  onPickArticleFolder,
   onNextStep,
 }) => {
+  const [activeSection, setActiveSection] =
+    useState<CatalogSectionCode>('preface');
+  const [pickerTab, setPickerTab] = useState<AssetPickerTab>('article');
+  const [selectionMode, setSelectionMode] =
+    useState<AssetPickerSelectionMode | null>(null);
   const [mobilePickerOpen, setMobilePickerOpen] = useState(false);
 
-  useEffect(() => {
-    setMobilePickerOpen(false);
-  }, [book.id]);
+  const handleSelectSection = (section: CatalogSectionCode) => {
+    setActiveSection(section);
+    setPickerTab(section === 'body' ? 'lineage' : 'article');
+    setSelectionMode(null);
+  };
+
+  const {
+    handleCatalogCommand,
+    handlePickLineageMember: pickLineageMember,
+    handlePickArticle: pickArticle,
+    handleRequestReplaceArticle,
+    handlePickArticleFolder: pickArticleFolder,
+    handleRequestPickLineageStart,
+    handleRequestPickLineageEnd,
+  } = useBookCatalogInteractions({
+    activeBook: book,
+    activeSection,
+    selectionMode,
+    setSelectionMode,
+    setPickerTab,
+    dispatchCatalogCommand,
+  });
 
   const activeSectionLabel = SECTION_META[activeSection].title;
 
   const handlePickLineageMember: BookAssetPickerPanelProps['onPickLineageMember'] =
     (payload) => {
-      onPickLineageMember(payload);
+      pickLineageMember(payload);
       setMobilePickerOpen(false);
     };
   const handlePickArticle: BookAssetPickerPanelProps['onPickArticle'] = (
     payload,
   ) => {
-    onPickArticle(payload);
+    pickArticle(payload);
     setMobilePickerOpen(false);
   };
   const handlePickArticleFolder: NonNullable<
     BookAssetPickerPanelProps['onPickArticleFolder']
   > = (payload) => {
-    onPickArticleFolder(payload);
+    pickArticleFolder(payload);
     setMobilePickerOpen(false);
   };
 
@@ -117,9 +115,9 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
       activeSection={activeSection}
       activeSectionLabel={activeSectionLabel}
       activeTab={pickerTab}
-      onTabChange={onTabChange}
+      onTabChange={setPickerTab}
       selectionMode={selectionMode}
-      onCancelSelectionMode={onCancelSelectionMode}
+      onCancelSelectionMode={() => setSelectionMode(null)}
       lineageTree={lineageTree}
       personsByChart={personsByChart}
       graphIndexByChart={graphIndexByChart}
@@ -140,17 +138,17 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
             projectId={projectId}
             book={book}
             activeSection={activeSection}
-            onSelectSection={onSelectSection}
+            onSelectSection={handleSelectSection}
             auditIssues={auditIssues}
             pageRanges={pageRanges}
             generationWords={generationWords}
             graphIndexByChart={graphIndexByChart}
-            onCommand={onCommand}
+            onCommand={handleCatalogCommand}
             onEditBookMeta={onEditBookMeta}
             onToggleTitlePage={onToggleTitlePage}
-            onRequestReplaceArticle={onRequestReplaceArticle}
-            onRequestPickLineageStart={onRequestPickLineageStart}
-            onRequestPickLineageEnd={onRequestPickLineageEnd}
+            onRequestReplaceArticle={handleRequestReplaceArticle}
+            onRequestPickLineageStart={handleRequestPickLineageStart}
+            onRequestPickLineageEnd={handleRequestPickLineageEnd}
           />
         </main>
 

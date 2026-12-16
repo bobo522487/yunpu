@@ -37,22 +37,13 @@ import {
   useBookSaveState,
   useBooksQuery,
 } from '../queries';
-import type {
-  BookEdition,
-  BookLayoutConfig,
-  CatalogSectionCode,
-} from '../types';
-import type {
-  AssetPickerSelectionMode,
-  AssetPickerTab,
-} from './BookAssetPickerPanel';
+import type { BookEdition, BookLayoutConfig } from '../types';
 import { BookCatalogStep } from './BookCatalogStep';
 import { BookCoverStep } from './BookCoverStep';
 import { BookEditionsStep, type GenerateEditionOptions } from './BookEditionsStep';
 import { BookLayoutStep } from './BookLayoutStep';
 import { BookMetaModal } from './BookMetaModal';
 import { BookStepNav } from './BookStepNav';
-import { useBookCatalogInteractions } from './useBookCatalogInteractions';
 import { BookViewerReader } from './BookViewerReader';
 
 export interface BookWorkspaceProps {
@@ -98,11 +89,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     createBook,
   } = useBookActions(activeProjectId);
 
-  const [activeSection, setActiveSection] =
-    useState<CatalogSectionCode>('preface');
-  const [pickerTab, setPickerTab] = useState<AssetPickerTab>('article');
-  const [selectionMode, setSelectionMode] =
-    useState<AssetPickerSelectionMode | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isEditMetaModalOpen, setIsEditMetaModalOpen] = useState(false);
   const [customTemplates, setCustomTemplates] = useState<BookTemplatePreset[]>(
@@ -176,10 +162,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     onSearchChange,
   ]);
 
-  useEffect(() => {
-    setSelectionMode(null);
-  }, [activeBookId]);
-
   const catalogAuditIssues = useMemo(() => {
     if (!activeBook) return [];
     return auditBookArticles(activeProjectId, activeBook, articlesByKey);
@@ -221,7 +203,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
   const handleStepChange = (step: BookWorkspaceStep) => {
     if (!activeBook) return;
-    setSelectionMode(null);
     onSearchChange({ step, book: activeBook.id });
   };
 
@@ -233,12 +214,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const handleGoPrev = () => {
     const prev = getPreviousBookStep(activeStep);
     if (prev) handleStepChange(prev);
-  };
-
-  const handleSelectSection = (section: CatalogSectionCode) => {
-    setActiveSection(section);
-    setPickerTab(section === 'body' ? 'lineage' : 'article');
-    setSelectionMode(null);
   };
 
   const handleLayoutPatch = (patch: Partial<BookLayoutConfig>) => {
@@ -321,23 +296,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     }
     return result.edition;
   };
-
-  const {
-    handleCatalogCommand,
-    handlePickLineageMember,
-    handlePickArticle,
-    handleRequestReplaceArticle,
-    handlePickArticleFolder,
-    handleRequestPickLineageStart,
-    handleRequestPickLineageEnd,
-  } = useBookCatalogInteractions({
-    activeBook,
-    activeSection,
-    selectionMode,
-    setSelectionMode,
-    setPickerTab,
-    dispatchCatalogCommand,
-  });
 
   if (booksLoading && !activeBook) {
     return (
@@ -542,33 +500,22 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
       {activeStep === 'catalog' && (
         <BookCatalogStep
+          key={activeBook.id}
           projectId={activeProjectId}
           book={activeBook}
-          activeSection={activeSection}
-          onSelectSection={handleSelectSection}
           auditIssues={catalogAuditIssues}
           pageRanges={pageRanges}
           generationWords={activeProject?.generationWords ?? []}
           graphIndexByChart={graphIndexByChart}
-          onCommand={handleCatalogCommand}
+          dispatchCatalogCommand={dispatchCatalogCommand}
           onEditBookMeta={() => setIsEditMetaModalOpen(true)}
           onToggleTitlePage={(enabled) =>
             void toggleTitlePage(activeBook.id, enabled)
           }
-          onRequestReplaceArticle={handleRequestReplaceArticle}
-          onRequestPickLineageStart={handleRequestPickLineageStart}
-          onRequestPickLineageEnd={handleRequestPickLineageEnd}
-          pickerTab={pickerTab}
-          onTabChange={setPickerTab}
-          selectionMode={selectionMode}
-          onCancelSelectionMode={() => setSelectionMode(null)}
           lineageTree={lineageTree}
           personsByChart={personsByChart}
           articleTree={articleTree}
           articlesByKey={articlesByKey}
-          onPickLineageMember={handlePickLineageMember}
-          onPickArticle={handlePickArticle}
-          onPickArticleFolder={handlePickArticleFolder}
           onNextStep={handleGoNext}
         />
       )}

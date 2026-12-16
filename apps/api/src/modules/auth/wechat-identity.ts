@@ -125,7 +125,9 @@ export function buildWechatAccountCandidates(
   const unionid = input.unionid?.trim() ?? "";
   const explicitOpenid = input.openid?.trim() ?? "";
   const strippedOpenid =
-    !explicitOpenid && canonical.startsWith("mp:") ? canonical.slice(3) : "";
+    !explicitOpenid && canonical.startsWith("mp:")
+      ? canonical.slice(3).trim()
+      : "";
   const openid = explicitOpenid || strippedOpenid;
 
   return Array.from(
@@ -209,19 +211,15 @@ export function createWechatIdentityService(deps: WechatIdentityServiceDeps) {
   const newId = deps.newId ?? uuidv7;
   const syntheticEmailFn =
     deps.syntheticWechatEmail ??
-    ((accountId: string) => `wx_${accountId}@wechat.yunpu.internal`);
+    ((accountId: string) => {
+      const safe = accountId.toLowerCase().replace(/[^a-z0-9_-]/g, "");
+      return `wx_${safe.slice(0, 40) || newId()}@wechat.yunpu.local`;
+    });
   const toPublicEmailFn =
     deps.toPublicEmail ??
     ((email: string | null | undefined) => {
-      if (!email) return "";
-      const lower = email.toLowerCase();
-      if (
-        lower.endsWith("@sms.yunpu.internal") ||
-        lower.endsWith("@wechat.yunpu.internal")
-      ) {
-        return "";
-      }
-      return email;
+      const value = String(email ?? "");
+      return value.trim().toLowerCase().endsWith(".yunpu.local") ? "" : value;
     });
 
   async function findLinkedUser(
@@ -237,7 +235,14 @@ export function createWechatIdentityService(deps: WechatIdentityServiceDeps) {
     profile: ConfirmedWechatLoginInput,
     meta?: WechatIdentityMeta,
   ): Promise<AuthResponse> {
-    const candidateIds = buildWechatAccountCandidates(profile);
+    const canonicalAccountId = profile.wechatAccountId.trim();
+    if (!canonicalAccountId || canonicalAccountId === "mp:") {
+      throw new AppError("VALIDATION", "无效的微信账号标识");
+    }
+    const candidateIds = buildWechatAccountCandidates({
+      ...profile,
+      wechatAccountId: canonicalAccountId,
+    });
     const existingUser = await findLinkedUser(candidateIds);
 
     if (existingUser) {
@@ -262,13 +267,13 @@ export function createWechatIdentityService(deps: WechatIdentityServiceDeps) {
     // 首次微信扫码：免强绑直接自动建号并进入工作区
     const userId = newId();
     const now = nowFn();
-    const internalEmail = syntheticEmailFn(profile.wechatAccountId);
+    const internalEmail = syntheticEmailFn(canonicalAccountId);
 
     try {
       await deps.store.createUserWithWechatAccount({
         userId,
         accountRowId: newId(),
-        wechatAccountId: profile.wechatAccountId,
+        wechatAccountId: canonicalAccountId,
         name: profile.nickname,
         email: internalEmail,
         image: profile.avatarUrl,
@@ -328,8 +333,12 @@ export function createWechatIdentityService(deps: WechatIdentityServiceDeps) {
     userId: string,
     jsCode: string,
     requestId?: string,
-    mpGateway: WechatMpGateway = defaultWechatMpGateway,
+    mpGateway: Pick<
+      WechatMpGateway,
+      "exchangeCode2Session"
+    > = defaultWechatMpGateway,
   ): Promise<boolean> {
+    let candidateIds: string[] = [];
     try {
       const session = await mpGateway.exchangeCode2Session(jsCode, {
         requestId,
@@ -337,7 +346,7 @@ export function createWechatIdentityService(deps: WechatIdentityServiceDeps) {
         logEventName: "auth.wechat.mp_bind_code2session_failed",
         unauthorizedMessage: "微信登录凭证校验失败",
       });
-      const candidateIds = buildMiniProgramAccountCandidates(session);
+      candidateIds = buildMiniProgramAccountCandidates(session);
       const wechatAccountId = toCanonicalMiniProgramAccountId(session);
       const existingUserId = await deps.store.findLinkedUserId(candidateIds);
 
@@ -364,9 +373,20 @@ export function createWechatIdentityService(deps: WechatIdentityServiceDeps) {
       });
       return true;
     } catch (error) {
+      const mappedError =
+        error instanceof AppError ? error : tryMapDatabaseError(error);
+      if (mappedError?.code === "CONFLICT" && candidateIds.length > 0) {
+        try {
+          const racedOwner = await deps.store.findLinkedUserId(candidateIds);
+          if (racedOwner === userId) {
+            return true;
+          }
+        } catch {
+          // fall through to structured failure log
+        }
+      }
       // 微信绑定属于免登增强，不阻塞主登录流程，但失败必须可观测
-      const appError = error instanceof AppError ? error : null;
-      const wechatReason = appError?.details?.wechatReason;
+      const wechatReason = mappedError?.details?.wechatReason;
       logEvent({
         event: "auth.wechat.mp_bind_failed",
         request_id: requestId,
@@ -375,10 +395,10 @@ export function createWechatIdentityService(deps: WechatIdentityServiceDeps) {
         reason:
           wechatReason !== undefined
             ? String(wechatReason)
-            : error instanceof Error
-              ? error.message
-              : "unknown",
-        error_code: appError ? appError.code : "UNKNOWN",
+            : mappedError
+              ? mappedError.message
+              : "unexpected_error",
+        error_code: mappedError ? mappedError.code : "UNKNOWN",
         wechat_reason:
           wechatReason !== undefined ? String(wechatReason) : undefined,
       });

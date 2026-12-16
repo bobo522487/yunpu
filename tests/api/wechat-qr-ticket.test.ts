@@ -206,6 +206,8 @@ describe("wechat-qr-ticket — QR & 6-digit short-code state machine", () => {
     const consumed = await svc.consumeConfirmedWechatTicket(created.ticket);
     expect(consumed).toEqual({
       wechatAccountId: "u_bind_01",
+      openid: "o_bind",
+      unionid: "u_bind_01",
       nickname: "微信用户bind",
     });
 

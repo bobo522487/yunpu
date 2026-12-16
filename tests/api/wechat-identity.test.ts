@@ -75,7 +75,7 @@ describe("wechat-identity deep module (Candidate 06)", () => {
       users: [
         {
           id: "user-legacy",
-          email: "wechat_o_abc@wechat.yunpu.internal",
+          email: "wx_o_abc@wechat.yunpu.local",
           name: "老用户",
           phoneNumber: "13800138000",
         },
@@ -140,6 +140,40 @@ describe("wechat-identity deep module (Candidate 06)", () => {
     expect(accounts).toHaveLength(1);
   });
 
+  it("matches an existing mp:<openid> user when QR login later upgrades to unionid", async () => {
+    const { store, users, accounts } = createInMemoryIdentityStore({
+      users: [
+        {
+          id: "user-mp-1",
+          email: "wx_mpo_up@wechat.yunpu.local",
+          name: "已有小程序用户",
+          phoneNumber: null,
+        },
+      ],
+      accounts: [{ accountId: "mp:o_up", userId: "user-mp-1" }],
+    });
+
+    const service = createWechatIdentityService({
+      store,
+      issueSessionHeaders: vi.fn(async () => new Headers()),
+      provisionNewUser: vi.fn(async () => {}),
+      provisionWithInvite: vi.fn(async () => ({ accepted: false })),
+      deleteAuthUser: vi.fn(async () => {}),
+    });
+
+    const result = await service.findOrCreateWechatUser({
+      wechatAccountId: "u_upgraded",
+      openid: "o_up",
+      unionid: "u_upgraded",
+      nickname: "微信用户",
+      avatarUrl: null,
+    });
+
+    expect(result.user.id).toBe("user-mp-1");
+    expect(users.size).toBe(1);
+    expect(accounts).toHaveLength(1);
+  });
+
   it("binds Mini Program identity idempotently for same user and rejects conflict for another user", async () => {
     const { store, accounts } = createInMemoryIdentityStore({
       accounts: [{ accountId: "o_shared", userId: "user-1" }],
@@ -155,10 +189,7 @@ describe("wechat-identity deep module (Candidate 06)", () => {
     const gateway = {
       exchangeCode2Session: vi.fn(async () => ({
         openid: "o_shared",
-        unionid: null,
       })),
-      getAccessToken: vi.fn(),
-      generateMiniProgramQr: vi.fn(),
     };
 
     // Same user already linked via legacy bare openid -> idempotent true, no duplicate insert

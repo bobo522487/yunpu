@@ -45,8 +45,11 @@ function createAuthDbWechatIdentityStore(): WechatIdentityStore {
   return {
     async findLinkedUserId(candidateIds) {
       if (candidateIds.length === 0) return null;
-      const [linked] = await authDb
-        .select({ userId: authAccount.userId })
+      const rows = await authDb
+        .select({
+          accountId: authAccount.accountId,
+          userId: authAccount.userId,
+        })
         .from(authAccount)
         .where(
           and(
@@ -54,8 +57,13 @@ function createAuthDbWechatIdentityStore(): WechatIdentityStore {
             inArray(authAccount.accountId, candidateIds),
           ),
         )
-        .limit(1);
-      return linked?.userId ?? null;
+        .limit(candidateIds.length);
+      if (rows.length === 0) return null;
+      for (const candidateId of candidateIds) {
+        const hit = rows.find((r) => r.accountId === candidateId);
+        if (hit) return hit.userId;
+      }
+      return rows[0]?.userId ?? null;
     },
     async findUserById(userId) {
       const [existingUser] = await authDb
@@ -71,23 +79,25 @@ function createAuthDbWechatIdentityStore(): WechatIdentityStore {
       return existingUser ?? null;
     },
     async createUserWithWechatAccount(input) {
-      await authDb.insert(authUser).values({
-        id: input.userId,
-        name: input.name,
-        email: input.email,
-        emailVerified: false,
-        image: input.image,
-        createdAt: input.now,
-        updatedAt: input.now,
-      });
+      await authDb.transaction(async (tx) => {
+        await tx.insert(authUser).values({
+          id: input.userId,
+          name: input.name,
+          email: input.email,
+          emailVerified: false,
+          image: input.image,
+          createdAt: input.now,
+          updatedAt: input.now,
+        });
 
-      await authDb.insert(authAccount).values({
-        id: input.accountRowId,
-        providerId: "wechat",
-        accountId: input.wechatAccountId,
-        userId: input.userId,
-        createdAt: input.now,
-        updatedAt: input.now,
+        await tx.insert(authAccount).values({
+          id: input.accountRowId,
+          providerId: "wechat",
+          accountId: input.wechatAccountId,
+          userId: input.userId,
+          createdAt: input.now,
+          updatedAt: input.now,
+        });
       });
     },
     async insertWechatAccount(input) {

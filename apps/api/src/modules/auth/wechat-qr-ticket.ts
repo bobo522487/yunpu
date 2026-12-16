@@ -500,6 +500,8 @@ export function createWechatQrTicketService(deps: WechatQrTicketServiceDeps) {
       ...payload,
       status: "confirmed",
       wechatAccountId: tokenJson.unionid || tokenJson.openid,
+      openid: tokenJson.openid,
+      unionid: tokenJson.unionid ?? null,
       nickname,
       avatarUrl,
     };
@@ -579,9 +581,12 @@ export function createWechatQrTicketService(deps: WechatQrTicketServiceDeps) {
     };
   }
 
-  async function consumeConfirmedWechatTicket(
-    ticket: string,
-  ): Promise<{ wechatAccountId: string; nickname: string }> {
+  async function consumeConfirmedWechatTicket(ticket: string): Promise<{
+    wechatAccountId: string;
+    openid?: string | null;
+    unionid?: string | null;
+    nickname: string;
+  }> {
     const record = await store.findByIdentifier(ticketIdentifier(ticket));
     if (!record || record.expiresAt.getTime() <= nowFn()) {
       throw new AppError("VALIDATION", "绑定二维码已过期，请刷新重试");
@@ -605,6 +610,8 @@ export function createWechatQrTicketService(deps: WechatQrTicketServiceDeps) {
 
     return {
       wechatAccountId: payload.wechatAccountId,
+      openid: payload.openid ?? null,
+      unionid: payload.unionid ?? null,
       nickname: payload.nickname || "微信用户",
     };
   }

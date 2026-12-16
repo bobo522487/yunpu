@@ -86,7 +86,7 @@ describe("WeChat Mini Program session & login contracts (ADR-0082)", () => {
   });
 });
 
-describe("wechat-mp-identity helpers", () => {
+describe("wechat-identity helpers", () => {
   it("normalizes canonical accountId with unionid priority and mp: prefix fallback", () => {
     expect(
       toCanonicalMiniProgramAccountId({

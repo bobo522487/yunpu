@@ -166,6 +166,9 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     return auditBookArticles(activeProjectId, activeBook, articlesByKey);
   }, [activeProjectId, activeBook, articlesByKey]);
 
+
+  const resolvedHall = activeBook?.hallName || activeProject?.hallName || '';
+
   // Real-time deterministic book compilation (SSOT with Preview & Export PDF)
   const liveEdition = useMemo(() => {
     if (!activeBook) return null;
@@ -177,6 +180,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       personsByChart,
       graphIndexByChart,
       projectSurname: projectSurname || undefined,
+      resolvedHall: resolvedHall || undefined,
       generationWords: activeProject?.generationWords,
     });
   }, [
@@ -187,6 +191,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     personsByChart,
     graphIndexByChart,
     projectSurname,
+    resolvedHall,
     activeProject?.generationWords,
   ]);
 
@@ -354,8 +359,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       </div>
     );
   }
-
-  const resolvedHall = activeBook.hallName || activeProject?.hallName || '';
   const totalPages = liveEdition.pages?.length ?? 0;
 
   if (!canWrite) {

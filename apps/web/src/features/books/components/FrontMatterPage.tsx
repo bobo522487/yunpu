@@ -4,29 +4,13 @@ import {
   buildFrontMatterPages,
   FRONT_MATTER_COPYRIGHT_FOOTER,
   FRONT_MATTER_CUSTODY_NOTE,
+  type FrontMatterPageType,
 } from '../domain/bookFrontMatter';
 import type {
   BookFrontMatterStyle,
   BookRecord,
   CompiledPage,
 } from '../types';
-
-export type FrontMatterPageType =
-  | 'cover'
-  | 'back_cover'
-  | 'title_page'
-  | 'copyright';
-
-export function isFrontMatterPageType(
-  type: CompiledPage['type'],
-): type is FrontMatterPageType {
-  return (
-    type === 'cover' ||
-    type === 'back_cover' ||
-    type === 'title_page' ||
-    type === 'copyright'
-  );
-}
 
 export interface FrontMatterPageProps {
   page: CompiledPage;

@@ -173,16 +173,15 @@ export function buildSubtitle(args: BuildSubtitleArgs): string {
   const showEdition = args.showEditionNo !== false;
   if (!showLine && !showEdition) return '';
 
+  const override = (args.subtitleOverride ?? '').trim();
+  if (override) return override;
+
   const linePart = showLine ? (args.ancestorLine ?? '').trim() : '';
   const ord = showEdition ? toChineseOrdinal(args.editionNo) : '';
   const gz = ord ? ganzhiYear(args.date) : '';
   const editionPart = ord ? `${gz}${ord}修` : '';
 
-  const derived = [linePart, editionPart].filter(Boolean).join(' · ');
-  if (derived) return derived;
-
-  const override = (args.subtitleOverride ?? '').trim();
-  return override;
+  return [linePart, editionPart].filter(Boolean).join(' · ');
 }
 
 /**

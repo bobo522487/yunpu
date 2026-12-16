@@ -21,8 +21,8 @@ export const FRONT_MATTER_TABS: readonly FrontMatterTabDef[] = [
   {
     id: 'title',
     label: '扉页 · 版权',
-    leftPageLabel: '扉页背面（版权 / 牌记）',
-    rightPageLabel: '扉页正面',
+    leftPageLabel: '扉页正面',
+    rightPageLabel: '扉页背面（版权 / 牌记）',
     groupToggleLabel: '在书中显示扉页与版权页',
   },
 ] as const;

@@ -6,7 +6,8 @@ import {
   formatPageNumberLabel,
 } from '../bookFormat';
 import { getPublicationFontStack } from '@/lib/banxinTypography';
-import { FrontMatterPage, isFrontMatterPageType } from './FrontMatterPage';
+import { isFrontMatterPageType } from '../domain/bookFrontMatter';
+import { FrontMatterPage } from './FrontMatterPage';
 import type {
   BookLayoutConfig,
   BookRecord,

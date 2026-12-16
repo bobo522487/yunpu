@@ -155,27 +155,56 @@ interface PairedTemplateCardsProps {
   compact?: boolean;
 }
 
+const EMPTY_PUBLISHING_META: BookPublishingMeta = {};
+
 const PairedTemplateCards: React.FC<PairedTemplateCardsProps> = ({
   activeTab,
   activeStyle,
   onSelectStyle,
   compact = false,
-}) => (
+}) => {
+  const optionRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const handleRadioKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    idx: number,
+  ) => {
+    if (
+      e.key === 'ArrowRight' ||
+      e.key === 'ArrowDown' ||
+      e.key === 'ArrowLeft' ||
+      e.key === 'ArrowUp'
+    ) {
+      e.preventDefault();
+      const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+      const total = PAIRED_FRONT_MATTER_TEMPLATES.length;
+      const nextTpl = PAIRED_FRONT_MATTER_TEMPLATES[(idx + delta + total) % total];
+      onSelectStyle(nextTpl.style);
+      optionRefs.current[nextTpl.style]?.focus();
+    }
+  };
+
+  return (
   <div
     className={compact ? 'grid grid-cols-2 gap-2' : 'flex flex-col gap-2.5'}
     role="radiogroup"
     aria-label={activeTab === 'cover' ? '封面组成对模板' : '扉页组成对模板'}
   >
-    {PAIRED_FRONT_MATTER_TEMPLATES.map((tpl) => {
+    {PAIRED_FRONT_MATTER_TEMPLATES.map((tpl, idx) => {
       const selected = activeStyle === tpl.style;
       const isTrad = tpl.style === 'traditional';
       return (
         <button
           key={tpl.style}
+          ref={(el) => {
+            optionRefs.current[tpl.style] = el;
+          }}
           type="button"
           role="radio"
           aria-checked={selected}
+          tabIndex={selected ? 0 : -1}
           onClick={() => onSelectStyle(tpl.style)}
+          onKeyDown={(e) => handleRadioKeyDown(e, idx)}
           className={`yp-touch-target text-left rounded-lg border p-2.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             selected
               ? 'border-primary bg-primary/[0.05] ring-1 ring-primary/20'
@@ -237,7 +266,8 @@ const PairedTemplateCards: React.FC<PairedTemplateCardsProps> = ({
       );
     })}
   </div>
-);
+  );
+};
 
 /**
  * 谱书生成第一步「封面与扉页」（ADR-0102）：
@@ -255,6 +285,15 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
   const [activeTab, setActiveTab] = useState<FrontMatterTabId>('cover');
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const tabRefs = useRef<Record<FrontMatterTabId, HTMLButtonElement | null>>({
+    cover: null,
+    title: null,
+  });
+  const isVolumeComposingRef = useRef(false);
+  const [bookNameDraft, setBookNameDraft] = useState<string | null>(null);
+  const [hallNameDraft, setHallNameDraft] = useState<string | null>(null);
+  const [volumeNoDraft, setVolumeNoDraft] = useState<string | null>(null);
+  const [editorDraft, setEditorDraft] = useState<string | null>(null);
   const [stageSize, setStageSize] = useState({ width: 780, height: 560 });
 
   useEffect(() => {
@@ -273,12 +312,31 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
   }, []);
 
   const layout = book.layoutConfig;
-  const pub: BookPublishingMeta = layout.publishingMeta ?? {};
+  const pub: BookPublishingMeta =
+    layout.publishingMeta ?? EMPTY_PUBLISHING_META;
   const hiddenFields = pub.hiddenFields;
 
+  const previewBook = useMemo<BookRecord>(() => {
+    if (
+      bookNameDraft === null &&
+      hallNameDraft === null &&
+      volumeNoDraft === null &&
+      editorDraft === null
+    ) {
+      return book;
+    }
+    return {
+      ...book,
+      bookName: bookNameDraft !== null ? bookNameDraft : book.bookName,
+      hallName: hallNameDraft !== null ? hallNameDraft : book.hallName,
+      volumeNo: volumeNoDraft !== null ? volumeNoDraft : book.volumeNo,
+      editor: editorDraft !== null ? editorDraft : book.editor,
+    };
+  }, [book, bookNameDraft, hallNameDraft, volumeNoDraft, editorDraft]);
+
   const frontMatter = useMemo(
-    () => buildFrontMatterPages(book, { resolvedHall }),
-    [book, resolvedHall],
+    () => buildFrontMatterPages(previewBook, { resolvedHall }),
+    [previewBook, resolvedHall],
   );
 
   const fontFamilyCss = getBookFontStack(layout.fontFamily);
@@ -308,7 +366,18 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
 
   const handleToggleField = useCallback(
     (fieldKey: string, visible: boolean) => {
-      const nextHidden = toggleHiddenField(hiddenFields, fieldKey, visible);
+      let baseHidden: readonly string[] | undefined = hiddenFields;
+      if (baseHidden === undefined) {
+        const seeded: string[] = [];
+        if (layout.showCoverHallName === false) {
+          seeded.push('cover.hall', 'cover.junwang');
+        }
+        if (layout.showCoverVolume === false) {
+          seeded.push('cover.volume');
+        }
+        baseHidden = seeded;
+      }
+      const nextHidden = toggleHiddenField(baseHidden, fieldKey, visible);
       // 同步清理旧封面开关字段，确保新老快照读口径一致
       const layoutPatch: Partial<BookLayoutConfig> = {
         publishingMeta: {
@@ -320,7 +389,13 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
       if (fieldKey === 'cover.volume') layoutPatch.showCoverVolume = visible;
       onLayoutPatch(layoutPatch);
     },
-    [hiddenFields, onLayoutPatch, pub],
+    [
+      hiddenFields,
+      layout.showCoverHallName,
+      layout.showCoverVolume,
+      onLayoutPatch,
+      pub,
+    ],
   );
 
   const handleSelectStyle = useCallback(
@@ -347,6 +422,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
         activeTab === 'cover' ? 'title' : 'cover';
       setActiveTab(nextTab);
       setFocusedField(null);
+      tabRefs.current[nextTab]?.focus();
     }
   };
 
@@ -362,10 +438,12 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
     activeTab === 'cover'
       ? [frontMatter.coverSpread[1], frontMatter.coverSpread[0]]
       : [frontMatter.titleSpread[0], frontMatter.titleSpread[1]];
-  const [leftLabel, rightLabel] =
-    activeTab === 'cover'
-      ? ['封底（封四）', '封面（封一）']
-      : ['扉页正面', '扉页背面（版权 / 牌记）'];
+  const activeTabDef =
+    FRONT_MATTER_TABS.find((t) => t.id === activeTab) ?? FRONT_MATTER_TABS[0];
+  const [leftLabel, rightLabel] = [
+    activeTabDef.leftPageLabel,
+    activeTabDef.rightPageLabel,
+  ];
 
   const derivedSubtitle =
     activeTab === 'cover'
@@ -398,6 +476,9 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
               return (
                 <button
                   key={tab.id}
+                  ref={(el) => {
+                    tabRefs.current[tab.id] = el;
+                  }}
                   id={`tab-${tab.id}`}
                   type="button"
                   role="tab"
@@ -494,14 +575,24 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                     id="fm-book-name"
                     type="text"
                     maxLength={40}
-                    value={book.bookName}
-                    onFocus={() => setFocusedField('bookName')}
-                    onBlur={() => setFocusedField(null)}
-                    onChange={(e) =>
-                      onUpdateBookMeta({ bookName: e.target.value })
-                    }
+                    value={bookNameDraft ?? book.bookName}
+                    onFocus={() => {
+                      setFocusedField('bookName');
+                      setBookNameDraft(book.bookName);
+                    }}
+                    onBlur={() => {
+                      setFocusedField(null);
+                      if (bookNameDraft !== null) {
+                        const trimmed = bookNameDraft.trim();
+                        if (trimmed && trimmed !== book.bookName) {
+                          onUpdateBookMeta({ bookName: trimmed });
+                        }
+                        setBookNameDraft(null);
+                      }
+                    }}
+                    onChange={(e) => setBookNameDraft(e.target.value)}
                     placeholder="请输入谱书名称"
-                    className="h-8 text-[12px]"
+                    className="yp-touch-target h-8 text-[12px]"
                   />
                 </FieldRow>
 
@@ -523,7 +614,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                       patchPublishingMeta({ junwang: e.target.value })
                     }
                     placeholder="如：颍川郡 / 清河郡"
-                    className="h-8 text-[12px]"
+                    className="yp-touch-target h-8 text-[12px]"
                   />
                 </FieldRow>
 
@@ -538,16 +629,26 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                     id="fm-hall-name"
                     type="text"
                     maxLength={20}
-                    value={book.hallName}
-                    onFocus={() => setFocusedField('cover.hall')}
-                    onBlur={() => setFocusedField(null)}
-                    onChange={(e) =>
-                      onUpdateBookMeta({ hallName: e.target.value })
-                    }
+                    value={hallNameDraft ?? book.hallName}
+                    onFocus={() => {
+                      setFocusedField('cover.hall');
+                      setHallNameDraft(book.hallName);
+                    }}
+                    onBlur={() => {
+                      setFocusedField(null);
+                      if (hallNameDraft !== null) {
+                        const trimmed = hallNameDraft.trim();
+                        if (trimmed !== book.hallName) {
+                          onUpdateBookMeta({ hallName: trimmed });
+                        }
+                        setHallNameDraft(null);
+                      }
+                    }}
+                    onChange={(e) => setHallNameDraft(e.target.value)}
                     placeholder={
                       resolvedHall ? `默认继承家族堂号：${resolvedHall}` : '如：聚兴堂 / 百忍堂'
                     }
-                    className="h-8 text-[12px]"
+                    className="yp-touch-target h-8 text-[12px]"
                   />
                 </FieldRow>
 
@@ -571,7 +672,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                       patchPublishingMeta({ ancestorLine: e.target.value })
                     }
                     placeholder="如：文祥房支系 / 箕公支脉"
-                    className="h-8 text-[12px]"
+                    className="yp-touch-target h-8 text-[12px]"
                   />
                 </FieldRow>
 
@@ -605,7 +706,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                         }
                       }}
                       placeholder="1–99"
-                      className="h-8 w-24 text-[12px] tabular-nums"
+                      className="yp-touch-target h-8 w-24 text-[12px] tabular-nums"
                     />
                     {derivedSubtitle && (
                       <span className="text-[12px] text-muted-foreground truncate">
@@ -626,16 +727,43 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                     id="fm-volume-no"
                     type="text"
                     maxLength={12}
-                    value={book.volumeNo}
-                    onFocus={() => setFocusedField('cover.volume')}
-                    onBlur={() => setFocusedField(null)}
-                    onChange={(e) =>
-                      onUpdateBookMeta({
-                        volumeNo: sanitizeVolumeNo(e.target.value),
-                      })
-                    }
+                    value={volumeNoDraft ?? book.volumeNo}
+                    onFocus={() => {
+                      setFocusedField('cover.volume');
+                      setVolumeNoDraft(book.volumeNo);
+                    }}
+                    onCompositionStart={() => {
+                      isVolumeComposingRef.current = true;
+                    }}
+                    onCompositionEnd={(e) => {
+                      isVolumeComposingRef.current = false;
+                      const sanitized = sanitizeVolumeNo(e.currentTarget.value);
+                      setVolumeNoDraft(sanitized);
+                      if (sanitized !== book.volumeNo) {
+                        onUpdateBookMeta({ volumeNo: sanitized });
+                      }
+                    }}
+                    onBlur={() => {
+                      setFocusedField(null);
+                      if (volumeNoDraft !== null) {
+                        const sanitized = sanitizeVolumeNo(volumeNoDraft);
+                        if (sanitized !== book.volumeNo) {
+                          onUpdateBookMeta({ volumeNo: sanitized });
+                        }
+                        setVolumeNoDraft(null);
+                      }
+                    }}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (isVolumeComposingRef.current) {
+                        setVolumeNoDraft(raw);
+                        return;
+                      }
+                      const sanitized = sanitizeVolumeNo(raw);
+                      setVolumeNoDraft(sanitized);
+                    }}
                     placeholder="如：卷一 / 上册"
-                    className="h-8 text-[12px]"
+                    className="yp-touch-target h-8 text-[12px]"
                   />
                 </FieldRow>
 
@@ -697,7 +825,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                         patchPublishingMeta({ archiveCode: e.target.value })
                       }
                       placeholder="留空不显示，如 YP-2026-001"
-                      className="h-8 text-[12px] font-mono"
+                      className="yp-touch-target h-8 text-[12px] font-mono"
                     />
                   </FieldRow>
                 </div>
@@ -728,7 +856,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                       patchPublishingMeta({ ancestorLine: e.target.value })
                     }
                     placeholder="如：文祥房支系 / 箕公支脉"
-                    className="h-8 text-[12px]"
+                    className="yp-touch-target h-8 text-[12px]"
                   />
                 </FieldRow>
 
@@ -762,7 +890,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                         }
                       }}
                       placeholder="1–99"
-                      className="h-8 w-24 text-[12px] tabular-nums"
+                      className="yp-touch-target h-8 w-24 text-[12px] tabular-nums"
                     />
                     {derivedSubtitle && (
                       <span className="text-[12px] text-muted-foreground truncate">
@@ -792,7 +920,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                       patchPublishingMeta({ publisher: e.target.value })
                     }
                     placeholder="如：文祥房宗谱编纂委员会"
-                    className="h-8 text-[12px]"
+                    className="yp-touch-target h-8 text-[12px]"
                   />
                 </FieldRow>
 
@@ -814,7 +942,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                     onChange={(e) =>
                       onUpdateBookMeta({ compilationDate: e.target.value })
                     }
-                    className="h-8 text-[12px] tabular-nums"
+                    className="yp-touch-target h-8 text-[12px] tabular-nums"
                   />
                   {formattedCompDate && (
                     <p className="text-[12px] text-muted-foreground">
@@ -841,14 +969,24 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                       id="fm-editor"
                       type="text"
                       maxLength={40}
-                      value={book.editor}
-                      onFocus={() => setFocusedField('copyright.editor')}
-                      onBlur={() => setFocusedField(null)}
-                      onChange={(e) =>
-                        onUpdateBookMeta({ editor: e.target.value })
-                      }
+                      value={editorDraft ?? book.editor}
+                      onFocus={() => {
+                        setFocusedField('copyright.editor');
+                        setEditorDraft(book.editor);
+                      }}
+                      onBlur={() => {
+                        setFocusedField(null);
+                        if (editorDraft !== null) {
+                          const trimmed = editorDraft.trim();
+                          if (trimmed !== book.editor) {
+                            onUpdateBookMeta({ editor: trimmed });
+                          }
+                          setEditorDraft(null);
+                        }
+                      }}
+                      onChange={(e) => setEditorDraft(e.target.value)}
                       placeholder="请输入主编姓名"
-                      className="h-8 text-[12px]"
+                      className="yp-touch-target h-8 text-[12px]"
                     />
                   </FieldRow>
 
@@ -878,7 +1016,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                         })
                       }
                       placeholder="选填"
-                      className="h-8 text-[12px]"
+                      className="yp-touch-target h-8 text-[12px]"
                     />
                   </FieldRow>
 
@@ -926,7 +1064,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                       onChange={(e) =>
                         patchPublishingMeta({ issueDate: e.target.value })
                       }
-                      className="h-8 text-[12px] tabular-nums"
+                      className="yp-touch-target h-8 text-[12px] tabular-nums"
                     />
                     {issueEqualsCompilation && (
                       <p className="text-[12px] text-muted-foreground">
@@ -983,7 +1121,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                         patchPublishingMeta({ archiveCode: e.target.value })
                       }
                       placeholder="留空不显示，如 YP-2026-001"
-                      className="h-8 text-[12px] font-mono"
+                      className="yp-touch-target h-8 text-[12px] font-mono"
                     />
                   </FieldRow>
                 </div>
@@ -994,7 +1132,7 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
 
         {/* 中栏：成对双页实时预览舞台 */}
         <main className="flex-1 min-w-0 min-h-[360px] lg:min-h-0 flex flex-col bg-[var(--surface-subtle)] overflow-hidden">
-          <div className="h-8 px-4 border-b border-border bg-background/85 flex items-center justify-between text-[12px] text-muted-foreground shrink-0">
+          <div className="yp-touch-target h-8 px-4 border-b border-border bg-background/85 flex items-center justify-between text-[12px] text-muted-foreground shrink-0">
             <span>
               {activeTab === 'cover'
                 ? '封面与封底成对预览 · 所见即所得'

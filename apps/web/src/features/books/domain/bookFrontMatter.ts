@@ -349,3 +349,20 @@ export function buildFrontMatterPages(
     backPages,
   };
 }
+
+export type FrontMatterPageType =
+  | 'cover'
+  | 'back_cover'
+  | 'title_page'
+  | 'copyright';
+
+export function isFrontMatterPageType(
+  type: CompiledPage['type'],
+): type is FrontMatterPageType {
+  return (
+    type === 'cover' ||
+    type === 'back_cover' ||
+    type === 'title_page' ||
+    type === 'copyright'
+  );
+}

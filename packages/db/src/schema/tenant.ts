@@ -47,6 +47,7 @@ export const project = pgTable(
       .default("planning"),
     surname: text("surname"),
     ancestor: text("ancestor"),
+    junwang: text("junwang"),
     hallName: text("hall_name"),
     generationWords: text("generation_words")
       .array()
@@ -69,6 +70,10 @@ export const project = pgTable(
     check(
       "ck_project_ancestor_not_blank",
       sql`${table.ancestor} IS NULL OR btrim(${table.ancestor}) <> ''`,
+    ),
+    check(
+      "ck_project_junwang_not_blank",
+      sql`${table.junwang} IS NULL OR btrim(${table.junwang}) <> ''`,
     ),
     check(
       "ck_project_icon_key_not_blank",

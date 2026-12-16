@@ -12,6 +12,7 @@ export type FamilyHelpKey =
   | 'family-name'
   | 'family-surname'
   | 'family-founder'
+  | 'family-junwang'
   | 'family-hall'
   | 'family-location';
 
@@ -30,6 +31,10 @@ export const FAMILY_HELP_CONTENT: Record<
   'family-founder': {
     title: '始迁祖',
     body: '将作为谱系第一世根节点自动生成。',
+  },
+  'family-junwang': {
+    title: '郡望',
+    body: '家族历史源出的古郡名号（如颍川郡、清河郡），用于家族档案展示与谱书封面默认填充。',
   },
   'family-hall': {
     title: '堂号',
@@ -51,6 +56,7 @@ export interface FamilyProfileFormValues {
   familyName: string;
   familySurname: string;
   ancestor: string;
+  junwang: string;
   hallName: string;
   regionPlace: GenealogyPlace | null;
   description: string;
@@ -231,39 +237,76 @@ export const FamilyProfileFields: React.FC<FamilyProfileFieldsProps> = ({
         </div>
       </div>
 
-      <div className="space-y-1.5">
-        <Label
-          htmlFor={idFor('AncestorInput')}
-          className="flex items-center gap-1"
-        >
-          <span>始迁祖</span>
-          <span className="text-destructive">*</span>
-          {renderHelpTrigger('family-founder', '始迁祖说明')}
-        </Label>
-        <Input
-          id={idFor('AncestorInput')}
-          name="ancestor"
-          required
-          type="text"
-          autoComplete="off"
-          disabled={disabled}
-          value={values.ancestor}
-          onChange={(e) => {
-            onChange({ ancestor: e.target.value });
-            if (errors.ancestor) onClearError('ancestor');
-          }}
-          className={
-            errors.ancestor
-              ? 'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20'
-              : ''
-          }
-        />
-        {errors.ancestor && (
-          <p className="text-[12px] text-destructive">{errors.ancestor}</p>
-        )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="space-y-1.5">
+          <Label
+            htmlFor={idFor('AncestorInput')}
+            className="flex items-center gap-1"
+          >
+            <span>始迁祖</span>
+            <span className="text-destructive">*</span>
+            {renderHelpTrigger('family-founder', '始迁祖说明')}
+          </Label>
+          <Input
+            id={idFor('AncestorInput')}
+            name="ancestor"
+            required
+            type="text"
+            autoComplete="off"
+            disabled={disabled}
+            value={values.ancestor}
+            onChange={(e) => {
+              onChange({ ancestor: e.target.value });
+              if (errors.ancestor) onClearError('ancestor');
+            }}
+            className={
+              errors.ancestor
+                ? 'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20'
+                : ''
+            }
+          />
+          {errors.ancestor && (
+            <p className="text-[12px] text-destructive">{errors.ancestor}</p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label
+            htmlFor={idFor('LocationInput')}
+            className="flex items-center gap-1"
+          >
+            <span>所在地区</span>
+          </Label>
+          <PlaceInput
+            id={idFor('LocationInput')}
+            label="所在地区"
+            value={values.regionPlace}
+            onChange={(regionPlace) => onChange({ regionPlace })}
+            className="bg-card"
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="space-y-1.5">
+          <Label
+            htmlFor={idFor('JunwangInput')}
+            className="flex items-center gap-1"
+          >
+            <span>郡望</span>
+            {renderHelpTrigger('family-junwang', '郡望说明')}
+          </Label>
+          <Input
+            id={idFor('JunwangInput')}
+            name="junwang"
+            type="text"
+            autoComplete="off"
+            disabled={disabled}
+            value={values.junwang}
+            onChange={(e) => onChange({ junwang: e.target.value })}
+          />
+        </div>
+
         <div className="space-y-1.5">
           <Label
             htmlFor={idFor('HallNameInput')}
@@ -280,22 +323,6 @@ export const FamilyProfileFields: React.FC<FamilyProfileFieldsProps> = ({
             disabled={disabled}
             value={values.hallName}
             onChange={(e) => onChange({ hallName: e.target.value })}
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label
-            htmlFor={idFor('LocationInput')}
-            className="flex items-center gap-1"
-          >
-            <span>所在地区</span>
-          </Label>
-          <PlaceInput
-            id={idFor('LocationInput')}
-            label="所在地区"
-            value={values.regionPlace}
-            onChange={(regionPlace) => onChange({ regionPlace })}
-            className="bg-card"
           />
         </div>
       </div>

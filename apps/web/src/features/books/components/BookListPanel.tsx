@@ -107,6 +107,9 @@ export const BookListPanel: React.FC = () => {
           ? `${activeProject.name}家谱`
           : '家族谱书',
         hallName: activeProject?.hallName || '',
+        ...(activeProject?.junwang
+          ? { publishingMeta: { junwang: activeProject.junwang } }
+          : {}),
       },
     });
   };

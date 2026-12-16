@@ -288,6 +288,7 @@ export const ProjectSchema = z.object({
   status: z.enum(PROJECT_STATUSES),
   surname: nullableText,
   ancestor: nullableText,
+  junwang: nullableText,
   hallName: nullableText,
   generationWords: z.array(z.string()),
   originText: nullableText,

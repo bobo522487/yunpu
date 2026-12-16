@@ -44,12 +44,12 @@ describe('SignOutDialog', () => {
     })
   })
 
-  it('does not call signOut or navigate when Cancel is clicked', async () => {
+  it('does not call signOut or navigate when 取消 is clicked', async () => {
     const { getByRole } = await render(
       <SignOutDialog open onOpenChange={vi.fn()} />
     )
 
-    await userEvent.click(getByRole('button', { name: /^Cancel$/i }))
+    await userEvent.click(getByRole('button', { name: /^取消$/i }))
 
     expect(signOut).not.toHaveBeenCalled()
     expect(navigate).not.toHaveBeenCalled()

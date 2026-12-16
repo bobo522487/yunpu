@@ -13,6 +13,7 @@ export const projectColumns = {
   status: project.status,
   surname: project.surname,
   ancestor: project.ancestor,
+  junwang: project.junwang,
   hallName: project.hallName,
   generationWords: project.generationWords,
   originText: project.originText,
@@ -46,6 +47,7 @@ export type CreateProjectValues = {
   status?: ProjectStatus;
   surname?: string;
   ancestor?: string;
+  junwang?: string;
   hallName?: string;
   generationWords?: string[];
   originText?: string;
@@ -71,6 +73,7 @@ export async function insertProject(
     status: values.status ?? "planning",
     surname: values.surname ?? null,
     ancestor: values.ancestor ?? null,
+    junwang: values.junwang ?? null,
     hallName: values.hallName ?? null,
     generationWords: values.generationWords ?? [],
     originText: values.originText ?? null,
@@ -83,10 +86,17 @@ export async function insertProject(
 
 export type UpdateProjectValues = Omit<
   Partial<CreateProjectValues>,
-  "surname" | "ancestor" | "hallName" | "originText" | "description" | "iconKey"
+  | "surname"
+  | "ancestor"
+  | "junwang"
+  | "hallName"
+  | "originText"
+  | "description"
+  | "iconKey"
 > & {
   surname?: string | null;
   ancestor?: string | null;
+  junwang?: string | null;
   hallName?: string | null;
   originText?: string | null;
   description?: string | null;
@@ -108,6 +118,7 @@ export async function casUpdateProject(
   if (values.status !== undefined) set.status = values.status;
   if (values.surname !== undefined) set.surname = values.surname;
   if (values.ancestor !== undefined) set.ancestor = values.ancestor;
+  if (values.junwang !== undefined) set.junwang = values.junwang;
   if (values.hallName !== undefined) set.hallName = values.hallName;
   if (values.generationWords !== undefined) {
     set.generationWords = values.generationWords;

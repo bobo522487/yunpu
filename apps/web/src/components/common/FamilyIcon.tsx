@@ -63,7 +63,7 @@ export function FamilyIcon({
         data-testid="family-icon"
         data-icon-kind="image"
         className={cn(
-          'relative inline-flex shrink-0 items-center justify-center overflow-hidden bg-muted select-none',
+          'relative inline-flex shrink-0 items-center justify-center overflow-hidden bg-transparent select-none',
           styles.box,
           className,
         )}

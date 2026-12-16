@@ -52,6 +52,7 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
 
   const locationLabel = [
     project.originText || '未设置地区',
+    project.junwang || null,
     project.hallName && project.hallName !== project.name
       ? project.hallName
       : null,
@@ -93,11 +94,7 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
             onClick={() => onNavigate(project, '/lineage')}
             title={`进入「${project.name}」谱系`}
             aria-label={`进入「${project.name}」谱系`}
-            className={`shrink-0 cursor-pointer rounded-xl transition-transform duration-150 group-hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              isCurrent
-                ? 'ring-2 ring-primary/30 ring-offset-2 ring-offset-card'
-                : ''
-            }`}
+            className="shrink-0 cursor-pointer rounded-xl transition-transform duration-150 group-hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <FamilyIcon project={project} size="lg" />
           </button>

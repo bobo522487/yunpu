@@ -1,4 +1,5 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
+import type { ProjectLatestBookCover } from '@yunpu/shared';
 import {
   fetchAccount,
   fetchMyPendingInvites,
@@ -7,6 +8,7 @@ import {
   fetchProjectJoinRequests,
   fetchProjectMembers,
   fetchVisibleProjects,
+  type VisibleProjectsPayload,
 } from './api';
 
 export const dashboardKeys = {
@@ -91,6 +93,30 @@ export function invalidateVisibleProjects(queryClient: QueryClient) {
   return queryClient.invalidateQueries({
     queryKey: dashboardKeys.visibleProjects,
   });
+}
+
+/** 立即同步可见家族列表缓存中指定家族的最新谱书封面，避免修改封面返回家族页时显示旧缓存。 */
+export function syncVisibleProjectLatestBookCover(
+  queryClient: QueryClient,
+  projectId: string,
+  cover: ProjectLatestBookCover | null,
+): void {
+  queryClient.setQueryData<VisibleProjectsPayload>(
+    dashboardKeys.visibleProjects,
+    (prev) => {
+      if (!prev) return prev;
+      let changed = false;
+      const items = prev.items.map((item) => {
+        if (item.id !== projectId) return item;
+        changed = true;
+        return {
+          ...item,
+          latestBookCover: cover,
+        };
+      });
+      return changed ? { ...prev, items } : prev;
+    },
+  );
 }
 
 export function useAccountQuery(options?: { enabled?: boolean }) {

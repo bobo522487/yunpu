@@ -10,10 +10,15 @@ import {
   createEmptyBookSections as createEmptySections,
   DEFAULT_BOOK_LAYOUT,
   type FolderDto,
+  type ProjectLatestBookCover,
 } from '@yunpu/shared';
 import type { TreeItem } from '../../components/common/Tree/types';
 import { useBookStore } from '../../store/useBookStore';
 import type { ArticleDocument } from '../articles/types';
+import {
+  invalidateVisibleProjects,
+  syncVisibleProjectLatestBookCover,
+} from '../dashboard/queries';
 import type { PersonDto } from '../lineage/api';
 import type { LineageGraphIndex } from '../lineage/domain/lineageGraphIndex';
 import { compileBookEdition } from './bookCompiler';
@@ -328,6 +333,15 @@ export async function invalidateBookEditions(
   });
 }
 
+function toLatestBookCover(book: BookRecord): ProjectLatestBookCover {
+  return {
+    bookName: book.bookName,
+    hallName: book.hallName,
+    compilationDate: book.compilationDate,
+    layoutConfig: book.layoutConfig as Record<string, unknown>,
+  };
+}
+
 export function useBookActions(projectId: string) {
   const queryClient = useQueryClient();
   const selectBook = useBookStore((s) => s.selectBook);
@@ -348,13 +362,29 @@ export function useBookActions(projectId: string) {
           updateBooksCaches(queryClient, projectId, (prev) =>
             prev.map((b) => (b.id === bookId ? optimistic : b)),
           );
+          syncVisibleProjectLatestBookCover(
+            queryClient,
+            projectId,
+            toLatestBookCover(optimistic),
+          );
         },
         applyServer: (saved) => {
           updateBooksCaches(queryClient, projectId, (prev) =>
             prev.map((b) => (b.id === bookId ? saved : b)),
           );
+          syncVisibleProjectLatestBookCover(
+            queryClient,
+            projectId,
+            toLatestBookCover(saved),
+          );
+          void invalidateVisibleProjects(queryClient);
         },
-        onFailureRollback: () => invalidateBooksList(queryClient, projectId),
+        onFailureRollback: async () => {
+          await Promise.all([
+            invalidateBooksList(queryClient, projectId),
+            invalidateVisibleProjects(queryClient),
+          ]);
+        },
       });
     },
     [projectId, queryClient],
@@ -386,7 +416,15 @@ export function useBookActions(projectId: string) {
           seq: list.length,
         },
       );
-      await invalidateBooksList(queryClient, projectId);
+      syncVisibleProjectLatestBookCover(
+        queryClient,
+        projectId,
+        toLatestBookCover(normalizeBookRecord(book)),
+      );
+      await Promise.all([
+        invalidateBooksList(queryClient, projectId),
+        invalidateVisibleProjects(queryClient),
+      ]);
       selectBook(projectId, book.id);
       return book.id;
     },
@@ -434,7 +472,15 @@ export function useBookActions(projectId: string) {
         projectId,
         bookId,
       );
-      await invalidateBooksList(queryClient, projectId);
+      syncVisibleProjectLatestBookCover(
+        queryClient,
+        projectId,
+        toLatestBookCover(normalizeBookRecord(book)),
+      );
+      await Promise.all([
+        invalidateBooksList(queryClient, projectId),
+        invalidateVisibleProjects(queryClient),
+      ]);
       selectBook(projectId, book.id);
     },
     [projectId, queryClient, selectBook],
@@ -447,7 +493,10 @@ export function useBookActions(projectId: string) {
       const idx = list.findIndex((b) => b.id === bookId);
       await getBookPersistence().transport.deleteBook(projectId, bookId);
       getBookPersistence().resetSave(projectId, bookId);
-      await invalidateBooksList(queryClient, projectId);
+      await Promise.all([
+        invalidateBooksList(queryClient, projectId),
+        invalidateVisibleProjects(queryClient),
+      ]);
       const remaining = list.filter((b) => b.id !== bookId);
       const selected = useBookStore.getState().selectedBookIdByProject[projectId];
       if (selected === bookId) {

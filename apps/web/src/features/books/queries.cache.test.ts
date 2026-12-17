@@ -10,6 +10,11 @@ import {
   setBooksCaches,
   updateBooksCaches,
 } from './queries';
+import {
+  dashboardKeys,
+  syncVisibleProjectLatestBookCover,
+} from '../dashboard/queries';
+import type { VisibleProjectsPayload } from '../dashboard/api';
 import type { BookRecord } from './types';
 
 function makeBook(id: string, bookName: string): BookRecord {
@@ -126,5 +131,68 @@ describe('booksKeys.list 与 booksKeys.directory 双缓存原子同步', () => {
         .getQueryData<BookDirectoryData>(booksKeys.directory('p1'))
         ?.books.map((b) => b.id),
     ).toEqual(['b1', 'b2']);
+  });
+
+  it('syncVisibleProjectLatestBookCover 同步更新目标家族的最新谱书封面且不影响其他家族', () => {
+    const queryClient = new QueryClient();
+    const initial: VisibleProjectsPayload = {
+      items: [
+        {
+          id: 'p1',
+          name: '陈氏宗谱',
+          surname: '陈',
+          hallName: '颍川堂',
+          junwang: '颍川',
+          ancestor: '',
+          description: '',
+          generationWords: [],
+          originText: '',
+          projectLevel: 0,
+          iconKey: null,
+          version: 1,
+          status: 'in_progress',
+          myRole: 'owner',
+          createdAt: '2026-12-16T00:00:00Z',
+          updatedAt: '2026-12-16T00:00:00Z',
+          latestBookCover: null,
+        },
+        {
+          id: 'p2',
+          name: '林氏宗谱',
+          surname: '林',
+          hallName: '西河堂',
+          junwang: '西河',
+          ancestor: '',
+          description: '',
+          generationWords: [],
+          originText: '',
+          projectLevel: 0,
+          iconKey: null,
+          version: 1,
+          status: 'in_progress',
+          myRole: 'owner',
+          createdAt: '2026-12-15T00:00:00Z',
+          updatedAt: '2026-12-15T00:00:00Z',
+          latestBookCover: null,
+        },
+      ],
+    };
+
+    queryClient.setQueryData(dashboardKeys.visibleProjects, initial);
+    syncVisibleProjectLatestBookCover(queryClient, 'p1', {
+      bookName: '陈氏重修宗谱',
+      hallName: '聚兴堂',
+      compilationDate: '2026-12-17',
+      layoutConfig: {
+        publishingMeta: { pageTemplates: { cover: 'vermilion_gold' } },
+      },
+    });
+
+    const updated = queryClient.getQueryData<VisibleProjectsPayload>(
+      dashboardKeys.visibleProjects,
+    );
+    expect(updated?.items[0]?.latestBookCover?.bookName).toBe('陈氏重修宗谱');
+    expect(updated?.items[0]?.latestBookCover?.hallName).toBe('聚兴堂');
+    expect(updated?.items[1]?.latestBookCover).toBeNull();
   });
 });

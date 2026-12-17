@@ -45,7 +45,28 @@ export const H_CARD_W = 260;
 export const H_CARD_H = 44;
 export const H_SPOUSE_GAP_X = 16;
 export const H_GEN_STEP_X = 180;
-export const H_SPOUSE_INDENT_X = 48; // 紧贴丈夫右下方，一眼成对
+export const H_SPOUSE_INDENT_X = 0; // 与丈夫卡片齐头左对齐，婚姻总线走左侧外通道
+export const H_SPOUSE_BUS_OFFSET_X = 14; // 左侧婚姻总线距卡片左缘偏移（与底部子女干线双通道隔离）
+
+/**
+ * 构建横向谱系图「丈夫 → 齐头依附配偶」左侧独立婚姻总线路径（`[` / 多配偶 `╠` 梳状）：
+ * 从丈夫左侧偏下出口左移 busOffsetX 避开卡片与子女干线，垂直下探至配偶左侧中点后右折入卡。
+ */
+export function buildHorizontalSpouseBusPath(
+  sourceX: number,
+  sourceY: number,
+  targetX: number,
+  targetY: number,
+  busOffsetX: number = H_SPOUSE_BUS_OFFSET_X
+): string {
+  const busX = Math.min(sourceX, targetX) - busOffsetX;
+  return [
+    `M ${sourceX} ${sourceY}`,
+    `L ${busX} ${sourceY}`,
+    `L ${busX} ${targetY}`,
+    `L ${targetX} ${targetY}`,
+  ].join(' ');
+}
 const H_ROW_GAP_Y = 10;
 export const H_ROW_STEP_Y = H_CARD_H + H_ROW_GAP_Y; // 54px
 export const H_TRUNK_OFFSET_X = 24;
@@ -731,6 +752,7 @@ function appendHorizontalActionNode(
     onTrigger: (() => void) | undefined;
     edgeSourceId: string;
     edgeSourceHandle: string;
+    useLeftBus?: boolean;
   }
 ): void {
   nodes.push({
@@ -756,7 +778,10 @@ function appendHorizontalActionNode(
     target: params.id,
     targetHandle: 'left-in',
     type: 'genealogy',
-    data: { relationship: 'horizontal_action' },
+    data: {
+      relationship: 'horizontal_action',
+      ...(params.useLeftBus ? { useLeftBus: true } : {}),
+    },
   });
 }
 
@@ -943,20 +968,20 @@ function buildHorizontalGraph(
         };
         nodes.push(spNode);
 
-        // 父亲分别直连至每位配偶
+        // 父亲经左侧独立婚姻总线（x - H_SPOUSE_BUS_OFFSET_X）直连至每位齐头配偶
         edges.push({
           id: `e-hspouse-${person.id}-${sp.id}`,
           source: person.id,
-          sourceHandle: 'children-out',
+          sourceHandle: 'spouse-bus-out',
           target: sp.id,
-          targetHandle: 'parent-in',
+          targetHandle: 'spouse-in',
           type: 'genealogy',
           data: { relationship: 'horizontal_spouse' },
         });
 
-        // 多配偶分房折叠按钮（ADR-0084：单配偶不渲染）
+        // 多配偶分房折叠按钮（ADR-0084：单配偶不渲染；居中落在左侧婚姻总线上，避免遮挡齐头卡片）
         if (spCanCollapse) {
-          const spCollapseCenterX = x + H_TRUNK_OFFSET_X;
+          const spCollapseCenterX = x - H_SPOUSE_BUS_OFFSET_X;
           const spCollapseCenterY = spY + H_CARD_H / 2;
           const spCollapseNode: HorizontalCollapseFlowNode = {
             id: `hcollapse-${sp.id}`,
@@ -1011,7 +1036,7 @@ function buildHorizontalGraph(
       });
     }
 
-    // 激活态快捷操作 1：选中主脉本人且未折叠时，在配偶缩进列挂出「+ 添加配偶」
+    // 激活态快捷操作 1：选中主脉本人且未折叠时，在配偶齐头列挂出「+ 添加配偶」（走左侧婚姻总线）
     if (!options.readOnly && isSelfSelected && !isCollapsed) {
       const spouseActionY = cursorY;
       cursorY += H_ACTION_ROW_STEP_Y;
@@ -1026,7 +1051,8 @@ function buildHorizontalGraph(
           ? () => actions.onAddSpouse?.(person.id)
           : undefined,
         edgeSourceId: person.id,
-        edgeSourceHandle: 'children-out',
+        edgeSourceHandle: 'spouse-bus-out',
+        useLeftBus: true,
       });
     }
 

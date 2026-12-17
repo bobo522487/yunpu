@@ -38,7 +38,9 @@ const H_PAD_X = 56;
 const H_PAD_TOP = 56;
 const H_PAD_BOTTOM = 64;
 const H_PAD_RIGHT = 64;
-const H_SPOUSE_INDENT_X = 48;
+const H_SPOUSE_INDENT_X = 0;
+const H_SPOUSE_BUS_OFFSET_X = 14;
+const H_SPOUSE_BUS_EXIT_Y = 32;
 const H_TRUNK_OFFSET_X = 24;
 
 // 画布缩放边界与工具条状态（与 Web CanvasToolbar 同口径：边界处禁用对应按钮）
@@ -536,6 +538,7 @@ function buildHorizontalTreeLayout(persons, relations, options) {
     const genLabel = formatGenerationLabel(unit.generation);
     let primaryRow = null;
     let lastMemberRow = null;
+    const spouseRows = [];
 
     for (let i = 0; i < unit.members.length; i += 1) {
       const m = unit.members[i];
@@ -575,16 +578,40 @@ function buildHorizontalTreeLayout(persons, relations, options) {
       personRowMap.set(m.id, row);
       if (i === 0) {
         primaryRow = row;
-      } else if (lastMemberRow) {
-        // 夫妻之间竖向细连线（沿用主脉卡片左侧干线缩进口径）
-        connectors.push({
-          x: x + H_TRUNK_OFFSET_X,
-          y: lastMemberRow.y + H_CARD_HEIGHT,
-          width: 2,
-          height: Math.max(2, y - (lastMemberRow.y + H_CARD_HEIGHT)),
-        });
+      } else {
+        spouseRows.push(row);
       }
       lastMemberRow = row;
+    }
+
+    // 与 Web 端同口径：依附配偶与丈夫齐头左对齐，婚姻总线走左侧独立外通道（x - H_SPOUSE_BUS_OFFSET_X）
+    if (primaryRow && spouseRows.length > 0) {
+      const busX = x - H_SPOUSE_BUS_OFFSET_X;
+      const busStartY = primaryRow.y + H_SPOUSE_BUS_EXIT_Y;
+      const lastSpouseMidY = Math.round(
+        spouseRows[spouseRows.length - 1].y + H_CARD_HEIGHT / 2,
+      );
+      connectors.push({
+        x: busX,
+        y: busStartY - 1,
+        width: H_SPOUSE_BUS_OFFSET_X,
+        height: 2,
+      });
+      connectors.push({
+        x: busX,
+        y: busStartY,
+        width: 2,
+        height: Math.max(2, lastSpouseMidY - busStartY),
+      });
+      for (const spRow of spouseRows) {
+        const spMidY = Math.round(spRow.y + H_CARD_HEIGHT / 2);
+        connectors.push({
+          x: busX,
+          y: spMidY - 1,
+          width: H_SPOUSE_BUS_OFFSET_X,
+          height: 2,
+        });
+      }
     }
 
     const childPrimaryRows = [];

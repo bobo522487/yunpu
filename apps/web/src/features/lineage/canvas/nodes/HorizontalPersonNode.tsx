@@ -115,6 +115,14 @@ export const HorizontalPersonNode: React.FC<
         id="spouse-in"
         className="!w-2 !h-2 !opacity-0 pointer-events-none"
       />
+      {/* 左侧偏下出口锚点：横向左侧婚姻总线（避开垂直中点的 parent-in，向下串联单/多配偶） */}
+      <Handle
+        type="source"
+        position={Position.Left}
+        id="spouse-bus-out"
+        style={{ top: 32 }}
+        className="!w-2 !h-2 !opacity-0 pointer-events-none"
+      />
 
       {/* 右侧连接锚点：同行配偶水平连线 */}
       <Handle

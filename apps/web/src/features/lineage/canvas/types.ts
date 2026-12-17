@@ -90,6 +90,8 @@ export type GenealogyFlowEdge = Edge<{
   color?: string;
   /** Vertical distance below source handle for horizontal child-distribution bus (staggered per mother lane) */
   busOffsetY?: number;
+  /** Route horizontal edge via the dedicated left-side marriage bus (x - H_SPOUSE_BUS_OFFSET_X) */
+  useLeftBus?: boolean;
   isLineageHighlighted?: boolean;
   isDimmed?: boolean;
 }>;

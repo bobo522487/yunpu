@@ -56,9 +56,9 @@
   min-height: 70vh;
   display: flex;
   flex-direction: column;
-  background-color: #fffdf8;
-  border: 1rpx solid #e7dcc8;
-  color: #2c1e16;
+  background-color: var(--paper-bg);
+  border: 1rpx solid var(--paper-border);
+  color: var(--paper-fg);
 }
 
 .theme-dark .paper-sheet {
@@ -114,7 +114,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background-color: #fcf7ec;
+  background-color: var(--paper-cover-bg);
   box-sizing: border-box;
 }
 
@@ -471,18 +471,18 @@
 
 /* 四页前置/封底样式（ADR-0102：传统 / 现代） */
 .fm-traditional .cover-border {
-  background-color: #f4eee2;
-  color: #2b2118;
-  border: 6rpx double #2b2118;
+  background-color: var(--paper-vintage-bg);
+  color: var(--paper-vintage-fg);
+  border: 6rpx double var(--paper-vintage-fg);
 }
 
 .fm-modern .cover-border {
-  background-color: #fafaf8;
-  color: #1f2933;
+  background-color: var(--paper-modern-bg);
+  color: var(--paper-modern-fg);
   border-left: none;
   border-right: none;
-  border-top: 2rpx solid #1f2933;
-  border-bottom: 2rpx solid #1f2933;
+  border-top: 2rpx solid var(--paper-modern-fg);
+  border-bottom: 2rpx solid var(--paper-modern-fg);
   border-radius: 0;
 }
 
@@ -587,20 +587,20 @@
 }
 .cover-page.fm-pine_gold,
 .cover-page.fm-traditional {
-  background: #132220;
-  color: #141210;
+  background: var(--cover-pine-bg);
+  color: var(--cover-fg);
 }
 .cover-page.fm-indigo_gold {
-  background: #0F213A;
-  color: #141210;
+  background: var(--cover-indigo-bg);
+  color: var(--cover-fg);
 }
 .cover-page.fm-ochre_ivory {
-  background: #C9A735;
-  color: #1A1815;
+  background: var(--cover-ochre-bg);
+  color: var(--cover-ochre-fg);
 }
 .cover-page.fm-title-traditional {
-  background: #FFFDF9;
-  color: #1E1C1A;
+  background: var(--cover-title-bg);
+  color: var(--cover-title-fg);
 }
 .thread-spine {
   position: absolute;
@@ -610,18 +610,18 @@
 }
 .thread-spine-left {
   left: 0;
-  border-right: 3rpx solid rgba(243, 244, 242, 0.9);
+  border-right: 3rpx solid var(--thread-line);
 }
 .thread-spine-right {
   right: 0;
-  border-left: 3rpx solid rgba(243, 244, 242, 0.9);
+  border-left: 3rpx solid var(--thread-line);
 }
 .thread-stitch {
   position: absolute;
   left: 0;
   right: 0;
   height: 3rpx;
-  background: rgba(243, 244, 242, 0.9);
+  background: var(--thread-line);
 }
 .thread-stitch.s1 { top: 15%; }
 .thread-stitch.s2 { top: 40%; }
@@ -633,15 +633,15 @@
   right: 56rpx;
   width: 220rpx;
   min-height: 460rpx;
-  background: #F4DA6B;
+  background: var(--slip-bg);
   padding: 12rpx;
   box-sizing: border-box;
 }
 .fm-ochre_ivory .thread-slip {
-  background: #FAF7EE;
+  background: var(--slip-ivory-bg);
 }
 .thread-slip-inner {
-  border: 3rpx double #161412;
+  border: 3rpx double var(--slip-border);
   padding: 24rpx 16rpx;
   min-height: 430rpx;
   box-sizing: border-box;
@@ -651,15 +651,15 @@
   justify-content: space-between;
   text-align: center;
 }
-.slip-eyebrow { font-size: 22rpx; letter-spacing: 4rpx; color: #161412; }
-.slip-title { font-size: 40rpx; font-weight: 700; letter-spacing: 6rpx; color: #141210; margin: 20rpx 0; }
-.slip-sub { font-size: 22rpx; letter-spacing: 3rpx; color: #2C261F; }
-.slip-vol { font-size: 22rpx; letter-spacing: 4rpx; color: #161412; margin-top: 12rpx; }
+.slip-eyebrow { font-size: 22rpx; letter-spacing: 4rpx; color: var(--slip-border); }
+.slip-title { font-size: 40rpx; font-weight: 700; letter-spacing: 6rpx; color: var(--cover-fg); margin: 20rpx 0; }
+.slip-sub { font-size: 22rpx; letter-spacing: 3rpx; color: var(--slip-sub-fg); }
+.slip-vol { font-size: 22rpx; letter-spacing: 4rpx; color: var(--slip-border); margin-top: 12rpx; }
 .slip-seal {
   margin-top: 16rpx;
   padding: 4rpx 8rpx;
-  background: #B8332A;
-  color: #FFF9F2;
+  background: var(--slip-seal-bg);
+  color: var(--slip-seal-fg);
   font-size: 18rpx;
   border-radius: 4rpx;
   letter-spacing: 2rpx;
@@ -675,19 +675,19 @@
   width: 220rpx;
   height: 220rpx;
   border-radius: 50%;
-  border: 6rpx solid #1E1D1B;
-  background: #FFFFFF;
+  border: 6rpx solid var(--qr-border);
+  background: var(--qr-bg);
   padding: 12rpx;
   box-sizing: border-box;
 }
 .fm-qr-caption {
   font-size: 22rpx;
-  color: #B8332A;
+  color: var(--qr-caption-fg);
   letter-spacing: 4rpx;
 }
 .fm-cr-book {
   font-size: 30rpx;
   font-weight: 700;
-  color: #1C1917;
+  color: var(--cr-title-fg);
   margin-bottom: 12rpx;
 }

@@ -582,7 +582,7 @@
   align-items: center;
   justify-content: center;
   background: var(--overlay);
-  color: #ffffff;
+  color: var(--overlay-fg);
   font-size: 26rpx;
   z-index: 25;
 }
@@ -864,7 +864,7 @@
 .collapse-toggle-btn.is-collapsed,
 .h-collapse-toggle-btn.is-collapsed {
   background: var(--primary);
-  color: var(--primary-fg, #fff);
+  color: var(--primary-fg);
   border-color: var(--primary);
 }
 

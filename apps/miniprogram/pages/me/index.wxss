@@ -172,39 +172,45 @@
 }
 
 .swatch-default {
-  background: #e6f0f3;
+  --swatch-bg: #e6f0f3;
+  --swatch-primary: #007a9c;
+  --swatch-accent: #e45276;
+  background: var(--swatch-bg);
 }
 
 .swatch-default .swatch-dot-primary {
   width: 18rpx;
   height: 18rpx;
   border-radius: 50%;
-  background: #007a9c;
+  background: var(--swatch-primary);
 }
 
 .swatch-default .swatch-dot-accent {
   width: 14rpx;
   height: 14rpx;
   border-radius: 50%;
-  background: #e45276;
+  background: var(--swatch-accent);
 }
 
 .swatch-solar-dusk {
-  background: #f2e7d6;
+  --swatch-bg: #f2e7d6;
+  --swatch-primary: #c86d28;
+  --swatch-accent: #c79d6b;
+  background: var(--swatch-bg);
 }
 
 .swatch-solar-dusk .swatch-dot-primary {
   width: 18rpx;
   height: 18rpx;
   border-radius: 50%;
-  background: #c86d28;
+  background: var(--swatch-primary);
 }
 
 .swatch-solar-dusk .swatch-dot-accent {
   width: 14rpx;
   height: 14rpx;
   border-radius: 50%;
-  background: #c79d6b;
+  background: var(--swatch-accent);
 }
 
 .preset-info {

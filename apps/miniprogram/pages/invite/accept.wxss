@@ -27,8 +27,8 @@
 }
 
 .badge-success {
-  color: #166534;
-  background: rgba(22, 163, 74, 0.12);
+  color: var(--success-fg);
+  background: var(--success-bg);
 }
 
 .state-title {
@@ -189,7 +189,7 @@
 .choice-pill-active {
   border-color: var(--primary);
   background: var(--primary);
-  color: #ffffff;
+  color: var(--primary-fg);
   font-weight: 600;
 }
 
@@ -223,20 +223,20 @@
 }
 
 .notice-warn {
-  background: rgba(217, 119, 6, 0.1);
-  color: #b45309;
+  background: var(--warning-bg);
+  color: var(--warning-fg);
   border: 1rpx solid rgba(217, 119, 6, 0.25);
 }
 
 .notice-success {
-  background: rgba(22, 163, 74, 0.1);
-  color: #166534;
+  background: var(--success-bg);
+  color: var(--success-fg);
   border: 1rpx solid rgba(22, 163, 74, 0.25);
 }
 
 .inline-error {
   font-size: 24rpx;
-  color: #dc2626;
+  color: var(--destructive);
   margin-bottom: 18rpx;
 }
 

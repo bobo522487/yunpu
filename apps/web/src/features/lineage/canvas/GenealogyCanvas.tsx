@@ -360,15 +360,21 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   const [edges, setEdges, onEdgesChange] =
     useEdgesState<GenealogyFlowEdge>(initialGraph.edges);
 
+  const [resetNonce, setResetNonce] = useState(0);
   const prevTopologyRef = useRef<string>(topologySignature);
+  const prevResetNonceRef = useRef<number>(0);
   const latestBuildRef = useRef(buildGraphWithLatestCallbacks);
   useEffect(() => {
     latestBuildRef.current = buildGraphWithLatestCallbacks;
   }, [buildGraphWithLatestCallbacks]);
 
   useEffect(() => {
-    if (prevTopologyRef.current !== topologySignature) {
+    if (
+      prevTopologyRef.current !== topologySignature ||
+      prevResetNonceRef.current !== resetNonce
+    ) {
       prevTopologyRef.current = topologySignature;
+      prevResetNonceRef.current = resetNonce;
       const next = latestBuildRef.current();
       setNodes(next.nodes);
       setEdges(next.edges);
@@ -389,6 +395,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     );
   }, [
     topologySignature,
+    resetNonce,
     projectId,
     persons,
     graphIndex,
@@ -612,8 +619,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     graphIndex,
   ]);
 
-  const [resetNonce, setResetNonce] = useState(0);
-
   const handleResetView = useCallback(() => {
     markUserInteracted();
     setFoldState(
@@ -719,6 +724,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         edges={displayEdges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
+        nodesDraggable={false}
         nodesConnectable={!readOnly}
         onConnect={readOnly ? undefined : onConnect}
         isValidConnection={isValidConnection}

@@ -36,8 +36,8 @@ describe('book workflow responsive & touch baseline (W13)', () => {
     const layout = read('./BookLayoutStep.tsx');
     expect(layout).toContain('flex-col lg:flex-row');
     expect(layout).toContain('w-full lg:w-[224px]');
-    expect(layout).toContain('hidden xl:flex');
-    expect(layout).toContain('min-h-[360px] lg:min-h-0');
+    expect(layout).toContain('w-full lg:w-[348px]');
+    expect(layout).toContain('min-h-[400px] lg:min-h-0');
     expect(layout).toContain('grid-cols-3 lg:grid-cols-1');
   });
 

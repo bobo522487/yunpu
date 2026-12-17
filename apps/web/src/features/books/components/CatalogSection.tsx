@@ -38,7 +38,6 @@ import { CatalogLineageCard } from './CatalogLineageCard';
 import { CatalogSystemCard } from './CatalogSystemCard';
 import {
   CatalogPageBadge,
-  CatalogTocToggle,
   InlineEditableText,
 } from './CatalogToolbar';
 
@@ -158,7 +157,6 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
     }
     const ch = node as CatalogChapterNode;
     const chCollapsed = Boolean(ch.collapsed);
-    const chInToc = ch.inToc !== false;
     const childIds = ch.children.map((c) => c.id);
 
     return (
@@ -220,16 +218,6 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
               </div>
 
               <div className="flex items-center gap-0.5 shrink-0">
-                <CatalogTocToggle
-                  inToc={chInToc}
-                  onToggle={() =>
-                    onCommand({
-                      type: 'update_chapter_meta',
-                      chapterId: ch.id,
-                      inToc: !chInToc,
-                    })
-                  }
-                />
                 <button
                   type="button"
                   disabled={index === 0}

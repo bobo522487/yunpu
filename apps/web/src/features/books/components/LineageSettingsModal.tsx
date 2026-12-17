@@ -128,27 +128,9 @@ export const LineageSettingsModal: React.FC<LineageSettingsModalProps> = ({
                   <span>生成 {r.label}</span>
                 </label>
 
-                <label
-                  className={`flex items-center gap-1.5 text-[12px] ${
-                    r.cfg.enabled
-                      ? 'text-foreground cursor-pointer'
-                      : 'text-muted-foreground opacity-50 pointer-events-none'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    disabled={!r.cfg.enabled}
-                    checked={r.cfg.inToc}
-                    onChange={(e) =>
-                      r.setCfg((prev) => ({ ...prev, inToc: e.target.checked }))
-                    }
-                    className="accent-[var(--primary)]"
-                  />
-                  <span>列入目录</span>
-                </label>
               </div>
               <p className="text-[12px] text-muted-foreground">{r.desc}</p>
-              {r.cfg.enabled && r.cfg.inToc && (
+              {r.cfg.enabled && (
                 <div className="flex items-center gap-2 pt-1">
                   <span className="text-[12px] text-muted-foreground shrink-0">
                     目录标题：
@@ -178,9 +160,9 @@ export const LineageSettingsModal: React.FC<LineageSettingsModalProps> = ({
             size="sm"
             onClick={() =>
               onSave({
-                indexConfig: indexCfg,
-                diaoxianConfig: diaoxianCfg,
-                shixiConfig: shixiCfg,
+                indexConfig: { ...indexCfg, inToc: true },
+                diaoxianConfig: { ...diaoxianCfg, inToc: true },
+                shixiConfig: { ...shixiCfg, inToc: true },
               })
             }
           >

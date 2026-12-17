@@ -122,8 +122,11 @@ export const CatalogLineageCard: React.FC<CatalogLineageCardProps> = ({
                   </span>
                   <button
                     type="button"
-                    onClick={() => onRequestPickLineageStart(node)}
-                    title="点击从右侧谱系分支重新选择起始族人"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRequestPickLineageStart(node);
+                    }}
+                    title="点击选择起始族人"
                     className="inline-flex items-center gap-1 text-primary hover:underline underline-offset-2 font-medium cursor-pointer"
                   >
                     <span>
@@ -172,7 +175,10 @@ export const CatalogLineageCard: React.FC<CatalogLineageCardProps> = ({
                     </span>
                     <button
                       type="button"
-                      onClick={() => onRequestPickLineageEnd(node)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRequestPickLineageEnd(node);
+                      }}
                       className="inline-flex items-center gap-1 px-2 h-7 rounded border border-border bg-background text-[12px] text-primary hover:border-primary/50 cursor-pointer"
                     >
                       <span>

@@ -11,6 +11,7 @@ import { buildLineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
 import type { BookRecord } from '../types';
 import { AddArticleModal } from './AddArticleModal';
 import { AddLineageModal } from './AddLineageModal';
+import { LineageMemberPickerModal } from './LineageMemberPickerModal';
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -203,6 +204,62 @@ describe('AddArticleModal & AddLineageModal (ADR-0108)', () => {
     expect(payload.maxGenerations).toBe(5);
     expect(payload.totalTitle).toBe('陈文祥支系');
     expect(payload.eyebrowTitle).toBe('陈文祥支系');
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    act(() => root.unmount());
+  });
+
+  it('LineageMemberPickerModal excludes start member when picking end member and calls onPick immediately', async () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const onClose = vi.fn();
+    const onPick = vi.fn();
+    const p1 = makePerson('p-1', '陈文祥', 1);
+    const p2 = makePerson('p-2', '陈高治', 2);
+    const graphIndex = buildLineageGraphIndex({ persons: [p1, p2], relations: [] });
+
+    await act(async () => {
+      root.render(
+        React.createElement(LineageMemberPickerModal, {
+          open: true,
+          title: '选择「陈文祥支系」结束族人',
+          projectId: 'proj-1',
+          lineageTree: [
+            {
+              id: 'chart-1',
+              type: 'chart',
+              data: { name: '毛台陈氏总谱' },
+              children: [],
+            },
+          ],
+          personsByChart: { 'proj-1::chart-1': [p1, p2] },
+          graphIndexByChart: { 'proj-1::chart-1': graphIndex },
+          initialChartId: 'chart-1',
+          restrictChartId: 'chart-1',
+          excludePersonId: 'p-1',
+          onClose,
+          onPick,
+        }),
+      );
+    });
+
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const buttonTexts = Array.from(dialog.querySelectorAll('button')).map(
+      (b) => b.textContent || '',
+    );
+    expect(buttonTexts.some((t) => t.includes('陈文祥'))).toBe(false);
+    expect(buttonTexts.some((t) => t.includes('陈高治'))).toBe(true);
+
+    const pickBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('陈高治'),
+    )!;
+    await act(async () => {
+      pickBtn.click();
+    });
+
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onPick.mock.calls[0][0].person.id).toBe('p-2');
     expect(onClose).toHaveBeenCalledTimes(1);
 
     act(() => root.unmount());

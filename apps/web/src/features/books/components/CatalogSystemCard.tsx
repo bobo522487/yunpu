@@ -6,7 +6,6 @@ import { SortableRow } from './CatalogDnd';
 import {
   CatalogItemActions,
   CatalogPageBadge,
-  CatalogTocToggle,
   InlineEditableText,
 } from './CatalogToolbar';
 
@@ -34,7 +33,6 @@ export const CatalogSystemCard: React.FC<CatalogSystemCardProps> = ({
   onRequestDelete,
 }) => {
   const meta = SYSTEM_NODE_META[node.kind];
-  const inToc = node.inToc !== false;
   const liveHint =
     node.kind === 'zibei'
       ? generationWords.length > 0
@@ -97,18 +95,6 @@ export const CatalogSystemCard: React.FC<CatalogSystemCardProps> = ({
             moveDownLabel="下移活数据块"
             deleteLabel={`删除 ${node.displayTitle}`}
             deleteTitle="删除"
-            extra={
-              <CatalogTocToggle
-                inToc={inToc}
-                onToggle={() =>
-                  onCommand({
-                    type: 'update_system_node',
-                    nodeId: node.id,
-                    updates: { inToc: !inToc },
-                  })
-                }
-              />
-            }
             onMoveUp={() =>
               onCommand({
                 type: 'move_node',

@@ -332,7 +332,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     const chunks = splitHtmlIntoPages(html, charsPerPage);
     chunks.forEach((chunkHtml, idx) => {
       const pageNo = pages.length + 1;
-      if (idx === 0 && leaf.inToc !== false) {
+      if (idx === 0 && sectionCode !== 'preface') {
         tocEntries.push({
           title: leaf.displayTitle,
           sectionLabel: chapterTitle || volumeTitle,
@@ -374,7 +374,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     const chunks = splitHtmlIntoPages(html, charsPerPage);
     chunks.forEach((chunkHtml, idx) => {
       const pageNo = pages.length + 1;
-      if (idx === 0 && leaf.inToc !== false) {
+      if (idx === 0 && sectionCode !== 'preface') {
         tocEntries.push({
           title: leaf.displayTitle,
           sectionLabel: chapterTitle || volumeTitle,
@@ -399,6 +399,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
   };
 
   const appendLineagePages = (
+    sectionCode: CatalogSectionCode,
     volumeTitle: string,
     leaf: CatalogLineageNode,
     chapterTitle?: string,
@@ -494,7 +495,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       const totalIdxPages = Math.max(1, Math.ceil(sliced.length / rowsPerPage));
       for (let i = 0; i < totalIdxPages; i++) {
         const pageNo = pages.length + 1;
-        if (i === 0 && leaf.indexConfig.inToc) {
+        if (i === 0 && sectionCode !== 'preface') {
           tocEntries.push({
             title: `${leaf.eyebrowTitle || totalTitle} · ${leaf.indexConfig.tocTitle || '族丁检索表'}`,
             sectionLabel: chapterTitle || volumeTitle,
@@ -535,7 +536,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     // 2. 吊线图
     if (leaf.diaoxianConfig.enabled) {
       const pageNo = pages.length + 1;
-      if (leaf.diaoxianConfig.inToc) {
+      if (sectionCode !== 'preface') {
         tocEntries.push({
           title: `${leaf.eyebrowTitle || totalTitle} · ${leaf.diaoxianConfig.tocTitle || '吊线图'}`,
           sectionLabel: chapterTitle || volumeTitle,
@@ -573,7 +574,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       );
       for (let i = 0; i < totalShixiPages; i++) {
         const pageNo = pages.length + 1;
-        if (i === 0 && leaf.shixiConfig.inToc) {
+        if (i === 0 && sectionCode !== 'preface') {
           tocEntries.push({
             title: `${leaf.eyebrowTitle || totalTitle} · ${leaf.shixiConfig.tocTitle || '谱系表'}`,
             sectionLabel: chapterTitle || volumeTitle,
@@ -622,10 +623,10 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           } else if (child.nodeType === 'system') {
             appendSystemPages(sectionCode, vol.title, child, node.title);
           } else {
-            appendLineagePages(vol.title, child, node.title);
+            appendLineagePages(sectionCode, vol.title, child, node.title);
           }
         }
-        if (pages.length >= chapterStartPage && node.inToc !== false) {
+        if (pages.length >= chapterStartPage && sectionCode !== 'preface') {
           tocEntries.splice(chapterTocInsertIndex, 0, {
             title: node.title,
             sectionLabel: vol.title,
@@ -638,13 +639,12 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       } else if (node.nodeType === 'system') {
         appendSystemPages(sectionCode, vol.title, node);
       } else {
-        appendLineagePages(vol.title, node);
+        appendLineagePages(sectionCode, vol.title, node);
       }
     }
 
     const shouldAddVolumeHeading =
-      pages.length >= volumeStartPage &&
-      (vol.id !== 'preface' || tocEntries.length > volumeTocInsertIndex);
+      pages.length >= volumeStartPage && vol.id !== 'preface';
     if (shouldAddVolumeHeading) {
       tocEntries.splice(volumeTocInsertIndex, 0, {
         title: vol.title,

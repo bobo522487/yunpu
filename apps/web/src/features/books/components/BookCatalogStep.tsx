@@ -1,14 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import { ModalHeader, ModalShell } from '@/components/ui/modal';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
 import {
   getCatalogVolumes,
   type BookCatalogCommand,
 } from '../domain/bookCatalog';
-import type { BookRecord, CatalogVolume } from '../types';
+import type {
+  BookRecord,
+  CatalogLineageNode,
+  CatalogVolume,
+} from '../types';
 import { AddArticleModal } from './AddArticleModal';
 import { AddLineageModal } from './AddLineageModal';
 import {
@@ -21,6 +22,7 @@ import {
   BookCatalogWorkbench,
   type BookCatalogWorkbenchProps,
 } from './BookCatalogWorkbench';
+import { LineageMemberPickerModal } from './LineageMemberPickerModal';
 import { useBookCatalogInteractions } from './useBookCatalogInteractions';
 
 export interface BookCatalogStepProps {
@@ -34,18 +36,20 @@ export interface BookCatalogStepProps {
     bookId: string,
     command: BookCatalogCommand,
   ) => { blockedReason?: string };
-  onEditBookMeta: () => void;
-  onToggleTitlePage: (enabled: boolean) => void;
   lineageTree: BookAssetPickerPanelProps['lineageTree'];
   personsByChart: BookAssetPickerPanelProps['personsByChart'];
   articleTree: BookAssetPickerPanelProps['articleTree'];
   articlesByKey: BookAssetPickerPanelProps['articlesByKey'];
-  onNextStep: () => void;
+}
+
+interface MemberPickerTarget {
+  mode: 'start' | 'end';
+  node: CatalogLineageNode;
 }
 
 /**
  * 第一步「目录编排」步骤模块（ADR-0099 / ADR-0108）：
- * 固定「卷首 / 正文 / 谱系 / 附录」四段结构，挂载添加谱文 / 添加谱系弹窗与右侧素材池。
+ * 固定「卷首 / 正文 / 谱系 / 附录」四段结构，挂载添加谱文 / 添加谱系 / 族人选择弹窗与右侧素材池。
  */
 export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
   projectId,
@@ -55,13 +59,10 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
   generationWords,
   graphIndexByChart,
   dispatchCatalogCommand,
-  onEditBookMeta,
-  onToggleTitlePage,
   lineageTree,
   personsByChart,
   articleTree,
   articlesByKey,
-  onNextStep,
 }) => {
   const volumes = useMemo(
     () => getCatalogVolumes(book.sections),
@@ -73,11 +74,12 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
   const [pickerTab, setPickerTab] = useState<AssetPickerTab>('article');
   const [selectionMode, setSelectionMode] =
     useState<AssetPickerSelectionMode | null>(null);
-  const [mobilePickerOpen, setMobilePickerOpen] = useState(false);
   const [articleModalTarget, setArticleModalTarget] =
     useState<CatalogVolume | null>(null);
   const [lineageModalTarget, setLineageModalTarget] =
     useState<CatalogVolume | null>(null);
+  const [memberPickerTarget, setMemberPickerTarget] =
+    useState<MemberPickerTarget | null>(null);
 
   const activeVolume =
     volumes.find((v) => v.id === selectedVolumeId) ?? volumes[0];
@@ -85,18 +87,18 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
   const activeSectionLabel = activeVolume?.title ?? '卷首';
 
   const handleSelectVolume = (volumeId: string) => {
-    setSelectedVolumeId(volumeId);
-    setSelectionMode(null);
+    if (volumeId !== selectedVolumeId) {
+      setSelectedVolumeId(volumeId);
+      setSelectionMode(null);
+    }
   };
 
   const {
     handleCatalogCommand,
-    handlePickLineageMember: pickLineageMember,
-    handlePickArticle: pickArticle,
+    handlePickLineageMember,
+    handlePickArticle,
     handleRequestReplaceArticle,
-    handlePickArticleFolder: pickArticleFolder,
-    handleRequestPickLineageStart,
-    handleRequestPickLineageEnd,
+    handlePickArticleFolder,
   } = useBookCatalogInteractions({
     activeBook: book,
     activeVolumeId,
@@ -107,22 +109,28 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
     dispatchCatalogCommand,
   });
 
-  const handlePickLineageMember: BookAssetPickerPanelProps['onPickLineageMember'] =
-    (payload) => {
-      pickLineageMember(payload);
-      setMobilePickerOpen(false);
-    };
-  const handlePickArticle: BookAssetPickerPanelProps['onPickArticle'] = (
-    payload,
-  ) => {
-    pickArticle(payload);
-    setMobilePickerOpen(false);
-  };
-  const handlePickArticleFolder: NonNullable<
-    BookAssetPickerPanelProps['onPickArticleFolder']
-  > = (payload) => {
-    pickArticleFolder(payload);
-    setMobilePickerOpen(false);
+  const handlePickLineageTarget = ({
+    chartId,
+    chartName,
+    person,
+    generation,
+  }: {
+    chartId: string;
+    chartName: string;
+    person: { id: string; displayName?: string };
+    generation: number;
+  }) => {
+    if (!memberPickerTarget) return;
+    const memberName = person.displayName || '未命名族人';
+    const isStart = memberPickerTarget.mode === 'start';
+    handleCatalogCommand({
+      type: 'update_lineage_ref',
+      nodeId: memberPickerTarget.node.id,
+      updates: isStart
+        ? { chartId, chartName, startMemberId: person.id, startMemberName: memberName }
+        : { endMemberId: person.id, endMemberName: memberName },
+    });
+    toast.success(`已将${isStart ? '起始' : '结束'}族人更新为 [${generation}世] ${memberName}`);
   };
 
   const renderPicker = (className?: string) => (
@@ -160,57 +168,16 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
             generationWords={generationWords}
             graphIndexByChart={graphIndexByChart}
             onCommand={handleCatalogCommand}
-            onEditBookMeta={onEditBookMeta}
-            onToggleTitlePage={onToggleTitlePage}
             onRequestAddArticle={(vol) => setArticleModalTarget(vol)}
             onRequestAddLineage={(vol) => setLineageModalTarget(vol)}
             onRequestReplaceArticle={handleRequestReplaceArticle}
-            onRequestPickLineageStart={handleRequestPickLineageStart}
-            onRequestPickLineageEnd={handleRequestPickLineageEnd}
+            onRequestPickLineageStart={(node) => setMemberPickerTarget({ mode: 'start', node })}
+            onRequestPickLineageEnd={(node) => setMemberPickerTarget({ mode: 'end', node })}
           />
         </main>
 
         <div className="hidden lg:flex shrink-0">{renderPicker()}</div>
       </div>
-      <div className="min-h-10 px-4 py-2 border-t border-border bg-card flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 shrink-0 ml-auto">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setMobilePickerOpen(true)}
-            className="yp-touch-target lg:hidden h-8 px-3 text-[12px]"
-          >
-            素材池
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={onNextStep}
-            className="yp-touch-target h-8 px-3 gap-1.5 text-[12px] shrink-0"
-          >
-            设置版式 <ChevronRight size={13} />
-          </Button>
-        </div>
-      </div>
-
-      {/* 窄屏素材池抽屉（W13）：复用可访问 ModalShell，桌面端隐藏 */}
-      <ModalShell
-        open={mobilePickerOpen}
-        onClose={() => setMobilePickerOpen(false)}
-        size="lg"
-        zIndexClass="z-[88]"
-        ariaLabel={`素材池 · ${activeSectionLabel}`}
-        className="max-h-[88vh]"
-      >
-        <ModalHeader
-          title={`素材池 · ${activeSectionLabel}`}
-          onClose={() => setMobilePickerOpen(false)}
-        />
-        <div className="flex-1 min-h-0 flex h-[65vh] max-h-[65vh]">
-          {renderPicker('w-full border-l-0 flex-1 min-h-0')}
-        </div>
-      </ModalShell>
 
       <AddArticleModal
         open={Boolean(articleModalTarget)}
@@ -249,6 +216,37 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
           });
           toast.success(`已将「${payload.totalTitle}」加入谱系`);
         }}
+      />
+
+      <LineageMemberPickerModal
+        open={Boolean(memberPickerTarget)}
+        title={
+          memberPickerTarget?.mode === 'end'
+            ? `选择「${memberPickerTarget.node.totalTitle || memberPickerTarget.node.startMemberName}」结束族人`
+            : `选择「${memberPickerTarget?.node.totalTitle || memberPickerTarget?.node.startMemberName || ''}」起始族人`
+        }
+        projectId={projectId}
+        lineageTree={lineageTree}
+        personsByChart={personsByChart}
+        graphIndexByChart={graphIndexByChart}
+        initialChartId={memberPickerTarget?.node.chartId}
+        restrictChartId={
+          memberPickerTarget?.mode === 'end'
+            ? memberPickerTarget.node.chartId
+            : undefined
+        }
+        excludePersonId={
+          memberPickerTarget?.mode === 'end'
+            ? memberPickerTarget.node.startMemberId
+            : undefined
+        }
+        selectedPersonId={
+          memberPickerTarget?.mode === 'end'
+            ? memberPickerTarget.node.endMemberId
+            : memberPickerTarget?.node.startMemberId
+        }
+        onClose={() => setMemberPickerTarget(null)}
+        onPick={handlePickLineageTarget}
       />
     </div>
   );

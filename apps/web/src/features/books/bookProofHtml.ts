@@ -1,3 +1,4 @@
+import { resolveBookLayoutOptions } from './domain/bookLayoutPresets';
 import {
   type CoreFrontMatterPayload,
   normalizeCompiledPage,
@@ -70,6 +71,7 @@ function renderFrontMatterProofHtml(
     CompiledPage
   >,
   isThreadBinding: boolean,
+  openDirection: 'left' | 'right',
 ): string {
   const fallbackPage =
     fallbackMap[
@@ -92,9 +94,13 @@ function renderFrontMatterProofHtml(
     const sealText = payload.sealText || buildSealText(hallText);
 
     if (palette.isThreadBound) {
+      const coverSpineSide: 'left' | 'right' = openDirection === 'right' ? 'right' : 'left';
+      const slipEdgeStyle = coverSpineSide === 'right' ? 'left:9.5%;' : 'right:9.5%;';
       const bindingSvg = isThreadBinding
-        ? buildThreadBindingSvgString('left', palette.threadColor)
-        : '<div aria-hidden="true" style="position:absolute;top:0;bottom:0;left:4%;width:1px;background:rgba(0,0,0,0.2);box-shadow:1px 0 0 rgba(255,255,255,0.08);pointer-events:none;"></div>';
+        ? buildThreadBindingSvgString(coverSpineSide, palette.threadColor)
+        : coverSpineSide === 'right'
+          ? '<div aria-hidden="true" style="position:absolute;top:0;bottom:0;right:4%;width:1px;background:rgba(0,0,0,0.2);box-shadow:-1px 0 0 rgba(255,255,255,0.08);pointer-events:none;"></div>'
+          : '<div aria-hidden="true" style="position:absolute;top:0;bottom:0;left:4%;width:1px;background:rgba(0,0,0,0.2);box-shadow:1px 0 0 rgba(255,255,255,0.08);pointer-events:none;"></div>';
       const sealSvg = buildVermilionSealSvgString(sealText, 24, palette.sealBg);
       const eyebrowInner = [
         junwangText
@@ -111,7 +117,7 @@ function renderFrontMatterProofHtml(
 
       return `<section class="book-page fm-thread-page" data-front-matter-type="cover" data-front-matter-style="${coverStyle}" style="background:${palette.clothBg};padding:0;position:relative;overflow:hidden;">
         ${bindingSvg}
-        <div style="position:absolute;top:7.5%;right:9.5%;width:29.5%;height:58.5%;background:${palette.slipBg};padding:8px;box-sizing:border-box;color:${palette.slipText};box-shadow:0 8px 22px rgba(0,0,0,0.28);">
+        <div style="position:absolute;top:7.5%;${slipEdgeStyle}width:29.5%;height:58.5%;background:${palette.slipBg};padding:8px;box-sizing:border-box;color:${palette.slipText};box-shadow:0 8px 22px rgba(0,0,0,0.28);">
           <div style="width:100%;height:100%;border:2px solid ${palette.slipBorder};padding:3px;box-sizing:border-box;">
             <div style="width:100%;height:100%;border:1px solid ${palette.slipBorder};display:flex;flex-direction:row-reverse;align-items:stretch;justify-content:space-between;overflow:hidden;padding:16px 10px;box-sizing:border-box;">
               <div style="display:flex;flex-direction:column;align-items:center;justify-content:space-between;width:28px;flex-shrink:0;height:100%;">
@@ -170,9 +176,12 @@ function renderFrontMatterProofHtml(
     const palette = COVER_PALETTE_BY_STYLE[coverStyle];
 
     if (palette.isThreadBound) {
+      const backSpineSide: 'left' | 'right' = openDirection === 'right' ? 'left' : 'right';
       const bindingSvg = isThreadBinding
-        ? buildThreadBindingSvgString('right', palette.threadColor)
-        : '<div aria-hidden="true" style="position:absolute;top:0;bottom:0;right:4%;width:1px;background:rgba(0,0,0,0.2);box-shadow:-1px 0 0 rgba(255,255,255,0.08);pointer-events:none;"></div>';
+        ? buildThreadBindingSvgString(backSpineSide, palette.threadColor)
+        : backSpineSide === 'left'
+          ? '<div aria-hidden="true" style="position:absolute;top:0;bottom:0;left:4%;width:1px;background:rgba(0,0,0,0.2);box-shadow:1px 0 0 rgba(255,255,255,0.08);pointer-events:none;"></div>'
+          : '<div aria-hidden="true" style="position:absolute;top:0;bottom:0;right:4%;width:1px;background:rgba(0,0,0,0.2);box-shadow:-1px 0 0 rgba(255,255,255,0.08);pointer-events:none;"></div>';
       return `<section class="book-page fm-thread-page" data-front-matter-type="back_cover" data-front-matter-style="${coverStyle}" style="background:${palette.clothBg};padding:0;position:relative;overflow:hidden;">
         ${bindingSvg}
       </section>`;
@@ -369,7 +378,7 @@ export function generateProofHtmlDocument(
   const pagesHtml = edition.pages
     .map((p, idx) => {
       if (FRONT_MATTER_TYPES.has(p.type)) {
-        return renderFrontMatterProofHtml(p, fallbackMap, book.layoutConfig.bindingStyle === 'thread');
+        return renderFrontMatterProofHtml(p, fallbackMap, book.layoutConfig.bindingStyle === 'thread', resolveBookLayoutOptions(book.layoutConfig).openDirection);
       }
 
       const vm = normalizeCompiledPage(p, idx);

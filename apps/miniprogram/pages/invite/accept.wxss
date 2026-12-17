@@ -158,13 +158,27 @@
   line-height: 1.5;
 }
 
+.section-heading {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: var(--primary);
+  margin-bottom: 18rpx;
+}
+
+.section-divider {
+  height: 1rpx;
+  background: var(--border);
+  margin: 26rpx 0 22rpx;
+}
+
 .pill-group {
   display: flex;
-  gap: 16rpx;
+  flex-wrap: wrap;
+  gap: 14rpx;
 }
 
 .choice-pill {
-  padding: 12rpx 30rpx;
+  padding: 12rpx 26rpx;
   border-radius: 999rpx;
   border: 1rpx solid var(--border);
   background: var(--bg);

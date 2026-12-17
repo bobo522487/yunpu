@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import type {
-  InvitePreviewPayload,
-  JoinRequestApplicantProfile,
-  PersonSex,
+import {
+  EDUCATION_LEVEL_OPTIONS,
+  type InvitePreviewPayload,
+  type SubmitInviteProfileInput,
+  type PersonSex,
 } from '@yunpu/shared';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -50,17 +51,14 @@ function InviteAcceptRoute() {
   // Living personal profile form state
   const [displayName, setDisplayName] = useState('');
   const [sex, setSex] = useState<PersonSex>('male');
-  const [surname, setSurname] = useState('');
-  const [generationWord, setGenerationWord] = useState('');
   const [birthDate, setBirthDate] = useState('');
   const [birthPlace, setBirthPlace] = useState('');
-  const [courtesyName, setCourtesyName] = useState('');
-  const [artName, setArtName] = useState('');
+  const [alias, setAlias] = useState('');
   const [education, setEducation] = useState('');
   const [occupation, setOccupation] = useState('');
-  const [currentResidence, setCurrentResidence] = useState('');
   const [phone, setPhone] = useState('');
-  const [wechat, setWechat] = useState('');
+  const [email, setEmail] = useState('');
+  const [currentResidence, setCurrentResidence] = useState('');
   const [biography, setBiography] = useState('');
   const [submittingProfile, setSubmittingProfile] = useState(false);
 
@@ -113,11 +111,22 @@ function InviteAcceptRoute() {
           setStep('member');
           return;
         }
-        const defaultPhone = res.applicantProfile?.phone ?? authUser?.phoneNumber ?? '';
-        const defaultWechat = res.applicantProfile?.wechat ?? authUser?.name ?? '';
+        const saved = res.applicantProfile;
+        const defaultPhone = saved?.phone ?? authUser?.phoneNumber ?? '';
         setPhone((prev) => prev || defaultPhone);
         setVerifyPhone((prev) => prev || defaultPhone);
-        setWechat((prev) => prev || defaultWechat);
+        if (saved) {
+          setDisplayName((prev) => prev || saved.displayName || '');
+          if (saved.sex) setSex(saved.sex);
+          setBirthDate((prev) => prev || saved.birthDate || '');
+          setBirthPlace((prev) => prev || saved.birthPlace || '');
+          setAlias((prev) => prev || saved.alias || '');
+          setEducation((prev) => prev || saved.education || '');
+          setOccupation((prev) => prev || saved.occupation || '');
+          setEmail((prev) => prev || saved.email || '');
+          setCurrentResidence((prev) => prev || saved.currentResidence || '');
+          setBiography((prev) => prev || saved.biography || '');
+        }
         if (res.joinRequestStatus === 'pending') {
           setStep('verify');
         } else {
@@ -151,22 +160,24 @@ function InviteAcceptRoute() {
       toast.error('请填写姓名');
       return;
     }
-    const profile: JoinRequestApplicantProfile = {
+    const trimmedBirthDate = birthDate.trim();
+    if (!trimmedBirthDate) {
+      toast.error('请选择出生日期');
+      return;
+    }
+    const profile: SubmitInviteProfileInput['profile'] = {
       displayName: trimmedName,
       sex,
-      ...(surname.trim() ? { surname: surname.trim() } : {}),
-      ...(generationWord.trim() ? { generationWord: generationWord.trim() } : {}),
-      ...(birthDate.trim() ? { birthDate: birthDate.trim() } : {}),
+      birthDate: trimmedBirthDate,
       ...(birthPlace.trim() ? { birthPlace: birthPlace.trim() } : {}),
-      ...(courtesyName.trim() ? { courtesyName: courtesyName.trim() } : {}),
-      ...(artName.trim() ? { artName: artName.trim() } : {}),
+      ...(alias.trim() ? { alias: alias.trim() } : {}),
       ...(education.trim() ? { education: education.trim() } : {}),
       ...(occupation.trim() ? { occupation: occupation.trim() } : {}),
+      ...(phone.trim() ? { phone: phone.trim() } : {}),
+      ...(email.trim() ? { email: email.trim() } : {}),
       ...(currentResidence.trim()
         ? { currentResidence: currentResidence.trim() }
         : {}),
-      ...(phone.trim() ? { phone: phone.trim() } : {}),
-      ...(wechat.trim() ? { wechat: wechat.trim() } : {}),
       ...(biography.trim() ? { biography: biography.trim() } : {}),
     };
 
@@ -333,154 +344,151 @@ function InviteAcceptRoute() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="invite-displayName">
-                  姓名 <span className="text-destructive">*</span>
-                </Label>
-                <Input
-                  id="invite-displayName"
-                  required
-                  placeholder="请输入真实姓名"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                />
-              </div>
+            <div className="space-y-5">
+              <div className="space-y-3">
+                <h2 className="text-xs font-semibold tracking-wide text-primary">
+                  重要资料
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="invite-displayName">
+                      姓名 <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      id="invite-displayName"
+                      required
+                      placeholder="请输入真实姓名"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                    />
+                  </div>
 
-              <div className="space-y-1.5">
-                <Label>
-                  性别 <span className="text-destructive">*</span>
-                </Label>
-                <div className="flex gap-2">
-                  {SEX_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => setSex(opt.value)}
-                      className={`flex-1 h-9 rounded-md border text-xs font-medium transition-colors cursor-pointer ${
-                        sex === opt.value
-                          ? 'border-primary bg-primary/10 text-primary'
-                          : 'border-border bg-background text-muted-foreground hover:text-foreground'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
+                  <div className="space-y-1.5">
+                    <Label>
+                      性别 <span className="text-destructive">*</span>
+                    </Label>
+                    <div className="flex gap-2">
+                      {SEX_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setSex(opt.value)}
+                          className={`flex-1 h-9 rounded-full border text-xs font-medium transition-colors cursor-pointer ${
+                            sex === opt.value
+                              ? 'border-primary bg-primary/10 text-primary'
+                              : 'border-border bg-background text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="invite-birthDate">
+                      出生日期 <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      id="invite-birthDate"
+                      type="date"
+                      required
+                      value={birthDate}
+                      onChange={(e) => setBirthDate(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="invite-birthPlace">出生地点</Label>
+                    <Input
+                      id="invite-birthPlace"
+                      placeholder="省/市/县"
+                      value={birthPlace}
+                      onChange={(e) => setBirthPlace(e.target.value)}
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="invite-surname">姓氏</Label>
-                <Input
-                  id="invite-surname"
-                  placeholder="如：陈"
-                  value={surname}
-                  onChange={(e) => setSurname(e.target.value)}
-                />
+              <div className="space-y-3 border-t border-border pt-4">
+                <h2 className="text-xs font-semibold tracking-wide text-primary">
+                  基本资料
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="invite-alias">别名</Label>
+                    <Input
+                      id="invite-alias"
+                      placeholder="如：曾用名、乳名或常用别称"
+                      value={alias}
+                      onChange={(e) => setAlias(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="invite-education">学历</Label>
+                    <select
+                      id="invite-education"
+                      value={education}
+                      onChange={(e) => setEducation(e.target.value)}
+                      className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    >
+                      <option value="">请选择学历（选填）</option>
+                      {EDUCATION_LEVEL_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="invite-occupation">职业</Label>
+                    <Input
+                      id="invite-occupation"
+                      placeholder="选填"
+                      value={occupation}
+                      onChange={(e) => setOccupation(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="invite-phone">手机</Label>
+                    <Input
+                      id="invite-phone"
+                      placeholder="自动预填账号手机号"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="invite-email">邮箱</Label>
+                    <Input
+                      id="invite-email"
+                      type="email"
+                      placeholder="选填，如：name@example.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="invite-residence">地址</Label>
+                    <Input
+                      id="invite-residence"
+                      placeholder="当前居住城市或地址"
+                      value={currentResidence}
+                      onChange={(e) => setCurrentResidence(e.target.value)}
+                    />
+                  </div>
+                </div>
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="invite-gen">字辈</Label>
-                <Input
-                  id="invite-gen"
-                  placeholder="如：荣"
-                  value={generationWord}
-                  onChange={(e) => setGenerationWord(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="invite-birthDate">出生日期</Label>
-                <Input
-                  id="invite-birthDate"
-                  placeholder="如：1990-05-12"
-                  value={birthDate}
-                  onChange={(e) => setBirthDate(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="invite-birthPlace">出生地</Label>
-                <Input
-                  id="invite-birthPlace"
-                  placeholder="省/市/县"
-                  value={birthPlace}
-                  onChange={(e) => setBirthPlace(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="invite-courtesy">字</Label>
-                <Input
-                  id="invite-courtesy"
-                  placeholder="选填"
-                  value={courtesyName}
-                  onChange={(e) => setCourtesyName(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="invite-art">号</Label>
-                <Input
-                  id="invite-art"
-                  placeholder="选填"
-                  value={artName}
-                  onChange={(e) => setArtName(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="invite-education">学历</Label>
-                <Input
-                  id="invite-education"
-                  placeholder="选填"
-                  value={education}
-                  onChange={(e) => setEducation(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="invite-occupation">职业</Label>
-                <Input
-                  id="invite-occupation"
-                  placeholder="选填"
-                  value={occupation}
-                  onChange={(e) => setOccupation(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="invite-residence">常住地</Label>
-                <Input
-                  id="invite-residence"
-                  placeholder="当前居住城市或地址"
-                  value={currentResidence}
-                  onChange={(e) => setCurrentResidence(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="invite-phone">手机号</Label>
-                <Input
-                  id="invite-phone"
-                  placeholder="自动预填账号手机号"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="invite-wechat">微信号 / 微信昵称</Label>
-                <Input
-                  id="invite-wechat"
-                  placeholder="选填"
-                  value={wechat}
-                  onChange={(e) => setWechat(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="invite-bio">个人行传</Label>
+              <div className="space-y-3 border-t border-border pt-4">
+                <h2 className="text-xs font-semibold tracking-wide text-primary">
+                  传记
+                </h2>
                 <Textarea
                   id="invite-bio"
                   rows={3}

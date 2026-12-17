@@ -88,7 +88,7 @@ interface PersonDetailPanelProps {
  * 人物详情抽屉（ADR-0091 6 段式分区卡片）：
  * 头部 2 行高密度布局 + 条件「···」更多菜单；
  * 纯白底面上依次渲染 6 张圆角细边框分区卡：
- * ① [重要资料] → ② [基本资料]（空态默认折叠）→ ③ [事件]（空态默认折叠）→ ④ [家庭成员]（默认折叠）→ ⑤ [行传] → ⑥ [照片]。
+ * ① [重要资料] → ② [基本资料]（空态默认折叠）→ ③ [事件]（空态默认折叠）→ ④ [家庭成员]（默认折叠）→ ⑤ [传记] → ⑥ [照片]。
  */
 export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   projectId,
@@ -360,7 +360,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         </div>
       </div>
 
-      {/* 纯白底面与头部协调一致 + 6 张圆角细边框分区卡：重要资料 → 基本资料 → 事件 → 家庭成员 → 行传 → 照片 */}
+      {/* 纯白底面与头部协调一致 + 6 张圆角细边框分区卡：重要资料 → 基本资料 → 事件 → 家庭成员 → 传记 → 照片 */}
       <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] bg-card p-3 space-y-2.5">
         {personDetail.detailError && (
           <div
@@ -478,10 +478,10 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           </PersonSectionCard>
         )}
 
-        {/* 4. 行传（纯净全文 + 统一悬停编辑交互） */}
+        {/* 4. 传记（纯净全文 + 统一悬停编辑交互） */}
         <PersonSectionCard
           testId="section-card-biography"
-          title="行传"
+          title="传记"
           collapsed={bioCollapsed}
           onToggleCollapse={() => toggleSection('biography')}
         >
@@ -541,7 +541,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               testId="biography-editable-content"
               readOnly={readOnly}
               ariaHasPopup={undefined}
-              ariaLabel="编辑行传"
+              ariaLabel="编辑传记"
               onClick={handleStartEditBio}
             >
               <p className="text-[14px] text-foreground leading-6 whitespace-pre-wrap break-words">
@@ -550,12 +550,12 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             </PersonEditableItem>
           ) : readOnly ? (
             <div className="px-2 py-1 text-[13px] text-muted-foreground">
-              暂无行传
+              暂无传记
             </div>
           ) : (
             <div className="px-2 py-1">
               <PersonInlineAddButton
-                label="添加行传"
+                label="添加传记"
                 testId="biography-add-button"
                 onClick={handleStartEditBio}
               />

@@ -1379,6 +1379,7 @@ export interface CreatePersonProfileInput {
   birthYear?: number | null;
   deathYear?: number | null;
   biography?: string | null;
+  alias?: string | null;
   courtesyName?: string | null;
   artName?: string | null;
   birthDateStructured?: GenealogyDateInput | null;
@@ -1387,6 +1388,7 @@ export interface CreatePersonProfileInput {
   education?: string | null;
   occupation?: string | null;
   phone?: string | null;
+  email?: string | null;
   wechat?: string | null;
   currentResidence?: string | null;
 }
@@ -1395,6 +1397,7 @@ export type MergeablePersonAttributeKind =
   | "education_level"
   | "occupation"
   | "phone"
+  | "email"
   | "wechat"
   | "address"
   | "id_card";
@@ -1411,6 +1414,7 @@ export interface MergePersonProfilePatch {
     | "biography"
   >;
   primaryNameValue?: string | null;
+  alias?: string | null;
   courtesyName?: string | null;
   artName?: string | null;
   birthDateStructured?: GenealogyDateInput | null;
@@ -1461,7 +1465,7 @@ async function upsertPersonAttributeInTx(
 async function upsertSecondaryNameInTx(
   tx: ProjectTx,
   personId: string,
-  kind: "courtesy" | "art",
+  kind: "aka" | "courtesy" | "art",
   value: string,
 ): Promise<void> {
   const existingRows = await tx.db
@@ -1504,6 +1508,13 @@ export async function createPersonWithProfileInTx(
     biography: input.biography ?? undefined,
   });
 
+  if (input.alias) {
+    await createPersonNameMutation(tx, created.id, {
+      kind: "aka",
+      value: input.alias,
+      isPrimary: false,
+    });
+  }
   if (input.courtesyName) {
     await createPersonNameMutation(tx, created.id, {
       kind: "courtesy",
@@ -1551,6 +1562,15 @@ export async function createPersonWithProfileInTx(
     await createPersonAttributeMutation(tx, created.id, {
       kind: "phone",
       value: input.phone,
+      visibility: "editors_only",
+      origin: "asserted",
+      sortOrder: 0,
+    });
+  }
+  if (input.email) {
+    await createPersonAttributeMutation(tx, created.id, {
+      kind: "email",
+      value: input.email,
       visibility: "editors_only",
       origin: "asserted",
       sortOrder: 0,
@@ -1628,6 +1648,9 @@ export async function mergePersonProfileInTx(
     }
   }
 
+  if (patch.alias) {
+    await upsertSecondaryNameInTx(tx, targetPersonId, "aka", patch.alias);
+  }
   if (patch.courtesyName) {
     await upsertSecondaryNameInTx(
       tx,

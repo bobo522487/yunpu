@@ -333,7 +333,7 @@ export const personName = pgTable(
       .where(sql`is_primary`),
     check(
       "ck_person_name_kind",
-      sql`${table.kind} IN ('formal', 'courtesy', 'art', 'milk', 'genealogy', 'posthumous', 'former', 'other')`,
+      sql`${table.kind} IN ('formal', 'aka', 'courtesy', 'art', 'milk', 'genealogy', 'posthumous', 'former', 'other')`,
     ),
     check("ck_person_name_value_not_blank", sql`btrim(${table.value}) <> ''`),
     check("ck_person_name_sort_order", sql`${table.sortOrder} >= 0`),

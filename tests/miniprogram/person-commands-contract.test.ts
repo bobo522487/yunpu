@@ -202,7 +202,7 @@ describe("ADR-0097 §1: personCommands TS/CJS parity & @yunpu/shared Zod contrac
       const vitalBio = api.buildBiographySaveCommand(
         { biography: "", biographyManual: false },
         "新传记",
-        { autoBiography: "自动行传" },
+        { autoBiography: "自动传记" },
       );
       expect(vitalBio.ok).toBe(true);
       if (vitalBio.ok && vitalBio.payload) {
@@ -321,7 +321,7 @@ describe("ADR-0097 §1: Web personVitalMutations adapter parity with genealogy-c
     const webBio = webVital.buildBiographySaveMutation(
       person,
       "新传记内容",
-      "自动生成行传",
+      "自动生成传记",
     );
     expect(webBio).not.toBeNull();
     if (webBio) {

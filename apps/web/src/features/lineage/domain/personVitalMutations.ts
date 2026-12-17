@@ -49,7 +49,7 @@ export function buildVitalGenderMutation(
   return result.payload as PersonAggregateMutation;
 }
 
-/** 构造行传保存的聚合写变更；若内容与手工编辑标记均无变化则返回 null */
+/** 构造传记保存的聚合写变更；若内容与手工编辑标记均无变化则返回 null */
 export function buildBiographySaveMutation(
   person: Pick<PersonDto, 'biography' | 'biographyManual'>,
   draft: string,

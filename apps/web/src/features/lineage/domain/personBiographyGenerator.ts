@@ -23,7 +23,7 @@ import {
   type ReadModelTopologyLookups,
 } from './lineageGraphIndex';
 
-/** Person.extras 中用于标记行传是否已由人工编辑的布尔键。 */
+/** Person.extras 中用于标记传记是否已由人工编辑的布尔键。 */
 export const BIOGRAPHY_MANUAL_KEY = 'biographyManual';
 
 /** 第③段生平履历通用字数预算（全场景统一，不区分详情页与谱书编译）。 */
@@ -77,7 +77,7 @@ export interface GenerateBiographyOptions {
 }
 
 /**
- * 判断人物的行传（person.biography）是否应视为已人工编辑。
+ * 判断人物的传记（person.biography）是否应视为已人工编辑。
  * - extras.biographyManual === true：明确人工编辑
  * - extras.biographyManual === false：自动生成托管
  * - extras.biographyManual === undefined 且已有非空 biography：存量历史数据保护，视为人工编辑
@@ -293,7 +293,7 @@ function buildSpouseSentences(
 }
 
 /**
- * 根据谱系规范（ADR-0080）自动生成人物七段式行传纯文本。
+ * 根据谱系规范（ADR-0080）自动生成人物七段式传记纯文本。
  * - 内置脱敏：不输出手机号/身份证号/邮箱/详细门牌，剥离时辰；在世未成年人（<18岁）仅输出身份头+出生年份。
  * - 缺项自动省略，严禁空括号，严禁自动推断“无嗣”。
  */

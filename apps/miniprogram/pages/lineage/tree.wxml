@@ -675,12 +675,12 @@
           </block>
         </view>
 
-        <!-- ⑤ 行传（点击直接编辑） -->
+        <!-- ⑤ 传记（点击直接编辑） -->
         <view class="detail-card">
           <view class="detail-card-head">
             <view class="detail-card-title-row">
               <yp-icon name="book-open" size="14" unit="px" color="var(--primary)" />
-              <text class="detail-card-title">行传</text>
+              <text class="detail-card-title">传记</text>
             </view>
             <view
               wx:if="{{canEditDetail}}"
@@ -688,7 +688,7 @@
               data-mode="biography"
               bindtap="onOpenInlineEditor"
               aria-role="button"
-              aria-label="编辑行传"
+              aria-label="编辑传记"
             >
               <yp-icon name="pencil" size="13" unit="px" color="var(--primary)" />
               <text>编辑</text>
@@ -702,9 +702,9 @@
             <text wx:if="{{detailBiography}}" class="bio-text">{{detailBiography}}</text>
             <view wx:elif="{{canEditDetail}}" class="inline-add-chip">
               <yp-icon name="plus" size="13" unit="px" color="var(--primary)" />
-              <text>添加行传</text>
+              <text>添加传记</text>
             </view>
-            <view wx:else class="detail-card-empty">暂无行传记录</view>
+            <view wx:else class="detail-card-empty">暂无传记记录</view>
           </view>
         </view>
 
@@ -1012,7 +1012,7 @@
         <!-- mode: biography -->
         <block wx:elif="{{inlineEditorMode === 'biography'}}">
           <view class="form-field">
-            <text class="form-label">生平行传</text>
+            <text class="form-label">生平传记</text>
             <textarea
               class="form-textarea form-textarea-tall"
               maxlength="1000"
@@ -1170,7 +1170,7 @@
         </view>
 
         <view class="form-field">
-          <text class="form-label">行传</text>
+          <text class="form-label">传记</text>
           <textarea
             class="form-textarea"
             placeholder="填写生平事迹、迁徙或备注…"

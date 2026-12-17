@@ -537,7 +537,7 @@ export const CensusSubmissionReviewDrawer: React.FC<
                           )}
                           {member.biography && (
                             <div className='col-span-2'>
-                              行传：{member.biography}
+                              传记：{member.biography}
                             </div>
                           )}
                         </div>

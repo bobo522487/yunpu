@@ -590,14 +590,10 @@ function buildPersonFamilyGroups(personId, topology, clanSurname = "", personEve
             edge.childId !== personId &&
             !seenChildIds.has(edge.childId)) {
             seenChildIds.add(edge.childId);
-            const kind = isParentChildRelationKind(edge.kind)
-                ? edge.kind
-                : "biological_parent";
             childEntries.push({
                 id: edge.childId,
-                label: findParentChildRoleLabel(personId, edge.childId, edge, relations),
                 relationId: edge.relationId,
-                kind,
+                sortOrder: typeof edge.sortOrder === "number" ? edge.sortOrder : undefined,
             });
         }
     }
@@ -630,22 +626,25 @@ function buildPersonFamilyGroups(personId, topology, clanSurname = "", personEve
     if (siblingIds.size > 0) {
         allSiblingGroupIds.add(personId);
     }
-    const orderedSiblingGroup = [...allSiblingGroupIds]
-        .map((id) => topology.personById.get(id))
-        .filter((p) => Boolean(p))
-        .sort((a, b) => {
-        const aOrder = a.id === personId ? (focusSortOrder !== null && focusSortOrder !== void 0 ? focusSortOrder : undefined) : siblingSortMap.get(a.id);
-        const bOrder = b.id === personId ? (focusSortOrder !== null && focusSortOrder !== void 0 ? focusSortOrder : undefined) : siblingSortMap.get(b.id);
+    function compareChildRankOrder(a, b, aOrder, bOrder) {
         if (aOrder !== undefined && bOrder !== undefined && aOrder !== bOrder) {
             return aOrder - bOrder;
         }
+        if (aOrder !== undefined && bOrder === undefined)
+            return -1;
+        if (aOrder === undefined && bOrder !== undefined)
+            return 1;
         const aBirth = typeof a.birthYear === "number" ? a.birthYear : null;
         const bBirth = typeof b.birthYear === "number" ? b.birthYear : null;
         if (aBirth !== null && bBirth !== null && aBirth !== bBirth) {
             return aBirth - bBirth;
         }
         return 0;
-    });
+    }
+    const orderedSiblingGroup = [...allSiblingGroupIds]
+        .map((id) => topology.personById.get(id))
+        .filter((p) => Boolean(p))
+        .sort((a, b) => compareChildRankOrder(a, b, a.id === personId ? (focusSortOrder !== null && focusSortOrder !== void 0 ? focusSortOrder : undefined) : siblingSortMap.get(a.id), b.id === personId ? (focusSortOrder !== null && focusSortOrder !== void 0 ? focusSortOrder : undefined) : siblingSortMap.get(b.id)));
     const siblingRankMap = resolveSiblingRankMap(orderedSiblingGroup);
     const siblings = orderedSiblingGroup
         .filter((p) => p.id !== personId)
@@ -657,8 +656,16 @@ function buildPersonFamilyGroups(personId, topology, clanSurname = "", personEve
         relationId: e.relationId,
     }))
         .filter((r) => r !== null);
-    const children = childEntries
-        .map((e) => toRow(e.id, e.label, { relationId: e.relationId, kind: e.kind }))
+    const childEntryById = new Map(childEntries.map((e) => [e.id, e]));
+    const orderedChildrenPersons = childEntries
+        .map((e) => topology.personById.get(e.id))
+        .filter((p) => Boolean(p))
+        .sort((a, b) => { var _a, _b; return compareChildRankOrder(a, b, (_a = childEntryById.get(a.id)) === null || _a === void 0 ? void 0 : _a.sortOrder, (_b = childEntryById.get(b.id)) === null || _b === void 0 ? void 0 : _b.sortOrder); });
+    const childRankMap = resolveSiblingRankMap(orderedChildrenPersons);
+    const children = orderedChildrenPersons
+        .map((p) => { var _a; return toRow(p.id, childRankMap.get(p.id) || "", {
+        relationId: (_a = childEntryById.get(p.id)) === null || _a === void 0 ? void 0 : _a.relationId,
+    }); })
         .filter((r) => r !== null);
     return { parents, siblings, spouses, children };
 }

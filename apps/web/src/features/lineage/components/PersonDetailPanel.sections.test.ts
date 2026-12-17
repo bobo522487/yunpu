@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
  * 人物详情 6 段式分区卡片、统一基本资料弹窗、家庭悬浮阴影与谱系卡片三项加人菜单守护
  * （ADR-0089 / ADR-0091 / GLOSSARY「界面用词规范」）：
  * ① 重要资料 → ② 基本资料（空态默认折叠，名号/属性平铺）→ ③ 事件（空态默认折叠）
- * → ④ 家庭成员（默认折叠）→ ⑤ 行传 → ⑥ 照片。
+ * → ④ 家庭成员（默认折叠）→ ⑤ 传记 → ⑥ 照片。
  */
 describe('人物详情六段式分区卡片与交互规范（ADR-0091）', () => {
   const panelSrc = readFileSync(
@@ -65,7 +65,7 @@ describe('人物详情六段式分区卡片与交互规范（ADR-0091）', () =>
     'utf8',
   );
 
-  it('段落顺序为 重要资料 → 基本资料 → 事件 → 家庭成员 → 行传 → 照片，并使用 v5 折叠键', () => {
+  it('段落顺序为 重要资料 → 基本资料 → 事件 → 家庭成员 → 传记 → 照片，并使用 v5 折叠键', () => {
     const vitals = panelSrc.indexOf('<PersonVitalsSection');
     const basicInfo = panelSrc.indexOf('<PersonBasicInfoSection');
     const events = panelSrc.indexOf('<PersonEventsSection');
@@ -82,7 +82,7 @@ describe('人物详情六段式分区卡片与交互规范（ADR-0091）', () =>
 
     expect(panelSrc).toContain('yunpu:person-drawer:collapsed:v5');
     expect(panelSrc).toContain('title="家庭成员"');
-    expect(panelSrc).toContain('title="行传"');
+    expect(panelSrc).toContain('title="传记"');
     expect(gallerySrc).toContain('PersonSectionCard');
     expect(gallerySrc).toContain('title="照片"');
   });
@@ -189,13 +189,13 @@ describe('人物详情六段式分区卡片与交互规范（ADR-0091）', () =>
     expect(addRelativeModalSrc).not.toContain('加入姐妹');
   });
 
-  it('不再出现「传记」「直系亲属」「基本资料与生卒纪事」「其他资料」等旧段落名', () => {
+  it('不再出现「行传」「直系亲属」「基本资料与生卒纪事」「其他资料」等旧段落名', () => {
     for (const legacy of [
-      '<span>传记</span>',
+      'title="行传"',
       '<span>直系亲属</span>',
-      '暂无传记',
-      '添加传记',
-      '编辑传记',
+      '暂无行传',
+      '添加行传',
+      '编辑行传',
       '基本资料与生卒纪事',
       'title="其他资料"',
     ]) {

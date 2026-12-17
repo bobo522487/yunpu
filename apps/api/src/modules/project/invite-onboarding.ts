@@ -266,12 +266,14 @@ export async function submitInviteProfile(
     birthYear: birth.year,
     birthDate: trimOrNull(input.profile.birthDate),
     birthPlace: trimOrNull(input.profile.birthPlace),
+    alias: trimOrNull(input.profile.alias),
     courtesyName: trimOrNull(input.profile.courtesyName),
     artName: trimOrNull(input.profile.artName),
     education: trimOrNull(input.profile.education),
     occupation: trimOrNull(input.profile.occupation),
     currentResidence: trimOrNull(input.profile.currentResidence),
     phone: trimOrNull(input.profile.phone) ?? fallback.phone,
+    email: trimOrNull(input.profile.email),
     wechat: trimOrNull(input.profile.wechat) ?? fallback.wechatFallback,
     biography: trimOrNull(input.profile.biography),
   };
@@ -565,7 +567,7 @@ export async function applyJoinRequestApprovalActionInTx(
     if (profile?.biography) corePatch.biography = profile.biography;
 
     const attributes: Array<{
-      kind: "education_level" | "occupation" | "phone" | "wechat";
+      kind: "education_level" | "occupation" | "phone" | "email" | "wechat";
       value: string;
     }> = [];
     if (profile?.education) {
@@ -577,6 +579,9 @@ export async function applyJoinRequestApprovalActionInTx(
     if (resolvedPhone) {
       attributes.push({ kind: "phone", value: resolvedPhone });
     }
+    if (profile?.email) {
+      attributes.push({ kind: "email", value: profile.email });
+    }
     if (resolvedWechat) {
       attributes.push({ kind: "wechat", value: resolvedWechat });
     }
@@ -584,6 +589,7 @@ export async function applyJoinRequestApprovalActionInTx(
     if (
       Object.keys(corePatch).length > 0 ||
       profile?.displayName ||
+      profile?.alias ||
       profile?.courtesyName ||
       profile?.artName ||
       birth.structuredDate ||
@@ -594,6 +600,7 @@ export async function applyJoinRequestApprovalActionInTx(
       await mergePersonProfileInTx(tx, targetPersonId, {
         corePatch,
         primaryNameValue: profile?.displayName ?? null,
+        alias: profile?.alias ?? null,
         courtesyName: profile?.courtesyName ?? null,
         artName: profile?.artName ?? null,
         birthDateStructured: birth.structuredDate,
@@ -669,6 +676,7 @@ export async function applyJoinRequestApprovalActionInTx(
     isLiving: true,
     birthYear: birth.year,
     biography: profile?.biography ?? null,
+    alias: profile?.alias ?? null,
     courtesyName: profile?.courtesyName ?? null,
     artName: profile?.artName ?? null,
     birthDateStructured: birth.structuredDate,
@@ -676,6 +684,7 @@ export async function applyJoinRequestApprovalActionInTx(
     education: profile?.education ?? null,
     occupation: profile?.occupation ?? null,
     phone: resolvedPhone,
+    email: profile?.email ?? null,
     wechat: resolvedWechat,
     currentResidence: profile?.currentResidence ?? null,
   });

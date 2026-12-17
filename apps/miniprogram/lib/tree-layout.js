@@ -714,7 +714,7 @@ function formatPersonBiography(person, generationLabel) {
     segments.push("已故");
   }
   if (person.notes) segments.push(String(person.notes).trim());
-  return segments.length > 0 ? `${segments.join("，")}。` : "暂无行传记载。";
+  return segments.length > 0 ? `${segments.join("，")}。` : "暂无传记记载。";
 }
 
 /**

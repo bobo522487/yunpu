@@ -285,7 +285,7 @@ describe('LineageReadModel — unified read interface over Person & LineageGraph
     const emptyModel = createLineageReadModel([p2], buildLineageGraphIndex({ persons: [], relations: [] }), '');
     assert.equal(
       emptyModel.getSummary(p2.id, { rankOverride: '' }),
-      '谱系谱名录存录，待补行传。',
+      '谱系谱名录存录，待补传记。',
     );
   });
 

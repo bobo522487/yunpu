@@ -64,7 +64,7 @@ function makePersons(personCount: number): PersonDto[] {
       isLiving: i % 4 !== 0,
       generationWord: null,
       relationTitle: null,
-      biography: i % 2 === 0 ? `行传：${SURNAME}${given}，勤勉持家，敦亲睦族。` : null,
+      biography: i % 2 === 0 ? `传记：${SURNAME}${given}，勤勉持家，敦亲睦族。` : null,
       biographyManual: false,
       notes: null,
       avatarKey: null,

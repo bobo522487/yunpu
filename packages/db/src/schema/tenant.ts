@@ -173,6 +173,10 @@ export const projectJoinRequest = pgTable(
       .notNull()
       .default("pending"),
     note: text("note"),
+    applicantProfile: jsonb("applicant_profile").$type<Record<
+      string,
+      unknown
+    > | null>(),
     reviewedBy: uuid("reviewed_by").references(() => authUser.id, {
       onDelete: "set null",
     }),

@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, X } from 'lucide-react';
+import { UserCheck, UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { errorMessage } from '../../../lib/api';
 import { useAuthStore } from '../../auth/useAuthStore';
 import { AdminBindPersonModal } from '../../person-binding/AdminBindPersonModal';
+import { JoinRequestReviewModal } from './JoinRequestReviewModal';
 import {
-  approveProjectJoinRequest,
   rejectProjectJoinRequest,
+  type JoinRequestRecord,
   type MemberRole,
   type ProjectMemberRecord,
 } from '../../dashboard/api';
@@ -40,6 +41,10 @@ export const ProjectClanRequestsSection: React.FC<ClanSectionProps> = ({
     enabled: canManageMembers,
   });
   const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
+  const [reviewState, setReviewState] = useState<{
+    mode: 'bind_existing' | 'create_person';
+    request: JoinRequestRecord;
+  } | null>(null);
 
   const joinRequests = joinRequestsQuery.data?.items ?? [];
 
@@ -54,16 +59,11 @@ export const ProjectClanRequestsSection: React.FC<ClanSectionProps> = ({
     ]);
   };
 
-  const handleReviewRequest = async (requestId: string, approve: boolean) => {
+  const handleRejectRequest = async (requestId: string) => {
     setBusyRequestId(requestId);
     try {
-      if (approve) {
-        await approveProjectJoinRequest(projectId, requestId);
-        toast.success('已同意加入本家族');
-      } else {
-        await rejectProjectJoinRequest(projectId, requestId);
-        toast.success('已拒绝该加入申请');
-      }
+      await rejectProjectJoinRequest(projectId, requestId);
+      toast.success('已拒绝该加入申请');
       await invalidateClanQueries();
     } catch (err) {
       toast.error(errorMessage(err));
@@ -100,44 +100,110 @@ export const ProjectClanRequestsSection: React.FC<ClanSectionProps> = ({
         </div>
       ) : (
         <div className="divide-y divide-border border-y border-border">
-          {joinRequests.map((req) => (
-            <div
-              key={req.id}
-              className="flex flex-wrap items-center justify-between gap-3 py-3.5 text-xs"
-            >
-              <div className="min-w-0">
-                <span className="text-sm font-medium text-foreground">
-                  {req.userName || req.userPhone || req.userEmail}
-                </span>
-                <span className="ml-2 text-muted-foreground">
-                  申请 {ROLE_LABELS[req.role]}
-                </span>
+          {joinRequests.map((req) => {
+            const p = req.applicantProfile;
+            const sexLabel =
+              p?.sex === 'male'
+                ? '男'
+                : p?.sex === 'female'
+                  ? '女'
+                  : p?.sex === 'other'
+                    ? '其他'
+                    : null;
+            return (
+              <div
+                key={req.id}
+                className="flex flex-wrap items-start justify-between gap-3 py-3.5 text-xs"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium text-foreground">
+                      {p?.displayName || req.userName || req.userPhone || req.userEmail}
+                    </span>
+                    {sexLabel && (
+                      <span className="text-muted-foreground">({sexLabel})</span>
+                    )}
+                    {p?.generationWord && (
+                      <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                        {p.generationWord}字辈
+                      </span>
+                    )}
+                    <span className="text-muted-foreground">
+                      申请 {ROLE_LABELS[req.role]}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-muted-foreground">
+                    {p?.birthDate && <span>出生：{p.birthDate}</span>}
+                    {p?.birthPlace && <span>出生地：{p.birthPlace}</span>}
+                    {(p?.phone || req.userPhone) && (
+                      <span>手机：{p?.phone || req.userPhone}</span>
+                    )}
+                    {p?.wechat && <span>微信：{p.wechat}</span>}
+                    {p?.education && <span>学历：{p.education}</span>}
+                    {p?.occupation && <span>职业：{p.occupation}</span>}
+                    {p?.currentResidence && (
+                      <span>常住地：{p.currentResidence}</span>
+                    )}
+                  </div>
+                  {(p?.biography || req.note) && (
+                    <p className="line-clamp-2 text-muted-foreground">
+                      {p?.biography || req.note}
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={busyRequestId === req.id}
+                    onClick={() => void handleRejectRequest(req.id)}
+                  >
+                    <X className="mr-1 h-3.5 w-3.5" />
+                    拒绝
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busyRequestId === req.id}
+                    onClick={() =>
+                      setReviewState({ mode: 'create_person', request: req })
+                    }
+                  >
+                    <UserPlus className="mr-1 h-3.5 w-3.5" />
+                    新建族人
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busyRequestId === req.id}
+                    onClick={() =>
+                      setReviewState({ mode: 'bind_existing', request: req })
+                    }
+                  >
+                    <UserCheck className="mr-1 h-3.5 w-3.5" />
+                    绑定已有族人
+                  </Button>
+                </div>
               </div>
-              <div className="flex items-center gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={busyRequestId === req.id}
-                  onClick={() => void handleReviewRequest(req.id, false)}
-                >
-                  <X className="mr-1 h-3.5 w-3.5" />
-                  拒绝
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={busyRequestId === req.id}
-                  onClick={() => void handleReviewRequest(req.id, true)}
-                >
-                  <Check className="mr-1 h-3.5 w-3.5" />
-                  同意
-                </Button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
+
+      <JoinRequestReviewModal
+        open={Boolean(reviewState)}
+        mode={reviewState?.mode ?? 'bind_existing'}
+        projectId={projectId}
+        request={reviewState?.request ?? null}
+        onOpenChange={(open) => {
+          if (!open) setReviewState(null);
+        }}
+        onCompleted={() => {
+          void invalidateClanQueries();
+        }}
+      />
     </section>
   );
 };

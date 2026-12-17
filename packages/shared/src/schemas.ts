@@ -203,6 +203,91 @@ export const AcceptInviteSchema = z.object({
 });
 export type AcceptInviteInput = z.infer<typeof AcceptInviteSchema>;
 
+export const InvitePreviewQuerySchema = z.object({
+  token: z.string().trim().min(1, "邀请 token 不能为空"),
+});
+export type InvitePreviewQuery = z.infer<typeof InvitePreviewQuerySchema>;
+
+export const SubmitInviteProfileSchema = z.object({
+  token: z.string().trim().min(1, "邀请 token 不能为空"),
+  profile: z.object({
+    displayName: z.string().trim().min(1, "请输入姓名").max(60),
+    surname: z.string().trim().max(30).nullable().optional(),
+    generationWord: z.string().trim().max(30).nullable().optional(),
+    sex: z.enum(["male", "female", "other", "unknown"]).default("unknown"),
+    birthYear: z.number().int().min(1850).max(2100).nullable().optional(),
+    birthDate: z.string().trim().max(40).nullable().optional(),
+    birthPlace: z.string().trim().max(200).nullable().optional(),
+    courtesyName: z.string().trim().max(60).nullable().optional(),
+    artName: z.string().trim().max(60).nullable().optional(),
+    education: z.string().trim().max(80).nullable().optional(),
+    occupation: z.string().trim().max(120).nullable().optional(),
+    currentResidence: z.string().trim().max(200).nullable().optional(),
+    phone: z.string().trim().max(32).nullable().optional(),
+    wechat: z.string().trim().max(80).nullable().optional(),
+    biography: z.string().trim().max(2000).nullable().optional(),
+  }),
+  note: z.string().trim().max(200).nullable().optional(),
+});
+export type SubmitInviteProfileInput = z.infer<
+  typeof SubmitInviteProfileSchema
+>;
+
+export const InviteSelfVerifySendSmsSchema = z.object({
+  token: z.string().trim().min(1, "邀请 token 不能为空"),
+  phone: z.string().trim().min(1, "请输入手机号").max(32),
+});
+export type InviteSelfVerifySendSmsInput = z.infer<
+  typeof InviteSelfVerifySendSmsSchema
+>;
+
+export const InviteSelfVerifyConfirmSchema = z.object({
+  token: z.string().trim().min(1, "邀请 token 不能为空"),
+  phone: z.string().trim().min(1, "请输入手机号").max(32),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "请输入 6 位数字验证码"),
+});
+export type InviteSelfVerifyConfirmInput = z.infer<
+  typeof InviteSelfVerifyConfirmSchema
+>;
+
+export const ApproveJoinRequestSchema = z
+  .object({
+    mode: z
+      .enum(["approve_only", "bind_existing", "create_person"])
+      .default("approve_only"),
+    personId: z.uuid().optional(),
+    lineageId: z.uuid().optional(),
+    relativePersonId: z.uuid().optional(),
+    relativeRole: z.enum(["father", "mother", "spouse"]).optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.mode === "bind_existing" && !val.personId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["personId"],
+        message: "请选择要绑定的已有族人",
+      });
+    }
+    if (val.mode === "create_person" && !val.lineageId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["lineageId"],
+        message: "请选择新族人归属的谱系",
+      });
+    }
+    if (val.relativePersonId && !val.relativeRole) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["relativeRole"],
+        message: "请选择亲属关系",
+      });
+    }
+  });
+export type ApproveJoinRequestInput = z.infer<typeof ApproveJoinRequestSchema>;
+
 export const MyInviteParamsSchema = z.object({
   inviteId: z.uuid(),
 });

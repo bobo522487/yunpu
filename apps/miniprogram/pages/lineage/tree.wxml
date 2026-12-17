@@ -751,7 +751,35 @@
           </view>
           <view wx:else class="detail-card-empty">暂无影像照片</view>
         </view>
+
+        <!-- ⑦ 底部「邀请Ta加入」（仅家族所有者查看在世人物时展示，ADR-0104 统一邀请加入） -->
+        <view
+          wx:if="{{myRole === 'owner' && detailVitals.isLiving}}"
+          class="detail-invite-footer"
+        >
+          <button
+            class="btn-primary detail-invite-btn"
+            bindtap="onOpenPersonInviteSheet"
+          >
+            邀请Ta加入
+          </button>
+        </view>
       </scroll-view>
+    </view>
+  </view>
+
+  <!-- 邀请加入分享面板（从人物详情「邀请Ta加入」触发） -->
+  <view wx:if="{{inviteSheetVisible}}" class="sheet-mask modal-mask-top" bindtap="onCloseInviteSheet">
+    <view class="invite-share-sheet" catchtap="noop">
+      <view class="invite-share-title">邀请加入「{{(activeProject && activeProject.name) || '我的家族'}}」</view>
+      <view class="invite-share-desc">受邀人打开卡片填写个人资料后，可通过手机号自助验证快速绑定入族，或由您在后台人工审核并绑定/新建族人。</view>
+      <view wx:if="{{inviteLoading}}" class="invite-share-status">正在生成邀请链接…</view>
+      <view wx:elif="{{inviteError}}" class="invite-share-error">{{inviteError}}</view>
+      <view wx:else class="invite-share-actions">
+        <button class="btn-primary invite-share-btn" open-type="share">转发微信邀请卡片</button>
+        <button class="btn-secondary invite-share-btn" bindtap="onCopyInviteLink">复制邀请链接</button>
+      </view>
+      <button class="invite-share-cancel" bindtap="onCloseInviteSheet">取消</button>
     </view>
   </view>
 

@@ -67,6 +67,10 @@ const ALLOWED_API_ROUTE_SPECS = Object.freeze([
     method: "GET",
     template: "/api/v1/projects/{projectId}/books/{bookId}/editions",
   }),
+  Object.freeze({
+    method: "GET",
+    template: "/api/v1/invites/preview",
+  }),
 
   // POST: 会话退出、本人绑定短信核验、权限化人物/亲属创建
   Object.freeze({ method: "POST", template: "/api/v1/auth/sign-out" }),
@@ -85,6 +89,22 @@ const ALLOWED_API_ROUTE_SPECS = Object.freeze([
   Object.freeze({
     method: "POST",
     template: "/api/v1/projects/{projectId}/relatives",
+  }),
+  Object.freeze({
+    method: "POST",
+    template: "/api/v1/projects/{projectId}/invites",
+  }),
+  Object.freeze({
+    method: "POST",
+    template: "/api/v1/invites/submit-profile",
+  }),
+  Object.freeze({
+    method: "POST",
+    template: "/api/v1/invites/self-verify/sms/send",
+  }),
+  Object.freeze({
+    method: "POST",
+    template: "/api/v1/invites/self-verify/sms/verify",
   }),
 
   // PUT: 本人绑定、人物聚合编辑

@@ -457,29 +457,24 @@ const LineagePage: React.FC = () => {
           <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden relative bg-muted/10">
             {activeProjectId &&
               !myBoundPerson &&
+              canManageMembers &&
               !dismissedFindBannerIds[activeProjectId] && (
                 <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-2 bg-primary/5 border-b border-primary/15 text-[13px]">
-                  <span className="text-foreground">
-                    {canManageMembers
-                      ? '尚未绑定本人族人身份，可在「家族管理 → 族人绑定」中为自己或成员完成绑定。'
-                      : '尚未绑定族人身份，请联系家族管理员在「家族管理 → 族人绑定」中完成绑定。'}
-                  </span>
+                  <span className="text-foreground">未绑定本人</span>
                   <div className="flex items-center gap-2 shrink-0">
-                    {canManageMembers && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="h-7 px-2.5 text-xs"
-                        onClick={() =>
-                          void navigate({
-                            to: '/projects/$projectId/settings',
-                            params: { projectId: activeProjectId },
-                          })
-                        }
-                      >
-                        前往族人绑定
-                      </Button>
-                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-7 px-2.5 text-xs"
+                      onClick={() =>
+                        void navigate({
+                          to: '/projects/$projectId/settings',
+                          params: { projectId: activeProjectId },
+                        })
+                      }
+                    >
+                      去绑定
+                    </Button>
                     <Button
                       type="button"
                       size="sm"
@@ -499,7 +494,7 @@ const LineagePage: React.FC = () => {
               )}
             {session.isPending && !session.graphData ? (
               <div className="flex-1 flex items-center justify-center text-[13px] text-muted-foreground">
-                正在加载谱系图谱数据...
+                加载中…
               </div>
             ) : (
               <div className="flex-1 min-h-0 w-full h-full relative overflow-hidden bg-background">
@@ -611,9 +606,6 @@ const LineagePage: React.FC = () => {
                   {activeProject?.hallName || activeProject?.name}
                 </span>
               </div>
-              <p className="text-[13px] text-muted-foreground mt-0.5">
-                梳理家族世代传承、支派脉络与成员亲属关系树。
-              </p>
             </div>
           </div>
 
@@ -629,7 +621,7 @@ const LineagePage: React.FC = () => {
               }
               className="h-8 gap-1.5 text-[13px] whitespace-nowrap"
             >
-              <ArrowLeft size={14} /> 返回工作台概览
+              <ArrowLeft size={14} /> 返回概览
             </Button>
           </div>
         </div>
@@ -685,7 +677,7 @@ const LineagePage: React.FC = () => {
           ) : (
             <div className="rounded-xl border border-dashed border-border bg-card/50 py-12 px-6 text-center space-y-3">
               <p className="text-[13px] text-muted-foreground">
-                该分组下暂无谱系图，可直接点击上方「新增谱系图」或从左侧拖拽节点移入。
+                暂无谱系图
               </p>
             </div>
           )}

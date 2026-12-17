@@ -158,9 +158,6 @@ function ProjectInviteFormDialog(props: {
       />
 
       <ModalBody className="space-y-4">
-        <p className="text-xs text-muted-foreground">
-          仅授予本家族的协作权限，不会暴露组织内其他家族。
-        </p>
         <div
           role="tablist"
           aria-label="家族邀请方式"
@@ -181,7 +178,7 @@ function ProjectInviteFormDialog(props: {
             }`}
           >
             <Mail size={13} />
-            手机号 / 邮箱精准添加
+            精准添加
           </button>
           <button
             type="button"
@@ -198,7 +195,7 @@ function ProjectInviteFormDialog(props: {
             }`}
           >
             <QrCode size={13} />
-            微信 / 链接邀请
+            链接邀请
           </button>
         </div>
 
@@ -212,13 +209,9 @@ function ProjectInviteFormDialog(props: {
               type="text"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="13800138000 或 member@example.com"
               disabled={saving}
               autoFocus
             />
-            <p className="mt-1.5 text-[11px] text-muted-foreground">
-              若对方已注册，将直接加入本家族；若未注册，将生成定向邀请链接。
-            </p>
           </div>
         ) : (
           <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-3">

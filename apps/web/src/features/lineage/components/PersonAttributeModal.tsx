@@ -444,7 +444,6 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
                     id={attrLabelInputId}
                     autoComplete="off"
                     maxLength={80}
-                    placeholder="如：血型、籍贯、特长"
                     value={attrLabel}
                     onChange={(e) => setAttrLabel(e.target.value)}
                   />
@@ -463,13 +462,6 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
                   id={attrValueInputId}
                   autoComplete="off"
                   maxLength={512}
-                  placeholder={
-                    attrKind === 'address'
-                      ? '如：贵州省遵义市桐梓县…'
-                      : attrKind === 'phone'
-                        ? '如：13800138000'
-                        : '请输入内容'
-                  }
                   value={attrValue}
                   onChange={(e) => setAttrValue(e.target.value)}
                 />

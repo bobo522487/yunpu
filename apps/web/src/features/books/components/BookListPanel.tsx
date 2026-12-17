@@ -264,7 +264,7 @@ export const BookListPanel: React.FC = () => {
           <input
             type="text"
             {...searchImeProps}
-            placeholder="搜索谱书名称、卷次或堂号"
+            placeholder="搜索谱书"
             aria-label="搜索谱书"
             className="w-full h-8 pl-7 pr-7 rounded-md border border-border bg-background text-[12px] text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/15 transition-colors"
           />
@@ -285,7 +285,7 @@ export const BookListPanel: React.FC = () => {
       <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-2.5 space-y-2">
         {booksQuery.isPending && books.length === 0 ? (
           <div className="py-10 text-center text-[12px] text-muted-foreground">
-            正在加载谱书列表…
+            加载中…
           </div>
         ) : filteredBooks.length === 0 && trimmedQuery ? (
           <div className="py-8 text-center text-[12px] text-muted-foreground">

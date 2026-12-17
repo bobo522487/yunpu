@@ -439,7 +439,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                     type="text"
                     required={isOtherType}
                     maxLength={80}
-                    placeholder="如：中举、建祠、迁祖"
                     value={subType}
                     onChange={(e) => setSubType(e.target.value)}
                     className={inputClass}

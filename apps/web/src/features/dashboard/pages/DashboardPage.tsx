@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -167,9 +166,6 @@ const DashboardPage: React.FC = () => {
           <h1 className="text-xl font-semibold tracking-tight text-foreground">
             家族
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            切换当前家族，进入谱系、谱文或谱书；家族资料与成员管理请前往左侧「设置」。
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -209,15 +205,12 @@ const DashboardPage: React.FC = () => {
             <GitBranch className="h-6 w-6" />
           </div>
           <h2 className="mt-4 text-base font-semibold text-foreground">
-            还没有加入任何家族
+            暂无家族
           </h2>
-          <p className="mt-1.5 max-w-md text-sm text-muted-foreground">
-            创建一个属于你们家族的宗谱项目，或输入亲友分享的邀请码立即加入协作。
-          </p>
           <div className="mt-6 flex items-center gap-3">
             <Button onClick={openCreateModal}>
               <Plus className="mr-1.5 h-4 w-4" />
-              创建我的第一个家族
+              新建家族
             </Button>
             <Button
               variant="outline"
@@ -227,7 +220,7 @@ const DashboardPage: React.FC = () => {
               }}
             >
               <Ticket className="mr-1.5 h-4 w-4" />
-              使用邀请码加入
+              邀请码加入
             </Button>
           </div>
         </div>
@@ -267,10 +260,7 @@ const DashboardPage: React.FC = () => {
         <DialogContent className="sm:max-w-md">
           <form onSubmit={(e) => void handleAcceptInvite(e)}>
             <DialogHeader>
-              <DialogTitle>使用邀请码加入家族</DialogTitle>
-              <DialogDescription>
-                粘贴家族管理员发送的邀请链接或邀请令牌即可加入。
-              </DialogDescription>
+              <DialogTitle>邀请码加入</DialogTitle>
             </DialogHeader>
             <div className="grid gap-3 py-4">
               <div className="grid gap-1.5">
@@ -279,7 +269,6 @@ const DashboardPage: React.FC = () => {
                   id="invite-token-input"
                   value={inviteToken}
                   onChange={(e) => setInviteToken(e.target.value)}
-                  placeholder="粘贴完整邀请链接或令牌..."
                   autoFocus
                 />
               </div>
@@ -295,7 +284,7 @@ const DashboardPage: React.FC = () => {
                 取消
               </Button>
               <Button type="submit" disabled={joining}>
-                {joining ? '加入中...' : '立即加入'}
+                {joining ? '加入中…' : '加入'}
               </Button>
             </DialogFooter>
           </form>

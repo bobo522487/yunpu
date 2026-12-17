@@ -118,7 +118,6 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
               autoFocus
               autoComplete="off"
               maxLength={40}
-              placeholder="例如：桐梓毛台陈氏宗谱"
               value={bookName}
               onChange={(e) => {
                 setBookName(e.target.value);
@@ -133,9 +132,6 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
             {error && <p className="text-[12px] text-destructive">{error}</p>}
           </div>
 
-          <p className="text-[12px] text-muted-foreground leading-relaxed">
-            创建后可在第一步「封面与扉页」中配置郡望、堂号、卷次、编委与版权信息，内页谱眉简称可在第三步「设置版式」调整。
-          </p>
         </div>
 
         <div className="px-6 py-3.5 border-t border-border bg-[var(--surface-subtle)] flex gap-3">
@@ -151,7 +147,7 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
             type="submit"
             className="yp-touch-target flex-1 h-9 font-medium"
           >
-            {mode === 'create' ? '确认创建' : '保存名称'}
+            {mode === 'create' ? '创建' : '保存'}
           </Button>
         </div>
       </form>

@@ -785,7 +785,6 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
             commitBookName(e.target.value);
           }}
           onChange={(e) => setBookNameDraft(e.target.value)}
-          placeholder="如：桐梓毛台陈氏宗谱"
           className="h-8 text-[13px]"
         />
       </TypographyFieldRow>
@@ -817,7 +816,6 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
           onChange={(e) =>
             patchPublishingMeta({ coverSubtitle: e.target.value })
           }
-          placeholder="如：箕公支系 · 丙午三修"
           className="h-8 text-[13px]"
         />
       </TypographyFieldRow>
@@ -845,7 +843,6 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
           onFocus={() => setFocusedField(`${fieldPrefix}.junwang`)}
           onBlur={() => setFocusedField(null)}
           onChange={(e) => patchPublishingMeta({ junwang: e.target.value })}
-          placeholder="如：颍川郡"
           className="h-8 text-[13px]"
         />
       </TypographyFieldRow>
@@ -876,7 +873,6 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
             commitHallName(e.target.value);
           }}
           onChange={(e) => setHallNameDraft(e.target.value)}
-          placeholder="如：聚兴堂"
           className="h-8 text-[13px]"
         />
       </TypographyFieldRow>
@@ -909,7 +905,6 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
           onChange={(e) => {
             setVolumeNoDraft(sanitizeVolumeNo(e.target.value));
           }}
-          placeholder="如：卷一"
           className="h-8 text-[13px]"
         />
       </TypographyFieldRow>
@@ -1038,7 +1033,6 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                       commitEditor(e.target.value);
                     }}
                     onChange={(e) => setEditorDraft(e.target.value)}
-                    placeholder="如：陈氏编委会"
                     className="h-8 text-[13px]"
                   />
                 </TypographyFieldRow>
@@ -1075,7 +1069,6 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                     onChange={(e) =>
                       patchPublishingMeta({ responsibleEditor: e.target.value })
                     }
-                    placeholder="如：陈兴恕"
                     className="h-8 text-[13px]"
                   />
                 </TypographyFieldRow>
@@ -1107,7 +1100,6 @@ export const BookCoverStep: React.FC<BookCoverStepProps> = ({
                     onChange={(e) =>
                       onUpdateBookMeta({ compilationDate: e.target.value })
                     }
-                    placeholder="如：2026-10 或 二零二六年十月"
                     className="h-8 text-[13px]"
                   />
                 </TypographyFieldRow>

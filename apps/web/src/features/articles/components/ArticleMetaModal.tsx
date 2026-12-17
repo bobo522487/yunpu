@@ -109,7 +109,6 @@ export const ArticleMetaModal: React.FC<ArticleMetaModalProps> = ({
                 setTitle(e.target.value);
                 if (titleError) setTitleError('');
               }}
-              placeholder="例如：重修谱序、凡例、姓氏源流……"
               autoFocus
               maxLength={100}
             />
@@ -123,7 +122,7 @@ export const ArticleMetaModal: React.FC<ArticleMetaModalProps> = ({
               取消
             </Button>
             <Button type="submit" size="sm">
-              {mode === 'create' ? '创建并开始撰写' : '保存'}
+              {mode === 'create' ? '创建' : '保存'}
             </Button>
           </div>
         </form>

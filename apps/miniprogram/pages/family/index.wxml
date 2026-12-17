@@ -1,25 +1,25 @@
 <view class="family-page {{themeClass}}">
   <!-- 未登录引导 -->
   <view wx:if="{{authState === 'guest'}}" class="empty-state">
-    <view class="empty-title">请先登录云谱账号</view>
+    <view class="empty-title">请先登录</view>
     <button class="btn-primary empty-btn" bindtap="onGoToMe">登录</button>
   </view>
 
   <!-- 加载中 -->
   <view wx:elif="{{authState === 'loading'}}" class="empty-state">
-    <view class="empty-desc">正在校验登录状态…</view>
+    <view class="empty-desc">加载中…</view>
   </view>
 
   <!-- 错误态 -->
   <view wx:elif="{{errorMsg}}" class="empty-state">
-    <view class="empty-title">加载失败，请稍后重试</view>
+    <view class="empty-title">加载失败</view>
     <view class="empty-desc">{{errorMsg}}</view>
     <button class="btn-secondary empty-btn" bindtap="bootstrap">重试</button>
   </view>
 
   <!-- 无家族 -->
   <view wx:elif="{{!loading && projects.length === 0}}" class="empty-state">
-    <view class="empty-title">尚未加入任何家族</view>
+    <view class="empty-title">暂无家族</view>
   </view>
 
   <!-- 家族门户主视图 -->
@@ -66,10 +66,7 @@
             <text class="bound-dot"></text>
             <text class="bound-text">已绑定本人：{{boundPerson.displayName}}</text>
           </view>
-          <view class="bound-action-row"><text class="bound-action">进入我的谱系</text><yp-icon name="chevron-right" size="14" unit="px" color="var(--primary)" /></view>
-        </view>
-        <view wx:else class="bound-banner bound-banner-muted">
-          <text class="bound-text-muted">尚未绑定族人身份，请联系家族管理员在后台完成绑定</text>
+          <view class="bound-action-row"><text class="bound-action">我的谱系</text><yp-icon name="chevron-right" size="14" unit="px" color="var(--primary)" /></view>
         </view>
 
         <!-- 概览统计（族人 / 谱系 / 谱书） -->
@@ -94,7 +91,7 @@
         <view wx:if="{{isOwner}}" class="hero-invite-bar" bindtap="onOpenInviteSheet">
           <view class="hero-invite-left">
             <yp-icon name="user-plus" size="15" unit="px" color="var(--primary)" />
-            <text class="hero-invite-title">邀请族人加入家族</text>
+            <text class="hero-invite-title">邀请族人</text>
           </view>
           <view class="hero-invite-right">
             <text class="hero-invite-action">群发邀请</text>
@@ -106,15 +103,14 @@
       <!-- 家族谱系列表 -->
       <view class="section-header">
         <view class="section-title-row"><yp-icon name="git-branch" size="15" unit="px" color="var(--primary)" /><text class="section-title">家族谱系</text></view>
-        <text class="section-hint">点击进入谱系树</text>
       </view>
 
       <view wx:if="{{loading}}" class="loading-box">
-        <text class="loading-text">正在加载家族谱系…</text>
+        <text class="loading-text">加载中…</text>
       </view>
 
       <view wx:elif="{{lineages.length === 0}}" class="card empty-card">
-        <text class="empty-card-title">当前家族暂未创建谱系</text>
+        <text class="empty-card-title">暂无谱系</text>
       </view>
 
       <view wx:else class="lineage-list">
@@ -147,7 +143,7 @@
       <view class="shortcut-card card" bindtap="onGoToBooks">
         <view class="shortcut-main">
           <text class="shortcut-title">电子谱书</text>
-          <text class="shortcut-desc">{{bookCount > 0 ? '共 ' + bookCount + ' 部已归档谱书，支持移动端阅读' : '查看家族已排版的电子家谱'}}</text>
+          <text class="shortcut-desc">{{bookCount > 0 ? '共 ' + bookCount + ' 部谱书' : '暂无谱书'}}</text>
         </view>
         <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
       </view>

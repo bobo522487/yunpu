@@ -105,7 +105,6 @@ export const BindPhoneModal: React.FC<BindPhoneModalProps> = ({
     <ModalShell open={open} onClose={onClose} size="sm">
       <ModalHeader
         title={isChange ? '更换绑定手机号' : '绑定手机号'}
-        subtitle="绑定后可使用短信验证码免密登录或找回密码"
         onClose={onClose}
       />
       <ModalBody className="space-y-4">
@@ -135,7 +134,6 @@ export const BindPhoneModal: React.FC<BindPhoneModalProps> = ({
                 type="tel"
                 inputMode="numeric"
                 autoComplete="tel-national"
-                placeholder="请输入 11 位手机号"
                 value={phone}
                 onChange={(e) => {
                   setPhone(e.target.value.replace(/\D/g, '').slice(0, 11));
@@ -200,7 +198,7 @@ export const BindPhoneModal: React.FC<BindPhoneModalProps> = ({
           disabled={submitting || !isPhoneValid || code.length !== 6}
           onClick={() => void handleConfirm()}
         >
-          {submitting ? '正在验证…' : isChange ? '确认更换' : '确认绑定'}
+          {submitting ? '验证中…' : '确认'}
         </Button>
       </ModalFooter>
     </ModalShell>

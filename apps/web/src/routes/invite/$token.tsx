@@ -264,8 +264,7 @@ function InviteAcceptRoute() {
       <div className="w-full max-w-xl rounded-xl border border-border bg-card p-6 sm:p-8 shadow-sm">
         {step === 'loading' && (
           <div className="py-12 text-center">
-            <h1 className="text-lg font-semibold mb-2">正在加载家族邀请…</h1>
-            <p className="text-sm text-muted-foreground">请稍候</p>
+            <h1 className="text-lg font-semibold">加载中…</h1>
           </div>
         )}
 
@@ -274,7 +273,7 @@ function InviteAcceptRoute() {
             <h1 className="text-lg font-semibold text-destructive">无法接受邀请</h1>
             <p className="text-sm text-muted-foreground">{errorMsg}</p>
             <Button onClick={() => void navigate({ to: '/projects' })}>
-              返回我的家族
+              返回首页
             </Button>
           </div>
         )}
@@ -287,9 +286,6 @@ function InviteAcceptRoute() {
             <h1 className="text-xl font-semibold">
               受邀加入「{preview.projectName || '家族'}」
             </h1>
-            <p className="text-sm text-muted-foreground">
-              请先登录云谱账号，然后填写在世个人资料并完成身份认证即可入族。
-            </p>
             <div className="pt-2">
               <Button
                 onClick={() =>
@@ -300,7 +296,7 @@ function InviteAcceptRoute() {
                   })
                 }
               >
-                前往登录并继续
+                去登录
               </Button>
             </div>
           </div>
@@ -309,11 +305,8 @@ function InviteAcceptRoute() {
         {step === 'member' && preview && (
           <div className="py-6 text-center space-y-4">
             <h1 className="text-xl font-semibold">
-              您已是「{preview.projectName || '该家族'}」的成员
+              已加入「{preview.projectName || '该家族'}」
             </h1>
-            <p className="text-sm text-muted-foreground">
-              无需重复提交入族申请，可直接进入谱系浏览。
-            </p>
             <div className="pt-2">
               <Button
                 onClick={() => {
@@ -324,7 +317,7 @@ function InviteAcceptRoute() {
                   }
                 }}
               >
-                进入家族谱系
+                进入谱系
               </Button>
             </div>
           </div>
@@ -334,14 +327,11 @@ function InviteAcceptRoute() {
           <form onSubmit={(e) => void handleSubmitProfile(e)} className="space-y-5">
             <div className="space-y-1 border-b border-border pb-4">
               <div className="text-xs text-muted-foreground">
-                步骤 1 / 2 · 填写在世个人资料
+                步骤 1 / 2 · 个人资料
               </div>
               <h1 className="text-xl font-semibold">
                 加入「{preview.projectName || '家族'}」
               </h1>
-              <p className="text-xs text-muted-foreground">
-                请如实填写您的个人资料，系统将自动补充您的手机号与微信号，审核或自助认证通过后写入家族谱系档案。
-              </p>
             </div>
 
             <div className="space-y-5">
@@ -357,7 +347,6 @@ function InviteAcceptRoute() {
                     <Input
                       id="invite-displayName"
                       required
-                      placeholder="请输入真实姓名"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                     />
@@ -402,7 +391,6 @@ function InviteAcceptRoute() {
                     <Label htmlFor="invite-birthPlace">出生地点</Label>
                     <Input
                       id="invite-birthPlace"
-                      placeholder="省/市/县"
                       value={birthPlace}
                       onChange={(e) => setBirthPlace(e.target.value)}
                     />
@@ -419,7 +407,6 @@ function InviteAcceptRoute() {
                     <Label htmlFor="invite-alias">别名</Label>
                     <Input
                       id="invite-alias"
-                      placeholder="如：曾用名、乳名或常用别称"
                       value={alias}
                       onChange={(e) => setAlias(e.target.value)}
                     />
@@ -433,7 +420,7 @@ function InviteAcceptRoute() {
                       onChange={(e) => setEducation(e.target.value)}
                       className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     >
-                      <option value="">请选择学历（选填）</option>
+                      <option value="">未选择</option>
                       {EDUCATION_LEVEL_OPTIONS.map((opt) => (
                         <option key={opt} value={opt}>
                           {opt}
@@ -446,7 +433,6 @@ function InviteAcceptRoute() {
                     <Label htmlFor="invite-occupation">职业</Label>
                     <Input
                       id="invite-occupation"
-                      placeholder="选填"
                       value={occupation}
                       onChange={(e) => setOccupation(e.target.value)}
                     />
@@ -456,7 +442,6 @@ function InviteAcceptRoute() {
                     <Label htmlFor="invite-phone">手机</Label>
                     <Input
                       id="invite-phone"
-                      placeholder="自动预填账号手机号"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                     />
@@ -467,7 +452,6 @@ function InviteAcceptRoute() {
                     <Input
                       id="invite-email"
                       type="email"
-                      placeholder="选填，如：name@example.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                     />
@@ -477,7 +461,6 @@ function InviteAcceptRoute() {
                     <Label htmlFor="invite-residence">地址</Label>
                     <Input
                       id="invite-residence"
-                      placeholder="当前居住城市或地址"
                       value={currentResidence}
                       onChange={(e) => setCurrentResidence(e.target.value)}
                     />
@@ -492,7 +475,6 @@ function InviteAcceptRoute() {
                 <Textarea
                   id="invite-bio"
                   rows={3}
-                  placeholder="可填写个人经历、求学工作或补充说明（选填）"
                   value={biography}
                   onChange={(e) => setBiography(e.target.value)}
                 />
@@ -505,10 +487,10 @@ function InviteAcceptRoute() {
                 variant="outline"
                 onClick={() => void navigate({ to: '/projects' })}
               >
-                暂不加入
+                取消
               </Button>
               <Button type="submit" disabled={submittingProfile}>
-                {submittingProfile ? '提交中…' : '提交资料并下一步'}
+                {submittingProfile ? '提交中…' : '提交资料'}
               </Button>
             </div>
           </form>
@@ -518,14 +500,11 @@ function InviteAcceptRoute() {
           <div className="space-y-5">
             <div className="space-y-1 border-b border-border pb-4">
               <div className="text-xs text-muted-foreground">
-                步骤 2 / 2 · 自助手机号认证 / 管理员审核
+                步骤 2 / 2 · 身份认证
               </div>
               <h1 className="text-xl font-semibold">
                 资料已提交至「{preview.projectName || '家族'}」
               </h1>
-              <p className="text-xs text-muted-foreground">
-                若谱系中已录入您的手机号，可立即通过短信验证码自助认证入族；若暂未录入，请等待家族管理员人工审核并为您绑定或新建族人档案。
-              </p>
             </div>
 
             <form
@@ -538,7 +517,6 @@ function InviteAcceptRoute() {
                 <div className="flex gap-2">
                   <Input
                     id="verify-phone"
-                    placeholder="请输入 11 位手机号"
                     value={verifyPhone}
                     onChange={(e) => setVerifyPhone(e.target.value)}
                   />
@@ -566,7 +544,6 @@ function InviteAcceptRoute() {
                   <Input
                     id="verify-code"
                     maxLength={6}
-                    placeholder="请输入 6 位数字验证码"
                     value={smsCode}
                     onChange={(e) => setSmsCode(e.target.value)}
                   />
@@ -587,7 +564,7 @@ function InviteAcceptRoute() {
 
               {smsSent && (
                 <Button type="submit" disabled={verifyingSms} className="w-full">
-                  {verifyingSms ? '认证中…' : '验证并立即入族'}
+                  {verifyingSms ? '认证中…' : '确认验证'}
                 </Button>
               )}
             </form>
@@ -599,7 +576,7 @@ function InviteAcceptRoute() {
                 size="sm"
                 onClick={() => setStep('profile')}
               >
-                返回修改资料
+                修改资料
               </Button>
               <Button
                 type="button"
@@ -607,7 +584,7 @@ function InviteAcceptRoute() {
                 size="sm"
                 onClick={() => void navigate({ to: '/projects' })}
               >
-                等待管理员审核，返回家族列表
+                等待审核
               </Button>
             </div>
           </div>
@@ -616,13 +593,13 @@ function InviteAcceptRoute() {
         {step === 'done' && preview && (
           <div className="py-8 text-center space-y-4">
             <h1 className="text-xl font-semibold text-emerald-700 dark:text-emerald-400">
-              认证成功，欢迎加入「{preview.projectName || '家族'}」
+              欢迎加入「{preview.projectName || '家族'}」
             </h1>
-            <p className="text-sm text-muted-foreground">
-              {boundDisplayName
-                ? `您已成功绑定为谱系人物「${boundDisplayName}」，所填个人资料已同步更新。`
-                : '您已成功入族并完成身份绑定。'}
-            </p>
+            {boundDisplayName && (
+              <p className="text-sm text-muted-foreground">
+                已绑定：{boundDisplayName}
+              </p>
+            )}
             <div className="pt-2">
               <Button
                 onClick={() => {
@@ -633,7 +610,7 @@ function InviteAcceptRoute() {
                   }
                 }}
               >
-                进入家族谱系
+                进入谱系
               </Button>
             </div>
           </div>

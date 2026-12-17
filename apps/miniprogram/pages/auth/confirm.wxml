@@ -6,7 +6,7 @@
       <view class="title">{{purpose === 'bind' ? '确认绑定' : '确认登录'}}</view>
 
       <view wx:if="{{purpose !== 'bind'}}" class="nickname-field">
-        <text class="label">显示昵称（选填）</text>
+        <text class="label">昵称</text>
         <input
           type="nickname"
           class="input"
@@ -25,18 +25,18 @@
     </block>
 
     <block wx:elif="{{status === 'done'}}">
-      <view class="title success">{{purpose === 'bind' ? '已确认绑定' : '已确认登录'}}</view>
+      <view class="title success">{{purpose === 'bind' ? '已绑定' : '已登录'}}</view>
       <button class="btn-secondary cancel-btn" bindtap="onCancel">返回</button>
     </block>
 
     <block wx:elif="{{status === 'expired'}}">
       <view class="title warn">二维码已过期</view>
-      <view class="desc">请在电脑端刷新二维码后重新扫码。</view>
+      <view class="desc">请刷新后重扫</view>
       <button class="btn-secondary cancel-btn" bindtap="onCancel">返回</button>
     </block>
 
     <block wx:else>
-      <view class="title">正在校验二维码…</view>
+      <view class="title">校验中…</view>
       <view wx:if="{{errorMsg}}" class="desc warn">{{errorMsg}}</view>
     </block>
   </view>

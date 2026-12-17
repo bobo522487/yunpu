@@ -92,8 +92,7 @@ const ForgotPasswordPage: React.FC = () => {
 
   return (
     <AuthLayout
-      title="重置账号密码"
-      subtitle="通过已绑定手机号的短信验证码设置新密码"
+      title="重置密码"
     >
       {done ? (
         <div className="space-y-5 text-center py-2">
@@ -106,13 +105,10 @@ const ForgotPasswordPage: React.FC = () => {
             <h2 className="text-[16px] font-semibold text-foreground">
               密码已更新
             </h2>
-            <p className="text-[13px] text-muted-foreground">
-              你现在可以使用手机号和新密码登录云谱工作区。
-            </p>
           </div>
           <Button asChild className="w-full h-11">
             <Link to="/login" search={{ tab: 'password' }}>
-              返回密码登录
+              返回登录
             </Link>
           </Button>
         </div>
@@ -142,7 +138,6 @@ const ForgotPasswordPage: React.FC = () => {
                   type="tel"
                   inputMode="numeric"
                   autoComplete="tel-national"
-                  placeholder="请输入绑定的 11 位手机号"
                   value={phone}
                   onChange={(e) => {
                     setPhone(normalizePhoneInput(e.target.value));
@@ -201,7 +196,6 @@ const ForgotPasswordPage: React.FC = () => {
                 type={showPassword ? 'text' : 'password'}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="至少 8 位字符"
                 autoComplete="new-password"
                 className="h-11 pr-10"
                 required
@@ -228,7 +222,6 @@ const ForgotPasswordPage: React.FC = () => {
               type={showPassword ? 'text' : 'password'}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="再次输入新密码"
               autoComplete="new-password"
               className="h-11"
               required
@@ -240,7 +233,7 @@ const ForgotPasswordPage: React.FC = () => {
             className="w-full h-11 cursor-pointer"
             disabled={submitting}
           >
-            {submitting ? '正在重置...' : '确认重置密码'}
+            {submitting ? '重置中…' : '重置密码'}
           </Button>
 
           <div className="flex items-center justify-between text-[12px] text-muted-foreground pt-1">

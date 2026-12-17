@@ -69,6 +69,7 @@ function renderFrontMatterProofHtml(
     'cover' | 'back_cover' | 'title_page' | 'copyright',
     CompiledPage
   >,
+  isThreadBinding: boolean,
 ): string {
   const fallbackPage =
     fallbackMap[
@@ -91,10 +92,9 @@ function renderFrontMatterProofHtml(
     const sealText = payload.sealText || buildSealText(hallText);
 
     if (palette.isThreadBound) {
-      const bindingSvg = buildThreadBindingSvgString(
-        'left',
-        palette.threadColor,
-      );
+      const bindingSvg = isThreadBinding
+        ? buildThreadBindingSvgString('left', palette.threadColor)
+        : '<div aria-hidden="true" style="position:absolute;top:0;bottom:0;left:4%;width:1px;background:rgba(0,0,0,0.2);box-shadow:1px 0 0 rgba(255,255,255,0.08);pointer-events:none;"></div>';
       const sealSvg = buildVermilionSealSvgString(sealText, 24, palette.sealBg);
       const eyebrowInner = [
         junwangText
@@ -170,10 +170,9 @@ function renderFrontMatterProofHtml(
     const palette = COVER_PALETTE_BY_STYLE[coverStyle];
 
     if (palette.isThreadBound) {
-      const bindingSvg = buildThreadBindingSvgString(
-        'right',
-        palette.threadColor,
-      );
+      const bindingSvg = isThreadBinding
+        ? buildThreadBindingSvgString('right', palette.threadColor)
+        : '<div aria-hidden="true" style="position:absolute;top:0;bottom:0;right:4%;width:1px;background:rgba(0,0,0,0.2);box-shadow:-1px 0 0 rgba(255,255,255,0.08);pointer-events:none;"></div>';
       return `<section class="book-page fm-thread-page" data-front-matter-type="back_cover" data-front-matter-style="${coverStyle}" style="background:${palette.clothBg};padding:0;position:relative;overflow:hidden;">
         ${bindingSvg}
       </section>`;
@@ -370,7 +369,7 @@ export function generateProofHtmlDocument(
   const pagesHtml = edition.pages
     .map((p, idx) => {
       if (FRONT_MATTER_TYPES.has(p.type)) {
-        return renderFrontMatterProofHtml(p, fallbackMap);
+        return renderFrontMatterProofHtml(p, fallbackMap, book.layoutConfig.bindingStyle === 'thread');
       }
 
       const vm = normalizeCompiledPage(p, idx);

@@ -735,25 +735,36 @@ function drawCoverPage(
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Vertical spine line + 4-hole thread binding stitches on left
-    const stitchX = Math.round(w * 0.072);
-    ctx.strokeStyle = palette.threadColor;
-    ctx.lineWidth = Math.max(1.8, 1.5 * scale);
-    ctx.beginPath();
-    ctx.moveTo(stitchX, 0);
-    ctx.lineTo(stitchX, h);
-    ctx.stroke();
-
-    const holeYs = [h * 0.16, h * 0.39, h * 0.61, h * 0.84];
-    for (const hy of holeYs) {
+    if (book.layoutConfig.bindingStyle === 'thread') {
+      // Vertical spine line + 4-hole thread binding stitches on left
+      const stitchX = Math.round(w * 0.072);
+      ctx.strokeStyle = palette.threadColor;
+      ctx.lineWidth = Math.max(1.8, 1.5 * scale);
       ctx.beginPath();
-      ctx.moveTo(0, hy);
-      ctx.lineTo(stitchX, hy);
+      ctx.moveTo(stitchX, 0);
+      ctx.lineTo(stitchX, h);
       ctx.stroke();
-      ctx.fillStyle = palette.threadColor;
+
+      const holeYs = [h * 0.16, h * 0.39, h * 0.61, h * 0.84];
+      for (const hy of holeYs) {
+        ctx.beginPath();
+        ctx.moveTo(0, hy);
+        ctx.lineTo(stitchX, hy);
+        ctx.stroke();
+        ctx.fillStyle = palette.threadColor;
+        ctx.beginPath();
+        ctx.arc(stitchX, hy, Math.max(3, 2.5 * scale), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // Subtle hardcover spine crease groove on left
+      const creaseX = Math.round(w * 0.04);
+      ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+      ctx.lineWidth = Math.max(1, 1 * scale);
       ctx.beginPath();
-      ctx.arc(stitchX, hy, Math.max(3, 2.5 * scale), 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(creaseX, 0);
+      ctx.lineTo(creaseX, h);
+      ctx.stroke();
     }
 
     // Title slip (题签) on upper-right matching FrontMatterPage geometry
@@ -1309,6 +1320,7 @@ function drawBackCoverPage(
   w: number,
   h: number,
   page: CompiledPage,
+  book: BookRecord,
 ) {
   const payload = page.frontMatter ?? { style: 'pine_gold' as const };
   const coverStyle = normalizeCoverStyle(page.pageTemplate ?? payload.style);
@@ -1316,17 +1328,27 @@ function drawBackCoverPage(
   if (palette.isThreadBound) {
     ctx.fillStyle = palette.clothBg;
     ctx.fillRect(0, 0, w, h);
-    const stitchX = Math.round(w * 0.928);
-    ctx.strokeStyle = palette.threadColor;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(stitchX, 0);
-    ctx.lineTo(stitchX, h);
-    ctx.stroke();
-    for (const hy of [h * 0.16, h * 0.39, h * 0.61, h * 0.84]) {
+    if (book.layoutConfig.bindingStyle === 'thread') {
+      const stitchX = Math.round(w * 0.928);
+      ctx.strokeStyle = palette.threadColor;
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.moveTo(stitchX, hy);
-      ctx.lineTo(w, hy);
+      ctx.moveTo(stitchX, 0);
+      ctx.lineTo(stitchX, h);
+      ctx.stroke();
+      for (const hy of [h * 0.16, h * 0.39, h * 0.61, h * 0.84]) {
+        ctx.beginPath();
+        ctx.moveTo(stitchX, hy);
+        ctx.lineTo(w, hy);
+        ctx.stroke();
+      }
+    } else {
+      const creaseX = Math.round(w * 0.96);
+      ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(creaseX, 0);
+      ctx.lineTo(creaseX, h);
       ctx.stroke();
     }
     return;
@@ -1878,7 +1900,7 @@ async function renderCompiledPageToCanvas(
     return;
   }
   if (page.type === 'back_cover') {
-    drawBackCoverPage(ctx, w, h, page);
+    drawBackCoverPage(ctx, w, h, page, book);
     return;
   }
 

@@ -155,7 +155,14 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
               'radial-gradient(circle at 68% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)',
           }}
         >
-          <ThreadBindingSpine side="left" threadColor={palette.threadColor} />
+          {book.layoutConfig.bindingStyle === 'thread' ? (
+            <ThreadBindingSpine side="left" threadColor={palette.threadColor} />
+          ) : (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-[4%] w-px bg-black/20 shadow-[1px_0_0_rgba(255,255,255,0.08)]"
+            />
+          )}
 
           {/* 右上御黄/宣白双线题签 */}
           <div
@@ -379,7 +386,14 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
               'radial-gradient(circle at 32% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)',
           }}
         >
-          <ThreadBindingSpine side="right" threadColor={palette.threadColor} />
+          {book.layoutConfig.bindingStyle === 'thread' ? (
+            <ThreadBindingSpine side="right" threadColor={palette.threadColor} />
+          ) : (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-[4%] w-px bg-black/20 shadow-[-1px_0_0_rgba(255,255,255,0.08)]"
+            />
+          )}
         </div>
       );
     }

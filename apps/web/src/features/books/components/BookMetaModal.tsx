@@ -91,9 +91,15 @@ function buildInitialDraft(
   const rawPaperSize =
     initialValue?.paperSize ??
     layoutConfig?.paperSize ??
-    DEFAULT_BOOK_LAYOUT.paperSize;
+    (baseBinding === 'thread' ? 'thread_185x290' : 'a4_210x297');
   const basePaperSize: BookLayoutConfig['paperSize'] =
-    rawPaperSize === 'a4_210x297' ? 'a4_210x297' : 'k16_185x260';
+    rawPaperSize === 'thread_185x290' ||
+    rawPaperSize === 'a4_210x297' ||
+    rawPaperSize === 'k16_185x260'
+      ? rawPaperSize
+      : baseBinding === 'thread'
+        ? 'thread_185x290'
+        : 'a4_210x297';
 
   return {
     bookName: initialValue?.bookName ?? '',
@@ -635,6 +641,10 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
                             ...prev,
                             bindingStyle: opt.value,
                             openDirection: opt.value === 'thread' ? 'right' : 'left',
+                            paperSize:
+                              opt.value === 'thread'
+                                ? 'thread_185x290'
+                                : 'a4_210x297',
                           }))
                         }
                         className={`h-6 px-2 rounded text-[12px] font-medium transition-colors cursor-pointer ${
@@ -698,8 +708,21 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
                 >
                   {(
                     [
-                      { value: 'k16_185x260', label: '正度16开' },
-                      { value: 'a4_210x297', label: '大度16开' },
+                      {
+                        value: 'thread_185x290',
+                        label: '标准线装',
+                        title: '18.5 × 29.0 cm',
+                      },
+                      {
+                        value: 'k16_185x260',
+                        label: '正度16开',
+                        title: '18.5 × 26.0 cm',
+                      },
+                      {
+                        value: 'a4_210x297',
+                        label: '大度16开',
+                        title: '21.0 × 29.7 cm',
+                      },
                     ] as const
                   ).map((opt) => {
                     const active = draft.paperSize === opt.value;
@@ -709,6 +732,7 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
                         type="button"
                         role="radio"
                         aria-checked={active}
+                        title={opt.title}
                         onClick={() =>
                           setDraft((prev) => ({
                             ...prev,

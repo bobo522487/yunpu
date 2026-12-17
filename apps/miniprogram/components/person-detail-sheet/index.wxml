@@ -189,7 +189,7 @@
                 <yp-icon wx:if="{{canEditFullDetail}}" name="pencil" size="12" unit="px" color="var(--muted-fg)" />
               </view>
             </view>
-            <view wx:else class="detail-card-empty">暂无名号与扩展资料</view>
+            <view wx:else class="detail-card-empty">暂无资料</view>
           </block>
         </view>
 
@@ -240,7 +240,7 @@
                 <yp-icon wx:if="{{canEditFullDetail && item.editable}}" name="pencil" size="12" unit="px" color="var(--muted-fg)" />
               </view>
             </view>
-            <view wx:else class="detail-card-empty">暂无事件记录</view>
+            <view wx:else class="detail-card-empty">暂无事件</view>
           </block>
         </view>
 
@@ -306,7 +306,7 @@
                 </view>
               </view>
             </block>
-            <view wx:else class="detail-card-empty">暂无已关联的家庭成员</view>
+            <view wx:else class="detail-card-empty">暂无家庭成员</view>
           </block>
         </view>
 
@@ -339,7 +339,7 @@
               <yp-icon name="plus" size="13" unit="px" color="var(--primary)" />
               <text>添加传记</text>
             </view>
-            <view wx:else class="detail-card-empty">暂无传记记录</view>
+            <view wx:else class="detail-card-empty">暂无传记</view>
           </view>
         </view>
 
@@ -363,7 +363,7 @@
               <image class="photo-img" src="{{item.url}}" mode="aspectFill" lazy-load />
             </view>
           </view>
-          <view wx:else class="detail-card-empty">暂无影像照片</view>
+          <view wx:else class="detail-card-empty">暂无照片</view>
         </view>
 
         <!-- ⑦ 底部「邀请」（仅家族所有者查看在世人物时展示，ADR-0104 统一邀请加入） -->

@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -115,11 +114,8 @@ export function AdminBindPersonModal({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
-            为「{member.name || '未命名用户'}」绑定谱系人物
+            绑定族人 · {member.name || '未命名'}
           </DialogTitle>
-          <DialogDescription>
-            仅显示本家族中在世且未被其他成员绑定的谱系人物（严格 1 对 1）。
-          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3 py-1">
@@ -145,27 +141,27 @@ export function AdminBindPersonModal({
           ) : null}
 
           <Input
-            placeholder="输入姓名、字辈或字号搜索全谱在世人物..."
+            placeholder="搜索族人"
             {...searchImeProps}
           />
 
           <div className="max-h-60 overflow-y-auto divide-y divide-border rounded-md border border-border">
             {isSearching ? (
               <div className="p-4 text-center text-xs text-muted-foreground">
-                正在搜索在世谱系人物...
+                搜索中…
               </div>
             ) : personsQuery.isError ? (
               <div
                 role="alert"
                 className="p-4 text-center text-xs text-destructive"
               >
-                加载人物列表失败，请稍后重试
+                加载失败
               </div>
             ) : candidates.length === 0 ? (
               <div className="p-4 text-center text-xs text-muted-foreground">
                 {debouncedQuery
-                  ? `未找到匹配「${debouncedQuery}」的可绑定在世人物`
-                  : '没有可绑定的在世人物'}
+                  ? '无匹配结果'
+                  : '暂无可绑定族人'}
               </div>
             ) : (
               candidates.map((p) => {
@@ -204,11 +200,6 @@ export function AdminBindPersonModal({
             )}
           </div>
 
-          {!debouncedQuery && personsQuery.data?.nextCursor ? (
-            <p className="text-[11px] text-muted-foreground">
-              仅展示首批人物，请输入姓名搜索全谱。
-            </p>
-          ) : null}
 
           {error ? (
             <p className="text-xs text-destructive" role="alert">

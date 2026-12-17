@@ -101,9 +101,6 @@ export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
             setIdentifier(e.target.value);
             if (localError) setLocalError(null);
           }}
-          placeholder={
-            mode === 'login' ? '输入邮箱或 11 位手机号' : 'name@example.com'
-          }
           autoComplete={mode === 'login' ? 'username' : 'email'}
           className="h-11"
           required
@@ -131,7 +128,6 @@ export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
               setPassword(e.target.value);
               if (localError) setLocalError(null);
             }}
-            placeholder={mode === 'register' ? '至少 8 位字符' : '请输入密码'}
             autoComplete={
               mode === 'login' ? 'current-password' : 'new-password'
             }
@@ -165,7 +161,6 @@ export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
               setConfirmPassword(e.target.value);
               if (localError) setLocalError(null);
             }}
-            placeholder="再次输入密码"
             autoComplete="new-password"
             minLength={8}
             className="h-11"
@@ -181,11 +176,11 @@ export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
       >
         {submitting
           ? mode === 'login'
-            ? '正在登录...'
-            : '正在创建账号...'
+            ? '登录中…'
+            : '注册中…'
           : mode === 'login'
-            ? '登录工作区'
-            : '创建邮箱账号'}
+            ? '登录'
+            : '注册'}
       </Button>
 
       <div className="text-center text-[13px] pt-1">

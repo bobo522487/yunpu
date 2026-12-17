@@ -124,7 +124,6 @@ export const SmsLoginForm: React.FC<SmsLoginFormProps> = ({
               type="tel"
               inputMode="numeric"
               autoComplete="tel-national"
-              placeholder="请输入 11 位手机号"
               value={phone}
               onChange={(e) => {
                 setPhone(normalizePhoneInput(e.target.value));
@@ -190,12 +189,9 @@ export const SmsLoginForm: React.FC<SmsLoginFormProps> = ({
         className="w-full h-11 cursor-pointer"
         disabled={submitting || !isPhoneValid || code.length !== 6}
       >
-        {submitting ? '正在验证登录...' : '验证并登录'}
+        {submitting ? '登录中…' : '登录'}
       </Button>
 
-      <p className="text-[12px] text-muted-foreground text-center leading-relaxed">
-        未注册手机号验证通过后将自动创建云谱账号
-      </p>
     </form>
   );
 };

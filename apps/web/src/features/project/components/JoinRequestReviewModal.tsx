@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -242,20 +241,15 @@ export const JoinRequestReviewModal: React.FC<JoinRequestReviewModalProps> = ({
             {mode === 'bind_existing' ? (
               <>
                 <UserCheck className="h-4 w-4 text-primary" />
-                同意并绑定已有族人
+                绑定已有族人
               </>
             ) : (
               <>
                 <UserPlus className="h-4 w-4 text-primary" />
-                同意并以此新建族人
+                新建族人
               </>
             )}
           </DialogTitle>
-          <DialogDescription>
-            {mode === 'bind_existing'
-              ? '批准加入家族并绑定至所选在世族人，申请人提交的新增/变更资料将覆盖更新至该人物档案（含手机与微信）。'
-              : '批准加入家族，并以申请人申报资料在所选谱系中新建一位在世族人并自动完成绑定。'}
-          </DialogDescription>
         </DialogHeader>
 
         {request && (
@@ -289,7 +283,7 @@ export const JoinRequestReviewModal: React.FC<JoinRequestReviewModalProps> = ({
                   <Input
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="输入姓名搜索本家族在世族人..."
+                    placeholder="搜索族人"
                     className="pl-8"
                   />
                 </div>
@@ -297,11 +291,11 @@ export const JoinRequestReviewModal: React.FC<JoinRequestReviewModalProps> = ({
                   {loadingCandidates ? (
                     <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      正在搜索族人...
+                      搜索中…
                     </div>
                   ) : candidates.length === 0 ? (
                     <div className="py-8 text-center text-xs text-muted-foreground">
-                      未找到匹配的在世族人，可改用「新建族人」
+                      无匹配结果
                     </div>
                   ) : (
                     candidates.map((c) => {
@@ -339,7 +333,7 @@ export const JoinRequestReviewModal: React.FC<JoinRequestReviewModalProps> = ({
                   </label>
                   {loadingLineages ? (
                     <div className="text-xs text-muted-foreground">
-                      正在加载谱系列表...
+                      加载中…
                     </div>
                   ) : (
                     <select
@@ -361,14 +355,14 @@ export const JoinRequestReviewModal: React.FC<JoinRequestReviewModalProps> = ({
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-foreground">
-                    挂接已有亲属（选填，留空则直接新建为该谱系独立族人）
+                    挂接亲属（选填）
                   </label>
                   <div className="relative">
                     <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                     <Input
                       value={relativeQuery}
                       onChange={(e) => setRelativeQuery(e.target.value)}
-                      placeholder="输入姓名搜索要挂接的亲属（选填）..."
+                      placeholder="搜索亲属"
                       className="pl-8"
                     />
                   </div>
@@ -447,9 +441,9 @@ export const JoinRequestReviewModal: React.FC<JoinRequestReviewModalProps> = ({
                 处理中...
               </>
             ) : mode === 'bind_existing' ? (
-              '确认同意并绑定'
+              '确认绑定'
             ) : (
-              '确认同意并新建'
+              '确认新建'
             )}
           </Button>
         </DialogFooter>

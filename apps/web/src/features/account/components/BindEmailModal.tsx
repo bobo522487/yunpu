@@ -60,7 +60,6 @@ export const BindEmailModal: React.FC<BindEmailModalProps> = ({
     <ModalShell open={open} onClose={onClose} size="sm">
       <ModalHeader
         title={initialEmail ? '修改邮箱' : '绑定邮箱'}
-        subtitle="邮箱作为可选联系方式，也可配合密码登录工作区"
         onClose={onClose}
       />
       <form onSubmit={handleSubmit}>
@@ -79,7 +78,6 @@ export const BindEmailModal: React.FC<BindEmailModalProps> = ({
               id="bind-email-input"
               type="email"
               autoComplete="email"
-              placeholder="name@example.com"
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value);
@@ -95,7 +93,7 @@ export const BindEmailModal: React.FC<BindEmailModalProps> = ({
             取消
           </Button>
           <Button type="submit" disabled={!isDirty || submitting}>
-            {submitting ? '保存中…' : '保存邮箱'}
+            {submitting ? '保存中…' : '保存'}
           </Button>
         </ModalFooter>
       </form>

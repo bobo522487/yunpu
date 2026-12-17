@@ -105,7 +105,7 @@
           </view>
           <block wx:if="{{inlineEditorMode !== 'death' || !inlineEditorForm.isLiving}}">
             <view class="form-field">
-              <text class="form-label">{{isEditingSelfOnly ? '出生年份（如 1988）' : '时间（如 1988、1988-05-12 或清光绪年间）'}}</text>
+              <text class="form-label">{{isEditingSelfOnly ? '出生年份' : '时间'}}</text>
               <input
                 class="form-input"
                 maxlength="60"

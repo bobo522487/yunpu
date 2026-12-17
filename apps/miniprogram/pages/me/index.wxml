@@ -1,12 +1,12 @@
 <view class="me-page {{themeClass}}">
   <!-- 登录态校验中 -->
   <view wx:if="{{authState === 'loading'}}" class="empty-state">
-    <text class="empty-desc">正在校验登录状态…</text>
+    <text class="empty-desc">加载中…</text>
   </view>
 
   <!-- 加载失败 -->
   <view wx:elif="{{errorMsg}}" class="empty-state">
-    <view class="empty-title">加载失败，请稍后重试</view>
+    <view class="empty-title">加载失败</view>
     <text class="empty-desc">{{errorMsg}}</text>
     <button class="btn-secondary empty-btn" bindtap="refreshState">重试</button>
   </view>
@@ -22,9 +22,7 @@
             <text class="role-chip">{{roleLabel}}</text>
           </view>
           <text class="identity-sub">{{activeProject ? (activeProject.hallName || activeProject.name) : '暂未加入家族'}}</text>
-          <text class="identity-bind">
-            {{boundPersonName ? '已绑定：' + boundPersonName : ''}}
-          </text>
+          <text wx:if="{{boundPersonName}}" class="identity-bind">本人：{{boundPersonName}}</text>
         </view>
       </view>
 
@@ -57,7 +55,7 @@
       >
         <view class="menu-row">
           <view>
-            <text class="menu-label">切换当前家族</text>
+            <text class="menu-label">切换家族</text>
             <text class="menu-desc">{{activeProject ? activeProject.name : '请选择家族'}}（共 {{projects.length}} 个）</text>
           </view>
           <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
@@ -70,19 +68,19 @@
 
   <!-- 未登录：手机号短信 / 账密登录 -->
   <view wx:elif="{{authState === 'guest'}}" class="section-card card-paper">
-    <text class="section-title">登录云谱账号</text>
+    <text class="section-title">登录</text>
 
     <view class="mode-tabs">
       <view
         class="mode-tab {{loginMode === 'sms' ? 'mode-tab-active' : ''}}"
         data-mode="sms"
         bindtap="onSwitchLoginMode"
-      >手机验证码登录</view>
+      >验证码登录</view>
       <view
         class="mode-tab {{loginMode === 'password' ? 'mode-tab-active' : ''}}"
         data-mode="password"
         bindtap="onSwitchLoginMode"
-      >账号密码登录</view>
+      >密码登录</view>
     </view>
 
     <block wx:if="{{loginMode === 'sms'}}">
@@ -90,7 +88,7 @@
         class="form-input"
         type="number"
         maxlength="11"
-        placeholder=""
+        placeholder="手机号"
         placeholder-class="input-placeholder"
         value="{{phone}}"
         bindinput="onPhoneInput"
@@ -100,7 +98,7 @@
           class="form-input sms-input"
           type="number"
           maxlength="6"
-          placeholder=""
+          placeholder="验证码"
           placeholder-class="input-placeholder"
           value="{{smsCode}}"
           bindinput="onSmsCodeInput"
@@ -117,7 +115,7 @@
       <input
         class="form-input"
         type="text"
-        placeholder=""
+        placeholder="邮箱或手机号"
         placeholder-class="input-placeholder"
         value="{{email}}"
         bindinput="onEmailInput"
@@ -125,7 +123,7 @@
       <input
         class="form-input"
         password="{{true}}"
-        placeholder=""
+        placeholder="密码"
         placeholder-class="input-placeholder"
         value="{{password}}"
         bindinput="onPasswordInput"
@@ -144,7 +142,7 @@
   <view class="section-card card-paper">
     <view class="section-head-row">
       <view class="section-title-row"><yp-icon name="palette" size="15" unit="px" color="var(--primary)" /><text class="section-title">外观配色</text></view>
-      <text class="section-badge">{{colorScheme === 'dark' ? '深色模式（跟随系统）' : '浅色模式（跟随系统）'}}</text>
+      <text class="section-badge">{{colorScheme === 'dark' ? '深色' : '浅色'}}</text>
     </view>
     <view class="preset-grid">
       <view
@@ -169,7 +167,7 @@
 
   <!-- 电脑端扫码 / 6 位口令登录（未登录也可直接使用） -->
   <view class="section-card card-paper">
-    <view class="section-title-row"><yp-icon name="shield-check" size="15" unit="px" color="var(--primary)" /><text class="section-title">电脑端工作台登录</text></view>
+    <view class="section-title-row"><yp-icon name="shield-check" size="15" unit="px" color="var(--primary)" /><text class="section-title">电脑端登录</text></view>
 
     <button
       class="btn-primary pc-scan-btn"
@@ -183,7 +181,7 @@
         class="form-input shortcode-input"
         type="number"
         maxlength="6"
-        placeholder=""
+        placeholder="6 位口令"
         placeholder-class="input-placeholder"
         value="{{shortCode}}"
         bindinput="onShortCodeInput"

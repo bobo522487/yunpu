@@ -44,16 +44,6 @@ interface BookEditionsStepProps {
   onPrevStep: () => void;
 }
 
-interface BookPdfProgress {
-  current: number;
-  total: number;
-}
-
-interface CachedPdfEntry {
-  blob: Blob;
-  url: string;
-}
-
 function triggerPdfDownload(filename: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -63,27 +53,6 @@ function triggerPdfDownload(filename: string, blob: Blob) {
   anchor.click();
   document.body.removeChild(anchor);
   setTimeout(() => URL.revokeObjectURL(url), 1500);
-}
-
-function escapeHtmlText(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-}
-
-function writePreviewLoadingDocument(win: Window, bookName: string) {
-  try {
-    const safeTitle = escapeHtmlText(bookName || '谱书');
-    win.document.open();
-    win.document.write(
-      `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8" /><title>${safeTitle} · PDF 预览</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#262626;color:#f5f5f4;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}.box{text-align:center;padding:24px 32px;border-radius:12px;background:#1c1917;border:1px solid #44403c}.title{font-size:15px;font-weight:600;margin-bottom:8px}.sub{font-size:13px;color:#a8a29e}</style></head><body><div class="box"><div class="title">正在生成《${safeTitle}》PDF 文档…</div><div class="sub">请稍候，生成完成后将自动在此窗口打开 PDF 查看器</div></div></body></html>`,
-    );
-    win.document.close();
-  } catch {
-    // 忽略跨源或浏览器限制，后续仍会跳转至 Blob URL
-  }
 }
 
 export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
@@ -106,24 +75,18 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   const [generating, setGenerating] = useState(false);
   const [publishToMobile, setPublishToMobile] = useState(false);
   const [publishingId, setPublishingId] = useState<string | null>(null);
-  const [previewingId, setPreviewingId] = useState<string | null>(null);
-  const [previewProgress, setPreviewProgress] =
-    useState<BookPdfProgress | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [printTarget, setPrintTarget] = useState<BookEdition | null>(null);
   const [printingId, setPrintingId] = useState<string | null>(null);
   const [printError, setPrintError] = useState<string | null>(null);
   const [actionToast, setActionToast] = useState<string>('');
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pdfCacheRef = useRef<Map<string, CachedPdfEntry>>(new Map());
+  const pdfBlobCacheRef = useRef<Map<string, Blob>>(new Map());
 
   useEffect(() => {
-    const cache = pdfCacheRef.current;
+    const cache = pdfBlobCacheRef.current;
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      for (const entry of cache.values()) {
-        URL.revokeObjectURL(entry.url);
-      }
       cache.clear();
     };
   }, []);
@@ -136,28 +99,6 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     }, 3600);
   }, []);
 
-  const getOrBuildPreviewPdf = useCallback(
-    async (
-      edition: BookEdition,
-      onProgress?: (progress: BookPdfProgress) => void,
-    ): Promise<CachedPdfEntry> => {
-      const cached = pdfCacheRef.current.get(edition.id);
-      if (cached) return cached;
-      const result = await generateBookPdfBlob(book, edition, {
-        mode: 'proof',
-        resolvedHall,
-        onProgress: onProgress
-          ? (current, total) => onProgress({ current, total })
-          : undefined,
-      });
-      const url = URL.createObjectURL(result.blob);
-      const entry: CachedPdfEntry = { blob: result.blob, url };
-      pdfCacheRef.current.set(edition.id, entry);
-      return entry;
-    },
-    [book, resolvedHall],
-  );
-
   const atLimit = editions.length >= MAX_EDITIONS_PER_BOOK;
 
   const handleGenerate = async () => {
@@ -168,8 +109,8 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
       if (created) {
         notify(
           publishToMobile
-            ? '已生成谱书版本并同步到手机端，点击「在线预览」可在新窗口查看 PDF'
-            : '已生成谱书版本，点击「在线预览」可在新窗口查看 PDF',
+            ? '已生成谱书版本并同步到手机端，点击「在线预览」可在新窗口翻书查阅'
+            : '已生成谱书版本，点击「在线预览」可在新窗口翻书查阅',
         );
       }
     } finally {
@@ -177,42 +118,11 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     }
   };
 
-  const handlePreviewPdf = async (edition: BookEdition) => {
-    if (previewingId) return;
-    const cached = pdfCacheRef.current.get(edition.id);
-    if (cached) {
-      const win = window.open(`${cached.url}#view=FitH`, '_blank', 'noopener');
-      if (!win) {
-        notify('浏览器拦截了新窗口，请允许弹窗后重试，或点击「下载 PDF」');
-      }
-      return;
-    }
-
-    // 必须在点击事件同步栈内先打开新窗口，避免异步生成完成后被浏览器拦截弹窗。
-    const previewWin = window.open('', '_blank');
-    if (previewWin) {
-      writePreviewLoadingDocument(previewWin, book.bookName);
-    }
-
-    setPreviewingId(edition.id);
-    setPreviewProgress({ current: 0, total: edition.pages.length || 1 });
-    try {
-      const entry = await getOrBuildPreviewPdf(edition, (p) =>
-        setPreviewProgress(p),
-      );
-      if (previewWin && !previewWin.closed) {
-        previewWin.location.replace(`${entry.url}#view=FitH`);
-      } else {
-        notify('PDF 已生成，但浏览器拦截了新窗口；请允许弹窗后重试或点击「下载 PDF」');
-      }
-    } catch (err) {
-      if (previewWin && !previewWin.closed) {
-        previewWin.close();
-      }
-      notify(`生成 PDF 预览失败：${errorMessage(err)}`);
-    } finally {
-      setPreviewingId(null);
-      setPreviewProgress(null);
+  const handleOpenFlipReader = (edition: BookEdition) => {
+    const readerUrl = `/book-reader/${encodeURIComponent(activeProjectId)}/${encodeURIComponent(book.id)}/${encodeURIComponent(edition.id)}`;
+    const win = window.open(readerUrl, '_blank', 'noopener');
+    if (!win) {
+      notify('浏览器拦截了新窗口，请允许弹窗后重试');
     }
   };
 
@@ -220,10 +130,18 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     if (downloadingId) return;
     setDownloadingId(edition.id);
     try {
-      const entry = await getOrBuildPreviewPdf(edition);
+      let blob = pdfBlobCacheRef.current.get(edition.id);
+      if (!blob) {
+        const result = await generateBookPdfBlob(book, edition, {
+          mode: 'proof',
+          resolvedHall,
+        });
+        blob = result.blob;
+        pdfBlobCacheRef.current.set(edition.id, blob);
+      }
       triggerPdfDownload(
         `${book.bookName}-校对稿-${edition.createdAt.slice(0, 10)}.pdf`,
-        entry.blob,
+        blob,
       );
       notify('已导出谱书 PDF 校对稿');
     } catch (err) {
@@ -286,11 +204,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     try {
       const removedId = deleteTarget.id;
       await deleteEdition(book.id, removedId);
-      const cached = pdfCacheRef.current.get(removedId);
-      if (cached) {
-        URL.revokeObjectURL(cached.url);
-        pdfCacheRef.current.delete(removedId);
-      }
+      pdfBlobCacheRef.current.delete(removedId);
       notify('已删除谱书版本');
       setDeleteTarget(null);
     } catch (err) {
@@ -359,7 +273,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
             </h3>
             <p className="text-[12px] leading-relaxed text-muted-foreground">
               每次生成都会依据当前目录编排、谱文正文、谱系范围与版式参数固化为独立快照（单本谱书最多保留{' '}
-              {MAX_EDITIONS_PER_BOOK} 份谱书版本），可随时在新窗口在线预览或导出 PDF 文档。
+              {MAX_EDITIONS_PER_BOOK} 份谱书版本），可随时在新窗口左右翻书预览或导出 PDF 文档。
             </p>
             {atLimit && (
               <p className="text-[12px] font-medium text-amber-700 dark:text-amber-300">
@@ -402,7 +316,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
         <div className="rounded-xl border border-border bg-[var(--surface-subtle)] px-4 py-3 flex items-start gap-2.5 text-[12px] text-muted-foreground">
           <Info size={15} className="text-primary shrink-0 mt-0.5" />
           <p className="leading-relaxed">
-            每份谱书版本都是生成那一刻的定稿快照，互不覆盖。点击「在线预览」将在浏览器新窗口打开真实 PDF 查看器，支持缩放、跳页与打印。
+            每份谱书版本都是生成那一刻的定稿快照，互不覆盖。点击「在线预览」将在新窗口打开仿真翻书阅读器（支持双页对开、左右翻页、目录跳转与下载 PDF）。
           </p>
         </div>
 
@@ -413,14 +327,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
               const published = Boolean(edition.publishedAt);
               const finalized = edition.printStatus === 'finalized';
               const isPublishing = publishingId === edition.id;
-              const isPreviewing = previewingId === edition.id;
               const isDownloading = downloadingId === edition.id;
-              const previewPct =
-                isPreviewing && previewProgress && previewProgress.total > 0
-                  ? Math.round(
-                      (previewProgress.current / previewProgress.total) * 100,
-                    )
-                  : null;
               return (
                 <div
                   key={edition.id}
@@ -506,23 +413,12 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                     <Button
                       type="button"
                       size="sm"
-                      onClick={() => void handlePreviewPdf(edition)}
-                      disabled={Boolean(previewingId)}
+                      onClick={() => handleOpenFlipReader(edition)}
                       data-testid={`edition-preview-pdf-button-${edition.id}`}
                       className="yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap"
                     >
-                      {isPreviewing ? (
-                        <Loader2 size={13} className="animate-spin" />
-                      ) : (
-                        <Eye size={13} />
-                      )}
-                      <span>
-                        {isPreviewing
-                          ? previewPct !== null
-                            ? `生成 PDF ${previewPct}%`
-                            : '生成 PDF 中…'
-                          : '在线预览'}
-                      </span>
+                      <Eye size={13} />
+                      <span>在线预览</span>
                     </Button>
                     <Button
                       type="button"
@@ -577,7 +473,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
         ) : (
           <div className="rounded-xl border border-dashed border-border bg-card/60 py-14 px-6 text-center space-y-3">
             <p className="text-[13px] text-muted-foreground">
-              当前谱书尚未生成谱书版本，点击上方「生成谱书版本」即可固化为可在线预览与下载的 PDF 快照。
+              当前谱书尚未生成谱书版本，点击上方「生成谱书版本」即可固化为可在线翻书预览与下载的 PDF 快照。
             </p>
             <Button
               type="button"

@@ -14,6 +14,7 @@ import {
   FRONT_MATTER_COPYRIGHT_FOOTER,
   FRONT_MATTER_CUSTODY_NOTE,
 } from './bookFrontMatter';
+import { resolvePageBanxinSide, type BanxinSide } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import { BOOK_MINIPROGRAM_QR_DATA_URL } from './bookMiniProgramQr';
 import {
@@ -124,6 +125,46 @@ function drawVerticalColumn(
     y += stepY;
   }
   return y;
+}
+
+function drawSingleVerticalColumnFit(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  centerX: number,
+  topY: number,
+  bottomY: number,
+  maxFontSize: number,
+  fontWeight: string,
+  fontFamily: string,
+  lineRatio = 1.22,
+  align: 'top' | 'center' | 'bottom' = 'center',
+): void {
+  const chars = Array.from(text.trim());
+  const availH = Math.max(12, bottomY - topY);
+  if (chars.length === 0) return;
+  const minFont = Math.max(9, Math.round(maxFontSize * 0.62));
+  const rawFit = Math.floor(availH / (chars.length * lineRatio));
+  const fontSize = Math.max(minFont, Math.min(maxFontSize, rawFit));
+  const maxChars = Math.max(1, Math.floor(availH / (fontSize * lineRatio)));
+  const renderChars =
+    chars.length > maxChars
+      ? [...chars.slice(0, Math.max(1, maxChars - 1)), '…']
+      : chars;
+  const stepY = fontSize * lineRatio;
+  const totalH = (renderChars.length - 1) * stepY + fontSize;
+  let startY = topY + fontSize;
+  if (align === 'center') {
+    startY = topY + Math.max(0, (availH - totalH) / 2) + fontSize * 0.88;
+  } else if (align === 'bottom') {
+    startY = bottomY - (renderChars.length - 1) * stepY - fontSize * 0.16;
+  }
+  ctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
+  ctx.textAlign = 'center';
+  let y = startY;
+  for (const ch of renderChars) {
+    ctx.fillText(ch, centerX, y);
+    y += stepY;
+  }
 }
 
 function drawVerticalTextBlock(
@@ -275,6 +316,7 @@ function drawPageChrome(
   layout: BookLayoutConfig,
   resolvedHall: string,
   paperBg: string,
+  banxinSide?: BanxinSide,
 ): ContentBox {
   const opts = resolveBookLayoutOptions(layout);
   const font = getCanvasFontFamily(layout.fontFamily);
@@ -366,7 +408,7 @@ function drawPageChrome(
   const innerH = frameH - 20;
 
   const railW = Math.round(w * 0.064);
-  const railOnLeft = opts.openDirection === 'right';
+  const railOnLeft = banxinSide ? banxinSide === 'left' : opts.openDirection === 'right';
   const railX = railOnLeft ? innerX : innerX + innerW - railW;
   const railCenterX = railX + railW / 2;
 
@@ -384,19 +426,20 @@ function drawPageChrome(
   const fishH = Math.round(innerH * 0.032);
   const fishPad = 6;
 
-  // Book header name above upper fishtail
+  // Book header name above upper fishtail (single vertical column, auto-fit)
   if (layout.showHeaderName !== false && headerName) {
-    const titleSize = Math.round(railW * 0.44);
     ctx.fillStyle = ink;
-    ctx.font = `700 ${titleSize}px ${font}`;
-    ctx.textAlign = 'center';
-    drawVerticalColumn(
+    drawSingleVerticalColumnFit(
       ctx,
-      headerName.slice(0, 6),
+      headerName,
       railCenterX,
-      innerY + titleSize + 18,
-      titleSize * 1.28,
-      upperFishY - 12,
+      innerY + 12,
+      upperFishY - 10,
+      Math.round(railW * 0.44),
+      '700',
+      font,
+      1.24,
+      'center',
     );
   }
 
@@ -424,43 +467,53 @@ function drawPageChrome(
     paperBg,
   );
 
-  // Middle eyebrow + page number
-  const midFont = Math.round(railW * 0.31);
+  // Middle eyebrow + page number (single vertical column, non-overlapping)
+  const midMaxFont = Math.round(railW * 0.31);
+  const midTop = upperFishY + fishH + 12;
+  const midBot = lowerFishY - 10;
+  const pageCodeBoxH = Math.min(Math.round(midMaxFont * 5.2), Math.round((midBot - midTop) * 0.32));
   ctx.fillStyle = ink;
-  ctx.font = `400 ${midFont}px ${font}`;
-  ctx.textAlign = 'center';
   if (eyebrow) {
-    drawVerticalColumn(
+    drawSingleVerticalColumnFit(
       ctx,
-      eyebrow.slice(0, 12),
+      eyebrow,
       railCenterX,
-      upperFishY + fishH + midFont + 18,
-      midFont * 1.24,
-      lowerFishY - midFont * 4.5,
+      midTop,
+      midBot - pageCodeBoxH - 8,
+      midMaxFont,
+      '400',
+      font,
+      1.22,
+      'top',
     );
   }
-  drawVerticalColumn(
+  drawSingleVerticalColumnFit(
     ctx,
     pageNoLabel,
     railCenterX,
-    lowerFishY - midFont * 3.6,
-    midFont * 1.22,
-    lowerFishY - 8,
+    midBot - pageCodeBoxH,
+    midBot,
+    midMaxFont,
+    '400',
+    font,
+    1.18,
+    'bottom',
   );
 
-  // Hall name below lower fishtail
+  // Hall name below lower fishtail (single vertical column, auto-fit)
   if (layout.showHallName !== false && hallName) {
-    const hallFont = Math.round(railW * 0.4);
     ctx.fillStyle = ink;
-    ctx.font = `700 ${hallFont}px ${font}`;
-    ctx.textAlign = 'center';
-    drawVerticalColumn(
+    drawSingleVerticalColumnFit(
       ctx,
-      hallName.slice(0, 5),
+      hallName,
       railCenterX,
-      lowerFishY + fishH + hallFont + 24,
-      hallFont * 1.28,
-      innerY + innerH - 16,
+      lowerFishY + fishH + 12,
+      innerY + innerH - 12,
+      Math.round(railW * 0.4),
+      '700',
+      font,
+      1.24,
+      'center',
     );
   }
 
@@ -1802,6 +1855,7 @@ async function renderCompiledPageToCanvas(
   layout: BookLayoutConfig,
   resolvedHall: string,
   mode: 'proof' | 'print',
+  banxinSide?: BanxinSide,
 ): Promise<void> {
   const ctx = canvas.getContext('2d');
   if (!ctx) {
@@ -1828,7 +1882,7 @@ async function renderCompiledPageToCanvas(
     return;
   }
 
-  const box = drawPageChrome(ctx, w, h, page, book, layout, resolvedHall, paperBg);
+  const box = drawPageChrome(ctx, w, h, page, book, layout, resolvedHall, paperBg, banxinSide);
   switch (page.type) {
     case 'toc':
       drawTocPage(ctx, box, page, layout);
@@ -1879,6 +1933,7 @@ export async function generateBookPdfBlob(
   canvas.height = pixelHeight;
 
   const resolvedHall = options.resolvedHall ?? book.hallName ?? '';
+  const openDirection = resolveBookLayoutOptions(layout).openDirection;
   const jpegQuality = mode === 'print' ? 0.94 : 0.88;
 
   await warmFrontMatterFonts(book, pages);
@@ -1894,6 +1949,7 @@ export async function generateBookPdfBlob(
       layout,
       resolvedHall,
       mode,
+      resolvePageBanxinSide(i, total, openDirection),
     );
     const dataUrl = canvas.toDataURL('image/jpeg', jpegQuality);
     pdfPages.push({

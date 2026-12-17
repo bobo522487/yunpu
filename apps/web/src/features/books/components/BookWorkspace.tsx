@@ -444,8 +444,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       {activeStep === 'layout' && (
         <BookLayoutStep
           book={activeBook}
-          edition={liveEdition}
-          resolvedHall={resolvedHall}
           onLayoutPatch={handleLayoutPatch}
           onUpdateHeaderName={(headerName) => {
             void updateBookMeta(activeBook.id, { headerName }).catch((err) =>
@@ -458,6 +456,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       {activeStep === 'editions' && (
         <BookEditionsStep
           book={activeBook}
+          resolvedHall={resolvedHall}
           auditIssues={catalogAuditIssues}
           onGenerateNewEdition={handleGenerateEdition}
           onPrevStep={handleGoPrev}

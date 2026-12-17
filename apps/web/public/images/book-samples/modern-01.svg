@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 1040" width="740" height="1040">
+  <rect width="740" height="1040" fill="#ffffff"/>
+  <!-- 现代单线页眉 -->
+  <g font-family="'Songti SC','STSong','PingFang SC','Microsoft YaHei',sans-serif" fill="#2c2520">
+    <text x="58" y="74" font-size="15" font-weight="600">百家宗谱 · 百望堂</text>
+    <text x="682" y="74" font-size="14" text-anchor="end" fill="#6b635b">世系行传 · 第十三至十七世</text>
+    <line x1="58" y1="88" x2="682" y2="88" stroke="#8b1e1e" stroke-width="1.6"/>
+  </g>
+  <!-- 章节标题 -->
+  <text x="58" y="138" font-family="'Songti SC','STSong',serif" font-size="24" font-weight="700" fill="#1f1a17">聚元派下世系行传</text>
+  <text x="58" y="164" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" fill="#736a61">现代精装横排 · 清晰分世 · 阿拉伯页码</text>
+
+  <!-- 第十五世区块 -->
+  <rect x="58" y="192" width="624" height="228" rx="6" fill="#faf8f5" stroke="#e4ddd3" stroke-width="1.2"/>
+  <rect x="58" y="192" width="624" height="36" rx="6" fill="#f2ebe2"/>
+  <text x="76" y="216" font-family="'Songti SC','STSong',serif" font-size="16" font-weight="700" fill="#8b1e1e">第十五世</text>
+  <g font-family="'PingFang SC','Microsoft YaHei',sans-serif" fill="#2c2520">
+    <text x="76" y="258" font-size="17" font-weight="700">晓文</text>
+    <text x="128" y="258" font-size="13" fill="#6b635b">（又名亚胜 · 裕丰次子）</text>
+    <text x="76" y="286" font-size="14" fill="#3a332c">生于1957年6月20日，殁于2009年8月29日，葬屋坤岭坐东向西。</text>
+    <text x="76" y="312" font-size="14" fill="#3a332c">配李氏，生于1962年7月11日。生子三：瑾秋、瑾明、瑾良；生女一：瑾英。</text>
+    <line x1="76" y1="334" x2="664" y2="334" stroke="#e8e1d8" stroke-width="1"/>
+    <text x="76" y="362" font-size="17" font-weight="700">阿康</text>
+    <text x="128" y="362" font-size="13" fill="#6b635b">（长女）</text>
+    <text x="76" y="390" font-size="14" fill="#3a332c">生于1949年5月27日卯时，适李阿宝（生于1949年5月20日）。</text>
+  </g>
+
+  <!-- 第十六世区块 -->
+  <rect x="58" y="446" width="624" height="260" rx="6" fill="#faf8f5" stroke="#e4ddd3" stroke-width="1.2"/>
+  <rect x="58" y="446" width="624" height="36" rx="6" fill="#f2ebe2"/>
+  <text x="76" y="470" font-family="'Songti SC','STSong',serif" font-size="16" font-weight="700" fill="#8b1e1e">第十六世</text>
+  <g font-family="'PingFang SC','Microsoft YaHei',sans-serif" fill="#2c2520">
+    <text x="76" y="512" font-size="17" font-weight="700">瑾秋</text>
+    <text x="128" y="512" font-size="13" fill="#6b635b">（又名阿虎 · 晓文长子 · 本科毕业）</text>
+    <text x="76" y="540" font-size="14" fill="#3a332c">生于1986年8月16日午时，毕业于五邑大学信息学院计算机科学与技术专业。</text>
+    <text x="76" y="566" font-size="14" fill="#3a332c">配高氏，生于1988年8月16日午时。生女一：丽春。</text>
+    <line x1="76" y1="588" x2="664" y2="588" stroke="#e8e1d8" stroke-width="1"/>
+    <text x="76" y="616" font-size="17" font-weight="700">瑾明</text>
+    <text x="128" y="616" font-size="13" fill="#6b635b">（晓文次子 · 硕士毕业）</text>
+    <text x="76" y="644" font-size="14" fill="#3a332c">生于1987年9月18日卯时，中共党员，毕业于广州中医药大学本硕连读。</text>
+    <text x="76" y="670" font-size="14" fill="#3a332c">生女二：韵韵、佟佟。</text>
+  </g>
+
+  <!-- 第十七世区块 -->
+  <rect x="58" y="732" width="624" height="176" rx="6" fill="#faf8f5" stroke="#e4ddd3" stroke-width="1.2"/>
+  <rect x="58" y="732" width="624" height="36" rx="6" fill="#f2ebe2"/>
+  <text x="76" y="756" font-family="'Songti SC','STSong',serif" font-size="16" font-weight="700" fill="#8b1e1e">第十七世</text>
+  <g font-family="'PingFang SC','Microsoft YaHei',sans-serif" fill="#2c2520">
+    <text x="76" y="798" font-size="17" font-weight="700">丽春</text>
+    <text x="128" y="798" font-size="13" fill="#6b635b">（又名茜茹 · 瑾秋之女）</text>
+    <text x="76" y="826" font-size="14" fill="#3a332c">生于2019年8月初七辰时。</text>
+    <line x1="76" y1="846" x2="664" y2="846" stroke="#e8e1d8" stroke-width="1"/>
+    <text x="76" y="874" font-size="17" font-weight="700">佟佟</text>
+    <text x="128" y="874" font-size="13" fill="#6b635b">（瑾明次女）</text>
+    <text x="76" y="896" font-size="14" fill="#3a332c">生于2020年8月初六申时。</text>
+  </g>
+
+  <!-- 页脚页码 -->
+  <line x1="58" y1="956" x2="682" y2="956" stroke="#e4ddd3" stroke-width="1"/>
+  <text x="370" y="982" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" text-anchor="middle" fill="#6b635b">第 6 页</text>
+</svg>

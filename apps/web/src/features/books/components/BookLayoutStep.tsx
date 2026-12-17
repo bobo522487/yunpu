@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
+import React, { useState } from 'react';
+import { Check, ChevronLeft, ChevronRight, Eye, ZoomIn } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ModalHeader, ModalShell } from '@/components/ui/modal';
 import { PAPER_SIZE_LABELS } from '../bookFormat';
@@ -7,126 +7,120 @@ import {
   BOOK_STYLE_PRESETS,
   type BookStylePreset,
 } from '../domain/bookLayoutPresets';
-import type { BookEdition, BookLayoutConfig, BookRecord } from '../types';
+import { getTemplateSamplesForStyle } from '../domain/bookTemplateSamples';
+import type { BookLayoutConfig, BookRecord } from '../types';
 import {
   BookLayoutSettingsPanel,
   type LayoutSettingsSectionId,
 } from './BookLayoutSettingsPanel';
-import { CompiledPageRenderer, getBookFontStack } from './CompiledPageRenderer';
 
 export interface BookLayoutStepProps {
   book: BookRecord;
-  edition: BookEdition;
-  resolvedHall: string;
   onLayoutPatch: (patch: Partial<BookLayoutConfig>) => void;
   onUpdateHeaderName?: (headerName: string) => void;
 }
 
-const SECTION_PREFERRED_PAGE_TYPE: Record<
-  LayoutSettingsSectionId,
-  BookEdition['pages'][number]['type'][]
-> = {
-  general: ['toc', 'article', 'lineage_table'],
-  toc: ['toc'],
-  header: ['article', 'toc', 'lineage_table'],
-  index: ['lineage_index', 'lineage_table'],
-  tree: ['lineage_tree', 'lineage_table'],
-  table: ['lineage_table', 'article'],
-};
-
 /**
- * 第二步「设置版式」步骤模块（ADR-0109）：
- * 左栏三体例预设（欧式 / 苏式 / 现代式）+ 中央六大分组具体设置 + 右侧实时样页预览。
+ * 第二步「设置版式」步骤模块（ADR-0109 / ADR-0110）：
+ * 左栏三体例预设（欧式 / 苏式 / 现代式）+ 中央六大分组具体设置 + 右侧静态模板示例样张。
  */
 export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
   book,
-  edition,
-  resolvedHall,
   onLayoutPatch,
   onUpdateHeaderName,
 }) => {
   const layout = book.layoutConfig;
-  const pages = edition.pages;
   const [activeSection, setActiveSection] =
     useState<LayoutSettingsSectionId>('general');
-  const [manualPageIdx, setManualPageIdx] = useState<number | null>(null);
-  const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
+  const [sampleIdx, setSampleIdx] = useState(0);
+  const [mobileSampleOpen, setMobileSampleOpen] = useState(false);
+  const [zoomOpen, setZoomOpen] = useState(false);
 
-  const recommendedPageIdx = useMemo(() => {
-    const preferred = SECTION_PREFERRED_PAGE_TYPE[activeSection];
-    for (const pageType of preferred) {
-      const idx = pages.findIndex((p) => p.type === pageType);
-      if (idx >= 0) return idx;
-    }
-    return Math.min(pages.length - 1, Math.max(0, 0));
-  }, [pages, activeSection]);
-
-  const safeIdx =
-    manualPageIdx !== null
-      ? Math.min(Math.max(0, manualPageIdx), Math.max(0, pages.length - 1))
-      : recommendedPageIdx;
-  const currentPage = pages[safeIdx];
+  const samples = getTemplateSamplesForStyle(layout.lineageStyle);
+  const safeIdx = Math.min(Math.max(0, sampleIdx), Math.max(0, samples.length - 1));
+  const currentSample = samples[safeIdx];
 
   const handleSelectPreset = (preset: BookStylePreset) => {
+    setSampleIdx(0);
     onLayoutPatch(preset.layoutPatch);
   };
 
-  const handleSelectSection = (section: LayoutSettingsSectionId) => {
-    setActiveSection(section);
-    setManualPageIdx(null);
-  };
-
-  const renderPreviewCard = () => (
-    <div className="flex-1 min-h-0 flex flex-col bg-[var(--surface-subtle)]">
+  const renderSampleCard = () => (
+    <div
+      data-testid="book-template-sample-panel"
+      className="flex-1 min-h-0 flex flex-col bg-[var(--surface-subtle)]"
+    >
       <div className="px-3 py-2 border-b border-border bg-card flex items-center justify-between gap-2 shrink-0">
         <span className="text-[12px] font-medium text-foreground truncate">
-          {currentPage?.title || currentPage?.eyebrowTitle || '样页预览'}
+          {currentSample?.title || '模板示例'}
         </span>
         <div className="flex items-center gap-1 shrink-0">
+          {samples.length > 1 && (
+            <>
+              <button
+                type="button"
+                disabled={safeIdx <= 0}
+                onClick={() => setSampleIdx(Math.max(0, safeIdx - 1))}
+                aria-label="上一张样页"
+                className="yp-touch-target w-6 h-6 rounded border border-border bg-background inline-flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-35 cursor-pointer"
+              >
+                <ChevronLeft size={13} />
+              </button>
+              <span className="text-[12px] text-muted-foreground tabular-nums px-1">
+                {safeIdx + 1}/{samples.length}
+              </span>
+              <button
+                type="button"
+                disabled={safeIdx >= samples.length - 1}
+                onClick={() =>
+                  setSampleIdx(Math.min(samples.length - 1, safeIdx + 1))
+                }
+                aria-label="下一张样页"
+                className="yp-touch-target w-6 h-6 rounded border border-border bg-background inline-flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-35 cursor-pointer"
+              >
+                <ChevronRight size={13} />
+              </button>
+            </>
+          )}
           <button
             type="button"
-            disabled={safeIdx <= 0}
-            onClick={() => setManualPageIdx(Math.max(0, safeIdx - 1))}
-            aria-label="上一页"
-            className="yp-touch-target w-6 h-6 rounded border border-border bg-background inline-flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-35 cursor-pointer"
+            onClick={() => setZoomOpen(true)}
+            title="放大查看样页"
+            aria-label="放大查看样页"
+            className="yp-touch-target w-6 h-6 rounded border border-border bg-background inline-flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer ml-0.5"
           >
-            <ChevronLeft size={13} />
-          </button>
-          <span className="text-[12px] text-muted-foreground tabular-nums px-1">
-            {pages.length > 0 ? `${safeIdx + 1}/${pages.length}` : '0/0'}
-          </span>
-          <button
-            type="button"
-            disabled={safeIdx >= pages.length - 1}
-            onClick={() =>
-              setManualPageIdx(Math.min(pages.length - 1, safeIdx + 1))
-            }
-            aria-label="下一页"
-            className="yp-touch-target w-6 h-6 rounded border border-border bg-background inline-flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-35 cursor-pointer"
-          >
-            <ChevronRight size={13} />
+            <ZoomIn size={13} />
           </button>
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-3 flex items-start justify-center">
-        {currentPage ? (
-          <div
-            className="w-full max-w-[330px] aspect-[185/260] bg-[#fcfaf4] dark:bg-card border border-border/80 shadow-sm rounded-sm flex flex-col overflow-hidden"
-            style={{ fontFamily: getBookFontStack(layout.fontFamily) }}
-          >
-            <CompiledPageRenderer
-              page={currentPage}
-              book={book}
-              layout={layout}
-              resolvedHall={resolvedHall}
-            />
-          </div>
-        ) : (
-          <div className="text-[12px] text-muted-foreground py-12 text-center">
-            暂无可预览页
-          </div>
-        )}
+      <div className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col items-center gap-2.5">
+        {currentSample ? (
+          <>
+            <button
+              type="button"
+              onClick={() => setZoomOpen(true)}
+              aria-label={`放大查看 ${currentSample.title}`}
+              className="group relative w-full max-w-[330px] rounded-sm border border-border/80 bg-white shadow-sm overflow-hidden cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <img
+                src={currentSample.src}
+                alt={currentSample.title}
+                loading="lazy"
+                className="w-full h-auto block select-none"
+              />
+              <span className="pointer-events-none absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/65 text-white text-[12px] opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center gap-1">
+                <ZoomIn size={11} /> 点击放大
+              </span>
+            </button>
+            <p className="w-full max-w-[330px] text-[12px] leading-relaxed text-muted-foreground text-center">
+              {currentSample.caption}
+            </p>
+            <p className="w-full max-w-[330px] text-[12px] text-muted-foreground/80 text-center">
+              此为版式静态参考样张，实际谱书 PDF 请在下一步「生成谱书」中生成与阅览。
+            </p>
+          </>
+        ) : null}
       </div>
     </div>
   );
@@ -146,10 +140,10 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setMobilePreviewOpen(true)}
+            onClick={() => setMobileSampleOpen(true)}
             className="yp-touch-target xl:hidden h-7 px-2 gap-1 text-[12px]"
           >
-            <Eye size={12} /> 预览
+            <Eye size={12} /> 样张
           </Button>
         </div>
 
@@ -199,34 +193,92 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
         <BookLayoutSettingsPanel
           book={book}
           activeSection={activeSection}
-          onSelectSection={handleSelectSection}
+          onSelectSection={setActiveSection}
           onLayoutPatch={onLayoutPatch}
           onUpdateHeaderName={onUpdateHeaderName}
         />
       </main>
 
-      {/* 右栏：宽屏常驻实时样页预览 */}
+      {/* 右栏：宽屏常驻静态模板示例样张 */}
       <aside
-        aria-label="实时样页预览"
+        aria-label="模板示例"
         className="hidden xl:flex w-[360px] shrink-0 border-l border-border flex-col min-h-0 overflow-hidden"
       >
-        {renderPreviewCard()}
+        {renderSampleCard()}
       </aside>
 
+      {/* 窄屏模板示例弹窗 */}
       <ModalShell
-        open={mobilePreviewOpen}
-        onClose={() => setMobilePreviewOpen(false)}
+        open={mobileSampleOpen}
+        onClose={() => setMobileSampleOpen(false)}
         size="md"
         zIndexClass="z-[90]"
-        ariaLabel="实时样页预览"
+        ariaLabel="模板示例"
         className="max-h-[86vh]"
       >
         <ModalHeader
-          title="实时样页预览"
-          onClose={() => setMobilePreviewOpen(false)}
+          title="模板示例"
+          onClose={() => setMobileSampleOpen(false)}
         />
         <div className="h-[68vh] flex flex-col min-h-0">
-          {renderPreviewCard()}
+          {renderSampleCard()}
+        </div>
+      </ModalShell>
+
+      {/* 高清样张放大查看弹窗 */}
+      <ModalShell
+        open={zoomOpen && Boolean(currentSample)}
+        onClose={() => setZoomOpen(false)}
+        size="lg"
+        zIndexClass="z-[100]"
+        ariaLabel={currentSample?.title || '模板示例放大查看'}
+        className="max-h-[92vh]"
+      >
+        <ModalHeader
+          title={
+            currentSample
+              ? `${currentSample.title}（${safeIdx + 1}/${samples.length}）`
+              : '模板示例'
+          }
+          onClose={() => setZoomOpen(false)}
+        />
+        <div className="flex-1 min-h-0 overflow-auto p-4 bg-[var(--surface-subtle)] flex flex-col items-center gap-3">
+          {currentSample && (
+            <img
+              src={currentSample.src}
+              alt={currentSample.title}
+              className="max-w-full max-h-[72vh] w-auto h-auto rounded border border-border bg-white shadow-md"
+            />
+          )}
+          {samples.length > 1 && (
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={safeIdx <= 0}
+                onClick={() => setSampleIdx(Math.max(0, safeIdx - 1))}
+                className="yp-touch-target gap-1"
+              >
+                <ChevronLeft size={14} /> 上一张
+              </Button>
+              <span className="text-[12px] text-muted-foreground tabular-nums px-2">
+                {safeIdx + 1} / {samples.length}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={safeIdx >= samples.length - 1}
+                onClick={() =>
+                  setSampleIdx(Math.min(samples.length - 1, safeIdx + 1))
+                }
+                className="yp-touch-target gap-1"
+              >
+                下一张 <ChevronRight size={14} />
+              </Button>
+            </div>
+          )}
         </div>
       </ModalShell>
     </div>

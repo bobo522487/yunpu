@@ -395,8 +395,6 @@ describe('book compiler performance baseline (W15)', () => {
         renderToStaticMarkup(
           React.createElement(BookLayoutStep, {
             book: fixture.book,
-            edition,
-            resolvedHall: '百忍堂',
             onLayoutPatch: noop,
           }),
         ),

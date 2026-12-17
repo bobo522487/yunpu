@@ -1,0 +1,1448 @@
+import { formatPageNumberLabel } from '@/lib/banxinTypography';
+import type { BookEdition, BookLayoutConfig, BookPaperSize, BookRecord, CompiledPage } from '../types';
+import {
+  buildSealText,
+  COVER_PALETTE_BY_STYLE,
+  normalizeCoverStyle,
+} from './bookCover';
+import {
+  FRONT_MATTER_COPYRIGHT_FOOTER,
+  FRONT_MATTER_CUSTODY_NOTE,
+} from './bookFrontMatter';
+import { resolveBookLayoutOptions } from './bookLayoutPresets';
+import { BOOK_MINIPROGRAM_QR_DATA_URL } from './bookMiniProgramQr';
+import {
+  buildPdfDocument,
+  dataUrlToBytes,
+  mmToPt,
+  type PdfJpegPageInput,
+} from './pdfBinaryWriter';
+
+export interface BookPdfGenerationOptions {
+  mode?: 'proof' | 'print';
+  resolvedHall?: string;
+  onProgress?: (current: number, total: number) => void;
+  signal?: AbortSignal;
+}
+
+export interface BookPdfGenerationResult {
+  blob: Blob;
+  bytes: Uint8Array;
+  pageCount: number;
+  widthMm: number;
+  heightMm: number;
+}
+
+export function resolvePaperDimensionsMm(paperSize: BookPaperSize): {
+  widthMm: number;
+  heightMm: number;
+} {
+  if (paperSize === 'a4_210x297') {
+    return { widthMm: 210, heightMm: 297 };
+  }
+  if (paperSize === 'thread_185x290') {
+    return { widthMm: 185, heightMm: 290 };
+  }
+  // k16_185x260 (正度16开)
+  return { widthMm: 185, heightMm: 260 };
+}
+
+function getCanvasFontFamily(fontFamily: BookLayoutConfig['fontFamily']): string {
+  if (fontFamily === 'kai') {
+    return '"Kaiti SC", "STKaiti", "KaiTi", "BiauKai", serif';
+  }
+  if (fontFamily === 'hei') {
+    return '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif';
+  }
+  return '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
+}
+
+const CN_DIGITS = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+
+export function toChineseGenerationLabel(gen: number): string {
+  if (!Number.isFinite(gen) || gen <= 0) return '一世';
+  if (gen < 10) return `${CN_DIGITS[gen]}世`;
+  if (gen === 10) return '十世';
+  if (gen < 20) return `十${CN_DIGITS[gen % 10]}世`;
+  if (gen < 100) {
+    const tens = Math.floor(gen / 10);
+    const ones = gen % 10;
+    return `${CN_DIGITS[tens]}十${ones > 0 ? CN_DIGITS[ones] : ''}世`;
+  }
+  return `${gen}世`;
+}
+
+function htmlToParagraphs(html?: string): string[] {
+  if (!html) return [];
+  const withBreaks = html
+    .replace(/<\/(p|div|h1|h2|h3|h4|li|blockquote)>/gi, '\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"');
+  return withBreaks
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+}
+
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    if (!src || typeof Image === 'undefined') {
+      resolve(null);
+      return;
+    }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function drawVerticalColumn(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  centerX: number,
+  startY: number,
+  stepY: number,
+  maxY: number,
+): number {
+  let y = startY;
+  const chars = Array.from(text);
+  for (const ch of chars) {
+    if (y > maxY) break;
+    ctx.fillText(ch, centerX, y);
+    y += stepY;
+  }
+  return y;
+}
+
+function drawVerticalTextBlock(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  rect: { x: number; y: number; w: number; h: number },
+  fontSize: number,
+  colGap: number,
+  lineHeightRatio = 1.24,
+  startFromRight = true,
+  maxCols?: number,
+): number {
+  const stepY = fontSize * lineHeightRatio;
+  const stepX = fontSize + colGap;
+  const availableCols = Math.max(
+    1,
+    Math.min(maxCols ?? 999, Math.floor(rect.w / stepX)),
+  );
+  let colIdx = 0;
+  let y = rect.y + fontSize;
+  const maxY = rect.y + rect.h - fontSize * 0.3;
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+
+  const chars = Array.from(text);
+  for (const ch of chars) {
+    if (ch === '\n') {
+      colIdx += 1;
+      y = rect.y + fontSize;
+      if (colIdx >= availableCols) break;
+      continue;
+    }
+    if (y > maxY) {
+      colIdx += 1;
+      y = rect.y + fontSize;
+      if (colIdx >= availableCols) break;
+    }
+    const cx = startFromRight
+      ? rect.x + rect.w - fontSize * 0.55 - colIdx * stepX
+      : rect.x + fontSize * 0.55 + colIdx * stepX;
+    ctx.fillText(ch, cx, y);
+    y += stepY;
+  }
+  return colIdx + 1;
+}
+
+function wrapHorizontalLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const ch of Array.from(text)) {
+    if (ch === '\n') {
+      lines.push(current);
+      current = '';
+      continue;
+    }
+    const candidate = current + ch;
+    if (current && ctx.measureText(candidate).width > maxWidth) {
+      lines.push(current);
+      current = ch;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+function drawHorizontalParagraphs(
+  ctx: CanvasRenderingContext2D,
+  paragraphs: string[],
+  rect: { x: number; y: number; w: number; h: number },
+  fontSize: number,
+  lineHeight: number,
+  indentPx = 0,
+  paraGap = 10,
+): number {
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  let y = rect.y + fontSize;
+  const maxY = rect.y + rect.h;
+
+  for (const para of paragraphs) {
+    const firstIndent = indentPx > 0 ? '\u3000\u3000' : '';
+    const lines = wrapHorizontalLines(ctx, `${firstIndent}${para}`, rect.w);
+    for (const line of lines) {
+      if (y > maxY) return y;
+      ctx.fillText(line, rect.x, y);
+      y += lineHeight;
+    }
+    y += paraGap;
+    if (y > maxY) return y;
+  }
+  return y;
+}
+
+function drawFishtail(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  direction: 'up' | 'down',
+  filled: boolean,
+  ink: string,
+  paper: string,
+) {
+  ctx.save();
+  ctx.beginPath();
+  if (direction === 'down') {
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w, y);
+    ctx.lineTo(x + w, y + h);
+    ctx.lineTo(x + w / 2, y + h * 0.55);
+    ctx.lineTo(x, y + h);
+  } else {
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x + w, y + h);
+    ctx.lineTo(x + w, y);
+    ctx.lineTo(x + w / 2, y + h * 0.45);
+    ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = filled ? ink : paper;
+  ctx.fill();
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+}
+
+interface ContentBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function drawPageChrome(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  page: CompiledPage,
+  book: BookRecord,
+  layout: BookLayoutConfig,
+  resolvedHall: string,
+  paperBg: string,
+): ContentBox {
+  const opts = resolveBookLayoutOptions(layout);
+  const font = getCanvasFontFamily(layout.fontFamily);
+  const ink = '#1c1815';
+  const muted = '#5c544d';
+  const headerName = (page.headerTitle || book.headerName || book.bookName || '').trim();
+  const hallName = (page.hallName || book.hallName || resolvedHall || '').trim();
+  const eyebrow = (page.eyebrowTitle || page.chapterTitle || '').trim();
+  const pageNoLabel = formatPageNumberLabel(page.pageNo, layout.pageNumberStyle);
+
+  ctx.fillStyle = paperBg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Modern single-line header (style_3)
+  if (opts.headerStyle === 'style_3') {
+    const padX = Math.round(w * 0.075);
+    const topY = Math.round(h * 0.058);
+    const botY = Math.round(h * 0.945);
+
+    ctx.fillStyle = ink;
+    ctx.font = `600 ${Math.round(w * 0.018)}px ${font}`;
+    ctx.textAlign = 'left';
+    const leftParts: string[] = [];
+    if (layout.showHeaderName !== false && headerName) leftParts.push(headerName);
+    if (layout.showHallName !== false && hallName) leftParts.push(hallName);
+    if (leftParts.length > 0) {
+      ctx.fillText(leftParts.join(' · '), padX, topY);
+    }
+
+    if (eyebrow) {
+      ctx.fillStyle = muted;
+      ctx.font = `400 ${Math.round(w * 0.016)}px ${font}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(eyebrow, w - padX, topY);
+    }
+
+    ctx.strokeStyle = '#8b1e1e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(padX, topY + 14);
+    ctx.lineTo(w - padX, topY + 14);
+    ctx.stroke();
+
+    // Footer
+    ctx.strokeStyle = '#d6cfc7';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(padX, botY - 22);
+    ctx.lineTo(w - padX, botY - 22);
+    ctx.stroke();
+
+    ctx.fillStyle = muted;
+    ctx.font = `400 ${Math.round(w * 0.016)}px ${font}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      layout.pageNumberStyle === 'chinese' ? pageNoLabel : `第 ${pageNoLabel} 页`,
+      w / 2,
+      botY + 4,
+    );
+
+    return {
+      x: padX,
+      y: topY + 34,
+      w: w - padX * 2,
+      h: botY - 40 - (topY + 34),
+    };
+  }
+
+  // Classical double-border + banxin rail (style_1 black fishtail / style_2 white fishtail)
+  const marginX = Math.round(w * 0.068);
+  const marginY = Math.round(h * 0.052);
+  const frameW = w - marginX * 2;
+  const frameH = h - marginY * 2;
+
+  ctx.strokeStyle = ink;
+  if (layout.borderStyle === 'double') {
+    ctx.lineWidth = 5;
+    ctx.strokeRect(marginX, marginY, frameW, frameH);
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(marginX + 9, marginY + 9, frameW - 18, frameH - 18);
+  } else {
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(marginX + 4, marginY + 4, frameW - 8, frameH - 8);
+  }
+
+  const innerX = marginX + 10;
+  const innerY = marginY + 10;
+  const innerW = frameW - 20;
+  const innerH = frameH - 20;
+
+  const railW = Math.round(w * 0.064);
+  const railOnLeft = opts.openDirection === 'right';
+  const railX = railOnLeft ? innerX : innerX + innerW - railW;
+  const railCenterX = railX + railW / 2;
+
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  const dividerX = railOnLeft ? railX + railW : railX;
+  ctx.moveTo(dividerX, innerY);
+  ctx.lineTo(dividerX, innerY + innerH);
+  ctx.stroke();
+
+  const filledFishtail = opts.headerStyle !== 'style_2' && layout.fishtailStyle !== 'white';
+  const upperFishY = innerY + Math.round(innerH * 0.23);
+  const lowerFishY = innerY + Math.round(innerH * 0.74);
+  const fishH = Math.round(innerH * 0.032);
+  const fishPad = 6;
+
+  // Book header name above upper fishtail
+  if (layout.showHeaderName !== false && headerName) {
+    const titleSize = Math.round(railW * 0.44);
+    ctx.fillStyle = ink;
+    ctx.font = `700 ${titleSize}px ${font}`;
+    ctx.textAlign = 'center';
+    drawVerticalColumn(
+      ctx,
+      headerName.slice(0, 6),
+      railCenterX,
+      innerY + titleSize + 18,
+      titleSize * 1.28,
+      upperFishY - 12,
+    );
+  }
+
+  // Upper & lower fishtails
+  drawFishtail(
+    ctx,
+    railX + fishPad,
+    upperFishY,
+    railW - fishPad * 2,
+    fishH,
+    'down',
+    filledFishtail,
+    ink,
+    paperBg,
+  );
+  drawFishtail(
+    ctx,
+    railX + fishPad,
+    lowerFishY,
+    railW - fishPad * 2,
+    fishH,
+    'up',
+    filledFishtail,
+    ink,
+    paperBg,
+  );
+
+  // Middle eyebrow + page number
+  const midFont = Math.round(railW * 0.31);
+  ctx.fillStyle = ink;
+  ctx.font = `400 ${midFont}px ${font}`;
+  ctx.textAlign = 'center';
+  if (eyebrow) {
+    drawVerticalColumn(
+      ctx,
+      eyebrow.slice(0, 12),
+      railCenterX,
+      upperFishY + fishH + midFont + 18,
+      midFont * 1.24,
+      lowerFishY - midFont * 4.5,
+    );
+  }
+  drawVerticalColumn(
+    ctx,
+    pageNoLabel,
+    railCenterX,
+    lowerFishY - midFont * 3.6,
+    midFont * 1.22,
+    lowerFishY - 8,
+  );
+
+  // Hall name below lower fishtail
+  if (layout.showHallName !== false && hallName) {
+    const hallFont = Math.round(railW * 0.4);
+    ctx.fillStyle = ink;
+    ctx.font = `700 ${hallFont}px ${font}`;
+    ctx.textAlign = 'center';
+    drawVerticalColumn(
+      ctx,
+      hallName.slice(0, 5),
+      railCenterX,
+      lowerFishY + fishH + hallFont + 24,
+      hallFont * 1.28,
+      innerY + innerH - 16,
+    );
+  }
+
+  const contentPad = Math.round(w * 0.024);
+  const contentX = railOnLeft ? railX + railW + contentPad : innerX + contentPad;
+  const contentW = innerW - railW - contentPad * 2;
+  return {
+    x: contentX,
+    y: innerY + contentPad,
+    w: contentW,
+    h: innerH - contentPad * 2,
+  };
+}
+
+function drawCoverPage(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  page: CompiledPage,
+  book: BookRecord,
+  resolvedHall: string,
+) {
+  const payload = page.frontMatter ?? { style: 'pine_gold' as const };
+  const coverStyle = normalizeCoverStyle(page.pageTemplate ?? payload.style);
+  const palette = COVER_PALETTE_BY_STYLE[coverStyle];
+  const title = (payload.title || book.bookName || '家族宗谱').trim();
+  const subtitle = (payload.subtitle || '').trim();
+  const hall = (payload.hallName || book.hallName || resolvedHall || '').trim();
+  const junwang = (payload.junwang || '').trim();
+  const volumeNo = (payload.volumeNo || book.volumeNo || '').trim();
+  const sealText = payload.sealText || buildSealText(hall);
+  const font = '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
+
+  if (palette.isThreadBound) {
+    ctx.fillStyle = palette.clothBg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle vertical spine line + 4-hole thread binding stitches on left
+    const stitchX = Math.round(w * 0.072);
+    ctx.strokeStyle = palette.threadColor;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(stitchX, 0);
+    ctx.lineTo(stitchX, h);
+    ctx.stroke();
+
+    const holeYs = [h * 0.16, h * 0.39, h * 0.61, h * 0.84];
+    for (const hy of holeYs) {
+      ctx.beginPath();
+      ctx.moveTo(0, hy);
+      ctx.lineTo(stitchX, hy);
+      ctx.stroke();
+      ctx.fillStyle = palette.threadColor;
+      ctx.beginPath();
+      ctx.arc(stitchX, hy, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Title slip (书签) on upper-right
+    const slipW = Math.round(w * 0.3);
+    const slipH = Math.round(h * 0.59);
+    const slipX = Math.round(w * 0.6);
+    const slipY = Math.round(h * 0.08);
+
+    ctx.fillStyle = palette.slipBg;
+    ctx.fillRect(slipX, slipY, slipW, slipH);
+    ctx.strokeStyle = palette.slipBorder;
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(slipX + 10, slipY + 10, slipW - 20, slipH - 20);
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(slipX + 18, slipY + 18, slipW - 36, slipH - 36);
+
+    // Main title (center column)
+    const titleChars = Array.from(title);
+    const titleFontSize = Math.min(
+      Math.round(slipW * 0.24),
+      Math.floor((slipH - 100) / Math.max(4, titleChars.length) / 1.15),
+    );
+    ctx.fillStyle = palette.slipText;
+    ctx.font = `700 ${titleFontSize}px ${font}`;
+    ctx.textAlign = 'center';
+    const titleTotalH = titleChars.length * titleFontSize * 1.18;
+    const titleStartY = slipY + (slipH - titleTotalH) / 2 + titleFontSize;
+    drawVerticalColumn(
+      ctx,
+      title,
+      slipX + slipW / 2,
+      titleStartY,
+      titleFontSize * 1.18,
+      slipY + slipH - 32,
+    );
+
+    // Right column: junwang / hall + volumeNo
+    const sideFont = Math.round(slipW * 0.09);
+    ctx.font = `500 ${sideFont}px ${font}`;
+    const eyebrowText = [junwang, hall].filter(Boolean).join('·');
+    if (eyebrowText) {
+      drawVerticalColumn(
+        ctx,
+        eyebrowText,
+        slipX + slipW - 38,
+        slipY + 46 + sideFont,
+        sideFont * 1.24,
+        slipY + slipH * 0.62,
+      );
+    }
+    if (volumeNo) {
+      drawVerticalColumn(
+        ctx,
+        volumeNo,
+        slipX + slipW - 38,
+        slipY + slipH - 36 - Array.from(volumeNo).length * sideFont * 1.2,
+        sideFont * 1.22,
+        slipY + slipH - 28,
+      );
+    }
+
+    // Left column: subtitle + vermilion seal
+    if (subtitle) {
+      drawVerticalColumn(
+        ctx,
+        subtitle,
+        slipX + 38,
+        slipY + slipH * 0.45,
+        sideFont * 1.22,
+        slipY + slipH - 86,
+      );
+    }
+
+    // Vermilion seal
+    const sealSize = Math.round(slipW * 0.14);
+    const sealX = slipX + 38 - sealSize / 2;
+    const sealY = slipY + slipH - 34 - sealSize;
+    ctx.fillStyle = palette.sealBg;
+    ctx.fillRect(sealX, sealY, sealSize, sealSize);
+    ctx.fillStyle = '#fff8f0';
+    const sealCharFont = Math.round(sealSize * 0.4);
+    ctx.font = `700 ${sealCharFont}px ${font}`;
+    const sChars = Array.from(sealText).slice(0, 4);
+    if (sChars.length >= 2) {
+      ctx.fillText(sChars[0], sealX + sealSize * 0.72, sealY + sealSize * 0.44);
+      ctx.fillText(sChars[1], sealX + sealSize * 0.72, sealY + sealSize * 0.84);
+      if (sChars[2]) ctx.fillText(sChars[2], sealX + sealSize * 0.28, sealY + sealSize * 0.44);
+      if (sChars[3]) ctx.fillText(sChars[3], sealX + sealSize * 0.28, sealY + sealSize * 0.84);
+    }
+    return;
+  }
+
+  // Modern hardcover cover
+  ctx.fillStyle = '#fcfaf6';
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#8b1e1e';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(w * 0.08, h * 0.06, w * 0.84, h * 0.88);
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(w * 0.092, h * 0.072, w * 0.816, h * 0.856);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#8b1e1e';
+  ctx.font = `500 ${Math.round(w * 0.024)}px ${font}`;
+  ctx.fillText([junwang, hall].filter(Boolean).join(' · '), w / 2, h * 0.22);
+
+  ctx.fillStyle = '#1f1a17';
+  ctx.font = `700 ${Math.round(w * 0.068)}px ${font}`;
+  ctx.fillText(title, w / 2, h * 0.46);
+
+  if (subtitle) {
+    ctx.fillStyle = '#5c544d';
+    ctx.font = `400 ${Math.round(w * 0.026)}px ${font}`;
+    ctx.fillText(subtitle, w / 2, h * 0.54);
+  }
+  if (volumeNo) {
+    ctx.fillStyle = '#8b1e1e';
+    ctx.font = `600 ${Math.round(w * 0.028)}px ${font}`;
+    ctx.fillText(volumeNo, w / 2, h * 0.64);
+  }
+  ctx.fillStyle = '#5c544d';
+  ctx.font = `400 ${Math.round(w * 0.022)}px ${font}`;
+  ctx.fillText(
+    [book.editor, book.compilationDate].filter(Boolean).join(' · '),
+    w / 2,
+    h * 0.84,
+  );
+}
+
+function drawTitlePage(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  page: CompiledPage,
+  book: BookRecord,
+  resolvedHall: string,
+) {
+  const payload = page.frontMatter;
+  const font = '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
+  ctx.fillStyle = '#fdfbf7';
+  ctx.fillRect(0, 0, w, h);
+
+  // Ornamental double frame
+  ctx.strokeStyle = '#7c2d12';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(w * 0.09, h * 0.07, w * 0.82, h * 0.86);
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(w * 0.105, h * 0.085, w * 0.79, h * 0.83);
+
+  const title = (payload?.title || book.bookName || '家族宗谱').trim();
+  const hall = (payload?.hallName || book.hallName || resolvedHall || '').trim();
+  const volumeNo = (payload?.volumeNo || book.volumeNo || '').trim();
+  const editor = (payload?.editor || book.editor || '').trim();
+  const dateStr = (payload?.compilationDate || book.compilationDate || '').trim();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#1f1a17';
+  const titleFont = Math.round(w * 0.068);
+  ctx.font = `700 ${titleFont}px ${font}`;
+  const tChars = Array.from(title);
+  const totalH = tChars.length * titleFont * 1.22;
+  drawVerticalColumn(
+    ctx,
+    title,
+    w / 2,
+    (h - totalH) / 2 + titleFont,
+    titleFont * 1.22,
+    h * 0.82,
+  );
+
+  const sideFont = Math.round(w * 0.026);
+  ctx.font = `500 ${sideFont}px ${font}`;
+  ctx.fillStyle = '#5c4033';
+  if (hall) {
+    drawVerticalColumn(ctx, hall, w * 0.76, h * 0.2, sideFont * 1.35, h * 0.6);
+  }
+  if (volumeNo) {
+    drawVerticalColumn(ctx, volumeNo, w * 0.76, h * 0.66, sideFont * 1.3, h * 0.84);
+  }
+  if (editor) {
+    drawVerticalColumn(ctx, editor, w * 0.24, h * 0.45, sideFont * 1.28, h * 0.82);
+  }
+  if (dateStr) {
+    drawVerticalColumn(ctx, dateStr, w * 0.18, h * 0.56, sideFont * 1.25, h * 0.84);
+  }
+}
+
+async function drawCopyrightPage(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  page: CompiledPage,
+  book: BookRecord,
+  resolvedHall: string,
+) {
+  const payload = page.frontMatter;
+  const font = '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
+  ctx.fillStyle = '#fdfbf7';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = '#3f362e';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(w * 0.085, h * 0.07, w * 0.83, h * 0.86);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#1f1a17';
+  ctx.font = `700 ${Math.round(w * 0.036)}px ${font}`;
+  ctx.fillText('版 权 页', w / 2, h * 0.16);
+
+  ctx.strokeStyle = '#d6cfc7';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.22, h * 0.185);
+  ctx.lineTo(w * 0.78, h * 0.185);
+  ctx.stroke();
+
+  const rows: Array<[string, string]> = [
+    ['谱书名称', payload?.title || book.bookName || '—'],
+    ['堂\u3000\u3000号', payload?.hallName || book.hallName || resolvedHall || '—'],
+    ['卷\u3000\u3000次', payload?.volumeNo || book.volumeNo || '全一册'],
+    ['主\u3000\u3000编', payload?.editor || book.editor || '编委会'],
+    ['纂修日期', payload?.compilationDate || book.compilationDate || '—'],
+    ['典藏说明', FRONT_MATTER_CUSTODY_NOTE],
+  ];
+
+  const rowFont = Math.round(w * 0.022);
+  ctx.font = `400 ${rowFont}px ${font}`;
+  ctx.textAlign = 'left';
+  let y = h * 0.26;
+  for (const [label, value] of rows) {
+    ctx.fillStyle = '#6b635b';
+    ctx.fillText(`${label}：`, w * 0.16, y);
+    ctx.fillStyle = '#1f1a17';
+    const wrapped = wrapHorizontalLines(ctx, value, w * 0.52);
+    for (const line of wrapped) {
+      ctx.fillText(line, w * 0.34, y);
+      y += rowFont * 1.55;
+    }
+    y += rowFont * 0.45;
+  }
+
+  // Mini-program QR code
+  const qrSrc = payload?.qrImageDataUrl || BOOK_MINIPROGRAM_QR_DATA_URL;
+  const qrImg = await loadImage(qrSrc);
+  const qrSize = Math.round(w * 0.22);
+  const qrX = (w - qrSize) / 2;
+  const qrY = h * 0.62;
+  if (qrImg) {
+    ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+  } else {
+    ctx.strokeStyle = '#9ca3af';
+    ctx.strokeRect(qrX, qrY, qrSize, qrSize);
+  }
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#6b635b';
+  ctx.font = `400 ${Math.round(w * 0.017)}px ${font}`;
+  ctx.fillText('微信扫码 · 随时查阅电子家谱', w / 2, qrY + qrSize + 28);
+  ctx.fillText(FRONT_MATTER_COPYRIGHT_FOOTER, w / 2, h * 0.89);
+}
+
+function drawBackCoverPage(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  page: CompiledPage,
+) {
+  const payload = page.frontMatter ?? { style: 'pine_gold' as const };
+  const coverStyle = normalizeCoverStyle(page.pageTemplate ?? payload.style);
+  const palette = COVER_PALETTE_BY_STYLE[coverStyle];
+  if (palette.isThreadBound) {
+    ctx.fillStyle = palette.clothBg;
+    ctx.fillRect(0, 0, w, h);
+    const stitchX = Math.round(w * 0.928);
+    ctx.strokeStyle = palette.threadColor;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(stitchX, 0);
+    ctx.lineTo(stitchX, h);
+    ctx.stroke();
+    for (const hy of [h * 0.16, h * 0.39, h * 0.61, h * 0.84]) {
+      ctx.beginPath();
+      ctx.moveTo(stitchX, hy);
+      ctx.lineTo(w, hy);
+      ctx.stroke();
+    }
+    return;
+  }
+  ctx.fillStyle = '#fcfaf6';
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#8b1e1e';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(w * 0.08, h * 0.06, w * 0.84, h * 0.88);
+}
+
+function drawTocPage(
+  ctx: CanvasRenderingContext2D,
+  box: ContentBox,
+  page: CompiledPage,
+  layout: BookLayoutConfig,
+) {
+  const opts = resolveBookLayoutOptions(layout);
+  const font = getCanvasFontFamily(layout.fontFamily);
+  const entries = page.tocEntries ?? [];
+  const ink = '#1c1815';
+  const muted = '#5c544d';
+
+  if (opts.tocStyle === 'vertical') {
+    const titleFont = Math.round(box.w * 0.044);
+    ctx.fillStyle = ink;
+    ctx.font = `700 ${titleFont}px ${font}`;
+    ctx.textAlign = 'center';
+    drawVerticalColumn(
+      ctx,
+      page.title || '总目录',
+      box.x + box.w - titleFont * 0.8,
+      box.y + titleFont + 10,
+      titleFont * 1.32,
+      box.y + box.h,
+    );
+
+    const itemFont = Math.round(box.w * 0.025);
+    const colStep = itemFont * 1.85;
+    let colX = box.x + box.w - titleFont * 2.4;
+    for (const entry of entries) {
+      if (colX < box.x + itemFont) break;
+      ctx.fillStyle = entry.level === 1 ? ink : muted;
+      ctx.font = `${entry.level === 1 ? 700 : 400} ${itemFont}px ${font}`;
+      const indentY = entry.level === 2 ? itemFont * 1.8 : 0;
+      const pageStr = formatPageNumberLabel(entry.pageNo, layout.pageNumberStyle);
+      drawVerticalColumn(
+        ctx,
+        entry.title.slice(0, 18),
+        colX,
+        box.y + itemFont + 14 + indentY,
+        itemFont * 1.26,
+        box.y + box.h - itemFont * 4,
+      );
+      ctx.fillStyle = muted;
+      drawVerticalColumn(
+        ctx,
+        pageStr,
+        colX,
+        box.y + box.h - itemFont * 3.2,
+        itemFont * 1.15,
+        box.y + box.h - 6,
+      );
+      colX -= colStep;
+    }
+    return;
+  }
+
+  // Horizontal TOC
+  const titleFont = Math.round(box.w * 0.036);
+  ctx.fillStyle = ink;
+  ctx.font = `700 ${titleFont}px ${font}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(page.title || '谱书总目', box.x + box.w / 2, box.y + titleFont + 8);
+
+  const rowFont = Math.round(box.w * 0.022);
+  let y = box.y + titleFont + 54;
+  for (const entry of entries) {
+    if (y > box.y + box.h - 12) break;
+    const indent = entry.level === 2 ? 28 : 0;
+    ctx.fillStyle = entry.level === 1 ? ink : muted;
+    ctx.font = `${entry.level === 1 ? 700 : 400} ${rowFont}px ${font}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(entry.title, box.x + indent, y);
+
+    const pageStr = formatPageNumberLabel(entry.pageNo, layout.pageNumberStyle);
+    ctx.textAlign = 'right';
+    ctx.fillText(pageStr, box.x + box.w, y);
+
+    // Dotted leader
+    const titleW = ctx.measureText(entry.title).width;
+    const pageW = ctx.measureText(pageStr).width;
+    const lineStart = box.x + indent + titleW + 12;
+    const lineEnd = box.x + box.w - pageW - 12;
+    if (lineEnd > lineStart + 10) {
+      ctx.save();
+      ctx.strokeStyle = '#c8bfb5';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 5]);
+      ctx.beginPath();
+      ctx.moveTo(lineStart, y - rowFont * 0.3);
+      ctx.lineTo(lineEnd, y - rowFont * 0.3);
+      ctx.stroke();
+      ctx.restore();
+    }
+    y += rowFont * 1.85;
+  }
+}
+
+function drawArticlePage(
+  ctx: CanvasRenderingContext2D,
+  box: ContentBox,
+  page: CompiledPage,
+  layout: BookLayoutConfig,
+) {
+  const opts = resolveBookLayoutOptions(layout);
+  const font = getCanvasFontFamily(layout.fontFamily);
+  const paragraphs = htmlToParagraphs(page.contentHtml);
+  const ink = '#1c1815';
+  const muted = '#5c544d';
+  const densityScale =
+    layout.density === 'compact' ? 0.9 : layout.density === 'loose' ? 1.12 : 1;
+
+  if (opts.headerStyle !== 'style_3' && layout.bindingStyle === 'thread') {
+    // Classical vertical article layout
+    const titleFont = Math.round(box.w * 0.036);
+    let rightEdge = box.x + box.w;
+    if (page.title) {
+      ctx.fillStyle = ink;
+      ctx.font = `700 ${titleFont}px ${font}`;
+      ctx.textAlign = 'center';
+      drawVerticalColumn(
+        ctx,
+        page.title,
+        rightEdge - titleFont * 0.8,
+        box.y + titleFont + 10,
+        titleFont * 1.25,
+        box.y + box.h - 10,
+      );
+      rightEdge -= titleFont * 2.1;
+    }
+    const bodyFont = Math.round(box.w * 0.023 * densityScale);
+    ctx.fillStyle = ink;
+    ctx.font = `400 ${bodyFont}px ${font}`;
+    const combined = paragraphs.map((p) => `\u3000\u3000${p}`).join('\n');
+    drawVerticalTextBlock(
+      ctx,
+      combined,
+      { x: box.x, y: box.y + 8, w: Math.max(40, rightEdge - box.x), h: box.h - 16 },
+      bodyFont,
+      Math.round(bodyFont * 0.55),
+      1.26,
+      true,
+    );
+    return;
+  }
+
+  // Horizontal modern article layout
+  let y = box.y + 10;
+  if (page.title) {
+    const titleFont = Math.round(box.w * 0.036);
+    ctx.fillStyle = ink;
+    ctx.font = `700 ${titleFont}px ${font}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(page.title, box.x + box.w / 2, y + titleFont);
+    y += titleFont + 22;
+  }
+  if (page.author) {
+    const authorFont = Math.round(box.w * 0.02);
+    ctx.fillStyle = muted;
+    ctx.font = `400 ${authorFont}px ${font}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(page.author, box.x + box.w / 2, y + authorFont);
+    y += authorFont + 22;
+  }
+  const bodyFont = Math.round(box.w * 0.022 * densityScale);
+  ctx.fillStyle = ink;
+  ctx.font = `400 ${bodyFont}px ${font}`;
+  drawHorizontalParagraphs(
+    ctx,
+    paragraphs,
+    { x: box.x, y, w: box.w, h: Math.max(40, box.y + box.h - y) },
+    bodyFont,
+    bodyFont * 1.65,
+    bodyFont * 2,
+    Math.round(bodyFont * 0.65),
+  );
+}
+
+function drawLineageIndexPage(
+  ctx: CanvasRenderingContext2D,
+  box: ContentBox,
+  page: CompiledPage,
+  layout: BookLayoutConfig,
+) {
+  const opts = resolveBookLayoutOptions(layout);
+  const font = getCanvasFontFamily(layout.fontFamily);
+  const rows = page.indexRows ?? [];
+  const cols = opts.indexTableColumns;
+  const colW = box.w / cols;
+
+  const titleFont = Math.round(box.w * 0.03);
+  ctx.fillStyle = '#1c1815';
+  ctx.font = `700 ${titleFont}px ${font}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(page.title || '族人检索表', box.x + box.w / 2, box.y + titleFont + 4);
+
+  const startY = box.y + titleFont + 26;
+  const availH = box.h - (startY - box.y);
+  const rowH = Math.max(24, Math.round(box.w * 0.034));
+  const rowsPerCol = Math.max(1, Math.floor(availH / rowH));
+  const cellFont = Math.round(Math.min(18, colW * 0.095));
+
+  ctx.font = `400 ${cellFont}px ${font}`;
+  rows.forEach((row, idx) => {
+    const colIdx = Math.floor(idx / rowsPerCol);
+    if (colIdx >= cols) return;
+    const rowIdx = idx % rowsPerCol;
+    const cx =
+      opts.indexTableStyle === 'vertical'
+        ? box.x + box.w - (colIdx + 1) * colW
+        : box.x + colIdx * colW;
+    const cy = startY + rowIdx * rowH;
+
+    ctx.strokeStyle = '#d6cfc7';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cx + 2, cy, colW - 4, rowH);
+
+    ctx.fillStyle = '#1c1815';
+    ctx.textAlign = 'left';
+    const label = `${row.name}（${toChineseGenerationLabel(row.generation)}）`;
+    ctx.fillText(label, cx + 8, cy + rowH * 0.66);
+
+    ctx.fillStyle = '#6b635b';
+    ctx.textAlign = 'right';
+    ctx.fillText(
+      `P.${formatPageNumberLabel(row.pageRef, layout.pageNumberStyle)}`,
+      cx + colW - 8,
+      cy + rowH * 0.66,
+    );
+  });
+}
+
+function drawLineageTreePage(
+  ctx: CanvasRenderingContext2D,
+  box: ContentBox,
+  page: CompiledPage,
+  layout: BookLayoutConfig,
+) {
+  const font = getCanvasFontFamily(layout.fontFamily);
+  const persons = page.treePersons ?? [];
+  const ink = '#1c1815';
+
+  const titleFont = Math.round(box.w * 0.03);
+  ctx.fillStyle = ink;
+  ctx.font = `700 ${titleFont}px ${font}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(page.title || '世系吊线图', box.x + box.w / 2, box.y + titleFont + 4);
+
+  if (persons.length === 0) return;
+
+  const startY = box.y + titleFont + 30;
+  const treeH = box.h - (startY - box.y);
+  const gens = Array.from(new Set(persons.map((p) => p.generation))).sort((a, b) => a - b);
+  const tierCount = Math.max(1, gens.length);
+  const tierH = treeH / tierCount;
+  const nodePositions = new Map<string, { x: number; y: number; w: number; h: number }>();
+
+  gens.forEach((gen, gIdx) => {
+    const tierPersons = persons.filter((p) => p.generation === gen);
+    const tierY = startY + gIdx * tierH;
+
+    // Tier divider dashed line
+    if (gIdx > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#d6cfc7';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(box.x, tierY);
+      ctx.lineTo(box.x + box.w, tierY);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Generation label on right
+    const badgeFont = Math.round(box.w * 0.02);
+    ctx.fillStyle = '#6b635b';
+    ctx.font = `600 ${badgeFont}px ${font}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(toChineseGenerationLabel(gen), box.x + box.w - 4, tierY + badgeFont + 8);
+
+    const usableW = box.w - 64;
+    const nodeW = Math.min(72, Math.max(36, Math.floor(usableW / Math.max(1, tierPersons.length) - 10)));
+    const nodeH = Math.min(82, Math.max(40, Math.floor(tierH * 0.56)));
+    const step = usableW / Math.max(1, tierPersons.length);
+
+    tierPersons.forEach((p, pIdx) => {
+      const cx = box.x + step * (pIdx + 0.5);
+      const ny = tierY + (tierH - nodeH) / 2;
+      nodePositions.set(p.id, { x: cx, y: ny, w: nodeW, h: nodeH });
+    });
+  });
+
+  // Draw orthogonal connectors
+  ctx.strokeStyle = '#5c544d';
+  ctx.lineWidth = 1.6;
+  for (const p of persons) {
+    if (!p.fatherId) continue;
+    const parentPos = nodePositions.get(p.fatherId);
+    const childPos = nodePositions.get(p.id);
+    if (!parentPos || !childPos) continue;
+    const midY = (parentPos.y + parentPos.h + childPos.y) / 2;
+    ctx.beginPath();
+    ctx.moveTo(parentPos.x, parentPos.y + parentPos.h);
+    ctx.lineTo(parentPos.x, midY);
+    ctx.lineTo(childPos.x, midY);
+    ctx.lineTo(childPos.x, childPos.y);
+    ctx.stroke();
+  }
+
+  // Draw node boxes
+  for (const p of persons) {
+    const pos = nodePositions.get(p.id);
+    if (!pos) continue;
+    ctx.fillStyle = '#fffdf9';
+    ctx.fillRect(pos.x - pos.w / 2, pos.y, pos.w, pos.h);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(pos.x - pos.w / 2, pos.y, pos.w, pos.h);
+
+    const nameFont = Math.min(20, Math.round(pos.w * 0.34));
+    ctx.fillStyle = ink;
+    ctx.font = `700 ${nameFont}px ${font}`;
+    ctx.textAlign = 'center';
+    drawVerticalColumn(
+      ctx,
+      p.name.slice(0, 3),
+      pos.x,
+      pos.y + nameFont + 6,
+      nameFont * 1.15,
+      pos.y + pos.h - 4,
+    );
+  }
+}
+
+function drawLineageTablePage(
+  ctx: CanvasRenderingContext2D,
+  box: ContentBox,
+  page: CompiledPage,
+  layout: BookLayoutConfig,
+) {
+  const opts = resolveBookLayoutOptions(layout);
+  const font = getCanvasFontFamily(layout.fontFamily);
+  const entries = page.lineageEntries ?? [];
+  const style = page.lineageStyle ?? layout.lineageStyle;
+  const ink = '#1c1815';
+  const muted = '#5c544d';
+
+  // Modern horizontal cards
+  if (style === 'modern_double' || opts.headerStyle === 'style_3') {
+    const grouped = new Map<number, typeof entries>();
+    for (const entry of entries) {
+      const list = grouped.get(entry.generation) ?? [];
+      list.push(entry);
+      grouped.set(entry.generation, list);
+    }
+    const gens = Array.from(grouped.keys()).sort((a, b) => a - b);
+    let y = box.y + 6;
+    const headFont = Math.round(box.w * 0.024);
+    const bodyFont = Math.round(box.w * 0.02);
+
+    for (const gen of gens) {
+      if (y > box.y + box.h - 40) break;
+      ctx.fillStyle = '#f2ebe2';
+      ctx.fillRect(box.x, y, box.w, headFont + 16);
+      ctx.fillStyle = '#8b1e1e';
+      ctx.font = `700 ${headFont}px ${font}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(`第${toChineseGenerationLabel(gen)}`, box.x + 12, y + headFont + 4);
+      y += headFont + 28;
+
+      for (const entry of grouped.get(gen) ?? []) {
+        if (y > box.y + box.h - 24) break;
+        ctx.fillStyle = ink;
+        ctx.font = `700 ${bodyFont + 2}px ${font}`;
+        const headerLine = [
+          entry.name,
+          entry.rank ? `（${entry.rank}）` : '',
+          entry.fatherName ? `父：${entry.fatherName}` : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        ctx.fillText(headerLine, box.x + 10, y);
+        y += bodyFont * 1.45;
+
+        if (opts.showBiography && entry.summaryText) {
+          ctx.fillStyle = '#3a332c';
+          ctx.font = `400 ${bodyFont}px ${font}`;
+          const lines = wrapHorizontalLines(ctx, entry.summaryText, box.w - 20);
+          for (const line of lines) {
+            if (y > box.y + box.h - 12) break;
+            ctx.fillText(line, box.x + 10, y);
+            y += bodyFont * 1.48;
+          }
+        }
+        y += 10;
+      }
+    }
+    return;
+  }
+
+  // Classical Ou-style / Su-style 5-tier horizontal rows with vertical text (matching 00003.png..00009.png)
+  const tierCount = Math.min(10, Math.max(5, opts.lineageTreeGenerations || 5));
+  const minGen =
+    entries.length > 0 ? Math.min(...entries.map((e) => e.generation)) : 1;
+  const tierH = box.h / tierCount;
+  const badgeW = Math.round(box.w * 0.082);
+
+  for (let i = 0; i < tierCount; i++) {
+    const gen = minGen + i;
+    const tierY = box.y + i * tierH;
+
+    // Horizontal divider between generations
+    if (i > 0) {
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(box.x, tierY);
+      ctx.lineTo(box.x + box.w, tierY);
+      ctx.stroke();
+    }
+
+    // Right-hand decorative generation badge (e.g., 十三世)
+    const badgeX = box.x + box.w - badgeW + 6;
+    const badgeH = Math.min(tierH - 20, Math.round(badgeW * 2.15));
+    const badgeY = tierY + (tierH - badgeH) / 2;
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(badgeX, badgeY, badgeW - 12, badgeH);
+    ctx.lineWidth = 0.9;
+    ctx.strokeRect(badgeX + 4, badgeY + 4, badgeW - 20, badgeH - 8);
+
+    const badgeText = toChineseGenerationLabel(gen);
+    const badgeFont = Math.min(
+      Math.round((badgeW - 24) * 0.62),
+      Math.floor((badgeH - 18) / Math.max(2, Array.from(badgeText).length) / 1.15),
+    );
+    ctx.fillStyle = ink;
+    ctx.font = `700 ${badgeFont}px ${font}`;
+    ctx.textAlign = 'center';
+    const bChars = Array.from(badgeText);
+    const bTotalH = bChars.length * badgeFont * 1.18;
+    drawVerticalColumn(
+      ctx,
+      badgeText,
+      badgeX + (badgeW - 12) / 2,
+      badgeY + (badgeH - bTotalH) / 2 + badgeFont,
+      badgeFont * 1.18,
+      badgeY + badgeH - 6,
+    );
+
+    // Entries in this generation: vertical right-to-left columns
+    const tierEntries = entries.filter((e) => e.generation === gen);
+    if (tierEntries.length === 0) continue;
+
+    const textAreaW = box.w - badgeW - 18;
+    const bioFont = Math.max(14, Math.min(22, Math.round(tierH * 0.1)));
+    const colGap = Math.round(bioFont * 0.42);
+    let cursorRightX = box.x + textAreaW;
+
+    for (const entry of tierEntries) {
+      if (cursorRightX < box.x + bioFont * 2) break;
+      // Member name column (bold)
+      ctx.fillStyle = ink;
+      ctx.font = `700 ${bioFont + 2}px ${font}`;
+      ctx.textAlign = 'center';
+      drawVerticalColumn(
+        ctx,
+        entry.name,
+        cursorRightX - bioFont * 0.6,
+        tierY + 14 + bioFont,
+        (bioFont + 2) * 1.2,
+        tierY + tierH - 12,
+      );
+      cursorRightX -= bioFont + colGap + 6;
+
+      if (opts.showBiography) {
+        const bioParts = [
+          entry.summaryText || '',
+          entry.childrenNames.length > 0
+            ? `嗣：${entry.childrenNames.join('、')}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        if (bioParts) {
+          ctx.fillStyle = muted;
+          ctx.font = `400 ${bioFont}px ${font}`;
+          const colsUsed = drawVerticalTextBlock(
+            ctx,
+            bioParts,
+            {
+              x: box.x + 8,
+              y: tierY + 12,
+              w: Math.max(20, cursorRightX - box.x - 8),
+              h: tierH - 22,
+            },
+            bioFont,
+            colGap,
+            1.2,
+            true,
+            Math.max(2, Math.floor(textAreaW / (bioFont + colGap) / Math.max(1, tierEntries.length))),
+          );
+          cursorRightX -= colsUsed * (bioFont + colGap) + bioFont * 0.8;
+        }
+      }
+    }
+  }
+}
+
+async function renderCompiledPageToCanvas(
+  canvas: HTMLCanvasElement,
+  page: CompiledPage,
+  book: BookRecord,
+  layout: BookLayoutConfig,
+  resolvedHall: string,
+  mode: 'proof' | 'print',
+): Promise<void> {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('当前浏览器不支持 Canvas 2D 渲染，无法生成 PDF');
+  }
+  const w = canvas.width;
+  const h = canvas.height;
+  const paperBg = mode === 'print' ? '#ffffff' : '#fdfbf7';
+
+  if (page.type === 'cover') {
+    drawCoverPage(ctx, w, h, page, book, resolvedHall);
+    return;
+  }
+  if (page.type === 'title_page') {
+    drawTitlePage(ctx, w, h, page, book, resolvedHall);
+    return;
+  }
+  if (page.type === 'copyright') {
+    await drawCopyrightPage(ctx, w, h, page, book, resolvedHall);
+    return;
+  }
+  if (page.type === 'back_cover') {
+    drawBackCoverPage(ctx, w, h, page);
+    return;
+  }
+
+  const box = drawPageChrome(ctx, w, h, page, book, layout, resolvedHall, paperBg);
+  switch (page.type) {
+    case 'toc':
+      drawTocPage(ctx, box, page, layout);
+      break;
+    case 'article':
+      drawArticlePage(ctx, box, page, layout);
+      break;
+    case 'lineage_index':
+      drawLineageIndexPage(ctx, box, page, layout);
+      break;
+    case 'lineage_tree':
+      drawLineageTreePage(ctx, box, page, layout);
+      break;
+    case 'lineage_table':
+      drawLineageTablePage(ctx, box, page, layout);
+      break;
+    default:
+      drawArticlePage(ctx, box, page, layout);
+      break;
+  }
+}
+
+/**
+ * 根据前两步（目录编排 + 版式设置）编译出的谱书版本，生成标准多页 PDF 文档（ADR-0110）。
+ */
+export async function generateBookPdfBlob(
+  book: BookRecord,
+  edition: BookEdition,
+  options: BookPdfGenerationOptions = {},
+): Promise<BookPdfGenerationResult> {
+  const mode = options.mode ?? 'proof';
+  const layout = edition.layoutSnapshot ?? book.layoutConfig;
+  const { widthMm, heightMm } = resolvePaperDimensionsMm(
+    edition.paperSize ?? layout.paperSize,
+  );
+  const widthPt = mmToPt(widthMm);
+  const heightPt = mmToPt(heightMm);
+  const pxPerMm = mode === 'print' ? 7 : 5.5;
+  const pixelWidth = Math.round(widthMm * pxPerMm);
+  const pixelHeight = Math.round(heightMm * pxPerMm);
+
+  const pages = edition.pages ?? [];
+  const total = pages.length;
+  const pdfPages: PdfJpegPageInput[] = [];
+
+  const canvas = document.createElement('canvas');
+  canvas.width = pixelWidth;
+  canvas.height = pixelHeight;
+
+  const resolvedHall = options.resolvedHall ?? book.hallName ?? '';
+  const jpegQuality = mode === 'print' ? 0.94 : 0.88;
+
+  for (let i = 0; i < total; i++) {
+    if (options.signal?.aborted) {
+      throw new DOMException('PDF 生成已取消', 'AbortError');
+    }
+    await renderCompiledPageToCanvas(
+      canvas,
+      pages[i],
+      book,
+      layout,
+      resolvedHall,
+      mode,
+    );
+    const dataUrl = canvas.toDataURL('image/jpeg', jpegQuality);
+    pdfPages.push({
+      jpegBytes: dataUrlToBytes(dataUrl),
+      pixelWidth,
+      pixelHeight,
+      widthPt,
+      heightPt,
+    });
+    options.onProgress?.(i + 1, total);
+
+    // Yield occasionally so UI progress stays smooth on long books
+    if (i % 4 === 3) {
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+
+  const bytes = buildPdfDocument(pdfPages, {
+    title: `${book.bookName}${book.volumeNo ? ` ${book.volumeNo}` : ''}`,
+    creator: '云谱修谱排版引擎',
+  });
+  const blob = new Blob([bytes.buffer as ArrayBuffer], {
+    type: 'application/pdf',
+  });
+
+  return {
+    blob,
+    bytes,
+    pageCount: total,
+    widthMm,
+    heightMm,
+  };
+}

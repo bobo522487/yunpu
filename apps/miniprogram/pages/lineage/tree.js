@@ -14,6 +14,7 @@ const {
   computeCenteredViewport,
   computeResetViewport,
 } = require("../../lib/lineage-viewport");
+const { computeVisibleCanvasItems } = require("../../lib/canvas-viewport");
 const {
   H_CARD_WIDTH,
   resolveOrientationViewMode,
@@ -84,6 +85,11 @@ Page({
   _unsubTheme: null,
   _rulerTimer: null,
   _lastRulerSig: "",
+  _layoutUnits: [],
+  _layoutRows: [],
+  _layoutConnectors: [],
+  _visibleSig: "",
+  _cullTimer: null,
   _inviteSharePath: "",
 
   _ensureSession() {
@@ -127,6 +133,10 @@ Page({
             this._generationRuler = [];
             this._personToUnitMap = {};
             this._lastRulerSig = "";
+            this._layoutUnits = [];
+            this._layoutRows = [];
+            this._layoutConnectors = [];
+            this._visibleSig = "";
           }
           this.setData(patch);
         }
@@ -208,6 +218,52 @@ Page({
     if (this._rulerTimer) {
       clearTimeout(this._rulerTimer);
       this._rulerTimer = null;
+    }
+    if (this._cullTimer) {
+      clearTimeout(this._cullTimer);
+      this._cullTimer = null;
+    }
+  },
+
+  _computeVisibleCanvas(viewX, viewY, scale) {
+    return computeVisibleCanvasItems({
+      units: this._layoutUnits,
+      rows: this._layoutRows,
+      connectors: this._layoutConnectors,
+      viewX,
+      viewY,
+      scale,
+      viewportWidth: this._viewportWidth,
+      viewportHeight: this._viewportHeight,
+    });
+  },
+
+  _syncVisibleCanvas(immediate) {
+    const flush = () => {
+      this._cullTimer = null;
+      const visible = this._computeVisibleCanvas(
+        this._currentX,
+        this._currentY,
+        this._currentScale,
+      );
+      if (visible.signature === this._visibleSig) return;
+      this._visibleSig = visible.signature;
+      this.setData({
+        units: visible.units,
+        horizontalRows: visible.rows,
+        connectors: visible.connectors,
+      });
+    };
+    if (immediate) {
+      if (this._cullTimer) {
+        clearTimeout(this._cullTimer);
+        this._cullTimer = null;
+      }
+      flush();
+      return;
+    }
+    if (!this._cullTimer) {
+      this._cullTimer = setTimeout(flush, 32);
     }
   },
 
@@ -310,10 +366,16 @@ Page({
         )
       : [];
 
+    this._layoutUnits = isHorizontal ? [] : layout.units || [];
+    this._layoutRows = isHorizontal ? layout.rows || [] : [];
+    this._layoutConnectors = layout.connectors || [];
+    const visible = this._computeVisibleCanvas(viewX, viewY, 1);
+    this._visibleSig = visible.signature;
+
     this.setData({
-      units: isHorizontal ? [] : layout.units,
-      horizontalRows: isHorizontal ? layout.rows : [],
-      connectors: layout.connectors,
+      units: visible.units,
+      horizontalRows: visible.rows,
+      connectors: visible.connectors,
       floatingRuler,
       horizontalRuler,
       canvasWidth: layout.width,
@@ -489,6 +551,7 @@ Page({
       this._currentX = Number(e.detail.x) || 0;
       this._currentY = Number(e.detail.y) || 0;
       this._syncFloatingRuler(false);
+      this._syncVisibleCanvas(false);
     }
   },
 
@@ -502,6 +565,7 @@ Page({
       }
       this._syncZoomControls();
       this._syncFloatingRuler(false);
+      this._syncVisibleCanvas(false);
     }
   },
 
@@ -514,6 +578,7 @@ Page({
     this.setData({ scaleValue: next });
     this._syncZoomControls();
     this._syncFloatingRuler(false);
+    this._syncVisibleCanvas(false);
   },
 
   onZoomOut() {
@@ -525,6 +590,7 @@ Page({
     this.setData({ scaleValue: next });
     this._syncZoomControls();
     this._syncFloatingRuler(false);
+    this._syncVisibleCanvas(false);
   },
 
   /** 恢复 100% 缩放（对应 Web 点击缩放百分比按钮）。 */
@@ -533,6 +599,7 @@ Page({
     this.setData({ scaleValue: 1 });
     this._syncZoomControls();
     this._syncFloatingRuler(false);
+    this._syncVisibleCanvas(false);
   },
 
   _animateViewportTo(target, prev) {
@@ -556,6 +623,7 @@ Page({
         });
         this._syncZoomControls();
         this._syncFloatingRuler(true);
+        this._syncVisibleCanvas(true);
       },
     );
   },

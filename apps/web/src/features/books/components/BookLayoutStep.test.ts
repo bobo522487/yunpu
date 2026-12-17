@@ -38,7 +38,7 @@ function makeBook(overrides?: Partial<BookRecord>): BookRecord {
 }
 
 describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
-  it('renders 3 presets on left, flip-book template preview in center, and minimal 8-item settings on right', () => {
+  it('renders 3 presets on left, flip-book template preview in center, and minimal 5-item settings on right', () => {
     const html = renderToStaticMarkup(
       React.createElement(BookLayoutStep, {
         book: makeBook(),
@@ -60,13 +60,11 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(html).toContain('第 1-2 页 / 共 6 页');
     expect(html).toContain('版式静态参考样张');
 
-    // Right: minimal 8-item core settings (no font/density/fine-grained bio tabs)
+    // Right: minimal 5-item core settings (binding 3 items consolidated into「谱书设置」弹窗)
     expect(html).toContain('data-testid="book-layout-minimal-settings"');
-    expect(html).toContain('装订方式');
-    expect(html).toContain('开本方向');
-    expect(html).toContain('装订尺寸');
-    expect(html).toContain('正度16开');
-    expect(html).toContain('大度16开');
+    expect(html).not.toContain('aria-label="装订方式"');
+    expect(html).not.toContain('aria-label="开本方向"');
+    expect(html).not.toContain('aria-label="装订尺寸"');
     expect(html).toContain('页码样式');
     expect(html).toContain('显示堂号');
     expect(html).toContain('谱系图每页世数');

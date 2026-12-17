@@ -215,14 +215,14 @@ describe('ProjectSettingsPage 家族管理分区与权限门控', () => {
       .element(page.getByRole('button', { name: '邀请成员' }))
       .toBeInTheDocument();
 
-    mocks.section = 'clan';
+    mocks.section = 'clan-requests';
     await renderPage();
-    await expect
-      .element(page.getByRole('heading', { name: '族人管理' }))
-      .toBeInTheDocument();
     await expect
       .element(page.getByRole('heading', { name: '族人申请' }))
       .toBeInTheDocument();
+
+    mocks.section = 'clan-bindings';
+    await renderPage();
     await expect
       .element(page.getByRole('heading', { name: '族人绑定' }))
       .toBeInTheDocument();

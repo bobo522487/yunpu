@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import type { Page, PersonDto, ProjectMemberRecord } from '@yunpu/shared'
+import type { ProjectMemberRecord } from '@yunpu/shared'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -11,7 +11,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { apiRequest } from '../../lib/api'
+import { useImeInputProps } from '@/lib/ime'
+import { fetchLineagePersonsPage } from '../lineage/api'
 import { usePersonBindingMutations } from './useMyPersonBinding'
 
 interface AdminBindPersonModalProps {
@@ -22,6 +23,9 @@ interface AdminBindPersonModalProps {
   onChanged?: () => void
 }
 
+const SEARCH_DEBOUNCE_MS = 250
+const CANDIDATE_LIMIT = 50
+
 export function AdminBindPersonModal({
   projectId,
   member,
@@ -30,33 +34,47 @@ export function AdminBindPersonModal({
   onChanged,
 }: AdminBindPersonModalProps) {
   const [search, setSearch] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
   const { adminBindMutation, adminUnbindMutation } =
     usePersonBindingMutations(projectId)
 
+  useEffect(() => {
+    const trimmed = search.trim()
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(trimmed)
+    }, SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [search])
+
+  const searchImeProps = useImeInputProps<HTMLInputElement>({
+    value: search,
+    onChange: (e) => setSearch(e.target.value),
+  })
+
   const personsQuery = useQuery({
-    queryKey: ['admin-bind-persons', projectId],
+    queryKey: ['admin-bind-persons', projectId, debouncedQuery],
     queryFn: () =>
-      apiRequest<Page<PersonDto>>(
-        `/api/v1/projects/${encodeURIComponent(projectId)}/persons?limit=100`
-      ),
+      fetchLineagePersonsPage(projectId, {
+        q: debouncedQuery || undefined,
+        limit: CANDIDATE_LIMIT,
+      }),
     enabled: Boolean(member),
     staleTime: 15_000,
   })
 
   const candidates = useMemo(() => {
-    const items = personsQuery.data?.items ?? []
-    const kw = search.trim().toLowerCase()
-    return items.filter((p) => {
+    const persons = personsQuery.data?.persons ?? []
+    return persons.filter((p) => {
       if (!p.isLiving || p.mergedIntoId) return false
       if (boundPersonIdsByOther.has(p.id)) return false
-      if (!kw) return true
-      return p.displayName.toLowerCase().includes(kw)
+      return true
     })
-  }, [personsQuery.data?.items, search, boundPersonIdsByOther])
+  }, [personsQuery.data?.persons, boundPersonIdsByOther])
 
   const resetAndClose = () => {
     setSearch('')
+    setDebouncedQuery('')
     setError(null)
     onClose()
   }
@@ -64,6 +82,8 @@ export function AdminBindPersonModal({
   if (!member) return null
 
   const busy = adminBindMutation.isPending || adminUnbindMutation.isPending
+  const isSearching =
+    personsQuery.isPending || search.trim() !== debouncedQuery
 
   const handleBind = async (personId: string) => {
     setError(null)
@@ -125,23 +145,34 @@ export function AdminBindPersonModal({
           ) : null}
 
           <Input
-            placeholder="搜索在世谱系人物姓名..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            placeholder="输入姓名、字辈或字号搜索全谱在世人物..."
+            {...searchImeProps}
           />
 
           <div className="max-h-60 overflow-y-auto divide-y divide-border rounded-md border border-border">
-            {personsQuery.isPending ? (
+            {isSearching ? (
               <div className="p-4 text-center text-xs text-muted-foreground">
-                正在加载在世人物列表...
+                正在搜索在世谱系人物...
+              </div>
+            ) : personsQuery.isError ? (
+              <div
+                role="alert"
+                className="p-4 text-center text-xs text-destructive"
+              >
+                加载人物列表失败，请稍后重试
               </div>
             ) : candidates.length === 0 ? (
               <div className="p-4 text-center text-xs text-muted-foreground">
-                没有可绑定的在世人物
+                {debouncedQuery
+                  ? `未找到匹配「${debouncedQuery}」的可绑定在世人物`
+                  : '没有可绑定的在世人物'}
               </div>
             ) : (
               candidates.map((p) => {
                 const isCurrent = member.boundPerson?.personId === p.id
+                const metaParts: string[] = []
+                if (p.generationWord) metaParts.push(`${p.generationWord}字辈`)
+                if (p.birthYear) metaParts.push(`生于 ${p.birthYear} 年`)
                 return (
                   <div
                     key={p.id}
@@ -151,9 +182,9 @@ export function AdminBindPersonModal({
                       <div className="truncate font-medium text-foreground">
                         {p.displayName || '未命名人物'}
                       </div>
-                      {p.birthYear ? (
+                      {metaParts.length > 0 ? (
                         <div className="text-xs text-muted-foreground">
-                          生于 {p.birthYear} 年
+                          {metaParts.join(' · ')}
                         </div>
                       ) : null}
                     </div>
@@ -162,7 +193,7 @@ export function AdminBindPersonModal({
                       size="sm"
                       variant={isCurrent ? 'secondary' : 'outline'}
                       disabled={busy || isCurrent}
-                      className="h-7 px-2.5 text-xs shrink-0"
+                      className="h-7 shrink-0 px-2.5 text-xs"
                       onClick={() => void handleBind(p.id)}
                     >
                       {isCurrent ? '已绑定' : '选择'}
@@ -172,6 +203,12 @@ export function AdminBindPersonModal({
               })
             )}
           </div>
+
+          {!debouncedQuery && personsQuery.data?.nextCursor ? (
+            <p className="text-[11px] text-muted-foreground">
+              仅展示首批人物，请输入姓名搜索全谱。
+            </p>
+          ) : null}
 
           {error ? (
             <p className="text-xs text-destructive" role="alert">

@@ -1,7 +1,8 @@
 export type FamilyManagementSection =
   | 'info'
   | 'collaborators'
-  | 'clan'
+  | 'clan-requests'
+  | 'clan-bindings'
   | 'danger';
 
 export interface FamilyManagementSearch {
@@ -10,13 +11,23 @@ export interface FamilyManagementSearch {
 
 export const DEFAULT_FAMILY_MANAGEMENT_SECTION: FamilyManagementSection = 'info';
 
+export function isClanManagementSection(
+  section: FamilyManagementSection,
+): boolean {
+  return section === 'clan-requests' || section === 'clan-bindings';
+}
+
 export function parseFamilyManagementSection(
   raw: unknown,
 ): FamilyManagementSection {
+  if (raw === 'clan') {
+    return 'clan-requests';
+  }
   if (
     raw === 'info' ||
     raw === 'collaborators' ||
-    raw === 'clan' ||
+    raw === 'clan-requests' ||
+    raw === 'clan-bindings' ||
     raw === 'danger'
   ) {
     return raw;

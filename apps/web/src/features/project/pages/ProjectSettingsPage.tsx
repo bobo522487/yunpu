@@ -29,7 +29,10 @@ import {
   type FamilyFieldErrors,
   type FamilyProfileFormValues,
 } from '../components/FamilyProfileFields';
-import { ProjectClanMembersSection } from '../components/ProjectClanMembersSection';
+import {
+  ProjectClanBindingsSection,
+  ProjectClanRequestsSection,
+} from '../components/ProjectClanMembersSection';
 import { ProjectCollaboratorsSection } from '../components/ProjectCollaboratorsSection';
 import {
   parseFamilyManagementSection,
@@ -48,7 +51,8 @@ const SUPPORTED_ICON_TYPES = new Set([
 const SECTION_TITLES: Record<FamilyManagementSection, string> = {
   info: '家族信息',
   collaborators: '协作管理',
-  clan: '族人管理',
+  'clan-requests': '族人申请',
+  'clan-bindings': '族人绑定',
   danger: '删除家族',
 };
 
@@ -480,9 +484,18 @@ const ProjectSettingsPage: React.FC = () => {
           />
         )}
 
-        {/* 分区 3：族人管理 */}
-        {activeSection === 'clan' && (
-          <ProjectClanMembersSection
+        {/* 分区 3a：族人管理 / 族人申请 */}
+        {activeSection === 'clan-requests' && (
+          <ProjectClanRequestsSection
+            projectId={activeProjectId}
+            projectName={activeProject.name}
+            canManageMembers={canManageMembers}
+          />
+        )}
+
+        {/* 分区 3b：族人管理 / 族人绑定 */}
+        {activeSection === 'clan-bindings' && (
+          <ProjectClanBindingsSection
             projectId={activeProjectId}
             projectName={activeProject.name}
             canManageMembers={canManageMembers}

@@ -146,4 +146,8 @@ export interface BookMetaInput {
   editor: string;
   compilationDate: string;
   publishingMeta?: BookPublishingMeta;
+  /** 物理装订参数（单一真相源收口至「谱书设置」弹窗） */
+  bindingStyle?: BookLayoutConfig['bindingStyle'];
+  openDirection?: BookLayoutConfig['openDirection'];
+  paperSize?: BookLayoutConfig['paperSize'];
 }

@@ -62,6 +62,9 @@ interface DraftState {
   volumeNo: string;
   editor: string;
   compilationDate: string;
+  bindingStyle: BookLayoutConfig['bindingStyle'];
+  openDirection: 'right' | 'left';
+  paperSize: BookLayoutConfig['paperSize'];
   publishingMeta: BookPublishingMeta;
 }
 
@@ -77,6 +80,21 @@ function buildInitialDraft(
     DEFAULT_BOOK_LAYOUT.publishingMeta ??
     {};
 
+  const baseBinding =
+    initialValue?.bindingStyle ??
+    layoutConfig?.bindingStyle ??
+    DEFAULT_BOOK_LAYOUT.bindingStyle;
+  const baseDirection =
+    initialValue?.openDirection ??
+    layoutConfig?.openDirection ??
+    (baseBinding === 'thread' ? 'right' : 'left');
+  const rawPaperSize =
+    initialValue?.paperSize ??
+    layoutConfig?.paperSize ??
+    DEFAULT_BOOK_LAYOUT.paperSize;
+  const basePaperSize: BookLayoutConfig['paperSize'] =
+    rawPaperSize === 'a4_210x297' ? 'a4_210x297' : 'k16_185x260';
+
   return {
     bookName: initialValue?.bookName ?? '',
     headerName: initialValue?.headerName ?? '',
@@ -89,6 +107,9 @@ function buildInitialDraft(
           : '',
     editor: initialValue?.editor ?? '',
     compilationDate: initialValue?.compilationDate ?? (mode === 'create' ? today : ''),
+    bindingStyle: baseBinding,
+    openDirection: baseDirection,
+    paperSize: basePaperSize,
     publishingMeta: {
       ...basePub,
       ...(basePub.pageTemplates
@@ -169,6 +190,9 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
       sections: createEmptyBookSections(),
       layoutConfig: {
         ...baseLayout,
+        bindingStyle: draft.bindingStyle,
+        openDirection: draft.openDirection,
+        paperSize: draft.paperSize,
         publishingMeta: pub,
       },
       updatedAt: '',
@@ -314,6 +338,9 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
       volumeNo: sanitizeVolumeNo(draft.volumeNo),
       editor: draft.editor.trim(),
       compilationDate: draft.compilationDate.trim(),
+      bindingStyle: draft.bindingStyle,
+      openDirection: draft.openDirection,
+      paperSize: draft.paperSize,
       publishingMeta: {
         ...draft.publishingMeta,
         ...(draft.publishingMeta.fieldStyles === undefined
@@ -511,14 +538,14 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
             id={titleId}
             className="text-[15px] font-semibold text-foreground truncate"
           >
-            {mode === 'create' ? '新建谱书' : '封面与扉页'}
+            {mode === 'create' ? '新建谱书' : '谱书设置'}
           </h2>
         </div>
 
         <div
           className="inline-flex items-center gap-1 rounded-lg bg-[var(--surface-subtle)] p-1 border border-border/70"
           role="tablist"
-          aria-label="封面与扉页配置分组"
+          aria-label="谱书设置分组"
         >
           {FRONT_MATTER_TABS.map((tab, idx) => {
             const active = activeTab === tab.id;
@@ -574,6 +601,135 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
           aria-labelledby={`tab-fm-${activeTab}`}
           className="w-full lg:w-[300px] shrink-0 lg:border-r border-b lg:border-b-0 border-border bg-background lg:overflow-y-auto p-4 space-y-4"
         >
+          {/* 全局装订与开本（单一真相源，影响预览顺序与 PDF/翻书生成） */}
+          <div
+            data-testid="book-settings-binding-card"
+            className="rounded-lg border border-border/80 bg-[var(--surface-subtle)]/40 p-3 space-y-2.5"
+          >
+            <div className="text-[12px] font-semibold text-foreground">
+              装订与开本
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] text-muted-foreground">装订方式</span>
+                <div
+                  role="radiogroup"
+                  aria-label="装订方式"
+                  className="inline-flex items-center gap-0.5 p-0.5 rounded-md border border-border bg-background"
+                >
+                  {(
+                    [
+                      { value: 'thread', label: '仿古线装' },
+                      { value: 'hardcover', label: '硬壳精装' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = draft.bindingStyle === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            bindingStyle: opt.value,
+                            openDirection: opt.value === 'thread' ? 'right' : 'left',
+                          }))
+                        }
+                        className={`h-6 px-2 rounded text-[12px] font-medium transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-primary/10 text-primary'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] text-muted-foreground">开本方向</span>
+                <div
+                  role="radiogroup"
+                  aria-label="开本方向"
+                  className="inline-flex items-center gap-0.5 p-0.5 rounded-md border border-border bg-background"
+                >
+                  {(
+                    [
+                      { value: 'right', label: '右开' },
+                      { value: 'left', label: '左开' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = draft.openDirection === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            openDirection: opt.value,
+                          }))
+                        }
+                        className={`h-6 px-2 rounded text-[12px] font-medium transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-primary/10 text-primary'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] text-muted-foreground">装订尺寸</span>
+                <div
+                  role="radiogroup"
+                  aria-label="装订尺寸"
+                  className="inline-flex items-center gap-0.5 p-0.5 rounded-md border border-border bg-background"
+                >
+                  {(
+                    [
+                      { value: 'k16_185x260', label: '正度16开' },
+                      { value: 'a4_210x297', label: '大度16开' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = draft.paperSize === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            paperSize: opt.value,
+                          }))
+                        }
+                        className={`h-6 px-2 rounded text-[12px] font-medium transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-primary/10 text-primary'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+
           {activeTab === 'cover' ? (
             <div className="space-y-3">{sharedFiveFields}</div>
           ) : (
@@ -714,26 +870,28 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
             className="flex items-center justify-center"
             style={{ gap: SPREAD_GAP_PX }}
           >
-            <ScaledPageCard
-              label={currentTabDef.leftPageLabel}
-              page={leftPage}
-              book={previewBook}
-              resolvedHall={resolvedHall}
-              highlightedField={focusedField}
-              qrImageDataUrl={effectiveQrImageDataUrl}
-              scale={spreadScale}
-              fontFamilyCss={fontFamilyCss}
-            />
-            <ScaledPageCard
-              label={currentTabDef.rightPageLabel}
-              page={rightPage}
-              book={previewBook}
-              resolvedHall={resolvedHall}
-              highlightedField={focusedField}
-              qrImageDataUrl={effectiveQrImageDataUrl}
-              scale={spreadScale}
-              fontFamilyCss={fontFamilyCss}
-            />
+            {(draft.openDirection === 'right'
+              ? [
+                  { label: currentTabDef.rightPageLabel, page: rightPage },
+                  { label: currentTabDef.leftPageLabel, page: leftPage },
+                ]
+              : [
+                  { label: currentTabDef.leftPageLabel, page: leftPage },
+                  { label: currentTabDef.rightPageLabel, page: rightPage },
+                ]
+            ).map((slot) => (
+              <ScaledPageCard
+                key={slot.page.type}
+                label={slot.label}
+                page={slot.page}
+                book={previewBook}
+                resolvedHall={resolvedHall}
+                highlightedField={focusedField}
+                qrImageDataUrl={effectiveQrImageDataUrl}
+                scale={spreadScale}
+                fontFamilyCss={fontFamilyCss}
+              />
+            ))}
           </div>
         </section>
 

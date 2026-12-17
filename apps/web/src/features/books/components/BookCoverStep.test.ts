@@ -88,7 +88,10 @@ describe('BookFrontMatterEditor（新建/编辑谱书弹窗 · 封面与扉页�
     expect(createHtml).not.toContain('导出 PDF');
 
     const editHtml = render('edit');
-    expect(editHtml).toContain('封面与扉页');
+    expect(editHtml).toContain('谱书设置');
+    expect(editHtml).toContain('装订与开本');
+    expect(editHtml).toContain('开本方向');
+    expect(editHtml).toContain('装订尺寸');
     expect(editHtml).toContain('确定');
     expect(editHtml).toContain('取消');
   });

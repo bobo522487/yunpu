@@ -379,6 +379,15 @@ export function useBookActions(projectId: string) {
           sections: createEmptySections(),
           layoutConfig: {
             ...DEFAULT_BOOK_LAYOUT,
+            ...(meta.bindingStyle !== undefined
+              ? { bindingStyle: meta.bindingStyle }
+              : {}),
+            ...(meta.openDirection !== undefined
+              ? { openDirection: meta.openDirection }
+              : {}),
+            ...(meta.paperSize !== undefined
+              ? { paperSize: meta.paperSize }
+              : {}),
             ...(meta.publishingMeta
               ? { publishingMeta: meta.publishingMeta }
               : {}),
@@ -420,14 +429,30 @@ export function useBookActions(projectId: string) {
         ...(meta.compilationDate !== undefined
           ? { compilationDate: meta.compilationDate }
           : {}),
-        ...(meta.publishingMeta !== undefined
+        ...(meta.publishingMeta !== undefined ||
+        meta.bindingStyle !== undefined ||
+        meta.openDirection !== undefined ||
+        meta.paperSize !== undefined
           ? {
               layoutConfig: {
                 ...b.layoutConfig,
-                publishingMeta: {
-                  ...(b.layoutConfig.publishingMeta ?? {}),
-                  ...meta.publishingMeta,
-                },
+                ...(meta.bindingStyle !== undefined
+                  ? { bindingStyle: meta.bindingStyle }
+                  : {}),
+                ...(meta.openDirection !== undefined
+                  ? { openDirection: meta.openDirection }
+                  : {}),
+                ...(meta.paperSize !== undefined
+                  ? { paperSize: meta.paperSize }
+                  : {}),
+                ...(meta.publishingMeta !== undefined
+                  ? {
+                      publishingMeta: {
+                        ...(b.layoutConfig.publishingMeta ?? {}),
+                        ...meta.publishingMeta,
+                      },
+                    }
+                  : {}),
               },
             }
           : {}),

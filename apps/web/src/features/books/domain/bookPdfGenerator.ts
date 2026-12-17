@@ -739,9 +739,12 @@ function drawCoverPage(
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
+    const coverSpineOnRight =
+      resolveBookLayoutOptions(book.layoutConfig).openDirection === 'right';
     if (book.layoutConfig.bindingStyle === 'thread') {
-      // Vertical spine line + 4-hole thread binding stitches on left
-      const stitchX = Math.round(w * 0.072);
+      // Vertical spine line + 4-hole thread binding stitches on spine side
+      const stitchX = Math.round(w * (coverSpineOnRight ? 0.928 : 0.072));
+      const edgeX = coverSpineOnRight ? w : 0;
       ctx.strokeStyle = palette.threadColor;
       ctx.lineWidth = Math.max(1.8, 1.5 * scale);
       ctx.beginPath();
@@ -752,7 +755,7 @@ function drawCoverPage(
       const holeYs = [h * 0.16, h * 0.39, h * 0.61, h * 0.84];
       for (const hy of holeYs) {
         ctx.beginPath();
-        ctx.moveTo(0, hy);
+        ctx.moveTo(edgeX, hy);
         ctx.lineTo(stitchX, hy);
         ctx.stroke();
         ctx.fillStyle = palette.threadColor;
@@ -761,8 +764,8 @@ function drawCoverPage(
         ctx.fill();
       }
     } else {
-      // Subtle hardcover spine crease groove on left
-      const creaseX = Math.round(w * 0.04);
+      // Subtle hardcover spine crease groove on spine side
+      const creaseX = Math.round(w * (coverSpineOnRight ? 0.96 : 0.04));
       ctx.strokeStyle = 'rgba(0,0,0,0.2)';
       ctx.lineWidth = Math.max(1, 1 * scale);
       ctx.beginPath();
@@ -771,10 +774,12 @@ function drawCoverPage(
       ctx.stroke();
     }
 
-    // Title slip (题签) on upper-right matching FrontMatterPage geometry
+    // Title slip (题签) away from spine side (right-open -> left, left-open -> right)
     const slipW = Math.round(w * 0.295);
     const slipH = Math.round(h * 0.585);
-    const slipX = Math.round(w * (1 - 0.095 - 0.295));
+    const slipX = coverSpineOnRight
+      ? Math.round(w * 0.095)
+      : Math.round(w * (1 - 0.095 - 0.295));
     const slipY = Math.round(h * 0.075);
 
     ctx.save();
@@ -1332,8 +1337,11 @@ function drawBackCoverPage(
   if (palette.isThreadBound) {
     ctx.fillStyle = palette.clothBg;
     ctx.fillRect(0, 0, w, h);
+    const backSpineOnLeft =
+      resolveBookLayoutOptions(book.layoutConfig).openDirection === 'right';
     if (book.layoutConfig.bindingStyle === 'thread') {
-      const stitchX = Math.round(w * 0.928);
+      const stitchX = Math.round(w * (backSpineOnLeft ? 0.072 : 0.928));
+      const edgeX = backSpineOnLeft ? 0 : w;
       ctx.strokeStyle = palette.threadColor;
       ctx.lineWidth = 2.4;
       ctx.beginPath();
@@ -1343,11 +1351,11 @@ function drawBackCoverPage(
       for (const hy of [h * 0.16, h * 0.39, h * 0.61, h * 0.84]) {
         ctx.beginPath();
         ctx.moveTo(stitchX, hy);
-        ctx.lineTo(w, hy);
+        ctx.lineTo(edgeX, hy);
         ctx.stroke();
       }
     } else {
-      const creaseX = Math.round(w * 0.96);
+      const creaseX = Math.round(w * (backSpineOnLeft ? 0.04 : 0.96));
       ctx.strokeStyle = 'rgba(0,0,0,0.2)';
       ctx.lineWidth = 1.2;
       ctx.beginPath();

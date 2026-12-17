@@ -1,5 +1,6 @@
 import type { CoreFrontMatterPayload } from '@yunpu/genealogy-core';
 import React from 'react';
+import { resolveBookLayoutOptions } from '../domain/bookLayoutPresets';
 import {
   buildSealText,
   COVER_PALETTE_BY_STYLE,
@@ -144,32 +145,41 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
     const sealText = payload.sealText || buildSealText(hallText);
 
     if (palette.isThreadBound) {
+      const openDirection = resolveBookLayoutOptions(book.layoutConfig).openDirection;
+      const spineSide: 'left' | 'right' = openDirection === 'right' ? 'right' : 'left';
       return (
         <div
           data-front-matter-type="cover"
           data-front-matter-style={coverStyle}
+          data-spine-side={spineSide}
           className="relative flex-1 overflow-hidden select-none"
           style={{
             backgroundColor: palette.clothBg,
             backgroundImage:
-              'radial-gradient(circle at 68% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)',
+              spineSide === 'right'
+                ? 'radial-gradient(circle at 32% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)'
+                : 'radial-gradient(circle at 68% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)',
           }}
         >
           {book.layoutConfig.bindingStyle === 'thread' ? (
-            <ThreadBindingSpine side="left" threadColor={palette.threadColor} />
+            <ThreadBindingSpine side={spineSide} threadColor={palette.threadColor} />
           ) : (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-[4%] w-px bg-black/20 shadow-[1px_0_0_rgba(255,255,255,0.08)]"
+              className={
+                spineSide === 'right'
+                  ? 'pointer-events-none absolute inset-y-0 right-[4%] w-px bg-black/20 shadow-[-1px_0_0_rgba(255,255,255,0.08)]'
+                  : 'pointer-events-none absolute inset-y-0 left-[4%] w-px bg-black/20 shadow-[1px_0_0_rgba(255,255,255,0.08)]'
+              }
             />
           )}
 
-          {/* 右上御黄/宣白双线题签 */}
+          {/* 题签置于远离装订线的翻口侧（右开居左、左开居右） */}
           <div
             className="absolute shadow-[0_6px_18px_rgba(0,0,0,0.28)]"
             style={{
               top: '7.5%',
-              right: '9.5%',
+              ...(spineSide === 'right' ? { left: '9.5%' } : { right: '9.5%' }),
               width: '29.5%',
               height: '58.5%',
               backgroundColor: palette.slipBg,
@@ -375,23 +385,32 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
     const palette = COVER_PALETTE_BY_STYLE[coverStyle];
 
     if (palette.isThreadBound) {
+      const openDirection = resolveBookLayoutOptions(book.layoutConfig).openDirection;
+      const spineSide: 'left' | 'right' = openDirection === 'right' ? 'left' : 'right';
       return (
         <div
           data-front-matter-type="back_cover"
           data-front-matter-style={coverStyle}
+          data-spine-side={spineSide}
           className="relative flex-1 overflow-hidden select-none"
           style={{
             backgroundColor: palette.clothBg,
             backgroundImage:
-              'radial-gradient(circle at 32% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)',
+              spineSide === 'left'
+                ? 'radial-gradient(circle at 68% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)'
+                : 'radial-gradient(circle at 32% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)',
           }}
         >
           {book.layoutConfig.bindingStyle === 'thread' ? (
-            <ThreadBindingSpine side="right" threadColor={palette.threadColor} />
+            <ThreadBindingSpine side={spineSide} threadColor={palette.threadColor} />
           ) : (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 right-[4%] w-px bg-black/20 shadow-[-1px_0_0_rgba(255,255,255,0.08)]"
+              className={
+                spineSide === 'left'
+                  ? 'pointer-events-none absolute inset-y-0 left-[4%] w-px bg-black/20 shadow-[1px_0_0_rgba(255,255,255,0.08)]'
+                  : 'pointer-events-none absolute inset-y-0 right-[4%] w-px bg-black/20 shadow-[-1px_0_0_rgba(255,255,255,0.08)]'
+              }
             />
           )}
         </div>

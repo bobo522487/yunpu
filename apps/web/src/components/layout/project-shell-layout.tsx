@@ -70,7 +70,7 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
   const section = urlProjectId ? (segments[2] ?? '') : ''
   const hasBusinessSidebar =
     Boolean(urlProjectId) &&
-    (section === 'lineage' || section === 'articles' || section === 'books')
+    (section === 'lineage' || section === 'articles' || section === 'books' || section === 'settings')
 
   const isDesktop = useSyncExternalStore(
     subscribeToDesktop,

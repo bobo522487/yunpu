@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { useSearch } from '@/context/search-provider'
 import { BookListPanel } from '@/features/books/components/BookListPanel'
 import { ArticleTreePanel } from '@/features/project/components/ArticleTreePanel'
+import { FamilyManagementSidebar } from '@/features/project/components/FamilyManagementSidebar'
 import { LineageTreePanel } from '@/features/project/components/LineageTreePanel'
 
 type ProjectSidebarProps = {
@@ -20,6 +21,7 @@ const sectionTitles: Record<string, string> = {
   lineage: '谱系导航',
   articles: '谱文导航',
   books: '谱书目录',
+  settings: '家族管理',
 }
 
 export function ProjectSidebar({
@@ -42,6 +44,8 @@ export function ProjectSidebar({
       <ArticleTreePanel />
     ) : section === 'books' ? (
       <BookListPanel />
+    ) : section === 'settings' ? (
+      <FamilyManagementSidebar projectId={projectId} />
     ) : null
 
   if (!panel) return null

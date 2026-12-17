@@ -50,8 +50,8 @@ export const railItems = [
   },
   {
     key: 'settings',
-    label: '设置',
-    accessibleLabel: '家族设置',
+    label: '管理',
+    accessibleLabel: '家族管理',
     to: '/projects/:projectId/settings',
     icon: Settings2,
     requiresProject: true,

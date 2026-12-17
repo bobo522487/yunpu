@@ -257,10 +257,24 @@ export const BookFlipReaderStage: React.FC<BookFlipReaderStageProps> = ({
   const numericSpreadPages = currentSpread.indices.filter(
     (i): i is number => typeof i === 'number',
   );
+  const formatSlotLabel = (idx: number | null | undefined) => {
+    if (idx === null) return '衬页';
+    if (typeof idx !== 'number') return '';
+    const pg = pages[idx];
+    if (pg?.type === 'title_page') return `第 ${idx + 1} 页（扉页）`;
+    if (pg?.type === 'copyright') return `第 ${idx + 1} 页（版权）`;
+    if (pg?.type === 'cover') return `第 ${idx + 1} 页（封面）`;
+    if (pg?.type === 'back_cover') return `第 ${idx + 1} 页（封底）`;
+    return `第 ${idx + 1} 页`;
+  };
   const pageRangeLabel =
-    numericSpreadPages.length === 2
-      ? `第 ${numericSpreadPages[0] + 1}-${numericSpreadPages[1] + 1} 页`
-      : `第 ${(numericSpreadPages[0] ?? 0) + 1} 页`;
+    slots.singleIndex !== undefined
+      ? formatSlotLabel(slots.singleIndex)
+      : openDirection === 'right'
+        ? `左 ${formatSlotLabel(slots.leftIndex)} · 右 ${formatSlotLabel(slots.rightIndex)}`
+        : numericSpreadPages.length === 2
+          ? `第 ${numericSpreadPages[0] + 1}-${numericSpreadPages[1] + 1} 页`
+          : formatSlotLabel(numericSpreadPages[0] ?? 0);
 
   const flipTransformStyle: React.CSSProperties =
     flipAnim === 'next'
@@ -653,7 +667,7 @@ export const BookFlipReaderStage: React.FC<BookFlipReaderStageProps> = ({
             max={Math.max(1, pages.length)}
             value={jumpInput}
             onChange={(e) => setJumpInput(e.target.value)}
-            placeholder={String((currentSpread.indices[0] ?? 0) + 1)}
+            placeholder={String((numericSpreadPages[0] ?? 0) + 1)}
             className="w-14 h-6 rounded border border-stone-700 bg-stone-900 px-2 text-center text-[12px] text-stone-100 tabular-nums focus:outline-none focus:border-amber-500"
           />
           <span className="text-[12px] text-stone-500">页</span>

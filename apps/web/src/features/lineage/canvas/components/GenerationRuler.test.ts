@@ -31,6 +31,7 @@ describe('GenerationRuler 统一连贯世次标尺回归守护', () => {
   it('严格遵循「X世」紧凑规范且去除人数统计', () => {
     expect(rulerSrc).toContain('{gen}世');
     expect(rulerSrc).not.toContain('第 {gen} 世');
+    expect(rulerSrc).not.toContain('<span>第</span>');
     expect(rulerSrc).not.toContain('generationCounts');
     expect(rulerSrc).not.toContain('memberCount');
     expect(canvasSrc).not.toContain('generationCounts');

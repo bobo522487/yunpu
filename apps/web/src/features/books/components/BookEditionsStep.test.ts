@@ -61,7 +61,7 @@ function makeEdition(index: number, published = true): BookEdition {
 }
 
 describe('BookEditionsStep (ADR-0110)', () => {
-  it('renders embedded PDF preview pane, 谱书版本 terminology, publish toggle, and no payment UI', () => {
+  it('renders single-column edition cards with new-window PDF preview and download actions', () => {
     mocks.editions = [makeEdition(1, true)];
     const html = renderToStaticMarkup(
       React.createElement(BookEditionsStep, {
@@ -71,21 +71,24 @@ describe('BookEditionsStep (ADR-0110)', () => {
       }),
     );
     expect(html).toContain('谱书版本');
-    expect(html).toContain('生成谱书 PDF');
-    expect(html).toContain('data-testid="book-pdf-preview-pane"');
-    expect(html).toContain('data-testid="download-book-pdf-button"');
+    expect(html).toContain('生成谱书版本');
+    expect(html).toContain('在线预览');
+    expect(html).toContain('data-testid="edition-preview-pdf-button-ed-1"');
+    expect(html).toContain('data-testid="edition-download-pdf-button-ed-1"');
+    expect(html).toContain('下载 PDF');
     expect(html).toContain('下载高清印刷 PDF');
     expect(html).toContain('已同步手机端');
     expect(html).toContain('取消同步');
     expect(html).toContain('同步到手机端');
     expect(html).toContain('已定稿');
+    expect(html).not.toContain('data-testid="book-pdf-preview-pane"');
     expect(html).not.toContain('下载校对稿');
     expect(html).not.toContain('谱例');
     expect(html).not.toContain('余额');
     expect(html).not.toContain('微信支付');
   });
 
-  it('renders empty PDF generation CTA when no editions exist', () => {
+  it('renders empty state CTA when no editions exist', () => {
     mocks.editions = [];
     const html = renderToStaticMarkup(
       React.createElement(BookEditionsStep, {
@@ -94,8 +97,7 @@ describe('BookEditionsStep (ADR-0110)', () => {
         onPrevStep: vi.fn(),
       }),
     );
-    expect(html).toContain('data-testid="book-pdf-empty-state"');
-    expect(html).toContain('立即生成谱书 PDF');
+    expect(html).toContain('立即生成第一份谱书版本');
   });
 
   it('explains the 9-version limit and disables generation when reached', () => {

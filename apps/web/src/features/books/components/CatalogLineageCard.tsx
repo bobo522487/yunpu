@@ -12,7 +12,6 @@ import { getPersonGeneration } from '../../lineage/utils/personDisplay';
 import type { BookCatalogCommand } from '../domain/bookCatalog';
 import type {
   CatalogLineageNode,
-  CatalogSectionCode,
   DescendantScope,
 } from '../types';
 import { SortableRow } from './CatalogDnd';
@@ -24,7 +23,7 @@ import {
 
 export interface CatalogLineageCardProps {
   projectId: string;
-  sectionCode: CatalogSectionCode;
+  volumeId: string;
   node: CatalogLineageNode;
   index: number;
   total: number;
@@ -40,7 +39,7 @@ export interface CatalogLineageCardProps {
 
 export const CatalogLineageCard: React.FC<CatalogLineageCardProps> = ({
   projectId,
-  sectionCode,
+  volumeId,
   node,
   index,
   total,
@@ -71,7 +70,7 @@ export const CatalogLineageCard: React.FC<CatalogLineageCardProps> = ({
     <SortableRow
       id={node.id}
       data={{
-        sectionCode,
+        volumeId,
         parentChapterId,
         nodeType: 'lineage',
         index,
@@ -312,7 +311,7 @@ export const CatalogLineageCard: React.FC<CatalogLineageCardProps> = ({
               onMoveUp={() =>
                 onCommand({
                   type: 'move_node',
-                  sectionCode,
+                  volumeId,
                   parentChapterId,
                   nodeId: node.id,
                   direction: 'up',
@@ -321,7 +320,7 @@ export const CatalogLineageCard: React.FC<CatalogLineageCardProps> = ({
               onMoveDown={() =>
                 onCommand({
                   type: 'move_node',
-                  sectionCode,
+                  volumeId,
                   parentChapterId,
                   nodeId: node.id,
                   direction: 'down',

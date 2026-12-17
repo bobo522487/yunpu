@@ -12,19 +12,16 @@ import {
 import type { LineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
 import {
-  getSectionItems,
   isPlaceholderArticleNode,
-  SECTION_META,
   type BookCatalogCommand,
 } from '../domain/bookCatalog';
 import type {
-  BookRecord,
   CatalogArticleNode,
   CatalogChapterNode,
   CatalogLeafNode,
   CatalogLineageNode,
   CatalogNode,
-  CatalogSectionCode,
+  CatalogVolume,
 } from '../types';
 import { CatalogArticleCard } from './CatalogArticleCard';
 import {
@@ -43,43 +40,46 @@ import {
 
 export interface CatalogSectionProps {
   projectId: string;
-  book: BookRecord;
-  sectionCode: CatalogSectionCode;
+  volume: CatalogVolume;
+  volumeIndex: number;
+  volumeTotal: number;
   isActive: boolean;
   pageRanges: Record<string, { start: number; end: number }>;
   generationWords: string[];
   graphIndexByChart: Record<string, LineageGraphIndex>;
   issueByArticleId: Map<string, BookArticleAuditIssue>;
-  onSelectSection: (section: CatalogSectionCode) => void;
+  onSelectVolume: (volumeId: string) => void;
   onCommand: (command: BookCatalogCommand) => void;
   onRequestReplaceArticle: (node: CatalogArticleNode) => void;
   onRequestPickLineageStart: (node: CatalogLineageNode) => void;
   onRequestPickLineageEnd: (node: CatalogLineageNode) => void;
   onOpenSettings: (node: CatalogLineageNode) => void;
   onRequestDelete: (id: string, title: string) => void;
+  onRequestDeleteVolume: (volume: CatalogVolume) => void;
 }
 
 export const CatalogSection: React.FC<CatalogSectionProps> = ({
   projectId,
-  book,
-  sectionCode,
+  volume,
+  volumeIndex,
+  volumeTotal,
   isActive,
   pageRanges,
   generationWords,
   graphIndexByChart,
   issueByArticleId,
-  onSelectSection,
+  onSelectVolume,
   onCommand,
   onRequestReplaceArticle,
   onRequestPickLineageStart,
   onRequestPickLineageEnd,
   onOpenSettings,
   onRequestDelete,
+  onRequestDeleteVolume,
 }) => {
-  const section = book.sections[sectionCode];
-  const sectionItems = getSectionItems(book.sections, sectionCode);
-  const meta = SECTION_META[sectionCode];
-  const isCollapsed = Boolean(section.collapsed);
+  const volumeId = volume.id;
+  const sectionItems = volume.items;
+  const isCollapsed = Boolean(volume.collapsed);
   const itemIds = sectionItems.map((n) => n.id);
 
   const renderLeafNode = (
@@ -93,7 +93,7 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
       return (
         <CatalogArticleCard
           key={node.id}
-          sectionCode={sectionCode}
+          volumeId={volumeId}
           node={node}
           index={index}
           total={total}
@@ -114,7 +114,7 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
       return (
         <CatalogSystemCard
           key={node.id}
-          sectionCode={sectionCode}
+          volumeId={volumeId}
           node={node}
           index={index}
           total={total}
@@ -130,7 +130,7 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
       <CatalogLineageCard
         key={node.id}
         projectId={projectId}
-        sectionCode={sectionCode}
+        volumeId={volumeId}
         node={node}
         index={index}
         total={total}
@@ -160,7 +160,7 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
         key={ch.id}
         id={ch.id}
         data={{
-          sectionCode,
+          volumeId,
           nodeType: 'chapter',
           index,
         }}
@@ -183,7 +183,7 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
                   onClick={() =>
                     onCommand({
                       type: 'toggle_chapter_collapsed',
-                      sectionCode,
+                      volumeId,
                       chapterId: ch.id,
                     })
                   }
@@ -214,25 +214,23 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
               </div>
 
               <div className="flex items-center gap-0.5 shrink-0">
-                {sectionCode !== 'preface' && (
-                  <CatalogTocToggle
-                    inToc={chInToc}
-                    onToggle={() =>
-                      onCommand({
-                        type: 'update_chapter_meta',
-                        chapterId: ch.id,
-                        inToc: !chInToc,
-                      })
-                    }
-                  />
-                )}
+                <CatalogTocToggle
+                  inToc={chInToc}
+                  onToggle={() =>
+                    onCommand({
+                      type: 'update_chapter_meta',
+                      chapterId: ch.id,
+                      inToc: !chInToc,
+                    })
+                  }
+                />
                 <button
                   type="button"
                   disabled={index === 0}
                   onClick={() =>
                     onCommand({
                       type: 'move_node',
-                      sectionCode,
+                      volumeId,
                       parentChapterId: undefined,
                       nodeId: ch.id,
                       direction: 'up',
@@ -250,7 +248,7 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
                   onClick={() =>
                     onCommand({
                       type: 'move_node',
-                      sectionCode,
+                      volumeId,
                       parentChapterId: undefined,
                       nodeId: ch.id,
                       direction: 'down',
@@ -280,8 +278,8 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
 
             {!chCollapsed && (
               <DroppableContainer
-                id={`chapter::${sectionCode}::${ch.id}`}
-                data={{ kind: 'chapter', sectionCode, chapterId: ch.id }}
+                id={`chapter::${volumeId}::${ch.id}`}
+                data={{ kind: 'chapter', volumeId, chapterId: ch.id }}
                 className="p-2.5 space-y-2"
               >
                 <SortableContext
@@ -290,7 +288,7 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
                 >
                   {ch.children.length === 0 ? (
                     <div className="rounded-md border border-dashed border-border/75 py-3 px-3 text-center text-[12px] text-muted-foreground">
-                      可将谱文或谱系拖拽至此章内
+                      拖拽条目至此章
                     </div>
                   ) : (
                     ch.children.map((child, cIdx) =>
@@ -313,40 +311,49 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
 
   return (
     <section
-      onClick={() => onSelectSection(sectionCode)}
+      onClick={() => onSelectVolume(volumeId)}
       className={`rounded-xl border bg-card transition-colors ${
         isActive
           ? 'border-primary/45 ring-1 ring-primary/15 shadow-2xs'
           : 'border-border/80 hover:border-border'
       }`}
     >
-      {/* 部类标题栏 */}
+      {/* 分卷标题栏 */}
       <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border/60">
-        <div className="flex items-baseline gap-2 min-w-0 flex-wrap">
-          <h2
-            className={`text-[14px] font-semibold tracking-tight ${
-              isActive ? 'text-primary' : 'text-foreground'
-            }`}
+        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectVolume(volumeId);
+            }}
+            className={isActive ? 'text-primary' : 'text-foreground'}
           >
-            {meta.title}
-          </h2>
-          <span className="text-[12px] text-muted-foreground truncate">
-            {meta.tips}
-          </span>
+            <InlineEditableText
+              value={volume.title}
+              onCommit={(next) =>
+                onCommand({
+                  type: 'rename_volume',
+                  volumeId,
+                  title: next,
+                })
+              }
+            />
+          </div>
           <span className="text-[12px] text-muted-foreground tabular-nums">
             {sectionItems.length} 项
           </span>
+          <CatalogPageBadge nodeId={volumeId} pageRanges={pageRanges} />
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onSelectSection(sectionCode);
+              onSelectVolume(volumeId);
               onCommand({
                 type: 'add_chapter',
-                sectionCode,
+                volumeId,
                 title: '新建编章',
               });
             }}
@@ -358,14 +365,45 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
 
           <button
             type="button"
+            disabled={volumeIndex === 0}
+            onClick={(e) => { e.stopPropagation(); onCommand({ type: 'reorder_volume', volumeId, direction: 'up' }); }}
+            title="上移分卷"
+            aria-label={`上移 ${volume.title}`}
+            className="yp-touch-target w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ArrowUp size={13} />
+          </button>
+          <button
+            type="button"
+            disabled={volumeIndex === volumeTotal - 1}
+            onClick={(e) => { e.stopPropagation(); onCommand({ type: 'reorder_volume', volumeId, direction: 'down' }); }}
+            title="下移分卷"
+            aria-label={`下移 ${volume.title}`}
+            className="yp-touch-target w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ArrowDown size={13} />
+          </button>
+          <button
+            type="button"
+            disabled={volumeTotal <= 1}
+            onClick={(e) => { e.stopPropagation(); onRequestDeleteVolume(volume); }}
+            title={volumeTotal <= 1 ? '至少保留一卷' : '删除分卷'}
+            aria-label={`删除 ${volume.title}`}
+            className="yp-touch-target w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-30 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Trash2 size={12} />
+          </button>
+
+          <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               onCommand({
-                type: 'toggle_section_collapsed',
-                sectionCode,
+                type: 'toggle_volume_collapsed',
+                volumeId,
               });
             }}
-            className="yp-touch-target inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="yp-touch-target inline-flex items-center gap-1 ml-1 text-[12px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span>{isCollapsed ? '展开' : '收起'}</span>
             {isCollapsed ? (
@@ -380,8 +418,8 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
       {/* 条目卡片流 */}
       {!isCollapsed && (
         <DroppableContainer
-          id={`section::${sectionCode}`}
-          data={{ kind: 'section', sectionCode }}
+          id={`section::${volumeId}`}
+          data={{ kind: 'section', volumeId }}
           className="p-3.5 space-y-2.5"
         >
           <SortableContext
@@ -389,10 +427,8 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
             strategy={verticalListSortingStrategy}
           >
             {sectionItems.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border/80 bg-[var(--surface-subtle)]/40 py-6 px-4 text-center text-[12px] text-muted-foreground">
-                {sectionCode === 'body'
-                  ? '暂无条目，可从右侧「谱系分支」或「谱文（含文件夹）」加入，或点击右上角「新建章」'
-                  : '暂无条目，可从右侧「谱文（含文件夹）」整夹或单篇加入，或点击右上角「新建章」'}
+              <div className="rounded-lg border border-dashed border-border/80 bg-[var(--surface-subtle)]/40 py-5 px-4 text-center text-[12px] text-muted-foreground">
+                暂无条目，可从右侧加入谱文或谱系
               </div>
             ) : (
               sectionItems.map((node, idx) =>

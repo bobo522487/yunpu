@@ -13,9 +13,12 @@ import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import type { LineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
 import {
-  ACTIVE_CATALOG_SECTION_CODES,
+  BOOK_VOLUME_PRESETS,
+  countCatalogItems,
+  getCatalogVolumes,
   resolveCatalogDropCommand,
   type BookCatalogCommand,
+  type BookVolumePresetId,
   type CatalogDragSource,
   type CatalogDropTarget,
 } from '../domain/bookCatalog';
@@ -23,19 +26,18 @@ import type {
   BookRecord,
   CatalogArticleNode,
   CatalogLineageNode,
-  CatalogSectionCode,
+  CatalogVolume,
 } from '../types';
 import { CatalogFrontMatter } from './CatalogFrontMatter';
 import { CatalogSection } from './CatalogSection';
+import { CatalogVolumeBar } from './CatalogVolumeBar';
 import { LineageSettingsModal } from './LineageSettingsModal';
-
-const SECTION_ORDER = ACTIVE_CATALOG_SECTION_CODES;
 
 export interface BookCatalogWorkbenchProps {
   projectId: string;
   book: BookRecord;
-  activeSection: CatalogSectionCode;
-  onSelectSection: (section: CatalogSectionCode) => void;
+  activeVolumeId: string;
+  onSelectVolume: (volumeId: string) => void;
   auditIssues?: BookArticleAuditIssue[];
   pageRanges?: Record<string, { start: number; end: number }>;
   generationWords?: string[];
@@ -48,15 +50,22 @@ export interface BookCatalogWorkbenchProps {
   onRequestPickLineageEnd: (node: CatalogLineageNode) => void;
 }
 
+interface PendingConfirm {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  command: BookCatalogCommand;
+}
+
 /**
- * 目录编排工作台（单一状态流）：只负责拖拽上下文、当前弹窗与分节编排；
- * 卡片渲染与分节视图拆分到 CatalogSection / Catalog*Card。
+ * 目录编排工作台（单一状态流）：负责拖拽上下文、分卷管理与确认弹窗；
+ * 卡片渲染、分卷视图与工具栏拆分到 CatalogSection / CatalogVolumeBar / Catalog*Card。
  */
 export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
   projectId,
   book,
-  activeSection,
-  onSelectSection,
+  activeVolumeId,
+  onSelectVolume,
   auditIssues = [],
   pageRanges = {},
   generationWords = [],
@@ -71,14 +80,18 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
   const [settingsNode, setSettingsNode] = useState<CatalogLineageNode | null>(
     null,
   );
-  const [deleteTarget, setDeleteTarget] = useState<{
-    id: string;
-    title: string;
-  } | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(
+    null,
+  );
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const volumes = useMemo(
+    () => getCatalogVolumes(book.sections),
+    [book.sections],
   );
 
   const issueByArticleId = useMemo(
@@ -105,6 +118,43 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
     if (command) onCommand(command);
   };
 
+  const handleRequestDeleteNode = (id: string, title: string) => {
+    setPendingConfirm({
+      title: `移出「${title}」`,
+      description: '仅从目录移出，不影响原谱文与谱系。',
+      confirmLabel: '确认移除',
+      command: { type: 'remove_node', nodeId: id },
+    });
+  };
+
+  const handleRequestDeleteVolume = (volume: CatalogVolume) => {
+    if (volume.items.length === 0) {
+      onCommand({ type: 'remove_volume', volumeId: volume.id });
+      return;
+    }
+    setPendingConfirm({
+      title: `删除「${volume.title}」`,
+      description: `将移出该卷内 ${volume.items.length} 个目录条目，不影响原谱文与谱系。`,
+      confirmLabel: '确认删除',
+      command: { type: 'remove_volume', volumeId: volume.id },
+    });
+  };
+
+  const handlePickPreset = (presetId: BookVolumePresetId) => {
+    if (countCatalogItems(book.sections) === 0) {
+      onCommand({ type: 'apply_volume_preset', presetId });
+      return;
+    }
+    const presetName =
+      BOOK_VOLUME_PRESETS.find((p) => p.id === presetId)?.name ?? '';
+    setPendingConfirm({
+      title: `套用「${presetName}」`,
+      description: '当前目录已有条目，套用模板将重置分卷结构，不影响原谱文与谱系。',
+      confirmLabel: '确认套用',
+      command: { type: 'apply_volume_preset', presetId },
+    });
+  };
+
   return (
     <DndContext
       sensors={sensors}
@@ -118,27 +168,32 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
           onToggleTitlePage={onToggleTitlePage}
         />
 
-        {SECTION_ORDER.map((code) => (
+        <CatalogVolumeBar
+          volumeCount={volumes.length}
+          onAddVolume={() => onCommand({ type: 'add_volume' })}
+          onSelectPreset={handlePickPreset}
+        />
+
+        {volumes.map((volume, idx) => (
           <CatalogSection
-            key={code}
+            key={volume.id}
             projectId={projectId}
-            book={book}
-            sectionCode={code}
-            isActive={
-              activeSection === code ||
-              (code === 'body' && activeSection === 'lineage')
-            }
+            volume={volume}
+            volumeIndex={idx}
+            volumeTotal={volumes.length}
+            isActive={activeVolumeId === volume.id}
             pageRanges={pageRanges}
             generationWords={generationWords}
             graphIndexByChart={graphIndexByChart}
             issueByArticleId={issueByArticleId}
-            onSelectSection={onSelectSection}
+            onSelectVolume={onSelectVolume}
             onCommand={onCommand}
             onRequestReplaceArticle={onRequestReplaceArticle}
             onRequestPickLineageStart={onRequestPickLineageStart}
             onRequestPickLineageEnd={onRequestPickLineageEnd}
             onOpenSettings={setSettingsNode}
-            onRequestDelete={(id, title) => setDeleteTarget({ id, title })}
+            onRequestDelete={handleRequestDeleteNode}
+            onRequestDeleteVolume={handleRequestDeleteVolume}
           />
         ))}
 
@@ -158,18 +213,16 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
         />
 
         <ConfirmDialog
-          open={Boolean(deleteTarget)}
-          title={`移出「${deleteTarget?.title ?? ''}」`}
-          description="仅从当前谱书目录中移除该条目，不会删除原始谱文或谱系人物。"
-          confirmLabel="确认移除"
+          open={Boolean(pendingConfirm)}
+          title={pendingConfirm?.title ?? ''}
+          description={pendingConfirm?.description ?? ''}
+          confirmLabel={pendingConfirm?.confirmLabel ?? '确认'}
           danger
           onConfirm={() => {
-            if (deleteTarget) {
-              onCommand({ type: 'remove_node', nodeId: deleteTarget.id });
-            }
-            setDeleteTarget(null);
+            if (pendingConfirm) onCommand(pendingConfirm.command);
+            setPendingConfirm(null);
           }}
-          onCancel={() => setDeleteTarget(null)}
+          onCancel={() => setPendingConfirm(null)}
         />
       </div>
     </DndContext>

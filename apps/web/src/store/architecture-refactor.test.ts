@@ -227,5 +227,5 @@ test('articleDirectoryToTreeItems and buildArticlesByKey isolate articles by pro
   assert.equal(map2[makeArticleStorageKey('proj-2', 'shared-id')].title, '乙谱');
 
   const sections = createEmptySections();
-  assert.deepEqual(Object.keys(sections), ['preface', 'body', 'lineage', 'appendix']);
+  assert.deepEqual(Object.keys(sections), ['preface', 'body', 'lineage', 'appendix', 'volumes']);
 });

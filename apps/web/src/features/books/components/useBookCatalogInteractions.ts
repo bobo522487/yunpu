@@ -2,14 +2,12 @@ import type React from 'react';
 import { toast } from 'sonner';
 import {
   findArticleNodeById,
-  SECTION_META,
   type BookCatalogCommand,
 } from '../domain/bookCatalog';
 import type {
   BookRecord,
   CatalogArticleNode,
   CatalogLineageNode,
-  CatalogSectionCode,
 } from '../types';
 import type {
   AssetPickerSelectionMode,
@@ -19,7 +17,8 @@ import type {
 
 export interface UseBookCatalogInteractionsArgs {
   activeBook: BookRecord;
-  activeSection: CatalogSectionCode;
+  activeVolumeId: string;
+  activeVolumeTitle: string;
   selectionMode: AssetPickerSelectionMode | null;
   setSelectionMode: React.Dispatch<
     React.SetStateAction<AssetPickerSelectionMode | null>
@@ -32,13 +31,14 @@ export interface UseBookCatalogInteractionsArgs {
 }
 
 /**
- * 目录编排交互处理器（ADR-0099 W14）：把选人/选谱文/替换引用等命令式回调
+ * 目录编排交互处理器（ADR-0099 W14 / ADR-0106）：把选人/选谱文/替换引用等命令式回调
  * 由 BookCatalogStep 统一调用；通过同一 dispatchCatalogCommand 与 selectionMode
  * 写入，保持单一状态流与命令流。
  */
 export function useBookCatalogInteractions({
   activeBook,
-  activeSection,
+  activeVolumeId,
+  activeVolumeTitle,
   selectionMode,
   setSelectionMode,
   setPickerTab,
@@ -51,7 +51,11 @@ export function useBookCatalogInteractions({
       return;
     }
     if (command.type === 'add_chapter') {
-      toast.success('已新建编章，点击标题即可修改名称');
+      toast.success('已新建编章');
+    } else if (command.type === 'add_volume') {
+      toast.success('已新增分卷');
+    } else if (command.type === 'apply_volume_preset') {
+      toast.success('已套用分卷模板');
     } else if (
       command.type === 'remove_node' &&
       selectionMode?.nodeId === command.nodeId
@@ -62,7 +66,7 @@ export function useBookCatalogInteractions({
 
   const handlePickLineageMember: BookAssetPickerPanelProps['onPickLineageMember'] =
     ({ chartId, chartName, person, generation }) => {
-        const memberName = person.displayName || '未命名族人';
+      const memberName = person.displayName || '未命名族人';
 
       if (selectionMode?.kind === 'replace_lineage_start') {
         handleCatalogCommand({
@@ -94,10 +98,9 @@ export function useBookCatalogInteractions({
         return;
       }
 
-      const targetSection: CatalogSectionCode = activeSection;
       handleCatalogCommand({
         type: 'add_lineage_ref',
-        sectionCode: targetSection,
+        volumeId: activeVolumeId,
         payload: {
           chartId,
           chartName,
@@ -111,16 +114,13 @@ export function useBookCatalogInteractions({
           shixiConfig: { enabled: true, inToc: true, tocTitle: '谱系表' },
         },
       });
-      toast.success(
-        `已将「${memberName}」加入${SECTION_META[targetSection].title}`,
-      );
+      toast.success(`已将「${memberName}」加入${activeVolumeTitle}`);
     };
 
   const handlePickArticle: BookAssetPickerPanelProps['onPickArticle'] = ({
     sourceArticleId,
     sourceTitle,
   }) => {
-
     if (selectionMode?.kind === 'replace_article') {
       const targetNode = findArticleNodeById(
         activeBook.sections,
@@ -140,15 +140,12 @@ export function useBookCatalogInteractions({
       return;
     }
 
-    const targetSection: CatalogSectionCode = activeSection;
     handleCatalogCommand({
       type: 'add_articles',
-      sectionCode: targetSection,
+      volumeId: activeVolumeId,
       articles: [{ sourceArticleId, sourceTitle }],
     });
-    toast.success(
-      `已将「${sourceTitle}」加入${SECTION_META[targetSection].title}`,
-    );
+    toast.success(`已将「${sourceTitle}」加入${activeVolumeTitle}`);
   };
 
   const handleRequestReplaceArticle = (node: CatalogArticleNode) => {
@@ -163,15 +160,14 @@ export function useBookCatalogInteractions({
   const handlePickArticleFolder: NonNullable<
     BookAssetPickerPanelProps['onPickArticleFolder']
   > = ({ folderName, articles }) => {
-    const targetSection: CatalogSectionCode = activeSection;
     handleCatalogCommand({
       type: 'add_article_folder',
-      sectionCode: targetSection,
+      volumeId: activeVolumeId,
       folderName,
       articles,
     });
     toast.success(
-      `已将文件夹「${folderName}」作为编章加入${SECTION_META[targetSection].title}（共 ${articles.length} 篇）`,
+      `已将「${folderName}」加入${activeVolumeTitle}（${articles.length} 篇）`,
     );
   };
 
@@ -180,7 +176,7 @@ export function useBookCatalogInteractions({
     setSelectionMode({
       kind: 'replace_lineage_start',
       nodeId: node.id,
-      label: `重新选择「${node.totalTitle}」的起始族人`,
+      label: `选择「${node.totalTitle}」起始族人`,
     });
   };
 
@@ -189,7 +185,7 @@ export function useBookCatalogInteractions({
     setSelectionMode({
       kind: 'replace_lineage_end',
       nodeId: node.id,
-      label: `选择「${node.totalTitle}」的结束族人`,
+      label: `选择「${node.totalTitle}」结束族人`,
     });
   };
 

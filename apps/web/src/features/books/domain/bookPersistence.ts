@@ -15,8 +15,6 @@ import type {
   BookQrCodeResponse,
   BookLayoutConfig,
   BookRecord,
-  CatalogSectionCode,
-  CatalogSectionState,
 } from '../types';
 import { normalizeBookCatalogSections } from './bookCatalog';
 
@@ -36,7 +34,7 @@ export interface BookPatchPayload {
   volumeNo?: string;
   editor?: string;
   compilationDate?: string;
-  sections?: Record<CatalogSectionCode, CatalogSectionState>;
+  sections?: BookRecord['sections'];
   layoutConfig?: BookLayoutConfig;
 }
 

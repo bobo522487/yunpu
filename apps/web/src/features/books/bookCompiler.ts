@@ -27,7 +27,6 @@ import type {
   BookRecord,
   CatalogLeafNode,
   CatalogLineageNode,
-  CatalogNode,
   CatalogSectionCode,
   CatalogSystemNode,
   CompiledLineageEntry,
@@ -35,11 +34,7 @@ import type {
   CompiledTocEntry,
 } from './types';
 import { formatTimestampNow } from './bookFormat';
-import {
-  ACTIVE_CATALOG_SECTION_CODES,
-  flattenCatalogLeaves,
-  normalizeBookCatalogSections,
-} from './domain/bookCatalog';
+import { getCatalogVolumes } from './domain/bookCatalog';
 import { buildFrontMatterPages } from './domain/bookFrontMatter';
 
 
@@ -259,21 +254,34 @@ export function computeCatalogPageRanges(
       prev.end = Math.max(prev.end, page.pageNo);
     }
   }
-  const normalized = normalizeBookCatalogSections(sections);
-  for (const code of ACTIVE_CATALOG_SECTION_CODES) {
-    for (const node of normalized[code].items) {
-      if (node.nodeType !== 'chapter') continue;
-      let start = Number.POSITIVE_INFINITY;
-      let end = 0;
-      for (const child of node.children) {
-        const childRange = ranges[child.id];
-        if (!childRange) continue;
-        start = Math.min(start, childRange.start);
-        end = Math.max(end, childRange.end);
+  for (const vol of getCatalogVolumes(sections)) {
+    let volStart = Number.POSITIVE_INFINITY;
+    let volEnd = 0;
+    for (const node of vol.items) {
+      if (node.nodeType === 'chapter') {
+        let start = Number.POSITIVE_INFINITY;
+        let end = 0;
+        for (const child of node.children) {
+          const childRange = ranges[child.id];
+          if (!childRange) continue;
+          start = Math.min(start, childRange.start);
+          end = Math.max(end, childRange.end);
+        }
+        if (Number.isFinite(start) && end > 0) {
+          ranges[node.id] = { start, end };
+          volStart = Math.min(volStart, start);
+          volEnd = Math.max(volEnd, end);
+        }
+      } else {
+        const leafRange = ranges[node.id];
+        if (leafRange) {
+          volStart = Math.min(volStart, leafRange.start);
+          volEnd = Math.max(volEnd, leafRange.end);
+        }
       }
-      if (Number.isFinite(start) && end > 0) {
-        ranges[node.id] = { start, end };
-      }
+    }
+    if (Number.isFinite(volStart) && volEnd > 0) {
+      ranges[vol.id] = { start: volStart, end: volEnd };
     }
   }
   return ranges;
@@ -312,118 +320,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     });
   }
 
-  // Compile preface items BEFORE TOC (卷首：显示在目录之前的内容)
-  const prefaceLeaves = flattenCatalogLeaves(book.sections.preface.items);
-  const preTocPages: CompiledPage[] = [];
-
-  const appendSystemPages = (
-    targetList: CompiledPage[],
-    sectionCode: CatalogSectionCode,
-    sectionLabel: string,
-    leaf: CatalogSystemNode,
-    chapterTitle?: string,
-    allowToc = true,
-  ) => {
-    const html = buildSystemNodeHtml(leaf, book, generationWords);
-    totalWords += computeWordCount(html);
-    const chunks = splitHtmlIntoPages(html, charsPerPage);
-    const shouldToc = allowToc && leaf.inToc !== false;
-    chunks.forEach((chunkHtml, idx) => {
-      const pageNo =
-        targetList === preTocPages ? pages.length + 1 + preTocPages.length : targetList.length + 1;
-      if (idx === 0 && shouldToc) {
-        tocEntries.push({
-          title: leaf.displayTitle,
-          sectionLabel: chapterTitle || sectionLabel,
-          pageNo,
-          level: chapterTitle ? 2 : 1,
-        });
-      }
-      targetList.push({
-        pageNo,
-        sourceNodeId: leaf.id,
-        type: 'article',
-        sectionCode,
-        headerTitle: book.headerName || book.bookName,
-        eyebrowTitle: chapterTitle || sectionLabel,
-        hallName: book.hallName || '',
-        chapterTitle,
-        title: idx === 0 ? leaf.displayTitle : `${leaf.displayTitle}（续）`,
-        author: book.editor || undefined,
-        contentHtml: chunkHtml,
-      });
-    });
-  };
-
-  const appendArticlePages = (
-    targetList: CompiledPage[],
-    sectionCode: CatalogSectionCode,
-    sectionLabel: string,
-    leaf: Extract<CatalogLeafNode, { nodeType: 'article' }>,
-    chapterTitle?: string,
-    recordToc = true
-  ) => {
-    if (!leaf.sourceArticleId.trim()) return;
-    const key = makeArticleStorageKey(projectId, leaf.sourceArticleId);
-    const doc = articlesByKey[key];
-    const html = doc?.contentJson
-      ? contentJsonToOutputHtml(doc.contentJson, { projectId, personsByChart })
-      : `<p>「${leaf.displayTitle}」引用自谱文《${leaf.sourceTitle}》，当前暂无正文或原谱文已被移除。</p>`;
-    const wc = doc ? doc.wordCount : computeWordCount(html);
-    totalWords += wc;
-
-    const chunks = splitHtmlIntoPages(html, charsPerPage);
-    chunks.forEach((chunkHtml, idx) => {
-      const pageNo = targetList === preTocPages ? pages.length + 1 + preTocPages.length : 0;
-      if (idx === 0 && recordToc && leaf.inToc !== false) {
-        tocEntries.push({
-          title: leaf.displayTitle,
-          sectionLabel: chapterTitle || sectionLabel,
-          pageNo,
-          level: chapterTitle ? 2 : 1,
-        });
-      }
-      targetList.push({
-        pageNo,
-        sourceNodeId: leaf.id,
-        type: 'article',
-        sectionCode,
-        headerTitle: book.headerName || book.bookName,
-        eyebrowTitle: chapterTitle || sectionLabel,
-        hallName: book.hallName || '',
-        chapterTitle,
-        title: idx === 0 ? leaf.displayTitle : `${leaf.displayTitle}（续）`,
-        author: doc?.author || book.editor,
-        contentHtml: chunkHtml,
-      });
-    });
-  };
-
-  for (const item of prefaceLeaves) {
-    if (item.leaf.nodeType === 'article') {
-      appendArticlePages(
-        preTocPages,
-        'preface',
-        '卷首',
-        item.leaf,
-        item.chapterTitle,
-        false
-      );
-    } else if (item.leaf.nodeType === 'system') {
-      appendSystemPages(
-        preTocPages,
-        'preface',
-        '卷首',
-        item.leaf,
-        item.chapterTitle,
-        false
-      );
-    }
-  }
-
-  pages.push(...preTocPages);
-
-  // Reserve TOC page right after preface
+  // Reserve TOC page right after 扉页/版权页 and before the first volume (ADR-0106)
   const tocPageIndex = pages.length;
   const tocPageNo = tocPageIndex + 1;
   pages.push({
@@ -437,19 +334,53 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     tocEntries: [],
   });
 
-  // Helper to append post-TOC content
-  const appendPostTocArticle = (
+  const appendSystemPages = (
     sectionCode: CatalogSectionCode,
-    sectionLabel: string,
+    volumeTitle: string,
+    leaf: CatalogSystemNode,
+    chapterTitle?: string,
+  ) => {
+    const html = buildSystemNodeHtml(leaf, book, generationWords);
+    totalWords += computeWordCount(html);
+    const chunks = splitHtmlIntoPages(html, charsPerPage);
+    chunks.forEach((chunkHtml, idx) => {
+      const pageNo = pages.length + 1;
+      if (idx === 0 && leaf.inToc !== false) {
+        tocEntries.push({
+          title: leaf.displayTitle,
+          sectionLabel: chapterTitle || volumeTitle,
+          pageNo,
+          level: 2,
+        });
+      }
+      pages.push({
+        pageNo,
+        sourceNodeId: leaf.id,
+        type: 'article',
+        sectionCode,
+        headerTitle: book.headerName || book.bookName,
+        eyebrowTitle: chapterTitle || volumeTitle,
+        hallName: book.hallName || '',
+        chapterTitle,
+        title: idx === 0 ? leaf.displayTitle : `${leaf.displayTitle}（续）`,
+        author: book.editor || undefined,
+        contentHtml: chunkHtml,
+      });
+    });
+  };
+
+  const appendArticlePages = (
+    sectionCode: CatalogSectionCode,
+    volumeTitle: string,
     leaf: Extract<CatalogLeafNode, { nodeType: 'article' }>,
-    chapterTitle?: string
+    chapterTitle?: string,
   ) => {
     if (!leaf.sourceArticleId.trim()) return;
     const key = makeArticleStorageKey(projectId, leaf.sourceArticleId);
     const doc = articlesByKey[key];
     const html = doc?.contentJson
       ? contentJsonToOutputHtml(doc.contentJson, { projectId, personsByChart })
-      : `<p>「${leaf.displayTitle}」引用自谱文《${leaf.sourceTitle}」，暂无正文内容。</p>`;
+      : `<p>「${leaf.displayTitle}」引用自谱文《${leaf.sourceTitle}》，暂无正文内容。</p>`;
     const wc = doc ? doc.wordCount : computeWordCount(html);
     totalWords += wc;
 
@@ -459,9 +390,9 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       if (idx === 0 && leaf.inToc !== false) {
         tocEntries.push({
           title: leaf.displayTitle,
-          sectionLabel: chapterTitle || sectionLabel,
+          sectionLabel: chapterTitle || volumeTitle,
           pageNo,
-          level: chapterTitle ? 2 : 1,
+          level: 2,
         });
       }
       pages.push({
@@ -470,7 +401,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         type: 'article',
         sectionCode,
         headerTitle: book.headerName || book.bookName,
-        eyebrowTitle: chapterTitle || sectionLabel,
+        eyebrowTitle: chapterTitle || volumeTitle,
         hallName: book.hallName || '',
         chapterTitle,
         title: idx === 0 ? leaf.displayTitle : `${leaf.displayTitle}（续）`,
@@ -481,15 +412,16 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
   };
 
   const appendLineagePages = (
+    volumeTitle: string,
     leaf: CatalogLineageNode,
-    chapterTitle?: string
+    chapterTitle?: string,
   ) => {
     const { persons: chartPersons } = resolveChartPersons(
       projectId,
       leaf.chartId,
       lineageTree,
       personsByChart,
-      projectSurname
+      projectSurname,
     );
     const chartGraphIndex =
       graphIndexByChart[`${projectId}::${leaf.chartId}`] ??
@@ -516,7 +448,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       }
     }
 
-    const eyebrow = leaf.eyebrowTitle || '谱系';
+    const eyebrow = leaf.eyebrowTitle || volumeTitle || '谱系';
     const totalTitle = leaf.totalTitle || book.bookName;
 
     const readModel = createLineageReadModel(
@@ -526,7 +458,6 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       projectId,
     );
 
-    // 1. 世系表 (allocate page numbers first or collect entries)
     const entries: CompiledLineageEntry[] = sliced.map((p) => {
       const parentId = resolveParentId(p);
       const father = parentId ? personById.get(parentId) : undefined;
@@ -560,7 +491,6 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       };
     });
 
-    // Calculate approximate page start for shixi entries
     const indexPagesCount =
       leaf.indexConfig.enabled && sliced.length > 0
         ? Math.max(1, Math.ceil(sliced.length / 18))
@@ -579,8 +509,8 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         const pageNo = pages.length + 1;
         if (i === 0 && leaf.indexConfig.inToc) {
           tocEntries.push({
-            title: `${leaf.eyebrowTitle} · ${leaf.indexConfig.tocTitle || '族丁检索表'}`,
-            sectionLabel: chapterTitle || '谱系',
+            title: `${leaf.eyebrowTitle || totalTitle} · ${leaf.indexConfig.tocTitle || '族丁检索表'}`,
+            sectionLabel: chapterTitle || volumeTitle,
             pageNo,
             level: 2,
           });
@@ -620,8 +550,8 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       const pageNo = pages.length + 1;
       if (leaf.diaoxianConfig.inToc) {
         tocEntries.push({
-          title: `${leaf.eyebrowTitle} · ${leaf.diaoxianConfig.tocTitle || '吊线图'}`,
-          sectionLabel: chapterTitle || '谱系',
+          title: `${leaf.eyebrowTitle || totalTitle} · ${leaf.diaoxianConfig.tocTitle || '吊线图'}`,
+          sectionLabel: chapterTitle || volumeTitle,
           pageNo,
           level: 2,
         });
@@ -652,14 +582,14 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         layout.density === 'loose' ? 4 : layout.density === 'compact' ? 8 : 6;
       const totalShixiPages = Math.max(
         1,
-        Math.ceil(entries.length / entriesPerPage)
+        Math.ceil(entries.length / entriesPerPage),
       );
       for (let i = 0; i < totalShixiPages; i++) {
         const pageNo = pages.length + 1;
         if (i === 0 && leaf.shixiConfig.inToc) {
           tocEntries.push({
-            title: `${leaf.eyebrowTitle} · ${leaf.shixiConfig.tocTitle || '谱系表'}`,
-            sectionLabel: chapterTitle || '谱系',
+            title: `${leaf.eyebrowTitle || totalTitle} · ${leaf.shixiConfig.tocTitle || '谱系表'}`,
+            sectionLabel: chapterTitle || volumeTitle,
             pageNo,
             level: 2,
           });
@@ -676,7 +606,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           title: `${totalTitle} · ${leaf.shixiConfig.tocTitle || '谱系表'}`,
           lineageEntries: entries.slice(
             i * entriesPerPage,
-            (i + 1) * entriesPerPage
+            (i + 1) * entriesPerPage,
           ),
           lineageStyle: layout.lineageStyle,
         });
@@ -684,54 +614,51 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     }
   };
 
-  const normalizedSections = normalizeBookCatalogSections(book.sections);
-  const postSections: Array<{
-    code: CatalogSectionCode;
-    label: string;
-    nodes: CatalogNode[];
-  }> = [
-    {
-      code: 'body',
-      label: '正文',
-      nodes: normalizedSections.body.items,
-    },
-    {
-      code: 'appendix',
-      label: '卷末',
-      nodes: normalizedSections.appendix.items,
-    },
-  ];
+  for (const vol of getCatalogVolumes(book.sections)) {
+    const sectionCode: CatalogSectionCode =
+      vol.id === 'preface' || vol.id === 'body' || vol.id === 'appendix'
+        ? vol.id
+        : 'body';
+    const volumeStartPage = pages.length + 1;
+    const volumeTocInsertIndex = tocEntries.length;
 
-  for (const sec of postSections) {
-    const nodes = sec.nodes;
-    for (const node of nodes) {
+    for (const node of vol.items) {
       if (node.nodeType === 'chapter') {
         const chapterStartPage = pages.length + 1;
-        const tocInsertIndex = tocEntries.length;
+        const chapterTocInsertIndex = tocEntries.length;
         for (const child of node.children) {
           if (child.nodeType === 'article') {
-            appendPostTocArticle(sec.code, sec.label, child, node.title);
+            appendArticlePages(sectionCode, vol.title, child, node.title);
           } else if (child.nodeType === 'system') {
-            appendSystemPages(pages, sec.code, sec.label, child, node.title, true);
+            appendSystemPages(sectionCode, vol.title, child, node.title);
           } else {
-            appendLineagePages(child, node.title);
+            appendLineagePages(vol.title, child, node.title);
           }
         }
         if (pages.length >= chapterStartPage && node.inToc !== false) {
-          tocEntries.splice(tocInsertIndex, 0, {
+          tocEntries.splice(chapterTocInsertIndex, 0, {
             title: node.title,
-            sectionLabel: sec.label,
+            sectionLabel: vol.title,
             pageNo: chapterStartPage,
-            level: 1,
+            level: 2,
           });
         }
       } else if (node.nodeType === 'article') {
-        appendPostTocArticle(sec.code, sec.label, node);
+        appendArticlePages(sectionCode, vol.title, node);
       } else if (node.nodeType === 'system') {
-        appendSystemPages(pages, sec.code, sec.label, node, undefined, true);
+        appendSystemPages(sectionCode, vol.title, node);
       } else {
-        appendLineagePages(node);
+        appendLineagePages(vol.title, node);
       }
+    }
+
+    if (pages.length >= volumeStartPage) {
+      tocEntries.splice(volumeTocInsertIndex, 0, {
+        title: vol.title,
+        sectionLabel: vol.title,
+        pageNo: volumeStartPage,
+        level: 1,
+      });
     }
   }
 

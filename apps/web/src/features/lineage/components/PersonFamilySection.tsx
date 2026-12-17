@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { needsManualRankReorder } from '@yunpu/shared';
 import { ArrowUpDown, Pencil } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import {
@@ -18,6 +19,7 @@ export interface PersonFamilySectionProps {
     toRoleLabel: string,
   ) => Promise<boolean> | void;
   onReorderChildren?: () => void;
+  onReorderSiblings?: () => void;
 }
 
 interface RelationKindCellProps {
@@ -153,6 +155,7 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
   readOnly = false,
   onUpdateRelationKind,
   onReorderChildren,
+  onReorderSiblings,
 }) => {
   const allGroups: FamilyGroupSpec[] = [
     { key: 'parents', title: '父母', rows: model.parents },
@@ -187,12 +190,27 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
             </span>
             {!readOnly &&
               group.key === 'children' &&
-              group.rows.length >= 2 &&
-              onReorderChildren && (
+              onReorderChildren &&
+              needsManualRankReorder(group.rows) && (
                 <button
                   type="button"
                   data-testid="family-children-reorder-btn"
                   onClick={onReorderChildren}
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px] font-medium text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <ArrowUpDown size={11.5} aria-hidden="true" />
+                  <span>调整排行</span>
+                </button>
+              )}
+            {!readOnly &&
+              group.key === 'siblings' &&
+              onReorderSiblings &&
+              model.siblingReorder &&
+              needsManualRankReorder(model.siblingReorder.rows) && (
+                <button
+                  type="button"
+                  data-testid="family-siblings-reorder-btn"
+                  onClick={onReorderSiblings}
                   className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px] font-medium text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <ArrowUpDown size={11.5} aria-hidden="true" />

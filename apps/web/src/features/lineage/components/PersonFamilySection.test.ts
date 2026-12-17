@@ -14,6 +14,7 @@ import {
   derivePersonFamilyModel,
 } from '../domain/personFamilyModel';
 import type { PersonDto } from '../api';
+import { ChildrenRankForm } from './ChildrenRankModal';
 import { PersonFamilySection } from './PersonFamilySection';
 
 function makePerson(
@@ -427,5 +428,78 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
       }),
     );
     expect(readOnlyHtml).not.toContain('data-testid="family-children-reorder-btn"');
+  });
+
+  it('hides 调整排行 button when all children have strictly distinct birthYears, and shows it for siblings (with self in siblingReorder) when birthYear is missing or tied', () => {
+    const father = makePerson({ id: 'p-dad', surname: '陈', displayName: '陈父', birthYear: 1935 });
+    const c1 = makePerson({ id: 'p-c1', surname: '陈', displayName: '陈甲', birthYear: 1960 });
+    const c2 = makePerson({ id: 'p-c2', surname: '陈', displayName: '陈乙', birthYear: 1963 });
+    const distinctIndex = buildIndex(
+      [father, c1, c2],
+      [
+        relation('r-1', father.id, c1.id, 'biological_parent', 0),
+        relation('r-2', father.id, c2.id, 'biological_parent', 1),
+      ],
+    );
+    const distinctDadModel = derivePersonFamilyModel(father, [father, c1, c2], '陈', distinctIndex);
+    const distinctDadHtml = renderToStaticMarkup(
+      React.createElement(PersonFamilySection, {
+        model: distinctDadModel,
+        readOnly: false,
+        onReorderChildren: () => {},
+      }),
+    );
+    expect(distinctDadHtml).not.toContain('data-testid="family-children-reorder-btn"');
+
+    const distinctChildModel = derivePersonFamilyModel(c1, [father, c1, c2], '陈', distinctIndex);
+    expect(distinctChildModel.siblings.map((r) => r.personId)).toEqual(['p-c2']);
+    expect(distinctChildModel.siblingReorder?.anchorParentId).toBe('p-dad');
+    expect(distinctChildModel.siblingReorder?.rows.map((r) => r.personId)).toEqual(['p-c1', 'p-c2']);
+    const distinctChildHtml = renderToStaticMarkup(
+      React.createElement(PersonFamilySection, {
+        model: distinctChildModel,
+        readOnly: false,
+        onReorderSiblings: () => {},
+      }),
+    );
+    expect(distinctChildHtml).not.toContain('data-testid="family-siblings-reorder-btn"');
+
+    // Missing birthYear on one sibling enables sibling reorder button
+    const cNoBirth = makePerson({ id: 'p-c3', surname: '陈', displayName: '陈丙', birthYear: null });
+    const mixedIndex = buildIndex(
+      [father, c1, cNoBirth],
+      [
+        relation('r-1', father.id, c1.id, 'biological_parent', 0),
+        relation('r-3', father.id, cNoBirth.id, 'biological_parent', 1),
+      ],
+    );
+    const mixedChildModel = derivePersonFamilyModel(c1, [father, c1, cNoBirth], '陈', mixedIndex);
+    const mixedChildHtml = renderToStaticMarkup(
+      React.createElement(PersonFamilySection, {
+        model: mixedChildModel,
+        readOnly: false,
+        onReorderSiblings: () => {},
+      }),
+    );
+    expect(mixedChildHtml).toContain('data-testid="family-siblings-reorder-btn"');
+
+    // Modal renders self badge and blocks reversed birthYear order with explanation
+    const reversedRows = [
+      { ...mixedChildModel.siblingReorder!.rows[0], personId: 'p-late', displayName: '陈晚', birthYear: 1968 },
+      { ...mixedChildModel.siblingReorder!.rows[1], personId: 'p-early', displayName: '陈早', birthYear: 1960 },
+    ];
+    const modalHtml = renderToStaticMarkup(
+      React.createElement(ChildrenRankForm, {
+        childrenRows: reversedRows,
+        currentPersonId: 'p-late',
+        errorMessage: null,
+        onClose: () => {},
+        onSave: () => true,
+      }),
+    );
+    expect(modalHtml).toContain('data-testid="children-rank-self-badge"');
+    expect(modalHtml).toContain('本人');
+    expect(modalHtml).toContain('data-testid="children-rank-birth-conflict"');
+    expect(modalHtml).toContain('陈晚（1968年）出生晚于陈早（1960年）');
   });
 });

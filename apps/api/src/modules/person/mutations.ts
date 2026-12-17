@@ -27,7 +27,9 @@ import type {
 } from "@yunpu/shared";
 import {
   COUPLE_EVENT_TYPES,
+  findBirthYearOrderConflict,
   LINEAGE_PARENT_RELATION_KINDS,
+  needsManualRankReorder,
 } from "@yunpu/shared";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import {
@@ -1803,7 +1805,11 @@ export async function reorderPersonChildrenMutation(
   const allChildIds = [...new Set(allRelevantEdges.map((e) => e.toPersonId))];
   const childRows = allChildIds.length
     ? await tx.db
-        .select({ id: person.id, birthYear: person.birthYear })
+        .select({
+          id: person.id,
+          displayName: person.displayName,
+          birthYear: person.birthYear,
+        })
         .from(person)
         .where(
           and(
@@ -1812,9 +1818,47 @@ export async function reorderPersonChildrenMutation(
           ),
         )
     : [];
+  const childMetaById = new Map(childRows.map((r) => [r.id, r]));
   const birthYearByChildId = new Map<string, number | null>(
     childRows.map((r) => [r.id, r.birthYear]),
   );
+
+  // 兜底校验：全员有互不相同的出生年份时不允许手动调整；混合场景下禁止晚生排在早生之前
+  const seenRequested = new Set<string>();
+  const finalOwnChildIds: string[] = [];
+  for (const cid of input.childIds) {
+    if (ownChildIds.has(cid) && !seenRequested.has(cid)) {
+      seenRequested.add(cid);
+      finalOwnChildIds.push(cid);
+    }
+  }
+  for (const edge of ownEdges) {
+    if (!seenRequested.has(edge.toPersonId)) {
+      seenRequested.add(edge.toPersonId);
+      finalOwnChildIds.push(edge.toPersonId);
+    }
+  }
+  const orderedEntries = finalOwnChildIds.map((id) => {
+    const meta = childMetaById.get(id);
+    return {
+      id,
+      displayName: meta?.displayName ?? "",
+      birthYear: meta?.birthYear ?? null,
+    };
+  });
+  if (!needsManualRankReorder(orderedEntries)) {
+    throw validationError({
+      childIds: [
+        "所有成员均已记录不同出生年份，系统已按生年自动排行；如需调整请先修改出生日期",
+      ],
+    });
+  }
+  const birthConflict = findBirthYearOrderConflict(orderedEntries);
+  if (birthConflict) {
+    throw validationError({
+      childIds: [birthConflict.message],
+    });
+  }
 
   const updates = computeChildOrderUpdates(
     personId,

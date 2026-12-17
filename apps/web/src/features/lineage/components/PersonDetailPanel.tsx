@@ -134,7 +134,9 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     onUpdatePersonAggregate,
   });
 
-  const [childrenRankModalOpen, setChildrenRankModalOpen] = useState(false);
+  const [rankReorderTarget, setRankReorderTarget] = useState<
+    'children' | 'siblings' | null
+  >(null);
   const relationTitlesByPersonId = useMemo(
     () => new Map(allPersons.map((p) => [p.id, p.relationTitle])),
     [allPersons],
@@ -510,7 +512,12 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               }
               onReorderChildren={
                 onReorderChildren
-                  ? () => setChildrenRankModalOpen(true)
+                  ? () => setRankReorderTarget('children')
+                  : undefined
+              }
+              onReorderSiblings={
+                onReorderChildren
+                  ? () => setRankReorderTarget('siblings')
                   : undefined
               }
             />
@@ -689,13 +696,35 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
           {family.model && onReorderChildren && (
             <ChildrenRankModal
-              open={childrenRankModalOpen}
-              parentName={header.displayName}
-              childrenRows={family.model.children}
+              open={
+                rankReorderTarget === 'children' ||
+                (rankReorderTarget === 'siblings' &&
+                  Boolean(family.model.siblingReorder))
+              }
+              parentName={
+                rankReorderTarget === 'siblings' && family.model.siblingReorder
+                  ? family.model.siblingReorder.anchorParentName
+                  : header.displayName
+              }
+              childrenRows={
+                rankReorderTarget === 'siblings' && family.model.siblingReorder
+                  ? family.model.siblingReorder.rows
+                  : family.model.children
+              }
+              currentPersonId={
+                rankReorderTarget === 'siblings' ? person.id : undefined
+              }
               relationTitlesByPersonId={relationTitlesByPersonId}
               errorMessage={mutationError}
-              onClose={() => setChildrenRankModalOpen(false)}
-              onSave={(childIds) => onReorderChildren(person.id, childIds)}
+              onClose={() => setRankReorderTarget(null)}
+              onSave={(childIds) => {
+                const targetParentId =
+                  rankReorderTarget === 'siblings' &&
+                  family.model?.siblingReorder
+                    ? family.model.siblingReorder.anchorParentId
+                    : person.id;
+                return onReorderChildren(targetParentId, childIds);
+              }}
             />
           )}
 

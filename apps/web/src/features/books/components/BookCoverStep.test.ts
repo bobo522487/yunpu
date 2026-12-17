@@ -1,74 +1,48 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
-import type { BookEdition, BookRecord } from '../types';
-import { BookCoverStep } from './BookCoverStep';
+import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import type { BookMetaInput } from '../types';
+import { BookFrontMatterEditor } from './BookMetaModal';
 
-function makeBook(): BookRecord {
+function makeInitialMeta(): Partial<BookMetaInput> {
   return {
-    id: 'book-cover-step-1',
     bookName: '桐梓毛台陈氏宗谱',
     headerName: '桐梓毛台陈氏',
     hallName: '聚兴堂',
     volumeNo: '卷一',
     editor: '陈氏编委会',
     compilationDate: '2026-10',
-    sections: createEmptyBookSections(),
-    layoutConfig: {
-      ...DEFAULT_BOOK_LAYOUT,
-      publishingMeta: {
-        ...DEFAULT_BOOK_LAYOUT.publishingMeta,
-        junwang: '颍川郡',
-        coverSubtitle: '箕公支系 · 丙午三修',
-        responsibleEditor: '陈兴恕',
-      },
+    publishingMeta: {
+      ...DEFAULT_BOOK_LAYOUT.publishingMeta,
+      junwang: '颍川郡',
+      coverSubtitle: '箕公支系 · 丙午三修',
+      responsibleEditor: '陈兴恕',
     },
-    updatedAt: '2026-12-16T00:00:00Z',
   };
 }
 
-function makeEdition(book: BookRecord): BookEdition {
-  return {
-    id: 'ed-cover-step-1',
-    projectId: 'p1',
-    bookId: book.id,
-    bindingStyle: 'thread',
-    lineageStyle: 'euler',
-    paperSize: 'thread_185x290',
-    pageCount: 2,
-    memberCount: 0,
-    wordCount: 0,
-    printStatus: 'none',
-    publishedAt: null,
-    layoutSnapshot: book.layoutConfig,
-    pages: [],
-    createdAt: '2026-12-16 10:00',
-  };
-}
-
-function render(book: BookRecord = makeBook()) {
+function render(mode: 'create' | 'edit' = 'create') {
   return renderToStaticMarkup(
-    React.createElement(BookCoverStep, {
-      book,
-      edition: makeEdition(book),
-      resolvedHall: book.hallName || '',
-      bookSeq: 1,
-      onUpdateBookMeta: vi.fn(),
-      onLayoutPatch: vi.fn(),
-      onPrintPdf: vi.fn(),
-      onNextStep: vi.fn(),
+    React.createElement(BookFrontMatterEditor, {
+      mode,
+      titleId: 'book-front-matter-modal-title',
+      initialValue: makeInitialMeta(),
+      layoutConfig: DEFAULT_BOOK_LAYOUT,
+      resolvedHall: '聚兴堂',
+      onClose: vi.fn(),
+      onSubmit: vi.fn(),
     }),
   );
 }
 
-describe('BookCoverStep（封面与扉页 · 精简五项 + 字段级排版 + 四套模板 · ADR-0103）', () => {
-  it('渲染双 Tab、精简 5 项封面表单、无字段级复选框、每项字体触发器及 4 套封面模板', () => {
-    const html = render();
+describe('BookFrontMatterEditor（新建/编辑谱书弹窗 · 封面与扉页融合 · ADR-0107）', () => {
+  it('渲染双 Tab、精简 5 项封面表单、无字段级复选框、每项字体触发器及 5 套封面模板', () => {
+    const html = render('create');
+    expect(html).toContain('新建谱书');
     expect(html).toContain('封面 · 封底');
     expect(html).toContain('扉页 · 版权');
 
-    // 已去掉组级复选框与大段说明性文案，标签改为 封面 / 封底
     expect(html).not.toContain('在书中显示封面与封底');
     expect(html).not.toContain('输入框留空自动隐藏');
     expect(html).not.toContain('封面（封一）');
@@ -86,7 +60,7 @@ describe('BookCoverStep（封面与扉页 · 精简五项 + 字段级排版 + �
     expect(html).toContain('堂号');
     expect(html).toContain('卷号');
 
-    // 5 套封面模板（含朱红鎏金），且卡片不再展示副标题说明文字
+    // 5 套封面模板（含朱红鎏金），且卡片不展示冗长副标题说明
     expect(html).toContain('墨绿松烟');
     expect(html).toContain('藏青绀蓝');
     expect(html).toContain('御黄洒金');
@@ -99,16 +73,23 @@ describe('BookCoverStep（封面与扉页 · 精简五项 + 字段级排版 + �
   });
 
   it('严格遵循 GLOSSARY.md 术语规范，不出现禁用词', () => {
-    const html = render();
+    const html = render('create');
     expect(html).not.toContain('世系');
     expect(html).not.toContain('简介');
     expect(html).not.toContain('族员');
     expect(html).not.toContain('colophon');
   });
 
-  it('提供下一步导航与导出 PDF 操作', () => {
-    const html = render();
-    expect(html).toContain('下一步：目录编排');
-    expect(html).toContain('导出 PDF');
+  it('弹窗底栏提供确定与取消动作，不再包含步骤流下一步与导出 PDF 按钮', () => {
+    const createHtml = render('create');
+    expect(createHtml).toContain('确定');
+    expect(createHtml).toContain('取消');
+    expect(createHtml).not.toContain('下一步：目录编排');
+    expect(createHtml).not.toContain('导出 PDF');
+
+    const editHtml = render('edit');
+    expect(editHtml).toContain('封面与扉页');
+    expect(editHtml).toContain('确定');
+    expect(editHtml).toContain('取消');
   });
 });

@@ -43,7 +43,7 @@ export const CatalogFrontMatter: React.FC<CatalogFrontMatterProps> = ({
             <span>封面与扉页</span>
           </h2>
           <span className="text-[12px] text-muted-foreground truncate">
-            （不入总目录 · 单列前页与封底）
+            不入总目录
           </span>
         </div>
         {onEditBookMeta && (
@@ -95,11 +95,11 @@ export const CatalogFrontMatter: React.FC<CatalogFrontMatterProps> = ({
               <span className="text-[13px] font-medium text-foreground shrink-0">
                 扉页与版权页
               </span>
-              <span className="text-[12px] text-muted-foreground truncate">
-                {titlePageParts.length > 0
-                  ? titlePageParts.join(' · ')
-                  : '点击右上角「编辑信息」前往第一步补充郡望、编委会与版权信息'}
-              </span>
+              {titlePageParts.length > 0 && (
+                <span className="text-[12px] text-muted-foreground truncate">
+                  {titlePageParts.join(' · ')}
+                </span>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">

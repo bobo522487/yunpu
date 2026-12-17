@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Plus, RotateCw } from 'lucide-react';
+import { BookMarked, BookOpen, Plus, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useActiveProject } from '../../../hooks/useActiveProject';
@@ -40,7 +40,6 @@ import {
 } from '../queries';
 import type { BookEdition, BookLayoutConfig } from '../types';
 import { BookCatalogStep } from './BookCatalogStep';
-import { BookCoverStep } from './BookCoverStep';
 import { BookEditionsStep, type GenerateEditionOptions } from './BookEditionsStep';
 import { BookLayoutStep } from './BookLayoutStep';
 import { BookMetaModal } from './BookMetaModal';
@@ -91,6 +90,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   } = useBookActions(activeProjectId);
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isEditMetaModalOpen, setIsEditMetaModalOpen] = useState(false);
   const [customTemplates, setCustomTemplates] = useState<BookTemplatePreset[]>(
     () => loadCustomBookTemplates(),
   );
@@ -332,11 +332,11 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             <h2 className="text-[18px] font-bold text-foreground">
               {canWrite ? '还没有创建谱书' : '暂无可阅览谱书版本'}
             </h2>
-            <p className="text-[13px] text-muted-foreground leading-relaxed">
-              {canWrite
-                ? '创建谱书后，可按选择封面、目录编排、设置版式、生成谱书四步完成编排，并导出高清印刷版 PDF。'
-                : '当前家族尚未发布可供翻阅的谱书版本，请联系家族编辑者或所有者。'}
-            </p>
+            {!canWrite && (
+              <p className="text-[13px] text-muted-foreground leading-relaxed">
+                暂无已发布的谱书版本。
+              </p>
+            )}
           </div>
           {canWrite && (
             <>
@@ -349,6 +349,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               <BookMetaModal
                 open={isCreateModalOpen}
                 mode="create"
+                resolvedHall={resolvedHall}
                 initialValue={{
                   bookName: activeProject?.name
                     ? `${activeProject.name}家谱`
@@ -361,8 +362,14 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 onClose={() => setIsCreateModalOpen(false)}
                 onSubmit={async (values) => {
                   try {
-                    await createBook(values);
+                    const createdId = await createBook(values);
                     setIsCreateModalOpen(false);
+                    if (createdId) {
+                      onSearchChange(
+                        { step: 'catalog', book: createdId },
+                        { replace: true },
+                      );
+                    }
                   } catch (err) {
                     toast.error(`新建谱书失败：${errorMessage(err)}`);
                   }
@@ -403,7 +410,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   }
 
   const stepCompleted: Record<BookWorkspaceStep, boolean> = {
-    cover: Boolean(activeBook.bookName),
     catalog: catalogNodeCount > 0,
     layout: totalPages > 0,
     editions: bookEditions.length > 0,
@@ -492,8 +498,17 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             · 共 {totalPages} 页
           </span>
         </div>
-        <div className="shrink-0 max-w-full" data-testid="book-save-status">
-          {renderSaveStatus()}
+        <div className="flex items-center gap-3 shrink-0 max-w-full">
+          <button
+            type="button"
+            onClick={() => setIsEditMetaModalOpen(true)}
+            data-testid="book-edit-front-matter"
+            className="yp-touch-target inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-border bg-background text-[12px] font-medium text-foreground hover:border-primary/50 hover:text-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <BookMarked size={13} />
+            <span>封面与扉页</span>
+          </button>
+          <div data-testid="book-save-status">{renderSaveStatus()}</div>
         </div>
       </header>
 
@@ -502,26 +517,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         stepCompleted={stepCompleted}
         onSelectStep={handleStepChange}
       />
-
-      {activeStep === 'cover' && (
-        <BookCoverStep
-          key={activeBook.id}
-          book={activeBook}
-          edition={liveEdition}
-          resolvedHall={resolvedHall}
-          bookSeq={Math.max(1, books.findIndex((b) => b.id === activeBook.id) + 1)}
-          qrImageDataUrl={bookQrCode?.resolvedDataUrl}
-          qrUrl={bookQrCode?.qrUrl}
-          onLayoutPatch={handleLayoutPatch}
-          onUpdateBookMeta={(patch) => {
-            void updateBookMeta(activeBook.id, patch).catch((err) =>
-              toast.error(`保存失败：${errorMessage(err)}`),
-            );
-          }}
-          onPrintPdf={handlePrintPdf}
-          onNextStep={handleGoNext}
-        />
-      )}
 
       {activeStep === 'catalog' && (
         <BookCatalogStep
@@ -533,7 +528,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           generationWords={activeProject?.generationWords ?? []}
           graphIndexByChart={graphIndexByChart}
           dispatchCatalogCommand={dispatchCatalogCommand}
-          onEditBookMeta={() => handleStepChange('cover')}
+          onEditBookMeta={() => setIsEditMetaModalOpen(true)}
           onToggleTitlePage={(enabled) =>
             void toggleTitlePage(activeBook.id, enabled)
           }
@@ -576,6 +571,33 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         />
       )}
 
+      <BookMetaModal
+        open={isEditMetaModalOpen}
+        mode="edit"
+        layoutConfig={activeBook.layoutConfig}
+        resolvedHall={resolvedHall}
+        qrImageDataUrl={bookQrCode?.resolvedDataUrl}
+        qrUrl={bookQrCode?.qrUrl}
+        initialValue={{
+          bookName: activeBook.bookName,
+          headerName: activeBook.headerName,
+          hallName: activeBook.hallName,
+          volumeNo: activeBook.volumeNo,
+          editor: activeBook.editor,
+          compilationDate: activeBook.compilationDate,
+          publishingMeta: activeBook.layoutConfig.publishingMeta,
+        }}
+        onClose={() => setIsEditMetaModalOpen(false)}
+        onSubmit={async (values) => {
+          try {
+            await updateBookMeta(activeBook.id, values);
+            setIsEditMetaModalOpen(false);
+            toast.success('已更新封面与扉页');
+          } catch (err) {
+            toast.error(`保存失败：${errorMessage(err)}`);
+          }
+        }}
+      />
     </div>
   );
 };

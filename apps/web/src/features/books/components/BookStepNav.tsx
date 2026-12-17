@@ -13,15 +13,17 @@ export interface BookStepNavProps {
   onSelectStep: (step: BookWorkspaceStep) => void;
 }
 
-const STEP_HELP_KEYS: Record<BookWorkspaceStep, 'book-cover' | 'book-catalog' | 'book-layout' | 'book-editions'> = {
-  cover: 'book-cover',
+const STEP_HELP_KEYS: Record<
+  BookWorkspaceStep,
+  'book-catalog' | 'book-layout' | 'book-editions'
+> = {
   catalog: 'book-catalog',
   layout: 'book-layout',
   editions: 'book-editions',
 };
 
 /**
- * 谱书生成四步导航（ADR-0099 / ADR-0101 W2/W12）：语义化 ol/li、aria-current、
+ * 谱书生成三步导航（ADR-0099 / ADR-0107）：语义化 ol/li、aria-current、
  * 左右方向键/Home/End 切换步骤并移动焦点，帮助提示可键盘开关。
  */
 export const BookStepNav: React.FC<BookStepNavProps> = ({

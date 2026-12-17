@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyBookSections as createEmptySections } from '@yunpu/shared';
 import {
+  BOOK_WORKSPACE_STEPS,
   countBookCatalogNodes,
   getNextBookStep,
   getPreviousBookStep,
@@ -9,10 +10,14 @@ import {
 } from './bookWorkspaceStep';
 
 describe('bookWorkspaceStep', () => {
-  it('defaults unknown or missing steps to the cover step', () => {
-    expect(resolveBookWorkspaceStep(undefined)).toBe('cover');
-    expect(resolveBookWorkspaceStep('unknown')).toBe('cover');
-    expect(resolveBookWorkspaceStep('cover')).toBe('cover');
+  it('exposes the three-step workflow: catalog -> layout -> editions', () => {
+    expect(BOOK_WORKSPACE_STEPS).toEqual(['catalog', 'layout', 'editions']);
+  });
+
+  it('defaults unknown, missing, or legacy cover steps to catalog', () => {
+    expect(resolveBookWorkspaceStep(undefined)).toBe('catalog');
+    expect(resolveBookWorkspaceStep('unknown')).toBe('catalog');
+    expect(resolveBookWorkspaceStep('cover')).toBe('catalog');
     expect(resolveBookWorkspaceStep('catalog')).toBe('catalog');
     expect(resolveBookWorkspaceStep('layout')).toBe('layout');
     expect(resolveBookWorkspaceStep('editions')).toBe('editions');
@@ -23,16 +28,18 @@ describe('bookWorkspaceStep', () => {
     expect(
       parseBookWorkspaceSearch({ step: 'editions', book: ' book-1 ', extra: 'x' }),
     ).toEqual({ step: 'editions', book: 'book-1' });
+    expect(parseBookWorkspaceSearch({ step: 'cover', book: 'book-1' })).toEqual({
+      book: 'book-1',
+    });
     expect(parseBookWorkspaceSearch({ step: 'bad', book: '  ' })).toEqual({});
   });
 
   it('walks previous and next steps in order', () => {
-    expect(getPreviousBookStep('cover')).toBeNull();
-    expect(getNextBookStep('cover')).toBe('catalog');
+    expect(getPreviousBookStep('catalog')).toBeNull();
     expect(getNextBookStep('catalog')).toBe('layout');
     expect(getNextBookStep('layout')).toBe('editions');
     expect(getNextBookStep('editions')).toBeNull();
-    expect(getPreviousBookStep('catalog')).toBe('cover');
+    expect(getPreviousBookStep('layout')).toBe('catalog');
     expect(getPreviousBookStep('editions')).toBe('layout');
   });
 

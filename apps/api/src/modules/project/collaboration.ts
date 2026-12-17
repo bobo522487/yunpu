@@ -131,6 +131,7 @@ export async function listVisibleProjects(
       lineageCounts,
       articleCounts,
       bookCounts,
+      latestBookRows,
       ownerRows,
     ] = await Promise.all([
       getMyPersonBindingMapForProjects(db, userId, projectIds),
@@ -168,6 +169,17 @@ export async function listVisibleProjects(
         .groupBy(book.projectId),
       db
         .select({
+          projectId: book.projectId,
+          bookName: book.bookName,
+          hallName: book.hallName,
+          compilationDate: book.compilationDate,
+          layoutConfig: book.layoutConfig,
+        })
+        .from(book)
+        .where(inArray(book.projectId, projectIds))
+        .orderBy(desc(book.updatedAt), desc(book.id)),
+      db
+        .select({
           projectId: projectMember.projectId,
           name: authUser.name,
         })
@@ -194,6 +206,25 @@ export async function listVisibleProjects(
     const bookCountMap = new Map(
       bookCounts.map((r) => [r.projectId, Number(r.count)]),
     );
+    const latestBookCoverMap = new Map<
+      string,
+      {
+        bookName: string;
+        hallName: string;
+        compilationDate: string;
+        layoutConfig: Record<string, unknown>;
+      }
+    >();
+    for (const b of latestBookRows) {
+      if (!latestBookCoverMap.has(b.projectId)) {
+        latestBookCoverMap.set(b.projectId, {
+          bookName: b.bookName,
+          hallName: b.hallName,
+          compilationDate: b.compilationDate,
+          layoutConfig: (b.layoutConfig ?? {}) as Record<string, unknown>,
+        });
+      }
+    }
     const ownerNameMap = new Map<string, string>();
     for (const ownerRow of ownerRows) {
       if (!ownerNameMap.has(ownerRow.projectId)) {
@@ -212,6 +243,7 @@ export async function listVisibleProjects(
           lineageCount: lineageCountMap.get(item.id) ?? 0,
           articleCount: articleCountMap.get(item.id) ?? 0,
           bookCount: bookCountMap.get(item.id) ?? 0,
+          latestBookCover: latestBookCoverMap.get(item.id) ?? null,
           ownerName: ownerNameMap.get(item.id) ?? null,
         };
       }),

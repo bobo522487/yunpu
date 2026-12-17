@@ -191,7 +191,7 @@ const DashboardPage: React.FC = () => {
       </div>
 
       {projectsQuery.isLoading ? (
-        <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
+        <div className="mt-8 grid grid-cols-2 gap-5 md:grid-cols-3 lg:grid-cols-4">
           {[1, 2, 3, 4].map((idx) => (
             <div
               key={idx}

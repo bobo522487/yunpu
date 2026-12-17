@@ -282,6 +282,16 @@ export type WechatQrStatus = z.infer<typeof WechatQrStatusSchema>;
 
 // ---- Project & Folder ----
 
+export const ProjectLatestBookCoverSchema = z.object({
+  bookName: z.string(),
+  hallName: z.string(),
+  compilationDate: z.string().optional(),
+  layoutConfig: z.record(z.string(), z.unknown()),
+});
+export type ProjectLatestBookCover = z.infer<
+  typeof ProjectLatestBookCoverSchema
+>;
+
 export const ProjectSchema = z.object({
   id,
   name: z.string(),
@@ -303,6 +313,7 @@ export const ProjectSchema = z.object({
   lineageCount: z.number().int().nonnegative().optional(),
   articleCount: z.number().int().nonnegative().optional(),
   bookCount: z.number().int().nonnegative().optional(),
+  latestBookCover: ProjectLatestBookCoverSchema.nullable().optional(),
   ownerName: nullableText.optional(),
   createdAt: timestamp,
   updatedAt: timestamp,

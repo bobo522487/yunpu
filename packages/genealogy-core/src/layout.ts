@@ -27,7 +27,7 @@ export interface LayoutOptions {
 
 export interface LayoutNode {
   personId: string;
-  /** 绝对世次（第 X 世）。 */
+  /** 绝对世次（X世）。 */
   generation: number;
   row: number;
   lane: number;

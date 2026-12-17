@@ -373,7 +373,7 @@ function runLineageSsotTests() {
   assert.equal(createLineageReadModel(graphPersons, index).getRankLabel(promotedSpouse.id), '');
   assert.equal(
     resolvePersonRelationshipHeader(promotedSpouse, graphPersons, index),
-    '第 1 世 · 妻子'
+    '1世 · 妻子'
   );
   assert.equal(createLineageReadModel(graphPersons, index).getRankLabel(child.id), '之男');
   assert.equal(createLineageReadModel(graphPersons, index).getRankLabel(child2.id), '之女');

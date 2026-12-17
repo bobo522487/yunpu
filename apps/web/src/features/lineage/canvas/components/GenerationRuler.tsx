@@ -13,7 +13,7 @@ export interface GenerationRulerProps {
 
 /**
  * 统一连贯通栏世次标尺（横向顶部 / 竖向左侧）：
- * 简洁无人数统计；横向横排「第 X 世」，竖向竖排「第 X 世」（数字直立横排组合），
+ * 简洁无人数统计；横向横排「X世」，竖向竖排「X世」（数字直立横排组合），
  * 每格首尾无缝衔接并高亮当前选中世次。
  */
 export const GenerationRuler: React.FC<GenerationRulerProps> = ({
@@ -97,7 +97,7 @@ export const GenerationRuler: React.FC<GenerationRulerProps> = ({
               (isVertical ? (
                 <span
                   className="inline-flex items-center justify-center whitespace-nowrap leading-none tracking-[0.08em] [writing-mode:vertical-rl] [text-shadow:0_0_6px_var(--background),0_0_2px_var(--background)]"
-                  aria-label={`第 ${gen} 世`}
+                  aria-label={`${gen}世`}
                 >
                   <span>第</span>
                   <span className="my-[2px] leading-none [text-combine-upright:all] [text-orientation:upright]">
@@ -107,7 +107,7 @@ export const GenerationRuler: React.FC<GenerationRulerProps> = ({
                 </span>
               ) : (
                 <span className="truncate whitespace-nowrap [text-shadow:0_0_6px_var(--background),0_0_2px_var(--background)]">
-                  第 {gen} 世
+                  {gen}世
                 </span>
               ))}
 

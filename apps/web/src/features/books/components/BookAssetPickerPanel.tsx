@@ -323,7 +323,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
     const sorted = Array.from(gens).sort((a, b) => a - b);
     return [
       { value: 'all', label: '全部世代' },
-      ...sorted.map((g) => ({ value: String(g), label: `第 ${g} 世` })),
+      ...sorted.map((g) => ({ value: String(g), label: `${g}世` })),
     ];
   }, [mainPersons, chartGraphIndex]);
 

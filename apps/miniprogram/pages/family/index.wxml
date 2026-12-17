@@ -134,7 +134,7 @@
               <text wx:if="{{item.isBoundLineage}}" class="tag-me">我在此支</text>
             </view>
             <view class="lineage-meta-row">
-              <text class="lineage-meta">始于{{item.startGenLabel || '第一世'}}</text>
+              <text class="lineage-meta">始于{{item.startGenLabel || '1世'}}</text>
               <text wx:if="{{item.progenitor}}" class="lineage-meta"> · 始祖 {{item.progenitor}}</text>
               <text wx:if="{{item.hallName}}" class="lineage-meta"> · {{item.hallName}}</text>
             </view>

@@ -224,32 +224,29 @@ const {
 };
 
 describe("miniprogram tree-layout", () => {
-  const {
-    canLocateSelfInLineage,
-    canEditPerson,
-    canAddRelative,
-  } = require("../../apps/miniprogram/lib/lineage-session.js") as {
-    canLocateSelfInLineage: (
-      boundPerson: Record<string, unknown> | null,
-      activeLineage: Record<string, unknown> | null,
-    ) => boolean;
-    canEditPerson: (
-      myRole: string,
-      boundPerson: Record<string, unknown> | null,
-      personId: string,
-    ) => boolean;
-    canAddRelative: (myRole: string) => boolean;
-    buildEditPersonAggregatePayload: (
-      detail: Record<string, unknown>,
-      form: Record<string, unknown>,
-    ) => Record<string, unknown>;
-    buildCreateRelativePayload: (
-      anchorPersonId: string,
-      role: string,
-      form: Record<string, unknown>,
-      lineageId?: string,
-    ) => Record<string, unknown>;
-  };
+  const { canLocateSelfInLineage, canEditPerson, canAddRelative } =
+    require("../../apps/miniprogram/lib/lineage-session.js") as {
+      canLocateSelfInLineage: (
+        boundPerson: Record<string, unknown> | null,
+        activeLineage: Record<string, unknown> | null,
+      ) => boolean;
+      canEditPerson: (
+        myRole: string,
+        boundPerson: Record<string, unknown> | null,
+        personId: string,
+      ) => boolean;
+      canAddRelative: (myRole: string) => boolean;
+      buildEditPersonAggregatePayload: (
+        detail: Record<string, unknown>,
+        form: Record<string, unknown>,
+      ) => Record<string, unknown>;
+      buildCreateRelativePayload: (
+        anchorPersonId: string,
+        role: string,
+        form: Record<string, unknown>,
+        lineageId?: string,
+      ) => Record<string, unknown>;
+    };
 
   const samplePersons = [
     {
@@ -290,9 +287,9 @@ describe("miniprogram tree-layout", () => {
   ];
 
   it("formats canonical Arabic generation labels, seal char, Web-aligned gender tones (no deceased greying), and Gregorian lifespan", () => {
-    expect(toChineseGeneration(1)).toBe("第 1 世");
-    expect(toChineseGeneration(10)).toBe("第 10 世");
-    expect(toChineseGeneration(24)).toBe("第 24 世");
+    expect(toChineseGeneration(1)).toBe("1世");
+    expect(toChineseGeneration(10)).toBe("10世");
+    expect(toChineseGeneration(24)).toBe("24世");
     expect(getPersonSealChar("张翠山")).toBe("山");
 
     // Deceased clan members preserve their gender tone instead of greying out
@@ -421,10 +418,7 @@ describe("miniprogram tree-layout", () => {
     expect(
       windowed.units.every((u) => u.members.every((m) => !m.isFirstAncestor)),
     ).toBe(true);
-    expect(layout.generationRuler.map((r) => r.label)).toEqual([
-      "第 1 世",
-      "第 2 世",
-    ]);
+    expect(layout.generationRuler.map((r) => r.label)).toEqual(["1世", "2世"]);
     expect(layout.connectors.length).toBeGreaterThanOrEqual(4);
     expect(layout.width).toBeGreaterThanOrEqual(375);
   });
@@ -448,10 +442,10 @@ describe("miniprogram tree-layout", () => {
     expect(hLayout.connectors.length).toBeGreaterThanOrEqual(2);
     expect(hLayout.width).toBeGreaterThan(240);
     expect(hLayout.height).toBeGreaterThan(200);
-    // 横版世次标尺与 Web GenerationRuler 同口径：列宽取单代步进、起点 H_PAD_X、文案「第 X 世」
+    // 横版世次标尺与 Web GenerationRuler 同口径：列宽取单代步进、起点 H_PAD_X、文案「X世」
     expect(hLayout.generationRuler.map((r) => r.generation)).toEqual([1, 2]);
     expect(hLayout.generationRuler[0]).toMatchObject({
-      label: "第 1 世",
+      label: "1世",
       x: 56,
       width: 180,
     });
@@ -594,20 +588,20 @@ describe("miniprogram tree-layout", () => {
           birthYear: 1396,
           isLiving: true,
         },
-        "第 5 世",
+        "5世",
       ),
-    ).toContain("第 5 世 张翠山");
+    ).toContain("5世 张翠山");
   });
 
-  it("uses serverGenerations to render real absolute 第X世 (never 窗口X世) and computes floating ruler positions", () => {
+  it("uses serverGenerations to render real absolute X世 (never 窗口X世) and computes floating ruler positions", () => {
     const layout = buildTreeLayout(samplePersons, sampleRelations, {
       startGeneration: 1,
       hasMoreAncestors: true,
       serverGenerations: { p1: 11, p2: 12, p3: 12, p4: 12 },
     });
     expect(layout.generationRuler.map((r) => r.label)).toEqual([
-      "第 11 世",
-      "第 12 世",
+      "11世",
+      "12世",
     ]);
     expect(layout.generationRuler.every((r) => !r.label.includes("窗口"))).toBe(
       true,
@@ -644,7 +638,7 @@ describe("miniprogram tree-layout", () => {
     expect(items).toHaveLength(2);
     expect(items[0]).toMatchObject({
       generation: 1,
-      label: "第 1 世",
+      label: "1世",
       count: 1,
       isActive: false,
       leftPx: Math.round(56 * 1.2 - 40),
@@ -652,7 +646,7 @@ describe("miniprogram tree-layout", () => {
     });
     expect(items[1]).toMatchObject({
       generation: 2,
-      label: "第 2 世",
+      label: "2世",
       count: 3,
       isActive: true,
       leftPx: Math.round((56 + 180) * 1.2 - 40),
@@ -804,7 +798,7 @@ describe("miniprogram tree-layout", () => {
   it("clips ruler ticks to viewport and removes legacy core passthrough exports from tree-layout.js", () => {
     const manyGens = Array.from({ length: 15 }, (_, idx) => ({
       generation: idx + 1,
-      label: `第 ${idx + 1} 世`,
+      label: `${idx + 1}世`,
       x: 56 + idx * 180,
       width: 180,
       count: 1,
@@ -846,8 +840,7 @@ describe("miniprogram tree-layout", () => {
     ];
     const vertical = buildTreeLayout(persons, relations, {
       collapsedPersonIds: ["p2"],
-      mediaBaseUrl:
-        "https://yunpu.t-plus.com.cn/api/v1/projects/proj1/media",
+      mediaBaseUrl: "https://yunpu.t-plus.com.cn/api/v1/projects/proj1/media",
     });
     const u1 = vertical.units.find((u) => u.members.some((m) => m.id === "p1"));
     const u2 = vertical.units.find((u) => u.members.some((m) => m.id === "p2"));
@@ -872,8 +865,7 @@ describe("miniprogram tree-layout", () => {
 
     const horizontal = buildHorizontalTreeLayout(persons, relations, {
       collapsedPersonIds: ["p2"],
-      mediaBaseUrl:
-        "https://yunpu.t-plus.com.cn/api/v1/projects/proj1/media",
+      mediaBaseUrl: "https://yunpu.t-plus.com.cn/api/v1/projects/proj1/media",
     });
     const r2 = horizontal.rows.find((r) => r.id === "p2") as Record<
       string,

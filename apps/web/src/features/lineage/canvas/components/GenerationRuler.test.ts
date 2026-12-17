@@ -28,8 +28,9 @@ describe('GenerationRuler 统一连贯世次标尺回归守护', () => {
     expect(canvasSrc).toContain('direction={viewDirection}');
   });
 
-  it('严格遵循「第 X 世」规范且去除人数统计', () => {
-    expect(rulerSrc).toContain('第 {gen} 世');
+  it('严格遵循「X世」紧凑规范且去除人数统计', () => {
+    expect(rulerSrc).toContain('{gen}世');
+    expect(rulerSrc).not.toContain('第 {gen} 世');
     expect(rulerSrc).not.toContain('generationCounts');
     expect(rulerSrc).not.toContain('memberCount');
     expect(canvasSrc).not.toContain('generationCounts');

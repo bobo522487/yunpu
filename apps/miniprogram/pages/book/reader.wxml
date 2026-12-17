@@ -6,14 +6,13 @@
   <view wx:elif="{{errorMsg}}" class="empty-state">
     <view class="empty-title">加载失败，请稍后重试</view>
     <text class="empty-desc">{{errorMsg}}</text>
-    <button wx:if="{{unauthorized}}" class="btn-primary empty-btn" bindtap="onGoToMe">前往「我的」登录</button>
+    <button wx:if="{{unauthorized}}" class="btn-primary empty-btn" bindtap="onGoToMe">登录</button>
     <button wx:else class="btn-secondary empty-btn" bindtap="reloadEdition">重新加载</button>
   </view>
 
   <view wx:elif="{{!edition || totalPages === 0}}" class="empty-state">
     <view class="empty-seal">版</view>
     <text class="empty-title">尚无可查阅的谱书版本</text>
-    <text class="empty-desc">该谱书暂无可供阅读的已发布谱书版本，请在云谱电脑端工作台生成并同步到手机端后再试。</text>
   </view>
 
   <block wx:else>

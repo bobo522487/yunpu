@@ -2,22 +2,20 @@
   <!-- 加载态 -->
   <view wx:if="{{loading}}" class="center-card">
     <view class="state-title">正在读取邀请信息…</view>
-    <view class="state-desc">请稍候，正在校验家族邀请链接。</view>
   </view>
 
   <!-- 链接无效 / 过期 / 撤销 -->
   <view wx:elif="{{invalidReason}}" class="center-card">
     <view class="state-title">邀请链接暂不可用</view>
     <view class="state-desc">{{invalidReason}}</view>
-    <button class="btn-secondary full-btn" bindtap="onGoHome">返回家族首页</button>
+    <button class="btn-secondary full-btn" bindtap="onGoHome">返回</button>
   </view>
 
   <!-- 已是家族成员 -->
   <view wx:elif="{{step === 'already_member'}}" class="center-card">
     <view class="badge-pill">已加入</view>
     <view class="state-title">您已是「{{preview.projectName}}」成员</view>
-    <view class="state-desc">无需重复申请，点击下方按钮即可直接进入家族谱系。</view>
-    <button class="btn-primary full-btn" bindtap="onEnterFamily">进入家族谱系</button>
+    <button class="btn-primary full-btn" bindtap="onEnterFamily">进入家族</button>
   </view>
 
   <!-- 未登录：手机号验证码快速登录 -->
@@ -25,7 +23,6 @@
     <view class="hero-card card">
       <view class="hero-tag">家族邀请</view>
       <view class="hero-title">邀请您加入「{{preview.projectName}}」</view>
-      <view class="hero-desc">请先登录云谱账号，随后填写您的个人资料并完成族人身份认证。</view>
     </view>
 
     <view class="card form-card">
@@ -36,7 +33,7 @@
           class="form-input"
           type="number"
           maxlength="11"
-          placeholder="请输入 11 位手机号"
+          placeholder=""
           value="{{loginPhone}}"
           bindinput="onLoginPhoneInput"
         />
@@ -48,7 +45,7 @@
             class="form-input code-input"
             type="number"
             maxlength="6"
-            placeholder="请输入 6 位验证码"
+            placeholder=""
             value="{{loginCode}}"
             bindinput="onLoginCodeInput"
           />
@@ -68,7 +65,7 @@
         disabled="{{loginSubmitting}}"
         bindtap="onSubmitLogin"
       >
-        登录并继续填写资料
+        登录
       </button>
     </view>
   </view>
@@ -78,7 +75,6 @@
     <view class="hero-card card">
       <view class="hero-tag">步骤 1 / 2 · 个人资料</view>
       <view class="hero-title">加入「{{preview.projectName}}」</view>
-      <view class="hero-desc">请填写您的在世个人资料，提交后可通过手机号自助验证或等待管理员审核并入谱。</view>
     </view>
 
     <view class="card form-card">
@@ -88,7 +84,7 @@
         <text class="form-label">姓名 *</text>
         <input
           class="form-input"
-          placeholder="请输入您的姓名"
+          placeholder=""
           value="{{profile.displayName}}"
           data-field="displayName"
           bindinput="onProfileInput"
@@ -115,7 +111,7 @@
           <text class="form-label">出生日期 *</text>
           <picker mode="date" value="{{profile.birthDate || '1990-01-01'}}" bindchange="onBirthDateChange">
             <view class="form-input picker-val {{profile.birthDate ? '' : 'picker-placeholder'}}">
-              {{profile.birthDate || '请选择日期'}}
+              {{profile.birthDate}}
             </view>
           </picker>
         </view>
@@ -123,7 +119,7 @@
           <text class="form-label">出生地点</text>
           <input
             class="form-input"
-            placeholder="如：贵州桐梓"
+            placeholder=""
             value="{{profile.birthPlace}}"
             data-field="birthPlace"
             bindinput="onProfileInput"
@@ -139,7 +135,7 @@
           <text class="form-label">别名</text>
           <input
             class="form-input"
-            placeholder="如：曾用名、乳名或常用别称"
+            placeholder=""
             value="{{profile.alias}}"
             data-field="alias"
             bindinput="onProfileInput"
@@ -149,7 +145,7 @@
           <text class="form-label">学历</text>
           <picker mode="selector" range="{{educationOptions}}" value="{{educationIndex}}" bindchange="onEducationChange">
             <view class="form-input picker-val {{profile.education ? '' : 'picker-placeholder'}}">
-              {{profile.education || '请选择学历'}}
+              {{profile.education}}
             </view>
           </picker>
         </view>
@@ -160,7 +156,7 @@
           <text class="form-label">职业</text>
           <input
             class="form-input"
-            placeholder="如：工程师"
+            placeholder=""
             value="{{profile.occupation}}"
             data-field="occupation"
             bindinput="onProfileInput"
@@ -172,7 +168,7 @@
             class="form-input"
             type="number"
             maxlength="11"
-            placeholder="自动补充或手动填写"
+            placeholder=""
             value="{{profile.phone}}"
             data-field="phone"
             bindinput="onProfileInput"
@@ -184,7 +180,7 @@
         <text class="form-label">邮箱</text>
         <input
           class="form-input"
-          placeholder="选填，如：name@example.com"
+          placeholder=""
           value="{{profile.email}}"
           data-field="email"
           bindinput="onProfileInput"
@@ -195,7 +191,7 @@
         <text class="form-label">地址</text>
         <input
           class="form-input"
-          placeholder="当前居住城市或地址"
+          placeholder=""
           value="{{profile.currentResidence}}"
           data-field="currentResidence"
           bindinput="onProfileInput"
@@ -208,7 +204,7 @@
       <view class="form-field">
         <textarea
           class="form-textarea"
-          placeholder="可填写个人履历、求学工作或房支说明（选填）…"
+          placeholder=""
           value="{{profile.biography}}"
           data-field="biography"
           bindinput="onProfileInput"
@@ -224,7 +220,7 @@
         disabled="{{submittingProfile}}"
         bindtap="onSubmitProfile"
       >
-        提交资料，进入身份认证
+        提交资料
       </button>
     </view>
   </view>
@@ -234,13 +230,11 @@
     <view class="hero-card card">
       <view class="hero-tag">步骤 2 / 2 · 身份认证</view>
       <view class="hero-title">资料已提交至「{{preview.projectName}}」</view>
-      <view class="hero-desc">您可以通过手机号自助验证立即完成绑定入族，或等待家族管理员人工审核。</view>
     </view>
 
     <!-- 轨道 A：自助手机号验证 -->
     <view class="card form-card">
       <view class="card-title">方式一：手机号自助验证（推荐）</view>
-      <view class="card-sub">输入手机号查询家族已有族人，若谱系中已预留该号码，验证短信即可立即绑定并入族。</view>
 
       <view class="form-field">
         <text class="form-label">验证手机号</text>
@@ -249,7 +243,7 @@
             class="form-input code-input"
             type="number"
             maxlength="11"
-            placeholder="请输入手机号"
+            placeholder=""
             value="{{verifyPhone}}"
             bindinput="onVerifyPhoneInput"
           />
@@ -259,7 +253,7 @@
             disabled="{{verifySending || verifyCooldown > 0}}"
             bindtap="onSendVerifySms"
           >
-            {{verifyCooldown > 0 ? verifyCooldown + 's 后重发' : '查询并获取验证码'}}
+            {{verifyCooldown > 0 ? verifyCooldown + 's 后重发' : '获取验证码'}}
           </button>
         </view>
       </view>
@@ -275,7 +269,7 @@
             class="form-input"
             type="number"
             maxlength="6"
-            placeholder="请输入 6 位短信验证码"
+            placeholder=""
             value="{{verifyCode}}"
             bindinput="onVerifyCodeInput"
           />
@@ -287,7 +281,7 @@
           disabled="{{verifySubmitting}}"
           bindtap="onConfirmVerify"
         >
-          完成验证并加入家族
+          完成验证
         </button>
       </block>
     </view>
@@ -295,12 +289,9 @@
     <!-- 轨道 B：管理员人工审核 -->
     <view class="card form-card">
       <view class="card-title">方式二：等待管理员人工审核</view>
-      <view class="card-sub">
-        若谱系中暂未预留您的手机号，无需额外操作。家族管理员可在后台查看您提交的资料，为您绑定已有族人或直接新建族人后通过认证。
-      </view>
       <view class="action-row">
-        <button class="btn-secondary half-btn" bindtap="onEditProfile">修改已填资料</button>
-        <button class="btn-secondary half-btn" bindtap="onGoHome">返回家族首页</button>
+        <button class="btn-secondary half-btn" bindtap="onEditProfile">修改资料</button>
+        <button class="btn-secondary half-btn" bindtap="onGoHome">返回</button>
       </view>
     </view>
   </view>
@@ -309,7 +300,6 @@
   <view wx:elif="{{step === 'done'}}" class="center-card">
     <view class="badge-pill badge-success">认证通过</view>
     <view class="state-title">欢迎加入「{{verifiedResult.projectName}}」</view>
-    <view class="state-desc">已自动绑定为谱系人物「{{verifiedResult.displayName}}」，您的个人资料已同步更新。</view>
-    <button class="btn-primary full-btn" bindtap="onEnterVerifiedFamily">立即查看家族谱系</button>
+    <button class="btn-primary full-btn" bindtap="onEnterVerifiedFamily">查看家族</button>
   </view>
 </view>

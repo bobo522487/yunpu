@@ -2,8 +2,7 @@
   <view wx:if="{{authState === 'guest'}}" class="empty-state">
     <view class="empty-seal">书</view>
     <text class="empty-title">请先登录云谱账号</text>
-    <text class="empty-desc">登录后即可在线翻阅当前家族已发布的宗谱谱书版本。</text>
-    <button class="btn-primary empty-btn" bindtap="onGoToMe">前往「我的」登录</button>
+    <button class="btn-primary empty-btn" bindtap="onGoToMe">登录</button>
   </view>
 
   <view wx:elif="{{authState === 'loading' || loading}}" class="empty-state">
@@ -19,19 +18,16 @@
   <view wx:elif="{{!activeProject}}" class="empty-state">
     <view class="empty-seal">族</view>
     <text class="empty-title">尚未加入任何家族</text>
-    <text class="empty-desc">加入家族后，已排版谱书将展示在此处。</text>
   </view>
 
   <block wx:else>
     <view class="book-header">
       <view class="book-family-row"><yp-icon name="library-big" size="18" unit="px" color="var(--primary)" /><text class="book-family">{{activeProject.name}}</text></view>
-      <text class="book-hint">只读阅览 · 如需排版或导出请使用电脑端工作台</text>
     </view>
 
     <view wx:if="{{books.length === 0}}" class="empty-state">
       <view class="empty-seal">卷</view>
       <text class="empty-title">暂无谱书</text>
-      <text class="empty-desc">当前家族尚无可查阅的谱书版本，待家族所有者或编辑者在电脑端生成并同步到手机端后即可在此翻阅。</text>
     </view>
 
     <view wx:else class="book-list">

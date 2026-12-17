@@ -23,7 +23,7 @@
           </view>
           <text class="identity-sub">{{activeProject ? (activeProject.hallName || activeProject.name) : '暂未加入家族'}}</text>
           <text class="identity-bind">
-            {{boundPersonName ? '已绑定谱中本人：' + boundPersonName : '尚未绑定谱中本人（可在谱系页点击本人绑定）'}}
+            {{boundPersonName ? '已绑定：' + boundPersonName : ''}}
           </text>
         </view>
       </view>
@@ -64,7 +64,6 @@
         </view>
       </picker>
       <view wx:else class="menu-row">
-        <text class="menu-desc">暂未加入任何家族，请在电脑端创建或接受邀请</text>
       </view>
     </view>
   </block>
@@ -72,7 +71,6 @@
   <!-- 未登录：手机号短信 / 账密登录 -->
   <view wx:elif="{{authState === 'guest'}}" class="section-card card-paper">
     <text class="section-title">登录云谱账号</text>
-    <text class="login-tip">首次登录将自动绑定当前微信，后续打开小程序免密静默进入家族谱系。</text>
 
     <view class="mode-tabs">
       <view
@@ -92,7 +90,7 @@
         class="form-input"
         type="number"
         maxlength="11"
-        placeholder="请输入 11 位手机号"
+        placeholder=""
         placeholder-class="input-placeholder"
         value="{{phone}}"
         bindinput="onPhoneInput"
@@ -102,7 +100,7 @@
           class="form-input sms-input"
           type="number"
           maxlength="6"
-          placeholder="6 位短信验证码"
+          placeholder=""
           placeholder-class="input-placeholder"
           value="{{smsCode}}"
           bindinput="onSmsCodeInput"
@@ -119,7 +117,7 @@
       <input
         class="form-input"
         type="text"
-        placeholder="请输入注册邮箱或手机号"
+        placeholder=""
         placeholder-class="input-placeholder"
         value="{{email}}"
         bindinput="onEmailInput"
@@ -127,7 +125,7 @@
       <input
         class="form-input"
         password="{{true}}"
-        placeholder="请输入登录密码"
+        placeholder=""
         placeholder-class="input-placeholder"
         value="{{password}}"
         bindinput="onPasswordInput"
@@ -139,7 +137,7 @@
       loading="{{loggingIn}}"
       disabled="{{loggingIn}}"
       bindtap="onSubmitLogin"
-    >登录并绑定微信</button>
+    >登录</button>
   </view>
 
   <!-- 外观与配色预设（与 Web 端保持一致，浅/深色跟随系统） -->
@@ -172,21 +170,20 @@
   <!-- 电脑端扫码 / 6 位口令登录（未登录也可直接使用） -->
   <view class="section-card card-paper">
     <view class="section-title-row"><yp-icon name="shield-check" size="15" unit="px" color="var(--primary)" /><text class="section-title">电脑端工作台登录</text></view>
-    <text class="login-tip">在电脑浏览器打开云谱工作台，可扫码或输入 6 位数字口令快速授权登录。</text>
 
     <button
       class="btn-primary pc-scan-btn"
       loading="{{scanning}}"
       disabled="{{scanning}}"
       bindtap="onScanPcQr"
-    >扫一扫登录电脑端</button>
+    >扫一扫</button>
 
     <view class="shortcode-row">
       <input
         class="form-input shortcode-input"
         type="number"
         maxlength="6"
-        placeholder="输入电脑端 6 位口令"
+        placeholder=""
         placeholder-class="input-placeholder"
         value="{{shortCode}}"
         bindinput="onShortCodeInput"

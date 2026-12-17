@@ -35,8 +35,7 @@
       <yp-icon name="user" size="48" />
     </view>
     <view class="empty-title">请先登录云谱账号</view>
-    <view class="empty-desc">登录后即可浏览您所属家族的谱系树、查阅电子谱书与亲属称谓。</view>
-    <button class="btn-primary empty-btn" bindtap="onGoToMe">前往「我的」登录</button>
+    <button class="btn-primary empty-btn" bindtap="onGoToMe">登录</button>
   </view>
 
   <!-- 加载中 -->
@@ -59,7 +58,7 @@
           <input
             class="search-input"
             focus="{{searchOpen}}"
-            placeholder="搜索族人姓名或字辈…"
+            placeholder=""
             placeholder-class="search-placeholder"
             value="{{searchKeyword}}"
             bindinput="onSearchInput"
@@ -112,7 +111,6 @@
         <yp-icon name="folder-kanban" size="48" />
       </view>
       <view class="empty-title">尚未加入任何家族</view>
-      <view class="empty-desc">请联系家族所有者或编辑者通过微信邀请链接将您加入家族。</view>
     </view>
 
     <view wx:elif="{{!loadingTree && units.length === 0 && horizontalRows.length === 0}}" class="empty-state">
@@ -120,7 +118,6 @@
         <yp-icon name="git-branch" size="48" />
       </view>
       <view class="empty-title">当前谱系暂无族人记录</view>
-      <view class="empty-desc">{{canAddPerson ? '您可以立即添加本支始祖，开启家族谱系记录。' : '切换上方谱系或稍后再来查看。'}}</view>
       <button
         wx:if="{{canAddPerson && activeLineage}}"
         class="btn-primary empty-btn"
@@ -730,7 +727,7 @@
           <view wx:else class="detail-card-empty">暂无影像照片</view>
         </view>
 
-        <!-- ⑦ 底部「邀请Ta加入」（仅家族所有者查看在世人物时展示，ADR-0104 统一邀请加入） -->
+        <!-- ⑦ 底部「邀请」（仅家族所有者查看在世人物时展示，ADR-0104 统一邀请加入） -->
         <view
           wx:if="{{myRole === 'owner' && detailVitals.isLiving}}"
           class="detail-invite-footer"
@@ -739,23 +736,22 @@
             class="btn-primary detail-invite-btn"
             bindtap="onOpenPersonInviteSheet"
           >
-            邀请Ta加入
+            邀请
           </button>
         </view>
       </scroll-view>
     </view>
   </view>
 
-  <!-- 邀请加入分享面板（从人物详情「邀请Ta加入」触发） -->
+  <!-- 邀请加入分享面板（从人物详情「邀请」触发） -->
   <view wx:if="{{inviteSheetVisible}}" class="sheet-mask modal-mask-top" bindtap="onCloseInviteSheet">
     <view class="invite-share-sheet" catchtap="noop">
       <view class="invite-share-title">邀请加入「{{(activeProject && activeProject.name) || '我的家族'}}」</view>
-      <view class="invite-share-desc">受邀人打开卡片填写个人资料后，可通过手机号自助验证快速绑定入族，或由您在后台人工审核并绑定/新建族人。</view>
       <view wx:if="{{inviteLoading}}" class="invite-share-status">正在生成邀请链接…</view>
       <view wx:elif="{{inviteError}}" class="invite-share-error">{{inviteError}}</view>
       <view wx:else class="invite-share-actions">
-        <button class="btn-primary invite-share-btn" open-type="share">转发微信邀请卡片</button>
-        <button class="btn-secondary invite-share-btn" bindtap="onCopyInviteLink">复制邀请链接</button>
+        <button class="btn-primary invite-share-btn" open-type="share">转发</button>
+        <button class="btn-secondary invite-share-btn" bindtap="onCopyInviteLink">复制链接</button>
       </view>
       <button class="invite-share-cancel" bindtap="onCloseInviteSheet">取消</button>
     </view>
@@ -780,7 +776,7 @@
             <input
               class="form-input"
               maxlength="40"
-              placeholder="如：陈守仁"
+              placeholder=""
               placeholder-class="search-placeholder"
               value="{{inlineEditorForm.displayName}}"
               data-field="displayName"
@@ -793,7 +789,7 @@
               <input
                 class="form-input"
                 maxlength="16"
-                placeholder="如：陈"
+                placeholder=""
                 placeholder-class="search-placeholder"
                 value="{{inlineEditorForm.surname}}"
                 data-field="surname"
@@ -805,7 +801,7 @@
               <input
                 class="form-input"
                 maxlength="12"
-                placeholder="如：守"
+                placeholder=""
                 placeholder-class="search-placeholder"
                 value="{{inlineEditorForm.generationWord}}"
                 data-field="generationWord"
@@ -818,7 +814,7 @@
             <input
               class="form-input"
               maxlength="24"
-              placeholder="如：长子、次女"
+              placeholder=""
               placeholder-class="search-placeholder"
               value="{{inlineEditorForm.relationTitle}}"
               data-field="relationTitle"
@@ -872,7 +868,7 @@
               <input
                 class="form-input"
                 maxlength="60"
-                placeholder="如：1988-05-12"
+                placeholder=""
                 placeholder-class="search-placeholder"
                 value="{{inlineEditorForm.dateText}}"
                 data-field="dateText"
@@ -885,7 +881,7 @@
                 <input
                   class="form-input"
                   maxlength="120"
-                  placeholder="如：贵州省桐梓县"
+                  placeholder=""
                   placeholder-class="search-placeholder"
                   value="{{inlineEditorForm.placeText}}"
                   data-field="placeText"
@@ -897,7 +893,7 @@
                 <textarea
                   class="form-textarea"
                   maxlength="500"
-                  placeholder="可选：补充生平或葬地细节"
+                  placeholder=""
                   placeholder-class="search-placeholder"
                   value="{{inlineEditorForm.descText}}"
                   data-field="descText"
@@ -931,7 +927,7 @@
             <input
               class="form-input"
               maxlength="40"
-              placeholder="如：籍贯、堂号"
+              placeholder=""
               placeholder-class="search-placeholder"
               value="{{inlineEditorForm.customLabel}}"
               data-field="customLabel"
@@ -943,7 +939,7 @@
             <input
               class="form-input"
               maxlength="200"
-              placeholder="请输入内容"
+              placeholder=""
               placeholder-class="search-placeholder"
               value="{{inlineEditorForm.value}}"
               data-field="value"
@@ -975,7 +971,7 @@
             <input
               class="form-input"
               maxlength="60"
-              placeholder="如：1995 或 1995-09"
+              placeholder=""
               placeholder-class="search-placeholder"
               value="{{inlineEditorForm.dateText}}"
               data-field="dateText"
@@ -987,7 +983,7 @@
             <input
               class="form-input"
               maxlength="120"
-              placeholder="可选：事件发生地点"
+              placeholder=""
               placeholder-class="search-placeholder"
               value="{{inlineEditorForm.placeText}}"
               data-field="placeText"
@@ -999,7 +995,7 @@
             <textarea
               class="form-textarea"
               maxlength="1000"
-              placeholder="如：考入某校、任职某地"
+              placeholder=""
               placeholder-class="search-placeholder"
               value="{{inlineEditorForm.descText}}"
               data-field="descText"
@@ -1015,7 +1011,7 @@
             <textarea
               class="form-textarea form-textarea-tall"
               maxlength="1000"
-              placeholder="简要记述生平事迹…"
+              placeholder=""
               placeholder-class="search-placeholder"
               value="{{inlineEditorForm.biography}}"
               data-field="biography"
@@ -1076,7 +1072,7 @@
           <text class="form-label">姓名 *</text>
           <input
             class="form-input"
-            placeholder="请输入姓名"
+            placeholder=""
             placeholder-class="search-placeholder"
             value="{{addForm.displayName}}"
             data-field="displayName"
@@ -1089,7 +1085,7 @@
             <text class="form-label">姓氏</text>
             <input
               class="form-input"
-              placeholder="如：陈"
+              placeholder=""
               placeholder-class="search-placeholder"
               value="{{addForm.surname}}"
               data-field="surname"
@@ -1100,7 +1096,7 @@
             <text class="form-label">字辈</text>
             <input
               class="form-input"
-              placeholder="如：明"
+              placeholder=""
               placeholder-class="search-placeholder"
               value="{{addForm.generationWord}}"
               data-field="generationWord"
@@ -1135,7 +1131,7 @@
             <input
               class="form-input"
               type="number"
-              placeholder="如：1988"
+              placeholder=""
               placeholder-class="search-placeholder"
               value="{{addForm.birthYear}}"
               data-field="birthYear"
@@ -1147,7 +1143,7 @@
             <input
               class="form-input"
               type="number"
-              placeholder="如：2020"
+              placeholder=""
               placeholder-class="search-placeholder"
               value="{{addForm.deathYear}}"
               data-field="deathYear"
@@ -1160,7 +1156,7 @@
           <text class="form-label">排行 / 称谓</text>
           <input
             class="form-input"
-            placeholder="如：长子、次女"
+            placeholder=""
             placeholder-class="search-placeholder"
             value="{{addForm.relationTitle}}"
             data-field="relationTitle"
@@ -1172,7 +1168,7 @@
           <text class="form-label">传记</text>
           <textarea
             class="form-textarea"
-            placeholder="填写生平事迹、迁徙或备注…"
+            placeholder=""
             placeholder-class="search-placeholder"
             value="{{addForm.biography}}"
             data-field="biography"
@@ -1191,7 +1187,7 @@
           disabled="{{addSubmitting}}"
           bindtap="onSubmitAddPerson"
         >
-          确认添加
+          添加
         </button>
       </view>
     </view>

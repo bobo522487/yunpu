@@ -1,14 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  Check,
   Link2,
   Mail,
   QrCode,
   RefreshCw,
   Trash2,
   UserPlus,
-  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -23,11 +21,8 @@ import {
 } from '@/components/ui/modal';
 import { errorMessage } from '../../../lib/api';
 import { useAuthStore } from '../../auth/useAuthStore';
-import { AdminBindPersonModal } from '../../person-binding/AdminBindPersonModal';
 import {
-  approveProjectJoinRequest,
   createProjectInviteRequest,
-  rejectProjectJoinRequest,
   removeProjectMemberRequest,
   resendProjectInviteRequest,
   revokeProjectInviteRequest,
@@ -41,7 +36,6 @@ import {
 import {
   dashboardKeys,
   useProjectInvitesQuery,
-  useProjectJoinRequestsQuery,
   useProjectMembersQuery,
 } from '../../dashboard/queries';
 import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
@@ -277,7 +271,7 @@ function ProjectInviteFormDialog(props: {
                 className="mt-0.5 rounded border-border"
               />
               <span>
-                需要家族管理员审批后入组
+                需要家族所有者审批后入组
                 <span className="block text-[11px] text-muted-foreground">
                   适合发到家族微信群，审批通过后对方才能访问本家族数据。
                 </span>
@@ -349,23 +343,16 @@ export const ProjectCollaboratorsSection: React.FC<{
     limit: 50,
     enabled: canManageMembers,
   });
-  const joinRequestsQuery = useProjectJoinRequestsQuery(projectId, {
-    enabled: canManageMembers,
-  });
 
   const [showInviteForm, setShowInviteForm] = useState(false);
   const [createdInvite, setCreatedInvite] =
     useState<CreatedInviteModalState | null>(null);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [busyInviteId, setBusyInviteId] = useState<string | null>(null);
-  const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] =
-    useState<ProjectMemberRecord | null>(null);
-  const [bindTarget, setBindTarget] =
     useState<ProjectMemberRecord | null>(null);
 
   const members = membersQuery.data?.items ?? [];
-  const joinRequests = joinRequestsQuery.data?.items ?? [];
 
   const pendingInvites = useMemo(
     () =>
@@ -382,9 +369,6 @@ export const ProjectCollaboratorsSection: React.FC<{
       }),
       queryClient.invalidateQueries({
         queryKey: dashboardKeys.projectInvites(projectId, { limit: 50 }),
-      }),
-      queryClient.invalidateQueries({
-        queryKey: dashboardKeys.projectJoinRequests(projectId),
       }),
     ]);
   };
@@ -407,7 +391,9 @@ export const ProjectCollaboratorsSection: React.FC<{
     setBusyUserId(removeTarget.userId);
     try {
       await removeProjectMemberRequest(projectId, removeTarget.userId);
-      toast.success(`已移除「${removeTarget.name || removeTarget.email}」的本家族协作权限`);
+      toast.success(
+        `已移除「${removeTarget.name || removeTarget.email}」的本家族协作权限`,
+      );
       setRemoveTarget(null);
       await invalidateAll();
     } catch (err) {
@@ -447,30 +433,12 @@ export const ProjectCollaboratorsSection: React.FC<{
     }
   };
 
-  const handleReviewRequest = async (requestId: string, approve: boolean) => {
-    setBusyRequestId(requestId);
-    try {
-      if (approve) {
-        await approveProjectJoinRequest(projectId, requestId);
-        toast.success('已同意加入本家族');
-      } else {
-        await rejectProjectJoinRequest(projectId, requestId);
-        toast.success('已拒绝该加入申请');
-      }
-      await invalidateAll();
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setBusyRequestId(null);
-    }
-  };
-
   return (
     <section className="space-y-6">
       {/* 顶部工具行：简洁说明 + 邀请按钮 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          管理「{projectName}」的访问角色与谱系人物绑定。
+          管理「{projectName}」的协作成员与访问角色。
         </p>
         {canManageMembers && (
           <Button
@@ -483,54 +451,6 @@ export const ProjectCollaboratorsSection: React.FC<{
           </Button>
         )}
       </div>
-
-      {/* 待审批申请（仅存在时展示） */}
-      {canManageMembers && joinRequests.length > 0 && (
-        <div className="space-y-2">
-          <div className="flex items-center gap-2 text-xs font-medium text-foreground">
-            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-            <span>待审批申请 · {joinRequests.length}</span>
-          </div>
-          <div className="divide-y divide-border border-y border-border">
-            {joinRequests.map((req) => (
-              <div
-                key={req.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
-              >
-                <div className="min-w-0">
-                  <span className="font-medium text-foreground">
-                    {req.userName || req.userPhone || req.userEmail}
-                  </span>
-                  <span className="ml-2 text-muted-foreground">
-                    申请 {ROLE_LABELS[req.role]}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={busyRequestId === req.id}
-                    onClick={() => void handleReviewRequest(req.id, false)}
-                  >
-                    <X className="mr-1 h-3.5 w-3.5" />
-                    拒绝
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={busyRequestId === req.id}
-                    onClick={() => void handleReviewRequest(req.id, true)}
-                  >
-                    <Check className="mr-1 h-3.5 w-3.5" />
-                    同意
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* 极简成员行列表（无表头、无死列、无横向滚动） */}
       <div className="divide-y divide-border border-y border-border">
@@ -576,37 +496,8 @@ export const ProjectCollaboratorsSection: React.FC<{
                   </div>
                 </div>
 
-                {/* 右侧：人物绑定 + 角色控制 + 移除 */}
+                {/* 右侧：角色控制 + 移除 */}
                 <div className="flex shrink-0 items-center gap-3">
-                  {member.boundPerson ? (
-                    canManageMembers ? (
-                      <button
-                        type="button"
-                        onClick={() => setBindTarget(member)}
-                        title="点击改绑或解绑谱系人物"
-                        className="cursor-pointer rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:text-emerald-400"
-                      >
-                        {member.boundPerson.displayName}
-                      </button>
-                    ) : (
-                      <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                        {member.boundPerson.displayName}
-                      </span>
-                    )
-                  ) : canManageMembers ? (
-                    <button
-                      type="button"
-                      onClick={() => setBindTarget(member)}
-                      className="cursor-pointer text-xs text-muted-foreground underline-offset-2 transition-colors hover:text-primary hover:underline"
-                    >
-                      绑定人物
-                    </button>
-                  ) : (
-                    <span className="text-xs text-muted-foreground/60">
-                      未绑定
-                    </span>
-                  )}
-
                   {canManageMembers && !isSelf ? (
                     <div className="w-28">
                       <FormSelect
@@ -746,25 +637,6 @@ export const ProjectCollaboratorsSection: React.FC<{
         pending={removeTarget !== null && busyUserId === removeTarget.userId}
         onCancel={() => setRemoveTarget(null)}
         onConfirm={() => void handleRemove()}
-      />
-
-      <AdminBindPersonModal
-        projectId={projectId}
-        member={bindTarget}
-        boundPersonIdsByOther={
-          new Set(
-            members
-              .filter(
-                (m) => m.userId !== bindTarget?.userId && m.boundPerson?.personId,
-              )
-              .map((m) => m.boundPerson!.personId),
-          )
-        }
-        onClose={() => setBindTarget(null)}
-        onChanged={() => {
-          toast.success('已更新成员的谱系人物绑定');
-          void invalidateAll();
-        }}
       />
     </section>
   );

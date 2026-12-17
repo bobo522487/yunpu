@@ -77,6 +77,12 @@ vi.mock('@/features/books/components/BookListPanel', () => ({
   BookListPanel: () => <div data-testid='mock-book-panel'>books</div>,
 }))
 
+vi.mock('@/features/project/components/FamilyManagementSidebar', () => ({
+  FamilyManagementSidebar: () => (
+    <div data-testid='mock-family-management-panel'>settings</div>
+  ),
+}))
+
 vi.mock('@/features/lineage/components/LineageStatsModal', () => ({
   LineageStatsModal: () => null,
 }))
@@ -212,6 +218,7 @@ describe('ProjectShellLayout business sidebar toggle', () => {
     { path: '/projects/p1/lineage', title: '谱系导航' },
     { path: '/projects/p1/articles', title: '谱文导航' },
     { path: '/projects/p1/books', title: '谱书目录' },
+    { path: '/projects/p1/settings', title: '家族管理' },
   ])(
     'renders paired toggle to the left of Breadcrumb and toggles sidebar on $path',
     async ({ path, title }) => {
@@ -284,7 +291,7 @@ describe('ProjectShellLayout business sidebar toggle', () => {
     }
   )
 
-  it.each(['/projects/p1', '/projects/p1/settings'])(
+  it.each(['/projects/p1', '/projects/p1/census'])(
     'does not render toggle button on %s',
     async (path) => {
       await renderProjectShell({ pathname: path })

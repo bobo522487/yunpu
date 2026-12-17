@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { useLocation, useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { FamilyIcon } from '@/components/common/FamilyIcon';
@@ -18,7 +18,6 @@ import { deleteProject, updateProject } from '../../dashboard/api';
 import {
   dashboardKeys,
   invalidateVisibleProjects,
-  useProjectMembersQuery,
   useProjectQuery,
 } from '../../dashboard/queries';
 import { uploadProjectMediaRequest } from '../../lineage/api';
@@ -30,7 +29,13 @@ import {
   type FamilyFieldErrors,
   type FamilyProfileFormValues,
 } from '../components/FamilyProfileFields';
+import { ProjectClanMembersSection } from '../components/ProjectClanMembersSection';
 import { ProjectCollaboratorsSection } from '../components/ProjectCollaboratorsSection';
+import {
+  parseFamilyManagementSection,
+  resolveVisibleFamilyManagementSection,
+  type FamilyManagementSection,
+} from '../familyManagementSection';
 
 const MAX_ICON_BYTES = 5 * 1024 * 1024;
 const SUPPORTED_ICON_TYPES = new Set([
@@ -40,7 +45,12 @@ const SUPPORTED_ICON_TYPES = new Set([
   'image/gif',
 ]);
 
-type SettingsTab = 'general' | 'members';
+const SECTION_TITLES: Record<FamilyManagementSection, string> = {
+  info: '家族信息',
+  collaborators: '协作管理',
+  clan: '族人管理',
+  danger: '删除家族',
+};
 
 type SettingsDraft = FamilyProfileFormValues & {
   iconKey: string | null;
@@ -58,13 +68,14 @@ const ProjectSettingsPage: React.FC = () => {
   const activeProjectId = useProjectId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const rawSection = useLocation({
+    select: (location) =>
+      (location.search as Record<string, unknown> | undefined)?.section,
+  });
 
   const projectQuery = useProjectQuery(activeProjectId);
-  const membersQuery = useProjectMembersQuery(activeProjectId);
   const activeProject = projectQuery.data;
   const expectedVersion = activeProject?.version;
-  const memberCount = membersQuery.data?.items?.length;
 
   const access = useMemo(
     () => resolveProjectCapabilities(activeProject?.myRole),
@@ -79,6 +90,11 @@ const ProjectSettingsPage: React.FC = () => {
   } = access;
   const redirectedRef = useRef(false);
 
+  const activeSection = resolveVisibleFamilyManagementSection(
+    parseFamilyManagementSection(rawSection),
+    canDelete,
+  );
+
   useEffect(() => {
     if (projectQuery.isPending || !activeProject || canAccessSettings) {
       redirectedRef.current = false;
@@ -86,7 +102,7 @@ const ProjectSettingsPage: React.FC = () => {
     }
     if (redirectedRef.current) return;
     redirectedRef.current = true;
-    toast.info('当前角色仅有查看权限，无法访问家族设置');
+    toast.info('当前角色仅有查看权限，无法访问家族管理');
     void navigate({
       to: '/projects/$projectId/lineage',
       params: { projectId: activeProjectId },
@@ -295,65 +311,19 @@ const ProjectSettingsPage: React.FC = () => {
   return (
     <div className="flex-1 h-full overflow-y-auto bg-background">
       <div className="mx-auto max-w-3xl px-6 py-8 md:px-10">
-        {/* 页头：极简标题与当前家族名 */}
-        <header className="mb-6">
+        {/* 页头：当前管理分区标题与家族名 */}
+        <header className="mb-8 border-b border-border/70 pb-5">
           <h1 className="text-xl font-semibold tracking-tight text-foreground">
-            家族设置
+            {SECTION_TITLES[activeSection]}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {activeProject.name}
           </p>
         </header>
 
-        {/* 顶部极简下划线 Tab 导航 */}
-        <nav
-          role="tablist"
-          aria-label="家族设置分区"
-          className="mb-8 flex items-center gap-6 border-b border-border"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'general'}
-            onClick={() => setActiveTab('general')}
-            className={`relative cursor-pointer pb-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              activeTab === 'general'
-                ? 'text-foreground'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            基本信息
-            {activeTab === 'general' && (
-              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-primary" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'members'}
-            onClick={() => setActiveTab('members')}
-            className={`relative inline-flex cursor-pointer items-center gap-1.5 pb-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              activeTab === 'members'
-                ? 'text-foreground'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <span>协作成员</span>
-            {typeof memberCount === 'number' && (
-              <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-normal tabular-nums text-muted-foreground">
-                {memberCount}
-              </span>
-            )}
-            {activeTab === 'members' && (
-              <span className="absolute inset-x-0 bottom-0 h-[2px] bg-primary" />
-            )}
-          </button>
-        </nav>
-
-        {/* Tab 1：基本信息 */}
-        {activeTab === 'general' && (
-          <div role="tabpanel" className="space-y-10">
+        {/* 分区 1：家族信息 */}
+        {activeSection === 'info' && (
+          <div className="space-y-8">
             {!canEdit && readonlyReason && (
               <p
                 role="status"
@@ -371,7 +341,7 @@ const ProjectSettingsPage: React.FC = () => {
               <fieldset disabled={!canEdit} className="space-y-6">
                 {/* 家族图标行：紧凑单行 */}
                 <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-6">
-                  <div className="flex items-center gap-4 min-w-0">
+                  <div className="flex min-w-0 items-center gap-4">
                     <FamilyIcon
                       project={{
                         id: activeProjectId,
@@ -397,7 +367,7 @@ const ProjectSettingsPage: React.FC = () => {
                   </div>
 
                   {canEdit && (
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex shrink-0 items-center gap-2">
                       <input
                         ref={fileInputRef}
                         type="file"
@@ -498,57 +468,74 @@ const ProjectSettingsPage: React.FC = () => {
                 </div>
               )}
             </form>
-
-            {/* 危险操作：极简低饱和底部分割行（仅所有者可见） */}
-            {canDelete && (
-              <section className="border-t border-border pt-6">
-                {deleteError && (
-                  <p
-                    role="alert"
-                    className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"
-                  >
-                    {deleteError}
-                  </p>
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <h2 className="text-sm font-medium text-foreground">
-                      删除当前家族
-                    </h2>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      永久移除「{activeProject.name}」及全部谱系、谱文与谱书，此操作不可撤销。
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={deleting}
-                    onClick={() => {
-                      setDeleteError(null);
-                      setConfirmDelete(true);
-                    }}
-                    className="gap-1.5 border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive shrink-0"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    删除家族
-                  </Button>
-                </div>
-              </section>
-            )}
           </div>
         )}
 
-        {/* Tab 2：协作成员 */}
-        {activeTab === 'members' && (
-          <div role="tabpanel">
-            <ProjectCollaboratorsSection
-              projectId={activeProjectId}
-              projectName={activeProject.name}
-              canManageMembers={canManageMembers}
-            />
-          </div>
+        {/* 分区 2：协作管理 */}
+        {activeSection === 'collaborators' && (
+          <ProjectCollaboratorsSection
+            projectId={activeProjectId}
+            projectName={activeProject.name}
+            canManageMembers={canManageMembers}
+          />
+        )}
+
+        {/* 分区 3：族人管理 */}
+        {activeSection === 'clan' && (
+          <ProjectClanMembersSection
+            projectId={activeProjectId}
+            projectName={activeProject.name}
+            canManageMembers={canManageMembers}
+          />
+        )}
+
+        {/* 分区 4：删除家族（仅所有者可见） */}
+        {activeSection === 'danger' && canDelete && (
+          <section className="space-y-5">
+            {deleteError && (
+              <p
+                role="alert"
+                className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+              >
+                {deleteError}
+              </p>
+            )}
+
+            <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-5">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+                <div className="min-w-0 space-y-2">
+                  <h2 className="text-sm font-semibold text-foreground">
+                    永久删除「{activeProject.name}」
+                  </h2>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    删除后将永久移除该家族项目及其下全部数据，且无法恢复：
+                  </p>
+                  <ul className="list-disc space-y-1 pl-4 text-xs text-muted-foreground">
+                    <li>全部谱系结构、族人档案、亲属关系与照片媒体</li>
+                    <li>全部谱文篇章、谱书编排与历史版本</li>
+                    <li>全部协作成员权限、待处理邀请与族人绑定记录</li>
+                  </ul>
+                  <div className="pt-3">
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      disabled={deleting}
+                      onClick={() => {
+                        setDeleteError(null);
+                        setConfirmDelete(true);
+                      }}
+                      className="gap-1.5"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      删除家族
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
         )}
 
         <ConfirmDialog

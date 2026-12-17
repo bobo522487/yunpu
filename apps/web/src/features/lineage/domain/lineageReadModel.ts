@@ -369,7 +369,7 @@ export function createLineageReadModel(
     options?: PersonSummaryOptions,
   ): string => {
     const person = personById.get(personId);
-    if (!person) return '谱系谱名录存录，待补行传。';
+    if (!person) return '谱系谱名录存录，待补传记。';
     const parts: string[] = [];
     const aliasText = formatPersonAliases(person);
     if (aliasText) parts.push(`别名 ${aliasText}`);
@@ -413,7 +413,7 @@ export function createLineageReadModel(
     if (childrenNames.length > 0) {
       parts.push(`子：${childrenNames.join('、')}`);
     }
-    return parts.filter(Boolean).join('。') || '谱系谱名录存录，待补行传。';
+    return parts.filter(Boolean).join('。') || '谱系谱名录存录，待补传记。';
   };
 
   return {

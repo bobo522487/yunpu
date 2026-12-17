@@ -148,7 +148,7 @@ export const H5CensusMemberCard: React.FC<H5CensusMemberCardProps> = ({
         onClick={() => setExpanded((prev) => !prev)}
         className='flex w-full items-center justify-between rounded-xl bg-[#f8f3ea] px-3.5 py-2.5 text-xs font-medium text-[#6b4e3d]'
       >
-        <span>补充更多资料（生卒、字辈、住址、行传、头像等，均选填）</span>
+        <span>补充更多资料（生卒、字辈、住址、传记、头像等，均选填）</span>
         {expanded ? (
           <ChevronUp className='h-4 w-4 shrink-0' />
         ) : (
@@ -317,7 +317,7 @@ export const H5CensusMemberCard: React.FC<H5CensusMemberCardProps> = ({
           </div>
 
           <div className='space-y-1'>
-            <Label className='text-xs text-[#5d4736]'>行传</Label>
+            <Label className='text-xs text-[#5d4736]'>传记</Label>
             <Textarea
               value={value.biography}
               onChange={(e) => patch({ biography: e.target.value })}

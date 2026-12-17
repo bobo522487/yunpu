@@ -3,7 +3,9 @@ import { extractInviteTokenFromUrl } from "../../apps/miniprogram/lib/invite-hel
 import { isAllowedMiniProgramApiPath } from "../../apps/miniprogram/lib/routes.js";
 import {
   ApproveJoinRequestSchema,
+  EDUCATION_LEVEL_OPTIONS,
   JoinRequestApplicantProfileSchema,
+  PERSON_NAME_KINDS,
   SubmitInviteProfileSchema,
 } from "../../packages/shared/src/index";
 
@@ -49,20 +51,53 @@ describe("unified miniprogram invite onboarding (ADR-0104)", () => {
     const profile = JoinRequestApplicantProfileSchema.parse({
       displayName: "陈明",
       sex: "male",
-      surname: "陈",
-      generationWord: "明",
       birthDate: "1990-05-12",
       birthPlace: "贵州桐梓",
+      alias: "小明",
+      education: "本科",
+      occupation: "工程师",
       phone: "13800138000",
+      email: "chenming@example.com",
+      currentResidence: "贵阳市",
       wechat: "chenming_wx",
+      biography: "1990年生于贵州桐梓。",
     });
     expect(profile.displayName).toBe("陈明");
+    expect(profile.alias).toBe("小明");
+    expect(profile.email).toBe("chenming@example.com");
     expect(profile.wechat).toBe("chenming_wx");
+    expect(PERSON_NAME_KINDS).toContain("aka");
+    expect(EDUCATION_LEVEL_OPTIONS).toEqual([
+      "小学",
+      "初中",
+      "高中",
+      "中专",
+      "大专",
+      "本科",
+      "硕士",
+      "博士",
+      "其他",
+    ]);
 
+    // 出生日期为必填项
     expect(
       SubmitInviteProfileSchema.safeParse({
         token: "tok123",
         profile: { displayName: "陈明", sex: "male" },
+      }).success,
+    ).toBe(false);
+
+    expect(
+      SubmitInviteProfileSchema.safeParse({
+        token: "tok123",
+        profile: {
+          displayName: "陈明",
+          sex: "male",
+          birthDate: "1990-05-12",
+          alias: "小明",
+          education: "中专",
+          email: "chenming@example.com",
+        },
       }).success,
     ).toBe(true);
 

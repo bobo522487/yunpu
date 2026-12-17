@@ -113,6 +113,7 @@ export type ApiRelationKind = RelationKind;
 
 export const PERSON_NAME_KINDS = [
   "formal",
+  "aka",
   "courtesy",
   "art",
   "milk",
@@ -121,6 +122,19 @@ export const PERSON_NAME_KINDS = [
   "former",
   "other",
 ] as const;
+
+export const EDUCATION_LEVEL_OPTIONS = [
+  "小学",
+  "初中",
+  "高中",
+  "中专",
+  "大专",
+  "本科",
+  "硕士",
+  "博士",
+  "其他",
+] as const;
+export type EducationLevelOption = (typeof EDUCATION_LEVEL_OPTIONS)[number];
 export type PersonNameKind = (typeof PERSON_NAME_KINDS)[number];
 
 export const PERSON_ATTRIBUTE_KINDS = [

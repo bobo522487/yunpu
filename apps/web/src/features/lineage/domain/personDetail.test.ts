@@ -590,7 +590,7 @@ describe('LineageSession unified store — portrait sync, non-topology vs topolo
 
     // Non-topology biography edit -> 0 extra GET /graph
     const okNonTopo = await session.updatePersonAggregate(UUID_P1, {
-      person: { biography: '新修订行传' },
+      person: { biography: '新修订传记' },
     });
     assert.equal(okNonTopo, true);
     assert.equal(
@@ -600,11 +600,11 @@ describe('LineageSession unified store — portrait sync, non-topology vs topolo
     );
     assert.equal(
       session.getSnapshot().persons.find((p) => p.id === UUID_P1)?.biography,
-      '新修订行传',
+      '新修订传记',
     );
     assert.equal(
       session.getSnapshot().focusedDetail.person?.biography,
-      '新修订行传',
+      '新修订传记',
     );
     assert.equal(session.getSnapshot().focusedDetail.person?.version, 4);
 

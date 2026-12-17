@@ -24,7 +24,7 @@ const CHINESE_NUM_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '�
 const CHINESE_YEAR_DIGITS = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
 
 export interface FormatGenealogyDateOptions {
-  /** 是否保留时辰/时刻后缀（默认 true；行传脱敏场景传 false）。 */
+  /** 是否保留时辰/时刻后缀（默认 true；传记脱敏场景传 false）。 */
   includeTime?: boolean;
   /** 展示风格：'standard'（默认，按 1949-10-01 分界规范输出）或 'native'（原始历法格式）。 */
   style?: 'standard' | 'native';

@@ -272,7 +272,7 @@ test('buildAttribute*Mutation 构造规范的属性聚合写入', () => {
   });
 });
 
-test('buildBiographySaveMutation 正确判定无变化、手工修订与恢复自动行传', () => {
+test('buildBiographySaveMutation 正确判定无变化、手工修订与恢复自动传记', () => {
   const autoText = '生于清嘉庆年间，配林氏。';
 
   // 内容与标记均未变化 -> 返回 null
@@ -300,7 +300,7 @@ test('buildBiographySaveMutation 正确判定无变化、手工修订与恢复�
     },
   );
 
-  // 恢复与自动行传一致 -> biographyManual: false
+  // 恢复与自动传记一致 -> biographyManual: false
   assert.deepEqual(
     buildBiographySaveMutation(
       { biography: '耕读传家', biographyManual: true },
@@ -315,7 +315,7 @@ test('buildBiographySaveMutation 正确判定无变化、手工修订与恢复�
     },
   );
 
-  // 清空行传 -> biography: null, biographyManual: false
+  // 清空传记 -> biography: null, biographyManual: false
   assert.deepEqual(
     buildBiographySaveMutation(
       { biography: '耕读传家', biographyManual: true },

@@ -72,7 +72,7 @@ export const LineageSettingsModal: React.FC<LineageSettingsModalProps> = ({
     {
       key: 'shixi',
       label: '谱系表',
-      desc: '按所选欧式/苏式/双栏版式排版输出完整谱系与行传。',
+      desc: '按所选欧式/苏式/双栏版式排版输出完整谱系与传记。',
       cfg: shixiCfg,
       setCfg: setShixiCfg,
     },

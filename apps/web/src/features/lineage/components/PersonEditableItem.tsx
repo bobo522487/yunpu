@@ -86,7 +86,7 @@ interface PersonInlineAddButtonProps {
   className?: string;
 }
 
-/** 空白项行内一步添加按钮（如出生、死亡、埋葬、行传空态）。 */
+/** 空白项行内一步添加按钮（如出生、死亡、埋葬、传记空态）。 */
 export const PersonInlineAddButton: React.FC<PersonInlineAddButtonProps> = ({
   label = '添加',
   onClick,

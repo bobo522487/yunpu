@@ -161,7 +161,7 @@
           </view>
         </view>
 
-        <!-- 谱系表/行传页：[第X世] 姓名（父之子）+ 行传摘要 -->
+        <!-- 谱系表/传记页：[第X世] 姓名（父之子）+ 传记摘要 -->
         <view wx:else class="lineage-table-page">
           <text class="sheet-heading">{{currentPage.title || currentPage.headerTitle || '谱系表'}}</text>
           <view wx:for="{{currentPage.lineageEntries}}" wx:key="key" class="lineage-entry">

@@ -1174,7 +1174,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
           });
         }
       } catch {
-        // 最佳努力同步行传：不因次级同步冲突阻断主业务保存
+        // 最佳努力同步传记：不因次级同步冲突阻断主业务保存
       }
     }
   }

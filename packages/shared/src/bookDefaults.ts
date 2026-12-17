@@ -36,7 +36,7 @@ export function createEmptyBookSections(): BookSectionsInput {
     body: {
       code: "body",
       label: "正文",
-      hint: "（谱系图录：谱系总图、分房谱系图与行传，支持与谱文混排）",
+      hint: "（谱系图录：谱系总图、分房谱系图与传记，支持与谱文混排）",
       collapsed: false,
       items: [],
     },

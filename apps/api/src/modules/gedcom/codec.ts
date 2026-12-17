@@ -188,6 +188,7 @@ const RELATION_KIND_SET = new Set<string>(RELATION_KINDS);
 
 const NAME_KIND_LABEL: Record<PersonNameKind, string> = {
   formal: "本名",
+  aka: "别名",
   courtesy: "字",
   art: "号",
   milk: "乳名",
@@ -203,9 +204,9 @@ const LABEL_TO_NAME_KIND = new Map<string, PersonNameKind>([
   ),
   ["谥", "posthumous"],
   ["小字", "milk"],
-  ["别名", "other"],
-  ["别称", "other"],
-  ["又名", "other"],
+  ["别名", "aka"],
+  ["别称", "aka"],
+  ["又名", "aka"],
 ]);
 
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
@@ -1489,6 +1490,8 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
           kind = LABEL_TO_NAME_KIND.get(typePhrase) ?? "other";
         } else if (typeNode?.value.trim().toUpperCase() === "BIRTH") {
           kind = "milk";
+        } else if (typeNode?.value.trim().toUpperCase() === "AKA") {
+          kind = "aka";
         }
         aliases.push({
           kind,

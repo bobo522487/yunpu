@@ -16,23 +16,33 @@ const SEX_OPTIONS = [
   { key: "male", label: "男" },
   { key: "female", label: "女" },
   { key: "other", label: "其他" },
+  { key: "unknown", label: "未知" },
+];
+
+const EDUCATION_OPTIONS = [
+  "小学",
+  "初中",
+  "高中",
+  "中专",
+  "大专",
+  "本科",
+  "硕士",
+  "博士",
+  "其他",
 ];
 
 function createEmptyProfile(user) {
   return {
     displayName: "",
-    surname: "",
-    generationWord: "",
     sex: "male",
     birthDate: "",
     birthPlace: "",
-    courtesyName: "",
-    artName: "",
+    alias: "",
     education: "",
     occupation: "",
-    currentResidence: "",
     phone: (user && user.phoneNumber) || "",
-    wechat: (user && user.name) || "",
+    email: "",
+    currentResidence: "",
     biography: "",
   };
 }
@@ -56,6 +66,8 @@ Page({
 
     // 个人资料表单
     sexOptions: SEX_OPTIONS,
+    educationOptions: EDUCATION_OPTIONS,
+    educationIndex: 0,
     profile: createEmptyProfile(null),
     submittingProfile: false,
     profileError: "",
@@ -183,15 +195,16 @@ Page({
             ...baseProfile,
             ...saved,
             phone: saved.phone || baseProfile.phone,
-            wechat: saved.wechat || baseProfile.wechat,
           }
         : baseProfile;
+      const eduIdx = EDUCATION_OPTIONS.indexOf(mergedProfile.education || "");
 
       const hasPendingReq = preview.joinRequestStatus === "pending";
       this.setData({
         loading: false,
         preview,
         profile: mergedProfile,
+        educationIndex: eduIdx >= 0 ? eduIdx : 0,
         verifyPhone: mergedProfile.phone || "",
         step: hasPendingReq ? "verify" : "profile",
       });
@@ -273,7 +286,17 @@ Page({
   },
 
   onBirthDateChange(e) {
-    this.setData({ "profile.birthDate": e.detail.value || "" });
+    this.setData({ "profile.birthDate": e.detail.value || "", profileError: "" });
+  },
+
+  onEducationChange(e) {
+    const idx = Number(e.detail.value);
+    const val = EDUCATION_OPTIONS[idx] || "";
+    this.setData({
+      educationIndex: idx >= 0 ? idx : 0,
+      "profile.education": val,
+      profileError: "",
+    });
   },
 
   async onSubmitProfile() {
@@ -283,6 +306,11 @@ Page({
       this.setData({ profileError: "请输入您的姓名" });
       return;
     }
+    const birthDate = String(p.birthDate || "").trim();
+    if (!birthDate) {
+      this.setData({ profileError: "请选择出生日期" });
+      return;
+    }
 
     this.setData({ submittingProfile: true, profileError: "" });
     try {
@@ -290,18 +318,15 @@ Page({
         token: this.data.token,
         profile: {
           displayName,
-          surname: String(p.surname || "").trim() || null,
-          generationWord: String(p.generationWord || "").trim() || null,
           sex: p.sex || "unknown",
-          birthDate: String(p.birthDate || "").trim() || null,
+          birthDate,
           birthPlace: String(p.birthPlace || "").trim() || null,
-          courtesyName: String(p.courtesyName || "").trim() || null,
-          artName: String(p.artName || "").trim() || null,
+          alias: String(p.alias || "").trim() || null,
           education: String(p.education || "").trim() || null,
           occupation: String(p.occupation || "").trim() || null,
-          currentResidence: String(p.currentResidence || "").trim() || null,
           phone: String(p.phone || "").trim() || null,
-          wechat: String(p.wechat || "").trim() || null,
+          email: String(p.email || "").trim() || null,
+          currentResidence: String(p.currentResidence || "").trim() || null,
           biography: String(p.biography || "").trim() || null,
         },
       });

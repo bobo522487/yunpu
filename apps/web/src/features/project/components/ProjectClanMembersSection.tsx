@@ -133,16 +133,18 @@ export const ProjectClanRequestsSection: React.FC<ClanSectionProps> = ({
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-muted-foreground">
+                    {p?.alias && <span>别名：{p.alias}</span>}
                     {p?.birthDate && <span>出生：{p.birthDate}</span>}
-                    {p?.birthPlace && <span>出生地：{p.birthPlace}</span>}
+                    {p?.birthPlace && <span>出生地点：{p.birthPlace}</span>}
+                    {p?.education && <span>学历：{p.education}</span>}
+                    {p?.occupation && <span>职业：{p.occupation}</span>}
                     {(p?.phone || req.userPhone) && (
                       <span>手机：{p?.phone || req.userPhone}</span>
                     )}
+                    {p?.email && <span>邮箱：{p.email}</span>}
                     {p?.wechat && <span>微信：{p.wechat}</span>}
-                    {p?.education && <span>学历：{p.education}</span>}
-                    {p?.occupation && <span>职业：{p.occupation}</span>}
                     {p?.currentResidence && (
-                      <span>常住地：{p.currentResidence}</span>
+                      <span>地址：{p.currentResidence}</span>
                     )}
                   </div>
                   {(p?.biography || req.note) && (

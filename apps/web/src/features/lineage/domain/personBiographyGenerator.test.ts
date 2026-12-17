@@ -518,7 +518,7 @@ describe('personBiographyGenerator', () => {
         makePerson({
           id: '3',
           displayName: '丙',
-          biography: '自动生成的行传',
+          biography: '自动生成的传记',
           extras: withBiographyManualFlag(null, false),
         }),
       ),
@@ -529,7 +529,7 @@ describe('personBiographyGenerator', () => {
         makePerson({
           id: '4',
           displayName: '丁',
-          biography: '手工修改后的行传',
+          biography: '手工修改后的传记',
           extras: { [BIOGRAPHY_MANUAL_KEY]: true },
         }),
       ),

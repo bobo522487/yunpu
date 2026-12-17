@@ -37,7 +37,7 @@ export const SECTION_META: Record<
   },
   body: {
     title: '正文 · 谱系图录',
-    tips: '（如谱系总图、分房谱系图与行传等，支持谱系与谱文混排）',
+    tips: '（如谱系总图、分房谱系图与传记等，支持谱系与谱文混排）',
   },
   lineage: {
     title: '正文 · 谱系图录',

@@ -2,7 +2,7 @@
  * 人物聚合（Person Aggregate）双端统一写命令模块（ADR-0097 §1）。
  *
  * 零运行时依赖，纯 TypeScript：收拢 Web 与小程序的
- * 1) 人物聚合更新（姓名/性别/行传/生卒葬/基本资料/事件）
+ * 1) 人物聚合更新（姓名/性别/传记/生卒葬/基本资料/事件）
  * 2) 新增亲属（createRelative）
  * 3) 创建始祖（createProgenitor）
  * 4) 年份（-5000..9999）/日期/地点文本归一化
@@ -639,7 +639,7 @@ export function buildVitalGenderCommand(
   };
 }
 
-/** 构造行传保存聚合更新载荷，显式写入 biographyManual；无变更返回 `{ ok: true, payload: null }`。 */
+/** 构造传记保存聚合更新载荷，显式写入 biographyManual；无变更返回 `{ ok: true, payload: null }`。 */
 export function buildBiographySaveCommand(
   person:
     | Pick<CorePersonCommandTarget, "biography" | "biographyManual" | "extras">
@@ -672,7 +672,7 @@ export function buildBiographySaveCommand(
 
 /**
  * 构造就地编辑 PUT /persons/:id/aggregate 请求体（ADR-0093 §6 / ADR-0097 §1）。
- * 无变更（如未修改行传）返回 `{ ok: true, payload: null }`；校验失败或违反 viewerSelf 白名单返回 `{ ok: false, code, message }`。
+ * 无变更（如未修改传记）返回 `{ ok: true, payload: null }`；校验失败或违反 viewerSelf 白名单返回 `{ ok: false, code, message }`。
  */
 export function buildInlinePersonAggregateCommand(
   fullPerson: CorePersonCommandTarget | null | undefined,

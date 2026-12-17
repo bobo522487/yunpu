@@ -35,6 +35,7 @@ const SEX_LABELS = {
 };
 
 const SECONDARY_NAME_LABELS = {
+  aka: "别名",
   zi: "字",
   hao: "号",
   courtesy: "字",
@@ -47,6 +48,7 @@ const SECONDARY_NAME_LABELS = {
 };
 
 const INLINE_BASIC_INFO_CATEGORIES = [
+  { key: "name:aka", label: "别名", group: "name", code: "aka" },
   { key: "name:courtesy", label: "字", group: "name", code: "courtesy" },
   { key: "name:art", label: "号", group: "name", code: "art" },
   { key: "name:milk", label: "乳名", group: "name", code: "milk" },
@@ -784,7 +786,7 @@ function createPersonEditorController(deps) {
         };
       }
     } else if (mode === "biography") {
-      title = "编辑行传";
+      title = "编辑传记";
       form = { biography: full.biography || "" };
     } else {
       return;

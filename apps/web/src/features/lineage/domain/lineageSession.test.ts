@@ -942,13 +942,13 @@ describe('LineageSession — ADR-0080 auto-biography persistence & manual-edit g
     // 2. 人工编辑 biography -> 设置 extras.biographyManual = true
     const ok2 = await session.updatePersonAggregate(UUID_CHILD, {
       person: {
-        biography: '人工修订后的定制行传。',
+        biography: '人工修订后的定制传记。',
         extras: { ...(afterAuto?.extras ?? {}), biographyManual: true },
       },
     });
     assert.equal(ok2, true);
     const afterManual = session.getSnapshot().persons.find((p) => p.id === UUID_CHILD);
-    assert.equal(afterManual?.biography, '人工修订后的定制行传。');
+    assert.equal(afterManual?.biography, '人工修订后的定制传记。');
     assert.equal(afterManual?.extras?.biographyManual, true);
 
     // 3. 再次编辑事件 -> 不再覆盖人工修订的 biography
@@ -961,7 +961,7 @@ describe('LineageSession — ADR-0080 auto-biography persistence & manual-edit g
     });
     assert.equal(ok3, true);
     const afterSecondEdit = session.getSnapshot().persons.find((p) => p.id === UUID_CHILD);
-    assert.equal(afterSecondEdit?.biography, '人工修订后的定制行传。');
+    assert.equal(afterSecondEdit?.biography, '人工修订后的定制传记。');
   });
 
   test('switches viewScope (wufu <-> full) in place without recreating session and delegates remote search', async () => {

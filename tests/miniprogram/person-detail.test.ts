@@ -279,7 +279,7 @@ describe("miniprogram person detail extras", () => {
 });
 
 describe("miniprogram tree.wxml detail section order (ADR-0091 / ADR-0093)", () => {
-  it("renders 重要资料 → 基本资料 → 事件 → 家庭成员 → 行传 → 照片 并支持亲属点击跳转与移除五服/全谱开关", () => {
+  it("renders 重要资料 → 基本资料 → 事件 → 家庭成员 → 传记 → 照片 并支持亲属点击跳转与移除五服/全谱开关", () => {
     const wxml = readFileSync(
       path.resolve(
         import.meta.dirname,
@@ -297,7 +297,7 @@ describe("miniprogram tree.wxml detail section order (ADR-0091 / ADR-0093)", () 
     const family = wxml.indexOf(
       '<text class="detail-card-title">家庭成员</text>',
     );
-    const bio = wxml.indexOf('<text class="detail-card-title">行传</text>');
+    const bio = wxml.indexOf('<text class="detail-card-title">传记</text>');
     const photos = wxml.indexOf('<text class="detail-card-title">照片</text>');
 
     expect(keyInfo).toBeGreaterThan(-1);

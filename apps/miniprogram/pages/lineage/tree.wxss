@@ -14,13 +14,12 @@
   font-size: 28rpx;
 }
 
-/* 自定义顶栏（左返回家族 + 谱系下拉切换，物理 px 对齐胶囊按钮） */
+/* 自定义顶栏（小程序页面标准：一级 tab 标题居中、无返回按钮；标题以屏幕全宽中心对齐） */
 
 .custom-nav {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-left: calc(10px + env(safe-area-inset-left));
+  justify-content: center;
   background: var(--card);
   border-bottom: 1rpx solid var(--border);
   box-sizing: content-box;
@@ -28,65 +27,48 @@
   flex-shrink: 0;
 }
 
-.nav-back-btn {
+.nav-center {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 5px 10px 5px 6px;
-  border-radius: 999px;
-  background: var(--muted);
-  border: 1px solid var(--border);
-  color: var(--fg);
-  flex-shrink: 0;
-}
-
-.nav-back-icon {
-  font-size: 18px;
-  line-height: 1;
-  font-weight: 600;
-}
-
-.nav-back-text {
-  font-size: 13px;
-  font-weight: 500;
+  justify-content: center;
 }
 
 .nav-lineage-picker {
-  flex: 1;
+  width: 100%;
   min-width: 0;
 }
 
 .nav-lineage-trigger {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: center;
+  gap: 4px;
   max-width: 100%;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-fg);
-  border: 1px solid var(--border);
+  padding: 6px 6px;
   box-sizing: border-box;
+  color: var(--fg);
+}
+
+.nav-lineage-trigger-hover {
+  opacity: 0.6;
 }
 
 .nav-title-fallback {
-  flex: 1;
-  min-width: 0;
-  padding-left: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
 }
 
 .nav-lineage-name {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.nav-lineage-caret {
-  margin-left: 4px;
-  font-size: 11px;
-  opacity: 0.75;
-  flex-shrink: 0;
 }
 
 /* 轻量搜索条 */
@@ -906,15 +888,6 @@
  * ADR-0093: 小程序谱系画布毛玻璃工具栏、真头像/+N 胶囊与六段式详情卡
  * ========================================================= */
 
-.nav-back-btn {
-  gap: 4px;
-  padding: 5px 10px 5px 8px;
-}
-
-.nav-lineage-trigger {
-  gap: 6px;
-}
-
 .empty-icon-ring {
   width: 96rpx;
   height: 96rpx;
@@ -1144,30 +1117,6 @@
  * 说明：同选择器在此处再次声明，按 CSS 层叠覆盖基线中的旧值；
  *       基线中未被本区覆盖的其余样式（画布/人物卡片/连线/浮层等）全部保留。
  * ========================================================= */
-
-.nav-back-btn {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 5px 10px 5px 6px;
-  border-radius: 999px;
-  background: var(--muted);
-  border: 1px solid var(--border);
-  color: var(--fg);
-  flex-shrink: 0;
-}
-
-.nav-lineage-trigger {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-fg);
-  border: 1px solid var(--border);
-  box-sizing: border-box;
-}
 
 .search-row {
   display: flex;

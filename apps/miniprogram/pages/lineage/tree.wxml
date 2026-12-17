@@ -1,31 +1,33 @@
 <view class="tree-page {{themeClass}} {{isLandscape ? 'is-landscape' : ''}}">
-  <!-- 自定义顶栏：最左侧返回家族 + 谱系下拉切换（Lucide 线性图标对齐 Web） -->
+  <!-- 自定义顶栏（页面标准：一级 tab 标题居中、无返回按钮；点击居中谱系名切换谱系） -->
   <view
     class="custom-nav"
-    style="padding-top: {{navTopPx}}px; height: {{navHeightPx}}px; padding-right: {{navRightPadPx}}px;"
+    style="padding-top: {{navTopPx}}px; height: {{navHeightPx}}px; padding-left: {{navSidePadPx}}px; padding-right: {{navSidePadPx}}px;"
   >
-    <view class="nav-back-btn" bindtap="onBackToFamily">
-      <yp-icon name="arrow-left" size="15" unit="px" />
-      <text class="nav-back-text">家族</text>
-    </view>
-
-    <picker
-      wx:if="{{authState === 'ready' && lineages.length > 0}}"
-      class="nav-lineage-picker"
-      mode="selector"
-      range="{{lineages}}"
-      range-key="name"
-      value="{{lineageIndex}}"
-      bindchange="onLineageChange"
-    >
-      <view class="nav-lineage-trigger">
-        <yp-icon name="git-branch" size="14" unit="px" />
-        <text class="nav-lineage-name">{{activeLineage.name || '选择谱系'}}</text>
-        <yp-icon name="chevron-down" size="13" unit="px" />
+    <view class="nav-center">
+      <picker
+        wx:if="{{authState === 'ready' && lineages.length > 0}}"
+        class="nav-lineage-picker"
+        mode="selector"
+        range="{{lineages}}"
+        range-key="name"
+        value="{{lineageIndex}}"
+        bindchange="onLineageChange"
+      >
+        <view class="nav-lineage-trigger" hover-class="nav-lineage-trigger-hover">
+          <text class="nav-lineage-name">{{activeLineage.name || '选择谱系'}}</text>
+          <yp-icon
+            wx:if="{{lineages.length > 1}}"
+            name="chevron-down"
+            size="13"
+            unit="px"
+            color="var(--muted-fg)"
+          />
+        </view>
+      </picker>
+      <view wx:else class="nav-title-fallback">
+        <text class="nav-lineage-name">谱系</text>
       </view>
-    </picker>
-    <view wx:else class="nav-title-fallback">
-      <text class="nav-lineage-name">谱系</text>
     </view>
   </view>
 

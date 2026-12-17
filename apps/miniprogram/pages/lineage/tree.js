@@ -45,7 +45,7 @@ Page({
     navTopPx: 24,
     navHeightPx: 44,
     navTotalHeightPx: 68,
-    navRightPadPx: 96,
+    navSidePadPx: 96,
 
     // Orientation & viewport-owned canvas state
     isLandscape: false,
@@ -276,27 +276,28 @@ Page({
       const winWidth = (winInfo && winInfo.windowWidth) || 375;
       let navTopPx = statusBarHeight;
       let navHeightPx = 44;
-      let navRightPadPx = 96;
+      let navSidePadPx = 96;
       if (wx.getMenuButtonBoundingClientRect) {
         const menu = wx.getMenuButtonBoundingClientRect();
         if (menu && menu.height > 0) {
           const gap = Math.max(4, menu.top - statusBarHeight);
           navTopPx = statusBarHeight;
           navHeightPx = Math.max(38, menu.height + gap * 2);
-          navRightPadPx = Math.max(88, winWidth - menu.left + 8);
+          // 两侧对称预留胶囊安全区，保证标题几何中心仍在屏幕全宽中心
+          navSidePadPx = Math.max(88, winWidth - menu.left + 8);
         }
       }
       const navTotalHeightPx = navTopPx + navHeightPx;
       if (
         this.data.navTopPx !== navTopPx ||
         this.data.navHeightPx !== navHeightPx ||
-        this.data.navRightPadPx !== navRightPadPx
+        this.data.navSidePadPx !== navSidePadPx
       ) {
         this.setData({
           navTopPx,
           navHeightPx,
           navTotalHeightPx,
-          navRightPadPx,
+          navSidePadPx,
         });
       }
     } catch (_) {
@@ -458,10 +459,6 @@ Page({
       return;
     }
     this.setData(state);
-  },
-
-  onBackToFamily() {
-    wx.switchTab({ url: "/pages/family/index" });
   },
 
   onGoToMe() {

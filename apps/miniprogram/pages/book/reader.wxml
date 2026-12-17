@@ -67,8 +67,8 @@
         <view wx:elif="{{currentPage.type === 'copyright'}}" class="cover-page fm-title-{{currentPage.pageTemplate || 'traditional'}}">
           <view class="cover-border fm-copyright-box">
             <text class="fm-cr-title">版权信息</text>
-            <view wx:if="{{currentPage.frontMatter.qrImageDataUrl}}" class="fm-qr-wrap">
-              <image src="{{currentPage.frontMatter.qrImageDataUrl}}" mode="aspectFit" class="fm-qr-img" />
+            <view class="fm-qr-wrap">
+              <image src="/assets/miniprogram-qrcode.jpg" mode="aspectFit" class="fm-qr-img" />
               <text class="fm-qr-caption">扫码阅谱</text>
             </view>
             <view class="fm-cr-rows">

@@ -10,6 +10,7 @@ import {
   sanitizeQrImageDataUrl,
   TITLE_TEMPLATE_VISUALS,
 } from '../domain/bookCover';
+import { BOOK_MINIPROGRAM_QR_DATA_URL } from '../domain/bookMiniProgramQr';
 import {
   buildFrontMatterPages,
   FRONT_MATTER_COPYRIGHT_FOOTER,
@@ -735,17 +736,14 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
 
         <div className="my-auto flex flex-col items-center gap-6 py-4">
           <div className="flex flex-col items-center gap-2">
-            {sanitizeQrImageDataUrl(payload.qrImageDataUrl) ? (
-              <img
-                src={sanitizeQrImageDataUrl(payload.qrImageDataUrl)}
-                alt="扫码阅谱小程序码"
-                className="h-[124px] w-[124px] rounded-md border border-[#1F2933]/15 bg-white p-2 object-contain"
-              />
-            ) : (
-              <div className="flex h-[120px] w-[120px] items-center justify-center rounded-md border border-dashed border-[#1F2933]/25 text-center text-[12px] text-[#52606D]">
-                小程序码
-              </div>
-            )}
+            <img
+              src={
+                sanitizeQrImageDataUrl(payload.qrImageDataUrl) ??
+                BOOK_MINIPROGRAM_QR_DATA_URL
+              }
+              alt="扫码阅谱小程序码"
+              className="h-[128px] w-[128px] rounded-lg border border-[#1F2933]/15 bg-white p-1.5 object-contain"
+            />
             <span className="text-[12px] tracking-[0.18em] text-[#52606D]">
               扫码阅谱
             </span>

@@ -7,6 +7,8 @@ import {
 } from '@yunpu/shared';
 import { describe, expect, it } from 'vitest';
 import type { BookRecord } from '../types';
+import { sanitizeQrImageDataUrl } from './bookCover';
+import { BOOK_MINIPROGRAM_QR_DATA_URL } from './bookMiniProgramQr';
 import {
   buildFrontMatterPages,
   FRONT_MATTER_COPYRIGHT_FOOTER,
@@ -232,6 +234,15 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
       ['主编', '陈氏编委会'],
       ['责任编辑', '陈兴恕'],
     ]);
+  });
+
+  it('defaults copyright qrImageDataUrl to the built-in static miniprogram sun-code', () => {
+    const res = buildFrontMatterPages(makeBook());
+    const copyright = res.titleSpread[1].frontMatter;
+    expect(copyright?.qrImageDataUrl).toBe(BOOK_MINIPROGRAM_QR_DATA_URL);
+    expect(sanitizeQrImageDataUrl(copyright?.qrImageDataUrl)).toBe(
+      BOOK_MINIPROGRAM_QR_DATA_URL,
+    );
   });
 
   it('skips cover/back_cover when showCoverPage is false and title/copyright when showTitlePage is false', () => {

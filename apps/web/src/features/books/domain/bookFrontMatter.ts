@@ -3,6 +3,7 @@ import type {
   CoreFrontMatterPayload,
 } from '@yunpu/genealogy-core';
 import type { BookRecord, CompiledPage } from '../types';
+import { BOOK_MINIPROGRAM_QR_DATA_URL } from './bookMiniProgramQr';
 import {
   buildEyebrow,
   buildSealText,
@@ -210,7 +211,7 @@ export function buildFrontMatterPages(
     editor: editor || undefined,
     responsibleEditor: responsibleEditor || undefined,
     compilationDate: compilationDateText || undefined,
-    qrImageDataUrl: options?.qrImageDataUrl,
+    qrImageDataUrl: options?.qrImageDataUrl ?? BOOK_MINIPROGRAM_QR_DATA_URL,
     qrUrl: options?.qrUrl,
     copyrightRows,
     footerNote: FRONT_MATTER_COPYRIGHT_FOOTER,

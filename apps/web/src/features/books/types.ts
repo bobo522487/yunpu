@@ -39,7 +39,7 @@ import type {
   SystemBookNodeKind,
 } from '@yunpu/shared';
 
-export type BookStep = 'cover' | 'catalog' | 'layout' | 'editions';
+export type BookStep = 'catalog' | 'layout' | 'editions';
 
 export type {
   BookBindingStyle,

@@ -203,9 +203,9 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
     expect(proofHtml).toContain('桐梓毛台陈氏宗谱');
   });
 
-  it('BookCoverStep 使用纯函数 buildFrontMatterPages 预览，组件内不触发第二次全书编译', () => {
+  it('BookMetaModal 使用纯函数 buildFrontMatterPages 预览，组件内不触发第二次全书编译', () => {
     const coverStepPath = fileURLToPath(
-      new URL('./components/BookCoverStep.tsx', import.meta.url),
+      new URL('./components/BookMetaModal.tsx', import.meta.url),
     );
     const layoutStepPath = fileURLToPath(
       new URL('./components/BookLayoutStep.tsx', import.meta.url),

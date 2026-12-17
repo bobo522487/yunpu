@@ -20,7 +20,7 @@ import {
   useBooksQuery,
   useReorderBooksMutation,
 } from '../queries';
-import type { BookMetaInput, BookRecord } from '../types';
+import type { BookLayoutConfig, BookMetaInput, BookRecord } from '../types';
 import { BookCoverThumb } from './BookCoverThumb';
 import { BookMetaModal } from './BookMetaModal';
 
@@ -29,6 +29,7 @@ interface BookModalState {
   mode: 'create' | 'edit';
   bookId?: string;
   initialValue?: Partial<BookMetaInput>;
+  layoutConfig?: BookLayoutConfig;
 }
 
 const EMPTY_BOOKS: BookRecord[] = [];
@@ -119,6 +120,7 @@ export const BookListPanel: React.FC = () => {
       open: true,
       mode: 'edit',
       bookId: book.id,
+      layoutConfig: book.layoutConfig,
       initialValue: {
         bookName: book.bookName,
         headerName: book.headerName,
@@ -382,8 +384,10 @@ export const BookListPanel: React.FC = () => {
         open={modalState.open}
         mode={modalState.mode}
         initialValue={modalState.initialValue}
+        layoutConfig={modalState.layoutConfig}
+        resolvedHall={activeProject?.hallName || ''}
         onClose={() => setModalState((prev) => ({ ...prev, open: false }))}
-        onSubmit={(values) => void handleModalSubmit(values)}
+        onSubmit={(values) => handleModalSubmit(values)}
       />
 
       <ConfirmDialog

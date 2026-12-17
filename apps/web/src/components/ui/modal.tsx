@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
-export type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+export type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';
 
 const SIZE_CLASSES: Record<ModalSize, string> = {
   sm: 'max-w-[420px]',
@@ -11,6 +11,7 @@ const SIZE_CLASSES: Record<ModalSize, string> = {
   lg: 'max-w-[580px]',
   xl: 'max-w-[680px]',
   '2xl': 'max-w-[780px]',
+  '3xl': 'max-w-[1180px]',
 };
 
 export interface ModalShellProps {

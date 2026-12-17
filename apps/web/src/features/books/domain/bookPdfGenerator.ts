@@ -3,7 +3,12 @@ import type { BookEdition, BookLayoutConfig, BookPaperSize, BookRecord, Compiled
 import {
   buildSealText,
   COVER_PALETTE_BY_STYLE,
+  getFrontMatterFontStack,
   normalizeCoverStyle,
+  normalizeTitleStyle,
+  resolveFieldTypography,
+  sanitizeQrImageDataUrl,
+  TITLE_TEMPLATE_VISUALS,
 } from './bookCover';
 import {
   FRONT_MATTER_COPYRIGHT_FOOTER,
@@ -470,6 +475,157 @@ function drawPageChrome(
   };
 }
 
+function drawImageCover(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+) {
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  if (!iw || !ih) return;
+  const targetRatio = dw / dh;
+  const imgRatio = iw / ih;
+  let sx = 0;
+  let sy = 0;
+  let sw = iw;
+  let sh = ih;
+  if (imgRatio > targetRatio) {
+    sw = ih * targetRatio;
+    sx = (iw - sw) / 2;
+  } else {
+    sh = iw / targetRatio;
+    sy = (ih - sh) / 2;
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+}
+
+function buildFieldCanvasFont(
+  fieldKey: string,
+  style: BookRecord['layoutConfig']['publishingMeta'] extends infer _ ? Parameters<typeof resolveFieldTypography>[1] : never,
+  fieldStyles: Parameters<typeof resolveFieldTypography>[2],
+  scale: number,
+  options?: { boldIfNonCalligraphy?: boolean; maxFontPx?: number },
+): { fontCss: string; fontSize: number; letterSpacing: number; fontFamily: string } {
+  const typo = resolveFieldTypography(fieldKey, style, fieldStyles);
+  const rawSize = Math.round(typo.fontSize * scale);
+  const fontSize = options?.maxFontPx ? Math.min(options.maxFontPx, rawSize) : rawSize;
+  const letterSpacing = typo.letterSpacing * scale;
+  const stack = getFrontMatterFontStack(typo.fontFamily);
+  const isCalligraphy =
+    typo.fontFamily === 'qijic' || typo.fontFamily === 'mashanzheng';
+  const weight =
+    options?.boldIfNonCalligraphy && !isCalligraphy ? '600' : '400';
+  return {
+    fontCss: `${weight} ${fontSize}px ${stack}`,
+    fontSize,
+    letterSpacing,
+    fontFamily: stack,
+  };
+}
+
+function drawSpacedHorizontalText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  centerX: number,
+  y: number,
+  letterSpacing: number,
+) {
+  if (!text) return;
+  if (Math.abs(letterSpacing) < 0.5) {
+    ctx.textAlign = 'center';
+    ctx.fillText(text, centerX, y);
+    return;
+  }
+  const chars = Array.from(text);
+  const widths = chars.map((ch) => ctx.measureText(ch).width);
+  const totalW =
+    widths.reduce((acc, cw) => acc + cw, 0) +
+    Math.max(0, chars.length - 1) * letterSpacing;
+  ctx.textAlign = 'left';
+  let x = centerX - totalW / 2;
+  for (let i = 0; i < chars.length; i++) {
+    ctx.fillText(chars[i], x, y);
+    x += widths[i] + letterSpacing;
+  }
+  ctx.textAlign = 'center';
+}
+
+async function warmFrontMatterFonts(
+  book: BookRecord,
+  pages: CompiledPage[],
+): Promise<void> {
+  if (typeof document === 'undefined' || !('fonts' in document)) return;
+  const fontSet = document.fonts;
+  const tasks: Promise<unknown>[] = [];
+  const seen = new Set<string>();
+
+  const queue = (fontStack: string, sampleText: string) => {
+    const text = sampleText.trim();
+    if (!text) return;
+    const primaryFamily = fontStack.split(',')[0]?.trim() || fontStack;
+    const families = primaryFamily.includes('QIJIC')
+      ? ['"QIJIC"', '"QIJIFALLBACK"', primaryFamily]
+      : [primaryFamily];
+    for (const fam of families) {
+      const key = `${fam}::${text}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      tasks.push(fontSet.load(`400 36px ${fam}`, text));
+    }
+  };
+
+  for (const page of pages) {
+    if (
+      page.type !== 'cover' &&
+      page.type !== 'title_page' &&
+      page.type !== 'copyright'
+    ) {
+      continue;
+    }
+    const payload = page.frontMatter;
+    const isCover = page.type === 'cover';
+    const style = isCover
+      ? normalizeCoverStyle(
+          page.pageTemplate ??
+            payload?.style ??
+            book.layoutConfig.publishingMeta?.pageTemplates?.cover,
+        )
+      : normalizeTitleStyle(
+          page.pageTemplate ??
+            payload?.style ??
+            book.layoutConfig.publishingMeta?.pageTemplates?.title,
+        );
+    const overrides = payload?.fieldStyles ?? book.layoutConfig.publishingMeta?.fieldStyles;
+    const prefix = isCover ? 'cover' : 'title';
+    const pairs: Array<[string, string]> = [
+      [`${prefix}.title`, payload?.title || book.bookName || ''],
+      [`${prefix}.subtitle`, payload?.subtitle || ''],
+      [`${prefix}.junwang`, payload?.junwang || ''],
+      [`${prefix}.hall`, payload?.hallName || book.hallName || ''],
+      [`${prefix}.volume`, payload?.volumeNo || book.volumeNo || ''],
+      ['title.compilationDate', payload?.compilationDate || book.compilationDate || ''],
+      ['title.editor', payload?.editor || book.editor || ''],
+      ['title.responsibleEditor', payload?.responsibleEditor || ''],
+    ];
+    for (const [key, val] of pairs) {
+      if (!val) continue;
+      const typo = resolveFieldTypography(key, style, overrides);
+      queue(getFrontMatterFontStack(typo.fontFamily), val);
+    }
+  }
+
+  if (tasks.length > 0) {
+    await Promise.allSettled(tasks);
+  }
+  await Promise.race([
+    fontSet.ready,
+    new Promise((resolve) => setTimeout(resolve, 1200)),
+  ]);
+}
+
 function drawCoverPage(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -478,25 +634,58 @@ function drawCoverPage(
   book: BookRecord,
   resolvedHall: string,
 ) {
-  const payload = page.frontMatter ?? { style: 'pine_gold' as const };
-  const coverStyle = normalizeCoverStyle(page.pageTemplate ?? payload.style);
+  const pub = book.layoutConfig.publishingMeta;
+  const payload = page.frontMatter ?? {
+    style: normalizeCoverStyle(pub?.pageTemplates?.cover),
+    fieldStyles: pub?.fieldStyles,
+  };
+  const coverStyle = normalizeCoverStyle(
+    page.pageTemplate ?? payload.style ?? pub?.pageTemplates?.cover,
+  );
   const palette = COVER_PALETTE_BY_STYLE[coverStyle];
-  const title = (payload.title || book.bookName || '家族宗谱').trim();
-  const subtitle = (payload.subtitle || '').trim();
-  const hall = (payload.hallName || book.hallName || resolvedHall || '').trim();
-  const junwang = (payload.junwang || '').trim();
-  const volumeNo = (payload.volumeNo || book.volumeNo || '').trim();
+  const fieldStyles = payload.fieldStyles ?? pub?.fieldStyles;
+  const scale = w / 560;
+
+  const title = (
+    payload.title !== undefined ? payload.title : (book.bookName ?? '')
+  ).trim();
+  const subtitle = (payload.subtitle ?? '').trim();
+  const hall = (
+    payload.hallName !== undefined
+      ? payload.hallName
+      : book.hallName !== undefined
+        ? book.hallName
+        : resolvedHall
+  ).trim();
+  const junwang = (payload.junwang ?? '').trim();
+  const volumeNo = (
+    payload.volumeNo !== undefined ? payload.volumeNo : (book.volumeNo ?? '')
+  ).trim();
   const sealText = payload.sealText || buildSealText(hall);
-  const font = '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
+  const sealFont = '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
 
   if (palette.isThreadBound) {
     ctx.fillStyle = palette.clothBg;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle vertical spine line + 4-hole thread binding stitches on left
+    // Subtle radial depth matching FrontMatterPage
+    const grad = ctx.createRadialGradient(
+      w * 0.68,
+      h * 0.36,
+      0,
+      w * 0.68,
+      h * 0.36,
+      Math.max(w, h) * 0.78,
+    );
+    grad.addColorStop(0, 'rgba(255,255,255,0.045)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.14)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Vertical spine line + 4-hole thread binding stitches on left
     const stitchX = Math.round(w * 0.072);
     ctx.strokeStyle = palette.threadColor;
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = Math.max(1.8, 1.5 * scale);
     ctx.beginPath();
     ctx.moveTo(stitchX, 0);
     ctx.lineTo(stitchX, h);
@@ -510,90 +699,157 @@ function drawCoverPage(
       ctx.stroke();
       ctx.fillStyle = palette.threadColor;
       ctx.beginPath();
-      ctx.arc(stitchX, hy, 4, 0, Math.PI * 2);
+      ctx.arc(stitchX, hy, Math.max(3, 2.5 * scale), 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Title slip (书签) on upper-right
-    const slipW = Math.round(w * 0.3);
-    const slipH = Math.round(h * 0.59);
-    const slipX = Math.round(w * 0.6);
-    const slipY = Math.round(h * 0.08);
+    // Title slip (题签) on upper-right matching FrontMatterPage geometry
+    const slipW = Math.round(w * 0.295);
+    const slipH = Math.round(h * 0.585);
+    const slipX = Math.round(w * (1 - 0.095 - 0.295));
+    const slipY = Math.round(h * 0.075);
 
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.28)';
+    ctx.shadowBlur = 18 * scale;
+    ctx.shadowOffsetY = 6 * scale;
     ctx.fillStyle = palette.slipBg;
     ctx.fillRect(slipX, slipY, slipW, slipH);
+    ctx.restore();
+
+    const padOuter = Math.round(7 * scale);
+    const padInner = Math.round(12 * scale);
     ctx.strokeStyle = palette.slipBorder;
-    ctx.lineWidth = 3.5;
-    ctx.strokeRect(slipX + 10, slipY + 10, slipW - 20, slipH - 20);
-    ctx.lineWidth = 1.4;
-    ctx.strokeRect(slipX + 18, slipY + 18, slipW - 36, slipH - 36);
-
-    // Main title (center column)
-    const titleChars = Array.from(title);
-    const titleFontSize = Math.min(
-      Math.round(slipW * 0.24),
-      Math.floor((slipH - 100) / Math.max(4, titleChars.length) / 1.15),
+    ctx.lineWidth = Math.max(2, 2 * scale);
+    ctx.strokeRect(
+      slipX + padOuter,
+      slipY + padOuter,
+      slipW - padOuter * 2,
+      slipH - padOuter * 2,
     );
-    ctx.fillStyle = palette.slipText;
-    ctx.font = `700 ${titleFontSize}px ${font}`;
-    ctx.textAlign = 'center';
-    const titleTotalH = titleChars.length * titleFontSize * 1.18;
-    const titleStartY = slipY + (slipH - titleTotalH) / 2 + titleFontSize;
-    drawVerticalColumn(
-      ctx,
-      title,
-      slipX + slipW / 2,
-      titleStartY,
-      titleFontSize * 1.18,
-      slipY + slipH - 32,
+    ctx.lineWidth = Math.max(1, 1 * scale);
+    ctx.strokeRect(
+      slipX + padInner,
+      slipY + padInner,
+      slipW - padInner * 2,
+      slipH - padInner * 2,
     );
 
-    // Right column: junwang / hall + volumeNo
-    const sideFont = Math.round(slipW * 0.09);
-    ctx.font = `500 ${sideFont}px ${font}`;
+    const innerTop = slipY + padInner + Math.round(14 * scale);
+    const innerBot = slipY + slipH - padInner - Math.round(14 * scale);
+    const innerH = innerBot - innerTop;
+
+    // Main title (center column) using configured cover.title font
+    if (title) {
+      const titleChars = Array.from(title);
+      const maxFitSize = Math.floor(
+        (innerH - 16 * scale) / Math.max(4, titleChars.length) / 1.12,
+      );
+      const titleTypo = buildFieldCanvasFont(
+        'cover.title',
+        coverStyle,
+        fieldStyles,
+        scale,
+        { maxFontPx: maxFitSize },
+      );
+      const stepY = titleTypo.fontSize + Math.max(2 * scale, titleTypo.letterSpacing);
+      const totalH = titleChars.length * stepY;
+      ctx.fillStyle = palette.slipText;
+      ctx.font = titleTypo.fontCss;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      drawVerticalColumn(
+        ctx,
+        title,
+        slipX + slipW / 2,
+        innerTop + (innerH - totalH) / 2 + titleTypo.fontSize * 0.88,
+        stepY,
+        innerBot,
+      );
+    }
+
+    // Right column: junwang · hall (top) + volumeNo (bottom)
+    const rightColX = slipX + slipW - padInner - Math.round(16 * scale);
     const eyebrowText = [junwang, hall].filter(Boolean).join('·');
     if (eyebrowText) {
+      const eyebrowTypo = buildFieldCanvasFont(
+        junwang ? 'cover.junwang' : 'cover.hall',
+        coverStyle,
+        fieldStyles,
+        scale,
+        { maxFontPx: Math.round(slipW * 0.14) },
+      );
+      ctx.fillStyle = palette.slipText;
+      ctx.font = eyebrowTypo.fontCss;
+      ctx.textAlign = 'center';
       drawVerticalColumn(
         ctx,
         eyebrowText,
-        slipX + slipW - 38,
-        slipY + 46 + sideFont,
-        sideFont * 1.24,
-        slipY + slipH * 0.62,
+        rightColX,
+        innerTop + eyebrowTypo.fontSize,
+        eyebrowTypo.fontSize + Math.max(1.5 * scale, eyebrowTypo.letterSpacing),
+        innerTop + innerH * 0.65,
       );
     }
     if (volumeNo) {
+      const volTypo = buildFieldCanvasFont(
+        'cover.volume',
+        coverStyle,
+        fieldStyles,
+        scale,
+        { maxFontPx: Math.round(slipW * 0.14) },
+      );
+      const volStep = volTypo.fontSize + Math.max(1.5 * scale, volTypo.letterSpacing);
+      const volH = Array.from(volumeNo).length * volStep;
+      ctx.fillStyle = palette.slipText;
+      ctx.font = volTypo.fontCss;
+      ctx.textAlign = 'center';
       drawVerticalColumn(
         ctx,
         volumeNo,
-        slipX + slipW - 38,
-        slipY + slipH - 36 - Array.from(volumeNo).length * sideFont * 1.2,
-        sideFont * 1.22,
-        slipY + slipH - 28,
+        rightColX,
+        innerBot - volH + volTypo.fontSize * 0.88,
+        volStep,
+        innerBot + 4,
       );
     }
 
     // Left column: subtitle + vermilion seal
+    const leftColX = slipX + padInner + Math.round(16 * scale);
+    const sealSize = Math.round(Math.min(slipW * 0.16, 24 * scale));
     if (subtitle) {
+      const subTypo = buildFieldCanvasFont(
+        'cover.subtitle',
+        coverStyle,
+        fieldStyles,
+        scale,
+        { maxFontPx: Math.round(slipW * 0.13) },
+      );
+      const subStep = subTypo.fontSize + Math.max(1.5 * scale, subTypo.letterSpacing);
+      const subMaxY = innerBot - sealSize - 16 * scale;
+      const subTotalH = Array.from(subtitle).length * subStep;
+      ctx.fillStyle = palette.slipText;
+      ctx.font = subTypo.fontCss;
+      ctx.textAlign = 'center';
       drawVerticalColumn(
         ctx,
         subtitle,
-        slipX + 38,
-        slipY + slipH * 0.45,
-        sideFont * 1.22,
-        slipY + slipH - 86,
+        leftColX,
+        Math.max(innerTop + subTypo.fontSize, subMaxY - subTotalH + subTypo.fontSize * 0.88),
+        subStep,
+        subMaxY,
       );
     }
 
     // Vermilion seal
-    const sealSize = Math.round(slipW * 0.14);
-    const sealX = slipX + 38 - sealSize / 2;
-    const sealY = slipY + slipH - 34 - sealSize;
+    const sealX = leftColX - sealSize / 2;
+    const sealY = innerBot - sealSize;
     ctx.fillStyle = palette.sealBg;
     ctx.fillRect(sealX, sealY, sealSize, sealSize);
     ctx.fillStyle = '#fff8f0';
     const sealCharFont = Math.round(sealSize * 0.4);
-    ctx.font = `700 ${sealCharFont}px ${font}`;
+    ctx.font = `700 ${sealCharFont}px ${sealFont}`;
+    ctx.textAlign = 'center';
     const sChars = Array.from(sealText).slice(0, 4);
     if (sChars.length >= 2) {
       ctx.fillText(sChars[0], sealX + sealSize * 0.72, sealY + sealSize * 0.44);
@@ -605,43 +861,47 @@ function drawCoverPage(
   }
 
   // Modern hardcover cover
-  ctx.fillStyle = '#fcfaf6';
+  ctx.fillStyle = palette.clothBg;
   ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = '#8b1e1e';
-  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(31,41,51,0.75)';
+  ctx.lineWidth = Math.max(2, 1.5 * scale);
   ctx.strokeRect(w * 0.08, h * 0.06, w * 0.84, h * 0.88);
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = Math.max(1, 0.8 * scale);
   ctx.strokeRect(w * 0.092, h * 0.072, w * 0.816, h * 0.856);
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#8b1e1e';
-  ctx.font = `500 ${Math.round(w * 0.024)}px ${font}`;
-  ctx.fillText([junwang, hall].filter(Boolean).join(' · '), w / 2, h * 0.22);
+  const eyebrowText = [junwang, hall].filter(Boolean).join(' · ');
+  if (eyebrowText) {
+    const ebTypo = buildFieldCanvasFont('cover.hall', 'modern', fieldStyles, scale);
+    ctx.fillStyle = '#52606D';
+    ctx.font = ebTypo.fontCss;
+    drawSpacedHorizontalText(ctx, eyebrowText, w / 2, h * 0.22, ebTypo.letterSpacing);
+  }
 
-  ctx.fillStyle = '#1f1a17';
-  ctx.font = `700 ${Math.round(w * 0.068)}px ${font}`;
-  ctx.fillText(title, w / 2, h * 0.46);
+  if (title) {
+    const titleTypo = buildFieldCanvasFont('cover.title', 'modern', fieldStyles, scale, {
+      boldIfNonCalligraphy: true,
+    });
+    ctx.fillStyle = '#1F2933';
+    ctx.font = titleTypo.fontCss;
+    drawSpacedHorizontalText(ctx, title, w / 2, h * 0.46, titleTypo.letterSpacing);
+  }
 
   if (subtitle) {
-    ctx.fillStyle = '#5c544d';
-    ctx.font = `400 ${Math.round(w * 0.026)}px ${font}`;
-    ctx.fillText(subtitle, w / 2, h * 0.54);
+    const subTypo = buildFieldCanvasFont('cover.subtitle', 'modern', fieldStyles, scale);
+    ctx.fillStyle = '#52606D';
+    ctx.font = subTypo.fontCss;
+    drawSpacedHorizontalText(ctx, subtitle, w / 2, h * 0.54, subTypo.letterSpacing);
   }
   if (volumeNo) {
+    const volTypo = buildFieldCanvasFont('cover.volume', 'modern', fieldStyles, scale);
     ctx.fillStyle = '#8b1e1e';
-    ctx.font = `600 ${Math.round(w * 0.028)}px ${font}`;
-    ctx.fillText(volumeNo, w / 2, h * 0.64);
+    ctx.font = volTypo.fontCss;
+    drawSpacedHorizontalText(ctx, volumeNo, w / 2, h * 0.64, volTypo.letterSpacing);
   }
-  ctx.fillStyle = '#5c544d';
-  ctx.font = `400 ${Math.round(w * 0.022)}px ${font}`;
-  ctx.fillText(
-    [book.editor, book.compilationDate].filter(Boolean).join(' · '),
-    w / 2,
-    h * 0.84,
-  );
 }
 
-function drawTitlePage(
+async function drawTitlePage(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
@@ -649,53 +909,237 @@ function drawTitlePage(
   book: BookRecord,
   resolvedHall: string,
 ) {
+  const pub = book.layoutConfig.publishingMeta;
   const payload = page.frontMatter;
-  const font = '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
-  ctx.fillStyle = '#fdfbf7';
+  const titleStyle = normalizeTitleStyle(
+    page.pageTemplate ?? payload?.style ?? pub?.pageTemplates?.title,
+  );
+  const visual = TITLE_TEMPLATE_VISUALS[titleStyle];
+  const fieldStyles = payload?.fieldStyles ?? pub?.fieldStyles;
+  const scale = w / 560;
+
+  const title = (
+    payload?.title !== undefined ? payload.title : (book.bookName ?? '')
+  ).trim();
+  const subtitle = (payload?.subtitle ?? '').trim();
+  const junwang = (payload?.junwang ?? '').trim();
+  const hall = (
+    payload?.hallName !== undefined
+      ? payload.hallName
+      : book.hallName !== undefined
+        ? book.hallName
+        : resolvedHall
+  ).trim();
+  const volumeNo = (
+    payload?.volumeNo !== undefined ? payload.volumeNo : (book.volumeNo ?? '')
+  ).trim();
+  const dateStr = (
+    payload?.compilationDate !== undefined
+      ? payload.compilationDate
+      : (book.compilationDate ?? '')
+  ).trim();
+
+  if (titleStyle !== 'modern') {
+    ctx.fillStyle = visual.titlePaperBg;
+    ctx.fillRect(0, 0, w, h);
+
+    if (visual.bgImageUrl) {
+      const bgImg = await loadImage(visual.bgImageUrl);
+      if (bgImg) {
+        drawImageCover(ctx, bgImg, 0, 0, w, h);
+      }
+    } else {
+      // Classical double frame + center title guide lines (traditional template)
+      ctx.strokeStyle = '#3b332c';
+      ctx.lineWidth = Math.max(3, 2.5 * scale);
+      ctx.strokeRect(w * 0.065, h * 0.05, w * 0.87, h * 0.9);
+      ctx.lineWidth = Math.max(1.2, 1 * scale);
+      ctx.strokeRect(w * 0.078, h * 0.062, w * 0.844, h * 0.876);
+
+      ctx.strokeStyle = 'rgba(59,51,44,0.35)';
+      ctx.lineWidth = Math.max(1, 0.9 * scale);
+      ctx.beginPath();
+      ctx.moveTo(w * 0.41, h * 0.062);
+      ctx.lineTo(w * 0.41, h * 0.938);
+      ctx.moveTo(w * 0.59, h * 0.062);
+      ctx.lineTo(w * 0.59, h * 0.938);
+      ctx.stroke();
+    }
+
+    // Center vertical main title
+    if (title) {
+      const tChars = Array.from(title);
+      const maxTitlePx = Math.floor(
+        (h * 0.72) / Math.max(4, tChars.length) / 1.12,
+      );
+      const titleTypo = buildFieldCanvasFont(
+        'title.title',
+        titleStyle,
+        fieldStyles,
+        scale,
+        { maxFontPx: maxTitlePx },
+      );
+      const stepY = titleTypo.fontSize + Math.max(3 * scale, titleTypo.letterSpacing);
+      const totalH = tChars.length * stepY;
+      ctx.fillStyle = '#1A1816';
+      ctx.font = titleTypo.fontCss;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      drawVerticalColumn(
+        ctx,
+        title,
+        w / 2,
+        (h - totalH) / 2 + titleTypo.fontSize * 0.88,
+        stepY,
+        h * 0.88,
+      );
+    }
+
+    // Top-right vertical subtitle
+    if (subtitle) {
+      const subTypo = buildFieldCanvasFont(
+        'title.subtitle',
+        titleStyle,
+        fieldStyles,
+        scale,
+      );
+      const subX = visual.insetFrame ? w * (1 - 0.115) : w * (1 - 0.095);
+      const subY = visual.insetFrame ? h * 0.115 : h * 0.075;
+      ctx.fillStyle = '#2C2824';
+      ctx.font = subTypo.fontCss;
+      ctx.textAlign = 'center';
+      drawVerticalColumn(
+        ctx,
+        subtitle,
+        subX,
+        subY + subTypo.fontSize,
+        subTypo.fontSize + Math.max(2 * scale, subTypo.letterSpacing),
+        h * 0.65,
+      );
+    }
+
+    // Bottom-left two vertical columns: right col (junwang·hall + volumeNo), left col (compilationDate)
+    const rightMetaParts = [
+      [junwang, hall].filter(Boolean).join('·'),
+      volumeNo,
+    ].filter(Boolean);
+    const hasMeta = rightMetaParts.length > 0 || Boolean(dateStr);
+    if (hasMeta) {
+      const baseLeftX = visual.insetFrame ? w * 0.115 : w * 0.095;
+      const baseBotY = visual.insetFrame ? h * (1 - 0.1) : h * (1 - 0.075);
+      const colGap = Math.round(24 * scale);
+
+      const metaTypo = buildFieldCanvasFont(
+        junwang ? 'title.junwang' : hall ? 'title.hall' : 'title.volume',
+        titleStyle,
+        fieldStyles,
+        scale,
+      );
+      const dateTypo = buildFieldCanvasFont(
+        'title.compilationDate',
+        titleStyle,
+        fieldStyles,
+        scale,
+      );
+
+      const metaStr = rightMetaParts.join('\u3000');
+      const metaStep = metaTypo.fontSize + Math.max(1.5 * scale, metaTypo.letterSpacing);
+      const dateStep = dateTypo.fontSize + Math.max(1.5 * scale, dateTypo.letterSpacing);
+      const metaH = Array.from(metaStr).length * metaStep;
+      const dateH = Array.from(dateStr).length * dateStep;
+      const maxColH = Math.max(metaH, dateH);
+
+      if (visual.insetFrame) {
+        const bgPad = Math.round(8 * scale);
+        const colsW = (metaStr && dateStr ? colGap : 0) + Math.max(metaTypo.fontSize, dateTypo.fontSize) + bgPad * 2;
+        ctx.fillStyle = 'rgba(246, 240, 224, 0.78)';
+        ctx.fillRect(
+          baseLeftX - Math.max(metaTypo.fontSize, dateTypo.fontSize) / 2 - bgPad,
+          baseBotY - maxColH - bgPad,
+          colsW,
+          maxColH + bgPad * 2,
+        );
+      }
+
+      ctx.fillStyle = '#2E2A26';
+      ctx.textAlign = 'center';
+      if (dateStr) {
+        ctx.font = dateTypo.fontCss;
+        drawVerticalColumn(
+          ctx,
+          dateStr,
+          baseLeftX,
+          baseBotY - dateH + dateTypo.fontSize * 0.88,
+          dateStep,
+          baseBotY + 4,
+        );
+      }
+      if (metaStr) {
+        const rightMetaX = dateStr ? baseLeftX + colGap : baseLeftX;
+        ctx.font = metaTypo.fontCss;
+        drawVerticalColumn(
+          ctx,
+          metaStr,
+          rightMetaX,
+          baseBotY - metaH + metaTypo.fontSize * 0.88,
+          metaStep,
+          baseBotY + 4,
+        );
+      }
+    }
+    return;
+  }
+
+  // Modern title page
+  ctx.fillStyle = visual.titlePaperBg;
   ctx.fillRect(0, 0, w, h);
 
-  // Ornamental double frame
-  ctx.strokeStyle = '#7c2d12';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(w * 0.09, h * 0.07, w * 0.82, h * 0.86);
-  ctx.lineWidth = 1.4;
-  ctx.strokeRect(w * 0.105, h * 0.085, w * 0.79, h * 0.83);
-
-  const title = (payload?.title || book.bookName || '家族宗谱').trim();
-  const hall = (payload?.hallName || book.hallName || resolvedHall || '').trim();
-  const volumeNo = (payload?.volumeNo || book.volumeNo || '').trim();
-  const editor = (payload?.editor || book.editor || '').trim();
-  const dateStr = (payload?.compilationDate || book.compilationDate || '').trim();
+  const padX = Math.round(w * 0.09);
+  const topLineY = Math.round(h * 0.08);
+  const botLineY = Math.round(h * 0.92);
+  ctx.strokeStyle = 'rgba(31, 41, 51, 0.75)';
+  ctx.lineWidth = Math.max(1.5, 1.2 * scale);
+  ctx.beginPath();
+  ctx.moveTo(padX, topLineY);
+  ctx.lineTo(w - padX, topLineY);
+  ctx.moveTo(padX, botLineY);
+  ctx.lineTo(w - padX, botLineY);
+  ctx.stroke();
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#1f1a17';
-  const titleFont = Math.round(w * 0.068);
-  ctx.font = `700 ${titleFont}px ${font}`;
-  const tChars = Array.from(title);
-  const totalH = tChars.length * titleFont * 1.22;
-  drawVerticalColumn(
-    ctx,
-    title,
-    w / 2,
-    (h - totalH) / 2 + titleFont,
-    titleFont * 1.22,
-    h * 0.82,
-  );
+  const eyebrow = [junwang, hall].filter(Boolean).join(' · ');
+  if (eyebrow) {
+    const ebTypo = buildFieldCanvasFont('title.hall', 'modern', fieldStyles, scale);
+    ctx.fillStyle = '#52606D';
+    ctx.font = ebTypo.fontCss;
+    drawSpacedHorizontalText(ctx, eyebrow, w / 2, topLineY + 48 * scale, ebTypo.letterSpacing);
+  }
 
-  const sideFont = Math.round(w * 0.026);
-  ctx.font = `500 ${sideFont}px ${font}`;
-  ctx.fillStyle = '#5c4033';
-  if (hall) {
-    drawVerticalColumn(ctx, hall, w * 0.76, h * 0.2, sideFont * 1.35, h * 0.6);
+  if (title) {
+    const titleTypo = buildFieldCanvasFont('title.title', 'modern', fieldStyles, scale, {
+      boldIfNonCalligraphy: true,
+    });
+    ctx.fillStyle = '#1F2933';
+    ctx.font = titleTypo.fontCss;
+    drawSpacedHorizontalText(ctx, title, w / 2, h * 0.48, titleTypo.letterSpacing);
+  }
+  if (subtitle) {
+    const subTypo = buildFieldCanvasFont('title.subtitle', 'modern', fieldStyles, scale);
+    ctx.fillStyle = '#52606D';
+    ctx.font = subTypo.fontCss;
+    drawSpacedHorizontalText(ctx, subtitle, w / 2, h * 0.56, subTypo.letterSpacing);
   }
   if (volumeNo) {
-    drawVerticalColumn(ctx, volumeNo, w * 0.76, h * 0.66, sideFont * 1.3, h * 0.84);
-  }
-  if (editor) {
-    drawVerticalColumn(ctx, editor, w * 0.24, h * 0.45, sideFont * 1.28, h * 0.82);
+    const volTypo = buildFieldCanvasFont('title.volume', 'modern', fieldStyles, scale);
+    ctx.fillStyle = '#52606D';
+    ctx.font = volTypo.fontCss;
+    drawSpacedHorizontalText(ctx, volumeNo, w / 2, botLineY - 56 * scale, volTypo.letterSpacing);
   }
   if (dateStr) {
-    drawVerticalColumn(ctx, dateStr, w * 0.18, h * 0.56, sideFont * 1.25, h * 0.84);
+    const dtTypo = buildFieldCanvasFont('title.compilationDate', 'modern', fieldStyles, scale);
+    ctx.fillStyle = '#52606D';
+    ctx.font = dtTypo.fontCss;
+    drawSpacedHorizontalText(ctx, dateStr, w / 2, botLineY - 28 * scale, dtTypo.letterSpacing);
   }
 }
 
@@ -707,68 +1151,103 @@ async function drawCopyrightPage(
   book: BookRecord,
   resolvedHall: string,
 ) {
+  const pub = book.layoutConfig.publishingMeta;
   const payload = page.frontMatter;
-  const font = '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
-  ctx.fillStyle = '#fdfbf7';
+  const titleStyle = normalizeTitleStyle(
+    page.pageTemplate ?? payload?.style ?? pub?.pageTemplates?.title,
+  );
+  const visual = TITLE_TEMPLATE_VISUALS[titleStyle];
+  const fieldStyles = payload?.fieldStyles ?? pub?.fieldStyles;
+  const scale = w / 560;
+  const bodyFont = '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
+
+  ctx.fillStyle = visual.copyrightPaperBg;
   ctx.fillRect(0, 0, w, h);
 
-  ctx.strokeStyle = '#3f362e';
-  ctx.lineWidth = 2.5;
-  ctx.strokeRect(w * 0.085, h * 0.07, w * 0.83, h * 0.86);
+  ctx.strokeStyle = titleStyle === 'modern' ? 'rgba(31,41,51,0.4)' : '#5c4b3c';
+  ctx.lineWidth = Math.max(1.8, 1.4 * scale);
+  ctx.strokeRect(w * 0.085, h * 0.065, w * 0.83, h * 0.87);
 
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#1f1a17';
-  ctx.font = `700 ${Math.round(w * 0.036)}px ${font}`;
-  ctx.fillText('版 权 页', w / 2, h * 0.16);
-
-  ctx.strokeStyle = '#d6cfc7';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(w * 0.22, h * 0.185);
-  ctx.lineTo(w * 0.78, h * 0.185);
-  ctx.stroke();
-
-  const rows: Array<[string, string]> = [
-    ['谱书名称', payload?.title || book.bookName || '—'],
-    ['堂\u3000\u3000号', payload?.hallName || book.hallName || resolvedHall || '—'],
-    ['卷\u3000\u3000次', payload?.volumeNo || book.volumeNo || '全一册'],
-    ['主\u3000\u3000编', payload?.editor || book.editor || '编委会'],
-    ['纂修日期', payload?.compilationDate || book.compilationDate || '—'],
-    ['典藏说明', FRONT_MATTER_CUSTODY_NOTE],
-  ];
-
-  const rowFont = Math.round(w * 0.022);
-  ctx.font = `400 ${rowFont}px ${font}`;
-  ctx.textAlign = 'left';
-  let y = h * 0.26;
-  for (const [label, value] of rows) {
-    ctx.fillStyle = '#6b635b';
-    ctx.fillText(`${label}：`, w * 0.16, y);
-    ctx.fillStyle = '#1f1a17';
-    const wrapped = wrapHorizontalLines(ctx, value, w * 0.52);
-    for (const line of wrapped) {
-      ctx.fillText(line, w * 0.34, y);
-      y += rowFont * 1.55;
-    }
-    y += rowFont * 0.45;
-  }
-
-  // Mini-program QR code
-  const qrSrc = payload?.qrImageDataUrl || BOOK_MINIPROGRAM_QR_DATA_URL;
+  // Mini-program QR medallion in center-upper area matching FrontMatterPage
+  const qrSrc =
+    sanitizeQrImageDataUrl(payload?.qrImageDataUrl) || BOOK_MINIPROGRAM_QR_DATA_URL;
   const qrImg = await loadImage(qrSrc);
-  const qrSize = Math.round(w * 0.22);
+  const qrSize = Math.round(w * 0.24);
   const qrX = (w - qrSize) / 2;
-  const qrY = h * 0.62;
+  const qrY = h * 0.2;
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(139, 30, 30, 0.28)';
+  ctx.lineWidth = Math.max(2, 1.8 * scale);
+  ctx.beginPath();
+  ctx.arc(w / 2, qrY + qrSize / 2, qrSize * 0.68, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
   if (qrImg) {
     ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
   } else {
     ctx.strokeStyle = '#9ca3af';
     ctx.strokeRect(qrX, qrY, qrSize, qrSize);
   }
+
   ctx.textAlign = 'center';
   ctx.fillStyle = '#6b635b';
-  ctx.font = `400 ${Math.round(w * 0.017)}px ${font}`;
-  ctx.fillText('微信扫码 · 随时查阅电子家谱', w / 2, qrY + qrSize + 28);
+  ctx.font = `400 ${Math.round(w * 0.017)}px ${bodyFont}`;
+  ctx.fillText('微信扫码 · 随时查阅电子家谱', w / 2, qrY + qrSize + Math.round(30 * scale));
+
+  // Book title using title.title font family
+  const titleText = (payload?.title ?? book.bookName ?? '').trim();
+  const titleTypo = buildFieldCanvasFont('title.title', titleStyle, fieldStyles, scale, {
+    boldIfNonCalligraphy: true,
+    maxFontPx: Math.round(w * 0.044),
+  });
+  ctx.fillStyle = '#1f1a17';
+  ctx.font = titleTypo.fontCss;
+  if (titleText) {
+    ctx.fillText(titleText, w / 2, h * 0.56);
+  }
+
+  ctx.strokeStyle = '#d6cfc7';
+  ctx.lineWidth = Math.max(1.2, 1 * scale);
+  ctx.beginPath();
+  ctx.moveTo(w * 0.22, h * 0.585);
+  ctx.lineTo(w * 0.78, h * 0.585);
+  ctx.stroke();
+
+  const editor = (payload?.editor ?? book.editor ?? '').trim();
+  const respEditor = (payload?.responsibleEditor ?? pub?.responsibleEditor ?? '').trim();
+  const hall = (payload?.hallName ?? book.hallName ?? resolvedHall ?? '').trim();
+  const dateStr = (payload?.compilationDate ?? book.compilationDate ?? '').trim();
+
+  const rows: Array<[string, string]> = [];
+  if (hall) rows.push(['堂\u3000\u3000号', hall]);
+  if (editor) rows.push(['编\u3000\u3000纂', editor]);
+  if (respEditor) rows.push(['责任编辑', respEditor]);
+  if (dateStr) rows.push(['编修时间', dateStr]);
+  rows.push(['典藏说明', FRONT_MATTER_CUSTODY_NOTE]);
+
+  const editorTypo = buildFieldCanvasFont('title.editor', titleStyle, fieldStyles, scale, {
+    maxFontPx: Math.round(w * 0.022),
+  });
+  ctx.font = editorTypo.fontCss;
+  ctx.textAlign = 'left';
+  let y = h * 0.635;
+  for (const [label, value] of rows) {
+    ctx.fillStyle = '#6b635b';
+    ctx.fillText(`${label}：`, w * 0.2, y);
+    ctx.fillStyle = '#1f1a17';
+    const wrapped = wrapHorizontalLines(ctx, value, w * 0.46);
+    for (const line of wrapped) {
+      ctx.fillText(line, w * 0.36, y);
+      y += editorTypo.fontSize * 1.65;
+    }
+    y += editorTypo.fontSize * 0.35;
+  }
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#6b635b';
+  ctx.font = `400 ${Math.round(w * 0.017)}px ${bodyFont}`;
   ctx.fillText(FRONT_MATTER_COPYRIGHT_FOOTER, w / 2, h * 0.89);
 }
 
@@ -1337,7 +1816,7 @@ async function renderCompiledPageToCanvas(
     return;
   }
   if (page.type === 'title_page') {
-    drawTitlePage(ctx, w, h, page, book, resolvedHall);
+    await drawTitlePage(ctx, w, h, page, book, resolvedHall);
     return;
   }
   if (page.type === 'copyright') {
@@ -1401,6 +1880,8 @@ export async function generateBookPdfBlob(
 
   const resolvedHall = options.resolvedHall ?? book.hallName ?? '';
   const jpegQuality = mode === 'print' ? 0.94 : 0.88;
+
+  await warmFrontMatterFonts(book, pages);
 
   for (let i = 0; i < total; i++) {
     if (options.signal?.aborted) {

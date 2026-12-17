@@ -36,6 +36,7 @@ import { Route as AuthenticatedProjectsProjectIdBooksRouteImport } from './route
 import { Route as AuthenticatedProjectsProjectIdCensusRouteImport } from './routes/_authenticated/projects/$projectId/census'
 import { Route as AuthenticatedProjectsProjectIdLineageRouteImport } from './routes/_authenticated/projects/$projectId/lineage'
 import { Route as AuthenticatedProjectsProjectIdSettingsRouteImport } from './routes/_authenticated/projects/$projectId/settings'
+import { Route as BookReaderProjectIdBookIdEditionIdRouteImport } from './routes/book-reader/$projectId.$bookId.$editionId'
 
 const SplatRoute = SplatRouteImport.update({
   id: '/$',
@@ -184,6 +185,12 @@ const AuthenticatedProjectsProjectIdSettingsRoute =
     path: '/settings',
     getParentRoute: () => AuthenticatedProjectsProjectIdRouteRoute,
   } as any)
+const BookReaderProjectIdBookIdEditionIdRoute =
+  BookReaderProjectIdBookIdEditionIdRouteImport.update({
+    id: '/book-reader/$projectId/$bookId/$editionId',
+    path: '/book-reader/$projectId/$bookId/$editionId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -211,6 +218,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectId/census': typeof AuthenticatedProjectsProjectIdCensusRoute
   '/projects/$projectId/lineage': typeof AuthenticatedProjectsProjectIdLineageRoute
   '/projects/$projectId/settings': typeof AuthenticatedProjectsProjectIdSettingsRoute
+  '/book-reader/$projectId/$bookId/$editionId': typeof BookReaderProjectIdBookIdEditionIdRoute
   '/projects/$projectId/': typeof AuthenticatedProjectsProjectIdIndexRoute
 }
 export interface FileRoutesByTo {
@@ -237,6 +245,7 @@ export interface FileRoutesByTo {
   '/projects/$projectId/census': typeof AuthenticatedProjectsProjectIdCensusRoute
   '/projects/$projectId/lineage': typeof AuthenticatedProjectsProjectIdLineageRoute
   '/projects/$projectId/settings': typeof AuthenticatedProjectsProjectIdSettingsRoute
+  '/book-reader/$projectId/$bookId/$editionId': typeof BookReaderProjectIdBookIdEditionIdRoute
   '/projects/$projectId': typeof AuthenticatedProjectsProjectIdIndexRoute
 }
 export interface FileRoutesById {
@@ -267,6 +276,7 @@ export interface FileRoutesById {
   '/_authenticated/projects/$projectId/census': typeof AuthenticatedProjectsProjectIdCensusRoute
   '/_authenticated/projects/$projectId/lineage': typeof AuthenticatedProjectsProjectIdLineageRoute
   '/_authenticated/projects/$projectId/settings': typeof AuthenticatedProjectsProjectIdSettingsRoute
+  '/book-reader/$projectId/$bookId/$editionId': typeof BookReaderProjectIdBookIdEditionIdRoute
   '/_authenticated/projects/$projectId/': typeof AuthenticatedProjectsProjectIdIndexRoute
 }
 export interface FileRouteTypes {
@@ -297,6 +307,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId/census'
     | '/projects/$projectId/lineage'
     | '/projects/$projectId/settings'
+    | '/book-reader/$projectId/$bookId/$editionId'
     | '/projects/$projectId/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -323,6 +334,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId/census'
     | '/projects/$projectId/lineage'
     | '/projects/$projectId/settings'
+    | '/book-reader/$projectId/$bookId/$editionId'
     | '/projects/$projectId'
   id:
     | '__root__'
@@ -352,6 +364,7 @@ export interface FileRouteTypes {
     | '/_authenticated/projects/$projectId/census'
     | '/_authenticated/projects/$projectId/lineage'
     | '/_authenticated/projects/$projectId/settings'
+    | '/book-reader/$projectId/$bookId/$editionId'
     | '/_authenticated/projects/$projectId/'
   fileRoutesById: FileRoutesById
 }
@@ -369,6 +382,7 @@ export interface RootRouteChildren {
   CCodeRoute: typeof CCodeRoute
   CensusMpRoute: typeof CensusMpRoute
   InviteTokenRoute: typeof InviteTokenRoute
+  BookReaderProjectIdBookIdEditionIdRoute: typeof BookReaderProjectIdBookIdEditionIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -562,6 +576,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProjectsProjectIdSettingsRouteImport
       parentRoute: typeof AuthenticatedProjectsProjectIdRouteRoute
     }
+    '/book-reader/$projectId/$bookId/$editionId': {
+      id: '/book-reader/$projectId/$bookId/$editionId'
+      path: '/book-reader/$projectId/$bookId/$editionId'
+      fullPath: '/book-reader/$projectId/$bookId/$editionId'
+      preLoaderRoute: typeof BookReaderProjectIdBookIdEditionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -647,6 +668,8 @@ const rootRouteChildren: RootRouteChildren = {
   CCodeRoute: CCodeRoute,
   CensusMpRoute: CensusMpRoute,
   InviteTokenRoute: InviteTokenRoute,
+  BookReaderProjectIdBookIdEditionIdRoute:
+    BookReaderProjectIdBookIdEditionIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

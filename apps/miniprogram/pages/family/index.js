@@ -10,7 +10,6 @@ const {
   applyPageTheme,
   subscribeThemeChange,
 } = require("../../lib/theme");
-const { requestOpenSelfBindWizard } = require("../../lib/person-binding-controller");
 const { createUnifiedFamilyInvite } = require("../../lib/invite-helper");
 
 const ROLE_LABELS = {
@@ -208,14 +207,6 @@ Page({
     const bound = this.data.boundPerson;
     if (bound && bound.lineageId) {
       setActiveLineageId(bound.lineageId);
-    } else if (this.data.activeProject && this.data.activeProject.id) {
-      requestOpenSelfBindWizard((k, v) => {
-        try {
-          wx.setStorageSync(k, v);
-        } catch (_) {
-          // ignore
-        }
-      }, this.data.activeProject.id);
     }
     wx.switchTab({ url: "/pages/lineage/tree" });
   },

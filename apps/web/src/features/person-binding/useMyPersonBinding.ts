@@ -1,16 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type {
-  SendPersonBindingSmsInput,
-  VerifyPersonBindingSmsInput,
-} from '@yunpu/shared'
 import {
   adminBindMemberPerson,
   adminUnbindMemberPerson,
-  bindSelfPersonDirect,
   fetchMyPersonBinding,
-  sendPersonBindingSms,
-  unbindSelfPerson,
-  verifyPersonBindingSms,
 } from './api'
 
 export function personBindingQueryKey(projectId: string | null | undefined) {
@@ -41,27 +33,6 @@ export function usePersonBindingMutations(projectId: string | null | undefined) 
     })
   }
 
-  const bindSelfDirectMutation = useMutation({
-    mutationFn: (personId: string) => bindSelfPersonDirect(projectId!, personId),
-    onSuccess: invalidateAll,
-  })
-
-  const unbindSelfMutation = useMutation({
-    mutationFn: () => unbindSelfPerson(projectId!),
-    onSuccess: invalidateAll,
-  })
-
-  const sendSmsMutation = useMutation({
-    mutationFn: (input: SendPersonBindingSmsInput) =>
-      sendPersonBindingSms(projectId!, input),
-  })
-
-  const verifySmsMutation = useMutation({
-    mutationFn: (input: VerifyPersonBindingSmsInput) =>
-      verifyPersonBindingSms(projectId!, input),
-    onSuccess: invalidateAll,
-  })
-
   const adminBindMutation = useMutation({
     mutationFn: ({ userId, personId }: { userId: string; personId: string }) =>
       adminBindMemberPerson(projectId!, userId, personId),
@@ -74,10 +45,6 @@ export function usePersonBindingMutations(projectId: string | null | undefined) 
   })
 
   return {
-    bindSelfDirectMutation,
-    unbindSelfMutation,
-    sendSmsMutation,
-    verifySmsMutation,
     adminBindMutation,
     adminUnbindMutation,
   }

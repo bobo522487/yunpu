@@ -112,7 +112,7 @@ describe("Candidate 04 deep miniprogram client session (zero global wx)", () => 
     const pid = "11111111-2222-3333-4444-555555555555";
     const { wxApi } = createFakeRuntime({
       onRequest: (req) => {
-        if (req.url.includes("/person-binding/sms/send")) {
+        if (req.url.includes("/invites/self-verify/sms/send")) {
           req.success?.({
             statusCode: 400,
             header: { "X-Request-Id": "srv-bind-400" },
@@ -159,7 +159,7 @@ describe("Candidate 04 deep miniprogram client session (zero global wx)", () => 
     await expect(
       session.authedMutate(
         "POST",
-        `/api/v1/projects/${pid}/person-binding/sms/send`,
+        "/api/v1/invites/self-verify/sms/send",
         { personId: "p1" },
       ),
     ).rejects.toMatchObject({
@@ -478,7 +478,7 @@ describe("Candidate 04 deep miniprogram client session (zero global wx)", () => 
     const slowGet = session.authedGet("/api/v1/projects");
     const fastMutate = await session.authedMutate(
       "PUT",
-      `/api/v1/projects/${pid}/person-binding`,
+      `/api/v1/projects/${pid}/persons/22222222-3333-4444-5555-666666666666/aggregate`,
       { personId: "p1" },
     );
     expect(fastMutate).toEqual({ okMethod: "PUT" });

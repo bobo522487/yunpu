@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -44,15 +44,8 @@ import {
 } from '../domain/addRelativeForm';
 import { LineageEditorModal } from '../../project/components/LineageEditorModal';
 import { resolveProjectCapabilities } from '@yunpu/shared';
-import { toast } from 'sonner';
-import { useAuthStore } from '../../auth/useAuthStore';
-import { BindPersonSmsModal } from '../../person-binding/BindPersonSmsModal';
-import { SelfBindWizardModal } from '../../person-binding/SelfBindWizardModal';
-import { hasSkippedSelfBindWizard } from '../../person-binding/selfBindWizard';
-import {
-  useLineageSelfBinding,
-  useResolvedSelfBinding,
-} from '../hooks/useLineageSelfBinding';
+import { useMyPersonBinding } from '../../person-binding/useMyPersonBinding';
+import { computeKinshipTitle } from '../domain/kinship';
 
 const EMPTY_COLLAPSED: Record<string, boolean> = {};
 
@@ -139,12 +132,14 @@ const LineagePage: React.FC = () => {
     [selectedLineageNode, projectSurname],
   );
 
-  const resolvedBinding = useResolvedSelfBinding({
-    projectId: activeProjectId,
-    chartId,
-    fallbackBoundPerson: activeProject?.myBoundPerson,
-    fallbackSuggestedPerson: activeProject?.suggestedBindPerson,
-  });
+  const myBindingQuery = useMyPersonBinding(activeProjectId);
+  const myBoundPerson =
+    myBindingQuery.data?.boundPerson ?? activeProject?.myBoundPerson ?? null;
+  const selfBoundPersonId = myBoundPerson?.personId ?? null;
+  const isBoundInCurrentChart = Boolean(
+    myBoundPerson && chartId && myBoundPerson.lineageId === chartId,
+  );
+  const wufuRootPersonId = isBoundInCurrentChart ? selfBoundPersonId : null;
   const effectiveSelectedPersonId =
     !activeProjectId || !chartId || isFolderSelected ? null : selectedPersonId;
   const session = useLineageSession({
@@ -152,7 +147,7 @@ const LineagePage: React.FC = () => {
     lineage: activeLineage,
     clanSurname: effectiveSurname,
     selectedPersonId: effectiveSelectedPersonId,
-    wufuRootPersonId: resolvedBinding.wufuRootPersonId,
+    wufuRootPersonId,
   });
 
   const chartPersons = useMemo(
@@ -188,93 +183,69 @@ const LineagePage: React.FC = () => {
     [activeProjectId, chartId, selectPersonStore],
   );
 
-  const selfBinding = useLineageSelfBinding({
-    projectId: activeProjectId,
-    myRole: activeProject?.myRole,
-    resolvedBinding,
-    chartPersons,
-    selectedPersonId: selectedPerson?.id ?? null,
-    graphIndex: session.graphIndex,
-    onSelectPerson: handleSelectPersonForSelf,
-    onFocusPerson: handleFocusBoundPerson,
-  });
-
-  const authUser = useAuthStore((s) => s.user);
-  const { canDirectBind } = resolveProjectCapabilities(activeProject?.myRole);
-  const [manualWizardOpen, setManualWizardOpen] = useState(false);
-  const [dismissedAutoWizardIds, setDismissedAutoWizardIds] = useState<
-    Record<string, boolean>
-  >({});
+  const { canManageMembers } = resolveProjectCapabilities(activeProject?.myRole);
   const [dismissedFindBannerIds, setDismissedFindBannerIds] = useState<
     Record<string, boolean>
   >({});
 
-  const autoWizardOpen = Boolean(
-    activeProjectId &&
-      activeProject &&
-      !resolvedBinding.myBoundPerson &&
-      !dismissedAutoWizardIds[activeProjectId] &&
-      !hasSkippedSelfBindWizard(activeProjectId),
-  );
-  const selfBindWizardOpen = manualWizardOpen || autoWizardOpen;
+  const onLocateMe = useMemo(() => {
+    if (!isBoundInCurrentChart || !selfBoundPersonId) return undefined;
+    return () => {
+      handleSelectPersonForSelf(selfBoundPersonId);
+      handleFocusBoundPerson(selfBoundPersonId);
+    };
+  }, [
+    isBoundInCurrentChart,
+    selfBoundPersonId,
+    handleSelectPersonForSelf,
+    handleFocusBoundPerson,
+  ]);
 
-  const handleCloseSelfBindWizard = useCallback(() => {
-    setManualWizardOpen(false);
-    if (activeProjectId) {
-      setDismissedAutoWizardIds((prev) => ({
-        ...prev,
-        [activeProjectId]: true,
-      }));
+  const panelBinding = useMemo(() => {
+    if (!selfBoundPersonId || !selectedPerson) return undefined;
+    const isSelfBound = selectedPerson.id === selfBoundPersonId;
+    if (isSelfBound) {
+      return { isSelfBound: true, kinshipTitle: null };
     }
-  }, [activeProjectId]);
-
-  const pendingCrossLineageFocusRef = useRef<{
-    lineageId: string;
-    personId: string;
-  } | null>(null);
-
-  const handleLocateFromWizard = useCallback(
-    (targetLineageId: string, targetPersonId: string) => {
-      if (!activeProjectId) return;
-      if (targetLineageId && targetLineageId !== chartId) {
-        if (targetPersonId) {
-          pendingCrossLineageFocusRef.current = {
-            lineageId: targetLineageId,
-            personId: targetPersonId,
-          };
-        }
-        selectNode(activeProjectId, targetLineageId);
-        return;
-      }
-      if (targetLineageId && targetPersonId) {
-        selectPersonStore(activeProjectId, targetLineageId, targetPersonId);
-        handleFocusBoundPerson(targetPersonId);
-      }
-    },
-    [
-      activeProjectId,
-      chartId,
-      selectNode,
-      selectPersonStore,
-      handleFocusBoundPerson,
-    ],
-  );
+    if (!isBoundInCurrentChart) {
+      return { isSelfBound: false, kinshipTitle: null };
+    }
+    const personsById = new Map(
+      chartPersons.map((p) => [
+        p.id,
+        {
+          id: p.id,
+          sex: p.sex,
+          birthYear: p.birthYear ?? null,
+        },
+      ]),
+    );
+    const res = computeKinshipTitle({
+      graphIndex: session.graphIndex,
+      personsById,
+      selfPersonId: selfBoundPersonId,
+      targetPersonId: selectedPerson.id,
+    });
+    return {
+      isSelfBound: false,
+      kinshipTitle: res?.title ?? null,
+    };
+  }, [
+    selfBoundPersonId,
+    isBoundInCurrentChart,
+    selectedPerson,
+    chartPersons,
+    session.graphIndex,
+  ]);
 
   useEffect(() => {
     setAddRelativeContext(null);
-    const pending = pendingCrossLineageFocusRef.current;
-    if (pending && activeProjectId && chartId === pending.lineageId) {
-      pendingCrossLineageFocusRef.current = null;
-      selectPersonStore(activeProjectId, chartId, pending.personId);
-      handleFocusBoundPerson(pending.personId);
-      return;
-    }
     setCanvasFocusRequest(null);
     setCanvasHighlightPersonId(null);
     if (activeProjectId && chartId) {
       selectPersonStore(activeProjectId, chartId, null);
     }
-  }, [activeProjectId, chartId, selectPersonStore, handleFocusBoundPerson]);
+  }, [activeProjectId, chartId, selectPersonStore]);
 
   const handleSelectPerson = (personId: string | null) => {
     if (!chartId) return;
@@ -484,23 +455,31 @@ const LineagePage: React.FC = () => {
 
         <div className="flex-1 flex min-h-0 overflow-hidden relative">
           <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden relative bg-muted/10">
-            {!selfBinding.suggestion &&
-              activeProjectId &&
-              !resolvedBinding.myBoundPerson &&
+            {activeProjectId &&
+              !myBoundPerson &&
               !dismissedFindBannerIds[activeProjectId] && (
                 <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-2 bg-primary/5 border-b border-primary/15 text-[13px]">
                   <span className="text-foreground">
-                    还未绑定自己在谱系中的位置？填写基本资料，跨全家族谱系快速查找并绑定。
+                    {canManageMembers
+                      ? '尚未绑定本人族人身份，可在「家族管理 → 族人绑定」中为自己或成员完成绑定。'
+                      : '尚未绑定族人身份，请联系家族管理员在「家族管理 → 族人绑定」中完成绑定。'}
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="h-7 px-2.5 text-xs"
-                      onClick={() => setManualWizardOpen(true)}
-                    >
-                      找到并绑定自己
-                    </Button>
+                    {canManageMembers && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-7 px-2.5 text-xs"
+                        onClick={() =>
+                          void navigate({
+                            to: '/projects/$projectId/settings',
+                            params: { projectId: activeProjectId },
+                          })
+                        }
+                      >
+                        前往族人绑定
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       size="sm"
@@ -518,36 +497,6 @@ const LineagePage: React.FC = () => {
                   </div>
                 </div>
               )}
-            {selfBinding.suggestion && (
-              <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-2 bg-emerald-500/10 border-b border-emerald-500/20 text-[13px]">
-                <span className="text-foreground">
-                  检测到谱系中的「
-                  <strong className="font-semibold">
-                    {selfBinding.suggestion.displayName}
-                  </strong>
-                  」预留了您的手机号，绑定后可高亮「我」并自动计算亲属称谓。
-                </span>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="h-7 px-2.5 text-xs"
-                    onClick={selfBinding.suggestion.onAccept}
-                  >
-                    验证绑定为我
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 px-2 text-xs text-muted-foreground"
-                    onClick={selfBinding.suggestion.onDismiss}
-                  >
-                    暂不
-                  </Button>
-                </div>
-              </div>
-            )}
             {session.isPending && !session.graphData ? (
               <div className="flex-1 flex items-center justify-center text-[13px] text-muted-foreground">
                 正在加载谱系图谱数据...
@@ -564,11 +513,9 @@ const LineagePage: React.FC = () => {
                   }
                   focusRequest={canvasFocusRequest}
                   clanSurname={effectiveSurname}
-                  selfBoundPersonId={
-                    resolvedBinding.canLocateMe ? selfBinding.selfBoundPersonId : null
-                  }
+                  selfBoundPersonId={isBoundInCurrentChart ? selfBoundPersonId : null}
                   onInitialLocateSelf={setCanvasHighlightPersonId}
-                  onLocateMe={selfBinding.onLocateMe}
+                  onLocateMe={onLocateMe}
                   onSearchPersons={chartPersons.length > 0 ? session.searchLineagePersons : undefined}
                   onSelectSearchResult={(person: PersonDto) => {
                     if (!activeProjectId || !chartId) return;
@@ -624,32 +571,13 @@ const LineagePage: React.FC = () => {
                 onClearMutationError={session.clearError}
                 width={inspectorWidth}
                 onClose={() => handleSelectPerson(null)}
-                selfBinding={selfBinding.panelBinding}
+                selfBinding={panelBinding}
               />
             </>
           )}
         </div>
 
-        {activeProjectId && <BindPersonSmsModal {...selfBinding.smsModal} />}
 
-        {activeProjectId && (
-          <SelfBindWizardModal
-            open={selfBindWizardOpen}
-            projectId={activeProjectId}
-            canDirectBind={canDirectBind}
-            accountPhone={authUser?.phoneNumber ?? null}
-            suggestedBindPerson={resolvedBinding.suggestedBindPerson}
-            onClose={handleCloseSelfBindWizard}
-            onLocateInLineage={handleLocateFromWizard}
-            onBound={(bound) => {
-              handleCloseSelfBindWizard();
-              handleLocateFromWizard(bound.lineageId, bound.personId);
-              toast.success(
-                `已绑定为 ${bound.displayName}，已为您定位到所在谱系，点击任意族人可查看亲属称谓`,
-              );
-            }}
-          />
-        )}
 
         {canWrite && (
           <AddRelativeModal

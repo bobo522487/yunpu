@@ -54,10 +54,15 @@ describe("miniprogram route manifest", () => {
       ["GET", "/api/v1/projects", true],
       ["GET", `/api/v1/projects/${pid}/subgraph`, true],
       ["GET", `/api/v1/projects/${pid}/books/${bid}/editions`, true],
-      ["PUT", `/api/v1/projects/${pid}/person-binding`, true],
-      ["DELETE", `/api/v1/projects/${pid}/person-binding`, true],
-      ["POST", `/api/v1/projects/${pid}/person-binding/sms/send`, true],
-      ["POST", `/api/v1/projects/${pid}/person-binding/sms/verify`, true],
+      ["GET", `/api/v1/projects/${pid}/person-binding`, true],
+      ["PUT", `/api/v1/projects/${pid}/person-binding`, false],
+      ["DELETE", `/api/v1/projects/${pid}/person-binding`, false],
+      ["POST", `/api/v1/projects/${pid}/person-binding/sms/send`, false],
+      ["POST", `/api/v1/projects/${pid}/person-binding/sms/verify`, false],
+      ["GET", "/api/v1/invites/preview", true],
+      ["POST", "/api/v1/invites/submit-profile", true],
+      ["POST", "/api/v1/invites/self-verify/sms/send", true],
+      ["POST", "/api/v1/invites/self-verify/sms/verify", true],
       ["POST", "/api/v1/auth/sign-out", true],
       ["GET", `/api/v1/projects/${pid}/subgraph?rootPersonId=1`, false],
       ["GET", `/api/v1/projects/${pid}/subgraph#frag`, false],
@@ -94,16 +99,22 @@ describe("isAllowedMiniProgramApiPath", () => {
     ).toBe(true);
     expect(
       isAllowedMiniProgramApiPath(
-        "PUT",
+        "GET",
         `/api/v1/projects/${pid}/person-binding`,
       ),
     ).toBe(true);
     expect(
       isAllowedMiniProgramApiPath(
+        "PUT",
+        `/api/v1/projects/${pid}/person-binding`,
+      ),
+    ).toBe(false);
+    expect(
+      isAllowedMiniProgramApiPath(
         "DELETE",
         `/api/v1/projects/${pid}/person-binding`,
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(isAllowedMiniProgramApiPath("POST", "/api/v1/auth/sign-out")).toBe(
       true,
     );

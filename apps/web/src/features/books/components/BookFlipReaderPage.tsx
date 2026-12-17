@@ -338,7 +338,7 @@ export const BookFlipReaderStage: React.FC<BookFlipReaderStageProps> = ({
 
     return (
       <div
-        className="relative shrink-0 overflow-hidden bg-[#fdfbf7] text-[#1c1917]"
+        className="relative shrink-0 overflow-hidden bg-white text-[#1c1917]"
         style={{
           width: `${Math.round(BASE_PAGE_WIDTH * scale)}px`,
           height: `${Math.round(BASE_PAGE_HEIGHT * scale)}px`,

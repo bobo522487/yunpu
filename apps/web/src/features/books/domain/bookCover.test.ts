@@ -23,6 +23,7 @@ describe('bookCover domain helpers (ADR-0103)', () => {
     expect(normalizeCoverStyle('pine_gold')).toBe('pine_gold');
     expect(normalizeCoverStyle('indigo_gold')).toBe('indigo_gold');
     expect(normalizeCoverStyle('ochre_ivory')).toBe('ochre_ivory');
+    expect(normalizeCoverStyle('cinnabar_gold')).toBe('cinnabar_gold');
     expect(normalizeCoverStyle('modern')).toBe('modern');
 
     expect(normalizeTitleStyle(undefined)).toBe('traditional');
@@ -41,11 +42,14 @@ describe('bookCover domain helpers (ADR-0103)', () => {
       'pine_gold',
       'indigo_gold',
       'ochre_ivory',
+      'cinnabar_gold',
       'modern',
     ]);
     expect(COVER_TEMPLATE_PALETTES[0].clothBg).toBe('#132220');
     expect(COVER_TEMPLATE_PALETTES[1].clothBg).toBe('#0F213A');
     expect(COVER_TEMPLATE_PALETTES[2].clothBg).toBe('#C9A735');
+    expect(COVER_TEMPLATE_PALETTES[3].clothBg).toBe('#8C221C');
+    expect(COVER_TEMPLATE_PALETTES[3].name).toBe('朱红鎏金');
   });
 
   it('builds 4-char vermilion seal text from hallName with safe fallback', () => {

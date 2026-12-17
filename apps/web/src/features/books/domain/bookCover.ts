@@ -113,6 +113,7 @@ export type NormalizedCoverStyle =
   | 'pine_gold'
   | 'indigo_gold'
   | 'ochre_ivory'
+  | 'cinnabar_gold'
   | 'modern';
 
 export type NormalizedTitleStyle =
@@ -207,7 +208,6 @@ export function formatChineseFontSizeLabel(px: number): string {
 export interface CoverTemplatePalette {
   style: NormalizedCoverStyle;
   name: string;
-  subtitle: string;
   clothBg: string;
   clothBorder: string;
   threadColor: string;
@@ -222,7 +222,6 @@ export const COVER_TEMPLATE_PALETTES: readonly CoverTemplatePalette[] = [
   {
     style: 'pine_gold',
     name: '墨绿松烟',
-    subtitle: '四眼线装 · 御黄书签',
     clothBg: '#132220',
     clothBorder: '#0B1615',
     threadColor: '#F3F4F2',
@@ -235,7 +234,6 @@ export const COVER_TEMPLATE_PALETTES: readonly CoverTemplatePalette[] = [
   {
     style: 'indigo_gold',
     name: '藏青绀蓝',
-    subtitle: '四眼线装 · 御黄书签',
     clothBg: '#0F213A',
     clothBorder: '#091527',
     threadColor: '#F3F4F6',
@@ -248,7 +246,6 @@ export const COVER_TEMPLATE_PALETTES: readonly CoverTemplatePalette[] = [
   {
     style: 'ochre_ivory',
     name: '御黄洒金',
-    subtitle: '四眼线装 · 宣白书签',
     clothBg: '#C9A735',
     clothBorder: '#A88824',
     threadColor: '#FAF7EE',
@@ -259,9 +256,20 @@ export const COVER_TEMPLATE_PALETTES: readonly CoverTemplatePalette[] = [
     isThreadBound: true,
   },
   {
+    style: 'cinnabar_gold',
+    name: '朱红鎏金',
+    clothBg: '#8C221C',
+    clothBorder: '#631612',
+    threadColor: '#FAF5EB',
+    slipBg: '#F4DA6B',
+    slipBorder: '#161412',
+    slipText: '#141210',
+    sealBg: '#B8332A',
+    isThreadBound: true,
+  },
+  {
     style: 'modern',
     name: '现代素雅',
-    subtitle: '素纸细线 · 横排居中',
     clothBg: '#FAFAF8',
     clothBorder: '#E4E2DC',
     threadColor: '#1F2933',
@@ -280,7 +288,8 @@ export const COVER_PALETTE_BY_STYLE: Record<
   pine_gold: COVER_TEMPLATE_PALETTES[0],
   indigo_gold: COVER_TEMPLATE_PALETTES[1],
   ochre_ivory: COVER_TEMPLATE_PALETTES[2],
-  modern: COVER_TEMPLATE_PALETTES[3],
+  cinnabar_gold: COVER_TEMPLATE_PALETTES[3],
+  modern: COVER_TEMPLATE_PALETTES[4],
 };
 
 /**
@@ -291,6 +300,7 @@ export function normalizeCoverStyle(
 ): NormalizedCoverStyle {
   if (style === 'indigo_gold') return 'indigo_gold';
   if (style === 'ochre_ivory') return 'ochre_ivory';
+  if (style === 'cinnabar_gold') return 'cinnabar_gold';
   if (style === 'modern') return 'modern';
   return 'pine_gold';
 }

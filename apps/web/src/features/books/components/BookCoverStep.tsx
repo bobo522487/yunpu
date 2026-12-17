@@ -395,9 +395,6 @@ const CoverTemplateSelector: React.FC<CoverTemplateSelectorProps> = ({
                 </span>
               )}
             </div>
-            <p className="text-[12px] text-muted-foreground mt-0.5 leading-snug">
-              {tpl.subtitle}
-            </p>
           </button>
         );
       })}
@@ -525,9 +522,6 @@ const TitleTemplateSelector: React.FC<TitleTemplateSelectorProps> = ({
                 </span>
               )}
             </div>
-            <p className="text-[12px] text-muted-foreground mt-0.5 leading-snug">
-              {tpl.subtitle}
-            </p>
           </button>
         );
       })}

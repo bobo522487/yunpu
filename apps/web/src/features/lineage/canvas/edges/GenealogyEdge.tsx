@@ -1,10 +1,12 @@
 import React from 'react';
 import { BaseEdge, type EdgeProps } from '@xyflow/react';
 import type { GenealogyEdgeRelationship } from '../types';
+import { buildHorizontalSpouseBusPath } from '../utils/canvasLayoutEngine';
 
 interface GenealogyEdgeData {
   relationship?: GenealogyEdgeRelationship;
   busOffsetY?: number;
+  useLeftBus?: boolean;
   isLineageHighlighted?: boolean;
   isDimmed?: boolean;
 }
@@ -136,12 +138,16 @@ export const GenealogyEdge: React.FC<EdgeProps> = ({
   let edgePath: string;
   const isDashedAction = relationship === 'horizontal_action';
   const isHorizontalSpouse = relationship === 'horizontal_spouse';
+  const useLeftBus = Boolean(edgeData?.useLeftBus);
 
-  if (
-    isHorizontalSpouse ||
-    relationship === 'horizontal_tree' ||
-    isDashedAction
-  ) {
+  if (isHorizontalSpouse || (isDashedAction && useLeftBus)) {
+    edgePath = buildHorizontalSpouseBusPath(
+      sourceX,
+      sourceY,
+      targetX,
+      targetY
+    );
+  } else if (relationship === 'horizontal_tree' || isDashedAction) {
     edgePath = buildHorizontalOrthogonalPath(
       sourceX,
       sourceY,

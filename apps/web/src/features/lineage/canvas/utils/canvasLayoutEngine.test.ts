@@ -18,7 +18,9 @@ import {
   H_GEN_STEP_X,
   H_ORIGIN_X,
   H_ROW_STEP_Y,
+  H_SPOUSE_BUS_OFFSET_X,
   H_SPOUSE_INDENT_X,
+  buildHorizontalSpouseBusPath,
   patchCanvasNodes,
 } from './canvasLayoutEngine';
 
@@ -273,8 +275,11 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     const spouseAction = expanded.nodes.find(
       (n) => n.type === 'horizontalAction' && n.data.actionKind === 'spouse'
     )!;
-    expect(spouseAction.position.x).toBe(H_ORIGIN_X + H_SPOUSE_INDENT_X);
-    expect(expanded.edges.find((e) => e.target === spouseAction.id)?.source).toBe('p-1');
+    expect(spouseAction.position.x).toBe(H_ORIGIN_X);
+    const spouseActionEdge = expanded.edges.find((e) => e.target === spouseAction.id);
+    expect(spouseActionEdge?.source).toBe('p-1');
+    expect(spouseActionEdge?.sourceHandle).toBe('spouse-bus-out');
+    expect(spouseActionEdge?.data?.useLeftBus).toBe(true);
 
     // 始祖节点不渲染左侧折叠按钮，且始终保持展开；折叠配偶节点可独立收缩其名下子女
     expect(expById.has('hcollapse-p-1')).toBe(false);
@@ -406,10 +411,20 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     const cNode = byId.get(child.id)!;
 
     expect(H_GEN_STEP_X).toBe(180);
-    expect(H_SPOUSE_INDENT_X).toBe(48);
-    expect(wNode.position.x - hNode.position.x).toBe(48);
+    expect(H_SPOUSE_INDENT_X).toBe(0);
+    expect(H_SPOUSE_BUS_OFFSET_X).toBe(14);
+    expect(wNode.position.x - hNode.position.x).toBe(0);
     expect(cNode.position.x - hNode.position.x).toBe(180);
     expect(wNode.position.y - hNode.position.y).toBe(H_ROW_STEP_Y);
+  });
+
+  it('buildHorizontalSpouseBusPath 生成左侧独立婚姻总线路径（单配偶 [ 与多配偶 ╠ 共用 x - 14 主干）', () => {
+    expect(buildHorizontalSpouseBusPath(56, 88, 56, 132)).toBe(
+      'M 56 88 L 42 88 L 42 132 L 56 132'
+    );
+    expect(buildHorizontalSpouseBusPath(56, 88, 56, 294)).toBe(
+      'M 56 88 L 42 88 L 42 294 L 56 294'
+    );
   });
 
   it('computeCanvasSignature 与 patchCanvasNodes 同步覆盖竖向与横向视图', () => {
@@ -622,24 +637,34 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     ]);
     expect(distinctBusOffsets.size).toBe(3);
 
-    // 2. 横向视图断言：父亲在 Gen1 标尺、配偶居中在 H_SPOUSE_INDENT_X、所有子女仍在 Gen2 标尺
+    // 2. 横向视图断言：父亲与多配偶齐头左对齐在 Gen1 标尺，婚姻总线走左侧外通道、所有子女仍在 Gen2 标尺
     const horizontal = buildCanvasGraph(persons, {
       viewDirection: 'horizontal',
       graphIndex,
     });
     const hById = new Map(horizontal.nodes.map((n) => [n.id, n]));
     expect(hById.get(father.id)?.position.x).toBe(H_ORIGIN_X);
-    expect(hById.get(wife1.id)?.position.x).toBe(H_ORIGIN_X + H_SPOUSE_INDENT_X);
-    expect(hById.get(wife2.id)?.position.x).toBe(H_ORIGIN_X + H_SPOUSE_INDENT_X);
+    expect(hById.get(wife1.id)?.position.x).toBe(H_ORIGIN_X);
+    expect(hById.get(wife2.id)?.position.x).toBe(H_ORIGIN_X);
     for (const kid of [childA, childB, childC, childUnknown]) {
       expect(hById.get(kid.id)?.position.x).toBe(H_ORIGIN_X + H_GEN_STEP_X);
     }
-    expect(
-      horizontal.edges.some((e) => e.source === father.id && e.target === wife1.id)
-    ).toBe(true);
-    expect(
-      horizontal.edges.some((e) => e.source === father.id && e.target === wife2.id)
-    ).toBe(true);
+    const fatherWife1Edge = horizontal.edges.find(
+      (e) => e.source === father.id && e.target === wife1.id
+    );
+    const fatherWife2Edge = horizontal.edges.find(
+      (e) => e.source === father.id && e.target === wife2.id
+    );
+    expect(fatherWife1Edge).toMatchObject({
+      sourceHandle: 'spouse-bus-out',
+      targetHandle: 'spouse-in',
+      data: { relationship: 'horizontal_spouse' },
+    });
+    expect(fatherWife2Edge).toMatchObject({
+      sourceHandle: 'spouse-bus-out',
+      targetHandle: 'spouse-in',
+      data: { relationship: 'horizontal_spouse' },
+    });
     expect(
       horizontal.edges.some((e) => e.source === wife1.id && e.target === childA.id)
     ).toBe(true);
@@ -653,14 +678,15 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
       horizontal.edges.some((e) => e.source === father.id && e.target === childUnknown.id)
     ).toBe(true);
 
-    // 配偶前自带折叠按钮，且可单独折叠某位配偶名下的子女而不影响其他配偶
+    // 配偶左侧婚姻总线上自带分房折叠按钮（不遮挡齐头卡片），且可单独折叠某位配偶名下的子女而不影响其他配偶
     const w1Collapse = hById.get('hcollapse-p-w1');
     const w2Collapse = hById.get('hcollapse-p-w2');
     expect(w1Collapse?.type).toBe('horizontalCollapse');
     expect(w2Collapse?.type).toBe('horizontalCollapse');
     expect(w1Collapse!.position.x + H_COLLAPSE_SIZE / 2).toBe(
-      H_ORIGIN_X + H_TRUNK_OFFSET_X
+      H_ORIGIN_X - H_SPOUSE_BUS_OFFSET_X
     );
+    expect(w1Collapse!.position.x + H_COLLAPSE_SIZE).toBeLessThan(H_ORIGIN_X);
 
     const w1Collapsed = buildCanvasGraph(persons, {
       viewDirection: 'horizontal',

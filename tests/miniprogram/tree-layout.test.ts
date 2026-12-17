@@ -383,9 +383,9 @@ describe("miniprogram tree-layout", () => {
     // 依附配偶「我」优先，且不再同时出现「始祖 / 配」
     expect(spouseRow?.badge).toBe("我");
     expect(spouseRow?.badgeKind).toBe("me");
-    // 横排列距按世次、配偶紧贴主脉右侧缩进 48px（与 Web 一致）
+    // 横排列距按世次、配偶与主脉卡片齐头左对齐（0px 缩进，与 Web 一致）
     expect(childRow && rootRow && childRow.x - rootRow.x).toBe(180);
-    expect(spouseRow && childRow && spouseRow.x - childRow.x).toBe(48);
+    expect(spouseRow && childRow && spouseRow.x - childRow.x).toBe(0);
   });
 
   it("groups spouses into a couple unit, flags gen-1 progenitor, and computes orthogonal connectors", () => {
@@ -439,7 +439,15 @@ describe("miniprogram tree-layout", () => {
     expect(childRow && rootRow && childRow.x > rootRow.x).toBe(true);
     expect(childRow?.isBound).toBe(true);
     expect(spouseRow?.isSpouse).toBe(true);
-    expect(hLayout.connectors.length).toBeGreaterThanOrEqual(2);
+    // 依附配偶与丈夫齐头左对齐，婚姻总线走左侧外通道（x - 14）
+    expect(spouseRow?.x).toBe(childRow?.x);
+    const expectedBusX = childRow!.x - 14;
+    expect(
+      hLayout.connectors.some(
+        (c) => c.x === expectedBusX && c.width === 2 && c.height > 2,
+      ),
+    ).toBe(true);
+    expect(hLayout.connectors.length).toBeGreaterThanOrEqual(4);
     expect(hLayout.width).toBeGreaterThan(240);
     expect(hLayout.height).toBeGreaterThan(200);
     // 横版世次标尺与 Web GenerationRuler 同口径：列宽取单代步进、起点 H_PAD_X、文案「X世」
@@ -451,6 +459,42 @@ describe("miniprogram tree-layout", () => {
     });
     expect(hLayout.generationRuler[0]?.count).toBe(1);
     expect(hLayout.generationRuler[1]?.count).toBe(3);
+  });
+
+  it("aligns multiple spouses flush-left with husband and routes a shared left marriage bus in horizontal layout", () => {
+    const multiPersons = [
+      { id: "h1", displayName: "陈父", sex: "male", isLiving: false, birthYear: 1920 },
+      { id: "w1", displayName: "李氏", sex: "female", isLiving: false, birthYear: 1922 },
+      { id: "w2", displayName: "王氏", sex: "female", isLiving: false, birthYear: 1928 },
+      { id: "c1", displayName: "陈子", sex: "male", isLiving: true, birthYear: 1950 },
+    ];
+    const multiRelations = [
+      { fromPersonId: "h1", toPersonId: "w1", kind: "spouse" },
+      { fromPersonId: "h1", toPersonId: "w2", kind: "spouse" },
+      { fromPersonId: "h1", toPersonId: "c1", kind: "biological_parent" },
+    ];
+    const hLayout = buildHorizontalTreeLayout(multiPersons, multiRelations, {
+      startGeneration: 1,
+    });
+    const hRow = hLayout.rows.find((r) => r.id === "h1")!;
+    const w1Row = hLayout.rows.find((r) => r.id === "w1")!;
+    const w2Row = hLayout.rows.find((r) => r.id === "w2")!;
+    const c1Row = hLayout.rows.find((r) => r.id === "c1")!;
+
+    expect(w1Row.x).toBe(hRow.x);
+    expect(w2Row.x).toBe(hRow.x);
+    expect(c1Row.x - hRow.x).toBe(180);
+
+    const busX = hRow.x - 14;
+    const busSpine = hLayout.connectors.find(
+      (c) => c.x === busX && c.width === 2 && c.height > 40,
+    );
+    expect(busSpine).toBeDefined();
+    // 左侧婚姻总线应分别向丈夫出口与两位配偶左侧中点连出 3 条 14px 短横线
+    const horizontalStubs = hLayout.connectors.filter(
+      (c) => c.x === busX && c.width === 14 && c.height === 2,
+    );
+    expect(horizontalStubs).toHaveLength(3);
   });
 
   it("extracts family groups (parents, spouses, children) for read-only person detail drawer", () => {

@@ -348,7 +348,8 @@ describe("miniprogram tree.wxml detail section order (ADR-0091 / ADR-0093)", () 
     expect(wxml).toContain('data-mode="basicInfo"');
     expect(wxml).toContain('data-mode="event"');
     expect(wxml).toContain('data-mode="biography"');
-    expect(wxml).toContain("detail-inline-bind");
+    expect(wxml).not.toContain("detail-inline-bind");
+    expect(wxml).toContain("detail-invite-btn");
     expect(wxml).not.toContain("detail-actions-wrap");
     expect(wxml).not.toContain("onOpenEditModal");
     expect(wxml).not.toContain("onRecenterOnDetail");

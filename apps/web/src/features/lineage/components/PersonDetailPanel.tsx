@@ -3,11 +3,9 @@ import React, { useMemo, useState } from 'react';
 import {
   Camera,
   Crosshair,
-  Link2,
   MoreHorizontal,
   RefreshCw,
   Trash2,
-  Unlink,
   X,
 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -15,17 +13,16 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '../../../lib/utils';
 import type { PersonDto } from '../api';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import type { PersonAggregateMutation } from '../domain/lineageSession';
-import {
-  canBindPersonAsSelf,
-  type PersonSelfBindingState,
-} from '../domain/lineageSelfBinding';
+export interface PersonSelfBindingBadge {
+  isSelfBound: boolean;
+  kinshipTitle: string | null;
+}
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
 import type { LineageFocusedPersonDetail } from '../hooks/useLineageSession';
 import { getGenderBarClass } from '../utils/lineageTheme';
@@ -83,7 +80,7 @@ interface PersonDetailPanelProps {
   onClearMutationError?: () => void;
   width: number;
   onClose?: () => void;
-  selfBinding?: PersonSelfBindingState;
+  selfBinding?: PersonSelfBindingBadge;
   readOnly?: boolean;
 }
 
@@ -199,16 +196,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   const topErrorMessage = mutationError || personDetail.actionError;
 
-  const canBindCurrentPerson = Boolean(
-    selfBinding &&
-      canBindPersonAsSelf({
-        hasSelfBinding: selfBinding.hasSelfBinding,
-        isSelfBound: selfBinding.isSelfBound,
-        isLiving: person.isLiving,
-      }),
-  );
   const isSelfBound = Boolean(selfBinding?.isSelfBound);
-  const hasMoreMenuActions = !readOnly || isSelfBound || canBindCurrentPerson;
+  const hasMoreMenuActions = !readOnly;
 
   return (
     <aside
@@ -250,27 +239,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-40">
-                  {isSelfBound && selfBinding && (
-                    <DropdownMenuItem
-                      disabled={selfBinding.busy}
-                      onSelect={selfBinding.onUnbindSelf}
-                    >
-                      <Unlink size={14} aria-hidden="true" />
-                      <span>解除本人绑定</span>
-                    </DropdownMenuItem>
-                  )}
-                  {canBindCurrentPerson && selfBinding && (
-                    <DropdownMenuItem
-                      disabled={selfBinding.busy}
-                      onSelect={() => selfBinding.onBindSelf(person)}
-                    >
-                      <Link2 size={14} aria-hidden="true" />
-                      <span>绑定为我</span>
-                    </DropdownMenuItem>
-                  )}
-                  {(isSelfBound || canBindCurrentPerson) && !readOnly && (
-                    <DropdownMenuSeparator />
-                  )}
                   {!readOnly && (
                     <DropdownMenuItem
                       variant="destructive"
@@ -385,21 +353,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 <span className="text-[12px] text-muted-foreground tabular-nums leading-none">
                   {lifespanText}
                 </span>
-                {canBindCurrentPerson && selfBinding && (
-                  <button
-                    type="button"
-                    disabled={selfBinding.busy}
-                    onClick={() => selfBinding.onBindSelf(person)}
-                    title={
-                      selfBinding.canDirectBind
-                        ? '直接将此人物绑定为我'
-                        : '通过预留手机号短信验证码绑定为我'
-                    }
-                    className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 hover:underline underline-offset-2 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-                  >
-                    绑定为我
-                  </button>
-                )}
+
               </div>
             </div>
           </div>

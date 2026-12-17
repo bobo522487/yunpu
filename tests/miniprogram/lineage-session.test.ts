@@ -433,49 +433,6 @@ describe("miniprogram lineage-session", () => {
     ]);
   });
 
-  it("runs viewer SMS self-binding flow with 60s cooldown timer and switches to wufu mode", async () => {
-    const h = createHarness({ myRole: "viewer", boundPerson: null });
-    await h.session.bootstrap();
-
-    h.session.openPersonDetail("p2");
-    expect(h.session.getState().canBindAsMe).toBe(true);
-
-    // Viewer clicks bindAsMe -> enters SMS mode without direct PUT
-    await h.session.bindAsMe();
-    expect(h.session.getState().bindSmsMode).toBe(true);
-    expect(h.mutateCalls).toHaveLength(0);
-
-    // Send SMS -> starts 60s cooldown
-    await h.session.sendBindSms();
-    expect(h.mutateCalls[0]).toMatchObject({
-      method: "POST",
-      path: "/api/v1/projects/proj-1/person-binding/sms/send",
-      body: { personId: "p2" },
-    });
-    expect(h.session.getState().bindSmsCooldown).toBe(60);
-
-    h.fakeClock.advance(10_000);
-    expect(h.session.getState().bindSmsCooldown).toBe(50);
-
-    // Verify with 6-digit code
-    h.session.inputBindSmsCode("12ab3456");
-    expect(h.session.getState().bindSmsCode).toBe("123456");
-    await h.session.verifyBindSms();
-
-    expect(h.mutateCalls[1]).toMatchObject({
-      method: "POST",
-      path: "/api/v1/projects/proj-1/person-binding/sms/verify",
-      body: { personId: "p2", code: "123456" },
-    });
-    expect(h.session.getState().boundPerson).toMatchObject({ personId: "p2" });
-    expect(h.session.getState().canEditDetail).toBe(true);
-    expect(h.session.getState().isEditingSelfOnly).toBe(true);
-
-    h.fakeClock.advance(55_000);
-    expect(h.session.getState().bindSmsCooldown).toBe(0);
-    h.session.dispose();
-  });
-
   it("opens edit modal, submits aggregate update, and reloads subgraph + detail", async () => {
     const h = createHarness({ myRole: "owner" });
     await h.session.bootstrap();

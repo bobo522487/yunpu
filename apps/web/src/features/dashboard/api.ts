@@ -1,6 +1,12 @@
 import type {
   AcceptInvitePayload,
   ApproveJoinRequestInput,
+  InvitePreviewPayload,
+  InviteSelfVerifyConfirmInput,
+  InviteSelfVerifyConfirmPayload,
+  InviteSelfVerifySendSmsInput,
+  InviteSelfVerifySmsSendPayload,
+  SubmitInviteProfileInput,
   AccountRecord,
   CreateInviteResult,
   CreateProjectInput,
@@ -195,6 +201,39 @@ export function acceptInvite(token: string) {
     method: 'POST',
     body: { token },
   });
+}
+
+export function previewInvite(token: string) {
+  return apiRequest<InvitePreviewPayload>(
+    `/api/v1/invites/preview?token=${encodeURIComponent(token)}`,
+  );
+}
+
+export function submitInviteProfile(input: SubmitInviteProfileInput) {
+  return apiRequest<AcceptInvitePayload>('/api/v1/invites/submit-profile', {
+    method: 'POST',
+    body: input,
+  });
+}
+
+export function sendInviteSelfVerifySms(input: InviteSelfVerifySendSmsInput) {
+  return apiRequest<InviteSelfVerifySmsSendPayload>(
+    '/api/v1/invites/self-verify/sms/send',
+    {
+      method: 'POST',
+      body: input,
+    },
+  );
+}
+
+export function confirmInviteSelfVerify(input: InviteSelfVerifyConfirmInput) {
+  return apiRequest<InviteSelfVerifyConfirmPayload>(
+    '/api/v1/invites/self-verify/sms/verify',
+    {
+      method: 'POST',
+      body: input,
+    },
+  );
 }
 
 export function fetchMyPendingInvites() {

@@ -1645,49 +1645,11 @@ export const ImportGedcomSchema = z.object({
 });
 export type ImportGedcomInput = z.infer<typeof ImportGedcomSchema>;
 
-// ---- Person Binding (ADR-0077) ----
-
-export const PersonBindingCandidatesQuerySchema = z.object({
-  q: z.string().trim().max(80).optional(),
-  sex: z.enum(PERSON_SEXES).optional(),
-  birthYear: z.coerce.number().int().min(-3000).max(2200).optional(),
-  fatherName: z.string().trim().max(80).optional(),
-  lineageId: z.uuid().optional(),
-  parentId: z.uuid().optional(),
-  limit: z.coerce.number().int().min(1).max(20).default(20),
-});
-export type PersonBindingCandidatesQuery = z.infer<
-  typeof PersonBindingCandidatesQuerySchema
->;
-
-export const BindSelfPersonSchema = z.object({
-  personId: z.uuid(),
-});
-export type BindSelfPersonInput = z.infer<typeof BindSelfPersonSchema>;
+// ---- Person Binding (ADR-0077 / ADR-0104) ----
 
 export const AdminBindMemberPersonSchema = z.object({
   personId: z.uuid(),
 });
 export type AdminBindMemberPersonInput = z.infer<
   typeof AdminBindMemberPersonSchema
->;
-
-export const SendPersonBindingSmsSchema = z.object({
-  personId: z.uuid(),
-  phone: normalizedCnPhone.optional(),
-});
-export type SendPersonBindingSmsInput = z.infer<
-  typeof SendPersonBindingSmsSchema
->;
-
-export const VerifyPersonBindingSmsSchema = z.object({
-  personId: z.uuid(),
-  phone: normalizedCnPhone.optional(),
-  code: z
-    .string()
-    .trim()
-    .regex(/^\d{6}$/, "请输入 6 位数字验证码"),
-});
-export type VerifyPersonBindingSmsInput = z.infer<
-  typeof VerifyPersonBindingSmsSchema
 >;

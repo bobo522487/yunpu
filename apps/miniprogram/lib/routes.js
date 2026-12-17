@@ -53,10 +53,6 @@ const ALLOWED_API_ROUTE_SPECS = Object.freeze([
   }),
   Object.freeze({
     method: "GET",
-    template: "/api/v1/projects/{projectId}/person-binding/candidates",
-  }),
-  Object.freeze({
-    method: "GET",
     template: "/api/v1/projects/{projectId}/books",
   }),
   Object.freeze({
@@ -74,14 +70,6 @@ const ALLOWED_API_ROUTE_SPECS = Object.freeze([
 
   // POST: 会话退出、本人绑定短信核验、权限化人物/亲属创建
   Object.freeze({ method: "POST", template: "/api/v1/auth/sign-out" }),
-  Object.freeze({
-    method: "POST",
-    template: "/api/v1/projects/{projectId}/person-binding/sms/send",
-  }),
-  Object.freeze({
-    method: "POST",
-    template: "/api/v1/projects/{projectId}/person-binding/sms/verify",
-  }),
   Object.freeze({
     method: "POST",
     template: "/api/v1/projects/{projectId}/persons",
@@ -110,18 +98,10 @@ const ALLOWED_API_ROUTE_SPECS = Object.freeze([
   // PUT: 本人绑定、人物聚合编辑
   Object.freeze({
     method: "PUT",
-    template: "/api/v1/projects/{projectId}/person-binding",
-  }),
-  Object.freeze({
-    method: "PUT",
     template: "/api/v1/projects/{projectId}/persons/{personId}/aggregate",
   }),
 
   // DELETE: 解除本人绑定
-  Object.freeze({
-    method: "DELETE",
-    template: "/api/v1/projects/{projectId}/person-binding",
-  }),
 ]);
 
 function compileTemplateToRegex(template) {

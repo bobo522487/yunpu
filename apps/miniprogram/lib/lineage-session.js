@@ -2,7 +2,7 @@
  * 云谱小程序谱系折叠与导航深会话模块（ADR-0082 / ADR-0085 / Candidate 05）。
  *
  * 零 wx 全局依赖：本模块专注「谱系折叠 / 导航 / 检索」，并将「人物编辑」与「人物绑定」
- * 委托给独立窄接口深模块（person-editor-controller.js / person-binding-controller.js），
+ * 委托给独立窄接口深模块（person-editor-controller.js），
  * 保持 pages/lineage/tree.js 与既有会话 API 100% 兼容。
  */
 
@@ -31,12 +31,23 @@ const {
   createInitialPersonEditorState,
   createPersonEditorController,
 } = require("./person-editor-controller");
-const {
-  canLocateSelfInLineage,
-  maskPhone,
-  createInitialBindingState,
-  createPersonBindingController,
-} = require("./person-binding-controller");
+function canLocateSelfInLineage(boundPerson, activeLineage) {
+  return Boolean(
+    boundPerson &&
+      boundPerson.personId &&
+      activeLineage &&
+      boundPerson.lineageId === activeLineage.id,
+  );
+}
+
+function maskPhone(raw) {
+  if (!raw) return "";
+  const digits = String(raw).replace(/\D/g, "");
+  if (digits.length === 11) {
+    return `${digits.slice(0, 3)}****${digits.slice(7)}`;
+  }
+  return String(raw);
+}
 
 function createInitialSessionState() {
   return {
@@ -63,7 +74,10 @@ function createInitialSessionState() {
     searching: false,
 
     ...createInitialPersonEditorState(),
-    ...createInitialBindingState(),
+    boundPerson: null,
+    canLocateSelf: false,
+    accountPhone: "",
+    accountPhoneMasked: "",
   };
 }
 
@@ -298,8 +312,6 @@ function createMiniProgramLineageSession(deps) {
       const lineages = (dirPayload && dirPayload.lineages) || [];
       const boundPerson =
         (bindingPayload && bindingPayload.boundPerson) || null;
-      const suggestedBindPerson =
-        (bindingPayload && bindingPayload.suggestedBindPerson) || null;
 
       if (lineages.length === 0) {
         resetGraphCache();
@@ -340,13 +352,6 @@ function createMiniProgramLineageSession(deps) {
         canLocateSelf: canLocate,
       });
 
-      personBinding.handleProjectContextLoaded({
-        projectId,
-        lineagesCount: lineages.length,
-        boundPerson,
-        suggestedBindPerson,
-        canDirectBind,
-      });
 
       const preferredRootId = canLocate ? boundPerson.personId : "";
       await loadSubtreeForLineage(
@@ -698,23 +703,12 @@ function createMiniProgramLineageSession(deps) {
     onLoadSubtree: loadSubtreeForLineage,
   });
 
-  const personBinding = createPersonBindingController({
-    state,
-    patchState,
-    transport,
-    storage,
-    clock,
-    onToast,
-    onLoadSubtree: loadSubtreeForLineage,
-    onApplyLayout: applyLayout,
-  });
 
   function clearTimers() {
     if (searchTimer !== null) {
       clock.clearTimeout(searchTimer);
       searchTimer = null;
     }
-    personBinding.clearTimers();
   }
 
   return {
@@ -764,33 +758,8 @@ function createMiniProgramLineageSession(deps) {
     setAddLiving: personEditor.setAddLiving,
     submitAddPerson: personEditor.submitAddPerson,
 
-    // 3) 人物绑定与跨谱系找己向导（委托 person-binding-controller）
-    closeBindSmsModal: personBinding.closeBindSmsModal,
-    bindAsMe: personBinding.bindAsMe,
-    inputBindSmsCode: personBinding.inputBindSmsCode,
-    sendBindSms: personBinding.sendBindSms,
-    verifyBindSms: personBinding.verifyBindSms,
-    syncSmsCooldown: personBinding.syncSmsCooldown,
-    openSelfBindWizard: personBinding.openSelfBindWizard,
-    closeSelfBindWizard: personBinding.closeSelfBindWizard,
-    skipSelfBindWizard: personBinding.skipSelfBindWizard,
-    updateSelfBindDraft: personBinding.updateSelfBindDraft,
-    searchSelfBindCandidates: personBinding.searchSelfBindCandidates,
-    filterSelfBindLineage: personBinding.filterSelfBindLineage,
-    toggleSelfBindChildren: personBinding.toggleSelfBindChildren,
-    selectSelfBindCandidate: personBinding.selectSelfBindCandidate,
-    backSelfBindStep: personBinding.backSelfBindStep,
-    inputSelfBindPhone: personBinding.inputSelfBindPhone,
-    inputSelfBindSmsCode: personBinding.inputSelfBindSmsCode,
-    sendSelfBindSms: personBinding.sendSelfBindSms,
-    submitSelfBind: personBinding.submitSelfBind,
-    locateSelfBindCandidate: personBinding.locateSelfBindCandidate,
-    getSelfBindAdminCopyText: personBinding.getSelfBindAdminCopyText,
-    getSelfBindUnlistedCopyText: personBinding.getSelfBindUnlistedCopyText,
-
     // 窄域子控制器引用，供新调用方按领域访问
     personEditor,
-    personBinding,
   };
 }
 

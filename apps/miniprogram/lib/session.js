@@ -604,6 +604,10 @@ function createMiniProgramSession(deps) {
       fallbackMessage: "请求失败",
     });
     if (cacheTtlMs > 0) {
+      if (getCache.size >= 100 && !getCache.has(cacheKey)) {
+        const oldestKey = getCache.keys().next().value;
+        if (oldestKey !== undefined) getCache.delete(oldestKey);
+      }
       getCache.set(cacheKey, { value: data, at: now() });
     }
     return data;

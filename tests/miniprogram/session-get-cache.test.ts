@@ -152,4 +152,18 @@ describe("miniprogram session GET short-TTL cache", () => {
     expect(h.requestSpy).toHaveBeenCalledTimes(2);
     expect(h.session.isGetCacheFresh("/api/v1/projects")).toBe(false);
   });
+
+  it("caps cached GET entries so volatile search queries do not grow unbounded", async () => {
+    const h = createCachedSessionHarness(30_000);
+    const personsPath = `/api/v1/projects/${PROJECT_ID}/persons`;
+    for (let index = 0; index < 101; index += 1) {
+      await h.session.authedGet(personsPath, { q: `k${index}`, limit: 12 });
+    }
+    expect(h.session.isGetCacheFresh(personsPath, { q: "k0", limit: 12 })).toBe(
+      false,
+    );
+    expect(
+      h.session.isGetCacheFresh(personsPath, { q: "k100", limit: 12 }),
+    ).toBe(true);
+  });
 });

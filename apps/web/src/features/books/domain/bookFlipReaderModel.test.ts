@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CompiledPage } from '../types';
 import {
   buildFlipSpreads,
+  buildSampleFlipSpreads,
   extractFlipReaderToc,
   findSpreadIndexForPage,
   resolveDirectionStep,
@@ -21,31 +22,65 @@ function makePage(
 }
 
 describe('bookFlipReaderModel', () => {
-  it('keeps cover single and pairs inside pages in spread mode', () => {
-    const spreads = buildFlipSpreads(6, true);
-    expect(spreads).toEqual([
+  it('follows physical book binding: cover -> [inside-cover, title] -> [copyright, toc] -> ... -> back_cover', () => {
+    const spreads7 = buildFlipSpreads(7, true);
+    expect(spreads7).toEqual([
       { indices: [0], isCover: true },
-      { indices: [1, 2] },
-      { indices: [3, 4] },
+      { indices: [null, 1] },
+      { indices: [2, 3] },
+      { indices: [4, 5] },
+      { indices: [6], isBackCover: true },
+    ]);
+    expect(findSpreadIndexForPage(spreads7, 0)).toBe(0);
+    expect(findSpreadIndexForPage(spreads7, 1)).toBe(1);
+    expect(findSpreadIndexForPage(spreads7, 2)).toBe(2);
+    expect(findSpreadIndexForPage(spreads7, 3)).toBe(2);
+    expect(findSpreadIndexForPage(spreads7, 6)).toBe(4);
+
+    // 偶数页数时在封底前补封三衬页，保证扉页正面/背面绝不同屏并列
+    const spreads6 = buildFlipSpreads(6, true);
+    expect(spreads6).toEqual([
+      { indices: [0], isCover: true },
+      { indices: [null, 1] },
+      { indices: [2, 3] },
+      { indices: [4, null] },
       { indices: [5], isBackCover: true },
     ]);
-    expect(findSpreadIndexForPage(spreads, 0)).toBe(0);
-    expect(findSpreadIndexForPage(spreads, 2)).toBe(1);
-    expect(findSpreadIndexForPage(spreads, 5)).toBe(3);
   });
 
   it('orders facing pages according to right-open vs left-open binding', () => {
-    const spread = { indices: [1, 2] };
-    // 仿古右开：右页放较早页（1），左页放较后页（2）
-    expect(resolveSpreadVisualSlots(spread, 'right')).toEqual({
-      rightIndex: 1,
-      leftIndex: 2,
-    });
-    // 现代左开：左页放较早页（1），右页放较后页（2）
-    expect(resolveSpreadVisualSlots(spread, 'left')).toEqual({
+    // 翻开封面：封二衬页 + 扉页正面
+    const titleSpread = { indices: [null, 1] };
+    // 仿古右开：右侧为封二衬页，左侧为扉页正面
+    expect(resolveSpreadVisualSlots(titleSpread, 'right')).toEqual({
+      rightIndex: null,
       leftIndex: 1,
-      rightIndex: 2,
     });
+    // 现代左开：左侧为封二衬页，右侧为扉页正面
+    expect(resolveSpreadVisualSlots(titleSpread, 'left')).toEqual({
+      leftIndex: null,
+      rightIndex: 1,
+    });
+
+    // 翻过扉页：扉页背面（版权页 2）+ 目录（3）
+    const copyrightSpread = { indices: [2, 3] };
+    expect(resolveSpreadVisualSlots(copyrightSpread, 'right')).toEqual({
+      rightIndex: 2,
+      leftIndex: 3,
+    });
+    expect(resolveSpreadVisualSlots(copyrightSpread, 'left')).toEqual({
+      leftIndex: 2,
+      rightIndex: 3,
+    });
+  });
+
+  it('pairs template samples for center flip-book preview', () => {
+    expect(buildSampleFlipSpreads(6)).toEqual([
+      { indices: [0, 1] },
+      { indices: [2, 3] },
+      { indices: [4, 5] },
+    ]);
+    expect(buildSampleFlipSpreads(1)).toEqual([{ indices: [0] }]);
   });
 
   it('maps left/right navigation arrows respecting right-open vs left-open direction', () => {

@@ -173,7 +173,7 @@ export const BookFlipReaderStage: React.FC<BookFlipReaderStageProps> = ({
   );
 
   const handleToggleSpreadMode = () => {
-    const anchorPage = currentSpread.indices[0] ?? 0;
+    const anchorPage = currentSpread.indices.find((i): i is number => typeof i === 'number') ?? 0;
     const nextSpreadMode = !spreadMode;
     const nextSpreads = buildFlipSpreads(pages.length, nextSpreadMode);
     setSpreadMode(nextSpreadMode);
@@ -253,10 +253,13 @@ export const BookFlipReaderStage: React.FC<BookFlipReaderStageProps> = ({
     safeSpreadIdx + rightDelta >= 0 &&
     safeSpreadIdx + rightDelta < spreads.length;
 
+  const numericSpreadPages = currentSpread.indices.filter(
+    (i): i is number => typeof i === 'number',
+  );
   const pageRangeLabel =
-    currentSpread.indices.length === 2
-      ? `第 ${currentSpread.indices[0] + 1}-${currentSpread.indices[1] + 1} 页`
-      : `第 ${(currentSpread.indices[0] ?? 0) + 1} 页`;
+    numericSpreadPages.length === 2
+      ? `第 ${numericSpreadPages[0] + 1}-${numericSpreadPages[1] + 1} 页`
+      : `第 ${(numericSpreadPages[0] ?? 0) + 1} 页`;
 
   const flipTransformStyle: React.CSSProperties =
     flipAnim === 'next'
@@ -271,7 +274,45 @@ export const BookFlipReaderStage: React.FC<BookFlipReaderStageProps> = ({
           }
         : { transform: 'rotateY(0deg) scale(1)', opacity: 1 };
 
-  const renderScaledPage = (pageIndex: number, shadowSide?: 'left' | 'right') => {
+  const renderScaledPage = (
+    pageIndex: number | null,
+    shadowSide?: 'left' | 'right',
+  ) => {
+    // 物理纸书素白衬页（封二 / 封三）
+    if (pageIndex === null) {
+      return (
+        <div
+          aria-label="衬页"
+          className="relative shrink-0 overflow-hidden bg-[#f6f1e6] text-[#8c7b6b]"
+          style={{
+            width: `${Math.round(BASE_PAGE_WIDTH * scale)}px`,
+            height: `${Math.round(BASE_PAGE_HEIGHT * scale)}px`,
+          }}
+        >
+          {shadowSide === 'left' && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 w-7"
+              style={{
+                background:
+                  'linear-gradient(to left, rgba(20,16,12,0.18), rgba(20,16,12,0.04) 55%, transparent)',
+              }}
+            />
+          )}
+          {shadowSide === 'right' && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 w-7"
+              style={{
+                background:
+                  'linear-gradient(to right, rgba(20,16,12,0.18), rgba(20,16,12,0.04) 55%, transparent)',
+              }}
+            />
+          )}
+        </div>
+      );
+    }
+
     const page = pages[pageIndex];
     if (!page) return null;
     const isFront =
@@ -282,7 +323,7 @@ export const BookFlipReaderStage: React.FC<BookFlipReaderStageProps> = ({
 
     return (
       <div
-        className="relative shrink-0 overflow-hidden bg-[#fdfbf7]"
+        className="relative shrink-0 overflow-hidden bg-[#fdfbf7] text-[#1c1917]"
         style={{
           width: `${Math.round(BASE_PAGE_WIDTH * scale)}px`,
           height: `${Math.round(BASE_PAGE_HEIGHT * scale)}px`,

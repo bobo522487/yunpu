@@ -100,7 +100,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
       : 'bg-[#111827] dark:bg-foreground px-1 py-3';
     return (
       <div
-        className={`flex-1 flex ${
+        className={`flex-1 flex bg-[#fdfbf7] text-[#1c1917] ${
           resolved.openDirection === 'left' ? 'flex-row-reverse' : 'flex-row'
         } ${
           layout.borderStyle === 'double'
@@ -200,7 +200,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
 
   return (
     <div
-      className={`flex-1 flex flex-col p-5 ${
+      className={`flex-1 flex flex-col p-5 bg-[#fdfbf7] text-[#1c1917] ${
         layout.borderStyle === 'double'
           ? 'border-[3px] border-double border-[#2b2118] dark:border-foreground/60'
           : layout.borderStyle === 'single'

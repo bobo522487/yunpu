@@ -38,7 +38,7 @@ function makeBook(overrides?: Partial<BookRecord>): BookRecord {
 }
 
 describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
-  it('renders 3 canonical presets, 6 setting sections, and static template sample viewer without live compilation', () => {
+  it('renders 3 presets on left, flip-book template preview in center, and minimal 8-item settings on right', () => {
     const html = renderToStaticMarkup(
       React.createElement(BookLayoutStep, {
         book: makeBook(),
@@ -47,30 +47,39 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
       }),
     );
 
+    // Left: 3 presets
     expect(html).toContain('欧式');
     expect(html).toContain('苏式');
     expect(html).toContain('现代式');
-    expect(html).toContain('通用');
-    expect(html).toContain('目录');
-    expect(html).toContain('页眉');
-    expect(html).toContain('检索表');
-    expect(html).toContain('谱系图');
-    expect(html).toContain('谱系表');
-    expect(html).toContain('装订方式');
-    expect(html).toContain('正度16开');
-    expect(html).toContain('大度16开');
 
-    // Static template sample image (ADR-0110)
+    // Center: flip-book template preview (euler pairs 2 samples per spread)
     expect(html).toContain('data-testid="book-template-sample-panel"');
+    expect(html).toContain('data-testid="book-template-flip-spread"');
     expect(html).toContain('/images/book-samples/euler-01.png');
-    expect(html).toContain('1/6');
+    expect(html).toContain('/images/book-samples/euler-02.png');
+    expect(html).toContain('第 1-2 页 / 共 6 页');
     expect(html).toContain('版式静态参考样张');
 
+    // Right: minimal 8-item core settings (no font/density/fine-grained bio tabs)
+    expect(html).toContain('data-testid="book-layout-minimal-settings"');
+    expect(html).toContain('装订方式');
+    expect(html).toContain('开本方向');
+    expect(html).toContain('装订尺寸');
+    expect(html).toContain('正度16开');
+    expect(html).toContain('大度16开');
+    expect(html).toContain('页码样式');
+    expect(html).toContain('显示堂号');
+    expect(html).toContain('谱系图每页世数');
+    expect(html).toContain('显示检索表');
+    expect(html).toContain('显示照片');
+
+    // Removed/preset-managed controls must not appear
+    expect(html).not.toContain('正文字体');
+    expect(html).not.toContain('排版密度');
+    expect(html).not.toContain('传记断句符号');
+    expect(html).not.toContain('生子断句符号');
     expect(html).not.toContain('实时样页预览');
     expect(html).not.toContain('印刷校样');
-    expect(html).not.toContain('导出 PDF');
-    expect(html).not.toContain('我的收藏');
-    expect(html).not.toContain('世系');
   });
 
   it('maps template sample images for euler (6), su (1), and modern_double (1)', () => {

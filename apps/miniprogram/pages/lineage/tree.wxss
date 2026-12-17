@@ -182,7 +182,7 @@
   position: relative;
 }
 
-/* 左侧固定浮动竖排世次标尺（真实第X世） */
+/* 左侧固定浮动竖排世次标尺（真实X世） */
 .floating-gen-rail {
   position: absolute;
   left: 6px;

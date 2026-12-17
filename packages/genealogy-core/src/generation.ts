@@ -1,5 +1,5 @@
 /**
- * 世次与辈分文案：绝对世次（第 X 世）是两端唯一的世次口径，
+ * 世次与辈分文案：绝对世次（X世）是两端唯一的界面世次口径，
  * 不再出现「窗口第 X 世」这类相对世次文案（ADR-0085）。
  */
 import type { Topology } from "./topology";
@@ -22,14 +22,14 @@ export function toChineseNumber(value: number): string {
 }
 
 /**
- * 规范世次文案：`第 12 世`（阿拉伯数字 + 全端同形空格）；非法世次回退空串。
+ * 规范世次文案：`12世`（阿拉伯数字紧接「世」字，无「第」字与空格）；非法世次回退空串。
  * 谱书版面（古籍排版）另按 Web `toChineseNumeral` 产 `第十二世`，属版面字体域，
  * 不复用本函数（ADR-0085 PR3 第六批）。
  */
 export function formatGenerationLabel(generation: number): string {
   const num = Math.floor(Number(generation));
   if (!Number.isFinite(num) || num <= 0) return "";
-  return `第 ${num} 世`;
+  return `${num}世`;
 }
 
 /** 兄弟排序号：取自「主父」亲子关系的 sortOrder，缺省返回 null。 */

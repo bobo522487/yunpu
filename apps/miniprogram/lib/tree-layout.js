@@ -667,7 +667,7 @@ function buildHorizontalTreeLayout(persons, relations, options) {
     .sort((a, b) => a - b)
     .map((generation) => ({
       generation,
-      label: `第 ${generation} 世`,
+      label: `${generation}世`,
       x: H_PAD_X + (generation - minGeneration) * H_LEVEL_INDENT,
       width: H_LEVEL_INDENT,
       count: rows.filter((row) => row.generation === generation).length,

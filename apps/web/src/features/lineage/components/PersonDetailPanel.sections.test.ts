@@ -203,8 +203,8 @@ describe('人物详情六段式分区卡片与交互规范（ADR-0091）', () =>
     }
   });
 
-  it('世次标尺文案统一为「第 X 世」而非「X世」', () => {
-    expect(rulerSrc).toContain('第 {gen} 世');
-    expect(rulerSrc).not.toContain('{gen}世');
+  it('世次标尺文案统一为紧凑「X世」而非「第 X 世」', () => {
+    expect(rulerSrc).toContain('{gen}世');
+    expect(rulerSrc).not.toContain('第 {gen} 世');
   });
 });

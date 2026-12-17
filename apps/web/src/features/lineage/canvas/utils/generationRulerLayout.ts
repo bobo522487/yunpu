@@ -24,7 +24,7 @@ export interface ComputeGenerationRulerTicksParams {
   viewportExtentPx: number;
 }
 
-/** 横向/竖向通栏格内「第 X 世」标签不碰撞的最小屏幕像素步距 */
+/** 横向/竖向通栏格内「X世」标签不碰撞的最小屏幕像素步距 */
 export const MIN_RULER_LABEL_SPACING_X = 56;
 export const MIN_RULER_LABEL_SPACING_Y = 52;
 

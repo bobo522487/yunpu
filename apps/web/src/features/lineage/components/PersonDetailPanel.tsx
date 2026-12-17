@@ -327,7 +327,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                     data-testid="header-generation-badge"
                     className="inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-[11px] font-medium text-muted-foreground leading-none tabular-nums shrink-0"
                   >
-                    第 {generation} 世
+                    {generation}世
                   </span>
                 )}
                 {header.rankBadge && (

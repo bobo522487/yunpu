@@ -292,11 +292,11 @@ export function resolvePersonRelationshipHeader(
         : person.sex === 'female'
           ? '妻子'
           : '配偶';
-    return `第 ${generation} 世 · ${role}`;
+    return `${generation}世 · ${role}`;
   }
 
   const autoRank = (lookups ?? createTopologyLookups(allPersons, graphIndex)).getRankLabel(person.id);
-  const titleParts = [`第 ${generation} 世`];
+  const titleParts = [`${generation}世`];
   if (person.relationTitle?.trim()) {
     titleParts.push(person.relationTitle.trim());
   } else if (autoRank) {

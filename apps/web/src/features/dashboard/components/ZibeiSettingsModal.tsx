@@ -124,7 +124,7 @@ export const ZibeiSettingsModal: React.FC<ZibeiSettingsModalProps> = ({
                     className="rounded-md border border-border bg-card px-2 py-1.5 text-center"
                   >
                     <div className="text-[12px] text-muted-foreground font-mono tabular-nums">
-                      第{idx + 1}世
+                      {idx + 1}世
                     </div>
                     <div className="font-serif text-[15px] font-semibold text-foreground mt-0.5">
                       {word}

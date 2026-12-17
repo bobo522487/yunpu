@@ -12,17 +12,9 @@ import {
   compileBookEdition,
   computeCatalogPageRanges,
 } from '../bookCompiler';
-import { generateProofHtmlDocument } from '../bookProofHtml';
 import { auditBookArticles } from '../domain/bookArticleAudit';
 import {
-  createCustomBookTemplate,
-  loadCustomBookTemplates,
-  saveCustomBookTemplates,
-  type BookTemplatePreset,
-} from '../domain/bookTemplates';
-import {
   countBookCatalogNodes,
-  getNextBookStep,
   getPreviousBookStep,
   resolveBookWorkspaceStep,
   type BookWorkspaceSearch,
@@ -89,9 +81,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   } = useBookActions(activeProjectId);
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [customTemplates, setCustomTemplates] = useState<BookTemplatePreset[]>(
-    () => loadCustomBookTemplates(),
-  );
 
   const selectedBookId =
     selectedBookIdByProject[activeProjectId] || books[0]?.id || '';
@@ -217,11 +206,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     onSearchChange({ step, book: activeBook.id });
   };
 
-  const handleGoNext = () => {
-    const next = getNextBookStep(activeStep);
-    if (next) handleStepChange(next);
-  };
-
   const handleGoPrev = () => {
     const prev = getPreviousBookStep(activeStep);
     if (prev) handleStepChange(prev);
@@ -230,56 +214,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const handleLayoutPatch = (patch: Partial<BookLayoutConfig>) => {
     if (!activeBook) return;
     updateLayoutConfig(activeBook.id, patch);
-  };
-
-  const handleApplyTemplate = (template: BookTemplatePreset) => {
-    if (!activeBook) return;
-    updateLayoutConfig(activeBook.id, template.layoutPatch);
-    toast.success(`已应用版式「${template.name}」`);
-  };
-
-  const handleSaveCurrentAsTemplate = (name: string) => {
-    if (!activeBook) return;
-    const nextItem = createCustomBookTemplate(name, activeBook.layoutConfig);
-    setCustomTemplates((prev) => {
-      const next = [nextItem, ...prev];
-      saveCustomBookTemplates(next);
-      return next;
-    });
-    toast.success(`已收藏版式「${nextItem.name}」，所有家族均可复用`);
-  };
-
-  const handleRenameCustomTemplate = (id: string, name: string) => {
-    setCustomTemplates((prev) => {
-      const next = prev.map((item) =>
-        item.id === id ? { ...item, name } : item,
-      );
-      saveCustomBookTemplates(next);
-      return next;
-    });
-  };
-
-  const handleDeleteCustomTemplate = (id: string) => {
-    setCustomTemplates((prev) => {
-      const next = prev.filter((item) => item.id !== id);
-      saveCustomBookTemplates(next);
-      return next;
-    });
-  };
-
-  const handlePrintPdf = () => {
-    if (!activeBook || !liveEdition) return;
-    const html = generateProofHtmlDocument(activeBook, liveEdition, 'print');
-    const win = window.open('', '_blank', 'width=960,height=800');
-    if (!win) {
-      toast.error('浏览器拦截了打印窗口，请允许弹出窗口后重试');
-      return;
-    }
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    win.focus();
-    setTimeout(() => win.print(), 260);
   };
 
   const handleGenerateEdition = async (
@@ -512,20 +446,12 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           book={activeBook}
           edition={liveEdition}
           resolvedHall={resolvedHall}
-          customTemplates={customTemplates}
           onLayoutPatch={handleLayoutPatch}
           onUpdateHeaderName={(headerName) => {
             void updateBookMeta(activeBook.id, { headerName }).catch((err) =>
               toast.error(`保存失败：${errorMessage(err)}`),
             );
           }}
-          onApplyTemplate={handleApplyTemplate}
-          onSaveCurrentAsTemplate={handleSaveCurrentAsTemplate}
-          onRenameCustomTemplate={handleRenameCustomTemplate}
-          onDeleteCustomTemplate={handleDeleteCustomTemplate}
-          onPrintPdf={handlePrintPdf}
-          onPrevStep={handleGoPrev}
-          onNextStep={handleGoNext}
         />
       )}
 

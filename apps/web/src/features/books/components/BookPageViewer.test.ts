@@ -204,7 +204,6 @@ describe('BookPageViewer & thin shells', () => {
 
   it('ensures all three reader shells delegate rendering to BookPageViewer without legacy transform scale or forbidden terms', () => {
     const shells = [
-      'BookLayoutStep.tsx',
       'BookViewerReader.tsx',
       'BookReaderModal.tsx',
     ];

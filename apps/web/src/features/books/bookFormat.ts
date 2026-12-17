@@ -9,7 +9,7 @@ export {
 export const PAPER_SIZE_LABELS: Record<BookPaperSize, string> = {
   thread_185x290: '标准线装 (18.5cm x 29.0cm)',
   a4_210x297: '大十六开 A4 (21.0cm x 29.7cm)',
-  k16_185x260: '传统十六开 (18.5cm x 26.0cm)',
+  k16_185x260: '正度16开 (185×260mm)',
 };
 
 export const BINDING_LABELS: Record<'thread' | 'hardcover', string> = {

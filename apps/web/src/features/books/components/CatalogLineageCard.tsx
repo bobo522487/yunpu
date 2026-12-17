@@ -65,6 +65,8 @@ export const CatalogLineageCard: React.FC<CatalogLineageCardProps> = ({
     node.descendantScope === 'member' ||
     node.descendantScope === 'member_inclusive';
   const showGenerationsInput = node.descendantScope === 'generations';
+  const branchTitle =
+    node.totalTitle || node.eyebrowTitle || `${node.startMemberName}支系`;
 
   return (
     <SortableRow
@@ -94,33 +96,18 @@ export const CatalogLineageCard: React.FC<CatalogLineageCardProps> = ({
             </div>
 
             <div className="flex-1 min-w-0 space-y-2">
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
                 <div className="flex items-center gap-1 min-w-0">
                   <span className="text-[12px] text-muted-foreground shrink-0">
-                    谱系标题：
+                    支系名称：
                   </span>
                   <InlineEditableText
-                    value={node.totalTitle}
+                    value={branchTitle}
                     onCommit={(next) =>
                       onCommand({
                         type: 'update_lineage_ref',
                         nodeId: node.id,
-                        updates: { totalTitle: next },
-                      })
-                    }
-                  />
-                </div>
-                <div className="flex items-center gap-1 min-w-0">
-                  <span className="text-[12px] text-muted-foreground shrink-0">
-                    支目标题：
-                  </span>
-                  <InlineEditableText
-                    value={node.eyebrowTitle}
-                    onCommit={(next) =>
-                      onCommand({
-                        type: 'update_lineage_ref',
-                        nodeId: node.id,
-                        updates: { eyebrowTitle: next },
+                        updates: { totalTitle: next, eyebrowTitle: next },
                       })
                     }
                   />
@@ -306,7 +293,7 @@ export const CatalogLineageCard: React.FC<CatalogLineageCardProps> = ({
               total={total}
               moveUpLabel="上移谱系条目"
               moveDownLabel="下移谱系条目"
-              deleteLabel={`删除 ${node.totalTitle}`}
+              deleteLabel={`删除 ${branchTitle}`}
               deleteTitle="删除"
               onMoveUp={() =>
                 onCommand({
@@ -326,7 +313,7 @@ export const CatalogLineageCard: React.FC<CatalogLineageCardProps> = ({
                   direction: 'down',
                 })
               }
-              onDelete={() => onRequestDelete(node.id, node.totalTitle)}
+              onDelete={() => onRequestDelete(node.id, branchTitle)}
             />
           </div>
         </div>

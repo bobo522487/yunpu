@@ -4,7 +4,10 @@ import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { createEmptyBookSections as createEmptySections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import {
+  createEmptyBookSections as createEmptySections,
+  DEFAULT_BOOK_LAYOUT,
+} from '@yunpu/shared';
 import type { BookRecord, CompiledPage } from '../types';
 import { BookAssetPickerPanel } from './BookAssetPickerPanel';
 import { BookCatalogWorkbench } from './BookCatalogWorkbench';
@@ -32,7 +35,7 @@ function makeTestBook(): BookRecord {
       startMemberId: 'person-1',
       startMemberName: '张挥',
       descendantScope: 'all',
-      totalTitle: '清河张氏总谱',
+      totalTitle: '张挥公支系',
       eyebrowTitle: '张挥公支系',
       indexConfig: { enabled: true, inToc: true, tocTitle: '族丁检索表' },
       diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
@@ -55,7 +58,7 @@ function makeTestBook(): BookRecord {
 }
 
 describe('BookCatalogWorkbench', () => {
-  it('renders all 4 editorial sections, article cards, and lineage cards with real controls', () => {
+  it('renders fixed 4 sections with hints, section actions, article cards, and simplified lineage cards', () => {
     const html = renderToStaticMarkup(
       React.createElement(BookCatalogWorkbench, {
         projectId: 'proj-1',
@@ -71,6 +74,8 @@ describe('BookCatalogWorkbench', () => {
         ],
         graphIndexByChart: {},
         onCommand: vi.fn(),
+        onRequestAddArticle: vi.fn(),
+        onRequestAddLineage: vi.fn(),
         onRequestReplaceArticle: vi.fn(),
         onRequestPickLineageStart: vi.fn(),
         onRequestPickLineageEnd: vi.fn(),
@@ -79,26 +84,33 @@ describe('BookCatalogWorkbench', () => {
 
     expect(html).toContain('封面与扉页');
     expect(html).toContain('扉页与版权页');
-    expect(html).toContain('分卷目录');
-    expect(html).toContain('新增卷');
-    expect(html).toContain('套用模板');
+    expect(html).not.toContain('分卷目录');
+    expect(html).not.toContain('新增卷');
+    expect(html).not.toContain('套用模板');
+
     expect(html).toContain('卷首');
-    expect(html).toContain('卷一 正文');
-    expect(html).toContain('卷末');
-    expect(html).not.toContain('谱系目录');
-    expect(html).not.toContain('套用目录骨架');
-    expect(html).not.toContain('插入活数据块');
+    expect(html).toContain('显示在目录之前的内容');
+    expect(html).toContain('正文');
+    expect(html).toContain('建议放源流、字辈、碑文等');
+    expect(html).toContain('谱系');
+    expect(html).toContain('族丁检索表、吊线图、谱系表');
+    expect(html).toContain('附录');
+
+    expect(html).toContain('添加章节');
+    expect(html).toContain('添加谱文');
+    expect(html).toContain('添加谱系');
+    expect(html.match(/添加谱系/g)?.length).toBe(1);
 
     expect(html).toContain('谱文标题：');
     expect(html).toContain('引用谱文：');
     expect(html).toContain('祖先像赞、遗像、图片');
     expect(html).toContain('已删');
 
-    expect(html).toContain('谱系标题：');
-    expect(html).toContain('支目标题：');
+    expect(html).toContain('支系名称：');
+    expect(html).not.toContain('谱系标题：');
+    expect(html).not.toContain('支目标题：');
     expect(html).toContain('起始族人：');
     expect(html).toContain('后代显示：');
-    expect(html).toContain('清河张氏总谱');
     expect(html).toContain('张挥公支系');
     expect(html).toContain('检索表');
     expect(html).toContain('吊线图');
@@ -163,6 +175,8 @@ describe('BookCatalogWorkbench', () => {
       'CatalogToolbar.tsx',
       'CatalogDnd.tsx',
       'CatalogFrontMatter.tsx',
+      'AddArticleModal.tsx',
+      'AddLineageModal.tsx',
       'useBookCatalogInteractions.ts',
       'BookAssetPickerPanel.tsx',
       'BookLayoutStep.tsx',

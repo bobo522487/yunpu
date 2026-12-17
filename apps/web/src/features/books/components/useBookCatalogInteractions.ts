@@ -31,7 +31,7 @@ export interface UseBookCatalogInteractionsArgs {
 }
 
 /**
- * 目录编排交互处理器（ADR-0099 W14 / ADR-0106）：把选人/选谱文/替换引用等命令式回调
+ * 目录编排交互处理器（ADR-0099 W14 / ADR-0108）：把选人/选谱文/替换引用等命令式回调
  * 由 BookCatalogStep 统一调用；通过同一 dispatchCatalogCommand 与 selectionMode
  * 写入，保持单一状态流与命令流。
  */
@@ -51,11 +51,7 @@ export function useBookCatalogInteractions({
       return;
     }
     if (command.type === 'add_chapter') {
-      toast.success('已新建编章');
-    } else if (command.type === 'add_volume') {
-      toast.success('已新增分卷');
-    } else if (command.type === 'apply_volume_preset') {
-      toast.success('已套用分卷模板');
+      toast.success('已添加章节');
     } else if (
       command.type === 'remove_node' &&
       selectionMode?.nodeId === command.nodeId
@@ -98,6 +94,7 @@ export function useBookCatalogInteractions({
         return;
       }
 
+      const branchTitle = `${memberName}支系`;
       handleCatalogCommand({
         type: 'add_lineage_ref',
         volumeId: activeVolumeId,
@@ -107,8 +104,8 @@ export function useBookCatalogInteractions({
           startMemberId: person.id,
           startMemberName: memberName,
           descendantScope: 'all',
-          totalTitle: `${memberName}支系`,
-          eyebrowTitle: `${chartName} · ${memberName}支`,
+          totalTitle: branchTitle,
+          eyebrowTitle: branchTitle,
           indexConfig: { enabled: true, inToc: true, tocTitle: '族丁检索表' },
           diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
           shixiConfig: { enabled: true, inToc: true, tocTitle: '谱系表' },

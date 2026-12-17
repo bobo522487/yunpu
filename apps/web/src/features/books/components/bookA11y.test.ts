@@ -37,6 +37,12 @@ describe('book workflow accessibility (W12)', () => {
     expect(reader).toContain('fullScreen');
     expect(reader).not.toContain('createPortal');
 
+    for (const modalFile of ['./AddArticleModal.tsx', './AddLineageModal.tsx']) {
+      const content = read(modalFile);
+      expect(content).toContain('ModalShell');
+      expect(content).not.toContain('createPortal');
+    }
+
     const confirm = read(
       '../../dashboard/components/ConfirmDialog.tsx',
     );

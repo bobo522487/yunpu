@@ -4,8 +4,10 @@ import {
   ArrowUp,
   ChevronDown,
   ChevronUp,
+  FilePlus,
   FolderOpen,
   FolderPlus,
+  GitFork,
   GripVertical,
   Trash2,
 } from 'lucide-react';
@@ -13,6 +15,7 @@ import type { LineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
 import {
   isPlaceholderArticleNode,
+  SECTION_META,
   type BookCatalogCommand,
 } from '../domain/bookCatalog';
 import type {
@@ -21,6 +24,7 @@ import type {
   CatalogLeafNode,
   CatalogLineageNode,
   CatalogNode,
+  CatalogSectionCode,
   CatalogVolume,
 } from '../types';
 import { CatalogArticleCard } from './CatalogArticleCard';
@@ -41,8 +45,6 @@ import {
 export interface CatalogSectionProps {
   projectId: string;
   volume: CatalogVolume;
-  volumeIndex: number;
-  volumeTotal: number;
   isActive: boolean;
   pageRanges: Record<string, { start: number; end: number }>;
   generationWords: string[];
@@ -50,19 +52,18 @@ export interface CatalogSectionProps {
   issueByArticleId: Map<string, BookArticleAuditIssue>;
   onSelectVolume: (volumeId: string) => void;
   onCommand: (command: BookCatalogCommand) => void;
+  onRequestAddArticle?: (volume: CatalogVolume) => void;
+  onRequestAddLineage?: (volume: CatalogVolume) => void;
   onRequestReplaceArticle: (node: CatalogArticleNode) => void;
   onRequestPickLineageStart: (node: CatalogLineageNode) => void;
   onRequestPickLineageEnd: (node: CatalogLineageNode) => void;
   onOpenSettings: (node: CatalogLineageNode) => void;
   onRequestDelete: (id: string, title: string) => void;
-  onRequestDeleteVolume: (volume: CatalogVolume) => void;
 }
 
 export const CatalogSection: React.FC<CatalogSectionProps> = ({
   projectId,
   volume,
-  volumeIndex,
-  volumeTotal,
   isActive,
   pageRanges,
   generationWords,
@@ -70,17 +71,22 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
   issueByArticleId,
   onSelectVolume,
   onCommand,
+  onRequestAddArticle,
+  onRequestAddLineage,
   onRequestReplaceArticle,
   onRequestPickLineageStart,
   onRequestPickLineageEnd,
   onOpenSettings,
   onRequestDelete,
-  onRequestDeleteVolume,
 }) => {
   const volumeId = volume.id;
   const sectionItems = volume.items;
   const isCollapsed = Boolean(volume.collapsed);
   const itemIds = sectionItems.map((n) => n.id);
+  const sectionMeta =
+    SECTION_META[volumeId as CatalogSectionCode] ?? undefined;
+  const sectionHint = sectionMeta?.tips ?? '';
+  const isLineageSection = volumeId === 'lineage';
 
   const renderLeafNode = (
     node: CatalogLeafNode,
@@ -318,34 +324,28 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
           : 'border-border/80 hover:border-border'
       }`}
     >
-      {/* 分卷标题栏 */}
+      {/* 固定四段标题栏 */}
       <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border/60">
-        <div className="flex items-center gap-2 min-w-0 flex-wrap">
-          <div
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelectVolume(volumeId);
-            }}
-            className={isActive ? 'text-primary' : 'text-foreground'}
+        <div className="flex items-baseline gap-2 min-w-0 flex-wrap">
+          <h2
+            className={`text-[14px] font-semibold tracking-tight ${
+              isActive ? 'text-primary' : 'text-foreground'
+            }`}
           >
-            <InlineEditableText
-              value={volume.title}
-              onCommit={(next) =>
-                onCommand({
-                  type: 'rename_volume',
-                  volumeId,
-                  title: next,
-                })
-              }
-            />
-          </div>
+            {volume.title}
+          </h2>
+          {sectionHint && (
+            <span className="text-[12px] text-muted-foreground">
+              （{sectionHint}）
+            </span>
+          )}
           <span className="text-[12px] text-muted-foreground tabular-nums">
             {sectionItems.length} 项
           </span>
           <CatalogPageBadge nodeId={volumeId} pageRanges={pageRanges} />
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={(e) => {
@@ -354,45 +354,42 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
               onCommand({
                 type: 'add_chapter',
                 volumeId,
-                title: '新建编章',
+                title: '新建章节',
               });
             }}
-            className="yp-touch-target inline-flex items-center gap-1 px-2 h-6 rounded-md border border-border/80 bg-background text-[12px] font-medium text-muted-foreground hover:text-primary hover:border-primary/45 transition-colors cursor-pointer"
+            className="yp-touch-target inline-flex items-center gap-1 px-2.5 h-7 rounded-md border border-border/80 bg-background text-[12px] font-medium text-muted-foreground hover:text-primary hover:border-primary/45 transition-colors cursor-pointer"
           >
             <FolderPlus size={12} />
-            <span>新建章</span>
+            <span>添加章节</span>
           </button>
 
           <button
             type="button"
-            disabled={volumeIndex === 0}
-            onClick={(e) => { e.stopPropagation(); onCommand({ type: 'reorder_volume', volumeId, direction: 'up' }); }}
-            title="上移分卷"
-            aria-label={`上移 ${volume.title}`}
-            className="yp-touch-target w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectVolume(volumeId);
+              onRequestAddArticle?.(volume);
+            }}
+            className="yp-touch-target inline-flex items-center gap-1 px-2.5 h-7 rounded-md border border-border/80 bg-background text-[12px] font-medium text-muted-foreground hover:text-primary hover:border-primary/45 transition-colors cursor-pointer"
           >
-            <ArrowUp size={13} />
+            <FilePlus size={12} />
+            <span>添加谱文</span>
           </button>
-          <button
-            type="button"
-            disabled={volumeIndex === volumeTotal - 1}
-            onClick={(e) => { e.stopPropagation(); onCommand({ type: 'reorder_volume', volumeId, direction: 'down' }); }}
-            title="下移分卷"
-            aria-label={`下移 ${volume.title}`}
-            className="yp-touch-target w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background disabled:opacity-30 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ArrowDown size={13} />
-          </button>
-          <button
-            type="button"
-            disabled={volumeTotal <= 1}
-            onClick={(e) => { e.stopPropagation(); onRequestDeleteVolume(volume); }}
-            title={volumeTotal <= 1 ? '至少保留一卷' : '删除分卷'}
-            aria-label={`删除 ${volume.title}`}
-            className="yp-touch-target w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-30 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Trash2 size={12} />
-          </button>
+
+          {isLineageSection && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectVolume(volumeId);
+                onRequestAddLineage?.(volume);
+              }}
+              className="yp-touch-target inline-flex items-center gap-1 px-2.5 h-7 rounded-md border border-primary/45 bg-primary/[0.06] text-[12px] font-medium text-primary hover:bg-primary/12 transition-colors cursor-pointer"
+            >
+              <GitFork size={12} />
+              <span>添加谱系</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -428,7 +425,9 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
           >
             {sectionItems.length === 0 ? (
               <div className="rounded-lg border border-dashed border-border/80 bg-[var(--surface-subtle)]/40 py-5 px-4 text-center text-[12px] text-muted-foreground">
-                暂无条目，可从右侧加入谱文或谱系
+                {isLineageSection
+                  ? '暂无条目，可点击「添加谱系」「添加谱文」或从右侧加入'
+                  : '暂无条目，可点击「添加章节」「添加谱文」或从右侧加入'}
               </div>
             ) : (
               sectionItems.map((node, idx) =>

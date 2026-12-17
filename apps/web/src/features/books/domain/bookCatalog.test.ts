@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { compileBookEdition } from '../bookCompiler';
-import { createEmptyBookSections as createEmptySections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import {
+  createEmptyBookSections as createEmptySections,
+  DEFAULT_BOOK_LAYOUT,
+} from '@yunpu/shared';
 import type { BookRecord, CatalogChapterNode } from '../types';
 import { auditBookArticles } from './bookArticleAudit';
 import {
+  ACTIVE_CATALOG_SECTION_CODES,
   applyBookCatalogCommand,
   collectReferencedArticleIds,
   findArticleNodeById,
@@ -36,19 +40,39 @@ function makeBook(): BookRecord {
 }
 
 describe('bookCatalog deep module', () => {
-  it('merges legacy sections.lineage items into body cleanly', () => {
+  it('initializes canonical 4-section skeleton with exact titles and hints', () => {
+    const sections = createEmptySections();
+    expect(ACTIVE_CATALOG_SECTION_CODES).toEqual([
+      'preface',
+      'body',
+      'lineage',
+      'appendix',
+    ]);
+    expect(sections.volumes?.map((v) => ({ id: v.id, title: v.title }))).toEqual([
+      { id: 'preface', title: '卷首' },
+      { id: 'body', title: '正文' },
+      { id: 'lineage', title: '谱系' },
+      { id: 'appendix', title: '附录' },
+    ]);
+    expect(SECTION_META.preface.tips).toBe('显示在目录之前的内容');
+    expect(SECTION_META.body.tips).toBe('建议放源流、字辈、碑文等');
+    expect(SECTION_META.lineage.tips).toBe('族丁检索表、吊线图、谱系表');
+    expect(SECTION_META.appendix.tips).toBe('');
+  });
+
+  it('preserves lineage items inside the canonical lineage section', () => {
     const sections = createEmptySections();
     sections.lineage.items = [
       {
-        id: 'lin-legacy',
+        id: 'lin-1',
         nodeType: 'lineage',
         chartId: 'chart-1',
         chartName: '陈氏总谱',
         startMemberId: 'p1',
         startMemberName: '陈始祖',
         descendantScope: 'all',
-        totalTitle: '陈氏总谱',
-        eyebrowTitle: '总谱',
+        totalTitle: '陈始祖支系',
+        eyebrowTitle: '陈始祖支系',
         indexConfig: { enabled: true, inToc: true, tocTitle: '检索表' },
         diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
         shixiConfig: { enabled: true, inToc: true, tocTitle: '谱系表' },
@@ -56,10 +80,10 @@ describe('bookCatalog deep module', () => {
     ];
 
     const normalized = normalizeBookCatalogSections(sections);
-    expect(normalized.lineage.items).toHaveLength(0);
-    expect(normalized.body.items).toHaveLength(1);
-    expect(normalized.body.items[0].id).toBe('lin-legacy');
-    expect(getSectionItems(sections, 'body')).toHaveLength(1);
+    expect(normalized.lineage.items).toHaveLength(1);
+    expect(normalized.lineage.items[0].id).toBe('lin-1');
+    expect(normalized.body.items).toHaveLength(0);
+    expect(getSectionItems(sections, 'lineage')).toHaveLength(1);
   });
 
   it('handles folder-as-chapter, cross-section reorder, queries, and non-empty chapter removal guard', () => {
@@ -80,7 +104,9 @@ describe('bookCatalog deep module', () => {
     const chapter = sections.preface.items[0] as CatalogChapterNode;
     expect(chapter.nodeType).toBe('chapter');
     expect(chapter.title).toBe('第一章 谱序与凡例');
+    expect(chapter.inToc).toBe(false);
     expect(chapter.children).toHaveLength(2);
+    expect(chapter.children[0].nodeType === 'article' && chapter.children[0].inToc).toBe(false);
 
     const art1Id = chapter.children[0].id;
     expect(findArticleNodeById(sections, art1Id)?.sourceArticleId).toBe('art-1');
@@ -131,18 +157,27 @@ describe('bookCatalog deep module', () => {
     expect(removedCh.sections.preface.items).toHaveLength(0);
   });
 
-  it('compiles title page right after cover (excluded from TOC) and supports hiding it', () => {
+  it('compiles preface before TOC and body/lineage/appendix after TOC (ADR-0108)', () => {
     const book = makeBook();
+    book.sections = applyBookCatalogCommand(book.sections, {
+      type: 'add_articles',
+      sectionCode: 'preface',
+      articles: [{ sourceArticleId: 'art-pre', sourceTitle: '修谱凡例' }],
+    }).sections;
+    book.sections = applyBookCatalogCommand(book.sections, {
+      type: 'add_articles',
+      sectionCode: 'body',
+      articles: [{ sourceArticleId: 'art-body', sourceTitle: '源流考' }],
+    }).sections;
     book.sections = applyBookCatalogCommand(book.sections, {
       type: 'add_articles',
       sectionCode: 'appendix',
       articles: [{ sourceArticleId: 'art-post', sourceTitle: '编后记' }],
     }).sections;
 
-    // Missing article is detected via unified iterCatalogLeaves
+    // Missing articles are detected via unified iterCatalogLeaves
     const issues = auditBookArticles('proj-1', book, {});
-    expect(issues).toHaveLength(1);
-    expect(issues[0].sourceArticleId).toBe('art-post');
+    expect(issues).toHaveLength(3);
 
     const withTitlePage = compileBookEdition({
       projectId: 'proj-1',
@@ -155,8 +190,22 @@ describe('bookCatalog deep module', () => {
     expect(withTitlePage.pages[0].type).toBe('cover');
     expect(withTitlePage.pages[1].type).toBe('title_page');
     expect(withTitlePage.pages[2].type).toBe('copyright');
-    expect(withTitlePage.pages[3].type).toBe('toc');
-    expect(withTitlePage.pages[3].tocEntries?.[0]?.sectionLabel).toBe('卷末');
+    // 卷首在谱书总目之前
+    expect(withTitlePage.pages[3].type).toBe('article');
+    expect(withTitlePage.pages[3].sectionCode).toBe('preface');
+    expect(withTitlePage.pages[3].title).toBe('修谱凡例');
+    // 谱书总目紧接卷首之后
+    expect(withTitlePage.pages[4].type).toBe('toc');
+    // 卷首默认不入总目；总目收录正文与附录
+    const tocEntries = withTitlePage.pages[4].tocEntries ?? [];
+    expect(tocEntries.map((e) => e.title)).toEqual([
+      '正文',
+      '源流考',
+      '附录',
+      '编后记',
+    ]);
+    expect(withTitlePage.pages[5].sectionCode).toBe('body');
+    expect(withTitlePage.pages[6].sectionCode).toBe('appendix');
     expect(withTitlePage.pages.at(-1)?.type).toBe('back_cover');
 
     const withoutTitlePage = compileBookEdition({
@@ -177,7 +226,8 @@ describe('bookCatalog deep module', () => {
       graphIndexByChart: {},
     });
     expect(withoutTitlePage.pages[0].type).toBe('cover');
-    expect(withoutTitlePage.pages[1].type).toBe('toc');
+    expect(withoutTitlePage.pages[1].sectionCode).toBe('preface');
+    expect(withoutTitlePage.pages[2].type).toBe('toc');
     expect(withoutTitlePage.pages.at(-1)?.type).toBe('back_cover');
   });
 
@@ -202,9 +252,10 @@ describe('bookCatalog deep module', () => {
     const child0 = chapter.children[0];
     const appendixLeaf = sections.appendix.items[0];
 
-    expect(SECTION_META.preface.title).toContain('卷首');
-    expect(SECTION_META.body.title).toContain('正文');
-    expect(SECTION_META.appendix.title).toContain('卷末');
+    expect(SECTION_META.preface.title).toBe('卷首');
+    expect(SECTION_META.body.title).toBe('正文');
+    expect(SECTION_META.lineage.title).toBe('谱系');
+    expect(SECTION_META.appendix.title).toBe('附录');
 
     // 1. Self-drop is a no-op
     expect(
@@ -273,7 +324,7 @@ describe('bookCatalog deep module', () => {
     });
   });
 
-  it('migrates legacy 4-section books without volumes into 3 editable volumes losslessly', () => {
+  it('migrates legacy 4-section books without volumes into 4 canonical sections losslessly', () => {
     const legacy = createEmptySections();
     delete legacy.volumes;
     legacy.preface.items = [
@@ -294,8 +345,8 @@ describe('bookCatalog deep module', () => {
         startMemberId: 'p-1',
         startMemberName: '始祖',
         descendantScope: 'all',
-        totalTitle: '总谱',
-        eyebrowTitle: '总谱',
+        totalTitle: '始祖支系',
+        eyebrowTitle: '始祖支系',
         indexConfig: { enabled: true, inToc: true, tocTitle: '检索表' },
         diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
         shixiConfig: { enabled: true, inToc: true, tocTitle: '谱系表' },
@@ -306,163 +357,93 @@ describe('bookCatalog deep module', () => {
     expect(normalized.volumes?.map((v) => v.title)).toEqual([
       '卷首',
       '正文',
-      '卷末',
+      '谱系',
+      '附录',
     ]);
     expect(normalized.volumes?.[0].items.map((i) => i.id)).toEqual([
       'art-preface',
     ]);
-    expect(normalized.volumes?.[1].items.map((i) => i.id)).toEqual(['lin-old']);
+    expect(normalized.volumes?.[2].items.map((i) => i.id)).toEqual(['lin-old']);
   });
 
-  it('supports adding, renaming, reordering, removing custom volumes and applying 8-volume preset', () => {
-    let sections = createEmptySections();
-    expect(sections.volumes?.map((v) => v.title)).toEqual([
-      '卷首',
-      '卷一 正文',
-      '卷末',
-    ]);
-
-    // Apply classic 8-volume preset
-    sections = applyBookCatalogCommand(sections, {
-      type: 'apply_volume_preset',
-      presetId: 'classic_8',
-    }).sections;
-    expect(sections.volumes?.map((v) => v.title)).toEqual([
-      '卷首',
-      '卷一 源流与规制',
-      '卷二 祠堂・茔墓・大事记',
-      '卷三 世系图',
-      '卷四 世系行传',
-      '卷五 人物志与艺文',
-      '卷六 丛录・外编・纪实・余庆',
-      '卷末 索引',
-    ]);
-
-    // Add custom volume, rename it, move it up, then remove it
-    const added = applyBookCatalogCommand(sections, {
-      type: 'add_volume',
-      title: '外编 补遗',
-    });
-    expect(added.changed).toBe(true);
-    expect(added.createdVolumeId).toBeTruthy();
-    const newId = added.createdVolumeId!;
-    sections = added.sections;
-    expect(sections.volumes).toHaveLength(9);
-
-    sections = applyBookCatalogCommand(sections, {
-      type: 'rename_volume',
-      volumeId: newId,
-      title: '卷七 补遗',
-    }).sections;
-    expect(sections.volumes?.[8].title).toBe('卷七 补遗');
-
-    sections = applyBookCatalogCommand(sections, {
-      type: 'reorder_volume',
-      volumeId: newId,
-      direction: 'up',
-    }).sections;
-    expect(sections.volumes?.[7].id).toBe(newId);
-
-    sections = applyBookCatalogCommand(sections, {
-      type: 'remove_volume',
-      volumeId: newId,
-    }).sections;
-    expect(sections.volumes).toHaveLength(8);
-
-    // Guard: cannot delete the last remaining volume
-    for (const vol of sections.volumes!.slice(1)) {
-      sections = applyBookCatalogCommand(sections, {
-        type: 'remove_volume',
-        volumeId: vol.id,
-      }).sections;
-    }
-    expect(sections.volumes).toHaveLength(1);
-    const blocked = applyBookCatalogCommand(sections, {
-      type: 'remove_volume',
-      volumeId: sections.volumes![0].id,
-    });
-    expect(blocked.changed).toBe(false);
-    expect(blocked.blockedReason).toBe('至少保留一卷');
-  });
-
-  it('compiles custom 8-volume TOC (level-1 volume headings) after copyright page and supports same lineage across volumes', () => {
-    const book = makeBook();
-    book.sections = applyBookCatalogCommand(book.sections, {
-      type: 'apply_volume_preset',
-      presetId: 'classic_8',
-    }).sections;
-
-    // Add article to 卷首 and 卷一
-    book.sections = applyBookCatalogCommand(book.sections, {
-      type: 'add_articles',
-      volumeId: 'preface',
-      articles: [{ sourceArticleId: 'a-1', sourceTitle: '凡例' }],
-    }).sections;
-    book.sections = applyBookCatalogCommand(book.sections, {
-      type: 'add_articles',
-      volumeId: 'vol-1',
-      articles: [{ sourceArticleId: 'a-2', sourceTitle: '本次修谱序' }],
-    }).sections;
-
-    // Add same lineage chart to 卷三 (diaoxian only) and 卷四 (shixi only)
-    book.sections = applyBookCatalogCommand(book.sections, {
-      type: 'add_lineage_ref',
-      volumeId: 'vol-3',
-      payload: {
-        chartId: 'chart-1',
-        chartName: '陈氏总谱',
-        startMemberId: 'p1',
-        startMemberName: '陈文祥',
-        descendantScope: 'all',
-        totalTitle: '文祥公派下世系图',
-        eyebrowTitle: '卷三 世系图',
-        indexConfig: { enabled: false, inToc: false, tocTitle: '检索表' },
-        diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
-        shixiConfig: { enabled: false, inToc: false, tocTitle: '谱系表' },
+  it('migrates legacy custom multi-volume books losslessly into 4 canonical sections', () => {
+    const legacyMulti = createEmptySections();
+    legacyMulti.volumes = [
+      {
+        id: 'preface',
+        title: '卷首',
+        collapsed: false,
+        items: [
+          {
+            id: 'art-1',
+            nodeType: 'article',
+            sourceArticleId: 's-1',
+            sourceTitle: '凡例',
+            displayTitle: '凡例',
+          },
+        ],
       },
-    }).sections;
-    book.sections = applyBookCatalogCommand(book.sections, {
-      type: 'add_lineage_ref',
-      volumeId: 'vol-4',
-      payload: {
-        chartId: 'chart-1',
-        chartName: '陈氏总谱',
-        startMemberId: 'p1',
-        startMemberName: '陈文祥',
-        descendantScope: 'all',
-        totalTitle: '文祥公派下行传',
-        eyebrowTitle: '卷四 世系行传',
-        indexConfig: { enabled: false, inToc: false, tocTitle: '检索表' },
-        diaoxianConfig: { enabled: false, inToc: false, tocTitle: '吊线图' },
-        shixiConfig: { enabled: true, inToc: true, tocTitle: '世系表' },
+      {
+        id: 'vol-1',
+        title: '卷一 源流与规制',
+        collapsed: false,
+        items: [
+          {
+            id: 'art-2',
+            nodeType: 'article',
+            sourceArticleId: 's-2',
+            sourceTitle: '源流考',
+            displayTitle: '源流考',
+          },
+        ],
       },
-    }).sections;
+      {
+        id: 'vol-3',
+        title: '卷三 谱系图',
+        collapsed: false,
+        items: [
+          {
+            id: 'lin-1',
+            nodeType: 'lineage',
+            chartId: 'c-1',
+            chartName: '陈氏总谱',
+            startMemberId: 'p-1',
+            startMemberName: '陈文祥',
+            descendantScope: 'all',
+            totalTitle: '文祥公支系',
+            eyebrowTitle: '文祥公支系',
+            indexConfig: { enabled: true, inToc: true, tocTitle: '检索表' },
+            diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
+            shixiConfig: { enabled: true, inToc: true, tocTitle: '谱系表' },
+          },
+        ],
+      },
+      {
+        id: 'appendix',
+        title: '卷末 索引',
+        collapsed: false,
+        items: [
+          {
+            id: 'art-3',
+            nodeType: 'article',
+            sourceArticleId: 's-3',
+            sourceTitle: '后记',
+            displayTitle: '后记',
+          },
+        ],
+      },
+    ];
 
-    const edition = compileBookEdition({
-      projectId: 'proj-1',
-      book,
-      articlesByKey: {},
-      lineageTree: [],
-      personsByChart: {},
-      graphIndexByChart: {},
-      projectSurname: '陈',
-      resolvedHall: '颍川堂',
-    });
-
-    // TOC appears right after cover + title_page + copyright, before any volume content
-    const tocIdx = edition.pages.findIndex((p) => p.type === 'toc');
-    const firstArticleIdx = edition.pages.findIndex((p) => p.type === 'article');
-    expect(tocIdx).toBeGreaterThan(0);
-    expect(firstArticleIdx).toBe(tocIdx + 1);
-
-    const tocEntries = edition.pages[tocIdx].tocEntries ?? [];
-    const level1Titles = tocEntries
-      .filter((e) => e.level === 1)
-      .map((e) => e.title);
-    expect(level1Titles).toEqual(['卷首', '卷一 源流与规制']);
-
-    // Eyebrow title inherits volume title
-    expect(edition.pages[firstArticleIdx].eyebrowTitle).toBe('卷首');
-    expect(edition.pages[firstArticleIdx + 1].eyebrowTitle).toBe('卷一 源流与规制');
+    const normalized = normalizeBookCatalogSections(legacyMulti);
+    expect(normalized.volumes?.map((v) => v.id)).toEqual([
+      'preface',
+      'body',
+      'lineage',
+      'appendix',
+    ]);
+    expect(normalized.preface.items.map((i) => i.id)).toEqual(['art-1']);
+    expect(normalized.body.items.map((i) => i.id)).toEqual(['art-2']);
+    expect(normalized.lineage.items.map((i) => i.id)).toEqual(['lin-1']);
+    expect(normalized.appendix.items.map((i) => i.id)).toEqual(['art-3']);
   });
 });

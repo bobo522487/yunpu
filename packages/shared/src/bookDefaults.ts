@@ -1,6 +1,7 @@
 import type {
   BookLayoutConfigInput,
   BookSectionsInput,
+  CatalogSectionCode,
   CatalogVolume,
 } from "./schemas";
 
@@ -27,86 +28,61 @@ export const DEFAULT_BOOK_LAYOUT: Readonly<BookLayoutConfigInput> =
     showCoverCompilationDate: true,
   });
 
-export type BookVolumePresetId = "minimal_3" | "classic_8";
-
-export interface BookVolumePresetDefinition {
-  id: BookVolumePresetId;
-  name: string;
-  volumes: ReadonlyArray<{ id: string; title: string }>;
+export interface CanonicalBookSectionDefinition {
+  code: CatalogSectionCode;
+  title: string;
+  hint: string;
 }
 
-/** 内置分卷模板（ADR-0106）：所有卷名均可在套用后自由增删改序。 */
-export const BOOK_VOLUME_PRESETS: readonly BookVolumePresetDefinition[] = [
-  {
-    id: "classic_8",
-    name: "传统八卷宗谱",
-    volumes: [
-      { id: "preface", title: "卷首" },
-      { id: "vol-1", title: "卷一 源流与规制" },
-      { id: "vol-2", title: "卷二 祠堂・茔墓・大事记" },
-      { id: "vol-3", title: "卷三 世系图" },
-      { id: "vol-4", title: "卷四 世系行传" },
-      { id: "vol-5", title: "卷五 人物志与艺文" },
-      { id: "vol-6", title: "卷六 丛录・外编・纪实・余庆" },
-      { id: "appendix", title: "卷末 索引" },
-    ],
-  },
-  {
-    id: "minimal_3",
-    name: "精简三卷本",
-    volumes: [
-      { id: "preface", title: "卷首" },
-      { id: "body", title: "卷一 正文" },
-      { id: "appendix", title: "卷末" },
-    ],
-  },
-] as const;
+/** 固定四段谱书目录骨架（ADR-0108）：卷首 / 正文 / 谱系 / 附录。 */
+export const CANONICAL_BOOK_SECTIONS: readonly CanonicalBookSectionDefinition[] =
+  [
+    { code: "preface", title: "卷首", hint: "显示在目录之前的内容" },
+    { code: "body", title: "正文", hint: "建议放源流、字辈、碑文等" },
+    { code: "lineage", title: "谱系", hint: "族丁检索表、吊线图、谱系表" },
+    { code: "appendix", title: "附录", hint: "" },
+  ] as const;
 
-export function createPresetVolumes(
-  presetId: BookVolumePresetId,
-): CatalogVolume[] {
-  const preset =
-    BOOK_VOLUME_PRESETS.find((item) => item.id === presetId) ??
-    BOOK_VOLUME_PRESETS[BOOK_VOLUME_PRESETS.length - 1];
-  return preset.volumes.map((vol) => ({
-    id: vol.id,
-    title: vol.title,
+export function createDefaultCatalogVolumes(): CatalogVolume[] {
+  return CANONICAL_BOOK_SECTIONS.map((sec) => ({
+    id: sec.code,
+    title: sec.title,
     collapsed: false,
     items: [],
   }));
 }
 
-/** 创建空谱书目录结构（默认精简三卷，保留四段旧键兼容历史快照与接口）。 */
+/** 创建空谱书目录结构（固定四段：卷首 / 正文 / 谱系 / 附录，并同步写入 volumes）。 */
 export function createEmptyBookSections(): BookSectionsInput {
   return {
     preface: {
       code: "preface",
       label: "卷首",
-      hint: "",
+      hint: "显示在目录之前的内容",
       collapsed: false,
       items: [],
     },
     body: {
       code: "body",
       label: "正文",
-      hint: "",
+      hint: "建议放源流、字辈、碑文等",
       collapsed: false,
       items: [],
     },
     lineage: {
       code: "lineage",
       label: "谱系",
-      hint: "",
+      hint: "族丁检索表、吊线图、谱系表",
       collapsed: false,
       items: [],
     },
     appendix: {
       code: "appendix",
-      label: "卷末",
+      label: "附录",
       hint: "",
       collapsed: false,
       items: [],
     },
-    volumes: createPresetVolumes("minimal_3"),
+    volumes: createDefaultCatalogVolumes(),
   };
 }

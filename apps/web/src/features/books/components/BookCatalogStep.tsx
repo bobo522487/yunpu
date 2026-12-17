@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { ModalHeader, ModalShell } from '@/components/ui/modal';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
@@ -7,7 +8,9 @@ import {
   getCatalogVolumes,
   type BookCatalogCommand,
 } from '../domain/bookCatalog';
-import type { BookRecord } from '../types';
+import type { BookRecord, CatalogVolume } from '../types';
+import { AddArticleModal } from './AddArticleModal';
+import { AddLineageModal } from './AddLineageModal';
 import {
   BookAssetPickerPanel,
   type AssetPickerSelectionMode,
@@ -41,9 +44,8 @@ export interface BookCatalogStepProps {
 }
 
 /**
- * 第一步「目录编排」步骤模块（ADR-0099 W2/W13/W14 / ADR-0106）：
- * 自管理当前选中分卷、素材池 Tab 与替换选择模式，统一通过 useBookCatalogInteractions
- * 调度目录命令；桌面端展示主编辑区 + 右侧素材池，窄屏将素材池收拢为可访问抽屉。
+ * 第一步「目录编排」步骤模块（ADR-0099 / ADR-0108）：
+ * 固定「卷首 / 正文 / 谱系 / 附录」四段结构，挂载添加谱文 / 添加谱系弹窗与右侧素材池。
  */
 export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
   projectId,
@@ -72,6 +74,10 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
   const [selectionMode, setSelectionMode] =
     useState<AssetPickerSelectionMode | null>(null);
   const [mobilePickerOpen, setMobilePickerOpen] = useState(false);
+  const [articleModalTarget, setArticleModalTarget] =
+    useState<CatalogVolume | null>(null);
+  const [lineageModalTarget, setLineageModalTarget] =
+    useState<CatalogVolume | null>(null);
 
   const activeVolume =
     volumes.find((v) => v.id === selectedVolumeId) ?? volumes[0];
@@ -156,6 +162,8 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
             onCommand={handleCatalogCommand}
             onEditBookMeta={onEditBookMeta}
             onToggleTitlePage={onToggleTitlePage}
+            onRequestAddArticle={(vol) => setArticleModalTarget(vol)}
+            onRequestAddLineage={(vol) => setLineageModalTarget(vol)}
             onRequestReplaceArticle={handleRequestReplaceArticle}
             onRequestPickLineageStart={handleRequestPickLineageStart}
             onRequestPickLineageEnd={handleRequestPickLineageEnd}
@@ -203,6 +211,45 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
           {renderPicker('w-full border-l-0 flex-1 min-h-0')}
         </div>
       </ModalShell>
+
+      <AddArticleModal
+        open={Boolean(articleModalTarget)}
+        projectId={projectId}
+        book={book}
+        targetSectionTitle={articleModalTarget?.title ?? activeSectionLabel}
+        articleTree={articleTree}
+        articlesByKey={articlesByKey}
+        onClose={() => setArticleModalTarget(null)}
+        onConfirm={(articles) => {
+          if (!articleModalTarget || articles.length === 0) return;
+          handleCatalogCommand({
+            type: 'add_articles',
+            volumeId: articleModalTarget.id,
+            articles,
+          });
+          toast.success(
+            `已将 ${articles.length} 篇谱文加入${articleModalTarget.title}`,
+          );
+        }}
+      />
+
+      <AddLineageModal
+        open={Boolean(lineageModalTarget)}
+        projectId={projectId}
+        lineageTree={lineageTree}
+        personsByChart={personsByChart}
+        graphIndexByChart={graphIndexByChart}
+        onClose={() => setLineageModalTarget(null)}
+        onConfirm={(payload) => {
+          const targetId = lineageModalTarget?.id ?? 'lineage';
+          handleCatalogCommand({
+            type: 'add_lineage_ref',
+            volumeId: targetId,
+            payload,
+          });
+          toast.success(`已将「${payload.totalTitle}」加入谱系`);
+        }}
+      />
     </div>
   );
 };

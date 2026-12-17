@@ -40,7 +40,7 @@ const HELP_TIPS: Record<HelpTipKey, { title: string; content: string }> = {
   'book-catalog': {
     title: '第一步 · 目录编排',
     content:
-      '按「卷首 → 正文 → 卷末」组织全书结构，支持添加章节、引用谱文、配置谱系范围与调整章节顺序。',
+      '按「卷首 → 正文 → 谱系 → 附录」组织全书结构，支持添加章节、引用谱文、添加谱系与调整顺序。',
   },
   'book-layout': {
     title: '第二步 · 设置版式',

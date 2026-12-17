@@ -320,19 +320,6 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     });
   }
 
-  // Reserve TOC page right after 扉页/版权页 and before the first volume (ADR-0106)
-  const tocPageIndex = pages.length;
-  const tocPageNo = tocPageIndex + 1;
-  pages.push({
-    pageNo: tocPageNo,
-    type: 'toc',
-    sectionCode: 'toc',
-    headerTitle: book.headerName || book.bookName,
-    eyebrowTitle: '目录',
-    hallName: book.hallName || '',
-    title: '谱书总目',
-    tocEntries: [],
-  });
 
   const appendSystemPages = (
     sectionCode: CatalogSectionCode,
@@ -576,7 +563,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       });
     }
 
-    // 3. 世系表
+    // 3. 谱系表
     if (leaf.shixiConfig.enabled) {
       const entriesPerPage =
         layout.density === 'loose' ? 4 : layout.density === 'compact' ? 8 : 6;
@@ -614,9 +601,12 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     }
   };
 
-  for (const vol of getCatalogVolumes(book.sections)) {
+  const compileVolume = (vol: ReturnType<typeof getCatalogVolumes>[number]) => {
     const sectionCode: CatalogSectionCode =
-      vol.id === 'preface' || vol.id === 'body' || vol.id === 'appendix'
+      vol.id === 'preface' ||
+      vol.id === 'body' ||
+      vol.id === 'lineage' ||
+      vol.id === 'appendix'
         ? vol.id
         : 'body';
     const volumeStartPage = pages.length + 1;
@@ -652,7 +642,10 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       }
     }
 
-    if (pages.length >= volumeStartPage) {
+    const shouldAddVolumeHeading =
+      pages.length >= volumeStartPage &&
+      (vol.id !== 'preface' || tocEntries.length > volumeTocInsertIndex);
+    if (shouldAddVolumeHeading) {
       tocEntries.splice(volumeTocInsertIndex, 0, {
         title: vol.title,
         sectionLabel: vol.title,
@@ -660,13 +653,39 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         level: 1,
       });
     }
+  };
+
+  const volumes = getCatalogVolumes(book.sections);
+  // 1. 卷首排在总目之前（ADR-0108：封面/扉页/版权 → 卷首 → 谱书总目 → 正文 → 谱系 → 附录 → 封底）
+  for (const vol of volumes) {
+    if (vol.id === 'preface') compileVolume(vol);
+  }
+
+  // 2. 谱书总目紧接卷首之后
+  const tocPageIndex = pages.length;
+  pages.push({
+    pageNo: tocPageIndex + 1,
+    type: 'toc',
+    sectionCode: 'toc',
+    headerTitle: book.headerName || book.bookName,
+    eyebrowTitle: '目录',
+    hallName: book.hallName || '',
+    title: '谱书总目',
+    tocEntries: [],
+  });
+
+  // 3. 正文 / 谱系 / 附录排在总目之后
+  for (const vol of volumes) {
+    if (vol.id !== 'preface') compileVolume(vol);
   }
 
   // Update TOC entries
-  pages[tocPageIndex] = {
-    ...pages[tocPageIndex],
-    tocEntries,
-  };
+  if (tocPageIndex >= 0) {
+    pages[tocPageIndex] = {
+      ...pages[tocPageIndex],
+      tocEntries,
+    };
+  }
 
   // Back cover (封底：随封面组开关追加至全书末页，不入总目录)
   for (const bp of frontMatter.backPages) {

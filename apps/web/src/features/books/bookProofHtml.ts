@@ -28,6 +28,7 @@ import {
   sanitizeQrImageDataUrl,
   TITLE_TEMPLATE_VISUALS,
 } from './domain/bookCover';
+import { BOOK_MINIPROGRAM_QR_DATA_URL } from './domain/bookMiniProgramQr';
 import {
   buildFrontMatterPages,
   FRONT_MATTER_COPYRIGHT_FOOTER,
@@ -324,10 +325,10 @@ function renderFrontMatterProofHtml(
       <div class="fm-cr-head">版 权 信 息</div>
       <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;">
         ${(() => {
-          const safeQr = sanitizeQrImageDataUrl(payload.qrImageDataUrl);
-          return safeQr
-            ? `<div style="display:flex;flex-direction:column;align-items:center;gap:8px;"><img src="${escapeProofHtml(safeQr)}" alt="扫码阅谱小程序码" style="width:132px;height:132px;object-fit:contain;border:1px solid #e5e7eb;border-radius:6px;padding:8px;background:#fff;" /><span style="font-size:12px;letter-spacing:3px;color:#52606D;">扫码阅谱</span></div>`
-            : '';
+          const safeQr =
+            sanitizeQrImageDataUrl(payload.qrImageDataUrl) ??
+            BOOK_MINIPROGRAM_QR_DATA_URL;
+          return `<div style="display:flex;flex-direction:column;align-items:center;gap:8px;"><img src="${escapeProofHtml(safeQr)}" alt="扫码阅谱小程序码" style="width:132px;height:132px;object-fit:contain;border:1px solid #e5e7eb;border-radius:8px;padding:6px;background:#fff;" /><span style="font-size:12px;letter-spacing:3px;color:#52606D;">扫码阅谱</span></div>`;
         })()}
         <div style="width:320px;border-top:1px solid rgba(31,41,51,0.16);padding-top:16px;display:flex;flex-direction:column;gap:8px;text-align:left;">
           ${titleText ? `<div style="font-family:${copyrightTitleStack};font-size:16px;font-weight:${copyrightTitleWeight};">${escapeProofHtml(titleText)}</div>` : ''}

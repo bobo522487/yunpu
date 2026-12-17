@@ -1,5 +1,4 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import QRCode from 'qrcode';
 import {
   type QueryClient,
   useMutation,
@@ -22,6 +21,7 @@ import {
 import type { PersonDto } from '../lineage/api';
 import type { LineageGraphIndex } from '../lineage/domain/lineageGraphIndex';
 import { compileBookEdition } from './bookCompiler';
+import { BOOK_MINIPROGRAM_QR_DATA_URL } from './domain/bookMiniProgramQr';
 import { sanitizeVolumeNo } from './bookFormat';
 import {
   applyBookCatalogCommand,
@@ -161,44 +161,14 @@ export interface ResolvedBookQrCode extends BookQrCodeResponse {
 export function useBookQrCodeQuery(projectId: string, bookId: string) {
   return useQuery<ResolvedBookQrCode>({
     queryKey: booksKeys.qrcode(projectId, bookId),
-    queryFn: async () => {
-      const transport = getBookPersistence().transport;
-      if (!transport.fetchBookQrCode) {
-        const fallbackUrl =
-          typeof window !== 'undefined'
-            ? `${window.location.origin}/projects/${projectId}/books?bookId=${encodeURIComponent(bookId)}`
-            : `/projects/${projectId}/books?bookId=${encodeURIComponent(bookId)}`;
-        const resolvedDataUrl = await QRCode.toDataURL(fallbackUrl, {
-          width: 240,
-          margin: 1,
-          color: { dark: '#1c1917', light: '#0000' },
-        }).catch(() => undefined);
-        return {
-          code: bookId.replace(/-/g, '').slice(0, 32),
-          qrUrl: fallbackUrl,
-          qrImageDataUrl: resolvedDataUrl,
-          resolvedDataUrl,
-          mode: 'fallback',
-          fallbackReason: null,
-        };
-      }
-      const res = await transport.fetchBookQrCode(projectId, bookId);
-      if (res.qrImageDataUrl) {
-        return { ...res, resolvedDataUrl: res.qrImageDataUrl };
-      }
-      const resolvedDataUrl = res.qrUrl
-        ? await QRCode.toDataURL(res.qrUrl, {
-            width: 240,
-            margin: 1,
-            color: { dark: '#1c1917', light: '#0000' },
-          }).catch(() => undefined)
-        : undefined;
-      return {
-        ...res,
-        qrImageDataUrl: resolvedDataUrl,
-        resolvedDataUrl,
-      };
-    },
+    queryFn: async () => ({
+      code: bookId.replace(/-/g, '').slice(0, 32),
+      qrUrl: '',
+      qrImageDataUrl: BOOK_MINIPROGRAM_QR_DATA_URL,
+      resolvedDataUrl: BOOK_MINIPROGRAM_QR_DATA_URL,
+      mode: 'miniprogram',
+      fallbackReason: null,
+    }),
     enabled: Boolean(projectId && bookId),
     staleTime: 30 * 60 * 1000,
     retry: 1,

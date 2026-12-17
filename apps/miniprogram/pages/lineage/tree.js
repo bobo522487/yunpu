@@ -157,8 +157,11 @@ Page({
     applyPageTheme(this, { isTabPage: true });
     this._syncNavBarMetrics();
     this._syncViewportMetrics();
-    session.syncSmsCooldown();
     session.bootstrap();
+  },
+
+  onRetryBootstrap() {
+    this._ensureSession().bootstrap();
   },
 
   onResize(res) {

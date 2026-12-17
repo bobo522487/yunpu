@@ -102,7 +102,7 @@
       </view>
       <view class="empty-title">加载失败，请稍后重试</view>
       <view class="empty-desc">{{errorMsg}}</view>
-      <button class="btn-secondary empty-btn" bindtap="bootstrap">重试</button>
+      <button class="btn-secondary empty-btn" bindtap="onRetryBootstrap">重试</button>
     </view>
 
     <!-- 无家族 / 无族人 -->

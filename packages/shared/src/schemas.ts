@@ -1353,6 +1353,7 @@ export const BOOK_FRONT_MATTER_STYLES = [
   "pine_gold",
   "indigo_gold",
   "ochre_ivory",
+  "cinnabar_gold",
   "traditional",
   "song_landscape",
   "palace_dragon",

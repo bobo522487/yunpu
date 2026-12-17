@@ -36,6 +36,7 @@ export type CoreFrontMatterStyle =
   | "pine_gold"
   | "indigo_gold"
   | "ochre_ivory"
+  | "cinnabar_gold"
   | "traditional"
   | "song_landscape"
   | "palace_dragon"
@@ -359,6 +360,7 @@ export function normalizeCompiledPage(
       page.pageTemplate === "pine_gold" ||
       page.pageTemplate === "indigo_gold" ||
       page.pageTemplate === "ochre_ivory" ||
+      page.pageTemplate === "cinnabar_gold" ||
       page.pageTemplate === "song_landscape" ||
       page.pageTemplate === "palace_dragon" ||
       page.pageTemplate === "modern" ||

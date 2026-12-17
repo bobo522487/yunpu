@@ -51,7 +51,7 @@ describe('BookPublishingMetaSchema & CompiledPageSchema (ADR-0103)', () => {
       },
     });
 
-    for (const coverStyle of ['pine_gold', 'indigo_gold', 'ochre_ivory', 'traditional', 'modern'] as const) {
+    for (const coverStyle of ['pine_gold', 'indigo_gold', 'ochre_ivory', 'cinnabar_gold', 'traditional', 'modern'] as const) {
       expect(
         BookPublishingMetaSchema.parse({
           pageTemplates: { cover: coverStyle },

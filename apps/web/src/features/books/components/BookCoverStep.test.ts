@@ -86,11 +86,14 @@ describe('BookCoverStep（封面与扉页 · 精简五项 + 字段级排版 + �
     expect(html).toContain('堂号');
     expect(html).toContain('卷号');
 
-    // 4 套封面模板 + 中文字号标识 + 齐伋复刻体
+    // 5 套封面模板（含朱红鎏金），且卡片不再展示副标题说明文字
     expect(html).toContain('墨绿松烟');
     expect(html).toContain('藏青绀蓝');
     expect(html).toContain('御黄洒金');
+    expect(html).toContain('朱红鎏金');
     expect(html).toContain('现代素雅');
+    expect(html).not.toContain('四眼线装');
+    expect(html).not.toContain('素纸细线');
     expect(html).toContain('齐伋复刻体 一号');
     expect(html).toContain('齐伋复刻体 五号');
   });

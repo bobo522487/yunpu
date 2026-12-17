@@ -273,7 +273,6 @@
           style="top: {{item.topPx}}px; height: {{item.heightPx}}px;"
         >
           <view wx:if="{{item.showLabel !== false}}" class="floating-gen-vlabel">
-            <text class="floating-gen-char">第</text>
             <text class="floating-gen-num">{{item.generation}}</text>
             <text class="floating-gen-char">世</text>
           </view>

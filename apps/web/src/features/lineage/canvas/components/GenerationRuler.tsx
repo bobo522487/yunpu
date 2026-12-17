@@ -99,8 +99,7 @@ export const GenerationRuler: React.FC<GenerationRulerProps> = ({
                   className="inline-flex items-center justify-center whitespace-nowrap leading-none tracking-[0.08em] [writing-mode:vertical-rl] [text-shadow:0_0_6px_var(--background),0_0_2px_var(--background)]"
                   aria-label={`${gen}世`}
                 >
-                  <span>第</span>
-                  <span className="my-[2px] leading-none [text-combine-upright:all] [text-orientation:upright]">
+                  <span className="mb-[2px] leading-none [text-combine-upright:all] [text-orientation:upright]">
                     {gen}
                   </span>
                   <span>世</span>

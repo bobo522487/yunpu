@@ -162,4 +162,6 @@
     bind:close="onCloseInviteSheet"
     bind:sharechange="onInviteShareChange"
   />
+
+  <privacy-popup />
 </view>

@@ -1,0 +1,52 @@
+.privacy-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 48rpx;
+  box-sizing: border-box;
+}
+
+.privacy-dialog {
+  width: 100%;
+  padding: 40rpx 32rpx 32rpx;
+  border-radius: 24rpx;
+  background: var(--card);
+  color: var(--fg);
+  box-sizing: border-box;
+}
+
+.privacy-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  margin-bottom: 16rpx;
+}
+
+.privacy-desc {
+  font-size: 26rpx;
+  line-height: 1.6;
+  color: var(--muted-fg);
+}
+
+.privacy-link {
+  margin-top: 16rpx;
+  font-size: 26rpx;
+  color: var(--primary);
+}
+
+.privacy-actions {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 32rpx;
+}
+
+.privacy-btn {
+  flex: 1;
+  margin: 0;
+  height: 76rpx;
+  line-height: 76rpx;
+  font-size: 28rpx;
+}

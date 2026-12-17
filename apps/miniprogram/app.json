@@ -10,6 +10,8 @@
   ],
   "darkmode": true,
   "themeLocation": "theme.json",
+  "__usePrivacyCheck__": true,
+  "lazyCodeLoading": "requiredComponents",
   "window": {
     "navigationBarTitleText": "云谱",
     "navigationBarBackgroundColor": "@navBgColor",

@@ -7,6 +7,7 @@
  */
 
 const { resolveActiveFamilyContextWithDeps } = require("./session");
+const { reportAppError } = require("./diagnostics");
 const {
   buildCoreTopologyForLayout,
   buildTreeLayout,
@@ -72,6 +73,7 @@ function createInitialSessionState() {
     searchKeyword: "",
     searchResults: [],
     searching: false,
+    searchError: "",
 
     ...createInitialPersonEditorState(),
     boundPerson: null,
@@ -273,7 +275,12 @@ function createMiniProgramLineageSession(deps) {
         transport.get(`/api/v1/projects/${projectId}/lineages`),
         transport
           .get(`/api/v1/projects/${projectId}/person-binding`)
-          .catch(() => ({ boundPerson: null })),
+          .catch((err) => {
+            if (!(err && err.code === "UNAUTHORIZED")) {
+              reportAppError("lineage_binding", err);
+            }
+            return { boundPerson: null };
+          }),
       ]);
       if (refreshSeq !== subtreeLoadSeq) return;
       const lineages = (dirPayload && dirPayload.lineages) || [];
@@ -481,7 +488,12 @@ function createMiniProgramLineageSession(deps) {
         transport.get(`/api/v1/projects/${projectId}/lineages`),
         transport
           .get(`/api/v1/projects/${projectId}/person-binding`)
-          .catch(() => ({ boundPerson: null })),
+          .catch((err) => {
+            if (!(err && err.code === "UNAUTHORIZED")) {
+              reportAppError("lineage_binding", err);
+            }
+            return { boundPerson: null };
+          }),
       ]);
       const lineages = (dirPayload && dirPayload.lineages) || [];
       const boundPerson =
@@ -706,7 +718,7 @@ function createMiniProgramLineageSession(deps) {
   async function runSearch(keyword) {
     if (!state.activeProject) return;
     const seq = ++searchSeq;
-    patchState({ searching: true });
+    patchState({ searching: true, searchError: "" });
     try {
       const res = await transport.get(
         `/api/v1/projects/${state.activeProject.id}/persons`,
@@ -716,23 +728,31 @@ function createMiniProgramLineageSession(deps) {
       patchState({
         searchResults: (res && res.persons) || [],
         searching: false,
+        searchError: "",
       });
-    } catch (_) {
+    } catch (err) {
       if (seq !== searchSeq) return;
-      patchState({ searchResults: [], searching: false });
+      if (!(err && err.code === "UNAUTHORIZED")) {
+        reportAppError("lineage_search", err);
+      }
+      patchState({
+        searchResults: [],
+        searching: false,
+        searchError: "搜索失败，请稍后重试",
+      });
     }
   }
 
   function inputSearch(rawKeyword) {
     const keyword = String(rawKeyword || "").trim();
-    patchState({ searchKeyword: keyword });
+    patchState({ searchKeyword: keyword, searchError: "" });
     if (searchTimer !== null) {
       clock.clearTimeout(searchTimer);
       searchTimer = null;
     }
     if (!keyword) {
       searchSeq += 1;
-      patchState({ searchResults: [], searching: false });
+      patchState({ searchResults: [], searching: false, searchError: "" });
       return;
     }
     searchTimer = clock.setTimeout(() => {
@@ -747,7 +767,12 @@ function createMiniProgramLineageSession(deps) {
       searchTimer = null;
     }
     searchSeq += 1;
-    patchState({ searchKeyword: "", searchResults: [], searching: false });
+    patchState({
+      searchKeyword: "",
+      searchResults: [],
+      searching: false,
+      searchError: "",
+    });
   }
 
   async function selectSearchResult({ personId, targetLineageId }) {

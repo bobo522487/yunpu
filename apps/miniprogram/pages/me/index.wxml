@@ -196,4 +196,6 @@
   <view wx:if="{{authState === 'ready'}}" class="signout-wrap">
     <button class="btn-secondary signout-btn icon-btn-row" bindtap="onSignOut"><yp-icon name="log-out" size="15" unit="px" /><text>退出登录</text></button>
   </view>
+
+  <privacy-popup />
 </view>

@@ -5,6 +5,7 @@
   "disableScroll": true,
   "usingComponents": {
     "invite-sheet": "/components/invite-sheet/index",
+    "privacy-popup": "/components/privacy-popup/index",
     "person-detail-sheet": "/components/person-detail-sheet/index",
     "inline-field-editor": "/components/inline-field-editor/index",
     "add-relative-modal": "/components/add-relative-modal/index"

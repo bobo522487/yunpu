@@ -943,4 +943,27 @@ describe("miniprogram lineage-session", () => {
     expect(h.session.hasPerson("p4")).toBe(true);
     expect(h.layouts.length).toBeGreaterThan(layoutsBeforeSecond);
   });
+
+  it("surfaces search failure state instead of silently showing empty results", async () => {
+    const h = createHarness({
+      getHandler: async (path) => {
+        if (path === "/api/v1/projects/proj-1/persons") {
+          throw new Error("network down");
+        }
+        return undefined;
+      },
+    });
+    await h.session.bootstrap();
+
+    h.session.inputSearch("张");
+    h.fakeClock.advance(300);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(h.session.getState().searchError).toBe("搜索失败，请稍后重试");
+    expect(h.session.getState().searching).toBe(false);
+    expect(h.session.getState().searchResults).toEqual([]);
+
+    h.session.inputSearch("张三");
+    expect(h.session.getState().searchError).toBe("");
+  });
 });

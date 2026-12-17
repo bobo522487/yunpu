@@ -11,6 +11,7 @@ const {
   subscribeThemeChange,
 } = require("../../lib/theme");
 const { formatRoleLabel } = require("../../lib/role-labels");
+const { reportAppError } = require("../../lib/diagnostics");
 
 function getFamilySealChar(project) {
   if (!project) return "族";
@@ -114,15 +115,30 @@ Page({
   async loadFamilyOverview(projectId) {
     this.setData({ loading: true, errorMsg: "" });
     try {
-      const [dirPayload, bindingPayload, booksPayload] = await Promise.all([
+      const [dirResult, bindingResult, booksResult] = await Promise.allSettled([
         authedGet(`/api/v1/projects/${projectId}/lineages`),
-        authedGet(`/api/v1/projects/${projectId}/person-binding`).catch(
-          () => ({ boundPerson: null }),
-        ),
-        authedGet(`/api/v1/projects/${projectId}/books`).catch(() => ({
-          items: [],
-        })),
+        authedGet(`/api/v1/projects/${projectId}/person-binding`),
+        authedGet(`/api/v1/projects/${projectId}/books`),
       ]);
+      if (dirResult.status === "rejected") {
+        throw dirResult.reason;
+      }
+      const dirPayload = dirResult.value;
+      let optionalFailed = false;
+      let bindingPayload = { boundPerson: null };
+      if (bindingResult.status === "fulfilled") {
+        bindingPayload = bindingResult.value;
+      } else {
+        optionalFailed = true;
+        reportAppError("family_binding", bindingResult.reason);
+      }
+      let booksPayload = { items: [] };
+      if (booksResult.status === "fulfilled") {
+        booksPayload = booksResult.value;
+      } else {
+        optionalFailed = true;
+        reportAppError("family_books", booksResult.reason);
+      }
 
       const rawLineages = (dirPayload && dirPayload.lineages) || [];
       const boundPerson = (bindingPayload && bindingPayload.boundPerson) || null;
@@ -152,6 +168,9 @@ Page({
         bookCount: Array.isArray(books) ? books.length : 0,
         loading: false,
       });
+      if (optionalFailed) {
+        wx.showToast({ title: "部分数据加载失败", icon: "none" });
+      }
     } catch (err) {
       if (err && err.code === "UNAUTHORIZED") {
         this.setData({ authState: "guest", loading: false });

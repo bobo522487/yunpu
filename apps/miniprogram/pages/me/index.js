@@ -17,6 +17,7 @@ const {
 } = require("../../lib/theme");
 const { formatRoleLabel } = require("../../lib/role-labels");
 const { createSmsCooldown } = require("../../lib/sms-cooldown");
+const { reportAppError } = require("../../lib/diagnostics");
 
 Page({
   data: {
@@ -110,9 +111,18 @@ Page({
         return;
       }
 
-      const bindingPayload = await authedGet(
-        `/api/v1/projects/${ctx.activeProject.id}/person-binding`,
-      ).catch(() => ({ boundPerson: null }));
+      let bindingPayload = { boundPerson: null };
+      try {
+        bindingPayload = await authedGet(
+          `/api/v1/projects/${ctx.activeProject.id}/person-binding`,
+        );
+      } catch (err) {
+        if (err && err.code === "UNAUTHORIZED") {
+          throw err;
+        }
+        reportAppError("me_binding", err);
+        wx.showToast({ title: "绑定信息加载失败", icon: "none" });
+      }
       const bound =
         (bindingPayload && bindingPayload.boundPerson) ||
         ctx.activeProject.myBoundPerson ||

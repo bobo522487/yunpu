@@ -79,6 +79,7 @@ function loadComponentDefinition(
 const COMPONENTS = [
   "components/yp-icon/index",
   "components/invite-sheet/index",
+  "components/privacy-popup/index",
   "components/person-detail-sheet/index",
   "components/inline-field-editor/index",
   "components/add-relative-modal/index",

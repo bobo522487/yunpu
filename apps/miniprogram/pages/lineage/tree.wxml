@@ -76,6 +76,7 @@
           class="search-results-scroll"
         >
           <view wx:if="{{searching}}" class="search-hint">正在搜索…</view>
+          <view wx:elif="{{searchError}}" class="search-hint">{{searchError}}</view>
           <view wx:elif="{{searchResults.length === 0}}" class="search-hint">未找到匹配的族人</view>
           <view
             wx:for="{{searchResults}}"
@@ -433,4 +434,6 @@
     detail-person="{{detailPerson}}"
     bind:action="onSheetAction"
   />
+
+  <privacy-popup />
 </view>

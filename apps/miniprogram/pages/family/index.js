@@ -11,6 +11,7 @@ const {
   subscribeThemeChange,
 } = require("../../lib/theme");
 const { requestOpenSelfBindWizard } = require("../../lib/person-binding-controller");
+const { createUnifiedFamilyInvite } = require("../../lib/invite-helper");
 
 const ROLE_LABELS = {
   owner: "所有者",
@@ -41,6 +42,12 @@ Page({
     activeProject: null,
     familySealChar: "族",
     myRoleLabel: "查看者",
+    isOwner: false,
+    inviteSheetVisible: false,
+    inviteLoading: false,
+    inviteError: "",
+    inviteUrl: "",
+    inviteSharePath: "",
 
     lineages: [],
     activeLineageId: "",
@@ -97,6 +104,7 @@ Page({
         activeProject: ctx.activeProject,
         familySealChar: getFamilySealChar(ctx.activeProject),
         myRoleLabel: ROLE_LABELS[ctx.activeProject.myRole] || "查看者",
+        isOwner: ctx.activeProject.myRole === "owner",
       });
 
       await this.loadFamilyOverview(ctx.activeProject.id);
@@ -177,6 +185,9 @@ Page({
       activeProject: project,
       familySealChar: getFamilySealChar(project),
       myRoleLabel: ROLE_LABELS[project.myRole] || "查看者",
+      isOwner: project.myRole === "owner",
+      inviteUrl: "",
+      inviteSharePath: "",
       lineages: [],
       activeLineageId: "",
       boundPerson: null,
@@ -216,4 +227,61 @@ Page({
   onGoToMe() {
     wx.switchTab({ url: "/pages/me/index" });
   },
+
+  async onOpenInviteSheet() {
+    const project = this.data.activeProject;
+    if (!project || !project.id || !this.data.isOwner) return;
+    this.setData({
+      inviteSheetVisible: true,
+      inviteError: "",
+    });
+    if (this.data.inviteSharePath) return;
+    this.setData({ inviteLoading: true });
+    try {
+      const invite = await createUnifiedFamilyInvite(project.id);
+      this.setData({
+        inviteLoading: false,
+        inviteUrl: invite.inviteUrl,
+        inviteSharePath: invite.sharePath,
+      });
+    } catch (err) {
+      this.setData({
+        inviteLoading: false,
+        inviteError: (err && err.message) || "生成邀请链接失败，请稍后重试",
+      });
+    }
+  },
+
+  onCloseInviteSheet() {
+    this.setData({ inviteSheetVisible: false });
+  },
+
+  onCopyInviteLink() {
+    if (!this.data.inviteUrl) return;
+    wx.setClipboardData({
+      data: this.data.inviteUrl,
+      success: () => {
+        wx.showToast({ title: "邀请链接已复制", icon: "success" });
+        this.setData({ inviteSheetVisible: false });
+      },
+    });
+  },
+
+  onShareAppMessage() {
+    const project = this.data.activeProject;
+    const name = (project && project.name) || "我的家族";
+    if (this.data.inviteSharePath) {
+      this.setData({ inviteSheetVisible: false });
+      return {
+        title: `邀请您加入「${name}」`,
+        path: this.data.inviteSharePath,
+      };
+    }
+    return {
+      title: `云谱 · ${name}`,
+      path: "/pages/family/index",
+    };
+  },
+
+  noop() {},
 });

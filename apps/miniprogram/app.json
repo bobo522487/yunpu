@@ -5,7 +5,8 @@
     "pages/book/index",
     "pages/book/reader",
     "pages/me/index",
-    "pages/auth/confirm"
+    "pages/auth/confirm",
+    "pages/invite/accept"
   ],
   "darkmode": true,
   "themeLocation": "theme.json",

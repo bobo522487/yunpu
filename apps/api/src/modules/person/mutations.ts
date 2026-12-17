@@ -18,6 +18,7 @@ import type {
   CreateRelativeEventInput,
   CreateRelativeInput,
   GenealogyDateInput,
+  GenealogyPlaceInput,
   PersonSex,
   ReorderPersonChildrenInput,
   UpdatePersonAggregateInput,
@@ -1372,6 +1373,7 @@ export interface CreatePersonProfileInput {
   lineageId: string;
   displayName: string;
   sex: PersonSex;
+  surname?: string | null;
   generationWord?: string | null;
   isLiving: boolean;
   birthYear?: number | null;
@@ -1380,10 +1382,12 @@ export interface CreatePersonProfileInput {
   courtesyName?: string | null;
   artName?: string | null;
   birthDateStructured?: GenealogyDateInput | null;
+  birthPlaceStructured?: GenealogyPlaceInput | null;
   deathDateStructured?: GenealogyDateInput | null;
   education?: string | null;
   occupation?: string | null;
   phone?: string | null;
+  wechat?: string | null;
   currentResidence?: string | null;
 }
 
@@ -1391,12 +1395,14 @@ export type MergeablePersonAttributeKind =
   | "education_level"
   | "occupation"
   | "phone"
+  | "wechat"
   | "address"
   | "id_card";
 
 export interface MergePersonProfilePatch {
   corePatch: Pick<
     UpdatePersonValues,
+    | "surname"
     | "sex"
     | "generationWord"
     | "isLiving"
@@ -1408,6 +1414,7 @@ export interface MergePersonProfilePatch {
   courtesyName?: string | null;
   artName?: string | null;
   birthDateStructured?: GenealogyDateInput | null;
+  birthPlaceStructured?: GenealogyPlaceInput | null;
   deathDateStructured?: GenealogyDateInput | null;
   attributes?: ReadonlyArray<{
     kind: MergeablePersonAttributeKind;
@@ -1488,6 +1495,7 @@ export async function createPersonWithProfileInTx(
   const created = await createPersonMutation(tx, {
     lineageId: input.lineageId,
     displayName: input.displayName,
+    surname: input.surname ?? undefined,
     sex: input.sex,
     generationWord: input.generationWord ?? undefined,
     isLiving: input.isLiving,
@@ -1510,10 +1518,11 @@ export async function createPersonWithProfileInTx(
       isPrimary: false,
     });
   }
-  if (input.birthDateStructured) {
+  if (input.birthDateStructured || input.birthPlaceStructured) {
     await createPersonEventMutation(tx, created.id, {
       type: "birth",
-      structuredDate: input.birthDateStructured,
+      structuredDate: input.birthDateStructured ?? undefined,
+      structuredPlace: input.birthPlaceStructured ?? undefined,
     });
   }
   if (input.deathDateStructured) {
@@ -1542,6 +1551,16 @@ export async function createPersonWithProfileInTx(
     await createPersonAttributeMutation(tx, created.id, {
       kind: "phone",
       value: input.phone,
+      visibility: "editors_only",
+      origin: "asserted",
+      sortOrder: 0,
+    });
+  }
+  if (input.wechat) {
+    await createPersonAttributeMutation(tx, created.id, {
+      kind: "wechat",
+      value: input.wechat,
+      visibility: "editors_only",
       origin: "asserted",
       sortOrder: 0,
     });
@@ -1620,11 +1639,34 @@ export async function mergePersonProfileInTx(
   if (patch.artName) {
     await upsertSecondaryNameInTx(tx, targetPersonId, "art", patch.artName);
   }
-  if (patch.birthDateStructured) {
-    await createPersonEventMutation(tx, targetPersonId, {
-      type: "birth",
-      structuredDate: patch.birthDateStructured,
-    });
+  if (patch.birthDateStructured || patch.birthPlaceStructured) {
+    const existingBirth = await tx.db
+      .select({ id: personEvent.id })
+      .from(personEvent)
+      .where(
+        and(
+          eq(personEvent.projectId, tx.projectId),
+          eq(personEvent.personId, targetPersonId),
+          eq(personEvent.type, "birth"),
+        ),
+      )
+      .limit(1);
+    if (existingBirth[0]) {
+      await updatePersonEventMutation(tx, targetPersonId, existingBirth[0].id, {
+        ...(patch.birthDateStructured !== undefined
+          ? { structuredDate: patch.birthDateStructured }
+          : {}),
+        ...(patch.birthPlaceStructured !== undefined
+          ? { structuredPlace: patch.birthPlaceStructured }
+          : {}),
+      });
+    } else {
+      await createPersonEventMutation(tx, targetPersonId, {
+        type: "birth",
+        structuredDate: patch.birthDateStructured ?? undefined,
+        structuredPlace: patch.birthPlaceStructured ?? undefined,
+      });
+    }
   }
   if (patch.deathDateStructured) {
     await createPersonEventMutation(tx, targetPersonId, {
@@ -1784,7 +1826,9 @@ export async function reorderPersonChildrenMutation(
       ),
     );
 
-  const allParentIds = [...new Set([personId, ...coParentRows.map((r) => r.fromPersonId)])];
+  const allParentIds = [
+    ...new Set([personId, ...coParentRows.map((r) => r.fromPersonId)]),
+  ];
 
   const allRelevantEdges = await tx.db
     .select({

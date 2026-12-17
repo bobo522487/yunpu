@@ -32,6 +32,7 @@ const {
   applyPageTheme,
   subscribeThemeChange,
 } = require("../../lib/theme");
+const { createUnifiedFamilyInvite } = require("../../lib/invite-helper");
 
 Page({
   data: {
@@ -68,6 +69,11 @@ Page({
 
     relativeRoles: RELATIVE_ROLES,
     sexOptions: SEX_OPTIONS,
+    inviteSheetVisible: false,
+    inviteLoading: false,
+    inviteError: "",
+    inviteUrl: "",
+    inviteSharePath: "",
   },
 
   _session: null,
@@ -856,6 +862,61 @@ onCloseDetail() {
         wx.showToast({ title: "已复制，可发给管理员", icon: "success" });
       },
     });
+  },
+
+  async onOpenPersonInviteSheet() {
+    const project = this.data.activeProject;
+    if (!project || !project.id || this.data.myRole !== "owner") return;
+    this.setData({
+      inviteSheetVisible: true,
+      inviteError: "",
+    });
+    if (this.data.inviteSharePath) return;
+    this.setData({ inviteLoading: true });
+    try {
+      const invite = await createUnifiedFamilyInvite(project.id);
+      this.setData({
+        inviteLoading: false,
+        inviteUrl: invite.inviteUrl,
+        inviteSharePath: invite.sharePath,
+      });
+    } catch (err) {
+      this.setData({
+        inviteLoading: false,
+        inviteError: (err && err.message) || "生成邀请链接失败，请稍后重试",
+      });
+    }
+  },
+
+  onCloseInviteSheet() {
+    this.setData({ inviteSheetVisible: false });
+  },
+
+  onCopyInviteLink() {
+    if (!this.data.inviteUrl) return;
+    wx.setClipboardData({
+      data: this.data.inviteUrl,
+      success: () => {
+        wx.showToast({ title: "邀请链接已复制", icon: "success" });
+        this.setData({ inviteSheetVisible: false });
+      },
+    });
+  },
+
+  onShareAppMessage() {
+    const project = this.data.activeProject;
+    const name = (project && project.name) || "我的家族";
+    if (this.data.inviteSharePath) {
+      this.setData({ inviteSheetVisible: false });
+      return {
+        title: `邀请您加入「${name}」`,
+        path: this.data.inviteSharePath,
+      };
+    }
+    return {
+      title: `云谱 · ${name}`,
+      path: "/pages/family/index",
+    };
   },
 
   noop() {},

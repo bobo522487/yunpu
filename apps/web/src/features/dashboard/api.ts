@@ -1,5 +1,6 @@
 import type {
   AcceptInvitePayload,
+  ApproveJoinRequestInput,
   AccountRecord,
   CreateInviteResult,
   CreateProjectInput,
@@ -165,11 +166,17 @@ export function fetchProjectJoinRequests(projectId: string) {
 export function approveProjectJoinRequest(
   projectId: string,
   requestId: string,
+  body?: ApproveJoinRequestInput,
 ) {
-  return apiRequest<{ approved: true }>(
+  return apiRequest<{
+    approved: true;
+    boundPersonId?: string | null;
+    createdPersonId?: string | null;
+  }>(
     `/api/v1/projects/${encodeURIComponent(projectId)}/join-requests/${encodeURIComponent(requestId)}/approve`,
     {
       method: 'POST',
+      ...(body ? { body } : {}),
     },
   );
 }

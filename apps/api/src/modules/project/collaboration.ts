@@ -12,6 +12,7 @@ import {
 } from "@yunpu/db";
 import type {
   AcceptInvitePayload,
+  ApproveJoinRequestInput,
   CreateInviteResult,
   CreateProjectInviteInput,
   InviteDelivery,
@@ -40,6 +41,10 @@ import {
 } from "../person-binding/service";
 import { getEmailProvider } from "./email-provider";
 import { checkResendCooldown, parseInviteTarget } from "./invite-helpers";
+import {
+  applyJoinRequestApprovalActionInTx,
+  parseApplicantProfile,
+} from "./invite-onboarding";
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 function generateInviteToken(): string {
@@ -636,6 +641,7 @@ export async function listProjectJoinRequests(
           role: projectJoinRequest.role,
           status: projectJoinRequest.status,
           note: projectJoinRequest.note,
+          applicantProfile: projectJoinRequest.applicantProfile,
           reviewedAt: timestamp(projectJoinRequest.reviewedAt),
           createdAt: timestamp(projectJoinRequest.createdAt),
         })
@@ -650,7 +656,12 @@ export async function listProjectJoinRequests(
         )
         .orderBy(desc(projectJoinRequest.createdAt));
 
-      return { items: rows };
+      return {
+        items: rows.map((row) => ({
+          ...row,
+          applicantProfile: parseApplicantProfile(row.applicantProfile),
+        })),
+      };
     },
     { readOnly: true },
   );
@@ -661,27 +672,79 @@ export async function reviewProjectJoinRequest(
   projectId: string,
   requestId: string,
   approve: boolean,
-): Promise<void> {
-  await withProjectAction(
-    userId,
-    projectId,
-    "manage_members",
-    async ({ db }) => {
-      await db.execute(
-        sql`SELECT app.review_join_request(${requestId}::uuid, ${approve}::boolean)`,
-      );
-      if (approve) {
-        await recordAuditLog(db, {
-          projectId,
+  options?: ApproveJoinRequestInput,
+): Promise<{ boundPersonId: string | null; createdPersonId: string | null }> {
+  return withProjectAction(userId, projectId, "manage_members", async (tx) => {
+    const { db } = tx;
+    let applicantRow:
+      | {
+          userId: string;
+          applicantProfile: unknown;
+          userPhone: string | null;
+          userName: string;
+        }
+      | undefined;
+
+    if (approve) {
+      const rows = await db
+        .select({
+          userId: projectJoinRequest.userId,
+          applicantProfile: projectJoinRequest.applicantProfile,
+          userPhone: authUser.phoneNumber,
+          userName: authUser.name,
+        })
+        .from(projectJoinRequest)
+        .innerJoin(authUser, eq(authUser.id, projectJoinRequest.userId))
+        .where(
+          and(
+            eq(projectJoinRequest.projectId, projectId),
+            eq(projectJoinRequest.id, requestId),
+          ),
+        )
+        .limit(1);
+      applicantRow = rows[0];
+    }
+
+    await db.execute(
+      sql`SELECT app.review_join_request(${requestId}::uuid, ${approve}::boolean)`,
+    );
+
+    let result: {
+      boundPersonId: string | null;
+      createdPersonId: string | null;
+    } = { boundPersonId: null, createdPersonId: null };
+
+    if (approve) {
+      if (applicantRow && options && options.mode !== "approve_only") {
+        result = await applyJoinRequestApprovalActionInTx(tx, {
           actorUserId: userId,
-          action: "member.grant",
-          entityType: "join_request",
-          entityId: requestId,
-          payload: { approved: true },
+          requestId,
+          applicantUserId: applicantRow.userId,
+          applicantProfile: parseApplicantProfile(
+            applicantRow.applicantProfile,
+          ),
+          applicantPhoneFallback: applicantRow.userPhone,
+          applicantWechatFallback: applicantRow.userName,
+          options,
         });
       }
-    },
-  );
+
+      await recordAuditLog(db, {
+        projectId,
+        actorUserId: userId,
+        action: "member.grant",
+        entityType: "join_request",
+        entityId: requestId,
+        payload: {
+          approved: true,
+          mode: options?.mode ?? "approve_only",
+          ...result,
+        },
+      });
+    }
+
+    return result;
+  });
 }
 
 export async function acceptInvite(

@@ -196,6 +196,27 @@ export const MyPendingInviteSchema = z.object({
 });
 export type MyPendingInvite = z.infer<typeof MyPendingInviteSchema>;
 
+export const JoinRequestApplicantProfileSchema = z.object({
+  displayName: z.string().trim().min(1, "请输入姓名").max(60),
+  surname: z.string().trim().max(30).nullable().optional(),
+  generationWord: z.string().trim().max(30).nullable().optional(),
+  sex: z.enum(["male", "female", "other", "unknown"]).default("unknown"),
+  birthYear: z.number().int().min(1850).max(2100).nullable().optional(),
+  birthDate: z.string().trim().max(40).nullable().optional(),
+  birthPlace: z.string().trim().max(200).nullable().optional(),
+  courtesyName: z.string().trim().max(60).nullable().optional(),
+  artName: z.string().trim().max(60).nullable().optional(),
+  education: z.string().trim().max(80).nullable().optional(),
+  occupation: z.string().trim().max(120).nullable().optional(),
+  currentResidence: z.string().trim().max(200).nullable().optional(),
+  phone: z.string().trim().max(32).nullable().optional(),
+  wechat: z.string().trim().max(80).nullable().optional(),
+  biography: z.string().trim().max(2000).nullable().optional(),
+});
+export type JoinRequestApplicantProfile = z.infer<
+  typeof JoinRequestApplicantProfileSchema
+>;
+
 export const JoinRequestSchema = z.object({
   id,
   projectId: id,
@@ -208,6 +229,7 @@ export const JoinRequestSchema = z.object({
   role: z.enum(MEMBER_ROLES),
   status: z.enum(JOIN_REQUEST_STATUSES),
   note: z.string().nullable(),
+  applicantProfile: JoinRequestApplicantProfileSchema.nullable().optional(),
   reviewedAt: timestamp.nullable(),
   createdAt: timestamp,
 });
@@ -218,8 +240,52 @@ export const AcceptInvitePayloadSchema = z.object({
   projectId: id,
   projectName: z.string().nullable().optional(),
   role: z.enum(MEMBER_ROLES).optional(),
+  joinRequestId: id.nullable().optional(),
 });
 export type AcceptInvitePayload = z.infer<typeof AcceptInvitePayloadSchema>;
+
+export const InvitePreviewPayloadSchema = z.object({
+  projectId: id,
+  projectName: z.string(),
+  role: z.enum(MEMBER_ROLES),
+  kind: z.enum(INVITE_KINDS),
+  requireApproval: z.boolean(),
+  status: z.enum(INVITE_STATUSES),
+  expiresAt: timestamp,
+  isExpired: z.boolean(),
+  isExhausted: z.boolean(),
+  alreadyMember: z.boolean(),
+  joinRequestId: id.nullable(),
+  joinRequestStatus: z.enum(JOIN_REQUEST_STATUSES).nullable(),
+  applicantProfile: JoinRequestApplicantProfileSchema.nullable(),
+});
+export type InvitePreviewPayload = z.infer<typeof InvitePreviewPayloadSchema>;
+
+export const InviteSelfVerifySmsSendPayloadSchema = z.object({
+  matched: z.boolean(),
+  reason: z.enum(["matched", "not_found", "already_bound", "multiple"]),
+  message: z.string(),
+  expiresInSeconds: z.number().int().optional(),
+  resendAfterSeconds: z.number().int().optional(),
+  devCode: z.string().optional(),
+});
+export type InviteSelfVerifySmsSendPayload = z.infer<
+  typeof InviteSelfVerifySmsSendPayloadSchema
+>;
+
+export const InviteSelfVerifyConfirmPayloadSchema = z.object({
+  status: z.literal("verified"),
+  projectId: id,
+  projectName: z.string(),
+  role: z.enum(MEMBER_ROLES),
+  personId: id,
+  lineageId: id,
+  displayName: z.string(),
+  joinRequestId: id.nullable(),
+});
+export type InviteSelfVerifyConfirmPayload = z.infer<
+  typeof InviteSelfVerifyConfirmPayloadSchema
+>;
 
 export const AuthDataSchema = z.object({
   user: AccountSchema,

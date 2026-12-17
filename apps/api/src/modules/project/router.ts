@@ -24,6 +24,12 @@ import {
   updateProjectMemberRole,
 } from "./collaboration";
 import {
+  confirmInviteSelfVerify,
+  previewInvite,
+  sendInviteSelfVerifySms,
+  submitInviteProfile,
+} from "./invite-onboarding";
+import {
   createProject,
   getProjectById,
   removeProject,
@@ -228,14 +234,22 @@ route(
 route(
   "post",
   "/projects/:projectId/join-requests/:requestId/approve",
-  async (c, { user, params }) => {
-    await reviewProjectJoinRequest(
+  async (c, { user, params, body }) => {
+    const result = await reviewProjectJoinRequest(
       user.id,
       params.projectId,
       params.requestId,
       true,
+      body ?? undefined,
     );
-    return c.json({ ok: true, data: { approved: true as const } });
+    return c.json({
+      ok: true,
+      data: {
+        approved: true as const,
+        boundPersonId: result.boundPersonId,
+        createdPersonId: result.createdPersonId,
+      },
+    });
   },
 );
 
@@ -253,7 +267,31 @@ route(
   },
 );
 
-// ---- 受邀人接受邀请 / 我的待处理邀请 ----
+// ---- 受邀人统一入族（预览 / 资料提交 / 自助手机号验证） / 我的待处理邀请 ----
+
+route.public("get", "/invites/preview", async (c, { query }) => {
+  const user = c.get("user");
+  const data = await previewInvite(user?.id ?? null, query.token);
+  return c.json({ ok: true, data });
+});
+
+route("post", "/invites/submit-profile", async (c, { user, body }) => {
+  const data = await submitInviteProfile(user.id, body);
+  return c.json({ ok: true, data });
+});
+
+route("post", "/invites/self-verify/sms/send", async (c, { user, body }) => {
+  const data = await sendInviteSelfVerifySms(user.id, body, {
+    ipAddress: c.req.header("x-forwarded-for") ?? undefined,
+    requestId: c.get("requestId"),
+  });
+  return c.json({ ok: true, data });
+});
+
+route("post", "/invites/self-verify/sms/verify", async (c, { user, body }) => {
+  const data = await confirmInviteSelfVerify(user.id, body);
+  return c.json({ ok: true, data });
+});
 
 route("post", "/invites/accept", async (c, { user, body }) => {
   const result = await acceptInvite(user.id, body.token);

@@ -1,0 +1,285 @@
+  <!-- 轻量单项就地编辑浮层（对齐 Web 分区编辑交互） -->
+  <view wx:if="{{inlineEditorVisible}}" class="sheet-mask modal-mask-top" bindtap="onCloseInlineEditor">
+    <view class="sheet-panel form-panel" catchtap="noop">
+      <view class="sheet-handle"></view>
+      <view class="form-header">
+        <text class="form-title">{{inlineEditorTitle}}</text>
+        <view class="sheet-close sheet-close-btn" bindtap="onCloseInlineEditor" aria-label="关闭">
+          <yp-icon name="x" size="18" unit="px" />
+        </view>
+      </view>
+
+      <scroll-view scroll-y class="form-scroll">
+        <!-- mode: name -->
+        <block wx:if="{{inlineEditorMode === 'name'}}">
+          <view class="form-field">
+            <text class="form-label">姓名 *</text>
+            <input
+              class="form-input"
+              maxlength="40"
+              placeholder=""
+              placeholder-class="search-placeholder"
+              value="{{inlineEditorForm.displayName}}"
+              data-field="displayName"
+              bindinput="onInlineEditorInput"
+            />
+          </view>
+          <view class="form-row-2">
+            <view class="form-field">
+              <text class="form-label">姓氏</text>
+              <input
+                class="form-input"
+                maxlength="16"
+                placeholder=""
+                placeholder-class="search-placeholder"
+                value="{{inlineEditorForm.surname}}"
+                data-field="surname"
+                bindinput="onInlineEditorInput"
+              />
+            </view>
+            <view class="form-field">
+              <text class="form-label">字辈</text>
+              <input
+                class="form-input"
+                maxlength="12"
+                placeholder=""
+                placeholder-class="search-placeholder"
+                value="{{inlineEditorForm.generationWord}}"
+                data-field="generationWord"
+                bindinput="onInlineEditorInput"
+              />
+            </view>
+          </view>
+          <view class="form-field">
+            <text class="form-label">排行 / 称谓</text>
+            <input
+              class="form-input"
+              maxlength="24"
+              placeholder=""
+              placeholder-class="search-placeholder"
+              value="{{inlineEditorForm.relationTitle}}"
+              data-field="relationTitle"
+              bindinput="onInlineEditorInput"
+            />
+          </view>
+        </block>
+
+        <!-- mode: gender -->
+        <block wx:elif="{{inlineEditorMode === 'gender'}}">
+          <view class="form-field">
+            <text class="form-label">性别</text>
+            <view class="pill-group">
+              <view
+                wx:for="{{sexOptions}}"
+                wx:key="key"
+                class="choice-pill {{inlineEditorForm.sex === item.key ? 'choice-pill-active' : ''}}"
+                data-sex="{{item.key}}"
+                bindtap="onInlineEditorSex"
+              >
+                {{item.label}}
+              </view>
+            </view>
+          </view>
+        </block>
+
+        <!-- mode: birth / death / burial -->
+        <block wx:elif="{{inlineEditorMode === 'birth' || inlineEditorMode === 'death' || inlineEditorMode === 'burial'}}">
+          <view wx:if="{{inlineEditorMode === 'death'}}" class="form-field">
+            <text class="form-label">在世状态</text>
+            <view class="pill-group">
+              <view
+                class="choice-pill {{inlineEditorForm.isLiving ? 'choice-pill-active' : ''}}"
+                data-living="1"
+                bindtap="onInlineEditorLiving"
+              >
+                在世
+              </view>
+              <view
+                class="choice-pill {{!inlineEditorForm.isLiving ? 'choice-pill-active' : ''}}"
+                data-living="0"
+                bindtap="onInlineEditorLiving"
+              >
+                已故
+              </view>
+            </view>
+          </view>
+          <block wx:if="{{inlineEditorMode !== 'death' || !inlineEditorForm.isLiving}}">
+            <view class="form-field">
+              <text class="form-label">{{isEditingSelfOnly ? '出生年份（如 1988）' : '时间（如 1988、1988-05-12 或清光绪年间）'}}</text>
+              <input
+                class="form-input"
+                maxlength="60"
+                placeholder=""
+                placeholder-class="search-placeholder"
+                value="{{inlineEditorForm.dateText}}"
+                data-field="dateText"
+                bindinput="onInlineEditorInput"
+              />
+            </view>
+            <block wx:if="{{!isEditingSelfOnly}}">
+              <view class="form-field">
+                <text class="form-label">地点</text>
+                <input
+                  class="form-input"
+                  maxlength="120"
+                  placeholder=""
+                  placeholder-class="search-placeholder"
+                  value="{{inlineEditorForm.placeText}}"
+                  data-field="placeText"
+                  bindinput="onInlineEditorInput"
+                />
+              </view>
+              <view class="form-field">
+                <text class="form-label">补充说明</text>
+                <textarea
+                  class="form-textarea"
+                  maxlength="500"
+                  placeholder=""
+                  placeholder-class="search-placeholder"
+                  value="{{inlineEditorForm.descText}}"
+                  data-field="descText"
+                  bindinput="onInlineEditorInput"
+                />
+              </view>
+            </block>
+          </block>
+        </block>
+
+        <!-- mode: basicInfo -->
+        <block wx:elif="{{inlineEditorMode === 'basicInfo'}}">
+          <view wx:if="{{!inlineEditorForm.rawId}}" class="form-field">
+            <text class="form-label">资料类别</text>
+            <picker
+              mode="selector"
+              range="{{inlineBasicInfoCategories}}"
+              range-key="label"
+              value="{{inlineEditorForm.categoryIndex || 0}}"
+              data-field="categoryIndex"
+              bindchange="onInlineEditorPick"
+            >
+              <view class="form-input form-picker-val">
+                <text>{{inlineBasicInfoCategories[inlineEditorForm.categoryIndex || 0].label}}</text>
+                <yp-icon name="chevron-down" size="14" unit="px" color="var(--muted-fg)" />
+              </view>
+            </picker>
+          </view>
+          <view wx:if="{{inlineEditorForm.code === 'custom'}}" class="form-field">
+            <text class="form-label">自定义名称 *</text>
+            <input
+              class="form-input"
+              maxlength="40"
+              placeholder=""
+              placeholder-class="search-placeholder"
+              value="{{inlineEditorForm.customLabel}}"
+              data-field="customLabel"
+              bindinput="onInlineEditorInput"
+            />
+          </view>
+          <view class="form-field">
+            <text class="form-label">内容 *</text>
+            <input
+              class="form-input"
+              maxlength="200"
+              placeholder=""
+              placeholder-class="search-placeholder"
+              value="{{inlineEditorForm.value}}"
+              data-field="value"
+              bindinput="onInlineEditorInput"
+            />
+          </view>
+        </block>
+
+        <!-- mode: event -->
+        <block wx:elif="{{inlineEditorMode === 'event'}}">
+          <view class="form-field">
+            <text class="form-label">事件类型</text>
+            <picker
+              mode="selector"
+              range="{{inlineEventTypeOptions}}"
+              range-key="label"
+              value="{{inlineEditorForm.eventTypeIndex || 0}}"
+              data-field="eventTypeIndex"
+              bindchange="onInlineEditorPick"
+            >
+              <view class="form-input form-picker-val">
+                <text>{{inlineEventTypeOptions[inlineEditorForm.eventTypeIndex || 0].label}}</text>
+                <yp-icon name="chevron-down" size="14" unit="px" color="var(--muted-fg)" />
+              </view>
+            </picker>
+          </view>
+          <view class="form-field">
+            <text class="form-label">时间</text>
+            <input
+              class="form-input"
+              maxlength="60"
+              placeholder=""
+              placeholder-class="search-placeholder"
+              value="{{inlineEditorForm.dateText}}"
+              data-field="dateText"
+              bindinput="onInlineEditorInput"
+            />
+          </view>
+          <view class="form-field">
+            <text class="form-label">地点</text>
+            <input
+              class="form-input"
+              maxlength="120"
+              placeholder=""
+              placeholder-class="search-placeholder"
+              value="{{inlineEditorForm.placeText}}"
+              data-field="placeText"
+              bindinput="onInlineEditorInput"
+            />
+          </view>
+          <view class="form-field">
+            <text class="form-label">描述</text>
+            <textarea
+              class="form-textarea"
+              maxlength="1000"
+              placeholder=""
+              placeholder-class="search-placeholder"
+              value="{{inlineEditorForm.descText}}"
+              data-field="descText"
+              bindinput="onInlineEditorInput"
+            />
+          </view>
+        </block>
+
+        <!-- mode: biography -->
+        <block wx:elif="{{inlineEditorMode === 'biography'}}">
+          <view class="form-field">
+            <text class="form-label">生平传记</text>
+            <textarea
+              class="form-textarea form-textarea-tall"
+              maxlength="1000"
+              placeholder=""
+              placeholder-class="search-placeholder"
+              value="{{inlineEditorForm.biography}}"
+              data-field="biography"
+              bindinput="onInlineEditorInput"
+            />
+          </view>
+        </block>
+      </scroll-view>
+
+      <view class="form-actions">
+        <button
+          wx:if="{{inlineEditorCanDelete}}"
+          class="btn-danger action-btn"
+          disabled="{{inlineEditorSubmitting}}"
+          bindtap="onDeleteInlineEditor"
+        >
+          删除
+        </button>
+        <button wx:else class="btn-secondary action-btn" bindtap="onCloseInlineEditor">取消</button>
+        <button
+          class="btn-primary action-btn"
+          loading="{{inlineEditorSubmitting}}"
+          disabled="{{inlineEditorSubmitting}}"
+          bindtap="onSubmitInlineEditor"
+        >
+          保存
+        </button>
+      </view>
+    </view>
+  </view>

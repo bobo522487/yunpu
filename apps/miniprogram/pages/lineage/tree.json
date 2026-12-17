@@ -4,6 +4,9 @@
   "pageOrientation": "auto",
   "disableScroll": true,
   "usingComponents": {
-    "invite-sheet": "/components/invite-sheet/index"
+    "invite-sheet": "/components/invite-sheet/index",
+    "person-detail-sheet": "/components/person-detail-sheet/index",
+    "inline-field-editor": "/components/inline-field-editor/index",
+    "add-relative-modal": "/components/add-relative-modal/index"
   }
 }

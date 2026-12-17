@@ -162,6 +162,17 @@ Page({
     this._ensureSession().bootstrap();
   },
 
+  /** 子组件（详情抽屉 / 就地编辑 / 添加亲属）上抛的交互转发到页面既有处理器。 */
+  onSheetAction(e) {
+    const info = (e && e.detail) || {};
+    const name = info.name;
+    if (!name) return;
+    const handler = this[name];
+    if (typeof handler === "function") {
+      handler.call(this, info.event || {});
+    }
+  },
+
   onResize(res) {
     const size = res && res.size;
     const w = (size && size.windowWidth) || this._viewportWidth;

@@ -49,6 +49,47 @@ function extractWxmlHandlers(wxml: string): string[] {
   return [...handlers].sort();
 }
 
+function loadComponentDefinition(
+  relativePath: string,
+): Record<string, unknown> {
+  const originalComponent = (globalThis as Record<string, unknown>).Component;
+  let definition: Record<string, unknown> | null = null;
+  (globalThis as Record<string, unknown>).Component = (
+    def: Record<string, unknown>,
+  ) => {
+    definition = def;
+  };
+  try {
+    const absolute = resolve(ROOT, relativePath);
+    delete require.cache[require.resolve(absolute)];
+    require(absolute);
+  } finally {
+    if (originalComponent === undefined) {
+      delete (globalThis as Record<string, unknown>).Component;
+    } else {
+      (globalThis as Record<string, unknown>).Component = originalComponent;
+    }
+  }
+  if (!definition) {
+    throw new Error(`component did not call Component(): ${relativePath}`);
+  }
+  return definition;
+}
+
+const COMPONENTS = [
+  "components/yp-icon/index",
+  "components/invite-sheet/index",
+  "components/person-detail-sheet/index",
+  "components/inline-field-editor/index",
+  "components/add-relative-modal/index",
+];
+
+const TREE_SHEET_COMPONENTS = [
+  "components/person-detail-sheet/index",
+  "components/inline-field-editor/index",
+  "components/add-relative-modal/index",
+];
+
 const PAGE_PAIRS = [
   "pages/family/index",
   "pages/lineage/tree",
@@ -115,5 +156,40 @@ describe("miniprogram page assembly contract", () => {
     );
     expect(called.size).toBeGreaterThan(0);
     expect(missing, "tree.js calls undefined session methods").toEqual([]);
+  });
+
+  it.each(COMPONENTS)(
+    "%s 组件 WXML 中所有事件处理器都在 Component.methods 中",
+    (componentPath) => {
+      const def = loadComponentDefinition(`${componentPath}.js`);
+      const methods = (def.methods || {}) as Record<string, unknown>;
+      const wxml = readFileSync(resolve(ROOT, `${componentPath}.wxml`), "utf8");
+      const handlers = extractWxmlHandlers(wxml);
+      const missing = handlers.filter(
+        (handler) => typeof methods[handler] !== "function",
+      );
+      expect(missing, `${componentPath} missing methods`).toEqual([]);
+    },
+  );
+
+  it("谱系页子组件上抛的 action 名称在 tree Page 上都有对应处理器", () => {
+    const def = loadPageDefinition("pages/lineage/tree.js");
+    for (const componentPath of TREE_SHEET_COMPONENTS) {
+      const source = readFileSync(resolve(ROOT, `${componentPath}.js`), "utf8");
+      const forwarded = [
+        ...source.matchAll(/forwardAction\.call\(this,\s*"([^"]+)"/g),
+      ].map((match) => match[1]);
+      expect(
+        forwarded.length,
+        `${componentPath} forwards no actions`,
+      ).toBeGreaterThan(0);
+      const missing = forwarded.filter(
+        (name) => typeof def[name] !== "function",
+      );
+      expect(
+        missing,
+        `${componentPath} forwards missing page handlers`,
+      ).toEqual([]);
+    }
   });
 });

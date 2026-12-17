@@ -280,13 +280,22 @@ describe("miniprogram person detail extras", () => {
 
 describe("miniprogram tree.wxml detail section order (ADR-0091 / ADR-0093)", () => {
   it("renders 重要资料 → 基本资料 → 事件 → 家庭成员 → 传记 → 照片 并支持亲属点击跳转与移除五服/全谱开关", () => {
-    const wxml = readFileSync(
+    // 详情六分区已拆入 person-detail-sheet 组件，画布/工具栏仍在 tree 页面
+    const pageWxml = readFileSync(
       path.resolve(
         import.meta.dirname,
         "../../apps/miniprogram/pages/lineage/tree.wxml",
       ),
       "utf8",
     );
+    const detailWxml = readFileSync(
+      path.resolve(
+        import.meta.dirname,
+        "../../apps/miniprogram/components/person-detail-sheet/index.wxml",
+      ),
+      "utf8",
+    );
+    const wxml = `${detailWxml}\n${pageWxml}`;
     const keyInfo = wxml.indexOf(
       '<text class="detail-card-title">重要资料</text>',
     );

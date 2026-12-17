@@ -1,0 +1,6 @@
+{
+  "component": true,
+  "usingComponents": {
+    "yp-icon": "/components/yp-icon/index"
+  }
+}

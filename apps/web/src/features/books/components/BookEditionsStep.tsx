@@ -304,9 +304,8 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                 >
                   <div className="flex flex-col sm:flex-row items-start gap-4 min-w-0">
                     <BookCoverThumb
-                      bookName={book.bookName}
-                      volumeNo={book.volumeNo}
-                      bindingStyle={edition.bindingStyle}
+                      book={book}
+                      edition={edition}
                       size="md"
                     />
 

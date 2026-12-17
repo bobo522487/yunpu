@@ -667,6 +667,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
         </main>
 
         <BookRightPanel
+          book={book}
           bookName={resolvedBookTitle}
           volumeNo={resolvedVolume}
           hallName={resolvedHall}

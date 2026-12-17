@@ -315,9 +315,8 @@ export const BookListPanel: React.FC = () => {
                 }`}
               >
                 <BookCoverThumb
-                  bookName={book.bookName}
-                  volumeNo={book.volumeNo}
-                  bindingStyle={book.layoutConfig.bindingStyle}
+                  book={book}
+                  resolvedHall={activeProject?.hallName || ''}
                   size="sm"
                 />
                 <div className="flex-1 min-w-0 pr-5 pt-0.5">

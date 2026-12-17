@@ -1,8 +1,11 @@
-import type React from 'react';
+import React, { useMemo } from 'react';
 import { formatBanxinPageNumber } from '../bookFormat';
-import type { BookLayoutConfig, CompiledPage } from '../types';
+import { buildBookCoverThumbModel } from '../domain/bookCoverThumbModel';
+import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
+import { FrontMatterThumb } from './BookCoverThumb';
 
 export interface BookRightPanelProps {
+  book?: BookRecord;
   bookName: string;
   volumeNo: string;
   hallName: string;
@@ -26,6 +29,7 @@ const PAGE_TYPE_LABELS: Record<CompiledPage['type'], string> = {
 };
 
 export const BookRightPanel: React.FC<BookRightPanelProps> = ({
+  book,
   bookName,
   volumeNo,
   hallName,
@@ -36,6 +40,17 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
   className = 'flex',
 }) => {
   const isThread = layoutConfig.bindingStyle === 'thread';
+  const resolvedBook = useMemo(
+    () =>
+      book ??
+      buildBookCoverThumbModel({
+        bookName,
+        volumeNo,
+        hallName,
+        layoutConfig,
+      }).book,
+    [book, bookName, volumeNo, hallName, layoutConfig],
+  );
 
   return (
     <aside
@@ -49,6 +64,11 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
       <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3.5">
         {pages.map((page, index) => {
           const isActive = index === activePageIndex;
+          const isFrontMatter =
+            page.type === 'cover' ||
+            page.type === 'title_page' ||
+            page.type === 'copyright' ||
+            page.type === 'back_cover';
           const pageCode =
             layoutConfig.pageNumberStyle === 'arabic'
               ? String(page.pageNo).padStart(3, '0')
@@ -79,47 +99,26 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
               </div>
 
               {/* Miniature Book Page */}
-              <div className="w-full aspect-[185/260] rounded-[3px] bg-[#fffdf8] dark:bg-card border border-border shadow-[0_1px_4px_rgba(0,0,0,0.06)] p-2 flex overflow-hidden text-[#1f1a14] dark:text-foreground">
-                {page.type === 'cover' ||
-                page.type === 'title_page' ||
-                page.type === 'copyright' ||
-                page.type === 'back_cover' ? (
-                  <div
-                    className={`flex-1 flex flex-col items-center justify-between py-2.5 px-1.5 text-center ${
-                      (page.pageTemplate ?? 'traditional') === 'traditional'
-                        ? 'bg-[#F4EEE2] text-[#2B2118] border border-double border-[#2B2118]/55'
-                        : 'bg-[#FAFAF8] text-[#1F2933] border-y border-[#1F2933]/55'
-                    }`}
-                  >
-                    <span className="text-[7px] tracking-widest opacity-65 truncate max-w-full">
-                      {page.frontMatter?.eyebrow ||
-                        (page.type === 'copyright'
-                          ? '版权牌记'
-                          : [hallName, volumeNo].filter(Boolean).join(' · '))}
-                    </span>
-                    <span
-                      className="text-[12px] font-bold tracking-[0.2em] leading-snug truncate max-w-full"
-                      style={{
-                        writingMode:
-                          (page.type === 'cover' || page.type === 'title_page') &&
-                          (page.pageTemplate ?? 'traditional') === 'traditional'
-                            ? 'vertical-rl'
-                            : 'horizontal-tb',
-                      }}
-                    >
-                      {page.type === 'cover' || page.type === 'title_page'
-                        ? page.frontMatter?.title || bookName
-                        : PAGE_TYPE_LABELS[page.type]}
-                    </span>
-                    <span className="text-[6px] opacity-55">
-                      {PAGE_TYPE_LABELS[page.type]}
-                    </span>
-                  </div>
+              <div
+                className={`w-full aspect-[185/260] rounded-[3px] border border-border shadow-[0_1px_4px_rgba(0,0,0,0.06)] flex overflow-hidden ${
+                  isFrontMatter
+                    ? 'p-0'
+                    : 'bg-[#fffdf8] dark:bg-card p-2 text-[#1f1a14] dark:text-foreground'
+                }`}
+              >
+                {isFrontMatter ? (
+                  <FrontMatterThumb
+                    page={page}
+                    book={resolvedBook}
+                    resolvedHall={hallName}
+                  />
                 ) : (
                   <div className="flex-1 border border-current/35 flex min-w-0">
                     <div className="flex-1 p-1.5 min-w-0 flex flex-col gap-1 overflow-hidden">
                       <div className="text-[8px] font-bold truncate border-b border-current/20 pb-0.5">
-                        {page.title || page.eyebrowTitle || PAGE_TYPE_LABELS[page.type]}
+                        {page.title ||
+                          page.eyebrowTitle ||
+                          PAGE_TYPE_LABELS[page.type]}
                       </div>
                       <div className="space-y-1 opacity-55">
                         <div className="h-[3px] w-full bg-current/30 rounded-full" />

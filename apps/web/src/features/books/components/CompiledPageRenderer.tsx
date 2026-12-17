@@ -123,7 +123,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
     return (
       <div
         data-banxin-side={effectiveBanxinSide}
-        className={`h-full min-h-0 flex-1 flex overflow-hidden bg-[#fdfbf7] text-[#1c1917] ${
+        className={`h-full min-h-0 flex-1 flex overflow-hidden bg-white text-[#1c1917] ${
           railOnLeft ? 'flex-row' : 'flex-row-reverse'
         } ${
           layout.borderStyle === 'double'
@@ -230,7 +230,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
 
   return (
     <div
-      className={`h-full min-h-0 flex-1 flex flex-col p-5 overflow-hidden bg-[#fdfbf7] text-[#1c1917] ${
+      className={`h-full min-h-0 flex-1 flex flex-col p-5 overflow-hidden bg-white text-[#1c1917] ${
         layout.borderStyle === 'double'
           ? 'border-[3px] border-double border-[#2b2118] dark:border-foreground/60'
           : layout.borderStyle === 'single'
@@ -427,7 +427,7 @@ const CompiledPageBody: React.FC<{
       <div>
         <h2 className="text-[16px] font-bold mb-3">{page.title || '吊线图'}</h2>
         {resolved.lineageTreeStyle === 'vertical' ? (
-          <div className="space-y-1.5 text-[12px]">
+          <div className="space-y-1.5 text-[13px]">
             {vm.treePersons.map((tp) => (
               <div
                 key={tp.key}
@@ -445,7 +445,7 @@ const CompiledPageBody: React.FC<{
             ))}
           </div>
         ) : (
-          <div className="flex flex-wrap gap-2 text-[12px]">
+          <div className="flex flex-wrap gap-2 text-[13px]">
             {vm.treePersons.map((tp) => (
               <div
                 key={tp.key}
@@ -495,11 +495,11 @@ const CompiledPageBody: React.FC<{
                   />
                 )}
                 <div className="min-w-0 flex-1">
-                  <div className="font-bold text-[13px]">
+                  <div className="font-bold text-[14px]">
                     {e.bracketGenerationLabel} {e.name} {e.fatherText}
                   </div>
                   {resolved.showBiography && e.summaryText && (
-                    <div className="text-[12px] opacity-80 mt-0.5 leading-relaxed">
+                    <div className="text-[13px] opacity-85 mt-0.5 leading-relaxed">
                       {e.summaryText}
                     </div>
                   )}

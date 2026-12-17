@@ -53,6 +53,10 @@ export function resolvePaperDimensionsMm(paperSize: BookPaperSize): {
   return { widthMm: 185, heightMm: 260 };
 }
 
+function ptToPx(pt: number, pxPerMm: number): number {
+  return Math.round(((pt * 25.4) / 72) * pxPerMm);
+}
+
 function getCanvasFontFamily(fontFamily: BookLayoutConfig['fontFamily']): string {
   if (fontFamily === 'kai') {
     return '"Kaiti SC", "STKaiti", "KaiTi", "BiauKai", serif';
@@ -1353,7 +1357,7 @@ function drawBackCoverPage(
     }
     return;
   }
-  ctx.fillStyle = '#fcfaf6';
+  ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = '#8b1e1e';
   ctx.lineWidth = 2;
@@ -1543,6 +1547,7 @@ function drawLineageIndexPage(
   box: ContentBox,
   page: CompiledPage,
   layout: BookLayoutConfig,
+  pxPerMm: number,
 ) {
   const opts = resolveBookLayoutOptions(layout);
   const font = getCanvasFontFamily(layout.fontFamily);
@@ -1558,9 +1563,14 @@ function drawLineageIndexPage(
 
   const startY = box.y + titleFont + 26;
   const availH = box.h - (startY - box.y);
-  const rowH = Math.max(24, Math.round(box.w * 0.034));
+  const targetCellFont = ptToPx(10, pxPerMm);
+  const minCellFont = ptToPx(8.5, pxPerMm);
+  const cellFont = Math.max(
+    minCellFont,
+    Math.min(targetCellFont, Math.round(colW * 0.11)),
+  );
+  const rowH = Math.max(Math.round(cellFont * 1.68), Math.round(box.w * 0.038));
   const rowsPerCol = Math.max(1, Math.floor(availH / rowH));
-  const cellFont = Math.round(Math.min(18, colW * 0.095));
 
   ctx.font = `400 ${cellFont}px ${font}`;
   rows.forEach((row, idx) => {
@@ -1597,6 +1607,7 @@ function drawLineageTreePage(
   box: ContentBox,
   page: CompiledPage,
   layout: BookLayoutConfig,
+  pxPerMm: number,
 ) {
   const font = getCanvasFontFamily(layout.fontFamily);
   const persons = page.treePersons ?? [];
@@ -1634,16 +1645,23 @@ function drawLineageTreePage(
       ctx.restore();
     }
 
-    // Generation label on right
-    const badgeFont = Math.round(box.w * 0.02);
+    // Generation label on right (11pt physical)
+    const badgeFont = Math.max(ptToPx(9, pxPerMm), ptToPx(11, pxPerMm));
     ctx.fillStyle = '#6b635b';
     ctx.font = `600 ${badgeFont}px ${font}`;
     ctx.textAlign = 'right';
     ctx.fillText(toChineseGenerationLabel(gen), box.x + box.w - 4, tierY + badgeFont + 8);
 
-    const usableW = box.w - 64;
-    const nodeW = Math.min(72, Math.max(36, Math.floor(usableW / Math.max(1, tierPersons.length) - 10)));
-    const nodeH = Math.min(82, Math.max(40, Math.floor(tierH * 0.56)));
+    const usableW = box.w - Math.max(64, Math.round(badgeFont * 3.4));
+    const maxNodeW = Math.round(pxPerMm * 15);
+    const minNodeW = Math.round(pxPerMm * 8.5);
+    const maxNodeH = Math.round(pxPerMm * 19);
+    const minNodeH = Math.round(pxPerMm * 11);
+    const nodeW = Math.min(
+      maxNodeW,
+      Math.max(minNodeW, Math.floor(usableW / Math.max(1, tierPersons.length) - pxPerMm * 1.6)),
+    );
+    const nodeH = Math.min(maxNodeH, Math.max(minNodeH, Math.floor(tierH * 0.64)));
     const step = usableW / Math.max(1, tierPersons.length);
 
     tierPersons.forEach((p, pIdx) => {
@@ -1674,13 +1692,16 @@ function drawLineageTreePage(
   for (const p of persons) {
     const pos = nodePositions.get(p.id);
     if (!pos) continue;
-    ctx.fillStyle = '#fffdf9';
+    ctx.fillStyle = '#ffffff';
     ctx.fillRect(pos.x - pos.w / 2, pos.y, pos.w, pos.h);
     ctx.strokeStyle = ink;
     ctx.lineWidth = 1.5;
     ctx.strokeRect(pos.x - pos.w / 2, pos.y, pos.w, pos.h);
 
-    const nameFont = Math.min(20, Math.round(pos.w * 0.34));
+    const nameFont = Math.max(
+      ptToPx(9, pxPerMm),
+      Math.min(ptToPx(12, pxPerMm), Math.round(pos.w * 0.42)),
+    );
     ctx.fillStyle = ink;
     ctx.font = `700 ${nameFont}px ${font}`;
     ctx.textAlign = 'center';
@@ -1700,6 +1721,7 @@ function drawLineageTablePage(
   box: ContentBox,
   page: CompiledPage,
   layout: BookLayoutConfig,
+  pxPerMm: number,
 ) {
   const opts = resolveBookLayoutOptions(layout);
   const font = getCanvasFontFamily(layout.fontFamily);
@@ -1718,8 +1740,8 @@ function drawLineageTablePage(
     }
     const gens = Array.from(grouped.keys()).sort((a, b) => a - b);
     let y = box.y + 6;
-    const headFont = Math.round(box.w * 0.024);
-    const bodyFont = Math.round(box.w * 0.02);
+    const headFont = ptToPx(12.5, pxPerMm);
+    const bodyFont = ptToPx(10.5, pxPerMm);
 
     for (const gen of gens) {
       if (y > box.y + box.h - 40) break;
@@ -1816,7 +1838,11 @@ function drawLineageTablePage(
     if (tierEntries.length === 0) continue;
 
     const textAreaW = box.w - badgeW - 18;
-    const bioFont = Math.max(14, Math.min(22, Math.round(tierH * 0.1)));
+    const nameFont = ptToPx(12, pxPerMm);
+    const bioFont = Math.max(
+      ptToPx(9, pxPerMm),
+      Math.min(ptToPx(10.5, pxPerMm), Math.round(tierH * 0.12)),
+    );
     const colGap = Math.round(bioFont * 0.42);
     let cursorRightX = box.x + textAreaW;
 
@@ -1824,17 +1850,17 @@ function drawLineageTablePage(
       if (cursorRightX < box.x + bioFont * 2) break;
       // Member name column (bold)
       ctx.fillStyle = ink;
-      ctx.font = `700 ${bioFont + 2}px ${font}`;
+      ctx.font = `700 ${nameFont}px ${font}`;
       ctx.textAlign = 'center';
       drawVerticalColumn(
         ctx,
         entry.name,
-        cursorRightX - bioFont * 0.6,
-        tierY + 14 + bioFont,
-        (bioFont + 2) * 1.2,
+        cursorRightX - nameFont * 0.6,
+        tierY + 14 + nameFont,
+        nameFont * 1.2,
         tierY + tierH - 12,
       );
-      cursorRightX -= bioFont + colGap + 6;
+      cursorRightX -= nameFont + colGap + 6;
 
       if (opts.showBiography) {
         const bioParts = [
@@ -1885,7 +1911,7 @@ async function renderCompiledPageToCanvas(
   }
   const w = canvas.width;
   const h = canvas.height;
-  const paperBg = mode === 'print' ? '#ffffff' : '#fdfbf7';
+  const paperBg = '#ffffff';
 
   if (page.type === 'cover') {
     drawCoverPage(ctx, w, h, page, book, resolvedHall);
@@ -1904,6 +1930,7 @@ async function renderCompiledPageToCanvas(
     return;
   }
 
+  const pxPerMm = mode === 'print' ? 7 : 5.5;
   const box = drawPageChrome(ctx, w, h, page, book, layout, resolvedHall, paperBg, banxinSide);
   switch (page.type) {
     case 'toc':
@@ -1913,13 +1940,13 @@ async function renderCompiledPageToCanvas(
       drawArticlePage(ctx, box, page, layout);
       break;
     case 'lineage_index':
-      drawLineageIndexPage(ctx, box, page, layout);
+      drawLineageIndexPage(ctx, box, page, layout, pxPerMm);
       break;
     case 'lineage_tree':
-      drawLineageTreePage(ctx, box, page, layout);
+      drawLineageTreePage(ctx, box, page, layout, pxPerMm);
       break;
     case 'lineage_table':
-      drawLineageTablePage(ctx, box, page, layout);
+      drawLineageTablePage(ctx, box, page, layout, pxPerMm);
       break;
     default:
       drawArticlePage(ctx, box, page, layout);

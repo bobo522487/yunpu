@@ -66,9 +66,9 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
       data-document-count={articleCount}
       data-book-count={bookCount}
       data-is-current={String(isCurrent)}
-      className="family-card group flex flex-col overflow-hidden rounded-sm border border-border/75 bg-card shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-card-hover)]"
+      className="family-card group relative overflow-hidden rounded-[3px] shadow-[0_6px_18px_-4px_rgba(0,0,0,0.22),0_2px_6px_-1px_rgba(0,0,0,0.12)] transition-[transform,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:shadow-[0_14px_28px_-6px_rgba(0,0,0,0.32),0_4px_10px_-2px_rgba(0,0,0,0.16)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
     >
-      {/* 上部：100% 复刻谱书真实封面（等比缩放，不含卷号），点击直达谱系 */}
+      {/* 100% 纯净谱书封面（等比缩放，不含卷号），点击直达谱系 */}
       <button
         type="button"
         onClick={() => onNavigate(project, '/lineage')}
@@ -99,19 +99,28 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
         </div>
       </button>
 
-      {/* 底部：谱系 / 谱文 / 谱书 极简三入口快捷条 */}
-      <div className="grid grid-cols-3 divide-x divide-border/70 border-t border-border/70 bg-card">
-        {SHORTCUTS.map(({ label, subPath, icon: Icon }) => (
-          <button
-            key={subPath}
-            type="button"
-            onClick={() => onNavigate(project, subPath)}
-            className="inline-flex h-9 cursor-pointer items-center justify-center gap-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-accent/55 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            <Icon className="h-3.5 w-3.5 shrink-0" />
-            <span>{label}</span>
-          </button>
-        ))}
+      {/* 底部暗幕渐变：仅落在底部 34% 纯布面留白区，绝不遮挡上方题签 */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[34%] bg-gradient-to-t from-black/72 via-black/28 to-transparent opacity-0 transition-opacity duration-150 ease-in group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-hover:duration-[220ms] [@media(hover:hover)]:group-hover:ease-out motion-reduce:transition-none"
+      />
+
+      {/* 悬停 / 键盘聚焦浮现的毛玻璃三入口胶囊（触屏移动端保持纯书封零遮挡） */}
+      <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 z-10 translate-y-2 opacity-0 transition-[transform,opacity] duration-150 ease-in group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:translate-y-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-hover:duration-[220ms] [@media(hover:hover)]:group-hover:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:translate-y-0 motion-reduce:transition-none">
+        <div className="grid grid-cols-3 gap-0.5 rounded-lg border border-white/18 bg-black/58 p-1 shadow-[0_6px_16px_rgba(0,0,0,0.32)] backdrop-blur-md">
+          {SHORTCUTS.map(({ label, subPath, icon: Icon }) => (
+            <button
+              key={subPath}
+              type="button"
+              onClick={() => onNavigate(project, subPath)}
+              aria-label={`进入「${project.name}」${label}`}
+              className="inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-white/92 transition-[background-color,color,transform] duration-150 hover:bg-white/18 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 motion-reduce:transition-none"
+            >
+              <Icon className="h-3 w-3 shrink-0" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
       </div>
     </article>
   );

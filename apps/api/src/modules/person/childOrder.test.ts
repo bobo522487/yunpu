@@ -1,3 +1,4 @@
+import { findBirthYearOrderConflict, needsManualRankReorder } from "@yunpu/shared";
 import { describe, expect, it } from "vitest";
 import {
   computeChildOrderUpdates,
@@ -49,5 +50,49 @@ describe("computeChildOrderUpdates", () => {
     expect(byId.get("m1-a")).toBe(1);
     // M2 仅 1 位共同子女 C，不变
     expect(byId.has("m2-c")).toBe(false);
+  });
+
+  it("guards manual reorder when all birth years are strictly distinct, allows missing or twin years, and blocks reversed birth order", () => {
+    expect(
+      needsManualRankReorder([
+        { birthYear: 1960 },
+        { birthYear: 1962 },
+        { birthYear: 1965 },
+      ]),
+    ).toBe(false);
+
+    expect(
+      needsManualRankReorder([{ birthYear: 1960 }, { birthYear: null }]),
+    ).toBe(true);
+
+    expect(
+      needsManualRankReorder([
+        { birthYear: 1965 },
+        { birthYear: 1965 },
+      ]),
+    ).toBe(true);
+
+    expect(
+      findBirthYearOrderConflict([
+        { id: "a", displayName: "陈甲", birthYear: 1960 },
+        { id: "b", displayName: "陈无", birthYear: null },
+        { id: "c", displayName: "陈乙", birthYear: 1965 },
+      ]),
+    ).toBeNull();
+
+    expect(
+      findBirthYearOrderConflict([
+        { id: "t2", displayName: "次孪", birthYear: 1965 },
+        { id: "t1", displayName: "长孪", birthYear: 1965 },
+      ]),
+    ).toBeNull();
+
+    const conflict = findBirthYearOrderConflict([
+      { id: "c", displayName: "陈乙", birthYear: 1965 },
+      { id: "b", displayName: "陈无", birthYear: null },
+      { id: "a", displayName: "陈甲", birthYear: 1960 },
+    ]);
+    expect(conflict).not.toBeNull();
+    expect(conflict?.message).toContain("陈乙（1965年）出生晚于陈甲（1960年）");
   });
 });

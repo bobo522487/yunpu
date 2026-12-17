@@ -77,6 +77,15 @@ export interface FamilyTableRow {
   lifecycleEvents?: CoupleLifecycleEvents;
   /** 父母/兄妹/儿女为生卒年份与年龄，配偶为婚离年份（YYYY / YYYY - YYYY），未知则为空字符串 */
   lifespan: string;
+  /** 公历出生年份（缺失则为 null），用于判断排行调整入口显示与防逆序兜底校验 */
+  birthYear: number | null;
+}
+
+export interface SiblingRankReorderContext {
+  anchorParentId: string;
+  anchorParentName: string;
+  /** 主父母名下完整同胞列表（含本人），按当前生效顺序排列 */
+  rows: FamilyTableRow[];
 }
 
 export interface PersonFamilyModel {
@@ -85,6 +94,8 @@ export interface PersonFamilyModel {
   siblings: FamilyTableRow[];
   spouses: FamilyTableRow[];
   children: FamilyTableRow[];
+  /** 从「兄妹」入口调整排行时的上下文（归属主父母，含本人）；无父母或同胞不足 2 人时为空 */
+  siblingReorder?: SiblingRankReorderContext;
   hasAnyFamily: boolean;
   /** 去重后的非本人家庭成员总数，供折叠态摘要展示 */
   totalMemberCount: number;
@@ -131,6 +142,7 @@ function toTableRow(
       options?.lifespanOverride !== undefined
         ? options.lifespanOverride
         : formatPersonLifespan(p, { emptyFallback: 'blank' }),
+    birthYear: typeof p.birthYear === 'number' ? p.birthYear : null,
   };
 }
 
@@ -338,6 +350,41 @@ export function derivePersonFamilyModel(
     );
   }
 
+  let siblingReorder: SiblingRankReorderContext | undefined;
+  const anchorParent = coreGroups.parents[0];
+  if (anchorParent && siblings.length > 0) {
+    const anchorChildRelations: CoreRelation[] = getChildren(
+      graphIndex,
+      anchorParent.id,
+    ).map((edge) => edge.relation as unknown as CoreRelation);
+    const anchorGroups = buildPersonFamilyGroups(
+      anchorParent.id,
+      topologyForFamily,
+      clanSurname,
+      [],
+      anchorChildRelations,
+      { formatDate: formatWebYear },
+    );
+    const anchorRows: FamilyTableRow[] = [];
+    for (const row of anchorGroups.children) {
+      const childRecord = recordById.get(row.id);
+      if (!childRecord) continue;
+      anchorRows.push(
+        toTableRow(childRecord, row.displayName, row.relationLabel, projectId),
+      );
+    }
+    if (
+      anchorRows.length >= 2 &&
+      anchorRows.some((r) => r.personId === person.id)
+    ) {
+      siblingReorder = {
+        anchorParentId: anchorParent.id,
+        anchorParentName: anchorParent.displayName,
+        rows: anchorRows,
+      };
+    }
+  }
+
   const memberIds = new Set<string>();
   for (const row of [...parents, ...siblings, ...spouses, ...children]) {
     memberIds.add(row.personId);
@@ -348,6 +395,7 @@ export function derivePersonFamilyModel(
     siblings,
     spouses,
     children,
+    ...(siblingReorder ? { siblingReorder } : {}),
     hasAnyFamily: memberIds.size > 0,
     totalMemberCount: memberIds.size,
   };
